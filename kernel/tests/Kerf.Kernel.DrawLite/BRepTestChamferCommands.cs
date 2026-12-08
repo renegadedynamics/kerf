@@ -6,7 +6,7 @@ using Kerf.Engine.Topology;
 using Kerf.Topology;
 using Kerf.Engine;
 using static Kerf.Engine.Fillets.Data.ChamfMode;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite;
 
@@ -38,7 +38,7 @@ internal static class BRepTestChamferCommands
         }
 
         Shape S = theDI.GetShape(a[2]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -51,11 +51,11 @@ internal static class BRepTestChamferCommands
 
         while (i + NbArg <= narg)
         {
-            Shape aLocalEdge = theDI.GetShape(a[i], ShapeType.Edge);
+            Shape aLocalEdge = theDI.GetShape(a[i], ShapeKind.Edge);
             Edge E = ShapeCasts.Edge(aLocalEdge);
-            Shape aLocalFace = theDI.GetShape(a[i + 1], ShapeType.Face);
+            Shape aLocalFace = theDI.GetShape(a[i + 1], ShapeKind.Face);
             Face F = ShapeCasts.Face(aLocalFace);
-            if (!E.IsNull && !F.IsNull && (aMCh.Contour(E) == 0))
+            if (!E.IsDefault && !F.IsDefault && (aMCh.Contour(E) == 0))
             {
                 double offset = theDI.Atof(a[i + 2]);
                 double throat = theDI.Atof(a[i + 3]);
@@ -104,7 +104,7 @@ internal static class BRepTestChamferCommands
         }
 
         Shape S = theDI.GetShape(a[2]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -116,9 +116,9 @@ internal static class BRepTestChamferCommands
 
         while (i + 1 < narg)
         {
-            Shape aLocalEdge = theDI.GetShape(a[i], ShapeType.Edge);
+            Shape aLocalEdge = theDI.GetShape(a[i], ShapeKind.Edge);
             Edge E = ShapeCasts.Edge(aLocalEdge);
-            if (!E.IsNull && (aMCh.Contour(E) == 0))
+            if (!E.IsDefault && (aMCh.Contour(E) == 0))
             {
                 double throat = theDI.Atof(a[i + 1]);
 
@@ -156,7 +156,7 @@ internal static class BRepTestChamferCommands
         }
 
         Shape S = theDI.GetShape(a[2]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -167,14 +167,14 @@ internal static class BRepTestChamferCommands
 
         while (i + 1 < narg)
         {
-            Shape aLocalEdge = theDI.GetShape(a[i], ShapeType.Edge);
-            if (aLocalEdge.IsNull)
+            Shape aLocalEdge = theDI.GetShape(a[i], ShapeKind.Edge);
+            if (aLocalEdge.IsDefault)
             {
                 return 1;
             }
             Edge E = ShapeCasts.Edge(aLocalEdge);
-            Shape aLocalFace = theDI.GetShape(a[i + 1], ShapeType.Face);
-            if (aLocalFace.IsNull)
+            Shape aLocalFace = theDI.GetShape(a[i + 1], ShapeKind.Face);
+            if (aLocalFace.IsDefault)
             {
                 // symmetric chamfer (one distance)
                 double d1 = Atof(a[i + 1]); // C's atof, not Draw::Atof

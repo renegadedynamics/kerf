@@ -18,7 +18,7 @@ internal static class FacetedTool
     public static FacetedError CheckTopoDSShape(in Shape aShape)
     {
         Explorer faceExp = new Explorer(), edgeExp = new Explorer();
-        faceExp.Init(aShape, ShapeType.Face);
+        faceExp.Init(aShape, ShapeKind.Face);
         while (faceExp.More())
         {
             Face face = ShapeCasts.Face(faceExp.Current());
@@ -40,8 +40,8 @@ internal static class FacetedTool
                     vDeg = bsplS.VDegree;
                     if (vDeg == 1)
                     {
-                        nUPol = bsplS.UPoleCount;
-                        nVPol = bsplS.VPoleCount;
+                        nUPol = bsplS.UControlPointCount;
+                        nVPol = bsplS.VControlPointCount;
                         if (nUPol != 2 || nVPol != 2)
                         {
                             return FacetedError.SurfaceNotPlane;
@@ -69,8 +69,8 @@ internal static class FacetedTool
                     vDeg = bzS.VDegree;
                     if (vDeg == 1)
                     {
-                        nUPol = bzS.UPoleCount;
-                        nVPol = bzS.VPoleCount;
+                        nUPol = bzS.UControlPointCount;
+                        nVPol = bzS.VControlPointCount;
                         if (nUPol != 2 || nVPol != 2)
                         {
                             return FacetedError.SurfaceNotPlane;
@@ -96,7 +96,7 @@ internal static class FacetedTool
 
             // surface is flat; now check, if the PCurves are linear
 
-            edgeExp.Init(face, ShapeType.Edge);
+            edgeExp.Init(face, ShapeKind.Edge);
             while (edgeExp.More())
             {
                 Edge edge = ShapeCasts.Edge(edgeExp.Current());
@@ -111,7 +111,7 @@ internal static class FacetedTool
                 else if (c2d is BSplineCurve2D)
                 {
                     BSplineCurve2D bspl2d = c2d as BSplineCurve2D;
-                    if ((bspl2d.Degree != 1) || (bspl2d.PoleCount != 2))
+                    if ((bspl2d.Degree != 1) || (bspl2d.ControlPointCount != 2))
                     {
                         return FacetedError.PCurveNotLinear;
                     }
@@ -119,7 +119,7 @@ internal static class FacetedTool
                 else if (c2d is BezierCurve2D)
                 {
                     BezierCurve2D bzC2d = c2d as BezierCurve2D;
-                    if ((bzC2d.Degree != 1) || (bzC2d.PoleCount != 2))
+                    if ((bzC2d.Degree != 1) || (bzC2d.ControlPointCount != 2))
                     {
                         return FacetedError.PCurveNotLinear;
                     }

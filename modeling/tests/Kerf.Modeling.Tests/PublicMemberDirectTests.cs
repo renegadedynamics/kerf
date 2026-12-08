@@ -94,10 +94,10 @@ public class PublicMemberDirectTests
     [Fact]
     public void A_box_seen_from_the_front_and_back_has_opposite_normals()
     {
-        Check.Near(new Vector3D(0, -1, 0), Plane.Front.ZDir);
-        Check.Near(new Vector3D(0, 1, 0), Plane.Back.ZDir);
-        Check.Near(new Vector3D(1, 0, 0), Plane.Front.XDir);
-        Check.Near(new Vector3D(-1, 0, 0), Plane.Back.XDir);
+        Check.Near(new Vector3D(0, -1, 0), Plane.Front.ZDirection);
+        Check.Near(new Vector3D(0, 1, 0), Plane.Back.ZDirection);
+        Check.Near(new Vector3D(1, 0, 0), Plane.Front.XDirection);
+        Check.Near(new Vector3D(-1, 0, 0), Plane.Back.XDirection);
     }
 
     [Fact]
@@ -105,9 +105,9 @@ public class PublicMemberDirectTests
     {
         var aPlane = new Plane(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
         Frame3D aFrame = aPlane.ToFrame3D();
-        Check.Near(new Point3D(1, 2, 3), aFrame.Location);
+        Check.Near(new Point3D(1, 2, 3), aFrame.Origin);
         Check.Near(new Vector3D(0, 1, 0), new Vector3D(aFrame.XDirection));
-        Check.Near(new Vector3D(0, 0, 1), new Vector3D(aFrame.Direction));
+        Check.Near(new Vector3D(0, 0, 1), new Vector3D(aFrame.ZDirection));
     }
 
     [Fact]
@@ -117,9 +117,9 @@ public class PublicMemberDirectTests
         var aTo = new Plane(new Point3D(0, 5, 0), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
         Location aMove = aFrom.LocationBetween(aTo);
         // (1, 0, 0) on the first plane is the world's (2, 0, 0), which on the second plane is (-5, -2, 0)
-        Check.Near(new Point3D(-5, -2, 0), (aMove * new Location(new Point3D(1, 0, 0))).Position);
+        Check.Near(new Point3D(-5, -2, 0), (aMove * new Location(new Point3D(1, 0, 0))).Origin);
         // and between a plane and itself nothing changes
-        Check.Near(new Point3D(1, 2, 3), (aFrom.LocationBetween(aFrom) * new Location(new Point3D(1, 2, 3))).Position);
+        Check.Near(new Point3D(1, 2, 3), (aFrom.LocationBetween(aFrom) * new Location(new Point3D(1, 2, 3))).Origin);
     }
 
     [Fact]
@@ -144,8 +144,8 @@ public class PublicMemberDirectTests
         Assert.Equal(2, aList.Count);
         Assert.Equal(2, aList.LocalLocations.Count);
         Assert.Equal(aList.LocalLocations, aList.Locations);
-        Check.Near(new Point3D(2, 0, 0), aList[1].Position);
-        Assert.Equal(new[] { 1.0, 2.0 }, aList.Select(l => l.Position.X));
+        Check.Near(new Point3D(2, 0, 0), aList[1].Origin);
+        Assert.Equal(new[] { 1.0, 2.0 }, aList.Select(l => l.Origin.X));
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public class PublicMemberDirectTests
         Shape aBefore = new Box(1, 1, 1).Faces().First();
         Shape anAfter = new Box(2, 2, 2).Faces().First();
         Shape aBrought = new Box(3, 3, 3).Faces().First();
-        ModelHistory aHistory = new ModelHistory().AddModified(aBefore, anAfter).WithInputs([aBefore], [aBrought]);
+        ModelHistory aHistory = new ModelHistory().WithModified(aBefore, anAfter).WithInputs([aBefore], [aBrought]);
         // rebuilt from what was there before: not last
         Assert.False(aHistory.IsLast(anAfter));
         // what was brought in, and what nothing accounts for: last

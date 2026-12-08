@@ -57,19 +57,19 @@ internal static class Check
         var held = shape.AsShape();
         if (!shape.IsEmpty)
             Assert.Equal(T.Type, held.Type);
-        else if (T.Type == ShapeType.Compound)
+        else if (T.Type == ShapeKind.Compound)
             return default;
         return shape.IsEmpty ? default : held.As<T>();
     }
 
     /// <summary>The kernel's shape held is an edge or wire.</summary>
-    public static void IsShape1D(IShape shape) => Assert.Equal(1, shape.IsEmpty ? 1 : shape.AsShape().Type is ShapeType.Edge or ShapeType.Wire ? 1 : 0);
+    public static void IsShape1D(IShape shape) => Assert.Equal(1, shape.IsEmpty ? 1 : shape.AsShape().Type is ShapeKind.Edge or ShapeKind.Wire ? 1 : 0);
 
     /// <summary>The kernel's shape held is a face or shell.</summary>
-    public static void IsShape2D(IShape shape) => Assert.Equal(2, shape.IsEmpty ? 2 : shape.AsShape().Type is ShapeType.Face or ShapeType.Shell ? 2 : 0);
+    public static void IsShape2D(IShape shape) => Assert.Equal(2, shape.IsEmpty ? 2 : shape.AsShape().Type is ShapeKind.Face or ShapeKind.Shell ? 2 : 0);
 
     /// <summary>The kernel's shape held is a solid or compound.</summary>
-    public static void IsShape3D(IShape shape) => Assert.Equal(3, shape.IsEmpty ? 3 : shape.AsShape().Type is ShapeType.Solid or ShapeType.Compound or ShapeType.CompSolid ? 3 : 0);
+    public static void IsShape3D(IShape shape) => Assert.Equal(3, shape.IsEmpty ? 3 : shape.AsShape().Type is ShapeKind.Solid or ShapeKind.Compound or ShapeKind.CompositeSolid ? 3 : 0);
 
     /// <summary>A shape's location, through the interface: the kernel's internal <c>Location()</c> hides the extension on the struct here, as the tests see the kernel's internals.</summary>
     public static Location LocationOf(IShape shape) => shape.Location;
@@ -79,11 +79,11 @@ internal static class Check
 
     /// <summary>The same shape: the same data at the same place, either orientation, as the layer's shapes compared before unit 10Q.</summary>
     public static void Same<TA, TB>(TA expected, TB actual) where TA : IShape where TB : IShape =>
-        Assert.True(expected.SameAs(actual), $"Expected {expected.AsShape().Describe()} but got {actual.AsShape().Describe()}");
+        Assert.True(expected.IsSame(actual), $"Expected {expected.AsShape().Describe()} but got {actual.AsShape().Describe()}");
 
     /// <summary>Not the same shape.</summary>
     public static void NotSame<TA, TB>(TA expected, TB actual) where TA : IShape where TB : IShape =>
-        Assert.False(expected.SameAs(actual), $"Both are {actual.AsShape().Describe()}");
+        Assert.False(expected.IsSame(actual), $"Both are {actual.AsShape().Describe()}");
 
     public static double[] Of(Point3D v) => [v.X, v.Y, v.Z];
 

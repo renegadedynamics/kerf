@@ -77,7 +77,7 @@ internal class IntQuadQuad
             global::Kerf.Engine.Geometry.ElSLib.Parameters(gpObj, pt, out u, out v);
             Point3D pProj = global::Kerf.Engine.Geometry.ElSLib.Value(u, v, gpObj);
 
-            if (pt.SquareDistanceTo(pProj) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+            if (pt.DistanceSquaredTo(pProj) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
                 // aPt is not an intersection point
                 continue;
@@ -399,7 +399,7 @@ internal class IntQuadQuad
         //--                 Cyl.Position() -> Ax2
         //----------------------------------------------------------------------
         quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref q1,
-                             cyl.Position);
+                             cyl.CoordinateSystem);
 
         //----------------------------------------------------------------------
         //-- Parameterization of Cylinder Cyl:
@@ -700,8 +700,8 @@ internal class IntQuadQuad
         //
         quad.Coefficients(out qxx, out qyy, out qzz, out qxy, out qxz, out qyz, out qx, out qy, out qz, out q1);
         //
-        CoordinateSystem tAx3 = cone.Position;
-        tAx3 = tAx3.WithLocation(cone.Apex);
+        CoordinateSystem tAx3 = cone.CoordinateSystem;
+        tAx3 = tAx3.WithOrigin(cone.Apex);
         quad.NewCoefficients(ref qxx, ref qyy, ref qzz, ref qxy, ref qxz, ref qyz, ref qx, ref qy, ref qz, ref q1, tAx3);
         //
         tgAngle = 1.0 / (Math.Tan(cone.SemiAngle));

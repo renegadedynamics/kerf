@@ -46,8 +46,8 @@ internal sealed class MeshTestCheckTopology(Shape theShape)
     {
         var aMapF = new IndexedSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
         var aMapEF = new IndexedMap<Shape, NCollection_List<Shape>>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-        global::Kerf.Engine.Topology.Exploration.MapShapes(myShape, ShapeType.Face, aMapF);
-        global::Kerf.Engine.Topology.Exploration.MapShapesAndAncestors(myShape, ShapeType.Edge, ShapeType.Face, aMapEF);
+        global::Kerf.Engine.Topology.Exploration.MapShapes(myShape, ShapeKind.Face, aMapF);
+        global::Kerf.Engine.Topology.Exploration.MapShapesAndAncestors(myShape, ShapeKind.Edge, ShapeKind.Face, aMapEF);
 
         // check polygons
         for (int ie = 1; ie <= aMapEF.Count; ie++)
@@ -99,13 +99,13 @@ internal sealed class MeshTestCheckTopology(Shape theShape)
                 int iF2 = aMapF.IndexOf(aFace2) + 1;
                 int i1 = aNodes1.Lower();
                 int i2 = aNodes2.Lower();
-                Transform3D aTrsf1 = aFace1.Placement.Transformation;
-                Transform3D aTrsf2 = aFace2.Placement.Transformation;
+                Transform3D aTrsf1 = aFace1.Placement.Transform;
+                Transform3D aTrsf2 = aFace2.Placement.Transform;
                 for (; i1 <= aNodes1.Upper(); i1++, i2++)
                 {
                     Point3D aP1 = aT1.Node(aNodes1[i1]).Transformed(aTrsf1);
                     Point3D aP2 = aT2.Node(aNodes2[i2]).Transformed(aTrsf2);
-                    double aSqDist = aP1.SquareDistanceTo(aP2);
+                    double aSqDist = aP1.DistanceSquaredTo(aP2);
                     if (aSqDist > aSqDefle)
                     {
                         // OCCT bug: it records the polygon's indices i1 and i2, which tricheck prints as nodes
@@ -130,11 +130,11 @@ internal sealed class MeshTestCheckTopology(Shape theShape)
                 continue;
             }
 
-            Transform3D aTrsf = aLoc.Transformation;
+            Transform3D aTrsf = aLoc.Transform;
 
             // remember boundary nodes
             var aMapBndNodes = new HashSet<int>();
-            for (var ex = new global::Kerf.Engine.Topology.Explorer(aFace, ShapeType.Edge); ex.More(); ex.Next())
+            for (var ex = new global::Kerf.Engine.Topology.Explorer(aFace, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 PolygonOnTriangulation? aPoly = Tool.PolygonOnTriangulation(global::Kerf.Engine.Topology.ShapeCasts.Edge(ex.Current()), aT, aLoc);
                 if (aPoly is null)

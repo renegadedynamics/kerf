@@ -56,7 +56,7 @@ internal sealed class FuncCylinderLSDist : MultipleVarFunctionWithGradient
         for (i = _points!.Lower(); i <= _points.Upper(); ++i)
         {
             var v = new Vector3D(_points.Value(i) - loc);
-            double d2 = v.CrossSquareMagnitude(new Vector3D(_dir));
+            double d2 = v.CrossMagnitudeSquared(new Vector3D(_dir));
             double d = d2 - r2;
             f += d * d;
         }
@@ -76,7 +76,7 @@ internal sealed class FuncCylinderLSDist : MultipleVarFunctionWithGradient
         for (i = _points!.Lower(); i <= _points.Upper(); ++i)
         {
             var v = new Vector3D(_points.Value(i) - loc);
-            double d2 = v.CrossSquareMagnitude(new Vector3D(_dir));
+            double d2 = v.CrossMagnitudeSquared(new Vector3D(_dir));
             double d = d2 - r2;
             double dx0 = 2.0 * (v.Z * x - v.X * z) * z - 2.0 * (v.X * y - v.Y * x) * y;
             double dy0 = -2.0 * (v.Y * z - v.Z * y) * z + 2.0 * (v.X * y - v.Y * x) * x;
@@ -105,7 +105,7 @@ internal sealed class FuncCylinderLSDist : MultipleVarFunctionWithGradient
         for (i = _points!.Lower(); i <= _points.Upper(); ++i)
         {
             var v = new Vector3D(_points.Value(i) - loc);
-            double d2 = v.CrossSquareMagnitude(new Vector3D(_dir));
+            double d2 = v.CrossMagnitudeSquared(new Vector3D(_dir));
             double d = d2 - r2;
             double dx0 = 2.0 * (v.Z * x - v.X * z) * z - 2.0 * (v.X * y - v.Y * x) * y;
             double dy0 = -2.0 * (v.Y * z - v.Z * y) * z + 2.0 * (v.X * y - v.Y * x) * x;

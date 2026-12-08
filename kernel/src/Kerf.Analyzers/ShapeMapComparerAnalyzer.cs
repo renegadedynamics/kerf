@@ -55,7 +55,7 @@ public sealed class ShapeMapComparerAnalyzer : DiagnosticAnalyzer
         "Face",
         "Shell",
         "Solid",
-        "CompSolid",
+        "CompositeSolid",
         "Compound");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);

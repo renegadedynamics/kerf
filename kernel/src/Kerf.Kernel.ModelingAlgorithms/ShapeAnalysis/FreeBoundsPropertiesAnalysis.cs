@@ -129,7 +129,7 @@ internal sealed class FreeBoundsPropertiesAnalysis
     }
 
     /// <summary>True if a shape is loaded.</summary>
-    public bool IsLoaded => !(_shape.IsNull);
+    public bool IsLoaded => !(_shape.IsDefault);
 
     /// <summary>The shape.</summary>
     public Shape Shape() => _shape;

@@ -194,7 +194,7 @@ public class Adaptor3d_IsoCurveTests
         Assert.Equal(C2, aU.Continuity());
         // The iso-curve's B-spline is the surface's own UIso, and evaluates as the adaptor does
         BSplineCurve3D anIso = aU.BSpline();
-        Assert.Equal(4, anIso.PoleCount);
+        Assert.Equal(4, anIso.ControlPointCount);
         for (int k = 0; k <= 8; k++)
         {
             double t = aU.FirstParameter() + (aU.LastParameter() - aU.FirstParameter()) * k / 8.0;
@@ -223,7 +223,7 @@ public class Adaptor3d_IsoCurveTests
         TestSurfaceAdaptor anExt = MakeSurface("extrusion");
         IsoCurve anEV = new IsoCurve(anExt, IsoV, 1.5);
         Circle3D aC = anEV.Circle();
-        Assert.True(aC.Location.IsEqual(new Point3D(0, 0, 0).Translated(1.5 * new Vector3D(new Direction3D(0.1, 0.2, 1.0))), 1e-12));
+        Assert.True(aC.Origin.IsEqual(new Point3D(0, 0, 0).Translated(1.5 * new Vector3D(new Direction3D(0.1, 0.2, 1.0))), 1e-12));
         EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.NoSuchObjectException>(() => anEV.Hyperbola());
         EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.NoSuchObjectException>(() => anEV.Parabola());
     }

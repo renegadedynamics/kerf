@@ -60,7 +60,7 @@ public class FilletBlendTests
         chfi3d.Build();
         Assert.False(chfi3d.IsDone);
 
-        Built<Shape> made = tee.Fillet(edges, radius).Value;
+        ShapeWithHistory<Shape> made = tee.Fillet(edges, radius).Value;
         Shape shape = made.Shape;
         Assert.True(shape.Validate().IsValid);
         Assert.Empty(EdgeCrossings.All(tee, shape));
@@ -71,7 +71,7 @@ public class FilletBlendTests
         // Each edge's history gives its fillet, and the edges are gone
         foreach (Edge edge in edges)
         {
-            Assert.Single(made.History.Generated(edge), s => s.Type == ShapeType.Face);
+            Assert.Single(made.History.Generated(edge), s => s.Type == ShapeKind.Face);
             Assert.True(made.History.IsRemoved(edge));
         }
     }
@@ -90,7 +90,7 @@ public class FilletBlendTests
         Assert.Equal(6, edges.Length);
         Assert.Contains(tee.AllFaces(), f => f.Orientation == Orientation.Reversed && new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Cylinder);
 
-        EngineOutcome? outcome = FilletLimits.AfterAlgorithm(tee, [.. edges.Select(e => new FilletSpec(e, radius))], FilletOptions.Default);
+        EngineOutcome? outcome = FilletLimits.AfterAlgorithm(tee, [.. edges.Select(e => new EdgeFillet(e, radius))], FilletOptions.Default);
         Assert.NotNull(outcome);
         Shape shape = outcome.Value.Shape();
         Assert.True(shape.Validate().IsValid);
@@ -110,7 +110,7 @@ public class FilletBlendTests
         // ball by 3e-5 at 0.3 and 1.6e-2 at 2.5: occt-issues.md)
         Shape tee = Tee();
         Edge[] edges = Meeting(tee);
-        EngineOutcome? outcome = FilletLimits.AfterAlgorithm(tee, [.. edges.Select(e => new FilletSpec(e, radius))], FilletOptions.Default);
+        EngineOutcome? outcome = FilletLimits.AfterAlgorithm(tee, [.. edges.Select(e => new EdgeFillet(e, radius))], FilletOptions.Default);
         Assert.NotNull(outcome);
         Shape shape = outcome.Value.Shape();
         Assert.True(shape.Validate().IsValid);
@@ -126,10 +126,10 @@ public class FilletBlendTests
     {
         // Two equal cylinders' common, a Steinmetz solid: its edges are the same half ellipses, convex, and the ball runs inside
         Shape common = Solid.Cylinder(5, 20, new Frame3D(new Point3D(0, 0, -10), Direction3D.D.Z, Direction3D.D.X)).Value.Shape
-                            .Common(Solid.Cylinder(5, 30, new Frame3D(new Point3D(0, -15, 0), Direction3D.D.Y, Direction3D.D.X)).Value.Shape).Value.Shape;
+                            .Intersect(Solid.Cylinder(5, 30, new Frame3D(new Point3D(0, -15, 0), Direction3D.D.Y, Direction3D.D.X)).Value.Shape).Value.Shape;
         Edge[] edges = Meeting(common);
         Assert.NotEmpty(edges);
-        EngineOutcome? outcome = FilletLimits.AfterAlgorithm(common, [.. edges.Select(e => new FilletSpec(e, radius))], FilletOptions.Default);
+        EngineOutcome? outcome = FilletLimits.AfterAlgorithm(common, [.. edges.Select(e => new EdgeFillet(e, radius))], FilletOptions.Default);
         Assert.NotNull(outcome);
         Shape shape = outcome.Value.Shape();
         Assert.True(shape.Validate().IsValid);
@@ -145,7 +145,7 @@ public class FilletBlendTests
         Shape tee = Tee(2);
         Edge[] edges = Meeting(tee, 2);
         Assert.NotEmpty(edges);
-        Assert.Null(FilletLimits.AfterAlgorithm(tee, [.. edges.Select(e => new FilletSpec(e, 0.3))], FilletOptions.Default));
+        Assert.Null(FilletLimits.AfterAlgorithm(tee, [.. edges.Select(e => new EdgeFillet(e, 0.3))], FilletOptions.Default));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class FilletBlendTests
     {
         Shape tee = Tee();
         Edge[] edges = Meeting(tee);
-        Assert.Null(FilletLimits.AfterAlgorithm(tee, [.. edges.Select((e, i) => new FilletSpec(e, i == 0 ? 0.03 : 0.02))], FilletOptions.Default));
+        Assert.Null(FilletLimits.AfterAlgorithm(tee, [.. edges.Select((e, i) => new EdgeFillet(e, i == 0 ? 0.03 : 0.02))], FilletOptions.Default));
     }
 
     // ChFi3d's own fillets on the tee are on the ball (decision 2156). 15R found them off it, as OCCT's are (decision 2141;
@@ -617,7 +617,7 @@ public class FilletBlendTests
                         double u = acrossU ? u0 + (u1 - u0) * across : u0 + (u1 - u0) * along;
                         double v = acrossU ? v0 + (v1 - v0) * along : v0 + (v1 - v0) * across;
                         surface.D1(u, v, out Point3D p, out Vector3D du, out Vector3D dv);
-                        Vector3D n = du.Crossed(dv);
+                        Vector3D n = du.Cross(dv);
                         n = n.Divided(n.Magnitude);
                         return new[] { 1.0, -1.0 }.Select(side =>
                         {
@@ -740,7 +740,7 @@ public class FilletBlendTests
                         double u = surface.FirstUParameter() + (surface.LastUParameter() - surface.FirstUParameter()) * a / 40;
                         double v = surface.FirstVParameter() + (surface.LastVParameter() - surface.FirstVParameter()) * b / 8;
                         surface.D1(u, v, out Point3D p, out Vector3D du, out Vector3D dv);
-                        Vector3D n = du.Crossed(dv);
+                        Vector3D n = du.Cross(dv);
                         n = n.Divided(n.Magnitude).Multiplied(radius);
                         Point3D outside = new(p.X + n.X, p.Y + n.Y, p.Z + n.Z), inside = new(p.X - n.X, p.Y - n.Y, p.Z - n.Z);
                         worst = Math.Max(worst, Math.Min(Math.Max(Math.Abs(first(outside) - radius), Math.Abs(second(outside) - radius)),
@@ -773,7 +773,7 @@ public class FilletBlendTests
                     double u = surface.FirstUParameter() + (surface.LastUParameter() - surface.FirstUParameter()) * i / 40;
                     double v = surface.FirstVParameter() + (surface.LastVParameter() - surface.FirstVParameter()) * j / 8;
                     surface.D1(u, v, out Point3D p, out Vector3D du, out Vector3D dv);
-                    Vector3D n = du.Crossed(dv);
+                    Vector3D n = du.Cross(dv);
                     n = n.Divided(n.Magnitude).Multiplied(sign * side * radius);
                     double x = p.X + n.X, y = p.Y + n.Y, z = p.Z + n.Z;
                     Assert.Equal(5 + side * radius, Math.Sqrt(x * x + y * y), 1e-6);

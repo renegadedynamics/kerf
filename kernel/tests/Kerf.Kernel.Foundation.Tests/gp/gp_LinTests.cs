@@ -13,7 +13,7 @@ public class gp_LinTest
     {
         Axis3D anAx1 = new(new Point3D(1.0, 2.0, 3.0), new Direction3D(1.0, 0.0, 0.0));
         Line3D aLin = new(anAx1);
-        Assert.True(aLin.Location.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
+        Assert.True(aLin.Origin.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
         Assert.True(aLin.Direction.IsEqual(new Direction3D(1.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Angular()));
     }
 
@@ -21,7 +21,7 @@ public class gp_LinTest
     public void ConstructorFromPointAndDir()
     {
         Line3D aLin = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
-        Assert.True(aLin.Location.IsEqual(new Point3D(0.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
+        Assert.True(aLin.Origin.IsEqual(new Point3D(0.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
         Assert.True(aLin.Direction.IsEqual(new Direction3D(0.0, 0.0, 1.0), global::Kerf.Engine.Foundation.Precision.Angular()));
     }
 
@@ -74,7 +74,7 @@ public class gp_LinTest
         Line3D aLin = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(1.0, 0.0, 0.0));
         Vector3D aVec = new(0.0, 5.0, 0.0);
         Line3D aTranslated = aLin.Translated(aVec);
-        Assert.Equal(5.0, aTranslated.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(5.0, aTranslated.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -83,8 +83,8 @@ public class gp_LinTest
         Line3D aLin = new(new Point3D(1.0, 0.0, 0.0), new Direction3D(1.0, 0.0, 0.0));
         Axis3D anAxis = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
         Line3D aRotated = aLin.Rotated(anAxis, M_PI_2);
-        Assert.Equal(0.0, aRotated.Location.X, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(1.0, aRotated.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(0.0, aRotated.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(1.0, aRotated.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.True(aRotated.Direction.IsEqual(new Direction3D(0.0, 1.0, 0.0), global::Kerf.Engine.Foundation.Precision.Angular()));
     }
 
@@ -94,7 +94,7 @@ public class gp_LinTest
         Line3D aLin = new(new Point3D(1.0, 1.0, 0.0), new Direction3D(1.0, 0.0, 0.0));
         Axis3D anAxis = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(1.0, 0.0, 0.0));
         Line3D aMirrored = aLin.Mirrored(anAxis);
-        Assert.Equal(-1.0, aMirrored.Location.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(-1.0, aMirrored.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public class gp_LinTest
         Line3D aLin = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(1.0, 0.0, 0.0));
         Transform3D aTrsf = new Transform3D().WithTranslation(new Vector3D(0.0, 0.0, 10.0));
         Line3D aTransformed = aLin.Transformed(aTrsf);
-        Assert.Equal(10.0, aTransformed.Location.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(10.0, aTransformed.Origin.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 }
 
@@ -124,7 +124,7 @@ public class gp_Lin2dTest
         // Origin (closest point to global origin on the line) must be
         // X_0 ~= -1.9999999999999999e-20, Y_0 ~= 2
         Line2D aLin2d = new(1e-20, -1.0, 2.0);
-        Point2D anOrigin = aLin2d.Location;
+        Point2D anOrigin = aLin2d.Origin;
         Assert.Equal(-1.9999999999999999e-20, anOrigin.X, 1e-25);
         Assert.Equal(2.0, anOrigin.Y, 0.001);
     }

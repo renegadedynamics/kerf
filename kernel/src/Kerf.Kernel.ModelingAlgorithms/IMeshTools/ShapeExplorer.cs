@@ -28,7 +28,7 @@ internal class ShapeExplorer : ShapeModel
     public virtual void Accept(ShapeVisitor visitor)
     {
         // Explore all free edges in shape.
-        VisitEdges(visitor, GetShape(), true, ShapeType.Edge, ShapeType.Face);
+        VisitEdges(visitor, GetShape(), true, ShapeKind.Edge, ShapeKind.Face);
 
         // Explore all related to some face edges in shape.
         // make array of faces suitable for processing (excluding faces without surface)
@@ -54,7 +54,7 @@ internal class ShapeExplorer : ShapeModel
             }
 
             // Explore all edges in face.
-            VisitEdges(visitor, face, false, ShapeType.Edge);
+            VisitEdges(visitor, face, false, ShapeKind.Edge);
 
             // Store only forward faces in order to prevent inverse issue.
             visitor.Visit(ShapeCasts.Face(face.Oriented(Forward)));
@@ -66,8 +66,8 @@ internal class ShapeExplorer : ShapeModel
     private static void VisitEdges(ShapeVisitor visitor,
                                    in Shape shape,
                                    bool isResetLocation,
-                                   ShapeType toFind,
-                                   ShapeType toAvoid = ShapeType.Shape)
+                                   ShapeKind toFind,
+                                   ShapeKind toAvoid = ShapeKind.Shape)
     {
         var edgesIt = new Explorer(shape, toFind, toAvoid);
         for (; edgesIt.More(); edgesIt.Next())

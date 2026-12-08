@@ -14,7 +14,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Topology;
 using System.Globalization;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -59,8 +59,8 @@ internal static class ReconComparison
         for (int i = 1; i <= aDS.NbShapes(); i++)
         {
             Shape S = aDS.Shape(i);
-            if (S.Type == ShapeType.Solid
-                || (S.Type == ShapeType.Shell && aDS.ShapeInterferences(i).Extent() > 0))
+            if (S.Type == ShapeKind.Solid
+                || (S.Type == ShapeKind.Shell && aDS.ShapeInterferences(i).Extent() > 0))
             {
                 aSolids.Add(i);
             }
@@ -87,14 +87,14 @@ internal static class ReconComparison
         for (int i = 1; i <= aDS.NbShapes(); i++)
         {
             Shape S = aDS.Shape(i);
-            if (S.Type != ShapeType.Edge || !aCoup.IsSplit(S, In))
+            if (S.Type != ShapeKind.Edge || !aCoup.IsSplit(S, In))
             {
                 continue;
             }
             foreach (Shape aNewE in aCoup.Splits(S, In))
             {
                 double aTolE = Tool.Tolerance(ShapeCasts.Edge(aNewE));
-                for (Explorer exv = new(aNewE, ShapeType.Vertex); exv.More(); exv.Next())
+                for (Explorer exv = new(aNewE, ShapeKind.Vertex); exv.More(); exv.Next())
                 {
                     Vertex v = ShapeCasts.Vertex(exv.Current());
                     if (aTolE > Tool.Tolerance(v) && !v.Locked())
@@ -145,7 +145,7 @@ internal static class ReconComparison
         return p.Mass();
     }
 
-    internal static int Count(in Shape S, ShapeType T)
+    internal static int Count(in Shape S, ShapeKind T)
     {
         IndexedSet<Shape> M = new(ShapeHasher.Instance);
         Exploration.MapShapes(S, T, M);
@@ -178,8 +178,8 @@ internal static class ReconComparison
     {
         Analyzer an = new(S);
         SortedSet<string> aFaults = [];
-        ShapeType[] aTypes = [ShapeType.Solid, ShapeType.Shell, ShapeType.Face, ShapeType.Wire, ShapeType.Edge, ShapeType.Vertex];
-        foreach (ShapeType T in aTypes)
+        ShapeKind[] aTypes = [ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face, ShapeKind.Wire, ShapeKind.Edge, ShapeKind.Vertex];
+        foreach (ShapeKind T in aTypes)
         {
             for (Explorer exp = new(S, T); exp.More(); exp.Next())
             {
@@ -217,7 +217,7 @@ internal static class ReconComparison
         {
             d.Add($"area {a1:G9} | {a2:G9}");
         }
-        foreach (ShapeType T in new[] { ShapeType.Solid, ShapeType.Shell, ShapeType.Face, ShapeType.Edge, ShapeType.Vertex })
+        foreach (ShapeKind T in new[] { ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex })
         {
             int n1 = Count(aNative, T), n2 = Count(aMine, T);
             if (n1 != n2)
@@ -249,9 +249,9 @@ internal static class ReconComparison
 
         // the history, as sets of (surface type, area): the faces of each surface and the images of each input face
         IndexedSet<Shape> aNF = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aNative, ShapeType.Face, aNF);
+        Exploration.MapShapes(aNative, ShapeKind.Face, aNF);
         IndexedSet<Shape> aMF = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aMine, ShapeType.Face, aMF);
+        Exploration.MapShapes(aMine, ShapeKind.Face, aMF);
         IEnumerable<Shape> NativeFaces(int[] theIdx) => theIdx.Where(i => i > 0).Select(i => aNF[i - 1]);
         for (int i = 1; i <= theCase.NewFaces.Count; i++)
         {
@@ -272,7 +272,7 @@ internal static class ReconComparison
             }
         }
         IndexedSet<Shape> aIF = new(ShapeHasher.Instance);
-        Exploration.MapShapes(theRun.Input, ShapeType.Face, aIF);
+        Exploration.MapShapes(theRun.Input, ShapeKind.Face, aIF);
         for (int i = 1; i <= theCase.Modified.Count; i++)
         {
             Shape F = aIF[i - 1];
@@ -294,11 +294,11 @@ internal static class ReconComparison
         }
         // the input's solids: BRepFilletAPI's IsDeleted and Modified read the reconstruction's splits (unit 7R3)
         IndexedSet<Shape> aIS = new(ShapeHasher.Instance);
-        Exploration.MapShapes(theRun.Input, ShapeType.Solid, aIS);
+        Exploration.MapShapes(theRun.Input, ShapeKind.Solid, aIS);
         IndexedSet<Shape> aNS = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aNative, ShapeType.Solid, aNS);
+        Exploration.MapShapes(aNative, ShapeKind.Solid, aNS);
         IndexedSet<Shape> aMS = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aMine, ShapeType.Solid, aMS);
+        Exploration.MapShapes(aMine, ShapeKind.Solid, aMS);
         for (int i = 1; i <= Math.Min(theCase.Solids.Count, aIS.Count); i++)
         {
             Shape S = aIS[i - 1];

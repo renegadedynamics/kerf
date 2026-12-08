@@ -7,7 +7,7 @@ using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Geometry;
 using Xunit.Abstractions;
-using static Kerf.Geometry.ParametrizationType;
+using static Kerf.Geometry.ParametrizationKind;
 using static Kerf.Engine.Extrema.ExtAlgo;
 using static Kerf.Engine.Extrema.ExtFlag;
 
@@ -52,9 +52,9 @@ public class GeomAPIOracleTests(ITestOutputHelper output)
     {
         theO.Same(theNative.Degree(), thePort.Degree, $"{theWhat} degree");
         theO.Same(theNative.IsPeriodic(), thePort.IsPeriodic, $"{theWhat} periodic");
-        theO.Same(theNative.NbPoles(), thePort.PoleCount, $"{theWhat} NbPoles");
+        theO.Same(theNative.NbPoles(), thePort.ControlPointCount, $"{theWhat} NbPoles");
         theO.Same(theNative.NbKnots(), thePort.KnotCount, $"{theWhat} NbKnots");
-        for (int i = 1; i <= thePort.PoleCount; i++)
+        for (int i = 1; i <= thePort.ControlPointCount; i++)
         {
             using N.gp_Pnt aNP = theNative.Pole(i);
             theO.Same(aNP, thePort.Pole(i), $"{theWhat} pole {i}", theTolerance);
@@ -383,7 +383,7 @@ public class GeomAPIOracleTests(ITestOutputHelper output)
             double aTolerance;
             if (aMethod == 0)
             {
-                global::Kerf.Geometry.ParametrizationType aParType = anOracle.Int(0, 2) switch
+                global::Kerf.Geometry.ParametrizationKind aParType = anOracle.Int(0, 2) switch
                 {
                     0 => ChordLength,
                     1 => Centripetal,

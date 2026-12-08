@@ -87,7 +87,7 @@ public class ShapeHistoryTests
         Assert.Equal((4, 2, 0, 4), (untouched, modified, generated, other));
         var circles = fused.Edges().Where(e => trace.IsGenerated(e)).ToList();
         Assert.True(circles.Count >= 2);
-        Assert.All(circles, e => Assert.Equal(GeomType.Circle, e.GeomType));
+        Assert.All(circles, e => Assert.Equal(GeometryKind.Circle, e.GeomType));
     }
 
     [Fact]
@@ -119,9 +119,9 @@ public class ShapeHistoryTests
         var history = ModelHistory.FromAlgorithm(s => prism.History.Modified(s), s => prism.History.Generated(s), [square], prism.Shape);
         // The kernel's extrusion history also generates each sub-shape's copy in the top cap (decision 1558)
         foreach (var edge in square.Edges())
-            Assert.Single(history.Generated(edge), g => g.Type == ShapeType.Face);
+            Assert.Single(history.Generated(edge), g => g.Type == ShapeKind.Face);
         foreach (var vertex in square.Vertices())
-            Assert.Single(history.Generated(vertex), g => g.Type == ShapeType.Edge);
+            Assert.Single(history.Generated(vertex), g => g.Type == ShapeKind.Edge);
         Assert.False(history.IsRemoved(square));
     }
 
@@ -155,7 +155,7 @@ public class ShapeHistoryTests
         {
             var placed = history.Modified(face);
             Assert.Single(placed);
-            Assert.True(placed[0].IsPartner(face));
+            Assert.True(placed[0].SharesGeometryWith(face));
             Assert.False(placed[0].IsSame(face));
         }
         // nothing moved, nothing recorded
@@ -168,8 +168,8 @@ public class ShapeHistoryTests
     public void RelocationHistoryPreservesRelativeLocations()
     {
         using var log = HistoryLog.Open();
-        var initial = new Pos(3, -5, 7) * new Rotation(11, 23, 37);
-        Location[] motions = [new Pos(13, -7, 5), new Rotation(17, 31, -23), new Pos(-4, 8, 2) * new Rotation(-29, 7, 41)];
+        var initial = new Translation(3, -5, 7) * new Rotation(11, 23, 37);
+        Location[] motions = [new Translation(13, -7, 5), new Rotation(17, 31, -23), new Translation(-4, 8, 2) * new Rotation(-29, 7, 41)];
         Solid[] startingShapes = [_box, _box, _box.Moved(initial)];
 
         foreach (var (before, motion) in startingShapes.Zip(motions))
@@ -184,9 +184,9 @@ public class ShapeHistoryTests
             }
         }
 
-        var movedOccurrences = _box.Moved(new Pos(20, 0, 0)) + _box.Moved(new Pos(-20, 0, 0));
+        var movedOccurrences = _box.Moved(new Translation(20, 0, 0)) + _box.Moved(new Translation(-20, 0, 0));
         Assert.IsType<ModelHistory>(movedOccurrences.History);
-        var motion2 = new Pos(1, 2, 3) * new Rotation(19, 13, -7);
+        var motion2 = new Translation(1, 2, 3) * new Rotation(19, 13, -7);
         var relocated = movedOccurrences.Moved(motion2);
         var history2 = ModelHistory.FromRelocation(movedOccurrences, relocated);
         foreach (var subshape in ModelHistory.TrackedSubshapes([movedOccurrences]))
@@ -251,8 +251,8 @@ public class ShapeHistoryTests
         var recorded = CompoundObjects.Box(10, 10, 10) - CompoundObjects.Cylinder(2, 20);
         var originalHistory = recorded.History;
         Assert.NotNull(originalHistory);
-        var originalInputs = (originalHistory.Before.Select(Snapshot).ToList(), originalHistory.Brought.Select(Snapshot).ToList());
-        var inputSubshapes = ModelHistory.TrackedSubshapes([.. originalHistory.Before, .. originalHistory.Brought]);
+        var originalInputs = (originalHistory.ExistingInputs.Select(Snapshot).ToList(), originalHistory.AddedInputs.Select(Snapshot).ToList());
+        var inputSubshapes = ModelHistory.TrackedSubshapes([.. originalHistory.ExistingInputs, .. originalHistory.AddedInputs]);
         var rawMappings = inputSubshapes.Select(sub => (
             Original: Snapshot(sub),
             Modified: originalHistory.Modified(sub).Select(Snapshot).ToList(),
@@ -260,7 +260,7 @@ public class ShapeHistoryTests
             Removed: originalHistory.IsRemoved(sub))).ToList();
         var originalAnswers = Answers(recorded);
 
-        var location = new Pos(12, -8, 5) * new Rotation(13, 0, 29);
+        var location = new Translation(12, -8, 5) * new Rotation(13, 0, 29);
         var inverseLocation = location.ToTransform3D().Inverted();
         var operations = new List<(string Name, ModelShape Placed, Transform3D Inverse)>
         {
@@ -269,30 +269,30 @@ public class ShapeHistoryTests
             ("located", recorded.Located(location), inverseLocation),
         };
 
-        var initialLocation = new Pos(4, -3, 8) * new Rotation(17, 29, -11);
+        var initialLocation = new Translation(4, -3, 8) * new Rotation(17, 29, -11);
         var starting = recorded.Located(initialLocation);
-        var absoluteLocation = new Pos(-9, 6, 13) * new Rotation(-23, 7, 41);
+        var absoluteLocation = new Translation(-9, 6, 13) * new Rotation(-23, 7, 41);
         operations.Add(("absolute location from placed source", starting.Located(absoluteLocation),
                         absoluteLocation.ToTransform3D().Inverted()));
 
-        var firstLocation = new Pos(9, 2, -6) * new Rotation(5, 37, 19);
-        var secondLocation = new Pos(-7, 12, 3) * new Rotation(-31, 13, 2);
+        var firstLocation = new Translation(9, 2, -6) * new Rotation(5, 37, 19);
+        var secondLocation = new Translation(-7, 12, 3) * new Rotation(-31, 13, 2);
         var repeated = recorded.Located(firstLocation).Located(secondLocation);
         operations.Add(("repeated absolute location", repeated, secondLocation.ToTransform3D().Inverted()));
 
-        operations.Add(("rotated copy", recorded.Rotate(Axis.Z, 31, transform: true), new Rotation(0, 0, -31).ToTransform3D()));
+        operations.Add(("rotated copy", recorded.Rotated(Axis.Z, 31, transformGeometry: true), new Rotation(0, 0, -31).ToTransform3D()));
 
         var mirrorTransform = new Transform3D();
         var origin = Plane.YZ.Origin;
-        var normal = Plane.YZ.ZDir.ToDirection();
+        var normal = Plane.YZ.ZDirection.ToDirection();
         var ax2 = new Frame3D(origin, normal);
         mirrorTransform = mirrorTransform.WithMirror(ax2);
-        operations.Add(("mirror copy", recorded.Mirror(Plane.YZ), mirrorTransform));
+        operations.Add(("mirror copy", recorded.Mirrored(Plane.YZ), mirrorTransform));
 
         var scaleInverse = new Transform3D();
         var centre = new Point3D(0, 0, 0);
         scaleInverse = scaleInverse.WithScale(centre, 0.5);
-        operations.Add(("scale copy", recorded.Scale(2), scaleInverse));
+        operations.Add(("scale copy", recorded.Scaled(2), scaleInverse));
 
         foreach (var (name, placed, inverse) in operations)
         {
@@ -307,18 +307,18 @@ public class ShapeHistoryTests
         }
 
         Assert.Same(originalHistory, recorded.History);
-        Assert.Equal(originalInputs.Item1.Count, originalHistory.Before.Count);
-        Assert.Equal(originalInputs.Item2.Count, originalHistory.Brought.Count);
-        Assert.True(originalHistory.Before.Zip(originalInputs.Item1).All(p => p.First.IsEqual(p.Second)));
-        Assert.True(originalHistory.Brought.Zip(originalInputs.Item2).All(p => p.First.IsEqual(p.Second)));
+        Assert.Equal(originalInputs.Item1.Count, originalHistory.ExistingInputs.Count);
+        Assert.Equal(originalInputs.Item2.Count, originalHistory.AddedInputs.Count);
+        Assert.True(originalHistory.ExistingInputs.Zip(originalInputs.Item1).All(p => p.First.IsSameAndOriented(p.Second)));
+        Assert.True(originalHistory.AddedInputs.Zip(originalInputs.Item2).All(p => p.First.IsSameAndOriented(p.Second)));
         foreach (var (original, modified, generated, removed) in rawMappings)
         {
             var currentModified = originalHistory.Modified(original);
             var currentGenerated = originalHistory.Generated(original);
             Assert.Equal(modified.Count, currentModified.Length);
             Assert.Equal(generated.Count, currentGenerated.Length);
-            Assert.True(currentModified.Zip(modified).All(p => p.First.IsEqual(p.Second)));
-            Assert.True(currentGenerated.Zip(generated).All(p => p.First.IsEqual(p.Second)));
+            Assert.True(currentModified.Zip(modified).All(p => p.First.IsSameAndOriented(p.Second)));
+            Assert.True(currentGenerated.Zip(generated).All(p => p.First.IsSameAndOriented(p.Second)));
             Assert.Equal(removed, originalHistory.IsRemoved(original));
         }
         var warmAnswers = Answers(recorded);
@@ -331,7 +331,7 @@ public class ShapeHistoryTests
     {
         using var log = HistoryLog.Open();
         Shape[] shapes = [CompoundObjects.Box(2, 3, 4), Vertex.Make(1, 2, 3), default(Solid)];
-        var location = new Pos(1, 2, 3);
+        var location = new Translation(1, 2, 3);
         foreach (var shape in shapes)
             foreach (var placed in new[] { shape.Moved(location), shape.Located(location) })
                 Assert.Null(placed.History);
@@ -396,7 +396,7 @@ public class AlgebraSelectTests
     [Fact]
     public void FusedPart()
     {
-        var part = CompoundObjects.Box(10, 10, 10) + new Pos(z: 5) * CompoundObjects.Cylinder(2, 5, onBase: true);
+        var part = CompoundObjects.Box(10, 10, 10) + new Translation(z: 5) * CompoundObjects.Cylinder(2, 5, onBase: true);
         var last = part.Faces(Select.Last).Value;
         Assert.Equal(2, last.Count);
         Assert.All(last, f => Assert.True(f.Center().Z > 5));
@@ -408,7 +408,7 @@ public class AlgebraSelectTests
     {
         var holed = CompoundObjects.Box(10, 10, 10) - CompoundObjects.Cylinder(1, 20);
         Assert.Single(holed.Faces(Select.Last).Value);
-        Assert.Equal(GeomType.Cylinder, holed.Faces(Select.Last).Value[0].GeomType);
+        Assert.Equal(GeometryKind.Cylinder, holed.Faces(Select.Last).Value[0].GeomType);
         Assert.Equal(2, holed.Edges(Select.New).Value.Count);
         var bar = CompoundObjects.Box(10, 10, 10) & CompoundObjects.Box(30, 2, 2);
         Assert.Equal(4, bar.Faces(Select.Last).Value.Count);
@@ -419,18 +419,18 @@ public class AlgebraSelectTests
     public void ChainedOperationsReportTheLastOne()
     {
         var three = CompoundObjects.Box(10, 10, 10)
-                    + new Pos(z: 5) * CompoundObjects.Cylinder(1, 5, onBase: true)
-                    + new Pos(x: 5) * CompoundObjects.Sphere(1);
+                    + new Translation(z: 5) * CompoundObjects.Cylinder(1, 5, onBase: true)
+                    + new Translation(x: 5) * CompoundObjects.Sphere(1);
         Assert.Single(three.Faces(Select.Last).Value);
-        Assert.Equal(GeomType.Sphere, three.Faces(Select.Last).Value[0].GeomType);
+        Assert.Equal(GeometryKind.Sphere, three.Faces(Select.Last).Value[0].GeomType);
     }
 
     /// <summary>A multi-piece left operand: none of its untouched pieces is last.</summary>
     [Fact]
     public void EverythingOfSelfWasThereBefore()
     {
-        var two = CompoundObjects.Rectangle(2, 2) + new Pos(x: 5) * CompoundObjects.Rectangle(2, 2);
-        var plus = two + new Pos(x: 5) * CompoundObjects.Rectangle(1, 4);
+        var two = CompoundObjects.Rectangle(2, 2) + new Translation(x: 5) * CompoundObjects.Rectangle(2, 2);
+        var plus = two + new Translation(x: 5) * CompoundObjects.Rectangle(1, 4);
         Assert.Equal(2, plus.Faces().Count);
         Assert.Single(plus.Faces(Select.Last).Value);
     }

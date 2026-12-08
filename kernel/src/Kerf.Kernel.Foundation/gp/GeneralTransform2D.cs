@@ -70,12 +70,12 @@ public readonly partial struct GeneralTransform2D : IEquatable<GeneralTransform2
     // Static factories: a new transformation with one of OCCT's Set methods applied
 
     /// <summary>The affinity of ratio <paramref name="ratio"/> along the normal to the axis <paramref name="axis"/>.</summary>
-    public static GeneralTransform2D Affinity(in Axis2D axis, double ratio) => new GeneralTransform2D().WithAffinity(axis, ratio);
+    public static GeneralTransform2D ScaleAlong(in Axis2D axis, double ratio) => new GeneralTransform2D().WithScaleAlong(axis, ratio);
 
     // Copies
 
     /// <summary>The affinity that multiplies distances from the axis by <paramref name="ratio"/>, not a uniform scale. It replaces this value rather than composing with it.</summary>
-    public readonly GeneralTransform2D WithAffinity(in Axis2D axis, double ratio)
+    public readonly GeneralTransform2D WithScaleAlong(in Axis2D axis, double ratio)
     {
         Matrix2x2 matrix = _matrix;
         Xy loc = _loc;
@@ -89,10 +89,10 @@ public readonly partial struct GeneralTransform2D : IEquatable<GeneralTransform2
         matrix.SetValue(2, 2, (1.0 - ratio) * b * b + ratio);
         matrix.SetValue(1, 2, (1.0 - ratio) * a * b);
         matrix.SetValue(2, 1, matrix.Value(1, 2));
-        loc = axis.Location.XY();
+        loc = axis.Origin.XY();
         loc.Reverse();
         loc.Multiply(matrix);
-        loc.Add(axis.Location.XY());
+        loc.Add(axis.Origin.XY());
         return new GeneralTransform2D(matrix, loc, shape, scale);
     }
 
@@ -181,7 +181,7 @@ public readonly partial struct GeneralTransform2D : IEquatable<GeneralTransform2
     }
 
     /// <summary>The coefficient at a row and column numbered from 1, as OCCT's <c>operator()</c>.</summary>
-    public readonly double this[int row, int col] => Value(row, col);
+    public readonly double this[int row, int column] => Value(row, column);
 
     /// <summary>The transformation that undoes this one. A singular 2 by 2 part is refused.</summary>
     public readonly GeneralTransform2D Inverted()
@@ -258,37 +258,37 @@ public readonly partial struct GeneralTransform2D : IEquatable<GeneralTransform2
         return new GeneralTransform2D(matrix, loc, shape, scale);
     }
 
-    /// <summary>This transformation composed with itself <paramref name="n"/> times: the identity for 0, and the inverse's powers for a negative <paramref name="n"/>.</summary>
-    public readonly GeneralTransform2D Powered(int n)
+    /// <summary>This transformation composed with itself <paramref name="exponent"/> times: the identity for 0, and the inverse's powers for a negative <paramref name="exponent"/>.</summary>
+    public readonly GeneralTransform2D Power(int exponent)
     {
         Matrix2x2 matrix = _matrix;
         Xy loc = _loc;
         TransformForm shape = _shape;
         double scale = _scale;
-        if (n == 0)
+        if (exponent == 0)
         {
             scale = 1.0;
             shape = Identity;
             matrix.SetIdentity();
             loc = new Xy(0.0, 0.0);
         }
-        else if (n == 1)
+        else if (exponent == 1)
         {
         }
-        else if (n == -1)
+        else if (exponent == -1)
         {
             (matrix, loc, shape, scale) = new GeneralTransform2D(matrix, loc, shape, scale).Inverted();
         }
         else
         {
-            if (n < 0)
+            if (exponent < 0)
             {
                 (matrix, loc, shape, scale) = new GeneralTransform2D(matrix, loc, shape, scale).Inverted();
             }
 
             if (shape == Other)
             {
-                int npower = Math.Abs(n) - 1;
+                int npower = Math.Abs(exponent) - 1;
                 Xy temploc = loc;
                 Matrix2x2 tempmatrix = matrix;
                 for (;;)
@@ -312,7 +312,7 @@ public readonly partial struct GeneralTransform2D : IEquatable<GeneralTransform2
             else
             {
                 Transform2D t = ToTransform();
-                t = t.Powered(n);
+                t = t.Power(exponent);
                 (matrix, loc, shape, scale) = new GeneralTransform2D(matrix, loc, shape, scale).WithTransform(t);
             }
         }

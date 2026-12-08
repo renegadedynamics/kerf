@@ -228,7 +228,7 @@ internal sealed class ExchangeDocument
             return false;
         }
         Node node = NodeOf(label);
-        return !node.Shape.IsNull && !node.IsAssembly && node.Referred < 0;
+        return !node.Shape.IsDefault && !node.IsAssembly && node.Referred < 0;
     }
 
     /// <summary>True for a reference (a component, or a located top-level shape).</summary>
@@ -265,7 +265,7 @@ internal sealed class ExchangeDocument
         if (node.SubShapeMap is null)
         {
             Shape shape = GetShapeCore(index);
-            if (shape.IsNull)
+            if (shape.IsDefault)
             {
                 return null;
             }
@@ -309,7 +309,7 @@ internal sealed class ExchangeDocument
     public bool GetShape(in Label label, out Shape shape)
     {
         shape = IsMine(label) ? GetShapeCore(label.Index) : new Shape();
-        return !shape.IsNull;
+        return !shape.IsDefault;
     }
 
     /// <summary>The label's shape, or a null shape.</summary>
@@ -331,7 +331,7 @@ internal sealed class ExchangeDocument
         if (node.Referred >= 0)
         {
             Shape referred = GetShapeCore(node.Referred, depth + 1);
-            return referred.IsNull || node.RefLocation.IsIdentity ? referred : global::Kerf.Engine.Construction.Api.Transform.Placed(referred, node.RefLocation);
+            return referred.IsDefault || node.RefLocation.IsIdentity ? referred : global::Kerf.Engine.Construction.Api.Transform.Placed(referred, node.RefLocation);
         }
         if (node.IsAssembly && node.IsDirty)
         {
@@ -343,7 +343,7 @@ internal sealed class ExchangeDocument
                 if (_nodes[child].Referred >= 0 && node.IsAssembly)
                 {
                     Shape sub = GetShapeCore(child, depth + 1);
-                    if (!sub.IsNull)
+                    if (!sub.IsDefault)
                     {
                         builder.Add(compound, sub);
                     }
@@ -362,7 +362,7 @@ internal sealed class ExchangeDocument
         Node node = _nodes[index];
         node.Shape = shape;
         node.SubShapeMap = null;
-        if (node.Father == ShapesIndex && !shape.IsNull)
+        if (node.Father == ShapesIndex && !shape.IsDefault)
         {
             _topLevelShapes.TryAdd(shape, index);
         }
@@ -400,7 +400,7 @@ internal sealed class ExchangeDocument
     public bool FindShape(in Shape shape, out Label label, bool findInstance = false)
     {
         label = default;
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }
@@ -438,7 +438,7 @@ internal sealed class ExchangeDocument
                        bool findSubShape = true)
     {
         label = default;
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }
@@ -492,7 +492,7 @@ internal sealed class ExchangeDocument
     public bool SearchUsingMap(in Shape shape, out Label label, bool findWithoutLoc, bool findSubShape)
     {
         label = default;
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return false;
         }
@@ -582,7 +582,7 @@ internal sealed class ExchangeDocument
     public Label AddShape(in Shape shape, bool makeAssembly = true, bool makePrepare = true)
     {
         _ = makePrepare; // decision 1231: the compound isn't modified
-        if (!shape.IsNull)
+        if (!shape.IsDefault)
         {
             shape.TShape()?.FreezeGraph();
         }
@@ -596,7 +596,7 @@ internal sealed class ExchangeDocument
 
     private int AddShapeCore(in Shape shape, bool makeAssembly)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return -1;
         }
@@ -618,7 +618,7 @@ internal sealed class ExchangeDocument
             // SetLabelNameByShape: the shape type, as TopAbs::Print writes it
             SetAutoName(shapeIndex, global::Kerf.Engine.Topology.TopAbs.ShapeTypeToString(shape.Type));
         }
-        if (makeAssembly && shape.Type == ShapeType.Compound)
+        if (makeAssembly && shape.Type == ShapeKind.Compound)
         {
             _nodes[shapeIndex].IsAssembly = true;
             if (AutoNaming)
@@ -670,7 +670,7 @@ internal sealed class ExchangeDocument
         if (node.Father == ShapesIndex)
         {
             Shape shape = GetShapeCore(index);
-            if (!shape.IsNull)
+            if (!shape.IsDefault)
             {
                 _topLevelShapes.TryAdd(shape, index);
             }
@@ -707,7 +707,7 @@ internal sealed class ExchangeDocument
         int aRef = NewChild(anAssembly);
         MakeReference(aRef, aComponent, location);
         Shape shape = GetShapeCore(aRef);
-        if (!shape.IsNull)
+        if (!shape.IsDefault)
         {
             _shapeLabels.TryAdd(shape, aRef);
         }
@@ -772,7 +772,7 @@ internal sealed class ExchangeDocument
         labels.Clear();
         foreach (int top in _nodes[ShapesIndex].Children)
         {
-            if (!GetShapeCore(top).IsNull)
+            if (!GetShapeCore(top).IsDefault)
             {
                 labels.Append(Label(top));
             }
@@ -785,7 +785,7 @@ internal sealed class ExchangeDocument
         labels.Clear();
         foreach (int top in _nodes[ShapesIndex].Children)
         {
-            if (_nodes[top].Users.Count == 0 && !GetShapeCore(top).IsNull)
+            if (_nodes[top].Users.Count == 0 && !GetShapeCore(top).IsDefault)
             {
                 labels.Append(Label(top));
             }
@@ -807,7 +807,7 @@ internal sealed class ExchangeDocument
         foreach (Label label in free)
         {
             Shape shape = GetShape(label);
-            if (!shape.IsNull)
+            if (!shape.IsDefault)
             {
                 builder.Add(compound, shape);
             }
@@ -843,7 +843,7 @@ internal sealed class ExchangeDocument
     public Placement GetLocation(in Label label)
     {
         Node node = NodeOf(label);
-        return node.Referred >= 0 ? node.RefLocation : node.Shape.IsNull ? new Placement() : node.Shape.Placement;
+        return node.Referred >= 0 ? node.RefLocation : node.Shape.IsDefault ? new Placement() : node.Shape.Placement;
     }
 
     /// <summary>The label a reference refers to; false if the label isn't a reference.</summary>
@@ -1071,7 +1071,7 @@ internal sealed class ExchangeDocument
     public bool FindSubShape(in Label shapeLabel, in Shape sub, out Label label)
     {
         label = default;
-        if (sub.IsNull)
+        if (sub.IsDefault)
         {
             return false;
         }
@@ -1262,7 +1262,7 @@ internal sealed class ExchangeDocument
             }
             node.LayerShapes = null;
         }
-        if (!node.Shape.IsNull)
+        if (!node.Shape.IsDefault)
         {
             RemoveFromMaps(index);
         }
@@ -1805,13 +1805,13 @@ internal sealed class ExchangeDocument
                 foreach (int child in node.Children)
                 {
                     Node sub = _nodes[child];
-                    if (sub.Referred < 0 && !sub.Shape.IsNull)
+                    if (sub.Referred < 0 && !sub.Shape.IsDefault)
                     {
                         subs.Add(new SubShape(sub.Shape, GetAttributes(Label(child))));
                     }
                 }
                 Shape shape = GetShapeCore(index);
-                product = shape.IsNull
+                product = shape.IsDefault
                              ? DocumentProduct.Assembly([], attributes)
                              : DocumentProduct.Part(shape, attributes, subs);
             }
@@ -1903,7 +1903,7 @@ internal sealed class ExchangeDocument
                     doc.MakeReference(aRef, referred, component.Location, false);
                     doc.SetAttributes(doc.Label(aRef), component.Attributes);
                     Shape compShape = doc.GetShapeCore(aRef);
-                    if (!compShape.IsNull)
+                    if (!compShape.IsDefault)
                     {
                         doc._shapeLabels.TryAdd(compShape, aRef);
                     }

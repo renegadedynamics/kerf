@@ -47,10 +47,10 @@ public class WireTests
         var self = Polyline(new(0, 0, 0), new(1, 0, 0));
         var other = Polyline(new(5, 0, 0), new(3, 0, 0), new(1, 0, 0));
         var ex = Assert.Throws<ModelingException>(() => self.Stitch(other));
-        var error = ex.Diagnostics.First(d => d.Code.Value == "construction.disconnected-wire");
+        var error = ex.Diagnostics.First(d => d.Code.Value == "construction.wire-not-connected");
         Assert.True(error.TryGetValue("edge", out var index));
         Assert.Equal(1, index);
-        Assert.Contains("Wire.Connect", error.Message);
+        Assert.Contains("Wire.FromEdgesInAnyOrder", error.Message);
         // The other way round, each edge meets the wire so far
         Assert.Equal(3, other.Stitch(self).Edges().Count);
     }
@@ -97,7 +97,7 @@ public class WireTests
         var square = Wire.MakeRect(1, 1);
         var edge = square.Edges().OrderBy(Axis.Y)[0];
         var vertex = edge.Vertices().OrderBy(Axis.X)[0];
-        square = square.Chamfer2D(distance: 0.1, distance2: 0.2, vertices: [vertex], edge: edge);
+        square = square.Chamfer2D(distance: 0.1, secondDistance: 0.2, vertices: [vertex], edge: edge);
         Check.AlmostEqual(0.9, square.Edges().OrderBy(Axis.Y)[0].Length);
     }
 
@@ -207,22 +207,22 @@ public class WireTests
             foreach (var uValue in new[] { 0.137, 0.42, 0.5, 0.83 })
             {
                 var position = wire.PositionAt(uValue);
-                Check.AlmostEqual(uValue, wire.ParamAtPoint(position), 4);
+                Check.AlmostEqual(uValue, wire.ParameterAtPoint(position), 4);
             }
 
-        Assert.Throws<ArgumentException>(() => o.ParamAtPoint(new Point3D(-1, 1, 0)));
-        Assert.Throws<ArgumentException>(() => w1.ParamAtPoint(new Point3D(20, 20, 20)));
-        Assert.Throws<InvalidOperationException>(() => default(Wire).ParamAtPoint(new Point3D(0, 0, 0)));
+        Assert.Throws<ArgumentException>(() => o.ParameterAtPoint(new Point3D(-1, 1, 0)));
+        Assert.Throws<ArgumentException>(() => w1.ParameterAtPoint(new Point3D(20, 20, 20)));
+        Assert.Throws<InvalidOperationException>(() => default(Wire).ParameterAtPoint(new Point3D(0, 0, 0)));
     }
 
     [Fact]
     public void ParamAtPointReversedEdges()
     {
         var l1 = new Line(new Point3D(0, 65, 0), new Point3D(80.0 / 2 + 1.526 * 4, 65, 0));
-        var l2 = new PolarLine(l1.PositionAt(1), 20.371288916, direction: new Vector3D(0, 1, 0).Rotate(Axis.X, -75));
+        var l2 = new PolarLine(l1.PositionAt(1), 20.371288916, direction: new Vector3D(0, 1, 0).Rotated(Axis.X, -75));
         var joined = l1 + l2;
         var w = Plane.YZ * (Wire)Ops.Fillet(joined, joined.Vertices(), 7).Value;
-        var parameters = Enumerable.Range(0, 21).Select(i => w.ParamAtPoint(w.PositionAt(i / 20.0))).ToList();
+        var parameters = Enumerable.Range(0, 21).Select(i => w.ParameterAtPoint(w.PositionAt(i / 20.0))).ToList();
         Assert.Equal(parameters.Order(), parameters);
         for (int i = 0; i < parameters.Count; i++)
             Check.AlmostEqual(i / 20.0, parameters[i], 6);
@@ -238,9 +238,9 @@ public class WireTests
             foreach (var position in new[] { 0.25, 0.5, 0.6 })
             {
                 var point = candidate.PositionAt(position);
-                var @default = candidate.ParamAtPoint(point);
-                var normalized = candidate.ParamAtPoint(point, normalize: true);
-                var native = candidate.ParamAtPoint(point, normalize: false);
+                var @default = candidate.ParameterAtPoint(point);
+                var normalized = candidate.ParameterAtPoint(point, normalize: true);
+                var native = candidate.ParameterAtPoint(point, normalize: false);
                 var adaptor = candidate.AsCurve();
                 var value = adaptor.Evaluate(native);
                 var evaluated = value;
@@ -256,14 +256,14 @@ public class WireTests
         var wire = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0)), Edge.MakeLine(new Point3D(10, 0, 0), new Point3D(10, 10, 0))]);
         foreach (var normalize in new[] { true, false })
         {
-            var ex = Assert.Throws<ArgumentException>(() => wire.ParamAtPoint(new Point3D(20, 20, 20), normalize: normalize));
+            var ex = Assert.Throws<ArgumentException>(() => wire.ParameterAtPoint(new Point3D(20, 20, 20), normalize: normalize));
             Assert.Matches("is .* from wire", ex.Message);
         }
 
         var empty = default(Wire);
         foreach (var normalize in new[] { true, false })
         {
-            var ex = Assert.Throws<InvalidOperationException>(() => empty.ParamAtPoint(new Point3D(0, 0, 0), normalize: normalize));
+            var ex = Assert.Throws<InvalidOperationException>(() => empty.ParameterAtPoint(new Point3D(0, 0, 0), normalize: normalize));
             Assert.Contains("Can't find point on empty wire", ex.Message);
         }
     }
@@ -286,11 +286,11 @@ public class WireTests
                 var value = mode == PositionMode.Parameter ? position : position * reversedWire.Length;
                 var expected = reversedWire.PositionAt(value, mode);
                 var location = reversedWire.LocationAt(value, mode);
-                Check.AlmostEqual(expected, location.Position, 5);
+                Check.AlmostEqual(expected, location.Origin, 5);
                 if (mode == PositionMode.Length)
                 {
-                    var corrected = reversedWire.LocationAt(value, mode, FrameMethod.Corrected);
-                    Check.AlmostEqual(expected, corrected.Position, 5);
+                    var corrected = reversedWire.LocationAt(value, mode, CurveFrameMode.CorrectedFrenet);
+                    Check.AlmostEqual(expected, corrected.Origin, 5);
                 }
             }
     }
@@ -298,7 +298,7 @@ public class WireTests
     [Fact]
     public void TangentAtReversedEdges()
     {
-        // JernArc((0, 1), (0, 1), 1, -90) is the tangent arc from (0, 1) to (1, 2)
+        // TangentRadiusArc((0, 1), (0, 1), 1, -90) is the tangent arc from (0, 1) to (1, 2)
         var w = Wire.Make(
             [
                 Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 1, 0)),
@@ -361,8 +361,8 @@ public class WireTests
             ["open"] = Flipped(Polyline(new Point3D(0, 0, 0), new Point3D(4, 0, 0), new Point3D(4, 3, 0), new Point3D(1, 5, 0))),
             ["open, edges in both directions"] = Flipped(mixed),
             ["single edge"] = Flipped(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(4, 0, 0))])),
-            ["mirrored rectangle"] = new Sketch([Face.MakeRect(2, 2)]).Mirror().SingleWire(),
-            ["mirrored rounded rectangle"] = new RectangleRounded(4, 3, 0.5).Mirror(Plane.YZ).SingleWire(),
+            ["mirrored rectangle"] = new Sketch([Face.MakeRect(2, 2)]).Mirrored().SingleWire(),
+            ["mirrored rounded rectangle"] = new RectangleRounded(4, 3, 0.5).Mirrored(Plane.YZ).SingleWire(),
             ["outer wire of a flipped face"] = ((Face)(-Face.MakeRect(2, 2))).OuterWire(),
         };
         Assert.DoesNotContain(wires.Values, w => w.IsForward);
@@ -377,11 +377,11 @@ public class WireTests
             foreach (var uValue in new[] { 0.1, 0.3, 0.45, 0.625, 0.8, 0.95 })
             {
                 var point = wire.PositionAt(uValue);
-                Assert.True(Math.Round(Math.Abs(wire.ParamAtPoint(point) - uValue), 5) == 0, $"{name} at {uValue}");
+                Assert.True(Math.Round(Math.Abs(wire.ParameterAtPoint(point) - uValue), 5) == 0, $"{name} at {uValue}");
             }
 
-        var mirrored = new Sketch([Face.MakeRect(2, 2)]).Mirror().SingleWire();
-        Check.AlmostEqual(new Point3D(1, 0, 0), mirrored.PositionAt(mirrored.ParamAtPoint(new Point3D(1, 0, 0))), 5);
+        var mirrored = new Sketch([Face.MakeRect(2, 2)]).Mirrored().SingleWire();
+        Check.AlmostEqual(new Point3D(1, 0, 0), mirrored.PositionAt(mirrored.ParameterAtPoint(new Point3D(1, 0, 0))), 5);
     }
 
     [Fact]
@@ -438,8 +438,8 @@ public class WireTests
             Assert.True(grown.IsValid);
             Assert.True(grown.IsClosed);
             var kinds = grown.Edges().Select(e => e.GeomType).ToHashSet();
-            Assert.DoesNotContain(GeomType.Offset, kinds);
-            Assert.Contains(GeomType.BSpline, kinds);
+            Assert.DoesNotContain(GeometryKind.Offset, kinds);
+            Assert.Contains(GeometryKind.BSpline, kinds);
             foreach (var edge in grown.Edges())
                 foreach (var uValue in new[] { 0.0, 0.5, 1.0 })
                     Check.AlmostEqual(50, placed.DistanceTo(edge.PositionAt(uValue)), 5);
@@ -451,7 +451,7 @@ public class WireTests
     {
         var grown = Wire.MakeRect(10, 5).Offset2D(1);
         var kinds = grown.Edges().Select(e => e.GeomType).ToHashSet();
-        Assert.Equal(new HashSet<GeomType> { GeomType.Line, GeomType.Circle }, kinds);
+        Assert.Equal(new HashSet<GeometryKind> { GeometryKind.Line, GeometryKind.Circle }, kinds);
     }
 
     [Fact]
@@ -466,8 +466,8 @@ public class WireTests
         {
             var kept = curve.Offset2D(0.3, asBSpline: false);
             var kinds = kept.Edges().Select(e => e.GeomType).ToHashSet();
-            Assert.Contains(GeomType.Offset, kinds);
-            Assert.DoesNotContain(GeomType.BSpline, kinds);
+            Assert.Contains(GeometryKind.Offset, kinds);
+            Assert.DoesNotContain(GeometryKind.BSpline, kinds);
         }
 
         // Either way it is the same outline, wound the same way
@@ -550,7 +550,7 @@ public class WireToBSplineTests
 
         // 1) Type/geom check
         Check.Is<Edge>(bs);
-        Assert.Equal(GeomType.BSpline, bs.GeomType);
+        Assert.Equal(GeometryKind.BSpline, bs.GeomType);
 
         // 2) Endpoint preservation
         Assert.True((bs.Vertices()[0].Point - _p0).Magnitude < Constants.Tolerance);
@@ -567,8 +567,8 @@ public class WireToBSplineTests
             Assert.True(bs.DistanceTo(junction) < 1e-6);
 
         // 6) Normalized parameter increases along former junctions
-        var uP1 = bs.ParamAtPoint(_p1);
-        var uP2 = bs.ParamAtPoint(_p2);
+        var uP1 = bs.ParameterAtPoint(_p1);
+        var uP2 = bs.ParameterAtPoint(_p2);
         Assert.True(uP1 > 0.0);
         Assert.True(uP2 < 1.0);
         Assert.True(uP1 < uP2);
@@ -591,8 +591,8 @@ public class WireToBSplineTests
         Assert.True((bs.PositionAt(1.0) - _p3).Magnitude < 1e-6);
 
         // Parameters at interior points should sit between 0 and 1
-        var u0 = bs.ParamAtPoint(_p1);
-        var u1 = bs.ParamAtPoint(_p2);
+        var u0 = bs.ParameterAtPoint(_p1);
+        var u1 = bs.ParameterAtPoint(_p2);
         Assert.True(u0 is > 0.0 and < 1.0);
         Assert.True(u1 is > 0.0 and < 1.0);
     }

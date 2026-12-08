@@ -369,7 +369,7 @@ internal class BeanFaceIntersector
 
             if (computeisoline)
             {
-                Curve3D curve = (i < 2) ? _trsfSurface!.UIso(isoParameter) : _trsfSurface!.VIso(isoParameter);
+                Curve3D curve = (i < 2) ? _trsfSurface!.UIsoCurve(isoParameter) : _trsfSurface!.VIsoCurve(isoParameter);
                 ProjectPointOnCurve projectorOnCurve = new(point, curve, minParameter, maxParameter);
 
                 if (projectorOnCurve.NbPoints() > 0)
@@ -442,7 +442,7 @@ internal class BeanFaceIntersector
 
                 if (computeisoline)
                 {
-                    Curve3D curve = (i < 2) ? _trsfSurface!.UIso(isoParameter) : _trsfSurface!.VIso(isoParameter);
+                    Curve3D curve = (i < 2) ? _trsfSurface!.UIsoCurve(isoParameter) : _trsfSurface!.VIsoCurve(isoParameter);
                     ProjectPointOnCurve projectorOnCurve = new(point, curve, minParameter, maxParameter);
 
                     if (projectorOnCurve.NbPoints() > 0)
@@ -673,25 +673,25 @@ internal class BeanFaceIntersector
                 case Circle:
                     {
                         dir = _curve.Circle().Axis.Direction;
-                        pLoc = _curve.Circle().Location;
+                        pLoc = _curve.Circle().Origin;
                         break;
                     }
                 case Ellipse:
                     {
                         dir = _curve.Ellipse().Axis.Direction;
-                        pLoc = _curve.Ellipse().Location;
+                        pLoc = _curve.Ellipse().Origin;
                         break;
                     }
                 case Hyperbola:
                     {
                         dir = _curve.Hyperbola().Axis.Direction;
-                        pLoc = _curve.Hyperbola().Location;
+                        pLoc = _curve.Hyperbola().Origin;
                         break;
                     }
                 case Parabola:
                     {
                         dir = _curve.Parabola().Axis.Direction;
-                        pLoc = _curve.Parabola().Location;
+                        pLoc = _curve.Parabola().Origin;
                         break;
                     }
                 default:
@@ -728,7 +728,7 @@ internal class BeanFaceIntersector
 
                 hasIntersection = false;
 
-                double dist = Math.Abs(lin.DistanceTo(cylAxis.Location) - cylRadius);
+                double dist = Math.Abs(lin.DistanceTo(cylAxis.Origin) - cylRadius);
                 isCoincide = (dist < _criteria);
             }
 
@@ -742,7 +742,7 @@ internal class BeanFaceIntersector
                     return false;
                 }
 
-                double distLoc = new Line3D(cylAxis).DistanceTo(circle.Location);
+                double distLoc = new Line3D(cylAxis).DistanceTo(circle.Origin);
                 double dist = distLoc + Math.Abs(circle.Radius - cylRadius);
                 isCoincide = (dist < _criteria);
 
@@ -758,7 +758,7 @@ internal class BeanFaceIntersector
         else if (st == SurfaceKind.Sphere)
         {
             Sphere3D sph = _surface.Sphere();
-            Point3D sphLoc = sph.Location;
+            Point3D sphLoc = sph.Origin;
             if (ct == Line)
             {
                 Line3D lin = _curve.Line();
@@ -789,7 +789,7 @@ internal class BeanFaceIntersector
         double dis, direc;
 
         p.Coefficients(out a, out b, out c, out d);
-        Point3D orig = l.Location;
+        Point3D orig = l.Origin;
         l.Direction.Coord(out al, out bl, out cl);
 
         direc = a * al + b * bl + c * cl;
@@ -852,8 +852,8 @@ internal class BeanFaceIntersector
         double angle, dt;
         Direction3D dl, dp;
         //
-        dl = l.Position.Direction;
-        dp = p.Position.Direction;
+        dl = l.Axis.Direction;
+        dp = p.CoordinateSystem.ZDirection;
         angle = Math.Abs(M_PI_2 - dl.AngleTo(dp));
         //
         dt = IntersectionTools.ComputeIntRange(_beanTolerance, _faceTolerance, angle);

@@ -103,7 +103,7 @@ public class ProjLib_ComputeApproxTests
         BSplineCurve2D? aRes = aProj.BSpline();
         Assert.NotNull(aRes);
         Assert.Null(aProj.Bezier());
-        Assert.Equal(aC.PoleCount, aRes.PoleCount);
+        Assert.Equal(aC.ControlPointCount, aRes.ControlPointCount);
         Assert.Equal(aC.Degree, aRes.Degree);
         Assert.Equal(thePeriodic, aRes.IsPeriodic);
         Assert.Equal(theRational, aRes.IsRational);
@@ -152,15 +152,15 @@ public class ProjLib_ComputeApproxTests
     [Fact]
     public void Plane_OffsetCurve_Approximated()
     {
-        var aBase = new CircleCurve3D(new Frame3D(Tilted.Location, Tilted.Direction, Tilted.XDirection), 2.0);
-        var aC = new TrimmedCurve3D(new OffsetCurve3D(aBase, 0.5, Tilted.Direction), 0.3, 4.0);
+        var aBase = new CircleCurve3D(new Frame3D(Tilted.Origin, Tilted.ZDirection, Tilted.XDirection), 2.0);
+        var aC = new TrimmedCurve3D(new OffsetCurve3D(aBase, 0.5, Tilted.ZDirection), 0.3, 4.0);
         Approx(aC, new PlaneSurface(Tilted));
     }
 
     [Fact]
     public void Plane_Circle_Approximated()
     {
-        var aC = new CircleCurve3D(new Frame3D(Tilted.Location, Tilted.Direction, Tilted.XDirection), 2.0);
+        var aC = new CircleCurve3D(new Frame3D(Tilted.Origin, Tilted.ZDirection, Tilted.XDirection), 2.0);
         Approx(aC, new PlaneSurface(Tilted));
     }
 
@@ -168,7 +168,7 @@ public class ProjLib_ComputeApproxTests
     public void Cylinder_VIsoCrossingSeam()
     {
         var aCyl = new CylindricalSurface(Std, 2.0);
-        var aC = new TrimmedCurve3D(aCyl.VIso(1.5), 5.0, 7.5);
+        var aC = new TrimmedCurve3D(aCyl.VIsoCurve(1.5), 5.0, 7.5);
         BSplineCurve2D aRes = Approx(aC, aCyl);
         // The pcurve is continuous across the seam: from U = 5 to U = 7.5.
         Assert.Equal(5.0, aRes.Value(5.0).X, 1.0e-6);
@@ -268,7 +268,7 @@ public class ProjLib_ComputeApproxTests
     public void Cone_Generator()
     {
         var aCone = new ConicalSurface(Std, M_PI / 6.0, 2.0);
-        var aC = new TrimmedCurve3D(aCone.UIso(2.5), -1.0, 3.0);
+        var aC = new TrimmedCurve3D(aCone.UIsoCurve(2.5), -1.0, 3.0);
         Approx(aC, aCone);
     }
 
@@ -276,7 +276,7 @@ public class ProjLib_ComputeApproxTests
     public void Cone_ParallelCrossingSeam()
     {
         var aCone = new ConicalSurface(Tilted, M_PI / 5.0, 1.0);
-        var aC = new TrimmedCurve3D(aCone.VIso(0.8), 4.5, 8.0);
+        var aC = new TrimmedCurve3D(aCone.VIsoCurve(0.8), 4.5, 8.0);
         Approx(aC, aCone);
     }
 
@@ -284,7 +284,7 @@ public class ProjLib_ComputeApproxTests
     public void Cone_WholeParallel()
     {
         var aCone = new ConicalSurface(Tilted, M_PI / 5.0, 1.0);
-        Approx(aCone.VIso(-0.5), aCone);
+        Approx(aCone.VIsoCurve(-0.5), aCone);
     }
 
     [Fact]
@@ -322,7 +322,7 @@ public class ProjLib_ComputeApproxTests
     public void Sphere_Parallel()
     {
         var aSph = new SphericalSurface(Tilted, 3.0);
-        Approx(aSph.VIso(0.6), aSph);
+        Approx(aSph.VIsoCurve(0.6), aSph);
     }
 
     [Fact]
@@ -351,7 +351,7 @@ public class ProjLib_ComputeApproxTests
         // A great circle through the poles: its plane contains the axis, so D / C is undefined (C = 0) and the
         // general branch handles it; the meridian arc avoids the poles.
         var aSph = new SphericalSurface(Std, 2.0);
-        var aC = new TrimmedCurve3D(aSph.UIso(1.0), -1.2, 1.2);
+        var aC = new TrimmedCurve3D(aSph.UIsoCurve(1.0), -1.2, 1.2);
         Approx(aC, aSph);
     }
 
@@ -381,7 +381,7 @@ public class ProjLib_ComputeApproxTests
     public void Sphere_BSplineCircle()
     {
         var aSph = new SphericalSurface(Std, 2.0);
-        BSplineCurve3D aC = global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(new TrimmedCurve3D(aSph.VIso(-0.4), 1.0, 5.5));
+        BSplineCurve3D aC = global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(new TrimmedCurve3D(aSph.VIsoCurve(-0.4), 1.0, 5.5));
         Approx(aC, aSph);
     }
 
@@ -389,17 +389,17 @@ public class ProjLib_ComputeApproxTests
     public void Torus_Circles()
     {
         var aTor = new ToroidalSurface(Tilted, 3.0, 1.0);
-        Approx(aTor.UIso(0.7), aTor);
-        Approx(aTor.VIso(2.0), aTor);
-        Approx(new TrimmedCurve3D(aTor.VIso(2.0), 5.0, 8.0), aTor);
-        Approx(new TrimmedCurve3D(aTor.UIso(0.7), 5.0, 8.0), aTor);
+        Approx(aTor.UIsoCurve(0.7), aTor);
+        Approx(aTor.VIsoCurve(2.0), aTor);
+        Approx(new TrimmedCurve3D(aTor.VIsoCurve(2.0), 5.0, 8.0), aTor);
+        Approx(new TrimmedCurve3D(aTor.UIsoCurve(0.7), 5.0, 8.0), aTor);
     }
 
     [Fact]
     public void Torus_BSpline()
     {
         var aTor = new ToroidalSurface(Std, 3.0, 1.0);
-        BSplineCurve3D aC = global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(new TrimmedCurve3D(aTor.VIso(5.5), 0.5, 4.0));
+        BSplineCurve3D aC = global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(new TrimmedCurve3D(aTor.VIsoCurve(5.5), 0.5, 4.0));
         Approx(aC, aTor);
     }
 
@@ -407,7 +407,7 @@ public class ProjLib_ComputeApproxTests
     public void Results_FrozenWhenHandedOut()
     {
         var aCyl = new CylindricalSurface(Std, 2.0);
-        var aProj = new ComputeApprox(new CurveAdaptor(aCyl.VIso(1.0)), new SurfaceAdaptor(aCyl), 1.0e-6);
+        var aProj = new ComputeApprox(new CurveAdaptor(aCyl.VIsoCurve(1.0)), new SurfaceAdaptor(aCyl), 1.0e-6);
         BSplineCurve2D? anInternal = aProj.InternalBSpline();
         Assert.NotNull(anInternal);
         Assert.False(anInternal.IsFrozen);
@@ -467,7 +467,7 @@ public class ProjLib_ComputeApproxTests
         // Only planes and the elementary quadrics are handled; ProjLib_ProjectedCurve never calls it otherwise.
         BSplineSurface aS = global::Kerf.Engine.Geometry.Conversion.GeomConvert.SurfaceToBSplineSurface(new TrimmedSurface(
             new CylindricalSurface(Std, 2.0), 0.0, 3.0, 0.0, 2.0));
-        var aC = new TrimmedCurve3D(new CylindricalSurface(Std, 2.0).VIso(1.0), 0.5, 2.5);
+        var aC = new TrimmedCurve3D(new CylindricalSurface(Std, 2.0).VIsoCurve(1.0), 0.5, 2.5);
         EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.NoSuchObjectException>(() =>
             new ComputeApprox(new CurveAdaptor(aC), new SurfaceAdaptor(aS), 1.0e-6));
     }

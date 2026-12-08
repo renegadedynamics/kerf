@@ -44,9 +44,9 @@ public class ShapeConstructHangTests
 
         public override bool IsVPeriodic => false;
 
-        public override Curve3D UIso(double U) => throw new NotSupportedException();
+        public override Curve3D UIsoCurve(double U) => throw new NotSupportedException();
 
-        public override Curve3D VIso(double V) => throw new NotSupportedException();
+        public override Curve3D VIsoCurve(double V) => throw new NotSupportedException();
 
         public override Continuity Continuity => CN;
 

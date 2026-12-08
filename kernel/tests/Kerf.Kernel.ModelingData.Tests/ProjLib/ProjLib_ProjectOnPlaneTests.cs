@@ -34,20 +34,20 @@ public class ProjLib_ProjectOnPlaneTests
 
     private static Point3D ProjectPnt(in CoordinateSystem thePl, in Direction3D theD, in Point3D theP)
     {
-        Vector3D aPO = new(theP, thePl.Location);
-        double anAlpha = (aPO * new Vector3D(thePl.Direction)) / (theD * thePl.Direction);
+        Vector3D aPO = new(theP, thePl.Origin);
+        double anAlpha = (aPO * new Vector3D(thePl.ZDirection)) / (theD * thePl.ZDirection);
         return theP.Translated(anAlpha * new Vector3D(theD));
     }
 
     private static Vector3D ProjectVec(in CoordinateSystem thePl, in Direction3D theD, in Vector3D theV)
     {
-        double anAlpha = (theV * new Vector3D(thePl.Direction)) / (theD * thePl.Direction);
+        double anAlpha = (theV * new Vector3D(thePl.ZDirection)) / (theD * thePl.ZDirection);
         return theV - anAlpha * new Vector3D(theD);
     }
 
     private static double DistanceToPlane(in CoordinateSystem thePl, in Point3D theP)
     {
-        return Math.Abs(new Vector3D(thePl.Location, theP) * new Vector3D(thePl.Direction));
+        return Math.Abs(new Vector3D(thePl.Origin, theP) * new Vector3D(thePl.ZDirection));
     }
 
     private static double DistanceToCurve(Curve3D theC, in Point3D theP)
@@ -112,7 +112,7 @@ public class ProjLib_ProjectOnPlaneTests
         Assert.Equal(CurveKind.Line, aProj.GetType());
         Assert.False(aProj.IsPeriodic);
         Line3D aLin = aProj.Line();
-        Assert.True(aLin.Direction.IsNormal(TiltedPlane().Direction, 1.0e-12));
+        Assert.True(aLin.Direction.IsNormal(TiltedPlane().ZDirection, 1.0e-12));
         AssertSameImage(aProj, aC, 1.0e-9);
         EngineAssert.Throws<NoSuchObjectException>(() => aProj.Circle());
         EngineAssert.Throws<NoSuchObjectException>(() => aProj.Degree());
@@ -157,7 +157,7 @@ public class ProjLib_ProjectOnPlaneTests
         aProj.Load(aC, Tol);
         Assert.Equal(CurveKind.BSplineCurve, aProj.GetType());
         BSplineCurve3D aBS = aProj.BSpline();
-        Assert.Equal(2, aBS.PoleCount);
+        Assert.Equal(2, aBS.ControlPointCount);
         for (double u = 0.0; u <= 5.0; u += 1.0)
         {
             Point3D aP = aProj.Value(u);
@@ -173,7 +173,7 @@ public class ProjLib_ProjectOnPlaneTests
         aProj.Load(aC, Tol, false);
         Assert.Equal(CurveKind.Circle, aProj.GetType());
         Assert.Equal(2.0, aProj.Circle().Radius, 1.0e-9);
-        Assert.Equal(0.0, aProj.Circle().Location.Z, 1.0e-12);
+        Assert.Equal(0.0, aProj.Circle().Origin.Z, 1.0e-12);
         AssertSameImage(aProj, aC, 1.0e-7);
     }
 
@@ -186,7 +186,7 @@ public class ProjLib_ProjectOnPlaneTests
         Assert.Equal(CurveKind.Ellipse, aProj.GetType());
         Ellipse3D anE = aProj.Ellipse();
         Assert.Equal(3.0, anE.MajorRadius, 1.0e-9);
-        double aCos = SkewPlane().Direction.Z;
+        double aCos = SkewPlane().ZDirection.Z;
         Assert.Equal(3.0 * aCos, anE.MinorRadius, 1.0e-9);
         AssertSameImage(aProj, aC, 1.0e-7);
         Assert.True(aProj.IsPeriodic);
@@ -213,7 +213,7 @@ public class ProjLib_ProjectOnPlaneTests
         Assert.False(aProj.IsPeriodic);
         EngineAssert.Throws<NoSuchObjectException>(() => aProj.Period());
         Assert.Equal(aProj.BSpline().Degree, aProj.Degree());
-        Assert.Equal(aProj.BSpline().PoleCount, aProj.PoleCount);
+        Assert.Equal(aProj.BSpline().ControlPointCount, aProj.PoleCount);
         Assert.Equal(aProj.BSpline().KnotCount, aProj.KnotCount);
         AssertKeepsParameters(aProj, aC, 1.0e-5, false);
     }
@@ -253,7 +253,7 @@ public class ProjLib_ProjectOnPlaneTests
         ProjectOnPlane aProj = new(aPl);
         aProj.Load(aC, Tol, false);
         Assert.Equal(CurveKind.Parabola, aProj.GetType());
-        Assert.Equal(0.5 / Math.Cos(a), aProj.Parabola().Focal, 1.0e-12);
+        Assert.Equal(0.5 / Math.Cos(a), aProj.Parabola().FocalLength, 1.0e-12);
         AssertSameImage(aProj, aC, 1.0e-7);
     }
 
@@ -267,7 +267,7 @@ public class ProjLib_ProjectOnPlaneTests
         ProjectOnPlane aProj = new(TiltedPlane());
         aProj.Load(aC, Tol, false);
         Assert.Equal(CurveKind.Parabola, aProj.GetType());
-        Assert.Equal(0.5 * Math.Cos(a) * Math.Cos(a), aProj.Parabola().Focal, 1.0e-12);
+        Assert.Equal(0.5 * Math.Cos(a) * Math.Cos(a), aProj.Parabola().FocalLength, 1.0e-12);
         AssertSameImage(aProj, aC, 1.0e-7);
 
         // Keeping the parameter, the parabola's parameter would be scaled by cos: approximated, at the same parameter
@@ -277,7 +277,7 @@ public class ProjLib_ProjectOnPlaneTests
         for (int i = 0; i <= 10; i++)
         {
             double u = -3.0 + 0.5 * i;
-            Assert.True(aKept.Value(u).DistanceTo(ProjectPnt(TiltedPlane(), TiltedPlane().Direction, aC.Value(u))) < 1.0e-5);
+            Assert.True(aKept.Value(u).DistanceTo(ProjectPnt(TiltedPlane(), TiltedPlane().ZDirection, aC.Value(u))) < 1.0e-5);
         }
     }
 
@@ -512,7 +512,7 @@ public class ProjLib_ProjectOnSurfaceTests
         // OCCT: each segment's poles are written at the start of the result's poles, which the copy loop then
         // overwrites with the segment's empty local poles: all poles after the first Degree() are the origin (the
         // first ones are the last segment's), so the curve ends at the origin instead of on the surface.
-        for (int i = aRes.Degree + 1; i <= aRes.PoleCount; i++)
+        for (int i = aRes.Degree + 1; i <= aRes.ControlPointCount; i++)
         {
             Assert.Equal(new Point3D(0, 0, 0), aRes.Pole(i));
         }

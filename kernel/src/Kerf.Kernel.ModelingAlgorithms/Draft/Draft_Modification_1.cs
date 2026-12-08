@@ -37,7 +37,7 @@ internal sealed partial class DraftModification
     {
         if (_fMap.ContainsKey(F))
         {
-            return (_badShape.IsNull);
+            return (_badShape.IsDefault);
         }
 
         Orientation oris = Orientation(_shape, F);
@@ -45,7 +45,7 @@ internal sealed partial class DraftModification
         // gp_Dir NewDirection = Direction;
         // double NewAngle = Angle;
         Surface s = Tool.Surface(F, out lo)!;
-        s = (Surface)s.Transformed(lo.Transformation);
+        s = (Surface)s.Transformed(lo.Transform);
         if (s.GetType() == typeof(TrimmedSurface))
         {
             s = ((TrimmedSurface)s).BasisSurface;
@@ -64,8 +64,8 @@ internal sealed partial class DraftModification
                 {
                     Cylinder3D cyl = ((CylindricalSurface)s).Cylinder;
                     Axis3D axcyl = cyl.Axis;
-                    cir = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.Position, cyl.Radius, 0.0);
-                    Vector3D vv = new(cyl.Location, neutralPlane.Location);
+                    cir = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.CoordinateSystem, cyl.Radius, 0.0);
+                    Vector3D vv = new(cyl.Origin, neutralPlane.Origin);
                     cir = cir.Translated(vv.Dot(new Vector3D(axcyl.Direction)) * new Vector3D(axcyl.Direction));
                 }
                 else
@@ -95,9 +95,9 @@ internal sealed partial class DraftModification
                         return false;
                     }
 
-                    CoordinateSystem axis = neutralPlane.Position;
-                    double L = new Vector3D(cir.Location, axis.Location).Dot(new Vector3D(axis.Direction));
-                    double cos = theDirextr.Dot(axis.Direction);
+                    CoordinateSystem axis = neutralPlane.CoordinateSystem;
+                    double L = new Vector3D(cir.Origin, axis.Origin).Dot(new Vector3D(axis.ZDirection));
+                    double cos = theDirextr.Dot(axis.ZDirection);
                     Vector3D vv = (L / cos) * new Vector3D(theDirextr);
                     cir = cir.Translated(vv);
                 }
@@ -135,7 +135,7 @@ internal sealed partial class DraftModification
                     else
                     {
                         Cone3D co = ((ConicalSurface)newS).Cone;
-                        double vapex = -co.RefRadius / Math.Sin(co.SemiAngle);
+                        double vapex = -co.ReferenceRadius / Math.Sin(co.SemiAngle);
                         if (vmin < vapex)
                         { // vmax should not exceed Vapex
                             if (vmax + deltav > vapex)
@@ -183,9 +183,9 @@ internal sealed partial class DraftModification
             }
         }
 
-        Explorer exp = new(F, ShapeType.Edge);
+        Explorer exp = new(F, ShapeKind.Edge);
         HashSet<Shape> mapOfE = new(ShapeHasher.Instance);
-        while (exp.More() && _badShape.IsNull)
+        while (exp.More() && _badShape.IsDefault)
         {
             Edge edg = ShapeCasts.Edge(exp.Current());
             if (!_eMap.ContainsKey(edg))
@@ -207,7 +207,7 @@ internal sealed partial class DraftModification
                     {
                         if (!it.Value().IsSame(F))
                         {
-                            if (otherF.IsNull)
+                            if (otherF.IsDefault)
                             {
                                 otherF = ShapeCasts.Face(it.Value());
                             }
@@ -219,7 +219,7 @@ internal sealed partial class DraftModification
                         _badShape = edg;
                         _errStat = DraftErrorStatus.EdgeRecomputation;
                     }
-                    else if (!otherF.IsNull && Tool.Continuity(edg, F, otherF) >= G1)
+                    else if (!otherF.IsDefault && Tool.Continuity(edg, F, otherF) >= G1)
                     {
                         addface = true;
                         addedg = true;
@@ -236,7 +236,7 @@ internal sealed partial class DraftModification
                         _fMap.GetValue(F).Add(otherF);
                     }
                     Curve3D c = Tool.Curve(edg, out Placement L, out double f, out double l)!;
-                    c = (Curve3D)c.Transformed(L.Transformation);
+                    c = (Curve3D)c.Transformed(L.Transform);
                     if (c.GetType() == typeof(TrimmedCurve3D))
                     {
                         c = ((TrimmedCurve3D)c).BasisCurve;
@@ -317,14 +317,14 @@ internal sealed partial class DraftModification
             }
             exp.Next();
         }
-        return (_badShape.IsNull);
+        return (_badShape.IsDefault);
     }
 
     //=================================================================================================
 
     private bool Propagate()
     {
-        if (!_badShape.IsNull)
+        if (!_badShape.IsDefault)
         {
             return false;
         }
@@ -341,7 +341,7 @@ internal sealed partial class DraftModification
             Face fc = ShapeCasts.Face(_fMap.KeyAt(i));
 
             // Exploration of the edges of the face
-            editer.Init(fc, ShapeType.Edge);
+            editer.Init(fc, ShapeKind.Edge);
             while (editer.More())
             {
                 e = ShapeCasts.Edge(editer.Current());
@@ -354,7 +354,7 @@ internal sealed partial class DraftModification
                 _eMap.GetValue(e).Add(fc);
 
                 // Exploration of the vertices of the edge
-                vtiter.Init(e, ShapeType.Vertex);
+                vtiter.Init(e, ShapeKind.Vertex);
                 while (vtiter.More())
                 {
                     v = ShapeCasts.Vertex(vtiter.Current());
@@ -382,12 +382,12 @@ internal sealed partial class DraftModification
             Vertex vt = ShapeCasts.Vertex(_vMap.KeyAt(i));
 
             // Exploration of the ancestors of the vertex
-            anc.Init(_shape, ShapeType.Edge);
+            anc.Init(_shape, ShapeKind.Edge);
 
             while (anc.More())
             {
                 e = ShapeCasts.Edge(anc.Current());
-                vtiter.Init(e, ShapeType.Vertex);
+                vtiter.Init(e, ShapeKind.Vertex);
                 found = false;
                 while (vtiter.More())
                 {
@@ -422,7 +422,7 @@ internal sealed partial class DraftModification
                 if (!_fMap.ContainsKey(F))
                 {
                     Surface s = Tool.Surface(F, out Placement L)!;
-                    Surface newS = (Surface)s.Transformed(L.Transformation);
+                    Surface newS = (Surface)s.Transformed(L.Transform);
 
                     Type typs = s.GetType();
                     if (typs == typeof(CylindricalSurface) || typs == typeof(ConicalSurface))
@@ -449,17 +449,17 @@ internal sealed partial class DraftModification
         for (int i = 0; i < _eMap.Count; i++)
         {
             DraftEdgeInfo einf = _eMap.ValueAt(i);
-            if (einf.NewGeometry() && einf.Geometry() is null && einf.SecondFace().IsNull)
+            if (einf.NewGeometry() && einf.Geometry() is null && einf.SecondFace().IsDefault)
             {
                 Placement loc;
                 Surface s1 = Tool.Surface(einf.FirstFace(), out loc)!;
-                s1 = (Surface)s1.Transformed(loc.Transformation);
+                s1 = (Surface)s1.Transformed(loc.Transform);
                 Surface? s2 = null;
 
                 double f, l;
                 Edge ek = ShapeCasts.Edge(_eMap.KeyAt(i));
                 Curve3D c = Tool.Curve(ek, out loc, out f, out l)!;
-                c = (Curve3D)c.Transformed(loc.Transformation);
+                c = (Curve3D)c.Transformed(loc.Transform);
                 if (c.GetType() == typeof(TrimmedCurve3D))
                 {
                     c = ((TrimmedCurve3D)c).BasisCurve;
@@ -468,7 +468,7 @@ internal sealed partial class DraftModification
                 {
                     if (c is ConicCurve3D conic)
                     {
-                        CoordinateSystem thePl = new(conic.Position);
+                        CoordinateSystem thePl = new(conic.Frame);
                         s2 = new PlaneSurface(thePl);
                     }
                     else if (c.GetType() == typeof(LineCurve3D))
@@ -482,9 +482,9 @@ internal sealed partial class DraftModification
                         {
                             axis = ((ElementarySurface)s1).Axis;
                         }
-                        Vector3D they = new(axis.Location, c.Value(0.0));
-                        Direction3D axz = new(new Vector3D(axis.Direction).Crossed(they));
-                        s2 = new PlaneSurface(new CoordinateSystem(axis.Location, axz, axis.Direction));
+                        Vector3D they = new(axis.Origin, c.Value(0.0));
+                        Direction3D axz = new(new Vector3D(axis.Direction).Cross(they));
+                        s2 = new PlaneSurface(new CoordinateSystem(axis.Origin, axz, axis.Direction));
                     }
                     else
                     {
@@ -514,7 +514,7 @@ internal sealed partial class DraftModification
                                 {
                                     DraftEdgeInfo ei = _eMap.GetValue(edg);
                                     if (!ei.FirstFace().IsSame(einf.FirstFace())
-                                        && (ei.SecondFace().IsNull || !ei.SecondFace().IsSame(einf.FirstFace())))
+                                        && (ei.SecondFace().IsDefault || !ei.SecondFace().IsSame(einf.FirstFace())))
                                     {
                                         break;
                                     }
@@ -525,7 +525,7 @@ internal sealed partial class DraftModification
                                 Curve3D c2 = Tool.Curve(vinf.Edge(), out loc, out f, out l)!;
                                 CurveAdaptor hCur;
                                 Vector3D direc;
-                                c2 = (Curve3D)c2.Transformed(loc.Transformation);
+                                c2 = (Curve3D)c2.Transformed(loc.Transform);
                                 if (c2.GetType() == typeof(TrimmedCurve3D))
                                 {
                                     c2 = ((TrimmedCurve3D)c2).BasisCurve;
@@ -572,7 +572,7 @@ internal sealed partial class DraftModification
                     }
                 }
 
-                if (_badShape.IsNull)
+                if (_badShape.IsDefault)
                 {
                     BrepBuilder b = new();
                     Face theNewFace = new();
@@ -588,7 +588,7 @@ internal sealed partial class DraftModification
                 // Fin JAG 09.11.95
             }
         }
-        return (_badShape.IsNull);
+        return (_badShape.IsDefault);
     }
 
     //=================================================================================================
@@ -600,7 +600,7 @@ internal sealed partial class DraftModification
     /// <exception cref="ConstructionErrorException">An Add failed and the bad face wasn't removed.</exception>
     public void Perform()
     {
-        if (!_badShape.IsNull)
+        if (!_badShape.IsDefault)
         {
             throw new ConstructionErrorException();
         }
@@ -624,7 +624,7 @@ internal sealed partial class DraftModification
                     Face f1 = finf.FirstFace();
                     Face f2 = finf.SecondFace();
 
-                    if (f1.IsNull || f2.IsNull)
+                    if (f1.IsDefault || f2.IsDefault)
                     {
                         _errStat = DraftErrorStatus.FaceRecomputation;
                         _badShape = fk;
@@ -676,8 +676,8 @@ internal sealed partial class DraftModification
 
                     if (refSurf.GetType() == typeof(CylindricalSurface))
                     {
-                        CoordinateSystem axeRef = ((CylindricalSurface)refSurf).Cylinder.Position;
-                        dirRef = axeRef.Direction;
+                        CoordinateSystem axeRef = ((CylindricalSurface)refSurf).Cylinder.CoordinateSystem;
+                        dirRef = axeRef.ZDirection;
                     }
                     else if (refSurf.GetType() == typeof(ExtrusionSurface))
                     {
@@ -727,7 +727,7 @@ internal sealed partial class DraftModification
                 Curve3D C;
                 Curve3D? newC = null;
                 C = Tool.Curve(theEdge, out Placement L, out double f, out double l)!;
-                C = (Curve3D)C.Transformed(L.Transformation);
+                C = (Curve3D)C.Transformed(L.Transform);
 
                 if (Einf.NewGeometry() && Einf.Geometry() is null)
                 {
@@ -797,7 +797,7 @@ internal sealed partial class DraftModification
                         if (s1.GetType() == typeof(ExtrusionSurface) && s2.GetType() == typeof(PlaneSurface))
                         {
                             kPart = true;
-                            axis = ((PlaneSurface)s2).Position;
+                            axis = ((PlaneSurface)s2).CoordinateSystem;
                             theNewCurve = ((ExtrusionSurface)s1).BasisCurve;
                             theDirExtr = ((ExtrusionSurface)s1).Direction;
                         }
@@ -806,7 +806,7 @@ internal sealed partial class DraftModification
                         {
                             kPart = true;
                             pc1 = false;
-                            axis = ((PlaneSurface)s1).Position;
+                            axis = ((PlaneSurface)s1).CoordinateSystem;
                             theNewCurve = ((ExtrusionSurface)s2).BasisCurve;
                             theDirExtr = ((ExtrusionSurface)s2).Direction;
                         }
@@ -820,8 +820,8 @@ internal sealed partial class DraftModification
                             }
                             else
                             {
-                                Direction3D axofCirc = circ.Position.Direction;
-                                kPart = axofCirc.IsParallel(axis.Direction, global::Kerf.Engine.Foundation.Precision.Angular());
+                                Direction3D axofCirc = circ.Frame.ZDirection;
+                                kPart = axofCirc.IsParallel(axis.ZDirection, global::Kerf.Engine.Foundation.Precision.Angular());
                             }
                         }
 
@@ -830,9 +830,9 @@ internal sealed partial class DraftModification
                         if (kPart)
                         {
                             // direct calculation of NewC
-                            double localReal = new Vector3D(circ!.Circle.Location, axis.Location)
-                                                    .Dot(new Vector3D(axis.Direction));
-                            double cos = theDirExtr.Dot(axis.Direction);
+                            double localReal = new Vector3D(circ!.Circle.Origin, axis.Origin)
+                                                    .Dot(new Vector3D(axis.ZDirection));
+                            double cos = theDirExtr.Dot(axis.ZDirection);
                             Vector3D vv = (localReal / cos) * new Vector3D(theDirExtr);
                             newC = (Curve3D)theNewCurve!.Translated(vv);
                             // it is possible to calculate PCurve
@@ -1342,7 +1342,7 @@ internal sealed partial class DraftModification
                         ProjectPointOnCurve Projector = new(vtori, einf1.Geometry()!); // patch
                         pvt = Projector.NearestPoint();
 
-                        double dion = pvt.SquareDistanceTo(vtori);
+                        double dion = pvt.DistanceSquaredTo(vtori);
                         vinf.NextEdge();
                         if (vinf.MoreEdge())
                         {
@@ -1352,7 +1352,7 @@ internal sealed partial class DraftModification
                             //	    double f;
                             einf2.Geometry()!.D0(vinf.Parameter(edg2), out Point3D opvt);
 
-                            if (opvt.SquareDistanceTo(vtori) < dion)
+                            if (opvt.DistanceSquaredTo(vtori) < dion)
                             {
                                 pvt = opvt;
                             }
@@ -1425,7 +1425,7 @@ internal sealed partial class DraftModification
                         for (int i = 1; i <= extr.ExtCount; i++)
                         {
                             extr.Points(i, out pc, out ps);
-                            double distemp = pc.Value().SquareDistanceTo(vtori);
+                            double distemp = pc.Value().DistanceSquaredTo(vtori);
                             if (distemp < disref)
                             {
                                 disref = distemp;
@@ -1441,7 +1441,7 @@ internal sealed partial class DraftModification
                         int iref = 0;
                         for (int i = 1; i <= nbsol; i++)
                         {
-                            double distemp = myintcs.Point(i).Pnt().SquareDistanceTo(vtori);
+                            double distemp = myintcs.Point(i).Pnt().DistanceSquaredTo(vtori);
                             if (distemp < disref)
                             {
                                 disref = distemp;
@@ -1519,26 +1519,26 @@ internal sealed partial class DraftModification
                     intCurv.D1(parF, out aPf, out dirNF);
                     intCurv.D1(parL, out aPl, out dirNL);
 
-                    double sqMagn = dirNF.SquareMagnitude;
+                    double sqMagn = dirNF.MagnitudeSquared;
 
                     if (sqMagn > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         dirNF = dirNF.Divided(Math.Sqrt(sqMagn));
                     }
 
-                    sqMagn = dirNL.SquareMagnitude;
+                    sqMagn = dirNL.MagnitudeSquared;
                     if (sqMagn > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         dirNL = dirNL.Divided(Math.Sqrt(sqMagn));
                     }
 
-                    sqMagn = dirOF.SquareMagnitude;
+                    sqMagn = dirOF.MagnitudeSquared;
                     if (sqMagn > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         dirOF = dirOF.Divided(Math.Sqrt(sqMagn));
                     }
 
-                    sqMagn = dirOL.SquareMagnitude;
+                    sqMagn = dirOL.MagnitudeSquared;
                     if (sqMagn > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         dirOL = dirOL.Divided(Math.Sqrt(sqMagn));
@@ -1677,16 +1677,16 @@ internal sealed partial class DraftModification
                 {
                     return newS;
                 }
-                CoordinateSystem axcone = cy.Position;
+                CoordinateSystem axcone = cy.CoordinateSystem;
                 // Pb : Where is the material???
                 double alpha = angle;
-                bool direct = axcone.IsDirect;
+                bool direct = axcone.IsRightHanded;
                 if ((direct && oris == Reversed) || (!direct && oris == Forward))
                 {
                     alpha = -alpha;
                 }
 
-                Point3D center = i2s.Circle(1).Location;
+                Point3D center = i2s.Circle(1).Origin;
                 if (testdir < 0.0)
                 {
                     alpha = -alpha;
@@ -1731,16 +1731,16 @@ internal sealed partial class DraftModification
             {
                 return newS;
             }
-            CoordinateSystem axcone = co1.Position;
+            CoordinateSystem axcone = co1.CoordinateSystem;
             // Pb : Where is the material???
             double alpha = angle;
-            bool direct = axcone.IsDirect;
+            bool direct = axcone.IsRightHanded;
             if ((direct && oris == Reversed) || (!direct && oris == Forward))
             {
                 alpha = -alpha;
             }
 
-            Point3D center = i2s.Circle(1).Location;
+            Point3D center = i2s.Circle(1).Origin;
             if (Math.Abs(angle) > global::Kerf.Engine.Foundation.Precision.Angular())
             {
                 if (testdir < 0.0)
@@ -1819,16 +1819,16 @@ internal sealed partial class DraftModification
         if (typeS == typeof(CylindricalSurface))
         {
             Cylinder3D cy = ((CylindricalSurface)s).Cylinder;
-            global::Kerf.Engine.Geometry.ElSLib.Parameters(cy, lin.Location, out double u, out double v);
+            global::Kerf.Engine.Geometry.ElSLib.Parameters(cy, lin.Origin, out double u, out double v);
             global::Kerf.Engine.Geometry.ElSLib.D1(u, v, cy, out Point3D pbid, out Vector3D d1u, out Vector3D d1v);
-            norm = new Direction3D(d1u.Crossed(d1v));
+            norm = new Direction3D(d1u.Cross(d1v));
         }
         else if (typeS == typeof(ConicalSurface))
         {
             Cone3D co = ((ConicalSurface)s).Cone;
-            global::Kerf.Engine.Geometry.ElSLib.Parameters(co, lin.Location, out double u, out double v);
+            global::Kerf.Engine.Geometry.ElSLib.Parameters(co, lin.Origin, out double u, out double v);
             global::Kerf.Engine.Geometry.ElSLib.D1(u, v, co, out Point3D pbid, out Vector3D d1u, out Vector3D d1v);
-            norm = new Direction3D(d1u.Crossed(d1v));
+            norm = new Direction3D(d1u.Cross(d1v));
         }
 
         IntConicQuad ilipl = new(lin, neutralPlane, global::Kerf.Engine.Foundation.Precision.Angular());
@@ -1838,7 +1838,7 @@ internal sealed partial class DraftModification
             {
                 norm = norm.Reversed();
             }
-            Axis3D axrot = new(ilipl.Point(1), norm.Crossed(direction));
+            Axis3D axrot = new(ilipl.Point(1), norm.Cross(direction));
             Line3D lires = new Line3D(new Axis3D(ilipl.Point(1), direction)).Rotated(axrot, angle);
             if (lires.Direction.Dot(lin.Direction) < 0.0)
             {
@@ -1866,7 +1866,7 @@ internal sealed partial class DraftModification
         {
             Edge e1 = vinf.Edge();
             DraftEdgeInfo einf1 = eMap.GetValue(e1);
-            if (einf1.SecondFace().IsNull)
+            if (einf1.SecondFace().IsDefault)
             {
                 break;
             }
@@ -1893,7 +1893,7 @@ internal sealed partial class DraftModification
 
         double prm;
         Curve3D c = Tool.Curve(eref, out Placement loc, out double f, out double l)!;
-        c = (Curve3D)c.Transformed(loc.Transformation);
+        c = (Curve3D)c.Transformed(loc.Transform);
         // prm = Parameter(C,BRep_Tool::Pnt(Vtx));
         double param = Parameter(c, Tool.Pnt(vtx), out int done);
         if (done != 0)
@@ -1917,11 +1917,11 @@ internal sealed partial class DraftModification
             {
                 // const Draft_EdgeInfo& Einfo = theEMap(Edg);
                 DraftEdgeInfo einfo = eMap.GetValue(edg);
-                if (!einfo.SecondFace().IsNull
+                if (!einfo.SecondFace().IsDefault
                     && Tool.Continuity(edg, einfo.FirstFace(), einfo.SecondFace()) <= C0)
                 {
                     c = Tool.Curve(edg, out loc, out f, out l)!;
-                    c = (Curve3D)c.Transformed(loc.Transformation);
+                    c = (Curve3D)c.Transformed(loc.Transform);
                     // prm = Parameter(C,BRep_Tool::Pnt(Vtx));
                     double anewparam = Parameter(c, Tool.Pnt(vtx), out int anewdone);
                     if (anewdone != 0)
@@ -1949,7 +1949,7 @@ internal sealed partial class DraftModification
         }
 
         DraftEdgeInfo einf2 = eMap.GetValue(vinf.Edge());
-        if (!einf.SecondFace().IsNull)
+        if (!einf.SecondFace().IsDefault)
         {
             if (einf2.FirstFace().IsSame(einf.FirstFace()) || einf2.FirstFace().IsSame(einf.SecondFace()))
             {
@@ -2131,7 +2131,7 @@ internal sealed partial class DraftModification
             else
             {
                 NCollection_Array1<Point2D> pntArray = new(1, 2);
-                pntArray[1] = bCurve.Pole(bCurve.PoleCount);
+                pntArray[1] = bCurve.Pole(bCurve.ControlPointCount);
                 pntArray[2] = p2d;
                 BezierCurve2D patch = new(pntArray);
                 CompCurveToBSplineCurve2D concat = new(bCurve, QuasiAngular);
@@ -2173,7 +2173,7 @@ internal sealed partial class DraftModification
         // change porting NT
         //
         Explorer expl = new();
-        expl.Init(s, ShapeType.Face);
+        expl.Init(s, ShapeKind.Face);
         while (expl.More())
         {
             if (ShapeCasts.Face(expl.Current()).IsSame(f))
@@ -2204,13 +2204,13 @@ internal sealed partial class DraftModification
             Line3D li = i2pl.Line(1);
             // Try to turn around this line
             Direction3D nx = li.Direction;
-            Direction3D ny = pl.Axis.Direction.Crossed(nx);
+            Direction3D ny = pl.Axis.Direction.Cross(nx);
             double a = direction.Dot(nx);
             if (Math.Abs(a) <= 1 - global::Kerf.Engine.Foundation.Precision.Angular())
             {
                 double b = direction.Dot(ny);
                 double c = direction.Dot(pl.Axis.Direction);
-                bool direct = pl.Position.IsDirect;
+                bool direct = pl.CoordinateSystem.IsRightHanded;
                 if ((direct && oris == Reversed) || (!direct && oris == Forward))
                 {
                     b = -b;
@@ -2233,7 +2233,7 @@ internal sealed partial class DraftModification
                         theta = theta + M_PI * (theta < 0 ? 1 : -1);
                     }
                     //  modified by NIZHNY-EAP Tue Nov 16 15:53:32 1999 ___END___
-                    axe = li.Position;
+                    axe = li.Axis;
                     return true;
                 }
             }

@@ -6,7 +6,7 @@ BRepClass, TopClass) and `Kerf.Engine.Intersection.CurveSurface`.*
 
 ## Main types
 
-New: `MeasureOperations`, `MassProperties`, `MassOptions`, `DistanceResult`, `DistanceSolution`, `SupportKind`
+New: `MeasureOperations`, `MassProperties`, `MassOptions`, `DistanceResult`, `DistanceSolution`, `ClosestFeatureKind`
 (Vertex, Edge, Face), `LineHit`. Values from Geometry: `BoundingBox`, `OrientedBox`.
 
 ```csharp
@@ -28,9 +28,14 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     // BRepExtrema_DistShapeShape
     public static Result<DistanceResult> Distance(Shape a, Shape b, DistanceOptions? options = null, CancellationToken cancellationToken = default);
     // BRepClass3d_SolidClassifier
-    public static Containment Classify(Solid solid, Point3D point, double tolerance = Tolerances.Confusion);
+    public static Containment Classify(Solid solid, Point3D point, double tolerance = Tolerances.Linear);
+    // IntTools_FClass2d: a point of a face's surface, by its parameters (u, v), against the face
+    public static Containment Classify(Face face, Point2D parameters, double tolerance = Tolerances.Linear);
+    // The same for many points of one face, its wires sampled once for them all (decision 7802); safe between threads, and
+    // kept only by its holder: hold one while asking a face many points, then let it go
+    public static FaceParameterClassifier ParameterClassifier(Face face, double tolerance = Tolerances.Linear);
     // BRepIntCurveSurface_Inter: where a line meets the faces, sorted along the line
-    public static ImmutableArray<LineHit> Intersect(Shape shape, in Line3D line, double tolerance = Tolerances.Confusion);
+    public static ImmutableArray<LineHit> Intersect(Shape shape, in Line3D line, double tolerance = Tolerances.Linear);
     // How far along an edge, from one of its vertices, the point of its curve nearest a point lies, along the curve
     // (for any curve), more than the edge's length past its far end, less than nought back past the vertex; null where
     // the edge has no curve (decision 2884: how much of an edge a 2D fillet or chamfer leaves)
@@ -58,8 +63,8 @@ public sealed record DistanceResult
     public ImmutableArray<DistanceSolution> Solutions { get; init; }   // each: points on a and b, their supports and parameters
     public bool IsInnerSolution { get; init; }                         // a point of one inside the other (a solid)
 }
-public readonly record struct DistanceSolution(Point3D OnA, Point3D OnB, SupportKind SupportA, Shape SupportShapeA,
-                                               SupportKind SupportB, Shape SupportShapeB);
+public readonly record struct DistanceSolution(Point3D OnA, Point3D OnB, ClosestFeatureKind SupportA, Shape SupportShapeA,
+                                               ClosestFeatureKind SupportB, Shape SupportShapeB);
 public readonly record struct LineHit(Point3D Point, double LineParameter, Face Face, double U, double V, Containment State);
 ```
 
@@ -78,10 +83,10 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   plane, cylinder, cone, sphere or torus, and a sweep of a line or conic, are solved in closed form and not searched.
   Where a face near enough to be nearer couldn't be searched to the end (its surface's derivatives can't be bounded, a
   periodic B-spline or an offset seen from between it and its basis, or the search didn't settle), the result carries
-  the warning `measurement.distance-unproven` (`MeasureOperations.DistanceUnproven`), its value `found` the distance
+  the warning `measurement.distance-unproven` (`MeasurementDiagnostics.DistanceUnproven`), its value `found` the distance
   returned, which is real, and `lower` the least it may be (decision 2736). An edge's or face's distance to a face is
   OCCT's, not searched (decision 2739).
-- `Allowance` is how far below `Value` the least distance may be, as the method that settled it proves (decision
+- `Uncertainty` is how far below `Value` the least distance may be, as the method that settled it proves (decision
   2795): the deflection (at least 1e-7) where the near pairs are settled in closed form (two planes; lines and circles
   but two skew circles; a line or circle against a plane, cylinder or sphere, a line not parallel to a plane by its
   ends; a whole sphere; cylinders by their axes; coaxial cylinders and cones, and a cone a plane can't face; a point
@@ -94,7 +99,7 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   axes). A Ø5.6 pin in a Ø6 hole: 0.2, allowance 2e-7. An M8 bolt in its tapped hole, built as Swarf builds them with
   allowances of 0.2 on each diameter: 0.0998717, allowance 2e-7; with a lead-in and a chamfered tip the allowance is the
   distance the section edges keep from the flanks they lie on, proved (up to about 5e-6).
-- A vertex of one shape inside a solid makes the distance 0, `IsInnerSolution` true, and the vertex the solution. OCCT
+- A vertex of one shape inside a solid makes the distance 0, `IsInside` true, and the vertex the solution. OCCT
   classifies the vertices with a tolerance of 0.001, so one up to that far inside was given its distance to the
   boundary, up to 0.00099; a vertex within 0.001 of the boundary is now classified again at the model's tolerance
   (1e-7, or an edge's or vertex's own where the point is within it), and inside by more is inside (decision 2792).
@@ -110,16 +115,21 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   2980). A spline's short span (0.995 to 1 of a cubic, 1e-5 of a revolved polyline) or an extreme weight (1e8) was left
   out of the figure before, by up to 79%. With `UseTriangulation`, a face that carries a mesh is measured on it and any
   other as the tolerance says (decision 2981). Where nothing confirms a face, or a face's boundary can't be read, the forms
-  that return a number throw an `ArithmeticException` whose `Diagnostic.FromException` is `measurement.unconfirmed`
-  (`MeasureOperations.Unconfirmed`), naming the face and why, and `Measure(dimension, options)` returns that as a failed
+  that return a number throw an `ArithmeticException` whose `Diagnostic.FromException` is `measurement.accuracy-unconfirmed`
+  (`MeasurementDiagnostics.AccuracyUnconfirmed`), naming the face and why, and `Measure(dimension, options)` returns that as a failed
   `Result<MassProperties>` (decision 2460). The kernel's checks fail on it, never pass. `Tolerance = 0` still asks for
   OCCT's fixed points, unchecked, which miss a short span or an extreme weight's turn as the integration did (a conic
   of weight 1e8 measured 76% low; decision 2983).
+- A frozen shape's volume with the default options, at no placement, is kept with its shape and read back by the next
+  `IntegrateVolume` of it with those options, and by the Boolean check (decision 7701): the same integration of the same
+  faces, so the same bits, and a Boolean's result, which its check measured, isn't integrated again. The check takes a
+  solid moved or turned to have its shape's volume at home. A caller that sets `ParallelVolumes`, or a parallel scope, is
+  given an integration as asked.
 - Edge lengths along a parameter (`GCPnts_AbscissaPoint`) are on `EdgeCurve` (topology.md): `Length()`,
   `ParameterAtLength`. They break at every knot of the curve as the integration does (decision 2986), and
   `ParameterAtLength` gives a parameter within the range for any length that doesn't run past the end; a length past
   the end runs on along the curve, and where that search comes back within the curve it throws with
-  `MeasureOperations.LengthPastEnd` (`measurement.length-past-end`, a kernel failure; decision 2988). A spline's search
+  `MeasurementDiagnostics.LengthPastEnd` (`measurement.length-past-end`, a kernel failure; decision 2988). A spline's search
   may be held at its end, and then the end itself is returned: a length past the end isn't sure to land past it. So in
   Kerf.Modeling, `Edge.PositionAt` past 1 can give the end (its full round reads the end there). `TrimToLength` past
   what the edge has beyond its start refuses with `measurement.length-past-end`, naming both lengths (decision 2970),
@@ -130,17 +140,17 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
 
 ```csharp
 double volume = part.IntegrateVolume();
-Point3D centre = part.MassProperties(Dimension.Volume).CentreOfMass;
+Point3D centre = part.MassProperties(Dimension.Volume).CenterOfMass;
 ```
 
 ```csharp
-BoundingBox box = part.BoundingBox(optimal: true);
+BoundingBox box = part.Bounds(optimal: true);
 Console.WriteLine($"{box.Size.X} × {box.Size.Y} × {box.Size.Z}");
 ```
 
 A box Kerf can't give tightly is still a box (decision 2977): a face it can't bound is held by its loose box, or by the
 whole space (±1e100) where nothing finite is proved (a damaged face with an edge it can't read, a spline continued
-through a zero of its weight). Where the box is read as a size, ask `CheckedBoundingBox`, which says what is known
+through a zero of its weight). Where the box is read as a size, ask `CheckedBounds`, which says what is known
 (decision 2679): `Known`, the box; `Enclosure`, a finite box that holds the shape but may be larger by an amount not
 known; or `Unknown`, where no finite box is known to hold it (and for a face on a whole plane, which reaches infinity).
 `Reason` says why, with the code `measurement.box-fallback`. Where a face's box fell back, Kerf measures it from a fine
@@ -155,7 +165,7 @@ box and infinite for an enclosure or unknown box. It is worked out once for a sh
 reading it reports nothing to a scope open round it.
 
 ```csharp
-ShapeBox box = part.CheckedBoundingBox(optimal: true);
+ShapeBox box = part.CheckedBounds(optimal: true);
 if (box.IsKnown) Console.WriteLine(box.Box.Size);
 else if (box.TryGetBox(out BoundingBox size)) Console.WriteLine($"{size.Size} to within {box.Tolerance}: {box.Reason!.Message}");
 else if (box.TryGetEnclosure(out BoundingBox within)) Console.WriteLine($"within {within}: {box.Reason!.Message}");
@@ -164,7 +174,7 @@ else Console.WriteLine($"size unknown: {box.Reason!.Message}");
 
 ```csharp
 var gap = MeasureOperations.Distance(a, b);
-if (gap.TryGetValue(out var d) && d.Value < 0.1) Warn(d.Solutions[0].OnA);
+if (gap.TryGetValue(out var d) && d.Value < 0.1) Warn(d.Solutions[0].PointOnA);
 ```
 
 ```csharp
@@ -185,11 +195,11 @@ var hits = part.Intersect(new Line3D(eye, viewDirection));      // the faces a r
 |---|---|
 | `GProp_GProps props; BRepGProp.VolumeProperties(shape, props); props.Mass()` | `shape.IntegrateVolume()`, `MassProperties(Dimension.Volume)` |
 | `SurfaceProperties`, `LinearProperties` | `Area`, `Length`, `MassProperties(Dimension.Area/Length)` |
-| `props.CentreOfMass()`, `MatrixOfInertia()`, `PrincipalProperties()`, `GProp_PrincipalProps` | `MassProperties` record |
+| `props.CenterOfMass()`, `MatrixOfInertia()`, `PrincipalProperties()`, `GProp_PrincipalProps` | `MassProperties` record |
 | `BRepGProp_Face` (normals for area integration in the modelling layer) | `FaceSurface.Normal` (topology.md) |
 | `Bnd_Box box; BRepBndLib.Add(shape, box)`, `AddOptimal`, `AddOBB`, `Bnd_OBB` | `BoundingBox(…)`, `OrientedBox(…)` |
 | `BRepExtrema_DistShapeShape` (`Value`, `NbSolution`, `PointOnShape1(i)`, `SupportTypeShape1`, `ParOnEdgeS1`…) | `Distance` → `DistanceResult` |
-| `BRepExtrema_SupportType` (`IsVertex`, `IsOnEdge`, `IsInFace`) | `SupportKind` |
+| `BRepExtrema_SupportType` (`IsVertex`, `IsOnEdge`, `IsInFace`) | `ClosestFeatureKind` |
 | `BRepClass3d_SolidClassifier.Perform(point, tol)`, `State()` | `Classify` → `Containment` |
 | `BRepIntCurveSurface_Inter` (`Init`, `More`, `Next`, `Pnt`, `Face`, `W`, `U`, `V`) | `Intersect(shape, line)` → `LineHit`s |
 | `GCPnts_AbscissaPoint.Length`, `GCPnts_UniformDeflection` | `EdgeCurve.Length`, `Discretize` |

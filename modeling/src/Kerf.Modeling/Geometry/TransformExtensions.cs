@@ -22,7 +22,7 @@ public static class TransformExtensions
         public static GeneralTransform3D FromValues(double[,] values) => FromValuesCore(values);
     }
 
-    extension(GeneralTransform3D m)
+    extension(GeneralTransform3D transform)
     {
         /// <summary>A value by zero-based row and column; the fourth row is (0, 0, 0, 1).</summary>
         /// <exception cref="IndexOutOfRangeException">The row or column is outside 0 to 3.</exception>
@@ -31,7 +31,7 @@ public static class TransformExtensions
             if (row is < 0 or > 3 || column is < 0 or > 3)
                 throw new IndexOutOfRangeException($"Out of bounds access into 4x4 matrix: ({row}, {column})");
             if (row < 3)
-                return m[row + 1, column + 1];
+                return transform[row + 1, column + 1];
             return column == 3 ? 1.0 : 0.0;
         }
 
@@ -39,7 +39,7 @@ public static class TransformExtensions
         public GeneralTransform3D Rotated(Axis axis, double angle)
         {
             var rotation = new Transform3D().WithRotation(axis.ToAxis3D(), angle * Constants.DegToRad);
-            return m.Multiplied(new GeneralTransform3D(rotation));
+            return transform.Multiplied(new GeneralTransform3D(rotation));
         }
 
         /// <summary>The product that applies <paramref name="other"/> first and then this transformation.</summary>
@@ -55,8 +55,8 @@ public static class TransformExtensions
                 {
                     double sum = 0;
                     for (int k = 0; k < 3; k++)
-                        sum += m.At(row, k) * other.At(k, col);
-                    values[row, col] = sum + (col == 3 ? m.At(row, 3) : 0.0);
+                        sum += transform.At(row, k) * other.At(k, col);
+                    values[row, col] = sum + (col == 3 ? transform.At(row, 3) : 0.0);
                 }
             }
             return GeneralTransform3D.FromValues(values);
@@ -68,7 +68,7 @@ public static class TransformExtensions
             var result = new double[16];
             for (int col = 0; col < 4; col++)
                 for (int row = 0; row < 4; row++)
-                    result[col * 4 + row] = m.At(row, col);
+                    result[col * 4 + row] = transform.At(row, col);
             return result;
         }
 
@@ -78,12 +78,12 @@ public static class TransformExtensions
         /// turns it again. Both are proper rotations; when the transform mirrors, the last scale is negative.
         /// Scales come in descending order of magnitude.
         /// </summary>
-        public (GeneralTransform3D Left, Vector3D Scales, GeneralTransform3D Right) Svd()
+        public (GeneralTransform3D Left, Vector3D Scales, GeneralTransform3D Right) SingularValueDecomposition()
         {
             var a = new double[3, 3];
             for (int i = 0; i < 3; i++)
                 for (int j = 0; j < 3; j++)
-                    a[i, j] = m.At(i, j);
+                    a[i, j] = transform.At(i, j);
 
             var (u, s, vt) = Svd3(a);
             if (Det3(u) < 0)
@@ -121,7 +121,7 @@ public static class TransformExtensions
                 {
                     if (col > 0)
                         sb.Append(", ");
-                    sb.Append(Formatting.Number(m.At(row, col)));
+                    sb.Append(Formatting.Number(transform.At(row, col)));
                 }
                 sb.Append(']');
             }
@@ -151,7 +151,7 @@ public static class TransformExtensions
         }
 
         // A general affine transformation (non-uniform scale, shear, projection) is legitimately gp_Other
-        return GeneralTransform3D.Mat4([values[0, 0], values[0, 1], values[0, 2], values[0, 3],
+        return GeneralTransform3D.FromMatrix4x4([values[0, 0], values[0, 1], values[0, 2], values[0, 3],
                                         values[1, 0], values[1, 1], values[1, 2], values[1, 3],
                                         values[2, 0], values[2, 1], values[2, 2], values[2, 3],
                                         0, 0, 0, 1]);

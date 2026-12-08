@@ -41,7 +41,7 @@ internal class ApiInterpolate
         bool result = true;
         for (ii = pointArray.Lower(); result && ii < pointArray.Upper(); ii++)
         {
-            distance_squared = pointArray.Value(ii).SquareDistanceTo(pointArray.Value(ii + 1));
+            distance_squared = pointArray.Value(ii).DistanceSquaredTo(pointArray.Value(ii + 1));
             result = (distance_squared >= tolerance_squared);
         }
         return result;
@@ -60,7 +60,7 @@ internal class ApiInterpolate
         {
             if (tangentFlags.Value(index))
             {
-                distance_squared = tangents.Value(ii).SquareMagnitude;
+                distance_squared = tangents.Value(ii).MagnitudeSquared;
                 result = (distance_squared >= tolerance_squared);
             }
             index += 1;

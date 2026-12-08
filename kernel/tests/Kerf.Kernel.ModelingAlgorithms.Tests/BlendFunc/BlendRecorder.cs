@@ -19,7 +19,7 @@ using static Kerf.Engine.Fillets.Data.State;
 using static Kerf.Engine.Geometry.Conversion.ParameterisationType;
 using static Kerf.Geometry.CurveKind;
 using static Kerf.Geometry.Continuity;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -622,7 +622,7 @@ internal sealed partial class BlendRecorder
                 Circle3D aCirc = new();
                 aConstRad.Section(C.W, C.X0[0], C.X0[1], C.X0[2], C.X0[3], out double aPdeb, out double aPfin, ref aCirc);
                 Tag("circle");
-                Pnt(aCirc.Location);
+                Pnt(aCirc.Origin);
                 Vec(new Vector3D(aCirc.Axis.Direction));
                 Vec(new Vector3D(aCirc.XAxis.Direction));
                 Hex(aCirc.Radius);
@@ -631,7 +631,7 @@ internal sealed partial class BlendRecorder
                 End();
                 Axis3D anAx = aConstRad.AxeRot(C.W);
                 Tag("axerot");
-                Pnt(anAx.Location);
+                Pnt(anAx.Origin);
                 Vec(new Vector3D(anAx.Direction));
                 End();
 
@@ -801,7 +801,7 @@ internal sealed partial class BlendRecorder
                 Circle3D aCirc = new();
                 aCS.Section(3.0, X3[1], X3[2], X3[3], out double aPdeb, out double aPfin, ref aCirc);
                 Tag("circle");
-                Pnt(aCirc.Location);
+                Pnt(aCirc.Origin);
                 Vec(new Vector3D(aCirc.Axis.Direction));
                 Hex(aCirc.Radius);
                 Hex(aPdeb);
@@ -896,7 +896,7 @@ internal sealed partial class BlendRecorder
             {
                 Line3D L = Sp.Line();
                 Tag("line");
-                Pnt(L.Location);
+                Pnt(L.Origin);
                 Vec(new Vector3D(L.Direction));
                 End();
             }
@@ -904,7 +904,7 @@ internal sealed partial class BlendRecorder
             {
                 Circle3D C = Sp.Circle();
                 Tag("circ");
-                Pnt(C.Location);
+                Pnt(C.Origin);
                 Vec(new Vector3D(C.Axis.Direction));
                 Vec(new Vector3D(C.XAxis.Direction));
                 Hex(C.Radius);
@@ -918,14 +918,14 @@ internal sealed partial class BlendRecorder
     internal static Face BoxFace()
     {
         Shape aBox = new MakeBox(10.0, 20.0, 30.0).Shape();
-        Explorer anExpF = new(aBox, ShapeType.Face);
+        Explorer anExpF = new(aBox, ShapeKind.Face);
         return ShapeCasts.Face(anExpF.Current());
     }
 
     internal static Face CylinderTopFace()
     {
         Shape aCyl = new ApiMakeCylinder(5.0, 10.0).Shape();
-        Explorer anExpF2 = new(aCyl, ShapeType.Face);
+        Explorer anExpF2 = new(aCyl, ShapeKind.Face);
         anExpF2.Next();
         return ShapeCasts.Face(anExpF2.Current());
     }
@@ -941,7 +941,7 @@ internal sealed partial class BlendRecorder
         aW.Add(new MakeEdge(aBS, m, l).Edge());
         Face aF = new MakeFace(aW.Wire(), true).Face();
         Shape aPrism = new ApiMakePrism(aF, new Vector3D(0, 0, 5)).Shape();
-        Explorer anExpF3 = new(aPrism, ShapeType.Face);
+        Explorer anExpF3 = new(aPrism, ShapeKind.Face);
         for (; anExpF3.More(); anExpF3.Next())
         {
             if (Tool.Surface(ShapeCasts.Face(anExpF3.Current())) is PlaneSurface)
@@ -960,7 +960,7 @@ internal sealed partial class BlendRecorder
         {
             Line("case spine-box");
             Spine Sp = new(1.0e-7);
-            for (Explorer anExp = new(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Sp.SetEdges(ShapeCasts.Edge(anExp.Current()));
             }
@@ -978,7 +978,7 @@ internal sealed partial class BlendRecorder
         {
             Line("case spine-box-ext");
             Spine Sp = new();
-            Explorer anExp = new(aFace, ShapeType.Edge);
+            Explorer anExp = new(aFace, ShapeKind.Edge);
             Edge E1 = ShapeCasts.Edge(anExp.Current());
             anExp.Next();
             Edge E2 = ShapeCasts.Edge(anExp.Current());
@@ -1012,7 +1012,7 @@ internal sealed partial class BlendRecorder
         {
             Line("case spine-cylinder");
             Spine Sp = new(1.0e-7);
-            for (Explorer anExp = new(CylinderTopFace(), ShapeType.Edge); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(CylinderTopFace(), ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Sp.SetEdges(ShapeCasts.Edge(anExp.Current()));
             }
@@ -1030,7 +1030,7 @@ internal sealed partial class BlendRecorder
             Line("case spine-bspline");
             Face aBSFace = BSplineSolidFace(out BSplineCurve3D aBS);
             FilSpine Sp = new(1.0e-7);
-            for (Explorer anExp = new(aBSFace, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(aBSFace, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 Sp.SetEdges(ShapeCasts.Edge(anExp.Current()));
             }

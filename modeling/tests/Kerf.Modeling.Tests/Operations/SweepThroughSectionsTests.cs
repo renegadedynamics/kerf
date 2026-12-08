@@ -3,6 +3,7 @@
 // spline it reached each section's place showing a blend of it and its neighbours: build123d's handle missed its
 // rounded rectangles by up to 2.2e-3, 22 times the sweep's tolerance of 1e-4, and nothing said so. Each sweep through
 // sections is now also measured against them after it is built, and warns where one is further than its tolerance.
+using Kerf.Construction;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -36,7 +37,7 @@ public class SweepThroughSectionsTests
     {
         var line = HandleLine();
         var sections = HandleSections(line);
-        var result = Sweep(sections, line, new SweepOptions { Multisection = true });
+        var result = Sweep(sections, line, new ModelSweepOptions { Multisection = true });
         var handle = (Part)result.Value;
         Assert.DoesNotContain(result.Diagnostics, Misses);
         // Measured as the reviewer did, apart from the sweep's own measure: each section's edges at eleven points, each
@@ -87,7 +88,7 @@ public class SweepThroughSectionsTests
             };
             return (Shape)section.Faces()[0];
         }).ToList();
-        var result = Sweep(sections, path, new SweepOptions { Multisection = true });
+        var result = Sweep(sections, path, new ModelSweepOptions { Multisection = true });
         if (!result.IsSuccess)
         {
             // Seven or eight of these along the line or the arc can't be made to match edge for edge
@@ -129,7 +130,7 @@ public class SweepThroughSectionsTests
         var wires = Enumerable.Range(0, 5).Select(i => (Shape)(i % 2 == 0 ? line.LocationAt(i / 4.0) * new Circle(1) : Rounded(line.LocationAt(i / 4.0))).Faces()[0].OuterWire()).ToList();
         var swept = global::Kerf.Construction.Sweeps.Sweep(wires, Wire.Make(line.Edges()), new global::Kerf.Construction.SweepOptions { Tolerance = 1e-8 });
         Assert.True(swept.IsSuccess, swept.Error?.Message);
-        var misses = Assert.Single(swept.Diagnostics, d => d.Code == global::Kerf.Construction.Sweeps.SweepMissesSection);
+        var misses = Assert.Single(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepMissesSection);
         Assert.False(misses.IsError);
         Assert.InRange(misses.Values.Single(v => v.Name == "largest").Value, 1e-8, 1e-4);
         Assert.Equal(1e-8, misses.Values.Single(v => v.Name == "tolerance").Value);
@@ -141,10 +142,10 @@ public class SweepThroughSectionsTests
     {
         var line = HandleLine();
         var sections = HandleSections(line);
-        var handle = (Part)Sweep(sections, line, new SweepOptions { Multisection = true }).Value;
+        var handle = (Part)Sweep(sections, line, new ModelSweepOptions { Multisection = true }).Value;
         // Section 2 moved 1e-3 sideways, square to the path's plane: the sides of it facing that way are that far from the
         // sweep, near enough (moved along the path, it would stay on the sweep's sides)
-        var moved = new Pos(0, 1e-3, 0) * sections[2];
+        var moved = new Translation(0, 1e-3, 0) * sections[2];
         var (largest, section) = global::Kerf.Construction.SectionDeviation.Measure(handle, [sections[0], moved, sections[4]]);
         Assert.Equal(1, section);
         Assert.InRange(largest, 0.9e-3, 1.1e-3);
@@ -181,7 +182,7 @@ public class SweepThroughSectionsTests
         var sections = HandleSections(line);
         Result<ModelShape> result;
         using (global::Kerf.Construction.SectionDeviation.FailWith(new InvalidOperationException("a measure that fails")))
-            result = Sweep(sections, line, new SweepOptions { Multisection = true });
+            result = Sweep(sections, line, new ModelSweepOptions { Multisection = true });
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Contains(result.Diagnostics, d => d.Message.Contains("couldn't be measured against its sections", StringComparison.Ordinal));
         Assert.Equal(94.9431, ((Part)result.Value).Volume, 4);
@@ -298,7 +299,7 @@ public class SweepThroughSectionsTests
         // Halfway into the second tooth, level with its tip: nearest the tooth's sides, (h/32)/√(h² + 1/256) from each
         Point3D inTooth = P(h / 2, 1 - 1 / 16.0);
         double expected = h / 32 / Math.Sqrt(h * h + 1 / 256.0);
-        var (largest, section) = global::Kerf.Construction.SectionDeviation.Measure(square, [global::Kerf.Construction.ShapeFactory.At(inTooth)]);
+        var (largest, section) = global::Kerf.Construction.SectionDeviation.Measure(square, [global::Kerf.Construction.ShapeFactory.VertexAt(inTooth)]);
         Assert.Equal(0, section);
         Assert.True(Math.Abs(largest - expected) <= 1e-9, $"measured {largest:G6}, {expected:G6} from the face");
     }
@@ -309,7 +310,7 @@ public class SweepThroughSectionsTests
         // The proof that a face is its whole box must still find a sweep's sides, or the measure asks the classifier of each
         // and costs many times what it did (decision 2917's star sweep); the caps aren't
         var line = HandleLine();
-        var handle = (Part)Sweep(HandleSections(line), line, new SweepOptions { Multisection = true }).Value;
+        var handle = (Part)Sweep(HandleSections(line), line, new ModelSweepOptions { Multisection = true }).Value;
         var faces = handle.Faces().ToList();
         int whole = faces.Count(f => global::Kerf.Construction.SectionDeviation.CoversItsBox(f));
         Assert.Equal(faces.Count - 2, whole);
@@ -407,7 +408,7 @@ public class SweepThroughSectionsTests
         Shape rest = new global::Kerf.Engine.Construction.Api.MakeFace(plane, (Wire)rim.Reversed(), false).Face();
         Assert.True(global::Kerf.Construction.SectionDeviation.CoversItsBox(patch.Faces()[0]));
         Assert.False(global::Kerf.Construction.SectionDeviation.CoversItsBox(rest.Faces()[0]));
-        var (largest, _) = global::Kerf.Construction.SectionDeviation.Measure(rest, [global::Kerf.Construction.ShapeFactory.At(P(0.5, 0.5))]);
+        var (largest, _) = global::Kerf.Construction.SectionDeviation.Measure(rest, [global::Kerf.Construction.ShapeFactory.VertexAt(P(0.5, 0.5))]);
         Assert.True(Math.Abs(largest - 0.5) <= 1e-9, $"measured {largest:G6}");
     }
 

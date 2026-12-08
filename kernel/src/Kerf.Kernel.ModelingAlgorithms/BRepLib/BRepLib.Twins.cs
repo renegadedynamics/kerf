@@ -16,7 +16,7 @@ internal static partial class BrepLibrary
     // result replaces.
     private static Shape InOverlay(in Shape shape, Action<Shape> operation, out History history)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             history = new History();
             return shape;
@@ -127,7 +127,7 @@ internal static partial class BrepLibrary
     public static Shape RegularityEncoded(in Shape s, IEnumerable<Shape> le, out History history,
                                                  double tolAng = 1.0e-10)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             history = new History();
             return s;

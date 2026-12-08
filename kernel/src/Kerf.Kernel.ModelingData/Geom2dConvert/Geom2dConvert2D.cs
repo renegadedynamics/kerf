@@ -34,7 +34,7 @@ internal static class Geom2dConvert2D
                                            convert.Degree(),
                                            convert.IsPeriodic);
 
-        Frame2D axis = theConic.Position;
+        Frame2D axis = theConic.Frame;
         if ((axis.XDirection ^ axis.YDirection) < 0.0)
         {
             // Then the axis is left-handed, apply a symmetry to the curve.
@@ -42,7 +42,7 @@ internal static class Geom2dConvert2D
             theCurve.Transform(sym);
         }
 
-        Transform2D t = new Transform2D().WithTransformation(theConic.XAxis, Constants.OX2d());
+        Transform2D t = new Transform2D().WithChangeOfCoordinates(theConic.XAxis, Constants.OX2d());
         BSplineCurve2D cres = (BSplineCurve2D)theCurve.Transformed(t);
         return cres;
     }
@@ -258,7 +258,7 @@ internal static class Geom2dConvert2D
 
             else if (curv is ParabolaCurve2D theParabola)
             {
-                Parabola2D prb2d = new(Constants.OX2d(), theParabola.Focal);
+                Parabola2D prb2d = new(Constants.OX2d(), theParabola.FocalLength);
                 ParabolaToBSplineCurve convert = new(prb2d, u1, u2);
                 theCurve = BSplineCurveBuilder(theParabola, convert);
             }
@@ -457,7 +457,7 @@ internal static class Geom2dConvert2D
         NCollection_Array1<Point2D> resPoles = new(1, resNbPoles);
         NCollection_Array1<double> resFlatKnots = new(1, resNbPoles + degree + 1);
         global::Kerf.Engine.Geometry.Splines.BSplCLib.KnotSequence(resKnots, resMults, resFlatKnots);
-        for (ii = 1; ii <= bs.PoleCount; ii++)
+        for (ii = 1; ii <= bs.ControlPointCount; ii++)
         {
             for (jj = 1; jj <= 2; jj++)
             {
@@ -491,12 +491,12 @@ internal static class Geom2dConvert2D
             if (tab[i].IsRational)
             {
                 a = tab[i].Weight(1);
-                if ((tab[i].Weight(2) == a) && (tab[i].Weight(tab[i].PoleCount - 1) == a)
-                    && (tab[i].Weight(tab[i].PoleCount) == a))
+                if ((tab[i].Weight(2) == a) && (tab[i].Weight(tab[i].ControlPointCount - 1) == a)
+                    && (tab[i].Weight(tab[i].ControlPointCount) == a))
                 {
                     // OCCT changes the caller's curve in place; the port puts a changed copy in the array
                     BSplineCurve2D curve = (BSplineCurve2D)tab[i].Copy();
-                    for (j = 1; j <= curve.PoleCount; j++)
+                    for (j = 1; j <= curve.ControlPointCount; j++)
                     {
                         curve.SetWeight(j, curve.Weight(j) / a);
                     }
@@ -512,15 +512,15 @@ internal static class Geom2dConvert2D
         if (bs.IsRational)
         {
             NCollection_Array1<double> tabWeights = bs.InternalWeightsArray();
-            return (global::Kerf.Engine.Geometry.Splines.BSplCLib.IsRational(tabWeights, 1, bs.PoleCount))
+            return (global::Kerf.Engine.Geometry.Splines.BSplCLib.IsRational(tabWeights, 1, bs.ControlPointCount))
                    && ((bs.Weight(1) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
                        || (bs.Weight(1) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion()))
                        || (bs.Weight(2) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
                        || (bs.Weight(2) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion()))
-                       || (bs.Weight(bs.PoleCount - 1) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
-                       || (bs.Weight(bs.PoleCount - 1) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion()))
-                       || (bs.Weight(bs.PoleCount) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
-                       || (bs.Weight(bs.PoleCount) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion())));
+                       || (bs.Weight(bs.ControlPointCount - 1) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
+                       || (bs.Weight(bs.ControlPointCount - 1) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion()))
+                       || (bs.Weight(bs.ControlPointCount) < (1 - global::Kerf.Engine.Foundation.Precision.Confusion()))
+                       || (bs.Weight(bs.ControlPointCount) > (1 + global::Kerf.Engine.Foundation.Precision.Confusion())));
         }
         else
         {
@@ -708,11 +708,11 @@ internal static class Geom2dConvert2D
 
         curve1.D1(u1, out point1, out d1);
         curve2.D1(u2, out point2, out d2);
-        if (point1.SquareDistanceTo(point2) <= tl * tl)
+        if (point1.DistanceSquaredTo(point2) <= tl * tl)
         {
             if (cont1 != 0 && cont2 != 0)
             {
-                if (d1.SquareMagnitude >= tl * tl && d2.SquareMagnitude >= tl * tl)
+                if (d1.MagnitudeSquared >= tl * tl && d2.MagnitudeSquared >= tl * tl)
                 {
                     if (r1)
                     {
@@ -903,7 +903,7 @@ internal static class Geom2dConvert2D
                     polynomialCoefficient[1] = b;
                     c = umin;
                     polynomialCoefficient[0] = c;
-                    NCollection_Array1<double> curve1FlatKnots = new(1, curve1.PoleCount + curve1.Degree + 1);
+                    NCollection_Array1<double> curve1FlatKnots = new(1, curve1.ControlPointCount + curve1.Degree + 1);
                     NCollection_Array1<int> knotC1Mults = new(curve1.InternalMultiplicities());
                     global::Kerf.Engine.Geometry.Splines.BSplCLib.KnotSequence(knotC1, knotC1Mults, curve1FlatKnots);
                     knotC1[1] = 0.0;
@@ -925,7 +925,7 @@ internal static class Geom2dConvert2D
                     NCollection_Array1<Point2D> newPoles = new(1, flatKnots.Length() - (2 * curve1.Degree + 1));
                     int status;
                     NCollection_Array1<double> curve1Weights = curve1.InternalWeightsArray();
-                    for (ii = 1; ii <= curve1.PoleCount; ii++)
+                    for (ii = 1; ii <= curve1.ControlPointCount; ii++)
                     {
                         for (jj = 1; jj <= 2; jj++)
                         {
@@ -1174,7 +1174,7 @@ internal static class Geom2dConvert2D
                         polynomialCoefficient[1] = b;
                         c = umin;
                         polynomialCoefficient[0] = c;
-                        NCollection_Array1<double> curve1FlatKnots = new(1, curve1.PoleCount + curve1.Degree + 1);
+                        NCollection_Array1<double> curve1FlatKnots = new(1, curve1.ControlPointCount + curve1.Degree + 1);
                         NCollection_Array1<int> knotC1Mults = new(curve1.InternalMultiplicities());
                         global::Kerf.Engine.Geometry.Splines.BSplCLib.KnotSequence(knotC1, knotC1Mults, curve1FlatKnots);
                         knotC1[1] = 0.0;
@@ -1196,7 +1196,7 @@ internal static class Geom2dConvert2D
                         NCollection_Array1<Point2D> newPoles = new(1, flatKnots.Length() - (newCurveDegree + 1));
                         int status;
                         NCollection_Array1<double> curve1Weights = curve1.InternalWeightsArray();
-                        for (ii = 1; ii <= curve1.PoleCount; ii++)
+                        for (ii = 1; ii <= curve1.ControlPointCount; ii++)
                         {
                             for (jj = 1; jj <= 2; jj++)
                             {
@@ -1367,7 +1367,7 @@ internal static class Geom2dConvert2D
             bs.D1(bs.FirstParameter, out point1, out v1); // a verifier
             bs.D1(bs.LastParameter, out point2, out v2);
 
-            if ((point1.SquareDistanceTo(point2) < tolerance * tolerance) && (v1.IsParallel(v2, angularToler)))
+            if ((point1.DistanceSquaredTo(point2) < tolerance * tolerance) && (v1.IsParallel(v2, angularToler)))
             {
                 closed_flag = true;
             }
@@ -1461,7 +1461,7 @@ internal static class Geom2dConvert2D
             bs.D1(bs.LastParameter, out point2, out v2);
 
             // OCCT compares the squared distance with Tolerance, not its square (C0BSplineToC1BSplineCurve squares it)
-            if (((point1.SquareDistanceTo(point2) < tolerance)) && (v1.IsParallel(v2, angularTolerance)))
+            if (((point1.DistanceSquaredTo(point2) < tolerance)) && (v1.IsParallel(v2, angularTolerance)))
             {
                 closed_flag = true;
             }

@@ -29,7 +29,7 @@ public class OffsetLimitTests
         {
             var thick = round.Thicken(past);
             Assert.False(thick.IsSuccess);
-            Assert.Equal(OffsetOperations.TooLarge, thick.Error!.Code);
+            Assert.Equal(OffsetDiagnostics.TooLarge, thick.Error!.Code);
             Assert.Contains("the most that fits is less than 5,", thick.Error.Message, StringComparison.Ordinal);
             Assert.True(thick.Error.Shapes.Single().IsSame(round));
             // And as a number (Swarf's request 14)
@@ -45,9 +45,9 @@ public class OffsetLimitTests
     {
         Face round = Round(Solid.Cylinder(5, 10).Value.Shape);
         // As Kerf.Modeling asks, with no checks: OCCT's tube of 4 inwards
-        var options = new OffsetOptions { Tolerance = 1e-5, Intersection = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+        var options = new OffsetOptions { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
         Assert.Equal(Math.PI * (25 - 1) * 10, round.Thicken(-6, options with { CheckResult = false }).Value.Shape.IntegrateVolume(), 1e-6);
-        Assert.Equal(OffsetOperations.TooLarge, round.Thicken(-6, options).Error!.Code);
+        Assert.Equal(OffsetDiagnostics.TooLarge, round.Thicken(-6, options).Error!.Code);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class OffsetLimitTests
         {
             var hollow = cylinder.Hollow([Top(cylinder)], past);
             Assert.False(hollow.IsSuccess);
-            Assert.Equal(OffsetOperations.TooLarge, hollow.Error!.Code);
+            Assert.Equal(OffsetDiagnostics.TooLarge, hollow.Error!.Code);
             Assert.StartsWith("The hollow solid is wrong: the cylindrical face of radius 5 was moved", hollow.Error.Message, StringComparison.Ordinal);
             Assert.True(hollow.TryGetInvalid(out _));
             // No size as a value: a face that closes up can rightly go in a solid's offset, so its radius isn't where the
@@ -75,14 +75,14 @@ public class OffsetLimitTests
     private static void Meet<T>(Result<T> made, double limit, double gap, bool opening, string name)
     {
         Assert.False(made.IsSuccess);
-        Assert.Equal(OffsetOperations.FacesMeet, made.Error!.Code);
+        Assert.Equal(OffsetDiagnostics.FacesMeet, made.Error!.Code);
         Assert.True(made.Error.TryGetValue(name, out double most), made.Error.Message);
         Assert.Equal(limit, most, 9);
         Assert.Single(made.Error.Values);
         Assert.Equal(2, made.Error.Shapes.Length);
         // The two faces named are planes facing each other across the gap
         Face[] faces = [.. made.Error.Shapes.Select(s => s.As<Face>())];
-        Point3D one = faces[0].CentreOfArea(), two = faces[1].CentreOfArea();
+        Point3D one = faces[0].CenterOfArea(), two = faces[1].CenterOfArea();
         Assert.Equal(gap, Math.Max(Math.Abs(one.X - two.X), Math.Max(Math.Abs(one.Y - two.Y), Math.Abs(one.Z - two.Z))), 9);
         Assert.Contains(opening ? "reaches the opening" : "two faces facing each other", made.Error.Message, StringComparison.Ordinal);
     }
@@ -90,7 +90,7 @@ public class OffsetLimitTests
     [Fact]
     public void A_wall_as_thick_as_half_the_gap_between_two_faces_fails_naming_them()
     {
-        // Swarf's request 14: hollowed by 16 with its top open, the box failed as result.invalid, "hollowed inwards it must hold less,
+        // Swarf's request 14: hollowed by 16 with its top open, the box failed as kerf.invalid-result, "hollowed inwards it must hold less,
         // and its volume is 24000 from 24000", naming no face. The sides 30 apart meet at 15
         Solid box = Box();
         var thick = box.ThickSolid([Top(box)], -16);
@@ -126,7 +126,7 @@ public class OffsetLimitTests
         Meet(shrunk, 10, 20, opening: false, DiagnosticValue.Limit);
         Assert.Equal("The offset's result can't be made: moved inwards by 11, two faces facing each other 20 apart meet at 10, so the most that "
                      + "fits is just under that.", shrunk.Error!.Message);
-        Assert.Equal(OffsetOperations.Failed, shrunk.Diagnostics[1].Code);
+        Assert.Equal(OffsetDiagnostics.Failed, shrunk.Diagnostics[1].Code);
         Meet(box.ThickSolid([], -16), 10, 20, opening: false, DiagnosticValue.Limit);
         Assert.True(box.Offset(-9).IsSuccess);
         // Outwards nothing meets
@@ -136,7 +136,7 @@ public class OffsetLimitTests
     private static Face ConeSide(Solid solid) => solid.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s is ConicalSurface);
 
     // As Kerf.Modeling thickens: mitred joins
-    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, Intersection = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
 
     // A section in a half-plane through the axis, (radius, height) going round it, turned a whole turn (Pappus)
     private static double Turned(params (double R, double Z)[] p)
@@ -160,12 +160,12 @@ public class OffsetLimitTests
         double sharp = Turned((0, 20), (10, 0), (10 + 2 * c, 2 * s), (0, 20 + 2 / s));
         Assert.Equal(1671.2766299215489, sharp, 9);
         Face side = ConeSide(Solid.Cone(10, 0, 20).Value.Shape);
-        foreach (var options in new[] { Mitred, Mitred with { Intersection = false } })
+        foreach (var options in new[] { Mitred, Mitred with { IntersectAllFaces = false } })
         {
             var thick = side.Thicken(2, options);
             Assert.True(thick.IsSuccess, thick.Error?.Message);
             Assert.Equal(sharp, thick.Value.Shape.IntegrateVolume(), 1e-6 * sharp);
-            Assert.Equal(20 + 2 / s, thick.Value.Shape.BoundingBox(optimal: true).Max.Z, 1e-5);
+            Assert.Equal(20 + 2 / s, thick.Value.Shape.Bounds(optimal: true).Maximum.Z, 1e-5);
             // The face's history is carried back from its two halves to the face
             Assert.NotEmpty(thick.Value.History.Modified(side).Concat(thick.Value.History.Generated(side)));
         }
@@ -205,7 +205,7 @@ public class OffsetLimitTests
         double needle = 1 / Math.Sin(Math.Atan(0.005 / 10));
         var thin = ConeSide(Solid.Cone(0.005, 0, 10, Math.PI).Value.Shape).Thicken(1, Mitred);
         Assert.True(thin.IsSuccess, thin.Error?.Message);
-        Assert.Equal(10 + needle, thin.Value.Shape.BoundingBox(optimal: true).Max.Z, 1e-4);
+        Assert.Equal(10 + needle, thin.Value.Shape.Bounds(optimal: true).Maximum.Z, 1e-4);
     }
 
     [Fact]
@@ -213,12 +213,12 @@ public class OffsetLimitTests
     {
         // The wedge's floor and its slope, 0.1 apart at one end and meeting at the other, sewn and thickened outwards by 0.05:
         // their offsets meet 100 beyond the edge, at x = 200.000025, two thousand times the thickness
-        Solid wedge = Solid.Wedge(100, 0.1, 10, new WedgeOptions { TopLength = 0 }).Value.Shape;
+        Solid wedge = Solid.Wedge(100, 0.1, 10, new WedgeOptions { TopLengthX = 0 }).Value.Shape;
         var big = wedge.AllFaces().OrderByDescending(f => f.IntegrateArea()).Take(2).ToList();
         Shell shell = Kerf.Healing.HealingOperations.Sew(big.Select(f => (Shape)f)).Value.Shape.AllShells().Single();
         var thick = shell.Thicken(0.05, Mitred);
         Assert.True(thick.IsSuccess, thick.Error?.Message);
-        Assert.Equal(200.000025, thick.Value.Shape.BoundingBox(optimal: true).Max.X, 1e-4);
+        Assert.Equal(200.000025, thick.Value.Shape.Bounds(optimal: true).Maximum.X, 1e-4);
         Assert.Equal(150.0000375, thick.Value.Shape.IntegrateVolume(), 1e-4);
     }
 }

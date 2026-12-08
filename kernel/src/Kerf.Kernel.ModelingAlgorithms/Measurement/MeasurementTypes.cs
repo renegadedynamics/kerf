@@ -35,7 +35,7 @@ public sealed record MassOptions
     /// finer), centre and inertia too where they're wanted; the whole is measured again finer where the faces' differences
     /// could add up to more than half of this of the whole (5e-10 where this is finer than 1e-9). Where no integration down
     /// to 1e-4 of this confirms a face, or a face's boundary can't be read, or the whole doesn't settle a thousand times
-    /// finer, the measure fails with <c>measurement.unconfirmed</c> rather than give a number not known to this precision
+    /// finer, the measure fails with <c>measurement.accuracy-unconfirmed</c> rather than give a number not known to this precision
     /// (decisions 2456, 2460, 2979, 2980).
     /// </summary>
     public double Tolerance
@@ -45,14 +45,14 @@ public sealed record MassOptions
     } = 1e-6;
 
     /// <summary>Count a sub-shape met again (the same face, edge or shell) once.</summary>
-    public bool SkipShared { get; init; }
+    public bool CountSharedSubShapesOnce { get; init; }
 
     /// <summary>Measure faces and edges that carry a stored mesh on the mesh, whatever <see cref="Tolerance"/> says; the faces
     /// that carry none are measured as <see cref="Tolerance"/> says (decision 2981).</summary>
     public bool UseTriangulation { get; init; }
 
     /// <summary>For volumes: count only the closed shells.</summary>
-    public bool OnlyClosed { get; init; }
+    public bool ClosedShellsOnly { get; init; }
 
     /// <summary>
     /// For volumes: integrate 16 faces or more on several threads (true), or on one (false), the figures the same to the bit
@@ -75,7 +75,7 @@ public sealed record MassProperties
     public required double Mass { get; init; }
 
     /// <summary>The centre of mass.</summary>
-    public required Point3D CentreOfMass { get; init; }
+    public required Point3D CenterOfMass { get; init; }
 
     /// <summary>The matrix of inertia about the centre of mass, with axes parallel to the world's.</summary>
     public required Matrix3x3 Inertia { get; init; }
@@ -94,7 +94,7 @@ public sealed record MassProperties
     /// are exact for its triangles in closed form (decision 2807). It bounds the mass only, not the centre or inertia.
     /// Null for a shape's, which are integrated to their <see cref="MassOptions.Tolerance"/> instead.
     /// </summary>
-    public double? Error { get; init; }
+    public double? EstimatedError { get; init; }
 
     /// <summary>The moment of inertia about <paramref name="axis"/>.</summary>
     /// <exception cref="ArgumentException">The axis is a default one.</exception>
@@ -109,7 +109,7 @@ public sealed record MassProperties
         // Huygens' theorem: the inertia about the centre of mass moved to the axis's location (GProp::HOperator)
         Span<double> m = stackalloc double[9];
         Inertia.CopyTo(m);
-        Vector3D r = CentreOfMass - axis.Location;
+        Vector3D r = CenterOfMass - axis.Origin;
         double rr = r.X * r.X + r.Y * r.Y + r.Z * r.Z;
         Span<double> h =
         [
@@ -146,14 +146,14 @@ public sealed record DistanceOptions
     {
         get;
         init => field = value >= 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The deflection must be zero or more.");
-    } = Tolerances.Confusion;
+    } = Tolerances.Linear;
 
     /// <summary>Compute in parallel.</summary>
     public bool Parallel { get; init; }
 }
 
 /// <summary>What a distance's closest point lies on: a vertex, inside an edge, or inside a face.</summary>
-public enum SupportKind
+public enum ClosestFeatureKind
 {
     /// <summary>A vertex.</summary>
     Vertex,
@@ -175,7 +175,7 @@ public sealed record DistanceResult
     public required ImmutableArray<DistanceSolution> Solutions { get; init; }
 
     /// <summary>True if one shape is a solid and the other is wholly or partly inside it: the distance is then zero.</summary>
-    public bool IsInnerSolution { get; init; }
+    public bool IsInside { get; init; }
 
     /// <summary>
     /// How far below <see cref="Value"/> the least distance may be: the value is proved the least to within this. It is
@@ -195,20 +195,20 @@ public sealed record DistanceResult
     /// Where the search couldn't prove even a thousandth, the result carries the warning
     /// <c>measurement.distance-unproven</c>, whose <c>lower</c> is the bound it did prove.
     /// </summary>
-    public double Allowance { get; init; }
+    public double Uncertainty { get; init; }
 }
 
 /// <summary>A pair of closest points, with the sub-shapes they lie on and their parameters there.</summary>
-/// <param name="OnA">The point on the first shape.</param>
-/// <param name="OnB">The point on the second shape.</param>
-/// <param name="SupportA">What <paramref name="OnA"/> lies on.</param>
-/// <param name="SupportShapeA">The vertex, edge or face of the first shape it lies on.</param>
+/// <param name="PointOnA">The point on the first shape.</param>
+/// <param name="PointOnB">The point on the second shape.</param>
+/// <param name="FeatureKindA">What <paramref name="PointOnA"/> lies on.</param>
+/// <param name="FeatureA">The vertex, edge or face of the first shape it lies on.</param>
 /// <param name="ParametersA">Its parameters there: on an edge, the curve's parameter in X; on a face, (u, v); zero on a vertex.</param>
-/// <param name="SupportB">What <paramref name="OnB"/> lies on.</param>
-/// <param name="SupportShapeB">The vertex, edge or face of the second shape it lies on.</param>
+/// <param name="FeatureKindB">What <paramref name="PointOnB"/> lies on.</param>
+/// <param name="FeatureB">The vertex, edge or face of the second shape it lies on.</param>
 /// <param name="ParametersB">Its parameters there, as <paramref name="ParametersA"/>.</param>
-public readonly record struct DistanceSolution(Point3D OnA, Point3D OnB, SupportKind SupportA, Shape SupportShapeA, Point2D ParametersA,
-                                               SupportKind SupportB, Shape SupportShapeB, Point2D ParametersB);
+public readonly record struct DistanceSolution(Point3D PointOnA, Point3D PointOnB, ClosestFeatureKind FeatureKindA, Shape FeatureA, Point2D ParametersA,
+                                               ClosestFeatureKind FeatureKindB, Shape FeatureB, Point2D ParametersB);
 
 /// <summary>Where a line meets a face of a shape.</summary>
 /// <param name="Point">The point.</param>
@@ -216,5 +216,5 @@ public readonly record struct DistanceSolution(Point3D OnA, Point3D OnB, Support
 /// <param name="Face">The face.</param>
 /// <param name="U">The point's u on the face's surface.</param>
 /// <param name="V">The point's v on the face's surface.</param>
-/// <param name="State">Inside the face, or on its boundary.</param>
-public readonly record struct LineHit(Point3D Point, double LineParameter, Face Face, double U, double V, Containment State);
+/// <param name="Containment">Inside the face, or on its boundary.</param>
+public readonly record struct LineHit(Point3D Point, double LineParameter, Face Face, double U, double V, Containment Containment);

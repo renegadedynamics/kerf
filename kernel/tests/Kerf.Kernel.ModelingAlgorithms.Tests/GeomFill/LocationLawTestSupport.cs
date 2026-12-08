@@ -34,7 +34,7 @@ internal sealed class TestFixedTrihedron : TrihedronLaw
     {
         Tangent = myT;
         Normal = myN;
-        BiNormal = myT.Crossed(myN);
+        BiNormal = myT.Cross(myN);
         return true;
     }
 
@@ -108,7 +108,7 @@ internal sealed class TestFixedGuideTrihedron : TrihedronWithGuide
     {
         Tangent = myT;
         Normal = myN;
-        BiNormal = myT.Crossed(myN);
+        BiNormal = myT.Cross(myN);
         _curPointOnGuide = _guide!.Value(Param);
         return true;
     }

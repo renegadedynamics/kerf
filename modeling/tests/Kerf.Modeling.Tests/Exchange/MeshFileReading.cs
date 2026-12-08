@@ -185,25 +185,25 @@ internal static class MeshFileReading
     /// <summary>A Kerf mesh's face nodes as they are given (each face's nodes its own), its triangles on them.</summary>
     public static Mesh Nodes(Kerf.Meshing.ShapeMesh mesh)
     {
-        ReadOnlySpan<float> p = mesh.Positions.Span;
+        ReadOnlySpan<float> p = mesh.NodePositions.Span;
         var points = new List<(float, float, float)>(mesh.NodeCount);
         for (int i = 0; i < mesh.NodeCount; i++)
         {
             points.Add((p[3 * i], p[3 * i + 1], p[3 * i + 2]));
         }
-        return new Mesh(points, [.. mesh.GetTriangles().Select(t => new[] { t.A, t.B, t.C })]);
+        return new Mesh(points, [.. mesh.ToTriangleArray().Select(t => new[] { t.A, t.B, t.C })]);
     }
 
     /// <summary>A Kerf triangle mesh's points, in single precision as a file holds them, and its triangles.</summary>
     public static Mesh Nodes(Kerf.Meshing.TriangleMesh mesh)
     {
-        ReadOnlySpan<double> p = mesh.Positions.Span;
+        ReadOnlySpan<double> p = mesh.PointPositions.Span;
         var points = new List<(float, float, float)>(mesh.PointCount);
         for (int i = 0; i < mesh.PointCount; i++)
         {
             points.Add(((float)p[3 * i], (float)p[3 * i + 1], (float)p[3 * i + 2]));
         }
-        ReadOnlySpan<int> c = mesh.Corners.Span;
+        ReadOnlySpan<int> c = mesh.Triangles.Span;
         var triangles = new List<int[]>(mesh.TriangleCount);
         for (int t = 0; t < mesh.TriangleCount; t++)
         {

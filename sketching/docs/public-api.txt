@@ -11,6 +11,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch Angle(string id, string first, string second)
   public ConstrainedSketch Angle(string id, string first, string second, double degrees)
   public ConstrainedSketch Arc(string id, Point2D center, Point2D start, Point2D end)
+  public ConstrainedSketch AsDriven(string id)
   public ConstrainedSketch Circle(string id, Point2D center, double radius)
   public ConstrainedSketch Coincident(string id, string first, string second)
   public ConstrainedSketch Collinear(string id, string first, string second)
@@ -19,8 +20,8 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch Diameter(string id, string curve, double value)
   public ConstrainedSketch Distance(string id, string first, string second)
   public ConstrainedSketch Distance(string id, string first, string second, double value)
-  public ConstrainedSketch Ellipse(string id, Point2D center, Point2D major, double minorRadius)
-  public ConstrainedSketch EllipseArc(string id, Point2D center, Point2D major, double minorRadius, Point2D start, Point2D end)
+  public ConstrainedSketch Ellipse(string id, Point2D center, Point2D majorAxisEnd, double minorRadius)
+  public ConstrainedSketch EllipseArc(string id, Point2D center, Point2D majorAxisEnd, double minorRadius, Point2D start, Point2D end)
   public ConstrainedSketch Equal(string id, string first, string second)
   public ConstrainedSketch Fix(string id, string point, Point2D at)
   public ConstrainedSketch Fix(string id, string target)
@@ -49,18 +50,17 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch Radius(string id, string curve, double value)
   public ConstrainedSketch Reference(string id)
   public ConstrainedSketch Remove(string id)
-  public ConstrainedSketch Rotated(string id, string copy, string original, string center, double degrees, int k)
+  public ConstrainedSketch Rotated(string id, string copy, string original, string center, double degrees, int multiplier)
   public ConstrainedSketch Spline(string id, IEnumerable<Point2D> controlPoints, int degree = 3)
-  public ConstrainedSketch Sweep(string id, string arc)
-  public ConstrainedSketch Sweep(string id, string arc, double degrees)
+  public ConstrainedSketch SweepAngle(string id, string arc)
+  public ConstrainedSketch SweepAngle(string id, string arc, double degrees)
   public ConstrainedSketch Symmetric(string id, string first, string second, string about)
   public ConstrainedSketch Tangent(string id, string first, string second)
-  public ConstrainedSketch Translated(string id, string copy, string original, string step, int k)
+  public ConstrainedSketch Translated(string id, string copy, string original, string step, int multiplier)
   public ConstrainedSketch Vertical(string id, string first, string second)
   public ConstrainedSketch Vertical(string id, string line)
   public ConstrainedSketch VerticalDistance(string id, string first, string second)
   public ConstrainedSketch VerticalDistance(string id, string first, string second, double value)
-  public ConstrainedSketch WithDriven(string id)
   public ConstrainedSketch WithMinorRadius(string ellipse, double minorRadius)
   public ConstrainedSketch WithPoint(string point, Point2D position)
   public ConstrainedSketch WithRadius(string circle, double radius)
@@ -71,7 +71,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public SketchConstraint Constraint(string id)
   public SketchEntity Entity(string id)
   public bool Contains(string id)
-  public static ConstrainedSketch OnFace(Face face, Vector3D? xDir = default)
+  public static ConstrainedSketch OnFace(Face face, Vector3D? xDirection = default)
 public sealed record Kerf.Sketching.SketchArc : SketchEntity, IEquatable<SketchArc>, IEquatable<SketchEntity>
   public Point2D Center { get; }
   public Point2D End { get; }
@@ -81,27 +81,14 @@ public sealed record Kerf.Sketching.SketchArc : SketchEntity, IEquatable<SketchA
 public sealed record Kerf.Sketching.SketchCircle : SketchEntity, IEquatable<SketchCircle>, IEquatable<SketchEntity>
   public Point2D Center { get; }
   public double Radius { get; }
-public static class Kerf.Sketching.SketchCodes
-  public static DiagnosticCode Ambiguous { get; }
-  public static DiagnosticCode Conflicting { get; }
-  public static DiagnosticCode Degenerate { get; }
-  public static DiagnosticCode Flipped { get; }
-  public static DiagnosticCode LineShrunk { get; }
-  public static DiagnosticCode NotConverged { get; }
-  public static DiagnosticCode OtherAnswerNear { get; }
-  public static DiagnosticCode ProjectionDegenerate { get; }
-  public static DiagnosticCode Redundant { get; }
-  public static DiagnosticCode SideChosen { get; }
-  public static DiagnosticCode SuspectedConflict { get; }
-  public static DiagnosticCode Unsatisfied { get; }
 public sealed record Kerf.Sketching.SketchConstraint : IEquatable<SketchConstraint>
   public ImmutableArray<string> References { get; }
   public SketchConstraintKind Kind { get; }
   public SketchEntity? Anchor { get; }
   public SketchOffsetEnds Ends { get; }
+  public bool IsCopy { get; }
   public bool IsDimension { get; }
   public bool IsDriven { get; }
-  public bool IsImage { get; }
   public bool WithinEnds { get; }
   public double? Value { get; }
   public int Multiplier { get; }
@@ -129,7 +116,7 @@ public enum Kerf.Sketching.SketchConstraintKind
   Radius = 17
   Diameter = 18
   Angle = 19
-  Sweep = 20
+  SweepAngle = 20
   MajorRadius = 21
   MinorRadius = 22
   Translated = 23
@@ -145,13 +132,13 @@ public sealed record Kerf.Sketching.SketchEdge : IEquatable<SketchEdge>
   public string Id { get; init; }
 public sealed record Kerf.Sketching.SketchEllipse : SketchEntity, IEquatable<SketchEllipse>, IEquatable<SketchEntity>
   public Point2D Center { get; }
-  public Point2D Major { get; }
+  public Point2D MajorAxisEnd { get; }
   public double MajorRadius { get; }
   public double MinorRadius { get; }
 public sealed record Kerf.Sketching.SketchEllipseArc : SketchEntity, IEquatable<SketchEllipseArc>, IEquatable<SketchEntity>
   public Point2D Center { get; }
   public Point2D End { get; }
-  public Point2D Major { get; }
+  public Point2D MajorAxisEnd { get; }
   public Point2D Start { get; }
   public double MajorRadius { get; }
   public double MinorRadius { get; }
@@ -183,14 +170,14 @@ public sealed record Kerf.Sketching.SketchResidual : IEquatable<SketchResidual>
   public string Id { get; init; }
 public sealed class Kerf.Sketching.SketchSolution
   public ConstrainedSketch Sketch { get; }
-  public ImmutableArray<Diagnostic> Issues { get; }
+  public ImmutableArray<Diagnostic> Diagnostics { get; }
   public ImmutableArray<SketchEntity> Entities { get; }
   public ImmutableArray<SketchFreeEntity> FreeEntities { get; }
   public ImmutableArray<SketchMeasure> DrivenValues { get; }
   public ImmutableArray<SketchResidual> Residuals { get; }
   public Plane Plane { get; }
   public bool IsFullyConstrained { get; }
-  public double MaxResidual { get; }
+  public double MaximumResidual { get; }
   public int DegreesOfFreedom { get; }
   public int Iterations { get; }
   public Edge Edge(string curve)
@@ -202,9 +189,9 @@ public sealed class Kerf.Sketching.SketchSolution
   public double Measure(string dimension)
 public sealed record Kerf.Sketching.SketchSolveOptions : IEquatable<SketchSolveOptions>
   public SketchSolveOptions()
-  public ImmutableArray<SketchDrag> Drag { get; init; }
+  public ImmutableArray<SketchDrag> Drags { get; init; }
   public bool Diagnose { get; init; }
-  public double OtherAnswerWithin { get; init; }
+  public double AlternativeSolutionDistance { get; init; }
 public sealed record Kerf.Sketching.SketchSpline : SketchEntity, IEquatable<SketchEntity>, IEquatable<SketchSpline>
   public ImmutableArray<Point2D> ControlPoints { get; }
   public ImmutableArray<double> Knots { get; }
@@ -224,3 +211,16 @@ public static class Kerf.Sketching.SketchValues
   public const string RedundantEquations = "redundant-equations"
   public const string Residual = "residual"
   public const string Within = "within"
+public static class Kerf.Sketching.SketchingDiagnostics
+  public static DiagnosticCode Ambiguous { get; }
+  public static DiagnosticCode Conflicting { get; }
+  public static DiagnosticCode Degenerate { get; }
+  public static DiagnosticCode Flipped { get; }
+  public static DiagnosticCode LineShrunk { get; }
+  public static DiagnosticCode NotConverged { get; }
+  public static DiagnosticCode OtherAnswerNear { get; }
+  public static DiagnosticCode ProjectionDegenerate { get; }
+  public static DiagnosticCode Redundant { get; }
+  public static DiagnosticCode SideChosen { get; }
+  public static DiagnosticCode SuspectedConflict { get; }
+  public static DiagnosticCode Unsatisfied { get; }

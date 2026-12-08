@@ -7,7 +7,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -141,7 +141,7 @@ internal static class BRepGPropTestShapes
     public static List<Face> Faces(in Shape theShape)
     {
         var aFaces = new List<Face>();
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Add(ShapeCasts.Face(anExp.Current()));
         }
@@ -161,7 +161,7 @@ internal static class BRepGPropTestShapes
             Face aFwd = ShapeCasts.Face(aF.Oriented(Forward));
             // the corners in wire order, which runs counter-clockwise around the plane's normal
             var aCorners = new List<Point3D>();
-            for (var aW = new Explorer(aFwd, ShapeType.Edge); aW.More(); aW.Next())
+            for (var aW = new Explorer(aFwd, ShapeKind.Edge); aW.More(); aW.Next())
             {
                 Edge anE = ShapeCasts.Edge(aW.Current());
                 Exploration.Vertices(anE, out Vertex aFirst, out _, true);

@@ -12,7 +12,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.Text;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -79,7 +79,7 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
 
         public Maps(N.TopoDS_Shape theN, in Shape theP)
         {
-            ShapeType[] aTypes = [ShapeType.Vertex, ShapeType.Edge, ShapeType.Face];
+            ShapeKind[] aTypes = [ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Face];
             for (int i = 0; i < 3; i++)
             {
                 NM[i] = new N.TopTools_IndexedMapOfShape();
@@ -100,8 +100,8 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
         theOracle.Same((int)theN.ShapeType(), (int)theP.Type, theWhat + " type");
         int aKind = theP.Type switch
         {
-            ShapeType.Vertex => 0,
-            ShapeType.Edge => 1,
+            ShapeKind.Vertex => 0,
+            ShapeKind.Edge => 1,
             _ => 2,
         };
 
@@ -301,7 +301,7 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
         theOracle.Report(theWhat);
     }
 
-    private static Twin<N.TopoDS_Shape, Shape> Pick(Oracle theOracle, Twin<N.TopoDS_Shape, Shape> theShape, ShapeType theType)
+    private static Twin<N.TopoDS_Shape, Shape> Pick(Oracle theOracle, Twin<N.TopoDS_Shape, Shape> theShape, ShapeKind theType)
     {
         List<Twin<N.TopoDS_Shape, Shape>> aList = ClassificationScenes.Explore(theShape, theType);
         return aList.Count == 0 ? theShape : aList[theOracle.Int(0, aList.Count - 1)];
@@ -468,26 +468,26 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
                         Compare(anOracle, aShape1, aShape2, aWhat + " (shapes)");
                         break;
                     case 1:
-                        Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Vertex), aShape2, aWhat + " (vertex, shape)");
+                        Compare(anOracle, Pick(anOracle, aShape1, ShapeKind.Vertex), aShape2, aWhat + " (vertex, shape)");
                         break;
                     case 2:
-                        Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Edge), Pick(anOracle, aShape2, ShapeType.Edge), aWhat + " (edges)");
+                        Compare(anOracle, Pick(anOracle, aShape1, ShapeKind.Edge), Pick(anOracle, aShape2, ShapeKind.Edge), aWhat + " (edges)");
                         break;
                     case 3:
-                        Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Edge), Pick(anOracle, aShape2, ShapeType.Face), aWhat + " (edge, face)");
+                        Compare(anOracle, Pick(anOracle, aShape1, ShapeKind.Edge), Pick(anOracle, aShape2, ShapeKind.Face), aWhat + " (edge, face)");
                         break;
                     case 4:
-                        Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Face), Pick(anOracle, aShape2, ShapeType.Face), aWhat + " (faces)");
+                        Compare(anOracle, Pick(anOracle, aShape1, ShapeKind.Face), Pick(anOracle, aShape2, ShapeKind.Face), aWhat + " (faces)");
                         break;
                     case 5:
                         // points in and around the first shape: inner solutions for the solids
                         Compare(anOracle, aShape1, PointVertex(aPoints[anOracle.Int(0, aPoints.Count - 1)]), aWhat + " (shape, point)");
                         break;
                     case 6:
-                        Compare(anOracle, InfiniteLine(anOracle, aPoints[0]), Pick(anOracle, aShape2, ShapeType.Edge), aWhat + " (infinite line, edge)");
+                        Compare(anOracle, InfiniteLine(anOracle, aPoints[0]), Pick(anOracle, aShape2, ShapeKind.Edge), aWhat + " (infinite line, edge)");
                         break;
                     default:
-                        Compare(anOracle, Pick(anOracle, aShape2, ShapeType.Edge), InfinitePlane(aPoints[0]), aWhat + " (edge, infinite plane)");
+                        Compare(anOracle, Pick(anOracle, aShape2, ShapeKind.Edge), InfinitePlane(aPoints[0]), aWhat + " (edge, infinite plane)");
                         break;
                 }
             }, anOracle);
@@ -535,10 +535,10 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
                     Compare(anOracle, aShape1, aShape2, aWhat + " (shapes, overlapping)");
                     break;
                 case 2:
-                    Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Edge), Pick(anOracle, aShape2, ShapeType.Face), aWhat + " (edge, face)");
+                    Compare(anOracle, Pick(anOracle, aShape1, ShapeKind.Edge), Pick(anOracle, aShape2, ShapeKind.Face), aWhat + " (edge, face)");
                     break;
                 default:
-                    Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Face), Pick(anOracle, aShape2, ShapeType.Face), aWhat + " (faces)");
+                    Compare(anOracle, Pick(anOracle, aShape1, ShapeKind.Face), Pick(anOracle, aShape2, ShapeKind.Face), aWhat + " (faces)");
                     break;
             }
         }

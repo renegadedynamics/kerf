@@ -29,7 +29,7 @@ public class BooleanInputsUnchangedTests
     // [10, 20] x [0, 10]^2: touches A along the face x = 10
     private static Shape BoxC() => new MakeBox(new Point3D(10, 0, 0), 10.0, 10.0, 10.0).Shape();
 
-    private static List<Shape> SubShapes(in Shape shape, ShapeType type)
+    private static List<Shape> SubShapes(in Shape shape, ShapeKind type)
     {
         var map = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(shape, type, map);
@@ -50,11 +50,11 @@ public class BooleanInputsUnchangedTests
     // The face of the shape whose plane is at coordinate theValue on the axis (0: x, 1: y, 2: z)
     private static Shape PlanarFace(in Shape shape, int axis, double value)
     {
-        foreach (Shape f in SubShapes(shape, ShapeType.Face))
+        foreach (Shape f in SubShapes(shape, ShapeKind.Face))
         {
             if (Tool.Surface(ShapeCasts.Face(f)) is PlaneSurface p)
             {
-                Point3D o = p.Plane.Location;
+                Point3D o = p.Plane.Origin;
                 Direction3D d = p.Plane.Axis.Direction;
                 double n = axis == 0 ? d.X : axis == 1 ? d.Y : d.Z;
                 double c = axis == 0 ? o.X : axis == 1 ? o.Y : o.Z;
@@ -86,7 +86,7 @@ public class BooleanInputsUnchangedTests
         Shape result = operation(a, b);
         snapshotA.AssertUnchanged(a);
         snapshotB.AssertUnchanged(b);
-        Assert.False(result.IsNull);
+        Assert.False(result.IsDefault);
         return result;
     }
 
@@ -95,7 +95,7 @@ public class BooleanInputsUnchangedTests
         for (int axis = 0; axis < 3; axis++)
         {
             Shape face = PlanarFace(a, axis, 0.0);
-            Assert.False(face.IsNull);
+            Assert.False(face.IsDefault);
             Assert.True(Holds(result, face), $"A's face at {axis} = 0 isn't shared with the result");
         }
     }
@@ -141,11 +141,11 @@ public class BooleanInputsUnchangedTests
     {
         Shape common = OnAAndB((a, b) => new Common(a, b).Shape(), out Shape aA, out Shape aB);
         // the common is [5, 10]^3: A's corner (10, 10, 10) and B's (5, 5, 5) are its own
-        Assert.Contains(SubShapes(aA, ShapeType.Vertex), v => Holds(common, v));
-        Assert.Contains(SubShapes(aB, ShapeType.Vertex), v => Holds(common, v));
+        Assert.Contains(SubShapes(aA, ShapeKind.Vertex), v => Holds(common, v));
+        Assert.Contains(SubShapes(aB, ShapeKind.Vertex), v => Holds(common, v));
 
         Shape section = OnAAndB((a, b) => new SectionOperation(a, b).Shape(), out _, out _);
-        Assert.NotEmpty(SubShapes(section, ShapeType.Edge));
+        Assert.NotEmpty(SubShapes(section, ShapeKind.Edge));
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class BooleanInputsUnchangedTests
         snapshotB.AssertUnchanged(b);
         Assert.Equal(first.ChildCount + 1, second.ChildCount);
         // the second result holds the first one's part itself
-        Assert.True(Holds(second, SubShapes(first, ShapeType.Solid)[0]));
+        Assert.True(Holds(second, SubShapes(first, ShapeKind.Solid)[0]));
         AssertAwayFacesShared(second, a);
     }
 
@@ -196,7 +196,7 @@ public class BooleanInputsUnchangedTests
         ShapeSnapshot snapshot = ShapeSnapshot.Of(shape);
         Defeaturing defeaturing = new();
         defeaturing.SetShape(shape);
-        foreach (Shape f in SubShapes(shape, ShapeType.Face))
+        foreach (Shape f in SubShapes(shape, ShapeKind.Face))
         {
             if (Tool.Surface(ShapeCasts.Face(f)) is CylindricalSurface)
             {
@@ -211,7 +211,7 @@ public class BooleanInputsUnchangedTests
         // adds p-curves to its edges: decisions 643 and 766, unit 10H4)
         Shape side = PlanarFace(shape, 0, 0.0);
         Surface? sideSurface = Tool.Surface(ShapeCasts.Face(side));
-        Assert.Contains(SubShapes(result, ShapeType.Face), f => ReferenceEquals(Tool.Surface(ShapeCasts.Face(f)), sideSurface));
+        Assert.Contains(SubShapes(result, ShapeKind.Face), f => ReferenceEquals(Tool.Surface(ShapeCasts.Face(f)), sideSurface));
     }
 
     [Fact]
@@ -236,13 +236,13 @@ public class BooleanInputsUnchangedTests
         Assert.False(connected.HasErrors);
         connected.RepeatShape(0, 2);
         Shape repeated = connected.PeriodicShape();
-        Assert.False(repeated.IsNull);
+        Assert.False(repeated.IsDefault);
 
         snapshotA.AssertUnchanged(a);
         snapshotC.AssertUnchanged(c);
         snapshotGlued.AssertUnchanged(glued);
         // what the periodicity and the gluing of the repetitions don't change is the connected shape's own
-        Assert.Contains(SubShapes(glued, ShapeType.Vertex), v => Holds(repeated, v));
+        Assert.Contains(SubShapes(glued, ShapeKind.Vertex), v => Holds(repeated, v));
     }
 
     [Fact]
@@ -259,10 +259,10 @@ public class BooleanInputsUnchangedTests
         Shape periodic = maker.Shape();
         Shape repeated = maker.RepeatShape(0, 3);
         Assert.False(maker.HasWarnings);
-        Assert.Equal(4, SubShapes(repeated, ShapeType.Solid).Count);
+        Assert.Equal(4, SubShapes(repeated, ShapeKind.Solid).Count);
         snapshot.AssertUnchanged(box);
         // the repetition glues copies of the published periodic shape, which never changes
-        Assert.False(periodic.IsNull);
+        Assert.False(periodic.IsDefault);
     }
 
     // A closed square of frozen edges in the plane z = 0
@@ -279,14 +279,14 @@ public class BooleanInputsUnchangedTests
         Shape faces = new();
         Assert.True(BuilderTools.WiresToFaces(square, ref faces));
         snapshot.AssertUnchanged(square);
-        Assert.Contains(SubShapes(square, ShapeType.Vertex), v => Holds(faces, v));
+        Assert.Contains(SubShapes(square, ShapeKind.Vertex), v => Holds(faces, v));
 
         Wire corner = new MakePolygon(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0)).Wire();
         ShapeSnapshot snapshotCorner = ShapeSnapshot.Of(corner);
         Edge edge = BRepAlgo.ConcatenateWireC0(corner);
         snapshotCorner.AssertUnchanged(corner);
-        Assert.False(edge.IsNull);
-        Assert.Contains(SubShapes(corner, ShapeType.Vertex), v => Holds(edge, v));
+        Assert.False(edge.IsDefault);
+        Assert.Contains(SubShapes(corner, ShapeKind.Vertex), v => Holds(edge, v));
     }
 
     [Fact]
@@ -305,7 +305,7 @@ public class BooleanInputsUnchangedTests
         Face restricted = restrictor.Current();
         snapshotFace.AssertUnchanged(face);
         snapshotWire.AssertUnchanged(inner);
-        Assert.Contains(SubShapes(inner, ShapeType.Edge), e => Holds(restricted, e));
+        Assert.Contains(SubShapes(inner, ShapeKind.Edge), e => Holds(restricted, e));
 
         WireToFace wireToFace = new();
         wireToFace.AddWire(inner);
@@ -314,6 +314,6 @@ public class BooleanInputsUnchangedTests
         Assert.False(faces.IsEmpty());
         snapshotFace.AssertUnchanged(face);
         snapshotWire.AssertUnchanged(inner);
-        Assert.Contains(SubShapes(inner, ShapeType.Edge), e => Holds(faces.First(), e));
+        Assert.Contains(SubShapes(inner, ShapeKind.Edge), e => Holds(faces.First(), e));
     }
 }

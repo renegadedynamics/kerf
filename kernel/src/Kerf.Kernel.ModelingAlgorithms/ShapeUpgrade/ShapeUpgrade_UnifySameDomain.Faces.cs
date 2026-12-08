@@ -58,7 +58,7 @@ internal partial class UnifySameDomain
 
         if (type == CurveKind.Line)
         {
-            dir = bAcurve.Line().Position.Direction;
+            dir = bAcurve.Line().Axis.Direction;
             return true;
         }
 
@@ -106,7 +106,7 @@ internal partial class UnifySameDomain
         for (int ii = 0; ii < usedFaces.Count; ii++)
         {
             Face usedFace = ShapeCasts.Face(usedFaces[ii]);
-            var         explo   = new Explorer(usedFace, ShapeType.Edge);
+            var         explo   = new Explorer(usedFace, ShapeKind.Edge);
             for (; explo.More(); explo.Next())
             {
                 Edge                    edge    = ShapeCasts.Edge(explo.Current());
@@ -134,13 +134,13 @@ internal partial class UnifySameDomain
                 targetFace = face;
                 break;
             }
-            if (targetFace.IsNull && !seamEdge.IsNull)
+            if (targetFace.IsDefault && !seamEdge.IsDefault)
             {
                 NCollection_List<Shape> faceList = mapEF.GetValue(seamEdge);
                 targetFace = (faceList.First().IsSame(usedFace)) ? ShapeCasts.Face(faceList.Last())
                                                                     : ShapeCasts.Face(faceList.First());
             }
-            if (!targetFace.IsNull)
+            if (!targetFace.IsDefault)
             {
                 break;
             }
@@ -191,7 +191,7 @@ internal partial class UnifySameDomain
         Point2D firstPnt   = pCurve.Value(first);
         Point2D lastPnt    = pCurve.Value(last);
         var      vec        = new Vector2D(firstPnt, lastPnt);
-        double   sqLen      = vec.SquareMagnitude;
+        double   sqLen      = vec.MagnitudeSquared;
         double   sqParamLen = (last - first) * (last - first);
         if (Math.Abs(sqLen - sqParamLen) > global::Kerf.Engine.Foundation.Precision.Confusion())
         {
@@ -275,11 +275,11 @@ internal partial class UnifySameDomain
             if (v1.IsSame(v2) && !Tool.Degenerated(edge))
             {
                 Point2D midP2d = bAcurve2d.Value((bAcurve2d.FirstParameter() + bAcurve2d.LastParameter()) / 2);
-                sqDist = firstP2d.SquareDistanceTo(midP2d);
+                sqDist = firstP2d.DistanceSquaredTo(midP2d);
             }
             else
             {
-                sqDist = firstP2d.SquareDistanceTo(lastP2d);
+                sqDist = firstP2d.DistanceSquaredTo(lastP2d);
             }
 
             minSize = Min(minSize, sqDist);
@@ -313,7 +313,7 @@ internal partial class UnifySameDomain
             // Get a face bordering with previous ones
             Face face     = GetFaceFromSeq(faces, refFace, mapEF, usedFaces, ref indFace);
             double      aMinCoord = RealLast(), aMaxCoord = RealFirst();
-            var         explo     = new Explorer(face, ShapeType.Edge);
+            var         explo     = new Explorer(face, ShapeKind.Edge);
             for (; explo.More(); explo.Next())
             {
                 Edge edge = ShapeCasts.Edge(explo.Current());
@@ -458,7 +458,7 @@ internal partial class UnifySameDomain
                     continue;
                 }
 
-                if (startEdge.IsNull)
+                if (startEdge.IsDefault)
                 {
                     startEdge = edge;
                     (Point2D firstPoint, Point2D lastPoint) = GetCurveParams(edge, refFace);
@@ -491,7 +491,7 @@ internal partial class UnifySameDomain
                 }
             }
 
-            if (startEdge.IsNull) // all contours are passed
+            if (startEdge.IsDefault) // all contours are passed
             {
                 break;
             }
@@ -622,7 +622,7 @@ internal partial class UnifySameDomain
                     break;
                 }
             }
-            if (!requiredFace.IsNull)
+            if (!requiredFace.IsDefault)
             {
                 bb.Add(requiredFace, wire);
             }
@@ -648,7 +648,7 @@ internal partial class UnifySameDomain
             Face face = ShapeCasts.Face(itl.Value());
             face.Orient(Forward);
             bool e1found = false, e2found = false;
-            var  explo   = new Explorer(face, ShapeType.Edge);
+            var  explo   = new Explorer(face, ShapeKind.Edge);
             for (; explo.More(); explo.Next())
             {
                 Shape edge = explo.Current();
@@ -686,7 +686,7 @@ internal partial class UnifySameDomain
                                           Span<Point2D>                                                         pointsOnEdge2)
     {
         commonFace = FindCommonFace(edge1, edge2, vFmap, ref orOfE1OnFace, ref orOfE2OnFace);
-        if (commonFace.IsNull)
+        if (commonFace.IsDefault)
         {
             return false;
         }
@@ -708,7 +708,7 @@ internal partial class UnifySameDomain
         {
             for (int ind2 = 0; ind2 < 2; ind2++)
             {
-                double sqDist = pointsOnEdge1[ind1].SquareDistanceTo(pointsOnEdge2[ind2]);
+                double sqDist = pointsOnEdge1[ind1].DistanceSquaredTo(pointsOnEdge2[ind2]);
                 if (sqDist < minSqDist)
                 {
                     minSqDist = sqDist;
@@ -795,7 +795,7 @@ internal partial class UnifySameDomain
             }
         }
 
-        if (!seamEdge.IsNull)
+        if (!seamEdge.IsDefault)
         {
             Curve2D pc    = Tool.CurveOnSurface(seamEdge, frefFace, out double param1, out double param2)!;
             double       param = (seamEdge.Orientation == Forward) ? param2 : param1;
@@ -968,10 +968,10 @@ internal partial class UnifySameDomain
 
         if (elemSurfFace is not null && elemRefSurf is not null)
         {
-            CoordinateSystem axisOfSurfFace = elemSurfFace.Position;
-            CoordinateSystem axisOfRefSurf  = elemRefSurf.Position;
+            CoordinateSystem axisOfSurfFace = elemSurfFace.CoordinateSystem;
+            CoordinateSystem axisOfRefSurf  = elemRefSurf.CoordinateSystem;
 
-            Point3D originRefSurf = axisOfRefSurf.Location;
+            Point3D originRefSurf = axisOfRefSurf.Origin;
 
             double param = global::Kerf.Engine.Geometry.ElCLib.LineParameter(axisOfSurfFace.Axis, originRefSurf);
 
@@ -980,8 +980,8 @@ internal partial class UnifySameDomain
                 translation = -param;
             }
 
-            Direction3D vdirSurfFace = axisOfSurfFace.Direction;
-            Direction3D vdirRefSurf  = axisOfRefSurf.Direction;
+            Direction3D vdirSurfFace = axisOfSurfFace.ZDirection;
+            Direction3D vdirRefSurf  = axisOfRefSurf.ZDirection;
             Direction3D xdirSurfFace = axisOfSurfFace.XDirection;
             Direction3D xdirRefSurf  = axisOfRefSurf.XDirection;
 
@@ -1003,11 +1003,11 @@ internal partial class UnifySameDomain
             if (!X_Reverse && !Y_Reverse)
             {
                 Direction3D dirRef = vdirRefSurf;
-                if (!axisOfRefSurf.IsDirect)
+                if (!axisOfRefSurf.IsRightHanded)
                 {
                     dirRef = dirRef.Reversed();
                 }
-                angle = xdirRefSurf.AngleWithRef(xdirSurfFace, dirRef);
+                angle = xdirRefSurf.SignedAngleTo(xdirSurfFace, dirRef);
             }
             else
             {
@@ -1039,7 +1039,7 @@ internal partial class UnifySameDomain
         {
             refSurf.ParameterBounds(out uFirst, out uLast, out _, out _);
             uPeriod = uLast - uFirst;
-            for (var inside = new Explorer(face, ShapeType.Edge); inside.More() && double.IsNaN(uInside); inside.Next())
+            for (var inside = new Explorer(face, ShapeKind.Edge); inside.More() && double.IsNaN(uInside); inside.Next())
             {
                 Edge edge = ShapeCasts.Edge(inside.Current());
                 Curve2D? curve = Tool.CurveOnSurface(edge, face, out double first, out double last);
@@ -1061,7 +1061,7 @@ internal partial class UnifySameDomain
         Span<double> middles = stackalloc double[2];
         Span<bool> along = stackalloc bool[2];
         var bb    = new BrepBuilder();
-        var explo = new Explorer(face, ShapeType.Edge);
+        var explo = new Explorer(face, ShapeKind.Edge);
         var emap = new HashSet<Shape>(ShapeHasher.Instance);
         for (; explo.More(); explo.Next())
         {
@@ -1229,7 +1229,7 @@ internal partial class UnifySameDomain
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
         for (int i = 1; i <= faces.Length(); i++)
         {
-            for (var ex = new Explorer(faces[i], ShapeType.Edge); ex.More(); ex.Next())
+            for (var ex = new Explorer(faces[i], ShapeKind.Edge); ex.More(); ex.Next())
             {
                 if (!seen.Add(ex.Current()))
                 {
@@ -1291,7 +1291,7 @@ internal partial class UnifySameDomain
         bool refSeam = false;
         for (int i = 1; i <= faces.Length() && !refSeam; i++)
         {
-            for (var edges = new Explorer(faces[i], ShapeType.Edge); edges.More() && !refSeam; edges.Next())
+            for (var edges = new Explorer(faces[i], ShapeKind.Edge); edges.More() && !refSeam; edges.Next())
             {
                 refSeam = Tool.IsClosed(ShapeCasts.Edge(edges.Current()), refFace);
             }
@@ -1310,7 +1310,7 @@ internal partial class UnifySameDomain
             // out. A face without one, as a cylinder's, OCCT's later steps place wherever its curves are, a period away or
             // not, and the recordings from native OCCT hold such faces, which stay native's to the bit
             bool hasPole = false;
-            for (var edges = new Explorer(face, ShapeType.Edge); edges.More() && !hasPole; edges.Next())
+            for (var edges = new Explorer(face, ShapeKind.Edge); edges.More() && !hasPole; edges.Next())
             {
                 hasPole = Tool.Degenerated(ShapeCasts.Edge(edges.Current()));
             }
@@ -1329,7 +1329,7 @@ internal partial class UnifySameDomain
         // map of edges
         var newEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
         // add edges without seams
-        for (var exp = new Explorer(aShape, ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(aShape, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Shape edge = exp.Current();
             if (newEdges.Contains(edge))
@@ -1394,11 +1394,11 @@ internal partial class UnifySameDomain
             if (basis is LineCurve3D basisLine)
             {
                 Direction3D dir      = rs.Direction;
-                Direction3D basisDir = basisLine.Position.Direction;
+                Direction3D basisDir = basisLine.Axis.Direction;
                 if (basisDir.IsParallel(dir, global::Kerf.Engine.Foundation.Precision.Angular()))
                 {
                     // basis line is parallel to the revolution axis: it is a cylinder
-                    Point3D loc   = rs.Location;
+                    Point3D loc   = rs.Origin;
                     double r     = basisLine.Line.DistanceTo(loc);
                     var    cylAx = new CoordinateSystem(loc, dir);
 
@@ -1419,11 +1419,11 @@ internal partial class UnifySameDomain
             if (basis is CircleCurve3D basisCircle)
             {
                 Direction3D dir      = les.Direction;
-                Direction3D basisDir = basisCircle.Position.Direction;
+                Direction3D basisDir = basisCircle.Frame.ZDirection;
                 if (basisDir.IsParallel(dir, global::Kerf.Engine.Foundation.Precision.Angular()))
                 {
                     // basis circle is normal to the extrusion axis: it is a cylinder
-                    Point3D loc   = basisCircle.Location;
+                    Point3D loc   = basisCircle.Origin;
                     double r     = basisCircle.Radius;
                     var    cylAx = new CoordinateSystem(loc, dir);
 
@@ -1463,7 +1463,7 @@ internal partial class UnifySameDomain
         s.D1(p2d.X, p2d.Y, out Point3D p3d, out Vector3D du, out Vector3D dv);
         //
         // compute normal
-        Vector3D vNormal = du.Crossed(dv);
+        Vector3D vNormal = du.Cross(dv);
         if (vNormal.Magnitude < global::Kerf.Engine.Foundation.Precision.Confusion())
         {
             return false;
@@ -1474,7 +1474,7 @@ internal partial class UnifySameDomain
             vNormal = vNormal.Reversed();
         }
         //
-        vNormal = vNormal.Transformed(loc.Transformation);
+        vNormal = vNormal.Transformed(loc.Transform);
         normal = new Direction3D(vNormal);
         return true;
     }
@@ -1523,7 +1523,7 @@ internal partial class UnifySameDomain
             return false;
         }
 
-        point = props.Value().Transformed(loc.Transformation);
+        point = props.Value().Transformed(loc.Transform);
         curvature = Math.Max(Math.Abs(props.MaxCurvature()), Math.Abs(props.MinCurvature()));
         return true;
     }
@@ -1539,7 +1539,7 @@ internal partial class UnifySameDomain
             var         edgeInFace = new Edge();
             Face aFace        = face;
             aFace.Orient(Forward);
-            var explo = new Explorer(aFace, ShapeType.Edge);
+            var explo = new Explorer(aFace, ShapeKind.Edge);
             for (; explo.More(); explo.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(explo.Current());
@@ -1549,7 +1549,7 @@ internal partial class UnifySameDomain
                     break;
                 }
             }
-            if (edgeInFace.IsNull)
+            if (edgeInFace.IsDefault)
             {
                 return null;
             }
@@ -1598,7 +1598,7 @@ internal partial class UnifySameDomain
                 Plane3D pln1 = planarityChecker1.Plan();
                 Plane3D pln2 = planarityChecker2.Plan();
 
-                if (pln1.Position.Direction.IsParallel(pln2.Position.Direction, angTol)
+                if (pln1.CoordinateSystem.ZDirection.IsParallel(pln2.CoordinateSystem.ZDirection, angTol)
                     && pln1.DistanceTo(pln2) < linTol)
                 {
                     PlaneSurface planeOfFaces;
@@ -1661,14 +1661,14 @@ internal partial class UnifySameDomain
             {
                 if (Math.Abs(cyl1.Radius - cyl2.Radius) < linTol)
                 {
-                    Direction3D dir1 = cyl1.Position.Direction;
-                    Direction3D dir2 = cyl2.Position.Direction;
+                    Direction3D dir1 = cyl1.CoordinateSystem.ZDirection;
+                    Direction3D dir2 = cyl2.CoordinateSystem.ZDirection;
                     if (dir1.IsParallel(dir2, global::Kerf.Engine.Foundation.Precision.Angular()))
                     {
-                        Point3D loc1  = cyl1.Location;
-                        Point3D loc2  = cyl2.Location;
+                        Point3D loc1  = cyl1.Origin;
+                        Point3D loc2  = cyl2.Origin;
                         var    vec12 = new Vector3D(loc1, loc2);
-                        if (vec12.SquareMagnitude < linTol * linTol
+                        if (vec12.MagnitudeSquared < linTol * linTol
                             || vec12.IsParallel(new Vector3D(dir1), global::Kerf.Engine.Foundation.Precision.Angular()))
                         {
                             return true;
@@ -1690,11 +1690,11 @@ internal partial class UnifySameDomain
         var edges = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         foreach (Shape root in roots)
         {
-            if (root.IsNull)
+            if (root.IsDefault)
             {
                 continue;
             }
-            for (var exp = new Explorer(root, ShapeType.Face); exp.More(); exp.Next())
+            for (var exp = new Explorer(root, ShapeKind.Face); exp.More(); exp.Next())
             {
                 if (exp.Current().TShape() is BrepTFace tFace && faces.Add(tFace)
                     && ReferenceEquals(tFace.Surface(), old))
@@ -1702,7 +1702,7 @@ internal partial class UnifySameDomain
                     tFace.Surface(theNew);
                 }
             }
-            for (var exp = new Explorer(root, ShapeType.Edge); exp.More(); exp.Next())
+            for (var exp = new Explorer(root, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (exp.Current().TShape() is not BrepTEdge tEdge || !edges.Add(tEdge))
                 {
@@ -1880,7 +1880,7 @@ internal partial class UnifySameDomain
                                 nextEdge = edge;
                             }
                         }
-                        if (nextEdge.IsNull)
+                        if (nextEdge.IsDefault)
                         {
                             // all candidates lacked a pcurve, fall back to an arbitrary one instead of stalling
                             nextEdge = ShapeCasts.Edge(elist.First());
@@ -1962,11 +1962,11 @@ internal partial class UnifySameDomain
             Vertex v2 = sae.LastVertex(ShapeCasts.Edge(seqEdges[k]));
             // Not OCCT (decision 1653): an edge with no vertex at an end, as an infinite line, has nothing to share there.
             // OCCT collects the null vertex when it meets a second, and FindFromKey below raises on it
-            if (!v1.IsNull && !mapVertexes.Add(v1))
+            if (!v1.IsDefault && !mapVertexes.Add(v1))
             {
                 seqVertexes.Append(v1);
             }
-            if (!v2.IsNull && !mapVertexes.Add(v2))
+            if (!v2.IsDefault && !mapVertexes.Add(v2))
             {
                 seqVertexes.Append(v2);
             }

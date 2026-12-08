@@ -23,7 +23,7 @@ public class Geom_CircleTest
     {
         Point3D aCenter = new(1.0, 2.0, 3.0);
         CircleCurve3D aCircle = new(new Frame3D(aCenter, new Direction3D(0.0, 0.0, 1.0)), 5.0);
-        Assert.True(aCircle.Circle.Location.IsEqual(aCenter, global::Kerf.Engine.Foundation.Precision.Confusion()));
+        Assert.True(aCircle.Circle.Origin.IsEqual(aCenter, global::Kerf.Engine.Foundation.Precision.Confusion()));
     }
 
     [Fact]
@@ -98,6 +98,6 @@ public class Geom_CircleTest
         CircleCurve3D? aCopyCircle = aCircle.Copy() as CircleCurve3D;
         Assert.NotNull(aCopyCircle);
         Assert.Equal(7.0, aCopyCircle.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.True(aCopyCircle.Circle.Location.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
+        Assert.True(aCopyCircle.Circle.Origin.IsEqual(new Point3D(1.0, 2.0, 3.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
     }
 }

@@ -18,7 +18,7 @@ public class DxfNotesTests
     internal static LineDrawing Annotated()
         => ((Part)new Box(30, 20, 10)).Shape.ProjectLines(Camera.Top).Value.WithNotes(
             Note("Plate 30 × 20", -15, -16, new NoteStyle { Size = 4 }),
-            Note("centre\nline", 0, 0, new NoteStyle { Size = 2.5, Horizontal = TextAlign.Center, Vertical = TextAlign.Center, Rotation = 30 }),
+            Note("centre\nline", 0, 0, new NoteStyle { Size = 2.5, HorizontalAlignment = TextAlign.Center, VerticalAlignment = TextAlign.Center, Rotation = 30 }),
             Note("10% off, 20%% on", 17, 0, new NoteStyle { Size = 2, Font = FontLibrary.Default(FontStyle.Bold) }));
 
     internal static Sheet ExampleSheet()
@@ -58,7 +58,7 @@ public class DxfNotesTests
     public void Notes_are_closed_polylines_of_their_outlines_by_default(DxfVersion version)
     {
         LineDrawing drawing = Annotated();
-        var exporter = new ExportDxf(version).AddDrawing(drawing);
+        var exporter = new ExportDxf(version).WithDrawing(drawing);
         Assert.Equal(TextOutput.Outlines, exporter.TextOutput);
         var read = DxfTestReader.Read(exporter.WriteToString());
         Assert.NotNull(read.LayerNamed("notes"));
@@ -100,7 +100,7 @@ public class DxfNotesTests
     public void Notes_are_text_on_request_with_a_style_for_each_font(DxfVersion version)
     {
         LineDrawing drawing = Annotated();
-        var exporter = new ExportDxf(version, textOutput: TextOutput.Text).AddDrawing(drawing);
+        var exporter = new ExportDxf(version, textOutput: TextOutput.Text).WithDrawing(drawing);
         var read = DxfTestReader.Read(exporter.WriteToString());
         List<Item> texts = OnLayer(read, "notes");
         bool r12 = version == DxfVersion.R12;
@@ -117,7 +117,7 @@ public class DxfNotesTests
             Assert.Equal(line.Anchor, lines[i].Point(10));
             Assert.Equal(note.CapHeight, lines[i].Number(40));
             Assert.Equal(note.Style.Rotation, lines[i].Text(50) is null ? 0 : lines[i].Number(50), 1e-12);
-            if (note.Style.Horizontal == TextAlign.Center)
+            if (note.Style.HorizontalAlignment == TextAlign.Center)
             {
                 Assert.Equal(1, (int)lines[i].Number(72));
                 Assert.Equal(line.Anchor, lines[i].Point(11));
@@ -144,7 +144,7 @@ public class DxfNotesTests
         Assert.True(written.IsSuccess);
         Assert.Equal(r12 ? [ModelingDiagnostics.DxfTextAsOutlines] : Array.Empty<DiagnosticCode>(), written.Diagnostics.Select(d => d.Code));
         // The extents are the outlines', as when they're drawn
-        var outlines = DxfTestReader.Read(new ExportDxf(version).AddDrawing(drawing).WriteToString());
+        var outlines = DxfTestReader.Read(new ExportDxf(version).WithDrawing(drawing).WriteToString());
         Assert.True(outlines.Header["$EXTMIN"].Point(10).DistanceTo(read.Header["$EXTMIN"].Point(10)) < 1e-2);
         Assert.True(outlines.Header["$EXTMAX"].Point(10).DistanceTo(read.Header["$EXTMAX"].Point(10)) < 1e-2);
     }
@@ -153,21 +153,21 @@ public class DxfNotesTests
     public void Notes_go_on_a_layer_of_their_own_or_the_one_named()
     {
         LineDrawing drawing = Annotated();
-        var withoutNotes = DxfTestReader.Read(new ExportDxf().AddDrawing(drawing, notesLayer: null).WriteToString());
+        var withoutNotes = DxfTestReader.Read(new ExportDxf().WithDrawing(drawing, notesLayer: null).WriteToString());
         Assert.Null(withoutNotes.LayerNamed("notes"));
         Assert.Equal(drawing.Edges.Length, withoutNotes.Entities.Count);
         // A drawing without notes has no notes layer, as before
         LineDrawing plain = new(drawing.Camera, drawing.Edges);
-        Assert.Equal(new ExportDxf().AddDrawing(plain, notesLayer: null).WriteToString(), new ExportDxf().AddDrawing(plain).WriteToString());
+        Assert.Equal(new ExportDxf().WithDrawing(plain, notesLayer: null).WriteToString(), new ExportDxf().WithDrawing(plain).WriteToString());
 
-        var exporter = new ExportDxf().AddLayer("engrave", ColorIndex.Blue).AddNotes(drawing.Notes, "engrave");
+        var exporter = new ExportDxf().WithLayer("engrave", ColorIndex.Blue).WithNotes(drawing.Notes, "engrave");
         var read = DxfTestReader.Read(exporter.WriteToString());
         Assert.Equal(drawing.Notes.Sum(n => n.Contours.Length), OnLayer(read, "engrave").Count(e => e.Type == "LWPOLYLINE"));
-        Assert.Throws<ArgumentException>(() => new ExportDxf().AddNotes(drawing.Notes, "missing"));
+        Assert.Throws<ArgumentException>(() => new ExportDxf().WithNotes(drawing.Notes, "missing"));
         Assert.Throws<ArgumentException>(() => new ExportDxf(textOutput: (TextOutput)7));
         // Immutable: adding returns a new exporter
         var empty = new ExportDxf(textOutput: TextOutput.Text);
-        Assert.Equal(TextOutput.Text, empty.AddNotes(drawing.Notes).TextOutput);
+        Assert.Equal(TextOutput.Text, empty.WithNotes(drawing.Notes).TextOutput);
         Assert.Equal(0, empty.EntityCount);
     }
 
@@ -181,7 +181,7 @@ public class DxfNotesTests
         Result<LineDrawing> sheet = ExampleSheet().Draw();
         Assert.True(sheet.IsSuccess);
         Assert.Empty(sheet.Diagnostics);
-        var read = DxfTestReader.Read(new ExportDxf(version, textOutput: text).AddDrawing(sheet.Value).WriteToString());
+        var read = DxfTestReader.Read(new ExportDxf(version, textOutput: text).WithDrawing(sheet.Value).WriteToString());
         Assert.Equal(sheet.Value.Visible.Count(), OnLayer(read, "visible").Count);
         Assert.Equal(sheet.Value.Hidden.Count(), OnLayer(read, "hidden").Count);
         List<Item> notes = OnLayer(read, "notes");
@@ -205,13 +205,13 @@ public class DxfNotesTests
             Part plate = new Box(30, 20, 10) - new Cylinder(4, 10);
             Sheet sheet = ExampleSheet();
             LineDrawing drawn = sheet.Draw().Value;
-            File.WriteAllText(Path.Combine(folder, "plate.svg"), Svg.WriteToString(drawn, sheet.PageOptions()));
-            Assert.True(new ExportDxf().AddDrawing(drawn).Write(Path.Combine(folder, "plate.dxf")).IsSuccess);
+            File.WriteAllText(Path.Combine(folder, "plate.svg"), Svg.WriteToString(drawn, sheet.ToSvgOptions()));
+            Assert.True(new ExportDxf().WithDrawing(drawn).Write(Path.Combine(folder, "plate.dxf")).IsSuccess);
 
             DrawingNote note = DrawingNote.Make("Ø8 through", new Point2D(20, 15), new NoteStyle { Size = 3.5 }).Value;
             LineDrawing annotated = plate.Shape.ProjectLines(Camera.Top).Value.WithNotes(note);
             string asText = Svg.WriteToString(annotated, new SvgOptions { TextOutput = TextOutput.Text });
-            Assert.True(new ExportDxf(textOutput: TextOutput.Text).AddDrawing(annotated).Write(Path.Combine(folder, "plate-top.dxf")).IsSuccess);
+            Assert.True(new ExportDxf(textOutput: TextOutput.Text).WithDrawing(annotated).Write(Path.Combine(folder, "plate-top.dxf")).IsSuccess);
 
             var svg = System.Xml.Linq.XDocument.Load(Path.Combine(folder, "plate.svg"));
             Assert.Equal("297mm", (string?)svg.Root!.Attribute("width"));
@@ -328,7 +328,7 @@ public class DxfNotesTests
     public void Notes_as_outlines_are_filled_in_2013_by_a_solid_hatch_under_each_glyphs_contours()
     {
         LineDrawing drawing = Annotated();
-        var exporter = new ExportDxf().AddDrawing(drawing);
+        var exporter = new ExportDxf().WithDrawing(drawing);
         Assert.True(exporter.FillOutlines);
         var read = DxfTestReader.Read(exporter.WriteToString());
         List<Item> onLayer = OnLayer(read, "notes");
@@ -387,7 +387,7 @@ public class DxfNotesTests
         Assert.True(Math.Abs(hatched - outline) <= 1e-3 * outline, $"{hatched} filled, {outline} the outline's");
 
         // The extents are the outlines', as before
-        var contoursAlone = DxfTestReader.Read(new ExportDxf(fillOutlines: false).AddDrawing(drawing).WriteToString());
+        var contoursAlone = DxfTestReader.Read(new ExportDxf(fillOutlines: false).WithDrawing(drawing).WriteToString());
         Assert.Equal(contoursAlone.Header["$EXTMIN"].Point(10), read.Header["$EXTMIN"].Point(10));
         Assert.Equal(contoursAlone.Header["$EXTMAX"].Point(10), read.Header["$EXTMAX"].Point(10));
     }
@@ -396,22 +396,22 @@ public class DxfNotesTests
     public void Contours_alone_on_request_and_in_R12()
     {
         LineDrawing drawing = Annotated();
-        var exporter = new ExportDxf(fillOutlines: false).AddLayer("engrave").AddDrawing(drawing);
+        var exporter = new ExportDxf(fillOutlines: false).WithLayer("engrave").WithDrawing(drawing);
         Assert.False(exporter.FillOutlines);   // kept by each new exporter
         var read = DxfTestReader.Read(exporter.WriteToString());
         Assert.DoesNotContain(read.Entities, e => e.Type == "HATCH");
         Assert.Equal(drawing.Notes.Sum(n => n.Contours.Length), OnLayer(read, "notes").Count);
         // The fill adds hatches and changes nothing else
-        var filled = DxfTestReader.Read(new ExportDxf().AddLayer("engrave").AddDrawing(drawing).WriteToString());
+        var filled = DxfTestReader.Read(new ExportDxf().WithLayer("engrave").WithDrawing(drawing).WriteToString());
         static string Key(Item e) => e.Type + string.Join(",", e.Groups.Where(g => g.Code is not (5 or 330)).Select(g => $"{g.Code}={g.Value}"));   // without handles
         Assert.Equal(read.Entities.Select(Key), filled.Entities.Where(e => e.Type != "HATCH").Select(Key));
         // R12 has no HATCH: its contours alone, the same either way, with no warning
-        var r12 = new ExportDxf(DxfVersion.R12).AddDrawing(drawing);
-        Assert.Equal(new ExportDxf(DxfVersion.R12, fillOutlines: false).AddDrawing(drawing).WriteToString(), r12.WriteToString());
+        var r12 = new ExportDxf(DxfVersion.R12).WithDrawing(drawing);
+        Assert.Equal(new ExportDxf(DxfVersion.R12, fillOutlines: false).WithDrawing(drawing).WriteToString(), r12.WriteToString());
         Assert.DoesNotContain(DxfTestReader.Read(r12.WriteToString()).Entities, e => e.Type == "HATCH");
         Assert.True(r12.Write(new MemoryStream()) is { IsSuccess: true, Diagnostics.IsEmpty: true });
         // Text has nothing to fill
-        Assert.DoesNotContain(DxfTestReader.Read(new ExportDxf(textOutput: TextOutput.Text).AddDrawing(drawing).WriteToString()).Entities,
+        Assert.DoesNotContain(DxfTestReader.Read(new ExportDxf(textOutput: TextOutput.Text).WithDrawing(drawing).WriteToString()).Entities,
                               e => e.Type == "HATCH");
     }
 
@@ -457,7 +457,7 @@ public class DxfNotesTests
     public void A_rotation_is_written_in_degrees_from_0_to_360()
     {
         DrawingNote turned = Note("A", 0, 0, new NoteStyle { Rotation = -90 });
-        Item text = DxfTestReader.Read(new ExportDxf(textOutput: TextOutput.Text).AddNotes([turned]).WriteToString()).Entities.Single();
+        Item text = DxfTestReader.Read(new ExportDxf(textOutput: TextOutput.Text).WithNotes([turned]).WriteToString()).Entities.Single();
         Assert.Equal(270, text.Number(50));
     }
 }

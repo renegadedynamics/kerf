@@ -62,7 +62,7 @@ public class LoftCheckedTests
 
     // Five regular hexagons of radius 5 round the ring, each in its plane square to the circle
     private static Wire Hexagon(Plane plane) =>
-        Wire.MakePolygon([.. Enumerable.Range(0, 6).Select(k => plane.FromLocalCoords(P(5 * Math.Cos(k * Math.PI / 3), 5 * Math.Sin(k * Math.PI / 3), 0)))]);
+        Wire.MakePolygon([.. Enumerable.Range(0, 6).Select(k => plane.FromLocalCoordinates(P(5 * Math.Cos(k * Math.PI / 3), 5 * Math.Sin(k * Math.PI / 3), 0)))]);
 
     [Theory]
     [InlineData(false)]
@@ -78,7 +78,7 @@ public class LoftCheckedTests
 
     // A regular polygon of radius 5 with the given sides, its first corner turned by the given degrees from the plane's X
     private static Wire RegularPolygon(Plane plane, int sides, double degrees) =>
-        Wire.MakePolygon([.. Enumerable.Range(0, sides).Select(k => plane.FromLocalCoords(
+        Wire.MakePolygon([.. Enumerable.Range(0, sides).Select(k => plane.FromLocalCoordinates(
             P(5 * Math.Cos(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 5 * Math.Sin(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 0)))]);
 
     [Theory]
@@ -249,7 +249,7 @@ public class LoftCheckedTests
         Part part = made.Value;
         Assert.True(part.IsValid);
         Assert.True(part.Volume > 0);
-        Kerf.Topology.Shape shape = part.AsShape();
+        Kerf.Topology.Shape shape = part.Shape;
         double meshed = Kerf.Meshing.Mesher.Mesh(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02, AngularDeflection = 0.1 }).Value
                                            .ToTriangleMesh()!.Measure(Kerf.Measurement.Dimension.Volume).Value.Mass;
         Assert.Equal(part.Volume, meshed, part.Volume * 3e-3);

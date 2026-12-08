@@ -56,7 +56,7 @@ internal sealed class PurgeLocations
                 break;
             }
 
-            Transform3D trsf = loc.Transformation;
+            Transform3D trsf = loc.Transform;
             bool isBadTrsf =
                 trsf.IsNegative
                 || (Math.Abs(Math.Abs(trsf.ScaleFactor) - 1.0) > Placement.ScalePrec());
@@ -139,8 +139,8 @@ internal sealed class PurgeLocations
             bool isBad = trsf.IsNegative
                          || (Math.Abs(Math.Abs(trsf.ScaleFactor) - 1.0) > Placement.ScalePrec());
             Placement loc = new Placement(fd);
-            loc = loc.Powered(fp);
-            trsf = loc.Transformation;
+            loc = loc.Power(fp);
+            trsf = loc.Transform;
             if (isBad)
             {
                 TrsfModification modification = new TrsfModification(trsf);

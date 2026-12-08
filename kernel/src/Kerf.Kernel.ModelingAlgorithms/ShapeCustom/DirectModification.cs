@@ -46,10 +46,10 @@ internal class DirectModification : CustomModification
         if (ts is ElementarySurface es)
         {
             // is the surface indirect ?
-            Transform3D t = l.Transformation;
+            Transform3D t = l.Transform;
             bool neg = t.IsNegative;
-            bool det = (t.VectorialPart.Determinant < 0.0);
-            bool dir = es.Position.IsDirect;
+            bool det = (t.LinearPart.Determinant < 0.0);
+            bool dir = es.CoordinateSystem.IsRightHanded;
             if ((neg != det) == dir)
             {
                 result = 1;

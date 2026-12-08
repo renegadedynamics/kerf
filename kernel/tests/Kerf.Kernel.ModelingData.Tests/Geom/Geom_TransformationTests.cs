@@ -49,8 +49,8 @@ public class Geom_TransformationTests
         AssertSame(Transform3D.Translation(new Vector3D(1, 2, 3)), GeometryTransformation.Translation(new Vector3D(1, 2, 3)));
         AssertSame(Transform3D.Translation(new Point3D(1, 2, 3), new Point3D(0, 0, 1)),
                    GeometryTransformation.Translation(new Point3D(1, 2, 3), new Point3D(0, 0, 1)));
-        AssertSame(Transform3D.Transformation(aFrom, aTo), GeometryTransformation.Transformation(aFrom, aTo));
-        AssertSame(Transform3D.Transformation(aTo), GeometryTransformation.Transformation(aTo));
+        AssertSame(Transform3D.ChangeOfCoordinates(aFrom, aTo), GeometryTransformation.Transformation(aFrom, aTo));
+        AssertSame(Transform3D.ChangeOfCoordinates(aTo), GeometryTransformation.Transformation(aTo));
 
         // The internal mutators, as ported code calls them
         GeometryTransformation T = new();
@@ -70,8 +70,8 @@ public class Geom_TransformationTests
         AssertSame(R.Multiplied(S), GR.Multiplied(GS));
         AssertSame(R.PreMultiplied(S), GR.PreMultiplied(GS));
         AssertSame(S.Inverted(), GS.Inverted());
-        AssertSame(R.Powered(3), GR.Powered(3));
-        AssertSame(R.Powered(-2), GR.Powered(-2));
+        AssertSame(R.Power(3), GR.Powered(3));
+        AssertSame(R.Power(-2), GR.Powered(-2));
 
         GeometryTransformation M = GR.Copy();
         M.Multiply(GS);
@@ -84,7 +84,7 @@ public class Geom_TransformationTests
         AssertSame(S.Inverted(), M);
         M = GR.Copy();
         M.Power(4);
-        AssertSame(R.Powered(4), M);
+        AssertSame(R.Power(4), M);
     }
 
     [Fact]

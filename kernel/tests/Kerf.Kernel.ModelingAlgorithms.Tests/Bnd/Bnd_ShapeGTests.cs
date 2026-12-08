@@ -10,7 +10,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -37,7 +37,7 @@ public class Bnd_BoundSortBox_Test
         aBoundSortBox.Initialize(aMainBox, aMaxNbrBox);
 
         // Iterate through faces and add their bounding boxes
-        Explorer aExplorer = new(aShape, ShapeType.Face);
+        Explorer aExplorer = new(aShape, ShapeKind.Face);
         int i;
 
         for (i = 1, aExplorer.ReInit(); aExplorer.More(); aExplorer.Next(), i++)

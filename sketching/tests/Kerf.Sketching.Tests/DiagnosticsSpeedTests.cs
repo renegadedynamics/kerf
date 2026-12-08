@@ -35,7 +35,7 @@ public class DiagnosticsSpeedTests
         // 4n coordinates; 2(n − 1) joints, n lengths, n horizontals, 2 for the fix: 4n equations, no freedom
         var solved = Solved(Chain(n));
         Assert.Equal(0, solved.DegreesOfFreedom);
-        Assert.Empty(solved.Issues);
+        Assert.Empty(solved.Diagnostics);
         At(solved, $"l{n - 1}.end", 10 * n, 0);
 
         // A length changed: everything after it moves along by 2.5
@@ -46,7 +46,7 @@ public class DiagnosticsSpeedTests
         // Unfixed and dragged: the chain slides and rises whole, x and y free everywhere (2 freedoms), in the frame itself
         var free = solved.Sketch.Remove("o");
         var at = free.Position($"l{n - 1}.end");
-        var frame = free.Solve(new SketchSolveOptions { Drag = [new SketchDrag($"l{n - 1}.end", new(at.X + 0.375, at.Y - 0.25))] });
+        var frame = free.Solve(new SketchSolveOptions { Drags = [new SketchDrag($"l{n - 1}.end", new(at.X + 0.375, at.Y - 0.25))] });
         Assert.True(frame.IsSuccess);
         Assert.Equal(2, frame.Value.DegreesOfFreedom);
         Assert.Equal(n, frame.Value.FreeEntities.Length);
@@ -54,7 +54,7 @@ public class DiagnosticsSpeedTests
         At(frame.Value, "l0.start", 0.375, -0.25);
 
         // Without the diagnostics: the same numbers, no freedom counted
-        var bare = free.Solve(new SketchSolveOptions { Drag = [new SketchDrag($"l{n - 1}.end", new(at.X + 0.375, at.Y - 0.25))], Diagnose = false });
+        var bare = free.Solve(new SketchSolveOptions { Drags = [new SketchDrag($"l{n - 1}.end", new(at.X + 0.375, at.Y - 0.25))], Diagnose = false });
         Assert.Equal(-1, bare.Value.DegreesOfFreedom);
         Assert.Empty(bare.Value.FreeEntities);
         Assert.Equal(Bits(frame.Value), Bits(bare.Value));

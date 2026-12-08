@@ -127,7 +127,7 @@ internal class PolyAlgo : Transient
         int i = 1;
         for (int k = 1; k <= _shapes.Length(); ++k, ++i)
         {
-            if (_shapes.Value(k).IsEqual(shape))
+            if (_shapes.Value(k).IsSameAndOriented(shape))
             {
                 return i;
             }
@@ -164,7 +164,7 @@ internal class PolyAlgo : Transient
         _fMap.Clear();
 
         Shape shape = MakeShape();
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return;
         }
@@ -176,8 +176,8 @@ internal class PolyAlgo : Transient
             return;
         }
 
-        Exploration.MapShapes(shape, ShapeType.Edge, _eMap);
-        Exploration.MapShapes(shape, ShapeType.Face, _fMap);
+        Exploration.MapShapes(shape, ShapeKind.Edge, _eMap);
+        Exploration.MapShapes(shape, ShapeKind.Face, _fMap);
         int nbEdge = _eMap.Count;
         int nbFace = _fMap.Count;
         NCollection_Array1<int> es = new(0, nbEdge); // index of the Shell
@@ -187,7 +187,7 @@ internal class PolyAlgo : Transient
                                       shapeMap2 = new(ShapeHasher.Instance);
         NCollection_Array1<PolyShellData?> shell = _algo.ChangePolyShell();
         int iShell = 0;
-        for (Explorer shellIter = new(shape, ShapeType.Shell); shellIter.More(); shellIter.Next())
+        for (Explorer shellIter = new(shape, ShapeKind.Shell); shellIter.More(); shellIter.Next())
         {
             StoreShell(shellIter.Current(), ref iShell, shell, false, false, es, pd, pid, shapeMap1, shapeMap2);
         }
@@ -268,10 +268,10 @@ internal class PolyAlgo : Transient
         Explorer faceIter = new();
         Placement loc;
 
-        for (Explorer shellIter = new(shape, ShapeType.Shell); shellIter.More(); shellIter.Next())
+        for (Explorer shellIter = new(shape, ShapeKind.Shell); shellIter.More(); shellIter.Next())
         {
             bool hasTrian = false;
-            for (faceIter.Init(shellIter.Current(), ShapeType.Face); faceIter.More(); faceIter.Next())
+            for (faceIter.Init(shellIter.Current(), ShapeKind.Face); faceIter.More(); faceIter.Next())
             {
                 Face face = ShapeCasts.Face(faceIter.Current());
                 if (Tool.Triangulation(face, out loc) is not null)
@@ -288,7 +288,7 @@ internal class PolyAlgo : Transient
             }
         }
 
-        for (faceIter.Init(shape, ShapeType.Face, ShapeType.Shell); faceIter.More() && !isoledF; faceIter.Next())
+        for (faceIter.Init(shape, ShapeKind.Face, ShapeKind.Shell); faceIter.More() && !isoledF; faceIter.Next())
         {
             Face face = ShapeCasts.Face(faceIter.Current());
             if (Tool.Triangulation(face, out loc) is not null)
@@ -304,8 +304,8 @@ internal class PolyAlgo : Transient
             ++nbShell;
         }
 
-        for (Explorer edgeIter = new(shape, ShapeType.Edge,
-            ShapeType.Face); edgeIter.More() && !isoledE; edgeIter.Next())
+        for (Explorer edgeIter = new(shape, ShapeKind.Edge,
+            ShapeKind.Face); edgeIter.More() && !isoledE; edgeIter.Next())
         {
             isoledE = true;
         }
@@ -338,7 +338,7 @@ internal class PolyAlgo : Transient
             _tLoc[1] = trsfVec.Y();
             _tLoc[2] = trsfVec.Z();
 
-            Matrix3x3 trsfMat = projTrsf.VectorialPart;
+            Matrix3x3 trsfMat = projTrsf.LinearPart;
             _tMat[0, 0] = trsfMat.Value(1, 1);
             _tMat[0, 1] = trsfMat.Value(1, 2);
             _tMat[0, 2] = trsfMat.Value(1, 3);
@@ -356,7 +356,7 @@ internal class PolyAlgo : Transient
             _tiLo[1] = trsfInvVec.Y();
             _tiLo[2] = trsfInvVec.Z();
 
-            Matrix3x3 trsfInvMat = trsfInv.VectorialPart;
+            Matrix3x3 trsfInvMat = trsfInv.LinearPart;
             _tiMa[0, 0] = trsfInvMat.Value(1, 1);
             _tiMa[0, 1] = trsfInvMat.Value(1, 2);
             _tiMa[0, 2] = trsfInvMat.Value(1, 3);
@@ -375,11 +375,11 @@ internal class PolyAlgo : Transient
                 if (!isClosed)
                 {
                     IndexedSet<Shape> em = new(ShapeHasher.Instance);
-                    Exploration.MapShapes(shape, ShapeType.Edge, em);
+                    Exploration.MapShapes(shape, ShapeKind.Edge, em);
                     int nbEdge = em.Count;
                     NCollection_Array1<int> flagArray = new(1, Max(nbEdge, 1));
                     flagArray.Init(0);
-                    for (edgeExp.Init(shape, ShapeType.Edge); edgeExp.More(); edgeExp.Next())
+                    for (edgeExp.Init(shape, ShapeKind.Edge); edgeExp.More(); edgeExp.Next())
                     {
                         Edge edge = ShapeCasts.Edge(edgeExp.Current());
                         int edgeIndex = em.IndexOf(edge) + 1;
@@ -404,11 +404,11 @@ internal class PolyAlgo : Transient
                     }
                 }
 
-                faceExp.Init(shape, ShapeType.Face);
+                faceExp.Init(shape, ShapeKind.Face);
             }
             else
             {
-                faceExp.Init(shape, ShapeType.Face, ShapeType.Shell);
+                faceExp.Init(shape, ShapeKind.Face, ShapeKind.Shell);
             }
 
             for (; faceExp.More(); faceExp.Next())
@@ -435,11 +435,11 @@ internal class PolyAlgo : Transient
             int iFace = 0;
             if (!isoledF)
             {
-                faceExp.Init(shape, ShapeType.Face);
+                faceExp.Init(shape, ShapeKind.Face);
             }
             else
             {
-                faceExp.Init(shape, ShapeType.Face, ShapeType.Shell);
+                faceExp.Init(shape, ShapeKind.Face, ShapeKind.Shell);
             }
 
             for (; faceExp.More(); faceExp.Next())
@@ -453,7 +453,7 @@ internal class PolyAlgo : Transient
                         iFace++;
                         int faceIndex = _fMap.IndexOf(face) + 1;
                         bool isReversed = face.Orientation == Reversed;
-                        Transform3D tt = loc.Transformation;
+                        Transform3D tt = loc.Transform;
                         tt = tt.PreMultiplied(projTrsf);
                         {
                             Xyz tTrsfVec = tt.TranslationXyz();
@@ -461,7 +461,7 @@ internal class PolyAlgo : Transient
                             _ttLo[1] = tTrsfVec.Y();
                             _ttLo[2] = tTrsfVec.Z();
 
-                            Matrix3x3 tTrsfMat = tt.VectorialPart;
+                            Matrix3x3 tTrsfMat = tt.LinearPart;
                             _ttMa[0, 0] = tTrsfMat.Value(1, 1);
                             _ttMa[0, 1] = tTrsfMat.Value(1, 2);
                             _ttMa[0, 2] = tTrsfMat.Value(1, 3);
@@ -571,12 +571,12 @@ internal class PolyAlgo : Transient
             int nbFaces = _fMap.Count;
             NCollection_List<AlgoBiPoint> list = psd.Edges();
             IndexedMap<Shape, NCollection_List<Shape>> ef = new(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(shape, ShapeType.Edge, ShapeType.Face, ef);
+            Exploration.MapShapesAndAncestors(shape, ShapeKind.Edge, ShapeKind.Face, ef);
             for (int faceIter = 1; faceIter <= nbFaces; ++faceIter)
             {
                 if (pid.Value(faceIter) is not null)
                 {
-                    for (edgeExp.Init(_fMap[faceIter - 1], ShapeType.Edge); edgeExp.More(); edgeExp.Next())
+                    for (edgeExp.Init(_fMap[faceIter - 1], ShapeKind.Edge); edgeExp.More(); edgeExp.Next())
                     {
                         Edge edge = ShapeCasts.Edge(edgeExp.Current());
                         if (shapeMap1.Add(edge))
@@ -613,7 +613,7 @@ internal class PolyAlgo : Transient
         {
             PolyShellData psd = shell[iShell]!;
             NCollection_List<AlgoBiPoint> list = psd.Edges();
-            for (edgeExp.Init(shape, ShapeType.Edge, ShapeType.Face); edgeExp.More(); edgeExp.Next())
+            for (edgeExp.Init(shape, ShapeKind.Edge, ShapeKind.Face); edgeExp.More(); edgeExp.Next())
             {
                 Edge edge = ShapeCasts.Edge(edgeExp.Current());
                 if (shapeMap1.Add(edge))
@@ -1139,7 +1139,7 @@ internal class PolyAlgo : Transient
             if (polyg is not null)
             {
                 NCollection_Array1<Point3D> pol = polyg.Nodes();
-                Transform3D tt = loc.Transformation;
+                Transform3D tt = loc.Transform;
                 Transform3D projTrsf = _proj.Transformation();
                 tt = tt.PreMultiplied(projTrsf);
                 {
@@ -1147,7 +1147,7 @@ internal class PolyAlgo : Transient
                     _ttLo[0] = tTrsfVec.X();
                     _ttLo[1] = tTrsfVec.Y();
                     _ttLo[2] = tTrsfVec.Z();
-                    Matrix3x3 tTrsfMat = tt.VectorialPart;
+                    Matrix3x3 tTrsfMat = tt.LinearPart;
                     _ttMa[0, 0] = tTrsfMat.Value(1, 1);
                     _ttMa[0, 1] = tTrsfMat.Value(1, 2);
                     _ttMa[0, 2] = tTrsfMat.Value(1, 3);
@@ -1814,13 +1814,13 @@ internal class PolyAlgo : Transient
             _bSurf.Initialize(face, false);
             _gSurf = Tool.Surface(face, out loc);
             {
-                Transform3D tt = loc.Transformation;
+                Transform3D tt = loc.Transform;
                 tt = tt.PreMultiplied(projTrsf);
                 Xyz tTrsfVec = tt.TranslationXyz();
                 _ttLo[0] = tTrsfVec.X();
                 _ttLo[1] = tTrsfVec.Y();
                 _ttLo[2] = tTrsfVec.Z();
-                Matrix3x3 tTrsfMat = tt.VectorialPart;
+                Matrix3x3 tTrsfMat = tt.LinearPart;
                 _ttMa[0, 0] = tTrsfMat.Value(1, 1);
                 _ttMa[0, 1] = tTrsfMat.Value(1, 2);
                 _ttMa[0, 2] = tTrsfMat.Value(1, 3);
@@ -2831,7 +2831,7 @@ internal class PolyAlgo : Transient
     /// </summary>
     public Shape OutLinedShape(in Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return new Shape();
         }
@@ -2849,11 +2849,11 @@ internal class PolyAlgo : Transient
         HashSet<Shape> map = new(ShapeHasher.Instance);
         {
             Explorer shapeExp = new();
-            for (shapeExp.Init(shape, ShapeType.Edge); shapeExp.More(); shapeExp.Next())
+            for (shapeExp.Init(shape, ShapeKind.Edge); shapeExp.More(); shapeExp.Next())
             {
                 map.Add(shapeExp.Current());
             }
-            for (shapeExp.Init(shape, ShapeType.Face); shapeExp.More(); shapeExp.Next())
+            for (shapeExp.Init(shape, ShapeKind.Face); shapeExp.More(); shapeExp.Next())
             {
                 map.Add(shapeExp.Current());
             }

@@ -188,14 +188,14 @@ internal static partial class ChamferMeet
     }
 
     // The one cut of the specs on these edges, with their reference faces; null where there's none or they differ
-    private static (Cut Cut, Face[] References)? CutOf(ChamferSpec[] specs, Face[] referenceFaces, Edge[] edges)
+    private static (Cut Cut, Face[] References)? CutOf(EdgeChamfer[] specs, Face[] referenceFaces, Edge[] edges)
     {
         int[] own = [.. Enumerable.Range(0, specs.Length).Where(i => edges.Any(e => e.IsSame(specs[i].Edge)))];
         if (own.Length == 0)
         {
             return null;
         }
-        static Cut Of(ChamferSpec s) => new(s.Distance, s.Angle is null && s.Distance2 is { } d2 && d2 != s.Distance ? d2 : null, s.Angle);
+        static Cut Of(EdgeChamfer s) => new(s.Distance, s.Angle is null && s.SecondDistance is { } d2 && d2 != s.Distance ? d2 : null, s.Angle);
         Cut cut = Of(specs[own[0]]);
         return own.Any(i => Of(specs[i]) != cut) ? null : (cut, [.. own.Select(i => referenceFaces[i])]);
     }
@@ -207,8 +207,8 @@ internal static partial class ChamferMeet
         {
             return true;
         }
-        int same = references.Count(r => !r.IsNull && r.IsSame(face));
-        return same == references.Length && same > 0 ? true : same == 0 && references.All(static r => !r.IsNull) ? false : null;
+        int same = references.Count(r => !r.IsDefault && r.IsSame(face));
+        return same == references.Length && same > 0 ? true : same == 0 && references.All(static r => !r.IsDefault) ? false : null;
     }
 
     // One side of an edge along which sections are solved: the face to start on, those that may hold the contact, and where
@@ -250,12 +250,12 @@ internal static partial class ChamferMeet
         {
             return other.At(t, c, tangent, cut.Second ?? cut.Distance, context) is { } q ? (p, q) : null;
         }
-        if (reference.Last is not { } uv || reference.Face.IsNull)
+        if (reference.Last is not { } uv || reference.Face.IsDefault)
         {
             return null;
         }
         // The reference face's section at its contact, towards the edge
-        Vector3D along = Normal(Tool.Surface(reference.Face)!, uv.X, uv.Y).Crossed(tangent);
+        Vector3D along = Normal(Tool.Surface(reference.Face)!, uv.X, uv.Y).Cross(tangent);
         if (along.Dot(new Vector3D(p, c)) < 0)
         {
             along = -along;
@@ -269,7 +269,7 @@ internal static partial class ChamferMeet
             }
             q = found;
             var chord = new Vector3D(p, q);
-            return Math.Atan2(chord.Crossed(along).Magnitude, chord.Dot(along)) - angle;
+            return Math.Atan2(chord.Cross(along).Magnitude, chord.Dot(along)) - angle;
         }
         double d0 = cut.Distance * Math.Tan(angle), d1 = 1.05 * d0;
         if (Off(d0, out Point3D q0) is not { } f0)
@@ -326,7 +326,7 @@ internal static partial class ChamferMeet
                 // error, it moves along the face by that over the sine of the angle between them
                 Point3D p = band.Original.EvalD0(u, v);
                 double moved = 0;
-                if (!face.IsNull && Tool.Surface(face) is { } support)
+                if (!face.IsDefault && Tool.Surface(face) is { } support)
                 {
                     if (!onto.TryGetValue(face, out ProjectPointOnSurface? onFace))
                     {
@@ -341,7 +341,7 @@ internal static partial class ChamferMeet
                         return false;
                     }
                     onFace.LowerDistanceParameters(out double fu, out double fv);
-                    double sine = Normal(support, fu, fv).Crossed(Normal(band.Original, u, v)).Magnitude;
+                    double sine = Normal(support, fu, fv).Cross(Normal(band.Original, u, v)).Magnitude;
                     moved = sine > 0 ? onFace.LowerDistance() / sine : double.MaxValue;
                     p = support.EvalD0(fu, fv);
                 }
@@ -454,17 +454,17 @@ internal static partial class ChamferMeet
             parameters[k] = parameters[k - 1] + spine[k - 1].DistanceTo(spine[k % n]);
         }
         if (Fit(onCommon, parameters, chain.Closed) is not { } c1 || Fit(onOther, parameters, chain.Closed) is not { } c2
-            || !c1.Knots.SequenceEqual(c2.Knots) || !c1.Multiplicities.SequenceEqual(c2.Multiplicities) || c1.PoleCount != c2.PoleCount)
+            || !c1.Knots.SequenceEqual(c2.Knots) || !c1.Multiplicities.SequenceEqual(c2.Multiplicities) || c1.ControlPointCount != c2.ControlPointCount)
         {
             return null;
         }
-        var poles = new Point3D[2 * c1.PoleCount];
-        for (int k = 0; k < c1.PoleCount; k++)
+        var poles = new Point3D[2 * c1.ControlPointCount];
+        for (int k = 0; k < c1.ControlPointCount; k++)
         {
-            poles[k] = c1.Poles[k];
-            poles[c1.PoleCount + k] = c2.Poles[k];
+            poles[k] = c1.ControlPoints[k];
+            poles[c1.ControlPointCount + k] = c2.ControlPoints[k];
         }
-        var surface = new BSplineSurface(new Grid<Point3D>(poles, 2, c1.PoleCount), [0.0, 1.0], [.. c1.Knots], [2, 2], [.. c1.Multiplicities],
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, 2, c1.ControlPointCount), [0.0, 1.0], [.. c1.Knots], [2, 2], [.. c1.Multiplicities],
                                          1, c1.Degree, false, chain.Closed);
         double v0 = c1.FirstParameter, v1 = c1.LastParameter;
         double width = onCommon.Zip(onOther).Max(static x => x.First.DistanceTo(x.Second));
@@ -525,7 +525,7 @@ internal static partial class ChamferMeet
     {
         Point2D? lastUv = last;
         Point3D guess;
-        if (last is { } previous && !lastFace.IsNull)
+        if (last is { } previous && !lastFace.IsDefault)
         {
             guess = Tool.Surface(lastFace)!.EvalD0(previous.X, previous.Y);
         }
@@ -546,7 +546,7 @@ internal static partial class ChamferMeet
             guess = c + (across / across.Magnitude * distance);
         }
         Face previousFace = lastFace;
-        IEnumerable<Face> order = previousFace.IsNull ? candidates : [previousFace, .. candidates.Where(f => !f.IsSame(previousFace))];
+        IEnumerable<Face> order = previousFace.IsDefault ? candidates : [previousFace, .. candidates.Where(f => !f.IsSame(previousFace))];
         (Point3D Point, Point2D Uv, Face Face)? fallback = null;
         foreach (Face face in order)
         {
@@ -618,8 +618,8 @@ internal static partial class ChamferMeet
     // run on straight
     private static BSplineSurface Across1(BSplineSurface band, double fraction)
     {
-        int n = band.VPoleCount;
-        Grid<Point3D> old = band.Poles;
+        int n = band.VControlPointCount;
+        Grid<Point3D> old = band.ControlPoints;
         var poles = new Point3D[2 * n];
         for (int k = 0; k < n; k++)
         {

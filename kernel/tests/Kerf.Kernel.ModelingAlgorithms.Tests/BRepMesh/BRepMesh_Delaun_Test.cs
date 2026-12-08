@@ -183,7 +183,7 @@ public class BRepMesh_DelaunTest
 
         // Verify all faces are triangulated
         int aFaceCount = 0;
-        for (Explorer anExp = new(aMesher.Shape(), ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aMesher.Shape(), ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Face aFace = ShapeCasts.Face(anExp.Current());
             Triangulation? aTri = Tool.Triangulation(aFace, out Placement _);
@@ -207,7 +207,7 @@ public class BRepMesh_DelaunTest
 
         // Verify faces are triangulated
         int aTotalTriangles = 0;
-        for (Explorer anExp = new(aMesher.Shape(), ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aMesher.Shape(), ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Face aFace = ShapeCasts.Face(anExp.Current());
             Triangulation? aTri = Tool.Triangulation(aFace, out Placement _);

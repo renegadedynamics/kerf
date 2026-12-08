@@ -21,7 +21,7 @@ public sealed class LineCurve3D : Curve3D
     public LineCurve3D(in Axis3D axis) => _pos = axis;
 
     /// <summary>A line equal to L.</summary>
-    public LineCurve3D(in Line3D line) => _pos = line.Position;
+    public LineCurve3D(in Line3D line) => _pos = line.Axis;
 
     /// <summary>A line through P with direction V.</summary>
     public LineCurve3D(in Point3D point, in Direction3D direction) => _pos = new Axis3D(point, direction);
@@ -42,7 +42,7 @@ public sealed class LineCurve3D : Curve3D
     }
 
     /// <summary>-U.</summary>
-    public sealed override double ReversedParameter(double u) => (-u);
+    public sealed override double ReversedParameter(double parameter) => (-parameter);
 
     internal void SetDirection(in Direction3D v)
     {
@@ -53,13 +53,13 @@ public sealed class LineCurve3D : Curve3D
     internal void SetLin(in Line3D l)
     {
         CheckMutable();
-        _pos = l.Position;
+        _pos = l.Axis;
     }
 
     internal void SetLocation(in Point3D p)
     {
         CheckMutable();
-        _pos = _pos.WithLocation(p);
+        _pos = _pos.WithOrigin(p);
     }
 
     internal void SetPosition(in Axis3D a1)
@@ -69,7 +69,7 @@ public sealed class LineCurve3D : Curve3D
     }
 
     /// <summary>The axis of the line.</summary>
-    public Axis3D Position => _pos;
+    public Axis3D Axis => _pos;
 
     /// <summary>Always false.</summary>
     public sealed override bool IsClosed => false;
@@ -173,7 +173,7 @@ public sealed class LineCurve3D : Curve3D
     }
 
     /// <summary>A copy through <paramref name="point"/> with the same direction; this curve is unchanged.</summary>
-    public LineCurve3D WithLocation(in Point3D point)
+    public LineCurve3D WithOrigin(in Point3D point)
     {
         LineCurve3D copy = (LineCurve3D)Copy();
         copy.SetLocation(point);
@@ -181,7 +181,7 @@ public sealed class LineCurve3D : Curve3D
     }
 
     /// <summary>A copy along <paramref name="axis"/>; this curve is unchanged.</summary>
-    public LineCurve3D WithPosition(in Axis3D axis)
+    public LineCurve3D WithAxis(in Axis3D axis)
     {
         LineCurve3D copy = (LineCurve3D)Copy();
         copy.SetPosition(axis);

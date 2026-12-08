@@ -10,7 +10,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.IO.Compression;
 using System.Text;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -85,16 +85,16 @@ internal static class EdgeIntersectorRecordings
                             aA = BRepMeshModelKit.ReadDataOcc(f[2]);
                             aB = f[3] == "-" ? aA : BRepMeshModelKit.ReadDataOcc(f[3]);
                             Vector3D aShift = new(FromHex(f[4]), FromHex(f[5]), FromHex(f[6]));
-                            if (aShift.SquareMagnitude != 0.0)
+                            if (aShift.MagnitudeSquared != 0.0)
                             {
                                 Transform3D aT = new Transform3D().WithTranslation(aShift);
                                 aB = aB.Moved(new Placement(aT));
                             }
                         }
                         aCase = new Case { Name = f[1], A = aA, B = aB };
-                        Exploration.MapShapes(aA, global::Kerf.Topology.ShapeType.Edge, aCase.EA);
-                        Exploration.MapShapes(aB, global::Kerf.Topology.ShapeType.Edge, aCase.EB);
-                        Exploration.MapShapes(aB, global::Kerf.Topology.ShapeType.Face, aCase.FB);
+                        Exploration.MapShapes(aA, global::Kerf.Topology.ShapeKind.Edge, aCase.EA);
+                        Exploration.MapShapes(aB, global::Kerf.Topology.ShapeKind.Edge, aCase.EB);
+                        Exploration.MapShapes(aB, global::Kerf.Topology.ShapeKind.Face, aCase.FB);
                         aCases.Add(aCase.Name, aCase);
                         break;
                     }

@@ -13,10 +13,10 @@ namespace Kerf.Drawing;
 public enum SvgUnit
 {
     /// <summary>Millimetres.</summary>
-    Millimetre,
+    Millimeter,
 
     /// <summary>Centimetres.</summary>
-    Centimetre,
+    Centimeter,
 
     /// <summary>Inches.</summary>
     Inch,
@@ -139,11 +139,8 @@ public sealed record SvgOptions
 /// </summary>
 public static class Svg
 {
-    /// <summary>The code of a drawing that couldn't be written: <c>svg.write-failed</c>.</summary>
-    public static DiagnosticCode WriteFailed { get; } = new("svg.write-failed");
-
     /// <summary>Writes the drawing as SVG to the stream (UTF-8, no byte order mark).</summary>
-    /// <returns>Success, or a failure (<see cref="WriteFailed"/>) if the stream couldn't be written.</returns>
+    /// <returns>Success, or a failure (<see cref="DrawingDiagnostics.SvgWriteFailed"/>) if the stream couldn't be written.</returns>
     /// <exception cref="ArgumentNullException">The drawing or the stream is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(LineDrawing drawing, Stream stream, SvgOptions? options = null, CancellationToken cancellationToken = default)
@@ -159,7 +156,7 @@ public static class Svg
         }
         catch (Exception e) when (e is IOException or NotSupportedException or ObjectDisposedException or UnauthorizedAccessException)
         {
-            return Result.Failure(Diagnostic.Error(WriteFailed, $"The SVG couldn't be written: {FailureDiagnostics.PublicText(e)}"));
+            return Result.Failure(Diagnostic.Error(DrawingDiagnostics.SvgWriteFailed, $"The SVG couldn't be written: {FailureDiagnostics.PublicText(e)}"));
         }
     }
 
@@ -168,7 +165,7 @@ public static class Svg
     /// caller's thread, then written to the stream without blocking a thread, and the stream flushed. The same bytes and
     /// result as the synchronous form.
     /// </summary>
-    /// <returns>Success, or a failure (<see cref="WriteFailed"/>) if the stream couldn't be written.</returns>
+    /// <returns>Success, or a failure (<see cref="DrawingDiagnostics.SvgWriteFailed"/>) if the stream couldn't be written.</returns>
     /// <exception cref="ArgumentNullException">The drawing or the stream is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
     public static Task<Result> WriteAsync(LineDrawing drawing, Stream stream, SvgOptions? options = null, CancellationToken cancellationToken = default)
@@ -190,7 +187,7 @@ public static class Svg
             }
             catch (Exception e) when (e is IOException or NotSupportedException or ObjectDisposedException or UnauthorizedAccessException)
             {
-                return Result.Failure(Diagnostic.Error(WriteFailed, $"The SVG couldn't be written: {FailureDiagnostics.PublicText(e)}"));
+                return Result.Failure(Diagnostic.Error(DrawingDiagnostics.SvgWriteFailed, $"The SVG couldn't be written: {FailureDiagnostics.PublicText(e)}"));
             }
         }
     }
@@ -207,8 +204,8 @@ public static class Svg
         var format = new NumberFormat(options.Decimals);
         string unit = options.Unit switch
         {
-            SvgUnit.Millimetre => "mm",
-            SvgUnit.Centimetre => "cm",
+            SvgUnit.Millimeter => "mm",
+            SvgUnit.Centimeter => "cm",
             SvgUnit.Inch => "in",
             SvgUnit.Point => "pt",
             _ => "px",
@@ -314,7 +311,7 @@ public static class Svg
     private static void TextOf(StringBuilder svg, DrawingNote note, Page page, NumberFormat format)
     {
         Font font = note.Style.Font;
-        string anchor = note.Style.Horizontal switch
+        string anchor = note.Style.HorizontalAlignment switch
         {
             TextAlign.Center => "middle",
             TextAlign.Right => "end",
@@ -398,7 +395,7 @@ public static class Svg
     {
         LineKind.Sharp => "sharp",
         LineKind.Smooth => "smooth",
-        LineKind.Sewn => "sewn",
+        LineKind.Seam => "sewn",
         LineKind.Outline => "outline",
         _ => "isoline",
     };
@@ -413,7 +410,7 @@ public static class Svg
     {
         public static Page Of(LineDrawing drawing, SvgOptions options)
         {
-            (Point2D min, Point2D max) = options.Area ?? drawing.GetBounds(options.IncludeHidden) ?? (Point2D.Origin, Point2D.Origin);
+            (Point2D min, Point2D max) = options.Area ?? drawing.Bounds(options.IncludeHidden) ?? (Point2D.Origin, Point2D.Origin);
             double w = max.X - min.X, h = max.Y - min.Y, m = options.Margin;
             double scale;
             if (options.Scale is { } s)
@@ -490,8 +487,8 @@ public static class Svg
                     Beziers(d, spline);
                     return;
                 case BezierCurve2D { IsRational: false, Degree: <= 3 } bezier:
-                    Move(d, bezier.Poles[0]);
-                    Segment(d, bezier.Poles, 0, bezier.Degree);
+                    Move(d, bezier.ControlPoints[0]);
+                    Segment(d, bezier.ControlPoints, 0, bezier.Degree);
                     return;
                 default:
                     Flattened(d, curve);
@@ -541,12 +538,12 @@ public static class Svg
         {
             if (spline.IsPeriodic)
             {
-                spline = spline.WithNotPeriodic();
+                spline = spline.WithNonPeriodic();
             }
 
             int p = spline.Degree;
             var knots = new List<double>(spline.KnotSequence);
-            var poles = new List<Point2D>(spline.Poles);
+            var poles = new List<Point2D>(spline.ControlPoints);
             IReadOnlyList<double> distinct = spline.Knots;
             IReadOnlyList<int> mults = spline.Multiplicities;
             for (int k = 1; k < distinct.Count - 1; k++)

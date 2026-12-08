@@ -130,7 +130,7 @@ internal class MakeWireOffset : MakeShape
         _isOpenResult = isOpenResult;
         _isToApprox = false;
         Explorer exp = new();
-        for (exp.Init(_face, ShapeType.Wire); exp.More(); exp.Next())
+        for (exp.Init(_face, ShapeKind.Wire); exp.More(); exp.Next())
         {
             _wires.Append(exp.Current());
         }
@@ -200,16 +200,16 @@ internal class MakeWireOffset : MakeShape
         NCollection_List<Shape> low = new();
         BrepBuilder b = new();
 
-        if (myFace.IsNull)
+        if (myFace.IsDefault)
         {
             myFace = new MakeFace(ShapeCasts.Wire(workWires.First()), true).Face();
-            if (myFace.IsNull)
+            if (myFace.IsDefault)
             {
                 throw new NotDoneException("BRepOffsetAPI_MakeOffset : the wire is not planar");
             }
         }
         //  Modified by Sergey KHROMOV - Thu Apr 26 16:04:43 2001 Begin
-        Explorer anExp = new(myFace, ShapeType.Wire);
+        Explorer anExp = new(myFace, ShapeKind.Wire);
         Shape wire1 = workWires.First();
         Shape wire2;
         // Kerf: a spine face with no wire of its own (an unbounded plane, the wires added to it) is read as if its wire
@@ -219,7 +219,7 @@ internal class MakeWireOffset : MakeShape
         // them (decision 2967). A closed result round an open wire lies on both its sides, so there OCCT's way is kept
         Wire? asFace = anExp.More() ? null : AsFaceWire(myFace, ShapeCasts.Wire(wire1), myIsOpenResult);
         wire2 = anExp.More() ? anExp.Current() : asFace is { } own ? own : new Shape();
-        if (!wire2.IsNull
+        if (!wire2.IsDefault
             && ((wire1.Orientation == wire2.Orientation && isPositive)
                 || (wire1.Orientation == global::Kerf.Engine.Topology.TopAbs.Complement(wire2.Orientation) && !isPositive)))
         {
@@ -308,7 +308,7 @@ internal class MakeWireOffset : MakeShape
                 //=======================================================
                 // Choice of a point on the wire. + projection on the face.
                 //=======================================================
-                Explorer exp = new(w, ShapeType.Vertex);
+                Explorer exp = new(w, ShapeKind.Vertex);
                 Vertex v = ShapeCasts.Vertex(exp.Current());
                 Point2D pv = new();
                 Point3D p3d = Tool.Pnt(v);
@@ -367,7 +367,7 @@ internal class MakeWireOffset : MakeShape
             if (_isToApprox)
             {
                 double tol = 0.1;
-                if (_face.IsNull)
+                if (_face.IsDefault)
                 {
                     Face face = new();
                     bool onlyPlane = true;
@@ -427,7 +427,7 @@ internal class MakeWireOffset : MakeShape
                 {
                     OffsetWire algo = itOW.Value();
                     algo.Perform(Math.Abs(offset), alt);
-                    if (algo.IsDone && !algo.InternalShape().IsNull)
+                    if (algo.IsDone && !algo.InternalShape().IsDefault)
                     {
                         b.Add(res, isWasReversed ? algo.InternalShape().Reversed() : algo.InternalShape());
                         if (i == 1)
@@ -453,7 +453,7 @@ internal class MakeWireOffset : MakeShape
                     OffsetWire algo = itOW.Value();
                     algo.Perform(offset, alt);
 
-                    if (algo.IsDone && !algo.InternalShape().IsNull)
+                    if (algo.IsDone && !algo.InternalShape().IsDefault)
                     {
                         b.Add(res, isWasReversed ? algo.InternalShape().Reversed() : algo.InternalShape());
                         if (i == 1)
@@ -473,13 +473,13 @@ internal class MakeWireOffset : MakeShape
 
             // Kerf: each loop of a closed parallel lies on the side of the spine it was asked for, or the offset is no
             // success (decisions 1742, 2443)
-            if (!_shape.IsNull && !_isOpenResult && WrongSide(_wires, _face, _shape, offset) is { } wrong)
+            if (!_shape.IsDefault && !_isOpenResult && WrongSide(_wires, _face, _shape, offset) is { } wrong)
             {
                 _shape.Nullify();
                 RefusedBecause = (OffsetWire.WrongSideCode, $"The offset in the plane is on the wrong side of the wire, at {OffsetWire.Where(wrong)}.");
             }
 
-            if (_shape.IsNull)
+            if (_shape.IsDefault)
             {
                 NotDone();
             }
@@ -544,7 +544,7 @@ internal class MakeWireOffset : MakeShape
     internal static Point3D? WrongSide(NCollection_List<Shape> spineWires, in Face face, in Shape parallel, double offset)
     {
         double deflection = 0.25 * Math.Abs(offset);
-        if (face.IsNull || Tool.Surface(face) is not PlaneSurface plane
+        if (face.IsDefault || Tool.Surface(face) is not PlaneSurface plane
             || !(deflection > global::Kerf.Engine.Foundation.Precision.Confusion()))
         {
             return null;
@@ -563,7 +563,7 @@ internal class MakeWireOffset : MakeShape
                 Exploration.Vertices(edge, out Vertex v1, out Vertex v2);
                 foreach (Vertex v in new[] { v1, v2 })
                 {
-                    if (v.IsNull)
+                    if (v.IsDefault)
                     {
                         return null;
                     }
@@ -601,9 +601,9 @@ internal class MakeWireOffset : MakeShape
                 }
             }
         }
-        for (Explorer exp = new(parallel, ShapeType.Wire); exp.More(); exp.Next())
+        for (Explorer exp = new(parallel, ShapeKind.Wire); exp.More(); exp.Next())
         {
-            Explorer edges = new(exp.Current(), ShapeType.Edge);
+            Explorer edges = new(exp.Current(), ShapeKind.Edge);
             for (; edges.More() && !Tool.IsGeometric(ShapeCasts.Edge(edges.Current())); edges.Next())
             {
             }

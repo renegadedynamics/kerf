@@ -12,7 +12,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.Construction.Surfaces.Trihedron;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -50,7 +50,7 @@ public class BRepFill_PipeTests
     private static List<Point3D> Points(in Shape theShape)
     {
         List<Point3D> aPoints = [];
-        for (Explorer anExp = new(theShape, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(theShape, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             aPoints.Add(Tool.Pnt(ShapeCasts.Vertex(anExp.Current())));
         }
@@ -77,10 +77,10 @@ public class BRepFill_PipeTests
         for (WireExplorer anExp = new(aSpine); anExp.More(); anExp.Next(), i++)
         {
             Shape aGenerated = aPipe.Generated(anExp.Current(), aProfile);
-            Assert.Equal(ShapeType.Edge, aGenerated.Type);
+            Assert.Equal(ShapeKind.Edge, aGenerated.Type);
             Assert.True(aGenerated.TShape()!.IsFrozen);
             bool isInResult = false;
-            for (Explorer anInResult = new(aResult, ShapeType.Edge); anInResult.More(); anInResult.Next())
+            for (Explorer anInResult = new(aResult, ShapeKind.Edge); anInResult.More(); anInResult.Next())
             {
                 isInResult |= anInResult.Current().IsSame(aGenerated);
             }
@@ -96,15 +96,15 @@ public class BRepFill_PipeTests
     public void MakePipe_sweeps_every_kind_of_profile_and_leaves_its_inputs_unchanged()
     {
         Wire aSpine = Polyline(new Point3D(0, 0, 0), new Point3D(0, 0, 10));
-        (Shape Profile, ShapeType Type, double Measure)[] aCases =
+        (Shape Profile, ShapeKind Type, double Measure)[] aCases =
         [
-            (Circle(1), ShapeType.Shell, 2 * Math.PI * 10),                                    // lateral area
-            (new MakeFace(Circle(2)).Face(), ShapeType.Solid, Math.PI * 4 * 10), // volume
-            (new MakeVertex(new Point3D(1, 0, 0)).Vertex(), ShapeType.Edge, 10),  // length
-            (Polyline(new Point3D(1, 0, 0), new Point3D(2, 0, 0)), ShapeType.Shell, 10),         // area
+            (Circle(1), ShapeKind.Shell, 2 * Math.PI * 10),                                    // lateral area
+            (new MakeFace(Circle(2)).Face(), ShapeKind.Solid, Math.PI * 4 * 10), // volume
+            (new MakeVertex(new Point3D(1, 0, 0)).Vertex(), ShapeKind.Edge, 10),  // length
+            (Polyline(new Point3D(1, 0, 0), new Point3D(2, 0, 0)), ShapeKind.Shell, 10),         // area
         ];
         string aSpineText = Text(aSpine);
-        foreach ((Shape aProfile, ShapeType aType, double aMeasure) in aCases)
+        foreach ((Shape aProfile, ShapeKind aType, double aMeasure) in aCases)
         {
             Assert.True(aProfile.TShape()!.IsFrozen);
             string aText = Text(aProfile);
@@ -115,7 +115,7 @@ public class BRepFill_PipeTests
                 Shape aResult = aPipe.Shape();
                 Assert.True(aResult.TShape()!.IsFrozen);
                 Shape aBody = aResult;
-                if (aType != ShapeType.Edge)
+                if (aType != ShapeKind.Edge)
                 {
                     Explorer anExp = new(aResult, aType);
                     Assert.True(anExp.More());
@@ -124,10 +124,10 @@ public class BRepFill_PipeTests
                 Properties aProps = new();
                 switch (aType)
                 {
-                    case ShapeType.Solid:
+                    case ShapeKind.Solid:
                         MassPropertiesBuilder.VolumeProperties(aBody, aProps);
                         break;
-                    case ShapeType.Shell:
+                    case ShapeKind.Shell:
                         MassPropertiesBuilder.SurfaceProperties(aBody, aProps);
                         break;
                     default:
@@ -161,7 +161,7 @@ public class BRepFill_PipeTests
         Shape aFirst = aPipe.FirstShape();
         Shape aLast = aPipe.LastShape();
         Assert.True(aFirst.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Solid, aFirst.Type);
+        Assert.Equal(ShapeKind.Solid, aFirst.Type);
         Assert.True(aFirst.Placement.IsIdentity); // RemoveLocations
         Assert.True(aLast.Placement.IsIdentity);
         List<Point3D> aBoxPoints = Points(aBox), aFirstPoints = Points(aFirst), aLastPoints = Points(aLast);
@@ -191,11 +191,11 @@ public class BRepFill_PipeTests
         Wire aSpine = Polyline(new Point3D(0, 0, 0), new Point3D(0, 0, 3));
         Pipe aPipe = new();
         EngineAssert.Throws<DomainErrorException>(() => aPipe.Perform(aSpine, aBox));
-        Assert.True(aPipe.Shape().IsNull);
-        Assert.Equal(ShapeType.Wire, aPipe.Spine().Type);
+        Assert.True(aPipe.Shape().IsDefault);
+        Assert.Equal(ShapeKind.Wire, aPipe.Spine().Type);
 
-        Edge aSpineEdge = ShapeCasts.Edge(new Explorer(aSpine, ShapeType.Edge).Current());
-        Edge aBoxEdge = ShapeCasts.Edge(new Explorer(aBox, ShapeType.Edge).Current());
+        Edge aSpineEdge = ShapeCasts.Edge(new Explorer(aSpine, ShapeKind.Edge).Current());
+        Edge aBoxEdge = ShapeCasts.Edge(new Explorer(aBox, ShapeKind.Edge).Current());
         // the profile is searched first: a solid profile is refused
         EngineAssert.Throws<DomainErrorException>(() => aPipe.Face(aSpineEdge, aBoxEdge));
         // a vertex not on the spine
@@ -206,7 +206,7 @@ public class BRepFill_PipeTests
         Assert.ThrowsAny<Exception>(() => aPipe.Section(aSpineVertex));
         // PipeLine sweeps a point along the spine (the location law was made before the profile was refused)
         Wire aLine = aPipe.PipeLine(new Point3D(0, 0, 0));
-        Assert.Equal(ShapeType.Wire, aLine.Type);
+        Assert.Equal(ShapeKind.Wire, aLine.Type);
         Assert.True(aLine.TShape()!.IsFrozen);
 
         NCollection_List<Shape> aList = new();

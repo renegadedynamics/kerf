@@ -3,6 +3,7 @@
 // angle, and where two run-ons curve away from each other and part, the taper is refused as taper-corner-unmet. The
 // K3e review's cases (its probe, scratchpad/k3erev-probe) are here too.
 using Kerf.Modeling.Tests.Topology;
+using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -12,7 +13,7 @@ public class TaperRunOnTests
     private static Point3D P(double x, double y) => new(x, y, 0);
 
     private static Result<Part> Tapered(Face face, double length, double taper) =>
-        Extrude([face], length, new ExtrudeOptions { Taper = taper });
+        Extrude([face], length, new ModelExtrudeOptions { Taper = taper });
 
     private static Face Letter(string letter, double size = 10) => TaperProfiles.Letters(letter, size)[0];
 
@@ -97,7 +98,7 @@ public class TaperRunOnTests
         // widened 20°; round its circle of curvature it is under (0.1 − κ)·d²
         var cubic = QuarterDisc(2);
         var straight = Extrude([cubic], 4).Value.Volume - Extrude([QuarterDisc(0)], 4).Value.Volume;
-        var longer = cubic.OuterWire().Edges().Single(e => e.GeomType != GeomType.Line).Length - 5 * Math.PI;
+        var longer = cubic.OuterWire().Edges().Single(e => e.GeomType != GeometryKind.Line).Length - 5 * Math.PI;
         Assert.InRange(longer, 2.1e-3, 2.3e-3);
         // A cubic's curvature at its start is (2/3)·|P1 − P0 × P2 − P1| / |P1 − P0|³: here (2/3)·100k(1 − k) / (10k)³
         var curvature = 2.0 / 3 * 100 * Kappa * (1 - Kappa) / Math.Pow(10 * Kappa, 3);
@@ -159,11 +160,11 @@ public class TaperRunOnTests
         {
             Assert.True(e.TryGetCurve(out var c, out var r));
             var forward = e.Orientation == Kerf.Topology.Orientation.Forward;
-            var d = c!.Derivatives(atEnd == forward ? r.Max : r.Min, 2);
-            var speed = Math.Sqrt(d.D1.X * d.D1.X + d.D1.Y * d.D1.Y);
+            var d = c!.Derivatives(atEnd == forward ? r.Maximum : r.Minimum, 2);
+            var speed = Math.Sqrt(d.FirstDerivative.X * d.FirstDerivative.X + d.FirstDerivative.Y * d.FirstDerivative.Y);
             var sign = forward ? 1 : -1;
-            return (d.Point.X, d.Point.Y, sign * d.D1.X / speed, sign * d.D1.Y / speed,
-                    sign * (d.D1.X * d.D2.Y - d.D1.Y * d.D2.X) / (speed * speed * speed));
+            return (d.Point.X, d.Point.Y, sign * d.FirstDerivative.X / speed, sign * d.FirstDerivative.Y / speed,
+                    sign * (d.FirstDerivative.X * d.SecondDerivative.Y - d.FirstDerivative.Y * d.SecondDerivative.X) / (speed * speed * speed));
         }
         var k = Enumerable.Range(0, edges.Count).MinBy(j => End(edges[j], true) is var e ? Math.Abs(e.X - at.X) + Math.Abs(e.Y - at.Y) : 0);
         var (before, after) = (End(edges[k], true), End(edges[(k + 1) % edges.Count], false));
@@ -203,7 +204,7 @@ public class TaperRunOnTests
         var result = Tapered(face, 1, 1);
         Assert.False(result.IsSuccess, "the taper was built");
         var error = result.Error!;
-        Assert.Equal(ModelingDiagnostics.TaperCornerUnmet, error.Code);
+        Assert.Equal(ModelingDiagnostics.TaperCornerGap, error.Code);
         Assert.True(error.TryGetValue(DiagnosticValue.Bound, out var bound));
         Assert.Equal(parts / Math.Tan(Math.PI / 180), bound, 1e-6 * bound);
         Assert.Contains($"at the corner at ({x.ToString(System.Globalization.CultureInfo.InvariantCulture)}, "
@@ -220,9 +221,9 @@ public class TaperRunOnTests
     {
         // The 4 beside a square, each a face of one Extrude: the corner is the second face's, and said so
         var square = Face.MakeRect(4, 4).Moved(new Location(new Point3D(-10, 0, 0)));
-        var result = Extrude([square, Letter("4")], 1, new ExtrudeOptions { Taper = 1 });
+        var result = Extrude([square, Letter("4")], 1, new ModelExtrudeOptions { Taper = 1 });
         Assert.False(result.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.TaperCornerUnmet, result.Error!.Code);
+        Assert.Equal(ModelingDiagnostics.TaperCornerGap, result.Error!.Code);
         Assert.Contains("of face 1's hole", result.Error.Message);
         Assert.True(result.Error.TryGetValue(TaperOutline.FaceValue, out var index));
         Assert.Equal(1, index);
@@ -293,7 +294,7 @@ public class TaperRunOnTests
     {
         var o = Letter("o").OuterWire();
         var (c, box) = (o.Center(), o.Bounds());
-        return Face.MakeRect(20, 20).MakeHoles([o.Moved(new Location(new Point3D(10 - 0.3 - box.Max.X, -c.Y, 0)))]);
+        return Face.MakeRect(20, 20).MakeHoles([o.Moved(new Location(new Point3D(10 - 0.3 - box.Maximum.X, -c.Y, 0)))]);
     }
 
     [Theory]
@@ -335,7 +336,7 @@ public class TaperRunOnTests
         // peanut's neck does. (The moves are Kerf's own, held here; the letters' test above works one out by hand)
         var result = Tapered(ReviewProfile(profile), length, taper);
         Assert.False(result.IsSuccess, "the taper was built");
-        Assert.Equal(ModelingDiagnostics.TaperCornerUnmet, result.Error!.Code);
+        Assert.Equal(ModelingDiagnostics.TaperCornerGap, result.Error!.Code);
         Assert.True(result.Error.TryGetValue(DiagnosticValue.Bound, out var bound));
         Assert.Equal(moved, bound * Math.Tan(Math.Abs(taper) * Math.PI / 180), 1e-5 * moved);
     }

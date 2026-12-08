@@ -85,7 +85,7 @@ internal sealed partial class TaperOutline
                 // curvature share their point, tangent and curvature there but not the second derivative's part along
                 // the tangent, and a difference across an end once made Newton's method for a point's foot overshoot and
                 // stall, 0.08 mm off on a Bézier meeting a Bézier)
-                var (first, last) = (side.Curve.Range.Min, side.Curve.Range.Max);
+                var (first, last) = (side.Curve.Range.Minimum, side.Curve.Range.Maximum);
                 var (t0, t1) = side.Kind != SideKind.Free ? (t - h, t + h)
                     : t > last ? (Math.Max(last, t - h), t + h)
                     : t < first ? (t - h, Math.Min(first, t + h))

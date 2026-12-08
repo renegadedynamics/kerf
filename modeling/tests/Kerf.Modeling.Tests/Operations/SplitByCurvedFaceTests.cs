@@ -93,7 +93,7 @@ public class SplitByCurvedFaceTests
         Assert.Equal(end, volumes[2], 6);
 
         // A sphere that misses it is still "not in the way"
-        var missed = Split(prism, new Pos(40, 0, 0) * new Sphere(10).Faces()[0], Keep.All);
+        var missed = Split(prism, new Translation(40, 0, 0) * new Sphere(10).Faces()[0], Keep.All);
         Assert.Equal(ModelingDiagnostics.NotSplit, missed.Error!.Code);
     }
 

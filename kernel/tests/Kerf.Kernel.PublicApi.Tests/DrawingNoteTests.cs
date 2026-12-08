@@ -83,7 +83,7 @@ public class DrawingNoteTests
     {
         Font font = FontLibrary.Default();
         double size = 4, lineSpacing = font.LineSpacing * size / font.UnitsPerEm;
-        DrawingNote note = Note("HH\n\tH\n\nH", new Point2D(0, 0), new NoteStyle { Size = size, Vertical = vertical });
+        DrawingNote note = Note("HH\n\tH\n\nH", new Point2D(0, 0), new NoteStyle { Size = size, VerticalAlignment = vertical });
         Assert.Equal(["HH", "        H", "H"], note.Lines.Select(l => l.Text)); // the empty line left out, the tab as spaces
         double first = note.Lines[0].Anchor.Y;
         Assert.Equal(first - lineSpacing, note.Lines[1].Anchor.Y, 1e-12);
@@ -99,12 +99,12 @@ public class DrawingNoteTests
     [Fact]
     public void A_note_that_cant_be_drawn_fails_and_a_style_that_isnt_one_is_refused()
     {
-        Assert.Equal(TextShapes.Empty, DrawingNote.Make(" \n ", Point2D.Origin).Error!.Code);
-        Assert.Equal(TextShapes.MissingGlyph, DrawingNote.Make("A", Point2D.Origin).Error!.Code);
+        Assert.Equal(FontDiagnostics.TextEmpty, DrawingNote.Make(" \n ", Point2D.Origin).Error!.Code);
+        Assert.Equal(FontDiagnostics.MissingGlyph, DrawingNote.Make("A", Point2D.Origin).Error!.Code);
         Assert.Equal(DiagnosticCode.InvalidInput, DrawingNote.Make("A", new Point2D(double.NaN, 0)).Error!.Code);
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => new NoteStyle { Size = 0 });
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => new NoteStyle { Horizontal = TextAlign.Top });
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => new NoteStyle { Vertical = TextAlign.Left });
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => new NoteStyle { HorizontalAlignment = TextAlign.Top });
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => new NoteStyle { VerticalAlignment = TextAlign.Left });
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => new NoteStyle { Rotation = double.PositiveInfinity });
         KernelAssert.Throws<ArgumentNullException>(() => new NoteStyle { Font = null! });
     }
@@ -113,7 +113,7 @@ public class DrawingNoteTests
     {
         LineDrawing drawing = Fixtures.Box().ProjectLines(Camera.Top).Value;
         return drawing.WithNotes(Note("Box & <lid>", new Point2D(0, -5), new NoteStyle { Size = 3 }),
-                                 Note("20", new Point2D(12, 10), new NoteStyle { Size = 2.5, Rotation = 90, Horizontal = TextAlign.Center }));
+                                 Note("20", new Point2D(12, 10), new NoteStyle { Size = 2.5, Rotation = 90, HorizontalAlignment = TextAlign.Center }));
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public class DrawingNoteTests
 
         Assert.Empty(svg.Descendants(SvgNs + "text"));
         // The page fits the notes too: the drawing's 10 × 20 and the first note below it
-        (Point2D min, Point2D max) = drawing.GetBounds()!.Value;
+        (Point2D min, Point2D max) = drawing.Bounds()!.Value;
         Assert.True(min.Y < -4.9 && min.Y > -6);
         Assert.Equal(Math.Round(max.Y - min.Y + 10, 3), double.Parse(((string)svg.Root!.Attribute("height")!).TrimEnd('m'), System.Globalization.CultureInfo.InvariantCulture));
         // Without notes, nothing changes
@@ -182,7 +182,7 @@ public class DrawingNoteTests
         var options = new SvgOptions { PageWidth = 100, PageHeight = 50, Scale = 1, Margin = 0, Area = (Point2D.Origin, new Point2D(100, 50)) };
         string svg = Svg.WriteToString(drawing.WithNotes(Note("A", new Point2D(1, 1))), options);
         // The page's corner is the origin: a point (x, y) is at (x, 50 - y), whatever the drawing's extent
-        (Point2D min, _) = drawing.GetBounds()!.Value;
+        (Point2D min, _) = drawing.Bounds()!.Value;
         Assert.Contains($"M {Math.Round(min.X, 3).ToString(System.Globalization.CultureInfo.InvariantCulture)} ", svg);
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => new SvgOptions { Area = (new Point2D(1, 0), new Point2D(1, 5)) });
     }

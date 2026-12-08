@@ -328,7 +328,7 @@ public class ProvedBoxProbe(ITestOutputHelper output)
         {
             try
             {
-                if (make() is Kerf.Topology.IShape part && !part.AsShape().IsNull)
+                if (make() is Kerf.Topology.IShape part && !part.AsShape().IsDefault)
                 {
                     shapes.Add((name, part.AsShape()));
                 }
@@ -363,7 +363,7 @@ public class ProvedBoxProbe(ITestOutputHelper output)
             {
                 using var reader = new StreamReader(file);
                 BrepTools.Read(out Shape shape, reader);
-                if (!shape.IsNull)
+                if (!shape.IsDefault)
                 {
                     shapes.Add((Path.GetFileName(file), shape));
                 }

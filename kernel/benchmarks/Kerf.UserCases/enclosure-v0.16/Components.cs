@@ -73,8 +73,8 @@ public static partial class Bumper
 
     /// <summary>A cap screw pointing up, its head's top face at zSeat.</summary>
     static Part VBolt(double x, double y, double zSeat, double headD, double headH, double d, double length) =>
-        new Pos(x, y, zSeat - headH) * new Cylinder(headD / 2, headH, align: MIN) +
-        new Pos(x, y, zSeat) * new Cylinder(d / 2 - 0.05, length, align: MIN);
+        new Translation(x, y, zSeat - headH) * new Cylinder(headD / 2, headH, align: MIN) +
+        new Translation(x, y, zSeat) * new Cylinder(d / 2 - 0.05, length, align: MIN);
 
     static readonly PerSize<IReadOnlyDictionary<string, Part>> components = new(() =>
     {
@@ -102,26 +102,26 @@ public static partial class Bumper
         u0 = (c0 + c1) / 2 - P.FLASH_W / 2;
         o["flash"] = FBox(-1, x0, x1, u0, u0 + P.FLASH_W, nb, nb + P.FLASH_H);
         var zr = P.Z_TOP_FLOOR + P.TAPE;
-        o["regulator"] = new Pos(P.REG_X - P.REG_L / 2, 0, zr + P.REG_H / 2) * new Box(P.REG_L, P.REG_W, P.REG_H);
+        o["regulator"] = new Translation(P.REG_X - P.REG_L / 2, 0, zr + P.REG_H / 2) * new Box(P.REG_L, P.REG_W, P.REG_H);
         x1 = xs["xiao"].X1 - 1.5;
-        o["antenna"] = new Pos(x1 - P.ANT_L / 2, 0, P.Z_ROOF - 0.05 - P.ANT_T / 2) * new Box(P.ANT_L, P.ANT_W, P.ANT_T);
+        o["antenna"] = new Translation(x1 - P.ANT_L / 2, 0, P.Z_ROOF - 0.05 - P.ANT_T / 2) * new Box(P.ANT_L, P.ANT_W, P.ANT_T);
 
         double za = ZArm(), xt = XTip();
         Part tube = new Cylinder(P.ARM_D / 2, xt - P.RIM_T, align: MIN) - new Cylinder(P.ARM_ID / 2, xt - P.RIM_T, align: MIN);
-        o["arm"] = new Pos(P.RIM_T, 0, za) * new Rotation(0, 90, 0) * tube;
+        o["arm"] = new Translation(P.RIM_T, 0, za) * new Rotation(0, 90, 0) * tube;
         double zc = ZCoilBottom(), xc = XCoil();
-        Part coil = new Pos(xc, 0, zc) * new Cylinder(P.COIL_HEAD_D / 2, P.COIL_T, align: MIN);
-        coil += new Pos(xc - P.COIL_TAIL / 2, 0, zc + P.COIL_T / 2) * new Box(P.COIL_TAIL, P.COIL_TAIL_W, P.COIL_T);
+        Part coil = new Translation(xc, 0, zc) * new Cylinder(P.COIL_HEAD_D / 2, P.COIL_T, align: MIN);
+        coil += new Translation(xc - P.COIL_TAIL / 2, 0, zc + P.COIL_T / 2) * new Box(P.COIL_TAIL, P.COIL_TAIL_W, P.COIL_T);
         o["coil"] = coil;
         o["plate"] = Plate();
         var xr0 = P.BODY_L + P.RUBBER_FRONT - P.RUBBER_L;
         o["shaft"] = Cone(XSleeve() - 60, XHousing().X1 + 60);
         o["rubber"] = Ex(Circle2(BodyBoreR()), xr0, xr0 + P.RUBBER_L) - Cone(xr0 - 1, xr0 + P.RUBBER_L + 1);
-        o["sleeve"] = new Pos(XSleeve() - 60, 0, 0) * new Rotation(0, 90, 0) * new Cylinder(P.SLEEVE_R, 60.0, align: MIN) - Cone(XSleeve() - 61, XSleeve() + 1);
+        o["sleeve"] = new Translation(XSleeve() - 60, 0, 0) * new Rotation(0, 90, 0) * new Cylinder(P.SLEEVE_R, 60.0, align: MIN) - Cone(XSleeve() - 61, XSleeve() + 1);
         foreach (var (i, (y, z)) in DoorScrews().Index())
         {
-            Part s = new Pos(P.BODY_L, y, z) * new Rotation(0, 90, 0) * new Cylinder(P.M3_HEAD_D / 2, P.M3_HEAD_H, align: MIN);
-            s += new Pos(P.BODY_L - P.M3_L, y, z) * new Rotation(0, 90, 0) * new Cylinder(1.45, P.M3_L, align: MIN);
+            Part s = new Translation(P.BODY_L, y, z) * new Rotation(0, 90, 0) * new Cylinder(P.M3_HEAD_D / 2, P.M3_HEAD_H, align: MIN);
+            s += new Translation(P.BODY_L - P.M3_L, y, z) * new Rotation(0, 90, 0) * new Cylinder(1.45, P.M3_L, align: MIN);
             o[$"door_screw{i}"] = s;
         }
         foreach (var (i, (x, y)) in ClampBolts().Index())
@@ -130,7 +130,7 @@ public static partial class Bumper
         {
             o[$"housing_bolt{i}"] = VBolt(x, y, P.HOUSING_SEAT_Z, P.M3_HEAD_D, P.M3_HEAD_H, 3.0, P.HOUSING_BOLT_L);
             var nut = ExZ(Hexagon(P.M3_NUT_AF), P.M3_NUT_H) - new Cylinder(1.5, 20);
-            o[$"housing_nut{i}"] = new Pos(x, y, P.HOUSING_NUT_Z + 0.05) * nut;
+            o[$"housing_nut{i}"] = new Translation(x, y, P.HOUSING_NUT_Z + 0.05) * nut;
             o[$"housing_plug{i}"] = HousingPlug(i);
         }
         return o;
@@ -206,7 +206,7 @@ public static partial class Bumper
             part = new Rotation(180, 0, 0) * part;   // plate face down
         // the boot and its tower print together: both placed by the tower, which surrounds the boot
         var bb = (name is "boot" or "boot_tower" ? new Rotation(0, 90, 0) * BootTower() : part).Bounds();
-        return new Pos(-bb.Center().X, -bb.Center().Y, -bb.Min.Z) * part;
+        return new Translation(-bb.Center.X, -bb.Center.Y, -bb.Minimum.Z) * part;
     }
 
     public static readonly string[] TpuParts = ["door_bumper", "body_bumper", "boot", "housing", "housing_plug"];

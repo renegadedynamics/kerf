@@ -115,7 +115,7 @@ internal class FaceDivideArea : FaceDivide
         }
 
         Shape result = InternalResult();
-        if (result.Type == ShapeType.Face)
+        if (result.Type == ShapeKind.Face)
         {
             return false;
         }
@@ -123,7 +123,7 @@ internal class FaceDivideArea : FaceDivide
 
         if (!_isSplittingByNumber)
         {
-            var expF = new Explorer(result, ShapeType.Face);
+            var expF = new Explorer(result, ShapeKind.Face);
             Shape copyRes = result.EmptyCopied();
 
             bool isModified = false;
@@ -137,7 +137,7 @@ internal class FaceDivideArea : FaceDivide
                 {
                     isModified = true;
                     Shape res = InternalResult();
-                    var expR = new Explorer(res, ShapeType.Face);
+                    var expR = new Explorer(res, ShapeKind.Face);
                     for (; expR.More(); expR.Next())
                     {
                         b.Add(copyRes, expR.Current());
@@ -150,7 +150,7 @@ internal class FaceDivideArea : FaceDivide
             }
             if (isModified)
             {
-                if (copyRes.Type == ShapeType.Wire || copyRes.Type == ShapeType.Shell)
+                if (copyRes.Type == ShapeKind.Wire || copyRes.Type == ShapeKind.Shell)
                 {
                     copyRes.Closed(Tool.IsClosed(copyRes));
                 }

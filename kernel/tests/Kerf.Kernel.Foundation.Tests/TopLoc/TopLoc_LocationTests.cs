@@ -43,7 +43,7 @@ public class TopLoc_Location_Test
         {
             if (Volatile.Read(ref anIsRaceDetected) == 0)
             {
-                Point3D aPoint = Constants.Origin().Transformed(aLocVec[i].Transformation);
+                Point3D aPoint = Constants.Origin().Transformed(aLocVec[i].Transform);
                 if (aPoint.X != i)
                 {
                     Interlocked.Increment(ref anIsRaceDetected);
@@ -84,7 +84,7 @@ public class TopLoc_LocationSemanticsTests
         Assert.True(aNew.IsIdentity);
         Assert.Equal(aNew, aDefault);
         Assert.Equal(0, aDefault.HashCode());
-        Assert.Equal(new Transform3D(), aDefault.Transformation);
+        Assert.Equal(new Transform3D(), aDefault.Transform);
         Assert.True(aDefault.NextLocation().IsIdentity);
         EngineAssert.ThrowsAny<NoSuchObjectException>(() => aDefault.FirstDatum());
         EngineAssert.ThrowsAny<NoSuchObjectException>(() => aDefault.FirstPower());
@@ -107,7 +107,7 @@ public class TopLoc_LocationSemanticsTests
         Assert.True(aL1 == aL2);
         Assert.True(aL1.Equals(aL2));
         Assert.Equal(aL1.GetHashCode(), aL2.GetHashCode());
-        Assert.Equal(aL1.Transformation, aL2.Transformation);
+        Assert.Equal(aL1.Transform, aL2.Transform);
 
         // Same datum, built separately
         var aDatum = new Datum3D(aT);
@@ -120,8 +120,8 @@ public class TopLoc_LocationSemanticsTests
     {
         var aD1 = new Datum3D(Rotation(0.3));
         var aD2 = new Datum3D(Translation(4));
-        Placement aA = new Placement(aD1) * new Placement(aD2).Powered(3);
-        Placement aB = new Placement(aD1) * new Placement(aD2) * new Placement(aD2).Powered(2);
+        Placement aA = new Placement(aD1) * new Placement(aD2).Power(3);
+        Placement aB = new Placement(aD1) * new Placement(aD2) * new Placement(aD2).Power(2);
         Assert.True(aA.IsEqual(aB));
         Assert.Equal(aA.HashCode(), aB.HashCode());
         Assert.Equal(aA.GetHashCode(), aB.GetHashCode());
@@ -144,7 +144,7 @@ public class TopLoc_LocationSemanticsTests
         Placement aFirst = aA * aB;
         Placement aSecond = aA * aB;
         Assert.True(aFirst.IsEqual(aSecond));
-        Assert.Equal(aFirst.Transformation, aSecond.Transformation);
+        Assert.Equal(aFirst.Transform, aSecond.Transform);
         Assert.Same(aFirst.NextLocation().FirstDatum(), aSecond.NextLocation().FirstDatum());
 
         for (int i = 0; i < 8; i++) // past the few it remembers
@@ -155,7 +155,7 @@ public class TopLoc_LocationSemanticsTests
         Placement aAfter = aA * aB;
         Assert.True(aFirst.IsEqual(aAfter));
         Assert.Equal(aFirst.GetHashCode(), aAfter.GetHashCode());
-        Assert.Equal(aFirst.Transformation, aAfter.Transformation);
+        Assert.Equal(aFirst.Transform, aAfter.Transform);
 
         // A product that cancels is remembered as the identity
         Placement aInverse = aA.Inverted();
@@ -170,12 +170,12 @@ public class TopLoc_LocationSemanticsTests
         Assert.True((aL * aL.Inverted()).IsIdentity);
         Assert.True((aL.Inverted() * aL).IsIdentity);
         Assert.True((aL / aL).IsIdentity);
-        Assert.True(aL.Predivided(aL).IsIdentity);
-        Assert.True(aL.Powered(0).IsIdentity);
-        Assert.Equal(aL, aL.Powered(1));
-        Assert.Equal(aL * aL, aL.Powered(2));
-        Assert.Equal(aL.Inverted() * aL.Inverted(), aL.Powered(-2));
-        Assert.Equal(new Placement(), aL * new Placement(aL.FirstDatum()).Powered(-aL.FirstPower()) * aL.NextLocation().Inverted());
+        Assert.True(aL.LeftDivided(aL).IsIdentity);
+        Assert.True(aL.Power(0).IsIdentity);
+        Assert.Equal(aL, aL.Power(1));
+        Assert.Equal(aL * aL, aL.Power(2));
+        Assert.Equal(aL.Inverted() * aL.Inverted(), aL.Power(-2));
+        Assert.Equal(new Placement(), aL * new Placement(aL.FirstDatum()).Power(-aL.FirstPower()) * aL.NextLocation().Inverted());
     }
 
     [Fact]
@@ -185,13 +185,13 @@ public class TopLoc_LocationSemanticsTests
         var aL1 = new Placement(aT1);
         var aL2 = new Placement(aT2);
 
-        AssertSameTrsf(aT1.Multiplied(aT2), (aL1 * aL2).Transformation);
-        AssertSameTrsf(aT1.Multiplied(aT2.Inverted()), (aL1 / aL2).Transformation);
-        AssertSameTrsf(aT2.Inverted().Multiplied(aT1), aL1.Predivided(aL2).Transformation);
-        AssertSameTrsf(aT1.Powered(3), aL1.Powered(3).Transformation);
-        AssertSameTrsf(aT1.Multiplied(aT2).Powered(-2), (aL1 * aL2).Powered(-2).Transformation, 1e-11);
-        AssertSameTrsf(aT1.Inverted(), aL1.Inverted().Transformation);
-        Assert.Equal(aL1.Transformation, (Transform3D)aL1);
+        AssertSameTrsf(aT1.Multiplied(aT2), (aL1 * aL2).Transform);
+        AssertSameTrsf(aT1.Multiplied(aT2.Inverted()), (aL1 / aL2).Transform);
+        AssertSameTrsf(aT2.Inverted().Multiplied(aT1), aL1.LeftDivided(aL2).Transform);
+        AssertSameTrsf(aT1.Power(3), aL1.Power(3).Transform);
+        AssertSameTrsf(aT1.Multiplied(aT2).Power(-2), (aL1 * aL2).Power(-2).Transform, 1e-11);
+        AssertSameTrsf(aT1.Inverted(), aL1.Inverted().Transform);
+        Assert.Equal(aL1.Transform, (Transform3D)aL1);
     }
 
     [Fact]
@@ -208,17 +208,17 @@ public class TopLoc_LocationSemanticsTests
         Assert.False(aMap.Add(default));
         Assert.Equal(3, aMap.Count);
 
-        var aSet = new HashSet<Placement>(PlacementIdentityComparer.Instance) { aL1, aL1.Powered(1), aL2 };
+        var aSet = new HashSet<Placement>(PlacementIdentityComparer.Instance) { aL1, aL1.Power(1), aL2 };
         Assert.Equal(2, aSet.Count);
 
         // By value, the two rotations are one key
-        Assert.Single(new HashSet<Placement> { aL1, aL1.Powered(1), aL2 });
+        Assert.Single(new HashSet<Placement> { aL1, aL1.Power(1), aL2 });
     }
 
     [Fact]
     public void ShallowDump_lists_the_powers()
     {
-        var aL = new Placement(Rotation(0.5)).Powered(2);
+        var aL = new Placement(Rotation(0.5)).Power(2);
         var aWriter = new StringWriter();
         aL.ShallowDump(aWriter);
         Assert.Contains("Exponent : 2", aWriter.ToString(), StringComparison.Ordinal);
@@ -242,7 +242,7 @@ public class TopLoc_LocationSemanticsTests
         Assert.Equal(aList, aLonger.Tail());
         Assert.Equal(2, aLonger.Tail().Value()._power);
         // Each node holds the product of its own transformation and its tail's
-        AssertSameTrsf(Translation(1).Powered(3), aLonger.Value()._trsf);
+        AssertSameTrsf(Translation(1).Power(3), aLonger.Value()._trsf);
         EngineAssert.ThrowsAny<NoSuchObjectException>(() => anEmpty.Value());
     }
 }

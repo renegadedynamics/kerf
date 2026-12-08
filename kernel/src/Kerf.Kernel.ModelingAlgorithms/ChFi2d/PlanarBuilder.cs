@@ -55,7 +55,7 @@ internal sealed partial class PlanarBuilder
     /// </remarks>
     public PlanarBuilder(in Face f)
     {
-        if (f.IsNull)
+        if (f.IsDefault)
         {
             _status = ConstructionError.NoFace;
             return;
@@ -89,7 +89,7 @@ internal sealed partial class PlanarBuilder
 
     public void Init(in Face f)
     {
-        if (f.IsNull)
+        if (f.IsDefault)
         {
             _status = ConstructionError.NoFace;
             return;
@@ -120,7 +120,7 @@ internal sealed partial class PlanarBuilder
     /// </summary>
     public void Init(in Face refFace, in Face modFace)
     {
-        if (refFace.IsNull || modFace.IsNull)
+        if (refFace.IsDefault || modFace.IsDefault)
         {
             _status = ConstructionError.NoFace;
             return;
@@ -148,8 +148,8 @@ internal sealed partial class PlanarBuilder
 
         NCollection_Sequence<Shape> newEdges = new();
         IndexedSet<Shape> refEdgesMap = new(ShapeHasher.Instance);
-        Exploration.MapShapes(_refFace, ShapeType.Edge, refEdgesMap);
-        var ex = new Explorer(_newFace, ShapeType.Edge);
+        Exploration.MapShapes(_refFace, ShapeKind.Edge, refEdgesMap);
+        var ex = new Explorer(_newFace, ShapeKind.Edge);
         while (ex.More())
         {
             Edge currentEdge = ShapeCasts.Edge(ex.Current());
@@ -479,8 +479,8 @@ internal sealed partial class PlanarBuilder
         // rebuild the newFace, wire by wire (decision 1474)
         Edge e1Copy = e1, e2Copy = e2, filletCopy = fillet, newEdge1Copy = newEdge1, newEdge2Copy = newEdge2;
         RebuildFace(null, theEdge => !theEdge.IsSame(e1Copy) && !theEdge.IsSame(e2Copy) && !theEdge.IsSame(filletCopy) ? null
-                               : theEdge.IsEqual(e1Copy) ? [newEdge1Copy]
-                               : theEdge.IsEqual(e2Copy) ? [newEdge2Copy]
+                               : theEdge.IsSameAndOriented(e1Copy) ? [newEdge1Copy]
+                               : theEdge.IsSameAndOriented(e2Copy) ? [newEdge2Copy]
                                : []);
 
         UpDateHistory(basisEdge1, basisEdge2, newEdge1, newEdge2);
@@ -533,7 +533,7 @@ internal sealed partial class PlanarBuilder
     {
         // the closed flag is the reference face's first wire's, as OCCT set it
         bool closedStatus = true;
-        var exW = new Explorer(_refFace, ShapeType.Wire);
+        var exW = new Explorer(_refFace, ShapeKind.Wire);
         if (exW.More())
         {
             closedStatus = ShapeCasts.Wire(exW.Current()).ClosedFlag;
@@ -548,7 +548,7 @@ internal sealed partial class PlanarBuilder
                 return null;
             }
             var anEdges = new List<Edge>();
-            if (theEdge.IsEqual(oldE1Copy))
+            if (theEdge.IsSameAndOriented(oldE1Copy))
             {
                 if (_status != ConstructionError.FirstEdgeDegenerated && _status != ConstructionError.BothEdgesDegenerated)
                 {
@@ -577,7 +577,7 @@ internal sealed partial class PlanarBuilder
         var b = new BrepBuilder();
         Wire anOuter = BrepTools.OuterWire(_newFace);
         var aWires = new List<Wire>();
-        for (var exW = new Explorer(_newFace, ShapeType.Wire); exW.More(); exW.Next())
+        for (var exW = new Explorer(_newFace, ShapeKind.Wire); exW.More(); exW.Next())
         {
             Wire aWire = ShapeCasts.Wire(exW.Current());
             if (aWire.IsSame(anOuter))
@@ -596,7 +596,7 @@ internal sealed partial class PlanarBuilder
         {
             Wire newWire = new();
             b.MakeWire(ref newWire);
-            for (var ex = new Explorer(aWire, ShapeType.Edge); ex.More(); ex.Next())
+            for (var ex = new Explorer(aWire, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 Edge theEdge = ShapeCasts.Edge(ex.Current());
                 List<Edge>? aNew = theReplace(theEdge);
@@ -863,7 +863,7 @@ internal sealed partial class PlanarBuilder
         {
             var cc1 = (CircleCurve2D)basisC1;
             global::Kerf.Engine.Geometry.ElCLib.D1(param1, cc1.Circle, out p, out ve1);
-            sens1 = (cc1.Circle).IsDirect;
+            sens1 = (cc1.Circle).IsCounterclockwise;
         } // if (C1->DynamicType() ...
         else
         {
@@ -875,7 +875,7 @@ internal sealed partial class PlanarBuilder
         {
             var cc2 = (CircleCurve2D)basisC2;
             global::Kerf.Engine.Geometry.ElCLib.D1(param3, cc2.Circle, out p, out ve2);
-            sens2 = (cc2.Circle).IsDirect;
+            sens2 = (cc2.Circle).IsCounterclockwise;
         } // if (C2->DynamicType() ...
         else
         {
@@ -886,7 +886,7 @@ internal sealed partial class PlanarBuilder
 
         Edge filletEdge = new();
 
-        double cross = ve1.Crossed(ve2);
+        double cross = ve1.Cross(ve2);
         ve3 = ve1;
         ve4 = ve2;
 

@@ -67,7 +67,7 @@ internal static partial class ChamferMeet
     // The formula of the faces near a corner of convex and concave edges, with its chamfers joined; null where none fits
     private static Term? MixedFormula(Face[] faces, Vertex corner, double reach, Band[] at)
     {
-        if (at.Any(static b => b.Own || b.Face1.IsNull || b.Face2.IsNull))
+        if (at.Any(static b => b.Own || b.Face1.IsDefault || b.Face2.IsDefault))
         {
             return null;
         }
@@ -181,7 +181,7 @@ internal static partial class ChamferMeet
     private static Carried? Carry(Face face, double length)
     {
         Face forward = ShapeCasts.Face(face.Oriented(Orientation.Forward));
-        Wire[] wires = [.. forward.Explore<Wire>(ShapeType.Wire)];
+        Wire[] wires = [.. forward.SubShapes<Wire>(ShapeKind.Wire)];
         if (wires.Length != 1 || Tool.Surface(forward, out Placement placed) is not { } surface || !placed.IsIdentity)
         {
             return null;
@@ -222,7 +222,7 @@ internal static partial class ChamferMeet
         // as fast as the face: a chamfer ChFi3d made before has its parameter across by its length along the edge, and
         // carried on across as it was, it made curves the fuse couldn't follow (unit 15Y's slivers)
         double su = Speed(surface.EvalD0(fu0, mv), surface.EvalD0(fu1, mv), fu1 - fu0), sv = Speed(surface.EvalD0(mu, fv0), surface.EvalD0(mu, fv1), fv1 - fv0);
-        spline = new BSplineSurface(spline.Poles, [.. spline.UKnots.Select(k => k * su)], [.. spline.VKnots.Select(k => k * sv)],
+        spline = new BSplineSurface(spline.ControlPoints, [.. spline.UKnots.Select(k => k * su)], [.. spline.VKnots.Select(k => k * sv)],
                                     [.. spline.UMultiplicities], [.. spline.VMultiplicities], spline.UDegree, spline.VDegree,
                                     false, false, spline.IsURational || spline.IsVRational ? spline.Weights : default);
         BoundedSurface extended = spline;
@@ -238,7 +238,7 @@ internal static partial class ChamferMeet
         // The face again on the extended surface: a copy, its edges given their curves on it, the same as on the face's own
         var copy = ShapeCasts.Face(new Copy(forward, false).InternalModifiedShape(forward));
         var curves = new List<(Edge Edge, Curve2D Curve)>();
-        foreach (Edge edge in copy.Explore<Edge>(ShapeType.Edge))
+        foreach (Edge edge in copy.SubShapes<Edge>(ShapeKind.Edge))
         {
             if (Tool.IsClosed(edge, copy) || Tool.CurveOnSurface(edge, copy, out double first, out double last) is not { } curve)
             {
@@ -263,7 +263,7 @@ internal static partial class ChamferMeet
         }
         carried.ParameterBounds(out double cu0, out double cu1, out double cv0, out double cv1);
         Face ring = Polygon(carried, [new(cu0, cv0), new(cu1, cv0), new(cu1, cv1), new(cu0, cv1)]);
-        builder.Add(ring, copy.Explore<Wire>(ShapeType.Wire).Single().Reversed());
+        builder.Add(ring, copy.SubShapes<Wire>(ShapeKind.Wire).Single().Reversed());
         return new Carried(face, ShapeCasts.Face(copy.Oriented(face.Orientation)), ring, carried, cu0, cu1, cv0, cv1);
     }
 
@@ -276,10 +276,10 @@ internal static partial class ChamferMeet
             TrimmedCurve2D trimmed => Scaled(trimmed.BasisCurve, first, last, 1, 1),
             LineCurve2D => new BSplineCurve2D([curve.EvalD0(first), curve.EvalD0(last)], [first, last], [2, 2], 1),
             BSplineCurve2D { IsPeriodic: false } b => b,
-            BezierCurve2D z => new BSplineCurve2D([.. z.Poles], [0, 1], [z.Degree + 1, z.Degree + 1], z.Degree, false, z.IsRational ? [.. z.Weights] : default),
+            BezierCurve2D z => new BSplineCurve2D([.. z.ControlPoints], [0, 1], [z.Degree + 1, z.Degree + 1], z.Degree, false, z.IsRational ? [.. z.Weights] : default),
             _ => Geom2dConvert2D.CurveToBSplineCurve(new TrimmedCurve2D(curve, first, last)),
         };
-        return new BSplineCurve2D([.. spline.Poles.Select(q => new Point2D(q.X * su, q.Y * sv))], [.. spline.Knots], [.. spline.Multiplicities],
+        return new BSplineCurve2D([.. spline.ControlPoints.Select(q => new Point2D(q.X * su, q.Y * sv))], [.. spline.Knots], [.. spline.Multiplicities],
                                   spline.Degree, false, spline.IsRational ? [.. spline.Weights] : default);
     }
 

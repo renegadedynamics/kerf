@@ -75,8 +75,8 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
 
     /// <summary>The blank cylinder, its top at z = 0.</summary>
     public Part Blank() => InBox
-        ? new Box(20, 20, Tall, align: new Alignment(Align.Center, Align.Center, Align.Max))
-        : new Cylinder(Radius, Tall, align: new Alignment(Align.Center, Align.Center, Align.Max));
+        ? new Box(20, 20, Tall, align: new Alignment(Align.Center, Align.Center, Align.Maximum))
+        : new Cylinder(Radius, Tall, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
 
     /// <summary>The blank's volume.</summary>
     public double BlankVolume => InBox ? 400 * Tall : Math.PI * Radius * Radius * Tall;
@@ -90,17 +90,17 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
             tools.Add(Screw(start));
         }
 
-        tools.Add(new Cylinder(CoreRadius, P / 2 - CoreBottom, align: new Alignment(Align.Center, Align.Center, Align.Min))
+        tools.Add(new Cylinder(CoreRadius, P / 2 - CoreBottom, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
             .Moved(new Location(new Vector3D(0, 0, CoreBottom))).Shape);
         if (!Through)
         {
-            tools.Add(new Cylinder(RMinor - Hair, BoreTop + Length, align: new Alignment(Align.Center, Align.Center, Align.Min))
+            tools.Add(new Cylinder(RMinor - Hair, BoreTop + Length, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
                 .Moved(new Location(new Vector3D(0, 0, -Length))).Shape);
         }
 
         if (Coned)
         {
-            tools.Add(new Cone(Tip, ConeTop, ConeHeight, align: new Alignment(Align.Center, Align.Center, Align.Min))
+            tools.Add(new Cone(Tip, ConeTop, ConeHeight, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
                 .Moved(new Location(new Vector3D(0, 0, Low))).Shape);
         }
 

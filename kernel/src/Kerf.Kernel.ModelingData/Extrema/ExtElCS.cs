@@ -54,7 +54,7 @@ internal class ExtElCS
         if (c.Direction.IsNormal(s.Axis.Direction, global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             _sqDist = new NCollection_HArray1<double>(1, 1);
-            _sqDist.SetValue(1, s.SquareDistanceTo(c));
+            _sqDist.SetValue(1, s.DistanceSquaredTo(c));
             _isPar = true;
             _nbExt = 1;
         }
@@ -72,7 +72,7 @@ internal class ExtElCS
         _nbExt = 0;
         _isPar = false;
 
-        CoordinateSystem pos = s.Position;
+        CoordinateSystem pos = s.CoordinateSystem;
 
         bool isParallel = false;
 
@@ -139,7 +139,7 @@ internal class ExtElCS
                     {
                         _point1.SetValue(i, myPOnC2);
                         _point2.SetValue(i, exPS.Point(i));
-                        _sqDist.SetValue(i, (myPOnC2.Value()).SquareDistanceTo(exPS.Point(i).Value()));
+                        _sqDist.SetValue(i, (myPOnC2.Value()).DistanceSquaredTo(exPS.Point(i).Value()));
                     }
                 }
             }
@@ -207,7 +207,7 @@ internal class ExtElCS
         _isPar = false;
         int startIdx = 0;
 
-        Point3D center = s.Location;
+        Point3D center = s.Origin;
 
         ExtPElC extrem = new(center, c, global::Kerf.Engine.Foundation.Precision.Angular(), RealFirst(), RealLast());
 
@@ -237,7 +237,7 @@ internal class ExtElCS
 
                         _point1.SetValue(i, cPnt);
                         _point2.SetValue(i, sPnt);
-                        _sqDist.SetValue(i, (cPnt.Value()).SquareDistanceTo(sPnt.Value()));
+                        _sqDist.SetValue(i, (cPnt.Value()).DistanceSquaredTo(sPnt.Value()));
                     }
                 }
             }
@@ -261,7 +261,7 @@ internal class ExtElCS
                 {
                     _point1!.SetValue(i, myPOnC1);
                     _point2!.SetValue(i, exPS.Point(i - startIdx));
-                    _sqDist!.SetValue(i, (myPOnC1.Value()).SquareDistanceTo(exPS.Point(i - startIdx).Value()));
+                    _sqDist!.SetValue(i, (myPOnC1.Value()).DistanceSquaredTo(exPS.Point(i - startIdx).Value()));
                 }
             }
         }
@@ -296,8 +296,8 @@ internal class ExtElCS
         _isPar = false;
         _nbExt = 0;
 
-        Frame3D pos = c.Position;
-        Direction3D nCirc = pos.Direction;
+        Frame3D pos = c.Frame;
+        Direction3D nCirc = pos.ZDirection;
         Direction3D nPln = s.Axis.Direction;
 
         bool isParallel = false;
@@ -313,7 +313,7 @@ internal class ExtElCS
             //
             Direction3D xDir = pos.XDirection;
             Span<double> T = stackalloc double[2];
-            T[0] = xDir.AngleWithRef(extLine, nCirc);
+            T[0] = xDir.SignedAngleTo(extLine, nCirc);
             if (T[0] < 0.0)
             {
                 // Put in period
@@ -350,14 +350,14 @@ internal class ExtElCS
                 POnSurf pOnS = new();
                 for (i = 0; i < 2; ++i)
                 {
-                    pc = global::Kerf.Engine.Geometry.ElCLib.CircleValue(T[i], c.Position, c.Radius);
+                    pc = global::Kerf.Engine.Geometry.ElCLib.CircleValue(T[i], c.Frame, c.Radius);
                     pOnC.SetValues(T[i], pc);
                     _point1.SetValue(i + 1, pOnC);
-                    global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(s.Position, pc, out u, out v);
-                    pp = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(u, v, s.Position);
+                    global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(s.CoordinateSystem, pc, out u, out v);
+                    pp = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(u, v, s.CoordinateSystem);
                     pOnS.SetParameters(u, v, pp);
                     _point2.SetValue(i + 1, pOnS);
-                    _sqDist.SetValue(i + 1, pc.SquareDistanceTo(pp));
+                    _sqDist.SetValue(i + 1, pc.DistanceSquaredTo(pp));
                 }
                 //
                 if (_nbExt > 2)
@@ -366,14 +366,14 @@ internal class ExtElCS
                     for (i = 1; i <= inter.PointCount; ++i)
                     {
                         double t = inter.ParamOnConic(i);
-                        pc = global::Kerf.Engine.Geometry.ElCLib.CircleValue(t, c.Position, c.Radius);
+                        pc = global::Kerf.Engine.Geometry.ElCLib.CircleValue(t, c.Frame, c.Radius);
                         pOnC.SetValues(t, pc);
                         _point1.SetValue(i + 2, pOnC);
-                        global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(s.Position, pc, out u, out v);
-                        pp = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(u, v, s.Position);
+                        global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(s.CoordinateSystem, pc, out u, out v);
+                        pp = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(u, v, s.CoordinateSystem);
                         pOnS.SetParameters(u, v, pp);
                         _point2.SetValue(i + 2, pOnS);
-                        _sqDist.SetValue(i + 2, pc.SquareDistanceTo(pp));
+                        _sqDist.SetValue(i + 2, pc.DistanceSquaredTo(pp));
                     }
                 }
             }
@@ -382,7 +382,7 @@ internal class ExtElCS
         if (isParallel)
         {
             _sqDist = new NCollection_HArray1<double>(1, 1);
-            _sqDist.SetValue(1, s.SquareDistanceTo(c.Location));
+            _sqDist.SetValue(1, s.DistanceSquaredTo(c.Origin));
             _isPar = true;
             _nbExt = 1;
         }
@@ -567,7 +567,7 @@ internal class ExtElCS
         _isPar = false;
         _nbExt = 0;
 
-        if (new Line3D(c.Axis).SquareDistanceTo(s.Location) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (new Line3D(c.Axis).DistanceSquaredTo(s.Origin) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             // Circle and sphere are parallel
             _isPar = true;
@@ -575,7 +575,7 @@ internal class ExtElCS
             _nbExt = 1;
 
             // Compute distance from circle to the sphere
-            double sqDistLoc = c.Location.SquareDistanceTo(s.Location);
+            double sqDistLoc = c.Origin.DistanceSquaredTo(s.Origin);
             double sqDist = sqDistLoc + c.Radius * c.Radius;
             double dist = Math.Sqrt(sqDist) - s.Radius;
             _sqDist = new NCollection_HArray1<double>(1, 1);
@@ -584,7 +584,7 @@ internal class ExtElCS
         }
 
         // Intersect sphere with circle's plane
-        Plane3D cPln = new(c.Location, c.Axis.Direction);
+        Plane3D cPln = new(c.Origin, c.Axis.Direction);
         QuadQuadGeo inter = new(cPln, s);
         if (!inter.IsDone)
         {
@@ -605,7 +605,7 @@ internal class ExtElCS
             _point2 = new NCollection_HArray1<POnSurf>(1, 1);
 
             // Compute parameter on circle
-            double t = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, s.Location);
+            double t = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, s.Origin);
             // Compute point on circle
             Point3D pOnC = global::Kerf.Engine.Geometry.ElCLib.Value(t, c);
 
@@ -618,7 +618,7 @@ internal class ExtElCS
             // Save solution
             _point1.SetValue(1, new POnCurv(t, pOnC));
             _point2.SetValue(1, new POnSurf(u, v, pOnS));
-            _sqDist.SetValue(1, pOnC.SquareDistanceTo(pOnS));
+            _sqDist.SetValue(1, pOnC.DistanceSquaredTo(pOnS));
             return;
         }
 
@@ -686,7 +686,7 @@ internal class ExtElCS
             // Save solution
             _point1.SetValue(iSol, p1);
             _point2.SetValue(iSol, new POnSurf(u, v, pOnS));
-            _sqDist.SetValue(iSol, p1.Value().SquareDistanceTo(pOnS));
+            _sqDist.SetValue(iSol, p1.Value().DistanceSquaredTo(pOnS));
         }
     }
 
@@ -716,14 +716,14 @@ internal class ExtElCS
         _isPar = false;
         _nbExt = 0;
 
-        Frame3D pos = c.Position;
-        Direction3D nHypr = pos.Direction;
+        Frame3D pos = c.Frame;
+        Direction3D nHypr = pos.ZDirection;
         Direction3D nPln = s.Axis.Direction;
 
         if (nHypr.IsParallel(nPln, global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             _sqDist = new NCollection_HArray1<double>(1, 1);
-            _sqDist.SetValue(1, s.SquareDistanceTo(c.Location));
+            _sqDist.SetValue(1, s.DistanceSquaredTo(c.Origin));
             _isPar = true;
             _nbExt = 1;
         }
@@ -744,11 +744,11 @@ internal class ExtElCS
                 _point1.SetValue(1, pc);
 
                 _sqDist = new NCollection_HArray1<double>(1, 1);
-                _sqDist.SetValue(1, s.SquareDistanceTo(ph));
+                _sqDist.SetValue(1, s.DistanceSquaredTo(ph));
 
                 double u, v;
-                global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(s.Position, ph, out u, out v);
-                Point3D pp = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(u, v, s.Position);
+                global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(s.CoordinateSystem, ph, out u, out v);
+                Point3D pp = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(u, v, s.CoordinateSystem);
                 POnSurf ps = new(u, v, pp);
                 _point2 = new NCollection_HArray1<POnSurf>(1, 1);
                 _point2.SetValue(1, ps);

@@ -22,7 +22,7 @@ public class HLRBRep_PropsLawsTests
 
     private static HlrSurface Surface(Shape theSolid, Func<Surface, bool> theWhich)
     {
-        Face aFace = BRepOffset_MakeOffsetTests.SubShapes(theSolid, ShapeType.Face).Select(f => ShapeCasts.Face(f))
+        Face aFace = BRepOffset_MakeOffsetTests.SubShapes(theSolid, ShapeKind.Face).Select(f => ShapeCasts.Face(f))
                                                .First(f => theWhich(global::Kerf.Engine.Topology.Brep.Tool.Surface(f)!));
         var aSurface = new HlrSurface();
         aSurface.Projector(new StrongBox<AlgorithmProjector>(Top));

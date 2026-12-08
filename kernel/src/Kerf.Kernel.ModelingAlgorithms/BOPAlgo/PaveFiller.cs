@@ -92,7 +92,7 @@ internal partial class PaveFiller : BooleanAlgorithm
     protected bool _nonDestructive;
     protected bool _isPrimary;
     protected bool _avoidBuildPCurve;
-    protected global::Kerf.Booleans.GlueMode _glue;
+    protected global::Kerf.Booleans.CoincidentFaces _glue;
 
     //! Fence map of intersected faces and pave blocks
     protected NCollection_IntDataMap<HashSet<PaveBlock>> _fpbDone = new();
@@ -122,7 +122,7 @@ internal partial class PaveFiller : BooleanAlgorithm
         _nonDestructive = false;
         _isPrimary = true;
         _avoidBuildPCurve = false;
-        _glue = global::Kerf.Booleans.GlueMode.Off;
+        _glue = global::Kerf.Booleans.CoincidentFaces.None;
     }
 
     /// <summary>The data structure (filled by <see cref="Perform"/>).</summary>
@@ -181,10 +181,10 @@ internal partial class PaveFiller : BooleanAlgorithm
     public double CrossingsApart() => _crossingsApart;
 
     /// <summary>Sets the glue option.</summary>
-    public void SetGlue(global::Kerf.Booleans.GlueMode glue) => _glue = glue;
+    public void SetGlue(global::Kerf.Booleans.CoincidentFaces glue) => _glue = glue;
 
     /// <summary>The glue option.</summary>
-    public global::Kerf.Booleans.GlueMode Glue() => _glue;
+    public global::Kerf.Booleans.CoincidentFaces Glue() => _glue;
 
     /// <summary>Disables the building of the p-curves of the section edges on planar faces.</summary>
     public void SetAvoidBuildPCurve(bool value) => _avoidBuildPCurve = value;
@@ -217,7 +217,7 @@ internal partial class PaveFiller : BooleanAlgorithm
         using var ps = new ProgressScope(range, "Initialization of Intersection algorithm", 1);
         for (NCollection_List<Shape>.Iterator it = new(_arguments); it.More(); it.Next())
         {
-            if (it.Value().IsNull)
+            if (it.Value().IsDefault)
             {
                 AddError(new AlertNullInputShapes());
                 return;
@@ -403,7 +403,7 @@ internal partial class PaveFiller : BooleanAlgorithm
         for (int i = 0; i < nbS; ++i)
         {
             ShapeInfo si = _ds.ShapeInfo(i);
-            if (si.ShapeType() != ShapeType.Vertex)
+            if (si.ShapeType() != ShapeKind.Vertex)
             {
                 continue;
             }
@@ -474,25 +474,25 @@ internal partial class PaveFiller : BooleanAlgorithm
         // Get number of all intersecting pairs
         int vvSize = 0, veSize = 0, eeSize = 0, vfSize = 0, efSize = 0, ffSize = 0;
 
-        _iterator!.Initialize(ShapeType.Vertex, ShapeType.Vertex);
+        _iterator!.Initialize(ShapeKind.Vertex, ShapeKind.Vertex);
         vvSize = _iterator.ExpectedLength();
 
-        _iterator.Initialize(ShapeType.Vertex, ShapeType.Edge);
+        _iterator.Initialize(ShapeKind.Vertex, ShapeKind.Edge);
         veSize = _iterator.ExpectedLength();
 
-        _iterator.Initialize(ShapeType.Edge, ShapeType.Edge);
+        _iterator.Initialize(ShapeKind.Edge, ShapeKind.Edge);
         eeSize = _iterator.ExpectedLength();
 
-        _iterator.Initialize(ShapeType.Vertex, ShapeType.Face);
+        _iterator.Initialize(ShapeKind.Vertex, ShapeKind.Face);
         vfSize = _iterator.ExpectedLength();
 
-        if (_glue != global::Kerf.Booleans.GlueMode.Full)
+        if (_glue != global::Kerf.Booleans.CoincidentFaces.Full)
         {
-            _iterator.Initialize(ShapeType.Edge, ShapeType.Face);
+            _iterator.Initialize(ShapeKind.Edge, ShapeKind.Face);
             efSize = _iterator.ExpectedLength();
         }
 
-        _iterator.Initialize(ShapeType.Face, ShapeType.Face);
+        _iterator.Initialize(ShapeKind.Face, ShapeKind.Face);
         ffSize = _iterator.ExpectedLength();
 
         steps.SetStep((int)BOPAlgo_PIOperation.PIOperation_PerformVV, vvSize);
@@ -503,9 +503,9 @@ internal partial class PaveFiller : BooleanAlgorithm
         steps.SetStep((int)BOPAlgo_PIOperation.PIOperation_RepeatIntersection, 0.2 * (vvSize + veSize + vfSize));
         steps.SetStep((int)BOPAlgo_PIOperation.PIOperation_ForceInterfEE, 2 * eeSize);
         steps.SetStep((int)BOPAlgo_PIOperation.PIOperation_ForceInterfEF, 2 * efSize);
-        steps.SetStep((int)BOPAlgo_PIOperation.PIOperation_PerformFF, (_glue == global::Kerf.Booleans.GlueMode.Full ? 1 : 30) * ffSize);
+        steps.SetStep((int)BOPAlgo_PIOperation.PIOperation_PerformFF, (_glue == global::Kerf.Booleans.CoincidentFaces.Full ? 1 : 30) * ffSize);
         steps.SetStep((int)BOPAlgo_PIOperation.PIOperation_MakeSplitEdges, eeSize);
-        steps.SetStep((int)BOPAlgo_PIOperation.PIOperation_MakeBlocks, (_glue == global::Kerf.Booleans.GlueMode.Full ? 0 : 5) * ffSize);
+        steps.SetStep((int)BOPAlgo_PIOperation.PIOperation_MakeBlocks, (_glue == global::Kerf.Booleans.CoincidentFaces.Full ? 0 : 5) * ffSize);
         steps.SetStep((int)BOPAlgo_PIOperation.PIOperation_MakePCurves, _avoidBuildPCurve ? 0 : 0.2 * (eeSize + efSize));
         steps.SetStep((int)BOPAlgo_PIOperation.PIOperation_ProcessDE, 0.1 * eeSize);
     }

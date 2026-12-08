@@ -78,8 +78,8 @@ internal sealed class Circ2d2TanRadGeo
         Line2D            l1      = qualified1.Qualified();
         double              x1dir   = (l1.Direction).X;
         double              y1dir   = (l1.Direction).Y;
-        double              lxloc   = (l1.Location).X;
-        double              lyloc   = (l1.Location).Y;
+        double              lxloc   = (l1.Origin).X;
+        double              lyloc   = (l1.Origin).Y;
         Point2D            origin1 = new(lxloc, lyloc);
         Direction2D            normL1  = new(-y1dir, x1dir);
         CurveAdaptor2D cu2     = qualified2.Qualified();
@@ -170,7 +170,7 @@ internal sealed class Circ2d2TanRadGeo
             Direction2D dir = new(-y1dir, x1dir);
             for (int jcote1 = 1; jcote1 <= nbrcote1; jcote1++)
             {
-                Point2D        point = new(l1.Location.XY() + cote1[jcote1] * dir.XY());
+                Point2D        point = new(l1.Origin.XY() + cote1[jcote1] * dir.XY());
                 Line2D        line  = new(point, l1.Direction); // ligne avec deport.
                 TwoDDomain d1    = new();
                 for (int jcote2 = 1; jcote2 <= nbrcote2 && _nbrSol < ANbSolMAX; jcote2++)
@@ -266,7 +266,7 @@ internal sealed class Circ2d2TanRadGeo
             throw new BadQualifierException();
         }
         Circle2D           c1      = qualified1.Qualified();
-        Point2D            center1 = c1.Location;
+        Point2D            center1 = c1.Origin;
         CurveAdaptor2D cu2     = qualified2.Qualified();
         if (radius < 0.0)
         {
@@ -554,8 +554,8 @@ internal sealed class Circ2d2TanRadGeo
         c1.D2(u, out Point2D pu, out Vector2D d1u, out Vector2D d2u);
         c2.D2(v, out Point2D pv, out Vector2D d1v, out Vector2D d2v);
 
-        double crProd = Math.Abs(d1u.Crossed(d1v));
-        if (crProd * crProd > 1.0e-6 * d1u.SquareMagnitude * d1v.SquareMagnitude)
+        double crProd = Math.Abs(d1u.Cross(d1v));
+        if (crProd * crProd > 1.0e-6 * d1u.MagnitudeSquared * d1v.MagnitudeSquared)
         {
             // Curves are not tangent. Therefore, we consider that
             // 2D-intersection algorithm have found good point which
@@ -569,7 +569,7 @@ internal sealed class Circ2d2TanRadGeo
 
             Vector2D vuv = new(pv, pu);
 
-            double sqDist = vuv.SquareMagnitude;
+            double sqDist = vuv.MagnitudeSquared;
             if (IsEqual(sqDist, 0.0))
             {
                 break;
@@ -806,11 +806,11 @@ internal sealed class Circ2d2TanRadGeo
                                 Point2D p21 = c1.Value(u2);
                                 Point2D p22 = c2.Value(v2);
 
-                                double dist1112 = p11.SquareDistanceTo(p12);
-                                double dist1122 = p11.SquareDistanceTo(p22);
+                                double dist1112 = p11.DistanceSquaredTo(p12);
+                                double dist1122 = p11.DistanceSquaredTo(p22);
 
-                                double dist1221 = p12.SquareDistanceTo(p21);
-                                double dist2122 = p21.SquareDistanceTo(p22);
+                                double dist1221 = p12.DistanceSquaredTo(p21);
+                                double dist2122 = p21.DistanceSquaredTo(p22);
 
                                 if ((Min(dist1112, dist1122) <= sqApproxTol)
                                     && (Min(dist1221, dist2122) <= sqApproxTol))

@@ -67,7 +67,7 @@ internal static class BOPTestDebugCommands
             return 1;
         }
         int aNbS = pDS.SourceShapeCount;
-        ShapeType aType = ShapeType.Shape;
+        ShapeKind aType = ShapeKind.Shape;
         if (n == 2)
         {
             aType = GetTypeByName(a[1]);
@@ -76,11 +76,11 @@ internal static class BOPTestDebugCommands
         {
             ShapeInfo aSI = pDS.ShapeInfo(i);
             Shape aS = aSI.Shape();
-            ShapeType aTypeShape = aSI.ShapeType();
+            ShapeKind aTypeShape = aSI.ShapeType();
             if (n == 1)
             {
-                if (aTypeShape is ShapeType.Compound or ShapeType.CompSolid
-                    or ShapeType.Solid or ShapeType.Shell or ShapeType.Wire)
+                if (aTypeShape is ShapeKind.Compound or ShapeKind.CompositeSolid
+                    or ShapeKind.Solid or ShapeKind.Shell or ShapeKind.Wire)
                 {
                     continue;
                 }
@@ -118,8 +118,8 @@ internal static class BOPTestDebugCommands
         aIt.Prepare(aCtx, aSession.UseOBB, aSession.FuzzyValue);
         if (n == 1)
         {
-            ShapeType[] aT =
-                [ShapeType.Vertex, ShapeType.Edge, ShapeType.Face, ShapeType.Solid];
+            ShapeKind[] aT =
+                [ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Face, ShapeKind.Solid];
             for (int i = 0; i < 4; ++i)
             {
                 string aST1 = GetNameByType(aT[i]);
@@ -137,8 +137,8 @@ internal static class BOPTestDebugCommands
         }
         else if (n == 3)
         {
-            ShapeType aT1 = GetTypeByName(a[1]);
-            ShapeType aT2 = GetTypeByName(a[2]);
+            ShapeKind aT1 = GetTypeByName(a[1]);
+            ShapeKind aT2 = GetTypeByName(a[2]);
             string aST1 = GetNameByType(aT1);
             string aST2 = GetNameByType(aT2);
             aIt.Initialize(aT1, aT2);
@@ -164,11 +164,11 @@ internal static class BOPTestDebugCommands
             di.Append(" prepare PaveFiller first\n");
             return 1;
         }
-        ShapeType aT1 = GetTypeByName(a[1]);
-        ShapeType aT2 = GetTypeByName(a[2]);
-        bool Is(ShapeType theA, ShapeType theB) => (aT1 == theA && aT2 == theB) || (aT2 == theA && aT1 == theB);
-        const ShapeType V = ShapeType.Vertex, E = ShapeType.Edge,
-                               F = ShapeType.Face, S = ShapeType.Solid;
+        ShapeKind aT1 = GetTypeByName(a[1]);
+        ShapeKind aT2 = GetTypeByName(a[2]);
+        bool Is(ShapeKind theA, ShapeKind theB) => (aT1 == theA && aT2 == theB) || (aT2 == theA && aT1 == theB);
+        const ShapeKind V = ShapeKind.Vertex, E = ShapeKind.Edge,
+                               F = ShapeKind.Face, S = ShapeKind.Solid;
         if (aT1 == V && aT2 == V)
         {
             di.Append("V/V: ");
@@ -257,7 +257,7 @@ internal static class BOPTestDebugCommands
         }
         di.Append("the shape is new\n");
         ShapeInfo aSI = pDS.ShapeInfo(ind);
-        if (aSI.ShapeType() != ShapeType.Vertex)
+        if (aSI.ShapeType() != ShapeKind.Vertex)
         {
             return 0;
         }
@@ -335,8 +335,8 @@ internal static class BOPTestDebugCommands
             di.Append(" prepare PaveFiller first\n");
             return 1;
         }
-        ShapeType aType = GetTypeByName(a[1]);
-        if (aType != ShapeType.Vertex && aType != ShapeType.Edge && aType != ShapeType.Face)
+        ShapeKind aType = GetTypeByName(a[1]);
+        if (aType != ShapeKind.Vertex && aType != ShapeKind.Edge && aType != ShapeKind.Face)
         {
             di.Append("Use: bopnews v/e/f\n");
             return 1;
@@ -379,7 +379,7 @@ internal static class BOPTestDebugCommands
             return 1;
         }
         Shape aS = theDI.GetShape(a[1]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append(a[1]).Append(" is a null shape\n");
             return 1;
@@ -561,7 +561,7 @@ internal static class BOPTestDebugCommands
         for (int ind = i1; ind < i2; ++ind)
         {
             ShapeInfo aSI = pDS.ShapeInfo(ind);
-            if (aSI.ShapeType() != ShapeType.Edge)
+            if (aSI.ShapeType() != ShapeKind.Edge)
             {
                 continue;
             }
@@ -680,7 +680,7 @@ internal static class BOPTestDebugCommands
             di.Append(" DS does not contain the shape\n");
             return 1;
         }
-        if (pDS.ShapeInfo(nF).ShapeType() != ShapeType.Face)
+        if (pDS.ShapeInfo(nF).ShapeType() != ShapeKind.Face)
         {
             di.Append(" The shape is not a face\n");
             return 1;
@@ -750,7 +750,7 @@ internal static class BOPTestDebugCommands
             di.Append("DS does not contain the shape\n");
             return 1;
         }
-        if (pDS.ShapeInfo(nF).ShapeType() != ShapeType.Face)
+        if (pDS.ShapeInfo(nF).ShapeType() != ShapeKind.Face)
         {
             di.Append(" The shape is not a face\n");
             return 1;
@@ -790,7 +790,7 @@ internal static class BOPTestDebugCommands
             return 1;
         }
         Shape aS = theDI.GetShape(a[1]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append(a[1]).Append(" is a null shape\n");
             return 1;
@@ -831,7 +831,7 @@ internal static class BOPTestDebugCommands
             return 1;
         }
         Shape aS = theDI.GetShape(a[1]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append(a[1]).Append(" is a null shape\n");
             return 0;
@@ -876,7 +876,7 @@ internal static class BOPTestDebugCommands
             return 1;
         }
         Shape aS = theDI.GetShape(a[1]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append(a[1]).Append(" is a null shape\n");
             return 1;
@@ -894,17 +894,17 @@ internal static class BOPTestDebugCommands
         foreach ((Shape aSK, Shape aSV) in aDMSD)
         {
             // OCCT adds the face itself, not its SD face
-            if (aSK.IsEqual(aS))
+            if (aSK.IsSameAndOriented(aS))
             {
-                if (!aSV.IsEqual(aS))
+                if (!aSV.IsSameAndOriented(aS))
                 {
                     aBB.Add(aC, aS);
                     ++i;
                 }
             }
-            else if (aSV.IsEqual(aS))
+            else if (aSV.IsSameAndOriented(aS))
             {
-                if (!aSK.IsEqual(aS))
+                if (!aSK.IsSameAndOriented(aS))
                 {
                     aBB.Add(aC, aS);
                     ++i;
@@ -926,7 +926,7 @@ internal static class BOPTestDebugCommands
             return 1;
         }
         Shape aS = theDI.GetShape(a[2]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append(a[1]).Append(" is a null shape\n");
             return 1;
@@ -939,7 +939,7 @@ internal static class BOPTestDebugCommands
             Shape aSx = aItS.Value();
             if (i == 0)
             {
-                if (aSx.Type != ShapeType.Face)
+                if (aSx.Type != ShapeKind.Face)
                 {
                     di.Append(" shape ").Append(i).Append(" is not a face\n");
                     return 1;
@@ -948,7 +948,7 @@ internal static class BOPTestDebugCommands
             }
             else
             {
-                if (aSx.Type != ShapeType.Edge)
+                if (aSx.Type != ShapeKind.Edge)
                 {
                     di.Append(" shape ").Append(i).Append(" is not an edge\n");
                     return 1;
@@ -993,13 +993,13 @@ internal static class BOPTestDebugCommands
             return 1;
         }
         Shape aS = theDI.GetShape(a[2]);
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             di.Append(a[1]).Append(" is a null shape\n");
             return 1;
         }
         NCollection_List<Shape> aLF = new();
-        for (Explorer aExp = new(aS, ShapeType.Face); aExp.More(); aExp.Next())
+        for (Explorer aExp = new(aS, ShapeKind.Face); aExp.More(); aExp.Next())
         {
             aLF.Append(aExp.Current());
         }
@@ -1036,29 +1036,29 @@ internal static class BOPTestDebugCommands
         return 0;
     }
 
-    private static ShapeType GetTypeByName(string theName) => theName switch
+    private static ShapeKind GetTypeByName(string theName) => theName switch
     {
-        "v" or "V" => ShapeType.Vertex,
-        "e" or "E" => ShapeType.Edge,
-        "w" or "W" => ShapeType.Wire,
-        "f" or "F" => ShapeType.Face,
-        "sh" or "Sh" or "SH" => ShapeType.Shell,
-        "s" or "S" => ShapeType.Solid,
-        "cs" or "Cs" or "CS" => ShapeType.CompSolid,
-        "c" or "C" => ShapeType.Compound,
-        _ => ShapeType.Shape,
+        "v" or "V" => ShapeKind.Vertex,
+        "e" or "E" => ShapeKind.Edge,
+        "w" or "W" => ShapeKind.Wire,
+        "f" or "F" => ShapeKind.Face,
+        "sh" or "Sh" or "SH" => ShapeKind.Shell,
+        "s" or "S" => ShapeKind.Solid,
+        "cs" or "Cs" or "CS" => ShapeKind.CompositeSolid,
+        "c" or "C" => ShapeKind.Compound,
+        _ => ShapeKind.Shape,
     };
 
-    private static string GetNameByType(ShapeType theType) => theType switch
+    private static string GetNameByType(ShapeKind theType) => theType switch
     {
-        ShapeType.Vertex => "V",
-        ShapeType.Edge => "E",
-        ShapeType.Wire => "w",
-        ShapeType.Face => "F",
-        ShapeType.Shell => "Sh",
-        ShapeType.Solid => "S",
-        ShapeType.CompSolid => "Cs",
-        ShapeType.Compound => "c",
+        ShapeKind.Vertex => "V",
+        ShapeKind.Edge => "E",
+        ShapeKind.Wire => "w",
+        ShapeKind.Face => "F",
+        ShapeKind.Shell => "Sh",
+        ShapeKind.Solid => "S",
+        ShapeKind.CompositeSolid => "Cs",
+        ShapeKind.Compound => "c",
         _ => "Shape",
     };
 

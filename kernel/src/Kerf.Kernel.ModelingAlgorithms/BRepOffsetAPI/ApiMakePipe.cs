@@ -102,11 +102,11 @@ internal class ApiMakePipe : MakeSweep
     /// <summary><see cref="Generated(in Shape, in Shape)"/> without freezing.</summary>
     internal Shape InternalGenerated(in Shape sSpine, in Shape sProfile)
     {
-        if (sProfile.Type == ShapeType.Edge)
+        if (sProfile.Type == ShapeKind.Edge)
         {
             return FromSwept(_pipe.InternalFace(ShapeCasts.Edge(sSpine), ShapeCasts.Edge(sProfile)));
         }
-        else if (sProfile.Type == ShapeType.Vertex)
+        else if (sProfile.Type == ShapeKind.Vertex)
         {
             return FromSwept(_pipe.InternalEdge(ShapeCasts.Edge(sSpine), ShapeCasts.Vertex(sProfile)));
         }

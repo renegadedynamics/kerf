@@ -29,9 +29,9 @@ internal static class LocOpe
         // On recherche l`edge contenant Vf FORWARD
 
         Explorer exp = new(), exp2 = new();
-        for (exp.Init(w.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(w.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
         {
-            for (exp2.Init(exp.Current(), ShapeType.Vertex); exp2.More(); exp2.Next())
+            for (exp2.Init(exp.Current(), ShapeKind.Vertex); exp2.More(); exp2.Next())
             {
                 if (exp2.Current().IsSame(vf) && exp2.Current().Orientation == Forward)
                 {
@@ -47,9 +47,9 @@ internal static class LocOpe
 
         // On recherche l`edge contenant Vl REVERSED
 
-        for (exp.Init(w.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(w.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
         {
-            for (exp2.Init(exp.Current(), ShapeType.Vertex); exp2.More(); exp2.Next())
+            for (exp2.Init(exp.Current(), ShapeKind.Vertex); exp2.More(); exp2.Next())
             {
                 if (exp2.Current().IsSame(vl) && exp2.Current().Orientation == Reversed)
                 {
@@ -135,7 +135,7 @@ internal static class LocOpe
             u = f + (l - f) * i / 20;
             hc2d.D0(u, out Point2D p);
             hs1.D1(p.X, p.Y, out Point3D pp1, out Vector3D du, out Vector3D dv);
-            d1 = (du.Crossed(dv)).Normalized();
+            d1 = (du.Cross(dv)).Normalized();
             if (rev1)
             {
                 d1 = d1.Reversed();
@@ -143,7 +143,7 @@ internal static class LocOpe
             hc2d2.D0(u, out p);
             p.Coord(out uu, out vv);
             hs2.D1(uu, vv, out pp1, out du, out dv);
-            d2 = (du.Crossed(dv)).Normalized();
+            d2 = (du.Cross(dv)).Normalized();
             if (rev2)
             {
                 d2 = d2.Reversed();
@@ -171,7 +171,7 @@ internal static class LocOpe
         seq.Clear();
         HashSet<Shape> theMap = new(ShapeHasher.Instance);
 
-        Explorer exp = new(shape, ShapeType.Edge);
+        Explorer exp = new(shape, ShapeKind.Edge);
         double prm;
         int i;
 
@@ -186,7 +186,7 @@ internal static class LocOpe
             if (!Tool.Degenerated(edg))
             {
                 Curve3D c = Tool.Curve(edg, out Placement loc, out double f, out double l)!;
-                c = (Curve3D)c.Transformed(loc.Transformation);
+                c = (Curve3D)c.Transformed(loc.Transform);
                 double delta = (l - f) / Nechant * 0.123456;
                 for (i = 1; i < Nechant; i++)
                 {
@@ -197,7 +197,7 @@ internal static class LocOpe
         }
 
         // Adds every vertex
-        for (exp.Init(shape, ShapeType.Vertex); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             if (theMap.Add(exp.Current()))
             {

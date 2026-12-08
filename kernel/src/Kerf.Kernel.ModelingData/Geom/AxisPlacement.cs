@@ -41,7 +41,7 @@ internal abstract class AxisPlacement : Geometry3D
     internal void SetLocation(in Point3D p)
     {
         CheckMutable();
-        _axis = _axis.WithLocation(p);
+        _axis = _axis.WithOrigin(p);
     }
 
     /// <summary>A copy with the main axis A1 (as <c>SetAxis</c>, X and Y directions unchanged).</summary>
@@ -78,5 +78,5 @@ internal abstract class AxisPlacement : Geometry3D
     public Direction3D Direction() => _axis.Direction;
 
     /// <summary>The origin.</summary>
-    public Point3D Location() => _axis.Location;
+    public Point3D Location() => _axis.Origin;
 }

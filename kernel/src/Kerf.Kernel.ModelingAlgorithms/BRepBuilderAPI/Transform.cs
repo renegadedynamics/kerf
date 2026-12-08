@@ -73,8 +73,8 @@ internal class Transform : ModifyShape
     /// placement has a scale, which a shape's placement doesn't take, transformed with the scale made part of its geometry.
     /// </summary>
     internal static Shape Placed(in Shape shape, in Placement placement) =>
-        Math.Abs(Math.Abs(placement.Transformation.ScaleFactor) - 1.0) > Placement.ScalePrec()
-            ? new Transform(shape, placement.Transformation, true).Shape()
+        Math.Abs(Math.Abs(placement.Transform.ScaleFactor) - 1.0) > Placement.ScalePrec()
+            ? new Transform(shape, placement.Transform, true).Shape()
             : shape.Moved(placement);
 
     internal override Shape InternalModifiedShape(in Shape s)

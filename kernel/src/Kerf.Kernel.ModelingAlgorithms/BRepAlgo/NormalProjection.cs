@@ -167,12 +167,12 @@ internal sealed class NormalProjection
         mults[2] = deg + 1;
         //
 
-        for (expOfWire.Init(_toProj, ShapeType.Edge); expOfWire.More(); expOfWire.Next(), nbEdges++)
+        for (expOfWire.Init(_toProj, ShapeKind.Edge); expOfWire.More(); expOfWire.Next(), nbEdges++)
         {
             edges.Append(expOfWire.Current());
         }
 
-        for (expOfShape.Init(_shape, ShapeType.Face); expOfShape.More(); expOfShape.Next(), nbFaces++)
+        for (expOfShape.Init(_shape, ShapeKind.Face); expOfShape.More(); expOfShape.Next(), nbFaces++)
         {
             faces.Append(expOfShape.Current());
         }
@@ -387,7 +387,7 @@ internal sealed class NormalProjection
                                 {
                                     Shape rc = section.InternalShape();
                                     //
-                                    Explorer expE = new(rc, ShapeType.Edge);
+                                    Explorer expE = new(rc, ShapeKind.Edge);
                                     for (; expE.More(); expE.Next())
                                     {
                                         Shape e = expE.Current();
@@ -538,7 +538,7 @@ internal sealed class NormalProjection
     {
         Explorer expOfShape = new();
         bool isWire = false;
-        expOfShape.Init(_res, ShapeType.Edge);
+        expOfShape.Init(_res, ShapeKind.Edge);
         if (expOfShape.More())
         {
             NCollection_List<Shape> list = new();
@@ -555,7 +555,7 @@ internal sealed class NormalProjection
                 Shape wire = mw.InternalShape();
                 // If the resulting wire contains the same edge as at the beginning OK
                 // otherwise the result really consists of several wires.
-                Explorer exp2 = new(wire, ShapeType.Edge);
+                Explorer exp2 = new(wire, ShapeKind.Edge);
                 int nbEdges = 0;
                 for (; exp2.More(); exp2.Next())
                 {

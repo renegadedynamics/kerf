@@ -75,7 +75,7 @@ internal class BinarySurfaceSet
     {
         os = os << Plane;
         Plane3D p = s.Plane;
-        os = os << p.Location; // Pnt
+        os = os << p.Origin; // Pnt
         os = os << p.Axis.Direction;
         os = os << p.XAxis.Direction;
         os = os << p.YAxis.Direction;
@@ -85,7 +85,7 @@ internal class BinarySurfaceSet
     {
         os = os << global::Kerf.Engine.Exchange.Brep.Binary.BinarySurfaceSet.Cylinder;
         Cylinder3D p = s.Cylinder;
-        os = os << p.Location; // Pnt
+        os = os << p.Origin; // Pnt
         os = os << p.Axis.Direction;
         os = os << p.XAxis.Direction;
         os = os << p.YAxis.Direction;
@@ -96,11 +96,11 @@ internal class BinarySurfaceSet
     {
         os = os << global::Kerf.Engine.Exchange.Brep.Binary.BinarySurfaceSet.Cone;
         Cone3D p = s.Cone;
-        os = os << p.Location; // Pnt
+        os = os << p.Origin; // Pnt
         os = os << p.Axis.Direction;
         os = os << p.XAxis.Direction;
         os = os << p.YAxis.Direction;
-        os = os << p.RefRadius;
+        os = os << p.ReferenceRadius;
         os = os << p.SemiAngle;
     }
 
@@ -108,8 +108,8 @@ internal class BinarySurfaceSet
     {
         os = os << global::Kerf.Engine.Exchange.Brep.Binary.BinarySurfaceSet.Sphere;
         Sphere3D p = s.Sphere;
-        os = os << p.Location; // Pnt
-        os = os << p.Position.Axis.Direction;
+        os = os << p.Origin; // Pnt
+        os = os << p.CoordinateSystem.Axis.Direction;
         os = os << p.XAxis.Direction;
         os = os << p.YAxis.Direction;
         os = os << p.Radius;
@@ -119,7 +119,7 @@ internal class BinarySurfaceSet
     {
         os = os << global::Kerf.Engine.Exchange.Brep.Binary.BinarySurfaceSet.Torus;
         Torus3D p = s.Torus;
-        os = os << p.Location; // Pnt
+        os = os << p.Origin; // Pnt
         os = os << p.Axis.Direction;
         os = os << p.XAxis.Direction;
         os = os << p.YAxis.Direction;
@@ -137,7 +137,7 @@ internal class BinarySurfaceSet
     private static void Write(OStream os, RevolutionSurface s)
     {
         os = os << Revolution;
-        os = os << s.Location;
+        os = os << s.Origin;
         os = os << s.Direction;
         BinaryCurveSet.WriteCurve(s.BasisCurve, os);
     }
@@ -185,8 +185,8 @@ internal class BinarySurfaceSet
         int i, j, udegree, vdegree, nbupoles, nbvpoles, nbuknots, nbvknots;
         udegree = s.UDegree;
         vdegree = s.VDegree;
-        nbupoles = s.UPoleCount;
-        nbvpoles = s.VPoleCount;
+        nbupoles = s.UControlPointCount;
+        nbvpoles = s.VControlPointCount;
         nbuknots = s.UKnotCount;
         nbvknots = s.VKnotCount;
         os = os << (char)udegree;
@@ -323,7 +323,7 @@ internal class BinarySurfaceSet
         BinaryCurveSet.Read(IS, ref ax);
         BinaryCurveSet.Read(IS, ref ay);
         CoordinateSystem ax3 = new(p, a, ax);
-        if (ay.DotCross(a, ax) < 0)
+        if (ay.ScalarTripleProduct(a, ax) < 0)
         {
             ax3 = ax3.YReversed();
         }

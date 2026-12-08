@@ -143,7 +143,7 @@ internal sealed class Evolved
     {
         // Rem : it is enough to test the first edge of the Wire.
         //       ( Correctly cut in PrepareProfil)
-        Explorer explo = new(profil, ShapeType.Edge);
+        Explorer explo = new(profil, ShapeKind.Edge);
 
         int theSide;
         Edge e = ShapeCasts.Edge(explo.Current());
@@ -244,7 +244,7 @@ internal sealed class Evolved
         // Positioning of mySpine and myProfil in the workspace.
         //-------------------------------------------------------------------
         Placement lSpine = FindLocation(_spine);
-        Transform3D t = new Transform3D().WithTransformation(axeProf);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(axeProf);
         Placement lProfile = new(t);
         Placement initLS = _spine.Placement;
         Placement initLP = _profile.Placement;
@@ -352,7 +352,7 @@ internal sealed class Evolved
             //-----------------------------------
             // Decomposition of the face into wires.
             //-----------------------------------
-            Explorer spineExp = new(workSpine, ShapeType.Wire);
+            Explorer spineExp = new(workSpine, ShapeKind.Wire);
             for (; spineExp.More(); spineExp.Next())
             {
                 //----------------------------------------------
@@ -429,7 +429,7 @@ internal sealed class Evolved
     private static void IsInversed(in Shape s, in Edge e1, in Edge e2, bool[] inverse)
     {
         inverse[0] = inverse[1] = false;
-        if (s.Type != ShapeType.Edge)
+        if (s.Type != ShapeKind.Edge)
         {
             return;
         }
@@ -496,19 +496,19 @@ internal sealed class Evolved
     // WARNING: Not finished. Done only for circles.
     private static bool ConcaveSide(in Shape s, in Face F)
     {
-        if (s.Type == ShapeType.Vertex)
+        if (s.Type == ShapeKind.Vertex)
         {
             return false;
         }
 
-        if (s.Type == ShapeType.Edge)
+        if (s.Type == ShapeKind.Edge)
         {
             Curve2D? g2d = Tool.CurveOnSurface(ShapeCasts.Edge(s), F, out double f, out double l);
 
             CurveAdaptor2D ac = new(g2d!, f, l);
             if (ac.GetType() == Circle)
             {
-                bool direct = ac.Circle().IsDirect;
+                bool direct = ac.Circle().IsCounterclockwise;
                 if (s.Orientation == Reversed)
                 {
                     direct = (!direct);
@@ -558,7 +558,7 @@ internal sealed class Evolved
         Explorer faceExp = new();
         WireExplorer wireExp = new();
 
-        for (faceExp.Init(_spine, ShapeType.Wire); faceExp.More(); faceExp.Next())
+        for (faceExp.Init(_spine, ShapeKind.Wire); faceExp.More(); faceExp.Next())
         {
             for (wireExp.Init(ShapeCasts.Wire(faceExp.Current())); wireExp.More(); wireExp.Next())
             {
@@ -672,11 +672,11 @@ internal sealed class Evolved
                 //--------------------------------------------------------
                 if (node1.OnBasicElt())
                 {
-                    if (S[0].Type == ShapeType.Vertex)
+                    if (S[0].Type == ShapeKind.Vertex)
                     {
                         node1 = currentArc.FirstElement().StartArc()!.FirstNode();
                     }
-                    else if (S[1].Type == ShapeType.Vertex)
+                    else if (S[1].Type == ShapeKind.Vertex)
                     {
                         node1 = currentArc.SecondElement().StartArc()!.FirstNode();
                     }
@@ -952,7 +952,7 @@ internal sealed class Evolved
                     if (!mapBis.ContainsKey(faceControle))
                     {
                         yaFace = false;
-                        if (!precProf.IsNull)
+                        if (!precProf.IsDefault)
                         {
                             faceControle = _map.GetValue(currentSpine).GetValue(precProf).First();
                             if (mapBis.ContainsKey(faceControle))
@@ -1068,7 +1068,7 @@ internal sealed class Evolved
             // Removal of first edge (edge of origin) from lists of myMap
             // corresponding to vertices of the profile.
             //-----------------------------------------------------------------
-            Explorer explo = new(_profile, ShapeType.Vertex);
+            Explorer explo = new(_profile, ShapeKind.Vertex);
             HashSet<Shape> vmap = new(ShapeHasher.Instance);
 
             for (; explo.More(); explo.Next())
@@ -1128,7 +1128,7 @@ internal sealed class Evolved
                     //-----------------------------
                     // Update myMap (.)(V[i])
                     //-----------------------------
-                    for (exp.Init(paral.InternalShape(), ShapeType.Edge); exp.More(); exp.Next())
+                    for (exp.Init(paral.InternalShape(), ShapeKind.Edge); exp.More(); exp.Next())
                     {
                         Edge wc = ShapeCasts.Edge(exp.Current());
                         Shape gs = offAnc.Ancestor(wc);
@@ -1150,9 +1150,9 @@ internal sealed class Evolved
                     toReverse = true;
                 }
 
-                if (!rest.IsNull)
+                if (!rest.IsDefault)
                 {
-                    if (rest.Type == ShapeType.Wire)
+                    if (rest.Type == ShapeKind.Wire)
                     {
                         if (toReverse)
                         {
@@ -1167,7 +1167,7 @@ internal sealed class Evolved
                     }
                     else
                     {
-                        for (exp.Init(rest, ShapeType.Wire); exp.More(); exp.Next())
+                        for (exp.Init(rest, ShapeKind.Wire); exp.More(); exp.Next())
                         {
                             Wire wCop = ShapeCasts.Wire(exp.Current());
                             if (toReverse)
@@ -1203,7 +1203,7 @@ internal sealed class Evolved
                 //---------------------------------------
                 // Update myMap(.)(E)
                 //---------------------------------------
-                for (exp.Init(fc, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(fc, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge ce = ShapeCasts.Edge(exp.Current());
                     if (offAnc.HasAncestor(ce))
@@ -1264,7 +1264,7 @@ internal sealed class Evolved
                 Base = paral.InternalShape();
 
                 // MAJ myMap
-                for (exp.Init(Base, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(Base, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge edge = ShapeCasts.Edge(exp.Current());
                     Shape ae = offAnc.Ancestor(edge);
@@ -1285,7 +1285,7 @@ internal sealed class Evolved
 
             Base = ps.LastShape();
 
-            for (exp.Init(ps.Shape(), ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(ps.Shape(), ShapeKind.Face); exp.More(); exp.Next())
             {
                 b.Add(_shape, exp.Current());
             }
@@ -1434,7 +1434,7 @@ internal sealed class Evolved
         {
             curW = ShapeCasts.Wire(ite.Value());
             bool yaModif = false;
-            for (ew.Init(curW, ShapeType.Edge); ew.More(); ew.Next())
+            for (ew.Init(curW, ShapeKind.Edge); ew.More(); ew.Next())
             {
                 Edge ee = ShapeCasts.Edge(ew.Current());
                 if (IsVertical(ee) || IsPlanar(ee))
@@ -1452,7 +1452,7 @@ internal sealed class Evolved
                 //          1 other
                 int status = 0;
 
-                for (ew.Init(curW, ShapeType.Edge); ew.More(); ew.Next())
+                for (ew.Init(curW, ShapeKind.Edge); ew.More(); ew.Next())
                 {
                     Edge ee = ShapeCasts.Edge(ew.Current());
                     if (IsVertical(ee))
@@ -1632,7 +1632,7 @@ internal sealed class Evolved
         Dictionary<Shape, Dictionary<Shape, NCollection_List<Shape>>> mapVevo = vevo.Generated();
         Shape currentSpine, currentProf;
 
-        if (vevo.InternalShape().IsNull)
+        if (vevo.InternalShape().IsDefault)
         {
             return;
         }
@@ -1642,7 +1642,7 @@ internal sealed class Evolved
         //-------------------------------------------------
 
         Explorer exProf = new();
-        for (exProf.Init(prof, ShapeType.Vertex); exProf.More(); exProf.Next())
+        for (exProf.Init(prof, ShapeKind.Vertex); exProf.More(); exProf.Next())
         {
             Shape vv = exProf.Current();
             //---------------------------------------------------------------
@@ -1745,7 +1745,7 @@ internal sealed class Evolved
         //  ( Pb Sameparameter between YaPlanar and Tuyaux
         //
         BrepBuilder b = new();
-        Explorer ex = new(_shape, ShapeType.Edge);
+        Explorer ex = new(_shape, ShapeKind.Edge);
         while (ex.More())
         {
             b.SameRange(ShapeCasts.Edge(ex.Current()), false);
@@ -1845,7 +1845,7 @@ internal sealed class Evolved
             Face F = new LibraryMakeFace(s).InternalFace();
             loop.Init(F);
 
-            Explorer expSpine = new(_spine, ShapeType.Edge);
+            Explorer expSpine = new(_spine, ShapeKind.Edge);
             HashSet<Shape> view = new(ShapeHasher.Instance);
 
             for (; expSpine.More(); expSpine.Next())
@@ -1885,7 +1885,7 @@ internal sealed class Evolved
             Point3D pv = Tool.Pnt(v[i]);
             bool isOut = pv.Y < 0;
 
-            for (expSpine.Init(_spine, ShapeType.Vertex); expSpine.More(); expSpine.Next())
+            for (expSpine.Init(_spine, ShapeKind.Vertex); expSpine.More(); expSpine.Next())
             {
                 Vertex es = ShapeCasts.Vertex(expSpine.Current());
                 if (view.Add(es))
@@ -1904,7 +1904,7 @@ internal sealed class Evolved
                             Point3D p = Tool.Pnt(es);
                             c.D1(u, out Point3D pc, out Vector3D vc);
                             Vector3D ppc = new(p, pc);
-                            Vector3D prod = ppc.Crossed(vc);
+                            Vector3D prod = ppc.Cross(vc);
                             if (isOut)
                             {
                                 toReverse = prod.Z < 0.0;
@@ -1964,7 +1964,7 @@ internal sealed class Evolved
 
     private void MakeSolid()
     {
-        Explorer exp = new(_shape, ShapeType.Shell);
+        Explorer exp = new(_shape, ShapeKind.Shell);
         int ish = 0;
         Compound res = new();
         Solid sol = new();
@@ -2124,15 +2124,15 @@ internal sealed class Evolved
 
         if (!l.IsIdentity)
         {
-            s = (Surface)s.Transformed(l.Transformation);
+            s = (Surface)s.Transformed(l.Transform);
         }
 
         PlaneSurface p = (PlaneSurface)s;
-        CoordinateSystem axis = p.Position;
+        CoordinateSystem axis = p.CoordinateSystem;
 
         Transform3D t = new();
         CoordinateSystem axeRef = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(Direction3D.D.Z), new Direction3D(Direction3D.D.X));
-        t = t.WithTransformation(axeRef, axis);
+        t = t.WithChangeOfCoordinates(axeRef, axis);
 
         return new Placement(t);
     }
@@ -2276,7 +2276,7 @@ internal sealed class Evolved
                 {
                     Tool.UVPoints(ce, F, out p1, out p2);
                 }
-                if (vf.IsNull)
+                if (vf.IsDefault)
                 {
                     vf = v1;
                     pf = p1;
@@ -2421,7 +2421,7 @@ internal sealed class Evolved
         Vector3D v3d = new(d1.X, d1.Y, 0.0);
 
         CoordinateSystem ax = new(p3d, Constants.DZ(), new Direction3D(v3d));
-        Transform3D trans = new Transform3D().WithTransformation(ax, axeRef);
+        Transform3D trans = new Transform3D().WithChangeOfCoordinates(ax, axeRef);
         Shape localShape = profRef.Moved(new Placement(trans));
         prof = ShapeCasts.Wire(localShape);
         return prof;
@@ -2538,7 +2538,7 @@ internal sealed class Evolved
         double u1 = 0.0, u2;
         Shape v1 = new(), v2;
 
-        if (!vs.IsNull)
+        if (!vs.IsDefault)
         {
             u1 = bis.FirstParameter;
             v1 = vs;
@@ -2566,7 +2566,7 @@ internal sealed class Evolved
             // interval is tested compared to the face. If P is in the face the interval
             // is valid.
             //---------------------------------------------------------------------
-            if (!v1.IsNull && !v2.IsSame(v1))
+            if (!v1.IsDefault && !v2.IsSame(v1))
             {
                 Point2D p = bis.Value((u2 + u1) * 0.5);
                 if (trim.IsOnFace(p))
@@ -2581,7 +2581,7 @@ internal sealed class Evolved
             v1 = v2;
         }
 
-        if (!ve.IsNull)
+        if (!ve.IsDefault)
         {
             u2 = bis.LastParameter;
             v2 = ve;
@@ -2606,7 +2606,7 @@ internal sealed class Evolved
         Explorer exp = new();
         Edge e1 = new(), e2 = new();
 
-        for (exp.Init(w1, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(w1, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
             Exploration.Vertices(e, out Vertex v1, out Vertex v2);
@@ -2616,7 +2616,7 @@ internal sealed class Evolved
                 break;
             }
         }
-        for (exp.Init(w2, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(w2, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
             Exploration.Vertices(e, out Vertex v1, out Vertex v2);
@@ -2627,7 +2627,7 @@ internal sealed class Evolved
             }
         }
 
-        if (e1.IsNull || e2.IsNull)
+        if (e1.IsDefault || e2.IsDefault)
         {
             commun = false;
             return Forward;
@@ -2759,7 +2759,7 @@ internal sealed class Evolved
         // Return the curve associated to each Edge
         c = Tool.Curve(e, out Placement L, out double f, out double l)!;
         ct = new TrimmedCurve3D(c, f, l);
-        ct.Transform(L.Transformation);
+        ct.Transform(L.Transform);
 
         // project it in the plane and return the associated PCurve
         Direction3D normal = plane.Plane.Axis.Direction;
@@ -3013,7 +3013,7 @@ internal sealed class Evolved
             shapeOnNode = vl;
         }
 
-        if (!shapeOnNode.IsNull)
+        if (!shapeOnNode.IsDefault)
         {
             //-------------------------------------------------
             // the vertex will correspond to a node of the map

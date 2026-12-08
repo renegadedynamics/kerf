@@ -8,7 +8,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Topology;
 using Kerf.Kernel.DataExchange.Tests.Interface;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DataExchange.Tests.XSAlgo;
 
@@ -41,7 +41,7 @@ public class XSAlgoTests
     {
         var aDefaults = new ShapeFixParameters();
         Assert.Equal(1.0e-6, aDefaults.Tolerance3d);
-        Assert.Equal(ShapeType.Vertex, aDefaults.DetalizationLevel);
+        Assert.Equal(ShapeKind.Vertex, aDefaults.DetalizationLevel);
         Assert.Equal(ShapeFixParameters.FixMode.NotFix, aDefaults.CreateOpenSolidMode);
         Assert.Equal(aDefaults, new ShapeFixParameters());
         Assert.NotEqual(aDefaults, aDefaults with { FixWireMode = ShapeFixParameters.FixMode.Fix });
@@ -127,7 +127,7 @@ public class XSAlgoTests
         Shape aBox = new MakeBox(1.0, 2.0, 3.0).Shape();
         ulong aBefore = XSAlgoNativeTests.BRepHash(aBox);
         var aParams = new Dictionary<string, string>();
-        aParams["DetalizationLevel"] = ((int)ShapeType.Face).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        aParams["DetalizationLevel"] = ((int)ShapeKind.Face).ToString(System.Globalization.CultureInfo.InvariantCulture);
         aParams["NonManifold"] = "1";
         var aProcessor = new global::Kerf.Engine.Exchange.Framework.ShapeProcessor(aParams);
         Assert.Null(aProcessor.GetContext());
@@ -135,9 +135,9 @@ public class XSAlgoTests
                                                                                                global::Kerf.Engine.Healing.Process.ShapeProcess.Operation.DirectFaces));
         Assert.Equal(aBefore, XSAlgoNativeTests.BRepHash(aBox));
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Face, aProcessor.GetContext()!.GetDetalisation());
+        Assert.Equal(ShapeKind.Face, aProcessor.GetContext()!.GetDetalisation());
         Assert.True(aProcessor.GetContext()!.IsNonManifold);
-        Assert.True(aProcessor.ProcessShape(new Shape(), new global::Kerf.Engine.Healing.Process.ShapeProcess.OperationsFlags()).IsNull);
+        Assert.True(aProcessor.ProcessShape(new Shape(), new global::Kerf.Engine.Healing.Process.ShapeProcess.OperationsFlags()).IsDefault);
 
         // merging an empty history changes nothing
         var TP = new global::Kerf.Engine.Exchange.Framework.Transfer.TransientProcess();
@@ -158,7 +158,7 @@ public class XSAlgoTests
         Shape aResult = aContainer.ProcessShape(aBox, 1e-3, 1.0, "read.step.resource.name", "read.step.sequence", ref anInfo,
                                                        aStatics);
         var aContext = Assert.IsType<global::Kerf.Engine.Healing.Process.ShapeContext>(anInfo);
-        Assert.Equal(ShapeType.Vertex, aContext.GetDetalisation());
+        Assert.Equal(ShapeKind.Vertex, aContext.GetDetalisation());
         Assert.Equal("0.001", aContext.ResourceManager()!.Value("Runtime.Tolerance"));
         Assert.True(aResult.IsSame(aBox) || aResult.TShape()!.IsFrozen);
 
@@ -168,16 +168,16 @@ public class XSAlgoTests
         Assert.Same(aSame, anInfo);
         Assert.True(aContext.IsNonManifold);
         Assert.Equal("DirectFaces", aContext.ResourceManager()!.Value(".exec.op"));
-        Assert.True(aContainer.ProcessShape(new Shape(), 0, 0, "", "", ref anInfo, aStatics).IsNull);
+        Assert.True(aContainer.ProcessShape(new Shape(), 0, 0, "", "", ref anInfo, aStatics).IsDefault);
 
         // CheckPCurve through the container, on a box's working copy
         Shape aCopy = TestCopies.ExactCopyForWrite(aBox, out _);
-        var aFace = ShapeCasts.Face(new Explorer(aCopy, ShapeType.Face).Current());
-        var anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeType.Edge).Current());
+        var aFace = ShapeCasts.Face(new Explorer(aCopy, ShapeKind.Face).Current());
+        var anEdge = ShapeCasts.Edge(new Explorer(aFace, ShapeKind.Edge).Current());
         Assert.True(aContainer.CheckPCurve(anEdge, aFace, 1e-3, false, aStatics));
         // and not on a published shape
-        var aFace2 = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
-        var anEdge2 = ShapeCasts.Edge(new Explorer(aFace2, ShapeType.Edge).Current());
+        var aFace2 = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
+        var anEdge2 = ShapeCasts.Edge(new Explorer(aFace2, ShapeKind.Edge).Current());
         EngineAssert.ThrowsAny<FailureException>(() => aContainer.CheckPCurve(anEdge2, aFace2, 1e-3, false, aStatics));
     }
 }

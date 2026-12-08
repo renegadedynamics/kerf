@@ -202,14 +202,14 @@ internal class Properties
         // 3] then computes the scalar product between this vector and
         //    A.Direction()
 
-        if (_loc.DistanceTo(a.Location) <= Constants.Resolution())
+        if (_loc.DistanceTo(a.Origin) <= Constants.Resolution())
         {
             return (a.Direction.XYZ()).Dot((a.Direction.XYZ()).Multiplied(_inertia));
         }
         else
         {
             Matrix3x3 axisInertia = MatrixOfInertia();
-            global::Kerf.Engine.Measurement.GProp.HOperator(new Point3D(_loc.XYZ() + _g.XYZ()), a.Location, _dim, out Matrix3x3 hMat);
+            global::Kerf.Engine.Measurement.GProp.HOperator(new Point3D(_loc.XYZ() + _g.XYZ()), a.Origin, _dim, out Matrix3x3 hMat);
             axisInertia = axisInertia + hMat;
             return (a.Direction.XYZ()).Dot((a.Direction.XYZ()).Multiplied(axisInertia));
         }

@@ -220,8 +220,8 @@ internal class ModelHealer : ModelAlgo
                 EdgeModel currEdge = dWire.GetEdge(edgeIt);
                 EdgeModel nextEdge = dWire.GetEdge(nextEdgeIt);
 
-                bool isConnected = !GetCommonVertex(currEdge, nextEdge).IsNull
-                                   && !GetCommonVertex(prevEdge, currEdge).IsNull;
+                bool isConnected = !GetCommonVertex(currEdge, nextEdge).IsDefault
+                                   && !GetCommonVertex(prevEdge, currEdge).IsDefault;
 
                 if (isConnected)
                 {
@@ -270,7 +270,7 @@ internal class ModelHealer : ModelAlgo
 
         // This shape is invalid and can lead to exception in this code.
 
-        if (vertex1_1.IsNull || vertex1_2.IsNull)
+        if (vertex1_1.IsDefault || vertex1_2.IsDefault)
         {
             return new Vertex();
         }
@@ -282,7 +282,7 @@ internal class ModelHealer : ModelAlgo
 
         Exploration.Vertices(edge2.GetEdge(), out Vertex vertex2_1, out Vertex vertex2_2);
 
-        if (vertex2_1.IsNull || vertex2_2.IsNull)
+        if (vertex2_1.IsDefault || vertex2_2.IsDefault)
         {
             return new Vertex();
         }
@@ -397,8 +397,8 @@ internal class ModelHealer : ModelAlgo
     private static double ClosestPoint(PntRef refPnt, PntRef fristPnt, PntRef secondPnt, out PntRef closestPnt)
     {
         // Find the most closest end-points.
-        double sqDist1 = refPnt.Value().SquareDistanceTo(fristPnt.Value());
-        double sqDist2 = refPnt.Value().SquareDistanceTo(secondPnt.Value());
+        double sqDist1 = refPnt.Value().DistanceSquaredTo(fristPnt.Value());
+        double sqDist2 = refPnt.Value().DistanceSquaredTo(secondPnt.Value());
         if (sqDist1 < sqDist2)
         {
             closestPnt = fristPnt;
@@ -468,8 +468,8 @@ internal class ModelHealer : ModelAlgo
                                                 double tol)
     {
         double sqTol = tol * tol;
-        return (refPoint.SquareDistanceTo(point1) < sqTol
-                || refPoint.SquareDistanceTo(point2) < sqTol);
+        return (refPoint.DistanceSquaredTo(point1) < sqTol
+                || refPoint.DistanceSquaredTo(point2) < sqTol);
     }
 
     // OCCT's `gp_Pnt2d*` into a discrete pcurve: the pcurve and the point's index. Two are equal when they designate the

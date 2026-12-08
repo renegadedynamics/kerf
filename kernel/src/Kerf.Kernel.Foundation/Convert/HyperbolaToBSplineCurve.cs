@@ -41,8 +41,8 @@ internal class HyperbolaToBSplineCurve : ConicToBSplineCurve
 
         double R = h.MajorRadius;
         double r = h.MinorRadius;
-        Direction2D ox = h.Axis.XDirection;
-        Direction2D oy = h.Axis.YDirection;
+        Direction2D ox = h.Frame.XDirection;
+        Direction2D oy = h.Frame.YDirection;
         double s = (ox.X * oy.Y - ox.Y * oy.X > 0.0) ? 1 : -1;
 
         // poles expressed in the reference mark
@@ -62,7 +62,7 @@ internal class HyperbolaToBSplineCurve : ConicToBSplineCurve
         _poles[3] = new Point2D(R * Math.Cosh(ul), s * r * Math.Sinh(ul));
 
         // replace the bspline in the mark of the hyperbola
-        Transform2D trsf = new Transform2D().WithTransformation(h.Axis.XAxis, Constants.OX2d());
+        Transform2D trsf = new Transform2D().WithChangeOfCoordinates(h.Frame.XAxis, Constants.OX2d());
         _poles[1] = _poles[1].Transformed(trsf);
         _poles[2] = _poles[2].Transformed(trsf);
         _poles[3] = _poles[3].Transformed(trsf);

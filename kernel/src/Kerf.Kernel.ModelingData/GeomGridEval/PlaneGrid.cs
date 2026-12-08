@@ -37,9 +37,9 @@ internal sealed class PlaneGrid : GeomGridEvalGrid.ISurfaceEvaluator
 
         // Extract plane data from geometry
         Plane3D pln = _geom.Plane;
-        Point3D loc = pln.Location;
-        Direction3D xDir = pln.Position.XDirection;
-        Direction3D yDir = pln.Position.YDirection;
+        Point3D loc = pln.Origin;
+        Direction3D xDir = pln.CoordinateSystem.XDirection;
+        Direction3D yDir = pln.CoordinateSystem.YDirection;
 
         // Pre-extract coordinates for performance
         double locX = loc.X;
@@ -82,9 +82,9 @@ internal sealed class PlaneGrid : GeomGridEvalGrid.ISurfaceEvaluator
         NCollection_Array2<Surface.ResD1> result = new(1, nbU, 1, nbV);
 
         Plane3D pln = _geom.Plane;
-        Point3D loc = pln.Location;
-        Direction3D xDir = pln.Position.XDirection;
-        Direction3D yDir = pln.Position.YDirection;
+        Point3D loc = pln.Origin;
+        Direction3D xDir = pln.CoordinateSystem.XDirection;
+        Direction3D yDir = pln.CoordinateSystem.YDirection;
 
         double locX = loc.X;
         double locY = loc.Y;
@@ -135,9 +135,9 @@ internal sealed class PlaneGrid : GeomGridEvalGrid.ISurfaceEvaluator
         NCollection_Array2<Surface.ResD2> result = new(1, nbU, 1, nbV);
 
         Plane3D pln = _geom.Plane;
-        Point3D loc = pln.Location;
-        Direction3D xDir = pln.Position.XDirection;
-        Direction3D yDir = pln.Position.YDirection;
+        Point3D loc = pln.Origin;
+        Direction3D xDir = pln.CoordinateSystem.XDirection;
+        Direction3D yDir = pln.CoordinateSystem.YDirection;
 
         double locX = loc.X;
         double locY = loc.Y;
@@ -191,9 +191,9 @@ internal sealed class PlaneGrid : GeomGridEvalGrid.ISurfaceEvaluator
         NCollection_Array2<Surface.ResD3> result = new(1, nbU, 1, nbV);
 
         Plane3D pln = _geom.Plane;
-        Point3D loc = pln.Location;
-        Direction3D xDir = pln.Position.XDirection;
-        Direction3D yDir = pln.Position.YDirection;
+        Point3D loc = pln.Origin;
+        Direction3D xDir = pln.CoordinateSystem.XDirection;
+        Direction3D yDir = pln.CoordinateSystem.YDirection;
 
         double locX = loc.X;
         double locY = loc.Y;
@@ -257,13 +257,13 @@ internal sealed class PlaneGrid : GeomGridEvalGrid.ISurfaceEvaluator
         if (nu == 1 && nv == 0)
         {
             // D1U = XDir
-            Direction3D xDir = _geom.Plane.Position.XDirection;
+            Direction3D xDir = _geom.Plane.CoordinateSystem.XDirection;
             derivative = new Vector3D(xDir.X, xDir.Y, xDir.Z);
         }
         else if (nu == 0 && nv == 1)
         {
             // D1V = YDir
-            Direction3D yDir = _geom.Plane.Position.YDirection;
+            Direction3D yDir = _geom.Plane.CoordinateSystem.YDirection;
             derivative = new Vector3D(yDir.X, yDir.Y, yDir.Z);
         }
         // All other derivatives are zero

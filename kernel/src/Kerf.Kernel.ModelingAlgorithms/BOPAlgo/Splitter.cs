@@ -73,11 +73,11 @@ internal class Splitter : ToolsProvider
         CheckFiller();
     }
 
-    protected override void BuildResult(ShapeType type)
+    protected override void BuildResult(ShapeKind type)
     {
         base.BuildResult(type);
 
-        if (type == ShapeType.Compound)
+        if (type == ShapeKind.Compound)
         {
             // The method is called for the last time for this operation.
             // If there is only one argument shape and it has been modified into

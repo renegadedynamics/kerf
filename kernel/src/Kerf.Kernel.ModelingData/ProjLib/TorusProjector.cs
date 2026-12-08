@@ -41,8 +41,8 @@ internal class TorusProjector : Projector
 
     private static Point2D EvalPnt2d(in Vector3D ve, in Torus3D to)
     {
-        double x = ve.Dot(new Vector3D(to.Position.XDirection));
-        double y = ve.Dot(new Vector3D(to.Position.YDirection));
+        double x = ve.Dot(new Vector3D(to.CoordinateSystem.XDirection));
+        double y = ve.Dot(new Vector3D(to.CoordinateSystem.YDirection));
         double u, v;
 
         if (Math.Abs(x) > global::Kerf.Engine.Foundation.Precision.PConfusion() || Math.Abs(y) > global::Kerf.Engine.Foundation.Precision.PConfusion())
@@ -62,24 +62,24 @@ internal class TorusProjector : Projector
     {
         _type = global::Kerf.Geometry.CurveKind.Line;
 
-        Vector3D xc = new(c.Position.XDirection);
-        Vector3D yc = new(c.Position.YDirection);
-        Vector3D xt = new(_torus.Position.XDirection);
-        Vector3D yt = new(_torus.Position.YDirection);
-        Vector3D zt = new(_torus.Position.Direction);
-        Vector3D oc = new(_torus.Location, c.Location);
+        Vector3D xc = new(c.Frame.XDirection);
+        Vector3D yc = new(c.Frame.YDirection);
+        Vector3D xt = new(_torus.CoordinateSystem.XDirection);
+        Vector3D yt = new(_torus.CoordinateSystem.YDirection);
+        Vector3D zt = new(_torus.CoordinateSystem.ZDirection);
+        Vector3D oc = new(_torus.Origin, c.Origin);
 
         //  if (OC.Magnitude() < Precision::Confusion()      ||
         //      OC.IsParallel(myTorus.Position().Direction(),
         //		    Precision::Angular())) {
 
         if (oc.Magnitude < global::Kerf.Engine.Foundation.Precision.Confusion()
-            || c.Position.Direction.IsParallel(_torus.Position.Direction, global::Kerf.Engine.Foundation.Precision.Angular()))
+            || c.Frame.ZDirection.IsParallel(_torus.CoordinateSystem.ZDirection, global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             // Iso V
             Point2D p1 = EvalPnt2d(xc, _torus); // evaluate U1
             Point2D p2 = EvalPnt2d(yc, _torus); // evaluate U2
-            double z = oc.Dot(new Vector3D(_torus.Position.Direction));
+            double z = oc.Dot(new Vector3D(_torus.CoordinateSystem.ZDirection));
             z /= _torus.MinorRadius;
 
             double v;
@@ -125,14 +125,14 @@ internal class TorusProjector : Projector
         else
         {
             // Iso U  -> U = angle( Xt, OC)
-            double u = xt.AngleWithRef(oc, xt ^ yt);
+            double u = xt.SignedAngleTo(oc, xt ^ yt);
             if (u < 0.0)
             {
                 u += 2 * M_PI;
             }
 
             // Origin of the line
-            double v1 = oc.AngleWithRef(xc, oc ^ zt);
+            double v1 = oc.SignedAngleTo(xc, oc ^ zt);
             if (v1 < 0.0)
             {
                 v1 += 2 * M_PI;

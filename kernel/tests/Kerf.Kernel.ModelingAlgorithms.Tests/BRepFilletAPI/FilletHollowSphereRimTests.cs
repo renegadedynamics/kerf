@@ -69,7 +69,7 @@ public class FilletHollowSphereRimTests
     {
         Shape body = Hollow(0);
         double whole = body.IntegrateVolume(Precise);
-        Result<Built<Shape>> made = body.Fillet([Rim(body, -3, outer: true)], radius);
+        Result<ShapeWithHistory<Shape>> made = body.Fillet([Rim(body, -3, outer: true)], radius);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.Shape.Validate().IsValid);
         Assert.Equal(whole - Removed(radius), made.Value.Shape.IntegrateVolume(Precise), 1e-4);
@@ -89,7 +89,7 @@ public class FilletHollowSphereRimTests
         Shape chfi3d = body.Fillet([rim], 1.6, new FilletOptions { CheckResult = false }).Value.Shape;
         Assert.True(chfi3d.Validate().IsValid);
         Assert.Equal(505.76138, chfi3d.IntegrateVolume(Precise), 1e-4);
-        Diagnostic? wrong = FilletLimits.VolumeChangeProblem(body, chfi3d, FilletLimits.FilletReaches(body, [new FilletSpec(rim, 1.6)], FilletOptions.Default),
+        Diagnostic? wrong = FilletLimits.VolumeChangeProblem(body, chfi3d, FilletLimits.FilletReaches(body, [new EdgeFillet(rim, 1.6)], FilletOptions.Default),
                                                               "The fillet's result", "a fillet of these radii");
         Assert.NotNull(wrong);
         Assert.Equal(DiagnosticCode.InvalidResult, wrong!.Code);
@@ -97,7 +97,7 @@ public class FilletHollowSphereRimTests
 
         // And the right one, from the seam moved, passes it
         Shape right = body.Fillet([rim], 1.6).Value.Shape;
-        Assert.Null(FilletLimits.VolumeChangeProblem(body, right, FilletLimits.FilletReaches(body, [new FilletSpec(rim, 1.6)], FilletOptions.Default),
+        Assert.Null(FilletLimits.VolumeChangeProblem(body, right, FilletLimits.FilletReaches(body, [new EdgeFillet(rim, 1.6)], FilletOptions.Default),
                                                      "The fillet's result", "a fillet of these radii"));
     }
 
@@ -111,7 +111,7 @@ public class FilletHollowSphereRimTests
         Assert.True(body.Fillet([rim], 1.96).IsSuccess);
         foreach (double radius in (ReadOnlySpan<double>)[1.97, 2, 2.5])
         {
-            Result<Built<Shape>> made = body.Fillet([rim], radius);
+            Result<ShapeWithHistory<Shape>> made = body.Fillet([rim], radius);
             Assert.False(made.IsSuccess);
             Assert.Equal("fillet.no-starting-solution", made.Error!.Code.Value);
         }
@@ -126,7 +126,7 @@ public class FilletHollowSphereRimTests
         Shape body = Hollow(0), clear = Hollow(3 * Math.PI / 4);
         foreach (double radius in (ReadOnlySpan<double>)[0.5, 1, 1.6])
         {
-            Result<Built<Shape>> made = body.Fillet([Rim(body, z, outer)], radius);
+            Result<ShapeWithHistory<Shape>> made = body.Fillet([Rim(body, z, outer)], radius);
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.True(made.Value.Shape.Validate().IsValid);
             Assert.Equal(clear.Fillet([Rim(clear, z, outer)], radius).Value.Shape.IntegrateVolume(Precise),
@@ -145,7 +145,7 @@ public class FilletHollowSphereRimTests
         Shape chfi3d = body.Chamfer([rim], length, new ChamferOptions { CheckResult = false }).Value.Shape;
         Assert.True(chfi3d.Validate().IsValid);
         Assert.Equal(wrongVolume, chfi3d.IntegrateVolume(Precise), 1e-4);
-        Result<Built<Shape>> made = body.Chamfer([rim], length);
+        Result<ShapeWithHistory<Shape>> made = body.Chamfer([rim], length);
         Assert.False(made.IsSuccess);
         Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
         Assert.Contains("The chamfer's result is wrong: its volume is", made.Error.Message, StringComparison.Ordinal);
@@ -160,7 +160,7 @@ public class FilletHollowSphereRimTests
         Edge rim = Rim(clear, -3, outer: true);
         Shape result = clear.Fillet([rim], 1.6).Value.Shape;
         static bool Floor(Face f) => new FaceSurfaceAdaptor(f) is var s && s.GetType() == SurfaceKind.Plane
-                                     && Math.Abs(Math.Abs(s.Plane().Axis.Direction.Z) - 1) < 1e-9 && Math.Abs(s.Plane().Location.Z + 3) < 1e-9;
+                                     && Math.Abs(Math.Abs(s.Plane().Axis.Direction.Z) - 1) < 1e-9 && Math.Abs(s.Plane().Origin.Z + 3) < 1e-9;
         static bool Outer(Face f) => new FaceSurfaceAdaptor(f) is var s && s.GetType() == SurfaceKind.Sphere && Math.Abs(s.Sphere().Radius - 10) < 1e-9;
         Face[] blends = [.. result.AllFaces().Distinct().Where(f => new FaceSurfaceAdaptor(f).GetType() is not (SurfaceKind.Plane or SurfaceKind.Sphere))];
         Face[] supports = [.. clear.AllFaces().Distinct().Where(f => Floor(f) || Outer(f))];

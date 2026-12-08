@@ -327,7 +327,7 @@ internal class ComposeShellFixer : RootFixer
             _toEnter     = false;
             _overlay     = null;
             _ownsOverlay = false;
-            if (!_face.IsNull)
+            if (!_face.IsDefault)
             {
                 _overlay = WorkingOverlay.ForTool(_face, Context(), out _ownsOverlay);
             }
@@ -359,7 +359,7 @@ internal class ComposeShellFixer : RootFixer
     {
         Direction2D dir = line.Direction;
         var n = new Direction2D(-dir.Y, dir.X);
-        return n.XY() * (p.XY() - line.Location.XY());
+        return n.XY() * (p.XY() - line.Origin.XY());
     }
 
     // Define position of point relative to line
@@ -378,7 +378,7 @@ internal class ComposeShellFixer : RootFixer
     // Compute parameter of point on line
     private static double ParamPointOnLine(in Point2D p, in Line2D line)
     {
-        return line.Direction.XY() * (p.XY() - line.Location.XY());
+        return line.Direction.XY() * (p.XY() - line.Origin.XY());
     }
 
     // Compute parameter of two points on line (as intersection of segment)
@@ -411,7 +411,7 @@ internal class ComposeShellFixer : RootFixer
     // Compute projection of point on line
     private static Point2D ProjectPointOnLine(in Point2D p, in Line2D line)
     {
-        return new Point2D(line.Location.XY() + line.Direction.XY() * ParamPointOnLine(p, line));
+        return new Point2D(line.Origin.XY() + line.Direction.XY() * ParamPointOnLine(p, line));
     }
 
     // Apply context to one edge in the wire and put result into this wire
@@ -425,7 +425,7 @@ internal class ComposeShellFixer : RootFixer
             return 1;
         }
 
-        if (res.Type == ShapeType.Edge)
+        if (res.Type == ShapeKind.Edge)
         {
             wire.SetEdge(iedge, ShapeCasts.Edge(res));
             return 1;
@@ -438,7 +438,7 @@ internal class ComposeShellFixer : RootFixer
         for (var it = new Iterator(res); it.More(); it.Next())
         {
             Edge E = ShapeCasts.Edge(it.Value());
-            if (!E.IsNull)
+            if (!E.IsDefault)
             {
                 segw.Add(E);
             }
@@ -519,9 +519,9 @@ internal class ComposeShellFixer : RootFixer
         for (var iw = new Iterator(_face, false); iw.More(); iw.Next())
         {
             Shape tmpW = Context()!.InternalApply(iw.Value());
-            if (tmpW.Type != ShapeType.Wire)
+            if (tmpW.Type != ShapeKind.Wire)
             {
-                if (tmpW.Type == ShapeType.Vertex)
+                if (tmpW.Type == ShapeKind.Vertex)
                 {
                     var seg = new WireSegmentFixer(); //(( isOuter ? TopAbs_REVERSED : TopAbs_FORWARD ) );
                     seg.SetVertex(ShapeCasts.Vertex(tmpW));
@@ -715,7 +715,7 @@ internal class ComposeShellFixer : RootFixer
                     {
                         if (begin)
                         {
-                            shift = ShapeAnalysisAnalysis.AdjustByPeriod(p2d.X, line.Location.X, _uPeriod);
+                            shift = ShapeAnalysisAnalysis.AdjustByPeriod(p2d.X, line.Origin.X, _uPeriod);
                         }
                         else if (j == 0)
                         {
@@ -727,7 +727,7 @@ internal class ComposeShellFixer : RootFixer
                     {
                         if (begin)
                         {
-                            shift = ShapeAnalysisAnalysis.AdjustByPeriod(p2d.Y, line.Location.Y, _vPeriod);
+                            shift = ShapeAnalysisAnalysis.AdjustByPeriod(p2d.Y, line.Origin.Y, _vPeriod);
                         }
                         else if (j == 0)
                         {
@@ -872,7 +872,7 @@ internal class ComposeShellFixer : RootFixer
         {
             p = p.Transformed(t);
         }
-        return pos.SquareDistanceTo(p) <= tol * tol ? 1 : 0;
+        return pos.DistanceSquaredTo(p) <= tol * tol ? 1 : 0;
     }
 
     private static void DefinePatch(in WireSegmentFixer wire, int code, bool isCutByU, int cutIndex, int number = -1)
@@ -931,7 +931,7 @@ internal class ComposeShellFixer : RootFixer
         var t = new Transform3D();
         if (!_loc.IsIdentity)
         {
-            t = _loc.Inverted().Transformation;
+            t = _loc.Inverted().Transform;
         }
 
         // Processing edge by edge (assuming that split points are sorted along the wire)
@@ -1180,9 +1180,9 @@ internal class ComposeShellFixer : RootFixer
                 }
 
                 // if not adjusted, make new vertex
-                if (v.IsNull)
+                if (v.IsDefault)
                 {
-                    b.MakeVertex(ref v, currPnt.Transformed(_loc.Transformation), tolEdge);
+                    b.MakeVertex(ref v, currPnt.Transformed(_loc.Transform), tolEdge);
                     vertices.Append(v);
                 }
                 // else adjusted to end, fill all resting vertices
@@ -1471,7 +1471,7 @@ internal class ComposeShellFixer : RootFixer
                 // compute shifts and adjust points adjust
                 if (closedDir < 0)
                 {
-                    double x = line.Location.X;
+                    double x = line.Origin.X;
                     double shift = ShapeAnalysisAnalysis.AdjustToPeriod(umin, x - _uPeriod, x);
                     if (shift != 0.0)
                     {
@@ -1491,7 +1491,7 @@ internal class ComposeShellFixer : RootFixer
                 }
                 else if (closedDir > 0)
                 {
-                    double y = line.Location.Y;
+                    double y = line.Origin.Y;
                     double shift = ShapeAnalysisAnalysis.AdjustToPeriod(vmin, y - _vPeriod, y);
                     if (shift != 0.0)
                     {
@@ -1955,7 +1955,7 @@ internal class ComposeShellFixer : RootFixer
             double tol2 = Min(Tool.Tolerance(v2), maxTol);
             Point3D p1 = Tool.Pnt(v1);
             Point3D p2 = Tool.Pnt(v2);
-            double d = p1.SquareDistanceTo(p2);
+            double d = p1.DistanceSquaredTo(p2);
             if (splitLinePar[i] - splitLinePar[i - 1] < Kerf.Engine.Foundation.Precision.PConfusion()
                 || (canbeMerged && (d <= (tol1 * tol1) || d <= (tol2 * tol2))))
             { // BRepTools::Compare(V1, V2)) ) {
@@ -2324,9 +2324,9 @@ internal class ComposeShellFixer : RootFixer
             Point3D midPnt3d = myGrid.Value(midPnt.X, midPnt.Y);
             if (!myLoc.IsIdentity)
             {
-                midPnt3d = midPnt3d.Transformed(myLoc.Transformation);
+                midPnt3d = midPnt3d.Transformed(myLoc.Transform);
             }
-            if (midPnt3d.SquareDistanceTo(pnt) > tol2)
+            if (midPnt3d.DistanceSquaredTo(pnt) > tol2)
             {
                 return 0;
             }
@@ -2566,7 +2566,7 @@ internal class ComposeShellFixer : RootFixer
                     // thus avoiding bad effects on overlapping edges
                     double ctol = Max(edgeTol, Tool.Tolerance(endV /*lastEdge*/));
                     bool conn = IsCoincided(endPnt, lPnt, _uResolution, _vResolution, ctol);
-                    double dist = endPnt.SquareDistanceTo(lPnt);
+                    double dist = endPnt.DistanceSquaredTo(lPnt);
 
                     // check if case is better than last found
                     int w1 = (sp ? 16 : 0) + (conn ? 4 : 0) + (!misor ? 8 : 0);
@@ -2642,7 +2642,7 @@ internal class ComposeShellFixer : RootFixer
                 break; // stop when no free segments available
             }
             // for first segment, remember start point
-            if (endV.IsNull)
+            if (endV.IsDefault)
             {
                 firstEdge = sbwd.Edge(1);
                 firstV = sae.FirstVertex(firstEdge);
@@ -2651,7 +2651,7 @@ internal class ComposeShellFixer : RootFixer
             }
 
             // update last edge and vertex (only for not short segments)
-            bool doupdate = (index != 0 && (shorts[index] <= 0 || endV.IsNull));
+            bool doupdate = (index != 0 && (shorts[index] <= 0 || endV.IsDefault));
             if (doupdate)
             {
                 lastEdge = sbwd.Edge(sbwd.EdgeCount);
@@ -2742,7 +2742,7 @@ internal class ComposeShellFixer : RootFixer
                         continue;
                     }
                     sae.GetEndTangent2d(sbwd.Edge(k), _face, false, out Point2D pp, out vec);
-                    double dist = pp.SquareDistanceTo(p2d);
+                    double dist = pp.DistanceSquaredTo(p2d);
                     if (sp && !samepatch)
                     {
                         minj = j;
@@ -2828,7 +2828,7 @@ internal class ComposeShellFixer : RootFixer
             var newFace = new Face();
             b.MakeFace(ref newFace, surf, _loc, Kerf.Engine.Foundation.Precision.Confusion());
             Shape aSH = loops.Value(1);
-            if (aSH.Type != ShapeType.Wire)
+            if (aSH.Type != ShapeKind.Wire)
             {
                 return;
             }
@@ -2863,7 +2863,7 @@ internal class ComposeShellFixer : RootFixer
             Point2D unp;
             Wire wr;
             Shape shape = loops[i];
-            if (shape.Type != ShapeType.Wire
+            if (shape.Type != ShapeKind.Wire
                 || (shape.Orientation != Forward && shape.Orientation != Reversed))
             {
                 continue;
@@ -2908,7 +2908,7 @@ internal class ComposeShellFixer : RootFixer
                     continue;
                 }
                 Shape shape2 = loops[j];
-                if (shape2.Type != ShapeType.Wire
+                if (shape2.Type != ShapeKind.Wire
                     || (shape2.Orientation != Forward && shape2.Orientation != Reversed))
                 {
                     continue;
@@ -3021,7 +3021,7 @@ internal class ComposeShellFixer : RootFixer
             for (j = 1; j <= loops.Length(); j++)
             {
                 Point2D unp;
-                if (loops[j].Type == ShapeType.Wire)
+                if (loops[j].Type == ShapeKind.Wire)
                 {
                     Wire bw = ShapeCasts.Wire(loops[j]);
                     var ew = new Iterator(bw);
@@ -3037,7 +3037,7 @@ internal class ComposeShellFixer : RootFixer
                     }
                     unp = cw.Value(0.5 * (cf + cl));
                 }
-                else if (loops[j].Type == ShapeType.Vertex)
+                else if (loops[j].Type == ShapeKind.Vertex)
                 {
                     Vertex v = ShapeCasts.Vertex(loops[j]);
                     Point3D p = Tool.Pnt(v);
@@ -3062,7 +3062,7 @@ internal class ComposeShellFixer : RootFixer
             for (j = 1; j <= holes.Length(); j++)
             {
                 Shape sh = holes[j];
-                if (sh.Type == ShapeType.Vertex)
+                if (sh.Type == ShapeKind.Vertex)
                 {
                     Vertex newV = TransferParametersProjAnalysis.InternalCopyNMVertex(ShapeCasts.Vertex(sh), newFace, _face);
                     Context()!.Replace(sh, newV);
@@ -3081,7 +3081,7 @@ internal class ComposeShellFixer : RootFixer
                 for (j = 1; j <= loops.Length(); j++)
                 {
                     Shape sh = loops[j];
-                    if (sh.Type == ShapeType.Wire
+                    if (sh.Type == ShapeKind.Wire
                         && (sh.Orientation == Forward || sh.Orientation == Reversed))
                     {
                         roots.Append(loops[j]);
@@ -3130,7 +3130,7 @@ internal class ComposeShellFixer : RootFixer
                         Point2D pl1 = c21.Value(l1);
                         Point2D pf2 = c22.Value(f2);
                         Point2D pl2 = c22.Value(l2);
-                        if (ReferenceEquals(c21, c22) || pf1.SquareDistanceTo(pf2) < dPreci || pl1.SquareDistanceTo(pl2) < dPreci)
+                        if (ReferenceEquals(c21, c22) || pf1.DistanceSquaredTo(pf2) < dPreci || pl1.DistanceSquaredTo(pl2) < dPreci)
                         {
                             var shift = new Vector2D(0.0, 0.0);
                             if (_uClosed && Math.Abs(pf2.X - pl2.X) < Kerf.Engine.Foundation.Precision.PConfusion())

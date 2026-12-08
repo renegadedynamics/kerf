@@ -10,7 +10,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -187,6 +187,6 @@ public class ShapeFix_WireVertexTests
         Wire aResult = sfwv.InternalWire();
         Assert.False(aResult.TShape()!.IsFrozen);
         Assert.True(ReferenceEquals(sbwd.Edge(1).TShape(), aFirst.TShape())); // in place: the same edges
-        Assert.Equal(ShapeType.Edge, sbwd.Edge(1).Type);
+        Assert.Equal(ShapeKind.Edge, sbwd.Edge(1).Type);
     }
 }

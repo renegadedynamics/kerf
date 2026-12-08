@@ -21,8 +21,8 @@ public class TutorialExamplesTests
         Check.AlmostEqual(80 * 60 * 10 - 4 * Math.PI * 5 * 5 * 10, plate.Volume, 5);
         Assert.Equal(10, plate.Faces().Count);
         // The holes' walls, found by type rather than by index
-        Assert.Equal(4, plate.Faces().Where(GeomType.Cylinder).Count);
-        Assert.All(plate.Faces().Where(GeomType.Cylinder), f => Check.AlmostEqual(5, f.Radius!.Value, 7));
+        Assert.Equal(4, plate.Faces().Where(GeometryKind.Cylinder).Count);
+        Assert.All(plate.Faces().Where(GeometryKind.Cylinder), f => Check.AlmostEqual(5, f.Radius!.Value, 7));
     }
 
     [Fact]
@@ -51,8 +51,8 @@ public class TutorialExamplesTests
         Sketch profile = new Circle(20) - new Rectangle(10, 10);
         Result<Part> pocketed =
             from disc in Extrude(profile, 5)
-            let top = disc.Faces().Where(GeomType.Plane).OrderBy(Axis.Z).Last()
-            from pocket in Extrude(new Plane(top) * (new Pos(12, 0) * new Circle(4)), -2)
+            let top = disc.Faces().Where(GeometryKind.Plane).OrderBy(Axis.Z).Last()
+            from pocket in Extrude(new Plane(top) * (new Translation(12, 0) * new Circle(4)), -2)
             from cut in disc.Subtract(pocket)
             select cut;
 

@@ -28,28 +28,28 @@ public static partial class ShellExtensions
         internal Point3D CenterOfShell()
         {
             self.NeedsGeometry("center");
-            return self.MassProperties(Dimension.Length).CentreOfMass;
+            return TopoUtil.MassOf(self, Dimension.Length).CenterOfMass;
         }
 
         /// <summary>The location on the face of the shell nearest <paramref name="surfacePoint"/>.</summary>
-        public Location LocationAt(Point3D surfacePoint, Vector3D? xDir = null) =>
-            self.Faces().OrderBy(f => f.DistanceTo(surfacePoint)).First().LocationAt(surfacePoint, xDir);
+        public Location LocationAt(Point3D surfacePoint, Vector3D? xDirection = null) =>
+            self.Faces().OrderBy(f => f.DistanceTo(surfacePoint)).First().LocationAt(surfacePoint, xDirection);
 
         // ---- Sheet metal ----
 
         /// <summary>The cylindrical faces: on a sheet metal shell, the bends.</summary>
-        public ShapeList<Face> Bends() => self.Faces().Where(GeomType.Cylinder);
+        public ShapeList<Face> Bends() => self.Faces().Where(GeometryKind.Cylinder);
 
         /// <summary>The planar faces: on a sheet metal shell, the base, walls and whatever the bends join.</summary>
-        public ShapeList<Face> Flats() => self.Faces().Where(GeomType.Plane);
+        public ShapeList<Face> Flats() => self.Faces().Where(GeometryKind.Plane);
 
         /// <summary>The straight edges between two flats that still lie in one plane: the lines the sheet can be folded on.</summary>
         public ShapeList<Edge> FoldLines() =>
-            new(self.Edges().Where(e => e.GeomType == GeomType.Line && TwoD.CoplanarPair(e, self) is not null));
+            new(self.Edges().Where(e => e.GeomType == GeometryKind.Line && TwoD.CoplanarPair(e, self) is not null));
 
         /// <summary>The free edges of the sheet's flats: what a flange or hem consumes (a bend's free edges aren't rims).</summary>
         public ShapeList<Edge> Rims() =>
-            new(self.Edges().Where(e => OneD.ConnectedFaces(e, self) is [var only] && only.GeomType == GeomType.Plane));
+            new(self.Edges().Where(e => OneD.ConnectedFaces(e, self) is [var only] && only.GeomType == GeometryKind.Plane));
 
         /// <summary>
         /// This sheet trimmed by cutters, keeping its flats and bends. A solid cuts every face it passes through, so a cutout
@@ -81,7 +81,7 @@ public static partial class ShellExtensions
                 var used = new HashSet<Face>(ShapeComparer<Face>.Same);
                 foreach (var face in remaining)
                 {
-                    var matching = planes.Where(c => face.GeomType == GeomType.Plane && c.GeomType == GeomType.Plane
+                    var matching = planes.Where(c => face.GeomType == GeometryKind.Plane && c.GeomType == GeometryKind.Plane
                                                      && face.IsCoplanar(new Plane(c))).ToList();
                     used.UnionWith(matching);
                     if (matching.Count == 0)
@@ -109,12 +109,12 @@ public static partial class ShellExtensions
         // ---- Factories ----
 
         /// <summary>A wire extruded into a shell.</summary>
-        public static Shell Extrude(Wire obj, Vector3D direction) => (Shell)TopoUtil.Extrude(obj, direction);
+        public static Shell Extrude(Wire shape, Vector3D direction) => (Shell)TopoUtil.Extrude(shape, direction);
 
         /// <summary>
         /// A loft through wires (open or closed), optionally starting or ending with a vertex; ruled (stepped) or smooth.
         /// </summary>
-        public static Shell MakeLoft(IEnumerable<Shape> objects, bool ruled = false) => (Shell)TopoUtil.MakeLoft(objects, false, ruled);
+        public static Shell MakeLoft(IEnumerable<Shape> shapes, bool ruled = false) => (Shell)TopoUtil.MakeLoft(shapes, false, ruled);
 
         /// <summary>A 1D profile revolved through <paramref name="angle"/> degrees about an axis.</summary>
         public static Shell Revolve(Shape profile, double angle, Axis axis)
@@ -127,14 +127,14 @@ public static partial class ShellExtensions
         }
 
         /// <summary>A shell swept through a sequence of profiles (wires) along a path, not closed into a solid.</summary>
-        public static Shell SweepMulti(IEnumerable<Wire> profiles, IShape1D path, bool isFrenet = false, SweepMode? binormal = null) =>
+        public static Shell SweepMulti(IEnumerable<Wire> profiles, IShape1D path, bool isFrenet = false, SweepGuide? guide = null) =>
             Failures.Doing(() => "multi-section sweep", () =>
-                TopoUtil.Downcast(SolidExtensions.SweepMultiCore(profiles, path, false, isFrenet, binormal)).TryAs(out Shell shell)
+                TopoUtil.Downcast(SolidExtensions.SweepMultiCore(profiles, path, false, isFrenet, guide)).TryAs(out Shell shell)
                     ? shell
-                    : throw Failures.Expected(Sweeps.SweepFailed, "The multi-section sweep didn't make one shell."));
+                    : throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The multi-section sweep didn't make one shell."));
 
         /// <summary>A 1D profile swept along a 1D path.</summary>
-        public static Shell Sweep(Shape profile, Shape path, Transition transition = Transition.Transformed)
+        public static Shell Sweep(Shape profile, Shape path, TransitionMode transition = TransitionMode.Transformed)
         {
             var profileWire = Wire.Make(profile.Edges());
             var pathWire = Wire.Make(Wire.Make(path.Edges()).OrderEdges());
@@ -161,11 +161,11 @@ public static partial class ShellExtensions
 
         /// <summary>
         /// <see cref="MakeSheet(IEnumerable{Face}, bool)"/> joining only the touching coplanar pairs that include one of
-        /// <paramref name="fresh"/>: what has just arrived merges into what it touches, while seams already in the sheet stay.
+        /// <paramref name="newFaces"/>: what has just arrived merges into what it touches, while seams already in the sheet stay.
         /// </summary>
-        public static Shell MakeSheet(IEnumerable<Face> faces, IEnumerable<Face> fresh)
+        public static Shell MakeSheet(IEnumerable<Face> faces, IEnumerable<Face> newFaces)
         {
-            var list = TwoD.MergeCoplanarFaces(faces.ToList(), fresh).Faces;
+            var list = TwoD.MergeCoplanarFaces(faces.ToList(), newFaces).Faces;
             return ShellExtensions.SewnSheet(list, list.Select(f => ModelHistory.Of([f])).OfType<ModelHistory>().ToList());
         }
     }
@@ -209,9 +209,9 @@ public static partial class ShellExtensions
             return default(Shell);
         foreach (var face in faces)
         {
-            if (face.GeomType is not (GeomType.Plane or GeomType.Cylinder))
+            if (face.GeomType is not (GeometryKind.Plane or GeometryKind.Cylinder))
                 throw new ArgumentException("a sheet has only planar and cylindrical faces");
-            if (face.GeomType == GeomType.Cylinder && face.Radius is not > 0)
+            if (face.GeomType == GeometryKind.Cylinder && face.Radius is not > 0)
                 throw new ArgumentException("a sheet's cylindrical faces need a positive radius");
         }
         // BRepBuilderAPI_Sewing's defaults; its history records the faces it rebuilt, the edges and vertices it merged, and
@@ -252,14 +252,14 @@ internal static class TwoD
     {
         // Non-destructive, as all the modelling layer's Booleans: the inputs' tolerances are left alone
         var result = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [edge], [splitVertex]), () => "split").Shape;
-        return [.. result.Explore<Edge>()];
+        return [.. result.SubShapes<Edge>()];
     }
 
     /// <summary>The two coplanar flats an edge lies between, if that is what it does.</summary>
     internal static (Face, Face)? CoplanarPair(Edge edge, Shape sheet)
     {
         var beside = OneD.ConnectedFaces(edge, sheet).Select(f => f).ToList();
-        if (beside.Count != 2 || beside.Any(f => f.GeomType != GeomType.Plane))
+        if (beside.Count != 2 || beside.Any(f => f.GeomType != GeometryKind.Plane))
             return null;
         var normals = beside.Select(f => f.NormalAt(f.Center())).ToList();
         if (normals[0].Cross(normals[1]).Magnitude > Constants.Tolerance)
@@ -270,7 +270,7 @@ internal static class TwoD
     /// <summary>The coplanar flat across a straight edge of <paramref name="face"/>, if there is one.</summary>
     internal static Face? FoldPartnerOf(Edge edge, Face face, Shape sheet)
     {
-        if (edge.GeomType != GeomType.Line || CoplanarPair(edge, sheet) is not var (a, b))
+        if (edge.GeomType != GeometryKind.Line || CoplanarPair(edge, sheet) is not var (a, b))
             return null;
         return !a.IsSame(face) ? a : !b.IsSame(face) ? b : null;
     }
@@ -292,12 +292,12 @@ internal static class TwoD
             for (int i = 0; i < merged.Count && !changed; i++)
             {
                 var first = merged[i];
-                if (first.GeomType != GeomType.Plane)
+                if (first.GeomType != GeometryKind.Plane)
                     continue;
                 for (int j = i + 1; j < merged.Count; j++)
                 {
                     var second = merged[j];
-                    if (second.GeomType != GeomType.Plane || !(movable[i] || movable[j])
+                    if (second.GeomType != GeometryKind.Plane || !(movable[i] || movable[j])
                         || !first.IsCoplanar(new Plane(second)) || first.DistanceTo(second) > Constants.Tolerance)
                         continue;
                     if (first.Fuse(second).TryAs(out Face fused))

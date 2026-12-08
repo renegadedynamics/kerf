@@ -44,7 +44,7 @@ public class ConvexHullOfEdgesTests
         // A line's end 30 from a circle of radius 10's centre: the tangents from it meet the circle at acos(1/3)
         var hull = Wire.MakeConvexHull([Edge.MakeCircle(10), Edge.MakeLine(new Point3D(30, 0, 0), new Point3D(30, 0.5, 0))]);
         double angle = Math.Acos(10.0 / 30);
-        foreach (var edge in hull.Edges().Where(e => e.GeomType == GeomType.Line && e.Length > 1))
+        foreach (var edge in hull.Edges().Where(e => e.GeomType == GeometryKind.Line && e.Length > 1))
         {
             // Each tangent line is perpendicular to the radius where it touches
             var touch = new[] { edge.PositionAt(0), edge.PositionAt(1) }.MinBy(p => Math.Abs(p.ToVector().Magnitude - 10));
@@ -73,7 +73,7 @@ public class ConvexHullOfEdgesTests
         {
             var curve = e.AsCurve();
             var range = curve.Range;
-            return e.Positions(deflection).Concat(Enumerable.Range(0, 4000).Select(i => curve.Evaluate(range.Min + (range.Max - range.Min) * i / 3999)));
+            return e.Positions(deflection).Concat(Enumerable.Range(0, 4000).Select(i => curve.Evaluate(range.Minimum + (range.Maximum - range.Minimum) * i / 3999)));
         }).Select(p => (p.X, p.Y)).ToList();
         var cycle = ConvexHull2D.Simplices(dense);
         double area = 0.5 * cycle.Sum(s => dense[s.Item1].X * dense[s.Item2].Y - dense[s.Item2].X * dense[s.Item1].Y);

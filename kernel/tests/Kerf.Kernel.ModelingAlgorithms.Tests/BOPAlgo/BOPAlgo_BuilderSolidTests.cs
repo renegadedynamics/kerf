@@ -13,7 +13,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -31,7 +31,7 @@ public class BOPAlgo_BuilderSolidTests
         NCollection_List<Shape> aLF = new();
         foreach (Shape aS in theShapes)
         {
-            for (Explorer anExp = new(aS, ShapeType.Face); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(aS, ShapeKind.Face); anExp.More(); anExp.Next())
             {
                 aLF.Append(anExp.Current());
             }
@@ -51,7 +51,7 @@ public class BOPAlgo_BuilderSolidTests
 
     private static double Volume(in Shape theS) => MassPropertiesBuilder.VolumeProperties(theS).Mass();
 
-    private static int Count(in Shape theS, ShapeType theType)
+    private static int Count(in Shape theS, ShapeKind theType)
     {
         int aNb = 0;
         for (Iterator anIt = new(theS); anIt.More(); anIt.Next())
@@ -68,8 +68,8 @@ public class BOPAlgo_BuilderSolidTests
         BuilderSolid aBS = BuildSolids(Faces(aBox));
         Assert.Equal(1, aBS.Areas().Extent());
         Shape aSolid = aBS.Areas().First();
-        Assert.Equal(ShapeType.Solid, aSolid.Type);
-        Assert.Equal(1, Count(aSolid, ShapeType.Shell));
+        Assert.Equal(ShapeKind.Solid, aSolid.Type);
+        Assert.Equal(1, Count(aSolid, ShapeKind.Shell));
         Assert.Equal(6.0, Volume(aSolid), 1e-9);
         Assert.True(new Analyzer(aSolid).IsValid());
         Assert.Single(aBS.GetBoxesMap());
@@ -100,7 +100,7 @@ public class BOPAlgo_BuilderSolidTests
         BuilderSolid aBS = BuildSolids(Faces(anOuter, anInner));
         Assert.Equal(1, aBS.Areas().Extent());
         Shape aSolid = aBS.Areas().First();
-        Assert.Equal(2, Count(aSolid, ShapeType.Shell));
+        Assert.Equal(2, Count(aSolid, ShapeKind.Shell));
         Assert.Equal(64.0 - 8.0, Volume(aSolid), 1e-9);
         Assert.True(new Analyzer(aSolid).IsValid());
     }
@@ -124,9 +124,9 @@ public class BOPAlgo_BuilderSolidTests
         BuilderSolid aBS = BuildSolids(aLF);
         Assert.Equal(1, aBS.Areas().Extent());
         Shape aSolid = aBS.Areas().First();
-        Assert.Equal(2, Count(aSolid, ShapeType.Shell));
+        Assert.Equal(2, Count(aSolid, ShapeKind.Shell));
         int aNbInternal = 0;
-        for (Explorer anExp = new(aSolid, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aSolid, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             if (anExp.Current().Orientation == Internal)
             {
@@ -143,7 +143,7 @@ public class BOPAlgo_BuilderSolidTests
         aBS2.SetShapes(aLF);
         aBS2.SetAvoidInternalShapes(true);
         aBS2.Perform();
-        Assert.Equal(1, Count(aBS2.Areas().First(), ShapeType.Shell));
+        Assert.Equal(1, Count(aBS2.Areas().First(), ShapeKind.Shell));
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class BOPAlgo_BuilderSolidTests
         aLF.Append(aFace);
         BuilderSolid aBS = BuildSolids(aLF);
         Assert.Equal(1, aBS.Areas().Extent());
-        Assert.Equal(1, Count(aBS.Areas().First(), ShapeType.Shell));
+        Assert.Equal(1, Count(aBS.Areas().First(), ShapeKind.Shell));
         Assert.True(aBS.HasWarning(typeof(AlertSolidBuilderUnusedFaces)));
     }
 
@@ -166,7 +166,7 @@ public class BOPAlgo_BuilderSolidTests
         aLF.Append(aFace);
         BuilderSolid aBS = BuildSolids(aLF);
         Assert.Equal(1, aBS.Areas().Extent());
-        Assert.Equal(1, Count(aBS.Areas().First(), ShapeType.Shell));
+        Assert.Equal(1, Count(aBS.Areas().First(), ShapeKind.Shell));
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public class BOPAlgo_BuilderSolidTests
         Assert.Equal(12, aLF.Extent());
         // the common edge is shared by four faces
         IndexedMap<Shape, NCollection_List<Shape>> aMEF = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aSewn, ShapeType.Edge, ShapeType.Face, aMEF);
+        Exploration.MapShapesAndAncestors(aSewn, ShapeKind.Edge, ShapeKind.Face, aMEF);
         bool isShared = false;
         for (int i = 0; i < aMEF.Count; i++)
         {
@@ -298,18 +298,18 @@ public class BOPAlgo_BuilderSolidTests
         BuilderTools.FillInternals(aLS, aLParts, new Dictionary<Shape, NCollection_List<Shape>>(ShapeHasher.Instance),
                                     new IntersectionContext());
         // the solid holds its shell, the internal vertex, the internal edge and an internal shell of the face
-        Assert.Equal(2, Count(aSolid, ShapeType.Shell));
-        Assert.Equal(1, Count(aSolid, ShapeType.Vertex));
-        Assert.Equal(1, Count(aSolid, ShapeType.Edge));
+        Assert.Equal(2, Count(aSolid, ShapeKind.Shell));
+        Assert.Equal(1, Count(aSolid, ShapeKind.Vertex));
+        Assert.Equal(1, Count(aSolid, ShapeKind.Edge));
         for (Iterator anIt = new(aSolid); anIt.More(); anIt.Next())
         {
             Shape aS = anIt.Value();
-            if (aS.Type == ShapeType.Vertex)
+            if (aS.Type == ShapeKind.Vertex)
             {
                 Assert.True(aS.IsSame(aVIn));
                 Assert.Equal(Internal, aS.Orientation);
             }
-            else if (aS.Type == ShapeType.Edge)
+            else if (aS.Type == ShapeKind.Edge)
             {
                 Assert.True(aS.IsSame(anEIn));
                 Assert.Equal(Internal, aS.Orientation);
@@ -324,23 +324,23 @@ public class BOPAlgo_BuilderSolidTests
         // no edge, one edge, then the twelve edges of a box (already sharing their vertices)
         Shape aWires = new();
         Assert.Equal(1, BuilderTools.EdgesToWires(new MakeVertex(new Point3D(0, 0, 0)).Shape(), ref aWires, true));
-        Assert.True(aWires.IsNull);
+        Assert.True(aWires.IsDefault);
 
         Shape anEdge = new MakeEdge(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Shape();
         Assert.Equal(0, BuilderTools.EdgesToWires(anEdge, ref aWires, true));
-        Assert.Equal(1, Count(aWires, ShapeType.Wire));
+        Assert.Equal(1, Count(aWires, ShapeKind.Wire));
 
         Shape aBox = Box(0, 0, 0, 1, 2, 3);
         Assert.Equal(0, BuilderTools.EdgesToWires(aBox, ref aWires, true));
         IndexedSet<Shape> aMEIn = new(ShapeHasher.Instance), aMEOut = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aBox, ShapeType.Edge, aMEIn);
-        Exploration.MapShapes(aWires, ShapeType.Edge, aMEOut);
+        Exploration.MapShapes(aBox, ShapeKind.Edge, aMEIn);
+        Exploration.MapShapes(aWires, ShapeKind.Edge, aMEOut);
         Assert.Equal(12, aMEIn.Count);
         for (int i = 1; i <= 12; i++)
         {
             Assert.True(aMEOut.Contains(aMEIn[i - 1]));
         }
-        Assert.True(Count(aWires, ShapeType.Wire) >= 1);
+        Assert.True(Count(aWires, ShapeKind.Wire) >= 1);
     }
 
     [Fact]

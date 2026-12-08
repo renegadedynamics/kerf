@@ -25,7 +25,7 @@ public class BRepFill_TrimSurfaceToolTests
     private static (Face Face, Edge Bottom) Rectangle()
     {
         Face aFace = new MakeFace(new Plane3D(), 0.0, 10.0, 0.0, 5.0).Face();
-        for (Explorer anExp = new(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             Tool.UVPoints(anEdge, aFace, out Point2D aP1, out Point2D aP2);

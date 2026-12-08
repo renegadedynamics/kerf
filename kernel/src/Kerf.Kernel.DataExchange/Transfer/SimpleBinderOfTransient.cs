@@ -42,14 +42,14 @@ internal class SimpleBinderOfTransient : Binder
 
     /// <summary>Defines the Result.</summary>
     /// <exception cref="TransferFailureException">The result is already set and used.</exception>
-    public void SetResult(Transient? res)
+    public void SetResult(ITransient? res)
     {
         SetResultPresent();
         _theres = res;
     }
 
     /// <summary>Returns the defined Result, if there is one.</summary>
-    public Transient? Result()
+    public ITransient? Result()
     {
         return _theres;
     }
@@ -58,7 +58,7 @@ internal class SimpleBinderOfTransient : Binder
     /// Returns a transient result according to its type (IsKind), i.e. the result itself if IsKind(atype), else
     /// searches in NextResult, until first found, then returns True. If not found, returns False (res is NOT touched).
     /// </summary>
-    public static bool GetTypedResult(Binder? bnd, Type? atype, ref Transient? res)
+    public static bool GetTypedResult(Binder? bnd, Type? atype, ref ITransient? res)
     {
         if (atype is null)
         {
@@ -73,7 +73,7 @@ internal class SimpleBinderOfTransient : Binder
             {
                 continue;
             }
-            Transient? rs = trb.Result();
+            ITransient? rs = trb.Result();
             if (rs is null)
             {
                 continue;
@@ -88,5 +88,5 @@ internal class SimpleBinderOfTransient : Binder
         return false;
     }
 
-    private Transient? _theres;
+    private ITransient? _theres;
 }

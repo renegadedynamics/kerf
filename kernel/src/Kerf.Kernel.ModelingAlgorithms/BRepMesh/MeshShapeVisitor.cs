@@ -65,7 +65,7 @@ internal class MeshShapeVisitor : ShapeVisitor
             return;
         }
 
-        Explorer wireIt = new(face, ShapeType.Wire);
+        Explorer wireIt = new(face, ShapeKind.Wire);
         for (; wireIt.More(); wireIt.Next())
         {
             Wire wire = ShapeCasts.Wire(wireIt.Current());
@@ -86,7 +86,7 @@ internal class MeshShapeVisitor : ShapeVisitor
     // Adds wire to face discrete model.
     private bool AddWire(in Wire wire, FaceModel dFace)
     {
-        if (wire.IsNull)
+        if (wire.IsDefault)
         {
             return false;
         }

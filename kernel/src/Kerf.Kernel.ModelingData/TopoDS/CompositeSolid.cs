@@ -16,14 +16,14 @@ namespace Kerf.Topology;
 /// TopoDS_Shape, and <c>TopoDS.CompSolid(S)</c> narrows a shape to it.
 /// </summary>
 /// <remarks><c>new TopoDS_CompSolid()</c> is a null shape with orientation EXTERNAL, as OCCT's.</remarks>
-public partial struct CompSolid : IEquatable<CompSolid>
+public partial struct CompositeSolid : IEquatable<CompositeSolid>
 {
     private TShape? _tShape;
     private Placement _location;
     private Orientation _orient;
 
     /// <summary>A null composite solid (orientation EXTERNAL, as OCCT's).</summary>
-    public CompSolid()
+    public CompositeSolid()
     {
         _tShape = null;
         _location = new Placement();
@@ -31,7 +31,7 @@ public partial struct CompSolid : IEquatable<CompSolid>
     }
 
     /// <summary>A shape with the given fields: the conversions between the shape types.</summary>
-    internal CompSolid(TShape? tShape, in Placement location, Orientation orient)
+    internal CompositeSolid(TShape? tShape, in Placement location, Orientation orient)
     {
         _tShape = tShape;
         _location = location;
@@ -39,7 +39,7 @@ public partial struct CompSolid : IEquatable<CompSolid>
     }
 
     /// <summary>True if this shape is null: it references no underlying shape.</summary>
-    public readonly bool IsNull => _tShape is null;
+    public readonly bool IsDefault => _tShape is null;
 
     /// <summary>Makes this shape null.</summary>
     internal void Nullify()
@@ -57,7 +57,7 @@ public partial struct CompSolid : IEquatable<CompSolid>
     /// <param name="raiseExc">Throw if the transformation has a scale or is negative.</param>
     internal void Location(in Placement loc, bool raiseExc = false)
     {
-        Transform3D trsf = loc.Transformation;
+        Transform3D trsf = loc.Transform;
         if (raiseExc)
         {
             ValidateTransformation(trsf);
@@ -72,7 +72,7 @@ public partial struct CompSolid : IEquatable<CompSolid>
     /// <exception cref="ArgumentException">The placement has a scale (decision 2452).</exception>
     public readonly Shape Located(in Placement placement, bool throwOnInvalid = false)
     {
-        RefuseScale(placement.Transformation);
+        RefuseScale(placement.Transform);
         Shape shape = this;
         shape.Location(placement, throwOnInvalid);
         return shape;
@@ -97,7 +97,7 @@ public partial struct CompSolid : IEquatable<CompSolid>
 
     /// <summary>The type of the shape: VERTEX, EDGE, and so on.</summary>
     /// <exception cref="NullObjectException">The shape is null.</exception>
-    public readonly ShapeType Type => NonNullTShape().ShapeType();
+    public readonly ShapeKind Type => NonNullTShape().ShapeType();
 
     /// <summary>The free flag of the underlying shape.</summary>
     internal readonly bool Free() => NonNullTShape().Free();
@@ -152,7 +152,7 @@ public partial struct CompSolid : IEquatable<CompSolid>
     /// <param name="raiseExc">Throw if the transformation has a scale or is negative.</param>
     internal void Move(in Placement position, bool raiseExc = false)
     {
-        Transform3D trsf = position.Transformation;
+        Transform3D trsf = position.Transform;
         if (raiseExc)
         {
             ValidateTransformation(trsf);
@@ -161,15 +161,15 @@ public partial struct CompSolid : IEquatable<CompSolid>
         _location = position * _location;
     }
 
-    /// <summary>This shape with its location multiplied by <paramref name="position"/>.</summary>
-    /// <param name="position">The transformation to apply.</param>
+    /// <summary>This shape with its location multiplied by <paramref name="placement"/>.</summary>
+    /// <param name="placement">The transformation to apply.</param>
     /// <param name="throwOnInvalid">Throw if the transformation is negative; one with a scale is always refused.</param>
     /// <exception cref="ArgumentException">The placement has a scale (decision 2452).</exception>
-    public readonly Shape Moved(in Placement position, bool throwOnInvalid = false)
+    public readonly Shape Moved(in Placement placement, bool throwOnInvalid = false)
     {
-        RefuseScale(position.Transformation);
+        RefuseScale(placement.Transform);
         Shape shape = this;
-        shape.Move(position, throwOnInvalid);
+        shape.Move(placement, throwOnInvalid);
         return shape;
     }
 
@@ -177,9 +177,9 @@ public partial struct CompSolid : IEquatable<CompSolid>
     internal void Reverse() => _orient = global::Kerf.Engine.Topology.TopAbs.Reverse(_orient);
 
     /// <summary>This shape with the orientation reversed (TopAbs::Reverse).</summary>
-    public readonly CompSolid Reversed()
+    public readonly CompositeSolid Reversed()
     {
-        CompSolid shape = this;
+        CompositeSolid shape = this;
         shape.Reverse();
         return shape;
     }
@@ -188,7 +188,7 @@ public partial struct CompSolid : IEquatable<CompSolid>
     internal void Complement() => _orient = global::Kerf.Engine.Topology.TopAbs.Complement(_orient);
 
     /// <summary>This shape with the orientation complemented (TopAbs::Complement).</summary>
-    public readonly Shape Complemented()
+    public readonly Shape WithComplementedOrientation()
     {
         Shape shape = this;
         shape.Complement();
@@ -199,7 +199,7 @@ public partial struct CompSolid : IEquatable<CompSolid>
     internal void Compose(Orientation orient) => _orient = global::Kerf.Engine.Topology.TopAbs.Compose(_orient, orient);
 
     /// <summary>This shape with the orientation composed with <paramref name="orientation"/> (TopAbs::Compose).</summary>
-    public readonly Shape Composed(Orientation orientation)
+    public readonly Shape WithComposedOrientation(Orientation orientation)
     {
         Shape shape = this;
         shape.Compose(orientation);
@@ -210,19 +210,19 @@ public partial struct CompSolid : IEquatable<CompSolid>
     public readonly int ChildCount => _tShape is null ? 0 : _tShape.ChildCount;
 
     /// <summary>True if the two shapes share the same TShape. Locations and orientations may differ.</summary>
-    public readonly bool IsPartner(in Shape other) => ReferenceEquals(_tShape, other.TShape());
+    public readonly bool SharesGeometryWith(in Shape other) => ReferenceEquals(_tShape, other.TShape());
 
     /// <summary>True if the two shapes share the same TShape and location. Orientations may differ.</summary>
     public readonly bool IsSame(in Shape other)
         => ReferenceEquals(_tShape, other.TShape()) && _location.IsEqual(other.Placement);
 
     /// <summary>True if the two shapes share the same TShape, location and orientation.</summary>
-    public readonly bool IsEqual(in Shape other)
+    public readonly bool IsSameAndOriented(in Shape other)
         => ReferenceEquals(_tShape, other.TShape()) && _location.IsEqual(other.Placement)
            && _orient == other.Orientation;
 
-    /// <summary>The negation of <see cref="IsEqual"/>.</summary>
-    internal readonly bool IsNotEqual(in Shape other) => !IsEqual(other);
+    /// <summary>The negation of <see cref="IsSameAndOriented"/>.</summary>
+    internal readonly bool IsNotEqual(in Shape other) => !IsSameAndOriented(other);
 
     /// <summary>
     /// Replaces the TShape by a new one with the same geometry and no sub-shapes, keeping the orientation and location.
@@ -268,25 +268,25 @@ public partial struct CompSolid : IEquatable<CompSolid>
     private readonly TShape NonNullTShape()
         => _tShape ?? throw Refusal.State(new NullObjectException("TopoDS_Shape: the shape is null"));
 
-    /// <summary>OCCT's <c>operator==</c>: <see cref="IsEqual"/>.</summary>
-    public readonly bool Equals(CompSolid other) => IsEqual(other);
+    /// <summary>OCCT's <c>operator==</c>: <see cref="IsSameAndOriented"/>.</summary>
+    public readonly bool Equals(CompositeSolid other) => IsSameAndOriented(other);
 
-    /// <summary><see cref="IsEqual"/> with any of the nine shape types.</summary>
+    /// <summary><see cref="IsSameAndOriented"/> with any of the nine shape types.</summary>
     public override readonly bool Equals(object? obj) => Shape.EqualsObject(this, obj);
 
     /// <summary>As <see cref="Shape.GetHashCode"/>: the same value as the TopoDS_Shape it converts to.</summary>
     public override readonly int GetHashCode() => Shape.HashCodeOf(_tShape, _location);
 
-    /// <summary>The same underlying shape, with the same location and orientation: <see cref="IsEqual"/>, not geometric equality.</summary>
-    public static bool operator ==(in CompSolid left, in CompSolid right) => left.IsEqual(right);
+    /// <summary>The same underlying shape, with the same location and orientation: <see cref="IsSameAndOriented"/>, not geometric equality.</summary>
+    public static bool operator ==(in CompositeSolid left, in CompositeSolid right) => left.IsSameAndOriented(right);
 
-    /// <summary>The negation of <see cref="IsEqual"/>.</summary>
-    public static bool operator !=(in CompSolid left, in CompSolid right) => !left.IsEqual(right);
+    /// <summary>The negation of <see cref="IsSameAndOriented"/>.</summary>
+    public static bool operator !=(in CompositeSolid left, in CompositeSolid right) => !left.IsSameAndOriented(right);
 
     /// <summary>The type and orientation, or "NULL".</summary>
     public override readonly string ToString() => Shape.ToStringOf(this);
 
     /// <summary>The C++ upcast: the same three fields as a TopoDS_Shape.</summary>
-    public static implicit operator Shape(in CompSolid shape)
+    public static implicit operator Shape(in CompositeSolid shape)
         => new Shape(shape._tShape, shape._location, shape._orient);
 }

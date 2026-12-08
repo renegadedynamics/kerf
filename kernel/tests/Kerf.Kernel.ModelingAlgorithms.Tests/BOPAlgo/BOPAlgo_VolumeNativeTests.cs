@@ -10,7 +10,7 @@ using System.IO.Compression;
 using System.Text;
 using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -813,7 +813,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
         public readonly CellsBuilder Cells = new();
         public bool RunParallel;
         public double Fuzzy = global::Kerf.Engine.Foundation.Precision.Confusion();
-        public global::Kerf.Booleans.GlueMode Glue = global::Kerf.Booleans.GlueMode.Off;
+        public global::Kerf.Booleans.CoincidentFaces Glue = global::Kerf.Booleans.CoincidentFaces.None;
 
         public Shape Resolve(string theText)
         {
@@ -826,7 +826,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
             }
             for (int i = 0; i < Read.Count; ++i)
             {
-                for (ShapeType t = ShapeType.Compound; t <= ShapeType.Vertex; ++t)
+                for (ShapeKind t = ShapeKind.Compound; t <= ShapeKind.Vertex; ++t)
                 {
                     for (Explorer anExp = new(Read[i].Shape, t); anExp.More(); anExp.Next())
                     {
@@ -859,7 +859,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
 
     private static string ShapeOut(Shape theS)
     {
-        if (theS.IsNull)
+        if (theS.IsDefault)
         {
             return "null\n";
         }
@@ -908,7 +908,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
                 theS.Tools.Clear();
                 theS.RunParallel = false;
                 theS.Fuzzy = global::Kerf.Engine.Foundation.Precision.Confusion();
-                theS.Glue = global::Kerf.Booleans.GlueMode.Off;
+                theS.Glue = global::Kerf.Booleans.CoincidentFaces.None;
                 return "";
             case "bfuzzyvalue":
                 theS.Fuzzy = double.Parse(a[1], CultureInfo.InvariantCulture);
@@ -919,7 +919,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
             case "bnondestructive":
                 return "";
             case "bglue":
-                theS.Glue = (global::Kerf.Booleans.GlueMode)Atoi(a[1]);
+                theS.Glue = (global::Kerf.Booleans.CoincidentFaces)Atoi(a[1]);
                 return "";
             case "bfillds":
             {
@@ -1023,7 +1023,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
                 for (int i = 2; i < n1; i += 2)
                 {
                     Shape aS = Shape(i);
-                    if (aS.IsNull)
+                    if (aS.IsDefault)
                     {
                         continue;
                     }
@@ -1059,7 +1059,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
                 for (int i = 2; i < n; ++i)
                 {
                     Shape aS = Shape(i);
-                    if (!aS.IsNull)
+                    if (!aS.IsDefault)
                     {
                         aLS.Append(aS);
                     }
@@ -1237,7 +1237,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
         static List<(double V, global::Kerf.Geometry.Point3D C)> Cells(in Shape theS)
         {
             List<(double, global::Kerf.Geometry.Point3D)> aCells = [];
-            for (Explorer anExp = new(theS, ShapeType.Solid); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(theS, ShapeKind.Solid); anExp.More(); anExp.Next())
             {
                 var aProps = global::Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeProperties(anExp.Current());
                 aCells.Add((aProps.Mass(), aProps.CentreOfMass()));

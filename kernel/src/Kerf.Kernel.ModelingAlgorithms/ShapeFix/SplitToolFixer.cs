@@ -55,7 +55,7 @@ internal sealed class SplitToolFixer
             p1 = c3d.Value(param);
             if (!L.IsIdentity)
             {
-                p1 = p1.Transformed(L.Transformation);
+                p1 = p1.Transformed(L.Transform);
             }
         }
         else
@@ -65,7 +65,7 @@ internal sealed class SplitToolFixer
             p1 = sas.Value(c2d!.Value(param));
             if (!L.IsIdentity)
             {
-                p1 = p1.Transformed(L.Transformation);
+                p1 = p1.Transformed(L.Transform);
             }
         }
         Point3D p2 = Tool.Pnt(vert);
@@ -533,7 +533,7 @@ internal sealed class SplitToolFixer
             sewd.Add(seqE.Value(i));
         }
         context.Replace(edge, sewd.InternalWire());
-        for (var exp = new Explorer(sewd.InternalWire(), ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(sewd.InternalWire(), ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
             BrepTools.Update(e);

@@ -17,15 +17,15 @@ public class OperationsSketchTests
     public void FilletedFaceIsUpsideDown()
     {
         var f1 = Face.Make(Wire.MakePolygon([new Point3D(1, 0, 0), new Point3D(1.5, 0.5, 0), new Point3D(1, 2, 0), new Point3D(3, 1, 0), new Point3D(2, 0, 0), new Point3D(1, 0, 0)]));
-        var f = ((Sketch)Fillet(f1, f1.Vertices()[2..4], 0.2).Value - new Pos(1.8, 1.2, 0) * new Rectangle(0.2, 0.4)
-                 - new Pos(2, 0.5, 0) * new Circle(0.2)).Faces()[0];
+        var f = ((Sketch)Fillet(f1, f1.Vertices()[2..4], 0.2).Value - new Translation(1.8, 1.2, 0) * new Rectangle(0.2, 0.4)
+                 - new Translation(2, 0.5, 0) * new Circle(0.2)).Faces()[0];
         Assert.True(f.NormalAt().Z < 0);   // Up-side-down, as the face it came from
     }
 
     [Fact]
     public void MakeHullFlipped()
     {
-        var basePlan = new Circle(55.0 / 2) + new Pos(0, 125) * new Circle(30.0 / 2);
+        var basePlan = new Circle(55.0 / 2) + new Translation(0, 125) * new Circle(30.0 / 2);
         var baseHull = MakeHull(basePlan.Edges()).Value;
         foreach (var face in baseHull.Faces())
             Assert.True(face.NormalAt().Z > 0);
@@ -77,7 +77,7 @@ public class OperationsSketchTests
         ];
         Check.AlmostEqual(7.2582, MakeHull(edges).Value.Area, 4);
 
-        var circles = new Pos(-10, 0) * new Circle(10) + new Pos(10, 0) * new Circle(7);
+        var circles = new Translation(-10, 0) * new Circle(10) + new Translation(10, 0) * new Circle(7);
         // Kerf's hull touches the circles exactly (decision 1997): the closed form is 577.88087346990; build123d's
         // samples gave 577.8808343
         Check.AlmostEqual(577.880873469899, MakeHull(circles.Edges()).Value.Area, 9);

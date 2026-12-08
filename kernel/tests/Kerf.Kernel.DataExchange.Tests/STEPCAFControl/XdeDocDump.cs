@@ -44,7 +44,7 @@ internal static class XdeDocDump
         return aBuilder.ToString();
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
         global::Kerf.Engine.Topology.Exploration.MapShapes(theShape, theType, aMap);
@@ -61,14 +61,14 @@ internal static class XdeDocDump
         theOut.Add($"L {theLabel.Entry()} {aKind}");
         if (theDoc.GetShape(theLabel, out Shape aShape))
         {
-            theOut.Add($"T {Kerf.Engine.Topology.TopAbs.ShapeTypeToString(aShape.Type)} {Count(aShape, ShapeType.Solid)} "
-                       + $"{Count(aShape, ShapeType.Shell)} {Count(aShape, ShapeType.Face)} "
-                       + $"{Count(aShape, ShapeType.Edge)} {Count(aShape, ShapeType.Vertex)}");
+            theOut.Add($"T {Kerf.Engine.Topology.TopAbs.ShapeTypeToString(aShape.Type)} {Count(aShape, ShapeKind.Solid)} "
+                       + $"{Count(aShape, ShapeKind.Shell)} {Count(aShape, ShapeKind.Face)} "
+                       + $"{Count(aShape, ShapeKind.Edge)} {Count(aShape, ShapeKind.Vertex)}");
         }
         if (theDoc.GetReferredShape(theLabel, out Label aReferred))
         {
             theOut.Add("P " + aReferred.Entry());
-            Transform3D aTrsf = theDoc.GetLocation(theLabel).Transformation;
+            Transform3D aTrsf = theDoc.GetLocation(theLabel).Transform;
             var aBuilder = new StringBuilder("O");
             for (int r = 1; r <= 3; r++)
             {
@@ -167,7 +167,7 @@ internal static class XdeDocDump
         Label aLabel = aDoc.AddShape(theShape, false);
         aDoc.SetName(aLabel, theName);
         aDoc.SetColor(aLabel, PaletteColor(theIndex), theIndex % 3 == 1 ? ColorType.ColorGen : ColorType.ColorSurf);
-        var anExp = new global::Kerf.Engine.Topology.Explorer(theShape, ShapeType.Face);
+        var anExp = new global::Kerf.Engine.Topology.Explorer(theShape, ShapeKind.Face);
         if (anExp.More())
         {
             Label aSub = aDoc.AddSubShape(aLabel, anExp.Current());

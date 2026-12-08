@@ -27,7 +27,7 @@ internal sealed class Map
 
     /// <summary>Fills the map with the sub-shapes of type <paramref name="t1"/> of <paramref name="s"/> as keys and
     /// their ancestors of type <paramref name="t2"/> as items.</summary>
-    public void Fill(in Shape s, ShapeType t1, ShapeType t2)
+    public void Fill(in Shape s, ShapeKind t1, ShapeKind t2)
     {
         Exploration.MapShapesAndAncestors(s, t1, t2, _map);
     }

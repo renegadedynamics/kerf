@@ -30,13 +30,10 @@ namespace Kerf.Drawing;
 /// </remarks>
 public static class Renderer
 {
-    /// <summary>The code of a picture that couldn't be made: <c>render.failed</c>.</summary>
-    public static DiagnosticCode RenderFailed { get; } = new("render.failed");
-
     extension(ShapeMesh mesh)
     {
         /// <summary>The mesh rendered by the camera, in one colour (light grey by default).</summary>
-        /// <returns>The picture, or a failure (<see cref="RenderFailed"/>).</returns>
+        /// <returns>The picture, or a failure (<see cref="DrawingDiagnostics.RenderFailed"/>).</returns>
         /// <exception cref="ArgumentNullException">The mesh or the camera is null.</exception>
         /// <exception cref="ArgumentException">The camera isn't valid (<see cref="Camera.ViewFrame"/>).</exception>
         /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -59,7 +56,7 @@ public static class Renderer
         {
             KernelArgumentNullException.ThrowIfNull(camera);
             Shape s = shape.AsShape();
-            if (s.IsNull)
+            if (s.IsDefault)
             {
                 throw new KernelArgumentException("The shape is null.", nameof(shape));
             }
@@ -73,18 +70,18 @@ public static class Renderer
     /// <summary>
     /// The mesh options for rendering a shape: a linear deflection of a thousandth of its size, an angle of 0.3 radians.
     /// Where its size isn't known (its loose box is only an enclosure, or no finite box is known to hold it: decision 2680),
-    /// a thousandth of the enclosure, or of its edges' extent, with the warning <see cref="Mesher.DeflectionEstimated"/>;
-    /// where neither has a size, a failure with <see cref="Mesher.DeflectionUnknown"/> (<see cref="Mesher.EstimatedDeflection"/>).
+    /// a thousandth of the enclosure, or of its edges' extent, with the warning <see cref="MeshDiagnostics.DeflectionEstimated"/>;
+    /// where neither has a size, a failure with <see cref="MeshDiagnostics.DeflectionUnknown"/> (<see cref="Mesher.EstimatedDeflection"/>).
     /// </summary>
     /// <exception cref="ArgumentException">The shape is null.</exception>
     public static Result<MeshOptions> DefaultMeshOptions(Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             throw new KernelArgumentException("The shape is null.", nameof(shape));
         }
 
-        ShapeBox box = shape.CheckedBoundingBox();
+        ShapeBox box = shape.CheckedBounds(optimal: false);
         if (box.IsKnown)
         {
             // Today's figure, to the bit
@@ -95,7 +92,7 @@ public static class Renderer
     }
 
     /// <summary>The scene rendered by the camera.</summary>
-    /// <returns>The picture (the background alone for an empty scene), or a failure (<see cref="RenderFailed"/>).</returns>
+    /// <returns>The picture (the background alone for an empty scene), or a failure (<see cref="DrawingDiagnostics.RenderFailed"/>).</returns>
     /// <exception cref="ArgumentNullException">The scene or the camera is null.</exception>
     /// <exception cref="ArgumentException">The camera isn't valid (<see cref="Camera.ViewFrame"/>).</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -121,7 +118,7 @@ public static class Renderer
 
         if (!rasteriser.Fit())
         {
-            return Result<RgbaImage>.Failure(Diagnostic.Error(RenderFailed, "The scene's coordinates aren't finite."));
+            return Result<RgbaImage>.Failure(Diagnostic.Error(DrawingDiagnostics.RenderFailed, "The scene's coordinates aren't finite."));
         }
 
         return rasteriser.Draw();
@@ -187,7 +184,7 @@ public static class Renderer
             _cancellationToken.ThrowIfCancellationRequested();
             ShapeMesh mesh = item.Mesh;
             Transform3D t = item.Transform;
-            ReadOnlySpan<float> positions = mesh.Positions.Span, normals = mesh.Normals.Span;
+            ReadOnlySpan<float> positions = mesh.NodePositions.Span, normals = mesh.Normals.Span;
             int first = _vx.Count;
             for (int i = 0; i < mesh.NodeCount; i++)
             {
@@ -274,7 +271,7 @@ public static class Renderer
 
             foreach (EdgePolyline edge in mesh.Edges)
             {
-                ReadOnlySpan<float> points = edge.Points.Span;
+                ReadOnlySpan<float> points = edge.Positions.Span;
                 int count = edge.PointCount;
                 if (count < 2 || (nodesAt is not null && !IsFeature(mesh, points, count, nodesAt, cosFeature)))
                 {
@@ -311,7 +308,7 @@ public static class Renderer
         // The mesh's nodes by their exact position: where faces meet, and where a face meets itself (a seam)
         private static Dictionary<(int, int, int), List<int>> NodesByPosition(ShapeMesh mesh)
         {
-            ReadOnlySpan<float> positions = mesh.Positions.Span;
+            ReadOnlySpan<float> positions = mesh.NodePositions.Span;
             var nodes = new Dictionary<(int, int, int), List<int>>(mesh.NodeCount);
             for (int i = 0; i < mesh.NodeCount; i++)
             {
@@ -797,7 +794,7 @@ public static class Renderer
             nx = Vector256.ConditionalSelect(some, nx * m, Vector256<double>.Zero);
             ny = Vector256.ConditionalSelect(some, ny * m, Vector256<double>.Zero);
             nz = Vector256.ConditionalSelect(some, nz * m, Vector256<double>.One);
-            Vector256<double> light = Vector256.Create(_options.Ambient);
+            Vector256<double> light = Vector256.Create(_options.AmbientLight);
             foreach ((double x, double y, double z, double intensity) in _lights)
             {
                 Vector256<double> dot = nx * Vector256.Create(x) + ny * Vector256.Create(y) + nz * Vector256.Create(z);
@@ -933,7 +930,7 @@ public static class Renderer
         // Ambient light plus each light's diffuse light on the unit normal (towards the eye), times the colour
         private uint Shade(double nx, double ny, double nz, double r, double g, double b)
         {
-            double light = _options.Ambient;
+            double light = _options.AmbientLight;
             foreach ((double x, double y, double z, double intensity) in _lights)
             {
                 double dot = nx * x + ny * y + nz * z;

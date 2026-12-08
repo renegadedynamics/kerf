@@ -190,7 +190,7 @@ internal class GuideTrihedronPlan : TrihedronWithGuide
             Vector3D n = new Vector3D(p, pprime); // vecteur definissant la normale du triedre
 
             normal = n.Normalized();
-            biNormal = tangent.Crossed(normal);
+            biNormal = tangent.Cross(normal);
             biNormal = biNormal.Normalized();
         }
         else
@@ -234,7 +234,7 @@ internal class GuideTrihedronPlan : TrihedronWithGuide
             n /= norm;
 
             normal = n;
-            biNormal = tangent.Crossed(normal);
+            biNormal = tangent.Cross(normal);
 
             // derivee premiere du triedre
             double dtg_dt;
@@ -242,10 +242,10 @@ internal class GuideTrihedronPlan : TrihedronWithGuide
             e.DEDT(res, to, dTangent, out double dedt);
             dtg_dt = -dedt / dedx;
 
-            dn = Vector3D.LinearForm(dtg_dt, tg, -1, to);
-            dNormal = Vector3D.LinearForm(-(n * dn), n, dn);
+            dn = Vector3D.LinearCombination(dtg_dt, tg, -1, to);
+            dNormal = Vector3D.LinearCombination(-(n * dn), n, dn);
             dNormal /= norm;
-            dBiNormal = Vector3D.LinearForm(tangent.Crossed(dNormal), dTangent.Crossed(normal));
+            dBiNormal = Vector3D.LinearCombination(tangent.Cross(dNormal), dTangent.Cross(normal));
         }
         else
         { // Erreur...

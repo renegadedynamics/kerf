@@ -90,15 +90,15 @@ internal static class BRepTestFillingCommands
         int i;
         for (i = 1; i <= NbCurFront; i++)
         {
-            Shape aLocalEdge = theDI.GetShape(At(a, 3 * i + 1), ShapeType.Edge);
+            Shape aLocalEdge = theDI.GetShape(At(a, 3 * i + 1), ShapeKind.Edge);
             Edge E = ShapeCasts.Edge(aLocalEdge);
-            if (E.IsNull)
+            if (E.IsDefault)
             {
                 return 1;
             }
-            Shape aLocalFace = theDI.GetShape(At(a, 3 * i + 2), ShapeType.Face);
+            Shape aLocalFace = theDI.GetShape(At(a, 3 * i + 2), ShapeKind.Face);
             Face F = ShapeCasts.Face(aLocalFace);
-            if (F.IsNull)
+            if (F.IsDefault)
             {
                 return 1;
             }
@@ -174,9 +174,9 @@ internal static class BRepTestFillingCommands
         int Conti;
         int Indice = 4;
         // Surface d'init
-        Shape aLocalFace = theDI.GetShape(At(a, Indice++), ShapeType.Face);
+        Shape aLocalFace = theDI.GetShape(At(a, Indice++), ShapeKind.Face);
         Face SI = ShapeCasts.Face(aLocalFace);
-        if (SI.IsNull)
+        if (SI.IsDefault)
         {
             Indice--;
         }
@@ -188,9 +188,9 @@ internal static class BRepTestFillingCommands
         }
         for (i = 1; i <= NbCurFront; i++)
         {
-            Shape aLocalShape = theDI.GetShape(At(a, Indice++), ShapeType.Edge);
+            Shape aLocalShape = theDI.GetShape(At(a, Indice++), ShapeKind.Edge);
             Edge E = ShapeCasts.Edge(aLocalShape);
-            if (E.IsNull)
+            if (E.IsDefault)
             {
                 return 1;
             }
@@ -205,9 +205,9 @@ internal static class BRepTestFillingCommands
             }
             else
             {
-                aLocalFace = theDI.GetShape(At(a, Indice++), ShapeType.Face);
+                aLocalFace = theDI.GetShape(At(a, Indice++), ShapeKind.Face);
                 Face F = ShapeCasts.Face(aLocalFace);
-                if (F.IsNull)
+                if (F.IsDefault)
                 {
                     return 1;
                 }
@@ -237,9 +237,9 @@ internal static class BRepTestFillingCommands
                 double u = theDI.Atof(At(a, Indice++)), v = theDI.Atof(At(a, Indice++));
 
                 Conti = theDI.Atoi(At(a, Indice++));
-                aLocalFace = theDI.GetShape(At(a, Indice++), ShapeType.Face);
+                aLocalFace = theDI.GetShape(At(a, Indice++), ShapeKind.Face);
                 Face F = ShapeCasts.Face(aLocalFace);
-                if (F.IsNull)
+                if (F.IsDefault)
                 {
                     return 1;
                 }
@@ -293,15 +293,15 @@ internal static class BRepTestFillingCommands
         int i;
         for (i = 1; i <= NbCurFront; i++)
         {
-            Shape aLocalShape = theDI.GetShape(At(a, 3 * i + 1), ShapeType.Edge);
+            Shape aLocalShape = theDI.GetShape(At(a, 3 * i + 1), ShapeKind.Edge);
             Edge E = ShapeCasts.Edge(aLocalShape);
-            if (E.IsNull)
+            if (E.IsDefault)
             {
                 return 1;
             }
-            Shape aLocalFace = theDI.GetShape(At(a, 3 * i + 2), ShapeType.Face);
+            Shape aLocalFace = theDI.GetShape(At(a, 3 * i + 2), ShapeKind.Face);
             Face F = ShapeCasts.Face(aLocalFace);
-            if (F.IsNull)
+            if (F.IsDefault)
             {
                 return 1;
             }
@@ -417,39 +417,39 @@ internal static class BRepTestFillingCommands
 
         var MakeFilling = new MakeFilling(p.Degree, p.NbPtsOnCur, p.NbIter, p.Anisotropie, p.Tol2d, p.Tol3d,
                                                         p.TolAng, p.TolCurv, p.MaxDeg, p.MaxSegments);
-        Face InitFace = ShapeCasts.Face(theDI.GetShape(a[5], ShapeType.Face));
-        if (!InitFace.IsNull)
+        Face InitFace = ShapeCasts.Face(theDI.GetShape(a[5], ShapeKind.Face));
+        if (!InitFace.IsDefault)
         {
             MakeFilling.LoadInitSurface(InitFace);
         }
 
-        int i = (InitFace.IsNull) ? 5 : 6, k;
+        int i = (InitFace.IsDefault) ? 5 : 6, k;
         Edge E;
         Face F;
         var Point = new Point3D();
         int Order;
         for (k = 1; k <= NbBounds; k++)
         {
-            E = ShapeCasts.Edge(theDI.GetShape(At(a, i), ShapeType.Edge));
-            if (!E.IsNull)
+            E = ShapeCasts.Edge(theDI.GetShape(At(a, i), ShapeKind.Edge));
+            if (!E.IsDefault)
             {
                 i++;
             }
-            F = ShapeCasts.Face(theDI.GetShape(At(a, i), ShapeType.Face));
-            if (!F.IsNull)
+            F = ShapeCasts.Face(theDI.GetShape(At(a, i), ShapeKind.Face));
+            if (!F.IsDefault)
             {
                 i++;
             }
 
             Order = theDI.Atoi(At(a, i++));
 
-            if (!E.IsNull && !F.IsNull)
+            if (!E.IsDefault && !F.IsDefault)
             {
                 MakeFilling.Add(E, F, (Continuity)Order);
             }
-            else if (E.IsNull)
+            else if (E.IsDefault)
             {
-                if (F.IsNull)
+                if (F.IsDefault)
                 {
                     di.Append("\nWrong parameters\n\n");
                     return 1;
@@ -466,21 +466,21 @@ internal static class BRepTestFillingCommands
         }
         for (k = 1; k <= NbConstraints; k++)
         {
-            E = ShapeCasts.Edge(theDI.GetShape(At(a, i++), ShapeType.Edge));
-            if (E.IsNull)
+            E = ShapeCasts.Edge(theDI.GetShape(At(a, i++), ShapeKind.Edge));
+            if (E.IsDefault)
             {
                 di.Append("Wrong parameters\n");
                 return 1;
             }
-            F = ShapeCasts.Face(theDI.GetShape(At(a, i), ShapeType.Face));
-            if (!F.IsNull)
+            F = ShapeCasts.Face(theDI.GetShape(At(a, i), ShapeKind.Face));
+            if (!F.IsDefault)
             {
                 i++;
             }
 
             Order = theDI.Atoi(At(a, i++));
 
-            if (F.IsNull)
+            if (F.IsDefault)
             {
                 MakeFilling.Add(E, (Continuity)Order, false);
             }
@@ -499,8 +499,8 @@ internal static class BRepTestFillingCommands
             else
             {
                 double U = theDI.Atof(At(a, i++)), V = theDI.Atof(At(a, i++));
-                F = ShapeCasts.Face(theDI.GetShape(At(a, i++), ShapeType.Face));
-                if (F.IsNull)
+                F = ShapeCasts.Face(theDI.GetShape(At(a, i++), ShapeKind.Face));
+                if (F.IsDefault)
                 {
                     di.Append("Wrong parameters\n");
                     return 1;

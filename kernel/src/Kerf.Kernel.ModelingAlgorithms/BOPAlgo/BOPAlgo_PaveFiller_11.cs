@@ -50,7 +50,7 @@ internal partial class PaveFiller
                 //
                 Shape s = si.Shape();
                 //
-                if (si.ShapeType() == ShapeType.Edge)
+                if (si.ShapeType() == ShapeKind.Edge)
                 {
                     if (si.HasFlag())
                     {
@@ -131,7 +131,7 @@ internal partial class PaveFiller
                         }
                     }
                 }
-                else if (si.ShapeType() == ShapeType.Face)
+                else if (si.ShapeType() == ShapeKind.Face)
                 {
                     // Analyze IN and Section vertices and edges of the faces
                     FaceInfo fi = _ds.FaceInfo(j);

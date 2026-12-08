@@ -20,7 +20,7 @@ namespace Kerf.Geometry;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Arrays: <see cref="Poles"/>, <see cref="WeightsOrNull()"/> and <see cref="Weights"/> return new copies (OCCT
+/// Arrays: <see cref="ControlPoints"/>, <see cref="WeightsOrNull()"/> and <see cref="Weights"/> return new copies (OCCT
 /// returns references to the surface's arrays); the knots, multiplicities and knot sequences of the equivalent
 /// B-spline are immutable <see cref="IReadOnlyList{T}"/>s. Code inside Kerf uses the internal <c>Internal*</c>
 /// accessors, which return the stored (or shared static) arrays: don't modify them.
@@ -1682,10 +1682,10 @@ public sealed partial class BezierSurface : BoundedSurface
     }
 
     /// <summary>The number of poles in U (rows of the pole grid).</summary>
-    public int UPoleCount => _poles.ColLength();
+    public int UControlPointCount => _poles.ColLength();
 
     /// <summary>The number of poles in V (columns of the pole grid).</summary>
-    public int VPoleCount => _poles.RowLength();
+    public int VControlPointCount => _poles.RowLength();
 
     /// <summary>The pole (UIndex, VIndex).</summary>
     /// <exception cref="OutOfRangeException">An index out of the pole grid.</exception>
@@ -1696,7 +1696,7 @@ public sealed partial class BezierSurface : BoundedSurface
         return _poles[uIndex, vIndex];
     }
 
-    /// <summary>Copies the poles into P (deprecated in OCCT: use <see cref="Poles"/>).</summary>
+    /// <summary>Copies the poles into P (deprecated in OCCT: use <see cref="ControlPoints"/>).</summary>
     /// <exception cref="DimensionErrorException">P is not NbUPoles x NbVPoles.</exception>
     internal void CopyPolesTo(NCollection_Array2<Point3D> p)
     {
@@ -1705,13 +1705,13 @@ public sealed partial class BezierSurface : BoundedSurface
     }
 
     /// <summary>The poles, NbUPoles rows by NbVPoles columns, indexed from 0 (a copy).</summary>
-    public Grid<Point3D> Poles => _poles.ToGrid();
+    public Grid<Point3D> ControlPoints => _poles.ToGrid();
 
     /// <summary>The degree in U: NbUPoles - 1.</summary>
     public int UDegree => (_poles.ColLength() - 1);
 
     /// <summary>The U iso-curve (a Bezier curve in V) at U.</summary>
-    public sealed override Curve3D UIso(double u)
+    public sealed override Curve3D UIsoCurve(double u)
     {
         BezierCurve3D uIsoCurve;
         NCollection_Array1<Point3D> vCurvePoles = new NCollection_Array1<Point3D>(1, _poles.RowLength());
@@ -1758,7 +1758,7 @@ public sealed partial class BezierSurface : BoundedSurface
     public int VDegree => (_poles.RowLength() - 1);
 
     /// <summary>The V iso-curve (a Bezier curve in U) at V.</summary>
-    public sealed override Curve3D VIso(double v)
+    public sealed override Curve3D VIsoCurve(double v)
     {
         BezierCurve3D vIsoCurve;
         // OCCT passes UKnots() as the V knots: the Bezier knots are (0, 1) in both directions.
@@ -1833,11 +1833,11 @@ public sealed partial class BezierSurface : BoundedSurface
         }
     }
 
-    /// <summary>The weights, indexed from 0 as <see cref="Poles"/> (a copy), or null if the surface is non-rational
+    /// <summary>The weights, indexed from 0 as <see cref="ControlPoints"/> (a copy), or null if the surface is non-rational
     /// in both directions.</summary>
     internal Grid<double>? WeightsOrNull() => (_uRational || _vRational) ? _weights.ToGrid() : null;
 
-    /// <summary>The weights, all 1 for a non-rational surface, indexed from 0 as <see cref="Poles"/> (a copy).</summary>
+    /// <summary>The weights, all 1 for a non-rational surface, indexed from 0 as <see cref="ControlPoints"/> (a copy).</summary>
     public Grid<double> Weights => _weights.ToGrid();
 
     /// <summary>True.</summary>
@@ -2096,7 +2096,7 @@ public sealed partial class BezierSurface : BoundedSurface
     private BezierSurface CopyBezier() => (BezierSurface)Copy();
 
     /// <summary>A copy with U and V exchanged.</summary>
-    public BezierSurface ExchangedUV()
+    public BezierSurface SwappedUV()
     {
         BezierSurface copy = CopyBezier();
         copy.ExchangeUV();
@@ -2104,7 +2104,7 @@ public sealed partial class BezierSurface : BoundedSurface
     }
 
     /// <summary>A copy with the degrees raised to UDeg and VDeg (see <see cref="Increase"/>).</summary>
-    public BezierSurface Increased(int uDegree, int vDegree)
+    public BezierSurface WithDegree(int uDegree, int vDegree)
     {
         BezierSurface copy = CopyBezier();
         copy.Increase(uDegree, vDegree);
@@ -2192,10 +2192,10 @@ public sealed partial class BezierSurface : BoundedSurface
     }
 
     /// <summary>A copy restricted to [U1, U2] x [V1, V2] (see <see cref="Segment"/>).</summary>
-    public BezierSurface Segmented(double u1, double u2, double v1, double v2)
+    public BezierSurface Segmented(double start, double end, double v1, double v2)
     {
         BezierSurface copy = CopyBezier();
-        copy.Segment(u1, u2, v1, v2);
+        copy.Segment(start, end, v1, v2);
         return copy;
     }
 

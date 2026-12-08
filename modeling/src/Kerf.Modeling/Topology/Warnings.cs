@@ -136,7 +136,7 @@ public sealed class WarningScope : IDisposable
 
     /// <summary>
     /// The warnings so far, in the order they were raised, each a <see cref="Diagnostic"/> of
-    /// <see cref="Severity.Warning"/> with its code (<c>modeling.no-history</c>, <c>meshing.deflection-exceeded</c>,
+    /// <see cref="Severity.Warning"/> with its code (<c>modeling.no-history</c>, <c>mesh.deflection-exceeded</c>,
     /// <c>modeling.not-cleaned</c>…), its message, which is <see cref="Messages"/>' text, and the shapes it concerns:
     /// for a program to tell warnings apart without reading their words. diagnostics.md lists the codes.
     /// </summary>

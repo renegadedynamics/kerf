@@ -36,9 +36,9 @@ internal sealed class CircleGrid : GeomGridEvalGrid.ICurveEvaluator
 
         // Extract circle data from geometry
         Circle3D circ = _geom.Circle;
-        Point3D center = circ.Location;
-        Direction3D xDir = circ.Position.XDirection;
-        Direction3D yDir = circ.Position.YDirection;
+        Point3D center = circ.Origin;
+        Direction3D xDir = circ.Frame.XDirection;
+        Direction3D yDir = circ.Frame.YDirection;
         double radius = circ.Radius;
 
         // Pre-extract coordinates for performance
@@ -80,9 +80,9 @@ internal sealed class CircleGrid : GeomGridEvalGrid.ICurveEvaluator
 
         // Extract circle data from geometry
         Circle3D circ = _geom.Circle;
-        Point3D center = circ.Location;
-        Direction3D xDir = circ.Position.XDirection;
-        Direction3D yDir = circ.Position.YDirection;
+        Point3D center = circ.Origin;
+        Direction3D xDir = circ.Frame.XDirection;
+        Direction3D yDir = circ.Frame.YDirection;
         double radius = circ.Radius;
 
         // Pre-extract coordinates for performance
@@ -130,9 +130,9 @@ internal sealed class CircleGrid : GeomGridEvalGrid.ICurveEvaluator
 
         // Extract circle data from geometry
         Circle3D circ = _geom.Circle;
-        Point3D center = circ.Location;
-        Direction3D xDir = circ.Position.XDirection;
-        Direction3D yDir = circ.Position.YDirection;
+        Point3D center = circ.Origin;
+        Direction3D xDir = circ.Frame.XDirection;
+        Direction3D yDir = circ.Frame.YDirection;
         double radius = circ.Radius;
 
         // Pre-extract coordinates for performance
@@ -184,9 +184,9 @@ internal sealed class CircleGrid : GeomGridEvalGrid.ICurveEvaluator
 
         // Extract circle data from geometry
         Circle3D circ = _geom.Circle;
-        Point3D center = circ.Location;
-        Direction3D xDir = circ.Position.XDirection;
-        Direction3D yDir = circ.Position.YDirection;
+        Point3D center = circ.Origin;
+        Direction3D xDir = circ.Frame.XDirection;
+        Direction3D yDir = circ.Frame.YDirection;
         double radius = circ.Radius;
 
         // Pre-extract coordinates for performance
@@ -241,8 +241,8 @@ internal sealed class CircleGrid : GeomGridEvalGrid.ICurveEvaluator
         NCollection_Array1<Vector3D> result = new(1, nb);
 
         Circle3D circ = _geom.Circle;
-        Direction3D xDir = circ.Position.XDirection;
-        Direction3D yDir = circ.Position.YDirection;
+        Direction3D xDir = circ.Frame.XDirection;
+        Direction3D yDir = circ.Frame.YDirection;
         double radius = circ.Radius;
 
         double xx = xDir.X;

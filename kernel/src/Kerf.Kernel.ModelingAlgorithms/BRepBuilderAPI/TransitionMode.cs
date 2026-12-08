@@ -8,11 +8,11 @@ namespace Kerf.Construction;
 public enum TransitionMode
 {
     /// <summary>Discontinuities are treated by modification of the sweeping mode.</summary>
-    Transformed,
+    Transformed = 0,
 
     /// <summary>Discontinuities are treated like right corners: the pipes are extended and intersected.</summary>
-    RightCorner,
+    RightCorner = 1,
 
     /// <summary>Discontinuities are treated like round corners: the pipes are filled.</summary>
-    RoundCorner,
+    RoundCorner = 2,
 }

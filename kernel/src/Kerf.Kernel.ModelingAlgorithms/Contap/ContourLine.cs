@@ -90,7 +90,7 @@ internal sealed class ContourLine
     /// <summary>Makes the line the straight line <paramref name="l"/>.</summary>
     public void SetValue(in Line3D l)
     {
-        _pt = l.Location;
+        _pt = l.Origin;
         _dir1 = l.Direction;
         _typL = ContourLineType.Lin;
     }
@@ -98,9 +98,9 @@ internal sealed class ContourLine
     /// <summary>Makes the line the circle <paramref name="c"/>.</summary>
     public void SetValue(in Circle3D c)
     {
-        _pt = c.Location;
-        _dir1 = c.Position.Direction;
-        _dir2 = c.Position.XDirection;
+        _pt = c.Origin;
+        _dir1 = c.Frame.ZDirection;
+        _dir2 = c.Frame.XDirection;
         _rad = c.Radius;
         _typL = ContourLineType.Circle;
     }

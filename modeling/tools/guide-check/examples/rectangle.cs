@@ -30,7 +30,7 @@ if (!solved.TryGetValue(out var solution)) { Console.WriteLine(solved.Error); re
 Point2D corner = solution.Position("top.start");
 Console.WriteLine($"1 top.start ({corner.X:F6}, {corner.Y:F6}) (guide: 40, 20)");
 Console.WriteLine($"2 diagonal {solution.Measure("diagonal"):F3}; driven values {string.Join(", ", solution.DrivenValues.Select(d => $"{d.Id} {d.Value:F3}"))} (guide: 44.721)");
-Console.WriteLine($"3 steps {solution.Iterations}, max residual {solution.MaxResidual:G3}, {solution.Residuals.Length} residuals, {solution.Issues.Length} issues");
+Console.WriteLine($"3 steps {solution.Iterations}, max residual {solution.MaximumResidual:G3}, {solution.Residuals.Length} residuals, {solution.Diagnostics.Length} issues");
 
 Shape[] edges = [.. solution.Edges().Select(e => (Shape)e.Edge)];
 Sketch face = MakeFace(edges).Value;

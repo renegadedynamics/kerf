@@ -19,7 +19,7 @@ public class CentreOfMassTests
     {
         const int samples = 200000;
         var curve = spline.ToCurve();
-        var points = Enumerable.Range(0, samples + 1).Select(i => curve.Evaluate(curve.Range.Min + (curve.Range.Max - curve.Range.Min) * i / samples)).ToList();
+        var points = Enumerable.Range(0, samples + 1).Select(i => curve.Evaluate(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * i / samples)).ToList();
         points.AddRange([new Point3D(50, -60, 0), new Point3D(0, -60, 0)]);
         double area = 0, x = 0, y = 0;
         for (int i = 0; i < points.Count; i++)
@@ -54,7 +54,7 @@ public class CentreOfMassTests
         var outline = Outline(out var spline);
         var known = PolygonCentroid(spline);
         Shape prism = Solid.Extrude(Face.Make(outline), new Vector3D(0, 0, 10));
-        var old = prism.MassProperties(Dimension.Volume).CentreOfMass;
+        var old = prism.MassProperties(Dimension.Volume).CenterOfMass;
         var centre = prism.Center(CenterOf.Mass)!.Value;
         Assert.True(Math.Abs(centre.X - known.X) + Math.Abs(centre.Y - known.Y) <= Math.Abs(old.X - known.X) + Math.Abs(old.Y - known.Y));
     }
@@ -83,7 +83,7 @@ public class CentreOfMassTests
         Assert.Equal(points.Average(p => p.Y), centre.Y, 1e-4);
         Assert.Equal(5, centre.Z, 1e-6);
         // 10.97 by fixed points, for a true 9.96: a whole unit on a part 100 across
-        Assert.True(Math.Abs(((Shape)wall).MassProperties(Dimension.Area, new MassOptions { Tolerance = 0 }).CentreOfMass.Y - centre.Y) > 0.5);
+        Assert.True(Math.Abs(((Shape)wall).MassProperties(Dimension.Area, new MassOptions { Tolerance = 0 }).CenterOfMass.Y - centre.Y) > 0.5);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class CentreOfMassTests
     {
         var box = new Box(80, 60, 10).Center(CenterOf.Mass)!.Value;
         Assert.Equal(0, box.Z, 1e-9);
-        var cylinder = new Pos(1, 2, 3) * new Cylinder(2, 5);
+        var cylinder = new Translation(1, 2, 3) * new Cylinder(2, 5);
         Assert.Equal(3, cylinder.Center(CenterOf.Mass)!.Value.Z, 1e-9);
     }
 }

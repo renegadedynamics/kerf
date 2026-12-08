@@ -18,30 +18,6 @@ namespace Kerf.Exchange;
 /// </summary>
 internal static class ExchangeTree
 {
-    /// <summary>A reader's or writer's failure for malformed data: <c>exchange.malformed</c>.</summary>
-    public static DiagnosticCode Malformed { get; } = new("exchange.malformed");
-
-    /// <summary>Data past a reader's limits: <c>exchange.limit-exceeded</c>.</summary>
-    public static DiagnosticCode LimitExceeded { get; } = new("exchange.limit-exceeded");
-
-    /// <summary>A writer that couldn't write: <c>exchange.write-failed</c>.</summary>
-    public static DiagnosticCode WriteFailed { get; } = new("exchange.write-failed");
-
-    /// <summary>
-    /// A warning that a mesh writer wrote nothing of a part, as it has no faces to mesh (a wire, an edge, a line):
-    /// <c>exchange.part-not-written</c> (decision 2743), naming the part.
-    /// </summary>
-    public static DiagnosticCode PartNotWritten { get; } = new("exchange.part-not-written");
-
-    /// <summary>STEP data that refers to other files, read from a stream: <c>exchange.external-references</c>.</summary>
-    public static DiagnosticCode ExternalReferences { get; } = new("exchange.external-references");
-
-    /// <summary>A warning that entities of the data couldn't be read and were left out: <c>exchange.entity-skipped</c>.</summary>
-    public static DiagnosticCode EntitySkipped { get; } = new("exchange.entity-skipped");
-
-    /// <summary>A warning that faces of the model read are invalid: <c>exchange.invalid-face</c> (decision 2314).</summary>
-    public static DiagnosticCode InvalidFace { get; } = new("exchange.invalid-face");
-
     /// <summary>
     /// The failure of a writer given a coordinate past <see cref="Stl.MaxCoordinate"/> once in the file's unit
     /// (<paramref name="scale"/> from the model's): <c>exchange.out-of-range</c> (decision 2816), with the mesh's
@@ -74,13 +50,13 @@ internal static class ExchangeTree
     {
         if (node.Mesh is { } mesh)
         {
-            return OutOfRange(placement.IsIdentity ? mesh : mesh.Placed(placement.Transformation), scale, format, node.Name);
+            return OutOfRange(placement.IsIdentity ? mesh : mesh.Placed(placement.Transform), scale, format, node.Name);
         }
 
         if (node.Shape is { } shape)
         {
             Shape placed = placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement);
-            Kerf.Geometry.ShapeBox checkedBox = Kerf.Measurement.MeasureOperations.CheckedBoundingBox(placed);
+            Kerf.Geometry.ShapeBox checkedBox = Kerf.Measurement.MeasureOperations.CheckedBounds(placed, optimal: false);
             double furthest;
             if (checkedBox.TryGetEnclosure(out Kerf.Geometry.BoundingBox box)
                 && (box.IsEmpty || checkedBox.IsKnown || Furthest(box, scale) <= Stl.MaxCoordinate))
@@ -117,14 +93,14 @@ internal static class ExchangeTree
                 }
 
                 furthest = 0;
-                foreach (Kerf.Geometry.Point3D p in points.GetPoints())
+                foreach (Kerf.Geometry.Point3D p in points.ToPointArray())
                 {
                     furthest = Math.Max(furthest, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))) * Math.Abs(scale));
                 }
             }
 
             return furthest > Stl.MaxCoordinate
-                ? Diagnostic.Error(Stl.OutOfRange, FormattableString.Invariant(
+                ? Diagnostic.Error(ExchangeDiagnostics.OutOfRange, FormattableString.Invariant(
                     $"{node.Name ?? "A part"} reaches {furthest:G} from the origin in the {format} file's unit, past the {Stl.MaxCoordinate:G} a mesh file may hold and Kerf reads back, so it isn't written."))
                     .WithValue(DiagnosticValue.Limit, Stl.MaxCoordinate)
                 : null;
@@ -144,19 +120,19 @@ internal static class ExchangeTree
 
     // The furthest a box reaches from the origin along an axis, scaled
     private static double Furthest(in Kerf.Geometry.BoundingBox box, double scale) =>
-        new[] { box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z }.Max(v => Math.Abs(v)) * Math.Abs(scale);
+        new[] { box.Minimum.X, box.Minimum.Y, box.Minimum.Z, box.Maximum.X, box.Maximum.Y, box.Maximum.Z }.Max(v => Math.Abs(v)) * Math.Abs(scale);
 
     /// <summary>A mesh's first coordinate past <see cref="Stl.MaxCoordinate"/> once scaled, as <see cref="OutOfRange(IReadOnlyList{ModelNode}, double, string, MeshOptions, List{Diagnostic})"/>.</summary>
     public static Diagnostic? OutOfRange(TriangleMesh mesh, double scale, string format, string? name)
     {
-        ReadOnlySpan<double> p = mesh.Positions.Span;
+        ReadOnlySpan<double> p = mesh.PointPositions.Span;
         double factor = Math.Abs(scale);
         for (int i = 0; i < p.Length; i++)
         {
             double v = Math.Abs(p[i]) * factor;
             if (!(v <= Stl.MaxCoordinate))
             {
-                return Diagnostic.Error(Stl.OutOfRange, FormattableString.Invariant(
+                return Diagnostic.Error(ExchangeDiagnostics.OutOfRange, FormattableString.Invariant(
                         $"Point {i / 3} of {name ?? "the mesh"} is {v:G} from the origin in the {format} file's unit, past the {Stl.MaxCoordinate:G} a mesh file may hold and Kerf reads back, so it isn't written."))
                     .WithValue("point", i / 3).WithValue(DiagnosticValue.Limit, Stl.MaxCoordinate);
             }
@@ -170,9 +146,9 @@ internal static class ExchangeTree
     internal static bool IsMeshRefused(Exception e) => e is MeshTooLargeException or MeshFaceRefusedException or PartNotMeshedException;
 
     /// <summary>The error of a writer whose meshing of a part stopped (<see cref="IsMeshRefused"/>): the part's meshing
-    /// failure where no face of it could be meshed, otherwise <see cref="WriteFailed"/>.</summary>
+    /// failure where no face of it could be meshed, otherwise <see cref="ExchangeDiagnostics.WriteFailed"/>.</summary>
     internal static Diagnostic RefusalOf(Exception e) =>
-        e is PartNotMeshedException failed ? failed.Error : Diagnostic.Error(WriteFailed, e.Message);
+        e is PartNotMeshedException failed ? failed.Error : Diagnostic.Error(ExchangeDiagnostics.WriteFailed, e.Message);
 
     // No face of a part could be meshed, so it would be written as nothing: its writer fails with the mesher's error, as
     // Mesher.Mesh and the STL writer do (decision 2742)
@@ -182,19 +158,19 @@ internal static class ExchangeTree
     }
 
     /// <summary>
-    /// The warning (<see cref="PartNotWritten"/>) for a part a mesh writer writes nothing of, as it has no faces, though it
+    /// The warning (<see cref="ExchangeDiagnostics.PartNotWritten"/>) for a part a mesh writer writes nothing of, as it has no faces, though it
     /// has edges or vertices; null for a part with faces, or with nothing (decision 2743). Kerf's mesh writers write faces'
     /// triangles only, though glTF and OBJ can hold lines.
     /// </summary>
     internal static Diagnostic? NothingWritten(in Shape shape, string? name)
     {
-        if (new Explorer(shape, ShapeType.Face).More()
-            || !(new Explorer(shape, ShapeType.Edge).More() || new Explorer(shape, ShapeType.Vertex).More()))
+        if (new Explorer(shape, ShapeKind.Face).More()
+            || !(new Explorer(shape, ShapeKind.Edge).More() || new Explorer(shape, ShapeKind.Vertex).More()))
         {
             return null;
         }
 
-        return Diagnostic.Warning(PartNotWritten,
+        return Diagnostic.Warning(ExchangeDiagnostics.PartNotWritten,
             $"{name ?? "A part"} has no faces, so nothing of it is written: Kerf's mesh writers write only faces' triangles, not edges or points.");
     }
 
@@ -206,19 +182,19 @@ internal static class ExchangeTree
     /// <summary>The diagnostic of a reader's exception on bad data.</summary>
     public static Diagnostic BadData(Exception e, string format)
         => e is InsufficientExecutionStackException
-            ? Diagnostic.Error(LimitExceeded, $"The {format} data is nested too deep to read: its curves, surfaces or representations refer to each other in too long a chain.")
+            ? Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, $"The {format} data is nested too deep to read: its curves, surfaces or representations refer to each other in too long a chain.")
             : e is InvalidDataException
-            ? Diagnostic.Error(LimitExceeded, $"The {format} data is larger than the limits: {FailureDiagnostics.PublicText(e)}")
-            : Diagnostic.Error(Malformed, $"The {format} data couldn't be read: it is malformed or truncated ({FailureDiagnostics.PublicText(e)}).");
+            ? Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, $"The {format} data is larger than the limits: {FailureDiagnostics.PublicText(e)}")
+            : Diagnostic.Error(ExchangeDiagnostics.Malformed, $"The {format} data couldn't be read: it is malformed or truncated ({FailureDiagnostics.PublicText(e)}).");
 
     /// <summary>
     /// The failure of a reader that met a fault of its own (<see cref="Diagnostic.IsKernelBug"/>: a null reference, a bad
-    /// cast, an index out of range): <c>engine.fault</c>, the kernel's code for a bug in the port, naming the exception's
+    /// cast, an index out of range): <c>kerf.engine-fault</c>, the kernel's code for a bug in the port, naming the exception's
     /// kind, and that the data may be damaged too. The exception's own text says nothing to the reader of the message, so
     /// it is left out.
     /// </summary>
     public static Diagnostic ReaderFault(Exception e, string format)
-        => Diagnostic.Error(FailureDiagnostics.Fault,
+        => Diagnostic.Error(DiagnosticCode.EngineFault,
             $"The {format} data couldn't be read: Kerf's reader met a fault of its own (a {e.GetType().Name}), which is a bug in Kerf. The data may also be damaged: saving it again from the program that made it may help, and the fault is worth reporting with the data.");
 
     /// <summary>The stream read to its end, refusing more than <paramref name="maxBytes"/>.</summary>
@@ -252,8 +228,8 @@ internal static class ExchangeTree
     /// <paramref name="mesh"/>, each part's shape is meshed first (the mesh formats), as drawn, its own rigid placement
     /// left to its instance (decision 2704); a mesh part is written as one face holding its triangles on its points, in
     /// its order (decision 2812). A part whose faces are meshed further from their surfaces than the deflection adds a
-    /// warning to <paramref name="warnings"/> (<c>meshing.deflection-exceeded</c>, decision 2071), and one with faces
-    /// that couldn't be meshed, so the file lacks them, <c>meshing.faces-not-meshed</c>, as the mesher and the STL writer
+    /// warning to <paramref name="warnings"/> (<c>mesh.deflection-exceeded</c>, decision 2071), and one with faces
+    /// that couldn't be meshed, so the file lacks them, <c>mesh.faces-not-meshed</c>, as the mesher and the STL writer
     /// say.
     /// </summary>
     public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null)
@@ -291,7 +267,7 @@ internal static class ExchangeTree
             ToolParameters parameters = mesh.ToEngine();
             // Meshed as drawn, its own rigid placement its instance's (decision 2704): the same triangles wherever it is
             Placement own = shape.Placement;
-            bool rigid = !own.IsIdentity && Math.Abs(own.Transformation.ScaleFactor) == 1.0;
+            bool rigid = !own.IsIdentity && Math.Abs(own.Transform.ScaleFactor) == 1.0;
             Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded,
                                                   out int status, out ImmutableArray<UnmeshedFace> unmeshed);
             part = rigid ? meshed.Located(own) : meshed;
@@ -317,7 +293,7 @@ internal static class ExchangeTree
                 int faces = MeshExtraction.Faces(shape).Count;
                 if (!unmeshed.IsEmpty && unmeshed.Count(f => f.Empty) >= faces)
                 {
-                    throw new PartNotMeshedException(Diagnostic.Error(Mesher.MeshFailed,
+                    throw new PartNotMeshedException(Diagnostic.Error(MeshDiagnostics.Failed,
                         $"No face of {node.Name ?? "a part"} could be meshed: it has no triangle of any area, so it isn't written.")
                         .WithShapes(unmeshed.Select(f => f.Face)));
                 }
@@ -332,7 +308,7 @@ internal static class ExchangeTree
 
             if (!exceeded.IsEmpty)
             {
-                warnings?.Add(Mesher.DeflectionWarning(exceeded, mesh.Relative, node.Name ?? "a part"));
+                warnings?.Add(Mesher.DeflectionWarning(exceeded, mesh.IsRelative, node.Name ?? "a part"));
             }
 
             // Edges whose points the writer can't share between their faces leave its file open there: said, as the
@@ -368,7 +344,7 @@ internal static class ExchangeTree
             if (node.Color is { } c)
             {
                 // A colour of faces, or of curves for a shape without faces
-                bool faces = new Explorer(origin, ShapeType.Face).More();
+                bool faces = new Explorer(origin, ShapeKind.Face).More();
                 product = product.WithColor(faces ? ColorType.ColorSurf : ColorType.ColorCurv, c.ToEngine());
             }
 
@@ -511,7 +487,7 @@ internal static class ExchangeTree
             TriangleMesh? triangles = TriangleMesh.FromMeshOnlyShape(placed, out int dropped, out long first);
             if (dropped > 0)
             {
-                warnings?.Add(Diagnostic.Warning(Stl.TrianglesDropped, FormattableString.Invariant(
+                warnings?.Add(Diagnostic.Warning(ExchangeDiagnostics.TrianglesDropped, FormattableString.Invariant(
                         $"{dropped} of the triangles of {name ?? "a mesh"} {(dropped == 1 ? "has" : "have")} two corners at one point (the first is triangle {first}), so {(dropped == 1 ? "it has" : "they have")} no area, and {(dropped == 1 ? "it is" : "they are")} left out."))
                     .WithValue("triangle", first).WithValue("count", dropped));
             }

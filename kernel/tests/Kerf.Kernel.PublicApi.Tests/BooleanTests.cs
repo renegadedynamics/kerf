@@ -29,7 +29,7 @@ public class BooleanTests
     {
         Solid block = Box(0, 10);
         Solid hole = Solid.Cylinder(2, 20, new Frame3D(new Point3D(5, 5, -5), Direction3D.UnitZ)).Value;
-        Built<Shape> cut = block.Cut(hole).Value;
+        ShapeWithHistory<Shape> cut = block.Cut(hole).Value;
         Assert.Equal(7, cut.Shape.AllFaces().Length);
         Face wall = hole.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s is CylindricalSurface);
         Assert.NotEmpty(cut.History.Modified(wall));
@@ -39,10 +39,10 @@ public class BooleanTests
     [Fact]
     public void A_common_of_apart_shapes_is_empty_with_a_warning()
     {
-        var common = BooleanOperations.Common(Box(0), Box(5));
+        var common = BooleanOperations.Intersect(Box(0), Box(5));
         Assert.True(common.IsSuccess);
-        Assert.Contains(common.Diagnostics, d => d.Code == BooleanOperations.EmptyResult && !d.IsError);
-        Assert.Single(Box(0).Common(Box(1)).Value.Shape.AllSolids());
+        Assert.Contains(common.Diagnostics, d => d.Code == BooleanDiagnostics.EmptyResult && !d.IsError);
+        Assert.Single(Box(0).Intersect(Box(1)).Value.Shape.AllSolids());
     }
 
     [Fact]
@@ -98,9 +98,9 @@ public class BooleanTests
         IReadOnlyList<Shape> parts = [.. Fixtures.Named("sheets-through-disc").Children];
         Assert.Equal(3, parts.Count);
 
-        Result<Built<Shape>> partition = BooleanOperations.Partition(parts);
+        Result<ShapeWithHistory<Shape>> partition = BooleanOperations.Partition(parts);
         Assert.True(partition.IsSuccess);
-        Assert.Contains(partition.Diagnostics, d => d.Code == BooleanOperations.BuiltWithFuzzyValue);
+        Assert.Contains(partition.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
         var solids = partition.Value.Shape.AllSolids();
         Assert.Equal(2, solids.Length);
         Assert.True(Kerf.Healing.HealingOperations.Validate(partition.Value.Shape).IsValid);
@@ -137,7 +137,7 @@ public class BooleanTests
                      new() { SectionCurvesOnFaces = false },
                  })
         {
-            Result<Built<Shape>> section = disc.Section(cylinder, options);
+            Result<ShapeWithHistory<Shape>> section = disc.Section(cylinder, options);
             if (section.IsSuccess)
             {
                 Assert.Equal(whole, Kerf.Measurement.MeasureOperations.IntegrateLength(section.Value.Shape), 2e-3);

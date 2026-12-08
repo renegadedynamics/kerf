@@ -38,7 +38,7 @@ internal sealed class Check2dBSplineCurve
 
         int ii, num_poles;
         double tangent_magnitude, value, vector_magnitude;
-        num_poles = _curve.PoleCount;
+        num_poles = _curve.ControlPointCount;
 
         if ((!_curve.IsPeriodic) && num_poles >= 4)
         {
@@ -170,7 +170,7 @@ internal sealed class Check2dBSplineCurve
 
         if (_fixLastTangent && lastFlag)
         {
-            int num_poles = curve.PoleCount;
+            int num_poles = curve.ControlPointCount;
 
             Xy xy1 = curve.Pole(num_poles).XY();
             Xy xy2 = curve.Pole(_indPrelastPole).XY();

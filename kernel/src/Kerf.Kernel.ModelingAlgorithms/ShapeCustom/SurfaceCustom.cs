@@ -67,8 +67,8 @@ internal sealed class SurfaceCustom
             global::Kerf.Geometry.BezierSurface? theBezierS = _surf as global::Kerf.Geometry.BezierSurface;
             if (theBezierS is not null)
             { // Bezier :
-                nUP = theBezierS.UPoleCount;
-                nVP = theBezierS.VPoleCount;
+                nUP = theBezierS.UControlPointCount;
+                nVP = theBezierS.VControlPointCount;
                 uDeg = theBezierS.UDegree;
                 vDeg = theBezierS.VDegree;
             }
@@ -79,8 +79,8 @@ internal sealed class SurfaceCustom
         }
         else
         { // BSpline :
-            nUP = theBSplneS.UPoleCount;
-            nVP = theBSplneS.VPoleCount;
+            nUP = theBSplneS.UControlPointCount;
+            nVP = theBSplneS.VControlPointCount;
             uDeg = theBSplneS.UDegree;
             vDeg = theBSplneS.VDegree;
         }
@@ -146,13 +146,13 @@ internal sealed class SurfaceCustom
             newSurf = new PlaneSurface(pln);
             Vector3D uold = new Vector3D(pnts[1], pnts[2]);
             Vector3D vold = new Vector3D(pnts[1], pnts[3]);
-            Vector3D nold = uold.Crossed(vold);
+            Vector3D nold = uold.Cross(vold);
             Vector3D unew = new Vector3D(newSurf.Value(u1, v1), newSurf.Value(u2, v1));
             Vector3D vnew = new Vector3D(newSurf.Value(u1, v1), newSurf.Value(u1, v2));
-            Vector3D nnew = unew.Crossed(vnew);
+            Vector3D nnew = unew.Cross(vnew);
             if (nold.Dot(nnew) < 0.0)
             {
-                CoordinateSystem ax3 = pln.Position;
+                CoordinateSystem ax3 = pln.CoordinateSystem;
                 ax3 = ax3.ZReversed();
                 ax3 = ax3.XReversed();
                 pln = new Plane3D(ax3);
@@ -197,11 +197,11 @@ internal sealed class SurfaceCustom
 
                 if (uClosed)
                 {
-                    iso = _surf.VIso(v);
+                    iso = _surf.VIsoCurve(v);
                 }
                 else
                 {
-                    iso = _surf.UIso(v);
+                    iso = _surf.UIsoCurve(v);
                 }
 
                 iso.D0(u1, out p1[i]);
@@ -304,7 +304,7 @@ internal sealed class SurfaceCustom
                         u = 0.25 * (u1 + u2);
                     }
 
-                    iso = _surf.UIso(u);
+                    iso = _surf.UIsoCurve(u);
 
                     iso.D0(v1, out p1[i]);
                     iso.D0(0.5 * (v1 + v2), out p2[i]);
@@ -321,7 +321,7 @@ internal sealed class SurfaceCustom
                     Vector3D vec = new Vector3D(p10, p3[1]);
                     Vector3D vec2 = new Vector3D(p10, p3[3]);
                     double rr1 = r[1], rr2 = r[2], rr3;
-                    vec = vec.Crossed(vec2);
+                    vec = vec.Cross(vec2);
 
                     if (vec.Magnitude <= Constants.Resolution())
                     {
@@ -379,11 +379,11 @@ internal sealed class SurfaceCustom
 
             if (uClosed)
             {
-                iso = _surf.VIso(v);
+                iso = _surf.VIsoCurve(v);
             }
             else
             {
-                iso = _surf.UIso(v);
+                iso = _surf.UIsoCurve(v);
             }
 
             for (i = 1; i <= np; i++)
@@ -475,7 +475,7 @@ internal sealed class SurfaceCustom
 
         bool converted = false; //: p6
 
-        if (uclosed && !bSpl.IsUPeriodic && bSpl.UPoleCount > 3)
+        if (uclosed && !bSpl.IsUPeriodic && bSpl.UControlPointCount > 3)
         {
             bool set = true;
             // if degree+1 at ends, first change it to 1 by rearranging knots
@@ -534,7 +534,7 @@ internal sealed class SurfaceCustom
             }
         }
 
-        if (vclosed && !bSpl.IsVPeriodic && bSpl.VPoleCount > 3)
+        if (vclosed && !bSpl.IsVPeriodic && bSpl.VControlPointCount > 3)
         {
             bool set = true;
             // if degree+1 at ends, first change it to 1 by rearranging knots

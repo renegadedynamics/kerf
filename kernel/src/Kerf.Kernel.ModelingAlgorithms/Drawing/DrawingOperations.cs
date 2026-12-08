@@ -24,24 +24,13 @@ namespace Kerf.Drawing;
 /// </summary>
 public static class DrawingOperations
 {
-    /// <summary>The code of a projection that failed: <c>drawing.failed</c>.</summary>
-    public static DiagnosticCode ProjectionFailed { get; } = new("drawing.failed");
-
-    /// <summary>The code of a warning that the polygonal algorithm's mesh is missing faces:
-    /// <c>drawing.faces-not-meshed</c>.</summary>
-    public static DiagnosticCode FacesNotMeshed { get; } = new("drawing.faces-not-meshed");
-
-    /// <summary>The code of a drawing the sight-line check found wrong: a line drawn visible with the shapes in front of
-    /// it, or hidden with nothing in front (<see cref="DrawingOptions.CheckVisibility"/>): <c>drawing.visibility-wrong</c>.</summary>
-    public static DiagnosticCode VisibilityWrong { get; } = new("drawing.visibility-wrong");
-
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>
         /// The shape's line drawing for the camera: its edges and outlines projected, each part visible or hidden, as
         /// 2D curves with the sub-shapes they come from. The shape isn't changed.
         /// </summary>
-        /// <returns>The drawing (empty for a shape with nothing to draw), or a failure (<see cref="ProjectionFailed"/>, or
+        /// <returns>The drawing (empty for a shape with nothing to draw), or a failure (<see cref="DrawingDiagnostics.ProjectionFailed"/>, or
         /// the engine's error).</returns>
         /// <exception cref="ArgumentException">The shape is null, the camera isn't valid (<see cref="Camera.ViewFrame"/>),
         /// or the polygonal algorithm is asked for with a perspective camera.</exception>
@@ -53,7 +42,7 @@ public static class DrawingOperations
     /// <summary>
     /// The line drawing of several shapes for the camera, each hiding the others' lines where it is in front of them.
     /// </summary>
-    /// <returns>The drawing, or a failure (<see cref="ProjectionFailed"/>, or the engine's error).</returns>
+    /// <returns>The drawing, or a failure (<see cref="DrawingDiagnostics.ProjectionFailed"/>, or the engine's error).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> or <paramref name="camera"/> is null.</exception>
     /// <exception cref="ArgumentException">A shape is null, the camera isn't valid, or the polygonal algorithm is asked
     /// for with a perspective camera.</exception>
@@ -64,7 +53,7 @@ public static class DrawingOperations
         KernelArgumentNullException.ThrowIfNull(shapes);
         KernelArgumentNullException.ThrowIfNull(camera);
         List<Shape> inputs = [.. shapes];
-        if (inputs.Any(s => s.IsNull))
+        if (inputs.Any(s => s.IsDefault))
         {
             throw new KernelArgumentException("A shape is null.", nameof(shapes));
         }
@@ -136,7 +125,7 @@ public static class DrawingOperations
 
     // OCCT's kinds as HLRBRep_HLRToShape numbers them, in the drawing's order
     private static readonly (LineKind Kind, int Type)[] Kinds =
-        [(LineKind.Sharp, 5), (LineKind.Smooth, 3), (LineKind.Sewn, 4), (LineKind.Outline, 2), (LineKind.IsoLine, 1)];
+        [(LineKind.Sharp, 5), (LineKind.Smooth, 3), (LineKind.Seam, 4), (LineKind.Outline, 2), (LineKind.IsoLine, 1)];
 
     private static List<DrawnEdge> Exact(List<Shape> shapes, AlgorithmProjector projector, DrawingOptions options, double tolerance,
                                          List<SightSample>? samples, CancellationToken cancellationToken)
@@ -203,8 +192,8 @@ public static class DrawingOperations
             foreach (Shape s in shapes)
             {
                 var map = new IndexedSet<Shape>(ShapeHasher.Instance);
-                Exploration.MapShapes(s, ShapeType.Edge, map);
-                Exploration.MapShapes(s, ShapeType.Face, map);
+                Exploration.MapShapes(s, ShapeKind.Edge, map);
+                Exploration.MapShapes(s, ShapeKind.Face, map);
                 foreach (Shape sub in map)
                 {
                     _shapes.Add(sub);
@@ -383,13 +372,13 @@ public static class DrawingOperations
         cancellationToken.ThrowIfCancellationRequested();
         if (edges is null)
         {
-            return Result<LineDrawing>.Failure(Diagnostic.Error(ProjectionFailed, "The shapes couldn't be meshed for the polygonal algorithm."));
+            return Result<LineDrawing>.Failure(Diagnostic.Error(DrawingDiagnostics.ProjectionFailed, "The shapes couldn't be meshed for the polygonal algorithm."));
         }
 
         var drawing = new LineDrawing(camera, edges);
         if ((status & (int)Engine.Meshing.Model.StatusModel.Failure) != 0)
         {
-            return Result<LineDrawing>.Success(drawing, [Diagnostic.Warning(FacesNotMeshed, "Some faces couldn't be meshed: their lines may be missing.")]);
+            return Result<LineDrawing>.Success(drawing, [Diagnostic.Warning(DrawingDiagnostics.FacesNotMeshed, "Some faces couldn't be meshed: their lines may be missing.")]);
         }
 
         return drawing;
@@ -410,10 +399,10 @@ public static class DrawingOperations
         {
             targetMap = new IndexedSet<Shape>(ShapeHasher.Instance);
             inputMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-            Exploration.MapShapes(target, ShapeType.Edge, targetMap);
-            Exploration.MapShapes(target, ShapeType.Face, targetMap);
-            Exploration.MapShapes(input, ShapeType.Edge, inputMap);
-            Exploration.MapShapes(input, ShapeType.Face, inputMap);
+            Exploration.MapShapes(target, ShapeKind.Edge, targetMap);
+            Exploration.MapShapes(target, ShapeKind.Face, targetMap);
+            Exploration.MapShapes(input, ShapeKind.Edge, inputMap);
+            Exploration.MapShapes(input, ShapeKind.Face, inputMap);
         }
 
         Transform3D t = algo.Projector().Transformation();
@@ -433,7 +422,7 @@ public static class DrawingOperations
 
             // HLRBRep_PolyHLRToShape's kinds, a segment taking the first that holds
             LineKind kind = intl ? LineKind.Outline
-                : regn && !outl ? LineKind.Sewn
+                : regn && !outl ? LineKind.Seam
                 : reg1 && !outl ? LineKind.Smooth
                 : LineKind.Sharp;
             if (targetMap is not null && targetMap.IndexOf(s) is int index and >= 0)
@@ -477,7 +466,7 @@ public static class DrawingOperations
 
         public void Add(Point2D p, Point2D q, LineKind kind, bool visible, Shape source)
         {
-            if (p.SquareDistanceTo(q) <= 1e-20)
+            if (p.DistanceSquaredTo(q) <= 1e-20)
             {
                 return;
             }
@@ -569,13 +558,13 @@ public static class DrawingOperations
                     continue;
                 }
 
-                if (segments[j].A.SquareDistanceTo(p) <= tolerance2)
+                if (segments[j].A.DistanceSquaredTo(p) <= tolerance2)
                 {
                     used[j] = true;
                     return segments[j].B;
                 }
 
-                if (segments[j].B.SquareDistanceTo(p) <= tolerance2)
+                if (segments[j].B.DistanceSquaredTo(p) <= tolerance2)
                 {
                     used[j] = true;
                     return segments[j].A;

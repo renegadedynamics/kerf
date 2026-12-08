@@ -11,15 +11,15 @@ namespace Kerf.Engine.Booleans.Data;
 internal static class DataTools
 {
     /// <summary>True if the type is that of a shape with a boundary representation: vertex, edge or face.</summary>
-    public static bool HasBRep(ShapeType aTi) => aTi == ShapeType.Vertex || aTi == ShapeType.Edge || aTi == ShapeType.Face;
+    public static bool HasBRep(ShapeKind aTi) => aTi == ShapeKind.Vertex || aTi == ShapeKind.Edge || aTi == ShapeKind.Face;
 
     /// <summary>True if a shape of the type can take part in an interference: one with BRep, or a solid.</summary>
-    public static bool IsInterfering(ShapeType aTi) => HasBRep(aTi) || aTi == ShapeType.Solid;
+    public static bool IsInterfering(ShapeKind aTi) => HasBRep(aTi) || aTi == ShapeKind.Solid;
 
     /// <summary>
     /// The interference type of two shape types: 0 VV, 1 VE, 2 EE, 3 VF, 4 EF, 5 FF, 6 VZ, 7 EZ, 8 FZ, 9 ZZ, or -1.
     /// </summary>
-    public static int TypeToInteger(ShapeType aType1, ShapeType aType2)
+    public static int TypeToInteger(ShapeKind aType1, ShapeKind aType2)
     {
         int iRet, iT1, iT2, iX;
         //
@@ -73,37 +73,37 @@ internal static class DataTools
     }
 
     /// <summary>The shape type as an integer: compound 0, compsolid 1, solid 2, ..., vertex 7, shape 8.</summary>
-    public static int TypeToInteger(ShapeType aType1)
+    public static int TypeToInteger(ShapeKind aType1)
     {
         int iRet = 9;
         //
         switch (aType1)
         {
-            case ShapeType.Compound:
+            case ShapeKind.Compound:
                 iRet = 0;
                 break;
-            case ShapeType.CompSolid:
+            case ShapeKind.CompositeSolid:
                 iRet = 1;
                 break;
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
                 iRet = 2;
                 break;
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
                 iRet = 3;
                 break;
-            case ShapeType.Face:
+            case ShapeKind.Face:
                 iRet = 4;
                 break;
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
                 iRet = 5;
                 break;
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 iRet = 6;
                 break;
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 iRet = 7;
                 break;
-            case ShapeType.Shape:
+            case ShapeKind.Shape:
                 iRet = 8;
                 break;
             default:

@@ -5,6 +5,775 @@ version may break the API.
 
 ## Unreleased
 
+### The public rename (unit R1)
+
+The public names follow one set of rules (the rename specification, `docs/name-map/`): American spelling, one name per
+concept, no OCCT protocol or abbreviation, `Minimum`/`Maximum` for a value's extremes, `…Kind` for classifying enums,
+participles for copies, and one holder per area for the diagnostic codes, each code's string its holder's prefix and its
+name in kebab case. **Nothing that is persisted changes:** no file format holds a Kerf name; Swarf's files hold its own keys.
+The full list, old to new, is `docs/name-map/renames/0.11.0.tsv` (parameters included); the table below has this package's
+types, members, enum members and codes. Every public name is in `docs/name-map/public.tsv`, with OCCT's and build123d's.
+
+What changes behaviour, not only a name:
+
+- **`Bounds` (was `BoundingBox()`) is tight by default** (`optimal: true`); pass `optimal: false` for the loose, fast box
+  the default gave before. Kerf's own calls that relied on the loose box say so.
+- **`Shape.IsNull` is `IsDefault`** (as `ImmutableArray.IsDefault`): a shape with nothing in it. Kerf.Modeling's `IsEmpty`
+  is another thing (also an empty compound).
+- **Diagnostic codes moved to one holder per area** (`BooleanDiagnostics`, `ConstructionDiagnostics`, `ExchangeDiagnostics`,
+  `FilletDiagnostics`, `GeometryDiagnostics`, `MeasurementDiagnostics`, `OffsetDiagnostics`, …; the general ones on
+  `DiagnosticCode`, prefixed `kerf.`), and 46 strings changed (`input.invalid` is `kerf.invalid-input`, `meshing.failed`
+  `mesh.failed`, …). The codes that reached callers only from internal classes, or were built inline, now have properties.
+- `Kerf.Engine.Foundation.Transient` is internal: no engine type is public.
+- `StepWriteOptions` gains `Timestamp`; `StepUncertainty` (was `StepPrecision`) loses `Session`; `OrientedBox` gains `Size`;
+  `LengthUnits` gains `Symbol`.
+- Merged enums have explicit values: `TransitionMode`, `Continuity`, `LengthUnit`, `CurveFrameMode`.
+- **A field left unset is the caller's default.** `MeshOptions`' `LinearDeflection` and `AngularDeflection`, and the
+  STL, glTF and 3MF write options' `LinearDeflection`, `AngularDeflection` and `Producer` and glTF's `Binary`, are
+  nullable, null (the default) meaning not set: the kernel fills in its own, as before (0.001, 0.5 rad, "Kerf", GLB), and
+  Kerf.Modeling its own (the records are shared with it since the merge). A `Producer` of `""` writes no mark (before,
+  null did), in `ObjWriteOptions` too, which writes no empty `# ` line. `new MeshOptions()` no longer equals one with 0.001 and 0.5 set.
+- **`CheckedBounds` and `OrientedBounds` are tight by default too** (`optimal: true`), as `Bounds` is: before 0.11 both
+  gave the loose box by default. Kerf's own calls that relied on it pass `optimal: false`.
+- **`Scaled` takes the factor first, then the centre**, as Kerf.Modeling's does: `Scaled(double factor, in Point3D
+  center)` on every geometry value and `Scaled(factor, center)` on a shape (before, `Scaled(point, factor)` and
+  `Scaled(center, factor)`). The types differ, so an old call doesn't compile.
+- A `CoordinateSystem` parameter is `coordinateSystem` throughout (the constructors' `position`,
+  `ChangeOfCoordinates`' `toSystem`); `Transform2D.ChangeOfCoordinates(toSystem)` is `axis`, as its `With` twin.
+- `ThickSolid` keeps its name beside `Hollow`: on a solid with no openings it makes the offset turned inside out, where
+  `Hollow` makes a wall.
+- Removed, one member per job: `Circle2D.Axis` (`Frame`), `FilletLimit`/`ChamferLimit` (`FilletRadiusBound(…)?.Value`,
+  `ChamferDistanceBound(…)?.Value`), `Matrix3x3.WithIdentity` (`Identity`), `MeasureOperations.MassProperties` (`Measure`).
+
+Migration, old to new:
+
+| Kind | Old | New |
+|---|---|---|
+| Type | `Kerf.Booleans.BooleanVolumeRule` | `Kerf.Booleans.BooleanKind` |
+| Type | `Kerf.Booleans.GlueMode` | `Kerf.Booleans.CoincidentFaces` |
+| Type | `Kerf.Built<TShape>` | `Kerf.ShapeWithHistory<TShape>` |
+| Type | `Kerf.Construction.FillBoundary` | `Kerf.Construction.FillConstraint` |
+| Type | `Kerf.Exchange.BrepCount` | `Kerf.Exchange.BrepCountKind` |
+| Type | `Kerf.Exchange.StepPrecision` | `Kerf.Exchange.StepUncertainty` |
+| Type | `Kerf.Features.ExtrudeLimit` | `Kerf.Features.ExtrudeExtent` |
+| Type | `Kerf.Fillets.ChamferSpec` | `Kerf.Fillets.EdgeChamfer` |
+| Type | `Kerf.Fillets.FilletShape` | `Kerf.Fillets.FilletSurfaceForm` |
+| Type | `Kerf.Fillets.FilletSpec` | `Kerf.Fillets.EdgeFillet` |
+| Type | `Kerf.Fillets.SizeLimit` | `Kerf.Fillets.SizeBound` |
+| Type | `Kerf.Geometry.FrameLaw` | `Kerf.Geometry.CurveFrameMode` |
+| Type | `Kerf.Geometry.ParametrizationType` | `Kerf.Geometry.ParametrizationKind` |
+| Type | `Kerf.Healing.UnifyOptions` | `Kerf.Healing.SimplifyOptions` |
+| Type | `Kerf.Measurement.SupportKind` | `Kerf.Measurement.ClosestFeatureKind` |
+| Type | `Kerf.Meshing.Triangle` | `Kerf.Meshing.MeshTriangle` |
+| Type | `Kerf.Topology.CompSolid` | `Kerf.Topology.CompositeSolid` |
+| Type | `Kerf.Topology.ShapeType` | `Kerf.Topology.ShapeKind` |
+| Member | `Kerf.Booleans.BooleanOperations.Common` | `Intersect` |
+| Member | `Kerf.Booleans.BooleanOperations.Retry` | `RetryWithVolumeCheck` |
+| Member | `Kerf.Booleans.BooleanOperations.ToleranceGrowth` | `CheckToleranceGrowth` |
+| Member | `Kerf.Booleans.BooleanOperations.Turned` | `RetryWithSpheresTurned` |
+| Member | `Kerf.Booleans.BooleanOptions.CheckInverted` | `CheckInsideOutInputs` |
+| Member | `Kerf.Booleans.BooleanOptions.FuzzyValue` | `FuzzyTolerance` |
+| Member | `Kerf.Booleans.BooleanOptions.Glue` | `CoincidentFaces` |
+| Member | `Kerf.Booleans.BooleanOptions.UseObb` | `UseOrientedBoxes` |
+| Member | `Kerf.Construction.ExtrudeOptions.Canonize` | `UseAnalyticSurfaces` |
+| Member | `Kerf.Construction.FillBoundary.Support` | `AdjacentFace` |
+| Member | `Kerf.Construction.FillOptions.Anisotropy` | `Anisotropic` |
+| Member | `Kerf.Construction.FillOptions.PointsOnCurve` | `SamplesPerCurve` |
+| Member | `Kerf.Construction.ShapeFactory.At` | `VertexAt` |
+| Member | `Kerf.Construction.ShapeFactory.Connect` | `FromEdgesInAnyOrder` |
+| Member | `Kerf.Construction.SphereOptions.Angle` | `SweepAngle` |
+| Member | `Kerf.Construction.SweepOptions.AuxiliarySpine` | `AuxiliaryPath` |
+| Member | `Kerf.Construction.SweepOptions.CurvilinearEquivalence` | `MatchAuxiliaryPathByLength` |
+| Member | `Kerf.Construction.SweepOptions.WithContact` | `MoveProfileToPath` |
+| Member | `Kerf.Construction.SweepOptions.WithCorrection` | `TurnProfileNormalToPath` |
+| Member | `Kerf.Construction.TorusOptions.Angle` | `MajorAngle` |
+| Member | `Kerf.Construction.TorusOptions.MinorEnd` | `MinorEndAngle` |
+| Member | `Kerf.Construction.TorusOptions.MinorStart` | `MinorStartAngle` |
+| Member | `Kerf.Construction.WedgeOptions.TopLength` | `TopLengthX` |
+| Member | `Kerf.Construction.WedgeOptions.TopMax` | `TopMaximum` |
+| Member | `Kerf.Construction.WedgeOptions.TopMin` | `TopMinimum` |
+| Member | `Kerf.DiagnosticCode.Cancelled` | `Canceled` |
+| Member | `Kerf.Drawing.LineDrawing.GetBounds` | `Bounds` |
+| Member | `Kerf.Drawing.LineDrawing.Of` | `EdgesOf` |
+| Member | `Kerf.Drawing.NoteStyle.Horizontal` | `HorizontalAlignment` |
+| Member | `Kerf.Drawing.NoteStyle.Vertical` | `VerticalAlignment` |
+| Member | `Kerf.Drawing.RenderOptions.Ambient` | `AmbientLight` |
+| Member | `Kerf.Drawing.RgbaImage.GetPixel` | `PixelAt` |
+| Member | `Kerf.Drawing.Sheet.Frame` | `Border` |
+| Member | `Kerf.Drawing.Sheet.PageOptions` | `ToSvgOptions` |
+| Member | `Kerf.Drawing.Sheet.ScaleText` | `FormatScale` |
+| Member | `Kerf.Exchange.BrepBudget.WalkStepsUsed` | `TraversalStepsUsed` |
+| Member | `Kerf.Exchange.BrepBudget.WalkSteps` | `TraversalSteps` |
+| Member | `Kerf.Exchange.GltfWriteOptions.Angle` | `AngularDeflection` |
+| Member | `Kerf.Exchange.GltfWriteOptions.Tolerance` | `LinearDeflection` |
+| Member | `Kerf.Exchange.LengthUnits.Millimetres` | `MillimetersPerUnit` |
+| Member | `Kerf.Exchange.ObjWriteOptions.Angle` | `AngularDeflection` |
+| Member | `Kerf.Exchange.ObjWriteOptions.Tolerance` | `LinearDeflection` |
+| Member | `Kerf.Exchange.ReadLimits.MaxWalkSteps` | `MaxTraversalSteps` |
+| Member | `Kerf.Exchange.StepReadOptions.ExternalReferences` | `ReadExternalReferences` |
+| Member | `Kerf.Exchange.StepReadOptions.ProductNames` | `ReadProductNames` |
+| Member | `Kerf.Exchange.StepWriteOptions.Precision` | `Uncertainty` |
+| Member | `Kerf.Exchange.StepWriteOptions.WritePcurves` | `WriteParametricCurves` |
+| Member | `Kerf.Exchange.StlWriteOptions.Angle` | `AngularDeflection` |
+| Member | `Kerf.Exchange.StlWriteOptions.Tolerance` | `LinearDeflection` |
+| Member | `Kerf.Exchange.ThreeMfWriteOptions.Angle` | `AngularDeflection` |
+| Member | `Kerf.Exchange.ThreeMfWriteOptions.Tolerance` | `LinearDeflection` |
+| Member | `Kerf.Features.ExtrudeUntilOptions.Fuse` | `AddMaterial` |
+| Member | `Kerf.Fillets.ChamferOptions.TimeLimit` | `Timeout` |
+| Member | `Kerf.Fillets.ChamferSpec.Distance2` | `SecondDistance` |
+| Member | `Kerf.Fillets.FilletOperations.ChamferSizeLimit` | `ChamferDistanceBound` |
+| Member | `Kerf.Fillets.FilletOperations.FilletSizeLimit` | `FilletRadiusBound` |
+| Member | `Kerf.Fillets.FilletOptions.Shape` | `SurfaceForm` |
+| Member | `Kerf.Fillets.FilletTolerances.Spine` | `EdgeChain` |
+| Member | `Kerf.Fillets.SizeLimit.JustBelow` | `SafeMaximum` |
+| Member | `Kerf.Fonts.Font.GlyphOf` | `GlyphIndex` |
+| Member | `Kerf.Fonts.TextOptions.Horizontal` | `HorizontalAlignment` |
+| Member | `Kerf.Fonts.TextOptions.Vertical` | `VerticalAlignment` |
+| Member | `Kerf.Geometry.Axis2D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Axis2D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Axis3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Axis3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.BSplineCurve2D.DegreeIncreased` | `WithDegree` |
+| Member | `Kerf.Geometry.BSplineCurve2D.PoleCount` | `ControlPointCount` |
+| Member | `Kerf.Geometry.BSplineCurve2D.Poles` | `ControlPoints` |
+| Member | `Kerf.Geometry.BSplineCurve2D.WithNotPeriodic` | `WithNonPeriodic` |
+| Member | `Kerf.Geometry.BSplineCurve2D.WithPole` | `WithControlPoint` |
+| Member | `Kerf.Geometry.BSplineCurve3D.DegreeIncreased` | `WithDegree` |
+| Member | `Kerf.Geometry.BSplineCurve3D.PoleCount` | `ControlPointCount` |
+| Member | `Kerf.Geometry.BSplineCurve3D.Poles` | `ControlPoints` |
+| Member | `Kerf.Geometry.BSplineCurve3D.WithNotPeriodic` | `WithNonPeriodic` |
+| Member | `Kerf.Geometry.BSplineCurve3D.WithPole` | `WithControlPoint` |
+| Member | `Kerf.Geometry.BSplineSurface.DegreeIncreased` | `WithDegree` |
+| Member | `Kerf.Geometry.BSplineSurface.ExchangedUV` | `SwappedUV` |
+| Member | `Kerf.Geometry.BSplineSurface.Poles` | `ControlPoints` |
+| Member | `Kerf.Geometry.BSplineSurface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.BSplineSurface.UPoleCount` | `UControlPointCount` |
+| Member | `Kerf.Geometry.BSplineSurface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.BSplineSurface.VPoleCount` | `VControlPointCount` |
+| Member | `Kerf.Geometry.BSplineSurface.WithPole` | `WithControlPoint` |
+| Member | `Kerf.Geometry.BSplineSurface.WithUNotPeriodic` | `WithUNonPeriodic` |
+| Member | `Kerf.Geometry.BSplineSurface.WithVNotPeriodic` | `WithVNonPeriodic` |
+| Member | `Kerf.Geometry.BezierCurve2D.Increased` | `WithDegree` |
+| Member | `Kerf.Geometry.BezierCurve2D.PoleCount` | `ControlPointCount` |
+| Member | `Kerf.Geometry.BezierCurve2D.Poles` | `ControlPoints` |
+| Member | `Kerf.Geometry.BezierCurve2D.WithPole` | `WithControlPoint` |
+| Member | `Kerf.Geometry.BezierCurve3D.Increased` | `WithDegree` |
+| Member | `Kerf.Geometry.BezierCurve3D.PoleCount` | `ControlPointCount` |
+| Member | `Kerf.Geometry.BezierCurve3D.Poles` | `ControlPoints` |
+| Member | `Kerf.Geometry.BezierCurve3D.WithPole` | `WithControlPoint` |
+| Member | `Kerf.Geometry.BezierSurface.ExchangedUV` | `SwappedUV` |
+| Member | `Kerf.Geometry.BezierSurface.Increased` | `WithDegree` |
+| Member | `Kerf.Geometry.BezierSurface.Poles` | `ControlPoints` |
+| Member | `Kerf.Geometry.BezierSurface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.BezierSurface.UPoleCount` | `UControlPointCount` |
+| Member | `Kerf.Geometry.BezierSurface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.BezierSurface.VPoleCount` | `VControlPointCount` |
+| Member | `Kerf.Geometry.BezierSurface.WithPole` | `WithControlPoint` |
+| Member | `Kerf.Geometry.BoundingBox.Centre` | `Center` |
+| Member | `Kerf.Geometry.BoundingBox.Max` | `Maximum` |
+| Member | `Kerf.Geometry.BoundingBox.Min` | `Minimum` |
+| Member | `Kerf.Geometry.Circle2D.IsDirect` | `IsCounterclockwise` |
+| Member | `Kerf.Geometry.Circle2D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Circle2D.Position` | `Frame` |
+| Member | `Kerf.Geometry.Circle2D.SquareDistanceTo` | `DistanceSquaredTo` |
+| Member | `Kerf.Geometry.Circle2D.WithAxis(in Frame2D)` | `WithFrame` |
+| Member | `Kerf.Geometry.Circle2D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Circle3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Circle3D.Position` | `Frame` |
+| Member | `Kerf.Geometry.Circle3D.SquareDistanceTo` | `DistanceSquaredTo` |
+| Member | `Kerf.Geometry.Circle3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Circle3D.WithPosition` | `WithFrame` |
+| Member | `Kerf.Geometry.Cone3D.IsDirect` | `IsRightHanded` |
+| Member | `Kerf.Geometry.Cone3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Cone3D.Position` | `CoordinateSystem` |
+| Member | `Kerf.Geometry.Cone3D.RefRadius` | `ReferenceRadius` |
+| Member | `Kerf.Geometry.Cone3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Cone3D.WithPosition` | `WithCoordinateSystem` |
+| Member | `Kerf.Geometry.ConicCurve2D.Location` | `Origin` |
+| Member | `Kerf.Geometry.ConicCurve2D.Position` | `Frame` |
+| Member | `Kerf.Geometry.ConicCurve2D.WithAxis(in Frame2D)` | `WithFrame` |
+| Member | `Kerf.Geometry.ConicCurve2D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.ConicCurve3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.ConicCurve3D.Position` | `Frame` |
+| Member | `Kerf.Geometry.ConicCurve3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.ConicCurve3D.WithPosition` | `WithFrame` |
+| Member | `Kerf.Geometry.ConicalSurface.RefRadius` | `ReferenceRadius` |
+| Member | `Kerf.Geometry.ConicalSurface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.ConicalSurface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.CoordinateSystem.Direction` | `ZDirection` |
+| Member | `Kerf.Geometry.CoordinateSystem.IsDirect` | `IsRightHanded` |
+| Member | `Kerf.Geometry.CoordinateSystem.Location` | `Origin` |
+| Member | `Kerf.Geometry.CoordinateSystem.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Curve2D.DerivativeN` | `Derivative` |
+| Member | `Kerf.Geometry.Curve3D.DerivativeN` | `Derivative` |
+| Member | `Kerf.Geometry.CurveDerivatives.D1` | `FirstDerivative` |
+| Member | `Kerf.Geometry.CurveDerivatives.D2` | `SecondDerivative` |
+| Member | `Kerf.Geometry.CurveDerivatives.D3` | `ThirdDerivative` |
+| Member | `Kerf.Geometry.CurveDerivatives2D.D1` | `FirstDerivative` |
+| Member | `Kerf.Geometry.CurveDerivatives2D.D2` | `SecondDerivative` |
+| Member | `Kerf.Geometry.CurveDerivatives2D.D3` | `ThirdDerivative` |
+| Member | `Kerf.Geometry.Cylinder3D.IsDirect` | `IsRightHanded` |
+| Member | `Kerf.Geometry.Cylinder3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Cylinder3D.Position` | `CoordinateSystem` |
+| Member | `Kerf.Geometry.Cylinder3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Cylinder3D.WithPosition` | `WithCoordinateSystem` |
+| Member | `Kerf.Geometry.CylindricalSurface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.CylindricalSurface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.Direction2D.Crossed` | `Cross` |
+| Member | `Kerf.Geometry.Direction3D.AngleWithRef` | `SignedAngleTo` |
+| Member | `Kerf.Geometry.Direction3D.CrossCrossed` | `CrossOfCross` |
+| Member | `Kerf.Geometry.Direction3D.Crossed` | `Cross` |
+| Member | `Kerf.Geometry.Direction3D.DotCross` | `ScalarTripleProduct` |
+| Member | `Kerf.Geometry.ElementarySurface.Location` | `Origin` |
+| Member | `Kerf.Geometry.ElementarySurface.Position` | `CoordinateSystem` |
+| Member | `Kerf.Geometry.ElementarySurface.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.ElementarySurface.WithPosition` | `WithCoordinateSystem` |
+| Member | `Kerf.Geometry.Ellipse2D.Axis` | `Frame` |
+| Member | `Kerf.Geometry.Ellipse2D.Focal` | `FocalDistance` |
+| Member | `Kerf.Geometry.Ellipse2D.IsDirect` | `IsCounterclockwise` |
+| Member | `Kerf.Geometry.Ellipse2D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Ellipse2D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.Ellipse2D.WithAxis(in Frame2D)` | `WithFrame` |
+| Member | `Kerf.Geometry.Ellipse2D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Ellipse3D.Focal` | `FocalDistance` |
+| Member | `Kerf.Geometry.Ellipse3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Ellipse3D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.Ellipse3D.Position` | `Frame` |
+| Member | `Kerf.Geometry.Ellipse3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Ellipse3D.WithPosition` | `WithFrame` |
+| Member | `Kerf.Geometry.EllipseCurve2D.Focal` | `FocalDistance` |
+| Member | `Kerf.Geometry.EllipseCurve2D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.EllipseCurve3D.Focal` | `FocalDistance` |
+| Member | `Kerf.Geometry.EllipseCurve3D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.ExtrusionSurface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.ExtrusionSurface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.Frame2D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Frame2D.WithAxis(in Frame2D)` | `WithFrame` |
+| Member | `Kerf.Geometry.Frame2D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Frame3D.Direction` | `ZDirection` |
+| Member | `Kerf.Geometry.Frame3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Frame3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.GeneralTransform2D.Affinity` | `ScaleAlong` |
+| Member | `Kerf.Geometry.GeneralTransform2D.Powered` | `Power` |
+| Member | `Kerf.Geometry.GeneralTransform2D.WithAffinity` | `WithScaleAlong` |
+| Member | `Kerf.Geometry.GeneralTransform3D.Affinity` | `ScaleAlong` |
+| Member | `Kerf.Geometry.GeneralTransform3D.GetMat4` | `CopyMatrix4x4To` |
+| Member | `Kerf.Geometry.GeneralTransform3D.Mat4` | `FromMatrix4x4` |
+| Member | `Kerf.Geometry.GeneralTransform3D.Powered` | `Power` |
+| Member | `Kerf.Geometry.GeneralTransform3D.VectorialPart` | `LinearPart` |
+| Member | `Kerf.Geometry.GeneralTransform3D.WithAffinity` | `WithScaleAlong` |
+| Member | `Kerf.Geometry.GeneralTransform3D.WithMat4` | `WithMatrix4x4` |
+| Member | `Kerf.Geometry.GeneralTransform3D.WithVectorialPart` | `WithLinearPart` |
+| Member | `Kerf.Geometry.GeometryOperations.ArcTangent` | `ArcFromTangent` |
+| Member | `Kerf.Geometry.Hyperbola2D.Axis` | `Frame` |
+| Member | `Kerf.Geometry.Hyperbola2D.Focal` | `FocalDistance` |
+| Member | `Kerf.Geometry.Hyperbola2D.IsDirect` | `IsCounterclockwise` |
+| Member | `Kerf.Geometry.Hyperbola2D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Hyperbola2D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.Hyperbola2D.WithAxis(in Frame2D)` | `WithFrame` |
+| Member | `Kerf.Geometry.Hyperbola2D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Hyperbola3D.Focal` | `FocalDistance` |
+| Member | `Kerf.Geometry.Hyperbola3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Hyperbola3D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.Hyperbola3D.Position` | `Frame` |
+| Member | `Kerf.Geometry.Hyperbola3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Hyperbola3D.WithPosition` | `WithFrame` |
+| Member | `Kerf.Geometry.HyperbolaCurve2D.Focal` | `FocalDistance` |
+| Member | `Kerf.Geometry.HyperbolaCurve2D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.HyperbolaCurve3D.Focal` | `FocalDistance` |
+| Member | `Kerf.Geometry.HyperbolaCurve3D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.Interval.Max` | `Maximum` |
+| Member | `Kerf.Geometry.Interval.Min` | `Minimum` |
+| Member | `Kerf.Geometry.Line2D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Line2D.Normal` | `PerpendicularThrough` |
+| Member | `Kerf.Geometry.Line2D.Position` | `Axis` |
+| Member | `Kerf.Geometry.Line2D.SquareDistanceTo` | `DistanceSquaredTo` |
+| Member | `Kerf.Geometry.Line2D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Line2D.WithPosition` | `WithAxis` |
+| Member | `Kerf.Geometry.Line3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Line3D.Normal` | `PerpendicularThrough` |
+| Member | `Kerf.Geometry.Line3D.Position` | `Axis` |
+| Member | `Kerf.Geometry.Line3D.SquareDistanceTo` | `DistanceSquaredTo` |
+| Member | `Kerf.Geometry.Line3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Line3D.WithPosition` | `WithAxis` |
+| Member | `Kerf.Geometry.LineCurve2D.Location` | `Origin` |
+| Member | `Kerf.Geometry.LineCurve2D.Position` | `Axis` |
+| Member | `Kerf.Geometry.LineCurve2D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.LineCurve2D.WithPosition` | `WithAxis` |
+| Member | `Kerf.Geometry.LineCurve3D.Position` | `Axis` |
+| Member | `Kerf.Geometry.LineCurve3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.LineCurve3D.WithPosition` | `WithAxis` |
+| Member | `Kerf.Geometry.Matrix3x3.Powered` | `Power` |
+| Member | `Kerf.Geometry.OffsetCurve2D.WithOffsetValue` | `WithOffset` |
+| Member | `Kerf.Geometry.OffsetCurve3D.WithOffsetValue` | `WithOffset` |
+| Member | `Kerf.Geometry.OffsetSurface.Surface` | `EquivalentSurface` |
+| Member | `Kerf.Geometry.OffsetSurface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.OffsetSurface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.OffsetSurface.WithOffsetValue` | `WithOffset` |
+| Member | `Kerf.Geometry.OrientedBox.Centre` | `Center` |
+| Member | `Kerf.Geometry.OrientedBox.XAxis` | `XDirection` |
+| Member | `Kerf.Geometry.OrientedBox.YAxis` | `YDirection` |
+| Member | `Kerf.Geometry.OrientedBox.ZAxis` | `ZDirection` |
+| Member | `Kerf.Geometry.Parabola2D.Axis` | `Frame` |
+| Member | `Kerf.Geometry.Parabola2D.Focal` | `FocalLength` |
+| Member | `Kerf.Geometry.Parabola2D.IsDirect` | `IsCounterclockwise` |
+| Member | `Kerf.Geometry.Parabola2D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Parabola2D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.Parabola2D.WithAxis(in Frame2D)` | `WithFrame` |
+| Member | `Kerf.Geometry.Parabola2D.WithFocal` | `WithFocalLength` |
+| Member | `Kerf.Geometry.Parabola2D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Parabola3D.Focal` | `FocalLength` |
+| Member | `Kerf.Geometry.Parabola3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Parabola3D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.Parabola3D.Position` | `Frame` |
+| Member | `Kerf.Geometry.Parabola3D.WithFocal` | `WithFocalLength` |
+| Member | `Kerf.Geometry.Parabola3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Parabola3D.WithPosition` | `WithFrame` |
+| Member | `Kerf.Geometry.ParabolaCurve2D.Focal` | `FocalLength` |
+| Member | `Kerf.Geometry.ParabolaCurve2D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.ParabolaCurve2D.WithFocal` | `WithFocalLength` |
+| Member | `Kerf.Geometry.ParabolaCurve3D.Focal` | `FocalLength` |
+| Member | `Kerf.Geometry.ParabolaCurve3D.Parameter` | `SemiLatusRectum` |
+| Member | `Kerf.Geometry.ParabolaCurve3D.WithFocal` | `WithFocalLength` |
+| Member | `Kerf.Geometry.Plane3D.IsDirect` | `IsRightHanded` |
+| Member | `Kerf.Geometry.Plane3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Plane3D.Position` | `CoordinateSystem` |
+| Member | `Kerf.Geometry.Plane3D.SignedDistance` | `SignedDistanceTo` |
+| Member | `Kerf.Geometry.Plane3D.SquareDistanceTo` | `DistanceSquaredTo` |
+| Member | `Kerf.Geometry.Plane3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Plane3D.WithPosition` | `WithCoordinateSystem` |
+| Member | `Kerf.Geometry.PlaneSurface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.PlaneSurface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.Point2D.SquareDistanceTo` | `DistanceSquaredTo` |
+| Member | `Kerf.Geometry.Point3D.BaryCentered` | `WeightedAverage` |
+| Member | `Kerf.Geometry.Point3D.SquareDistanceTo` | `DistanceSquaredTo` |
+| Member | `Kerf.Geometry.RevolutionSurface.Location` | `Origin` |
+| Member | `Kerf.Geometry.RevolutionSurface.ReferencePlane` | `ReferenceFrame` |
+| Member | `Kerf.Geometry.RevolutionSurface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.RevolutionSurface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.RevolutionSurface.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Sphere3D.IsDirect` | `IsRightHanded` |
+| Member | `Kerf.Geometry.Sphere3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Sphere3D.Position` | `CoordinateSystem` |
+| Member | `Kerf.Geometry.Sphere3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Sphere3D.WithPosition` | `WithCoordinateSystem` |
+| Member | `Kerf.Geometry.SphericalSurface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.SphericalSurface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.Surface.DerivativeN` | `Derivative` |
+| Member | `Kerf.Geometry.Surface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.Surface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.SurfaceDerivatives.DUUU` | `DerivativeUUU` |
+| Member | `Kerf.Geometry.SurfaceDerivatives.DUUV` | `DerivativeUUV` |
+| Member | `Kerf.Geometry.SurfaceDerivatives.DUU` | `DerivativeUU` |
+| Member | `Kerf.Geometry.SurfaceDerivatives.DUVV` | `DerivativeUVV` |
+| Member | `Kerf.Geometry.SurfaceDerivatives.DUV` | `DerivativeUV` |
+| Member | `Kerf.Geometry.SurfaceDerivatives.DU` | `DerivativeU` |
+| Member | `Kerf.Geometry.SurfaceDerivatives.DVVV` | `DerivativeVVV` |
+| Member | `Kerf.Geometry.SurfaceDerivatives.DVV` | `DerivativeVV` |
+| Member | `Kerf.Geometry.SurfaceDerivatives.DV` | `DerivativeV` |
+| Member | `Kerf.Geometry.Tangents2D.CirclesCentredAt` | `CirclesCenteredAt` |
+| Member | `Kerf.Geometry.Tangents2D.CirclesCentredOn` | `CirclesCenteredOn` |
+| Member | `Kerf.Geometry.Tolerances.Confusion` | `Linear` |
+| Member | `Kerf.Geometry.ToroidalSurface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.ToroidalSurface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.Torus3D.IsDirect` | `IsRightHanded` |
+| Member | `Kerf.Geometry.Torus3D.Location` | `Origin` |
+| Member | `Kerf.Geometry.Torus3D.Position` | `CoordinateSystem` |
+| Member | `Kerf.Geometry.Torus3D.WithLocation` | `WithOrigin` |
+| Member | `Kerf.Geometry.Torus3D.WithPosition` | `WithCoordinateSystem` |
+| Member | `Kerf.Geometry.Transform2D.Powered` | `Power` |
+| Member | `Kerf.Geometry.Transform2D.Transformation` | `ChangeOfCoordinates` |
+| Member | `Kerf.Geometry.Transform2D.Values` | `FromValues` |
+| Member | `Kerf.Geometry.Transform2D.WithTransformation` | `WithChangeOfCoordinates` |
+| Member | `Kerf.Geometry.Transform3D.Displacement` | `MoveBetween` |
+| Member | `Kerf.Geometry.Transform3D.GetEulerAngles` | `ToEulerAngles` |
+| Member | `Kerf.Geometry.Transform3D.GetQuaternion` | `ToQuaternion` |
+| Member | `Kerf.Geometry.Transform3D.Powered` | `Power` |
+| Member | `Kerf.Geometry.Transform3D.Transformation` | `ChangeOfCoordinates` |
+| Member | `Kerf.Geometry.Transform3D.Values` | `FromValues` |
+| Member | `Kerf.Geometry.Transform3D.VectorialPart` | `LinearPart` |
+| Member | `Kerf.Geometry.Transform3D.WithDisplacement` | `WithMoveBetween` |
+| Member | `Kerf.Geometry.Transform3D.WithTransformation` | `WithChangeOfCoordinates` |
+| Member | `Kerf.Geometry.TrimmedSurface.UIso` | `UIsoCurve` |
+| Member | `Kerf.Geometry.TrimmedSurface.VIso` | `VIsoCurve` |
+| Member | `Kerf.Geometry.Vector2D.CrossSquareMagnitude` | `CrossMagnitudeSquared` |
+| Member | `Kerf.Geometry.Vector2D.Crossed` | `Cross` |
+| Member | `Kerf.Geometry.Vector2D.GetNormal` | `Perpendicular` |
+| Member | `Kerf.Geometry.Vector2D.LinearForm` | `LinearCombination` |
+| Member | `Kerf.Geometry.Vector2D.SquareMagnitude` | `MagnitudeSquared` |
+| Member | `Kerf.Geometry.Vector3D.AngleWithRef` | `SignedAngleTo` |
+| Member | `Kerf.Geometry.Vector3D.CrossCrossed` | `CrossOfCross` |
+| Member | `Kerf.Geometry.Vector3D.CrossSquareMagnitude` | `CrossMagnitudeSquared` |
+| Member | `Kerf.Geometry.Vector3D.Crossed` | `Cross` |
+| Member | `Kerf.Geometry.Vector3D.DotCross` | `ScalarTripleProduct` |
+| Member | `Kerf.Geometry.Vector3D.LinearForm` | `LinearCombination` |
+| Member | `Kerf.Geometry.Vector3D.SquareMagnitude` | `MagnitudeSquared` |
+| Member | `Kerf.Healing.BSplineApproximationOptions.PreferDegree` | `LimitDegreeFirst` |
+| Member | `Kerf.Healing.BSplineConversionOptions.Extrusions` | `ConvertExtrusions` |
+| Member | `Kerf.Healing.BSplineConversionOptions.Offsets` | `ConvertOffsets` |
+| Member | `Kerf.Healing.BSplineConversionOptions.Planes` | `ConvertPlanes` |
+| Member | `Kerf.Healing.BSplineConversionOptions.Revolutions` | `ConvertRevolutions` |
+| Member | `Kerf.Healing.FixOptions.FixSameParameter` | `FixEdgeCurveAgreement` |
+| Member | `Kerf.Healing.FixOptions.Precision` | `Tolerance` |
+| Member | `Kerf.Healing.HealingOperations.FreeBoundaries` | `OpenBoundaries` |
+| Member | `Kerf.Healing.HealingOperations.Unify` | `Simplify` |
+| Member | `Kerf.Healing.UnifyOptions.Edges` | `MergeEdges` |
+| Member | `Kerf.Healing.UnifyOptions.Faces` | `MergeFaces` |
+| Member | `Kerf.Healing.ValidationOptions.Geometry` | `CheckGeometry` |
+| Member | `Kerf.Measurement.DistanceResult.Allowance` | `Uncertainty` |
+| Member | `Kerf.Measurement.DistanceResult.IsInnerSolution` | `IsInside` |
+| Member | `Kerf.Measurement.DistanceSolution.OnA` | `PointOnA` |
+| Member | `Kerf.Measurement.DistanceSolution.OnB` | `PointOnB` |
+| Member | `Kerf.Measurement.DistanceSolution.SupportA` | `FeatureKindA` |
+| Member | `Kerf.Measurement.DistanceSolution.SupportB` | `FeatureKindB` |
+| Member | `Kerf.Measurement.DistanceSolution.SupportShapeA` | `FeatureA` |
+| Member | `Kerf.Measurement.DistanceSolution.SupportShapeB` | `FeatureB` |
+| Member | `Kerf.Measurement.LineHit.State` | `Containment` |
+| Member | `Kerf.Measurement.MassOptions.OnlyClosed` | `ClosedShellsOnly` |
+| Member | `Kerf.Measurement.MassOptions.SkipShared` | `CountSharedSubShapesOnce` |
+| Member | `Kerf.Measurement.MassProperties.CentreOfMass` | `CenterOfMass` |
+| Member | `Kerf.Measurement.MassProperties.Error` | `EstimatedError` |
+| Member | `Kerf.Measurement.MassProperties.PrincipalAxes` | `PrincipalAxes` |
+| Member | `Kerf.Measurement.MeasureOperations.BoundingBox` | `Bounds` |
+| Member | `Kerf.Measurement.MeasureOperations.CentreOfArea` | `CenterOfArea` |
+| Member | `Kerf.Measurement.MeasureOperations.CheckedBoundingBox` | `CheckedBounds` |
+| Member | `Kerf.Measurement.MeasureOperations.OrientedBox` | `OrientedBounds` |
+| Member | `Kerf.Meshing.EdgePolyline.Points` | `Positions` |
+| Member | `Kerf.Meshing.FaceMesh.GetNodes` | `ToNodeArray` |
+| Member | `Kerf.Meshing.FaceMesh.GetSurfaceParameters` | `ToSurfaceParameterArray` |
+| Member | `Kerf.Meshing.FaceMesh.GetTriangles` | `ToTriangleArray` |
+| Member | `Kerf.Meshing.FaceMesh.Positions` | `NodePositions` |
+| Member | `Kerf.Meshing.MeshOptions.InternalVertices` | `IncludeInternalVertices` |
+| Member | `Kerf.Meshing.MeshOptions.Relative` | `IsRelative` |
+| Member | `Kerf.Meshing.MeshParts.Rest` | `Remainder` |
+| Member | `Kerf.Meshing.MeshSolid.RaisedFaces` | `FacesWithRaisedTolerance` |
+| Member | `Kerf.Meshing.MeshSolidOptions.MemoryLimit` | `MaxMemoryBytes` |
+| Member | `Kerf.Meshing.ShapeMesh.EdgePoints` | `EdgePositions` |
+| Member | `Kerf.Meshing.ShapeMesh.GetPointTriangles` | `ToPointTriangleArray` |
+| Member | `Kerf.Meshing.ShapeMesh.GetPoints` | `ToPointArray` |
+| Member | `Kerf.Meshing.ShapeMesh.GetTriangles` | `ToTriangleArray` |
+| Member | `Kerf.Meshing.ShapeMesh.NodePoints` | `NodePointIndices` |
+| Member | `Kerf.Meshing.ShapeMesh.Points` | `PointPositions` |
+| Member | `Kerf.Meshing.ShapeMesh.Positions` | `NodePositions` |
+| Member | `Kerf.Meshing.TriangleMesh.Corners` | `Triangles` |
+| Member | `Kerf.Meshing.TriangleMesh.GetPoint` | `PointAt` |
+| Member | `Kerf.Meshing.TriangleMesh.Positions` | `PointPositions` |
+| Member | `Kerf.Offsets.Offset2DOptions.Open` | `OneSided` |
+| Member | `Kerf.Offsets.OffsetOperations.MitreNotStraight` | `MiterNotStraight` |
+| Member | `Kerf.Offsets.OffsetOptions.Intersection` | `IntersectAllFaces` |
+| Member | `Kerf.Topology.CompSolid.Complemented` | `WithComplementedOrientation` |
+| Member | `Kerf.Topology.CompSolid.Composed` | `WithComposedOrientation` |
+| Member | `Kerf.Topology.CompSolid.Explore` | `SubShapes` |
+| Member | `Kerf.Topology.CompSolid.IsEqual` | `IsSameAndOriented` |
+| Member | `Kerf.Topology.CompSolid.IsNull` | `IsDefault` |
+| Member | `Kerf.Topology.CompSolid.IsPartner` | `SharesGeometryWith` |
+| Member | `Kerf.Topology.Compound.Complemented` | `WithComplementedOrientation` |
+| Member | `Kerf.Topology.Compound.Composed` | `WithComposedOrientation` |
+| Member | `Kerf.Topology.Compound.Explore` | `SubShapes` |
+| Member | `Kerf.Topology.Compound.IsEqual` | `IsSameAndOriented` |
+| Member | `Kerf.Topology.Compound.IsNull` | `IsDefault` |
+| Member | `Kerf.Topology.Compound.IsPartner` | `SharesGeometryWith` |
+| Member | `Kerf.Topology.Edge.Complemented` | `WithComplementedOrientation` |
+| Member | `Kerf.Topology.Edge.Composed` | `WithComposedOrientation` |
+| Member | `Kerf.Topology.Edge.Explore` | `SubShapes` |
+| Member | `Kerf.Topology.Edge.IsDegenerated` | `IsDegenerate` |
+| Member | `Kerf.Topology.Edge.IsEqual` | `IsSameAndOriented` |
+| Member | `Kerf.Topology.Edge.IsNull` | `IsDefault` |
+| Member | `Kerf.Topology.Edge.IsPartner` | `SharesGeometryWith` |
+| Member | `Kerf.Topology.EdgeCurve.DerivativeN` | `Derivative` |
+| Member | `Kerf.Topology.Face.Complemented` | `WithComplementedOrientation` |
+| Member | `Kerf.Topology.Face.Composed` | `WithComposedOrientation` |
+| Member | `Kerf.Topology.Face.Explore` | `SubShapes` |
+| Member | `Kerf.Topology.Face.IsEqual` | `IsSameAndOriented` |
+| Member | `Kerf.Topology.Face.IsNull` | `IsDefault` |
+| Member | `Kerf.Topology.Face.IsPartner` | `SharesGeometryWith` |
+| Member | `Kerf.Topology.FaceSurface.DerivativeN` | `Derivative` |
+| Member | `Kerf.Topology.Placement.Powered` | `Power` |
+| Member | `Kerf.Topology.Placement.Predivided` | `LeftDivided` |
+| Member | `Kerf.Topology.Placement.Transformation` | `Transform` |
+| Member | `Kerf.Topology.Shape.Complemented` | `WithComplementedOrientation` |
+| Member | `Kerf.Topology.Shape.Composed` | `WithComposedOrientation` |
+| Member | `Kerf.Topology.Shape.Explore` | `SubShapes` |
+| Member | `Kerf.Topology.Shape.IsEqual` | `IsSameAndOriented` |
+| Member | `Kerf.Topology.Shape.IsNull` | `IsDefault` |
+| Member | `Kerf.Topology.Shape.IsPartner` | `SharesGeometryWith` |
+| Member | `Kerf.Topology.ShapeGraph.All` | `OfType` |
+| Member | `Kerf.Topology.ShapeGraph.Build` | `Of` |
+| Member | `Kerf.Topology.Shell.Complemented` | `WithComplementedOrientation` |
+| Member | `Kerf.Topology.Shell.Composed` | `WithComposedOrientation` |
+| Member | `Kerf.Topology.Shell.Explore` | `SubShapes` |
+| Member | `Kerf.Topology.Shell.IsEqual` | `IsSameAndOriented` |
+| Member | `Kerf.Topology.Shell.IsNull` | `IsDefault` |
+| Member | `Kerf.Topology.Shell.IsPartner` | `SharesGeometryWith` |
+| Member | `Kerf.Topology.Solid.Complemented` | `WithComplementedOrientation` |
+| Member | `Kerf.Topology.Solid.Composed` | `WithComposedOrientation` |
+| Member | `Kerf.Topology.Solid.Explore` | `SubShapes` |
+| Member | `Kerf.Topology.Solid.IsEqual` | `IsSameAndOriented` |
+| Member | `Kerf.Topology.Solid.IsNull` | `IsDefault` |
+| Member | `Kerf.Topology.Solid.IsPartner` | `SharesGeometryWith` |
+| Member | `Kerf.Topology.SurfaceCurvature.Max` | `Maximum` |
+| Member | `Kerf.Topology.SurfaceCurvature.Min` | `Minimum` |
+| Member | `Kerf.Topology.Vertex.Complemented` | `WithComplementedOrientation` |
+| Member | `Kerf.Topology.Vertex.Composed` | `WithComposedOrientation` |
+| Member | `Kerf.Topology.Vertex.Explore` | `SubShapes` |
+| Member | `Kerf.Topology.Vertex.IsEqual` | `IsSameAndOriented` |
+| Member | `Kerf.Topology.Vertex.IsNull` | `IsDefault` |
+| Member | `Kerf.Topology.Vertex.IsPartner` | `SharesGeometryWith` |
+| Member | `Kerf.Topology.Wire.Complemented` | `WithComplementedOrientation` |
+| Member | `Kerf.Topology.Wire.Composed` | `WithComposedOrientation` |
+| Member | `Kerf.Topology.Wire.Explore` | `SubShapes` |
+| Member | `Kerf.Topology.Wire.IsEqual` | `IsSameAndOriented` |
+| Member | `Kerf.Topology.Wire.IsNull` | `IsDefault` |
+| Member | `Kerf.Topology.Wire.IsPartner` | `SharesGeometryWith` |
+| Member | `Kerf.Topology.WireCurve.DerivativeN` | `Derivative` |
+| Enum member | `Kerf.Booleans.BooleanVolumeRule.Common` | `Intersect` |
+| Enum member | `Kerf.Booleans.GlueMode.Off` | `None` |
+| Enum member | `Kerf.Booleans.GlueMode.Shift` | `Partial` |
+| Enum member | `Kerf.Drawing.LineKind.Sewn` | `Seam` |
+| Enum member | `Kerf.Drawing.SvgUnit.Centimetre` | `Centimeter` |
+| Enum member | `Kerf.Drawing.SvgUnit.Millimetre` | `Millimeter` |
+| Enum member | `Kerf.Exchange.BrepCount.WalkSteps` | `TraversalSteps` |
+| Enum member | `Kerf.Exchange.LengthUnit.Centimetre` | `Centimeter` |
+| Enum member | `Kerf.Exchange.LengthUnit.Metre` | `Meter` |
+| Enum member | `Kerf.Exchange.LengthUnit.Micrometre` | `Micrometer` |
+| Enum member | `Kerf.Exchange.LengthUnit.Millimetre` | `Millimeter` |
+| Enum member | `Kerf.Exchange.StepPrecision.Session` | (removed) |
+| Enum member | `Kerf.Fillets.ChamferMode.Classic` | `ByDistances` |
+| Enum member | `Kerf.Geometry.Tangency.Unqualified` | `Any` |
+| Enum member | `Kerf.Topology.ShapeType.CompSolid` | `CompositeSolid` |
+| Code property | `BoxFallbacks.Code` | `Kerf.Measurement.MeasurementDiagnostics.BoxFallback` |
+| Code property | `ExchangeTree.EntitySkipped` | `Kerf.Exchange.ExchangeDiagnostics.EntitySkipped` |
+| Code property | `ExchangeTree.ExternalReferences` | `Kerf.Exchange.ExchangeDiagnostics.ExternalReferencesNotRead` |
+| Code property | `ExchangeTree.InvalidFace` | `Kerf.Exchange.ExchangeDiagnostics.InvalidFace` |
+| Code property | `ExchangeTree.LimitExceeded` | `Kerf.Exchange.ExchangeDiagnostics.LimitExceeded` |
+| Code property | `ExchangeTree.Malformed` | `Kerf.Exchange.ExchangeDiagnostics.Malformed` |
+| Code property | `ExchangeTree.PartNotWritten` | `Kerf.Exchange.ExchangeDiagnostics.PartNotWritten` |
+| Code property | `ExchangeTree.WriteFailed` | `Kerf.Exchange.ExchangeDiagnostics.WriteFailed` |
+| Code property | `Extras.Malformed` | `Kerf.Exchange.ExchangeDiagnostics.Malformed` |
+| Code property | `FailureDiagnostics.Fault` | `Kerf.DiagnosticCode.EngineFault` |
+| Code property | `InexactFits.Code` | `Kerf.Geometry.GeometryDiagnostics.ConversionInexact` |
+| Code property | `Kerf.Booleans.BooleanOperations.BuiltOtherWayRound` | `Kerf.Booleans.BooleanDiagnostics.RetriedWithInputsSwapped` |
+| Code property | `Kerf.Booleans.BooleanOperations.BuiltWithCrossingsApart` | `Kerf.Booleans.BooleanDiagnostics.RetriedWithSeparateCrossingVertices` |
+| Code property | `Kerf.Booleans.BooleanOperations.BuiltWithFuzzyValue` | `Kerf.Booleans.BooleanDiagnostics.RetriedWithFuzzyTolerance` |
+| Code property | `Kerf.Booleans.BooleanOperations.BuiltWithSpheresTurned` | `Kerf.Booleans.BooleanDiagnostics.RetriedWithSpheresTurned` |
+| Code property | `Kerf.Booleans.BooleanOperations.EmptyResult` | `Kerf.Booleans.BooleanDiagnostics.EmptyResult` |
+| Code property | `Kerf.Booleans.BooleanOperations.Failed` | `Kerf.Booleans.BooleanDiagnostics.Failed` |
+| Code property | `Kerf.Booleans.BooleanOperations.NotSimplified` | `Kerf.Booleans.BooleanDiagnostics.NotSimplified` |
+| Code property | `Kerf.Booleans.BooleanOperations.ToleranceGrown` | `Kerf.Booleans.BooleanDiagnostics.ToleranceGrown` |
+| Code property | `Kerf.Construction.Primitives.Failed` | `Kerf.Construction.ConstructionDiagnostics.Failed` |
+| Code property | `Kerf.Construction.ShapeFactory.Curves3DIncomplete` | `Kerf.Construction.ConstructionDiagnostics.Curves3DIncomplete` |
+| Code property | `Kerf.Construction.ShapeFactory.CurvesApart` | `Kerf.Construction.ConstructionDiagnostics.CurvesApart` |
+| Code property | `Kerf.Construction.ShapeFactory.PieceTooShort` | `Kerf.Construction.ConstructionDiagnostics.PieceTooShort` |
+| Code property | `Kerf.Construction.ShapeProjections.ProjectionEmpty` | `Kerf.Construction.ConstructionDiagnostics.ProjectionEmpty` |
+| Code property | `Kerf.Construction.ShapeTransforms.TransformFailed` | `Kerf.Construction.ConstructionDiagnostics.TransformFailed` |
+| Code property | `Kerf.Construction.Surfaces.FillFailed` | `Kerf.Construction.ConstructionDiagnostics.FillFailed` |
+| Code property | `Kerf.Construction.Sweeps.HelixFailed` | `Kerf.Construction.ConstructionDiagnostics.HelixFailed` |
+| Code property | `Kerf.Construction.Sweeps.HelixTolerance` | `Kerf.Construction.ConstructionDiagnostics.HelixToleranceExceeded` |
+| Code property | `Kerf.Construction.Sweeps.LoftFolds` | `Kerf.Construction.ConstructionDiagnostics.LoftFolds` |
+| Code property | `Kerf.Construction.Sweeps.LoftSectionsDiffer` | `Kerf.Construction.ConstructionDiagnostics.LoftSectionsDiffer` |
+| Code property | `Kerf.Construction.Sweeps.NoVolume` | `Kerf.Construction.ConstructionDiagnostics.NoVolume` |
+| Code property | `Kerf.Construction.Sweeps.NotSolid` | `Kerf.Construction.ConstructionDiagnostics.NotSolid` |
+| Code property | `Kerf.Construction.Sweeps.SweepFailed` | `Kerf.Construction.ConstructionDiagnostics.SweepFailed` |
+| Code property | `Kerf.Construction.Sweeps.SweepFolds` | `Kerf.Construction.ConstructionDiagnostics.SweepFolds` |
+| Code property | `Kerf.Construction.Sweeps.SweepMissesSection` | `Kerf.Construction.ConstructionDiagnostics.SweepMissesSection` |
+| Code property | `Kerf.Construction.Sweeps.SweptWithDiscrete` | `Kerf.Construction.ConstructionDiagnostics.SweptWithDiscrete` |
+| Code property | `Kerf.Construction.Sweeps.SweptWithFrenet` | `Kerf.Construction.ConstructionDiagnostics.SweptWithFrenet` |
+| Code property | `Kerf.DiagnosticCode.Cancelled` | `Kerf.DiagnosticCode.Canceled` |
+| Code property | `Kerf.DiagnosticCode.DefaultResult` | `Kerf.DiagnosticCode.UninitializedResult` |
+| Code property | `Kerf.Drawing.DrawingOperations.FacesNotMeshed` | `Kerf.Drawing.DrawingDiagnostics.FacesNotMeshed` |
+| Code property | `Kerf.Drawing.DrawingOperations.ProjectionFailed` | `Kerf.Drawing.DrawingDiagnostics.ProjectionFailed` |
+| Code property | `Kerf.Drawing.DrawingOperations.VisibilityWrong` | `Kerf.Drawing.DrawingDiagnostics.VisibilityWrong` |
+| Code property | `Kerf.Drawing.Png.WriteFailed` | `Kerf.Drawing.DrawingDiagnostics.PngWriteFailed` |
+| Code property | `Kerf.Drawing.Renderer.RenderFailed` | `Kerf.Drawing.DrawingDiagnostics.RenderFailed` |
+| Code property | `Kerf.Drawing.Sheet.Overflow` | `Kerf.Drawing.DrawingDiagnostics.SheetOverflow` |
+| Code property | `Kerf.Drawing.Svg.WriteFailed` | `Kerf.Drawing.DrawingDiagnostics.SvgWriteFailed` |
+| Code property | `Kerf.Exchange.Brep.RootScaled` | `Kerf.Exchange.ExchangeDiagnostics.RootScaled` |
+| Code property | `Kerf.Exchange.Gltf.ExtensionIgnored` | `Kerf.Exchange.ExchangeDiagnostics.ExtensionIgnored` |
+| Code property | `Kerf.Exchange.Gltf.PrimitiveSkipped` | `Kerf.Exchange.ExchangeDiagnostics.PrimitiveSkipped` |
+| Code property | `Kerf.Exchange.Step.EntitySkipped` | `Kerf.Exchange.ExchangeDiagnostics.EntitySkipped` |
+| Code property | `Kerf.Exchange.Step.InvalidFace` | `Kerf.Exchange.ExchangeDiagnostics.InvalidFace` |
+| Code property | `Kerf.Exchange.Step.NothingDone` | `Kerf.Exchange.ExchangeDiagnostics.NothingDone` |
+| Code property | `Kerf.Exchange.Step.UnitMissing` | `Kerf.Exchange.ExchangeDiagnostics.UnitMissing` |
+| Code property | `Kerf.Exchange.Step.UnitUnnamed` | `Kerf.Exchange.ExchangeDiagnostics.UnitUnnamed` |
+| Code property | `Kerf.Exchange.Step.UnitsMixed` | `Kerf.Exchange.ExchangeDiagnostics.UnitsMixed` |
+| Code property | `Kerf.Exchange.Stl.NotFinite` | `Kerf.Exchange.ExchangeDiagnostics.NotFinite` |
+| Code property | `Kerf.Exchange.Stl.OutOfRange` | `Kerf.Exchange.ExchangeDiagnostics.OutOfRange` |
+| Code property | `Kerf.Exchange.Stl.TrailingData` | `Kerf.Exchange.ExchangeDiagnostics.TrailingData` |
+| Code property | `Kerf.Exchange.Stl.TrianglesDropped` | `Kerf.Exchange.ExchangeDiagnostics.TrianglesDropped` |
+| Code property | `Kerf.Exchange.Stl.Unterminated` | `Kerf.Exchange.ExchangeDiagnostics.Unterminated` |
+| Code property | `Kerf.Features.FeatureOperations.DraftFaceFailed` | `Kerf.Features.FeatureDiagnostics.DraftFaceFailed` |
+| Code property | `Kerf.Features.FeatureOperations.Failed` | `Kerf.Features.FeatureDiagnostics.Failed` |
+| Code property | `Kerf.Fillets.FilletOperations.ComputationError` | `Kerf.Fillets.FilletDiagnostics.SizeNotComputed` |
+| Code property | `Kerf.Fillets.FilletOperations.Failed` | `Kerf.Fillets.FilletDiagnostics.Failed` |
+| Code property | `Kerf.Fillets.FilletOperations.FaultInterrupted` | `Kerf.Fillets.FilletDiagnostics.InterruptedByFault` |
+| Code property | `Kerf.Fillets.FilletOperations.LeavesSliver` | `Kerf.Fillets.FilletDiagnostics.LeavesSliver` |
+| Code property | `Kerf.Fillets.FilletOperations.NotRounded` | `Kerf.Fillets.FilletDiagnostics.NotRounded` |
+| Code property | `Kerf.Fillets.FilletOperations.ResultInvalid` | `Kerf.DiagnosticCode.InvalidResult` |
+| Code property | `Kerf.Fillets.FilletOperations.SelfIntersecting` | `Kerf.Fillets.FilletDiagnostics.SelfIntersecting` |
+| Code property | `Kerf.Fillets.FilletOperations.TangentEnd` | `Kerf.Fillets.FilletDiagnostics.TangentEnd` |
+| Code property | `Kerf.Fillets.FilletOperations.TimeLimit` | `Kerf.Fillets.FilletDiagnostics.TimedOut` |
+| Code property | `Kerf.Fillets.FilletOperations.TooLarge` | `Kerf.Fillets.FilletDiagnostics.TooLarge` |
+| Code property | `Kerf.Fillets.FilletOperations.TooSmall` | `Kerf.Fillets.FilletDiagnostics.TooSmall` |
+| Code property | `Kerf.Fonts.Font.LimitExceeded` | `Kerf.Fonts.FontDiagnostics.LimitExceeded` |
+| Code property | `Kerf.Fonts.Font.Malformed` | `Kerf.Fonts.FontDiagnostics.Malformed` |
+| Code property | `Kerf.Fonts.Font.Unsupported` | `Kerf.Fonts.FontDiagnostics.Unsupported` |
+| Code property | `Kerf.Fonts.FontLibrary.Substituted` | `Kerf.Fonts.FontDiagnostics.Substituted` |
+| Code property | `Kerf.Fonts.TextShapes.Empty` | `Kerf.Fonts.FontDiagnostics.TextEmpty` |
+| Code property | `Kerf.Fonts.TextShapes.MissingGlyph` | `Kerf.Fonts.FontDiagnostics.MissingGlyph` |
+| Code property | `Kerf.Geometry.GeometryOperations.ApproximationFailed` | `Kerf.Geometry.GeometryDiagnostics.ApproximationFailed` |
+| Code property | `Kerf.Geometry.GeometryOperations.ConstructionFailed` | `Kerf.Geometry.GeometryDiagnostics.ConstructionFailed` |
+| Code property | `Kerf.Geometry.GeometryOperations.ConversionFailed` | `Kerf.Geometry.GeometryDiagnostics.ConversionFailed` |
+| Code property | `Kerf.Geometry.GeometryOperations.ConversionInexact` | `Kerf.Geometry.GeometryDiagnostics.ConversionInexact` |
+| Code property | `Kerf.Geometry.GeometryOperations.InterpolationFailed` | `Kerf.Geometry.GeometryDiagnostics.InterpolationFailed` |
+| Code property | `Kerf.Geometry.GeometryOperations.IntersectionFailed` | `Kerf.Geometry.GeometryDiagnostics.IntersectionFailed` |
+| Code property | `Kerf.Geometry.GeometryOperations.NotConnected` | `Kerf.Geometry.GeometryDiagnostics.NotConnected` |
+| Code property | `Kerf.Geometry.ShapeBox.MeasuredCode` | `Kerf.Measurement.MeasurementDiagnostics.BoxMeasured` |
+| Code property | `Kerf.Geometry.ShapeBox.UnknownCode` | `Kerf.Measurement.MeasurementDiagnostics.BoxUnknown` |
+| Code property | `Kerf.Geometry.Tangents2D.TangentsFailed` | `Kerf.Geometry.GeometryDiagnostics.TangentsFailed` |
+| Code property | `Kerf.Healing.HealingOperations.ConversionFailed` | `Kerf.Healing.HealingDiagnostics.ConversionFailed` |
+| Code property | `Kerf.Healing.HealingOperations.FixFailed` | `Kerf.Healing.HealingDiagnostics.FixFailed` |
+| Code property | `Kerf.Healing.HealingOperations.NotAClosedShell` | `Kerf.Healing.HealingDiagnostics.ShellNotClosed` |
+| Code property | `Kerf.Healing.HealingOperations.SewingFailed` | `Kerf.Healing.HealingDiagnostics.SewingFailed` |
+| Code property | `Kerf.Healing.HealingOperations.UnifyFailed` | `Kerf.Healing.HealingDiagnostics.SimplifyFailed` |
+| Code property | `Kerf.Measurement.MeasureOperations.BoxFallback` | `Kerf.Measurement.MeasurementDiagnostics.BoxFallback` |
+| Code property | `Kerf.Measurement.MeasureOperations.BoxMeasured` | `Kerf.Measurement.MeasurementDiagnostics.BoxMeasured` |
+| Code property | `Kerf.Measurement.MeasureOperations.BoxUnknown` | `Kerf.Measurement.MeasurementDiagnostics.BoxUnknown` |
+| Code property | `Kerf.Measurement.MeasureOperations.ClassificationUnknown` | `Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown` |
+| Code property | `Kerf.Measurement.MeasureOperations.DistanceFailed` | `Kerf.Measurement.MeasurementDiagnostics.DistanceFailed` |
+| Code property | `Kerf.Measurement.MeasureOperations.DistanceUnproven` | `Kerf.Measurement.MeasurementDiagnostics.DistanceUnproven` |
+| Code property | `Kerf.Measurement.MeasureOperations.LengthPastEnd` | `Kerf.Measurement.MeasurementDiagnostics.LengthPastEnd` |
+| Code property | `Kerf.Measurement.MeasureOperations.Unconfirmed` | `Kerf.Measurement.MeasurementDiagnostics.AccuracyUnconfirmed` |
+| Code property | `Kerf.Meshing.MeshParts.Mixed` | `Kerf.Meshing.MeshDiagnostics.MixedWithFaces` |
+| Code property | `Kerf.Meshing.Mesher.DeflectionEstimated` | `Kerf.Meshing.MeshDiagnostics.DeflectionEstimated` |
+| Code property | `Kerf.Meshing.Mesher.DeflectionExceeded` | `Kerf.Meshing.MeshDiagnostics.DeflectionExceeded` |
+| Code property | `Kerf.Meshing.Mesher.DeflectionUnknown` | `Kerf.Meshing.MeshDiagnostics.DeflectionUnknown` |
+| Code property | `Kerf.Meshing.Mesher.FacesNotMeshed` | `Kerf.Meshing.MeshDiagnostics.FacesNotMeshed` |
+| Code property | `Kerf.Meshing.Mesher.FacesRefused` | `Kerf.Meshing.MeshDiagnostics.FacesRefused` |
+| Code property | `Kerf.Meshing.Mesher.MeshFailed` | `Kerf.Meshing.MeshDiagnostics.Failed` |
+| Code property | `Kerf.Meshing.Mesher.PointsUnshared` | `Kerf.Meshing.MeshDiagnostics.PointsUnshared` |
+| Code property | `Kerf.Meshing.Mesher.TooLarge` | `Kerf.Meshing.MeshDiagnostics.TooLarge` |
+| Code property | `Kerf.Meshing.TriangleMesh.Malformed` | `Kerf.Exchange.ExchangeDiagnostics.Malformed` |
+| Code property | `Kerf.Meshing.TriangleMesh.NotFinite` | `Kerf.Exchange.ExchangeDiagnostics.NotFinite` |
+| Code property | `Kerf.Meshing.TriangleMesh.OutOfRange` | `Kerf.Exchange.ExchangeDiagnostics.OutOfRange` |
+| Code property | `Kerf.Meshing.TriangleMesh.TrianglesDropped` | `Kerf.Exchange.ExchangeDiagnostics.TrianglesDropped` |
+| Code property | `Kerf.Offsets.OffsetOperations.Approximate` | `Kerf.Offsets.OffsetDiagnostics.Approximated` |
+| Code property | `Kerf.Offsets.OffsetOperations.ConeApex` | `Kerf.Offsets.OffsetDiagnostics.ConeApex` |
+| Code property | `Kerf.Offsets.OffsetOperations.FaceLeftOut` | `Kerf.Offsets.OffsetDiagnostics.FaceLeftOut` |
+| Code property | `Kerf.Offsets.OffsetOperations.FacesMeet` | `Kerf.Offsets.OffsetDiagnostics.FacesMeet` |
+| Code property | `Kerf.Offsets.OffsetOperations.Failed` | `Kerf.Offsets.OffsetDiagnostics.Failed` |
+| Code property | `Kerf.Offsets.OffsetOperations.JoinChanged` | `Kerf.Offsets.OffsetDiagnostics.JoinChanged` |
+| Code property | `Kerf.Offsets.OffsetOperations.JoinRefused` | `Kerf.Offsets.OffsetDiagnostics.JoinRefused` |
+| Code property | `Kerf.Offsets.OffsetOperations.MitreNotStraight` | `Kerf.Offsets.OffsetDiagnostics.MiterNotStraight` |
+| Code property | `Kerf.Offsets.OffsetOperations.ShellOpen` | `Kerf.Offsets.OffsetDiagnostics.ShellOpen` |
+| Code property | `Kerf.Offsets.OffsetOperations.TooLarge` | `Kerf.Offsets.OffsetDiagnostics.TooLarge` |
+| Code property | `Kerf.Offsets.OffsetOperations.Unverified` | `Kerf.Offsets.OffsetDiagnostics.Unverified` |
+| Code property | `LengthPastEndException.Code` | `Kerf.Measurement.MeasurementDiagnostics.LengthPastEnd` |
+| Code property | `MeshAnalysis.NotFinite` | `Kerf.Exchange.ExchangeDiagnostics.NotFinite` |
+| Code property | `MeshAnalysis.OutOfRange` | `Kerf.Exchange.ExchangeDiagnostics.OutOfRange` |
+| Code property | `OperationDiagnostics.BooleanFailed` | `Kerf.Booleans.BooleanDiagnostics.Failed` |
+| Code property | `WireFillet.DisconnectedWire` | `Kerf.Construction.ConstructionDiagnostics.WireNotConnected` |
+| Code property | `WireFillet.Fault` | `Kerf.DiagnosticCode.EngineFault` |
+| Code string | `boolean.crossings-apart` | `boolean.retried-with-separate-crossing-vertices` |
+| Code string | `boolean.fuzzy-value` | `boolean.retried-with-fuzzy-tolerance` |
+| Code string | `boolean.other-way-round` | `boolean.retried-with-inputs-swapped` |
+| Code string | `boolean.spheres-turned` | `boolean.retried-with-spheres-turned` |
+| Code string | `construction.disconnected-wire` | `construction.wire-not-connected` |
+| Code string | `construction.helix-tolerance` | `construction.helix-tolerance-exceeded` |
+| Code string | `draft.face-failed` | `feature.draft-face-failed` |
+| Code string | `drawing.failed` | `drawing.projection-failed` |
+| Code string | `engine.fault` | `kerf.engine-fault` |
+| Code string | `exchange.external-references` | `exchange.external-references-not-read` |
+| Code string | `fillet.computation-error` | `fillet.size-not-computed` |
+| Code string | `fillet.connexion-error` | `fillet.connection-error` |
+| Code string | `fillet.interrupted` | `fillet.interrupted-by-fault` |
+| Code string | `fillet.time-limit` | `fillet.timed-out` |
+| Code string | `healing.not-a-closed-shell` | `healing.shell-not-closed` |
+| Code string | `healing.unify-failed` | `healing.simplify-failed` |
+| Code string | `input.invalid` | `kerf.invalid-input` |
+| Code string | `measurement.unconfirmed` | `measurement.accuracy-unconfirmed` |
+| Code string | `mesh.mixed` | `mesh.mixed-with-faces` |
+| Code string | `meshing.deflection-estimated` | `mesh.deflection-estimated` |
+| Code string | `meshing.deflection-exceeded` | `mesh.deflection-exceeded` |
+| Code string | `meshing.deflection-unknown` | `mesh.deflection-unknown` |
+| Code string | `meshing.faces-not-meshed` | `mesh.faces-not-meshed` |
+| Code string | `meshing.faces-refused` | `mesh.faces-refused` |
+| Code string | `meshing.failed` | `mesh.failed` |
+| Code string | `meshing.points-unshared` | `mesh.points-unshared` |
+| Code string | `meshing.too-large` | `mesh.too-large` |
+| Code string | `numerics.not-converged` | `kerf.not-converged` |
+| Code string | `offset.approximate` | `offset.approximated` |
+| Code string | `offset.mitre-not-straight` | `offset.miter-not-straight` |
+| Code string | `operation.cancelled` | `kerf.canceled` |
+| Code string | `png.write-failed` | `drawing.png-write-failed` |
+| Code string | `render.failed` | `drawing.render-failed` |
+| Code string | `result.default` | `kerf.uninitialized-result` |
+| Code string | `result.invalid` | `kerf.invalid-result` |
+| Code string | `svg.write-failed` | `drawing.svg-write-failed` |
+| Code string | `text.empty` | `font.text-empty` |
+| Code string | `text.missing-glyph` | `font.missing-glyph` |
+| Removed | `Kerf.Fillets.FilletOperations.ChamferLimit` | `Kerf.Fillets.FilletOperations.ChamferDistanceBound(…)?.Value` |
+| Removed | `Kerf.Fillets.FilletOperations.FilletLimit` | `Kerf.Fillets.FilletOperations.FilletRadiusBound(…)?.Value` |
+| Removed | `Kerf.Geometry.Circle2D.Axis` | `Kerf.Geometry.Circle2D.Frame (was Position)` |
+| Removed | `Kerf.Geometry.Matrix3x3.WithIdentity` | `Kerf.Geometry.Matrix3x3.Identity` |
+| Removed | `Kerf.Measurement.MeasureOperations.MassProperties` | `Kerf.Measurement.MeasureOperations.Measure` |
+| Internal | `Kerf.Engine.Foundation.Transient` | internal |
+| New code property | `"boolean.passed"` built inline | `Kerf.Booleans.BooleanDiagnostics.Passed` |
+| New code property | `"construction.curve-projection-failed"` built inline | `Kerf.Construction.ConstructionDiagnostics.CurveProjectionFailed` |
+| New code property | `"construction.degenerate-polygon"` built inline | `Kerf.Construction.ConstructionDiagnostics.DegeneratePolygon` |
+| New code property | `"construction.different-points-on-closed-curve"` built inline | `Kerf.Construction.ConstructionDiagnostics.DifferentPointsOnClosedCurve` |
+| New code property | `"construction.disconnected-shell"` built inline | `Kerf.Construction.ConstructionDiagnostics.DisconnectedShell` |
+| New code property | `"construction.empty-shell"` built inline | `Kerf.Construction.ConstructionDiagnostics.EmptyShell` |
+| New code property | `"construction.empty-wire"` built inline | `Kerf.Construction.ConstructionDiagnostics.EmptyWire` |
+| New code property | `"construction.impossible-contact"` built inline | `Kerf.Construction.ConstructionDiagnostics.ImpossibleContact` |
+| New code property | `"construction.line-through-identical-points"` built inline | `Kerf.Construction.ConstructionDiagnostics.LineThroughIdenticalPoints` |
+| New code property | `"construction.loft-failed"` built inline | `Kerf.Construction.ConstructionDiagnostics.LoftFailed` |
+| New code property | `"construction.loft-not-done"` built inline | `Kerf.Construction.ConstructionDiagnostics.LoftNotDone` |
+| New code property | `"construction.loft-null-curve"` built inline | `Kerf.Construction.ConstructionDiagnostics.LoftNullCurve` |
+| New code property | `"construction.loft-sections-inconsistent"` built inline | `Kerf.Construction.ConstructionDiagnostics.LoftSectionsInconsistent` |
+| New code property | `"construction.loft-wrong-usage"` built inline | `Kerf.Construction.ConstructionDiagnostics.LoftWrongUsage` |
+| New code property | `"construction.no-face"` built inline | `Kerf.Construction.ConstructionDiagnostics.NoFace` |
+| New code property | `"construction.non-manifold-wire"` built inline | `Kerf.Construction.ConstructionDiagnostics.NonManifoldWire` |
+| New code property | `"construction.not-planar"` built inline | `Kerf.Construction.ConstructionDiagnostics.NotPlanar` |
+| New code property | `"construction.parameter-out-of-range"` built inline | `Kerf.Construction.ConstructionDiagnostics.ParameterOutOfRange` |
+| New code property | `"construction.parameters-out-of-range"` built inline | `Kerf.Construction.ConstructionDiagnostics.ParametersOutOfRange` |
+| New code property | `"construction.pipe-not-done"` built inline | `Kerf.Construction.ConstructionDiagnostics.PipeNotDone` |
+| New code property | `"construction.plane-not-intersecting-guide"` built inline | `Kerf.Construction.ConstructionDiagnostics.PlaneNotIntersectingGuide` |
+| New code property | `"construction.point-and-parameter-differ"` built inline | `Kerf.Construction.ConstructionDiagnostics.PointAndParameterDiffer` |
+| New code property | `"construction.point-projection-failed"` built inline | `Kerf.Construction.ConstructionDiagnostics.PointProjectionFailed` |
+| New code property | `"construction.point-with-infinite-parameter"` built inline | `Kerf.Construction.ConstructionDiagnostics.PointWithInfiniteParameter` |
+| New code property | `"construction.shell-parameters-out-of-range"` built inline | `Kerf.Construction.ConstructionDiagnostics.ShellParametersOutOfRange` |
+| New code property | `"exchange.failed"` built inline | `Kerf.Exchange.ExchangeDiagnostics.Failed` |
+| New code property | `"exchange.invalid-data"` built inline | `Kerf.Exchange.ExchangeDiagnostics.InvalidData` |
+| New code property | `"exchange.nothing-done"` built inline | `Kerf.Exchange.ExchangeDiagnostics.NothingDone` |
+| New code property | `"exchange.stopped"` built inline | `Kerf.Exchange.ExchangeDiagnostics.Stopped` |
+| New code property | `"fillet.connexion-error"` built inline | `Kerf.Fillets.FilletDiagnostics.ConnectionError` |
+| New code property | `"fillet.no-face"` built from a 2D status | `Kerf.Fillets.FilletDiagnostics.NoFace` |
+| New code property | `"fillet.not-authorized"` built from a 2D status, now `"fillet.unsupported-edge"` | `Kerf.Fillets.FilletDiagnostics.UnsupportedEdge` |
+| New code property | `"fillet.not-planar"` built from a 2D status | `Kerf.Fillets.FilletDiagnostics.NotPlanar` |
+| New code property | `"fillet.tangency-error"` built from a 2D status | `Kerf.Fillets.FilletDiagnostics.TangencyError` |
+| New code property | `"fillet.creased"` built inline | `Kerf.Fillets.FilletDiagnostics.Creased` |
+| New code property | `"fillet.no-starting-solution"` built inline | `Kerf.Fillets.FilletDiagnostics.NoStartingSolution` |
+| New code property | `"fillet.radius-changes-at-a-corner"` built inline | `Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner` |
+| New code property | `"fillet.twisted-surface"` built inline | `Kerf.Fillets.FilletDiagnostics.TwistedSurface` |
+| New code property | `"fillet.walking-failed"` built inline | `Kerf.Fillets.FilletDiagnostics.WalkingFailed` |
+| New code property | `"geometry.curve-in-surface"` built inline | `Kerf.Geometry.GeometryDiagnostics.CurveInSurface` |
+| New code property | `"geometry.curves-overlap"` built inline | `Kerf.Geometry.GeometryDiagnostics.CurvesOverlap` |
+| New code property | `"offset.bad-normals"` built inline | `Kerf.Offsets.OffsetDiagnostics.BadNormals` |
+| New code property | `"offset.c0-geometry"` built inline | `Kerf.Offsets.OffsetDiagnostics.C0Geometry` |
+| New code property | `"offset.cannot-extend-edge"` built inline | `Kerf.Offsets.OffsetDiagnostics.CannotExtendEdge` |
+| New code property | `"offset.cannot-fuse-vertices"` built inline | `Kerf.Offsets.OffsetDiagnostics.CannotFuseVertices` |
+| New code property | `"offset.cannot-trim-edges"` built inline | `Kerf.Offsets.OffsetDiagnostics.CannotTrimEdges` |
+| New code property | `"offset.computation-failed"` built inline | `Kerf.Offsets.OffsetDiagnostics.ComputationFailed` |
+| New code property | `"offset.invalid-shell-count"` built inline | `Kerf.Offsets.OffsetDiagnostics.InvalidShellCount` |
+| New code property | `"offset.mixed-connectivity"` built inline | `Kerf.Offsets.OffsetDiagnostics.MixedConnectivity` |
+| New code property | `"offset.non-closed-shell"` built inline | `Kerf.Offsets.OffsetDiagnostics.NonClosedShell` |
+| New code property | `"offset.not-connected-shell"` built inline | `Kerf.Offsets.OffsetDiagnostics.NotConnectedShell` |
+| New code property | `"offset.not-planar"` built inline | `Kerf.Offsets.OffsetDiagnostics.NotPlanar` |
+| New code property | `"offset.null-input"` built inline | `Kerf.Offsets.OffsetDiagnostics.NullInput` |
+| New code property | `"offset.null-offset"` built inline | `Kerf.Offsets.OffsetDiagnostics.NullOffset` |
+| New code property | `"offset.user-break"` built inline | `Kerf.Offsets.OffsetDiagnostics.UserBreak` |
+| New code property | `"offset.wall-face-failed"` built inline | `Kerf.Offsets.OffsetDiagnostics.WallFaceFailed` |
+
 ## 0.10.0
 
 0.10.0 is mostly about right answers. Many results that came back as a success while wrong are now right, or fail

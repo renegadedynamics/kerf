@@ -15,7 +15,7 @@ using Kerf.Topology;
 using System.Reflection;
 using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -321,7 +321,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
             }
             if (theO.ParType >= 0)
             {
-                aP.SetParType((global::Kerf.Geometry.ParametrizationType)theO.ParType);
+                aP.SetParType((global::Kerf.Geometry.ParametrizationKind)theO.ParType);
             }
             if (theO.Continuity >= 0)
             {
@@ -338,7 +338,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
             aP.SetMutableInput(theO.Mutable);
             foreach (int k in theSections)
             {
-                if (thePIn[k].Type == ShapeType.Vertex)
+                if (thePIn[k].Type == ShapeKind.Vertex)
                 {
                     aP.AddVertex(ShapeCasts.Vertex(thePIn[k]));
                 }
@@ -400,7 +400,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
 
         N.TopoDS_Shape aNRes = aN.Shape();
         Shape aPRes = aP.Shape();
-        mySolids += aPRes.Type == ShapeType.Solid ? 1 : 0;
+        mySolids += aPRes.Type == ShapeKind.Solid ? 1 : 0;
         if (!CompareShapes(aWhat + " result", aNRes, aPRes, true))
         {
             return;
@@ -431,7 +431,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
             {
                 N.TopoDS_Shape aNS = aNInMap.FindKey(i);
                 Shape aPS = aPInMap[i - 1];
-                if (aPS.Type != ShapeType.Edge && aPS.Type != ShapeType.Vertex)
+                if (aPS.Type != ShapeKind.Edge && aPS.Type != ShapeKind.Vertex)
                 {
                     continue;
                 }
@@ -454,7 +454,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                 }
                 aNH.Add($"{k}.{i}:{aNG}");
                 aPH.Add($"{k}.{i}:{(aNG.StartsWith(aPG, StringComparison.Ordinal) ? aNG : aPG)}");
-                if (aPS.Type == ShapeType.Edge)
+                if (aPS.Type == ShapeKind.Edge)
                 {
                     aNH.Add($"{k}.{i}f:{aNResMap.FindIndex(aN.GeneratedFace(aNS))}");
                     aPH.Add($"{k}.{i}f:{(aPResMap.IndexOf(aP.GeneratedFace(aPS)) + 1)}");
@@ -475,11 +475,11 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
     // Compares the shapes: BRep text, then with the Free column masked, then canonically. Counts the results' outcomes.
     private bool CompareShapes(string theWhat, N.TopoDS_Shape theN, in Shape theP, bool theCount)
     {
-        if (theN.IsNull() || theP.IsNull)
+        if (theN.IsNull() || theP.IsDefault)
         {
-            if (theN.IsNull() != theP.IsNull)
+            if (theN.IsNull() != theP.IsDefault)
             {
-                myDifferences.Add($"{theWhat}: null natively {theN.IsNull()}, in the port {theP.IsNull}");
+                myDifferences.Add($"{theWhat}: null natively {theN.IsNull()}, in the port {theP.IsDefault}");
                 return false;
             }
             return true;
@@ -545,7 +545,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
     }
 
     private static Point3D OnPlane(in Frame3D theAx, double theU, double theV) =>
-        theAx.Location.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
+        theAx.Origin.Translated(new Vector3D(theAx.XDirection) * theU + new Vector3D(theAx.YDirection) * theV);
 
     private static Wire Polyline(bool theClosed, params Point3D[] thePoints)
     {
@@ -607,13 +607,13 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                 for (int i = 0; i < 4; i++)
                 {
                     (double x, double y, double a) = aCorners[i];
-                    Frame3D aCAx = new(OnPlane(theAx, x, y), theAx.Direction, theAx.XDirection);
+                    Frame3D aCAx = new(OnPlane(theAx, x, y), theAx.ZDirection, theAx.XDirection);
                     TrimmedCurve3D anArc = new MakeArcOfCircle(new Circle3D(aCAx, c), a, a + 0.5 * Math.PI, true).Value();
                     aMW.Add(new MakeEdge(anArc).Edge());
                     (double nx, double ny, double na) = aCorners[(i + 1) % 4];
                     Point3D aFrom = anArc.EndPoint;
-                    Frame3D aNAx = new(OnPlane(theAx, nx, ny), theAx.Direction, theAx.XDirection);
-                    Point3D aTo = new Circle3D(aNAx, c).Position.Location.Translated(
+                    Frame3D aNAx = new(OnPlane(theAx, nx, ny), theAx.ZDirection, theAx.XDirection);
+                    Point3D aTo = new Circle3D(aNAx, c).Frame.Origin.Translated(
                         new Vector3D(aNAx.XDirection) * (c * Math.Cos(na)) + new Vector3D(aNAx.YDirection) * (c * Math.Sin(na)));
                     aMW.Add(new MakeEdge(aFrom, aTo).Edge());
                 }
@@ -676,7 +676,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
         Point3D aLoc = new(theTilted ? theOracle.Real(-0.5, 0.5) : 0, theTilted ? theOracle.Real(-0.5, 0.5) : 0, 3.0 * theIndex + (theTilted ? theOracle.Real(-0.5, 0.5) : 0));
         Direction3D aN = theTilted ? new Direction3D(theOracle.Real(-0.2, 0.2), theOracle.Real(-0.2, 0.2), 1) : new Direction3D(0, 0, 1);
         Frame3D anAx = new(aLoc, Oracle.Settled(aN));
-        return theTilted ? anAx.Rotated(new Axis3D(aLoc, anAx.Direction), theOracle.Real(-0.3, 0.3)) : anAx;
+        return theTilted ? anAx.Rotated(new Axis3D(aLoc, anAx.ZDirection), theOracle.Real(-0.3, 0.3)) : anAx;
     }
 
     private static Shape Varied(Oracle theOracle, Shape theWire)
@@ -991,7 +991,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                     (N.TopoDS_Shape aN, Shape aP) = aShapes[t[1]];
                     int i = 1;
                     var aNE = new N.TopExp_Explorer(aN, N.TopAbs_ShapeEnum.TopAbs_WIRE);
-                    for (Explorer aPE = new(aP, global::Kerf.Topology.ShapeType.Wire); aPE.More(); aPE.Next(), aNE.Next(), i++)
+                    for (Explorer aPE = new(aP, global::Kerf.Topology.ShapeKind.Wire); aPE.More(); aPE.Next(), aNE.Next(), i++)
                     {
                         aShapes[$"{t[1]}_{i}"] = (aNE.Current(), aPE.Current());
                         Func<Dictionary<int, N.TopoDS_Shape>, N.TopoDS_Shape> aParent = anAgain[t[1]];
@@ -1035,8 +1035,8 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                         {
                             return false;
                         }
-                        bool isWire = aS.Item2.Type == global::Kerf.Topology.ShapeType.Wire;
-                        if (!isWire && aS.Item2.Type != ShapeType.Vertex)
+                        bool isWire = aS.Item2.Type == global::Kerf.Topology.ShapeKind.Wire;
+                        if (!isWire && aS.Item2.Type != ShapeKind.Vertex)
                         {
                             return false;
                         }
@@ -1054,7 +1054,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                             isFirstWire = !isFirstWire;
                         }
                         int aCpt = 0;
-                        for (Explorer aPE = new(aS.Item2, ShapeType.Edge); aPE.More(); aPE.Next())
+                        for (Explorer aPE = new(aS.Item2, ShapeKind.Edge); aPE.More(); aPE.Next())
                         {
                             aCpt++;
                         }

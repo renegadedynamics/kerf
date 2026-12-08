@@ -53,7 +53,7 @@ public class GeomConvert_SurfToAnaSurfTests
         Assert.NotSame(aCyl, aResCyl);
         Assert.Equal(0.0, aGap);
         Assert.Equal(2.0, aResCyl.Radius);
-        Assert.Equal(TheAx3, aResCyl.Position);
+        Assert.Equal(TheAx3, aResCyl.CoordinateSystem);
     }
 
     [Fact]
@@ -63,8 +63,8 @@ public class GeomConvert_SurfToAnaSurfTests
         Surface? aRes = Convert(aBS, 1e-6, out double aGap);
         var aPlane = Assert.IsType<PlaneSurface>(aRes);
         Assert.True(aGap < 1e-9);
-        Assert.True(aPlane.Plane.Axis.Direction.IsParallel(TheAx3.Direction, 1e-9));
-        Assert.True(aPlane.Plane.DistanceTo(TheAx3.Location) < 1e-9);
+        Assert.True(aPlane.Plane.Axis.Direction.IsParallel(TheAx3.ZDirection, 1e-9));
+        Assert.True(aPlane.Plane.DistanceTo(TheAx3.Origin) < 1e-9);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class GeomConvert_SurfToAnaSurfTests
         Surface? aRes = Convert(aBS, 1e-4, out double aGap);
         var aCyl = Assert.IsType<CylindricalSurface>(aRes);
         Assert.Equal(2.5, aCyl.Radius, 1e-6);
-        Assert.True(aCyl.Axis.Direction.IsParallel(TheAx3.Direction, 1e-6));
+        Assert.True(aCyl.Axis.Direction.IsParallel(TheAx3.ZDirection, 1e-6));
         Assert.True(aGap <= 1e-4);
         Assert.True(Deviation(aBS, aCyl) < 1e-4);
     }
@@ -97,7 +97,7 @@ public class GeomConvert_SurfToAnaSurfTests
         Surface? aRes = Convert(aBS, 1e-4, out double aGap);
         var aSph = Assert.IsType<SphericalSurface>(aRes);
         Assert.Equal(3.0, aSph.Radius, 1e-6);
-        Assert.True(aSph.Location.DistanceTo(TheAx3.Location) < 1e-6);
+        Assert.True(aSph.Origin.DistanceTo(TheAx3.Origin) < 1e-6);
         Assert.True(aGap <= 1e-4);
     }
 
@@ -209,7 +209,7 @@ public class GeomConvert_SurfToAnaSurfTests
     public void IsSame_And_IsCanonical()
     {
         var aCyl1 = new CylindricalSurface(TheAx3, 2);
-        var aCyl2 = new CylindricalSurface(TheAx3.Translated(new Vector3D(TheAx3.Direction) * 5), 2);
+        var aCyl2 = new CylindricalSurface(TheAx3.Translated(new Vector3D(TheAx3.ZDirection) * 5), 2);
         var aCyl3 = new CylindricalSurface(TheAx3, 2.1);
         Assert.True(global::Kerf.Engine.Geometry.Conversion.SurfToAnaSurf.IsSame(aCyl1, aCyl2, 1e-7));
         Assert.False(global::Kerf.Engine.Geometry.Conversion.SurfToAnaSurf.IsSame(aCyl1, aCyl3, 1e-7));

@@ -25,7 +25,7 @@ public class MakeRegionsTests
         Assert.Equal(warnings, result.Diagnostics.Length);
         var sketch = result.Value!;
         Assert.True(sketch.IsValid);
-        var normal = (plane ?? Plane.XY).ZDir;
+        var normal = (plane ?? Plane.XY).ZDirection;
         foreach (var face in sketch.Faces())
         {
             Assert.True(face.NormalAt().ToDirection().IsEqual(normal, 1e-9), $"normal {face.NormalAt()}");
@@ -64,7 +64,7 @@ public class MakeRegionsTests
         Assert.Equal(ModelingDiagnostics.CurvesEncloseNothing, warning.Code);
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.Contains("(40, 10, 0) to (50, 10, 0)", warning.Message);
-        Assert.True(Assert.Single(warning.Shapes).IsSame(tail.AsShape()));
+        Assert.True(Assert.Single(warning.Shapes).IsSame(tail.Shape));
 
         // and the left region extruded by 5
         Assert.Equal(2500, Extrude(sketch.Faces().OrderBy(Axis.X).First(), 5).Value!.Volume, 6);
@@ -317,7 +317,7 @@ public class MakeRegionsTests
         Assert.True(result.IsFailure);
         Assert.Equal(ModelingDiagnostics.RegionsNotPlanar, result.Error!.Code);
         Assert.Contains("curve 2, from (10, 0, 0) to (10, 20, 5)", result.Error.Message);
-        Assert.True(Assert.Single(result.Error.Shapes).IsSame(off.AsShape()));
+        Assert.True(Assert.Single(result.Error.Shapes).IsSame(off.Shape));
 
         // in one plane, but not the one given
         var given = MakeRegions([Frame()], Plane.XY.Offset(1));
@@ -344,7 +344,7 @@ public class MakeRegionsTests
     [Fact]
     public void Faces_and_nulls_are_refused()
     {
-        Assert.Throws<ArgumentException>(() => MakeRegions([new Rectangle(1, 1).AsShape()]));
+        Assert.Throws<ArgumentException>(() => MakeRegions([new Rectangle(1, 1).Shape]));
         Assert.Throws<ArgumentNullException>(() => MakeRegions((IEnumerable<Shape>)null!));
         Assert.Throws<ArgumentNullException>(() => MakeRegions([default(Shape)]));
     }
@@ -374,7 +374,7 @@ public class MakeRegionsTests
     [Fact]
     public void The_overloads_take_one_shape_or_curves_of_a_type()
     {
-        Assert.Single(MakeRegions(Frame().AsShape()).Value!.Faces());
+        Assert.Single(MakeRegions(Frame().Shape).Value!.Faces());
         Assert.Equal(3, MakeRegions(new List<Curve> { new CenterArc(P(0, 0), 10, 0, 360), new CenterArc(P(12, 0), 10, 0, 360) }).Value!.Faces().Count);
         Assert.Equal(2, MakeRegions([Frame().Wires()[0], Edge.MakeLine(P(25, 0), P(25, 20))]).Value!.Faces().Count);
     }

@@ -205,7 +205,7 @@ internal static partial class ControlledLoft
             for (int i = 0; i < at.Length; i++)
             {
                 var (s, su, sv) = Derivatives(at[i].Item1, at[i].Item2);
-                (points[i], normals[i]) = (s, su.Crossed(sv));
+                (points[i], normals[i]) = (s, su.Cross(sv));
                 scale = Math.Max(scale, su.Magnitude + sv.Magnitude);
             }
             // A normal that vanishes beside the patch's derivatives is a pinch (both derivatives in line, or one gone)
@@ -445,7 +445,7 @@ internal static partial class ControlledLoft
     {
         var direction = q - p;
         var (e1, e2) = (b - a, c - a);
-        var h = direction.Crossed(e2);
+        var h = direction.Cross(e2);
         var det = e1.Dot(h);
         if (!(Math.Abs(det) > 1e-14 * e1.Magnitude * e2.Magnitude * direction.Magnitude))
             return null;
@@ -454,7 +454,7 @@ internal static partial class ControlledLoft
         var u = f * sv.Dot(h);
         if (u <= 1e-6 || u >= 1 - 1e-6)
             return null;
-        var w = sv.Crossed(e1);
+        var w = sv.Cross(e1);
         var v = f * direction.Dot(w);
         if (v <= 1e-6 || u + v >= 1 - 1e-6)
             return null;

@@ -16,7 +16,7 @@ public class CurveDifferentialTests
         Check.AlmostEqual(end, curve.PositionAt(1), 7);
         // Python's point is by too few Gauss points where the speed along the curve varies (decision 1768):
         // ArcLengthLawTests holds these to the true length
-        bool constantSpeed = curve.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle);
+        bool constantSpeed = curve.Edges().All(e => e.GeomType is GeometryKind.Line or GeometryKind.Circle);
         Check.AlmostEqual(at37, curve.PositionAt(0.37), constantSpeed ? 7 : 3);
         Assert.Equal(edgeCount, curve.Edges().Count);
     }
@@ -89,8 +89,8 @@ public class CurveDifferentialTests
 
         // The common plane that follows from it
         var plane = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).CommonPlane(new Spline([new Point3D(15, 5, 0), new Point3D(5, 0, 0), new Point3D(15, -5, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]))!;
-        Check.AlmostEqual(new Vector3D(0, 0, -1), plane.ZDir);
-        Check.AlmostEqual(new Vector3D(-1, 0, 0), plane.XDir);
+        Check.AlmostEqual(new Vector3D(0, 0, -1), plane.ZDirection);
+        Check.AlmostEqual(new Vector3D(-1, 0, 0), plane.XDirection);
         Check.AlmostEqual(new Point3D(2.75, 0, 0), plane.Origin);
     }
 
@@ -111,7 +111,7 @@ public class CurveDifferentialTests
             Assert.Equal(c.Edges, a.Edges().Count);
             Check.AlmostEqual(c.At25, a.PositionAt(0.25), 7);
             Check.AlmostEqual(c.Camber, a.CamberLine.Length, 7);
-            Assert.Equal((c.M, c.P, c.T), (a.MaxCamber, a.CamberPos, a.Thickness));
+            Assert.Equal((c.M, c.P, c.T), (a.MaximumCamber, a.CamberPosition, a.Thickness));
         }
     }
 
@@ -120,9 +120,9 @@ public class CurveDifferentialTests
     {
         var c0 = new CenterArc(new Point3D(0, 0, 0), 2, 0, 90);
         var c1 = new Spline(new Point3D(-3, 3, 0), new Point3D(-4, 5, 0), new Point3D(-2, 7, 0));
-        Same(new BlendCurve(c0, c1, ContinuityLevel.C0), 3.16227766017, new Point3D(0, 2, 0), new Point3D(-3, 3, 0), new Point3D(-1.11, 2.37, 0));
-        Same(new BlendCurve(c0, c1, ContinuityLevel.C1), 3.190101400443163, new Point3D(0, 2, 0), new Point3D(-3, 3, 0), new Point3D(-1.15482669186, 2.22958150515, 0));
-        Same(new BlendCurve(c0, c1, ContinuityLevel.C2), 3.21583263285, new Point3D(0, 2, 0), new Point3D(-3, 3, 0), new Point3D(-1.17314166977, 2.16238740454, 0));
+        Same(new BlendCurve(c0, c1, Continuity.C0), 3.16227766017, new Point3D(0, 2, 0), new Point3D(-3, 3, 0), new Point3D(-1.11, 2.37, 0));
+        Same(new BlendCurve(c0, c1, Continuity.C1), 3.190101400443163, new Point3D(0, 2, 0), new Point3D(-3, 3, 0), new Point3D(-1.15482669186, 2.22958150515, 0));
+        Same(new BlendCurve(c0, c1, Continuity.C2), 3.21583263285, new Point3D(0, 2, 0), new Point3D(-3, 3, 0), new Point3D(-1.17314166977, 2.16238740454, 0));
         Same(new BlendCurve(c0, c1, endPoints: (c0.PositionAt(0), c1.PositionAt(1)), tangentScalars: (2, 0.5)),
              8.170118916310992, new Point3D(2, 0, 0), new Point3D(-2, 7, 0), new Point3D(0.775471220097, 2.72210821189, 0));
     }
@@ -151,15 +151,15 @@ public class CurveDifferentialTests
     [Fact]
     public void Arcs()
     {
-        Same(new EllipticalStartArc(new Point3D(1, 1, 0), new Vector3D(0, 1, 0), 3, 1, 90, majorAxisDir: new Vector3D(1, 1, 0)),
+        Same(new EllipticalStartArc(new Point3D(1, 1, 0), new Vector3D(0, 1, 0), 3, 1, 90, majorAxisDirection: new Vector3D(1, 1, 0)),
              2.751771854303526, new Point3D(1, 1, 0), new Point3D(-1.2360679775, 0.5527864045, 0), new Point3D(0.260602611497, 1.40527282616, 0));
         Same(new EllipticalStartArc(new Point3D(1, 1, 0), new Vector3D(0, 1, 0), 3, 1, -45, startAngle: 45),
              1.19127006326, new Point3D(1, 1, 0), new Point3D(0.607042511551, -0.0571955121517, 0), new Point3D(0.968581147629, 0.560809449021, 0));
-        Same(new JernArc(new Point3D(1, 2, 0), new Vector3D(1, 1, 0), 3, -120), 6.28318530718, new Point3D(1, 2, 0), new Point3D(6.01909782243, 0.655136791748, 0),
+        Same(new TangentRadiusArc(new Point3D(1, 2, 0), new Vector3D(1, 1, 0), 3, -120), 6.28318530718, new Point3D(1, 2, 0), new Point3D(6.01909782243, 0.655136791748, 0),
              new Point3D(3.08990499121, 2.87851516454, 0));
-        Same(new JernArc(new Point3D(1, 0, 0), new Vector3D(0, 1, 0), 1, new Line(new Point3D(1, 0, 0), new Point3D(0, 1, 0))), 1.57079632679, new Point3D(1, 0, 0), new Point3D(0, 1, 0),
+        Same(new TangentRadiusArc(new Point3D(1, 0, 0), new Vector3D(0, 1, 0), 1, new Line(new Point3D(1, 0, 0), new Point3D(0, 1, 0))), 1.57079632679, new Point3D(1, 0, 0), new Point3D(0, 1, 0),
              new Point3D(0.835807361368, 0.549022817998, 0));
-        Same(new JernArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 1), 1, 90), 1.57079632679, new Point3D(0, 0, 0), new Point3D(0, 0, 1.41421356237),
+        Same(new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 1), 1, 90), 1.57079632679, new Point3D(0, 0, 0), new Point3D(0, 0, 1.41421356237),
              new Point3D(0.272116029435, 0, 0.50431948583));
         Same(new CenterArc(new Point3D(1, 0, 0), 2, 30, new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0))), 1.24633302341, new Point3D(2.73205080757, 1, 0),
              new Point3D(1.82287565553, 1.82287565553, 0), new Point3D(2.45767963661, 1.3693684957, 0));
@@ -230,7 +230,7 @@ public class CurveDifferentialTests
     [Fact]
     public void Fillets()
     {
-        var r = new Rectangle(6, 6) - new Pos(1, 1) * new Circle(2) - new Pos(3, 3) * new Rectangle(4, 4);
+        var r = new Rectangle(6, 6) - new Translation(1, 1) * new Circle(2) - new Translation(3, 3) * new Rectangle(4, 4);
         var filleted = r.SingleFace().Fillet2D(0.2, r.Vertices());
         Check.AlmostEqual(22.3180459479, filleted.Area, 7);
         Assert.Equal(10, filleted.Edges().Count);

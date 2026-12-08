@@ -38,7 +38,7 @@ public class GeomBndLib_SurfaceIssueTest
         aPoles[2, 1] = new Point3D(0.0, 10.0, 0.0);
         aPoles[2, 2] = new Point3D(10.0, 10.0, 5.0);
         OffsetSurface anOff = new(new BezierSurface(aPoles), 1.0);
-        Assert.Null(anOff.Surface());
+        Assert.Null(anOff.EquivalentSurface());
         Box aBox = new SurfaceBounds(anOff).Box(0.0, 1.0, 0.0, 1.0, 0.5);
 
         Assert.Equal(1.0, aBox.GetGap());

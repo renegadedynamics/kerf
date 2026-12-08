@@ -59,7 +59,7 @@ internal static class MassPropertiesBuilder
             if (form != Identity && form != Translation)
             {
                 // g is a relative offset from loc to center of mass - rotate only.
-                Matrix3x3 r = trsf.VectorialPart;
+                Matrix3x3 r = trsf.LinearPart;
                 Xyz gxyz = _g.XYZ();
                 gxyz.Multiply(r);
                 _g = _g.WithXYZ(gxyz);
@@ -96,10 +96,16 @@ internal static class MassPropertiesBuilder
     /// tolerance is closed first, as the public measurements close it (<see cref="GapClosures"/>, decision 2258), so what's
     /// left is a boundary open where no vertex covers it, or a face missing.
     /// </summary>
-    internal static double VolumeAbout(in Shape s, in Point3D reference, double eps)
+    /// <param name="s">The faces.</param>
+    /// <param name="reference">The point the volume is taken about.</param>
+    /// <param name="eps">The relative error each face's contribution is integrated to.</param>
+    /// <param name="tape">Where a face's evaluations are recorded, or given back from where it was integrated about another
+    /// point (decision 7702); for one face only.</param>
+    internal static double VolumeAbout(in Shape s, in Point3D reference, double eps, NormalTape? tape = null)
     {
         var props = new Properties(reference);
-        VolumePropertiesFaces(s, props, reference, eps, skipShared: false, useTriangulation: false, massOnly: true, closeGaps: true);
+        VolumePropertiesFaces(s, props, reference, eps, skipShared: false, useTriangulation: false, massOnly: true, closeGaps: true,
+                              tape: s.Type == ShapeKind.Face ? tape : null);
         return props.Mass();
     }
 
@@ -117,7 +123,7 @@ internal static class MassPropertiesBuilder
         int i;
         var ex = new Explorer();
         Xyz xyz = new(0, 0, 0);
-        for (ex.Init(s, ShapeType.Vertex), i = 0; ex.More(); ex.Next(), i++)
+        for (ex.Init(s, ShapeKind.Vertex), i = 0; ex.More(); ex.Next(), i++)
         {
             xyz += Tool.Pnt(ShapeCasts.Vertex(ex.Current())).XYZ();
         }
@@ -129,7 +135,7 @@ internal static class MassPropertiesBuilder
         else
         {
             // Try using triangulation
-            ex.Init(s, ShapeType.Face);
+            ex.Init(s, ShapeKind.Face);
             for (; ex.More(); ex.Next())
             {
                 Shape f = ex.Current();
@@ -139,7 +145,7 @@ internal static class MassPropertiesBuilder
                     xyz = tri.Node(1).XYZ();
                     if (!locDummy.IsIdentity)
                     {
-                        locDummy.Transformation.Transforms(ref xyz);
+                        locDummy.Transform.Transforms(ref xyz);
                     }
 
                     break;
@@ -167,13 +173,13 @@ internal static class MassPropertiesBuilder
     {
         // find the origin
         Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transformation);
+        p = p.Transformed(s.Placement.Transform);
         lProps.Assign(new Properties(p));
 
         var bac = new EdgeCurveAdaptor();
         var eMap = new HashSet<Shape>(ShapeHasher.Instance);
         var ex = new Explorer();
-        for (ex.Init(s, ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Edge e = ShapeCasts.Edge(ex.Current());
             if (skipShared && !eMap.Add(e))
@@ -239,7 +245,7 @@ internal static class MassPropertiesBuilder
         var fMap = new HashSet<Shape>(ShapeHasher.Instance);
         Placement locDummy;
 
-        for (ex.Init(s, ShapeType.Face), i = 1; ex.More(); ex.Next(), i++)
+        for (ex.Init(s, ShapeKind.Face), i = 1; ex.More(); ex.Next(), i++)
         {
             Face f = ShapeCasts.Face(ex.Current());
             if (skipShared && !fMap.Add(f))
@@ -341,7 +347,7 @@ internal static class MassPropertiesBuilder
     {
         // find the origin
         Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transformation);
+        p = p.Transformed(s.Placement.Transform);
         sProps.Assign(new Properties(p));
         SurfacePropertiesCore(s, sProps, 1.0, skipShared, useTriangulation, closeGaps: closeGaps);
     }
@@ -376,7 +382,7 @@ internal static class MassPropertiesBuilder
     {
         // find the origin
         Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transformation);
+        p = p.Transformed(s.Placement.Transform);
         sProps.Assign(new Properties(p));
         double errorMax = SurfacePropertiesCore(s, sProps, eps, skipShared, useTriangulation, massOnly, closeGaps: closeGaps, confirm: confirm);
         return errorMax;
@@ -394,9 +400,10 @@ internal static class MassPropertiesBuilder
                                                 bool massOnly = false,
                                                 bool exactPlanes = false,
                                                 bool closeGaps = false,
-                                                bool confirm = false)
+                                                bool confirm = false,
+                                                NormalTape? tape = null)
     {
-        if (!useTriangulation && ParallelVolumes.Current && !OsdParallel.IsSerial
+        if (tape is null && !useTriangulation && ParallelVolumes.Current && !OsdParallel.IsSerial
             && TryVolumeFacesInParallel(s, props, refPnt, eps, skipShared, massOnly, exactPlanes, closeGaps, confirm, out double inParallel))
         {
             return inParallel;
@@ -410,13 +417,13 @@ internal static class MassPropertiesBuilder
         var mg = new MeshProps(global::Kerf.Engine.Measurement.MeshProps.BRepGProp_MeshObjType.Vinert);
         mg.SetLocation(refPnt);
 
-        var bf = new FaceIntegrand();
+        var bf = new FaceIntegrand { Tape = tape };
         var bd = new Domain(closeGaps);
         var fwdFMap = new HashSet<Shape>(ShapeHasher.Instance);
         var rvsFMap = new HashSet<Shape>(ShapeHasher.Instance);
         Placement locDummy;
 
-        for (ex.Init(s, ShapeType.Face), i = 1; ex.More(); ex.Next(), i++)
+        for (ex.Init(s, ShapeKind.Face), i = 1; ex.More(); ex.Next(), i++)
         {
             Face f = ShapeCasts.Face(ex.Current());
             Orientation ori = f.Orientation;
@@ -470,6 +477,7 @@ internal static class MassPropertiesBuilder
                 else
                 {
                     bf.Load(f);
+                    tape?.Begin(f);
                     bool isNatRestr = (f.ChildCount == 0);
                     if (!isNatRestr)
                     {
@@ -479,6 +487,7 @@ internal static class MassPropertiesBuilder
                     Properties measured = g;
                     if (eps < 1.0)
                     {
+                        tape?.Pass(eps);
                         g.Perform(bf, bd, eps);
                         g.Doubt = 0;
                         g.Parts = 0;
@@ -552,7 +561,7 @@ internal static class MassPropertiesBuilder
         var faces = new List<(Face Face, bool Integrate, double Planar)>();
         int integrated = 0;
         var ex = new Explorer();
-        for (ex.Init(s, ShapeType.Face); ex.More(); ex.Next())
+        for (ex.Init(s, ShapeKind.Face); ex.More(); ex.Next())
         {
             Face f = ShapeCasts.Face(ex.Current());
             Orientation ori = f.Orientation;
@@ -765,6 +774,7 @@ internal static class MassPropertiesBuilder
                     bd.Init();
                 }
 
+                bf.Tape?.Pass(precision);
                 e = v.Perform(bf, bd, precision);
                 system = v;
             }
@@ -777,6 +787,7 @@ internal static class MassPropertiesBuilder
                     bd.Init();
                 }
 
+                bf.Tape?.Pass(-precision);
                 e = a.Perform(bf, bd, precision);
                 system = a;
             }
@@ -791,6 +802,7 @@ internal static class MassPropertiesBuilder
             {
                 var a = new global::Kerf.Engine.Measurement.Sinert();
                 a.SetLocation(at);
+                bf.Tape?.Pass(double.NegativeInfinity);
                 if (isNatRestr)
                 {
                     a.Perform(bf);
@@ -858,7 +870,7 @@ internal static class MassPropertiesBuilder
         bool hasSharedSolids = false;
         {
             var seenSolids = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
-            for (var exS = new Explorer(s, ShapeType.Solid); exS.More(); exS.Next())
+            for (var exS = new Explorer(s, ShapeKind.Solid); exS.More(); exS.Next())
             {
                 if (!seenSolids.Add(exS.Current().TShape()!))
                 {
@@ -882,7 +894,7 @@ internal static class MassPropertiesBuilder
 
         double errorMax = 0.0;
 
-        for (var exS = new Explorer(s, ShapeType.Solid); exS.More(); exS.Next())
+        for (var exS = new Explorer(s, ShapeKind.Solid); exS.More(); exS.Next())
         {
             Shape solid = exS.Current();
             TShape ts = solid.TShape()!;
@@ -904,7 +916,7 @@ internal static class MassPropertiesBuilder
                 // Shape locations may contain scaling or negative determinant
                 // (TopoDS_Shape::Location() does not enforce rigidity by default),
                 // which would produce incorrect volume/inertia with rotation-only transform.
-                Transform3D relTrsf = relLoc.Transformation;
+                Transform3D relTrsf = relLoc.Transform;
                 if (Math.Abs(Math.Abs(relTrsf.ScaleFactor) - 1.0) > Placement.ScalePrec()
                     || relTrsf.IsNegative)
                 {
@@ -961,7 +973,7 @@ internal static class MassPropertiesBuilder
             Compound freeComp = new();
             var bld = new BrepBuilder();
             bld.MakeCompound(ref freeComp);
-            for (var exF = new Explorer(s, ShapeType.Face, ShapeType.Solid); exF.More(); exF.Next())
+            for (var exF = new Explorer(s, ShapeKind.Face, ShapeKind.Solid); exF.More(); exF.Next())
             {
                 bld.Add(freeComp, exF.Current());
                 hasFree = true;
@@ -1005,12 +1017,12 @@ internal static class MassPropertiesBuilder
     {
         // find the origin
         Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transformation);
+        p = p.Transformed(s.Placement.Transform);
         vProps.Assign(new Properties(p));
         if (onlyClosed)
         {
             var shMap = new HashSet<Shape>(ShapeHasher.Instance);
-            var ex = new Explorer(s, ShapeType.Shell);
+            var ex = new Explorer(s, ShapeKind.Shell);
             for (; ex.More(); ex.Next())
             {
                 Shape sh = ex.Current();
@@ -1072,14 +1084,14 @@ internal static class MassPropertiesBuilder
     {
         // find the origin
         Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transformation);
+        p = p.Transformed(s.Placement.Transform);
         vProps.Assign(new Properties(p));
         int i;
         double errorMax = 0.0, error = 0.0;
         if (onlyClosed)
         {
             var shMap = new HashSet<Shape>(ShapeHasher.Instance);
-            var ex = new Explorer(s, ShapeType.Shell);
+            var ex = new Explorer(s, ShapeKind.Shell);
             for (i = 1; ex.More(); ex.Next(), i++)
             {
                 Shape sh = ex.Current();
@@ -1119,7 +1131,7 @@ internal static class MassPropertiesBuilder
                                              bool skipShared)
     {
         var exp = new Explorer();
-        exp.Init(shape, ShapeType.Face);
+        exp.Init(shape, ShapeKind.Face);
 
         double aTol = tol;
 
@@ -1216,7 +1228,7 @@ internal static class MassPropertiesBuilder
         Point3D p = new(0, 0, 0);
         double error = 0.0;
 
-        p = p.Transformed(s.Placement.Transformation);
+        p = p.Transformed(s.Placement.Transform);
         vProps.Assign(new Properties(p));
 
         if (onlyClosed)
@@ -1226,7 +1238,7 @@ internal static class MassPropertiesBuilder
             var closedShells = new NCollection_List<Shape>();
             var shMap = new HashSet<Shape>(ShapeHasher.Instance);
 
-            exp.Init(s, ShapeType.Shell);
+            exp.Init(s, ShapeKind.Shell);
 
             for (; exp.More(); exp.Next())
             {
@@ -1293,7 +1305,7 @@ internal static class MassPropertiesBuilder
                                              bool skipShared)
     {
         var exp = new Explorer();
-        exp.Init(shape, ShapeType.Face);
+        exp.Init(shape, ShapeKind.Face);
 
         double aTol = tol;
 
@@ -1383,7 +1395,7 @@ internal static class MassPropertiesBuilder
         Point3D p = new(0, 0, 0);
         double error = 0.0;
 
-        p = p.Transformed(s.Placement.Transformation);
+        p = p.Transformed(s.Placement.Transform);
         vProps.Assign(new Properties(p));
 
         if (onlyClosed)
@@ -1393,7 +1405,7 @@ internal static class MassPropertiesBuilder
             var closedShells = new NCollection_List<Shape>();
             var shMap = new HashSet<Shape>(ShapeHasher.Instance);
 
-            exp.Init(s, ShapeType.Shell);
+            exp.Init(s, ShapeKind.Shell);
 
             for (; exp.More(); exp.Next())
             {

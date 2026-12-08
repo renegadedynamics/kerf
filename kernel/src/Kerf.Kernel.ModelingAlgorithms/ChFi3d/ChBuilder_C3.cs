@@ -283,7 +283,7 @@ internal partial class ChBuilder
         //  p3d[fin] = HSpiv->Value(p2d[fin].X(),p2d[fin].Y());
         //  p3d[deb] = HSpiv->Value(p2d[deb].X(),p2d[deb].Y());
         fac.D1(p2d[pivot].X, p2d[pivot].Y, out p3d[pivot], out deru, out derv);
-        Vector3D norpl = deru.Crossed(derv);
+        Vector3D norpl = deru.Cross(derv);
         //  if (!c1triangle)
         p3d[3] = fac.Value(p2d[3].X, p2d[3].Y);
 
@@ -317,7 +317,7 @@ internal partial class ChBuilder
         bool c1plan = c1triangle;
         Vector3D v1 = new(p3d[pivot], p3d[deb]);
         Vector3D v2 = new(p3d[pivot], p3d[fin]);
-        Vector3D nor = v1.Crossed(v2);
+        Vector3D nor = v1.Cross(v2);
 
         _done = false;
 
@@ -352,7 +352,7 @@ internal partial class ChBuilder
             {
                 norface = norface.Reversed();
             }
-            Vector3D norcoin = new(gpl.Plane.Position.XDirection.Crossed(gpl.Plane.Position.YDirection));
+            Vector3D norcoin = new(gpl.Plane.CoordinateSystem.XDirection.Cross(gpl.Plane.CoordinateSystem.YDirection));
             if (norcoin.Dot(norface) <= 0.0)
             {
                 coin.ChangeOrientation() = Reversed;
@@ -375,7 +375,7 @@ internal partial class ChBuilder
             {
                 throw new NotDoneException("echec calcul intersection coin-pivot");
             }
-            Vector3D norpiv = deru.Crossed(derv);
+            Vector3D norpiv = deru.Cross(derv);
 
             // intersection coin-deb
             double tolrcoindeb = 0.0;
@@ -820,8 +820,8 @@ internal static class ChBuilder_C3
         Vector3D vecAC = new(pntA, pntC);
         Vector3D vecAD = new(pntA, pntD);
 
-        double nor2AB = vecAB.SquareMagnitude;
-        double nor2AC = vecAC.SquareMagnitude;
+        double nor2AB = vecAB.MagnitudeSquared;
+        double nor2AC = vecAC.MagnitudeSquared;
         double proABAC = vecAB.Dot(vecAC);
 
         double alpha = nor2AB * nor2AC - proABAC * proABAC;

@@ -23,7 +23,7 @@ namespace Kerf.Geometry;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Arrays: <see cref="Poles"/>, <see cref="WeightsOrNull()"/>, <see cref="Weights"/>, <see cref="Knots"/>,
+/// Arrays: <see cref="ControlPoints"/>, <see cref="WeightsOrNull()"/>, <see cref="Weights"/>, <see cref="Knots"/>,
 /// <see cref="Multiplicities"/> and <see cref="KnotSequence"/> return immutable copies (OCCT returns
 /// references to the curve's arrays); their index 0 is OCCT's index 1. Code inside Kerf that passes the
 /// arrays on to BSplCLib and the like uses the internal <c>Internal*</c> accessors, which return the stored
@@ -545,7 +545,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     }
 
     /// <summary>FirstParameter() + LastParameter() - U.</summary>
-    public sealed override double ReversedParameter(double u) => (FirstParameter + LastParameter - u);
+    public sealed override double ReversedParameter(double parameter) => (FirstParameter + LastParameter - parameter);
 
     /// <summary>
     /// Keeps the part between U1 and U2 (U1 &lt;= U2); a periodic curve becomes non-periodic. theTolerance is the
@@ -1420,7 +1420,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
             LocalD1(tpar, nKnot - 1, nKnot, out p1, out v1);
             LocalD1(tpar, nKnot, nKnot + 1, out p2, out v2);
 
-            if ((v1.SquareMagnitude <= Constants.Resolution()) || v2.SquareMagnitude <= Constants.Resolution())
+            if ((v1.MagnitudeSquared <= Constants.Resolution()) || v2.MagnitudeSquared <= Constants.Resolution())
             {
                 return false;
             }
@@ -1444,7 +1444,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
         LocalD1(firstParam, FirstUKnotIndex(), FirstUKnotIndex() + 1, out p, out v1b);
         LocalD1(lastParam, LastUKnotIndex() - 1, LastUKnotIndex(), out p, out v2b);
 
-        if ((v1b.SquareMagnitude <= Constants.Resolution()) || v2b.SquareMagnitude <= Constants.Resolution())
+        if ((v1b.MagnitudeSquared <= Constants.Resolution()) || v2b.MagnitudeSquared <= Constants.Resolution())
         {
             return false;
         }
@@ -1458,7 +1458,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     }
 
     /// <summary>True if the start and end points are within Precision::Computational() (squared distance).</summary>
-    public sealed override bool IsClosed => StartPoint.SquareDistanceTo(EndPoint) <= global::Kerf.Engine.Foundation.Precision.Computational();
+    public sealed override bool IsClosed => StartPoint.DistanceSquaredTo(EndPoint) <= global::Kerf.Engine.Foundation.Precision.Computational();
 
     /// <inheritdoc/>
     public sealed override bool IsPeriodic => _periodic;
@@ -1834,7 +1834,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     public int KnotCount => _knots.Length();
 
     /// <summary>The number of poles.</summary>
-    public int PoleCount => _poles.Length();
+    public int ControlPointCount => _poles.Length();
 
     /// <summary>The pole Index.</summary>
     /// <exception cref="OutOfRangeException">Index is not in [1, NbPoles].</exception>
@@ -1853,7 +1853,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     }
 
     /// <summary>The poles (a copy; index 0 is pole 1).</summary>
-    public IReadOnlyList<Point3D> Poles => _poles.ToImmutableArray();
+    public IReadOnlyList<Point3D> ControlPoints => _poles.ToImmutableArray();
 
     /// <summary>The start point: the first pole when the first multiplicity is Degree + 1.</summary>
     public sealed override Point3D StartPoint
@@ -2044,7 +2044,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     {
         if (_knots.IsEmpty() || _poles.IsEmpty() || _mults.IsEmpty() || _deg != other.Degree
             || _rational != other.IsRational || _knots.Length() != other.KnotCount
-            || _poles.Length() != other.PoleCount)
+            || _poles.Length() != other.ControlPointCount)
         {
             return false;
         }
@@ -2131,7 +2131,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     private BSplineCurve3D CopyBSpline() => (BSplineCurve3D)Copy();
 
     /// <summary>A copy with the degree raised to Degree.</summary>
-    public BSplineCurve3D DegreeIncreased(int degree)
+    public BSplineCurve3D WithDegree(int degree)
     {
         BSplineCurve3D copy = CopyBSpline();
         copy.IncreaseDegree(degree);
@@ -2192,12 +2192,12 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     }
 
     /// <summary>A copy segmented between U1 and U2 (see <see cref="Segment"/>).</summary>
-    public BSplineCurve3D Segmented(double u1, double u2, double tolerance = Precision_PConfusion)
+    public BSplineCurve3D Segmented(double start, double end, double tolerance = Precision_PConfusion)
     {
         BSplineCurve3D copy = CopyBSpline();
         try
         {
-            copy.Segment(u1, u2, tolerance);
+            copy.Segment(start, end, tolerance);
         }
         catch (FailureException failure)
         {
@@ -2250,7 +2250,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     }
 
     /// <summary>A non-periodic copy (see <see cref="SetNotPeriodic"/>).</summary>
-    public BSplineCurve3D WithNotPeriodic()
+    public BSplineCurve3D WithNonPeriodic()
     {
         BSplineCurve3D copy = CopyBSpline();
         copy.SetNotPeriodic();

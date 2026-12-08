@@ -5,7 +5,7 @@
 namespace Kerf.Geometry;
 
 /// <summary>How the approximation algorithms parametrise the points of a MultiLine.</summary>
-public enum ParametrizationType
+public enum ParametrizationKind
 {
     /// <summary>The parameters of the points are proportionate to the distances between them.</summary>
     ChordLength,

@@ -38,7 +38,7 @@ public class BRepBuilderAPI_CopyTest
 
         var aCopier = new Copy(aBox);
         Shape aCopy = aCopier.Shape();
-        Assert.False(aCopy.IsNull, "Copied shape is null");
+        Assert.False(aCopy.IsDefault, "Copied shape is null");
         Assert.True(new Analyzer(aCopy).IsValid(), "aCopy is not valid");
     }
 
@@ -50,7 +50,7 @@ public class BRepBuilderAPI_CopyTest
 
         var aCopier = new Copy(aBox);
         Shape aCopy = aCopier.Shape();
-        Assert.False(aCopy.IsNull, "Copied shape is null");
+        Assert.False(aCopy.IsDefault, "Copied shape is null");
 
         Assert.Equal(anOriginalVolume, Volume(aCopy), global::Kerf.Engine.Foundation.Precision.Confusion());
     }
@@ -62,9 +62,9 @@ public class BRepBuilderAPI_CopyTest
 
         var aCopier = new Copy(aBox);
         Shape aCopy = aCopier.Shape();
-        Assert.False(aCopy.IsNull, "Copied shape is null");
+        Assert.False(aCopy.IsDefault, "Copied shape is null");
 
-        Assert.False(aCopy.IsEqual(aBox), "Copy should not be equal to original (different TShape)");
+        Assert.False(aCopy.IsSameAndOriented(aBox), "Copy should not be equal to original (different TShape)");
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class BRepBuilderAPI_CopyTest
 
         var aCopier = new Copy(aBox, true);
         Shape aCopy = aCopier.Shape();
-        Assert.False(aCopy.IsNull, "Copied shape is null");
+        Assert.False(aCopy.IsDefault, "Copied shape is null");
 
         Assert.Equal(Volume(aBox), Volume(aCopy), global::Kerf.Engine.Foundation.Precision.Confusion());
     }
@@ -86,7 +86,7 @@ public class BRepBuilderAPI_CopyTest
 
         var aCopier = new Copy(aBox, false);
         Shape aCopy = aCopier.Shape();
-        Assert.False(aCopy.IsNull, "Copied shape is null");
+        Assert.False(aCopy.IsDefault, "Copied shape is null");
         Assert.True(new Analyzer(aCopy).IsValid(), "aCopy is not valid");
     }
 }
@@ -111,7 +111,7 @@ public class BRepBuilderAPI_MakeEdgeTest
         Assert.True(aMakeEdge.IsDone, "Linear edge creation failed");
 
         Edge anEdge = aMakeEdge.Edge();
-        Assert.False(anEdge.IsNull, "Resulting edge is null");
+        Assert.False(anEdge.IsDefault, "Resulting edge is null");
 
         // Verify edge length
         Assert.Equal(10.0, Length(anEdge), global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -127,7 +127,7 @@ public class BRepBuilderAPI_MakeEdgeTest
         Assert.True(aMakeEdge.IsDone, "Full circular edge creation failed");
 
         Edge anEdge = aMakeEdge.Edge();
-        Assert.False(anEdge.IsNull);
+        Assert.False(anEdge.IsDefault);
 
         // Full circle length = 2*PI*R
         Assert.Equal(2.0 * Math.PI * 5.0, Length(anEdge), global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -144,7 +144,7 @@ public class BRepBuilderAPI_MakeEdgeTest
         Assert.True(aMakeEdge.IsDone, "Trimmed circular edge creation failed");
 
         Edge anEdge = aMakeEdge.Edge();
-        Assert.False(anEdge.IsNull);
+        Assert.False(anEdge.IsDefault);
 
         // Half circle length = PI*R
         Assert.Equal(Math.PI * 5.0, Length(anEdge), global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -159,7 +159,7 @@ public class BRepBuilderAPI_MakeEdgeTest
         Assert.True(aMakeEdge.IsDone, "Edge from line with bounds failed");
 
         Edge anEdge = aMakeEdge.Edge();
-        Assert.False(anEdge.IsNull);
+        Assert.False(anEdge.IsDefault);
 
         Assert.Equal(7.0, Length(anEdge), global::Kerf.Engine.Foundation.Precision.Confusion());
     }
@@ -176,8 +176,8 @@ public class BRepBuilderAPI_MakeEdgeTest
         Edge anEdge = aMakeEdge.Edge();
         Exploration.Vertices(anEdge, out Vertex aV1, out Vertex aV2);
 
-        Assert.False(aV1.IsNull, "First vertex is null");
-        Assert.False(aV2.IsNull, "Last vertex is null");
+        Assert.False(aV1.IsDefault, "First vertex is null");
+        Assert.False(aV2.IsDefault, "Last vertex is null");
 
         Point3D aFirstPnt = Tool.Pnt(aV1);
         Point3D aLastPnt = Tool.Pnt(aV2);
@@ -222,7 +222,7 @@ public class BRepBuilderAPI_MakeFaceTest
         Assert.True(aMakeFace.IsDone, "Face from plane creation failed");
 
         Face aFace = aMakeFace.Face();
-        Assert.False(aFace.IsNull, "Resulting face is null");
+        Assert.False(aFace.IsDefault, "Resulting face is null");
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public class BRepBuilderAPI_MakeFaceTest
         Assert.True(aMakeFace.IsDone, "Face from wire creation failed");
 
         Face aFace = aMakeFace.Face();
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
         Assert.True(new Analyzer(aFace).IsValid(), "aFace is not valid");
 
         // Area should be 10 * 5 = 50
@@ -265,7 +265,7 @@ public class BRepBuilderAPI_MakeFaceTest
         Assert.True(aMakeFace.IsDone, "Face from Geom_Plane with bounds failed");
 
         Face aFace = aMakeFace.Face();
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
         Assert.True(new Analyzer(aFace).IsValid(), "aFace is not valid");
 
         Assert.Equal(50.0, Area(aFace), global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -282,7 +282,7 @@ public class BRepBuilderAPI_MakeFaceTest
         Assert.True(aMakeFace.IsDone, "Face from cylindrical surface failed");
 
         Face aFace = aMakeFace.Face();
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
         Assert.True(new Analyzer(aFace).IsValid(), "aFace is not valid");
 
         // Area of cylinder: 2*PI*R*H = 2*PI*5*10 = 100*PI
@@ -336,7 +336,7 @@ public class BRepBuilderAPI_MakeWire_Test
         // Verify wire was created successfully
         Assert.True(aMW.IsDone, "Wire builder should complete successfully");
         Wire aWire = aMW.Wire();
-        Assert.False(aWire.IsNull, "Resulting wire should not be null");
+        Assert.False(aWire.IsDefault, "Resulting wire should not be null");
     }
 }
 
@@ -364,7 +364,7 @@ public class BRepBuilderAPI_TransformTest
 
         var aTransform = new Transform(aBox, aTrsf);
         Shape aResult = aTransform.Shape();
-        Assert.False(aResult.IsNull, "Transformed shape is null");
+        Assert.False(aResult.IsDefault, "Transformed shape is null");
 
         Point3D aCenterOfMass = VolumeProps(aResult).CentreOfMass();
 
@@ -384,7 +384,7 @@ public class BRepBuilderAPI_TransformTest
 
         var aTransform = new Transform(aBox, aTrsf);
         Shape aResult = aTransform.Shape();
-        Assert.False(aResult.IsNull, "Transformed shape is null");
+        Assert.False(aResult.IsDefault, "Transformed shape is null");
 
         Point3D aCenterOfMass = VolumeProps(aResult).CentreOfMass();
 
@@ -402,7 +402,7 @@ public class BRepBuilderAPI_TransformTest
 
         var aTransform = new Transform(aBox, aTrsf);
         Shape aResult = aTransform.Shape();
-        Assert.False(aResult.IsNull, "Transformed shape is null");
+        Assert.False(aResult.IsDefault, "Transformed shape is null");
 
         Assert.Equal(8000.0, VolumeProps(aResult).Mass(), global::Kerf.Engine.Foundation.Precision.Confusion());
     }
@@ -418,7 +418,7 @@ public class BRepBuilderAPI_TransformTest
 
         var aTransform = new Transform(aBox, aTrsf);
         Shape aResult = aTransform.Shape();
-        Assert.False(aResult.IsNull, "Transformed shape is null");
+        Assert.False(aResult.IsDefault, "Transformed shape is null");
 
         Point3D aCenterOfMass = VolumeProps(aResult).CentreOfMass();
 
@@ -435,7 +435,7 @@ public class BRepBuilderAPI_TransformTest
 
         var aTransform = new Transform(aBox, aTrsf);
         Shape aResult = aTransform.Shape();
-        Assert.False(aResult.IsNull, "Transformed shape is null");
+        Assert.False(aResult.IsDefault, "Transformed shape is null");
         Assert.True(new Analyzer(aResult).IsValid(), "aResult is not valid");
     }
 }

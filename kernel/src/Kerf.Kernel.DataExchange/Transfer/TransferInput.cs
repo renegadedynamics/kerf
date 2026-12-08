@@ -49,7 +49,7 @@ internal class TransferInput
             {
                 if (transb.HasResult)
                 {
-                    iter.AddItem(transb.Result());
+                    iter.AddItem((Transient?)transb.Result());
                 }
             }
             else if (multi is not null)

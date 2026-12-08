@@ -809,7 +809,7 @@ internal partial struct Obb : IEquatable<Obb>
                 for (int prmInd = 0; prmInd < NbExtremalPoints; prmInd += 2)
                 {
                     Point3D p1 = new(_lExtremalPoints[prmInd]), p2 = new(_lExtremalPoints[prmInd + 1]);
-                    double sqDist = p1.SquareDistanceTo(p2);
+                    double sqDist = p1.DistanceSquaredTo(p2);
                     if (sqDist > maxSqDist)
                     {
                         maxSqDist = sqDist;

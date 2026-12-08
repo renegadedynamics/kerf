@@ -79,12 +79,12 @@ internal static class SurfaceFolds
         var flat = new List<(int Face, Point3D A, Point3D B, Point3D C)>();
         var edgesOf = new List<List<Edge>>();
         int index = 0;
-        for (Explorer faces = new(shape, ShapeType.Face); faces.More(); faces.Next())
+        for (Explorer faces = new(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             index++;
             Face face = ShapeCasts.Face(faces.Current());
             var own = new List<Edge>();
-            for (Explorer edges = new(face, ShapeType.Edge); edges.More(); edges.Next())
+            for (Explorer edges = new(face, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 own.Add(ShapeCasts.Edge(edges.Current()));
             }
@@ -115,7 +115,7 @@ internal static class SurfaceFolds
             if (basis is ToroidalSurface torus && Spindle(torus, v0, v1) is { } through)
             {
                 Point3D on = surface.Value(0.5 * (u0 + u1), through);
-                return new Finding(index, placement.IsIdentity ? on : on.Transformed(placement.Transformation),
+                return new Finding(index, placement.IsIdentity ? on : on.Transformed(placement.Transform),
                                    "is a torus whose tube is wider than its radius about the axis, so it passes through the axis");
             }
 
@@ -151,7 +151,7 @@ internal static class SurfaceFolds
     {
         var corners = new List<Point3D>();
         int wires = 0;
-        for (Explorer ws = new(face, ShapeType.Wire); ws.More(); ws.Next())
+        for (Explorer ws = new(face, ShapeKind.Wire); ws.More(); ws.Next())
         {
             if (++wires > 1)
             {
@@ -179,12 +179,12 @@ internal static class SurfaceFolds
         Vector3D normal = default;
         for (int i = 0; i < corners.Count; i++)
         {
-            normal += new Vector3D(corners[i], corners[(i + 1) % corners.Count]).Crossed(new Vector3D(corners[i], corners[(i + 2) % corners.Count]));
+            normal += new Vector3D(corners[i], corners[(i + 1) % corners.Count]).Cross(new Vector3D(corners[i], corners[(i + 2) % corners.Count]));
         }
 
         for (int i = 0; i < corners.Count; i++)
         {
-            Vector3D turn = new Vector3D(corners[i], corners[(i + 1) % corners.Count]).Crossed(new Vector3D(corners[(i + 1) % corners.Count], corners[(i + 2) % corners.Count]));
+            Vector3D turn = new Vector3D(corners[i], corners[(i + 1) % corners.Count]).Cross(new Vector3D(corners[(i + 1) % corners.Count], corners[(i + 2) % corners.Count]));
             if (turn.Dot(normal) < 0)
             {
                 return;
@@ -204,7 +204,7 @@ internal static class SurfaceFolds
     /// triangles too, its points shared along edges so faces that meet don't count.
     /// </summary>
     public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false)
-        => shape.IsNull || (Find(shape) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found ? null : Folds(found, code, what, advice);
+        => shape.IsDefault || (Find(shape) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found ? null : Folds(found, code, what, advice);
 
     /// <summary>
     /// The error for a loft whose sections, as it matched them (<paramref name="matched"/>), turn it inside out
@@ -212,7 +212,7 @@ internal static class SurfaceFolds
     /// rounding can make it pass; the loft runs it after its other checks, so one they refuse keeps their reason.
     /// </summary>
     public static Diagnostic? MirroredProblem(in Shape shape, IReadOnlyList<Shape>? matched, DiagnosticCode code, string what, string advice)
-        => shape.IsNull || matched is null || Mirrored(matched) is not { } found ? null : Folds(found, code, what, advice);
+        => shape.IsDefault || matched is null || Mirrored(matched) is not { } found ? null : Folds(found, code, what, advice);
 
     private static Diagnostic Folds(Finding found, DiagnosticCode code, string what, string advice)
     {
@@ -247,7 +247,7 @@ internal static class SurfaceFolds
         var polygons = new List<Point3D[]?>(matched.Count);
         foreach (Shape section in matched)
         {
-            polygons.Add(section.Type == ShapeType.Wire ? Polygon(ShapeCasts.Wire(section)) : null);
+            polygons.Add(section.Type == ShapeKind.Wire ? Polygon(ShapeCasts.Wire(section)) : null);
         }
 
         for (int k = 0; k + 1 < polygons.Count; k++)
@@ -340,7 +340,7 @@ internal static class SurfaceFolds
         Vector3D sum = default;
         for (int i = 1; i + 1 < points.Length; i++)
         {
-            sum += new Vector3D(points[0], points[i]).Crossed(new Vector3D(points[0], points[i + 1]));
+            sum += new Vector3D(points[0], points[i]).Cross(new Vector3D(points[0], points[i + 1]));
         }
 
         return sum * 0.5;
@@ -352,15 +352,15 @@ internal static class SurfaceFolds
     {
         try
         {
-            double size = Kerf.Measurement.MeasureOperations.BoundingBox(shape).Size.Magnitude;
-            if (!(size > 0) || !Kerf.Meshing.Mesher.Mesh(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02 * size, AngularDeflection = 1.0, Relative = false, Parallel = false })
+            double size = Kerf.Measurement.MeasureOperations.Bounds(shape, optimal: false).Size.Magnitude;
+            if (!(size > 0) || !Kerf.Meshing.Mesher.Mesh(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02 * size, AngularDeflection = 1.0, IsRelative = false, Parallel = false })
                                    .TryGetValue(out Kerf.Meshing.ShapeMesh? mesh) || mesh.ToTriangleMesh() is not { } triangles)
             {
                 return null;
             }
 
-            ReadOnlySpan<double> p = triangles.Positions.Span;
-            ReadOnlySpan<int> c = triangles.Corners.Span;
+            ReadOnlySpan<double> p = triangles.PointPositions.Span;
+            ReadOnlySpan<int> c = triangles.Triangles.Span;
             int count = triangles.TriangleCount;
             var corners = new Point3D[3 * count];
             double longest = 0;
@@ -462,7 +462,7 @@ internal static class SurfaceFolds
         for (int k = 1; k <= 3; k++)
         {
             var off = new Vector3D(a, curve.Value(first + (last - first) * k / 4));
-            if (off.Crossed(chord).Magnitude / length > 1e-9 * length)
+            if (off.Cross(chord).Magnitude / length > 1e-9 * length)
             {
                 return false;
             }
@@ -492,7 +492,7 @@ internal static class SurfaceFolds
     private static bool Natural(in Face face, double u0, double u1, double v0, double v1)
     {
         double tu = 1e-7 * (u1 - u0), tv = 1e-7 * (v1 - v0);
-        for (Explorer edges = new(face, ShapeType.Edge); edges.More(); edges.Next())
+        for (Explorer edges = new(face, ShapeKind.Edge); edges.More(); edges.Next())
         {
             Edge edge = ShapeCasts.Edge(edges.Current());
             if (Tool.CurveOnSurface(edge, face, out double first, out double last) is not { } pcurve)
@@ -560,8 +560,8 @@ internal static class SurfaceFolds
         int per = spans > 1 ? Math.Max(1, Math.Min(PerSpan, (MostSamples - 1) / spans))
             : basis switch
             {
-                BSplineSurface s => Math.Clamp(8 * ((alongU ? s.UPoleCount : s.VPoleCount) - 1), 16, MostSamples - 1),
-                BezierSurface b => Math.Clamp(8 * ((alongU ? b.UPoleCount : b.VPoleCount) - 1), 16, MostSamples - 1),
+                BSplineSurface s => Math.Clamp(8 * ((alongU ? s.UControlPointCount : s.VControlPointCount) - 1), 16, MostSamples - 1),
+                BezierSurface b => Math.Clamp(8 * ((alongU ? b.UControlPointCount : b.VControlPointCount) - 1), 16, MostSamples - 1),
                 _ => Grid - 1,
             };
         var parameters = new List<double>();
@@ -611,7 +611,7 @@ internal static class SurfaceFolds
         public Vector3D[,] Normals { get; }
         public bool[,] Defined { get; }
 
-        public Point3D Placed(Point3D p) => Placement.IsIdentity ? p : p.Transformed(Placement.Transformation);
+        public Point3D Placed(Point3D p) => Placement.IsIdentity ? p : p.Transformed(Placement.Transform);
 
         // The first fold, or null
         public Point3D? Fold()
@@ -818,7 +818,7 @@ internal static class SurfaceFolds
         var dir = new Vector3D(s, e);
         var e1 = new Vector3D(a, b);
         var e2 = new Vector3D(a, c);
-        Vector3D h = dir.Crossed(e2);
+        Vector3D h = dir.Cross(e2);
         double det = e1.Dot(h);
         if (!(Math.Abs(det) > 1e-12 * e1.Magnitude * e2.Magnitude * dir.Magnitude))
         {
@@ -833,7 +833,7 @@ internal static class SurfaceFolds
             return null;
         }
 
-        Vector3D qv = sv.Crossed(e1);
+        Vector3D qv = sv.Cross(e1);
         double w = inv * dir.Dot(qv);
         if (w <= 1e-6 || u + w >= 1 - 1e-6)
         {
@@ -880,7 +880,7 @@ internal static class SurfaceFolds
     private static bool Normal(Surface surface, double u, double v, out Point3D point, out Vector3D normal)
     {
         surface.D1(u, v, out point, out Vector3D du, out Vector3D dv);
-        Vector3D cross = du.Crossed(dv);
+        Vector3D cross = du.Cross(dv);
         double size = du.Magnitude * dv.Magnitude;
         if (!(size > 0) || !(cross.Magnitude > 1e-12 * size))
         {

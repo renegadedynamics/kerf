@@ -45,7 +45,7 @@ internal class ClosedFaceDivide : FaceDivide
             return false;
         }
 
-        if (_result.IsNull || _result.Type != ShapeType.Face)
+        if (_result.IsDefault || _result.Type != ShapeKind.Face)
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL3);
             return false;
@@ -68,7 +68,7 @@ internal class ClosedFaceDivide : FaceDivide
 
         for (var iter = new Iterator(face); iter.More() && !doSplit; iter.Next())
         {
-            if (iter.Value().Type != ShapeType.Wire)
+            if (iter.Value().Type != ShapeKind.Wire)
             {
                 continue;
             }
@@ -242,7 +242,7 @@ internal class ClosedFaceDivide : FaceDivide
         // Kerf: the result unfrozen, the caller's sub-shapes given back where the face was copied (decision 999)
         Shape res = compShell.InternalFinishedResult();
         _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE2);
-        for (var exp = new Explorer(res, ShapeType.Face); exp.More(); exp.Next())
+        for (var exp = new Explorer(res, ShapeKind.Face); exp.More(); exp.Next())
         {
             Shape tempf = Context()!.InternalApply(exp.Current());
             Face f = ShapeCasts.Face(tempf);

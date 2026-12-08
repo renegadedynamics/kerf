@@ -72,7 +72,7 @@ internal class ValidationProps : ConstructTool
         }
 
         // for Compounds, search for SDR
-        else if (shape.Type == ShapeType.Compound)
+        else if (shape.Type == ShapeKind.Compound)
         {
             ProductDefinition prodDef = null;
             if (FinderProcess().FindTypedTransient(mapper, typeof(ProductDefinition), ref prodDef))
@@ -632,7 +632,7 @@ internal class ValidationProps : ConstructTool
                 UnitContext unitTool = new UnitContext();
                 unitTool.ComputeFactors(theGUAC, localFactors);
                 Point3D zero = new Point3D(0, 0, 0);
-                pos = pos.Scaled(zero, unitTool.LengthFactor());
+                pos = pos.Scaled(unitTool.LengthFactor(), zero);
             }
         }
         pnt = pos;

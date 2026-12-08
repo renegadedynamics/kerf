@@ -74,7 +74,7 @@ internal static partial class FilletLimits
 
         // The ball's side of the wall: the material's for a convex edge (the wall's outward normal away from the plane's face)
         Vector3D toWall = new(across);
-        Vector3D inward = new(side.Crossed(Tangent(curve, tightest.Parameter)));
+        Vector3D inward = new(side.Cross(Tangent(curve, tightest.Parameter)));
         int ball = toWall.Dot(inward) < 0 ? 1 : -1;
 
         // A cylinder at any angle to the plane curves the same everywhere: where its axis is on the ball's side the ball cuts into
@@ -112,8 +112,8 @@ internal static partial class FilletLimits
             return null;
         }
         Cylinder3D cylinder = surface.Cylinder();
-        Vector3D axis = new(cylinder.Position.Direction);
-        Vector3D off = new(cylinder.Location, at);
+        Vector3D axis = new(cylinder.CoordinateSystem.ZDirection);
+        Vector3D off = new(cylinder.Origin, at);
         Vector3D toCentre = (off - axis * off.Dot(axis)) * -1;
         return toCentre.Dot(towardsBall) > 0 ? cylinder.Radius : double.PositiveInfinity;
     }
@@ -123,7 +123,7 @@ internal static partial class FilletLimits
     {
         double middle = (first + last) / 2;
         curve.D2(middle, out _, out Vector3D d1, out Vector3D d2);
-        double turn = d1.Crossed(d2).Dot(new Vector3D(side));
+        double turn = d1.Cross(d2).Dot(new Vector3D(side));
         if (turn <= 0)
         {
             return [];
@@ -147,7 +147,7 @@ internal static partial class FilletLimits
     // The edge lies in the plane, within its tolerance, at its ends and middle (its curvature is the plane curve's)
     private static bool InPlane(EdgeCurveAdaptor curve, double first, double last, Face plane, Direction3D up)
     {
-        Point3D origin = new FaceSurfaceAdaptor(plane).Plane().Location;
+        Point3D origin = new FaceSurfaceAdaptor(plane).Plane().Origin;
         double tolerance = Math.Max(Tool.Tolerance(curve.Edge()), Tolerance);
         foreach (double t in new[] { first, (first + last) / 2, last })
         {
@@ -175,7 +175,7 @@ internal static partial class FilletLimits
         Point2D uv = pcurve.EvalD0(t);
         var surface = new FaceSurfaceAdaptor(face);
         surface.D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
-        Vector3D n = du.Crossed(dv);
+        Vector3D n = du.Cross(dv);
         if (n.Magnitude <= 1e-12 * (du.Magnitude * dv.Magnitude + 1e-300))
         {
             return null;
@@ -197,16 +197,16 @@ internal static partial class FilletLimits
             case SurfaceKind.SurfaceOfExtrusion:
                 return Along(surface.Direction(), up);
             case SurfaceKind.Cylinder:
-                return Along(surface.Cylinder().Position.Direction, up);
+                return Along(surface.Cylinder().CoordinateSystem.ZDirection, up);
             case SurfaceKind.BSplineSurface:
             {
                 BSplineSurface s = surface.BSpline();
-                return Ruled(s.Poles, s.Weights, s.UDegree, s.VDegree, up);
+                return Ruled(s.ControlPoints, s.Weights, s.UDegree, s.VDegree, up);
             }
             case SurfaceKind.BezierSurface:
             {
                 BezierSurface s = surface.Bezier();
-                return Ruled(s.Poles, s.Weights, s.UDegree, s.VDegree, up);
+                return Ruled(s.ControlPoints, s.Weights, s.UDegree, s.VDegree, up);
             }
             default:
                 return false;
@@ -227,7 +227,7 @@ internal static partial class FilletLimits
                     (Point3D a, Point3D b) = alongV ? (poles[i, j], poles[i, j + 1]) : (poles[j, i], poles[j + 1, i]);
                     (double wa, double wb) = alongV ? (weights[i, j], weights[i, j + 1]) : (weights[j, i], weights[j + 1, i]);
                     Vector3D step = new(a, b);
-                    if (Math.Abs(wa - wb) > 1e-12 * Math.Max(Math.Abs(wa), Math.Abs(wb)) || step.Crossed(new Vector3D(up)).Magnitude > 1e-9 * step.Magnitude)
+                    if (Math.Abs(wa - wb) > 1e-12 * Math.Max(Math.Abs(wa), Math.Abs(wb)) || step.Cross(new Vector3D(up)).Magnitude > 1e-9 * step.Magnitude)
                     {
                         return false;
                     }
@@ -242,7 +242,7 @@ internal static partial class FilletLimits
     /// <summary>A cone about the plane's normal: the corner is the same all round the circle the plane cuts from it and its
     /// meridian is straight, so ρ/k is exact, as for decision 2974's cones.</summary>
     private static bool ConeAbout(SurfaceAdaptorBase surface, Direction3D up) =>
-        surface.GetType() == SurfaceKind.Cone && Math.Abs(Math.Abs(surface.Cone().Position.Direction.Dot(up)) - 1) <= 1e-9;
+        surface.GetType() == SurfaceKind.Cone && Math.Abs(Math.Abs(surface.Cone().CoordinateSystem.ZDirection.Dot(up)) - 1) <= 1e-9;
 
     /// <summary>A wall of revolution about the plane's normal whose meridian may curve: a sphere (about the line through its
     /// centre square to the plane), a torus or a revolved curve about it. The contact is the same all round, so the judge's
@@ -255,7 +255,7 @@ internal static partial class FilletLimits
         return surface.GetType() switch
         {
             SurfaceKind.Sphere => true,
-            SurfaceKind.Torus => Along(surface.Torus().Position.Direction, up),
+            SurfaceKind.Torus => Along(surface.Torus().CoordinateSystem.ZDirection, up),
             SurfaceKind.SurfaceOfRevolution => Along(surface.AxeOfRevolution().Direction, up),
             _ => false,
         };
@@ -416,7 +416,7 @@ internal static partial class FilletLimits
                 edge -= up * edge.Dot(up);
                 if (edge.Magnitude > 1e-3 * mean)
                 {
-                    double turned = 1 - centres.Dot(edge) / edge.SquareMagnitude;
+                    double turned = 1 - centres.Dot(edge) / edge.MagnitudeSquared;
                     values[i] = Worse(values[i], (turned, WallReason.TurnsBack));
                     values[i + 1] = Worse(values[i + 1], (turned, WallReason.TurnsBack));
                 }
@@ -546,8 +546,8 @@ internal static partial class FilletLimits
             if (speed > 0)
             {
                 Vector3D side = new(_side), upward = new(_up);
-                double bend = d1.Crossed(d2).Dot(side) / (speed * speed * speed);
-                Vector3D inward = side.Crossed(d1) / speed;
+                double bend = d1.Cross(d2).Dot(side) / (speed * speed * speed);
+                Vector3D inward = side.Cross(d1) / speed;
                 Vector3D reach = new(here.Edge, here.Centre);
                 reach -= upward * reach.Dot(upward);
                 double depth = reach.Dot(inward);
@@ -565,7 +565,7 @@ internal static partial class FilletLimits
                 {
                     _pcurve.D0(t, out Point2D uv);
                     _wall.D1(uv.X, uv.Y, out _, out Vector3D su, out Vector3D sv);
-                    Vector3D normal = su.Crossed(sv) * _outward;
+                    Vector3D normal = su.Cross(sv) * _outward;
                     if (normal.Magnitude > 0)
                     {
                         double theta = Math.Acos(Math.Clamp(normal.Dot(upward) / normal.Magnitude, -1, 1));
@@ -861,7 +861,7 @@ internal static partial class FilletLimits
             }
             Face next = faces[0].IsSame(from.Face) ? faces[1] : faces[0];
             var curve = new EdgeCurveAdaptor(crossed);
-            double reach = 10 * Math.Max(Tool.Tolerance(crossed), Tolerances.Confusion) + 1e-9 * (1 + new Vector3D(exit.X, exit.Y, exit.Z).Magnitude);
+            double reach = 10 * Math.Max(Tool.Tolerance(crossed), Tolerances.Linear) + 1e-9 * (1 + new Vector3D(exit.X, exit.Y, exit.Z).Magnitude);
             if (curve.Value(at).DistanceTo(exit) > reach
                 || !(Tool.Continuity(crossed, from.Face, next) >= Continuity.G1 || global::Kerf.Engine.Fillets.ChFi3d.IsTangentFacesWithin(crossed, from.Face, next, 1e-4))
                 || Tool.CurveOnSurface(crossed, next, out _, out _) is not { } onNext)
@@ -966,7 +966,7 @@ internal static partial class FilletLimits
         private ContactPoint? Contact(Stretch on, double u, double v, double sr)
         {
             on.Surface.D2(u, v, out Point3D p, out Vector3D su, out Vector3D sv, out Vector3D suu, out Vector3D svv, out Vector3D suv);
-            Vector3D cross = su.Crossed(sv);
+            Vector3D cross = su.Cross(sv);
             double length = cross.Magnitude;
             if (length <= 1e-14 * (su.Magnitude * sv.Magnitude) || length == 0)
             {

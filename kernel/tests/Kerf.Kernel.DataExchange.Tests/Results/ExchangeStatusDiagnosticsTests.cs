@@ -7,7 +7,7 @@ using Kerf.Engine.Foundation;
 
 namespace Kerf.Kernel.DataExchange.Tests.Results;
 
-public class ExchangeDiagnosticsTests
+public class ExchangeStatusDiagnosticsTests
 {
     [Theory]
     [InlineData(ReturnStatus.RetVoid, "exchange.nothing-done", "Nothing was read or written.")]
@@ -17,7 +17,7 @@ public class ExchangeDiagnosticsTests
     public void FailingStatusesAreErrors(object statusValue, string code, string message)
     {
         var status = (ReturnStatus)statusValue; // the theory's data as object: the engine type is internal
-        var diagnostic = ExchangeDiagnostics.ToDiagnostic(status)!;
+        var diagnostic = ExchangeStatusDiagnostics.ToDiagnostic(status)!;
         Assert.True(diagnostic.IsError);
         Assert.Equal(code, diagnostic.Code.Value);
         Assert.Equal(message, diagnostic.Message);
@@ -26,7 +26,7 @@ public class ExchangeDiagnosticsTests
     [Fact]
     public void DoneIsNoError()
     {
-        Assert.Null(ExchangeDiagnostics.ToDiagnostic(ReturnStatus.RetDone));
-        Assert.Equal(FailureDiagnostics.Fault, ExchangeDiagnostics.ToDiagnostic((ReturnStatus)99)!.Code);
+        Assert.Null(ExchangeStatusDiagnostics.ToDiagnostic(ReturnStatus.RetDone));
+        Assert.Equal(DiagnosticCode.EngineFault, ExchangeStatusDiagnostics.ToDiagnostic((ReturnStatus)99)!.Code);
     }
 }

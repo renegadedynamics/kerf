@@ -33,7 +33,7 @@ public partial struct Wire
     /// <summary>The edges in the order they connect, each oriented along the wire (OCCT's <c>BRepTools_WireExplorer</c>).</summary>
     public readonly ImmutableArray<Edge> OrderedEdges()
     {
-        if (IsNull)
+        if (IsDefault)
         {
             return [];
         }
@@ -69,12 +69,12 @@ public partial struct Solid
     public static Solid Create(IEnumerable<Shell> shells) => ShapeChecks.Make(shells, Builder.MakeSolid);
 }
 
-public partial struct CompSolid
+public partial struct CompositeSolid
 {
     /// <summary>A composite solid of <paramref name="solids"/>: raw assembly, nothing is checked.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="solids"/> is null.</exception>
     /// <exception cref="ArgumentException">A solid is null.</exception>
-    public static CompSolid Create(IEnumerable<Solid> solids) => ShapeChecks.Make(solids, Builder.MakeCompSolid);
+    public static CompositeSolid Create(IEnumerable<Solid> solids) => ShapeChecks.Make(solids, Builder.MakeCompSolid);
 }
 
 public partial struct Vertex
@@ -112,7 +112,7 @@ public partial struct Edge
 
     /// <summary>True if the edge is degenerate: a point (a cone's apex, a sphere's pole) with a curve only on its faces.</summary>
     /// <exception cref="InvalidOperationException">The edge is null.</exception>
-    public readonly bool IsDegenerated => Tool.Degenerated(ShapeChecks.NotNull(this));
+    public readonly bool IsDegenerate => Tool.Degenerated(ShapeChecks.NotNull(this));
 
     /// <summary>The edge's first vertex along its orientation (a reversed edge starts at its curve's last vertex).</summary>
     /// <exception cref="InvalidOperationException">The edge is null.</exception>
@@ -229,7 +229,7 @@ internal static class ShapeChecks
         foreach (TPart part in parts)
         {
             Shape shape = part.AsShape();
-            if (shape.IsNull)
+            if (shape.IsDefault)
             {
                 throw new KernelArgumentException("A shape to assemble is null.", nameof(parts));
             }
@@ -248,5 +248,5 @@ internal static class ShapeChecks
     }
 
     public static TShape NotNull<TShape>(in TShape shape) where TShape : struct, IShape<TShape>
-        => shape.AsShape().IsNull ? throw new InvalidOperationException($"The {TShape.Type.ToString().ToLowerInvariant()} is null.") : shape;
+        => shape.AsShape().IsDefault ? throw new InvalidOperationException($"The {TShape.Type.ToString().ToLowerInvariant()} is null.") : shape;
 }

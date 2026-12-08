@@ -144,7 +144,7 @@ public sealed class BRepBuilderAPIMakersOracleTests(ITestOutputHelper output) : 
             using var aNX = aNAx.XDirection();
             using var aNY = aNAx.YDirection();
             var anAx = new Frame3D(aP, FromNative(aND), FromNative(aNX));
-            if (Same(aND, anAx.Direction) && Same(aNX, anAx.XDirection) && Same(aNY, anAx.YDirection))
+            if (Same(aND, anAx.ZDirection) && Same(aNX, anAx.XDirection) && Same(aNY, anAx.YDirection))
             {
                 return anAx;
             }
@@ -165,7 +165,7 @@ public sealed class BRepBuilderAPIMakersOracleTests(ITestOutputHelper output) : 
             using var aND = aNAx.Direction();
             using var aNX = aNAx.XDirection();
             using var aNY = aNAx.YDirection();
-            if (Same(aND, anAx.Direction) && Same(aNX, anAx.XDirection) && Same(aNY, anAx.YDirection))
+            if (Same(aND, anAx.ZDirection) && Same(aNX, anAx.XDirection) && Same(aNY, anAx.YDirection))
             {
                 return anAx;
             }
@@ -854,7 +854,7 @@ public sealed class BRepBuilderAPIMakersOracleTests(ITestOutputHelper output) : 
         for (int i = 0; i < 8; i++)
         {
             aP[i] = global::Kerf.Engine.Geometry.ElSLib.PlaneValue((i & 1) * dx, ((i >> 1) & 1) * dy, theAx).Translated(
-                new Vector3D(theAx.Direction) * (((i >> 2) & 1) * dz));
+                new Vector3D(theAx.ZDirection) * (((i >> 2) & 1) * dz));
         }
         var aNV = new N.TopoDS_Vertex[8];
         var aPV = new Vertex[8];

@@ -29,18 +29,18 @@ internal static partial class FilletLimits
 
     /// <summary>The reach of a fillet of these specs along every edge ChFi3d rounds for them: how far from an edge its ball's
     /// contacts can be, estimated loosely. A contour takes the largest radius asked on it.</summary>
-    internal static IReadOnlyList<(Edge Edge, double Reach)> FilletReaches(Shape solid, IEnumerable<FilletSpec> specs, FilletOptions options)
+    internal static IReadOnlyList<(Edge Edge, double Reach)> FilletReaches(Shape solid, IEnumerable<EdgeFillet> specs, FilletOptions options)
     {
-        FilletSpec[] given = [.. specs];
+        EdgeFillet[] given = [.. specs];
         IReadOnlyList<(Edge Edge, int[] Asked)> chains;
         try
         {
             // With the caller's tolerances, which decide how far a chain runs (review 2)
-            var fillet = new MakeFillet(solid, options.Shape);
+            var fillet = new MakeFillet(solid, options.SurfaceForm);
             FilletTolerances t = options.Tolerances;
-            fillet.SetParams(t.Angular, t.Spine, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+            fillet.SetParams(t.Angular, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
             fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance);
-            foreach (FilletSpec spec in given)
+            foreach (EdgeFillet spec in given)
             {
                 fillet.Add(1, spec.Edge);
             }
@@ -68,9 +68,9 @@ internal static partial class FilletLimits
 
     /// <summary>The reach of a chamfer of these specs along every edge ChFi3d cuts for them: how far from an edge its faces can
     /// meet the faces beside it, estimated loosely. A contour takes the largest of the specs asked on it.</summary>
-    internal static IReadOnlyList<(Edge Edge, double Reach)> ChamferReaches(Shape solid, IEnumerable<ChamferSpec> specs, ChamferOptions options)
+    internal static IReadOnlyList<(Edge Edge, double Reach)> ChamferReaches(Shape solid, IEnumerable<EdgeChamfer> specs, ChamferOptions options)
     {
-        ChamferSpec[] given = [.. specs];
+        EdgeChamfer[] given = [.. specs];
         IReadOnlyList<(Edge Edge, int[] Asked)> chains;
         try
         {
@@ -81,7 +81,7 @@ internal static partial class FilletLimits
                 ChamferMode.ConstantThroatWithPenetration => ChamfMode.ConstThroatWithPenetrationChamfer,
                 _ => ChamfMode.ClassicChamfer,
             });
-            foreach (ChamferSpec spec in given)
+            foreach (EdgeChamfer spec in given)
             {
                 chamfer.Add(1, spec.Edge);
             }
@@ -103,7 +103,7 @@ internal static partial class FilletLimits
                 openings = [0];
             }
             double reach = 0;
-            foreach (ChamferSpec spec in asked.Select(i => given[i]))
+            foreach (EdgeChamfer spec in asked.Select(i => given[i]))
             {
                 double leg = openings.Max(c => Leg(spec, Math.Acos(-c)));
                 reach = Math.Max(reach, leg);
@@ -116,7 +116,7 @@ internal static partial class FilletLimits
         return reaches;
 
         // The longer leg of the triangle the chamfer cuts, at an opening α
-        double Leg(ChamferSpec spec, double opening) => options.Mode switch
+        double Leg(EdgeChamfer spec, double opening) => options.Mode switch
         {
             // A throat t: the chamfer's plane that far from the edge, square to the opening's bisector: legs t / cos(α/2)
             ChamferMode.ConstantThroat => Math.Cos(opening / 2) < FoldedShut ? double.PositiveInfinity : spec.Distance / Math.Cos(opening / 2),
@@ -127,7 +127,7 @@ internal static partial class FilletLimits
             // reference face's, so the other leg is d·sin θ / sin(α + θ), unbounded as α + θ nears π
             _ when spec.Angle is { } angle => Math.Sin(opening + angle) < FoldedShut || opening + angle >= Math.PI ? double.PositiveInfinity
                 : Math.Max(spec.Distance, spec.Distance * Math.Sin(angle) / Math.Sin(opening + angle)),
-            _ => Math.Max(spec.Distance, spec.Distance2 ?? spec.Distance),
+            _ => Math.Max(spec.Distance, spec.SecondDistance ?? spec.Distance),
         };
     }
 

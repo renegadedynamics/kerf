@@ -61,7 +61,7 @@ internal class SelfIntersection : ElementFilter
     {
         _faceList.Clear();
 
-        for (var iter = new Explorer(shape, ShapeType.Face); iter.More(); iter.Next())
+        for (var iter = new Explorer(shape, ShapeKind.Face); iter.More(); iter.Next())
         {
             _faceList.Add(ShapeCasts.Face(iter.Current()));
         }

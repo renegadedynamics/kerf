@@ -57,8 +57,8 @@ public class Adaptor3d_TopolToolTests
         public override int VKnotCount => BSpline().VKnotCount;
         public override int UDegree() => mySurf is global::Kerf.Geometry.BezierSurface B ? B.UDegree : BSpline().UDegree;
         public override int VDegree() => mySurf is global::Kerf.Geometry.BezierSurface B ? B.VDegree : BSpline().VDegree;
-        public override int UPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.UPoleCount : BSpline().UPoleCount;
-        public override int VPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.VPoleCount : BSpline().VPoleCount;
+        public override int UPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.UControlPointCount : BSpline().UControlPointCount;
+        public override int VPoleCount => mySurf is global::Kerf.Geometry.BezierSurface B ? B.VControlPointCount : BSpline().VControlPointCount;
 
         public override double UResolution(double R3d)
         {

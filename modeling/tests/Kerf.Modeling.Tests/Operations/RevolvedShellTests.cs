@@ -34,7 +34,7 @@ public class RevolvedShellTests(ITestOutputHelper output)
 
     private static List<Face> Ends(Part bowl, bool both)
     {
-        var planes = bowl.Faces().Where(GeomType.Plane).OrderBy(Axis.Z);
+        var planes = bowl.Faces().Where(GeometryKind.Plane).OrderBy(Axis.Z);
         return both ? [.. planes] : [planes[^1]];
     }
 
@@ -70,7 +70,7 @@ public class RevolvedShellTests(ITestOutputHelper output)
                     var off = Math.Abs(walls.Min(w => w.DistanceTo(p)) - t);
                     worstKerf = Math.Max(worstKerf, off);
                     measured++;
-                    if (face.GeomType == GeomType.Offset)
+                    if (face.GeomType == GeometryKind.Offset)
                     {
                         worstMeridian = Math.Max(worstMeridian, Math.Abs(side.DistanceTo(new Point2(Math.Sqrt(p.X * p.X + p.Y * p.Y), p.Z)) - t));
                         onMeridian++;
@@ -96,7 +96,7 @@ public class RevolvedShellTests(ITestOutputHelper output)
         var sideCurve = bothEnds ? Waisted : Leaning;
         var bowl = Bowl(sideCurve);
         var openings = Ends(bowl, bothEnds);
-        var shell = Offset(bowl, -t, new OffsetOptions { Openings = [.. openings] });
+        var shell = Offset(bowl, -t, new ModelOffsetOptions { Openings = [.. openings] });
         Assert.True(shell.IsSuccess, shell.Error?.Message);
         var expected = Independent.TurnedBowlShell(Of(sideCurve), 60, t, bothEnds);
         var volume = Measured(shell.Value);
@@ -113,7 +113,7 @@ public class RevolvedShellTests(ITestOutputHelper output)
     public void The_intersection_join_is_the_same_where_no_corner_is_concave()
     {
         var bowl = Bowl(Leaning);
-        var shell = Offset(bowl, -2, new OffsetOptions { Openings = [.. Ends(bowl, false)], Kind = Kind.Intersection });
+        var shell = Offset(bowl, -2, new ModelOffsetOptions { Openings = [.. Ends(bowl, false)], Join = JoinKind.Intersection });
         Assert.True(shell.IsSuccess, shell.Error?.Message);
         var expected = Independent.TurnedBowlShell(Of(Leaning), 60, 2, false);
         Assert.InRange(Measured(shell.Value), expected * (1 - 1e-8), expected * (1 + 1e-8));
@@ -124,7 +124,7 @@ public class RevolvedShellTests(ITestOutputHelper output)
     public void Hollow_builds_the_same_shell()
     {
         var bowl = Bowl(Leaning);
-        var hollow = Hollow(bowl, -2, new OffsetOptions { Openings = [.. Ends(bowl, false)] });
+        var hollow = Hollow(bowl, -2, new ModelOffsetOptions { Openings = [.. Ends(bowl, false)] });
         Assert.True(hollow.IsSuccess, hollow.Error?.Message);
         var expected = Independent.TurnedBowlShell(Of(Leaning), 60, 2, false);
         Assert.InRange(Measured(hollow.Value), expected * (1 - 1e-8), expected * (1 + 1e-8));
@@ -139,7 +139,7 @@ public class RevolvedShellTests(ITestOutputHelper output)
     public void A_shell_too_thick_for_the_bowl_is_refused(bool bothEnds, double t, string code, string why)
     {
         var bowl = Bowl(bothEnds ? Waisted : Leaning);
-        var shell = Offset(bowl, -t, new OffsetOptions { Openings = [.. Ends(bowl, bothEnds)] });
+        var shell = Offset(bowl, -t, new ModelOffsetOptions { Openings = [.. Ends(bowl, bothEnds)] });
         output.WriteLine(shell.IsSuccess ? $"built: {shell.Value.Volume}" : shell.Error!.ToString());
         Assert.True(shell.IsFailure);
         Assert.Equal(code, shell.Error!.Code.Value);
@@ -151,8 +151,8 @@ public class RevolvedShellTests(ITestOutputHelper output)
     public void The_shell_keeps_the_bowls_walls()
     {
         var bowl = Bowl(Leaning);
-        var walls = bowl.Faces().Where(f => f.GeomType != GeomType.Plane || f.Center().Z < 1).ToList();
-        var shell = Offset(bowl, -2, new OffsetOptions { Openings = [.. Ends(bowl, false)] }).Value;
+        var walls = bowl.Faces().Where(f => f.GeomType != GeometryKind.Plane || f.Center().Z < 1).ToList();
+        var shell = Offset(bowl, -2, new ModelOffsetOptions { Openings = [.. Ends(bowl, false)] }).Value;
         foreach (var wall in walls)
             Assert.Contains(shell.Faces(), f => f.GeomType == wall.GeomType && Math.Abs(f.Area - wall.Area) < 1e-6 * wall.Area);
         var made = shell.Faces(Select.New);

@@ -70,13 +70,13 @@ public class TopLocOracleTests(ITestOutputHelper output)
                             break;
                         case 3:
                             aNatives.Add(aNA.Predivided(aNB));
-                            aPorts.Add(aA.Predivided(aB));
+                            aPorts.Add(aA.LeftDivided(aB));
                             break;
                         case 4:
                         {
                             int aPower = aRandom.Next(-3, 4);
                             aNatives.Add(aNA.Powered(aPower));
-                            aPorts.Add(aA.Powered(aPower));
+                            aPorts.Add(aA.Power(aPower));
                             break;
                         }
                         default:
@@ -144,7 +144,7 @@ public class TopLocOracleTests(ITestOutputHelper output)
 
                 int aPower = anOracle.Int(-5, 5);
                 using var aNPow = aNL.Powered(aPower);
-                CompareLocation(anOracle, aNPow, aL.Powered(aPower), $"location to the power {aPower}");
+                CompareLocation(anOracle, aNPow, aL.Power(aPower), $"location to the power {aPower}");
 
                 using var aNInv = aNL.Inverted();
                 CompareLocation(anOracle, aNInv, aL.Inverted(), "inverted location");
@@ -154,7 +154,7 @@ public class TopLocOracleTests(ITestOutputHelper output)
                 using var aNP = Oracle.ToNative(aP);
                 using var aNTrsf = aNPow.Transformation();
                 using var aNMoved = aNP.Transformed(aNTrsf);
-                anOracle.Same(Oracle.FromNative(aNMoved).XYZ(), aP.Transformed(aL.Powered(aPower).Transformation).XYZ(),
+                anOracle.Same(Oracle.FromNative(aNMoved).XYZ(), aP.Transformed(aL.Power(aPower).Transform).XYZ(),
                               "point moved by a location", ChainTolerance);
             }
         }
@@ -178,7 +178,7 @@ public class TopLocOracleTests(ITestOutputHelper output)
     {
         using (N.gp_Trsf aNTrsf = theNative.Transformation())
         {
-            theOracle.Same(aNTrsf, thePort.Transformation, theWhat, ChainTolerance);
+            theOracle.Same(aNTrsf, thePort.Transform, theWhat, ChainTolerance);
         }
 
         N.TopLoc_Location aNative = new N.TopLoc_Location(theNative);
@@ -233,7 +233,7 @@ public class TopLocOracleTests(ITestOutputHelper output)
                 using var aNFrom = Oracle.ToNative(aFrom);
                 using var aNTo = Oracle.ToNative(aTo);
                 aNative.SetDisplacement(aNFrom, aNTo);
-                return (aNative, Transform3D.Displacement(aFrom, aTo));
+                return (aNative, Transform3D.MoveBetween(aFrom, aTo));
             }
             default:
             {

@@ -706,14 +706,14 @@ internal sealed class TranslateFace : ImportRoot
                 hasGeom = true;
             }
 
-            if (!f.IsNull && Tool.Surface(f) is not null && readTessellatedWhenNoBRepOnly)
+            if (!f.IsDefault && Tool.Surface(f) is not null && readTessellatedWhenNoBRepOnly)
             {
                 // Face has BRep but OnNoBRep param is specified
                 return;
             }
         }
 
-        if (f.IsNull)
+        if (f.IsDefault)
         {
             b.MakeFace(ref f);
             hasGeom = false;

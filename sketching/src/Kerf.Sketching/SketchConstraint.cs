@@ -66,7 +66,7 @@ public enum SketchConstraintKind
     Angle,
 
     /// <summary>A dimension: an arc's sweep, counter-clockwise from its start to its end, in degrees.</summary>
-    Sweep,
+    SweepAngle,
 
     /// <summary>A dimension: an ellipse's or elliptical arc's major radius, from its centre to its major axis's end.</summary>
     MajorRadius,
@@ -146,7 +146,7 @@ public sealed record SketchConstraint
 
     /// <summary>
     /// A driving dimension's value (millimetres, or degrees for <see cref="SketchConstraintKind.Angle"/> and
-    /// <see cref="SketchConstraintKind.Sweep"/>); a <see cref="SketchConstraintKind.Rotated"/>'s angle (degrees) or an
+    /// <see cref="SketchConstraintKind.SweepAngle"/>); a <see cref="SketchConstraintKind.Rotated"/>'s angle (degrees) or an
     /// <see cref="SketchConstraintKind.Offset"/>'s distance (millimetres), fixed values the solve never moves; null otherwise.
     /// </summary>
     public double? Value { get; }
@@ -158,7 +158,7 @@ public sealed record SketchConstraint
     public bool IsDimension => Kind is >= SketchConstraintKind.Distance and <= SketchConstraintKind.MinorRadius;
 
     /// <summary>Whether it holds an entity as a copy of another (<see cref="SketchConstraintKind.Translated"/>, <see cref="SketchConstraintKind.Rotated"/>, <see cref="SketchConstraintKind.Offset"/>): its first reference the copy, its second the original.</summary>
-    public bool IsImage => Kind is SketchConstraintKind.Translated or SketchConstraintKind.Rotated or SketchConstraintKind.Offset;
+    public bool IsCopy => Kind is SketchConstraintKind.Translated or SketchConstraintKind.Rotated or SketchConstraintKind.Offset;
 
     /// <summary>For <see cref="SketchConstraintKind.Translated"/> and <see cref="SketchConstraintKind.Rotated"/>: how many steps or turns the copy is from its original, a whole number, never 0, negative the other way; 0 otherwise.</summary>
     public int Multiplier { get; }

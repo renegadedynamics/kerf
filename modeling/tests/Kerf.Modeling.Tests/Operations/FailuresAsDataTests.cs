@@ -1,3 +1,5 @@
+using Kerf.Construction;
+using Kerf.Offsets;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
@@ -18,11 +20,11 @@ public class FailuresAsDataTests
         var r = Fillet(box, box.Edges(), 20);
         Assert.Equal(ModelingDiagnostics.FilletFailed, r.Error!.Code);
         // Before: "the most that fits is 10" in the words only, and the layer's error named no edge
-        var tooLarge = r.Diagnostics.Where(d => d.Code == FilletOperations.TooLarge).ToList();
+        var tooLarge = r.Diagnostics.Where(d => d.Code == FilletDiagnostics.TooLarge).ToList();
         Assert.Equal(2, tooLarge.Count);
         Assert.All(tooLarge, d => Assert.True(d.TryGetValue(DiagnosticValue.Limit, out double most) && most == 10));
         Assert.Equal(12, r.Error.Shapes.Length);
-        Assert.All(r.Error.Shapes, s => Assert.Equal(ShapeType.Edge, s.Type));
+        Assert.All(r.Error.Shapes, s => Assert.Equal(ShapeKind.Edge, s.Type));
     }
 
     [Fact]
@@ -37,11 +39,11 @@ public class FailuresAsDataTests
         var r = Fillet(rounded, top, 4);
         Assert.Equal(ModelingDiagnostics.FilletFailed, r.Error!.Code);
         Assert.Contains("the most that fits is 2, ", r.Error.Message, StringComparison.Ordinal);
-        var tooLarge = r.Diagnostics.Where(d => d.Code == FilletOperations.TooLarge).ToList();
+        var tooLarge = r.Diagnostics.Where(d => d.Code == FilletDiagnostics.TooLarge).ToList();
         Assert.NotEmpty(tooLarge);
         Assert.All(tooLarge, d => Assert.True(d.TryGetValue(DiagnosticValue.Limit, out double most) && most == 2));
         Assert.Single(r.Error.Shapes);
-        Assert.Equal(GeomType.Circle, new Part(r.Error.Shapes[0]).Edges().First().GeomType);
+        Assert.Equal(GeometryKind.Circle, new Part(r.Error.Shapes[0]).Edges().First().GeomType);
     }
 
     [Fact]
@@ -71,13 +73,13 @@ public class FailuresAsDataTests
         Assert.Single(r.Error.Shapes);
 
         // A box with a sphere on top: the sphere's face among the box's sides
-        Part ball = new Box(20, 20, 20) + new Pos(0, 0, 10) * new Sphere(5);
-        var faces = ball.Faces().Where(f => f.GeomType != GeomType.Plane || Math.Abs(f.NormalAt().Z) < 1e-9).ToList();
+        Part ball = new Box(20, 20, 20) + new Translation(0, 0, 10) * new Sphere(5);
+        var faces = ball.Faces().Where(f => f.GeomType != GeometryKind.Plane || Math.Abs(f.NormalAt().Z) < 1e-9).ToList();
         var mixed = Draft(ball, faces, Plane.XY, 5);
         Assert.Equal(ModelingDiagnostics.DraftFailed, mixed.Error!.Code);
         Assert.Equal($"1 of the {faces.Count} faces to draft is of a kind a draft doesn't take (Sphere): it takes planes, cylinders and cones only.",
                      mixed.Error.Message);
-        Assert.Equal(GeomType.Sphere, ((Face)Assert.Single(mixed.Error.Shapes)).GeomType);
+        Assert.Equal(GeometryKind.Sphere, ((Face)Assert.Single(mixed.Error.Shapes)).GeomType);
     }
 
     [Fact]
@@ -85,8 +87,8 @@ public class FailuresAsDataTests
     {
         // Threw ArgumentException "All sections must have the same number of inner wires"
         var holed = new Rectangle(20, 20) - new Circle(3);
-        var r = Loft([holed, new Pos(0, 0, 10) * new Rectangle(20, 20)]);
-        Assert.Equal(Kerf.Construction.Sweeps.LoftSectionsDiffer, r.Error!.Code);
+        var r = Loft([holed, new Translation(0, 0, 10) * new Rectangle(20, 20)]);
+        Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, r.Error!.Code);
         Assert.Equal("construction.loft-sections-differ", r.Error.Code.Value);
         Assert.Equal("The sections have different numbers of holes (section 1 has 1, section 2 has 0): every section must have the same "
                      + "number to loft through.", r.Error.Message);
@@ -94,14 +96,14 @@ public class FailuresAsDataTests
         Assert.Single(((Face)r.Error.Shapes[0]).InnerWires());
 
         // A section of two faces names each; an empty section keeps its place in the count
-        var two = new Sketch([.. holed.Faces().Select(f => (Shape)f), .. (new Pos(30, 0) * holed).Faces().Select(f => (Shape)f)]);
-        var three = Loft([two, new Sketch(), new Pos(0, 0, 10) * (new Rectangle(20, 20) + new Pos(30, 0) * new Rectangle(20, 20))]);
-        Assert.Equal(Kerf.Construction.Sweeps.LoftSectionsDiffer, three.Error!.Code);
+        var two = new Sketch([.. holed.Faces().Select(f => (Shape)f), .. (new Translation(30, 0) * holed).Faces().Select(f => (Shape)f)]);
+        var three = Loft([two, new Sketch(), new Translation(0, 0, 10) * (new Rectangle(20, 20) + new Translation(30, 0) * new Rectangle(20, 20))]);
+        Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, three.Error!.Code);
         Assert.Contains("(section 1's face 1 has 1, section 1's face 2 has 1, section 3's face 1 has 0, section 3's face 2 has 0)", three.Error.Message);
         Assert.Equal(4, three.Error.Shapes.Length);
 
         // The same numbers loft as before
-        Assert.True(Loft([holed, new Pos(0, 0, 10) * holed]).IsSuccess);
+        Assert.True(Loft([holed, new Translation(0, 0, 10) * holed]).IsSuccess);
     }
 
     [Fact]
@@ -111,7 +113,7 @@ public class FailuresAsDataTests
         // ModelingException; now a failed result (row 1 of the API review)
         // A plate with a round hole: its four vertical edges and the hole's seam are straight
         Part plate = new Box(20, 20, 5) - new Cylinder(3, 5);
-        var byRadius = new Selector(ShapeType.Edge, [new Selector.ParallelTo(Axis.Z), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
+        var byRadius = new Selector(ShapeKind.Edge, [new Selector.ParallelTo(Axis.Z), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
         var applied = byRadius.Apply(plate);
         Assert.True(applied.IsFailure);
         var e = applied.Error!;
@@ -128,13 +130,13 @@ public class FailuresAsDataTests
         Assert.Throws<InvalidOperationException>(() => applied.Value);
 
         // Over the top face's edges, only the four straight ones can't be measured, not the hole's circle
-        var topByRadius = new Selector(ShapeType.Edge, [new Selector.GroupByAxis(Axis.Z, -1), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
+        var topByRadius = new Selector(ShapeKind.Edge, [new Selector.GroupByAxis(Axis.Z, -1), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
         var some = topByRadius.Apply(plate).Error!;
         Assert.Contains("can't be applied to 4 of the 5 edges", some.Message, StringComparison.Ordinal);
-        Assert.All(some.Shapes, s => Assert.Equal(GeomType.Line, ((Edge)s).GeomType));
+        Assert.All(some.Shapes, s => Assert.Equal(GeometryKind.Line, ((Edge)s).GeomType));
 
         // Where every shape suits it, it selects as before
-        var circles = new Selector(ShapeType.Edge, [new Selector.OfGeomType(GeomType.Circle), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
+        var circles = new Selector(ShapeKind.Edge, [new Selector.OfGeometryKind(GeometryKind.Circle), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
         Assert.Equal(2, circles.Apply(plate).Value.Count);
     }
 
@@ -145,7 +147,7 @@ public class FailuresAsDataTests
         // edges", with no shapes. Which are at fault isn't known, so it names none (empty is not known which, never none)
         Part plate = new Box(20, 20, 5) - new Cylinder(3, 5);
         var step = new Selector.GroupByKey(ShapeKey.Radius, 0);
-        var e = Selector.NotApplicable("Edges().GroupBy(ShapeKey.Radius).First()", 0, step, ShapeType.Edge, 5, [],
+        var e = Selector.NotApplicable("Edges().GroupBy(ShapeKey.Radius).First()", 0, step, ShapeKind.Edge, 5, [],
                                        new InvalidOperationException("The keys can't be compared"));
         Assert.Equal(ModelingDiagnostics.SelectorNotApplicable, e.Error.Code);
         Assert.Equal("Step 1 of Edges().GroupBy(ShapeKey.Radius).First(), GroupBy(ShapeKey.Radius).First(), can't be applied to the 5 edges it was "
@@ -153,37 +155,37 @@ public class FailuresAsDataTests
         Assert.Empty(e.Error.Shapes);
         Assert.True(e.Error.TryGetValue(DiagnosticValue.Step, out double index) && index == 0);
         // One shape, or all, or some: as before
-        Assert.Contains("can't be applied to the edge it was given:", Selector.NotApplicable("s", 0, step, ShapeType.Edge, 1, [plate.Edges()[0]], new InvalidOperationException("x")).Error.Message, StringComparison.Ordinal);
-        Assert.Contains("can't be applied to 2 of the 3 faces it was given:", Selector.NotApplicable("s", 0, step, ShapeType.Face, 3, [plate.Faces()[0], plate.Faces()[1]], new InvalidOperationException("x")).Error.Message, StringComparison.Ordinal);
+        Assert.Contains("can't be applied to the edge it was given:", Selector.NotApplicable("s", 0, step, ShapeKind.Edge, 1, [plate.Edges()[0]], new InvalidOperationException("x")).Error.Message, StringComparison.Ordinal);
+        Assert.Contains("can't be applied to 2 of the 3 faces it was given:", Selector.NotApplicable("s", 0, step, ShapeKind.Face, 3, [plate.Faces()[0], plate.Faces()[1]], new InvalidOperationException("x")).Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void A_shell_too_thick_says_which_faces_meet_and_the_most_that_fits()
     {
-        // Swarf's example: a box 20 tall hollowed by 16 with its top open failed as result.invalid, "its volume is 24000 from
+        // Swarf's example: a box 20 tall hollowed by 16 with its top open failed as kerf.invalid-result, "its volume is 24000 from
         // 24000. The offset failed; another kind of join may work.", with no shapes
         var box = new Box(40, 30, 20);
-        var r = Offset(box, -16, new OffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] });
-        Assert.Equal(Kerf.Offsets.OffsetOperations.FacesMeet, r.Error!.Code);
+        var r = Offset(box, -16, new ModelOffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] });
+        Assert.Equal(OffsetDiagnostics.FacesMeet, r.Error!.Code);
         // A bound, not a limit: no more than 15 can fit, but the check of a wall fails 14.99 too (LimitAndBoundTests)
         Assert.True(r.Error.TryGetValue(DiagnosticValue.Bound, out double most));
         Assert.Equal(15, most, 9);
         Assert.False(r.Error.TryGetValue(DiagnosticValue.Limit, out _));
         Assert.Equal(2, r.Error.Shapes.Length);
         Assert.DoesNotContain("another kind of join", r.Error.Message, StringComparison.Ordinal);
-        Assert.True(Offset(box, -14, new OffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] }).IsSuccess);
+        Assert.True(Offset(box, -14, new ModelOffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] }).IsSuccess);
 
         // Closed, it made nothing ("offset.failed: it made no shape"); the top and bottom, 20 apart, meet at 10, a limit as the
         // box is convex, every face flat, and holds a ball of radius 10 halfway between them
         var closed = Offset(box, -16);
-        Assert.Equal(Kerf.Offsets.OffsetOperations.FacesMeet, closed.Error!.Code);
+        Assert.Equal(OffsetDiagnostics.FacesMeet, closed.Error!.Code);
         Assert.True(closed.Error.TryGetValue(DiagnosticValue.Limit, out most));
         Assert.Equal(10, most, 9);
 
         // The shorthand throws it
         var e = Assert.Throws<ModelingException>(() => box.SingleSolid().Hollow([box.Faces().OrderBy(Axis.Z).Last()], -16));
-        Assert.Equal(Kerf.Offsets.OffsetOperations.FacesMeet, e.Error.Code);
+        Assert.Equal(OffsetDiagnostics.FacesMeet, e.Error.Code);
         var shut = Assert.Throws<ModelingException>(() => box.SingleSolid().Hollow([], -16));
-        Assert.Equal(Kerf.Offsets.OffsetOperations.FacesMeet, shut.Error.Code);
+        Assert.Equal(OffsetDiagnostics.FacesMeet, shut.Error.Code);
     }
 }

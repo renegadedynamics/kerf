@@ -19,22 +19,22 @@ namespace Kerf.Geometry;
 public sealed class PlaneSurface : ElementarySurface
 {
     /// <summary>A plane located by A3: its origin, XDirection and YDirection, and normal.</summary>
-    public PlaneSurface(in CoordinateSystem position)
+    public PlaneSurface(in CoordinateSystem coordinateSystem)
     {
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>A plane from a gp plane.</summary>
     public PlaneSurface(in Plane3D plane)
     {
-        _pos = plane.Position;
+        _pos = plane.CoordinateSystem;
     }
 
     /// <summary>A plane through P, normal to V; X and Y directions computed as by gp_Pln.</summary>
     public PlaneSurface(in Point3D point, in Direction3D direction)
     {
         Plane3D pl = new Plane3D(point, direction);
-        _pos = pl.Position;
+        _pos = pl.CoordinateSystem;
     }
 
     /// <summary>The plane A * X + B * Y + C * Z + D = 0.</summary>
@@ -42,13 +42,13 @@ public sealed class PlaneSurface : ElementarySurface
     public PlaneSurface(double a, double b, double c, double d)
     {
         Plane3D pl = new Plane3D(a, b, c, d);
-        _pos = pl.Position;
+        _pos = pl.CoordinateSystem;
     }
 
     internal void SetPln(in Plane3D pl)
     {
         CheckMutable();
-        _pos = pl.Position;
+        _pos = pl.CoordinateSystem;
     }
 
     /// <summary>A copy that is the plane Pl.</summary>
@@ -60,7 +60,7 @@ public sealed class PlaneSurface : ElementarySurface
     }
 
     /// <summary>The non-persistent gp plane with the same geometry.</summary>
-    public Plane3D Plane => new Plane3D(Position);
+    public Plane3D Plane => new Plane3D(this.CoordinateSystem);
 
     /// <summary>Reverses the U direction (the X direction of the local coordinate system).</summary>
     protected internal sealed override void UReverse()
@@ -113,7 +113,7 @@ public sealed class PlaneSurface : ElementarySurface
     /// <summary>The coefficients of the implicit equation A * X + B * Y + C * Z + D = 0 in the absolute system.</summary>
     internal void Coefficients(out double a, out double b, out double c, out double d)
     {
-        Plane3D pl = new Plane3D(Position);
+        Plane3D pl = new Plane3D(this.CoordinateSystem);
         pl.Coefficients(out a, out b, out c, out d);
     }
 
@@ -169,14 +169,14 @@ public sealed class PlaneSurface : ElementarySurface
     }
 
     /// <summary>The U iso-parametric line (a Geom_Line).</summary>
-    public sealed override Curve3D UIso(double u)
+    public sealed override Curve3D UIsoCurve(double u)
     {
         LineCurve3D gl = new LineCurve3D(global::Kerf.Engine.Geometry.ElSLib.PlaneUIso(_pos, u));
         return gl;
     }
 
     /// <summary>The V iso-parametric line (a Geom_Line).</summary>
-    public sealed override Curve3D VIso(double v)
+    public sealed override Curve3D VIsoCurve(double v)
     {
         LineCurve3D gl = new LineCurve3D(global::Kerf.Engine.Geometry.ElSLib.PlaneVIso(_pos, v));
         return gl;

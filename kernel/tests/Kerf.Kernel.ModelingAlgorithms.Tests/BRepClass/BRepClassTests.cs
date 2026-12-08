@@ -127,7 +127,7 @@ public class BRepClassTests
         var aP = new Point2D(2, 2);
         Assert.True(anExplorer.Segment(aP, out Line2D aL, out double aPar));
         Assert.True(aPar > 0);
-        Assert.True(aL.Location.IsEqual(aP, 1e-12));
+        Assert.True(aL.Origin.IsEqual(aP, 1e-12));
 
         // each other segment is different, until the edges are used up
         int aCount = 1;
@@ -159,7 +159,7 @@ public class BRepClassTests
             {
                 anExplorer.CurrentEdge(ref anEdge, out Orientation anOr);
                 Assert.Equal(Forward, anOr);
-                Assert.False(anEdge.NextEdge().IsNull); // each vertex of a square has two edges
+                Assert.False(anEdge.NextEdge().IsDefault); // each vertex of a square has two edges
                 Assert.Equal(0.1, anEdge.MaxTolerance());
                 anEdges++;
             }
@@ -173,7 +173,7 @@ public class BRepClassTests
     public void Edge_value_and_twins()
     {
         var anEdge = new ClassifierEdge();
-        Assert.True(anEdge.Edge().IsNull);
+        Assert.True(anEdge.Edge().IsDefault);
         Assert.True(global::Kerf.Engine.Foundation.Precision.IsInfinite(anEdge.MaxTolerance()));
         Assert.False(anEdge.UseBndBox());
 
@@ -190,7 +190,7 @@ public class BRepClassTests
     public void Intersector_finds_the_crossing_of_a_segment_and_an_edge()
     {
         Face aFace = Holed();
-        var anExp = new Explorer(aFace, ShapeType.Edge);
+        var anExp = new Explorer(aFace, ShapeKind.Edge);
         Edge aFirst = ShapeCasts.Edge(anExp.Current()); // (0, 0) -> (10, 0)
         var anEdge = new ClassifierEdge(aFirst, aFace);
         var anInter = new Intersector();
@@ -226,7 +226,7 @@ public class BRepClassTests
         var aClassifier = new FacePassiveClassifier();
         // from (2, 2) towards +X: the first edge met is x = 10, going out
         aClassifier.Reset(new Line2D(new Point2D(2, 2), new Direction2D(1, 0)), RealLast(), 1e-7);
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             aClassifier.Compare(new ClassifierEdge(anE, aFace), anE.Orientation);

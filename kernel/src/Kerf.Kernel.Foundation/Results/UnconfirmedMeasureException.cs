@@ -10,6 +10,6 @@ namespace Kerf.Engine.Foundation;
 /// </summary>
 internal sealed class UnconfirmedMeasureException(Diagnostic diagnostic) : ArithmeticException(diagnostic.ToString())
 {
-    /// <summary>The error a <see cref="Result{T}"/> would carry: <c>measurement.unconfirmed</c> and why.</summary>
+    /// <summary>The error a <see cref="Result{T}"/> would carry: <c>measurement.accuracy-unconfirmed</c> and why.</summary>
     public Diagnostic Diagnostic { get; } = diagnostic;
 }

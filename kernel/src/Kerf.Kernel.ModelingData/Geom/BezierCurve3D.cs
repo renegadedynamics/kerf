@@ -21,7 +21,7 @@ namespace Kerf.Geometry;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Arrays: <see cref="Poles"/>, <see cref="WeightsOrNull()"/>, <see cref="Weights"/>, <see cref="Knots"/>,
+/// Arrays: <see cref="ControlPoints"/>, <see cref="WeightsOrNull()"/>, <see cref="Weights"/>, <see cref="Knots"/>,
 /// <see cref="Multiplicities"/> and <see cref="KnotSequence"/> return immutable copies (OCCT returns references to
 /// the curve's arrays); their index 0 is OCCT's index 1. Code inside Kerf that passes the arrays on to
 /// BSplCLib and the like uses the internal <c>Internal*</c> accessors, which return the stored arrays (shared:
@@ -211,7 +211,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     internal void InsertPoleAfter(int index, in Point3D p, double weight)
     {
         CheckMutable();
-        int nbpoles = PoleCount;
+        int nbpoles = ControlPointCount;
 
         // OCCT: refuses a 25-pole curve, though the constructors accept MaxDegree() + 1 = 26 poles
         if (nbpoles >= BezierCurve3D.MaxDegree || !RationalWeights.IsAllowed(weight))
@@ -302,7 +302,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     internal void RemovePole(int index)
     {
         CheckMutable();
-        int nbpoles = PoleCount;
+        int nbpoles = ControlPointCount;
 
         if (nbpoles <= 2)
         {
@@ -357,7 +357,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     {
         CheckMutable();
         Point3D p;
-        int i, nbpoles = PoleCount;
+        int i, nbpoles = ControlPointCount;
 
         // reverse poles
         for (i = 1; i <= nbpoles / 2; i++)
@@ -383,7 +383,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     }
 
     /// <summary>1 - U.</summary>
-    public sealed override double ReversedParameter(double u) => (1.0 - u);
+    public sealed override double ReversedParameter(double parameter) => (1.0 - parameter);
 
     /// <summary>
     /// Keeps the part between U1 and U2 (which may be outside [0, 1]), oriented from U1 to U2, reparametrized on
@@ -433,7 +433,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     internal void SetPole(int index, in Point3D p)
     {
         CheckMutable();
-        if (index < 1 || index > PoleCount)
+        if (index < 1 || index > ControlPointCount)
         {
             throw Refusal.Range(new OutOfRangeException("Geom_BezierCurve::SetPole"));
         }
@@ -442,7 +442,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
 
         if (index == 1 || index == _poles.Length())
         {
-            _closed = (_poles[1].DistanceTo(_poles[PoleCount]) <= global::Kerf.Engine.Foundation.Precision.Confusion());
+            _closed = (_poles[1].DistanceTo(_poles[ControlPointCount]) <= global::Kerf.Engine.Foundation.Precision.Confusion());
         }
         _maxDerivInvOk = false;
     }
@@ -461,7 +461,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     internal void SetWeight(int index, double weight)
     {
         CheckMutable();
-        int nbpoles = PoleCount;
+        int nbpoles = ControlPointCount;
 
         if (index < 1 || index > nbpoles)
         {
@@ -593,7 +593,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     public sealed override double LastParameter => 1.0;
 
     /// <summary>The number of poles: the degree plus one.</summary>
-    public int PoleCount => _poles.Length();
+    public int ControlPointCount => _poles.Length();
 
     /// <summary>The pole Index.</summary>
     /// <exception cref="OutOfRangeException">Index is not in [1, NbPoles].</exception>
@@ -618,7 +618,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     }
 
     /// <summary>The poles (a copy; index 0 is pole 1).</summary>
-    public IReadOnlyList<Point3D> Poles => _poles.ToImmutableArray();
+    public IReadOnlyList<Point3D> ControlPoints => _poles.ToImmutableArray();
 
     /// <summary>The weight of the pole Index (1 for a non-rational curve).</summary>
     /// <exception cref="OutOfRangeException">Index is not in [1, NbPoles].</exception>
@@ -642,7 +642,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     /// <exception cref="DimensionErrorException">W has not NbPoles elements.</exception>
     internal void CopyWeightsTo(NCollection_Array1<double> w)
     {
-        int nbpoles = PoleCount;
+        int nbpoles = ControlPointCount;
         if (w.Length() != nbpoles)
         {
             throw Refusal.Argument(new DimensionErrorException("Geom_BezierCurve::Weights"));
@@ -670,7 +670,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     protected internal sealed override void Transform(in Transform3D transform)
     {
         CheckMutable();
-        int nbpoles = PoleCount;
+        int nbpoles = ControlPointCount;
 
         for (int i = 1; i <= nbpoles; i++)
         {
@@ -808,7 +808,7 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     // Non-mutating twins (Kerf)
 
     /// <summary>A copy with the degree raised to Deg.</summary>
-    public BezierCurve3D Increased(int degree)
+    public BezierCurve3D WithDegree(int degree)
     {
         BezierCurve3D copy = (BezierCurve3D)Copy();
         copy.Increase(degree);
@@ -856,10 +856,10 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
     }
 
     /// <summary>A copy segmented between U1 and U2 (see <see cref="Segment"/>).</summary>
-    public BezierCurve3D Segmented(double u1, double u2)
+    public BezierCurve3D Segmented(double start, double end)
     {
         BezierCurve3D copy = (BezierCurve3D)Copy();
-        copy.Segment(u1, u2);
+        copy.Segment(start, end);
         return copy;
     }
 

@@ -50,11 +50,11 @@ public class FilletIssueTests
     {
         Shape solid = Read("1570");
         ImmutableArray<Edge> edges = solid.AllEdges();
-        Result<Built<Shape>> crossed = solid.Fillet([edges[0], edges[7]], 5.5);
+        Result<ShapeWithHistory<Shape>> crossed = solid.Fillet([edges[0], edges[7]], 5.5);
         Assert.False(crossed.IsSuccess);
         Assert.Equal(DiagnosticCode.InvalidResult, crossed.Error!.Code);
         Assert.Contains("isn't reliable: it has a tolerance of", crossed.Error.Message, StringComparison.Ordinal);
-        Assert.True(crossed.TryGetInvalid(out Built<Shape>? invalid));
+        Assert.True(crossed.TryGetInvalid(out ShapeWithHistory<Shape>? invalid));
         Assert.True(invalid!.Shape.Validate().IsValid);
 
         Assert.True(solid.Fillet([edges[0], edges[7]], 5.0).IsSuccess);
@@ -70,7 +70,7 @@ public class FilletIssueTests
         // No longer self-intersecting, but two of its straight edges meet round a re-entrant corner, the bottom of a V, where ChFi3d
         // mitres two cylinders where the ball pivots, and Kerf's construction can't build them with the arcs beside them: a failure
         // naming the corner, as a mitre there is wrong (unit 18E, decision 2559). Unchecked, ChFi3d's result is still there
-        Result<Built<Shape>> made = solid.Fillet([edges[91], edges[94], edges[97], edges[98]], 1.0);
+        Result<ShapeWithHistory<Shape>> made = solid.Fillet([edges[91], edges[94], edges[97], edges[98]], 1.0);
         Assert.True(made.IsFailure);
         Assert.Contains("re-entrant corner at (0, -35, 13.7978)", made.Error!.Message, StringComparison.Ordinal);
         Assert.True(solid.Fillet([edges[91], edges[94], edges[97], edges[98]], 1.0, new FilletOptions { CheckResult = false }).IsSuccess);

@@ -83,13 +83,13 @@ public class PublicExchangeIdentityTests
             var glbBefore = new MemoryStream();
             Assert.True(new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = 0.001, Generator = "Kerf" }).WriteGlb(tree, glbBefore));
             var glbAfter = new MemoryStream();
-            Assert.True(Gltf.Write(ModelNode.Part(shape, "part"), glbAfter, new GltfWriteOptions { Tolerance = 0.01, Angle = 0.2 }).IsSuccess);
+            Assert.True(Gltf.Write(ModelNode.Part(shape, "part"), glbAfter, new GltfWriteOptions { LinearDeflection = 0.01, AngularDeflection = 0.2 }).IsSuccess);
             Assert.Equal(glbBefore.ToArray(), glbAfter.ToArray());
 
             var mfBefore = new MemoryStream();
             Assert.True(new TreeWriter(new WriteOptions { InputLengthUnit = 0.001 }).Write(tree, mfBefore));
             var mfAfter = new MemoryStream();
-            Assert.True(ThreeMf.Write(ModelNode.Part(shape, "part"), mfAfter, new ThreeMfWriteOptions { Tolerance = 0.01, Angle = 0.2 }).IsSuccess);
+            Assert.True(ThreeMf.Write(ModelNode.Part(shape, "part"), mfAfter, new ThreeMfWriteOptions { LinearDeflection = 0.01, AngularDeflection = 0.2 }).IsSuccess);
             Assert.Equal(mfBefore.ToArray(), mfAfter.ToArray());
         }
     }

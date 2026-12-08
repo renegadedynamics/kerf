@@ -9,7 +9,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BOPTools;
 
@@ -59,7 +59,7 @@ public class BOPTools_ParallelContextTests
 
     private static List<FaceSolver> MakeSolvers(Shape theShape, int theSeed)
     {
-        Solid aSolid = ShapeCasts.Solid(new Explorer(theShape, ShapeType.Solid).Current());
+        Solid aSolid = ShapeCasts.Solid(new Explorer(theShape, ShapeKind.Solid).Current());
         Box aBox = new();
         Bounds.Add(theShape, ref aBox);
         aBox.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);

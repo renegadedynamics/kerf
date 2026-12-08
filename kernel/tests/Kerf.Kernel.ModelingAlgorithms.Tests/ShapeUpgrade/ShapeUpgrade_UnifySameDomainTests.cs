@@ -17,7 +17,7 @@ using Kerf.Topology;
 using System.Reflection;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -72,14 +72,14 @@ public class ShapeUpgrade_UnifySameDomainTests
         return aShell;
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
         return aMap.Count;
     }
 
-    private static HashSet<TShape> TShapes(in Shape theShape, ShapeType theType)
+    private static HashSet<TShape> TShapes(in Shape theShape, ShapeKind theType)
     {
         var aSet = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         for (var anExp = new Explorer(theShape, theType); anExp.More(); anExp.Next())
@@ -112,8 +112,8 @@ public class ShapeUpgrade_UnifySameDomainTests
         var aUnifier = new UnifySameDomain(aPipe.Shape(), true, true, false);
         aUnifier.Build();
 
-        Assert.Equal(1, Count(aUnifier.Shape(), ShapeType.Face));
-        Assert.True(Count(aUnifier.Shape(), ShapeType.Edge) > 0);
+        Assert.Equal(1, Count(aUnifier.Shape(), ShapeKind.Face));
+        Assert.True(Count(aUnifier.Shape(), ShapeKind.Edge) > 0);
         Assert.True(new Analyzer(aUnifier.Shape()).IsValid());
         Assert.True(aUnifier.Shape().Mesh().IsSuccess);
     }
@@ -133,18 +133,18 @@ public class ShapeUpgrade_UnifySameDomainTests
         aSewing.Add(new MakeFace(Cone(), 1, 2, 0, 3, 1e-7).InternalFace());
         aSewing.Perform();
         Shape aShell = aSewing.InternalSewedShape();
-        Assert.Equal(2, Count(aShell, ShapeType.Face));
-        Assert.Equal(7, Count(aShell, ShapeType.Edge));
+        Assert.Equal(2, Count(aShell, ShapeKind.Face));
+        Assert.Equal(7, Count(aShell, ShapeKind.Edge));
 
         if (theShift != 0.0)
         {
             var aFaces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(aShell, ShapeType.Edge, ShapeType.Face, aFaces);
+            Exploration.MapShapesAndAncestors(aShell, ShapeKind.Edge, ShapeKind.Face, aFaces);
             int aShared = Enumerable.Range(0, aFaces.Count).Single(i => aFaces.ValueAt(i).Extent() == 2);
             Edge anEdge = ShapeCasts.Edge(aFaces.KeyAt(aShared));
             Face aFace = ShapeCasts.Face(aFaces.ValueAt(aShared).Last());
             var aLine = (LineCurve2D)Tool.CurveOnSurface(anEdge, aFace, out _, out _)!;
-            new BrepBuilder().UpdateEdge(anEdge, new LineCurve2D(new Point2D(aLine.Location.X + theShift, aLine.Location.Y), aLine.Direction),
+            new BrepBuilder().UpdateEdge(anEdge, new LineCurve2D(new Point2D(aLine.Origin.X + theShift, aLine.Origin.Y), aLine.Direction),
                                          aFace, 2.7e-4);
             Assert.True(new Analyzer(aShell).IsValid());
         }
@@ -152,7 +152,7 @@ public class ShapeUpgrade_UnifySameDomainTests
         var aUnifier = new UnifySameDomain(aShell, true, true, false);
         aUnifier.Build();
 
-        Assert.Equal(1, Count(aUnifier.Shape(), ShapeType.Face));
+        Assert.Equal(1, Count(aUnifier.Shape(), ShapeKind.Face));
         Assert.True(new Analyzer(aUnifier.Shape()).IsValid());
         Properties aBefore = new();
         Properties anAfter = new();
@@ -192,15 +192,15 @@ public class ShapeUpgrade_UnifySameDomainTests
 
         aSnap.AssertUnchanged(aShell);
         Assert.True(AllFrozen(aResult));
-        Assert.Equal(1, Count(aResult, ShapeType.Face));
+        Assert.Equal(1, Count(aResult, ShapeKind.Face));
         // the bottom and top edges are merged across x = 5: 4 edges, 4 vertices
-        Assert.Equal(4, Count(aResult, ShapeType.Edge));
-        Assert.Equal(4, Count(aResult, ShapeType.Vertex));
+        Assert.Equal(4, Count(aResult, ShapeKind.Edge));
+        Assert.Equal(4, Count(aResult, ShapeKind.Vertex));
 
         // the history answers for the caller's sub-shapes
         History aHistory = aUnifier.History()!;
-        Shape aFace = new Explorer(aResult, ShapeType.Face).Current();
-        for (var anExp = new Explorer(aShell, ShapeType.Face); anExp.More(); anExp.Next())
+        Shape aFace = new Explorer(aResult, ShapeKind.Face).Current();
+        for (var anExp = new Explorer(aShell, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Assert.Single(aHistory.Modified(anExp.Current()));
             Assert.True(aHistory.Modified(anExp.Current())[0].IsSame(aFace));
@@ -212,8 +212,8 @@ public class ShapeUpgrade_UnifySameDomainTests
         aFacesOnly.Build();
         Shape aResult2 = aFacesOnly.Shape();
         aSnap.AssertUnchanged(aShell);
-        Assert.Equal(6, TShapes(aResult2, ShapeType.Edge).Intersect(TShapes(aShell, ShapeType.Edge)).Count());
-        Assert.Equal(6, Count(aResult2, ShapeType.Edge));
+        Assert.Equal(6, TShapes(aResult2, ShapeKind.Edge).Intersect(TShapes(aShell, ShapeKind.Edge)).Count());
+        Assert.Equal(6, Count(aResult2, ShapeKind.Edge));
     }
 
     [Fact]
@@ -241,23 +241,23 @@ public class ShapeUpgrade_UnifySameDomainTests
         Shape aResult = aUnifier.Shape();
 
         aSnap.AssertUnchanged(aShell);
-        Assert.Equal(1, Count(aResult, ShapeType.Face));
-        Assert.Equal(4, Count(aResult, ShapeType.Edge));
+        Assert.Equal(1, Count(aResult, ShapeKind.Face));
+        Assert.Equal(4, Count(aResult, ShapeKind.Edge));
     }
 
     [Fact]
     public void UnfrozenInput_IsWorkedOnInPlace_AndTheResultIsInternal()
     {
         Shell aShell = TwoCoplanarFaces(false, out _);
-        HashSet<TShape> anEdges = TShapes(aShell, ShapeType.Edge);
+        HashSet<TShape> anEdges = TShapes(aShell, ShapeKind.Edge);
 
         var aUnifier = new UnifySameDomain(aShell, false, true);
         aUnifier.Build();
         Shape anInternal = aUnifier.InternalShape();
         Assert.False(anInternal.TShape()!.IsFrozen);
-        Assert.Equal(1, Count(anInternal, ShapeType.Face));
+        Assert.Equal(1, Count(anInternal, ShapeKind.Face));
         // no copy: the boundary edges are the input's, as in OCCT
-        Assert.Equal(6, TShapes(anInternal, ShapeType.Edge).Intersect(anEdges).Count());
+        Assert.Equal(6, TShapes(anInternal, ShapeKind.Edge).Intersect(anEdges).Count());
         Assert.True(aUnifier.Shape().TShape()!.IsFrozen);
     }
 
@@ -269,12 +269,12 @@ public class ShapeUpgrade_UnifySameDomainTests
         aUnifier.KeepShape(aShared);
         aUnifier.Build();
         Shape aResult = aUnifier.Shape();
-        Assert.Equal(2, Count(aResult, ShapeType.Face));
+        Assert.Equal(2, Count(aResult, ShapeKind.Face));
         Assert.Same(aShell.TShape(), aResult.TShape());
 
         // a kept vertex forbids the merge of the edges through it
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aShell, ShapeType.Vertex, aMap);
+        Exploration.MapShapes(aShell, ShapeKind.Vertex, aMap);
         var aUnifier2 = new UnifySameDomain(aShell);
         for (int i = 0; i < aMap.Count; i++)
         {
@@ -282,8 +282,8 @@ public class ShapeUpgrade_UnifySameDomainTests
         }
         aUnifier2.Build();
         Shape aResult2 = aUnifier2.Shape();
-        Assert.Equal(1, Count(aResult2, ShapeType.Face));
-        Assert.Equal(6, Count(aResult2, ShapeType.Edge));
+        Assert.Equal(1, Count(aResult2, ShapeKind.Face));
+        Assert.Equal(6, Count(aResult2, ShapeKind.Edge));
     }
 
     [Fact]
@@ -295,14 +295,14 @@ public class ShapeUpgrade_UnifySameDomainTests
         aUnifier.History(null);
         aUnifier.Build();
         Assert.Null(aUnifier.History());
-        Assert.Equal(1, Count(aUnifier.Shape(), ShapeType.Face));
+        Assert.Equal(1, Count(aUnifier.Shape(), ShapeKind.Face));
 
         Shell aShell2 = TwoCoplanarFaces(true, out _);
         aUnifier.History(new History());
         aUnifier.Initialize(aShell2, true, false);
         aUnifier.Build();
         // edges only: the faces stay, nothing to merge
-        Assert.Equal(2, Count(aUnifier.Shape(), ShapeType.Face));
+        Assert.Equal(2, Count(aUnifier.Shape(), ShapeKind.Face));
         Assert.Same(aShell2.TShape(), aUnifier.Shape().TShape());
     }
 
@@ -324,7 +324,7 @@ public class ShapeUpgrade_UnifySameDomainTests
         aShape.TShape()!.FreezeGraph();
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aShape);
         var aSurfaces = new List<(BSplineSurface, bool, bool)>();
-        for (var anExp = new Explorer(aShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             if (Tool.Surface(ShapeCasts.Face(anExp.Current())) is BSplineSurface aBS)
             {
@@ -339,7 +339,7 @@ public class ShapeUpgrade_UnifySameDomainTests
         aSnap.AssertUnchanged(aShape);
         Assert.All(aSurfaces, s => Assert.Equal((s.Item2, s.Item3), (s.Item1.IsUPeriodic, s.Item1.IsVPeriodic)));
         bool hasPeriodic = false;
-        for (var anExp = new Explorer(aResult, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             if (Tool.Surface(ShapeCasts.Face(anExp.Current())) is BSplineSurface aBS && (aBS.IsUPeriodic || aBS.IsVPeriodic))
             {
@@ -392,8 +392,8 @@ public class ShapeUpgrade_UnifySameDomainTests
         var aUnifier = new UnifySameDomain(aWire, true, false, false);
         aUnifier.Build();
 
-        Assert.Equal(2, Count(aUnifier.Shape(), ShapeType.Edge));
-        Assert.Equal(3, Count(aUnifier.Shape(), ShapeType.Vertex));
+        Assert.Equal(2, Count(aUnifier.Shape(), ShapeKind.Edge));
+        Assert.Equal(3, Count(aUnifier.Shape(), ShapeKind.Vertex));
     }
 
     // Decision 1653: OCCT's CheckSharedVertices looks up the null vertex of an edge with none, and raises. One infinite
@@ -414,7 +414,7 @@ public class ShapeUpgrade_UnifySameDomainTests
         var aUnifier = new UnifySameDomain(aCompound, true, true, false);
         aUnifier.Build();
 
-        Assert.Equal(theNbLines, Count(aUnifier.Shape(), ShapeType.Edge));
-        Assert.Equal(0, Count(aUnifier.Shape(), ShapeType.Vertex));
+        Assert.Equal(theNbLines, Count(aUnifier.Shape(), ShapeKind.Edge));
+        Assert.Equal(0, Count(aUnifier.Shape(), ShapeKind.Vertex));
     }
 }

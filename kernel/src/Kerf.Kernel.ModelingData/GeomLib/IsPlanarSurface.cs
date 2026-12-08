@@ -76,10 +76,10 @@ internal sealed class IsPlanarSurface
                 {
                     CoordinateSystem axe = new(p, dir);
                     axe = axe.WithXDirection(new Direction3D(DU));
-                    _plan = _plan.WithPosition(axe);
-                    _plan = _plan.WithLocation(p);
+                    _plan = _plan.WithCoordinateSystem(axe);
+                    _plan = _plan.WithOrigin(p);
                     Curve3D c;
-                    c = s.UIso(umin);
+                    c = s.UIsoCurve(umin);
                     _isPlan = Controle(c, _plan, tol);
                 }
                 else
@@ -117,10 +117,10 @@ internal sealed class IsPlanarSurface
                 if (essai)
                 {
                     CoordinateSystem axe = new(p, new Direction3D(dn), new Direction3D(Du));
-                    _plan = _plan.WithPosition(axe);
-                    _plan = _plan.WithLocation(p);
+                    _plan = _plan.WithCoordinateSystem(axe);
+                    _plan = _plan.WithOrigin(p);
                     Curve3D c;
-                    c = s.VIso((vmin + vmax) / 2);
+                    c = s.VIsoCurve((vmin + vmax) / 2);
                     _isPlan = Controle(c, _plan, tol);
                 }
                 else
@@ -186,7 +186,7 @@ internal sealed class IsPlanarSurface
             s.ParameterBounds(out umin, out umax, out vmin, out vmax);
             s.D1((umin + umax) / 2, (vmin + vmax) / 2, out p, out DU, out dv);
 
-            if (DU.SquareMagnitude > Constants.Resolution() && dv.SquareMagnitude > Constants.Resolution())
+            if (DU.MagnitudeSquared > Constants.Resolution() && dv.MagnitudeSquared > Constants.Resolution())
             {
                 // Choose DX as close as possible to DU
                 Direction3D du = new(DU);
@@ -216,8 +216,8 @@ internal sealed class IsPlanarSurface
                 }
 
                 CoordinateSystem axe = new(bary, dx ^ dy, dx);
-                plan = plan.WithPosition(axe);
-                plan = plan.WithLocation(bary);
+                plan = plan.WithCoordinateSystem(axe);
+                plan = plan.WithOrigin(bary);
                 isPlan = true;
             }
         }

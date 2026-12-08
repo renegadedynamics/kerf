@@ -12,7 +12,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Features.Draft.DraftErrorStatus;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -24,7 +24,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class BRepOffsetAPI_DraftAngleTests
 {
     private static List<Shape> Faces(in Shape theShape) =>
-        BRepOffset_MakeOffsetTests.SubShapes(theShape, ShapeType.Face);
+        BRepOffset_MakeOffsetTests.SubShapes(theShape, ShapeKind.Face);
 
     private static Face FaceWithNormal(in Shape theShape, Direction3D theNormal)
     {

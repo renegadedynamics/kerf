@@ -295,7 +295,7 @@ internal class CircularBlendFunc : SweepFunction
         ns2 = ns2.WithXYZ(center.XYZ() - p2.XYZ());
         if (!ns1.IsParallel(ns2, TolAng))
         {
-            nplan = ns1.Crossed(ns2);
+            nplan = ns1.Cross(ns2);
         }
         else
         {
@@ -348,8 +348,8 @@ internal class CircularBlendFunc : SweepFunction
 
         if (!ns1.IsParallel(ns2, TolAng))
         {
-            nplan = ns1.Crossed(ns2);
-            dnplan = dns1.Crossed(ns2).Added(ns1.Crossed(dns2));
+            nplan = ns1.Cross(ns2);
+            dnplan = dns1.Cross(ns2).Added(ns1.Cross(dns2));
         }
         else
         {
@@ -366,21 +366,21 @@ internal class CircularBlendFunc : SweepFunction
         invnorm2 = ((double)1) / ns2.Magnitude;
 
         ns1 *= invnorm1;
-        dns1 = Vector3D.LinearForm(-dns1.Dot(ns1), ns1, dns1);
+        dns1 = Vector3D.LinearCombination(-dns1.Dot(ns1), ns1, dns1);
         dns1 *= invnorm1;
 
         ns2 *= invnorm2;
-        dns2 = Vector3D.LinearForm(-dns2.Dot(ns2), ns2, dns2);
+        dns2 = Vector3D.LinearCombination(-dns2.Dot(ns2), ns2, dns2);
         dns2 *= invnorm2;
 
         temp.SetLinearForm(_radius, ns1.XYZ(), _radius, ns2.XYZ(), 1, p1.XYZ(), p2.XYZ());
         center = new Point3D(0.5 * temp);
-        dCenter = Vector3D.LinearForm(_radius, dns1, _radius, dns2, 1, dp1, dp2);
+        dCenter = Vector3D.LinearCombination(_radius, dns1, _radius, dns2, 1, dp1, dp2);
         dCenter *= 0.5;
 
         invnormp = ((double)1) / nplan.Magnitude;
         nplan *= invnormp;
-        dnplan = Vector3D.LinearForm(-dnplan.Dot(nplan), nplan, dnplan);
+        dnplan = Vector3D.LinearCombination(-dnplan.Dot(nplan), nplan, dnplan);
         dnplan *= invnormp;
 
         global::Kerf.Engine.Construction.Surfaces.GeomFill.GetCircle(_tConv,
@@ -439,10 +439,10 @@ internal class CircularBlendFunc : SweepFunction
 
         if (!ns1.IsParallel(ns2, TolAng))
         {
-            nplan = ns1.Crossed(ns2);
-            dnplan = dns1.Crossed(ns2).Added(ns1.Crossed(dns2));
+            nplan = ns1.Cross(ns2);
+            dnplan = dns1.Cross(ns2).Added(ns1.Cross(dns2));
             d2nplan = new Vector3D();
-            d2nplan = Vector3D.LinearForm(1, d2ns1.Crossed(ns2), 2, dns1.Crossed(dns2), ns1.Crossed(d2ns2));
+            d2nplan = Vector3D.LinearCombination(1, d2ns1.Cross(ns2), 2, dns1.Cross(dns2), ns1.Cross(d2ns2));
         }
         else
         {
@@ -461,42 +461,42 @@ internal class CircularBlendFunc : SweepFunction
 
         ns1 *= invnorm1;
         sc = dns1.Dot(ns1);
-        d2ns1 = Vector3D.LinearForm(3 * sc * sc * invnorm1 - d2ns1.Dot(ns1) - invnorm1 * dns1.SquareMagnitude,
+        d2ns1 = Vector3D.LinearCombination(3 * sc * sc * invnorm1 - d2ns1.Dot(ns1) - invnorm1 * dns1.MagnitudeSquared,
                             ns1,
                             -2 * sc * invnorm1,
                             dns1,
                             d2ns1);
-        dns1 = Vector3D.LinearForm(-dns1.Dot(ns1), ns1, dns1);
+        dns1 = Vector3D.LinearCombination(-dns1.Dot(ns1), ns1, dns1);
         d2ns1 *= invnorm1;
         dns1 *= invnorm1;
 
         ns2 *= invnorm2;
         sc = dns2.Dot(ns2);
-        d2ns2 = Vector3D.LinearForm(3 * sc * sc * invnorm2 - d2ns2.Dot(ns2) - invnorm2 * dns2.SquareMagnitude,
+        d2ns2 = Vector3D.LinearCombination(3 * sc * sc * invnorm2 - d2ns2.Dot(ns2) - invnorm2 * dns2.MagnitudeSquared,
                             ns2,
                             -2 * sc * invnorm2,
                             dns2,
                             d2ns2);
-        dns2 = Vector3D.LinearForm(-sc, ns2, dns2);
+        dns2 = Vector3D.LinearCombination(-sc, ns2, dns2);
         d2ns2 *= invnorm2;
         dns2 *= invnorm2;
 
         temp.SetLinearForm(_radius, ns1.XYZ(), _radius, ns2.XYZ(), 1, p1.XYZ(), p2.XYZ());
         center = new Point3D(0.5 * temp);
-        dCenter = Vector3D.LinearForm(_radius, dns1, _radius, dns2, 1, dp1, dp2);
+        dCenter = Vector3D.LinearCombination(_radius, dns1, _radius, dns2, 1, dp1, dp2);
         dCenter *= 0.5;
-        d2Center = Vector3D.LinearForm(_radius, d2ns1, _radius, d2ns2, 1, d2P1, d2P2);
+        d2Center = Vector3D.LinearCombination(_radius, d2ns1, _radius, d2ns2, 1, d2P1, d2P2);
         d2Center *= 0.5;
 
         invnormp = ((double)1) / nplan.Magnitude;
         nplan *= invnormp;
         sc = dnplan.Dot(nplan);
-        d2nplan = Vector3D.LinearForm(3 * sc * sc * invnormp - d2nplan.Dot(nplan) - invnormp * dnplan.SquareMagnitude,
+        d2nplan = Vector3D.LinearCombination(3 * sc * sc * invnormp - d2nplan.Dot(nplan) - invnormp * dnplan.MagnitudeSquared,
                               nplan,
                               -2 * sc * invnormp,
                               dnplan,
                               d2nplan);
-        dnplan = Vector3D.LinearForm(-sc, nplan, dnplan);
+        dnplan = Vector3D.LinearCombination(-sc, nplan, dnplan);
         dnplan *= invnormp;
         d2nplan *= invnormp;
 

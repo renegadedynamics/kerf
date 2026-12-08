@@ -402,8 +402,8 @@ internal sealed class TranslateEdge : ImportRoot
             {
                 LineCurve3D line = c1 as LineCurve3D;
                 Line3D lin = line.Line;
-                Point3D origin = new Point3D(pnt1.XYZ() - lin.Position.Direction.XYZ() * u1);
-                lin = lin.WithLocation(origin);
+                Point3D origin = new Point3D(pnt1.XYZ() - lin.Axis.Direction.XYZ() * u1);
+                lin = lin.WithOrigin(origin);
                 c1 = new LineCurve3D(lin);
                 tp.AddWarning(c3D, "Poor result from projection vertex / line 3d, line shifted");
             }
@@ -534,7 +534,7 @@ internal sealed class TranslateEdge : ImportRoot
 
             Line3D twinLine = twin.Line;
             if (twinLine.Direction.IsParallel(lin.Direction, Kerf.Engine.Foundation.Precision.Angular())
-                && lin.DistanceTo(twinLine.Location) > preci)
+                && lin.DistanceTo(twinLine.Origin) > preci)
             {
                 return true;
             }

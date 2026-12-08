@@ -70,17 +70,17 @@ internal sealed class MakeCirc : Root
         }
         //
         Vector3D vDir1 = new(dir1);
-        Vector3D vDir3 = vDir1.Crossed(vDir2);
-        if (vDir3.SquareMagnitude < resolution)
+        Vector3D vDir3 = vDir1.Cross(vDir2);
+        if (vDir3.MagnitudeSquared < resolution)
         {
             _theError = ColinearPoints;
             return;
         }
         //
         Direction3D dir3 = new(vDir3);
-        Direction3D dir = dir1.Crossed(dir3);
+        Direction3D dir = dir1.Cross(dir3);
         Line3D l1 = new(new Point3D((p1.XYZ() + p2.XYZ()) / 2.0), dir);
-        dir = new Direction3D(vDir2.Crossed(new Vector3D(dir3)));
+        dir = new Direction3D(vDir2.Cross(new Vector3D(dir3)));
         Line3D l2 = new(new Point3D((p3.XYZ() + p2.XYZ()) / 2.0), dir);
         double tol = global::Kerf.Engine.Foundation.Precision.PConfusion();
         ExtElC distmin = new(l1, l2, tol);
@@ -165,7 +165,7 @@ internal sealed class MakeCirc : Root
     /// <summary>A circle from its center, the plane it lies in and its radius.</summary>
     public MakeCirc(in Point3D center, in Plane3D plane, double radius)
     {
-        MakeCirc c = new(center, plane.Position.Direction, radius);
+        MakeCirc c = new(center, plane.CoordinateSystem.ZDirection, radius);
         // OCCT calls C.Value(), whose check its release build (No_Exception) compiles out: a negative radius gives
         // the status gce_NegativeRadius there, and the port's always-on check would throw instead.
         _theCirc = c._theCirc;
@@ -308,7 +308,7 @@ internal sealed class MakeCirc : Root
         else
         {
             Direction3D norm = axis.Direction;
-            Point3D center = axis.Location;
+            Point3D center = axis.Origin;
             double a = norm.X;
             double b = norm.Y;
             double c = norm.Z;
@@ -371,7 +371,7 @@ internal sealed class MakeCirc : Root
         }
         else
         {
-            _theCirc = new Circle3D(circ.Position, rad);
+            _theCirc = new Circle3D(circ.Frame, rad);
             _theError = Done;
         }
     }
@@ -380,7 +380,7 @@ internal sealed class MakeCirc : Root
     public MakeCirc(in Circle3D circ, in Point3D p)
     {
         double rad = new Line3D(circ.Axis).DistanceTo(p);
-        _theCirc = new Circle3D(circ.Position, rad);
+        _theCirc = new Circle3D(circ.Frame, rad);
         _theError = Done;
     }
 

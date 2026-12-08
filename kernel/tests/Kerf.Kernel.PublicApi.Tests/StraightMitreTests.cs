@@ -13,11 +13,11 @@ namespace Kerf.Kernel.PublicApi.Tests;
 /// face is carried on along its tangent past its edge until it meets its neighbour's offset, as flat faces are mitred, where
 /// OCCT carried it on along its own curve. Each figure is the exact straight mitre (Pappus on the straight profile, or the
 /// section's area by hand), placed every way; where the straight mitre can't be built exactly, the offset is refused
-/// (<c>offset.mitre-not-straight</c>, decision 2895); a pole a hair off its axis is refused quickly (decision 2894).
+/// (<c>offset.miter-not-straight</c>, decision 2895); a pole a hair off its axis is refused quickly (decision 2894).
 /// </summary>
 public class StraightMitreTests
 {
-    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, Intersection = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
     private static readonly MassOptions Measured = new() { Tolerance = 1e-11 };
     private static readonly Axis3D Z = new(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
 
@@ -41,7 +41,7 @@ public class StraightMitreTests
     private static void Exactly(double expected, Shape shape, string how, double distance, string what)
     {
         var (placed, sign) = Place(shape, how);
-        Result<Built<Shape>> made = placed.Offset(sign * distance, Mitred);
+        Result<ShapeWithHistory<Shape>> made = placed.Offset(sign * distance, Mitred);
         Assert.True(made.IsSuccess, $"{what} {how}: {made.Error?.Code} {made.Error?.Message}");
         Assert.Equal(sign * expected, made.Value.Shape.IntegrateVolume(Measured), 1e-7 * expected);
     }
@@ -53,7 +53,7 @@ public class StraightMitreTests
         var curve = new BezierCurve3D([new Point3D(0, 0, 10), new Point3D(6, 0, 6), new Point3D(10, 0, 0)]);
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(0, 0, 0)).Value,
                                             ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value]).Value;
-        Shape solid = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
+        Shape solid = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
         return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
     }
 
@@ -87,7 +87,7 @@ public class StraightMitreTests
     public void A_hemisphere_and_a_quarter_torus_are_mitred_straight(string place)
     {
         Exactly(2 * Math.PI / 3 * 1331 + Math.PI * 121, Solid.Sphere(10, new SphereOptions { MinLatitude = 0 }).Value.Shape, place, 1, "hemisphere +1");
-        Exactly(Math.PI * Math.PI / 2 * 10 * 16 + 2 * Math.PI * 16, Solid.Torus(10, 3, new TorusOptions { Angle = Math.PI / 2 }).Value.Shape, place, 1, "torus quarter +1");
+        Exactly(Math.PI * Math.PI / 2 * 10 * 16 + 2 * Math.PI * 16, Solid.Torus(10, 3, new TorusOptions { MajorAngle = Math.PI / 2 }).Value.Shape, place, 1, "torus quarter +1");
     }
 
     // A tip-down cone mitred is the tip-up cone's offset turned over (decision 2897): both are the cone grown along its axis
@@ -98,7 +98,7 @@ public class StraightMitreTests
     public void A_tip_down_cone_is_mitred_as_the_tip_up_cone(double distance)
     {
         double up = Solid.Cone(10, 0, 20).Value.Shape.Offset(distance, Mitred).Value.Shape.IntegrateVolume(Measured);
-        Result<Built<Shape>> down = Solid.Cone(0, 10, 20).Value.Shape.Offset(distance, Mitred);
+        Result<ShapeWithHistory<Shape>> down = Solid.Cone(0, 10, 20).Value.Shape.Offset(distance, Mitred);
         Assert.True(down.IsSuccess, down.Error?.Message);
         Assert.Equal(up, down.Value.Shape.IntegrateVolume(Measured), 1e-9 * up);
     }
@@ -113,10 +113,10 @@ public class StraightMitreTests
             Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), 0.5) * Transform3D.Translation(new Vector3D(-20, -20, 3))));
         Shape cut = Kerf.Booleans.BooleanOperations.Cut([sphere], [slab]).Value.Shape;
 
-        Result<Built<Shape>> mitred = cut.Offset(1, Mitred);
+        Result<ShapeWithHistory<Shape>> mitred = cut.Offset(1, Mitred);
 
         Assert.False(mitred.IsSuccess);
-        Assert.Equal(OffsetOperations.MitreNotStraight, mitred.Error!.Code);
+        Assert.Equal(OffsetDiagnostics.MiterNotStraight, mitred.Error!.Code);
     }
 
     // Review 5's ogive whose meridian starts 1e-9 or 1e-8 off its axis (closed by tolerance), +0.3 mitred: it ran for more than
@@ -129,14 +129,14 @@ public class StraightMitreTests
         var curve = new BezierCurve3D([new Point3D(delta, 0, 10), new Point3D(6, 0, 6), new Point3D(10, 0, 0)]);
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(0, 0, 0)).Value,
                                             ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value]).Value;
-        Shape solid = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
+        Shape solid = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
         solid = solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(120));
 
-        Result<Built<Shape>> made = solid.Offset(0.3, Mitred, cancellationToken: cancel.Token);
+        Result<ShapeWithHistory<Shape>> made = solid.Offset(0.3, Mitred, cancellationToken: cancel.Token);
 
         Assert.False(made.IsSuccess);
-        Assert.Equal(OffsetOperations.ConeApex, made.Error!.Code);
+        Assert.Equal(OffsetDiagnostics.ConeApex, made.Error!.Code);
     }
 
     // Review 1's MUST 1: prisms (height 10) of the region bounded by a B-spline from (0, 0) to (10, 0) with a C1 knot (degree 2
@@ -156,7 +156,7 @@ public class StraightMitreTests
         var spline = new BSplineCurve3D([.. x.Zip(y, (a, b) => new Point3D(a, b, 0))], knots, mults, degree);
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(spline).Value, ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(3, -5, 0)).Value,
                                             ShapeFactory.Line(new Point3D(3, -5, 0), new Point3D(0, 0, 0)).Value]).Value;
-        Shape prism = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape.AllSolids().Single();
+        Shape prism = ShapeFactory.FromWire(wire, planarOnly: true).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape.AllSolids().Single();
         prism = prism.IntegrateVolume() < 0 ? prism.Reversed() : prism;
 
         Exactly(expected, prism, "none", distance, $"C1 prism +{distance}");
@@ -179,8 +179,8 @@ public class StraightMitreTests
         double zt = 15 * Math.Sin(Math.PI / 3), r = 15 + thickness, h = r - zt;
         double below = 4.0 / 3 * Math.PI * r * r * r - Math.PI * h * h * (3 * r - h) / 3;
 
-        Result<Built<Shape>> thick = bead.ThickSolid([top], thickness, Mitred);
-        Result<Built<Solid>> hollow = ((Solid)bead).Hollow([top], thickness, Mitred);
+        Result<ShapeWithHistory<Shape>> thick = bead.ThickSolid([top], thickness, Mitred);
+        Result<ShapeWithHistory<Solid>> hollow = ((Solid)bead).Hollow([top], thickness, Mitred);
 
         if (thickness > 0)
         {
@@ -190,8 +190,8 @@ public class StraightMitreTests
         }
         else
         {
-            Assert.Equal(OffsetOperations.MitreNotStraight, thick.Error?.Code);
-            Assert.Equal(OffsetOperations.MitreNotStraight, hollow.Error?.Code);
+            Assert.Equal(OffsetDiagnostics.MiterNotStraight, thick.Error?.Code);
+            Assert.Equal(OffsetDiagnostics.MiterNotStraight, hollow.Error?.Code);
         }
     }
 
@@ -204,8 +204,8 @@ public class StraightMitreTests
         Wire triangle = ShapeFactory.FromEdges([ShapeFactory.Line(new Point3D(0, 0, -1), new Point3D(30, -30, -1)).Value,
                                                 ShapeFactory.Line(new Point3D(30, -30, -1), new Point3D(30, 30, -1)).Value,
                                                 ShapeFactory.Line(new Point3D(30, 30, -1), new Point3D(0, 0, -1)).Value]).Value;
-        Shape wedge = ShapeFactory.FromWire(triangle, onlyPlane: true).Value.Extrude(new Vector3D(0, 0, 12)).Value.Shape;
-        Shape quarter = Kerf.Booleans.BooleanOperations.Common([cylinder], [wedge]).Value.Shape.AllSolids().Single();
+        Shape wedge = ShapeFactory.FromWire(triangle, planarOnly: true).Value.Extrude(new Vector3D(0, 0, 12)).Value.Shape;
+        Shape quarter = Kerf.Booleans.BooleanOperations.Intersect([cylinder], [wedge]).Value.Shape.AllSolids().Single();
 
         foreach (double d in new[] { 1.0, 0.3 })
         {
@@ -223,15 +223,15 @@ public class StraightMitreTests
     public void A_loft_to_a_point_mitred_finishes(double a, double b)
     {
         static Shape Ring(double r, double z) => ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1)), r)).Value]).Value;
-        Shape loft = Kerf.Construction.Sweeps.Loft([ShapeFactory.At(new Point3D(0, 0, 10)), Ring(a, 10 - b), Ring(6, 6.5), Ring(8.5, 3), Ring(10, 0)],
+        Shape loft = Kerf.Construction.Sweeps.Loft([ShapeFactory.VertexAt(new Point3D(0, 0, 10)), Ring(a, 10 - b), Ring(6, 6.5), Ring(8.5, 3), Ring(10, 0)],
                                                    LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
         loft = loft.IntegrateVolume() < 0 ? loft.Reversed() : loft;
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(120));
 
-        Result<Built<Shape>> made = loft.Offset(1, Mitred, cancellationToken: cancel.Token);
+        Result<ShapeWithHistory<Shape>> made = loft.Offset(1, Mitred, cancellationToken: cancel.Token);
 
         Assert.False(cancel.IsCancellationRequested, "the offset ran for 120 s");
-        Assert.True(made.IsSuccess || made.Error!.Code == OffsetOperations.MitreNotStraight || made.Error.Code == DiagnosticCode.InvalidResult,
+        Assert.True(made.IsSuccess || made.Error!.Code == OffsetDiagnostics.MiterNotStraight || made.Error.Code == DiagnosticCode.InvalidResult,
                     made.Error?.Code.ToString());
     }
 
@@ -249,10 +249,10 @@ public class StraightMitreTests
         var meridian = new BSplineCurve3D([.. p.Select(q => new Point3D(q.Y + 4, 0, q.X))], [0, 0.3, 0.6, 1], [3, 1, 1, 3], 2);
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(meridian).Value, ShapeFactory.Line(new Point3D(4, 0, 10), new Point3D(3, 0, 5)).Value,
                                             ShapeFactory.Line(new Point3D(3, 0, 5), new Point3D(4, 0, 0)).Value]).Value;
-        Shape ring = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
+        Shape ring = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
         ring = ring.IntegrateVolume() < 0 ? ring.Reversed() : ring;
 
-        Result<Built<Shape>> made = ring.Offset(distance, Mitred);
+        Result<ShapeWithHistory<Shape>> made = ring.Offset(distance, Mitred);
 
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(expected, Pappus(made.Value.Shape), 1e-7 * expected);
@@ -276,14 +276,14 @@ public class StraightMitreTests
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(30, 0, 0)).Value,
                                             ShapeFactory.Line(new Point3D(30, 0, 0), new Point3D(30, 5, 0)).Value,
                                             ShapeFactory.Line(new Point3D(30, 5, 0), c).Value, arc]).Value;
-        Shape prism = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape.AllSolids().Single();
+        Shape prism = ShapeFactory.FromWire(wire, planarOnly: true).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape.AllSolids().Single();
 
-        Result<Built<Shape>> made = prism.Offset(distance, Mitred);
+        Result<ShapeWithHistory<Shape>> made = prism.Offset(distance, Mitred);
 
         Assert.True(made.IsSuccess, made.Error?.Message);
         Face top = made.Value.Shape.AllFaces().Where(f => f.TryGetSurface(out Surface? s) && s is PlaneSurface)
-                                         .OrderByDescending(f => f.MassProperties(Dimension.Area).CentreOfMass.Z).First();
-        double area = top.MassProperties(Dimension.Area, new MassOptions { Tolerance = 1e-12 }).Mass;
+                                         .OrderByDescending(f => f.Measure(Dimension.Area).Value.CenterOfMass.Z).First();
+        double area = top.Measure(Dimension.Area, new MassOptions { Tolerance = 1e-12 }).Value.Mass;
         Assert.Equal(expected, area * (10 + 2 * distance), 1e-9 * expected);
     }
 
@@ -301,7 +301,7 @@ public class StraightMitreTests
         double expected = Math.PI * big * big * distance + Math.PI * (big * big * z60 - z60 * z60 * z60 / 3)
                           + Math.PI * (zt - z60) * (r60 * r60 + r60 * rt + rt * rt) / 3;
 
-        Result<Built<Shape>> made = dome.Offset(distance, Mitred);
+        Result<ShapeWithHistory<Shape>> made = dome.Offset(distance, Mitred);
 
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(expected, Pappus(made.Value.Shape), 1e-8 * expected);
@@ -315,13 +315,13 @@ public class StraightMitreTests
                                                  ShapeFactory.Line(new Point3D(200, 0, -100), new Point3D(200, 0, 100)).Value,
                                                  ShapeFactory.Line(new Point3D(200, 0, 100), new Point3D(0, 0, 100)).Value,
                                                  ShapeFactory.Line(new Point3D(0, 0, 100), new Point3D(0, 0, -100)).Value]).Value;
-        Shape half = ShapeFactory.FromWire(rectangle, onlyPlane: true).Value;
-        Shape section = Kerf.Booleans.BooleanOperations.Common([solid], [half]).Value.Shape;
+        Shape half = ShapeFactory.FromWire(rectangle, planarOnly: true).Value;
+        Shape section = Kerf.Booleans.BooleanOperations.Intersect([solid], [half]).Value.Shape;
         double moment = 0;
         foreach (Face face in section.AllFaces())
         {
-            MassProperties props = face.MassProperties(Dimension.Area, new MassOptions { Tolerance = 1e-12 });
-            moment += props.Mass * props.CentreOfMass.X;
+            MassProperties props = face.Measure(Dimension.Area, new MassOptions { Tolerance = 1e-12 }).Value;
+            moment += props.Mass * props.CenterOfMass.X;
         }
         return 2 * Math.PI * moment;
     }

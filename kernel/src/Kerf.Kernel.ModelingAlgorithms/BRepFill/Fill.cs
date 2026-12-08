@@ -220,7 +220,7 @@ internal static class Fill
         // eventually the curve is concerned
         if (!sameLoc)
         {
-            c1.Transform(L1.Transformation);
+            c1.Transform(L1.Transform);
         }
         // it is set in the proper direction and its vertices are taken
         if (edge1.Orientation == Reversed)
@@ -246,7 +246,7 @@ internal static class Fill
         // eventually the curve is concerned
         if (!sameLoc)
         {
-            c2.Transform(L2.Transformation);
+            c2.Transform(L2.Transform);
         }
         // it is set in the proper direction and its vertices are taken
         if (edge2.Orientation == Reversed)
@@ -277,7 +277,7 @@ internal static class Fill
 
         Edge edge3 = new(), edge4 = new();
 
-        iso = surf.UIso(f1);
+        iso = surf.UIsoCurve(f1);
         tol = Max(Tool.Tolerance(v1f), Tool.Tolerance(v2f));
         if (iso.Value(f2).DistanceTo(iso.Value(l2)) > tol)
         {
@@ -300,7 +300,7 @@ internal static class Fill
         }
         else
         {
-            iso = surf.UIso(l1);
+            iso = surf.UIsoCurve(l1);
             tol = Max(Tool.Tolerance(v1l), Tool.Tolerance(v2l));
             if (iso.Value(l2).DistanceTo(iso.Value(f2)) > tol)
             {
@@ -430,8 +430,8 @@ internal static class Fill
 
         bool thefirst = true;
 
-        ex1.Init(wire1, ShapeType.Edge);
-        ex2.Init(wire2, ShapeType.Edge);
+        ex1.Init(wire1, ShapeKind.Edge);
+        ex2.Init(wire2, ShapeKind.Edge);
 
         while (ex1.More() && ex2.More())
         {
@@ -474,7 +474,7 @@ internal static class Fill
             }
             if (!sameLoc)
             {
-                c1.Transform(L1.Transformation);
+                c1.Transform(L1.Transform);
             }
             if (edge1.Orientation == Reversed)
             {
@@ -497,7 +497,7 @@ internal static class Fill
             }
             if (!sameLoc)
             {
-                c2.Transform(L2.Transformation);
+                c2.Transform(L2.Transform);
             }
             if (edge2.Orientation == Reversed)
             {
@@ -524,7 +524,7 @@ internal static class Fill
 
             if (thefirst)
             {
-                iso = surf.UIso(f1);
+                iso = surf.UIsoCurve(f1);
                 //      Tol = std::max(BT.Tolerance(V1f), BT.Tolerance(V2f));
                 tol = Max(Tool.Tolerance(v1f), Tool.Tolerance(v2f));
                 if (iso.Value(f2).DistanceTo(iso.Value(l2)) > tol)
@@ -560,7 +560,7 @@ internal static class Fill
             }
             else
             {
-                iso = surf.UIso(l1);
+                iso = surf.UIsoCurve(l1);
                 //      Tol = std::max(BT.Tolerance(V1l), BT.Tolerance(V2l));
                 tol = Max(Tool.Tolerance(v1l), Tool.Tolerance(v2l));
                 if (iso.Value(l2).DistanceTo(iso.Value(f2)) > tol)
@@ -676,7 +676,7 @@ internal static class Fill
         Face face = new();
 
         // normal to the Spine.
-        if (spine.Type == global::Kerf.Topology.ShapeType.Face)
+        if (spine.Type == global::Kerf.Topology.ShapeKind.Face)
         {
             face = ShapeCasts.Face(spine);
             s = Tool.Surface(ShapeCasts.Face(spine), out l);
@@ -694,7 +694,7 @@ internal static class Fill
                 }
             }
         }
-        else if (spine.Type == ShapeType.Wire)
+        else if (spine.Type == ShapeKind.Wire)
         {
             face = new LibraryMakeFace(ShapeCasts.Wire(spine), true).InternalFace();
             s = Tool.Surface(face, out l);
@@ -707,7 +707,7 @@ internal static class Fill
 
         if (!l.IsIdentity)
         {
-            s = (Surface)s.Transformed(l.Transformation);
+            s = (Surface)s.Transformed(l.Transform);
         }
 
         normal = new Vector3D(((PlaneSurface)s).Plane.Axis.Direction);
@@ -725,18 +725,18 @@ internal static class Fill
 
         // First check if there is contact Vertex Vertex.
         bool isOnVertex = false;
-        se.Init(face.Oriented(Forward), ShapeType.Vertex);
+        se.Init(face.Oriented(Forward), ShapeKind.Vertex);
         //  modified by NIZHNY-EAP Wed Feb 23 12:31:52 2000 ___BEGIN___
         //  for (;SE.More() && !IsOnVertex ; SE.Next()) {
         for (; se.More(); se.Next())
         {
             p1 = Tool.Pnt(ShapeCasts.Vertex(se.Current()));
 
-            pe.Init(profile, ShapeType.Vertex);
+            pe.Init(profile, ShapeKind.Vertex);
             for (; pe.More(); pe.Next())
             {
                 p2 = Tool.Pnt(ShapeCasts.Vertex(pe.Current()));
-                double distP1P2 = p1.SquareDistanceTo(p2);
+                double distP1P2 = p1.DistanceSquaredTo(p2);
                 isOnVertex = (distP1P2 <= tol2);
                 if (isOnVertex)
                 {
@@ -757,7 +757,7 @@ internal static class Fill
             // the profile must be considered.
             // E1, E2 : those two edges.
             IndexedMap<Shape, NCollection_List<Shape>> map = new(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(face.Oriented(Forward), ShapeType.Vertex, ShapeType.Edge, map);
+            Exploration.MapShapesAndAncestors(face.Oriented(Forward), ShapeKind.Vertex, ShapeKind.Edge, map);
 
             Vertex vonF = ShapeCasts.Vertex(se.Current());
             NCollection_List<Shape> list = map.GetValue(vonF);
@@ -769,8 +769,8 @@ internal static class Fill
             ce1.D1(par1, out loc1, out tang1);
             if (!l.IsIdentity)
             {
-                tang1 = tang1.Transformed(l.Transformation);
-                loc1 = loc1.Transformed(l.Transformation);
+                tang1 = tang1.Transformed(l.Transform);
+                loc1 = loc1.Transformed(l.Transform);
             }
             if (e1.Orientation == Reversed)
             {
@@ -782,8 +782,8 @@ internal static class Fill
             ce2.D1(par2, out loc2, out tang2);
             if (!l.IsIdentity)
             {
-                tang2 = tang2.Transformed(l.Transformation);
-                loc2 = loc2.Transformed(l.Transformation);
+                tang2 = tang2.Transformed(l.Transform);
+                loc2 = loc2.Transformed(l.Transform);
             }
             if (e2.Orientation == Reversed)
             {
@@ -795,7 +795,7 @@ internal static class Fill
             tang2 = tang2.Normalized();
             double sca1 = 0.0, sca2 = 0.0;
             Edge e;
-            for (pe.Init(profile, ShapeType.Edge); pe.More(); pe.Next())
+            for (pe.Init(profile, ShapeKind.Edge); pe.More(); pe.Next())
             {
                 e = ShapeCasts.Edge(pe.Current());
                 Exploration.Vertices(e, out Vertex v1, out Vertex v2);
@@ -821,12 +821,12 @@ internal static class Fill
         }
         else
         {
-            se.Init(face.Oriented(Forward), ShapeType.Edge);
+            se.Init(face.Oriented(Forward), ShapeKind.Edge);
             for (; se.More(); se.Next())
             {
                 Edge e = ShapeCasts.Edge(se.Current());
                 be.Initialize(e);
-                for (pe.Init(profile, ShapeType.Vertex); pe.More(); pe.Next())
+                for (pe.Init(profile, ShapeKind.Vertex); pe.More(); pe.Next())
                 {
                     dist = global::Kerf.Engine.Foundation.Precision.Infinite();
                     Vertex v = ShapeCasts.Vertex(pe.Current());

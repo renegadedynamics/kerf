@@ -36,7 +36,7 @@ public sealed class RgbaImage
 
     /// <summary>The pixel at column <paramref name="x"/> and row <paramref name="y"/> (from the top).</summary>
     /// <exception cref="ArgumentOutOfRangeException">The pixel is outside the picture.</exception>
-    public (byte R, byte G, byte B, byte A) GetPixel(int x, int y)
+    public (byte R, byte G, byte B, byte A) PixelAt(int x, int y)
     {
         KernelArgumentOutOfRangeException.ThrowIfNegative(x);
         KernelArgumentOutOfRangeException.ThrowIfNegative(y);

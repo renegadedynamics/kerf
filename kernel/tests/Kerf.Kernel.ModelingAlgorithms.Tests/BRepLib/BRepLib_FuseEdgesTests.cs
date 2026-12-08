@@ -12,7 +12,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -25,7 +25,7 @@ public class BRepLib_FuseEdgesTests
 {
     private const double Conf = 1e-7;
 
-    private static int Count(in Shape S, ShapeType T)
+    private static int Count(in Shape S, ShapeKind T)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(S, T, aMap);
@@ -80,11 +80,11 @@ public class BRepLib_FuseEdgesTests
 
         Shape aResult = aFuse.Shape();
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Face, aResult.Type);
-        Assert.Equal(4, Count(aResult, ShapeType.Edge));
-        Assert.Equal(4, Count(aResult, ShapeType.Vertex));
+        Assert.Equal(ShapeKind.Face, aResult.Type);
+        Assert.Equal(4, Count(aResult, ShapeKind.Edge));
+        Assert.Equal(4, Count(aResult, ShapeKind.Vertex));
         var aVertices = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aResult, ShapeType.Vertex, aVertices);
+        Exploration.MapShapes(aResult, ShapeKind.Vertex, aVertices);
         Assert.False(aVertices.Contains(aV[1]));
         Assert.False(aVertices.Contains(aV[4]));
         Assert.True(aVertices.Contains(aV[0]) && aVertices.Contains(aV[2]) && aVertices.Contains(aV[3])
@@ -115,9 +115,9 @@ public class BRepLib_FuseEdgesTests
         anAvoid.Clear(); // the algorithm keeps its own copy
         Assert.Equal(1, aFuse.NbVertices());
         Shape aResult = aFuse.Shape();
-        Assert.Equal(5, Count(aResult, ShapeType.Edge));
+        Assert.Equal(5, Count(aResult, ShapeKind.Edge));
         var aResultEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aResult, ShapeType.Edge, aResultEdges);
+        Exploration.MapShapes(aResult, ShapeKind.Edge, aResultEdges);
         Assert.True(aResultEdges.Contains(anEdges[(0, 1)]));
         Assert.True(aResultEdges.Contains(anEdges[(1, 2)]));
     }
@@ -132,7 +132,7 @@ public class BRepLib_FuseEdgesTests
 
         var aFuse = new FuseEdges(aF);
         Shape aResult = aFuse.Shape();
-        Assert.Equal(4, Count(aResult, ShapeType.Edge));
+        Assert.Equal(4, Count(aResult, ShapeKind.Edge));
 
         var aProps0 = new Properties();
         MassPropertiesBuilder.SurfaceProperties(aF, aProps0);
@@ -142,7 +142,7 @@ public class BRepLib_FuseEdgesTests
         Assert.True(aProps0.CentreOfMass().DistanceTo(aProps.CentreOfMass()) < 1e-9);
 
         // each fused edge's 3D ends are its vertices
-        for (var anExp = new Explorer(aResult, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             var aC = new EdgeCurveAdaptor(anE);
@@ -162,7 +162,7 @@ public class BRepLib_FuseEdgesTests
         Assert.Empty(aFuse.Edges());
         Assert.Empty(aFuse.ResultEdges());
         Assert.Empty(aFuse.Faces());
-        Assert.True(aFuse.Shape().IsEqual(aBox));
+        Assert.True(aFuse.Shape().IsSameAndOriented(aBox));
     }
 
     [Fact]
@@ -210,8 +210,8 @@ public class BRepLib_FuseEdgesTests
         var aFuse = new FuseEdges(aF);
         Assert.Equal(1, aFuse.NbVertices());
         Shape aResult = aFuse.Shape();
-        Assert.Equal(3, Count(aResult, ShapeType.Edge));
-        Assert.Equal(2, Count(aResult, ShapeType.Vertex));
+        Assert.Equal(3, Count(aResult, ShapeKind.Edge));
+        Assert.Equal(2, Count(aResult, ShapeKind.Vertex));
 
         Edge aFused = ShapeCasts.Edge(Assert.Single(aFuse.ResultEdges().Values));
         Curve3D aC = Tool.Curve(aFused, out double f, out double l)!;
@@ -265,7 +265,7 @@ public class BRepLib_FuseEdgesTests
 
         var aFuse = new FuseEdges(aW);
         Assert.Equal(0, aFuse.NbVertices());
-        Assert.True(aFuse.Shape().IsEqual(aW));
+        Assert.True(aFuse.Shape().IsSameAndOriented(aW));
     }
 
     [Fact]
@@ -280,8 +280,8 @@ public class BRepLib_FuseEdgesTests
         aFuse.SetConcatBSpl();
         Assert.Equal(1, aFuse.NbVertices());
         Shape aResult = aFuse.Shape();
-        Assert.Equal(global::Kerf.Topology.ShapeType.Wire, aResult.Type);
-        Assert.Equal(1, Count(aResult, ShapeType.Edge));
+        Assert.Equal(global::Kerf.Topology.ShapeKind.Wire, aResult.Type);
+        Assert.Equal(1, Count(aResult, ShapeKind.Edge));
 
         Edge anE = ShapeCasts.Edge(Assert.Single(aFuse.ResultEdges().Values));
         BSplineCurve3D aC = Assert.IsType<BSplineCurve3D>(Tool.Curve(anE, out double f, out double l));
@@ -336,7 +336,7 @@ public class BRepLib_FuseEdgesTests
         Assert.True(aV1.IsSame(aV2));
         Assert.True(aNewC.Value(f).DistanceTo(Tool.Pnt(aV1)) < Conf);
         Assert.True(aNewC.Value(l).DistanceTo(Tool.Pnt(aV1)) < Conf);
-        Assert.Equal(1, Count(aResult, ShapeType.Edge));
+        Assert.Equal(1, Count(aResult, ShapeKind.Edge));
 
         Assert.Equal(aFirst, aC.FirstParameter);
         aBefore.AssertUnchanged(aW);
@@ -375,13 +375,13 @@ public class BRepLib_FuseEdgesTests
         aB.MakeFace(ref aF, aPlane, global::Kerf.Engine.Foundation.Precision.Confusion());
         static BSplineCurve2D To2d(BSplineCurve3D theC)
         {
-            var aPoles = new NCollection_Array1<Point2D>(1, theC.PoleCount);
-            for (int i = 1; i <= theC.PoleCount; i++)
+            var aPoles = new NCollection_Array1<Point2D>(1, theC.ControlPointCount);
+            for (int i = 1; i <= theC.ControlPointCount; i++)
             {
                 aPoles[i] = new Point2D(theC.Pole(i).X, theC.Pole(i).Y);
             }
             return new BSplineCurve2D(aPoles, NCollection_Array1<double>.From([0.0, 1.0]),
-                                           NCollection_Array1<int>.From([theC.PoleCount, theC.PoleCount]), theC.Degree);
+                                           NCollection_Array1<int>.From([theC.ControlPointCount, theC.ControlPointCount]), theC.Degree);
         }
         aB.UpdateEdge(anE1, To2d(aC1), aF, global::Kerf.Engine.Foundation.Precision.Confusion());
         aB.UpdateEdge(anE2, To2d(aC2), aF, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -395,7 +395,7 @@ public class BRepLib_FuseEdgesTests
         var aFuse = new FuseEdges(aF);
         aFuse.SetConcatBSpl();
         Shape aResult = aFuse.Shape();
-        Assert.Equal(2, Count(aResult, ShapeType.Edge));
+        Assert.Equal(2, Count(aResult, ShapeKind.Edge));
         Edge anE = ShapeCasts.Edge(Assert.Single(aFuse.ResultEdges().Values));
         Assert.True(Tool.SameParameter(anE));
         Curve2D aPC = Tool.CurveOnSurface(anE, ShapeCasts.Face(aResult), out double pf, out double pl)!;

@@ -29,19 +29,19 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
         _radius = RealLast();
     }
 
-    /// <summary>A circle centred on the location of <paramref name="xAxis"/>, direct when <paramref name="sense"/> is true.</summary>
+    /// <summary>A circle centred on the location of <paramref name="xAxis"/>, direct when <paramref name="counterclockwise"/> is true.</summary>
     /// <exception cref="ArgumentException">The radius is negative.</exception>
-    public Circle2D(in Axis2D xAxis, double radius, bool sense = true)
+    public Circle2D(in Axis2D xAxis, double radius, bool counterclockwise = true)
     {
-        _pos = new Frame2D(xAxis, sense);
+        _pos = new Frame2D(xAxis, counterclockwise);
         _radius = radius;
         Refusal.ArgumentIf(!(radius >= 0.0), FailureKind.ConstructionError, "gp_Circ2d() - radius should be positive number");
     }
 
     /// <exception cref="ArgumentException">The radius is negative.</exception>
-    public Circle2D(in Frame2D axis, double radius)
+    public Circle2D(in Frame2D frame, double radius)
     {
-        _pos = axis;
+        _pos = frame;
         _radius = radius;
         Refusal.ArgumentIf(!(radius >= 0.0), FailureKind.ConstructionError, "gp_Circ2d() - radius should be positive number");
     }
@@ -49,10 +49,10 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
     // Copies
 
     /// <summary>A copy moved so that its centre is <paramref name="point"/>; its directions stay.</summary>
-    public readonly Circle2D WithLocation(in Point2D point)
+    public readonly Circle2D WithOrigin(in Point2D point)
     {
         Frame2D pos = _pos;
-        pos = pos.WithLocation(point);
+        pos = pos.WithOrigin(point);
         return new Circle2D(pos, _radius);
     }
 
@@ -65,10 +65,10 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
     }
 
     /// <summary>A copy positioned by <paramref name="frame"/>, which replaces the whole frame.</summary>
-    public readonly Circle2D WithAxis(in Frame2D frame)
+    public readonly Circle2D WithFrame(in Frame2D frame)
     {
         Frame2D pos = _pos;
-        pos = pos.WithAxis(frame);
+        pos = pos.WithFrame(frame);
         return new Circle2D(pos, _radius);
     }
 
@@ -101,8 +101,8 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
     /// </summary>
     public readonly void Coefficients(out double a, out double b, out double c, out double d, out double e, out double f)
     {
-        double xc = _pos.Location.X;
-        double yc = _pos.Location.Y;
+        double xc = _pos.Origin.X;
+        double yc = _pos.Origin.Y;
         a = 1.0;
         b = 1.0;
         c = 0.0;
@@ -118,7 +118,7 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
     public readonly double DistanceTo(in Point2D point)
     {
         Xy coord = point.XY();
-        coord.Subtract(_pos.Location.XY());
+        coord.Subtract(_pos.Origin.XY());
         double d = _radius - coord.Modulus();
         if (d < 0)
         {
@@ -129,10 +129,10 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
     }
 
     /// <summary>The square of the distance, without the square root where it can be avoided.</summary>
-    public readonly double SquareDistanceTo(in Point2D point)
+    public readonly double DistanceSquaredTo(in Point2D point)
     {
         Xy coord = point.XY();
-        coord.Subtract(_pos.Location.XY());
+        coord.Subtract(_pos.Origin.XY());
         double d = _radius - coord.Modulus();
         return d * d;
     }
@@ -141,16 +141,13 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
     public readonly double Length => 2.0 * M_PI * _radius;
 
     /// <summary>The centre.</summary>
-    public readonly Point2D Location => _pos.Location;
+    public readonly Point2D Origin => _pos.Origin;
 
     /// <summary>The radius.</summary>
     public readonly double Radius => _radius;
 
     /// <summary>The frame the curve is positioned by, whose X direction is parameter 0's and whose handedness is the sense it runs in.</summary>
-    public readonly Frame2D Axis => _pos;
-
-    /// <summary>The frame the curve is positioned by, whose X direction is parameter 0's and whose handedness is the sense it runs in.</summary>
-    public readonly Frame2D Position => _pos;
+    public readonly Frame2D Frame => _pos;
 
     /// <summary>The axis through the centre along the X direction: where the angular parameter is 0.</summary>
     public readonly Axis2D XAxis => _pos.XAxis;
@@ -159,7 +156,7 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
     public readonly Axis2D YAxis => _pos.YAxis;
 
     /// <summary>True when the circle's system is direct (counterclockwise).</summary>
-    public readonly bool IsDirect => (_pos.XDirection.Crossed(_pos.YDirection)) >= 0.0;
+    public readonly bool IsCounterclockwise => (_pos.XDirection.Cross(_pos.YDirection)) >= 0.0;
 
     /// <summary>The same curve, running the other way: the Y direction reverses, which flips the frame's handedness.</summary>
     public readonly Circle2D Reversed()
@@ -167,7 +164,7 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
         Frame2D pos = _pos;
         Direction2D temp = _pos.YDirection;
         temp = temp.Reversed();
-        pos = pos.WithAxis(new Frame2D(_pos.Location, _pos.XDirection, temp));
+        pos = pos.WithFrame(new Frame2D(_pos.Origin, _pos.XDirection, temp));
         return new Circle2D(pos, _radius);
     }
 
@@ -195,8 +192,8 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
         return new Circle2D(pos, _radius);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: the radius is multiplied by |factor|.</summary>
-    public readonly Circle2D Scaled(in Point2D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: the radius is multiplied by |factor|.</summary>
+    public readonly Circle2D Scaled(double factor, in Point2D center)
     {
         Frame2D pos = _pos;
         double radius = _radius;
@@ -206,7 +203,7 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
             radius = -radius;
         }
 
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Circle2D(pos, radius);
     }
 

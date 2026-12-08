@@ -15,7 +15,7 @@ using System.Text.RegularExpressions;
 using Kerf.Kernel.ModelingData.Tests;
 using Xunit.Abstractions;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -79,7 +79,7 @@ public class ShapeFix_WireHealGroupTests(ITestOutputHelper output)
         var aFailures = new List<string>();
         foreach (string aFile in aFiles)
         {
-            if (!BrepTools.Read(out Shape aShape, aFile) || aShape.IsNull)
+            if (!BrepTools.Read(out Shape aShape, aFile) || aShape.IsDefault)
             {
                 continue;
             }
@@ -88,14 +88,14 @@ public class ShapeFix_WireHealGroupTests(ITestOutputHelper output)
             aShapes++;
 
             var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-            Exploration.MapShapes(aShape, ShapeType.Face, aFaces);
+            Exploration.MapShapes(aShape, ShapeKind.Face, aFaces);
             int aStep = Math.Max(1, aFaces.Count / 40);
             for (int f = 1; f <= aFaces.Count; f += aStep)
             {
                 Face aFace = ShapeCasts.Face(aFaces[f - 1]);
                 for (var anIt = new Iterator(aFace); anIt.More(); anIt.Next())
                 {
-                    if (anIt.Value().Type != ShapeType.Wire)
+                    if (anIt.Value().Type != ShapeKind.Wire)
                     {
                         continue;
                     }
@@ -113,7 +113,7 @@ public class ShapeFix_WireHealGroupTests(ITestOutputHelper output)
                                 aFixed++;
                             }
                             Wire aRes = sfw.Wire();
-                            Assert.True(aRes.IsNull || aRes.TShape()!.IsFrozen);
+                            Assert.True(aRes.IsDefault || aRes.TShape()!.IsFrozen);
                         }
                         catch (Exception caught) when (Refusal.IsFailure(caught))
                         {

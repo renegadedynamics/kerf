@@ -76,7 +76,7 @@ internal sealed class EllipseExtrema : global::Kerf.Engine.Extrema.PointCurve.Ex
         double theUMax = domain.Max;
 
         // Step 1: Project point P onto the ellipse plane
-        Point3D center = _ellipse.Location;
+        Point3D center = _ellipse.Origin;
         Direction3D axis = _ellipse.Axis.Direction;
         Vector3D toP = new(center, p);
         double height = toP.Dot(new Vector3D(axis));
@@ -126,7 +126,7 @@ internal sealed class EllipseExtrema : global::Kerf.Engine.Extrema.PointCurve.Ex
                 _result.Status = global::Kerf.Engine.Extrema.PointCurve.ExtremaPC.Status.InfiniteSolutions;
                 // For infinite case, compute distance to any point (use U=0)
                 Point3D ptOnCurve = global::Kerf.Engine.Geometry.ElCLib.Value(0.0, _ellipse);
-                _result.InfiniteSquareDistance = p.SquareDistanceTo(ptOnCurve);
+                _result.InfiniteSquareDistance = p.DistanceSquaredTo(ptOnCurve);
             }
             else
             {
@@ -160,13 +160,13 @@ internal sealed class EllipseExtrema : global::Kerf.Engine.Extrema.PointCurve.Ex
             {
                 return;
             }
-            if (curvePt.SquareDistanceTo(_result._extrema[j].Point) < aTol2)
+            if (curvePt.DistanceSquaredTo(_result._extrema[j].Point) < aTol2)
             {
                 return;
             }
         }
 
-        double sqDist = p.SquareDistanceTo(curvePt);
+        double sqDist = p.DistanceSquaredTo(curvePt);
 
         // Determine if this is a minimum or maximum by checking neighboring points
         // Use step relative to parameter range
@@ -174,8 +174,8 @@ internal sealed class EllipseExtrema : global::Kerf.Engine.Extrema.PointCurve.Ex
                            (uMax - uMin) * global::Kerf.Engine.Extrema.PointCurve.ExtremaPC.THE_NEIGHBOR_STEP_RATIO);
         Point3D ptPlus = global::Kerf.Engine.Geometry.ElCLib.Value(aU + step, _ellipse);
         Point3D ptMinus = global::Kerf.Engine.Geometry.ElCLib.Value(aU - step, _ellipse);
-        double distPlus = p.SquareDistanceTo(ptPlus);
-        double distMinus = p.SquareDistanceTo(ptMinus);
+        double distPlus = p.DistanceSquaredTo(ptPlus);
+        double distMinus = p.DistanceSquaredTo(ptMinus);
         bool isMin = (sqDist <= distPlus) && (sqDist <= distMinus);
 
         // Filter by search mode

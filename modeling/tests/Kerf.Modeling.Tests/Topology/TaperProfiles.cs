@@ -86,8 +86,8 @@ internal static class TaperProfiles
         var edge = face.OuterWire().Edges().Single();
         edge.TryGetCurve(out var basis, out var range);
         var spline = (BSplineCurve3D)basis!;
-        var cut = range.Min + (range.Max - range.Min) * fraction;
-        var joined = BSplineCurve3D.Join([spline.Segmented(cut, range.Max), spline.Segmented(range.Min, cut)]).Value;
+        var cut = range.Minimum + (range.Maximum - range.Minimum) * fraction;
+        var joined = BSplineCurve3D.Join([spline.Segmented(cut, range.Maximum), spline.Segmented(range.Minimum, cut)]).Value;
         return Face.Make(Wire.Make([Edge.FromCurve(joined).Value]));
     }
 
@@ -115,7 +115,7 @@ internal static class TaperProfiles
         var edge = face.OuterWire().Edges().Single();
         edge.TryGetCurve(out var basis, out var range);
         var nearest = basis!.Project(point).OrderBy(p => p.Distance).First();
-        return (nearest.Parameter - range.Min) / (range.Max - range.Min);
+        return (nearest.Parameter - range.Minimum) / (range.Maximum - range.Minimum);
     }
 
     /// <summary>A stretched smooth closed spline, control points (±20, ±5).</summary>

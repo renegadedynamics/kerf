@@ -38,6 +38,6 @@ internal abstract class Point : Geometry3D
     {
         Point3D p1 = this.Pnt();
         Point3D p2 = other.Pnt();
-        return p1.SquareDistanceTo(p2);
+        return p1.DistanceSquaredTo(p2);
     }
 }

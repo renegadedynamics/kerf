@@ -22,7 +22,7 @@ public class CopyTests
             .Translated("t1", "copy", "hole", "step", 2);
         var free = Solved(sketch);
         Assert.Equal(3, free.DegreesOfFreedom);
-        Assert.Empty(free.Issues);
+        Assert.Empty(free.Diagnostics);
         At(free, "copy.center", free.Position("hole.center").X + 20, free.Position("hole.center").Y);
         Near(((SketchCircle)free.Entity("hole")).Radius, ((SketchCircle)free.Entity("copy")).Radius);
         Assert.Contains(free.FreeEntities, f => f.Id == "copy");
@@ -33,7 +33,7 @@ public class CopyTests
         Assert.Equal(2, placed.DegreesOfFreedom);
         Near(25, placed.Position("hole.center").X);
         Near(45, placed.Position("copy.center").X);
-        Assert.Empty(placed.Issues);
+        Assert.Empty(placed.Diagnostics);
     }
 
     // A hole of radius 3 on the fixed line y = 0, x free (1 freedom), copied along a fixed step 10 along x
@@ -50,8 +50,8 @@ public class CopyTests
         // 1 freedom still, where a fixed copy pinned the hole and said none
         var solution = Solved(HoleOnALine(3).Distance("z", "hole.center", "c1.center", 10));
         Assert.Equal(1, solution.DegreesOfFreedom);
-        var redundant = Assert.Single(solution.Issues);
-        Assert.Equal(SketchCodes.Redundant, redundant.Code);
+        var redundant = Assert.Single(solution.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Redundant, redundant.Code);
         Assert.Equal("z", redundant.Ids[0]);
         Assert.Contains("t1", redundant.Ids);
     }
@@ -64,7 +64,7 @@ public class CopyTests
         var solution = Solved(HoleOnALine(4).Circle("c2", new(23, 0), 3).Translated("t2", "c2", "hole", "step", 2)
             .Line("far", new(25, -50), new(25, 50)).Fix("ff", "far").On("o2", "c2.center", "far"));
         Assert.Equal(0, solution.DegreesOfFreedom);
-        Assert.Empty(solution.Issues);
+        Assert.Empty(solution.Diagnostics);
         At(solution, "hole.center", 5, 0);
         At(solution, "c2.center", 25, 0);
     }
@@ -86,7 +86,7 @@ public class CopyTests
             sketch = sketch.Circle($"c{k}", new(12 + 25 * k, 20), 2).Translated($"t{k}", $"c{k}", "hole", "step", k);
         var solution = Solved(sketch.Distance("df", "c3.center", "far", 10));
         Assert.Equal(0, solution.DegreesOfFreedom);
-        Assert.Empty(solution.Issues);
+        Assert.Empty(solution.Diagnostics);
         Near(80.0 / 3, ((SketchLine)solution.Entity("step")).Length, 1e-9);
         At(solution, "c3.center", 90, 20);
         At(solution, "c1.center", 10 + 80.0 / 3, 20);
@@ -134,7 +134,7 @@ public class CopyTests
             var before = Solved(alone);
             var after = Solved(with);
             Assert.Equal(before.DegreesOfFreedom, after.DegreesOfFreedom);
-            Assert.DoesNotContain(after.Issues, i => i.Code == SketchCodes.Redundant);
+            Assert.DoesNotContain(after.Diagnostics, i => i.Code == SketchingDiagnostics.Redundant);
             Matches(after, "b", "a", p => new Point2D(p.X + 10 * k, p.Y + 4 * k));
         }
     }
@@ -159,7 +159,7 @@ public class CopyTests
 
             var after = Solved(with);
             Assert.Equal(drawn.DegreesOfFreedom, after.DegreesOfFreedom);
-            Assert.DoesNotContain(after.Issues, i => i.Code == SketchCodes.Redundant);
+            Assert.DoesNotContain(after.Diagnostics, i => i.Code == SketchingDiagnostics.Redundant);
             Matches(after, "b", "a", Turn);
         }
     }
@@ -188,12 +188,12 @@ public class CopyTests
             .Line("a", new(1, 0), new(5, 0)).Line("b", new(0, 1), new(0, 5)).Rotated("r", "b", "a", "o", 90, 1);
         var disagrees = Lines().Angle("x", "a", "b", 60).Solve();
         Assert.False(disagrees.IsSuccess);
-        Assert.Equal(SketchCodes.Conflicting, disagrees.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, disagrees.Error!.Code);
         Assert.Contains("r", disagrees.Error.Ids);
         Assert.Contains("x", disagrees.Error.Ids);
 
         var agrees = Solved(Lines().Angle("x", "a", "b", 90));
-        var redundant = Assert.Single(agrees.Issues, i => i.Code == SketchCodes.Redundant);
+        var redundant = Assert.Single(agrees.Diagnostics, i => i.Code == SketchingDiagnostics.Redundant);
         Assert.Equal("x", redundant.Ids[0]);
         Assert.Contains("r", redundant.Ids);
 
@@ -213,16 +213,16 @@ public class CopyTests
         var fixedStep = Step(new ConstrainedSketch()).Circle("hole", new(0, 0), 3).Circle("c", new(10, 0), 3)
             .Translated("t", "c", "hole", "step", 1).Coincident("k", "c.center", "hole.center").Solve();
         Assert.False(fixedStep.IsSuccess);
-        Assert.Equal(SketchCodes.NotConverged, fixedStep.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.NotConverged, fixedStep.Error!.Code);
         Assert.Contains("t", fixedStep.Error.Ids);
         Assert.Contains("k", fixedStep.Error.Ids);
-        Assert.Contains(fixedStep.Diagnostics, i => i.Code == SketchCodes.SuspectedConflict && i.Ids.Contains("t"));
+        Assert.Contains(fixedStep.Diagnostics, i => i.Code == SketchingDiagnostics.SuspectedConflict && i.Ids.Contains("t"));
 
         // A free step's length: the step collapses
         var freeStep = new ConstrainedSketch().Line("step", new(0, -20), new(10, -20)).Fix("fs", "step.start").Circle("hole", new(0, 0), 3)
             .Circle("c", new(10, 0), 3).Translated("t", "c", "hole", "step", 1).Coincident("k", "c.center", "hole.center").Solve();
         Assert.False(freeStep.IsSuccess);
-        Assert.Equal(SketchCodes.Degenerate, freeStep.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Degenerate, freeStep.Error!.Code);
         Assert.Contains("step", freeStep.Error.Ids);
     }
 
@@ -232,7 +232,7 @@ public class CopyTests
         var result = Step(new ConstrainedSketch()).Circle("hole", new(0, 0), 3).Fix("fh", "hole").Circle("c", new(12, 0), 3)
             .Fix("fc", "c").Translated("t", "c", "hole", "step", 1).Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, result.Error!.Code);
         Assert.Contains("t", result.Error.Ids);
     }
 
@@ -241,7 +241,7 @@ public class CopyTests
     {
         var sketch = Step(new ConstrainedSketch()).Circle("hole", new(0, 0), 3).Radius("r", "hole", 3).Circle("c", new(10, 0), 3)
             .Translated("t", "c", "hole", "step", 1);
-        var frame = sketch.Solve(new SketchSolveOptions { Drag = [new("c.center", new(30, 7))] });
+        var frame = sketch.Solve(new SketchSolveOptions { Drags = [new("c.center", new(30, 7))] });
         Assert.True(frame.IsSuccess);
         At(frame.Value, "c.center", 30, 7, 1e-6);
         At(frame.Value, "hole.center", 20, 7, 1e-6);
@@ -303,7 +303,7 @@ public class CopyTests
         var arc = Solved(new ConstrainedSketch().Arc("a", new(0, 0), new(4, 0), new(0, 4)).Fix("f", "a")
             .Arc("c", new(0.1, 0), new(4 - d, 0.2), new(0, 4 - d)).Offset("o", "c", "a", d));
         Assert.Equal(0, arc.DegreesOfFreedom);
-        Assert.Empty(arc.Issues);
+        Assert.Empty(arc.Diagnostics);
         At(arc, "c.start", 4 - d, 0);
         At(arc, "c.end", 0, 4 - d);
     }
@@ -318,13 +318,13 @@ public class CopyTests
         var arc = new ConstrainedSketch().Arc("a", new(0, 0), new(3, 0), new(0, 3)).Fix("f", "a")
             .Arc("c", new(0, 0), new(1, 0), new(0, 1)).Offset("o", "c", "a", d).Solve();
         Assert.False(arc.IsSuccess);
-        Assert.Equal(SketchCodes.Degenerate, arc.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Degenerate, arc.Error!.Code);
         Assert.Equal(["o", "c", "a"], arc.Error.Ids.AsEnumerable());
         Assert.Contains("would pass through the centre", arc.Error.Message);
 
         var circle = new ConstrainedSketch().Circle("k", new(0, 0), 3).Fix("f", "k").Circle("c", new(0, 0), 1).Offset("o", "c", "k", d).Solve();
         Assert.False(circle.IsSuccess);
-        Assert.Equal(SketchCodes.Degenerate, circle.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Degenerate, circle.Error!.Code);
         Assert.Equal(["o", "c", "k"], circle.Error.Ids.AsEnumerable());
 
         // Just inside, it holds
@@ -343,8 +343,8 @@ public class CopyTests
         // those two, whose solve passes the centre, as failing, and names them, the fewest. Counted as holding, the three
         // together were certified instead, a set one larger than needed
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.NotConverged, result.Error!.Code);
-        var suspected = Assert.Single(result.Diagnostics, i => i.Code == SketchCodes.SuspectedConflict);
+        Assert.Equal(SketchingDiagnostics.NotConverged, result.Error!.Code);
+        var suspected = Assert.Single(result.Diagnostics, i => i.Code == SketchingDiagnostics.SuspectedConflict);
         Assert.Equal(["off", "r"], suspected.Ids.AsEnumerable());
     }
 
@@ -354,12 +354,12 @@ public class CopyTests
         var sketch = new ConstrainedSketch().Point("o", new(0, 0)).Fix("fo", "o").Arc("a", new(0, 0), new(5, 0), new(0, 5))
             .Coincident("k", "a.center", "o").Arc("c", new(0, 0), new(3, 0), new(0, 3)).Offset("off", "c", "a", 2);
         Solved(sketch);
-        var frame = sketch.Solve(new SketchSolveOptions { Drag = [new("a.start", new(0.5, 0)), new("a.end", new(0, 0.5))] });
+        var frame = sketch.Solve(new SketchSolveOptions { Drags = [new("a.start", new(0.5, 0)), new("a.end", new(0, 0.5))] });
         Assert.False(frame.IsSuccess);
-        Assert.Equal(SketchCodes.Degenerate, frame.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Degenerate, frame.Error!.Code);
         Assert.Equal("off", frame.Error.Ids[0]);
         Assert.Equal("c", frame.Error.Ids[1]);
-        Assert.DoesNotContain(frame.Diagnostics, i => i.Code == SketchCodes.Flipped);
+        Assert.DoesNotContain(frame.Diagnostics, i => i.Code == SketchingDiagnostics.Flipped);
     }
 
     // A slot, counter-clockwise: bottom, right end, top, left end, joined smoothly
@@ -384,7 +384,7 @@ public class CopyTests
             .Offset("ob", "b2", "bottom", d).Offset("or", "r2", "right", d).Offset("ot", "t2c", "top", d).Offset("ol", "l2", "left", d);
         var solution = Solved(sketch);
         Assert.Equal(slot.DegreesOfFreedom, solution.DegreesOfFreedom);
-        Assert.Empty(solution.Issues);
+        Assert.Empty(solution.Diagnostics);
         At(solution, "b2.end", solution.Position("r2.start").X, solution.Position("r2.start").Y);
         At(solution, "r2.end", solution.Position("t2c.start").X, solution.Position("t2c.start").Y);
         At(solution, "t2c.end", solution.Position("l2.start").X, solution.Position("l2.start").Y);
@@ -411,7 +411,7 @@ public class CopyTests
             offsets = offsets.Coincident($"k{i}", $"c{i}.end", $"c{(i + 1) % 4}.start");
         var joined = Solved(offsets);
         Assert.Equal(0, joined.DegreesOfFreedom);
-        Assert.Empty(joined.Issues);
+        Assert.Empty(joined.Diagnostics);
         At(joined, "c0.start", -2, -2);
         At(joined, "c1.start", 22, -2);
         At(joined, "c2.start", 22, 12);
@@ -511,11 +511,11 @@ public class CopyTests
             .Rotated("r", "b", "a", "p", 90, 1).Offset("o", "c", "a", -1);
         Assert.Equal(30, s.WithValue("r", 30).Constraint("r").Value);
         Assert.Equal(-3, s.WithValue("o", -3).Constraint("o").Value);
-        Assert.Throws<ArgumentException>(() => s.WithDriven("r"));
-        Assert.Throws<ArgumentException>(() => s.WithDriven("o"));
+        Assert.Throws<ArgumentException>(() => s.AsDriven("r"));
+        Assert.Throws<ArgumentException>(() => s.AsDriven("o"));
         Assert.Throws<ArgumentOutOfRangeException>(() => s.WithValue("o", double.NaN));
         Assert.False(s.Constraint("r").IsDimension);
-        Assert.True(s.Constraint("r").IsImage);
+        Assert.True(s.Constraint("r").IsCopy);
         Assert.Equal(1, s.Constraint("r").Multiplier);
         var solution = Solved(s);
         Assert.Throws<ArgumentException>(() => solution.Measure("o"));

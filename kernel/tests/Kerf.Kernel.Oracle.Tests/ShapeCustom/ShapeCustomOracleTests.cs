@@ -2536,7 +2536,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
     {
         Direction3D aZ = theO.Dir();
         Direction3D aRef = theO.Dir();
-        Direction3D aX = aZ.Crossed(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
+        Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
         return new Frame3D(new Point3D(theO.Real(-20, 20), theO.Real(-20, 20), theO.Real(-20, 20)), aZ, aX);
     }
 
@@ -2597,8 +2597,8 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
                 }
                 case 1:
                 {
-                    using N.gp_Pnt aP1 = Oracle.ToNative(aF.Location);
-                    using N.gp_Pnt aP2 = Oracle.ToNative(aF.Location.Translated(new Vector3D(aF.XDirection) * r));
+                    using N.gp_Pnt aP1 = Oracle.ToNative(aF.Origin);
+                    using N.gp_Pnt aP2 = Oracle.ToNative(aF.Origin.Translated(new Vector3D(aF.XDirection) * r));
                     anEdge = Shape(new N.BRepBuilderAPI_MakeEdge(aP1, aP2));
                     aCurve = "segment";
                     break;
@@ -2609,8 +2609,8 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
                     var aPoles = new N.TColgp_Array1OfPnt(1, 5);
                     for (int k = 1; k <= 5; k++)
                     {
-                        Point3D aP = aF.Location.Translated(new Vector3D(aF.XDirection) * (r + theO.Real(0, 3))
-                                                             + new Vector3D(aF.Direction) * (k * 2.0));
+                        Point3D aP = aF.Origin.Translated(new Vector3D(aF.XDirection) * (r + theO.Real(0, 3))
+                                                             + new Vector3D(aF.ZDirection) * (k * 2.0));
                         using N.gp_Pnt aNP = Oracle.ToNative(aP);
                         aPoles.SetValue(k, aNP);
                     }
@@ -2628,7 +2628,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
             else
             {
                 // about the frame's Z axis, or the axis through the frame's origin along X for a segment (a cone or plane)
-                Axis3D anAxis = new Axis3D(aF.Location, i % 3 == 1 ? aF.YDirection : aF.Direction);
+                Axis3D anAxis = new Axis3D(aF.Origin, i % 3 == 1 ? aF.YDirection : aF.ZDirection);
                 using N.gp_Ax1 aNAxis = Oracle.ToNative(anAxis);
                 double anAngle = theO.Int(0, 1) == 0 ? 2 * Math.PI : theO.Real(0.5, 6);
                 yield return ($"revolution of {aCurve} {i}", Shape(new N.BRepPrimAPI_MakeRevol(anEdge, aNAxis, anAngle)));

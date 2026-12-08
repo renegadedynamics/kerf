@@ -38,10 +38,10 @@ internal static class ShellReferee
                          $"it came out in {solidsOut} solid{(solidsOut == 1 ? "" : "s")} from {solidsIn}, so a wall is missing or cut through somewhere");
         // The input's surface less its openings, which the shell doesn't offset; each face with its box, so a point is
         // measured only against the faces whose boxes come within the thickness and a little of it
-        var faces = input.Faces().Where(f => !openings.Any(o => o.IsSame(f))).Select(f => (Face: f, Box: f.Bounds())).ToList();
+        var faces = input.Faces().Where(f => !openings.Any(o => o.IsSame(f))).Select(f => (Face: f, Box: f.BoxWithWarnings(), Uv: Classifier(f))).ToList();
         // The edges and vertices of the openings, where the walls meet them
         var rims = openings.SelectMany(o => o.Edges().Select(e => (Shape)e).Concat(o.Vertices().Select(v => (Shape)v))).ToList();
-        var size = Math.Max(1, input.Bounds().Diagonal);
+        var size = Math.Max(1, input.BoxWithWarnings().Diagonal);
         var depth = Math.Abs(thickness);
         var onInput = Math.Max(tolerance, 1e-7 * size);
         var openingSurfaces = openings.Select(f => f.AsSurface()).ToList();
@@ -63,7 +63,7 @@ internal static class ShellReferee
             // The rim an opening leaves lies on its surface (within the opening inwards, carried on past it outwards)
             if (openingSurfaces.Any(o => points.All(p => o.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= onInput)))
                 continue;
-            var measured = new List<(Point3D At, double D, double Allowance, SupportKind Support)>();
+            var measured = new List<(Point3D At, double D, double Allowance, ClosestFeatureKind Support)>();
             foreach (var p in points)
                 if (Nearest(faces, rims, p) is { } found)
                     measured.Add((p, found.D, found.Allowance, found.Support));
@@ -81,7 +81,7 @@ internal static class ShellReferee
         var unconfirmed = 0;
         foreach (var (_, at) in suspects.OrderByDescending(s => s.Off))
         {
-            (double D, double Allowance, SupportKind Support)? confirmed = null;
+            (double D, double Allowance, ClosestFeatureKind Support)? confirmed = null;
             foreach (var f in faces)
                 if (Proved(f.Face, at, rims) is { } m && (confirmed is not { } c || m.D < c.D))
                     confirmed = m;
@@ -111,26 +111,26 @@ internal static class ShellReferee
     // inside a face, either way; by an edge or a vertex with the intersection join, only nearer than the thickness counts,
     // as the faces' offsets carried on to meet at a corner lie further than it from the input, inwards (at a concave edge)
     // and outwards (at a convex one) alike (the review of e7b02401d: an L prism shelled inwards was refused)
-    private static double Off(double d, SupportKind support, double depth, JoinKind join) =>
-        join == JoinKind.Arc || support == SupportKind.Face ? Math.Abs(d - depth) : Math.Max(0, depth - d);
+    private static double Off(double d, ClosestFeatureKind support, double depth, JoinKind join) =>
+        join == JoinKind.Arc || support == ClosestFeatureKind.Face ? Math.Abs(d - depth) : Math.Max(0, depth - d);
 
     // A point's distance to the input's surface (less its openings): the faces whose boxes come within reach, nearest first,
     // each by its surface's foot where that lies on the face, else by Kerf's proved distance
-    private static (double D, double Allowance, SupportKind Support)? Nearest(List<(Face Face, BoundingBox Box)> faces, List<Shape> rims, Point3D p)
+    private static (double D, double Allowance, ClosestFeatureKind Support)? Nearest(List<(Face Face, BoundingBox Box, Lazy<FaceParameterClassifier> Uv)> faces, List<Shape> rims, Point3D p)
     {
         // The least of the boxes' far corners bounds the distance, and only a box nearer than that can hold a nearer point
-        var gaps = faces.Select(f => (f.Face, Near: Gap(f.Box, p), Far: Reach(f.Box, p))).ToList();
+        var gaps = faces.Select(f => (f.Face, f.Uv, Near: Gap(f.Box, p), Far: Reach(f.Box, p))).ToList();
         var bound = gaps.Min(g => g.Far);
-        (double D, double Allowance, SupportKind Support)? best = null;
-        foreach (var (candidate, near, _) in gaps.Where(g => g.Near <= bound).OrderBy(g => g.Near))
+        (double D, double Allowance, ClosestFeatureKind Support)? best = null;
+        foreach (var (candidate, uv, near, _) in gaps.Where(g => g.Near <= bound).OrderBy(g => g.Near))
         {
             if (best is { } b && near > b.D + b.Allowance)
                 break;
-            var (surface, inside) = Foot(candidate, p);
+            var (surface, inside) = Foot(candidate, uv, p);
             if (inside)
             {
                 if (best is not { } kept0 || surface < kept0.D)
-                    best = (surface, 0, SupportKind.Face);
+                    best = (surface, 0, ClosestFeatureKind.Face);
                 continue;
             }
             // Off the face, the point is no nearer to it than to its surface
@@ -154,13 +154,13 @@ internal static class ShellReferee
 
     // The distance from a point to the face's surface, and whether its foot there lies on the face (then it is the distance to
     // the face); a surface with no foot found reads as at no distance and not on it, so the face is measured
-    private static (double Surface, bool Inside) Foot(Face face, Point3D p)
+    private static (double Surface, bool Inside) Foot(Face face, Lazy<FaceParameterClassifier> uv, Point3D p)
     {
         var surface = face.AsSurface();
         if (!surface.TryProjectNearest(p, out var nearest))
             return (0, false);
         // Classified by its parameters, which the projection gives: no second projection, as a point's classification makes
-        var inside = MeasureOperations.Classify(face, new Point2D(nearest.U, nearest.V)) is Containment.In or Containment.On;
+        var inside = uv.Value.Classify(new Point2D(nearest.U, nearest.V)) is Containment.In or Containment.On;
         return (nearest.Point.DistanceTo(p), inside);
     }
 
@@ -173,7 +173,7 @@ internal static class ShellReferee
 
     internal static readonly AsyncLocal<TestSeams?> Seams = new();
 
-    private static (double D, double Allowance, SupportKind Support)? Proved(Face face, Point3D p, IReadOnlyCollection<Shape>? openingRims = null)
+    private static (double D, double Allowance, ClosestFeatureKind Support)? Proved(Face face, Point3D p, IReadOnlyCollection<Shape>? openingRims = null)
     {
         if (Seams.Value?.Unprovable?.Invoke(p) == true)
             return null;
@@ -183,25 +183,25 @@ internal static class ShellReferee
         var nearest = distance.Solutions[0];
         // Nearest an opening's edge: the shell carries its walls on to the opening's surface, past where the solid's own
         // offset would reach, so the point says nothing of the thickness (a slanted taper's walls meeting its open top)
-        if (nearest.SupportB != SupportKind.Face && openingRims is not null && openingRims.Any(r => r.IsSame(nearest.SupportShapeB)))
-            return (distance.Value, distance.Allowance, OpeningEdge);
-        return (distance.Value, distance.Allowance, nearest.SupportB);
+        if (nearest.FeatureKindB != ClosestFeatureKind.Face && openingRims is not null && openingRims.Any(r => r.IsSame(nearest.FeatureB)))
+            return (distance.Value, distance.Uncertainty, OpeningEdge);
+        return (distance.Value, distance.Uncertainty, nearest.FeatureKindB);
     }
 
     // What a point nearest an opening's edge or vertex is marked with: not measured
-    private const SupportKind OpeningEdge = (SupportKind)(-1);
+    private const ClosestFeatureKind OpeningEdge = (ClosestFeatureKind)(-1);
 
     // How far a point is from a box, at least and at most
     private static double Gap(BoundingBox box, Point3D p)
     {
-        var (min, max) = (box.Min, box.Max);
+        var (min, max) = (box.Minimum, box.Maximum);
         double dx = Math.Max(0, Math.Max(min.X - p.X, p.X - max.X)), dy = Math.Max(0, Math.Max(min.Y - p.Y, p.Y - max.Y)), dz = Math.Max(0, Math.Max(min.Z - p.Z, p.Z - max.Z));
         return Math.Sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     private static double Reach(BoundingBox box, Point3D p)
     {
-        var (min, max) = (box.Min, box.Max);
+        var (min, max) = (box.Minimum, box.Maximum);
         double dx = Math.Max(Math.Abs(p.X - min.X), Math.Abs(p.X - max.X)), dy = Math.Max(Math.Abs(p.Y - min.Y), Math.Abs(p.Y - max.Y)), dz = Math.Max(Math.Abs(p.Z - min.Z), Math.Abs(p.Z - max.Z));
         return Math.Sqrt(dx * dx + dy * dy + dz * dz);
     }
@@ -217,15 +217,15 @@ internal static class ShellReferee
     // and its classifications misled; a point projected onto a torus could fall past the face: the review of e7b02401d.)
     private static List<Point3D>? Points(Face face)
     {
-        var size = Math.Max(1e-3, face.Bounds().Diagonal);
+        var size = Math.Max(1e-3, face.BoxWithWarnings().Diagonal);
         var meshed = Kerf.Meshing.Mesher.Mesh(face, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.05 * size, AngularDeflection = 0.5, Parallel = false });
         if (Seams.Value?.MeshFails?.Invoke(face) == true || !meshed.TryGetValue(out var mesh))
             return null;
         var candidates = new List<(Point2D UV, bool ByBoundary)>();
         foreach (var faceMesh in mesh.Faces)
         {
-            var uv = faceMesh.GetSurfaceParameters();
-            var triangles = faceMesh.GetTriangles();
+            var uv = faceMesh.ToSurfaceParameterArray();
+            var triangles = faceMesh.ToTriangleArray();
             if (uv.Length == 0)
                 continue;
             // A boundary edge of the mesh is one only a single triangle has
@@ -259,12 +259,17 @@ internal static class ShellReferee
         var chosen = candidates.Count <= Most ? candidates
             : [.. Enumerable.Range(0, Most).Select(n => candidates[(int)((n + 0.5) * candidates.Count / Most)])];
         var surface = face.AsSurface();
+        var inFace = Classifier(face);
         var points = new List<Point3D>();
         foreach (var (at, byBoundary) in chosen)
-            if (!byBoundary || MeasureOperations.Classify(face, at) == Containment.In)
+            if (!byBoundary || inFace.Value.Classify(at) == Containment.In)
                 points.Add(surface.Evaluate(at.X, at.Y));
         return points;
     }
+
+    // A face's classifier by parameters (decision 7802), made at its first point and held by this check alone: its points share it, and it
+    // goes when the check does, so a result kept for hours keeps none
+    private static Lazy<FaceParameterClassifier> Classifier(Face face) => new(() => face.ParameterClassifier(), LazyThreadSafetyMode.None);
 
     // A triangle's centre, and a quarter of the way from it towards each corner
     private static readonly (double, double, double)[] Weights = [(1 / 3.0, 1 / 3.0, 1 / 3.0), (0.5, 0.25, 0.25), (0.25, 0.5, 0.25), (0.25, 0.25, 0.5)];

@@ -205,7 +205,7 @@ public class DrawFilletCorpusTests(ITestOutputHelper output) : ICorpusTest
                         continue;
                     }
                     aSurface.D1(u, v, out Point3D p, out Vector3D du, out Vector3D dv);
-                    Vector3D n = du.Crossed(dv);
+                    Vector3D n = du.Cross(dv);
                     n = n.Divided(n.Magnitude).Multiplied(theRadius);
                     double aMiss = double.MaxValue;
                     foreach (double aSide in new[] { 1.0, -1.0 })

@@ -52,7 +52,7 @@ public class BRepFeatOracleTests(ITestOutputHelper output)
     {
         var aList = new List<Shape>();
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(theShape, ShapeType.Face, aMap);
+        Exploration.MapShapes(theShape, ShapeKind.Face, aMap);
         for (int i = 0; i < aMap.Count; i++)
         {
             aList.Add(aMap[i]);
@@ -113,7 +113,7 @@ public class BRepFeatOracleTests(ITestOutputHelper output)
             Edge anEdge = new MakeEdge(new Circle3D(new Frame3D(aC, aN, aX), aSize)).Edge();
             return new MakeFace(aPlane, new MakeWire(anEdge).Wire(), true).Face();
         }
-        Direction3D aY = aN.Crossed(aX);
+        Direction3D aY = aN.Cross(aX);
         Point3D P(double u, double v) => aC.Translated(new Vector3D(aX) * u + new Vector3D(aY) * v);
         var aPoly = new MakePolygon(P(-aSize, -aSize / 2), P(aSize, -aSize / 2), P(aSize, aSize / 2), P(-aSize, aSize / 2), true);
         return new MakeFace(aPlane, aPoly.Wire(), true).Face();
@@ -135,20 +135,20 @@ public class BRepFeatOracleTests(ITestOutputHelper output)
     internal static string Coarse(in Shape theShape)
     {
         var aLines = new List<string>();
-        foreach (Shape aF in CanonicalShapeComparer.SubShapes(theShape, ShapeType.Face))
+        foreach (Shape aF in CanonicalShapeComparer.SubShapes(theShape, ShapeKind.Face))
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(aF, aProps);
-            aLines.Add($"F {Q(aProps.Mass())} {CanonicalShapeComparer.SubShapes(aF, ShapeType.Edge).Count()}");
+            aLines.Add($"F {Q(aProps.Mass())} {CanonicalShapeComparer.SubShapes(aF, ShapeKind.Edge).Count()}");
         }
-        foreach (Shape anE in CanonicalShapeComparer.SubShapes(theShape, ShapeType.Edge))
+        foreach (Shape anE in CanonicalShapeComparer.SubShapes(theShape, ShapeKind.Edge))
         {
             Exploration.Vertices(ShapeCasts.Edge(anE), out Vertex aV1, out Vertex aV2);
-            string[] anEnds = [aV1.IsNull ? "" : P(Tool.Pnt(aV1)), aV2.IsNull ? "" : P(Tool.Pnt(aV2))];
+            string[] anEnds = [aV1.IsDefault ? "" : P(Tool.Pnt(aV1)), aV2.IsDefault ? "" : P(Tool.Pnt(aV2))];
             Array.Sort(anEnds, StringComparer.Ordinal);
             aLines.Add($"E {Q(Tool.Tolerance(ShapeCasts.Edge(anE)))} {anEnds[0]} {anEnds[1]}");
         }
-        foreach (Shape aV in CanonicalShapeComparer.SubShapes(theShape, ShapeType.Vertex))
+        foreach (Shape aV in CanonicalShapeComparer.SubShapes(theShape, ShapeKind.Vertex))
         {
             aLines.Add($"V {P(Tool.Pnt(ShapeCasts.Vertex(aV)))} {Q(Tool.Tolerance(ShapeCasts.Vertex(aV)))}");
         }
@@ -251,7 +251,7 @@ public class BRepFeatOracleTests(ITestOutputHelper output)
                         ReadNative(false);
                         List<Shape> aPFaces = Faces(aPBase);
                         var aPEdges = new List<Shape>();
-                        for (var anExp = new Explorer(aPProf, ShapeType.Edge); anExp.More(); anExp.Next())
+                        for (var anExp = new Explorer(aPProf, ShapeKind.Edge); anExp.More(); anExp.Next())
                         {
                             aPEdges.Add(anExp.Current());
                         }
@@ -446,7 +446,7 @@ public class BRepFeatOracleTests(ITestOutputHelper output)
                         {
                             var aP = new SplitShape(aPFace);
                             var anEdges = new NCollection_Sequence<Shape>();
-                            for (var anExp = new Explorer(aPWire, ShapeType.Edge); anExp.More(); anExp.Next())
+                            for (var anExp = new Explorer(aPWire, ShapeKind.Edge); anExp.More(); anExp.Next())
                             {
                                 anEdges.Append(anExp.Current());
                             }

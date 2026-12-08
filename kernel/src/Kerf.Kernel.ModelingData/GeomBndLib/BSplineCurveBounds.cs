@@ -38,7 +38,7 @@ internal sealed class BSplineCurveBounds : CurveBounds.ICurveEvaluator
             // dropping the part past them, and clips the box to the whole curve's poles, which don't hold it
             BSplineCurve3D g = _geom;
             if (PastTheKnots(u1, u2, tol, g.FirstParameter, g.LastParameter, (a, b) => Box(a, b, 0), g.Degree, g.KnotSequence,
-                                g.PoleCount, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1)) is { } past)
+                                g.ControlPointCount, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1)) is { } past)
             {
                 return past;
             }

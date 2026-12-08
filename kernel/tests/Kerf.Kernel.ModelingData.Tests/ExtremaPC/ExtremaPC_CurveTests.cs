@@ -297,7 +297,7 @@ public class ExtremaPC_CurveTest
         for (int i = 0; i < aResult.ExtCount; ++i)
         {
             double aStoredSqDist = aResult[i].SquareDistance;
-            double aComputedSqDist = aPoint.SquareDistanceTo(aResult[i].Point);
+            double aComputedSqDist = aPoint.DistanceSquaredTo(aResult[i].Point);
             Assert.Equal(aComputedSqDist, aStoredSqDist, THE_TOL);
         }
     }
@@ -329,7 +329,7 @@ public class ExtremaPC_CurveTest
         for (int i = 0; i < aResult.ExtCount; ++i)
         {
             double aStoredSqDist = aResult[i].SquareDistance;
-            double aComputedSqDist = aPoint.SquareDistanceTo(aResult[i].Point);
+            double aComputedSqDist = aPoint.DistanceSquaredTo(aResult[i].Point);
             Assert.Equal(aComputedSqDist, aStoredSqDist, THE_TOL);
         }
     }

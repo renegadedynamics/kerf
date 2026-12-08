@@ -48,18 +48,18 @@ public class DistanceSolutionsTests
 
     // Each expected pair of points is a solution's on the edges' insides, in any order, and every solution is one of them
     private static void AssertSolutions(DistanceResult distance, params (Point3D OnA, Point3D OnB)[] expected) =>
-        AssertSolutions(distance, SupportKind.Edge, expected);
+        AssertSolutions(distance, ClosestFeatureKind.Edge, expected);
 
-    private static void AssertSolutions(DistanceResult distance, SupportKind support,
+    private static void AssertSolutions(DistanceResult distance, ClosestFeatureKind support,
         params (Point3D OnA, Point3D OnB)[] expected)
     {
         Assert.Equal(expected.Length, distance.Solutions.Length);
         foreach ((Point3D onA, Point3D onB) in expected)
         {
             DistanceSolution solution = Assert.Single(distance.Solutions,
-                s => new Vector3D(onA, s.OnA).Magnitude < Tol && new Vector3D(onB, s.OnB).Magnitude < Tol);
-            Assert.Equal(support, solution.SupportA);
-            Assert.Equal(support, solution.SupportB);
+                s => new Vector3D(onA, s.PointOnA).Magnitude < Tol && new Vector3D(onB, s.PointOnB).Magnitude < Tol);
+            Assert.Equal(support, solution.FeatureKindA);
+            Assert.Equal(support, solution.FeatureKindB);
         }
     }
 
@@ -74,11 +74,11 @@ public class DistanceSolutionsTests
         Assert.Equal(2, distance.Solutions.Length);
         foreach (DistanceSolution solution in distance.Solutions)
         {
-            AssertNear(solution.OnA, solution.OnB, 1e-9);
+            AssertNear(solution.PointOnA, solution.PointOnB, 1e-9);
         }
 
         // The one found before comes first, as before (OCCT's point to the last digit)
-        AssertNear(new Point3D(-7.845690560378543, -7.830647024529389, 0), distance.Solutions[0].OnA, 1e-12);
+        AssertNear(new Point3D(-7.845690560378543, -7.830647024529389, 0), distance.Solutions[0].PointOnA, 1e-12);
         Assert.Equal(8.46060153031102, distance.Solutions[0].ParametersA.X, 1e-12);
         Assert.Equal(3.7539955662574753, distance.Solutions[0].ParametersB.X, 1e-12);
 
@@ -87,7 +87,7 @@ public class DistanceSolutionsTests
         DistanceSolution top = distance.Solutions[1];
         Assert.InRange(top.ParametersA.X, 3.749540, 4.256173);
         Assert.InRange(top.ParametersB.X, 8.100673, 8.619900);
-        AssertNear(new Point3D(-7.176940, -0.303191, 0), top.OnA, 1e-6);
+        AssertNear(new Point3D(-7.176940, -0.303191, 0), top.PointOnA, 1e-6);
 
         // Each is a crossing the planar intersection of the same curves, a different algorithm, finds
         Plane3D plane = new(new Point3D(0, 0, 0), Z);
@@ -95,7 +95,7 @@ public class DistanceSolutionsTests
         Assert.Equal(2, hits.Length);
         foreach (DistanceSolution solution in distance.Solutions)
         {
-            Assert.Contains(hits, h => new Vector2D(h.Point, new Point2D(solution.OnA.X, solution.OnA.Y)).Magnitude < 1e-7);
+            Assert.Contains(hits, h => new Vector2D(h.Point, new Point2D(solution.PointOnA.X, solution.PointOnA.Y)).Magnitude < 1e-7);
         }
     }
 
@@ -151,7 +151,7 @@ public class DistanceSolutionsTests
         // solutions are the arcs' ends, as OCCT gives them, not points between
         DistanceResult parallel = Distance(OffsetCircleArc(0, 1.5, 0.5, 0.2, 1.2), OffsetCircleArc(0, 2.5, 0.5, 0.2, 1.2));
         Assert.Equal(1, parallel.Value, 1e-9);
-        AssertSolutions(parallel, SupportKind.Vertex,
+        AssertSolutions(parallel, ClosestFeatureKind.Vertex,
             (new Point3D(2 * Math.Cos(0.2), 2 * Math.Sin(0.2), 0), new Point3D(3 * Math.Cos(0.2), 3 * Math.Sin(0.2), 0)),
             (new Point3D(2 * Math.Cos(1.2), 2 * Math.Sin(1.2), 0), new Point3D(3 * Math.Cos(1.2), 3 * Math.Sin(1.2), 0)));
     }

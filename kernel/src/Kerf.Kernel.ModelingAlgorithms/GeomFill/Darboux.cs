@@ -32,7 +32,7 @@ internal class Darboux : TrihedronLaw
     {
         double norma = f.Magnitude;
         Vector3D result = (d2F - 2 * df * (f * df) / (norma * norma)) / norma
-                        - f * ((df.SquareMagnitude + f * d2F - 3 * (f * df) * (f * df) / (norma * norma))
+                        - f * ((df.MagnitudeSquared + f * d2F - 3 * (f * df) * (f * df) / (norma * norma))
                                / (norma * norma * norma));
         return result;
     }
@@ -292,7 +292,7 @@ internal class Darboux : TrihedronLaw
 
         normal = biNormal;
         normal ^= tangent;
-        dNormal = biNormal.Crossed(dTangent) + dBiNormal.Crossed(tangent);
+        dNormal = biNormal.Cross(dTangent) + dBiNormal.Cross(tangent);
 
         return true;
     }
@@ -333,8 +333,8 @@ internal class Darboux : TrihedronLaw
 
         normal = biNormal;
         normal ^= tangent;
-        dNormal = biNormal.Crossed(dTangent) + dBiNormal.Crossed(tangent);
-        d2Normal = biNormal.Crossed(d2Tangent) + 2 * dBiNormal.Crossed(dTangent) + d2BiNormal.Crossed(tangent);
+        dNormal = biNormal.Cross(dTangent) + dBiNormal.Cross(tangent);
+        d2Normal = biNormal.Cross(d2Tangent) + 2 * dBiNormal.Cross(dTangent) + d2BiNormal.Cross(tangent);
 
         return true;
     }
@@ -371,8 +371,8 @@ internal class Darboux : TrihedronLaw
         aNormal /= num + 1;
 
         aTangent = aTangent.Normalized();
-        aBiNormal = aTangent.Crossed(aNormal).Normalized();
-        aNormal = aBiNormal.Crossed(aTangent);
+        aBiNormal = aTangent.Cross(aNormal).Normalized();
+        aNormal = aBiNormal.Cross(aTangent);
     }
 
     public override bool IsConstant => _curve!.GetType() == CurveKind.Line;

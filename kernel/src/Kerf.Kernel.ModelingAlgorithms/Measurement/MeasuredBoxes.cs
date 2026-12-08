@@ -28,7 +28,7 @@ namespace Kerf.Measurement;
 /// <para>
 /// <b>Where it isn't measured.</b> It holds only where the mesh keeps to its deflection, so a face isn't measured, and the
 /// shape's box stays as it was, where the mesh fails or leaves a face without triangles, where a face is or may be further
-/// from its surface than the deflection (<c>meshing.deflection-exceeded</c>), where a face's mesh wasn't measured (one kept
+/// from its surface than the deflection (<c>mesh.deflection-exceeded</c>), where a face's mesh wasn't measured (one kept
 /// from a file), and where the deflection a face is kept to, raised by its edges' tolerances, is more than a hundredth of the
 /// mesh's extent, so the box would be no size (the patch past a zero weight: 1.75e5, on a mesh 2,200 across). Nor is a shape
 /// whose box isn't finite though no face fell back (a whole plane, a line), or one with another part whose box isn't known.
@@ -59,7 +59,7 @@ internal static class MeasuredBoxes
     /// </summary>
     internal static ShapeBox? Of(Shape shape, in ShapeBox asked, bool optimal, bool useTriangulation)
     {
-        if (shape.Type == ShapeType.Face)
+        if (shape.Type == ShapeKind.Face)
         {
             return OfFace(ShapeCasts.Face(shape), asked, optimal);
         }
@@ -70,7 +70,7 @@ internal static class MeasuredBoxes
         int measured = 0;
         bool proven = true;
         bool anyFace = false;
-        for (var ex = new Explorer(shape, ShapeType.Face); ex.More(); ex.Next())
+        for (var ex = new Explorer(shape, ShapeKind.Face); ex.More(); ex.Next())
         {
             anyFace = true;
             ShapeBox face = ShapeBoxes.Of(ex.Current(), optimal, useTriangulation);
@@ -113,12 +113,12 @@ internal static class MeasuredBoxes
     // The edges not in faces, and the vertices not in edges
     private static IEnumerable<Shape> Rest(Shape shape)
     {
-        for (var ex = new Explorer(shape, ShapeType.Edge, ShapeType.Face); ex.More(); ex.Next())
+        for (var ex = new Explorer(shape, ShapeKind.Edge, ShapeKind.Face); ex.More(); ex.Next())
         {
             yield return ex.Current();
         }
 
-        for (var ex = new Explorer(shape, ShapeType.Vertex, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(shape, ShapeKind.Vertex, ShapeKind.Edge); ex.More(); ex.Next())
         {
             yield return ex.Current();
         }
@@ -166,7 +166,7 @@ internal static class MeasuredBoxes
         // and grown it would pass the face by more than the tolerance. An edge whose own box isn't known holds nothing proven,
         // so the face isn't measured, as an edge not in a face isn't (the measured boxes review, finding 3)
         BoundingBox box = mesh.Points.Enlarged(tolerance + (optimal ? 0.0 : Tool.Tolerance(face)));
-        for (var ex = new Explorer(face, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(face, ShapeKind.Edge); ex.More(); ex.Next())
         {
             ShapeBox edge = ShapeBoxes.Of(ex.Current(), optimal, useTriangulation: false);
             if (!edge.IsKnown)
@@ -196,7 +196,7 @@ internal static class MeasuredBoxes
         Result<ShapeMesh> meshed = face.Mesh(new MeshOptions { LinearDeflection = deflection, MaxTriangles = MaxTriangles });
         // Any warning but points unshared along an edge (which doesn't move a point) leaves the mesh unconfirmed:
         // deflection-exceeded, faces-not-meshed, an approximation past its tolerance
-        if (!meshed.IsSuccess || meshed.Diagnostics.Any(static d => d.Code != Mesher.PointsUnshared))
+        if (!meshed.IsSuccess || meshed.Diagnostics.Any(static d => d.Code != MeshDiagnostics.PointsUnshared))
         {
             return null;
         }
@@ -220,7 +220,7 @@ internal static class MeasuredBoxes
         string bound = proven
             ? "the mesh's distance from its surface proven"
             : "the mesh's distance from its surface bounded by sampling the surface's curvature, not proven, on this kind of surface";
-        return Diagnostic.Warning(ShapeBox.MeasuredCode, string.Create(CultureInfo.InvariantCulture,
+        return Diagnostic.Warning(MeasurementDiagnostics.BoxMeasured, string.Create(CultureInfo.InvariantCulture,
                 $"The box was measured from a fine mesh of {which}, to within {tolerance:G6} on each side ({bound}).{(fellBack is null ? "" : " " + fellBack.Message)}"))
             .WithValue("tolerance", tolerance).WithValue("faces", faces).WithValue("proven", proven ? 1 : 0);
     }
@@ -231,8 +231,8 @@ internal static class MeasuredBoxes
     // Where two boxes overlap; empty where they don't
     private static BoundingBox Common(in BoundingBox a, in BoundingBox b)
     {
-        Point3D min = new(Math.Max(a.Min.X, b.Min.X), Math.Max(a.Min.Y, b.Min.Y), Math.Max(a.Min.Z, b.Min.Z));
-        Point3D max = new(Math.Min(a.Max.X, b.Max.X), Math.Min(a.Max.Y, b.Max.Y), Math.Min(a.Max.Z, b.Max.Z));
+        Point3D min = new(Math.Max(a.Minimum.X, b.Minimum.X), Math.Max(a.Minimum.Y, b.Minimum.Y), Math.Max(a.Minimum.Z, b.Minimum.Z));
+        Point3D max = new(Math.Min(a.Maximum.X, b.Maximum.X), Math.Min(a.Maximum.Y, b.Maximum.Y), Math.Min(a.Maximum.Z, b.Maximum.Z));
         return min.X <= max.X && min.Y <= max.Y && min.Z <= max.Z ? new BoundingBox(min, max) : BoundingBox.Empty;
     }
 }

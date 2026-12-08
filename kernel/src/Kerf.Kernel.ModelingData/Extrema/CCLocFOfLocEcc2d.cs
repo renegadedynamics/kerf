@@ -646,7 +646,7 @@ internal class CCLocFOfLocEcc2d : FunctionSetWithDerivatives
 
         if (Math.Abs(p1P2.Dot(du)) <= _tol && Math.Abs(p1P2.Dot(dv)) <= _tol)
         {
-            _sqDist.Append(_p1.SquareDistanceTo(_p2));
+            _sqDist.Append(_p1.DistanceSquaredTo(_p2));
             _points.Append(new POnCurv2d(_u, _p1));
             _points.Append(new POnCurv2d(_v, _p2));
         }

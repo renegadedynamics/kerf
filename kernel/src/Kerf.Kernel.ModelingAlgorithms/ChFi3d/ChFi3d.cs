@@ -62,12 +62,12 @@ internal static class ChFi3d
         //
         double parOnC = 0.5 * (f + l);
         Vector3D t1 = c.DN(parOnC, 1);
-        if (t1.SquareMagnitude <= Constants.Resolution())
+        if (t1.MagnitudeSquared <= Constants.Resolution())
         {
             parOnC = IntersectionTools.IntermediatePoint(f, l);
             t1 = c.DN(parOnC, 1);
         }
-        if (t1.SquareMagnitude > Constants.Resolution())
+        if (t1.MagnitudeSquared > Constants.Resolution())
         {
             t1 = t1.Normalized();
         }
@@ -190,7 +190,7 @@ internal static class ChFi3d
             Edge edgeInFace1 = new();
             Face aFace1 = face1;
             aFace1.Orient(Forward);
-            Explorer explo = new(aFace1, ShapeType.Edge);
+            Explorer explo = new(aFace1, ShapeKind.Edge);
             for (; explo.More(); explo.Next())
             {
                 Edge anEdge = ShapeCasts.Edge(explo.Current());
@@ -200,7 +200,7 @@ internal static class ChFi3d
                     break;
                 }
             }
-            if (edgeInFace1.IsNull)
+            if (edgeInFace1.IsDefault)
             {
                 return false;
             }
@@ -329,8 +329,8 @@ internal static class ChFi3d
     /// </summary>
     public static bool IsTangentFacesWithin(in Edge edge, in Face face1, in Face face2, double angularTolerance)
     {
-        if (!double.IsFinite(angularTolerance) || angularTolerance < 0.0 || angularTolerance >= Math.PI / 2.0 || edge.IsNull || face1.IsNull
-            || face2.IsNull || (face1.IsSame(face2) && !Tool.IsClosed(edge, face1)))
+        if (!double.IsFinite(angularTolerance) || angularTolerance < 0.0 || angularTolerance >= Math.PI / 2.0 || edge.IsDefault || face1.IsDefault
+            || face2.IsDefault || (face1.IsSame(face2) && !Tool.IsClosed(edge, face1)))
         {
             return false;
         }
@@ -378,7 +378,7 @@ internal static class ChFi3d
             props1.SetParameters(uv1.X, uv1.Y);
             props2.SetParameters(uv2.X, uv2.Y);
             // Positional continuity remains mandatory even at a singular endpoint
-            if (!(props1.Value().SquareDistanceTo(props2.Value()) <= squareTolC0))
+            if (!(props1.Value().DistanceSquaredTo(props2.Value()) <= squareTolC0))
             {
                 return false;
             }
@@ -388,7 +388,7 @@ internal static class ChFi3d
             }
             // Cross products resolve tiny angles where cosine rounds to 1; the dot product tells aligned from opposed normals
             Vector3D normal1 = new(props1.Normal()), normal2 = new(props2.Normal());
-            return orientation * normal1.Dot(normal2) > 0.0 && normal1.Crossed(normal2).SquareMagnitude <= squareSinTolG1;
+            return orientation * normal1.Dot(normal2) > 0.0 && normal1.Cross(normal2).MagnitudeSquared <= squareSinTolG1;
         }
 
         // Reject the common non-tangent case before building interval and sampling tools. This point is skipped when
@@ -449,7 +449,7 @@ internal static class ChFi3d
             aFace1.Orient(Forward);
             aFace2.Orient(Forward);
             edge1 = new Edge();
-            for (Explorer edges = new(aFace1, ShapeType.Edge); edges.More(); edges.Next())
+            for (Explorer edges = new(aFace1, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 if (edges.Current().IsSame(edge))
                 {
@@ -457,7 +457,7 @@ internal static class ChFi3d
                     break;
                 }
             }
-            if (edge1.IsNull)
+            if (edge1.IsDefault)
             {
                 return null;
             }
@@ -570,7 +570,7 @@ internal static class ChFi3d
         {
             Explorer exp = new();
             bool found = false;
-            for (exp.Init(f1, ShapeType.Edge); exp.More() && !found; exp.Next())
+            for (exp.Init(f1, ShapeKind.Edge); exp.More() && !found; exp.Next())
             {
                 if (e.IsSame(ShapeCasts.Edge(exp.Current())))
                 {
@@ -586,7 +586,7 @@ internal static class ChFi3d
                 return 0;
             }
             found = false;
-            for (exp.Init(f2, ShapeType.Edge); exp.More() && !found; exp.Next())
+            for (exp.Init(f2, ShapeKind.Edge); exp.More() && !found; exp.Next())
             {
                 if (e.IsSame(ShapeCasts.Edge(exp.Current())))
                 {
@@ -609,22 +609,22 @@ internal static class ChFi3d
         p2d1 = pc1.Value(par);
         p2d2 = pc2.Value(par);
         s1.D1(p2d1.X, p2d1.Y, out pt1, out du1, out dv1);
-        ns1 = du1.Crossed(dv1);
+        ns1 = du1.Cross(dv1);
         ns1 = ns1.Normalized();
         if (f1.Orientation == Reversed)
         {
             ns1 = ns1.Reversed();
         }
         s2.D1(p2d2.X, p2d2.Y, out pt2, out du2, out dv2);
-        ns2 = du2.Crossed(dv2);
+        ns2 = du2.Cross(dv2);
         ns2 = ns2.Normalized();
         if (f2.Orientation == Reversed)
         {
             ns2 = ns2.Reversed();
         }
 
-        dint1 = ns1.Crossed(tgE1);
-        dint2 = ns2.Crossed(tgE2);
+        dint1 = ns1.Cross(tgE1);
+        dint2 = ns2.Cross(tgE2);
         double ang = ns1.CrossMagnitude(ns2);
         if (ang > 0.0001 * M_PI)
         {
@@ -651,7 +651,7 @@ internal static class ChFi3d
                 s1.D2(p2d1.X, p2d1.Y, out pt1, out du1, out dv1, out ddu, out ddv, out dduv);
                 du1 += (du1 * dint1 < 0) ? -ddu : ddu;
                 dv1 += (dv1 * dint1 < 0) ? -ddv : ddv;
-                ns1 = du1.Crossed(dv1);
+                ns1 = du1.Cross(dv1);
                 ns1 = ns1.Normalized();
                 if (f1.Orientation == Reversed)
                 {
@@ -660,15 +660,15 @@ internal static class ChFi3d
                 s2.D2(p2d2.X, p2d2.Y, out pt2, out du2, out dv2, out ddu, out ddv, out dduv);
                 du2 += (du2 * dint2 < 0) ? -ddu : ddu;
                 dv2 += (dv2 * dint2 < 0) ? -ddv : ddv;
-                ns2 = du2.Crossed(dv2);
+                ns2 = du2.Cross(dv2);
                 ns2 = ns2.Normalized();
                 if (f2.Orientation == Reversed)
                 {
                     ns2 = ns2.Reversed();
                 }
 
-                dint1 = ns1.Crossed(tgE1);
-                dint2 = ns2.Crossed(tgE2);
+                dint1 = ns1.Cross(tgE1);
+                dint2 = ns2.Cross(tgE2);
                 ang = ns1.CrossMagnitude(ns2);
                 if (ang > 0.0001 * M_PI)
                 {
@@ -704,13 +704,13 @@ internal static class ChFi3d
                 p2d2 = p2d2.WithX(p2d2.X + u);
                 p2d2 = p2d2.WithY(p2d2.Y + v);
                 s1.D1(p2d1.X, p2d1.Y, out pt1, out du1, out dv1);
-                ns1 = du1.Crossed(dv1);
+                ns1 = du1.Cross(dv1);
                 if (f1.Orientation == Reversed)
                 {
                     ns1 = ns1.Reversed();
                 }
                 s2.D1(p2d2.X, p2d2.Y, out pt2, out du2, out dv2);
-                ns2 = du2.Crossed(dv2);
+                ns2 = du2.Cross(dv2);
                 if (f2.Orientation == Reversed)
                 {
                     ns2 = ns2.Reversed();
@@ -749,7 +749,7 @@ internal static class ChFi3d
                 choixConge = 5;
             }
         }
-        if ((ns1.Crossed(ns2)).Dot(tgE) >= 0.0)
+        if ((ns1.Cross(ns2)).Dot(tgE) >= 0.0)
         {
             choixConge++;
         }
