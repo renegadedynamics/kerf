@@ -46,6 +46,7 @@
     <Compile Include="..\..\..\kernel\tests\Shared\KernelAssert.cs" Link="Shared\KernelAssert.cs" />
     <!-- The public surface as text, and what in it could change (unit 13P): PublicApiBaselineTests, ImmutabilityGuardTests -->
     <Compile Include="..\..\..\kernel\tests\Shared\ApiSurface.cs" Link="Shared\ApiSurface.cs" />
+    <Compile Include="..\..\..\kernel\tests\Shared\DiagnosticCodeRules.cs" Link="Shared\DiagnosticCodeRules.cs" />
   </ItemGroup>
 
   <ItemGroup>

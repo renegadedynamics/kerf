@@ -278,7 +278,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
             }
             d["volumeBefore"] = exactVolume;
             d["volumeAfter"] = volume;
-            BoundingBox before = drawn.Bounds(optimal: true), after = b.Bounds(optimal: true);
+            BoundingBox before = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true), after = Kerf.Measurement.MeasureOperations.Bounds(b, optimal: true);
             d["boxBefore"] = B(before);
             d["boxAfter"] = B(after);
             d["boxDelta"] = before.IsEmpty || after.IsEmpty ? null
@@ -777,9 +777,9 @@ public class ExternalStepProbe(ITestOutputHelper output)
                 whole = whole.Including(p);
             }
             string kind = BasisKind(face);
-            BoundingBox loose = face.Bounds(optimal: false);
+            BoundingBox loose = Kerf.Measurement.MeasureOperations.Bounds(face, optimal: false);
             sw.Restart();
-            BoundingBox optimal = face.Bounds(optimal: true);
+            BoundingBox optimal = Kerf.Measurement.MeasureOperations.Bounds(face, optimal: true);
             optimalSeconds += sw.Elapsed.TotalSeconds;
             double so = Shortfall(optimal, samples, out double rawOptimal), sl = Shortfall(loose, samples);
             worstRawOptimal = Math.Max(worstRawOptimal, rawOptimal);
@@ -879,14 +879,14 @@ public class ExternalStepProbe(ITestOutputHelper output)
         }
         // The whole shape's boxes, timed alone: K-40b's timing gate reads these
         sw.Restart();
-        BoundingBox shapeLoose = drawn.Bounds(optimal: false);
+        BoundingBox shapeLoose = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: false);
         d["shapeLooseSeconds"] = sw.Elapsed.TotalSeconds;
         sw.Restart();
-        BoundingBox shapeOptimal = drawn.Bounds(optimal: true);
+        BoundingBox shapeOptimal = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true);
         d["shapeOptimalSeconds"] = sw.Elapsed.TotalSeconds;
         long before = GC.GetTotalAllocatedBytes(precise: true);
         sw.Restart();
-        _ = drawn.Bounds(optimal: true);
+        _ = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true);
         d["shapeOptimalSecondsAgain"] = sw.Elapsed.TotalSeconds;
         d["shapeOptimalAllocatedMB"] = (GC.GetTotalAllocatedBytes(precise: true) - before) / 1048576.0;
         d["faces"] = faces;

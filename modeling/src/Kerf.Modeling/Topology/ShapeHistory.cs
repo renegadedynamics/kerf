@@ -273,13 +273,13 @@ public sealed class ModelHistory
             if (piece.Type == ShapeKind.Solid || named.Contains(piece))
                 continue;
             boxes ??= new BoundingBox?[givenSubs.Length];
-            var box = piece.Bounds(optimal: false);
+            var box = Kerf.Measurement.MeasureOperations.Bounds(piece, optimal: false);
             for (int i = 0; i < givenSubs.Length; i++)
             {
                 var sub = givenSubs[i];
                 if (sub.Type != piece.Type)
                     continue;
-                boxes[i] ??= Margined(sub.Bounds(optimal: false));
+                boxes[i] ??= Margined(Kerf.Measurement.MeasureOperations.Bounds(sub, optimal: false));
                 if (Holds(boxes[i]!.Value, box) && LiesOn(piece, sub))
                     return false;
             }

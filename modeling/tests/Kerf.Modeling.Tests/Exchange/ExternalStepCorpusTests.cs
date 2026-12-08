@@ -99,11 +99,11 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(volume, solid.IntegrateVolume(new MassOptions { Tolerance = 0 }), volume * 1e-8);
 
         // The optimal box holds every face's points inside its trim, the box being no longer than needed
-        BoundingBox box = solid.Bounds(optimal: true);
+        BoundingBox box = Kerf.Measurement.MeasureOperations.Bounds(solid, optimal: true);
         Assert.Equal(482.6, box.Maximum.Z - box.Minimum.Z, 1e-6);
         foreach (var face in solid.AllFaces())
         {
-            Assert.True(Shortfall(face, face.Bounds(optimal: true)) <= 1e-7);
+            Assert.True(Shortfall(face, Kerf.Measurement.MeasureOperations.Bounds(face, optimal: true)) <= 1e-7);
         }
 
         // Its mesh at Kerf's default tolerance is closed, and its volume within the deflection's share of the exact one
@@ -120,7 +120,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         var back = Assert.Single(Importers.ImportStep(stream).Value.Shape.AllSolids());
         Assert.Equal(solid.AllFaces().Length, back.AllFaces().Length);
         Assert.Equal(volume, back.Measure(Dimension.Volume).Value.Mass, volume * 1e-6);
-        BoundingBox again = back.Bounds(optimal: true);
+        BoundingBox again = Kerf.Measurement.MeasureOperations.Bounds(back, optimal: true);
         Assert.True((again.Minimum - box.Minimum).Magnitude < 1e-6 && (again.Maximum - box.Maximum).Magnitude < 1e-6);
     }
 
@@ -260,7 +260,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     public void TheOptimalBoxHoldsTheSphereFaceItsTrimMakes()
     {
         var face = OneFace("ftc07-sphere-face.brep");
-        BoundingBox box = face.Bounds(optimal: true);
+        BoundingBox box = Kerf.Measurement.MeasureOperations.Bounds(face, optimal: true);
         Assert.True(Shortfall(face, box) <= 1e-7, $"Short of the face's trim by {Shortfall(face, box):G4}");
     }
 
@@ -341,7 +341,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     public void TheOptimalBoxHoldsTheFaceItsPcurvesTrim()
     {
         var face = OneFace("ctc02-ap203-face368.brep");
-        BoundingBox box = face.Bounds(optimal: true);
+        BoundingBox box = Kerf.Measurement.MeasureOperations.Bounds(face, optimal: true);
         Assert.True(box.Maximum.Y >= 330.6087382, $"The box's upper y {box.Maximum.Y:R} is short of the face's 330.6087382");
         Assert.True(Shortfall(face, box) <= 1e-9, $"Short of the face's trim by {Shortfall(face, box):G4}");
     }

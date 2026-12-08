@@ -588,7 +588,7 @@ internal static partial class ControlledLoft
         }
         // A point outside the face's box is that far from it at least: no projection asked
         if (!cache.Boxes.TryGetValue(face, out var box))
-            cache.Boxes[face] = box = ((Shape)face).Bounds(optimal: false);
+            cache.Boxes[face] = box = Kerf.Measurement.MeasureOperations.Bounds(((Shape)face), optimal: false);
         var (lo, hi) = (box.Minimum, box.Maximum);
         var outside = new Vector3D(Math.Max(0, Math.Max(lo.X - p.X, p.X - hi.X)), Math.Max(0, Math.Max(lo.Y - p.Y, p.Y - hi.Y)), Math.Max(0, Math.Max(lo.Z - p.Z, p.Z - hi.Z))).Magnitude;
         if (outside > 1e-6 * Math.Max(1, hi.DistanceTo(lo)))

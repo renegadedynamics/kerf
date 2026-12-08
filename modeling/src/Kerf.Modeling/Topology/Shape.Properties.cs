@@ -28,7 +28,7 @@ public static partial class ShapeExtensions
         // each time the box is asked; a box that isn't finite though no face fell back is the geometry's, and not warned of
         if (box.Reason is { } reason && reason.TryGetValue("faces", out var faces) && faces > 0)
             Warnings.Note(reason);
-        var figure = shape.Bounds(optimal);
+        var figure = Kerf.Measurement.MeasureOperations.Bounds(shape, optimal);
         return figure.IsEmpty ? shape.Bounds(optimal: false, useTriangulation: true) : figure;
     }
 
@@ -38,7 +38,7 @@ public static partial class ShapeExtensions
     {
         if (shape.IsEmpty)
             return default;
-        var box = shape.CheckedBounds(optimal);
+        var box = Kerf.Measurement.MeasureOperations.CheckedBounds(shape, optimal);
         return box.TryGetBox(out var known) && known.IsEmpty ? shape.CheckedBounds(optimal: false, useTriangulation: true) : box;
     }
 
@@ -235,7 +235,7 @@ public static partial class ShapeExtensions
         /// <summary>The smallest box in any orientation containing this shape.</summary>
         public OrientedBox OrientedBounds()
         {
-            return self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : self.AsShape().OrientedBounds();
+            return self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self.AsShape());
         }
 
         // ---- Distances ----
