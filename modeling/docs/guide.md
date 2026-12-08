@@ -1026,8 +1026,8 @@ about a fifth of a read, read the shape's `IsValid`:
 
 ```csharp
 Result<ModelShape> step = Importers.ImportStep("part.step");
-if (step.Diagnostics.Any(d => d.Code == Kerf.Exchange.Step.InvalidFace))
-    throw new InvalidDataException(step.Diagnostics.First(d => d.Code == Kerf.Exchange.Step.InvalidFace).Message);
+if (step.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.InvalidFace))
+    throw new InvalidDataException(step.Diagnostics.First(d => d.Code == ExchangeDiagnostics.InvalidFace).Message);
 ```
 
 **Async forms.** Every importer and exporter, and `ExportDxf.Write`, has an async form named `…Async`, taking a
