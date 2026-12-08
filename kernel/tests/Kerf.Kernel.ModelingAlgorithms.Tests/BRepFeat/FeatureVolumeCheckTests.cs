@@ -324,6 +324,29 @@ public class FeatureVolumeCheckTests
         }
     }
 
+    [Theory]
+    [InlineData(ExtrudeExtent.ThroughAll, 853.2007)]
+    [InlineData(ExtrudeExtent.End, 853.2007)]
+    [InlineData(ExtrudeExtent.Height, 858.7252)]
+    public void A_tapered_pocket_whose_cut_took_nothing_from_a_torus_fails_loudly_or_is_right(ExtrudeExtent until, double right)
+    {
+        // A torus (10, 3) cut in half, a disc of 2 at its top tangent plane pointing down, tapered 12 degrees: the prism's cut took
+        // nothing (888.26), with OCCT's height as with the reach, valid; the public Boolean of the same prism takes it to the
+        // figure given (lane volchk's p5)
+        Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
+        var made = torus.ExtrudeUntil(Disc(0, -10.400000079999998, 3.0000001, 2, false), new Face(), 12 * Deg,
+                                      new ExtrudeUntilOptions { Until = until, AddMaterial = false, Height = 4 });
+        if (made.IsSuccess)
+        {
+            Assert.Equal(right, Volume(made.Value.Shape), 1e-6 * 888);
+        }
+        else
+        {
+            Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
+            Assert.StartsWith("The feature's result isn't the shape less the prism, as it should be: The cut's result is wrong: it removed nothing", made.Error.Message, StringComparison.Ordinal);
+        }
+    }
+
     // ---------------- the split's check (decision 43002) ----------------
 
     [Fact]
