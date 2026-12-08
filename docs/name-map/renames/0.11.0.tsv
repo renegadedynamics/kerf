@@ -976,11 +976,9 @@ member	Kerf.Modeling.LoftReport.EndReport.OffNormal	AngleFromNormal	[N6]
 member	Kerf.Modeling.LoftReport.EndReport.OffAsked	AngleFromRequested	[N6]
 member	Kerf.Modeling.ModelHistory.Before	ExistingInputs	[N6]
 member	Kerf.Modeling.ModelHistory.Brought	AddedInputs	[N6]
-parameter	Kerf.Modeling.ModelHistory.AddModified(before)	existingInputs	[N6]
-parameter	Kerf.Modeling.ModelHistory.FromHistory(before)	existingInputs	[N6]
-parameter	Kerf.Modeling.ModelHistory.FromRelocation(before)	existingInputs	[N6]
-parameter	Kerf.Modeling.ModelHistory.ModelHistory(before)	existingInputs	[N6]
-parameter	Kerf.Modeling.ModelHistory.WithInputs(before)	existingInputs	[N6]
+parameter	Kerf.Modeling.ModelHistory.ModelHistory(before)	existingInputs	[N6] the inputs, as ExistingInputs; AddModified and FromRelocation keep before/after, a shape and its change (R1 fix)
+parameter	Kerf.Modeling.ModelHistory.FromHistory(before)	existingInputs	[N6] the inputs, as ExistingInputs; AddModified and FromRelocation keep before/after, a shape and its change (R1 fix)
+parameter	Kerf.Modeling.ModelHistory.WithInputs(before)	existingInputs	[N6] the inputs, as ExistingInputs; AddModified and FromRelocation keep before/after, a shape and its change (R1 fix)
 parameter	Kerf.Modeling.ModelHistory.FromHistory(brought)	addedInputs	[N6]
 parameter	Kerf.Modeling.ModelHistory.ModelHistory(brought)	addedInputs	[N6]
 parameter	Kerf.Modeling.ModelHistory.WithInputs(brought)	addedInputs	[N6]

@@ -375,7 +375,7 @@ public class EmptyShapeGeometryQueriesTests
     {
         var empty = default(Face);
         Assert.Null(empty.Geometry);
-        Assert.Null(empty.TryGetPlane);
+        Assert.False(empty.TryGetPlane(out _));
         Assert.Null(empty.Length);
         Assert.Null(empty.Width);
         Assert.Null(empty.Radius);

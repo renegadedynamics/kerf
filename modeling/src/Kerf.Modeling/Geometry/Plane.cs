@@ -114,7 +114,7 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
 
     static (Vector3D X, Vector3D Z) FaceDirections(Face face, Vector3D? xDir)
     {
-        if (face.TryGetPlane is null)
+        if (!face.TryGetPlane(out _))
             throw new ArgumentException("Planes can only be created from planar faces");
         var topoFace = face;
         topoFace.TryGetSurface(out var surface);

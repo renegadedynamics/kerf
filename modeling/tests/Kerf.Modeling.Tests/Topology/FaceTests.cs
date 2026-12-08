@@ -267,15 +267,15 @@ public class FaceTests
     [Fact]
     public void IsPlanar()
     {
-        Assert.NotNull(Face.MakeRect(1, 1).TryGetPlane);
-        Assert.Null(Solid.MakeCylinder(1, 1).Faces().Where(GeometryKind.Cylinder)[0].TryGetPlane);
+        Assert.True(Face.MakeRect(1, 1).TryGetPlane(out _));
+        Assert.False(Solid.MakeCylinder(1, 1).Faces().Where(GeometryKind.Cylinder)[0].TryGetPlane(out _));
         // Some of these faces have geom_type BSPLINE but are planar
         var mount = Solid.MakeLoft(
         [
             Wire.MakeRect(1 + 16 + 4, 20, new Plane(new Point3D(10.5, 0, 0))),
             new Translation(1, 0, 4) * Wire.MakeRect(16, 20, new Plane(new Point3D(8, 0, 0))),
         ]);
-        Assert.All(mount.Faces(), f => Assert.NotNull(f.TryGetPlane));
+        Assert.All(mount.Faces(), f => Assert.True(f.TryGetPlane(out _)));
     }
 
     [Fact]

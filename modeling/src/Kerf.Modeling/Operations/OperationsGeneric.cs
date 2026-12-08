@@ -1068,7 +1068,7 @@ public static partial class Operations
     private static Plane? PlaneOf(Shape splitter)
     {
         var faces = splitter.Faces();
-        if (faces.Count == 0 || faces.Any(f => f.TryGetPlane is null))
+        if (faces.Count == 0 || faces.Any(f => !f.TryGetPlane(out _)))
             return null;
         var plane = new Plane(faces[0]);
         return faces.All(f => Math.Abs(plane.ToLocalCoordinates(f.Center()).Z) <= Constants.Tolerance && new Plane(f).ZDirection.ToVector().Cross(plane.ZDirection).Magnitude <= 1e-9)

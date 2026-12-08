@@ -16,7 +16,7 @@ public class ProjectionTests
 
     /// <summary>The plate's face whose normal is <paramref name="normal"/>.</summary>
     internal static Face FaceTowards(Shape solid, Vector3D normal) =>
-        solid.Faces().Single(f => f.TryGetPlane is not null && new Plane(f).ZDirection.Dot(normal.ToDirection()) > 0.999);
+        solid.Faces().Single(f => f.TryGetPlane(out _) && new Plane(f).ZDirection.Dot(normal.ToDirection()) > 0.999);
 
     // The plate's circular edge at height z
     private static Edge Rim(Shape solid, double z) =>

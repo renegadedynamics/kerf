@@ -96,14 +96,14 @@ public static class Importers
 
     /// <summary>
     /// The model of a STEP file (see the stream form). Other STEP files it refers to are read from its folder, as OCCT
-    /// reads them. The messages name the file by its full path, or by <see cref="ImportOptions.Name"/> if given.
+    /// reads them. The messages name the file by its full fullPath, or by <see cref="ImportOptions.Name"/> if given.
     /// </summary>
-    public static Result<ModelShape> ImportStep(string fileName, ImportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Result<ModelShape> ImportStep(string path, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
-        using var file = OpenRead(fileName);
-        var path = Path.GetFullPath(fileName);
-        var read = Step.Read(path, StepOptions(options, externalFiles: true), cancellationToken: cancellationToken);
-        return FromStep(read, options?.Name ?? path, cancellationToken);
+        using var file = OpenRead(path);
+        var fullPath = Path.GetFullPath(path);
+        var read = Step.Read(fullPath, StepOptions(options, externalFiles: true), cancellationToken: cancellationToken);
+        return FromStep(read, options?.Name ?? fullPath, cancellationToken);
     }
 
     private static StepReadOptions StepOptions(ImportOptions? options, bool externalFiles) =>
@@ -130,14 +130,14 @@ public static class Importers
     /// The model of a STEP file, read asynchronously (see the stream form). A missing file throws at once. Other STEP
     /// files it refers to are read from its folder, synchronously, while it is translated.
     /// </summary>
-    public static Task<Result<ModelShape>> ImportStepAsync(string fileName, ImportOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task<Result<ModelShape>> ImportStepAsync(string path, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(fileName);
-        if (!File.Exists(fileName))
-            throw new FileNotFoundException($"No such file: {fileName}", fileName);
-        var path = Path.GetFullPath(fileName);
-        var reading = Step.ReadAsync(path, StepOptions(options, externalFiles: true), cancellationToken: cancellationToken);
-        var name = options?.Name ?? path;
+        ArgumentNullException.ThrowIfNull(path);
+        if (!File.Exists(path))
+            throw new FileNotFoundException($"No such file: {path}", path);
+        var fullPath = Path.GetFullPath(path);
+        var reading = Step.ReadAsync(fullPath, StepOptions(options, externalFiles: true), cancellationToken: cancellationToken);
+        var name = options?.Name ?? fullPath;
         return Read();
 
         async Task<Result<ModelShape>> Read() => FromStep(await reading.ConfigureAwait(false), name, cancellationToken);

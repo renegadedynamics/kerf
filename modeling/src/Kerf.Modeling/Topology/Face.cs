@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Kerf.Construction;
 using Kerf.Fillets;
 using Kerf.Measurement;
@@ -76,7 +77,7 @@ public static partial class FaceExtensions
             {
                 if (self.IsEmpty)
                     throw new InvalidOperationException("An empty face has no axes of symmetry.");
-                if (self.TryGetPlane is null)
+                if (!self.TryGetPlane(out _))
                     return [];
                 var cog = self.Center();
                 var normal = self.NormalAt();
@@ -154,7 +155,7 @@ public static partial class FaceExtensions
         {
             get
             {
-                if (self.IsEmpty || self.TryGetPlane is null)
+                if (self.IsEmpty || !self.TryGetPlane(out _))
                     return null;
                 var flat = new Plane(self).ToLocalCoordinates(self);
                 var flatEdges = flat.Edges();
@@ -242,26 +243,28 @@ public static partial class FaceExtensions
             return surface!.TryGetPlane(Constants.Tolerance, out _);
         }
 
-        /// <summary>The plane the face lies in if it is planar, even though its geometry type may not be Plane; else null.</summary>
-        public Plane? TryGetPlane
+        /// <summary>
+        /// Whether the face is planar, even though its geometry type may not be Plane, and its plane if so (before 0.11,
+        /// <c>IsPlanar</c>, a <c>Plane?</c>).
+        /// </summary>
+        public bool TryGetPlane([NotNullWhen(true)] out Plane? plane)
         {
-            get
+            plane = null;
+            if (self.IsEmpty)
+                return false;
+            self.TryGetSurface(out var surface);
+            if (!surface!.TryGetPlane(Constants.Tolerance, out var pln))
+                return false;
+            var position = pln.CoordinateSystem;
+            if (!position.IsRightHanded)
             {
-                if (self.IsEmpty)
-                    return null;
-                self.TryGetSurface(out var surface);
-                if (!surface!.TryGetPlane(Constants.Tolerance, out var pln))
-                    return null;
-                var position = pln.CoordinateSystem;
-                if (!position.IsRightHanded)
-                {
-                    // A left-handed plane was returned
-                    var ax2 = position.Frame;
-                    var ax3 = new CoordinateSystem(ax2);
-                    pln = new Plane3D(ax3);
-                }
-                return new Plane(pln);
+                // A left-handed plane was returned
+                var ax2 = position.Frame;
+                var ax3 = new CoordinateSystem(ax2);
+                pln = new Plane3D(ax3);
             }
+            plane = new Plane(pln);
+            return true;
         }
 
         /// <summary>
@@ -274,7 +277,7 @@ public static partial class FaceExtensions
             {
                 if (self.IsEmpty)
                     return null;
-                if (self.TryGetPlane is not null)
+                if (self.TryGetPlane(out _))
                 {
                     // Repositioned on Plane.XY
                     var vertices = new Plane(self).ToLocalCoordinates(self).Vertices().OrderBy(Axis.X);
@@ -294,7 +297,7 @@ public static partial class FaceExtensions
             {
                 if (self.IsEmpty)
                     return null;
-                if (self.TryGetPlane is not null)
+                if (self.TryGetPlane(out _))
                 {
                     var vertices = new Plane(self).ToLocalCoordinates(self).Vertices().OrderBy(Axis.Y);
                     return vertices[^1].Y - vertices[0].Y;
@@ -386,7 +389,7 @@ public static partial class FaceExtensions
         internal Point3D CenterOfFace(CenterOf centerOf)
         {
             self.NeedsGeometry("center");
-            if (centerOf == CenterOf.Mass || (centerOf == CenterOf.Geometry && self.TryGetPlane is not null))
+            if (centerOf == CenterOf.Mass || (centerOf == CenterOf.Geometry && self.TryGetPlane(out _)))
                 return TopoUtil.FaceCenter(self);
             if (centerOf == CenterOf.BoundingBox)
                 return self.Bounds().Center;

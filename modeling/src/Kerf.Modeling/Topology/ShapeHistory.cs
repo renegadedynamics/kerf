@@ -1,3 +1,4 @@
+using System.Diagnostics.Contracts;
 using System.Collections.Immutable;
 
 namespace Kerf.Modeling;
@@ -106,21 +107,21 @@ public sealed class ModelHistory
     /// and changes the root Location; each child is normalised by its root Location so repeated instances keep
     /// their relative placements. Sub-shapes whose Location didn't change are left untouched.
     /// </summary>
-    public static ModelHistory FromRelocation(Shape existingInputs, Shape after)
+    public static ModelHistory FromRelocation(Shape before, Shape after)
     {
         var entries = new List<ShapeHistoryEntry>();
-        var beforeToLocal = existingInputs.Placement.Inverted();
+        var beforeToLocal = before.Placement.Inverted();
         var afterToLocal = after.Placement.Inverted();
         var placed = new Dictionary<Shape, Shape>(ShapeComparer.Same);
         foreach (var sub in TrackedSubshapes([after]))
             placed[sub.Moved(afterToLocal)] = sub;
-        foreach (var sub in TrackedSubshapes([existingInputs]))
+        foreach (var sub in TrackedSubshapes([before]))
         {
             var key = sub.Moved(beforeToLocal);
             if (placed.TryGetValue(key, out var moved) && !moved.IsSame(sub))
                 entries.Add(new(sub, ShapeHistoryKind.Modified, [moved]));
         }
-        return new ModelHistory(ShapeHistory.Create(entries), [existingInputs], []);
+        return new ModelHistory(ShapeHistory.Create(entries), [before], []);
     }
 
     /// <summary>
@@ -335,14 +336,15 @@ public sealed class ModelHistory
     }
 
     /// <summary>
-    /// This record extended with the knowledge that <paramref name="existingInputs"/> was rebuilt into
+    /// This record extended with the knowledge that <paramref name="before"/> was rebuilt into
     /// <paramref name="after"/>: for what an algorithm did but doesn't say.
     /// </summary>
-    public ModelHistory WithModified(Shape existingInputs, Shape after)
+    [Pure]
+    public ModelHistory WithModified(Shape before, Shape after)
     {
-        if (!IsSupportedType(existingInputs))
+        if (!IsSupportedType(before))
             return this;
-        var history = ShapeHistory.Create([.. _wrapped.Entries, new(existingInputs, ShapeHistoryKind.Modified, [after])]);
+        var history = ShapeHistory.Create([.. _wrapped.Entries, new(before, ShapeHistoryKind.Modified, [after])]);
         return new ModelHistory(history, ExistingInputs, AddedInputs);
     }
 

@@ -1,3 +1,4 @@
+using System.Diagnostics.Contracts;
 using Kerf.Exchange;
 using System.Collections.Immutable;
 using System.Text;
@@ -128,6 +129,7 @@ public sealed class ExportDxf : Export2D
     /// <param name="lineType">Its line type; null for a solid line.</param>
     /// <exception cref="ArgumentException">The name is empty, invalid or already used, or the line weight isn't a
     /// standard one.</exception>
+    [Pure]
     public ExportDxf WithLayer(string name, ColorIndex? color = null, double? lineWeight = null, LineType? lineType = null)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -141,6 +143,7 @@ public sealed class ExportDxf : Export2D
     /// <param name="shape">The shape: an edge, a wire, a face, a sketch, or anything else with edges.</param>
     /// <param name="layer">The layer's name; empty for the default layer, <c>"0"</c>.</param>
     /// <exception cref="ArgumentException">There is no layer of that name: add it first with <see cref="WithLayer"/>.</exception>
+    [Pure]
     public ExportDxf WithShape(IShape shape, string layer = "")
     {
         ArgumentNullException.ThrowIfNull(shape);
@@ -180,6 +183,7 @@ public sealed class ExportDxf : Export2D
     /// <param name="notesLayer">The notes' layer, added if there's none of that name and the drawing has notes; null to
     /// leave the notes out.</param>
     /// <exception cref="ArgumentException">A layer name is invalid.</exception>
+    [Pure]
     public ExportDxf WithDrawing(LineDrawing drawing, string visibleLayer = "visible", string? hiddenLayer = "hidden",
                                 string? notesLayer = "notes")
     {
@@ -212,6 +216,7 @@ public sealed class ExportDxf : Export2D
     /// <param name="notes">The notes, from <see cref="DrawingNote.Make"/>.</param>
     /// <param name="layer">The layer's name; empty for the default layer, <c>"0"</c>.</param>
     /// <exception cref="ArgumentException">There is no layer of that name: add it first with <see cref="WithLayer"/>.</exception>
+    [Pure]
     public ExportDxf WithNotes(IEnumerable<DrawingNote> notes, string layer = "")
     {
         ArgumentNullException.ThrowIfNull(notes);

@@ -100,7 +100,7 @@ public class SolidSmokeTests
     {
         var face = Face.Make(Wire.MakeRect(4, 2));
         Check.AlmostEqual(8, face.Area);
-        Assert.NotNull(face.TryGetPlane);
+        Assert.True(face.TryGetPlane(out _));
         Check.AlmostEqual(4, face.Length!.Value);
         Check.AlmostEqual(2, face.Width!.Value);
         Assert.Equal("RECTANGLE", face.Geometry);

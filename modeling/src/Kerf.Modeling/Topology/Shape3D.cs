@@ -29,8 +29,8 @@ public static partial class Shape3DExtensions
         }
 
         /// <summary>
-        /// The edges of this shape chamfered by <paramref name="length"/> (and <paramref name="secondLength"/> on the other side, for an
-        /// asymmetric chamfer), measured on <paramref name="face"/> if given (which the edges must belong to), and past tight
+        /// The edgeItems of this shape chamfered by <paramref name="length"/> (and <paramref name="secondLength"/> on the other side, for an
+        /// asymmetric chamfer), measured on <paramref name="face"/> if given (which the edgeItems must belong to), and past tight
         /// corners as <paramref name="options"/> say.
         /// </summary>
         /// <exception cref="ArgumentException">An edge isn't on the face, or the options' time limit isn't positive (other than
@@ -40,27 +40,27 @@ public static partial class Shape3DExtensions
         /// double, double?, double?, Face?, Kerf.Fillets.ChamferOptions?)"/> returns it as a result, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>,
         /// or <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the face isn't this shape's own.
         /// </exception>
-        public Shape Chamfer(double length, double? secondLength, IEnumerable<Edge> edgeList, Face? face = null, Kerf.Fillets.ChamferOptions? options = null)
+        public Shape Chamfer(double length, double? secondLength, IEnumerable<Edge> edges, Face? face = null, Kerf.Fillets.ChamferOptions? options = null)
         {
-            var edges = edgeList.ToList();
+            var edgeItems = edges.ToList();
             if (options?.Timeout is { } timeLimit && timeLimit != Timeout.InfiniteTimeSpan
                 && (timeLimit <= TimeSpan.Zero || timeLimit > TimeSpan.FromMilliseconds(uint.MaxValue - 1.0)))
                 throw new ArgumentOutOfRangeException(nameof(options), timeLimit, "A chamfer's time limit must be positive and at most 49 days, or Timeout.InfiniteTimeSpan for none.");
             // Edges or a face from another copy of the shape have no faces in this one, and the kernel would refuse them anyway
-            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to chamfer") is { } foreignEdges)
+            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreignEdges)
                 throw foreignEdges;
             if (face is { } reference && Failures.Foreign(self.Faces().Select(f => (Shape)f), [reference], "face", "to measure the chamfer on") is { } foreignFace)
                 throw foreignFace;
             if (face is { } onFace)
             {
                 var faceEdges = onFace.Edges();
-                if (edges.Any(e => !faceEdges.Contains(e, ShapeComparer<Edge>.Same)))
-                    throw new ArgumentException("Some edges are not part of the face");
+                if (edgeItems.Any(e => !faceEdges.Contains(e, ShapeComparer<Edge>.Same)))
+                    throw new ArgumentException("Some edgeItems are not part of the face");
             }
             var graph = ShapeGraph.Of(self.AsShape());
             var distance2 = secondLength is { } l2 && l2 != 0 ? l2 : length;
             var specs = new List<EdgeChamfer>();
-            foreach (var edge in edges)
+            foreach (var edge in edgeItems)
             {
                 Face topoFace;
                 if (face is { } given)
@@ -120,34 +120,34 @@ public static partial class Shape3DExtensions
             return (shape);
         }
 
-        /// <summary>The edges of this shape filleted with a radius.</summary>
+        /// <summary>The edgeItems of this shape filleted with a radius.</summary>
         /// <exception cref="ModelingException">
-        /// The fillet can't be made: the shorthand's failure, whose message says which edges failed and why.
+        /// The fillet can't be made: the shorthand's failure, whose message says which edgeItems failed and why.
         /// <see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double)"/> returns it as a result, with the code
         /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
         /// when an edge isn't this shape's own.
         /// </exception>
-        public Shape Fillet(double radius, IEnumerable<Edge> edgeList)
+        public Shape Fillet(double radius, IEnumerable<Edge> edges)
         {
-            var edges = edgeList.Select(e => e).ToList();
+            var edgeItems = edges.Select(e => e).ToList();
             // As a chamfer's: said as the selection's fault, not as an argument the kernel refused
-            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to fillet") is { } foreign)
+            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                 throw foreign;
-            var filleted = self.AsShape().Fillet(edges, radius);
+            var filleted = self.AsShape().Fillet(edgeItems, radius);
             if (!filleted.TryGetValue(out var built))
             {
                 string details = "";
                 try
                 {
-                    details = Shape3DExtensions.FilletFailureDetails(filleted.Diagnostics, edges);
+                    details = Shape3DExtensions.FilletFailureDetails(filleted.Diagnostics, edgeItems);
                 }
                 catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
                 {
                     // Diagnostics mustn't mask the kernel's failure (nor running out of memory, nor a cancel: decision 1943)
                 }
-                // What doesn't fit says so, and with several edges, which of them the algorithm failed on
+                // What doesn't fit says so, and with several edgeItems, which of them the algorithm failed on
                 string message = Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
-                    ? edges.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
+                    ? edgeItems.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
                     // An edge it would leave sharp, named (decision 2972)
                     : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message is { } notRounded ? notRounded
                     : $"The fillet with a radius of {Formatting.Number(radius)}{details} failed; try a smaller radius, or MaxFillet "
@@ -155,13 +155,13 @@ public static partial class Shape3DExtensions
                 const string advice = "Try a smaller radius, or MaxFillet to find the largest that works.";
                 if (filleted.TryGetInvalid(out var invalid))
                     // A result that isn't valid is described from its own report; one the kernel failed for a reason of its own (its
-                    // edges cross, fillet.self-intersecting) keeps that error and its edges, carrying the shape (decision 2123)
+                    // edgeItems cross, fillet.self-intersecting) keeps that error and its edgeItems, carrying the shape (decision 2123)
                     throw filleted.Error!.Code == DiagnosticCode.InvalidResult
                         ? Failures.Invalid(invalid.Shape, invalid.Shape.Validate(), $"The fillet with a radius of {Formatting.Number(radius)}", advice)
                         : Failures.Expected(ModelingDiagnostics.FilletFailed, advice, filleted);
-                // The edges at fault, for a program to show: those of the contours the kernel says failed. Where it names none
-                // ("there are no suitable edges"), none: that the fillet concerns every edge given doesn't make each at fault, and a
-                // program would draw innocent edges as failing. Empty means not known which
+                // The edgeItems at fault, for a program to show: those of the contours the kernel says failed. Where it names none
+                // ("there are no suitable edgeItems"), none: that the fillet concerns every edge given doesn't make each at fault, and a
+                // program would draw innocent edgeItems as failing. Empty means not known which
                 throw Failures.Expected(ModelingDiagnostics.FilletFailed, message, filleted.Diagnostics, Failures.Failed(filleted.Diagnostics),
                                         Shape3DExtensions.EdgesAtFault(filleted.Diagnostics));
             }
@@ -171,7 +171,7 @@ public static partial class Shape3DExtensions
         }
 
         /// <summary>
-        /// The largest fillet radius the edges take: for straight edges between planes and circles between planes, cylinders and cones, what the geometry gives, if that can be
+        /// The largest fillet radius the edgeItems take: for straight edgeItems between planes and circles between planes, cylinders and cones, what the geometry gives, if that can be
         /// built, or else that less what the shape's tolerance there needs, if that can; otherwise found by a binary search to within
         /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit.
         /// </summary>
@@ -182,24 +182,24 @@ public static partial class Shape3DExtensions
         /// upper bound without trying.
         /// </returns>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
-        public Result<double> FindMaximumFilletRadius(IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10)
+        public Result<double> FindMaximumFilletRadius(IEnumerable<Edge> edges, double tolerance = 0.1, int maxIterations = 10)
         {
             if (!self.IsValid)
                 throw new ArgumentException("Invalid Shape");
-            var edges = edgeList.Select(e => e).ToList();
-            // No edges is misuse, as for FilletSizeLimit, rather than the kernel's own argument error
-            if (edges.Count == 0)
-                throw new ArgumentException("No edges are given.", nameof(edgeList));
+            var edgeItems = edges.Select(e => e).ToList();
+            // No edgeItems is misuse, as for FilletSizeLimit, rather than the kernel's own argument error
+            if (edgeItems.Count == 0)
+                throw new ArgumentException("No edgeItems are given.", nameof(edges));
             // As Fillet's: the selection's failure, where the kernel refused the argument
-            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to fillet") is { } foreign)
+            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                 return Result<double>.Failure(foreign.Diagnostics);
-            return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edges), r => self.AsShape().Fillet(edges, r).IsSuccess,
+            return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems), r => self.AsShape().Fillet(edgeItems, r).IsSuccess,
                                              2 * self.Bounds().Diagonal, tolerance, maxIterations, ModelingDiagnostics.FilletFailed, "fillet radius");
         }
 
         /// <summary>
-        /// The largest chamfer length the edges take, as one length on both faces: what the geometry gives (the tightest convex arc
-        /// in a face beside them, or the width of a face beside straight edges and rims), if that can be built, or else that less what
+        /// The largest chamfer length the edgeItems take, as one length on both faces: what the geometry gives (the tightest convex arc
+        /// in a face beside them, or the width of a face beside straight edgeItems and rims), if that can be built, or else that less what
         /// the shape's tolerance there needs, if that can (an arc's radius, where the edge closes to a point, less twice its tolerance);
         /// otherwise found by the same binary search as <c>MaxFillet</c>, to within <paramref name="tolerance"/>, which doesn't try
         /// what the geometry says can't fit. build123d has no <c>max_chamfer</c>.
@@ -211,16 +211,16 @@ public static partial class Shape3DExtensions
         /// upper bound without trying.
         /// </returns>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
-        public Result<double> FindMaximumChamferDistance(IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10)
+        public Result<double> FindMaximumChamferDistance(IEnumerable<Edge> edges, double tolerance = 0.1, int maxIterations = 10)
         {
             if (!self.IsValid)
                 throw new ArgumentException("Invalid Shape");
-            var edges = edgeList.Select(e => e).ToList();
-            if (edges.Count == 0)
-                throw new ArgumentException("No edges are given.", nameof(edgeList));
-            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to chamfer") is { } foreign)
+            var edgeItems = edges.Select(e => e).ToList();
+            if (edgeItems.Count == 0)
+                throw new ArgumentException("No edgeItems are given.", nameof(edges));
+            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreign)
                 return Result<double>.Failure(foreign.Diagnostics);
-            return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edges), d => self.AsShape().Chamfer(edges, d).IsSuccess,
+            return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edgeItems), d => self.AsShape().Chamfer(edgeItems, d).IsSuccess,
                                              2 * self.Bounds().Diagonal, tolerance, maxIterations, ModelingDiagnostics.ChamferFailed, "chamfer length");
         }
 

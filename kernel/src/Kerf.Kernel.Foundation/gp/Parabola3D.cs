@@ -63,13 +63,13 @@ public readonly partial struct Parabola3D : IEquatable<Parabola3D>
     }
 
     /// <summary>A copy with this focal length.</summary>
-    /// <exception cref="ArgumentException"><paramref name="focal"/> is negative.</exception>
-    public readonly Parabola3D WithFocalLength(double focal)
+    /// <exception cref="ArgumentException"><paramref name="focalLength"/> is negative.</exception>
+    public readonly Parabola3D WithFocalLength(double focalLength)
     {
-        double focalLength = _focalLength;
-        Refusal.ArgumentIf(!(focal >= 0.0), FailureKind.ConstructionError, "gp_Parab::SetFocal() - focal length should be >= 0");
-        focalLength = focal;
-        return new Parabola3D(_pos, focalLength);
+        double length = _focalLength;
+        Refusal.ArgumentIf(!(focalLength >= 0.0), FailureKind.ConstructionError, "gp_Parab::SetFocal() - focal length should be >= 0");
+        length = focalLength;
+        return new Parabola3D(_pos, length);
     }
 
     /// <summary>A copy moved so that its apex is <paramref name="point"/>; its directions stay.</summary>
