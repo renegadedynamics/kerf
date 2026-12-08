@@ -500,6 +500,46 @@ public class BRepOffsetAPI_ThruSectionsTests
         }
     }
 
+    // Decision 44002, on a ring: circles A, B, C, D round a circle of radius 30, and A again; each vertex's history is a
+    // lateral edge per gap, the last from D back to A
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_closed_ruled_ring_of_circles_chains_its_lateral_edges_round_the_ring(bool theSolid)
+    {
+        static Wire RingCircle(double theDegrees)
+        {
+            double aT = theDegrees * Math.PI / 180;
+            Frame3D aFrame = new(new Point3D(30 * Math.Cos(aT), 30 * Math.Sin(aT), 0), new Direction3D(-Math.Sin(aT), Math.Cos(aT), 0));
+            return new MakeWire(new MakeEdge(new Circle3D(aFrame, 5)).Edge()).Wire();
+        }
+        Wire[] aRing = [RingCircle(0), RingCircle(90), RingCircle(180), RingCircle(270)];
+        ThruSections aLoft = new(theSolid, true);
+        foreach (Wire aW in aRing)
+        {
+            aLoft.AddWire(aW);
+        }
+        aLoft.AddWire(aRing[0]);
+        aLoft.Build();
+        Assert.True(aLoft.IsDone);
+        IndexedSet<Shape> aResultMap = new(ShapeHasher.Instance);
+        Exploration.MapShapes(aLoft.Shape(), aResultMap);
+        IReadOnlyList<Shape> anEdges = aLoft.Generated(new Explorer(aRing[0], ShapeKind.Vertex).Current());
+        Assert.Equal(4, anEdges.Count);
+        for (int i = 0; i < 4; i++)
+        {
+            Edge anEdge = ShapeCasts.Edge(anEdges[i]);
+            Assert.True(aResultMap.Contains(anEdge));
+            Assert.DoesNotContain(anEdges.Take(i), e => e.IsSame(anEdge));
+            // its ends on sections i and i + 1 (the fourth back on the first): each end 5 from that section's center
+            Exploration.Vertices(anEdge, out Vertex aFirst, out Vertex aLast);
+            int[] aOn = [.. new[] { Tool.Pnt(aFirst), Tool.Pnt(aLast) }.Select(p => Enumerable.Range(0, 4).Single(
+                k => Math.Abs(p.DistanceTo(new Point3D(30 * Math.Cos(k * Math.PI / 2), 30 * Math.Sin(k * Math.PI / 2), 0)) - 5) < 1e-7))];
+            Array.Sort(aOn);
+            Assert.Equal(i == 3 ? [0, 3] : new[] { i, i + 1 }, aOn);
+        }
+    }
+
     [Fact]
     public void A_point_between_sections_is_wrong_usage()
     {

@@ -1664,30 +1664,41 @@ internal class ThruSections : MakeShape
                     Exploration.MapShapes(section, ShapeKind.Edge, sectionEdges);
                     Exploration.MapShapes(section, ShapeKind.Vertex, sectionVertices);
                     Exploration.Vertices(edge2, out Vertex end1, out Vertex end2);
-                    firstVertex = sectionVertices.Contains(end2) ? end2 : end1;
                     eindex += _nbEdgesInSection;
+                    // Exactly one end of the last lateral edge is on section i, and exactly one edge of the next face
+                    // leaves it that isn't the last edge, degenerate or one of section i's edges; anything else is a map
+                    // the walk can't read, and the history is refused, loud, as OCCT's lookup was, rather than guessed
+                    bool onEnd1 = sectionVertices.Contains(end1), onEnd2 = sectionVertices.Contains(end2);
+                    if (onEnd1 == onEnd2)
+                    {
+                        throw new NoSuchObjectException(FormattableString.Invariant(
+                            $"BRepOffsetAPI_ThruSections::Generated: the lateral edge into section {i} has {(onEnd1 ? "both" : "neither")} of its ends on it (face {eindex})"));
+                    }
+                    firstVertex = onEnd2 ? end2 : end1;
                     firstFace = ShapeCasts.Face(allFaces.Value(eindex));
                     firstFace.Orient(Forward);
                     vEmap.Clear();
                     Exploration.MapShapesAndAncestors(firstFace, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
                     Edge next = new();
+                    int found = 0;
                     if (vEmap.ContainsKey(firstVertex))
                     {
                         for (NCollection_List<Shape>.Iterator elist2 = new(vEmap.GetValue(firstVertex)); elist2.More(); elist2.Next())
                         {
                             Edge candidate = ShapeCasts.Edge(elist2.Value());
-                            if (!candidate.IsSame(edge2) && !Tool.Degenerated(candidate) && !sectionEdges.Contains(candidate))
+                            if (candidate.IsSame(edge2) || Tool.Degenerated(candidate) || sectionEdges.Contains(candidate)
+                                || (found > 0 && candidate.IsSame(next)))
                             {
-                                next = candidate;
-                                break;
+                                continue; // a seam is listed twice, once in each orientation: the same edge
                             }
+                            next = candidate;
+                            found++;
                         }
                     }
-                    if (next.IsDefault)
+                    if (found != 1)
                     {
-                        // no lateral edge leaves that vertex in the next face: loud, as OCCT's lookup was
                         throw new NoSuchObjectException(FormattableString.Invariant(
-                            $"BRepOffsetAPI_ThruSections::Generated: no lateral edge leaves section {i} in face {eindex}"));
+                            $"BRepOffsetAPI_ThruSections::Generated: {(found == 0 ? "no" : found.ToString(System.Globalization.CultureInfo.InvariantCulture))} lateral edges leave section {i} in face {eindex}, where one should"));
                     }
                     edge2 = next;
                     _generated.Append(edge2);
