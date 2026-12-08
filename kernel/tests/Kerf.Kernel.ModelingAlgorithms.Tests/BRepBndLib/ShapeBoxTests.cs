@@ -60,7 +60,7 @@ public class ShapeBoxTests
 
         // The sphere's both ways, the apex's loose box: each was read
         Assert.True(Sphere().CheckedBounds(optimal: true).IsKnown);
-        Assert.True(BoxFallbackTests.AcrossTheApex().CheckedBounds().IsKnown);
+        Assert.True(BoxFallbackTests.AcrossTheApex().CheckedBounds(optimal: false).IsKnown);
     }
 
     [Fact]

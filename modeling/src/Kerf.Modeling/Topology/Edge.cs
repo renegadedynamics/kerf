@@ -309,7 +309,7 @@ public static partial class EdgeExtensions
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find intersections of empty edge");
             // The axis becomes an edge at least as large as this edge and the axis's start
-            var diagonal = self.Bounds().Union(Vertex.Make(other.Origin).Bounds()).Diagonal;
+            var diagonal = self.BoxWithWarnings().Union(Vertex.Make(other.Origin).BoxWithWarnings()).Diagonal;
             return EdgeExtensions.CrossingsOf(self, Edge.MakeLine(other.Origin - other.Direction * diagonal, other.Origin + other.Direction * diagonal), tolerance);
         }
 
@@ -338,7 +338,7 @@ public static partial class EdgeExtensions
                 points.Add(new Point3D(i / 100.0, tangent, 0));
             }
             var tanCurve = Edge.MakeSpline(points);
-            var box = tanCurve.Bounds();
+            var box = tanCurve.BoxWithWarnings();
             int minRange = 360 * (int)Math.Floor(box.Minimum.Y / 360);
             int maxRange = 360 * (int)Math.Ceiling(box.Maximum.Y / 360);
             var intercepts = new List<Point3D>();

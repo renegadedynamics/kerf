@@ -399,7 +399,7 @@ public class EmptyShapeGeometryQueriesTests
     [Fact]
     public void OrientedBoundingBoxOfNothing()
     {
-        var box = default(Solid).OrientedBounds();
+        var box = default(Solid).OrientedBoxOf();
         Assert.True(box.IsEmpty);
         Assert.Equal((0.0, 0.0, 0.0), (box.Size.X, box.Size.Y, box.Size.Z));
         Assert.Equal(Plane.XY, box.Plane);

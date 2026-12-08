@@ -392,7 +392,7 @@ public static partial class FaceExtensions
             if (centerOf == CenterOf.Mass || (centerOf == CenterOf.Geometry && self.TryGetPlane(out _)))
                 return TopoUtil.FaceCenter(self);
             if (centerOf == CenterOf.BoundingBox)
-                return self.Bounds().Center;
+                return self.BoxWithWarnings().Center;
             return TopoUtil.FacePosition(self, 0.5, 0.5);
         }
 

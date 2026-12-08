@@ -37,7 +37,7 @@ What changes behaviour, not only a name:
   `Assembly`) and the kernel's on the kernel's shapes**, so code with both `Kerf.Measurement` and `Kerf.Modeling` in
   scope has one member to call (before, `solid.Bounds()` was ambiguous there). All are tight by default; a kernel shape's
   box needs `using Kerf.Measurement`, and doesn't raise the measured-box warnings into `Warnings` (it carries them in its
-  `CheckedBounds`).
+  `CheckedBounds`); a default (null) kernel shape's box throws, as the kernel's always has, where an empty part's is empty.
 - **A vector's `Transformed(GeneralTransform3D)` turns it as a vector**, without the translation, as the kernel's
   `Transformed(Transform3D)` does (before, as `Transform`, it moved the point at its tip, unless `isDirection`, which is
   gone: `.Normalized()` gives a direction).

@@ -190,7 +190,7 @@ internal static class TaperHollow
         var angle = Math.Asin(sine) / Constants.DegToRad;
         // Rounded corners (decision 2923): a wall that is a cone whose apex is a vertex of the near cap, the round the taper
         // made about that vertex; the taper is rebuilt with those corners rounded
-        var size = Math.Max(1, near.Bounds().Diagonal);
+        var size = Math.Max(1, near.BoxWithWarnings().Diagonal);
         var vertices = near.Vertices();
         var apexes = new List<Point3D>();
         // (a round's face is its two rulings from the apex and its arc at the far end, its apex's edge degenerate, so three
@@ -211,7 +211,7 @@ internal static class TaperHollow
     /// </summary>
     internal static bool LiesOn(Solid solid, Taper taper, Solid longer)
     {
-        var size = Math.Max(1, solid.Bounds().Diagonal);
+        var size = Math.Max(1, solid.BoxWithWarnings().Diagonal);
         var within = SameWithin * size;
         bool IsCap(Face f) => f.GeomType == GeometryKind.Plane && Math.Abs(f.NormalAt().Normalized().Dot(taper.Up)) > 1 - 1e-12;
         var ourWalls = solid.Faces().Where(f => !f.IsSame(taper.Near) && !f.IsSame(taper.Far)).ToList();
@@ -265,7 +265,7 @@ internal static class TaperHollow
         var (ours, theirs) = (solid.Faces(), rebuilt.Faces());
         if (ours.Count != theirs.Count)
             return false;
-        var size = Math.Max(1, solid.Bounds().Diagonal);
+        var size = Math.Max(1, solid.BoxWithWarnings().Diagonal);
         var volume = solid.Volume;
         if (!(Math.Abs(volume - rebuilt.Volume) <= 3 * TopoUtil.Measured.Tolerance * Math.Abs(volume)))
             return false;
@@ -463,7 +463,7 @@ internal static class TaperHollow
         // A slope so slight that the sides move along the extrusion past ten thousand times the part's size is all but a
         // prism's: the taper carried on that far loses more to rounding than the shell's tolerance (3e-7°, its open top
         // 1.04e-7 off: the review of e7b02401d), so the kernel's offset shells it as it does a prism
-        if (Math.Abs(thickness / Math.Sin(taper.Angle * Constants.DegToRad)) > 1e4 * Math.Max(1, solid.Bounds().Diagonal))
+        if (Math.Abs(thickness / Math.Sin(taper.Angle * Constants.DegToRad)) > 1e4 * Math.Max(1, solid.BoxWithWarnings().Diagonal))
             return null;
         // Only the caps may be left open: a side left open needs its neighbours carried on to meet it
         var (nearOpen, farOpen) = (false, false);
@@ -530,7 +530,7 @@ internal static class TaperHollow
                 if (Math.Abs(turn) <= 1e-6 && ta.Dot(tb) > 0 || turn * side > 0)
                     continue;
                 // A corner the taper rounds is smooth in the solid, its sides tangent to its cone (decision 2923)
-                if (taper.Rounding is { } rounded && rounded.At.Any(p => p.DistanceTo(a[^1]) <= SameWithin * Math.Max(1, taper.Profile.Bounds().Diagonal)))
+                if (taper.Rounding is { } rounded && rounded.At.Any(p => p.DistanceTo(a[^1]) <= SameWithin * Math.Max(1, taper.Profile.BoxWithWarnings().Diagonal)))
                     continue;
                 var straight = edges[k].GeomType == GeometryKind.Line && edges[(k + 1) % edges.Count].GeomType == GeometryKind.Line;
                 found.Add(new Concave(a[^1], (1.0 * side) * ta.Cross(up), (1.0 * side) * tb.Cross(up), straight));
@@ -726,7 +726,7 @@ internal static class TaperHollow
         var (cutBelow, cutAbove) = (a > 0, b < 0 || b > 0 && b < length);
         if (cutBelow || cutAbove)
         {
-            var size = 4 * (region.Bounds().Diagonal + Math.Abs(a) + Math.Abs(b));
+            var size = 4 * (region.BoxWithWarnings().Diagonal + Math.Abs(a) + Math.Abs(b));
             var origin = taper.Profile.Center();
             var from = cutBelow ? a : b - size;
             var to = cutAbove ? b : from + size;

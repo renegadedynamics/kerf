@@ -134,7 +134,7 @@ public static partial class CompoundExtensions
                 return TopoUtil.MassProperties(self, measured).CenterOfMass;
             }
             default:
-                return self.Bounds().Center;
+                return self.BoxWithWarnings().Center;
         }
     }
 

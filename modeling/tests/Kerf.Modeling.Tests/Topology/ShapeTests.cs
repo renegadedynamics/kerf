@@ -596,7 +596,7 @@ public class ShapeTests
         Assert.True(empty.IsSame(default(Solid)));
         Assert.True(empty.IsSameAndOriented(default(Solid)));
         Assert.True(empty.IsValid);
-        var emptyBbox = empty.Bounds();
+        var emptyBbox = empty.BoxWithWarnings();
         Assert.Equal((0.0, 0.0, 0.0), (emptyBbox.Size.X, emptyBbox.Size.Y, emptyBbox.Size.Z));
         Check.Same(empty, empty.Mirrored(Plane.XY));
         Check.AlmostEqual(0, TopoUtil.KindMeasure(empty), 5);

@@ -316,6 +316,8 @@ public static partial class ShapeExtensions
         internal BoundingBox BoxWithWarnings(bool optimal = true) => BoxOf(self.AsShape(), optimal);
 
         internal ShapeBox CheckedBox(bool optimal = true) => CheckedBoxOf(self.AsShape(), optimal);
+
+        internal OrientedBox OrientedBoxOf() => self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self.AsShape());
     }
 
     extension(ModelShape self)

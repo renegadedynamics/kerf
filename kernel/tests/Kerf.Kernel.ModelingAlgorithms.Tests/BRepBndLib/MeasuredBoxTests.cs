@@ -143,7 +143,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     public void A_known_box_isnt_measured()
     {
         Face face = ApexOnItsEdge();
-        ShapeBox loose = face.CheckedBounds();
+        ShapeBox loose = face.CheckedBounds(optimal: false);
         Assert.Equal(ShapeBoxKind.Known, loose.Kind);
         Assert.Equal(0.0, loose.Tolerance);
         Assert.Equal(face.Bounds(optimal: false), loose.Box);
@@ -252,7 +252,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
             var threads = Enumerable.Range(0, got.Length).Select(i => new Thread(() =>
             {
                 start.SignalAndWait();
-                got[i] = i % 3 == 2 ? face.CheckedBounds() : face.CheckedBounds(optimal: true);
+                got[i] = i % 3 == 2 ? face.CheckedBounds(optimal: false) : face.CheckedBounds();
                 gotMoved[i] = moved.CheckedBounds(optimal: true);
             })).ToList();
             threads.ForEach(t => t.Start());
@@ -273,7 +273,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     public void The_default_deflection_of_a_measured_box_is_said()
     {
         Face face = ApexOnItsEdge();
-        ShapeBox loose = face.CheckedBounds();
+        ShapeBox loose = face.CheckedBounds(optimal: false);
         Assert.True(loose.IsKnown);
         ShapeBox tight = face.CheckedBounds(optimal: true);
         Result<double> deflection = Mesher.EstimatedDeflection(face, tight, 1e-3);

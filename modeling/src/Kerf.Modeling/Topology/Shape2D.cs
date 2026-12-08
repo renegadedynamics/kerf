@@ -150,10 +150,10 @@ public static partial class Shape2DExtensions
                     else
                     {
                         // Leave out edges on the boundary of the overlap, which aren't crossings
-                        var commonEdges = commonFaces.SelectMany(f => f.Edges()).Select(ce => (Edge: ce, Box: ce.Bounds(optimal: false))).ToList();
+                        var commonEdges = commonFaces.SelectMany(f => f.Edges()).Select(ce => (Edge: ce, Box: ce.BoxWithWarnings(optimal: false))).ToList();
                         foreach (var edge in sectionEdges)
                         {
-                            var box = edge.Bounds(optimal: false);
+                            var box = edge.BoxWithWarnings(optimal: false);
                             if (!commonEdges.Any(ce => box.IntersectsNear(ce.Box, tolerance) && edge.DistanceTo(ce.Edge) <= tolerance))
                                 results.Add(edge);
                         }

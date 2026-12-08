@@ -498,7 +498,7 @@ public static partial class Shape3DExtensions
     // is one)
     private static bool HasConeApex(Shape target)
     {
-        var size = Math.Max(1, target.Bounds().Diagonal);
+        var size = Math.Max(1, target.BoxWithWarnings().Diagonal);
         foreach (var face in target.Faces())
             if (face.GeomType == GeometryKind.Cone && face.TryGetSurface(out var surface) && surface is ConicalSurface cone
                 && face.DistanceTo(cone.Apex) <= 1e-7 * size)

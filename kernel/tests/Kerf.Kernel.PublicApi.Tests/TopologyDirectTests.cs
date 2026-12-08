@@ -236,8 +236,8 @@ public class TopologyDirectTests
         Assert.True(d.Parallel);
         Assert.True(d.IncludeInternalVertices);
         Assert.Null(d.EdgeDeflection);
-        Assert.True(d.LinearDeflection > 0);
-        Assert.True(d.AngularDeflection > 0);
+        Assert.Null(d.LinearDeflection);    // unset: the kernel meshes to 0.001, the modelling layer to its own (R1, review 1)
+        Assert.Null(d.AngularDeflection);   // unset: 0.5 rad in the kernel
         Assert.True(d.MinSize >= 0);
         Assert.Equal(0.01, new MeshOptions { EdgeDeflection = 0.01 }.EdgeDeflection);
 

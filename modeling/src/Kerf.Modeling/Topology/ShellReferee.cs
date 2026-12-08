@@ -38,10 +38,10 @@ internal static class ShellReferee
                          $"it came out in {solidsOut} solid{(solidsOut == 1 ? "" : "s")} from {solidsIn}, so a wall is missing or cut through somewhere");
         // The input's surface less its openings, which the shell doesn't offset; each face with its box, so a point is
         // measured only against the faces whose boxes come within the thickness and a little of it
-        var faces = input.Faces().Where(f => !openings.Any(o => o.IsSame(f))).Select(f => (Face: f, Box: f.Bounds())).ToList();
+        var faces = input.Faces().Where(f => !openings.Any(o => o.IsSame(f))).Select(f => (Face: f, Box: f.BoxWithWarnings())).ToList();
         // The edges and vertices of the openings, where the walls meet them
         var rims = openings.SelectMany(o => o.Edges().Select(e => (Shape)e).Concat(o.Vertices().Select(v => (Shape)v))).ToList();
-        var size = Math.Max(1, input.Bounds().Diagonal);
+        var size = Math.Max(1, input.BoxWithWarnings().Diagonal);
         var depth = Math.Abs(thickness);
         var onInput = Math.Max(tolerance, 1e-7 * size);
         var openingSurfaces = openings.Select(f => f.AsSurface()).ToList();
@@ -217,7 +217,7 @@ internal static class ShellReferee
     // and its classifications misled; a point projected onto a torus could fall past the face: the review of e7b02401d.)
     private static List<Point3D>? Points(Face face)
     {
-        var size = Math.Max(1e-3, face.Bounds().Diagonal);
+        var size = Math.Max(1e-3, face.BoxWithWarnings().Diagonal);
         var meshed = Kerf.Meshing.Mesher.Mesh(face, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.05 * size, AngularDeflection = 0.5, Parallel = false });
         if (Seams.Value?.MeshFails?.Invoke(face) == true || !meshed.TryGetValue(out var mesh))
             return null;

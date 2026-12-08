@@ -40,11 +40,11 @@ public static partial class ShapeExtensions
             var faceList = faces.ToList();
             var pathLength = path.Length;
             var shapeCenter = self.Center();
-            var firstMinX = faceList[0].Bounds().Minimum.X;
+            var firstMinX = faceList[0].BoxWithWarnings().Minimum.X;
             var projected = new List<Face>();
             foreach (var face in faceList)
             {
-                var box = face.Bounds();
+                var box = face.BoxWithWarnings();
                 var faceCenterX = (box.Minimum.X + box.Maximum.X) / 2;
                 var relative = start + (faceCenterX - firstMinX) / pathLength;
                 var pathPosition = path.PositionAt(relative);
@@ -81,7 +81,7 @@ public static partial class ShapeExtensions
     {
         var label = (shape.Type).ToString();
         var position = caption + (showCenter
-            ? shape.Bounds().Center.Describe("G6")
+            ? shape.BoxWithWarnings().Center.Describe("G6")
             : new Location(shape.Placement).Origin.Describe("G6"));
         var children = new List<DisplayNode>();
         foreach (var child in shape.Children)

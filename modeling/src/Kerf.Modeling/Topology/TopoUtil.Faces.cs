@@ -338,7 +338,7 @@ internal static partial class TopologyUtils
     public static double FindMaxDimension(IEnumerable<Shape> shapes)
     {
         var composite = TopoUtil.MakeCompound(shapes.Select(s => s));
-        return composite.Bounds().Diagonal;
+        return composite.BoxWithWarnings().Diagonal;
     }
 
     /// <summary>The edges of <paramref name="combined"/> that none of <paramref name="objects"/> had.</summary>

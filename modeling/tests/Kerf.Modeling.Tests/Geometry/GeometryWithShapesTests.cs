@@ -253,8 +253,8 @@ public class BoundBoxWithShapesTests
     public void EmptyShapeConstructor()
     {
         var emptyShape = default(Solid);
-        var expected = emptyShape.Bounds();
-        var bbox = emptyShape.Bounds();
+        var expected = emptyShape.BoxWithWarnings();
+        var bbox = emptyShape.BoxWithWarnings();
         Assert.True(bbox.IsEmpty);
         Assert.Equal(expected, bbox);   // the kernel's box has no corners when empty, where the layer's had the origin
         Assert.Throws<InvalidOperationException>(() => bbox.Minimum);
@@ -264,7 +264,7 @@ public class BoundBoxWithShapesTests
     [Fact]
     public void EmptyBoxPredicates()
     {
-        var empty = default(Solid).Bounds();
+        var empty = default(Solid).BoxWithWarnings();
         var box = Box(new Point3D(0, 0, 0), new Point3D(1, 1, 1));
         Assert.False(empty.Covers(box));
         Assert.False(empty.CoveredBy(box));
