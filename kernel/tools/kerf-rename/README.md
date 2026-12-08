@@ -59,6 +59,33 @@ line's new text), then the **rebinding check**: every name whose text is an old 
 and after; a site whose symbol after isn't the one before, renamed (found by the declaration's position mapped through
 the edits), is listed. That is where a new name captures a call that meant another member (rename spec, risk 2).
 
+## Angles: `wrap-angles` (unit ANG)
+
+0.11.0 makes every public angle a `Kerf.Geometry.Angle`, made only by `Angle.FromDegrees`/`FromRadians` and read only by
+`.Degrees`/`.Radians`. The signatures change by hand; `wrap-angles` rewrites their call sites, binding them on the code
+*before* the signatures change (so run it first, on a tree that compiles):
+
+```sh
+dotnet $TOOL wrap-angles --solution Kerf.slnx --table angles.tsv     [--internal-callers Kerf.Kernel.Foundation ...] [--dry-run] --report report.txt
+```
+
+The table (`docs/name-map/renames/0.11.0-angles.tsv`) has one row per angle: `member` (as the baselines print it, a
+constructor as `Type.Type`, an extension block's member as its static class's), `slot` (a parameter's name, `return`
+for a method's result, `value` for a property or field), `unit` (`degrees` or `radians`, the number's unit before ANG)
+and an optional `keeps-double` (the kernel keeps an internal `double` overload of that member).
+
+- An argument bound to a listed parameter, and the right side of an assignment or initializer of a listed property,
+  is written `Angle.FromDegrees(e)` or `Angle.FromRadians(e)`.
+- A listed result or property read used as a number gets `.Degrees` or `.Radians` (`?.` when it is nullable).
+- A listed result passed straight to a listed parameter in the same unit is left alone: the angle flows.
+- `x * DegToRad` (or `* (Math.PI / 180)`) given in radians becomes `Angle.FromDegrees(x)`, and a radian result times
+  `RadToDeg` becomes `.Degrees`: the same multiplication the angle makes, so the same bits. Nothing else is collapsed.
+- `keeps-double` rows aren't wrapped in the `--internal-callers` assemblies, which see the internal overload.
+- `default`/`null` arguments and compound assignments are listed for hand work. A name the new code captures (a member
+  called `Angle` in scope) is left for the compiler to find.
+
+`ang-lane.sh` runs it for a lane branched before ANG (below).
+
 ### A lane branched before R1
 
 In the lane's worktree, on its branch (the lane doesn't have the script, so it is read from R1's branch):
