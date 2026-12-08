@@ -24,6 +24,9 @@ public class ImmutabilityGuardTests
         ["Kerf.Booleans.BooleanVolumes.s_proofsInParallel"] =
             "Internal and [ThreadStatic]: the inputs'-faces proofs this thread has classified in parallel, read by the test that "
             + "they give what one at a time gives (unit 15AR). Nothing reads it to decide a result.",
+        ["Kerf.Booleans.BooleanVolumes.s_untaped"] =
+            "Internal and [ThreadStatic]: set only by the test that the two volumes about a box's corners are the same bits with "
+            + "their evaluations given back and without (decision 7702). It changes no figure.",
         ["Kerf.Measurement.MeasureOperations.s_confirmNothing"] =
             "Internal and [ThreadStatic]: set only by the tests that make every confirmation fail on their own thread (decision 2460).",
         ["Kerf.Topology.Placement.s_productItems"] =

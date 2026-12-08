@@ -2,7 +2,6 @@
 
 using System.Collections.Concurrent;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Foundation;
@@ -50,13 +49,6 @@ public static class BooleanVolumes
     // As Kerf.Modeling measures: the default integration can be 3.7% off on swept and B-spline faces (decision 1802), which is
     // more than most of what a rule could find, and on #1659 and #1643 it reported a Cut larger than its object where there was none
     private static readonly MassOptions Measured = new() { Tolerance = 1e-6 };
-
-    // The volumes measured of frozen shapes, kept with their TShapes (unit 12Y). A chain of Booleans checks each result, and the
-    // next one measures it again as its object: about half of what the check integrated on ordinary parts
-    private static readonly ConditionalWeakTable<TShape, KeptVolume> Kept = new();
-
-    // At most this many placements and orientations of one TShape: a solid moved about as a tool has one a move
-    private const int KeptPerShape = 4;
 
     // How far past a rule, for the size of the inputs, a result may be (decision 1861). The corpus's worst good result is 6.8e-5
     // of its larger input, with tolerances of 0.6, and otherwise 6.7e-6
@@ -196,7 +188,8 @@ public static class BooleanVolumes
         }
         var outcome = new Measure();
         outcome.Add(result);
-        var shared = new Shared(arguments, tools, result, remade);
+        // Its classifiers are destroyed when it's done, so their extrema's nodes go back to the budget at once (decision 7704)
+        using var shared = new Shared(arguments, tools, result, remade);
         // A common that made nothing breaks no rule of volume, so nothing need be measured: only a point in both can prove it wrong
         if (rule == BooleanVolumeRule.Common && outcome.Count == 0)
         {
@@ -1284,6 +1277,16 @@ public static class BooleanVolumes
                 sets.Add(set);
             }
         });
+        // The workers' own classifiers, not the check's, which it asks again (decision 7704)
+        foreach ((Classified argument, Classified tool, Classified result) in sets)
+        {
+            if (!ReferenceEquals(argument, shared.Argument))
+            {
+                argument.Destroy();
+                tool.Destroy();
+                result.Destroy();
+            }
+        }
         return sides;
     }
 
@@ -1323,6 +1326,7 @@ public static class BooleanVolumes
         }
 
         List<SolidClassifier> classifiers = [.. solids.SelectMany(static s => s.AllSolids()).Select(static s => new SolidClassifier(s))];
+        using var destroyed = new Destroyed(classifiers);
         double size = Math.Cbrt(solids.Sum(static s => VolumeOf(s)));
         double depth = OverlapDepth * size + MarginOfTolerance * (LargestTolerance(arguments, tools, result) + fuzzyValue);
         int found = 0;
@@ -1889,19 +1893,40 @@ public static class BooleanVolumes
     }
 
     // The volume a shape's faces bound about two points, and the sum of the faces' parts about both, each face integrated to the
-    // precision of Measured
+    // precision of Measured. The integrand about the second point differs from the first's only by the point, so its integration
+    // asks for the face's surface at the same parameters in the same order wherever its steps fall where the first's did: the
+    // first's evaluations are recorded and given back to the second where it asks for the same parameters, which is the same
+    // bits as evaluating them again, at about half the evaluations (decision 7702)
     internal static (double AboutLow, double AboutHigh, double Parts) VolumesAbout(Shape shape, in Point3D low, in Point3D high)
     {
         double aboutLow = 0, aboutHigh = 0, parts = 0;
-        foreach (Face face in shape.AllFaces())
+        NormalTape? tape = s_untaped ? null : NormalTape.Rent();
+        try
         {
-            double fromLow = MassPropertiesBuilder.VolumeAbout(face, low, Measured.Tolerance), fromHigh = MassPropertiesBuilder.VolumeAbout(face, high, Measured.Tolerance);
-            aboutLow += fromLow;
-            aboutHigh += fromHigh;
-            parts += Math.Abs(fromLow) + Math.Abs(fromHigh);
+            foreach (Face face in shape.AllFaces())
+            {
+                tape?.Clear();
+                double fromLow = MassPropertiesBuilder.VolumeAbout(face, low, Measured.Tolerance, tape);
+                tape?.Replay();
+                double fromHigh = MassPropertiesBuilder.VolumeAbout(face, high, Measured.Tolerance, tape);
+                aboutLow += fromLow;
+                aboutHigh += fromHigh;
+                parts += Math.Abs(fromLow) + Math.Abs(fromHigh);
+            }
+        }
+        finally
+        {
+            if (tape is not null)
+            {
+                NormalTape.Return(tape);
+            }
         }
         return (aboutLow, aboutHigh, parts);
     }
+
+    // For the tests: on this thread, the two volumes about the box's corners integrated each on its own (decision 7702)
+    [ThreadStatic]
+    internal static bool s_untaped;
 
     // A planar face of a result: a point within its tolerance of the plane, and inside the face, is on the result's boundary
     internal sealed record ResultPlane(Plane3D World, Plane3D Own, Placement Placement, InFace Classifier, double Tolerance)
@@ -1946,8 +1971,21 @@ public static class BooleanVolumes
     // What one check has learnt of its shapes, each part made when a question first needs it and kept for the questions after
     // (unit 13K): a classifier fills its trees on its first point, about 3 ms on the door, and validating an input is a check of
     // the whole shape, so a check asking several questions of one input and one tool makes each once. One check's, on its thread
-    private sealed class Shared(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, bool remade)
+    private sealed class Shared(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, bool remade) : IDisposable
     {
+        // The classifiers made, destroyed when the check is done with them: their explorers give back the nodes of the extrema
+        // they kept at once, rather than when collected, so the next check's have the room (review 2 of lane P10, R2-3)
+        public void Dispose()
+        {
+            _argument?.Destroy();
+            _tool?.Destroy();
+            _result?.Destroy();
+            foreach (Classified tool in _tools?.Skip(1) ?? [])
+            {
+                tool.Destroy();
+            }
+        }
+
         private Classified? _argument, _tool, _result;
         private ResultBoundary? _boundary;
         private double _resultTolerance = -1, _largestTolerance = -1, _inputTolerance = -1;
@@ -2126,6 +2164,9 @@ public static class BooleanVolumes
 
         public Shape Shape => shape;
 
+        // Its classifier destroyed, if one was made, and not asked again
+        public void Destroy() => _classifier?.Destroy();
+
         public BoundingBox Box => _box ??= shape.BoundingBox();
 
         public Containment StateOf(in Point3D point) => BooleanVolumes.StateOf(_classifier ??= new SolidClassifier(shape), point);
@@ -2182,6 +2223,18 @@ public static class BooleanVolumes
     internal static int s_pointChecks;
 
     private static bool Inside(SolidClassifier classifier, in Point3D point) => StateOf(classifier, point) == Containment.In;
+
+    // Classifiers destroyed when a proof is done with them (decision 7704)
+    private readonly struct Destroyed(List<SolidClassifier> classifiers) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (SolidClassifier classifier in classifiers)
+            {
+                classifier.Destroy();
+            }
+        }
+    }
 
     private static Containment StateOf(SolidClassifier classifier, in Point3D point)
     {
@@ -2339,64 +2392,10 @@ public static class BooleanVolumes
         return true;
     }
 
-    // A shape's volume as Measured integrates it. A frozen TShape, its children and their geometry never change again, and
-    // the volume is a function of them, the placement (by its datums, which fix its transformation) and the orientation, so
-    // one measured before is the same bits. Not inside an open working overlay, where a frozen TShape may read as its working
-    // copy; nothing is kept from there either
-    internal static double VolumeOf(Shape shape)
-    {
-        if (shape.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null)
-        {
-            return shape.IntegrateVolume(Measured);
-        }
-        KeptVolume kept = Kept.GetValue(tShape, static _ => new KeptVolume());
-        if (kept.TryGet(shape, out double volume))
-        {
-            return volume;
-        }
-        volume = shape.IntegrateVolume(Measured);
-        kept.Add(shape, volume);
-        return volume;
-    }
-
-    // A TShape's measured volumes: a list whose nodes never change, read and published with Volatile, so a reader sees whole
-    // nodes; two threads keeping one at once can lose one, which is only a volume measured again
-    private sealed class KeptVolume
-    {
-        private Node? _first;
-
-        public bool TryGet(in Shape shape, out double volume)
-        {
-            for (Node? node = Volatile.Read(ref _first); node is not null; node = node.Next)
-            {
-                if (node.Orientation == shape.Orientation && node.Placement.IsEqual(shape.Placement))
-                {
-                    volume = node.Volume;
-                    return true;
-                }
-            }
-            volume = 0;
-            return false;
-        }
-
-        public void Add(in Shape shape, double volume)
-        {
-            Node? first = Volatile.Read(ref _first);
-            if ((first?.Count ?? 0) < KeptPerShape)
-            {
-                Volatile.Write(ref _first, new Node(shape.Placement, shape.Orientation, volume, first));
-            }
-        }
-
-        private sealed class Node(Placement placement, Orientation orientation, double volume, Node? next)
-        {
-            public readonly Placement Placement = placement;
-            public readonly Orientation Orientation = orientation;
-            public readonly double Volume = volume;
-            public readonly Node? Next = next;
-            public readonly int Count = (next?.Count ?? 0) + 1;
-        }
-    }
+    // A shape's volume as Measured integrates it, kept with its TShape when frozen (decision 2000): at a rigid placement, the
+    // TShape's in its own frame, signed by the orientation, as a volume doesn't change under a motion, so a solid moved about is
+    // measured once (decision 7701)
+    internal static double VolumeOf(Shape shape) => KeptVolumes.OfCheck(shape);
 
     // What a side's solids hold
     private struct Measure

@@ -85,6 +85,16 @@ public class UnconfirmedMeasureTests
         Solid box = Box();
         Shape grown = box.Offset(1).Value.Shape;
         Assert.Null(OffsetVolumes.Check(box, 1, JoinKind.Arc, grown, "the offset"));
-        Assert.Equal(MeasureOperations.Unconfirmed, Unconfirmable(() => OffsetVolumes.Check(box, 1, JoinKind.Arc, grown, "the offset"))?.Code);
+        // The offset kept both volumes, confirmed, when it checked itself (decision 7701): measured afresh here, as the first
+        // time they're asked, where nothing confirms them
+        KeptVolumes.s_off = true;
+        try
+        {
+            Assert.Equal(MeasureOperations.Unconfirmed, Unconfirmable(() => OffsetVolumes.Check(box, 1, JoinKind.Arc, grown, "the offset"))?.Code);
+        }
+        finally
+        {
+            KeptVolumes.s_off = false;
+        }
     }
 }

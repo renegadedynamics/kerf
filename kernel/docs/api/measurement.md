@@ -115,6 +115,11 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   `Result<MassProperties>` (decision 2460). The kernel's checks fail on it, never pass. `Tolerance = 0` still asks for
   OCCT's fixed points, unchecked, which miss a short span or an extreme weight's turn as the integration did (a conic
   of weight 1e8 measured 76% low; decision 2983).
+- A frozen shape's volume with the default options, at no placement, is kept with its shape and read back by the next
+  `IntegrateVolume` of it with those options, and by the Boolean check (decision 7701): the same integration of the same
+  faces, so the same bits, and a Boolean's result, which its check measured, isn't integrated again. The check takes a
+  solid moved or turned to have its shape's volume at home. A caller that sets `ParallelVolumes`, or a parallel scope, is
+  given an integration as asked.
 - Edge lengths along a parameter (`GCPnts_AbscissaPoint`) are on `EdgeCurve` (topology.md): `Length()`,
   `ParameterAtLength`. They break at every knot of the curve as the integration does (decision 2986), and
   `ParameterAtLength` gives a parameter within the range for any length that doesn't run past the end; a length past

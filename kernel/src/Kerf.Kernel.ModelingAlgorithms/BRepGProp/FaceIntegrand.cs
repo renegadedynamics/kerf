@@ -244,13 +244,23 @@ internal sealed class FaceIntegrand
     /// <summary>The point of parameters (U, V) on the face and the normal there (D1U ^ D1V, reversed with the face).</summary>
     public void Normal(double u, double v, out Point3D p, out Vector3D vNor)
     {
+        // Kerf (decision 7702): what an integration of this face about another point evaluated here, given back
+        if (Tape is { } tape && tape.TryRead(u, v, out p, out vNor))
+        {
+            return;
+        }
         _surface.D1(u, v, out p, out Vector3D d1U, out Vector3D d1V);
         vNor = d1U.Crossed(d1V);
         if (_sReverse)
         {
             vNor = vNor.Reversed();
         }
+        Tape?.Write(u, v, p, vNor);
     }
+
+    /// <summary>Kerf (decision 7702): where this face's evaluations are recorded for, or given back from, another integration
+    /// of it; null for none.</summary>
+    internal NormalTape? Tape { get; set; }
 
     //  APO 17.04.2002 (OCC104)
     // This is functions that calculate coeff. to optimize "integration order".
