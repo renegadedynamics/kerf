@@ -465,6 +465,41 @@ public class BRepOffsetAPI_ThruSectionsTests
         }
     }
 
+    // Decision 44002: a ruled loft through sections of one closed edge each (circles, ellipses) has a seam on every face, so
+    // each of its vertices has three edges in a face where OCCT's chain expects two; OCCT's walk then took a section's
+    // edge for the lateral one and, from the fourth section on, looked for a vertex in a face that doesn't hold it
+    // (Standard_NoSuchObject, which failed the loft as engine.no-such-object, as Kerf makes the history with the loft)
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void A_ruled_loft_of_closed_edges_chains_its_lateral_edges_section_by_section(int theCount)
+    {
+        ThruSections aLoft = new(true, true);
+        for (int i = 0; i < theCount; i++)
+        {
+            aLoft.AddWire(Circle(3 * i, 2 + (i % 2)));
+        }
+        aLoft.Build();
+        Assert.True(aLoft.IsDone);
+        Shape aResult = aLoft.Shape();
+        IReadOnlyList<Shape> anEdges = aLoft.Generated(new Explorer(aLoft.Wires()[0], ShapeKind.Vertex).Current());
+        Assert.Equal(theCount - 1, anEdges.Count);
+        IndexedSet<Shape> aResultMap = new(ShapeHasher.Instance);
+        Exploration.MapShapes(aResult, aResultMap);
+        for (int i = 0; i < anEdges.Count; i++)
+        {
+            // each a lateral edge, from section i to section i + 1
+            Edge anEdge = ShapeCasts.Edge(anEdges[i]);
+            Assert.True(aResultMap.Contains(anEdge));
+            Exploration.Vertices(anEdge, out Vertex aFirst, out Vertex aLast);
+            double[] aZ = [Tool.Pnt(aFirst).Z, Tool.Pnt(aLast).Z];
+            Array.Sort(aZ);
+            Assert.Equal(3.0 * i, aZ[0], 9);
+            Assert.Equal(3.0 * (i + 1), aZ[1], 9);
+        }
+    }
+
     [Fact]
     public void A_point_between_sections_is_wrong_usage()
     {

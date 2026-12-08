@@ -1649,21 +1649,47 @@ internal class ThruSections : MakeShape
             _generated.Append(edge2);
             if (_isRuled)
             {
-                // Find the chain of longitudinal edges from first to last
+                // Find the chain of longitudinal edges from first to last.
+                // Kerf (decision 44002): OCCT takes the vertex's other edge in the face, which assumes two edges at a
+                // vertex of a face; a face between sections of one closed edge each (a circle, an ellipse) has a seam,
+                // so three, and OCCT's walk took the section's edge for the lateral one (a wrong history for three
+                // sections), then looked for a vertex in a face without it (Standard_NoSuchObject from the fourth). The
+                // next lateral edge is the next face's edge at the vertex the last one reached on section i that isn't
+                // one of that section's edges.
                 for (int i = 2; i < _wires.Length(); i++)
                 {
-                    firstVertex = Exploration.LastVertex(edge2);
-                    NCollection_List<Shape> elist1 = vEmap.GetValue(firstVertex);
-                    Edge firstEdge = (edge2.IsSame(elist1.First())) ? ShapeCasts.Edge(elist1.Last())
-                                                                             : ShapeCasts.Edge(elist1.First());
+                    Shape section = _bfGenerator is not null ? ResultShape(_wires.Value(i)) : Final(_wires.Value(i));
+                    IndexedSet<Shape> sectionEdges = new(ShapeHasher.Instance);
+                    IndexedSet<Shape> sectionVertices = new(ShapeHasher.Instance);
+                    Exploration.MapShapes(section, ShapeKind.Edge, sectionEdges);
+                    Exploration.MapShapes(section, ShapeKind.Vertex, sectionVertices);
+                    Exploration.Vertices(edge2, out Vertex end1, out Vertex end2);
+                    firstVertex = sectionVertices.Contains(end2) ? end2 : end1;
                     eindex += _nbEdgesInSection;
                     firstFace = ShapeCasts.Face(allFaces.Value(eindex));
                     firstFace.Orient(Forward);
                     vEmap.Clear();
                     Exploration.MapShapesAndAncestors(firstFace, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
-                    NCollection_List<Shape> elist2 = vEmap.GetValue(firstVertex);
-                    edge2 = (firstEdge.IsSame(elist2.First())) ? ShapeCasts.Edge(elist2.Last())
-                                                                 : ShapeCasts.Edge(elist2.First());
+                    Edge next = new();
+                    if (vEmap.ContainsKey(firstVertex))
+                    {
+                        for (NCollection_List<Shape>.Iterator elist2 = new(vEmap.GetValue(firstVertex)); elist2.More(); elist2.Next())
+                        {
+                            Edge candidate = ShapeCasts.Edge(elist2.Value());
+                            if (!candidate.IsSame(edge2) && !Tool.Degenerated(candidate) && !sectionEdges.Contains(candidate))
+                            {
+                                next = candidate;
+                                break;
+                            }
+                        }
+                    }
+                    if (next.IsDefault)
+                    {
+                        // no lateral edge leaves that vertex in the next face: loud, as OCCT's lookup was
+                        throw new NoSuchObjectException(FormattableString.Invariant(
+                            $"BRepOffsetAPI_ThruSections::Generated: no lateral edge leaves section {i} in face {eindex}"));
+                    }
+                    edge2 = next;
                     _generated.Append(edge2);
                 }
             }
