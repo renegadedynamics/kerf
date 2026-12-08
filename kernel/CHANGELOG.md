@@ -165,6 +165,9 @@ break nothing from 0.9.0.
   check of a cut by several tools 27% to 53% more bytes and 30% to 60% more time; the check of offsets for left-out
   faces 1.3% to 11.8% of the operation's time and up to 55% more allocation; a box that falls back is measured from a
   mesh on its first read (0.13 to 0.26 s for a thickened cone's tip).
+- **Slower than 0.9.0 on whole models, with the same results:** a part made of many Booleans with several tools each
+  takes 25% to 40% longer and allocates about 30% more (the checks of cuts by several tools, history kept through the
+  chain, and faces' measured boxes). Kerf.Modeling's hollowing and offsets with openings are slower still (below).
 
 ### In detail
 

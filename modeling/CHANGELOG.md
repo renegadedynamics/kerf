@@ -175,6 +175,11 @@ These compile but behave differently; each says what to do.
   11 times the bytes of the kernel's; the shell check (a box 4.8 to 7.4 MB, a filleted box 17 to 44 MB); `Solid.MakeLoft`
   1.1 to 1.75 times; `ControlledLoft` a third to 1.5 times `Loft`'s bytes; meshing 5% to 10%; the first `Bounds()` of a
   shape whose box falls back (0.13 to 0.26 s for a thickened cone's tip).
+- **Slower than 0.9.0 on whole models, with the same results:** `Hollow`, and `Offset` with `Openings`, check every shell
+  against its input, and the check re-measures planar faces' edge gaps each time: Bento's bottle example recalculates in
+  261 ms, where it took 68 (3.8 times). Fixes that keep every result the same are planned for 0.11.0. A part made of many
+  Booleans with several tools each takes 25% to 40% longer (the shaft gauge 40%, the enclosure 25%), and small parts
+  allocate 10% to 30% more, from history recorded through the chain.
 
 ### In detail
 
