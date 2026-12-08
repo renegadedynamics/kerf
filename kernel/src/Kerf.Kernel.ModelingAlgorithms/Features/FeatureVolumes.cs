@@ -1,7 +1,9 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Booleans;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -21,6 +23,9 @@ namespace Kerf.Features;
 // Every region is also held to the box of the shape and the result together, as nothing outside both changed.
 internal static class FeatureVolumes
 {
+    // How finely a split's margin's scale is measured where the shape's volume isn't kept: a hundredth
+    private static readonly MassOptions ScaleOptions = new() { Tolerance = 1e-2 };
+
     // Slices of a solid of revolution's shell, each bounded by its ends' radii
     private const int Slices = 64;
 
@@ -127,7 +132,7 @@ internal static class FeatureVolumes
     {
         if (shape.AllSolids().Length > 0)
         {
-            return ResultVolumes.ChangeProblem(shape, made, 0, what, "splitting its faces");
+            return made.AllSolids().Length == 0 ? ResultVolumes.ChangeProblem(shape, made, 0, what, "splitting its faces") : SplitVolumeProblem(shape, made, what);
         }
         if (shape.AllFaces().Length == 0)
         {
@@ -151,6 +156,95 @@ internal static class FeatureVolumes
         return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"{what} is wrong: its area is {after:G6} where the shape's was {before:G6}, a change of {changed:G4}, and splitting its faces can't change it."));
     }
+
+    // A split's result's volume against its shape's, measured on the faces that changed alone: a solid's volume is the sum of its
+    // faces' (each the volume of the cone from a point to it, by the divergence theorem), so the faces the result shares with the
+    // shape, the same face the same way round, add the same to both, and the change is what the result's new faces hold less
+    // what the faces it no longer has held, both about the shape's box's center. That is the whole volume's change, not a
+    // weaker figure, for a fraction of measuring the result afresh (the faces a split leaves alone aren't integrated, nor the
+    // shape's volume, but where it fails); the margin is the same ten-thousandth of the shape's volume. Where the changed
+    // faces' figure can't be had, both volumes are compared whole, as before
+    private static Diagnostic? SplitVolumeProblem(Shape shape, Shape made, string what)
+    {
+        List<Shape> gone = [.. Unshared(shape, made)], added = [.. Unshared(made, shape)];
+        if (gone.Count == 0 && added.Count == 0)
+        {
+            return null;
+        }
+        double scale, change;
+        try
+        {
+            Point3D apex = shape.Bounds(optimal: false).Center;
+            change = ConeVolume(added, apex) - ConeVolume(gone, apex);
+            // The margin's scale, the shape's volume: as kept where it was measured (decision 7701), or else integrated to a
+            // hundredth, as a scale isn't a figure compared and needn't be measured to a millionth as one is (decision 43002)
+            scale = Math.Abs(KeptVolumes.TryKept(shape, out double kept) ? kept : MeasureOperations.IntegratedVolume(shape, ScaleOptions));
+        }
+        catch (ArithmeticException)
+        {
+            return ResultVolumes.ChangeProblem(shape, made, 0, what, "splitting its faces");
+        }
+        if (!double.IsFinite(change) || !double.IsFinite(scale) || scale <= 0)
+        {
+            return ResultVolumes.ChangeProblem(shape, made, 0, what, "splitting its faces");
+        }
+        if (Math.Abs(change) <= ResultVolumes.Margin * Math.Max(scale, Math.Abs(scale + change)))
+        {
+            return null;
+        }
+        // Refused: the figures the message gives, the shape's volume as Booleans measure it
+        double before;
+        try
+        {
+            before = BooleanVolumes.VolumeOf(shape);
+        }
+        catch (ArithmeticException)
+        {
+            before = scale;
+        }
+        double after = before + change;
+        return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{what} is wrong: its volume is {after:G6} where the shape's was {before:G6}, a change of {Math.Abs(change):G4}, and splitting its faces can't change it."));
+    }
+
+    // The faces of one shape's solids, each as it lies in them (its orientation composed), that the other's solids don't have
+    // the same way round, as many times as they're missing
+    private static IEnumerable<Shape> Unshared(Shape shape, Shape other)
+    {
+        var others = new Dictionary<Shape, int[]>(ShapeHasher.Instance);
+        foreach (Solid solid in other.AllSolids())
+        {
+            for (var exp = new Explorer(solid, ShapeKind.Face); exp.More(); exp.Next())
+            {
+                Shape face = exp.Current();
+                if (!others.TryGetValue(face, out int[]? count))
+                {
+                    others[face] = count = new int[4];
+                }
+                count[(int)face.Orientation]++;
+            }
+        }
+        foreach (Solid solid in shape.AllSolids())
+        {
+            for (var exp = new Explorer(solid, ShapeKind.Face); exp.More(); exp.Next())
+            {
+                Shape face = exp.Current();
+                if (others.TryGetValue(face, out int[]? count) && count[(int)face.Orientation] > 0)
+                {
+                    count[(int)face.Orientation]--;
+                }
+                else
+                {
+                    yield return face;
+                }
+            }
+        }
+    }
+
+    // What faces hold as a solid's boundary would, each the volume of the cone to it from a point, integrated as the volume's
+    // measure integrates a face (to a millionth of each one's figure; the margin is a ten-thousandth of the shape's volume)
+    private static double ConeVolume(List<Shape> faces, Point3D apex) =>
+        faces.Count == 0 ? 0 : MassPropertiesBuilder.VolumeAbout(Builder.MakeCompound(faces), apex, 1e-6);
 
     // The volume of the region between two surfaces, a face's and its draft's, within the box: the points on one side of one and
     // the other of the other. Infinite for surfaces the bound doesn't know

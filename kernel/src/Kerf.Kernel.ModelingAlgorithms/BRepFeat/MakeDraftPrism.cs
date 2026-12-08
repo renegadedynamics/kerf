@@ -74,12 +74,17 @@ internal sealed class MakeDraftPrism : Form
     /// Kerf: the Boolean of the shape and <see cref="Prism"/> the result is, where it is one (decision 43002, placeholder): a
     /// pocket through all or to the end is the shape less the prism, and a pocket or boss of a height, with no face glued,
     /// the shape less or with it; null where the result is made otherwise (up to a face, a glued face, a boss through all or to
-    /// the end, which keep parts of the prism) or isn't built. Kerf's operation checks such a result as a Boolean's.
+    /// the end, which keep parts of the prism). Set before the Boolean runs, so it stands where that failed too: Kerf's
+    /// operation checks such a result as a Boolean's, and makes the Boolean with Kerf's own where it failed or is refused.
     /// </summary>
     internal BooleanKind? ResultBoolean { get; private set; }
 
     /// <summary>Kerf: the prism the feature added or took away (OCCT's generated shape), once performed.</summary>
     internal Shape Prism => _gShape;
+
+    /// <summary>Kerf: how far past the box <see cref="ReachPastShape"/> runs the prism, as a part of the box's diagonal: a tenth
+    /// (decision 43001).</summary>
+    internal double ReachMargin { get; set; } = 0.1;
 
     /// <summary>An empty draft prism.</summary>
     public MakeDraftPrism()
@@ -231,19 +236,19 @@ internal sealed class MakeDraftPrism : Form
         {
             if (_fuse && !_justFeat)
             {
+                ResultBoolean = BooleanKind.Fuse; // Kerf (decision 43002)
                 Fuse f = new(_sbase, _gShape);
                 _shape = f.InternalShape();
                 UpdateDescendants(f, _shape, false);
                 Done();
-                ResultBoolean = BooleanKind.Fuse; // Kerf (decision 43002)
             }
             else if (!_fuse)
             {
+                ResultBoolean = BooleanKind.Cut; // Kerf (decision 43002)
                 Cut c = new(_sbase, _gShape);
                 _shape = c.InternalShape();
                 UpdateDescendants(c, _shape, false);
                 Done();
-                ResultBoolean = BooleanKind.Cut; // Kerf (decision 43002)
             }
             else
             {
@@ -284,7 +289,7 @@ internal sealed class MakeDraftPrism : Form
         double height = sens * HeightMax(_sbase, _skface, _sFrom, _sUntil);
         // Kerf: past the shape, the profile and the face it stops at, if asked (decision 43001): the farther way, as the
         // way is the line TestCurve makes's, which the prism's needn't be
-        if (_reachPastShape && ReachPast(_sbase, _skface, _pbase, _sUntil, _angle) is { } reach)
+        if (_reachPastShape && ReachPast(_sbase, _skface, _pbase, _sUntil, _angle, ReachMargin) is { } reach)
         {
             height = sens * Max(reach.Along, reach.Against);
         }
@@ -584,7 +589,7 @@ internal sealed class MakeDraftPrism : Form
         ShapeFromValid();
         double height = HeightMax(_sbase, _skface, _sFrom, _sUntil);
         // Kerf: past the shape and the profile along the profile's normal, if asked (decision 43001)
-        if (_reachPastShape && ReachPast(_sbase, _skface, _pbase, new Shape(), _angle) is { } reach)
+        if (_reachPastShape && ReachPast(_sbase, _skface, _pbase, new Shape(), _angle, ReachMargin) is { } reach)
         {
             height = reach.Along;
         }
@@ -598,13 +603,13 @@ internal sealed class MakeDraftPrism : Form
 
         theDPrism.Curves(_curves);
         _bCurve = theDPrism.BarycCurve();
-        GlobalPerform();
         // Kerf: a pocket to the end keeps every part of the prism the shape holds, as it runs past the shape from the profile
         // (SelectionSh): the shape less the prism (decision 43002)
-        if (IsDone && !_fuse && _reachPastShape)
+        if (!_fuse && _reachPastShape)
         {
             ResultBoolean = BooleanKind.Cut;
         }
+        GlobalPerform();
     }
 
     /// <summary>Builds a draft prism from the end of the basis shape up to the shape <paramref name="until"/>.</summary>
@@ -787,7 +792,7 @@ internal sealed class MakeDraftPrism : Form
 
         double height = HeightMax(_sbase, _skface, _sFrom, _sUntil);
         // Kerf: each way past the shape and the profile, if asked (decision 43001)
-        DPrism theDPrism = _reachPastShape && ReachPast(_sbase, _skface, _pbase, new Shape(), _angle) is { } reach
+        DPrism theDPrism = _reachPastShape && ReachPast(_sbase, _skface, _pbase, new Shape(), _angle, ReachMargin) is { } reach
             ? new(_pbase, reach.Along, reach.Against, _angle)
             : new(_pbase, height, height, _angle);
         Shape vraiDPrism = theDPrism.InternalShape();
@@ -798,13 +803,13 @@ internal sealed class MakeDraftPrism : Form
 
         if (!_fuse)
         {
+            ResultBoolean = BooleanKind.Cut; // Kerf (decision 43002)
             Cut c = new(_sbase, _gShape);
             if (c.IsDone)
             {
                 _shape = c.InternalShape();
                 UpdateDescendants(c, _shape, false);
                 Done();
-                ResultBoolean = BooleanKind.Cut; // Kerf (decision 43002)
             }
         }
         else
@@ -1107,7 +1112,7 @@ internal sealed class MakeDraftPrism : Form
     // from the plane, a tenth of its diagonal more, over the taper's cosine (the side's depth is its length times that, as
     // LocOpe_DPrism lays its profile out); null where the profile isn't planar, the box is void or the taper near a right
     // angle, and OCCT's height is used (decision 43001)
-    private static (double Along, double Against)? ReachPast(in Shape sbase, in Face skface, in Face pbase, in Shape until, double angle)
+    private static (double Along, double Against)? ReachPast(in Shape sbase, in Face skface, in Face pbase, in Shape until, double angle, double margin)
     {
         Surface? surface = Tool.Surface(pbase);
         if (surface is TrimmedSurface trimmed)
@@ -1153,7 +1158,7 @@ internal sealed class MakeDraftPrism : Form
                 }
             }
         }
-        double pad = 0.1 * Math.Sqrt((xmax - xmin) * (xmax - xmin) + (ymax - ymin) * (ymax - ymin) + (zmax - zmin) * (zmax - zmin));
+        double pad = margin * Math.Sqrt((xmax - xmin) * (xmax - xmin) + (ymax - ymin) * (ymax - ymin) + (zmax - zmin) * (zmax - zmin));
         if (!(pad > 0) || !double.IsFinite(pad))
         {
             return null;

@@ -299,52 +299,60 @@ public class FeatureVolumeCheckTests
 
     [Theory]
     [InlineData(-6.0, -6.0, -13.0, ExtrudeExtent.ThroughAll, false)]
-    [InlineData(-6.0, -6.0, 10.0, ExtrudeExtent.End, false)]
     [InlineData(-6.0, -6.0, 0.0, ExtrudeExtent.ThroughAll, false)]
     [InlineData(-6.0, 6.0, 0.0, ExtrudeExtent.ThroughAll, false)]
     [InlineData(6.0, 6.0, 0.0, ExtrudeExtent.ThroughAll, true)]
-    public void A_pocket_whose_cut_took_nothing_from_the_hollow_sphere_fails_loudly_or_is_right(double x, double y, double z, ExtrudeExtent until, bool up)
+    public void A_pocket_whose_cut_took_nothing_from_the_hollow_sphere_is_made_right_a_little_further_on(double x, double y, double z, ExtrudeExtent until, bool up)
     {
-        // The prism's cut of the hollow sphere, at some places and lengths, took nothing away, valid (2511.70 for 2396.45); the
-        // volume's bound is an upper one and can't see that. The result is the shape less the prism, so the Boolean's own check
-        // judges it: wrong, it fails `kerf.invalid-result`; right (as the Boolean may be made right), it is the Boolean's
+        // The prism's cut of the hollow sphere, at some places and lengths, took nothing away, valid (2511.70 for 2396.45), and
+        // Kerf's own Boolean of the same prism is refused there too; the Boolean's check refuses the cut, and the prism run a
+        // little further past the shape is cut right (decision 43002). The last two were right with OCCT's height
         Shape body = Cut(Cut(Primitives.Sphere(10).Value.Shape, Primitives.Sphere(7).Value.Shape), Primitives.Box(new Point3D(0, -25, -3), new Point3D(25, 0, 3)).Value.Shape);
         var made = body.ExtrudeUntil(Disc(x, y, z, 2, up), new Face(), 0, new ExtrudeUntilOptions { Until = until, AddMaterial = false });
+        Assert.True(made.IsSuccess, made.Error?.Message);
         double expected = Volume(Cut(body, Primitives.Cylinder(2, 100, new Frame3D(new Point3D(x, y, -50), Direction3D.UnitZ)).Value.Shape));
+        Assert.Equal(expected, Volume(made.Value.Shape), 1e-6 * expected);
+    }
+
+    [Fact]
+    public void A_pocket_to_the_end_whose_cut_takes_nothing_at_every_length_fails_loudly()
+    {
+        // At (−6, −6) from 10 down to the end the cut took nothing at every length tried, and Kerf's own Boolean of the prism is
+        // refused too: loud, carrying the wrong result (it was valid and silent with OCCT's height). Should either Boolean be
+        // made right there, the result is the Boolean's
+        Shape body = Cut(Cut(Primitives.Sphere(10).Value.Shape, Primitives.Sphere(7).Value.Shape), Primitives.Box(new Point3D(0, -25, -3), new Point3D(25, 0, 3)).Value.Shape);
+        var made = body.ExtrudeUntil(Disc(-6, -6, 10, 2, false), new Face(), 0, new ExtrudeUntilOptions { Until = ExtrudeExtent.End, AddMaterial = false });
+        double expected = Volume(Cut(body, Primitives.Cylinder(2, 100, new Frame3D(new Point3D(-6, -6, -50), Direction3D.UnitZ)).Value.Shape));
         if (made.IsSuccess)
         {
             Assert.Equal(expected, Volume(made.Value.Shape), 1e-6 * expected);
+            return;
         }
-        else
-        {
-            Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
-            Assert.StartsWith("The feature's result isn't the shape less the prism, as it should be: The cut's result is wrong: ", made.Error.Message, StringComparison.Ordinal);
-            Assert.True(made.TryGetInvalid(out ShapeWithHistory<Shape>? wrong));
-            Assert.Equal(Volume(body), Volume(wrong!.Shape), 1e-6 * expected);
-        }
+        Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
+        Assert.StartsWith("The feature's result isn't the shape less the prism, as it should be: The cut's result is wrong: ", made.Error.Message, StringComparison.Ordinal);
+        Assert.True(made.TryGetInvalid(out ShapeWithHistory<Shape>? wrong));
+        Assert.Equal(Volume(body), Volume(wrong!.Shape), 1e-6 * expected);
     }
 
     [Theory]
-    [InlineData(ExtrudeExtent.ThroughAll, 853.2007)]
-    [InlineData(ExtrudeExtent.End, 853.2007)]
-    [InlineData(ExtrudeExtent.Height, 858.7252)]
-    public void A_tapered_pocket_whose_cut_took_nothing_from_a_torus_fails_loudly_or_is_right(ExtrudeExtent until, double right)
+    [InlineData(10.4, 0.5, true, -4.0, ExtrudeExtent.ThroughAll, 886.4300)]
+    [InlineData(10.4, 2.0, false, 12.0, ExtrudeExtent.ThroughAll, 853.2007)]
+    [InlineData(10.4, 2.0, false, 12.0, ExtrudeExtent.End, 853.2007)]
+    [InlineData(10.4, 2.0, false, 12.0, ExtrudeExtent.Height, 858.7252)]
+    [InlineData(-6.0, 0.5, true, 4.0, ExtrudeExtent.ThroughAll, 887.9003)]
+    [InlineData(-6.0, 0.5, true, 4.0, ExtrudeExtent.End, 887.9003)]
+    [InlineData(-6.0, 0.5, true, 4.0, ExtrudeExtent.Height, 888.0604)]
+    public void A_tapered_pocket_whose_cut_took_nothing_from_a_torus_is_made_right_by_Kerfs_Boolean(double at, double r, bool up, double taper, ExtrudeExtent until, double right)
     {
-        // A torus (10, 3) cut in half, a disc of 2 at its top tangent plane pointing down, tapered 12 degrees: the prism's cut took
-        // nothing (888.26), with OCCT's height as with the reach, valid; the public Boolean of the same prism takes it to the
-        // figure given (lane volchk's p5)
+        // A torus (10, 3) cut in half; a disc at its top tangent plane (at 10.4 out, z = 3) or below its inner side (at (7.8,
+        // −6.5, −6)), tapered: the prism's cut took nothing (888.26), with OCCT's height as with the reach, valid, but the first
+        // (right with OCCT's height). The Boolean's check refuses it, and Kerf's own Boolean of the same prism is the figure given
+        // (lane volchk's p5 and p6)
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
-        var made = torus.ExtrudeUntil(Disc(0, -10.400000079999998, 3.0000001, 2, false), new Face(), 12 * Deg,
-                                      new ExtrudeUntilOptions { Until = until, AddMaterial = false, Height = 4 });
-        if (made.IsSuccess)
-        {
-            Assert.Equal(right, Volume(made.Value.Shape), 1e-6 * 888);
-        }
-        else
-        {
-            Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
-            Assert.StartsWith("The feature's result isn't the shape less the prism, as it should be: The cut's result is wrong: it removed nothing", made.Error.Message, StringComparison.Ordinal);
-        }
+        Face disc = at > 0 ? Disc(0, -10.400000079999998, 3.0000001, r, up) : Disc(7.80000006, -6.500000049999999, -6.000000099999999, r, up);
+        var made = torus.ExtrudeUntil(disc, new Face(), taper * Deg, new ExtrudeUntilOptions { Until = until, AddMaterial = false, Height = 4 });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(right, Volume(made.Value.Shape), 1e-6 * 888);
     }
 
     // ---------------- the split's check (decision 43002) ----------------
@@ -359,6 +367,22 @@ public class FeatureVolumeCheckTests
         Assert.True(split.IsSuccess, split.Error?.Message);
         Assert.Equal(Volume(tube), Volume(split.Value.Shape), 1e-9 * Volume(tube));
         Assert.Null(FeatureVolumes.SplitProblem(tube, split.Value.Shape, "The split shape"));
+
+        // Measured on the faces that changed alone (each the cone to it from one point): the box's top split by a line changes
+        // the top and the two sides the line ends on, and the sphere's outer face split by a ring; each passes
+        Shape box0 = Box();
+        var line = box0.SplitFaces([(Top(box0, 10), (Shape)ShapeFactory.Line(new(5, 0, 10), new(5, 10, 10)).Value)]);
+        Assert.True(line.IsSuccess, line.Error?.Message);
+        Assert.Equal(1000, Volume(line.Value.Shape), 1e-9 * 1000);
+        Shape hollow = Cut(Cut(Primitives.Sphere(10).Value.Shape, Primitives.Sphere(7).Value.Shape), Primitives.Box(new Point3D(0, -25, -3), new Point3D(25, 0, 3)).Value.Shape);
+        Face outerSphere = Faces(hollow, (f, b) => Kind(f) == SurfaceKind.Sphere && b.Size.X > 15)[0];
+        var ring5 = hollow.SplitFaces([(outerSphere, (Shape)ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, 5), Direction3D.UnitZ), Math.Sqrt(75))).Value)]);
+        Assert.True(ring5.IsSuccess, ring5.Error?.Message);
+        // And a copy whose volume nothing kept, its margin's scale integrated coarsely
+        Shape copy = tube.Transformed(new Transform3D(), copyGeometry: true).Value.Shape;
+        Face copyOuter = Faces(copy, (f, b) => Kind(f) == SurfaceKind.Cylinder && b.Size.X > 30)[0];
+        var copySplit = copy.SplitFaces([(copyOuter, (Shape)ring)]);
+        Assert.True(copySplit.IsSuccess, copySplit.Error?.Message);
 
         Shape box = Box();
         Diagnostic? problem = FeatureVolumes.SplitProblem(box, Primitives.Box(10, 10, 5).Value.Shape, "The split shape");

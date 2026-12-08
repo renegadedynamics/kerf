@@ -11,7 +11,10 @@
   its tool, and splitting faces not at all (nor, for faces alone, their area). The bounds are loose: they catch a result
   wrong by a large part of the body, not a small error. A result with no solid from a shape with one is checked as
   holding none, for fillets and chamfers too.
-- **An `ExtrudeUntil` pocket whose cut took nothing away fails `kerf.invalid-result`** (decision 43002): where the result
-  is a plain Boolean of the shape and its prism (through all, to the end, or a height with no face glued), it is
-  checked as that Boolean's result is. Cuts through the hollow sphere and a halved torus at some places took nothing,
-  valid (most so with OCCT's height too).
+- **An `ExtrudeUntil` pocket whose cut took nothing away is made right, or fails `kerf.invalid-result`** (decision
+  43002): where the result is a plain Boolean of the shape and its prism (through all, to the end, or a height with no
+  face glued), it is checked as that Boolean's result is, and where it is wrong, Kerf's own Boolean of the same prism is
+  the result, or the prism is run a little further past the shape. Cuts through the hollow sphere and a halved torus at
+  some places took nothing, valid (most so with OCCT's height too); all but one are now right, and that one fails.
+- **A face split's check measures only the faces that changed** (decision 43002): the same volume check, for less than
+  the split itself costs.

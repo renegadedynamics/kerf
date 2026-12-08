@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
+using Kerf.Booleans;
 using Kerf.Engine.Features;
 using Kerf.Engine.Features.Api;
 using Kerf.Engine.Features.Draft;
@@ -153,33 +154,82 @@ public static class FeatureOperations
                 default:
                     throw new KernelArgumentOutOfRangeException(nameof(options), options.Until, "An unknown limit.");
             }
-            MakeDraftPrism? built = null;
-            return EngineOperation.Run<Shape>(_ =>
+            double? height = options.Until == ExtrudeExtent.Height ? options.Height : null;
+            Result<ShapeWithHistory<Shape>> first = default;
+            // Where the result is the Boolean of the shape and the prism, and both the engine's and Kerf's own Boolean of the prism
+            // fail or are refused, the prism is run again a little further past the shape: which lengths the Booleans go wrong at
+            // moves with the length (the hollow sphere's cut through all at (−6, 6), wrong a tenth of its box's diagonal past the
+            // box and right at 0.15). Kerf's Boolean is tried with the first length only, as it costs most where it fails. The
+            // first try's failure stands if none is right (decision 43002, placeholder)
+            foreach (double margin in (ReadOnlySpan<double>)[0.1, 0.15, 0.3, 0.5])
             {
-                // Through all and to the end reach past the shape and the profile wherever they lie (decision 43001, placeholder)
-                var prism = new MakeDraftPrism(s, profile, sketchFace, taper, options.AddMaterial ? 1 : 0, options.ModifySketchFace) { ReachPastShape = true };
-                built = prism;
-                switch (options.Until)
+                (Result<ShapeWithHistory<Shape>> made, BooleanKind? kind) = Prismed(margin, withBoolean: margin == 0.1);
+                if (made.IsSuccess || kind is null)
                 {
-                    case ExtrudeExtent.Height:
-                        prism.Perform(options.Height);
-                        break;
-                    case ExtrudeExtent.Face:
-                        prism.Perform(until!.Value);
-                        break;
-                    case ExtrudeExtent.End:
-                        prism.PerformUntilEnd();
-                        break;
-                    default:
-                        prism.PerformThruAll();
-                        break;
+                    return made;
                 }
-                return MakerOutcome.Done(prism, [s, profile], () => StatusDiagnostics.ToDiagnostic(prism.CurrentStatusError()));
-            }, Failure, checkedAs: options.CheckResult ? "The feature's result" : null,
-                // And by volume, against what the tool covers, and, where the result is the Boolean of the shape and the prism, as
-                // that Boolean's is checked (decision 43002, placeholder)
-                alsoCheck: made => FeatureVolumes.ExtrusionProblem(s, made, profile, taper, options.Until == ExtrudeExtent.Height ? options.Height : null)
-                                   ?? FeatureVolumes.BooleanProblem(s, made, built!.ResultBoolean, built.Prism));
+                if (margin == 0.1)
+                {
+                    first = made;
+                }
+            }
+            return first;
+
+            // The draft prism run this far past the shape, and, where its result is the Boolean of the shape and the prism and the
+            // engine's failed or was refused, Kerf's own Boolean of the same prism, checked as every Boolean is and by the
+            // extrusion's bound (decision 43002, placeholder): the prism's cut of the hollow sphere and of a halved torus took
+            // nothing at some places. The Boolean's history is of the shape and the prism. With the Boolean the result is (null
+            // for none), for another try
+            (Result<ShapeWithHistory<Shape>> Made, BooleanKind? Kind) Prismed(double margin, bool withBoolean)
+            {
+                MakeDraftPrism? built = null;
+                Result<ShapeWithHistory<Shape>> made = EngineOperation.Run<Shape>(_ =>
+                {
+                    // Through all, to the end and up to a face reach past the shape and the profile wherever they lie (decision 43001,
+                    // placeholder)
+                    var prism = new MakeDraftPrism(s, profile, sketchFace, taper, options.AddMaterial ? 1 : 0, options.ModifySketchFace)
+                    {
+                        ReachPastShape = true,
+                        ReachMargin = margin,
+                    };
+                    built = prism;
+                    switch (options.Until)
+                    {
+                        case ExtrudeExtent.Height:
+                            prism.Perform(options.Height);
+                            break;
+                        case ExtrudeExtent.Face:
+                            prism.Perform(until!.Value);
+                            break;
+                        case ExtrudeExtent.End:
+                            prism.PerformUntilEnd();
+                            break;
+                        default:
+                            prism.PerformThruAll();
+                            break;
+                    }
+                    return MakerOutcome.Done(prism, [s, profile], () => StatusDiagnostics.ToDiagnostic(prism.CurrentStatusError()));
+                }, Failure, checkedAs: options.CheckResult ? "The feature's result" : null,
+                    // And by volume, against what the tool covers, and, where the result is the Boolean of the shape and the prism,
+                    // as that Boolean's is checked (decision 43002, placeholder)
+                    alsoCheck: result => FeatureVolumes.ExtrusionProblem(s, result, profile, taper, height)
+                                         ?? FeatureVolumes.BooleanProblem(s, result, built!.ResultBoolean, built.Prism));
+                if (made.IsSuccess || built?.ResultBoolean is not { } kind || built.Prism.IsDefault)
+                {
+                    return (made, null);
+                }
+                if (!withBoolean)
+                {
+                    return (made, kind);
+                }
+                Shape prismShape = built.Prism;
+                Result<ShapeWithHistory<Shape>> again = kind == BooleanKind.Cut
+                    ? BooleanOperations.Cut([s], [prismShape])
+                    : BooleanOperations.Fuse([s], [prismShape]);
+                return again.TryGetValue(out ShapeWithHistory<Shape>? remade) && FeatureVolumes.ExtrusionProblem(s, remade.Shape, profile, taper, height) is null
+                    ? (again, kind)
+                    : (made, kind);
+            }
         }
 
         /// <summary>The shape with faces split by wires or edges lying on them (OCCT's <c>BRepFeat_SplitShape</c>).</summary>
