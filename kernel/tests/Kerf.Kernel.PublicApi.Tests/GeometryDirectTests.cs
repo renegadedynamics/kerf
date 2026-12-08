@@ -351,7 +351,7 @@ public class GeometryDirectTests
         Assert.Equal(2, c.Reversed().Radius);
         Near(c.Frame.XDirection, c.Reversed().Frame.XDirection);
         Near(c.Frame.YDirection.Reversed(), c.Reversed().Frame.YDirection);
-        Near(c.Frame.XDirection, c.Axis.XDirection);
+        Near(c.Frame.XDirection, c.Frame.XDirection);
         Assert.True(c == new Circle2D(Frame2, 2));
         Assert.True(c != c.WithRadius(7));
         Assert.True(c.Equals(new Circle2D(Frame2, 2)));

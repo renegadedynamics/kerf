@@ -22,12 +22,12 @@ public class MeasurementTests
         foreach (Face face in box.AllFaces())
         {
             Point3D exact = face.CenterOfArea();
-            Point3D integrated = face.MassProperties(Dimension.Area).CenterOfMass;
+            Point3D integrated = face.Measure(Dimension.Area).Value.CenterOfMass;
             Assert.True(new Vector3D(exact, integrated).Magnitude < 1e-9);
         }
 
         // A shape of more than one face integrates, and is the same figure
-        Assert.Equal(box.MassProperties(Dimension.Area).CenterOfMass, box.CenterOfArea());
+        Assert.Equal(box.Measure(Dimension.Area).Value.CenterOfMass, box.CenterOfArea());
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class MeasurementTests
     [Fact]
     public void Mass_properties_have_the_centre_inertia_and_moments()
     {
-        MassProperties props = Fixtures.Box().MassProperties(Dimension.Volume);
+        MassProperties props = Fixtures.Box().Measure(Dimension.Volume).Value;
         Assert.Equal(Dimension.Volume, props.Dimension);
         Assert.Equal(6000, props.Mass, Tol);
         Assert.True(props.CenterOfMass.IsEqual(new Point3D(5, 10, 15), Tol));
@@ -67,14 +67,14 @@ public class MeasurementTests
     public void Area_and_length_properties_and_the_options()
     {
         Solid box = Fixtures.Box();
-        Assert.Equal(2200, box.MassProperties(Dimension.Area).Mass, Tol);
-        Assert.Equal(480, box.MassProperties(Dimension.Length).Mass, Tol);
+        Assert.Equal(2200, box.Measure(Dimension.Area).Value.Mass, Tol);
+        Assert.Equal(480, box.Measure(Dimension.Length).Value.Mass, Tol);
         Assert.Equal(6000, box.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }), 1e-4);
         Compound twice = Compound.Create([box, box]);
         Assert.Equal(12000, twice.IntegrateVolume(), 1e-6);
         Assert.Equal(6000, twice.IntegrateVolume(new MassOptions { CountSharedSubShapesOnce = true }), 1e-6);
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => new MassOptions { Tolerance = -1 });
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.MassProperties((Dimension)7));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.Measure((Dimension)7).Value);
     }
 
     [Fact]

@@ -32,7 +32,7 @@ public sealed class ParabolaCurve2D : ConicCurve2D
     public ParabolaCurve2D(in Parabola2D parabola)
     {
         _focalLength = parabola.FocalLength;
-        _pos = parabola.Axis;
+        _pos = parabola.Frame;
     }
 
     /// <summary>The parabola whose axis of symmetry is MirrorAxis; Sense gives the orientation.</summary>
@@ -63,7 +63,7 @@ public sealed class ParabolaCurve2D : ConicCurve2D
     public ParabolaCurve2D(in Axis2D directrix, in Point2D focus)
     {
         Parabola2D prb = new Parabola2D(directrix, focus);
-        _pos = prb.Axis;
+        _pos = prb.Frame;
         _focalLength = prb.FocalLength;
     }
 
@@ -81,7 +81,7 @@ public sealed class ParabolaCurve2D : ConicCurve2D
     {
         CheckMutable();
         _focalLength = prb.FocalLength;
-        _pos = prb.Axis;
+        _pos = prb.Frame;
     }
 
     /// <summary>The parabola as a gp_Parab2d.</summary>

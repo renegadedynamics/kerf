@@ -58,7 +58,7 @@ public class ChamferLimitTests
         // length, by its planes too: unit 19E)
         Part pyramid = ChamferApexTests.Pyramid();
         Edge[] corner = [.. pyramid.Edges().Where(e => e.Vertices().Any(v => Math.Abs(v.X - 5) < 1e-9 && Math.Abs(v.Y - 5) < 1e-9 && Math.Abs(v.Z) < 1e-9))];
-        double limit = pyramid.AsShape().ChamferLimit(corner)!.Value;
+        double limit = pyramid.Shape.ChamferDistanceBound(corner)!.Value.Value;
         Result<Part> made = Chamfer(pyramid, corner, limit, limit - 1e-8);
         Assert.True(made.TryGetInvalid(out _));
         Assert.EndsWith($"isn't valid: Not closed. The chamfer couldn't be built at these lengths, the longest {limit:G6}: try a smaller one.", made.Error!.Message, StringComparison.Ordinal);
@@ -70,7 +70,7 @@ public class ChamferLimitTests
         // A box's edge: the width of a face, 10, built; a disc's rim: its radius, the top closing to a point, built
         var box = new Box(10, 10, 10);
         Edge edge = box.Edges().First(e => Math.Abs(e.TangentAt(0.5).Z) > 0.5);
-        Assert.Equal(10, box.AsShape().ChamferLimit([edge]));
+        Assert.Equal(10, box.Shape.ChamferDistanceBound([edge])?.Value);
         Assert.Equal(10, box.FindMaximumChamferDistance([edge]).Value);
         var disc = new Cylinder(5, 10);
         Edge rim = disc.Edges().OrderBy(e => e.Center().Z).Last();
@@ -80,8 +80,8 @@ public class ChamferLimitTests
         // the shape's tolerance does, a cone of radius 2e-7 at each corner; it was the halving's 1.594 (decision 2047)
         Part prism = Prism();
         ShapeList<Edge> outline = Outline(prism);
-        Assert.Equal(1.7, prism.AsShape().ChamferLimit(outline));
-        SizeBound limit = prism.AsShape().ChamferDistanceBound(outline)!.Value;
+        Assert.Equal(1.7, prism.Shape.ChamferDistanceBound(outline)?.Value);
+        SizeBound limit = prism.Shape.ChamferDistanceBound(outline)!.Value;
         Assert.Equal(1.7, limit.Value);
         Assert.Equal(1e-7, limit.Tolerance, 1e-20);
         double most = prism.FindMaximumChamferDistance(outline).Value;
@@ -103,7 +103,7 @@ public class ChamferLimitTests
         bool Works(double d)
         {
             asked.Add(d);
-            return prism.AsShape().Chamfer(outline, d).IsSuccess;
+            return prism.Shape.Chamfer(outline, d).IsSuccess;
         }
         double window = 2 * prism.Bounds().Diagonal;
         double most = Shape3DExtensions.Largest(new SizeBound(1.7, 1e-7), Works, window, 0.1, 10, ModelingDiagnostics.ChamferFailed, "chamfer length").Value;

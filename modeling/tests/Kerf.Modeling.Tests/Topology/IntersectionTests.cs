@@ -614,7 +614,7 @@ public class IntersectionTests
     {
         // A child is placed by its parent's location alone
         var assembly = new Rotation(0, 0, 90) * new Assembly([new Translation(10, 0, 0) * B.Box(2, 2, 2)]);
-        Check.AlmostEqual(10, assembly.Bounds().Center().Y, 6);
+        Check.AlmostEqual(10, assembly.Bounds().Center.Y, 6);
 
         var overlapping = new Translation(0, 10, 0) * B.Box(2, 2, 2);
         var common = assembly.Intersect(overlapping);
@@ -631,7 +631,7 @@ public class IntersectionTests
         // Nesting must not reapply the locations of an element's ancestors
         var nested = new Assembly([new Translation(10, 0, 0) * B.Box(2, 2, 2)]);
         var assembly = new Rotation(0, 0, 90) * new Assembly([nested]);
-        Check.AlmostEqual(10, assembly.Bounds().Center().Y, 6);
+        Check.AlmostEqual(10, assembly.Bounds().Center.Y, 6);
 
         var overlapping = new Translation(0, 10, 0) * B.Box(2, 2, 2);
         var common = assembly.Intersect(overlapping);

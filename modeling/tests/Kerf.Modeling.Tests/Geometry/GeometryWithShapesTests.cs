@@ -320,7 +320,7 @@ public class BoundBoxWithShapesTests
         Assert.Equal("bbox: 0 <= x <= 1, 0 <= y <= 1, 0 <= z <= 1", Solid.MakeBox(1, 1, 1).Bounds().Describe());
 
     [Fact]
-    public void CenterOfBoundbox() => Check.AlmostEqual(new Point3D(0.5, 0.5, 0.5), Solid.MakeBox(1, 1, 1).Bounds().Center(), 5);
+    public void CenterOfBoundbox() => Check.AlmostEqual(new Point3D(0.5, 0.5, 0.5), Solid.MakeBox(1, 1, 1).Bounds().Center, 5);
 
     [Fact]
     public void CleanBoundbox()

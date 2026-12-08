@@ -55,7 +55,7 @@ internal struct IConicTool : IImpTool
         _prm1 = elips.MajorRadius;
         _prm2 = elips.MinorRadius;
         _prm3 = Math.Sqrt(_prm1 * _prm1 - _prm2 * _prm2);
-        _axis = elips.Axis;
+        _axis = elips.Frame;
         _absToObject = _absToObject.WithChangeOfCoordinates(Constants.OX2d(), _axis.XAxis);
         _type = Ellipse;
     }
@@ -64,7 +64,7 @@ internal struct IConicTool : IImpTool
         : this()
     {
         _prm1 = c.Radius;
-        _axis = c.Axis;
+        _axis = c.Frame;
         _prm2 = _axis.Origin.X;
         _prm3 = _axis.Origin.Y;
         _absToObject = _absToObject.WithChangeOfCoordinates(Constants.OX2d(), _axis.XAxis);
@@ -76,7 +76,7 @@ internal struct IConicTool : IImpTool
     {
         _prm1 = p.FocalLength;
         _prm2 = 4.0 * _prm1;
-        _axis = p.Axis;
+        _axis = p.Frame;
         _absToObject = _absToObject.WithChangeOfCoordinates(Constants.OX2d(), _axis.XAxis);
         _type = Parabola;
     }
@@ -86,7 +86,7 @@ internal struct IConicTool : IImpTool
     {
         _prm1 = h.MajorRadius;
         _prm2 = h.MinorRadius;
-        _axis = h.Axis;
+        _axis = h.Frame;
         _absToObject = _absToObject.WithChangeOfCoordinates(Constants.OX2d(), _axis.XAxis);
         _type = Hyperbola;
     }

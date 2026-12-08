@@ -313,7 +313,7 @@ public class GeometryValueLawsTests
 
         var flat = new Parabola2D(Frame2D.World, 2);
         Assert.Equal(5, flat.WithFocalLength(5).FocalLength, 9);
-        Assert.Equal(-1, flat.Reversed().Axis.YDirection.Y, 9);
+        Assert.Equal(-1, flat.Reversed().Frame.YDirection.Y, 9);
         Same(new Point2D(9, 0), flat.Transformed(Shift2(9)).Origin);
         Same(new Point2D(2, 3), flat.WithOrigin(new Point2D(2, 3)).Origin);
         Assert.Equal(1, flat.WithMirrorAxis(new Axis2D(Point2D.Origin, new Direction2D(0, 1))).MirrorAxis.Direction.Y, 9);

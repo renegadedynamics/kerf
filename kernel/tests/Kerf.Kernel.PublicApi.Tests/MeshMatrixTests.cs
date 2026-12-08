@@ -84,7 +84,7 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
 
         // Area and boxes are the triangles' whatever else is true
         Assert.Equal(area, shape.IntegrateArea(), 6);
-        Assert.Equal(area, shape.MassProperties(Dimension.Area).Mass, 6);
+        Assert.Equal(area, shape.Measure(Dimension.Area).Value.Mass, 6);
         _ = shape.CenterOfArea();
         foreach (bool optimal in new[] { false, true })
         {
@@ -98,7 +98,7 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         if (open)
         {
             Assert.ThrowsAny<ArithmeticException>(() => shape.IntegrateVolume());
-            Assert.ThrowsAny<ArithmeticException>(() => shape.MassProperties(Dimension.Volume));
+            Assert.ThrowsAny<ArithmeticException>(() => shape.Measure(Dimension.Volume).Value);
             Assert.Equal(MeshDiagnostics.Open, shape.Measure(Dimension.Volume).Error!.Code);
             Assert.ThrowsAny<ArithmeticException>(() => shape.ClassifyPoint(new Point3D(5, 5, 5)));
             Assert.Equal(MeshDiagnostics.Open, shape.Distance(Block()).Error!.Code);
@@ -106,7 +106,7 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         }
 
         Assert.Equal(volume, shape.IntegrateVolume(), 6);
-        MassProperties mass = shape.MassProperties(Dimension.Volume);
+        MassProperties mass = shape.Measure(Dimension.Volume).Value;
         Assert.Equal(volume, mass.Mass, 6);
         Assert.True(mass.CenterOfMass.DistanceTo(centre) < 1e-6, $"{name}: centre {mass.CenterOfMass}, expected {centre}");
         Result<MassProperties> measured = shape.Measure(Dimension.Volume);

@@ -42,7 +42,7 @@ public class OffsetCheckTests
         var offset = Operations.Offset((Shape)Solid.MakeCone(5, 0, 12), -1);
 
         Assert.True(offset.IsSuccess, offset.ToString());
-        Assert.Equal(107.7566, offset.Value.AsShape().IntegrateVolume(Measured), 0.001);
+        Assert.Equal(107.7566, offset.Value.Shape.IntegrateVolume(Measured), 0.001);
         var warning = Assert.Single(offset.Diagnostics);
         Assert.Equal(OffsetDiagnostics.JoinChanged, warning.Code);
     }

@@ -301,7 +301,7 @@ internal class ExtElC2d
         Direction2D d = c1.Direction;
         Direction2D x2, y2;
         x2 = c2.MirrorAxis.Direction;
-        y2 = c2.Axis.YAxis.Direction;
+        y2 = c2.Frame.YAxis.Direction;
         double dx = d.Dot(x2);
         double dy = d.Dot(y2);
 

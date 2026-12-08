@@ -52,7 +52,7 @@ internal sealed class Parabola2dBounds : Curve2dBounds.ICurve2dEvaluator
         {
             box.Add(global::Kerf.Engine.Geometry.ElCLib.Value(finite, parab));
             AddCoordinateExtrema(parab, towards < 0 ? double.NegativeInfinity : finite, towards < 0 ? finite : double.PositiveInfinity, ref box);
-            Xy xDir = parab.Axis.XDirection.XY(), yDir = parab.Axis.YDirection.XY();
+            Xy xDir = parab.Frame.XDirection.XY(), yDir = parab.Frame.YDirection.XY();
             InfiniteHelpers.OpenAlong(new Xy(xDir.X() != 0.0 ? xDir.X() : towards * yDir.X(), xDir.Y() != 0.0 ? xDir.Y() : towards * yDir.Y()), ref box);
             box.Enlarge(tol);
             return box;
@@ -91,8 +91,8 @@ internal sealed class Parabola2dBounds : Curve2dBounds.ICurve2dEvaluator
         {
             return; // a line: its ends bound it
         }
-        Xy xDir = parab.Axis.XDirection.XY();
-        Xy yDir = parab.Axis.YDirection.XY();
+        Xy xDir = parab.Frame.XDirection.XY();
+        Xy yDir = parab.Frame.YDirection.XY();
         for (int k = 1; k <= 2; k++)
         {
             double xk = xDir.Coord(k);

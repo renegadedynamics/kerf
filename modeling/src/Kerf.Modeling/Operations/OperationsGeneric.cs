@@ -799,7 +799,7 @@ public static partial class Operations
         log.Bring(target);
         var made = target.Hollow(options.Openings, thickness, kind: options.Join);
         var openingList = options.Openings.ToList();
-        var record = Recorded([target.AsShape()], [made]);
+        var record = Recorded([target.Shape], [made]);
         if (record is not null)
         {
             var walls = target.Solids().SelectMany(s => s.Faces()).Where(f => !openingList.Contains(f, ShapeComparer<Face>.Same)).Select(f => (Shape)f);
@@ -1013,7 +1013,7 @@ public static partial class Operations
                     // The solid named by where it is, as a maker finds it ("the solid at (30, 0, 0) of the part"): the order of a
                     // part's solids follows how they were built, not anything a maker sees
                     var what = pieces.Count == 1 ? ObjectWord(obj)
-                        : $"the {TopoUtil.KindName(piece).ToLowerInvariant()} at {Point(piece.Bounds().Center())} of {ObjectWord(obj)}";
+                        : $"the {TopoUtil.KindName(piece).ToLowerInvariant()} at {Point(piece.Bounds().Center)} of {ObjectWord(obj)}";
                     var (top, bottom) = splitBoth(piece);
                     // Divided, but with every piece on one side: a closed splitter (a sphere's face) or one that curls round has
                     // no top or bottom, so which pieces to keep can't be told

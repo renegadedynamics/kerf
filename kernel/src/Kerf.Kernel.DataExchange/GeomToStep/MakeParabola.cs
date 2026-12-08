@@ -33,7 +33,7 @@ internal sealed class MakeParabola : GeometryRoot
         StepAxis2Placement2d ax2Step;
         double focal;
 
-        MakeAxis2Placement2d mkAxis2 = new MakeAxis2Placement2d(gpPar.Axis, localFactors);
+        MakeAxis2Placement2d mkAxis2 = new MakeAxis2Placement2d(gpPar.Frame, localFactors);
         ax2Step = mkAxis2.Value();
         focal = gpPar.FocalLength;
         ax2.SetValue(ax2Step);

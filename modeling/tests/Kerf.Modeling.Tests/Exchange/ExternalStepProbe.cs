@@ -97,7 +97,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         }
         // Everything is measured where drawn: the root's own placement (if any) taken off, as the mesher does, so a mesh's
         // faces and the shape's are the same faces
-        Shape shape = model.AsShape();
+        Shape shape = model.Shape;
         Shape drawn = shape.Located(new Placement());
         Emit("counts", Counts(drawn));
 
@@ -267,7 +267,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
             {
                 return;
             }
-            Shape b = back.Value.AsShape();
+            Shape b = back.Value.Shape;
             d["countsBefore"] = Counts(drawn);
             d["countsAfter"] = Counts(b);
             double volume = 0;
@@ -319,7 +319,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
                     d["ok"] = imported.IsSuccess;
                     if (imported.IsSuccess)
                     {
-                        Boxes(imported.Value.AsShape().Located(new Placement()), null, d);
+                        Boxes(imported.Value.Shape.Located(new Placement()), null, d);
                     }
                 }
                 catch (Exception e)
@@ -347,7 +347,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         }
         string folder = Environment.GetEnvironmentVariable("KERF_STEP_EXTRACT_OUT") ?? Path.GetTempPath();
         Directory.CreateDirectory(folder);
-        Shape drawn = Importers.ImportStep(file).Value.AsShape().Located(new Placement());
+        Shape drawn = Importers.ImportStep(file).Value.Shape.Located(new Placement());
         Face[] faces = [.. drawn.AllFaces()];
         foreach (string item in (Environment.GetEnvironmentVariable("KERF_STEP_FACES") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
         {

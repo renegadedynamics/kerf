@@ -295,9 +295,33 @@ internal static partial class TopoUtil
     /// </summary>
     internal static T Measuring<T>(string what, Func<T> measure) => Failures.Doing(() => what, measure);
 
+    /// <summary>
+    /// The measure OCCT computes for the shape's kind: length, area or volume (build123d's <c>compute_volume</c>, public
+    /// before 0.11, now Volume, Length or Area by kind); for the centre of mass's weights.
+    /// </summary>
+    internal static double KindMeasure(IShape self, bool? parallelVolumes = null)
+    {
+        using ParallelVolumes.Scope parallel = ParallelVolumesFor(parallelVolumes);
+        if (self.IsEmpty || self.AsShape().IsVertex())
+            return 0.0;
+        return Measuring("volume", () => ShapeTypeOf(self.AsShape()) switch
+        {
+            ShapeKind.Edge or ShapeKind.Wire => self.AsShape().IntegrateLength(),
+            ShapeKind.Face or ShapeKind.Shell => self.AsShape().IntegrateArea(Measured),
+            _ => self.AsShape().IntegrateVolume(Measured),
+        });
+    }
+
+    /// <summary>The kernel's <c>Measure</c>, its failure thrown as the layer's failure, for <see cref="Measuring"/> to say.</summary>
+    internal static MassProperties MassOf(Shape shape, Dimension dimension, MassOptions? options = null)
+    {
+        var measured = shape.Measure(dimension, options);
+        return measured.TryGetValue(out var value) ? value : throw Failures.Failed(measured.Diagnostics);
+    }
+
     /// <summary>A shape's mass properties to <see cref="MeasuredMoments"/>, as <see cref="Measuring"/> says a failure.</summary>
     internal static MassProperties MassProperties(Shape shape, Dimension dimension) =>
-        Measuring(dimension == Dimension.Area ? "area" : "volume", () => shape.MassProperties(dimension, MeasuredMoments));
+        Measuring(dimension == Dimension.Area ? "area" : "volume", () => MassOf(shape, dimension, MeasuredMoments));
 
     /// <summary>
     /// How areas and volumes are integrated: adaptively, to a millionth of each face's contribution. OCCT's default of a

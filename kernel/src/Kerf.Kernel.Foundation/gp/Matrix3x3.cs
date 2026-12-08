@@ -166,9 +166,6 @@ public readonly struct Matrix3x3 : IEquatable<Matrix3x3>
         return new Matrix3x3(m00, m01, m02, m10, m11, m12, m20, m21, m22);
     }
 
-    /// <summary>The identity, whatever this matrix holds.</summary>
-    public readonly Matrix3x3 WithIdentity() => Identity;
-
     internal readonly Matrix3x3 WithRotation(in Xyz axis, double ang)
     {
         double m00 = _m00;

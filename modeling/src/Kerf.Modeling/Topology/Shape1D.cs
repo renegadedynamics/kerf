@@ -196,9 +196,9 @@ public static partial class Shape1DExtensions
                 case CenterOf.Geometry:
                     return self.PositionAt(0.5);
                 case CenterOf.Mass:
-                    return self.AsShape().MassProperties(Dimension.Length).CenterOfMass;
+                    return TopoUtil.MassOf(self.AsShape(), Dimension.Length).CenterOfMass;
                 default:
-                    return self.Bounds().Center();
+                    return self.Bounds().Center;
             }
         }
 
@@ -511,7 +511,7 @@ public static partial class Shape1DExtensions
             if (other is Edge { IsInfinite: true } infinite)
             {
                 var box = self.Bounds(optimal: false);
-                other = infinite.TrimInfinite(box.Diagonal + (infinite.Center() - box.Center()).Magnitude);
+                other = infinite.TrimInfinite(box.Diagonal + (infinite.Center() - box.Center).Magnitude);
             }
             switch (other)
             {

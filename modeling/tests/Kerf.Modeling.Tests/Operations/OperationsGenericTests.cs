@@ -415,7 +415,7 @@ public class OperationsGenericTests
     public void MirrorDefaultPlane()
     {
         var test = Mirror(new Translation(0, 5) * new Rectangle(1, 1));
-        Check.AlmostEqual(-5, test.Bounds().Center().Y, 5);
+        Check.AlmostEqual(-5, test.Bounds().Center.Y, 5);
     }
 
     [Fact]

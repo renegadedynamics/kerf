@@ -111,7 +111,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Assert.True(prism.Chamfer([.. Top(prism, 30).AllEdges()], 2, Collapse).IsSuccess);
 
         // The limit is the default's: with the option, the arcs set none
-        Assert.Equal(1.7, prism.ChamferLimit([.. Top(prism, 30).AllEdges()])!.Value, 1e-9);
+        Assert.Equal(1.7, prism.ChamferDistanceBound([.. Top(prism, 30).AllEdges()])!.Value.Value, 1e-9);
     }
 
     [Fact]

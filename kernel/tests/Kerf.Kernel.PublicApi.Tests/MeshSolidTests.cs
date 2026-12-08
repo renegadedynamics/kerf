@@ -160,7 +160,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(1000 / 6.0, mesh.Mass, 12);
         Assert.Equal(2.5, mesh.CenterOfMass.X, 12);
         Shape solid = tetrahedron.ToSolid().Value;
-        MassProperties integrated = solid.MassProperties(Dimension.Volume);
+        MassProperties integrated = solid.Measure(Dimension.Volume).Value;
         for (int i = 1; i <= 3; i++)
         {
             for (int j = 1; j <= 3; j++)
@@ -172,7 +172,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         // Its area too: three right triangles of 50 and an equilateral one of side 10√2
         Assert.Equal(150 + Math.Sqrt(3) / 4 * 200, tetrahedron.Area, 11);
         MassProperties area = tetrahedron.Measure(Dimension.Area).Value;
-        Assert.Equal(solid.MassProperties(Dimension.Area).CenterOfMass.Y, area.CenterOfMass.Y, 9);
+        Assert.Equal(solid.Measure(Dimension.Area).Value.CenterOfMass.Y, area.CenterOfMass.Y, 9);
     }
 
     [Theory]
@@ -529,7 +529,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         BoundingBox box = face.Bounds(optimal: false);
         Assert.InRange(box.Maximum.Z, 30, 30 + 1e-6);
         Shape moved = face.Moved(new Placement(Transform3D.Translation(new Vector3D(100, 0, 0))));
-        Assert.Equal(105, moved.MassProperties(Dimension.Volume).CenterOfMass.X, 9);
+        Assert.Equal(105, moved.Measure(Dimension.Volume).Value.CenterOfMass.X, 9);
         Assert.Equal(6000, moved.IntegrateVolume(), 9);
         // Mirrored, it still faces out
         Shape mirrored = face.Moved(new Placement(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX))));
@@ -655,7 +655,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var far = Box(10, 20, 30, 1e5, -2e5, 3e5);
         Shape solid = SolidOf(far);
-        MassProperties integrated = solid.MassProperties(Dimension.Volume);
+        MassProperties integrated = solid.Measure(Dimension.Volume).Value;
         MassProperties mesh = Mesh(far).Measure(Dimension.Volume).Value;
         Assert.Equal(6000, integrated.Mass, 7);
         Assert.Equal(1e5 + 5, integrated.CenterOfMass.X, 7);

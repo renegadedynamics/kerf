@@ -29,7 +29,7 @@ public class gp_QuaternionTest
         aQuat.Set(0.06766916507860499, 0.21848101129786085, 0.11994599260380681, 0.9660744746954637);
 
         Matrix3x3 aRinv = aQuat.GetMatrix().Inverted();
-        Matrix3x3 aI = new Matrix3x3().WithIdentity();
+        Matrix3x3 aI = Matrix3x3.Identity;
 
         // Check round-trip consistency: GetEulerAngles then SetEulerAngles should reproduce the matrix
         for (int i = (int)ExtrinsicXYZ; i <= (int)IntrinsicZYZ; i++)

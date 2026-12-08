@@ -335,7 +335,7 @@ public partial class ExchangeTests
     public void StepPastTheNodeLimitIsRefusedBeforeItsModelIsBuilt()
     {
         // Each placing of a shared part is a node, counted before any is built (the kernel's decision 2888)
-        var part = Kerf.Exchange.ModelNode.Part(Block().AsShape(), "block");
+        var part = Kerf.Exchange.ModelNode.Part(Block().Shape, "block");
         var model = Kerf.Exchange.ModelNode.Assembly([.. Enumerable.Range(0, 5).Select(i =>
             Kerf.Exchange.ModelNode.Assembly([part], $"at {i}", new Kerf.Topology.Placement(Kerf.Geometry.Transform3D.Translation(new Kerf.Geometry.Vector3D(20 * i, 0, 0)))))]);
         var stream = new MemoryStream();

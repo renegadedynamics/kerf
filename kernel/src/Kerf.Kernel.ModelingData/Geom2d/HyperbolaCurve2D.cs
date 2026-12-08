@@ -34,7 +34,7 @@ public sealed class HyperbolaCurve2D : ConicCurve2D
     {
         _majorRadius = hyperbola.MajorRadius;
         _minorRadius = hyperbola.MinorRadius;
-        _pos = hyperbola.Axis;
+        _pos = hyperbola.Frame;
     }
 
     /// <summary>The hyperbola whose major axis is MajorAxis; Sense gives the orientation (true: counterclockwise).</summary>
@@ -68,7 +68,7 @@ public sealed class HyperbolaCurve2D : ConicCurve2D
         CheckMutable();
         _majorRadius = h.MajorRadius;
         _minorRadius = h.MinorRadius;
-        _pos = h.Axis;
+        _pos = h.Frame;
     }
 
     internal void SetMajorRadius(double majorRadius)

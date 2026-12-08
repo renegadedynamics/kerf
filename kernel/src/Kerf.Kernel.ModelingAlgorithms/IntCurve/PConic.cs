@@ -28,7 +28,7 @@ internal struct PConic
 
     public PConic(in Ellipse2D e)
     {
-        _axe = e.Axis;
+        _axe = e.Frame;
         _prm1 = e.MajorRadius;
         _prm2 = e.MinorRadius;
         _theEpsX = 0.00000001;
@@ -38,7 +38,7 @@ internal struct PConic
 
     public PConic(in Hyperbola2D h)
     {
-        _axe = h.Axis;
+        _axe = h.Frame;
         _prm1 = h.MajorRadius;
         _prm2 = h.MinorRadius;
         _theEpsX = 0.00000001;
@@ -48,7 +48,7 @@ internal struct PConic
 
     public PConic(in Circle2D c)
     {
-        _axe = c.Axis;
+        _axe = c.Frame;
         _prm1 = c.Radius;
         _prm2 = 0.0;
         _theEpsX = 0.00000001;
@@ -58,7 +58,7 @@ internal struct PConic
 
     public PConic(in Parabola2D p)
     {
-        _axe = p.Axis;
+        _axe = p.Frame;
         _prm1 = p.FocalLength;
         _prm2 = 0.0;
         _theEpsX = 0.00000001;

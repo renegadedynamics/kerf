@@ -456,11 +456,9 @@ public static class FilletOperations
         /// the face (and half of it, with the edge opposite too); and beside a face that's a convex polygon of straight edges, where the
         /// contact lines of the edges on it leave nothing of it (a triangular prism's top loop at its inradius). No tangent
         /// fillet fits above it, so <c>Fillet</c> refuses one at once, though other things can stop one sooner, and at it the fillet
-        /// may not be built. A radius within the shape's tolerance of this is taken as this. Null if the edges say nothing.
+        /// may not be built. Its <see cref="SizeBound.Value"/> is the bound (before 0.11, <c>FilletLimit</c>), with the band within
+        /// which a radius is taken as it. Null if the edges say nothing.
         /// </summary>
-        public double? FilletLimit(IEnumerable<Edge> edges) => shape.FilletRadiusBound(edges)?.Value;
-
-        /// <summary>As <see cref="FilletLimit"/>, with the band about the limit within which a radius is taken as the limit.</summary>
         public SizeBound? FilletRadiusBound(IEnumerable<Edge> edges)
         {
             KernelArgumentNullException.ThrowIfNull(edges);
@@ -486,15 +484,10 @@ public static class FilletOperations
         }
 
         /// <summary>
-        /// The most that one length on both faces of these edges can be, from their geometry, without trying: the tightest convex
-        /// circle or ellipse of an edge in a plane beside them, on the chain of tangent edges they're chamfered round, which
-        /// <c>Chamfer</c> refuses past at once (decision 1985), and the width of a face beside straight edges and rims, as for
-        /// <c>FilletLimit</c>, past which the chamfer fails. Other things can stop a chamfer sooner, and at it the chamfer may
-        /// not be built. Null if the edges say nothing.
+        /// The most that a chamfer's length on these edges can be, from their geometry, without trying, as
+        /// <see cref="FilletRadiusBound"/> for a fillet: its <see cref="SizeBound.Value"/> is the bound (before 0.11,
+        /// <c>ChamferLimit</c>), with the band within which a length is taken as it. Null if the edges say nothing.
         /// </summary>
-        public double? ChamferLimit(IEnumerable<Edge> edges) => shape.ChamferDistanceBound(edges)?.Value;
-
-        /// <summary>As <see cref="ChamferLimit"/>, with the band about the limit within which a length is taken as the limit.</summary>
         public SizeBound? ChamferDistanceBound(IEnumerable<Edge> edges)
         {
             KernelArgumentNullException.ThrowIfNull(edges);

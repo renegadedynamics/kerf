@@ -28,7 +28,7 @@ public static partial class ShellExtensions
         internal Point3D CenterOfShell()
         {
             self.NeedsGeometry("center");
-            return self.MassProperties(Dimension.Length).CenterOfMass;
+            return TopoUtil.MassOf(self, Dimension.Length).CenterOfMass;
         }
 
         /// <summary>The location on the face of the shell nearest <paramref name="surfacePoint"/>.</summary>

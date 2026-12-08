@@ -49,7 +49,7 @@ public class VectorTests
     public void Center()
     {
         var v = new Point3D(1, 1, 1);
-        Check.AlmostEqual(v, v.Center());
+        Check.AlmostEqual(v, v);
     }
 
     [Fact]

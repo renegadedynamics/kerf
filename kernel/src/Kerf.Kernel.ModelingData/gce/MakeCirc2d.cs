@@ -161,14 +161,14 @@ internal sealed class MakeCirc2d : Root
     /// <summary>A circle concentric to Circ through Point.</summary>
     public MakeCirc2d(in Circle2D circ, in Point2D point)
     {
-        _theCirc2d = new Circle2D(circ.Axis, point.DistanceTo(circ.Origin));
+        _theCirc2d = new Circle2D(circ.Frame, point.DistanceTo(circ.Origin));
         _theError = Done;
     }
 
     /// <summary>A circle concentric to Circ, of radius Abs(Circ.Radius() + Dist1).</summary>
     public MakeCirc2d(in Circle2D circ, double dist1)
     {
-        _theCirc2d = new Circle2D(circ.Axis, Math.Abs(circ.Radius + dist1));
+        _theCirc2d = new Circle2D(circ.Frame, Math.Abs(circ.Radius + dist1));
         _theError = Done;
     }
 

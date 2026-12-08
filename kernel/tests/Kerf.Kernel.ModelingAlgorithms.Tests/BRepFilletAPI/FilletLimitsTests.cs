@@ -118,7 +118,7 @@ public class FilletLimitsTests
     public void A_shape_too_sloppy_to_know_its_width_gives_no_limit()
     {
         Shape box = Sloppy(20);
-        Assert.Null(box.FilletLimit([box.AllEdges()[0]]));
+        Assert.Null(box.FilletRadiusBound([box.AllEdges()[0]])?.Value);
     }
 
     [Fact]

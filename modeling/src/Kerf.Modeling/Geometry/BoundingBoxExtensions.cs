@@ -49,9 +49,6 @@ public static class BoundingBoxExtensions
         /// <summary>The length of the body diagonal: the object's maximum size; zero for an empty box.</summary>
         public double Diagonal => box.IsEmpty ? 0.0 : Math.Sqrt(Square(box.Size.X) + Square(box.Size.Y) + Square(box.Size.Z));
 
-        /// <summary>The centre; the origin for an empty box, where the kernel's <see cref="BoundingBox.Center"/> throws.</summary>
-        public Point3D Center() => box.IsEmpty ? Point3D.Origin : ((box.Minimum.ToVector() + box.Maximum.ToVector()) / 2).ToPoint();
-
         /// <summary>
         /// The axes relevant to an interior comparison as (selfMin, selfMax, otherMin, otherMax), or null if a
         /// degenerate axis at different coordinates rules out any shared interior.

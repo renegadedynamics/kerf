@@ -119,12 +119,12 @@ parameter	Kerf.Geometry.Torus3D.WithPosition(position)	coordinateSystem	[V1] a C
 remove	Kerf.Geometry.Circle2D.Axis	Kerf.Geometry.Circle2D.Frame (was Position)	[N4] returns the same Frame2D as Position; one member, named for its type
 member	Kerf.Geometry.Circle2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
 member	Kerf.Geometry.ConicCurve2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
-remove	Kerf.Geometry.Ellipse2D.Axis	Kerf.Geometry.Ellipse2D.Frame (was Position)	[N4] returns the same Frame2D as Position; one member, named for its type
+member	Kerf.Geometry.Ellipse2D.Axis	Frame	[V1] R1: the frame, named for its type (the type has no Position)
 member	Kerf.Geometry.Ellipse2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
 member	Kerf.Geometry.Frame2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
-remove	Kerf.Geometry.Hyperbola2D.Axis	Kerf.Geometry.Hyperbola2D.Frame (was Position)	[N4] returns the same Frame2D as Position; one member, named for its type
+member	Kerf.Geometry.Hyperbola2D.Axis	Frame	[V1] R1: the frame, named for its type (the type has no Position)
 member	Kerf.Geometry.Hyperbola2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
-remove	Kerf.Geometry.Parabola2D.Axis	Kerf.Geometry.Parabola2D.Frame (was Position)	[N4] returns the same Frame2D as Position; one member, named for its type
+member	Kerf.Geometry.Parabola2D.Axis	Frame	[V1] R1: the frame, named for its type (the type has no Position)
 member	Kerf.Geometry.Parabola2D.WithAxis(in Frame2D)	WithFrame	[V1] takes a Frame2D
 parameter	Kerf.Geometry.Circle2D.Circle2D(axis)	frame	[V1,N8] a Frame2D parameter
 parameter	Kerf.Geometry.EllipseCurve2D.EllipseCurve2D(axis)	frame	[V1,N8] a Frame2D parameter

@@ -110,7 +110,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         shape = PointMirror;
         scale = -1.0;
         loc = point.XYZ();
-        matrix = matrix.WithIdentity();
+        matrix = Matrix3x3.Identity;
         loc.Multiply(2.0);
         return new Transform3D(scale, shape, matrix, loc);
     }
@@ -193,7 +193,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         }
         else
         {
-            matrix = matrix.WithIdentity();
+            matrix = Matrix3x3.Identity;
         }
 
         switch (shape)
@@ -241,7 +241,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         scale = factor;
         loc = point.XYZ();
         Refusal.ArgumentIf(Math.Abs(scale) <= Constants.Resolution(), FailureKind.ConstructionError, "gp_Trsf::SetScaleFactor");
-        matrix = matrix.WithIdentity();
+        matrix = Matrix3x3.Identity;
         loc.Multiply(1 - factor);
         return new Transform3D(scale, shape, matrix, loc);
     }
@@ -347,7 +347,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         Xyz loc = _loc;
         shape = global::Kerf.Geometry.TransformForm.Translation;
         scale = 1.0;
-        matrix = matrix.WithIdentity();
+        matrix = Matrix3x3.Identity;
         loc = vector.XYZ();
         return new Transform3D(scale, shape, matrix, loc);
     }
@@ -361,7 +361,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         Xyz loc = _loc;
         shape = global::Kerf.Geometry.TransformForm.Translation;
         scale = 1.0;
-        matrix = matrix.WithIdentity();
+        matrix = Matrix3x3.Identity;
         loc = point2.XYZ().Subtracted(point1.XYZ());
         return new Transform3D(scale, shape, matrix, loc);
     }
@@ -935,7 +935,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
             {
                 scale = 1.0;
                 shape = TransformForm.Identity;
-                matrix = matrix.WithIdentity();
+                matrix = Matrix3x3.Identity;
                 loc = new Xyz(0.0, 0.0, 0.0);
             }
             else if (exponent == 1)
@@ -1045,7 +1045,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
                     {
                         shape = TransformForm.Identity;
                         scale = 1.0;
-                        matrix = matrix.WithIdentity();
+                        matrix = Matrix3x3.Identity;
                         loc.SetX(0);
                         loc.SetY(0);
                         loc.SetZ(0);

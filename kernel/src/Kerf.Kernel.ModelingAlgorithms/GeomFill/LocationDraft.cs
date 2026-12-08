@@ -68,7 +68,7 @@ internal class LocationDraft : SurfaceLocationLaw
     public override void SetTrsf(in Matrix3x3 transfo)
     {
         _trans = transfo;
-        Matrix3x3 aux = new Matrix3x3().WithIdentity();
+        Matrix3x3 aux = Matrix3x3.Identity;
         aux -= _trans;
         _withTrans = false; // Au cas ou Trans = I
         for (int ii = 1; ii <= 3 && !_withTrans; ii++)

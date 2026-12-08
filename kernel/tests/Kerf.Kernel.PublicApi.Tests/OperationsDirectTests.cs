@@ -513,7 +513,7 @@ public class OperationsDirectTests
     {
         // a box 2 x 4 x 6 with a corner at the origin
         Solid box = Solid.Box(2, 4, 6).Value;
-        MassProperties mass = box.MassProperties(Dimension.Volume);
+        MassProperties mass = box.Measure(Dimension.Volume).Value;
         Assert.Equal(48, mass.Mass, 8);
         Assert.Equal(1, mass.CenterOfMass.X, 8);
         Assert.Equal(2, mass.CenterOfMass.Y, 8);

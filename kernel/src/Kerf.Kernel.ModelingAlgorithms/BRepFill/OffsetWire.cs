@@ -2608,7 +2608,7 @@ internal sealed class OffsetWire
             // if the offset is greater otr equal to the radius and the side of the
             // concavity of the circle => edge null.
             Circle2D c1 = ac.Circle();
-            Frame2D axes = c1.Axis;
+            Frame2D axes = c1.Frame;
             Direction2D xd = axes.XDirection;
             Direction2D yd = axes.YDirection;
             double crossed = xd.X * yd.Y - xd.Y * yd.X;

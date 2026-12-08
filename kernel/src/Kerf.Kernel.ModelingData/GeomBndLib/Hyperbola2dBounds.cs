@@ -56,7 +56,7 @@ internal sealed class Hyperbola2dBounds : Curve2dBounds.ICurve2dEvaluator
             box.Add(global::Kerf.Engine.Geometry.ElCLib.Value(0.0, hypr));
         }
 
-        Frame2D pos = hypr.Axis;
+        Frame2D pos = hypr.Frame;
         Xy xDir = pos.XDirection.XY();
         Xy yDir = pos.YDirection.XY();
         double rmaj = hypr.MajorRadius;
@@ -96,7 +96,7 @@ internal sealed class Hyperbola2dBounds : Curve2dBounds.ICurve2dEvaluator
         {
             Point2D end = global::Kerf.Engine.Geometry.ElCLib.Value(finite, hypr);
             box.Add(end);
-            Xy xDir = hypr.Axis.XDirection.XY(), yDir = hypr.Axis.YDirection.XY();
+            Xy xDir = hypr.Frame.XDirection.XY(), yDir = hypr.Frame.YDirection.XY();
             for (int i = 1; i <= 2; ++i)
             {
                 double a = hypr.MinorRadius * yDir.Coord(i), b = hypr.MajorRadius * xDir.Coord(i);

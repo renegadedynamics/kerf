@@ -282,8 +282,8 @@ public class StraightMitreTests
 
         Assert.True(made.IsSuccess, made.Error?.Message);
         Face top = made.Value.Shape.AllFaces().Where(f => f.TryGetSurface(out Surface? s) && s is PlaneSurface)
-                                         .OrderByDescending(f => f.MassProperties(Dimension.Area).CenterOfMass.Z).First();
-        double area = top.MassProperties(Dimension.Area, new MassOptions { Tolerance = 1e-12 }).Mass;
+                                         .OrderByDescending(f => f.Measure(Dimension.Area).Value.CenterOfMass.Z).First();
+        double area = top.Measure(Dimension.Area, new MassOptions { Tolerance = 1e-12 }).Value.Mass;
         Assert.Equal(expected, area * (10 + 2 * distance), 1e-9 * expected);
     }
 
@@ -320,7 +320,7 @@ public class StraightMitreTests
         double moment = 0;
         foreach (Face face in section.AllFaces())
         {
-            MassProperties props = face.MassProperties(Dimension.Area, new MassOptions { Tolerance = 1e-12 });
+            MassProperties props = face.Measure(Dimension.Area, new MassOptions { Tolerance = 1e-12 }).Value;
             moment += props.Mass * props.CenterOfMass.X;
         }
         return 2 * Math.PI * moment;

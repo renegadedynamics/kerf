@@ -86,7 +86,7 @@ public class ProjLibOracleTests(ITestOutputHelper output)
                 using var aN2d = N.GeomAPI.To2d(aNC, aNPln)!;
                 using var aNElips = N.Geom2d_Ellipse.DownCast(aN2d)!;
                 Ellipse2D aPort = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(aPln, new Ellipse3D(aCAx, aMaj, aMin));
-                SamePosition(anOracle, aN2d, aPort.Axis, $"case {i} ellipse");
+                SamePosition(anOracle, aN2d, aPort.Frame, $"case {i} ellipse");
                 anOracle.Same(aNElips.MajorRadius(), aPort.MajorRadius, $"case {i} ellipse major radius");
                 anOracle.Same(aNElips.MinorRadius(), aPort.MinorRadius, $"case {i} ellipse minor radius");
             }
@@ -96,13 +96,13 @@ public class ProjLibOracleTests(ITestOutputHelper output)
                 using var aNC = new N.Geom_Parabola(aNCAx, aMin);
                 using var aN2d = N.GeomAPI.To2d(aNC, aNPln)!;
                 Parabola2D aPort = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(aPln, new Parabola3D(aCAx, aMin));
-                SamePosition(anOracle, aN2d, aPort.Axis, $"case {i} parabola");
+                SamePosition(anOracle, aN2d, aPort.Frame, $"case {i} parabola");
             }
             {
                 using var aNC = new N.Geom_Hyperbola(aNCAx, aMaj, aMin);
                 using var aN2d = N.GeomAPI.To2d(aNC, aNPln)!;
                 Hyperbola2D aPort = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(aPln, new Hyperbola3D(aCAx, aMaj, aMin));
-                SamePosition(anOracle, aN2d, aPort.Axis, $"case {i} hyperbola");
+                SamePosition(anOracle, aN2d, aPort.Frame, $"case {i} hyperbola");
             }
         }
         anOracle.Report("ProjLib_Plane through GeomAPI::To2d");

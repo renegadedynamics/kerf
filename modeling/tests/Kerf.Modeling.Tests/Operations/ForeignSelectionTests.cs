@@ -130,7 +130,7 @@ public class ForeignSelectionTests
         // Threw ArgumentException "A sheet's fillet vertices must be on the free boundary of one face."
         var sheet = new Sketch((Shape)Shell.Make([Face.MakeRect(10, 10)]));
         var copy = new Sketch((Shape)Shell.Make([Face.MakeRect(10, 10)]));
-        Assert.True(sheet.AsShape().IsShell());
+        Assert.True(sheet.Shape.IsShell());
         Foreign(Fillet(sheet, copy.Vertices(), 1),
                 "The 4 vertices to fillet aren't the shape's own: they were taken from another shape, or from another copy of this one. Select them from the shape itself.",
                 4);

@@ -46,7 +46,7 @@ public class FilletTests
     {
         Solid box = Solid.Box(10, 10, 10).Value;
         Edge edge = box.AllEdges()[0];
-        Assert.Equal(10, box.FilletLimit([edge]));
+        Assert.Equal(10, box.FilletRadiusBound([edge])?.Value);
         ShapeWithHistory<Shape> rounded = box.Fillet([edge], 10).Value;
         Assert.Equal(5, rounded.Shape.AllFaces().Length);
         Assert.Single(rounded.History.Generated(edge));
@@ -64,9 +64,9 @@ public class FilletTests
     public void A_fillet_limit_on_a_rim_is_what_its_faces_allow_and_on_other_curves_nothing()
     {
         Solid cylinder = Solid.Cylinder(5, 20).Value;
-        Assert.Equal(5, cylinder.FilletLimit(cylinder.AllEdges().Where(e => e.AllVertices().Length == 1))!.Value, 1e-9);
+        Assert.Equal(5, cylinder.FilletRadiusBound(cylinder.AllEdges().Where(e => e.AllVertices().Length == 1))!.Value.Value, 1e-9);
         Solid sphere = Solid.Sphere(5).Value;
-        Assert.Null(sphere.FilletLimit(sphere.AllEdges()));
+        Assert.Null(sphere.FilletRadiusBound(sphere.AllEdges())?.Value);
     }
 
 

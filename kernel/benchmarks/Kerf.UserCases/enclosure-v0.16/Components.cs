@@ -206,7 +206,7 @@ public static partial class Bumper
             part = new Rotation(180, 0, 0) * part;   // plate face down
         // the boot and its tower print together: both placed by the tower, which surrounds the boot
         var bb = (name is "boot" or "boot_tower" ? new Rotation(0, 90, 0) * BootTower() : part).Bounds();
-        return new Translation(-bb.Center().X, -bb.Center().Y, -bb.Minimum.Z) * part;
+        return new Translation(-bb.Center.X, -bb.Center.Y, -bb.Minimum.Z) * part;
     }
 
     public static readonly string[] TpuParts = ["door_bumper", "body_bumper", "boot", "housing", "housing_plug"];

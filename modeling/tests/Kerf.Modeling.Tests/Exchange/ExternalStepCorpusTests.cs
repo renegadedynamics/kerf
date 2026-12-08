@@ -22,7 +22,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
 {
     private static string Corpus(string name) => Path.Combine(AppContext.BaseDirectory, "Reference", "Exchange", "Corpus", name);
 
-    private static global::Kerf.Topology.Shape Read(string path) => Importers.ImportStep(path).Value.AsShape();
+    private static global::Kerf.Topology.Shape Read(string path) => Importers.ImportStep(path).Value.Shape;
 
     // The edges of a mesh on its shared points not met exactly once each way: none for a closed mesh
     private static int OpenEdges(global::Kerf.Meshing.ShapeMesh mesh)
@@ -85,7 +85,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         // Its units' entities are among those it says it couldn't read (NAMED_UNIT(*)), yet the inch is applied: it is
         // 19 inches tall, 482.6 mm
         Assert.All(read.Diagnostics, d => Assert.Equal("exchange.entity-skipped", d.Code.Value));
-        var shape = read.Value.AsShape();
+        var shape = read.Value.Shape;
         var solid = Assert.Single(shape.AllSolids());
         Assert.Equal(209, shape.AllFaces().Length);
         // Valid by the default check. (The exact check finds 58 edges whose 3D curves and pcurves part by more than their
@@ -117,7 +117,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         var stream = new MemoryStream();
         Assert.True(global::Kerf.Exchange.Step.Write(shape, stream).IsSuccess);
         stream.Position = 0;
-        var back = Assert.Single(Importers.ImportStep(stream).Value.AsShape().AllSolids());
+        var back = Assert.Single(Importers.ImportStep(stream).Value.Shape.AllSolids());
         Assert.Equal(solid.AllFaces().Length, back.AllFaces().Length);
         Assert.Equal(volume, back.Measure(Dimension.Volume).Value.Mass, volume * 1e-6);
         BoundingBox again = back.Bounds(optimal: true);
@@ -128,8 +128,8 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     private static string ThreeFiles(string folder)
     {
         var doc = ExchangeDocument.FromTree(new Tree(DocumentProduct.Assembly("pair",
-            DocumentProduct.Part(new Box(1, 1, 1).AsShape(), "a").Placed(new Placement()),
-            DocumentProduct.Part(new Sphere(1).AsShape(), "b").Placed(new Placement()))
+            DocumentProduct.Part(new Box(1, 1, 1).Shape, "a").Placed(new Placement()),
+            DocumentProduct.Part(new Sphere(1).Shape, "b").Placed(new Placement()))
             .Placed(new Placement())));
         var writer = new CafWriter();
         Assert.True(writer.Transfer(doc, ModelType.AsIs, ""));
@@ -194,7 +194,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     private static global::Kerf.Topology.Face OneFace(string name) =>
-        Importers.ImportBrep(Corpus(name)).Value.AsShape().AllFaces().Single();
+        Importers.ImportBrep(Corpus(name)).Value.Shape.AllFaces().Single();
 
     /// <summary>
     /// The loose box of a B-spline over a range a hair past its knots. CRM-HL body01.stp's face 6 has its u range from
@@ -390,7 +390,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     {
         Result<ModelShape> read = Importers.ImportStep(Corpus("tessellated-skipped.stp"));
         Assert.True(read.IsSuccess);
-        Assert.Equal(5, read.Value.AsShape().AllFaces().Length);
+        Assert.Equal(5, read.Value.Shape.AllFaces().Length);
         Diagnostic skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped");
         Assert.DoesNotContain("the model is empty", skipped.Message);
     }
@@ -407,14 +407,14 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         // As CTC-01's wireframe: a compound of a curve and a point beside the solid
         var wireframe = global::Kerf.Topology.Compound.Make([global::Kerf.Topology.Edge.MakeLine(new Point3D(0, 0, 20), new Point3D(10, 0, 20)).AsShape(),
                                                              global::Kerf.Topology.Vertex.Make(20, 0, 0).AsShape()]);
-        var compound = global::Kerf.Topology.Compound.Make([new Box(10, 10, 10).AsShape(), wireframe.AsShape()]);
+        var compound = global::Kerf.Topology.Compound.Make([new Box(10, 10, 10).Shape, wireframe.AsShape()]);
         var stream = new MemoryStream();
         Result written = global::Kerf.Exchange.Step.Write(compound.AsShape(), stream);
         Assert.True(written.IsSuccess);
         stream.Position = 0;
         Result<ModelShape> back = Importers.ImportStep(stream);
         Assert.True(back.IsSuccess);
-        int vertices = back.Value.AsShape().AllVertices().Length;
+        int vertices = back.Value.Shape.AllVertices().Length;
         Assert.True(vertices == 11 || !written.Diagnostics.IsEmpty, $"{vertices} vertices back of 11, no warning");
     }
 
@@ -430,11 +430,11 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         string path = Corpus("document-reference.stp");
         Result<ModelShape> fromPath = Importers.ImportStep(path);
         Assert.True(fromPath.IsSuccess);
-        Assert.Single(fromPath.Value.AsShape().AllSolids());
+        Assert.Single(fromPath.Value.Shape.AllSolids());
         using var stream = File.OpenRead(path);
         Result<ModelShape> fromStream = Importers.ImportStep(stream);
         Assert.True(fromStream.IsSuccess, fromStream.Error?.ToString());
-        Assert.Single(fromStream.Value.AsShape().AllSolids());
+        Assert.Single(fromStream.Value.Shape.AllSolids());
     }
 
     /// <summary>
@@ -468,5 +468,5 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
 internal static class CorpusResults
 {
     // The faces of a model read, or -1 where it didn't read
-    public static int AsShapeFaces(this Result<ModelShape> read) => read.IsSuccess ? read.Value.AsShape().AllFaces().Length : -1;
+    public static int AsShapeFaces(this Result<ModelShape> read) => read.IsSuccess ? read.Value.Shape.AllFaces().Length : -1;
 }

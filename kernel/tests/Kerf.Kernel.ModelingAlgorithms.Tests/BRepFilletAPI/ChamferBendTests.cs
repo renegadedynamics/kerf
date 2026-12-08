@@ -264,7 +264,7 @@ public class ChamferBendTests
         // by its planes too: unit 19E)
         Shape pyramid = ChamferConvexTests.Pyramid;
         Edge[] corner = ChamferConvexTests.AtCorner(pyramid, new Point3D(5, 5, 0), 3);
-        double limit = pyramid.ChamferLimit(corner)!.Value;
+        double limit = pyramid.ChamferDistanceBound(corner)!.Value.Value;
         Result<ShapeWithHistory<Shape>> made = pyramid.Chamfer(corner.Select(e => new EdgeChamfer(e, limit, limit - 1e-8)));
         Assert.True(made.TryGetInvalid(out _));
         Assert.Equal("result.invalid", made.Error!.Code.Value);

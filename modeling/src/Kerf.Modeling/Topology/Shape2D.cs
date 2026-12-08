@@ -132,7 +132,7 @@ public static partial class Shape2DExtensions
             if (TopoUtil.Typed(shape) is Edge { IsInfinite: true } infinite)
             {
                 var box = self.Bounds(optimal: false);
-                shape = infinite.TrimInfinite(box.Diagonal + (infinite.Center() - box.Center()).Magnitude);
+                shape = infinite.TrimInfinite(box.Diagonal + (infinite.Center() - box.Center).Magnitude);
             }
             switch (TopoUtil.Typed(shape))
             {

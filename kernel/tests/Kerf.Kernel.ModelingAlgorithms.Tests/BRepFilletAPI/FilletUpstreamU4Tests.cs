@@ -116,7 +116,7 @@ public class FilletUpstreamU4Tests
         Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(1.7, most, 1e-9);
-        Assert.Equal(1.7, prism.FilletLimit(top)!.Value, 1e-9);
+        Assert.Equal(1.7, prism.FilletRadiusBound(top)!.Value.Value, 1e-9);
 
         // Below it, right by its section: straight 126.4 with a quarter round, the arcs' tori by Pappus
         double r = 1.5, a = r * r * (1 - Math.PI / 4), d = r * (10 - 3 * Math.PI) / (12 - 3 * Math.PI);

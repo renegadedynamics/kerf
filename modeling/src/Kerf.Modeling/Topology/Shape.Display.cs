@@ -81,7 +81,7 @@ public static partial class ShapeExtensions
     {
         var label = (shape.Type).ToString();
         var position = caption + (showCenter
-            ? shape.Bounds().Center().Describe("G6")
+            ? shape.Bounds().Center.Describe("G6")
             : new Location(shape.Placement).Origin.Describe("G6"));
         var children = new List<DisplayNode>();
         foreach (var child in shape.Children)

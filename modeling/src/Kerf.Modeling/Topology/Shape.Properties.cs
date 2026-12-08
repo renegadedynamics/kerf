@@ -104,22 +104,6 @@ public static partial class ShapeExtensions
         /// <summary>The surface area of all the faces in this shape.</summary>
         public double Area => self.IsEmpty ? 0.0 : TopoUtil.Area(self.AsShape());
 
-        /// <summary>The measure OCCT computes for the shape's kind: length, area or volume (build123d's <c>compute_volume</c>).
-        /// <paramref name="parallelVolumes"/> integrates a volume's faces on several threads (true) or one (false), the figure the
-        /// same either way; null follows <see cref="ParallelVolumes"/>, off unless a scope turns it on (decision 2092).</summary>
-        public double ComputeVolume(bool? parallelVolumes = null)
-        {
-            using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
-            if (self.IsEmpty || self.AsShape().IsVertex())
-                return 0.0;
-            return TopoUtil.Measuring("volume", () => TopoUtil.ShapeTypeOf(self.AsShape()) switch
-            {
-                ShapeKind.Edge or ShapeKind.Wire => self.AsShape().IntegrateLength(),
-                ShapeKind.Face or ShapeKind.Shell => self.AsShape().IntegrateArea(TopoUtil.Measured),
-                _ => self.AsShape().IntegrateVolume(TopoUtil.Measured),
-            });
-        }
-
         /// <summary>The inertia tensor of the shape about its centre of mass, as rows.</summary>
         public ImmutableArray<ImmutableArray<double>> MatrixOfInertia
         {
@@ -256,23 +240,6 @@ public static partial class ShapeExtensions
 
         // ---- Distances ----
 
-        /// <summary>
-        /// The minimal distance between this shape and another. Where it isn't proved the least (a face near enough
-        /// couldn't be searched to the end), the kernel's warning <c>measurement.distance-unproven</c> is raised
-        /// (<see cref="Warnings"/>), with the least it may be as its value <c>lower</c>; the same holds for the other
-        /// distances and closest points here. Otherwise it is proved the least to within the kernel's
-        /// <c>DistanceResult.Allowance</c>: the model's tolerance, or twice it against a solid, where it is settled in closed
-        /// form (planes, cylinders, spheres, lines and circles, coaxial cones), up to a thousandth of it where a search or
-        /// an iteration proves only that (free-form faces, spline edges, cones, skew circles): compare clearances with that.
-        /// </summary>
-        /// <exception cref="InvalidOperationException">Either shape is empty.</exception>
-        public double Distance(Shape other)
-        {
-            if (self.IsEmpty || other.IsEmpty)
-                throw new InvalidOperationException("Cannot calculate distance to or from an empty shape");
-            return Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
-        }
-
         /// <summary>The minimal distance between this shape and another shape.</summary>
         public double DistanceTo(Shape other) => self.DistanceToWithClosestPoints(other).Distance;
 
@@ -393,14 +360,14 @@ public static partial class ShapeExtensions
             {
                 case CenterOf.Mass:
                 {
-                    var totalMass = list.Sum(o => o.ComputeVolume());
+                    var totalMass = list.Sum(o => TopoUtil.KindMeasure(o));
                     // A shape with no centre of mass (a shell) has no volume to weigh it by either
-                    var sum = list.Select(o => (o.Center(CenterOf.Mass) ?? o.Center()).ToVector() * o.ComputeVolume()).Aggregate((a, b) => a + b);
+                    var sum = list.Select(o => (o.Center(CenterOf.Mass) ?? o.Center()).ToVector() * TopoUtil.KindMeasure(o)).Aggregate((a, b) => a + b);
                     return (sum * (1.0 / totalMass)).ToPoint();
                 }
                 case CenterOf.BoundingBox:
                 {
-                    var sum = list.Select(o => o.Bounds().Center().ToVector()).Aggregate((a, b) => a + b);
+                    var sum = list.Select(o => o.Bounds().Center.ToVector()).Aggregate((a, b) => a + b);
                     return (sum * (1.0 / list.Count)).ToPoint();
                 }
                 default:
@@ -444,7 +411,7 @@ public static partial class ShapeExtensions
     internal static MassProperties? MassPropertiesOf(Shape shape) => TopoUtil.ShapeTypeOf(shape) switch
     {
         ShapeKind.Vertex => null,
-        ShapeKind.Edge or ShapeKind.Wire => shape.MassProperties(Dimension.Length),
+        ShapeKind.Edge or ShapeKind.Wire => TopoUtil.MassOf(shape, Dimension.Length),
         ShapeKind.Face or ShapeKind.Shell => TopoUtil.MassProperties(shape, Dimension.Area),
         _ => TopoUtil.MassProperties(shape, Dimension.Volume),
     };

@@ -74,8 +74,8 @@ public class ParallelVolumesTests
         Assert.True(Integrations > before);
 
         Shape stubs = new Box(100, 40, 6).Fuse(pins);
-        ShapeList<Shape> common = stubs.Intersect([new Box(100, 40, 4).AsShape()], parallelVolumes: false);
-        ShapeList<Shape> commonOn = stubs.Intersect([new Box(100, 40, 4).AsShape()], parallelVolumes: true);
+        ShapeList<Shape> common = stubs.Intersect([new Box(100, 40, 4).Shape], parallelVolumes: false);
+        ShapeList<Shape> commonOn = stubs.Intersect([new Box(100, 40, 4).Shape], parallelVolumes: true);
         Assert.Equal(common.Count, commonOn.Count);
         for (int i = 0; i < common.Count; i++)
             Assert.Equal(BrepOf(common[i]), BrepOf(commonOn[i]));
@@ -90,9 +90,9 @@ public class ParallelVolumesTests
         var moments = part.StaticMoments;
 
         int before = Integrations;
-        Assert.Equal(Bits(volume), Bits(part.ComputeVolume(parallelVolumes: false)));
+        Assert.Equal(Bits(volume), Bits(TopoUtil.KindMeasure(part, parallelVolumes: false)));
         Assert.Equal(before, Integrations);
-        Assert.Equal(Bits(volume), Bits(part.ComputeVolume(parallelVolumes: true)));
+        Assert.Equal(Bits(volume), Bits(TopoUtil.KindMeasure(part, parallelVolumes: true)));
         Assert.Equal(before + 1, Integrations);
 
         using (ParallelVolumes.Use())

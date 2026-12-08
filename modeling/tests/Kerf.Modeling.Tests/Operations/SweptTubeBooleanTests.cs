@@ -14,7 +14,7 @@ public class SweptTubeBooleanTests
 {
     private static Part Tube(double bend) =>
         Sweep(Plane.YZ * (new Circle(12) - new Circle(9)),
-              new FilletPolyline([new Point3D(0, 0, 0), new Point3D(60, 0, 0), new Point3D(60, 0, 60)], bend).AsShape()).Value;
+              new FilletPolyline([new Point3D(0, 0, 0), new Point3D(60, 0, 0), new Point3D(60, 0, 60)], bend).Shape).Value;
 
     [Fact]
     public void The_common_and_cuts_of_tubes_bent_at_24_and_30_agree()

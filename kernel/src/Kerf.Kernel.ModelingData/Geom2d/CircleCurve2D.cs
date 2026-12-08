@@ -30,7 +30,7 @@ public sealed class CircleCurve2D : ConicCurve2D
     public CircleCurve2D(in Circle2D circle)
     {
         _radius = circle.Radius;
-        _pos = circle.Axis;
+        _pos = circle.Frame;
     }
 
     /// <summary>
@@ -64,7 +64,7 @@ public sealed class CircleCurve2D : ConicCurve2D
     {
         CheckMutable();
         _radius = c.Radius;
-        _pos = c.Axis;
+        _pos = c.Frame;
     }
 
     internal void SetRadius(double r)

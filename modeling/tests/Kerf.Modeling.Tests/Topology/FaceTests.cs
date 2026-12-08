@@ -441,7 +441,7 @@ public class FaceTests
         // the surface's placement is applied
         var shift = new Translation(10, 0, 0);
         var shifted = Face.Make(top.Moved(shift), [bottom.Moved(shift)], surface: wall.Moved(shift));
-        Check.AlmostEqual(10, shifted.Bounds().Center().X, 5);
+        Check.AlmostEqual(10, shifted.Bounds().Center.X, 5);
         Check.AlmostEqual(band.Area, shifted.Area, 5);
 
         Assert.Throws<ArgumentException>(() => Face.Make(top, [bottom], surface: default(Face)));

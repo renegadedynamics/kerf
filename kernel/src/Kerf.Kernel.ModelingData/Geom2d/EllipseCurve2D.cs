@@ -32,7 +32,7 @@ public sealed class EllipseCurve2D : ConicCurve2D
     {
         _majorRadius = ellipse.MajorRadius;
         _minorRadius = ellipse.MinorRadius;
-        _pos = ellipse.Axis;
+        _pos = ellipse.Frame;
     }
 
     /// <summary>The ellipse whose major axis is MajorAxis; Sense gives the orientation (true: counterclockwise).</summary>
@@ -66,7 +66,7 @@ public sealed class EllipseCurve2D : ConicCurve2D
         CheckMutable();
         _majorRadius = e.MajorRadius;
         _minorRadius = e.MinorRadius;
-        _pos = e.Axis;
+        _pos = e.Frame;
     }
 
     internal void SetMajorRadius(double majorRadius)

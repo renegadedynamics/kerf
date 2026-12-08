@@ -135,7 +135,7 @@ public class BoundBoxTests
     public void CenterAndAlignment()
     {
         var box = Box(new Point3D(0, 0, 0), new Point3D(2, 4, 6));
-        Check.AlmostEqual(new Point3D(1, 2, 3), box.Center());
+        Check.AlmostEqual(new Point3D(1, 2, 3), box.Center);
         Check.AlmostEqual(new Vector3D(-1, -2, -3), box.AlignmentOffset(Align.Center));
         Check.AlmostEqual(new Vector3D(0, 0, 0), box.AlignmentOffset(Align.Minimum));
         Check.AlmostEqual(new Vector3D(-2, -4, -6), box.AlignmentOffset(Align.Maximum));

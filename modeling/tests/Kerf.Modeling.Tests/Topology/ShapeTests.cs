@@ -237,7 +237,7 @@ public class ShapeTests
     {
         var sphere1 = Solid.MakeSphere(1, new Plane(new Point3D(-5, 0, 0)));
         var sphere2 = Solid.MakeSphere(1, new Plane(new Point3D(5, 0, 0)));
-        Check.AlmostEqual(8, sphere1.Distance(sphere2), 5);
+        Check.AlmostEqual(8, sphere1.DistanceTo(sphere2), 5);
     }
 
     [Fact]
@@ -598,7 +598,7 @@ public class ShapeTests
         var emptyBbox = empty.Bounds();
         Assert.Equal((0.0, 0.0, 0.0), (emptyBbox.Size.X, emptyBbox.Size.Y, emptyBbox.Size.Z));
         Check.Same(empty, empty.Mirrored(Plane.XY));
-        Check.AlmostEqual(0, empty.ComputeVolume(), 5);
+        Check.AlmostEqual(0, TopoUtil.KindMeasure(empty), 5);
         Assert.Empty(empty.SubShapesOfType(Kerf.Topology.ShapeKind.Face));
         Assert.Equal(0, empty.Area);
         Check.Same(empty, empty.Rotated(Axis.Z, 90));
@@ -620,7 +620,7 @@ public class ShapeTests
         Assert.Empty(sectionVertices);
         Assert.Empty(sectionEdges);
         Assert.Empty(empty.FacesIntersectedByAxis(Axis.Z));
-        Assert.Throws<InvalidOperationException>(() => empty.Distance(Vertex.Make(1, 1, 1)));
+        Assert.Throws<InvalidOperationException>(() => empty.DistanceTo(Vertex.Make(1, 1, 1)));
         Assert.Throws<InvalidOperationException>(() => empty.Distances(Vertex.Make(0, 0, 0), Vertex.Make(1, 1, 1)).ToList());
         Assert.Throws<InvalidOperationException>(() => box.Distances(empty, Vertex.Make(1, 1, 1)).ToList());
         Assert.Throws<InvalidOperationException>(() => empty.Tessellate(0.001));
@@ -808,10 +808,4 @@ public class AsShapeTests
         Assert.Equal((1.0, 2.0, 3.0), (center.X, center.Y, center.Z));
     }
 
-    [Fact]
-    public void ShapesPassThroughUnchanged()
-    {
-        var edge = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        Check.Same(edge, ShapeExtensions.ShapeOf(edge));
-    }
 }

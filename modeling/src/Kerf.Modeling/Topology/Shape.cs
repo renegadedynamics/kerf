@@ -81,9 +81,6 @@ public static partial class ShapeExtensions
         return $"{name} at {new Location(shape.Placement)}";
     }
 
-    /// <summary>The shape itself, as the other forms of <c>ShapeOf</c> make one from geometry.</summary>
-    public static Shape ShapeOf(IShape shape) => shape.AsShape();
-
     /// <summary>A vertex at the point.</summary>
     public static Shape ShapeOf(Point3D point) => Vertex.Make(point);
 
@@ -100,7 +97,7 @@ public static partial class ShapeExtensions
     /// <exception cref="ArgumentException">It has no shape equivalent.</exception>
     internal static Shape ShapeOfAny(object obj) => obj switch
     {
-        IShape s => ShapeOf(s),
+        IShape s => s.AsShape(),
         Point3D v => ShapeOf(v),
         Location l => ShapeOf(l),
         Axis a => ShapeOf(a),

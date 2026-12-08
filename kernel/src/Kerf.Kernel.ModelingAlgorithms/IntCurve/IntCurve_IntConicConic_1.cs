@@ -45,10 +45,10 @@ internal sealed partial class IntConicConic
         //--  Puis on intersecte l intervalle avec le domaine de C2
         //--  Enfin, on cherche l intervalle correspondant sur C1
         //--
-        double c2inf = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(circle2.Axis,
-                                              global::Kerf.Engine.Geometry.ElCLib.CircleValue(c1DomainAndRes.Binf, circle1.Axis, circle1.Radius));
-        double c2sup = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(circle2.Axis,
-                                              global::Kerf.Engine.Geometry.ElCLib.CircleValue(c1DomainAndRes.Bsup, circle1.Axis, circle1.Radius));
+        double c2inf = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(circle2.Frame,
+                                              global::Kerf.Engine.Geometry.ElCLib.CircleValue(c1DomainAndRes.Binf, circle1.Frame, circle1.Radius));
+        double c2sup = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(circle2.Frame,
+                                              global::Kerf.Engine.Geometry.ElCLib.CircleValue(c1DomainAndRes.Bsup, circle1.Frame, circle1.Radius));
 
         PeriodicInterval c2Inter = new(c2inf, c2sup);
 
@@ -85,9 +85,9 @@ internal sealed partial class IntConicConic
             if (!c2InterAndDomain[i].IsNull)
             {
                 double c1inf = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(
-                    circle1.Axis, global::Kerf.Engine.Geometry.ElCLib.CircleValue(c2InterAndDomain[i].Binf, circle2.Axis, circle2.Radius));
+                    circle1.Frame, global::Kerf.Engine.Geometry.ElCLib.CircleValue(c2InterAndDomain[i].Binf, circle2.Frame, circle2.Radius));
                 double c1sup = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(
-                    circle1.Axis, global::Kerf.Engine.Geometry.ElCLib.CircleValue(c2InterAndDomain[i].Bsup, circle2.Axis, circle2.Radius));
+                    circle1.Frame, global::Kerf.Engine.Geometry.ElCLib.CircleValue(c2InterAndDomain[i].Bsup, circle2.Frame, circle2.Radius));
 
                 solutionC1[nbSolTotal] = new PeriodicInterval(c1inf, c1sup);
                 if (!identCircles)
@@ -336,8 +336,8 @@ internal sealed partial class IntConicConic
         //--  Enfin, on cherche l intervalle correspondant sur C1
         //--
 
-        double linf = global::Kerf.Engine.Geometry.ElCLib.Parameter(line, global::Kerf.Engine.Geometry.ElCLib.CircleValue(cDomainAndRes.Binf, circle.Axis, circle.Radius));
-        double lsup = global::Kerf.Engine.Geometry.ElCLib.Parameter(line, global::Kerf.Engine.Geometry.ElCLib.CircleValue(cDomainAndRes.Bsup, circle.Axis, circle.Radius));
+        double linf = global::Kerf.Engine.Geometry.ElCLib.Parameter(line, global::Kerf.Engine.Geometry.ElCLib.CircleValue(cDomainAndRes.Binf, circle.Frame, circle.Radius));
+        double lsup = global::Kerf.Engine.Geometry.ElCLib.Parameter(line, global::Kerf.Engine.Geometry.ElCLib.CircleValue(cDomainAndRes.Bsup, circle.Frame, circle.Radius));
 
         Interval lInter = new(linf, lsup); //-- Necessairement Borne
 
@@ -873,8 +873,8 @@ internal sealed partial class IntConicConic
         //----------------------------------------------------------------------
         //-- Traitement des intervalles (ou des points obtenus)
         //--
-        Frame2D axis2C1 = circle1.Axis;
-        Frame2D axis2C2 = circle2.Axis;
+        Frame2D axis2C1 = circle1.Frame;
+        Frame2D axis2C2 = circle2.Frame;
         Point2D p1a, p1b, p2a, p2b;
         Vector2D tan1, tan2, norm1, norm2;
         Transition t1a = new(), t1b = new(), t2a = new(), t2b = new();
@@ -2194,7 +2194,7 @@ internal sealed partial class IntConicConic
         //--
         if (nbSolTotal != 0)
         {
-            Frame2D circleAxis = circle.Axis;
+            Frame2D circleAxis = circle.Frame;
             Axis2D lineAxis = line.Axis;
             Point2D p1a, p2a, p1b, p2b;
             Vector2D tan1, tan2, norm1;
@@ -2420,7 +2420,7 @@ internal sealed partial class IntConicConic
                                                          ref PeriodicInterval eInt2,
                                                          out int nbsol)
     {
-        Frame2D elAxis = ellipse.Axis;
+        Frame2D elAxis = ellipse.Frame;
         Transform2D tr = new Transform2D().WithChangeOfCoordinates(elAxis.XAxis);
         Ellipse2D tEllipse = ellipse.Transformed(tr);
         Line2D tLine = line.Transformed(tr);
@@ -2748,7 +2748,7 @@ internal sealed partial class IntConicConic
         //
         if (nbSolTotal != 0)
         {
-            Frame2D ellipseAxis = e.Axis;
+            Frame2D ellipseAxis = e.Frame;
             Axis2D lineAxis = l.Axis;
             Point2D p1a, p2a, p1b, p2b;
             Vector2D tan1, tan2, norm1;

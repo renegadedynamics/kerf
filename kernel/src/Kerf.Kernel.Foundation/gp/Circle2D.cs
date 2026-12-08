@@ -147,9 +147,6 @@ public readonly partial struct Circle2D : IEquatable<Circle2D>
     public readonly double Radius => _radius;
 
     /// <summary>The frame the curve is positioned by, whose X direction is parameter 0's and whose handedness is the sense it runs in.</summary>
-    public readonly Frame2D Axis => _pos;
-
-    /// <summary>The frame the curve is positioned by, whose X direction is parameter 0's and whose handedness is the sense it runs in.</summary>
     public readonly Frame2D Frame => _pos;
 
     /// <summary>The axis through the centre along the X direction: where the angular parameter is 0.</summary>

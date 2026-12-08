@@ -24,7 +24,7 @@ public static partial class Shape3DExtensions
                 case CenterOf.Mass:
                     return (ShapeExtensions.MassPropertiesOf(self.AsShape())!.CenterOfMass);
                 default:
-                    return self.Bounds().Center();
+                    return self.Bounds().Center;
             }
         }
 
@@ -368,7 +368,7 @@ public static partial class Shape3DExtensions
             if (TopoUtil.Typed(shape) is Edge { IsInfinite: true } infinite)
             {
                 var box = self.Bounds(optimal: false);
-                shape = infinite.TrimInfinite(box.Diagonal + (infinite.Center() - box.Center()).Magnitude);
+                shape = infinite.TrimInfinite(box.Diagonal + (infinite.Center() - box.Center).Magnitude);
             }
             switch (TopoUtil.Typed(shape))
             {

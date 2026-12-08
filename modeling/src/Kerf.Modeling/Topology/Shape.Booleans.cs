@@ -470,7 +470,7 @@ public static partial class ShapeExtensions
 
     /// <summary>The centre of mass of a shape by its dimension: its length, area or volume.</summary>
     internal static Point3D CentreOfMass(Shape shape) =>
-        TopoUtil.Measuring("centre", () => shape.MassProperties(TopoUtil.Dim(shape) switch
+        TopoUtil.Measuring("centre", () => TopoUtil.MassOf(shape, TopoUtil.Dim(shape) switch
         {
             1 => Dimension.Length,
             2 => Dimension.Area,

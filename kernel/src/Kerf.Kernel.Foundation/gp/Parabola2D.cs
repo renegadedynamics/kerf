@@ -154,7 +154,7 @@ public readonly partial struct Parabola2D : IEquatable<Parabola2D>
     public readonly Axis2D MirrorAxis => _pos.XAxis;
 
     /// <summary>The frame the curve is positioned by, whose X direction is parameter 0's and whose handedness is the sense it runs in.</summary>
-    public readonly Frame2D Axis => _pos;
+    public readonly Frame2D Frame => _pos;
 
     /// <summary>The parameter: the distance between the focus and the directrix (2 * focal length).</summary>
     public readonly double SemiLatusRectum => 2.0 * _focalLength;

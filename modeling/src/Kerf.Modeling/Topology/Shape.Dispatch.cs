@@ -54,7 +54,7 @@ public static partial class ShapeExtensions
         {
             ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Wire or ShapeKind.Face => 0.0,
             ShapeKind.Shell => ((Shell)s).VolumeOfShell,
-            ShapeKind.Solid => ((Solid)s).ComputeVolume(),
+            ShapeKind.Solid => TopoUtil.KindMeasure(((Solid)s)),
             _ => CompoundExtensions.VolumeOf(s),
         };
     }
@@ -87,7 +87,7 @@ public static partial class ShapeExtensions
         if (TopoUtil.IsNothing(s))
             s.NeedsGeometry("center");
         if (Meshes.Parts(s) is { HasMesh: true })
-            return centerOf == CenterOf.BoundingBox ? s.Bounds().Center() : CenterOfShape(s);
+            return centerOf == CenterOf.BoundingBox ? s.Bounds().Center : CenterOfShape(s);
         return (s.Type, centerOf) switch
         {
             (ShapeKind.Vertex, _) => ((Vertex)s).CenterOfVertex(),
@@ -96,7 +96,7 @@ public static partial class ShapeExtensions
             (ShapeKind.Face, _) => ((Face)s).CenterOfFace(centerOf),
             // A solid, a compound and a shell have no geometric centre apart from their mass's or their box's
             (ShapeKind.Shell, CenterOf.BoundingBox) or (ShapeKind.Solid or ShapeKind.Compound or ShapeKind.CompositeSolid, CenterOf.BoundingBox) =>
-                s.Bounds().Center(),
+                s.Bounds().Center,
             (ShapeKind.Solid, CenterOf.Mass) => ((Solid)s).CenterOfShape3D(CenterOf.Mass),
             (ShapeKind.Compound or ShapeKind.CompositeSolid, CenterOf.Mass) => CompoundExtensions.CenterOf(s, CenterOf.Mass),
             _ => null,

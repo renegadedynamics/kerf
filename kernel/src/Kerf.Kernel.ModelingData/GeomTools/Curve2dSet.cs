@@ -255,13 +255,13 @@ internal class Curve2dSet
             os.Write("\n  XAxis  :");
         }
 
-        Print(c2d.Axis.XAxis.Direction, os, compact);
+        Print(c2d.Frame.XAxis.Direction, os, compact);
         if (!compact)
         {
             os.Write("\n  YAxis  :");
         }
 
-        Print(c2d.Axis.YAxis.Direction, os, compact);
+        Print(c2d.Frame.YAxis.Direction, os, compact);
         if (!compact)
         {
             os.Write("\n  Focal  :");

@@ -230,60 +230,60 @@ internal static class ElCLib
 
     public static Point2D Value(double u, in Line2D l) => LineValue(u, l.Axis);
 
-    public static Point2D Value(double u, in Circle2D c) => CircleValue(u, c.Axis, c.Radius);
+    public static Point2D Value(double u, in Circle2D c) => CircleValue(u, c.Frame, c.Radius);
 
-    public static Point2D Value(double u, in Ellipse2D e) => EllipseValue(u, e.Axis, e.MajorRadius, e.MinorRadius);
+    public static Point2D Value(double u, in Ellipse2D e) => EllipseValue(u, e.Frame, e.MajorRadius, e.MinorRadius);
 
-    public static Point2D Value(double u, in Hyperbola2D h) => HyperbolaValue(u, h.Axis, h.MajorRadius, h.MinorRadius);
+    public static Point2D Value(double u, in Hyperbola2D h) => HyperbolaValue(u, h.Frame, h.MajorRadius, h.MinorRadius);
 
-    public static Point2D Value(double u, in Parabola2D prb) => ParabolaValue(u, prb.Axis, prb.FocalLength);
+    public static Point2D Value(double u, in Parabola2D prb) => ParabolaValue(u, prb.Frame, prb.FocalLength);
 
     public static void D1(double u, in Line2D l, out Point2D p, out Vector2D v1) => LineD1(u, l.Axis, out p, out v1);
 
     public static void D1(double u, in Circle2D c, out Point2D p, out Vector2D v1)
-        => CircleD1(u, c.Axis, c.Radius, out p, out v1);
+        => CircleD1(u, c.Frame, c.Radius, out p, out v1);
 
     public static void D1(double u, in Ellipse2D e, out Point2D p, out Vector2D v1)
-        => EllipseD1(u, e.Axis, e.MajorRadius, e.MinorRadius, out p, out v1);
+        => EllipseD1(u, e.Frame, e.MajorRadius, e.MinorRadius, out p, out v1);
 
     public static void D1(double u, in Hyperbola2D h, out Point2D p, out Vector2D v1)
-        => HyperbolaD1(u, h.Axis, h.MajorRadius, h.MinorRadius, out p, out v1);
+        => HyperbolaD1(u, h.Frame, h.MajorRadius, h.MinorRadius, out p, out v1);
 
     public static void D1(double u, in Parabola2D prb, out Point2D p, out Vector2D v1)
-        => ParabolaD1(u, prb.Axis, prb.FocalLength, out p, out v1);
+        => ParabolaD1(u, prb.Frame, prb.FocalLength, out p, out v1);
 
     public static void D2(double u, in Circle2D c, out Point2D p, out Vector2D v1, out Vector2D v2)
-        => CircleD2(u, c.Axis, c.Radius, out p, out v1, out v2);
+        => CircleD2(u, c.Frame, c.Radius, out p, out v1, out v2);
 
     public static void D2(double u, in Ellipse2D e, out Point2D p, out Vector2D v1, out Vector2D v2)
-        => EllipseD2(u, e.Axis, e.MajorRadius, e.MinorRadius, out p, out v1, out v2);
+        => EllipseD2(u, e.Frame, e.MajorRadius, e.MinorRadius, out p, out v1, out v2);
 
     public static void D2(double u, in Hyperbola2D h, out Point2D p, out Vector2D v1, out Vector2D v2)
-        => HyperbolaD2(u, h.Axis, h.MajorRadius, h.MinorRadius, out p, out v1, out v2);
+        => HyperbolaD2(u, h.Frame, h.MajorRadius, h.MinorRadius, out p, out v1, out v2);
 
     public static void D2(double u, in Parabola2D prb, out Point2D p, out Vector2D v1, out Vector2D v2)
-        => ParabolaD2(u, prb.Axis, prb.FocalLength, out p, out v1, out v2);
+        => ParabolaD2(u, prb.Frame, prb.FocalLength, out p, out v1, out v2);
 
     public static void D3(double u, in Circle2D c, out Point2D p, out Vector2D v1, out Vector2D v2, out Vector2D v3)
-        => CircleD3(u, c.Axis, c.Radius, out p, out v1, out v2, out v3);
+        => CircleD3(u, c.Frame, c.Radius, out p, out v1, out v2, out v3);
 
     public static void D3(double u, in Ellipse2D e, out Point2D p, out Vector2D v1, out Vector2D v2, out Vector2D v3)
-        => EllipseD3(u, e.Axis, e.MajorRadius, e.MinorRadius, out p, out v1, out v2, out v3);
+        => EllipseD3(u, e.Frame, e.MajorRadius, e.MinorRadius, out p, out v1, out v2, out v3);
 
     public static void D3(double u, in Hyperbola2D h, out Point2D p, out Vector2D v1, out Vector2D v2, out Vector2D v3)
-        => HyperbolaD3(u, h.Axis, h.MajorRadius, h.MinorRadius, out p, out v1, out v2, out v3);
+        => HyperbolaD3(u, h.Frame, h.MajorRadius, h.MinorRadius, out p, out v1, out v2, out v3);
 
     public static Vector2D DN(double u, in Line2D l, int n) => LineDN(u, l.Axis, n);
 
-    public static Vector2D DN(double u, in Circle2D c, int n) => CircleDN(u, c.Axis, c.Radius, n);
+    public static Vector2D DN(double u, in Circle2D c, int n) => CircleDN(u, c.Frame, c.Radius, n);
 
     public static Vector2D DN(double u, in Ellipse2D e, int n)
-        => EllipseDN(u, e.Axis, e.MajorRadius, e.MinorRadius, n);
+        => EllipseDN(u, e.Frame, e.MajorRadius, e.MinorRadius, n);
 
     public static Vector2D DN(double u, in Hyperbola2D h, int n)
-        => HyperbolaDN(u, h.Axis, h.MajorRadius, h.MinorRadius, n);
+        => HyperbolaDN(u, h.Frame, h.MajorRadius, h.MinorRadius, n);
 
-    public static Vector2D DN(double u, in Parabola2D prb, int n) => ParabolaDN(u, prb.Axis, prb.FocalLength, n);
+    public static Vector2D DN(double u, in Parabola2D prb, int n) => ParabolaDN(u, prb.Frame, prb.FocalLength, n);
 
     /// <summary>
     /// The parameter of a point on a curve. The point must be on the curve; these functions don't check it, and
@@ -295,26 +295,26 @@ internal static class ElCLib
 
     public static double Parameter(in Circle3D c, in Point3D p) => CircleParameter(c.Frame, p);
 
-    public static double Parameter(in Circle2D c, in Point2D p) => CircleParameter(c.Axis, p);
+    public static double Parameter(in Circle2D c, in Point2D p) => CircleParameter(c.Frame, p);
 
     public static double Parameter(in Ellipse3D e, in Point3D p)
         => EllipseParameter(e.Frame, e.MajorRadius, e.MinorRadius, p);
 
     public static double Parameter(in Ellipse2D e, in Point2D p)
-        => EllipseParameter(e.Axis, e.MajorRadius, e.MinorRadius, p);
+        => EllipseParameter(e.Frame, e.MajorRadius, e.MinorRadius, p);
 
     public static double Parameter(in Hyperbola3D h, in Point3D p)
         => HyperbolaParameter(h.Frame, h.MajorRadius, h.MinorRadius, p);
 
     public static double Parameter(in Hyperbola2D h, in Point2D p)
-        => HyperbolaParameter(h.Axis, h.MajorRadius, h.MinorRadius, p);
+        => HyperbolaParameter(h.Frame, h.MajorRadius, h.MinorRadius, p);
 
     // A parabola of focal 0 evaluates as the line along its X direction, so its parameter is measured along it (OCCT #1617, decision 1781)
     public static double Parameter(in Parabola3D prb, in Point3D p)
         => prb.FocalLength > Constants.Resolution() ? ParabolaParameter(prb.Frame, p) : new Vector3D(prb.Origin, p).Dot(new Vector3D(prb.Frame.XDirection));
 
     public static double Parameter(in Parabola2D prb, in Point2D p)
-        => prb.FocalLength > Constants.Resolution() ? ParabolaParameter(prb.Axis, p) : new Vector2D(prb.Origin, p).Dot(new Vector2D(prb.Axis.XAxis.Direction));
+        => prb.FocalLength > Constants.Resolution() ? ParabolaParameter(prb.Frame, p) : new Vector2D(prb.Origin, p).Dot(new Vector2D(prb.Frame.XAxis.Direction));
 
     // ElCLib.cxx: curves given by their geometric characteristics
 
@@ -1282,13 +1282,13 @@ internal static class ElCLib
 
     public static Line3D To3d(in Frame3D pos, in Line2D l) => new Line3D(To3d(pos, l.Axis));
 
-    public static Circle3D To3d(in Frame3D pos, in Circle2D c) => new Circle3D(To3d(pos, c.Axis), c.Radius);
+    public static Circle3D To3d(in Frame3D pos, in Circle2D c) => new Circle3D(To3d(pos, c.Frame), c.Radius);
 
     public static Ellipse3D To3d(in Frame3D pos, in Ellipse2D e)
-        => new Ellipse3D(To3d(pos, e.Axis), e.MajorRadius, e.MinorRadius);
+        => new Ellipse3D(To3d(pos, e.Frame), e.MajorRadius, e.MinorRadius);
 
     public static Hyperbola3D To3d(in Frame3D pos, in Hyperbola2D h)
-        => new Hyperbola3D(To3d(pos, h.Axis), h.MajorRadius, h.MinorRadius);
+        => new Hyperbola3D(To3d(pos, h.Frame), h.MajorRadius, h.MinorRadius);
 
-    public static Parabola3D To3d(in Frame3D pos, in Parabola2D prb) => new Parabola3D(To3d(pos, prb.Axis), prb.FocalLength);
+    public static Parabola3D To3d(in Frame3D pos, in Parabola2D prb) => new Parabola3D(To3d(pos, prb.Frame), prb.FocalLength);
 }

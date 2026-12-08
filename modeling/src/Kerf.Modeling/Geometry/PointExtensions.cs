@@ -32,9 +32,6 @@ public static class PointExtensions
         /// <summary>The vector from the origin to this point.</summary>
         public Vector3D ToVector() => new(point.X, point.Y, point.Z);
 
-        /// <summary>The centre of a point is the point itself, as for shapes.</summary>
-        public Point3D Center() => point;
-
         /// <summary>The unsigned distance to a plane.</summary>
         public double DistanceTo(Plane plane) => plane.Pln.DistanceTo(point);
 

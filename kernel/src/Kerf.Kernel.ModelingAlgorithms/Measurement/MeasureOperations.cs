@@ -68,12 +68,13 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public double IntegrateLength(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Length, options).Mass();
 
+        // The throwing form, for the engine's callers that rely on UnconfirmedMeasureException (R1: public is Measure)
         /// <summary>The shape's mass properties of the given dimension, with density 1.</summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="dimension"/> isn't one of the enum's.</exception>
         /// <exception cref="ArithmeticException">The figure couldn't be confirmed to the tolerance (<see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/>,
         /// decision 2460).</exception>
-        public MassProperties MassProperties(Dimension dimension, MassOptions? options = null)
+        internal MassProperties MassProperties(Dimension dimension, MassOptions? options = null)
         {
             Shape s = NotNull(shape.AsShape());
             // A mesh's, with its rounding's bound (decision 2807); one that bounds no volume throws, as an unconfirmed one does

@@ -154,7 +154,7 @@ public class ChamferConvexTests
     public void At_the_limit_and_within_its_tolerance_the_chamfer_is_built_and_proved(string name, double limit, double volume)
     {
         (Shape shape, Edge[] edges) = Case(name);
-        Assert.Equal(limit, shape.ChamferLimit(edges)!.Value, 1e-9);
+        Assert.Equal(limit, shape.ChamferDistanceBound(edges)!.Value.Value, 1e-9);
         foreach (double length in new[] { limit, limit - 1e-9, limit + 1e-9 })
         {
             Result<ShapeWithHistory<Shape>> made = shape.Chamfer(edges, length);
@@ -215,7 +215,7 @@ public class ChamferConvexTests
     public void A_corner_of_three_that_isnt_square_is_built_at_the_limit_as_ChFi3d_fills_it_below(string name)
     {
         (Shape shape, Edge[] edges) = Case(name);
-        double limit = shape.ChamferLimit(edges)!.Value;
+        double limit = shape.ChamferDistanceBound(edges)!.Value.Value;
         double[] below = [.. new[] { 1e-2, 5e-3, 1e-3 }.Select(h => shape.Chamfer(edges, limit - h).Value.Shape.IntegrateVolume())];
         double carried = below[0] * (5e-3 * 1e-3) / ((-1e-2 + 5e-3) * (-1e-2 + 1e-3)) + below[1] * (1e-2 * 1e-3) / ((-5e-3 + 1e-2) * (-5e-3 + 1e-3))
                          + below[2] * (1e-2 * 5e-3) / ((-1e-3 + 1e-2) * (-1e-3 + 5e-3));
@@ -239,7 +239,7 @@ public class ChamferConvexTests
         // and its four points aren't coplanar, a surface it fills; at the limit that still fails, loudly
         Shape tri = AcuteTriangle;
         Edge[] corner = AtCorner(tri, new Point3D(10, 0, 6), 3);
-        double limit = tri.ChamferLimit(corner)!.Value;
+        double limit = tri.ChamferDistanceBound(corner)!.Value.Value;
         Result<ShapeWithHistory<Shape>> made = tri.Chamfer(corner, limit);
         Assert.True(made.IsFailure);
         Assert.Contains("and this case can't be built yet", made.Error!.Message, StringComparison.Ordinal);

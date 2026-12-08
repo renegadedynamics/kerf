@@ -132,11 +132,11 @@ public class MeshBooleanTests
     public void A_compound_holding_an_stl_beside_a_part_counts_the_stls_volume()
     {
         Part cube = new Box(5, 5, 5);
-        Shape mixed = Compound.Make([cube.AsShape(), BoxStl().AsShape()]);
+        Shape mixed = Compound.Make([cube.Shape, BoxStl().Shape]);
         Assert.Equal(125 + 6000, mixed.Volume, 6);
         // An open one beside it fails, never counting as nothing
         ModelShape open = Importers.ImportStl(Stl(BoxPoints, BoxCorners[3..])).Value;
-        Shape withOpen = Compound.Make([cube.AsShape(), open.AsShape()]);
+        Shape withOpen = Compound.Make([cube.Shape, open.Shape]);
         var failed = Assert.Throws<ModelingException>(() => withOpen.Volume);
         Assert.Equal("mesh.open", failed.Error.Code.Value);
     }

@@ -218,7 +218,7 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
         Matrix3x3 tm = m;
         tm = tm.Transposed();
         tm = tm.Multiplied(m);
-        Matrix3x3 identity = new Matrix3x3().WithIdentity();
+        Matrix3x3 identity = Matrix3x3.Identity;
         tm = tm.Subtracted(identity);
         if (shape == Other)
         {
@@ -391,7 +391,7 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
         {
             scale = 1.0;
             shape = Identity;
-            matrix = matrix.WithIdentity();
+            matrix = Matrix3x3.Identity;
             loc = new Xyz(0.0, 0.0, 0.0);
         }
         else if (exponent == 1)
@@ -489,7 +489,7 @@ public readonly partial struct GeneralTransform3D : IEquatable<GeneralTransform3
         {
             double scale = Math.Sign(determinant) * Math.Pow(Math.Abs(determinant), 1.0 / 3.0);
             Matrix3x3 rotation = _matrix.Divided(scale);
-            Matrix3x3 product = rotation.Transposed().Multiplied(rotation).Subtracted(new Matrix3x3().WithIdentity());
+            Matrix3x3 product = rotation.Transposed().Multiplied(rotation).Subtracted(Matrix3x3.Identity);
             bool orthogonal = true;
             for (int i = 1; i <= 3; i++)
             {

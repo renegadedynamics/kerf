@@ -190,7 +190,7 @@ public class SolidTests
             {
                 var box = Solid.ExtrudeTaper(profile, direction, 1).Bounds();
                 Check.AlmostEqual(5, box.Maximum.Z - box.Minimum.Z, 5);
-                Check.AlmostEqual(direction.Z / 2, box.Center().Z, 5);
+                Check.AlmostEqual(direction.Z / 2, box.Center.Z, 5);
             }
         }
     }

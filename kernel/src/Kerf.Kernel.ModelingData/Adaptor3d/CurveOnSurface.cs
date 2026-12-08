@@ -59,22 +59,22 @@ internal class CurveOnSurface : CurveAdaptorBase
 
     private static Circle3D To3d(in Plane3D pl, in Circle2D c)
     {
-        return new Circle3D(To3d(pl, c.Axis), c.Radius);
+        return new Circle3D(To3d(pl, c.Frame), c.Radius);
     }
 
     private static Ellipse3D To3d(in Plane3D pl, in Ellipse2D e)
     {
-        return new Ellipse3D(To3d(pl, e.Axis), e.MajorRadius, e.MinorRadius);
+        return new Ellipse3D(To3d(pl, e.Frame), e.MajorRadius, e.MinorRadius);
     }
 
     private static Hyperbola3D To3d(in Plane3D pl, in Hyperbola2D h)
     {
-        return new Hyperbola3D(To3d(pl, h.Axis), h.MajorRadius, h.MinorRadius);
+        return new Hyperbola3D(To3d(pl, h.Frame), h.MajorRadius, h.MinorRadius);
     }
 
     private static Parabola3D To3d(in Plane3D pl, in Parabola2D p)
     {
-        return new Parabola3D(To3d(pl, p.Axis), p.FocalLength);
+        return new Parabola3D(To3d(pl, p.Frame), p.FocalLength);
     }
 
     private static Vector3D SetLinearForm(in Vector2D dw,

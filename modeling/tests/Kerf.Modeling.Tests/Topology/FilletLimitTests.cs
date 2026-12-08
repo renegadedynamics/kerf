@@ -84,7 +84,7 @@ public class FilletLimitTests
         var hexagon = Extrude(new RegularPolygon(10, 6), 20).Value;
         double apothem = 10 * Math.Cos(Math.PI / 6);
         var hexEdges = hexagon.Edges().Where(e => e.Length > 15);
-        Assert.Equal(apothem, ((Shape)hexagon).FilletLimit(hexEdges)!.Value, 1e-9);
+        Assert.Equal(apothem, ((Shape)hexagon).FilletRadiusBound(hexEdges)!.Value.Value, 1e-9);
         Same(Fillet(hexagon, hexEdges, apothem).Value, Math.PI * apothem * apothem * 20);
 
         var triangle = Extrude(new RegularPolygon(10, 3), 30).Value;
@@ -226,7 +226,7 @@ public class FilletLimitTests
         // The top runs from (0,0) to (5,0) and then falls away by this angle; the side at x = 0 is well over 5 deep
         double fall = 20 * Math.Tan(degrees * Math.PI / 180), bottom = -fall - 10;
         Part shape = Extrude(new Polygon(new Point3D(0, 0, 0), new Point3D(0, bottom, 0), new Point3D(25, bottom, 0), new Point3D(25, -fall, 0), new Point3D(5, 0, 0)), 30).Value;
-        double? limit = ((Shape)shape).FilletLimit([At(shape, 0, 0, 15)]);
+        double? limit = ((Shape)shape).FilletRadiusBound([At(shape, 0, 0, 15)])?.Value;
         Assert.NotNull(limit);
         Assert.Equal(limits, Math.Abs(limit.Value - 5) < 1e-9);
     }
@@ -266,7 +266,7 @@ public class FilletLimitTests
         Assert.Equal(made.Volume, Fillet(cut, longest, 10 - 1e-9).Value.Volume, 1e-9);
 
         // MaxFillet gives the limit, which builds, where it gave the width less twice the shape's tolerance (decision 2047)
-        SizeBound limit = cut.AsShape().FilletRadiusBound([longest])!.Value;
+        SizeBound limit = cut.Shape.FilletRadiusBound([longest])!.Value;
         Assert.Equal(10, limit.Value);
         Assert.Equal(1e-7, limit.Tolerance, 1e-20);
         Assert.Equal(10, cut.FindMaximumFilletRadius([longest]).Value);

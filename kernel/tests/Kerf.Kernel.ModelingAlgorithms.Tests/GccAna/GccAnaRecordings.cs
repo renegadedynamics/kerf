@@ -134,17 +134,17 @@ internal static class GccAnaRecordings
             case ConstraintCurveType.Ell:
                 {
                     Ellipse2D anE = theB.Ellipse();
-                    return "Ell," + Hex(anE.Axis) + "," + Hex(anE.MajorRadius) + "," + Hex(anE.MinorRadius);
+                    return "Ell," + Hex(anE.Frame) + "," + Hex(anE.MajorRadius) + "," + Hex(anE.MinorRadius);
                 }
             case ConstraintCurveType.Hpr:
                 {
                     Hyperbola2D aH = theB.Hyperbola();
-                    return "Hpr," + Hex(aH.Axis) + "," + Hex(aH.MajorRadius) + "," + Hex(aH.MinorRadius);
+                    return "Hpr," + Hex(aH.Frame) + "," + Hex(aH.MajorRadius) + "," + Hex(aH.MinorRadius);
                 }
             case ConstraintCurveType.Par:
                 {
                     Parabola2D aP = theB.Parabola();
-                    return "Par," + Hex(aP.Axis) + "," + Hex(aP.FocalLength);
+                    return "Par," + Hex(aP.Frame) + "," + Hex(aP.FocalLength);
                 }
             case ConstraintCurveType.Pnt:
                 return "Pnt," + Hex(theB.Point());

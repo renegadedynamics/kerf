@@ -157,11 +157,11 @@ public class SelectorTests
         plate = Ops.Fillet(plate, plate.Edges().ParallelTo(Axis.Z), 6).Value;
         Part body = plate + new Translation(0, 0, 7) * new Cylinder(13, 14) - new Cylinder(7, 60);
         body = Ops.Fillet(body, body.Edges().GroupBy(Axis.Z).Last(), 1.5).Value;
-        return (body - new Translation(0, -18, 0) * new Box(40, 6, 20)).AsShape();
+        return (body - new Translation(0, -18, 0) * new Box(40, 6, 20)).Shape;
     }
 
     // A 40 x 30 x 10 plate with a boss of diameter 10 and height 10 on top
-    private static readonly Shape BossPlate = (new Box(40, 30, 10) + new Translation(0, 0, 10) * new Cylinder(5, 10)).AsShape();
+    private static readonly Shape BossPlate = (new Box(40, 30, 10) + new Translation(0, 0, 10) * new Cylinder(5, 10)).Shape;
 
     private static void AllPickExactly(Shape shape, IEnumerable<Shape> picked, IReadOnlyList<Selector> found)
     {
@@ -218,7 +218,7 @@ public class SelectorTests
     {
         var box = new Box(20, 10, 5);
         var top = box.Edges().GroupBy(Axis.Z).Last().Upcast();
-        var found = Selector.For(box.AsShape(), top);
+        var found = Selector.For(box.Shape, top);
         Assert.Equal("Edges().GroupBy(Axis.Z).Last()", found[0].ToString());
         AllPickExactly(box, top, found);
     }
@@ -272,7 +272,7 @@ public class SelectorTests
         Assert.Throws<ArgumentException>(() => Selector.For(box, Array.Empty<Shape>()));
         Assert.Throws<ArgumentException>(() => Selector.For(box, [box.Edges()[0], box.Faces()[0]]));
         Assert.Throws<ArgumentException>(() => Selector.For(box, [box.Edges()[0], new Box(1, 1, 1).Edges()[0]]));
-        Assert.Throws<ArgumentException>(() => Selector.For(box, [box.AsShape()]));
+        Assert.Throws<ArgumentException>(() => Selector.For(box, [box.Shape]));
         Assert.Throws<ArgumentException>(() => Selector.For(box, [default(Shape)]));
         Assert.Throws<ArgumentOutOfRangeException>(() => Selector.For(box, box.Edges()[0], count: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => Selector.For(box, [box.Edges()[0]], maxSteps: -1));

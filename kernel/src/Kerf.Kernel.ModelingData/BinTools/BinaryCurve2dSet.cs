@@ -103,8 +103,8 @@ internal class BinaryCurve2dSet
         os = os << Parabola;
         Parabola2D c2d = p.Parabola;
         os = os << c2d.Origin;                 // Loc
-        os = os << c2d.Axis.XAxis.Direction; // XDir
-        os = os << c2d.Axis.YAxis.Direction; // YDir
+        os = os << c2d.Frame.XAxis.Direction; // XDir
+        os = os << c2d.Frame.YAxis.Direction; // YDir
         os = os << c2d.FocalLength;                    // Focal
     }
 

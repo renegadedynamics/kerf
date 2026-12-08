@@ -44,7 +44,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     public Shape Shape => _shape;
 
     /// <inheritdoc/>
-    public Shape AsShape() => _shape;
+    Shape IShape.AsShape() => _shape;
 
     /// <summary>The kernel shape this object holds.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>

@@ -251,7 +251,7 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
     }
 
     /// <summary>The frame the curve is positioned by, whose X direction is parameter 0's and whose handedness is the sense it runs in.</summary>
-    public readonly Frame2D Axis => _pos;
+    public readonly Frame2D Frame => _pos;
 
     /// <summary>The major axis, through the centre.</summary>
     public readonly Axis2D XAxis => _pos.XAxis;

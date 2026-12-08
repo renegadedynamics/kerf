@@ -222,7 +222,7 @@ internal abstract class LocationLaw : Transient
     /// <summary>Removes the transformations set by <see cref="TransformInG0Law"/> or TransformInCompatibleLaw.</summary>
     public void DeleteTransform()
     {
-        Matrix3x3 id = new Matrix3x3().WithIdentity();
+        Matrix3x3 id = Matrix3x3.Identity;
         for (int ii = 1; ii <= _edges!.Length(); ii++)
         {
             _laws!.ChangeValue(ii).SetTrsf(id);
