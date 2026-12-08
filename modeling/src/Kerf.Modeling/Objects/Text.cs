@@ -46,7 +46,7 @@ public class Text : BaseSketchObject
     /// <exception cref="ModelingException">
     /// The text can't be made: it is empty, a character has no glyph in the font (the message says which), the size isn't
     /// positive, the font file can't be read, or a glyph's face isn't valid. The codes are the kernel's
-    /// (<c>text.missing-glyph</c>, <c>font.malformed</c>…); <see cref="Operations.MakeText"/> gives the same as a result.
+    /// (<c>font.missing-glyph</c>, <c>font.malformed</c>…); <see cref="Operations.MakeText"/> gives the same as a result.
     /// </exception>
     public Text(string text, double fontSize, string font = "Arial", string? fontPath = null, FontStyle fontStyle = FontStyle.Regular,
         (TextAlign Horizontal, TextAlign Vertical)? textAlign = null, Alignment? align = null, IShape1D? path = null,

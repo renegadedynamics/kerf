@@ -6,7 +6,7 @@ namespace Kerf.Modeling.Tests.Exchange;
 using Kerf.Modeling;
 
 /// <summary>
-/// Where the layer meshes, it passes on the kernel's <c>meshing.deflection-exceeded</c> as it does other warnings: the
+/// Where the layer meshes, it passes on the kernel's <c>mesh.deflection-exceeded</c> as it does other warnings: the
 /// exporters in their results, <c>Tessellate</c> and <c>Triangulate</c> (and so a <c>MeshNode</c>) to <see cref="Warnings"/> (the kernel's decision 2071).
 /// </summary>
 public class MeshDeflectionWarningTests
@@ -20,7 +20,7 @@ public class MeshDeflectionWarningTests
         return (Part)Ops.Fillet(cylinder, cylinder.Edges().Where(GeometryKind.Circle).GroupBy(Axis.Z).Last(), 0.3).Value;
     }
 
-    private const string Code = "meshing.deflection-exceeded";
+    private const string Code = "mesh.deflection-exceeded";
 
     public static TheoryData<string> Exporters => ["stl", "glb", "gltf", "3mf"];
 

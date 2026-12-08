@@ -41,7 +41,7 @@ public sealed record BooleanOptions
     /// into the operation's. Not for <c>Split</c>, <c>Partition</c> or <c>Section</c>, whose pieces it would join again.</summary>
     public bool Simplify { get; init; } = true;
 
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid or if its volume breaks a rule
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid or if its volume breaks a rule
     /// of <see cref="BooleanVolumes"/>: true by default. The validity check costs about 15% of a small Boolean; a caller that checks
     /// a later step can leave it out.</summary>
     public bool CheckResult { get; init; } = true;
@@ -664,10 +664,10 @@ public static class BooleanOperations
 
     /// <summary>
     /// A common, cut or fuse whose result <see cref="BooleanVolumes.Check"/> proved wrong, or which is invalid, made again as
-    /// the checked Booleans do: with its two inputs the other way round (<c>boolean.other-way-round</c>), then with a fuzzy
-    /// value of ten times their largest tolerance and of a thousand times it (<c>boolean.fuzzy-value</c>), the second only up
+    /// the checked Booleans do: with its two inputs the other way round (<c>boolean.retried-with-inputs-swapped</c>), then with a fuzzy
+    /// value of ten times their largest tolerance and of a thousand times it (<c>boolean.retried-with-fuzzy-tolerance</c>), the second only up
     /// to a hundred-thousandth of the largest input's size, then with each crossing near a vertex given a vertex of its own
-    /// (<c>boolean.crossings-apart</c>), kept where two ways of that agree. The first that passes the same check, at the fuzzy
+    /// (<c>boolean.retried-with-separate-crossing-vertices</c>), kept where two ways of that agree. The first that passes the same check, at the fuzzy
     /// value asked for, with the warning; a failure, <c>boolean.failed</c>, if none does. For a caller that leaves out
     /// <see cref="BooleanOptions.CheckResult"/> and checks a later step of its own (Kerf.Modeling, after its clean).
     /// </summary>

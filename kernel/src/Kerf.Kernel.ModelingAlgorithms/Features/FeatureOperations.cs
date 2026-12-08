@@ -29,7 +29,7 @@ public enum ExtrudeExtent
 /// <summary>How <see cref="FeatureOperations.ExtrudeUntil"/> extrudes (OCCT's <c>BRepFeat_MakeDPrism</c>).</summary>
 public sealed record ExtrudeUntilOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>Where it stops.</summary>
@@ -59,7 +59,7 @@ public sealed record SplitFacesResult(Shape Shape, ShapeHistory History, Immutab
 /// <summary>
 /// Features: local edits of a shape (docs/api/offsets-features.md; OCCT's <c>BRepOffsetAPI_DraftAngle</c> and
 /// <c>BRepFeat</c>), as static methods and extension members. A failure is the engine's status as a diagnostic
-/// (<c>draft.face-failed</c> with the face, <c>feature.no-intersect-u</c>…).
+/// (<c>feature.draft-face-failed</c> with the face, <c>feature.no-intersect-u</c>…).
 /// </summary>
 public static class FeatureOperations
 {

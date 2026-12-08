@@ -24,14 +24,14 @@ public static class MeshOptionsExtensions
         /// (<see cref="ShapeExtensions.CheckedBounds"/>: its box was measured from a mesh, is only an enclosure, or no finite
         /// box is known to hold it), the same percentage of the measured box or the enclosure, or of its edges' extent, with the
         /// kernel's warning
-        /// <c>meshing.deflection-estimated</c> raised (<see cref="Warnings"/>) saying the figure and why; where neither has a
-        /// size, it throws (<c>meshing.deflection-unknown</c>): give tolerances (the kernel's decision 2680).
+        /// <c>mesh.deflection-estimated</c> raised (<see cref="Warnings"/>) saying the figure and why; where neither has a
+        /// size, it throws (<c>mesh.deflection-unknown</c>): give tolerances (the kernel's decision 2680).
         /// </summary>
         /// <param name="shape">The shape to be triangulated.</param>
         /// <param name="linearDeflection">The deflection, as a percentage of the diagonal.</param>
         /// <param name="angular">The angular deflection, in radians.</param>
         /// <exception cref="InvalidOperationException">The shape's size isn't known and its edges give none
-        /// (<c>meshing.deflection-unknown</c>).</exception>
+        /// (<c>mesh.deflection-unknown</c>).</exception>
         public static MeshOptions For(Shape shape, double linearDeflection = 0.1, double angular = 0.2)
         {
             var box = shape.CheckedBounds();

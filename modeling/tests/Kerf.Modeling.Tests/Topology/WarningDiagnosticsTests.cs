@@ -34,7 +34,7 @@ public class WarningDiagnosticsTests
         using var warnings = Warnings.Capture();
         part.Tessellate(0.005, 0.5);
         var warning = Assert.Single(warnings.Diagnostics);
-        Assert.Equal("meshing.deflection-exceeded", warning.Code.Value);
+        Assert.Equal("mesh.deflection-exceeded", warning.Code.Value);
         Assert.NotEmpty(warning.Shapes);
         Assert.All(warning.Shapes, s => Assert.Equal(ShapeKind.Face, s.Type));
     }

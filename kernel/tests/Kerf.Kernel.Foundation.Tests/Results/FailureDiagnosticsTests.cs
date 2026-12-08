@@ -16,8 +16,8 @@ public class FailureDiagnosticsTests
     [InlineData(typeof(NullVectorException), "engine.vector-with-null-magnitude")]
     [InlineData(typeof(StreamFormatErrorException), "engine.stream-format-error")]
     [InlineData(typeof(OutOfRangeException), "engine.out-of-range")]
-    [InlineData(typeof(IndexOutOfRangeException), "engine.fault")]
-    [InlineData(typeof(NullReferenceException), "engine.fault")]
+    [InlineData(typeof(IndexOutOfRangeException), "kerf.engine-fault")]
+    [InlineData(typeof(NullReferenceException), "kerf.engine-fault")]
     public void CodesComeFromOcctsNames(Type type, string code)
     {
         Assert.Equal(code, FailureDiagnostics.CodeOf(type).Value);

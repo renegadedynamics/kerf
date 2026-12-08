@@ -47,7 +47,7 @@ public class WireTests
         var self = Polyline(new(0, 0, 0), new(1, 0, 0));
         var other = Polyline(new(5, 0, 0), new(3, 0, 0), new(1, 0, 0));
         var ex = Assert.Throws<ModelingException>(() => self.Stitch(other));
-        var error = ex.Diagnostics.First(d => d.Code.Value == "construction.disconnected-wire");
+        var error = ex.Diagnostics.First(d => d.Code.Value == "construction.wire-not-connected");
         Assert.True(error.TryGetValue("edge", out var index));
         Assert.Equal(1, index);
         Assert.Contains("Wire.Connect", error.Message);

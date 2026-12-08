@@ -10,8 +10,8 @@ using Kerf.Modeling;
 /// </summary>
 public class EmptyFaceMeshTests
 {
-    private const string NotMeshed = "meshing.faces-not-meshed";
-    private const string Failed = "meshing.failed";
+    private const string NotMeshed = "mesh.faces-not-meshed";
+    private const string Failed = "mesh.failed";
 
     private static Shape Cusp() => ShapeFactory.FromSurface(
         new RevolutionSurface(new OffsetCurve3D(new BezierCurve3D([new Point3D(0, 0, 0), new Point3D(1, 0, 1), new Point3D(0, 0, 1), new Point3D(1, 0, 0)]), 0.1, new Direction3D(0, 1, 0)),

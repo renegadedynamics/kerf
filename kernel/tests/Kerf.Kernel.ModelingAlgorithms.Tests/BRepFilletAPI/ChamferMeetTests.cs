@@ -23,7 +23,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 public class ChamferMeetTests
 {
     // The tests of what the path builds run without the wall-clock limit, so a loaded machine (the gate's suites side by
-    // side) can't turn a build into fillet.time-limit; the limit's own tests set theirs
+    // side) can't turn a build into fillet.timed-out; the limit's own tests set theirs
     private static readonly ChamferOptions NoLimit = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     private static Shape Read(string name)
@@ -555,7 +555,7 @@ public class ChamferMeetTests
         Assert.Contains("more than a twentieth of the 0.117 the chamfer takes off", failure.Message, StringComparison.Ordinal);
     }
 
-    // A chamfer whose construction runs past the caller's limit stops there: the operation fails with fillet.time-limit, whose
+    // A chamfer whose construction runs past the caller's limit stops there: the operation fails with fillet.timed-out, whose
     // message names the limit and how to change it, and ChFi3d's own failure after it (decisions 2180, 2185). No chamfer
     // known takes the default 20 s any more (the loft's near 0.01 did, before unit 15Y), so the limit is set short here. The
     // limit is read on a clock that says it has passed at the construction's first look and whose timers never fire, as where

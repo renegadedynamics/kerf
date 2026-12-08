@@ -233,7 +233,7 @@ public class StepAssemblyTests
             Assert.Equal(2, read.Parts().Count);
             using var stream = File.OpenRead(main);
             var refused = Importers.ImportStep(stream);
-            Assert.Equal("exchange.external-references", refused.Error!.Code.Value);
+            Assert.Equal("exchange.external-references-not-read", refused.Error!.Code.Value);
             Assert.Contains("other STEP file", refused.Error.Message);
         }
         finally

@@ -9,11 +9,11 @@ public static class OffsetDiagnostics
 {
     /// <summary>
     /// A warning: an offset in the plane is near its distance, not exact, as a polyline stood in for an edge (not a line or a
-    /// circle) bending tighter than the distance on the side offset to: <c>offset.approximate</c>. Its values are
+    /// circle) bending tighter than the distance on the side offset to: <c>offset.approximated</c>. Its values are
     /// <c>largest</c>, the furthest a point of the offset was measured from its distance, <c>distance</c>, and
     /// <c>deflection</c>, the polyline's: a thousandth of the distance, or a hundredth where that finer polyline failed.
     /// </summary>
-    public static DiagnosticCode Approximated { get; } = new("offset.approximate");
+    public static DiagnosticCode Approximated { get; } = new("offset.approximated");
 
     /// <summary>
     /// A face or shell thickened across the apex of a cone it comes to came out wrong, reaching further from the face than its
@@ -77,14 +77,14 @@ public static class OffsetDiagnostics
     public static DiagnosticCode JoinRefused { get; } = new("offset.join-refused");
 
     /// <summary>
-    /// A mitred offset, wall or thickening whose straight mitre can't be built exactly: <c>offset.mitre-not-straight</c>. A
+    /// A mitred offset, wall or thickening whose straight mitre can't be built exactly: <c>offset.miter-not-straight</c>. A
     /// mitred join carries each face on along its tangent past its edge until it meets its neighbour's offset, as flat faces
     /// are mitred (decision 2895; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
     /// does that past the bounds of a face's parameters; where a face curved across an edge it must be carried on past
     /// doesn't run to such a bound there along a square iso (a sphere cut by an oblique plane, a freeform face cut by a
     /// Boolean), it is refused before anything is made, naming the face and the edge. Round joins build such shapes.
     /// </summary>
-    public static DiagnosticCode MiterNotStraight { get; } = new("offset.mitre-not-straight");
+    public static DiagnosticCode MiterNotStraight { get; } = new("offset.miter-not-straight");
 
     /// <summary>
     /// A thick solid or hollow solid whose offset walls and kept faces were glued into a shell that isn't closed:
@@ -108,4 +108,58 @@ public static class OffsetDiagnostics
     /// faces could be tried: <c>offset.unverified</c>. The result passed every other check; this one says nothing of it.
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
+
+    /// <summary>An error: a face's normal is undefined somewhere: <c>offset.bad-normals</c>.</summary>
+    public static DiagnosticCode BadNormals { get; } = new("offset.bad-normals");
+
+    /// <summary>An error: a face's surface is only C0 continuous, so it can't be offset: <c>offset.c0-geometry</c>.</summary>
+    public static DiagnosticCode C0Geometry { get; } = new("offset.c0-geometry");
+
+    /// <summary>An error: an offset edge couldn't be extended: <c>offset.cannot-extend-edge</c>.</summary>
+    public static DiagnosticCode CannotExtendEdge { get; } = new("offset.cannot-extend-edge");
+
+    /// <summary>An error: the offset's vertices couldn't be fused: <c>offset.cannot-fuse-vertices</c>.</summary>
+    public static DiagnosticCode CannotFuseVertices { get; } = new("offset.cannot-fuse-vertices");
+
+    /// <summary>An error: the offset's edges couldn't be trimmed: <c>offset.cannot-trim-edges</c>.</summary>
+    public static DiagnosticCode CannotTrimEdges { get; } = new("offset.cannot-trim-edges");
+
+    /// <summary>An error: the offset surfaces couldn't be computed: <c>offset.computation-failed</c>.</summary>
+    public static DiagnosticCode ComputationFailed { get; } = new("offset.computation-failed");
+
+    /// <summary>An error: the offset doesn't have one shell: <c>offset.invalid-shell-count</c>.</summary>
+    public static DiagnosticCode InvalidShellCount { get; } = new("offset.invalid-shell-count");
+
+    /// <summary>An error: faces meet along an edge partly tangent and partly not: <c>offset.mixed-connectivity</c>.</summary>
+    public static DiagnosticCode MixedConnectivity { get; } = new("offset.mixed-connectivity");
+
+    /// <summary>An error: the offset's shell isn't closed: <c>offset.non-closed-shell</c>.</summary>
+    public static DiagnosticCode NonClosedShell { get; } = new("offset.non-closed-shell");
+
+    /// <summary>An error: the shell's faces aren't connected: <c>offset.not-connected-shell</c>.</summary>
+    public static DiagnosticCode NotConnectedShell { get; } = new("offset.not-connected-shell");
+
+    /// <summary>An error: the offset in the plane couldn't be built: the shape may not be planar, or the distance too large: <c>offset.not-planar</c>.</summary>
+    public static DiagnosticCode NotPlanar { get; } = new("offset.not-planar");
+
+    /// <summary>An error: the shape to offset is null: <c>offset.null-input</c>.</summary>
+    public static DiagnosticCode NullInput { get; } = new("offset.null-input");
+
+    /// <summary>An error: the offset distance is zero: <c>offset.null-offset</c>.</summary>
+    public static DiagnosticCode NullOffset { get; } = new("offset.null-offset");
+
+    /// <summary>An error: the offset was stopped: <c>offset.user-break</c>.</summary>
+    public static DiagnosticCode UserBreak { get; } = new("offset.user-break");
+
+    /// <summary>An error: the solid's wall faces couldn't be built: <c>offset.wall-face-failed</c>.</summary>
+    public static DiagnosticCode WallFaceFailed { get; } = new("offset.wall-face-failed");
+
+    /// <summary>An error: the offset in the plane isn't at its distance from the wire: <c>offset.not-at-distance</c>.</summary>
+    public static DiagnosticCode NotAtDistance { get; } = new("offset.not-at-distance");
+
+    /// <summary>An error: the offset in the plane crosses itself: <c>offset.crosses-itself</c>.</summary>
+    public static DiagnosticCode CrossesItself { get; } = new("offset.crosses-itself");
+
+    /// <summary>An error: a closed offset in the plane is on the wrong side of its wire (decision 2443): <c>offset.wrong-side</c>.</summary>
+    public static DiagnosticCode WrongSide { get; } = new("offset.wrong-side");
 }

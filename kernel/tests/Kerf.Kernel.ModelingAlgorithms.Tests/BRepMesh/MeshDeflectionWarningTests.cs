@@ -19,7 +19,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// A mesh whose sphere or torus faces their guards leave further from the surface than the deflection succeeds with a
-/// warning, <c>meshing.deflection-exceeded</c>, naming the faces and giving the furthest (decision 2071). The mesh is
+/// warning, <c>mesh.deflection-exceeded</c>, naming the faces and giving the furthest (decision 2071). The mesh is
 /// the one it was without the warning: the warning only reads what the guards measured.
 /// </summary>
 public class MeshDeflectionWarningTests

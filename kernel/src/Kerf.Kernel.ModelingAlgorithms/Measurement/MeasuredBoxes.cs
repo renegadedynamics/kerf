@@ -28,7 +28,7 @@ namespace Kerf.Measurement;
 /// <para>
 /// <b>Where it isn't measured.</b> It holds only where the mesh keeps to its deflection, so a face isn't measured, and the
 /// shape's box stays as it was, where the mesh fails or leaves a face without triangles, where a face is or may be further
-/// from its surface than the deflection (<c>meshing.deflection-exceeded</c>), where a face's mesh wasn't measured (one kept
+/// from its surface than the deflection (<c>mesh.deflection-exceeded</c>), where a face's mesh wasn't measured (one kept
 /// from a file), and where the deflection a face is kept to, raised by its edges' tolerances, is more than a hundredth of the
 /// mesh's extent, so the box would be no size (the patch past a zero weight: 1.75e5, on a mesh 2,200 across). Nor is a shape
 /// whose box isn't finite though no face fell back (a whole plane, a line), or one with another part whose box isn't known.

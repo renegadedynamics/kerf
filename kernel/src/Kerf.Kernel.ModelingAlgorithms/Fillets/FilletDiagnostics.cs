@@ -12,11 +12,11 @@ public static class FilletDiagnostics
 
     /// <summary>
     /// The notice, in a 2D fillet's or chamfer's failure, that a step after the size asked (a larger size tried, the
-    /// corner built alone, the face read for a sliver) met a fault: <c>fillet.interrupted</c>, saying what was being tried
-    /// and where, the corner its shape; the fault's own <c>engine.fault</c> entries follow it. Its own code, so that a
+    /// corner built alone, the face read for a sliver) met a fault: <c>fillet.interrupted-by-fault</c>, saying what was being tried
+    /// and where, the corner its shape; the fault's own <c>kerf.engine-fault</c> entries follow it. Its own code, so that a
     /// caller counting faults counts the fault once (decision 2884, round 10).
     /// </summary>
-    public static DiagnosticCode InterruptedByFault { get; } = new("fillet.interrupted");
+    public static DiagnosticCode InterruptedByFault { get; } = new("fillet.interrupted-by-fault");
 
     /// <summary>
     /// A 2D fillet's or chamfer's size within <see cref="Tolerances.Linear"/> (1e-7) of using an edge up, short of it or
@@ -43,8 +43,8 @@ public static class FilletDiagnostics
     public static DiagnosticCode SelfIntersecting { get; } = new("fillet.self-intersecting");
 
     /// <summary>An error: the size of a 2D fillet or chamfer at a corner couldn't be computed (no arc or line of that size
-    /// touches both edges there): <c>fillet.computation-error</c>.</summary>
-    public static DiagnosticCode SizeNotComputed { get; } = new("fillet.computation-error");
+    /// touches both edges there): <c>fillet.size-not-computed</c>.</summary>
+    public static DiagnosticCode SizeNotComputed { get; } = new("fillet.size-not-computed");
 
     /// <summary>
     /// The chamfer failed where it runs on, along edges tangent to those asked, to a vertex where the faces beside it meet
@@ -58,9 +58,9 @@ public static class FilletDiagnostics
     /// <summary>
     /// ChFi3d couldn't build the chamfer, and Kerf's own construction, which carries the chamfer faces on until they meet,
     /// didn't finish within its limit, <see cref="ChamferOptions.Timeout"/> (20 s by default; the owner, decisions 2179 and
-    /// 2185): <c>fillet.time-limit</c>. The message names the limit. ChFi3d's own failure follows it among the diagnostics.
+    /// 2185): <c>fillet.timed-out</c>. The message names the limit. ChFi3d's own failure follows it among the diagnostics.
     /// </summary>
-    public static DiagnosticCode TimedOut { get; } = new("fillet.time-limit");
+    public static DiagnosticCode TimedOut { get; } = new("fillet.timed-out");
 
     /// <summary>
     /// The size doesn't fit: more than the width of a face beside a straight or circular edge, or just that, where this case
@@ -78,4 +78,22 @@ public static class FilletDiagnostics
     /// 2884).
     /// </summary>
     public static DiagnosticCode TooSmall { get; } = new("fillet.too-small");
+
+    /// <summary>An error: the fillet's or chamfer's surfaces couldn't be connected at a vertex: <c>fillet.connection-error</c>.</summary>
+    public static DiagnosticCode ConnectionError { get; } = new("fillet.connection-error");
+
+    /// <summary>A warning: the surface of a fillet of changing radius has a crease where the rolling ball's path has a corner: <c>fillet.creased</c>.</summary>
+    public static DiagnosticCode Creased { get; } = new("fillet.creased");
+
+    /// <summary>An error: no starting point was found for the fillet's surface: <c>fillet.no-starting-solution</c>.</summary>
+    public static DiagnosticCode NoStartingSolution { get; } = new("fillet.no-starting-solution");
+
+    /// <summary>An error: the fillet's radius is changing where the path of the rolling ball's centre has a corner (where its edges' curvature jumps, where the ball comes to rest on an edge or leaves it, or where the radius's rate of change jumps): the surface the ball sweeps has a piece of the ball or a crease there, which couldn't be built: <c>fillet.radius-changes-at-a-corner</c>.</summary>
+    public static DiagnosticCode RadiusChangesAtACorner { get; } = new("fillet.radius-changes-at-a-corner");
+
+    /// <summary>An error: the fillet's surface would be twisted: <c>fillet.twisted-surface</c>.</summary>
+    public static DiagnosticCode TwistedSurface { get; } = new("fillet.twisted-surface");
+
+    /// <summary>An error: the fillet's surface couldn't be followed along the edges: <c>fillet.walking-failed</c>.</summary>
+    public static DiagnosticCode WalkingFailed { get; } = new("fillet.walking-failed");
 }

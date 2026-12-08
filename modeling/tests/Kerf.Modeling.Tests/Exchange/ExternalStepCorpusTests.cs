@@ -306,7 +306,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     /// A face of NIST CTC-02 (AP203 with PMI): a B-spline trimmed and periodic one way, whose area couldn't be confirmed
     /// (and so neither could CTC-02's volume, in both its AP203 files; its AP242 file measures). Kerf is right to say so
     /// rather than give a number it can't stand by; this keeps it that way: the area is either confirmed and agrees with a
-    /// fine mesh's, or refused with measurement.unconfirmed, never a quiet number. (Its edge is 0.0104 off its pcurve at
+    /// fine mesh's, or refused with measurement.accuracy-unconfirmed, never a quiet number. (Its edge is 0.0104 off its pcurve at
     /// tolerance 0.00776, which the exact check finds.)
     /// </summary>
     [Fact]
@@ -326,7 +326,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         }
         else
         {
-            Assert.Equal("measurement.unconfirmed", area.Error!.Code.Value);
+            Assert.Equal("measurement.accuracy-unconfirmed", area.Error!.Code.Value);
         }
     }
 

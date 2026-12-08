@@ -30,10 +30,10 @@ public static class Step
     /// <returns>The model, or a failure: <c>exchange.malformed</c>; <c>exchange.limit-exceeded</c> for data past
     /// <see cref="ReadLimits"/> (with the <c>count</c> and the <c>limit</c> where the limit is
     /// <see cref="ReadLimits.MaxNodes"/> or <see cref="ReadLimits.MaxExpandedShapes"/>, counted before the work they bound);
-    /// <c>exchange.external-references</c>; the reader's status (<c>exchange.invalid-data</c>…);
+    /// <c>exchange.external-references-not-read</c>; the reader's status (<c>exchange.invalid-data</c>…);
     /// <see cref="ExchangeDiagnostics.NothingDone"/> for data that parsed but gave no shape (no product or shape representation, every entity
     /// of a type the reader doesn't support, or every root giving nothing: the message says which, decision 3001), with the
-    /// warnings of what was left out; or <c>engine.fault</c> where the reader met a fault of its
+    /// warnings of what was left out; or <c>kerf.engine-fault</c> where the reader met a fault of its
     /// own, which is a bug in Kerf (decision 2889). A model that places a shared assembly or part in several places holds
     /// one node for it, in each (decision 2888). The model's lengths are millimetres, converted from the
     /// units the data declares, which its root's <see cref="ModelNode.FileUnits"/> names. A model may come with warnings:

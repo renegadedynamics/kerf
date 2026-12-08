@@ -1,6 +1,6 @@
 // Every face's mesh is measured against its surface once made, whatever kind of surface it is (kernel, branch
 // fix/silent-wrongs): only spheres and tori were, so a B-spline extrusion meshed at 0.001 mm came out 0.0107 mm off, 10.7
-// times, with no warning. A mesh that misses its tolerance now warns, meshing.deflection-exceeded, with the largest
+// times, with no warning. A mesh that misses its tolerance now warns, mesh.deflection-exceeded, with the largest
 // distance and the tolerance as its values; one that keeps to it says nothing. Each figure here is checked against an
 // independent measure of the triangles.
 using Kerf.Meshing;
@@ -15,7 +15,7 @@ using ShapeMesh = Kerf.Meshing.ShapeMesh;
 
 public class MeshToleranceTests
 {
-    private const string Code = "meshing.deflection-exceeded";
+    private const string Code = "mesh.deflection-exceeded";
 
     private static Point3D P(double x, double y) => new(x, y, 0);
 

@@ -354,7 +354,7 @@ public static partial class GeometryOperations
                     hits.Add(new CurveSurfaceHit(intersection.Point(i), w, u, v));
                 }
                 ImmutableArray<Diagnostic> warnings = intersection.SegmentCount > 0
-                    ? [Diagnostic.Warning(new DiagnosticCode("geometry.curve-in-surface"), $"The curve lies in the surface along {intersection.SegmentCount} stretch(es), which aren't points.")]
+                    ? [Diagnostic.Warning(GeometryDiagnostics.CurveInSurface, $"The curve lies in the surface along {intersection.SegmentCount} stretch(es), which aren't points.")]
                     : [];
                 return Result<ImmutableArray<CurveSurfaceHit>>.Success(hits.MoveToImmutable(), warnings);
             });
@@ -416,7 +416,7 @@ public static partial class GeometryOperations
                     }
                 }
                 ImmutableArray<Diagnostic> warnings = intersection.NbSegments() > 0
-                    ? [Diagnostic.Warning(new DiagnosticCode("geometry.curves-overlap"), $"The curves overlap along {intersection.NbSegments()} stretch(es), which aren't points.")]
+                    ? [Diagnostic.Warning(GeometryDiagnostics.CurvesOverlap, $"The curves overlap along {intersection.NbSegments()} stretch(es), which aren't points.")]
                     : [];
                 return Result<ImmutableArray<CurveCurveHit2D>>.Success(hits.ToImmutable(), warnings);
             });
@@ -440,7 +440,7 @@ public static partial class GeometryOperations
                     hits.Add(new CurveCurveHit2D(hit.Value(), hit.ParamOnFirst(), hit.ParamOnSecond()));
                 }
                 ImmutableArray<Diagnostic> warnings = intersection.NbSegments() > 0
-                    ? [Diagnostic.Warning(new DiagnosticCode("geometry.curves-overlap"), $"The curve runs along itself over {intersection.NbSegments()} stretch(es), which aren't points.")]
+                    ? [Diagnostic.Warning(GeometryDiagnostics.CurvesOverlap, $"The curve runs along itself over {intersection.NbSegments()} stretch(es), which aren't points.")]
                     : [];
                 return Result<ImmutableArray<CurveCurveHit2D>>.Success(hits.MoveToImmutable(), warnings);
             });

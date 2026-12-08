@@ -39,5 +39,5 @@ GSUB (text is set glyph by glyph from the character map, as OCCT sets it).
 | `font.limit-exceeded` | Past a `FontReadLimits` limit |
 | `font.unsupported` | WOFF, CFF2, Type 1, bitmaps only, a `seac` accent |
 | `font.substituted` | A warning: the family, style or file wasn't found or couldn't be read, and another is used |
-| `text.missing-glyph` | A character the font has no glyph for, named with its code point |
-| `text.empty` | Nothing to draw |
+| `font.missing-glyph` | A character the font has no glyph for, named with its code point |
+| `font.text-empty` | Nothing to draw |

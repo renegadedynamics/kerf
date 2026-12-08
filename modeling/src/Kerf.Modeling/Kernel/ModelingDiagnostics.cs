@@ -24,7 +24,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// In a 2D fillet's failure, the notice that a kernel step after the radius asked (a larger radius tried) met a fault:
-    /// <c>modeling.fillet-interrupted</c>, saying what was being tried and where; the fault's own <c>engine.fault</c>
+    /// <c>modeling.fillet-interrupted</c>, saying what was being tried and where; the fault's own <c>kerf.engine-fault</c>
     /// entries follow it (kernel decision 2884, round 10).
     /// </summary>
     public static DiagnosticCode FilletInterrupted { get; } = new("modeling.fillet-interrupted");
@@ -32,8 +32,8 @@ public static class ModelingDiagnostics
     /// <summary>A chamfer couldn't be built, or was invalid: <c>modeling.chamfer-failed</c>.</summary>
     public static DiagnosticCode ChamferFailed { get; } = new("modeling.chamfer-failed");
 
-    /// <summary>A warning from a sweep, such as which frame it fell back on: <c>modeling.sweep-warning</c>.</summary>
-    public static DiagnosticCode SweepFrameChanged { get; } = new("modeling.sweep-warning");
+    /// <summary>A warning from a sweep, such as which frame it fell back on: <c>modeling.sweep-frame-changed</c>.</summary>
+    public static DiagnosticCode SweepFrameChanged { get; } = new("modeling.sweep-frame-changed");
 
     /// <summary>
     /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to
@@ -95,9 +95,9 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A controlled loft's section lies edge on to the loft's way there, so which way round it runs can't be told:
-    /// <c>modeling.loft-section-side-on</c>, its value <c>section</c>, the section its shape.
+    /// <c>modeling.loft-section-edge-on</c>, its value <c>section</c>, the section its shape.
     /// </summary>
-    public static DiagnosticCode LoftSectionEdgeOn { get; } = new("modeling.loft-section-side-on");
+    public static DiagnosticCode LoftSectionEdgeOn { get; } = new("modeling.loft-section-edge-on");
 
     /// <summary>
     /// A controlled loft's end section isn't on the faces it should be tangent to: <c>modeling.loft-face-off-section</c>,
@@ -152,7 +152,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A single-stroke font's text couldn't be outlined: its strokes' width makes faces that aren't valid:
-    /// <c>modeling.text-failed</c>. The kernel's own failures keep their codes (<c>text.missing-glyph</c>, <c>font.malformed</c>).
+    /// <c>modeling.text-failed</c>. The kernel's own failures keep their codes (<c>font.missing-glyph</c>, <c>font.malformed</c>).
     /// </summary>
     public static DiagnosticCode TextFailed { get; } = new("modeling.text-failed");
 
@@ -185,16 +185,16 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// An arc or line meant to end at a limit, or at another curve, never meets it; or an extrusion up to a target doesn't
-    /// reach it, or the surface it reaches doesn't cut it: <c>modeling.limit-not-reached</c>.
+    /// reach it, or the surface it reaches doesn't cut it: <c>modeling.extent-not-reached</c>.
     /// </summary>
-    public static DiagnosticCode ExtentNotReached { get; } = new("modeling.limit-not-reached");
+    public static DiagnosticCode ExtentNotReached { get; } = new("modeling.extent-not-reached");
 
     /// <summary>
     /// An object couldn't be built from the values it was given, for a reason found while building it (two points of a
-    /// polyline the same, a slot too short to have a side): <c>modeling.object-failed</c>. A failure of the kernel's keeps
+    /// polyline the same, a slot too short to have a side): <c>modeling.construction-failed</c>. A failure of the kernel's keeps
     /// the kernel's code.
     /// </summary>
-    public static DiagnosticCode ConstructionFailed { get; } = new("modeling.object-failed");
+    public static DiagnosticCode ConstructionFailed { get; } = new("modeling.construction-failed");
 
     /// <summary>
     /// A hole couldn't be cut into a part as asked (<see cref="Operations.CutHole"/>, <see cref="Operations.CutCounterBoreHole"/>,
@@ -279,7 +279,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// Edges that must join end to end into one wire don't: a sweep's path (every form of <c>Sweep</c>), a curve's offset,
-    /// <c>Wire.Make</c>. The edges are the diagnostic's shapes, the kernel's <c>construction.disconnected-wire</c> after it:
+    /// <c>Wire.Make</c>. The edges are the diagnostic's shapes, the kernel's <c>construction.wire-not-connected</c> after it:
     /// <c>modeling.path-not-joined</c>.
     /// </summary>
     public static DiagnosticCode PathNotJoined { get; } = new("modeling.path-not-joined");
@@ -382,13 +382,13 @@ public static class ModelingDiagnostics
     /// A tapered extrusion can't be built as asked: at a sharp corner its profile's outline widens, so each side must be
     /// carried on past its end to meet the other (a line along itself, an arc round its circle, a free-form curve round its
     /// end's circle of curvature), and the two curve away from each other so that, moved as far as the taper needs, they no
-    /// longer meet: the taper's sharp corner isn't defined there: <c>modeling.taper-corner-unmet</c>. The message names the
+    /// longer meet: the taper's sharp corner isn't defined there: <c>modeling.taper-corner-gap</c>. The message names the
     /// corner (its point on the profile) and the face; the error's <see cref="DiagnosticValue.Bound"/> is how far along the
     /// extrusion they part, so a taper shorter than that may be built. Kerf doesn't round the corner instead unless asked:
     /// with <see cref="TaperCorners.Rounded"/> (<see cref="ModelExtrudeOptions.TaperCorners"/>) such a corner is
     /// rounded about its vertex, the true offset, and this isn't said.
     /// </summary>
-    public static DiagnosticCode TaperCornerGap { get; } = new("modeling.taper-corner-unmet");
+    public static DiagnosticCode TaperCornerGap { get; } = new("modeling.taper-corner-gap");
 
     /// <summary>
     /// A tapered extrusion can't be built because the kernel couldn't offset the profile's outline in its plane by as much
@@ -436,5 +436,5 @@ public static class ModelingDiagnostics
     public static DiagnosticCode TaperApproximate { get; } = new("modeling.taper-approximate");
 
     /// <summary>An export that wrote nothing: <c>modeling.nothing-exported</c>.</summary>
-    public static DiagnosticCode NothingExported { get; } = new("exchange.nothing-done");
+    public static DiagnosticCode NothingExported { get; } = new("modeling.nothing-exported");
 }

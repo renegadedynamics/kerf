@@ -32,7 +32,7 @@ public sealed record ValidationReport
     public required ImmutableArray<ShapeProblem> Problems { get; init; }
 
     /// <summary>
-    /// The error (<c>result.invalid</c>) for a result with these faults, naming the sub-shapes:
+    /// The error (<c>kerf.invalid-result</c>) for a result with these faults, naming the sub-shapes:
     /// <c>The fillet's result isn't valid: a shape's orientation is inconsistent (and 2 more faults).</c>
     /// </summary>
     /// <param name="operationName">What to call the result, starting with a capital.</param>
@@ -91,7 +91,7 @@ public sealed record FixOptions
     public bool? FixEdgeCurveAgreement { get; init; }
 
     /// <summary>
-    /// Whether <c>Fix</c> checks its result and fails (<c>result.invalid</c>), carrying it, if it is still invalid: true by
+    /// Whether <c>Fix</c> checks its result and fails (<c>kerf.invalid-result</c>), carrying it, if it is still invalid: true by
     /// default. The check costs a validation of the result; a caller that checks a later step can leave it out.
     /// </summary>
     public bool CheckResult { get; init; } = true;
@@ -100,7 +100,7 @@ public sealed record FixOptions
 /// <summary>How <c>HealingOperations.FixWireframe</c> fixes a wireframe (OCCT's <c>ShapeFix_Wireframe</c>).</summary>
 public sealed record WireframeFixOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>OCCT's defaults: its own maximum tolerance, the gaps fixed before the small edges.</summary>
@@ -116,7 +116,7 @@ public sealed record WireframeFixOptions
 /// <summary>How faces are sewn (OCCT's <c>BRepBuilderAPI_Sewing</c>).</summary>
 public sealed record SewOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>OCCT's defaults.</summary>
@@ -143,7 +143,7 @@ public sealed record SewOptions
 /// <summary>How faces and edges on the same surface or curve are merged (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>).</summary>
 public sealed record SimplifyOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>Faces and edges merged, B-splines concatenated.</summary>
@@ -174,7 +174,7 @@ public sealed record SimplifyOptions
 /// </summary>
 public sealed record BSplineApproximationOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>OCCT's defaults.</summary>
@@ -208,7 +208,7 @@ public sealed record BSplineApproximationOptions
 /// <summary>Which surfaces <c>HealingOperations.ConvertToBSpline</c> converts (OCCT's <c>ShapeCustom::ConvertToBSpline</c>).</summary>
 public sealed record BSplineConversionOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>Extrusions, revolutions and offset surfaces; not planes.</summary>

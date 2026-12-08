@@ -172,10 +172,10 @@ internal static class WireFillet
 
     // The one classifier for failures caught in the wire fillet's kernel steps, as the kernel's 2D fillet has (kernel
     // decision 2884, round 9): OCCT's own failure (a ModelingException carrying the engine's codes other than a fault),
-    // which may be judged (a radius that didn't build), against a bug in the port (an engine.fault, or an exception of the
+    // which may be judged (a radius that didn't build), against a bug in the port (an kerf.engine-fault, or an exception of the
     // kinds the engine catches that isn't the kernel's own, by the kernel's one list of them, Diagnostic.IsKernelBug: a null
     // reference, a bad cast, an index or argument out of range, a division by zero), which never is, and always reaches
-    // the caller as engine.fault diagnostics
+    // the caller as kerf.engine-fault diagnostics
 
     /// <summary>Whether a failure is the kernel's engine failing (an <c>engine.*</c> code), whose words are OCCT's.</summary>
     internal static bool IsEngineFailure(ModelingException e) =>

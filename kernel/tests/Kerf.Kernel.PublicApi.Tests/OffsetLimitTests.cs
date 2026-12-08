@@ -90,7 +90,7 @@ public class OffsetLimitTests
     [Fact]
     public void A_wall_as_thick_as_half_the_gap_between_two_faces_fails_naming_them()
     {
-        // Swarf's request 14: hollowed by 16 with its top open, the box failed as result.invalid, "hollowed inwards it must hold less,
+        // Swarf's request 14: hollowed by 16 with its top open, the box failed as kerf.invalid-result, "hollowed inwards it must hold less,
         // and its volume is 24000 from 24000", naming no face. The sides 30 apart meet at 15
         Solid box = Box();
         var thick = box.ThickSolid([Top(box)], -16);

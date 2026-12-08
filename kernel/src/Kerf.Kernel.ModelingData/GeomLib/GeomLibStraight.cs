@@ -1106,7 +1106,7 @@ internal static partial class GeomLib
 
 /// <summary>
 /// Kerf (decision 2898): a mitred offset's face that can't be carried on straight exactly (no B-spline of it, or of its
-/// offset's basis carried on, within the confusion tolerance): the offset is refused, <c>offset.mitre-not-straight</c>, never
+/// offset's basis carried on, within the confusion tolerance): the offset is refused, <c>offset.miter-not-straight</c>, never
 /// built on an approximation past its tolerance.
 /// </summary>
 internal sealed class StraightNotExactException : ConstructionErrorException

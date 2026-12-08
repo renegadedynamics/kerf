@@ -50,9 +50,9 @@ public partial class ExchangeTests
     public void NothingToExportSaysSo()
     {
         var error = Exporters3D.ExportStep(default(Compound), new MemoryStream()).Error!;
-        Assert.Equal("exchange.nothing-done", error.Code.Value);
+        Assert.Equal("modeling.nothing-exported", error.Code.Value);
         Assert.Equal("There is nothing to export: the Compound is empty", error.Message);
-        Assert.Equal("exchange.nothing-done", Exporters3D.ExportBrep(default(Compound), new MemoryStream()).Error!.Code.Value);
+        Assert.Equal("modeling.nothing-exported", Exporters3D.ExportBrep(default(Compound), new MemoryStream()).Error!.Code.Value);
     }
 
     [Fact]

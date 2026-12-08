@@ -117,7 +117,7 @@ public class UpstreamU3Tests
     /// <summary>
     /// Kerf's own natural face of the cone (ShapeFactory.FromSurface), its seam's two pcurves made to lean in its BREP
     /// text, meshed through the public API at 0.01: as the upright seam, 2457 triangles, nothing said, both orientations.
-    /// With decision 1930's choice a lean of 1e-8 or more failed, <c>meshing.failed</c> (this face's pcurves come the
+    /// With decision 1930's choice a lean of 1e-8 or more failed, <c>mesh.failed</c> (this face's pcurves come the
     /// other way round from upstream's, which 1930 already meshed).
     /// </summary>
     [Theory]

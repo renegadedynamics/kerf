@@ -62,7 +62,7 @@ public static class MeshDiagnostics
     public static DiagnosticCode LimitExceeded { get; } = new("mesh.limit-exceeded");
 
     /// <summary>
-    /// A default deflection estimated where the shape's size isn't known: <c>meshing.deflection-estimated</c> (decision
+    /// A default deflection estimated where the shape's size isn't known: <c>mesh.deflection-estimated</c> (decision
     /// 2680), a warning giving the deflection (its value <c>deflection</c>), what it was taken from (its box measured from a
     /// mesh, to within its tolerance, decision 2798; a box larger than the shape, so the mesh may be coarser than the
     /// defaults mean; or the extent of its edges, so it may be finer or coarser, as
@@ -70,10 +70,10 @@ public static class MeshDiagnostics
     /// and why the box isn't known (the box's reason, whose value <c>faces</c> it carries). Kerf's defaults
     /// (<c>Renderer.DefaultMeshOptions</c>, Kerf.Modeling's <c>MeshTolerances.For</c> and so <c>Triangulate()</c>) give it.
     /// </summary>
-    public static DiagnosticCode DeflectionEstimated { get; } = new("meshing.deflection-estimated");
+    public static DiagnosticCode DeflectionEstimated { get; } = new("mesh.deflection-estimated");
 
     /// <summary>
-    /// Some faces' meshes are further from their surfaces than the deflection: <c>meshing.deflection-exceeded</c>, a
+    /// Some faces' meshes are further from their surfaces than the deflection: <c>mesh.deflection-exceeded</c>, a
     /// warning naming the faces (<c>Shapes</c>) and giving the furthest, as a share of the deflection and in model units
     /// (decision 2071), and carrying them as its values <c>largest</c> (the most the mesh can be from the surface, never
     /// understated where the bound's assumption holds), <c>measured</c> (the furthest point of it measured),
@@ -84,39 +84,39 @@ public static class MeshDiagnostics
     /// it's meshed and refined until it keeps to the deflection; a face that still misses it stays as it is, and the mesh
     /// says so. A B-spline extrusion meshed at 0.001 was 0.0107 from its surface.
     /// </summary>
-    public static DiagnosticCode DeflectionExceeded { get; } = new("meshing.deflection-exceeded");
+    public static DiagnosticCode DeflectionExceeded { get; } = new("mesh.deflection-exceeded");
 
     /// <summary>
-    /// No default deflection can be had: <c>meshing.deflection-unknown</c> (decision 2680), an error where no finite box is
+    /// No default deflection can be had: <c>mesh.deflection-unknown</c> (decision 2680), an error where no finite box is
     /// known to hold the shape and no edge of it has a finite box with an extent either, saying why: a deflection must be
     /// given.
     /// </summary>
-    public static DiagnosticCode DeflectionUnknown { get; } = new("meshing.deflection-unknown");
+    public static DiagnosticCode DeflectionUnknown { get; } = new("mesh.deflection-unknown");
 
-    /// <summary>The code of a warning that some faces couldn't be meshed: <c>meshing.faces-not-meshed</c>.</summary>
-    public static DiagnosticCode FacesNotMeshed { get; } = new("meshing.faces-not-meshed");
+    /// <summary>The code of a warning that some faces couldn't be meshed: <c>mesh.faces-not-meshed</c>.</summary>
+    public static DiagnosticCode FacesNotMeshed { get; } = new("mesh.faces-not-meshed");
 
     /// <summary>
     /// Some faces were refused, as what their mesh would take is out of proportion to the face, from a damaged surface or
-    /// range (decision 1942): <c>meshing.faces-refused</c>. The failure carries the rest of the mesh.
+    /// range (decision 1942): <c>mesh.faces-refused</c>. The failure carries the rest of the mesh.
     /// </summary>
-    public static DiagnosticCode FacesRefused { get; } = new("meshing.faces-refused");
+    public static DiagnosticCode FacesRefused { get; } = new("mesh.faces-refused");
 
-    /// <summary>The code of a mesh that couldn't be made: <c>meshing.failed</c>.</summary>
-    public static DiagnosticCode Failed { get; } = new("meshing.failed");
+    /// <summary>The code of a mesh that couldn't be made: <c>mesh.failed</c>.</summary>
+    public static DiagnosticCode Failed { get; } = new("mesh.failed");
 
-    /// <summary>The code of <see cref="MeshParts.Problem"/>: <c>mesh.mixed</c>.</summary>
-    public static DiagnosticCode MixedWithFaces { get; } = new("mesh.mixed");
+    /// <summary>The code of <see cref="MeshParts.Problem"/>: <c>mesh.mixed-with-faces</c>.</summary>
+    public static DiagnosticCode MixedWithFaces { get; } = new("mesh.mixed-with-faces");
 
     /// <summary>
     /// A warning that some edges' points couldn't be shared between the faces meeting them, so the mesh may be open along
-    /// them: <c>meshing.points-unshared</c> (decision 2704), naming the edges (<c>Shapes</c>). An edge without a polygon on
+    /// them: <c>mesh.points-unshared</c> (decision 2704), naming the edges (<c>Shapes</c>). An edge without a polygon on
     /// one of its faces, or with polygons of different numbers of nodes; not met in a mesh the mesher made whole.
     /// </summary>
-    public static DiagnosticCode PointsUnshared { get; } = new("meshing.points-unshared");
+    public static DiagnosticCode PointsUnshared { get; } = new("mesh.points-unshared");
 
     /// <summary>The mesh would pass <see cref="MeshOptions.MaxTriangles"/>.</summary>
-    public static DiagnosticCode TooLarge { get; } = new("meshing.too-large");
+    public static DiagnosticCode TooLarge { get; } = new("mesh.too-large");
 }
 
 /// <summary>How <see cref="TriangleMesh.ToSolid"/> makes a solid of a mesh.</summary>
@@ -286,7 +286,7 @@ public sealed partial class TriangleMesh
     /// The solid (or a compound of solids), checked valid by Kerf's own check, with the warnings <c>mesh.flipped</c> and
     /// <c>mesh.inside-out</c> where triangles were turned round to face out; or a failure: <c>mesh.open</c>,
     /// <c>mesh.non-manifold</c>, <c>mesh.non-orientable</c>, <c>mesh.degenerate</c>, <c>mesh.self-intersecting</c> (every
-    /// pair of triangles is checked, exactly, every time) or <c>mesh.limit-exceeded</c>; <c>result.invalid</c> would be a
+    /// pair of triangles is checked, exactly, every time) or <c>mesh.limit-exceeded</c>; <c>kerf.invalid-result</c> would be a
     /// fault of this code, as every mesh that passes the checks should build.
     /// </returns>
     public Result<Shape> ToSolid(MeshSolidOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -1066,7 +1066,7 @@ public sealed record MeshParts
     public Shape Remainder { get; init; }
 
     /// <summary>Why part of the shape can't be taken apart: a mesh-only face in a shell or solid beside faces with
-    /// surfaces, which neither bounds alone (<c>mesh.mixed</c>); null otherwise. Such a shape's area is still measured.</summary>
+    /// surfaces, which neither bounds alone (<c>mesh.mixed-with-faces</c>); null otherwise. Such a shape's area is still measured.</summary>
     public Diagnostic? Problem { get; init; }
 
     /// <summary>Whether the shape holds a mesh at all.</summary>

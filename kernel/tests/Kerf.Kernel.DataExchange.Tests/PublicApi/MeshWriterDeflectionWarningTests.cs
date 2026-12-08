@@ -15,7 +15,7 @@ namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
 /// The writers that mesh a model (glTF, 3MF, OBJ, STL) mesh it to a distance (decision 2705), and a model's scene passes
-/// on <c>meshing.deflection-exceeded</c> for a part whose faces are meshed further from their surfaces than the
+/// on <c>mesh.deflection-exceeded</c> for a part whose faces are meshed further from their surfaces than the
 /// deflection, naming the part (decision 2071).
 /// </summary>
 public class MeshWriterDeflectionWarningTests

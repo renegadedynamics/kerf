@@ -14,8 +14,8 @@ public static class ExchangeDiagnostics
     /// </summary>
     public static DiagnosticCode ExtensionIgnored { get; } = new("exchange.extension-ignored");
 
-    /// <summary>STEP data that refers to other files, read from a stream: <c>exchange.external-references</c>.</summary>
-    public static DiagnosticCode ExternalReferencesNotRead { get; } = new("exchange.external-references");
+    /// <summary>STEP data that refers to other files, read from a stream: <c>exchange.external-references-not-read</c>.</summary>
+    public static DiagnosticCode ExternalReferencesNotRead { get; } = new("exchange.external-references-not-read");
 
     /// <summary>A warning that faces of the model read are invalid: <c>exchange.invalid-face</c> (decision 2314).</summary>
     public static DiagnosticCode InvalidFace { get; } = new("exchange.invalid-face");
@@ -112,4 +112,13 @@ public static class ExchangeDiagnostics
 
     /// <summary>A writer that couldn't write: <c>exchange.write-failed</c>.</summary>
     public static DiagnosticCode WriteFailed { get; } = new("exchange.write-failed");
+
+    /// <summary>An error: reading or writing failed: <c>exchange.failed</c>.</summary>
+    public static DiagnosticCode Failed { get; } = new("exchange.failed");
+
+    /// <summary>An error: the data isn't correct: <c>exchange.invalid-data</c>.</summary>
+    public static DiagnosticCode InvalidData { get; } = new("exchange.invalid-data");
+
+    /// <summary>An error: reading or writing was stopped: <c>exchange.stopped</c>.</summary>
+    public static DiagnosticCode Stopped { get; } = new("exchange.stopped");
 }

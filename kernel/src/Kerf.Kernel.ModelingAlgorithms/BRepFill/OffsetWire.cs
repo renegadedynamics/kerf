@@ -538,10 +538,10 @@ internal sealed class OffsetWire
     internal (double Deviation, double Deflection)? StoodIn { get; private set; }
 
     // Kerf: the diagnostic codes of the two refusals
-    internal const string NotAtDistanceCode = "offset.not-at-distance";
-    internal const string CrossesItselfCode = "offset.crosses-itself";
+    internal static string NotAtDistanceCode => global::Kerf.Offsets.OffsetDiagnostics.NotAtDistance.Value;
+    internal static string CrossesItselfCode => global::Kerf.Offsets.OffsetDiagnostics.CrossesItself.Value;
     // Kerf: MakeWireOffset's, a closed parallel on the wrong side of its spine (decision 2443)
-    internal const string WrongSideCode = "offset.wrong-side";
+    internal static string WrongSideCode => global::Kerf.Offsets.OffsetDiagnostics.WrongSide.Value;
 
     /// <summary>
     /// Kerf: why the last <see cref="Perform"/> refused the parallel it made, as a diagnostic's code and message; null

@@ -10,7 +10,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepGProp;
 /// <summary>
 /// Areas, volumes, centres and lengths over splines with a span short beside its neighbours, at each degree and multiplicity,
 /// and over rational splines with extreme weights (decision 2978): right to the tolerance asked for, or
-/// <c>measurement.unconfirmed</c>, never a figure the span is left out of. Each is judged against a figure the test
+/// <c>measurement.accuracy-unconfirmed</c>, never a figure the span is left out of. Each is judged against a figure the test
 /// integrates itself, by Green's and Pappus's theorems over the curve, with Gauss-Legendre points on every span graded
 /// towards both its ends, from the curve's own points and derivatives.
 /// </summary>

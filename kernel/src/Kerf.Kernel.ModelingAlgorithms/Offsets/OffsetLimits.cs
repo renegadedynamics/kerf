@@ -540,7 +540,7 @@ internal static class OffsetLimits
     /// <summary>
     /// Kerf (decision 2895): the refusal of a mitred offset of <paramref name="shape"/> by <paramref name="distance"/> whose
     /// straight mitre (the owner's decision 9: each face carried on along its tangent past its edge) can't be built exactly:
-    /// <c>offset.mitre-not-straight</c>, naming the face and edge; null where there is none, or the join isn't mitred. Where
+    /// <c>offset.miter-not-straight</c>, naming the face and edge; null where there is none, or the join isn't mitred. Where
     /// two faces part at an edge (convex for an outward offset, concave for an inward one, not tangent), each is carried on
     /// past it to meet the other's offset. The offset carries a face on past the bounds of its parameters, along each iso's
     /// tangent there: that is the straight mitre where the edge lies on such a bound and the iso across it is square to it

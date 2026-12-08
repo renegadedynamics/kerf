@@ -450,7 +450,7 @@ public class StepSplineChecksTests
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(2, read.Value.ToShape().AllSolids().Length);
         Diagnostic warning = Assert.Single(read.Diagnostics);
-        Assert.Equal("exchange.external-references", warning.Code.Value);
+        Assert.Equal("exchange.external-references-not-read", warning.Code.Value);
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.Equal("2 external references of the STEP data give their file's format as other than STEP AP203, AP214 or AP242, and were read as STEP all the same, as the file's content decides: partA.stp ('IGES'), partB.stp ('IGES').", warning.Message);
         Assert.True(warning.TryGetValue("count", out double count));
@@ -507,7 +507,7 @@ public class StepSplineChecksTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Single(read.Value.ToShape().AllSolids());
-        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references");
+        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references-not-read");
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.StartsWith("1 external reference of the STEP data gave no shape, and the part it holds is empty in the model: partA.stp: ", warning.Message, StringComparison.Ordinal);
         Assert.True(warning.TryGetValue("count", out double count));
@@ -525,7 +525,7 @@ public class StepSplineChecksTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Single(read.Value.ToShape().AllSolids());
-        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references");
+        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references-not-read");
         Assert.Contains("it names no file", warning.Message, StringComparison.Ordinal);
     }
 

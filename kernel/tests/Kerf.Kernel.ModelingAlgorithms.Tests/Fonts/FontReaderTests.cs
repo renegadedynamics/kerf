@@ -180,7 +180,7 @@ public class FontReaderTests
         AssertOutlines(second, TestFonts.Reference("KerfTestCff.freetype.txt"));
 
         Result<Font> third = Font.Read(new MemoryStream(collection), 2);
-        Assert.Equal("input.invalid", third.Error!.Code.Value);
+        Assert.Equal("kerf.invalid-input", third.Error!.Code.Value);
         Assert.Contains("holds 2 fonts", third.Error.Message, StringComparison.Ordinal);
         Assert.Single(Font.ReadCollection(new MemoryStream(TestFonts.Bytes("KerfTestCff.otf"))).Value);
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => Font.Read(new MemoryStream(collection), -1));

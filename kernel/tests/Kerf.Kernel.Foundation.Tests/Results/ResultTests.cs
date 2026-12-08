@@ -9,7 +9,7 @@ namespace Kerf.Kernel.Foundation.Tests.Results;
 public class DiagnosticCodeTests
 {
     [Theory]
-    [InlineData("input.invalid")]
+    [InlineData("kerf.invalid-input")]
     [InlineData("boolean.self-interfering-shape")]
     [InlineData("engine.not-done")]
     [InlineData("offset.c0-geometry")]
@@ -50,10 +50,10 @@ public class DiagnosticCodeTests
     [Fact]
     public void TheWellKnownCodes()
     {
-        Assert.Equal("input.invalid", DiagnosticCode.InvalidInput.Value);
-        Assert.Equal("numerics.not-converged", DiagnosticCode.NotConverged.Value);
-        Assert.Equal("operation.cancelled", DiagnosticCode.Canceled.Value);
-        Assert.Equal("result.default", DiagnosticCode.UninitializedResult.Value);
+        Assert.Equal("kerf.invalid-input", DiagnosticCode.InvalidInput.Value);
+        Assert.Equal("kerf.not-converged", DiagnosticCode.NotConverged.Value);
+        Assert.Equal("kerf.canceled", DiagnosticCode.Canceled.Value);
+        Assert.Equal("kerf.uninitialized-result", DiagnosticCode.UninitializedResult.Value);
     }
 
     [Fact]
@@ -74,11 +74,11 @@ public class DiagnosticTests
         Assert.True(error.IsError);
         Assert.Equal(DiagnosticCode.InvalidInput, error.Code);
         Assert.Equal("The radius is too large.", error.Message);
-        Assert.Equal("error input.invalid: The radius is too large.", error.ToString());
+        Assert.Equal("error kerf.invalid-input: The radius is too large.", error.ToString());
 
         var warning = Diagnostic.Warning(DiagnosticCode.NotConverged, "Close enough.");
         Assert.False(warning.IsError);
-        Assert.Equal("warning numerics.not-converged: Close enough.", warning.ToString());
+        Assert.Equal("warning kerf.not-converged: Close enough.", warning.ToString());
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public class ResultTests
         Assert.False(result.TryGetValue(out var value));
         Assert.Equal(0, value);
         Assert.Equal(7, result.GetValueOrDefault(7));
-        Assert.Equal("Failure: error input.invalid: Bad input.", result.ToString());
+        Assert.Equal("Failure: error kerf.invalid-input: Bad input.", result.ToString());
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public class ResultTests
         // Reading a failure's value is misuse, as reading a null Nullable's is: the message gives the first error
         var result = Result<int>.Failure(Bad, [Careful]);
         var e = Assert.Throws<InvalidOperationException>(() => result.Value);
-        Assert.Contains("input.invalid: Bad input.", e.Message);
+        Assert.Contains("kerf.invalid-input: Bad input.", e.Message);
         Assert.Contains("Check IsSuccess", e.Message);
     }
 
@@ -290,7 +290,7 @@ public class ResultTests
         var result = Result<int>.Failure([Careful, Bad, other]);
         Assert.Same(Bad, result.Error);
         var e = Assert.Throws<InvalidOperationException>(() => result.Value);
-        Assert.Contains("input.invalid: Bad input. (and 1 more error)", e.Message);
+        Assert.Contains("kerf.invalid-input: Bad input. (and 1 more error)", e.Message);
     }
 
     [Fact]
@@ -300,7 +300,7 @@ public class ResultTests
         Assert.False(result.IsSuccess);
         Assert.Equal(DiagnosticCode.UninitializedResult, result.Error!.Code);
         Assert.Single(result.Diagnostics);
-        Assert.Contains("result.default", Assert.Throws<InvalidOperationException>(() => result.Value).Message);
+        Assert.Contains("kerf.uninitialized-result", Assert.Throws<InvalidOperationException>(() => result.Value).Message);
     }
 
     [Fact]
@@ -492,6 +492,6 @@ public class ResultCombinatorTests
         Assert.False(invalid.Map(x => x + 1).TryGetInvalid(out _));
         Assert.False(invalid.Bind(x => Result<int>.Success(x)).TryGetInvalid(out _));
         Assert.Same(Bad, invalid.Map(x => x + 1).Error);
-        Assert.Equal("result.invalid", DiagnosticCode.InvalidResult.Value);
+        Assert.Equal("kerf.invalid-result", DiagnosticCode.InvalidResult.Value);
     }
 }

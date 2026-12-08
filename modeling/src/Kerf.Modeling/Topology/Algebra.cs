@@ -8,7 +8,7 @@ namespace Kerf.Modeling;
 // an empty one adds or removes nothing.
 //
 // Add, Subtract and Common return a Result: a Boolean that fails is a failure a caller should expect, and the kernel's
-// warnings on one that succeeds (boolean.fuzzy-value) are in its Diagnostics. The operators are
+// warnings on one that succeeds (boolean.retried-with-fuzzy-tolerance) are in its Diagnostics. The operators are
 // the shorthand for code whose inputs are known to combine (unit 10M3): an operator can't return a Result and still
 // chain, so it returns the value, and a failure throws ModelingException with the Boolean's diagnostics.
 

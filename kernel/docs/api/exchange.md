@@ -129,7 +129,7 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   representation read it once (decision 2891). Cancel is heard throughout the read: within 25 ms at nearly
   every point measured, 0.21 s at worst (decision 2890). An attribute record of damaged data (a colour, a name, a validation
   property, a layer) whose references are missing or of the wrong kind is passed over and named in
-  `exchange.entity-skipped`; a fault of the reader's own is `engine.fault`, never an exception (decision 2889).
+  `exchange.entity-skipped`; a fault of the reader's own is `kerf.engine-fault`, never an exception (decision 2889).
   A BREP read is bounded the same way (Swarf's request 70, decisions 2693 to 2699): the items its table of placements
   makes, past `MaxPlacementItems`; the steps of its walks that the data's listings make long (the check of every
   sub-shape's placement for a scale, each curve of an edge compared as another is added, the finishing of every
@@ -197,9 +197,9 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   whose box isn't known (a damaged face, whose box is the whole space) is judged by its mesh, as STL judges every part
   (decision 2682), and written where it fits, with the box's reason (`measurement.box-fallback`, naming the part); a part
   that can't be meshed fails with its meshing's error. Every mesh writer says a part's faces not meshed
-  (`meshing.faces-not-meshed`, naming the faces), whether or not a step of the mesher said so (decision 2742), so
+  (`mesh.faces-not-meshed`, naming the faces), whether or not a step of the mesher said so (decision 2742), so
   a file missing a face is never written in silence; a part none of whose faces is meshed fails the write with
-  `meshing.failed`, as `Mesh` does, rather than being written as nothing. A part with no faces (a line, an edge, a wire)
+  `mesh.failed`, as `Mesh` does, rather than being written as nothing. A part with no faces (a line, an edge, a wire)
   puts nothing in a mesh file, as Kerf's mesh writers write only faces' triangles (glTF and OBJ could hold lines), and is
   said with the warning `exchange.part-not-written`, naming it (decision 2743); STL, with nothing at all to write, still
   refuses (`exchange.write-failed`). A writer that stops at a part keeps the warnings it had already collected for the

@@ -96,7 +96,7 @@ internal static class Failures
     // inlines a small kernel check into the layer's code, its throw comes from the layer's frame (decision 2028)
     private static bool IsKernelArgumentError(Exception e) => Diagnostic.IsKernelArgumentError(e);
 
-    /// <summary>A refused argument's diagnostic: <c>kernel.invalid-argument</c>, with the kernel's message.</summary>
+    /// <summary>A refused argument's diagnostic: <c>kerf.invalid-argument</c>, with the kernel's message.</summary>
     private static Diagnostic ArgumentDiagnostic(ArgumentException e)
     {
         var message = e.ParamName is { } name ? e.Message.Replace($" (Parameter '{name}')", "", StringComparison.Ordinal) : e.Message;
@@ -125,7 +125,7 @@ internal static class Failures
 
     /// <summary>
     /// As <see cref="Get{T}"/>, raising the operation's warnings (<see cref="Warnings"/>) with their codes, for an
-    /// operation that returns no result of its own to carry them (a mesh's <c>meshing.deflection-exceeded</c>).
+    /// operation that returns no result of its own to carry them (a mesh's <c>mesh.deflection-exceeded</c>).
     /// </summary>
     internal static T GetWarnedWithCodes<T>(Result<T> result, Func<string> what)
     {
@@ -241,7 +241,7 @@ internal static class Failures
 
     /// <summary>
     /// A failure the modelling layer detects from a kernel result: as <see cref="Expected(DiagnosticCode, string, ImmutableArray{Diagnostic}, Exception?, ReadOnlySpan{Shape})"/>,
-    /// or, if the kernel made something invalid, the kernel's <c>result.invalid</c> with this advice after it, carrying the shape
+    /// or, if the kernel made something invalid, the kernel's <c>kerf.invalid-result</c> with this advice after it, carrying the shape
     /// (decision 1742).
     /// </summary>
     internal static ModelingException Expected<T>(DiagnosticCode code, string message, Result<T> kernel)
@@ -254,7 +254,7 @@ internal static class Failures
     }
 
     /// <summary>
-    /// The failure for <paramref name="shape"/>, which isn't valid: <c>result.invalid</c>, saying what's wrong with what
+    /// The failure for <paramref name="shape"/>, which isn't valid: <c>kerf.invalid-result</c>, saying what's wrong with what
     /// the operation made (<paramref name="what"/>), carrying it (decision 1742).
     /// </summary>
     internal static ModelingException Invalid(Shape shape, ValidationReport report, string what, string? advice = null)

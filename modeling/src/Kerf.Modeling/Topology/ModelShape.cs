@@ -495,7 +495,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// The object's mass properties as a result (the kernel's <c>Measure</c>, to the precision <c>Volume</c> and <c>Area</c>
     /// use): its volume, centre of mass and moments for a part or an object of solids; its area's for a sketch; its
     /// length's for a curve; or by <paramref name="dimension"/>, if given. A failure, the kernel's
-    /// <c>measurement.unconfirmed</c> naming the face and why, where a figure couldn't be confirmed to that precision
+    /// <c>measurement.accuracy-unconfirmed</c> naming the face and why, where a figure couldn't be confirmed to that precision
     /// (decision 2460). <c>Volume</c>, <c>Area</c> and <c>Center()</c> are its shorthands, which throw that failure as a
     /// <see cref="ModelingException"/>.
     /// </summary>

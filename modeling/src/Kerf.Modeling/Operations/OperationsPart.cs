@@ -258,7 +258,7 @@ public static partial class Operations
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when a section that isn't a vertex or empty has no
     /// faces (a sketch of points, a curve), saying which, carrying what it has;
     /// <see cref="ConstructionDiagnostics.LoftSectionsDiffer"/> when the sections have different numbers of holes, saying how
-    /// many each has, carrying the sections' faces; <c>result.invalid</c>, carrying it, when the loft is invalid and can't be
+    /// many each has, carrying the sections' faces; <c>kerf.invalid-result</c>, carrying it, when the loft is invalid and can't be
     /// recovered.
     /// </returns>
     public static Result<Part> Loft(IEnumerable<IShape> sections, bool ruled = false, bool clean = true) => Loft<IShape>(sections, ruled, clean);

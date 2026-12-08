@@ -65,7 +65,7 @@ public static class ShapeFactory   // static extension members
     // Edge.Degenerate(Vertex, Curve2D, Surface, Interval, double tolerance)
     //                                     -> Result<Edge>  (a point that is a line in a surface's parameters, a cone's apex; decision 2923)
     // Wire.FromEdges(IEnumerable<Edge>)                                                         -> Result<Wire>   (in the order given, each edge
-    //                                     meeting the wire so far; one that doesn't fails it, construction.disconnected-wire naming
+    //                                     meeting the wire so far; one that doesn't fails it, construction.wire-not-connected naming
     //                                     the edge by its index, value `edge`, and its nearest end's distance, `gap`; decision 3000)
     // Wire.Connect(IEnumerable<Edge>)                                                           -> Result<Wire>   (the edges in any order)
     // Wire.Polygon(ReadOnlySpan<Point3D>, bool closed)                                           -> Result<Wire>
@@ -115,7 +115,7 @@ var swept = Sweeps.Sweep(profile, path, new SweepOptions { Transition = Transiti
 ```
 
 A profile or spine whose tolerance is larger than itself (a vertex whose tolerance covers the whole shape, as some files
-have) is refused with `input.invalid`, naming the tolerance: repair it with `Fix` first. A right or round corner whose trim
+have) is refused with `kerf.invalid-input`, naming the tolerance: repair it with `Fix` first. A right or round corner whose trim
 merges a thin profile's sides into one vertex fails saying so; the default transition, `Transformed`, may sweep it
 (decisions 2357, 2358).
 
@@ -142,7 +142,7 @@ IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what
 | `BRepFill.Face`, `BRepFill.Shell` | `Sweeps.Ruled` |
 | `BRepOffsetAPI_MakeFilling` | `Surfaces.Fill` |
 | `BRepBuilderAPI_MakeVertex/Edge/Wire/Polygon/Face/Solid` | `Vertex.At`, `Edge.Line`/`FromCurve`, `Wire.FromEdges`/`Polygon`, `Face.FromWire`/`FromSurface`, `Solid.FromShells` |
-| `BRepBuilderAPI_WireError`, `FaceError`, `EdgeError` | Diagnostics (`construction.disconnected-wire`, `construction.non-manifold-wire`…) |
+| `BRepBuilderAPI_WireError`, `FaceError`, `EdgeError` | Diagnostics (`construction.wire-not-connected`, `construction.non-manifold-wire`…) |
 | `BRepBuilderAPI_Transform`, `GTransform` | `ShapeTransforms.Transformed` |
 | `BRepBuilderAPI_Copy` | Not needed: shapes are immutable; `Transformed` copies when it must |
 | `BRepLib.BuildCurves3d` | Done by the factories that make edges on surfaces |

@@ -10,11 +10,11 @@ namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
 /// Decision 2682: a mesh writer judges a part whose box isn't known by its mesh, and writes it where the mesh fits, as STL
-/// does; but never in silence. Each format's result says what STL's says, <c>meshing.faces-not-meshed</c> for the faces
+/// does; but never in silence. Each format's result says what STL's says, <c>mesh.faces-not-meshed</c> for the faces
 /// left without triangles, and the formats that read the box (3MF, glTF, OBJ) say why it isn't known,
 /// <c>measurement.box-fallback</c>, naming the part. Two of the OCCT corpus's parts whose box is the whole space and one
 /// face of which meshes at no deflection: <c>cube_ellips.brep</c> and <c>bug26933.brep</c> (whose damaged face, at the
-/// writers' own tolerance, is refused by every format alike: <c>meshing.faces-refused</c>, decision 1942).
+/// writers' own tolerance, is refused by every format alike: <c>mesh.faces-refused</c>, decision 1942).
 /// </summary>
 public class DamagedPartExportTests
 {

@@ -36,22 +36,22 @@ public readonly partial record struct DiagnosticCode
     /// <summary>The code's text, or null for the default code.</summary>
     public string Value { get; }
 
-    /// <summary>The input is invalid for the operation: <c>input.invalid</c>.</summary>
-    public static DiagnosticCode InvalidInput { get; } = new("input.invalid");
+    /// <summary>The input is invalid for the operation: <c>kerf.invalid-input</c>.</summary>
+    public static DiagnosticCode InvalidInput { get; } = new("kerf.invalid-input");
 
-    /// <summary>An iterative computation didn't converge: <c>numerics.not-converged</c>.</summary>
-    public static DiagnosticCode NotConverged { get; } = new("numerics.not-converged");
+    /// <summary>An iterative computation didn't converge: <c>kerf.not-converged</c>.</summary>
+    public static DiagnosticCode NotConverged { get; } = new("kerf.not-converged");
 
-    /// <summary>The operation was cancelled: <c>operation.cancelled</c>.</summary>
-    public static DiagnosticCode Canceled { get; } = new("operation.cancelled");
+    /// <summary>The operation was cancelled: <c>kerf.canceled</c>.</summary>
+    public static DiagnosticCode Canceled { get; } = new("kerf.canceled");
 
-    /// <summary>A result that was never set (a default <see cref="Result{T}"/>): <c>result.default</c>.</summary>
-    public static DiagnosticCode UninitializedResult { get; } = new("result.default");
+    /// <summary>A result that was never set (a default <see cref="Result{T}"/>): <c>kerf.uninitialized-result</c>.</summary>
+    public static DiagnosticCode UninitializedResult { get; } = new("kerf.uninitialized-result");
 
     /// <summary>
-    /// What the operation made isn't valid: <c>result.invalid</c>. The failure may carry it (<see cref="Result{T}.TryGetInvalid"/>).
+    /// What the operation made isn't valid: <c>kerf.invalid-result</c>. The failure may carry it (<see cref="Result{T}.TryGetInvalid"/>).
     /// </summary>
-    public static DiagnosticCode InvalidResult { get; } = new("result.invalid");
+    public static DiagnosticCode InvalidResult { get; } = new("kerf.invalid-result");
 
     /// <summary>The code's text.</summary>
     public override string ToString() => Value ?? "";
@@ -80,10 +80,10 @@ public readonly partial record struct DiagnosticCode
     }
 
     /// <summary>The code of a fault: an exception from the engine that isn't one of OCCT's.</summary>
-    public static DiagnosticCode EngineFault { get; } = new("engine.fault");
+    public static DiagnosticCode EngineFault { get; } = new("kerf.engine-fault");
 
-    /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
-    public static DiagnosticCode InvalidArgument { get; } = new("kernel.invalid-argument");
+    /// <summary>An argument the kernel refused, said in context: <c>kerf.invalid-argument</c>.</summary>
+    public static DiagnosticCode InvalidArgument { get; } = new("kerf.invalid-argument");
 }
 
 /// <summary>
@@ -272,7 +272,7 @@ public sealed record Diagnostic
     /// <summary>
     /// Whether an exception is a bug in the port: of the kinds the engine catches as OCCT catches signals (a null reference,
     /// a bad cast, an index or argument out of range, an integer division by zero) but not one of the engine's own failures
-    /// or refusals. Such an exception becomes an <c>engine.fault</c> diagnostic (<see cref="FromException"/>), and is never
+    /// or refusals. Such an exception becomes an <c>kerf.engine-fault</c> diagnostic (<see cref="FromException"/>), and is never
     /// to be taken as OCCT's failure to do what it was asked.
     /// </summary>
     /// <remarks>For layers built over the kernel, so that their classification of a bug is the kernel's own, from one list
@@ -284,7 +284,7 @@ public sealed record Diagnostic
     /// <summary>
     /// Whether an exception is a refusal of the kernel's: the .NET exception a value or evaluator throws on misuse, as
     /// opposed to one that didn't come from the kernel's checks; and a measure that couldn't be confirmed (an
-    /// <see cref="ArithmeticException"/> with <c>measurement.unconfirmed</c>, decision 2460), or a point the solid classifier
+    /// <see cref="ArithmeticException"/> with <c>measurement.accuracy-unconfirmed</c>, decision 2460), or a point the solid classifier
     /// couldn't decide (one with <c>measurement.classification-unknown</c>, decision 2941), or an approximation kept past its
     /// tolerance where nothing could warn of it (one with <c>geometry.conversion-inexact</c>, decision 2990), or a point by
     /// length that can't be given (an <see cref="InvalidOperationException"/> with <c>measurement.length-past-end</c>,

@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// No operation reports success for an invalid result (decision 1742): it fails with <c>result.invalid</c>, and a caller who
+/// No operation reports success for an invalid result (decision 1742): it fails with <c>kerf.invalid-result</c>, and a caller who
 /// wants the shape asks for it. Each shape here was found invalid by the check before it was built in (unit 11R).
 /// </summary>
 public class InvalidResultTests
@@ -131,10 +131,10 @@ public class InvalidResultTests
     // The over-filleted box's broken faces reach some 1e20 out, and the Boolean's builder must classify a point there, where
     // no line from it can be placed near the box to better than about 1e4: it can't be decided (decision 2942), so the
     // Boolean fails saying so, with its check or without, and names its invalid object. Before, the classifier's guess was
-    // read as outside, the Boolean built an invalid result, and failed with result.invalid, or succeeded with the check off.
+    // read as outside, the Boolean built an invalid result, and failed with kerf.invalid-result, or succeeded with the check off.
     // Whether that point is decided hangs on the broken faces' last bits, which the platforms' maths libraries round apart
     // (decision 2588): on the Mac it isn't; on Windows x64, the reference platform, it is, and the Boolean builds and fails
-    // result.invalid, carrying its result, or with the check off succeeds as asked. Both are loud where checked, and neither
+    // kerf.invalid-result, carrying its result, or with the check off succeeds as asked. Both are loud where checked, and neither
     // is a wrong result, so either is taken (decision 2993)
     [Fact]
     public void A_boolean_of_an_invalid_shape_fails()

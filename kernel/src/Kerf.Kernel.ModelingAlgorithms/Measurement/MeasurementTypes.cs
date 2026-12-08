@@ -35,7 +35,7 @@ public sealed record MassOptions
     /// finer), centre and inertia too where they're wanted; the whole is measured again finer where the faces' differences
     /// could add up to more than half of this of the whole (5e-10 where this is finer than 1e-9). Where no integration down
     /// to 1e-4 of this confirms a face, or a face's boundary can't be read, or the whole doesn't settle a thousand times
-    /// finer, the measure fails with <c>measurement.unconfirmed</c> rather than give a number not known to this precision
+    /// finer, the measure fails with <c>measurement.accuracy-unconfirmed</c> rather than give a number not known to this precision
     /// (decisions 2456, 2460, 2979, 2980).
     /// </summary>
     public double Tolerance

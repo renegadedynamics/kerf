@@ -34,4 +34,10 @@ public static class GeometryDiagnostics
 
     /// <summary>A solver that failed: <c>geometry.tangents-failed</c>.</summary>
     public static DiagnosticCode TangentsFailed { get; } = new("geometry.tangents-failed");
+
+    /// <summary>A warning: the curve lies in the surface, so they meet along it, not at points: <c>geometry.curve-in-surface</c>.</summary>
+    public static DiagnosticCode CurveInSurface { get; } = new("geometry.curve-in-surface");
+
+    /// <summary>A warning: the curves overlap along a stretch, not at points: <c>geometry.curves-overlap</c>.</summary>
+    public static DiagnosticCode CurvesOverlap { get; } = new("geometry.curves-overlap");
 }

@@ -299,7 +299,7 @@ public class TopologyDirectTests
         Assert.Equal(new Point3D(1, 2, 3), toPoint.Point);
         Assert.Null(toPoint.Edge);
 
-        Assert.Equal("kernel.invalid-argument", DiagnosticCode.InvalidArgument.Value);
+        Assert.Equal("kerf.invalid-argument", DiagnosticCode.InvalidArgument.Value);
     }
 
     [Fact]

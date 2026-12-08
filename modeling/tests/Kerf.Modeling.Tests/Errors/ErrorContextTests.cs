@@ -18,7 +18,7 @@ public class ErrorContextTests
     {
         var failed = Failures.Try(() => new Box(0, 1, 1));
         // The kernel's public API refuses the size before OCCT would (unit 10M1): the refusal is said in context
-        Assert.Equal("kernel.invalid-argument", failed.Error!.Code.Value);
+        Assert.Equal("kerf.invalid-argument", failed.Error!.Code.Value);
         Assert.StartsWith("box 0 × 1 × 1 failed: The value must be a positive number", failed.Error.Message);
         // A constructor can't return a result: it throws, with the kernel's failure inside
         var e = Assert.Throws<ModelingException>(() => new Box(0, 1, 1));
@@ -45,16 +45,16 @@ public class ErrorContextTests
         {
             Assert.True(Diagnostic.IsKernelArgumentError(refusal), refusal.GetType().Name);
             var tried = Failures.Try<int>(() => throw refusal);
-            Assert.Equal("kernel.invalid-argument", tried.Error!.Code.Value);
+            Assert.Equal("kerf.invalid-argument", tried.Error!.Code.Value);
             Assert.StartsWith("operation failed: ", tried.Error.Message);
             // Thrown from here: no frame on its stack is the kernel's
             Assert.DoesNotContain(new System.Diagnostics.StackTrace(refusal).GetFrames(),
                                   f => System.Diagnostics.DiagnosticMethodInfo.Create(f)?.DeclaringAssemblyName.StartsWith("Kerf.Kernel.", StringComparison.Ordinal) == true);
             var built = Assert.Throws<ModelingException>(() => Failures.Building<int>(() => "box", () => throw refusal));
-            Assert.Equal("kernel.invalid-argument", built.Error.Code.Value);
+            Assert.Equal("kerf.invalid-argument", built.Error.Code.Value);
             Assert.StartsWith("box failed: ", built.Message);
             var done = Assert.Throws<ModelingException>(() => Failures.Doing<int>(() => "extrude", () => throw refusal));
-            Assert.Equal("kernel.invalid-argument", done.Error.Code.Value);
+            Assert.Equal("kerf.invalid-argument", done.Error.Code.Value);
         }
 
         // And the layer's own misuse, an argument exception of .NET's, still passes through as it is
@@ -67,7 +67,7 @@ public class ErrorContextTests
     {
         // The refusals that became the layer's own once hot, before decision 2028: the box and the extrusion (decision 2014),
         // and the cone, sphere, torus, circle and Bezier curve that went on doing so, measured on main after 13G (each said
-        // modeling.object-failed, without its context, after about 450 rounds of ConstructorFailureTests' failing values).
+        // modeling.construction-failed, without its context, after about 450 rounds of ConstructorFailureTests' failing values).
         // Run long enough to be optimised (tiering waits 100 ms after 30 calls), each must still be the kernel's, every time
         Func<object>[] refused =
         [
@@ -86,7 +86,7 @@ public class ErrorContextTests
             foreach (var make in refused)
             {
                 var result = Failures.Try(make);
-                Assert.Equal("kernel.invalid-argument", result.Error!.Code.Value);
+                Assert.Equal("kerf.invalid-argument", result.Error!.Code.Value);
                 Assert.Contains(" failed: ", result.Error.Message);
             }
             runs++;

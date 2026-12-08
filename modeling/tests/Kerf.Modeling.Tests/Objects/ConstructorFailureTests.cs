@@ -36,8 +36,8 @@ public class ConstructorFailureTests
     private static Case C<T>(string code, object?[]? failing, object?[] valid) => new(typeof(T), code, failing, valid);
 
     private const string NoSolution = "modeling.no-solution";
-    private const string NotReached = "modeling.limit-not-reached";
-    private const string ObjectFailed = "modeling.object-failed";
+    private const string NotReached = "modeling.extent-not-reached";
+    private const string ObjectFailed = "modeling.construction-failed";
     private const string Any = "";   // the kernel's code, whatever it is
 
     public static readonly Case[] Cases =

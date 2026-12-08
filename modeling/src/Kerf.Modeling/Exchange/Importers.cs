@@ -9,7 +9,7 @@ namespace Kerf.Modeling;
 /// or <see cref="Curve"/> by the dimension of what was read, or an <see cref="Assembly"/> where it has children (or mixes
 /// dimensions). Data that can't be read is a failed <see cref="Result{T}"/> with the kernel's diagnostic:
 /// <c>exchange.malformed</c> or <c>exchange.invalid-data</c> for data that isn't the format, <c>exchange.limit-exceeded</c>
-/// for data past a limit, <c>exchange.external-references</c> for STEP data that refers to other files,
+/// for data past a limit, <c>exchange.external-references-not-read</c> for STEP data that refers to other files,
 /// <c>exchange.nothing-done</c> for STEP data that parses but gives no shape. A missing file
 /// throws <see cref="FileNotFoundException"/>, and a unit that isn't a length <see cref="ArgumentException"/>.
 /// </summary>
@@ -82,7 +82,7 @@ public static class Importers
     /// millimetres, and the reader's warnings come with it: <c>exchange.unit-missing</c> naming parts that declare none (read
     /// as millimetres), <c>exchange.unit-unnamed</c> for a unit without a name and <c>exchange.units-mixed</c> for several.
     /// Data that parses but gives no shape (no product or shape representation, every entity of a type the reader doesn't
-    /// support, or every root giving nothing) fails with <c>exchange.nothing-done</c> (the kernel's <c>Step.NothingDone</c>),
+    /// support, or every root giving nothing) fails with <c>exchange.nothing-done</c> (the kernel's <c>ExchangeDiagnostics.NothingDone</c>),
     /// its message saying which, with the warnings of what was left out (the kernel's decision 3001); data that gives some
     /// shapes and leaves others out succeeds, with those warnings (<c>exchange.entity-skipped</c>).
     /// </summary>
@@ -152,7 +152,7 @@ public static class Importers
         {
             // Data refused for its references says so; data past a limit says so, naming the limit as this caller sets it
             // (Swarf's request 70, review 1); other data that can't be read says which and why
-            if (error.Code.Value is "exchange.external-references")
+            if (error.Code.Value is "exchange.external-references-not-read")
                 return Result<ModelShape>.Failure(read.Diagnostics);
             if (error.Code == ExchangeDiagnostics.LimitExceeded)
                 return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: it is past the import's limits. {error.Message}" });

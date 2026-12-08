@@ -53,7 +53,7 @@ foreach (DrawnEdge edge in drawing.Value.Visible) { /* edge.Curve, edge.Kind, ed
   one. A null source means the engine didn't know.
 - **Order:** by kind (sharp, smooth, sewn, outline, isoline), visible before hidden, then the engine's. The same input
   gives the same drawing, on any thread.
-- **Results:** an engine failure is `drawing.failed` (or the engine's code); a polygonal mesh missing faces gives the
+- **Results:** an engine failure is `drawing.projection-failed` (or the engine's code); a polygonal mesh missing faces gives the
   warning `drawing.faces-not-meshed`. Nothing to draw is an empty drawing. Cancellation throws.
 - **The sight-line check** (`CheckVisibility`, off by default; decisions 2648 to 2652): OCCT's exact hiding can draw a
   line visible behind the part, or hidden with nothing in front. Kerf hides two kinds OCCT draws visible: an edge
@@ -93,7 +93,7 @@ Result written = Svg.Write(drawing, stream);
   `<text>` a line, at its anchor, in the font's family (Liberation Sans with Arial, which has its widths, after it),
   size, weight and style, `text-anchor` for its alignment, `rotate` for its rotation and `xml:space="preserve"`.
 - **`Area`** fixes the part of the view plane the page shows in place of the drawing's extent: a sheet's page.
-- A stream that can't be written is `svg.write-failed`.
+- A stream that can't be written is `drawing.svg-write-failed`.
 - `await Svg.WriteAsync(drawing, stream, options, token)` writes the same bytes asynchronously: the SVG made in memory
   on the calling thread, then written and the stream flushed without blocking a thread (unit 14G, exchange.md).
 
@@ -112,7 +112,7 @@ string svg = Svg.WriteToString(annotated, new SvgOptions { TextOutput = TextOutp
 - A note is text at a point of the view plane: `Size` the font's em, as `TextShapes.Make` and build123d's `Text` size it
   (a capital is about 0.7 of it), `Font` (Liberation Sans by default), `Horizontal` and `Vertical` alignment on its
   position as `TextOptions` has them, and `Rotation` in degrees about it. `Make` draws it once with `TextShapes.Make`
-  and fails as that does (`text.empty`, `text.missing-glyph`, `result.invalid`).
+  and fails as that does (`font.text-empty`, `font.missing-glyph`, `kerf.invalid-result`).
 - **`Contours`** are its outlines, placed: closed loops of lines and Bézier curves, outer contours counter-clockwise and
   holes clockwise. **`Lines`** are its lines for writing as text: each line's characters (a tab as the spaces it
   advances) and its anchor, the point on its baseline where the alignment puts the line's start, centre or end, so a
@@ -165,8 +165,8 @@ byte[] png = Png.Encode(picture.Value);
 - **The default mesh** (`Renderer.DefaultMeshOptions`, a `Result<MeshOptions>`) has a deflection of a thousandth of the
   shape's size. Where the size isn't known (its box is only an enclosure, or no finite box is known to hold it: a damaged
   face; decision 2680) it is a thousandth of the enclosure, or of the extent of its edges (each by its tight box; an
-  edge with no finite box, as an infinite line, left out and counted), with the warning `meshing.deflection-estimated`,
-  which the picture carries; where neither has a size, the picture fails with `meshing.deflection-unknown`: give
+  edge with no finite box, as an infinite line, left out and counted), with the warning `mesh.deflection-estimated`,
+  which the picture carries; where neither has a size, the picture fails with `mesh.deflection-unknown`: give
   `meshOptions`.
 - **The renderer** is a software rasteriser over `ShapeMesh`, in managed code: no native or GPU dependency. It projects
   every node with the camera, fits the scene in the picture inside `Margin` (or uses `Scale`, pixels a unit, centred
@@ -190,7 +190,7 @@ byte[] png = Png.Encode(picture.Value);
 - **Determinism:** IEEE double arithmetic with no library function but `Math.Sqrt`, and bands of 16 rows rasterised in
   parallel, each owning its pixels: the same pixels on every machine, serial or parallel.
 - Points at or behind a perspective eye are left out with their triangles; there is no near plane beyond that.
-- `render.failed` is a scene whose coordinates aren't finite; the meshing's failures come through `part.Render` and
+- `drawing.render-failed` is a scene whose coordinates aren't finite; the meshing's failures come through `part.Render` and
   `ToScene`. An empty scene is the background.
 
 ## PNG

@@ -560,7 +560,7 @@ internal class CafReader
     /// Kerf (lane U2, decision 2958): the external references whose stated format (their document's <c>data format</c>)
     /// is none of STEP AP203, AP214 and AP242, each by the file it names (its document's name where it names none), the
     /// format, whether it was read (as <see cref="ReadsExternFormat"/> decides) and the file that refers to it (null for
-    /// the file read), in the order met; <c>Step.Read</c> says them (<c>exchange.external-references</c>, a warning).
+    /// the file read), in the order met; <c>Step.Read</c> says them (<c>exchange.external-references-not-read</c>, a warning).
     /// </summary>
     internal IReadOnlyList<(string Reference, string Format, bool Read, string? From)> ExternFormatsNamed => _externFormatsNamed;
 
@@ -571,7 +571,7 @@ internal class CafReader
     /// file it names (or its document), why, and the file that refers to it (null for the file read), each once; OCCT
     /// passes them over without a word (a file that isn't STEP, a reference that names no file or no part, the file read
     /// itself, a ring of files, a budget spent), and the parts they hold are empty. <c>Step.Read</c> warns of them
-    /// (<c>exchange.external-references</c>). A file named that isn't there is said by the transfer already ("Can not
+    /// (<c>exchange.external-references-not-read</c>). A file named that isn't there is said by the transfer already ("Can not
     /// read external file", <c>exchange.entity-skipped</c>), and isn't listed here again.
     /// </summary>
     internal IReadOnlyList<(string Reference, string Why, string? From)> ExternUnread => _externUnread;

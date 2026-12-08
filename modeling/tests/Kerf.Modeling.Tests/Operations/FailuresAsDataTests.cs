@@ -162,7 +162,7 @@ public class FailuresAsDataTests
     [Fact]
     public void A_shell_too_thick_says_which_faces_meet_and_the_most_that_fits()
     {
-        // Swarf's example: a box 20 tall hollowed by 16 with its top open failed as result.invalid, "its volume is 24000 from
+        // Swarf's example: a box 20 tall hollowed by 16 with its top open failed as kerf.invalid-result, "its volume is 24000 from
         // 24000. The offset failed; another kind of join may work.", with no shapes
         var box = new Box(40, 30, 20);
         var r = Offset(box, -16, new ModelOffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] });

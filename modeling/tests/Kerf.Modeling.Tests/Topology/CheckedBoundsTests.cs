@@ -15,7 +15,7 @@ using Kerf.Modeling;
 public class CheckedBoundsTests
 {
     private const string Fallback = "measurement.box-fallback";
-    private const string Estimated = "meshing.deflection-estimated";
+    private const string Estimated = "mesh.deflection-estimated";
 
     private static Shape Resource(string name)
     {
@@ -159,7 +159,7 @@ public class CheckedBoundsTests
 
         // Nothing but the line: nothing to estimate from
         var e = Assert.Throws<ModelingException>(() => MeshOptions.For(Compound.Make([line])));
-        Assert.Equal("meshing.deflection-unknown", e.Error.Code.Value);
+        Assert.Equal("mesh.deflection-unknown", e.Error.Code.Value);
         Assert.Contains("no edge of it has a finite box", e.Error.Message, StringComparison.Ordinal);
     }
 
@@ -167,7 +167,7 @@ public class CheckedBoundsTests
     public void No_default_tolerance_for_a_whole_plane_is_a_failure_saying_why()
     {
         var e = Assert.Throws<ModelingException>(() => MeshOptions.For(WholePlane()));
-        Assert.Equal("meshing.deflection-unknown", e.Error.Code.Value);
+        Assert.Equal("mesh.deflection-unknown", e.Error.Code.Value);
         Assert.Throws<ModelingException>(() => WholePlane().Triangulate());
     }
 
@@ -183,13 +183,13 @@ public class CheckedBoundsTests
         using var gltf = new MemoryStream();
         Result written = Exporters3D.ExportStl(bowl, stl);
         Assert.True(written.IsSuccess, string.Join("; ", written.Diagnostics));
-        Assert.Contains(written.Diagnostics, d => d.Code.Value == "meshing.faces-not-meshed");
+        Assert.Contains(written.Diagnostics, d => d.Code.Value == "mesh.faces-not-meshed");
         foreach (Func<Stream, Result> export in new Func<Stream, Result>[] { s => Exporters3D.ExportThreeMf(bowl, s), s => Exporters3D.ExportGltf(bowl, s) })
         {
             using var stream = new MemoryStream();
             written = export(stream);
             Assert.True(written.IsSuccess, string.Join("; ", written.Diagnostics));
-            Assert.Contains(written.Diagnostics, d => d.Code.Value == "meshing.faces-not-meshed" && !d.IsError);
+            Assert.Contains(written.Diagnostics, d => d.Code.Value == "mesh.faces-not-meshed" && !d.IsError);
             Assert.Contains(written.Diagnostics, d => d.Code.Value == Fallback && !d.IsError);
         }
     }
@@ -200,6 +200,6 @@ public class CheckedBoundsTests
         using var threeMf = new MemoryStream();
         Result written = Exporters3D.ExportThreeMf(WholePlane(), threeMf);
         Assert.True(written.IsFailure);
-        Assert.Equal("meshing.failed", written.Diagnostics.First(d => d.IsError).Code.Value);
+        Assert.Equal("mesh.failed", written.Diagnostics.First(d => d.IsError).Code.Value);
     }
 }

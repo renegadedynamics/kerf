@@ -266,7 +266,7 @@ to the far end, with no kernel offset, so it is right only while that keeps the 
 `modeling.taper-changes-shape`, its `bound` the length at which the outline first changes, past the length where a side
 would shrink away, a free-form side's offset would fold (a convex stretch drawn in past its radius of curvature, or a
 concave one moved out past its), or two parts of the outline would touch (a slot or gap closing, or a narrow neck drawn
-in until the outline would pinch into two); with `modeling.taper-corner-unmet`, naming the corner and the face, where
+in until the outline would pinch into two); with `modeling.taper-corner-gap`, naming the corner and the face, where
 two sides carried on past their ends curve away from each other and stop meeting (two arcs meeting at a neck, drawn in,
 or a tight curve turning back from a line at a sharp corner); a sharp corner that nearly turns back (about 117° to 162°)
 beside a tightly curving side is refused this way almost at once, after a move of a few microns, so Liberation Sans's p,
@@ -286,7 +286,7 @@ the section is the outline's true offset instead: each corner the taper opens ou
 concave one narrowing) is rounded about the face's vertex at the distance moved, so its round is a cone from the vertex
 at the taper's own angle, tangent to both its sides along their rulings, whatever those sides are; a corner the taper
 closes stays sharp, where its sides simply meet. No side is carried on past its end at a rounded corner, so such a
-corner never fails with `modeling.taper-corner-unmet`: the y and 4 above are built at a degree and the p at half a
+corner never fails with `modeling.taper-corner-gap`: the y and 4 above are built at a degree and the p at half a
 degree (at a degree the p fails as a change of shape 0.618 along, where a tight curve of it folds, which the true offset
 does too). `ExtrudeOptions.RoundedCorners` names the vertices to round, the others staying sharp (one named where the
 taper closes its corner stays sharp, as the true offset is); empty, every corner the taper opens is rounded. Each round
@@ -309,7 +309,7 @@ Both joins are built inwards and the intersection join outwards, with either cap
 a corner concave for the solid with a cylinder of the shell's thickness about the taper's corner edge, where two lines
 meet there. Where the shell's other side would change shape (its outline moved in until a side shrinks away, a corner's
 sides stop meeting, or a hole meets the outline), it fails as the taper would, with `modeling.taper-changes-shape` or
-`modeling.taper-corner-unmet`, its `limit` the most thickness that keeps its shape; a shell whose floor and roof meet,
+`modeling.taper-corner-gap`, its `limit` the most thickness that keeps its shape; a shell whose floor and roof meet,
 or whose walls fill the taper, fails with `offset.too-large`, its `bound` the thickness no shell reaches where that is known. A slanted taper, a side face left open, the arc join
 outwards, and a concave corner whose edge is curved (a line meeting an arc or a Bézier) with the arc join, are left to
 the kernel's offset, as before.
@@ -376,7 +376,7 @@ Sketch arc = new Text("ROUND THE ARC", 6, "Liberation Sans", textAlign: (TextAli
   Liberation Sans stands in, which has Arial's widths, with a warning (`Warnings.Capture()`, or `font.substituted` on
   `MakeText`'s result). Name `"Liberation Sans"` to get the same text on every machine.
 - `MakeText(…)` gives the same as a `Result<Text>`: a character the font has no glyph for fails as
-  `text.missing-glyph`, naming it, where build123d draws an empty box; an empty text as `text.empty`.
+  `font.missing-glyph`, naming it, where build123d draws an empty box; an empty text as `font.text-empty`.
 - A single-stroke engraving font (one whose family starts with "olf " or says "SingleLine") draws its strokes at
   `singleLineWidth`, 4% of the size by default.
 
@@ -614,7 +614,7 @@ Result<Part> cup = Offset(box, -1.5, new OffsetOptions { Openings = [top] });   
 ```
 
 **An outline offset in its plane past a curve's tightest bend is near its distance, not exact,** and says so with the
-warning `offset.approximate`: where an edge other than a line or an arc bends tighter than the distance on the side
+warning `offset.approximated`: where an edge other than a line or an arc bends tighter than the distance on the side
 it's offset to (text drawn out, an ellipse drawn in), the kernel puts a polyline in its place, a thousandth of the
 distance from the curve, so the offset there is up to about that far from its distance (Liberation Sans's S offset by
 0.705, 7e-4). The warning's values `largest`, `distance` and `deflection` give the figures; `Offset` carries it in its
@@ -703,7 +703,7 @@ cone whose outer side runs on to its own tip, the thickness divided by the sine 
 at its tip with the sharp joins `Thicken` uses (it left the outer cone open, a solid reaching the whole space), so
 Kerf builds it in two halves split along the cone and joins them. A thickening that still comes out reaching further
 than its shape allows fails, with the kernel's `offset.cone-apex` where it was at a cone's apex, naming the face and
-its apex, and `result.invalid` otherwise. Inwards it is built the same way: the cone carried down its axis by the
+its apex, and `kerf.invalid-result` otherwise. Inwards it is built the same way: the cone carried down its axis by the
 thickness over the sine of its half-angle (1168.62 for the same side thickened by −2), up to where the normal at its
 wide end's rim reaches the axis (its radius over the cosine of the half-angle, 11.18 there), past which it is refused
 with `offset.too-large`, saying so. Part of a cone's side, half or a quarter, is built inwards the same way, its part of
@@ -714,7 +714,7 @@ thickened exactly as one made where it stands; a shape placed by a mirroring pla
 **A shell too thick for the solid.** Hollowing a box 20 tall and 30 wide by 16 with its top open makes walls that meet:
 the two sides 30 apart meet at 15. It fails with the kernel's `offset.faces-meet`, naming the two faces and carrying 15
 as its `bound` value ("… two faces facing each other 30 apart meet at 15, so no more than that can fit, and less may
-not either."), where it was a `result.invalid` about volumes. A bound, not a limit: no wall past 15 can be made, but
+not either."), where it was a `kerf.invalid-result` about volumes. A bound, not a limit: no wall past 15 can be made, but
 the check of a wall can't see a cavity under a ten-thousandth of the volume, so 14.99 fails too (saying the faces "come
 within 0.02 of each other"). A face moved to an opening facing it (the bottom of a box 10 tall, hollowed by 11 with its
 top open) says the same. A box shrunk until its top and bottom meet (`Offset` by −11 of a box 20 tall) carries 10 as
@@ -795,7 +795,7 @@ is built, its face in two meeting at that point.
 faces turn tangent at the top, is built Kerf's own way and checked by its volume, in seconds rather than OCCT's fraction of
 one (that loft with every edge chamfered: about 5 s at 0.05, 11 to 14 s at lengths near 0.01). It has a time limit, 20 s by default: past it the
 chamfer fails with `modeling.chamfer-failed`, saying it couldn't be built within its time limit of so many seconds,
-and the kernel's `fillet.time-limit` among the diagnostics, followed by OCCT's own failure. A token or
+and the kernel's `fillet.timed-out` among the diagnostics, followed by OCCT's own failure. A token or
 `Cancellation.Use` still stops it sooner, as a cancellation.
 
 The limit is wall-clock time, so a chamfer close to it can build on a quiet machine and fail on a busy one. Set it
@@ -846,7 +846,7 @@ Part p = Fillet(box, topEdges, 2).Value;    // throws InvalidOperationException,
 - `IsSuccess`, `IsFailure`, `Value`, `TryGetValue`, `GetValueOrDefault`, `Error` (the first error) and `Diagnostics`
   (every error and warning). `Map`, `Bind` and LINQ's `from … select` chain results.
 - **Read the error's message:** it says what failed and usually why (here, the largest radius that fits). Its `Code`
-  is stable, for code to test: `modeling.fillet-failed`, `modeling.offset-failed`, `meshing.failed` and so on.
+  is stable, for code to test: `modeling.fillet-failed`, `modeling.offset-failed`, `mesh.failed` and so on.
 - **A program reads the code, the shapes and the values, not the words,** which may be reworded. `Shapes` are the
   sub-shapes concerned (here the edges that don't fit, on the layer's error and on the kernel's `fillet.too-large`
   after it), and `Values` the numbers, by name: `limit` where Kerf knows the most that fits (a size a thousandth
@@ -869,7 +869,7 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
 - **A Boolean whose volume proves it wrong, or whose result isn't valid, is made again before it fails:** with its
   inputs the other way round, then with a fuzzy value of ten times their largest tolerance, then a thousand times, then
   with each crossing near a vertex given a vertex of its own. A retry that passes is the result, with the warning
-  `boolean.other-way-round`, `boolean.fuzzy-value` (which names the value) or `boolean.crossings-apart`: in
+  `boolean.retried-with-inputs-swapped`, `boolean.retried-with-fuzzy-tolerance` (which names the value) or `boolean.retried-with-separate-crossing-vertices`: in
   `Diagnostics` from `Add`, `Subtract` and `Common`, and raised to `Warnings` from `Cut`, `Fuse`, `Intersect` and the
   operators.
   A retry is checked as the first attempt was, at the fuzzy value you asked for (none by default), so a fuzzy value
@@ -880,13 +880,13 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   `Diagnostics` from `Add`, `Subtract` and `Common`, and raised to `Warnings` from the others, as the retries' warnings are.
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
   faces then bound no definite solid, and its volume depends on where it's measured from. It's made again first, as
-  above, and fails with `result.invalid` only if nothing closes it; `TryGetInvalid` gives what was made. This is
+  above, and fails with `kerf.invalid-result` only if nothing closes it; `TryGetInvalid` gives what was made. This is
   checked only where surfaces nearly touched (a result's tolerance over 1e-5, 64 faces or fewer). A gap inside a
   vertex's tolerance isn't one: `Volume`, `Area` and the check read a face's boundary straight across it, as the
   mesh does.
 - **`Volume`, `Area`, `Center` and the moments are right to their precision, or throw:** each face that isn't a plane,
   cylinder, cone, sphere or torus is checked against an integration ten times finer, and a figure that can't be
-  confirmed throws `ModelingException` with `measurement.unconfirmed`, naming the face and why. It's rare: one measure
+  confirmed throws `ModelingException` with `measurement.accuracy-unconfirmed`, naming the face and why. It's rare: one measure
   in about 1,600 over OCCT's test shapes, at a precision far tighter than these use. They are shorthands of
   `part.Measure()`, which returns the mass properties as a `Result` and that failure as a failed one.
 - `part.IsValid` checks any shape, as build123d's `is_valid`. Check what you import.
@@ -901,7 +901,7 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
 using var warnings = Warnings.Capture();
 part.Tessellate(0.005, 0.5);
 foreach (Diagnostic w in warnings.Diagnostics)
-    Console.WriteLine($"{w.Code}: {w.Shapes.Length} shapes");   // meshing.deflection-exceeded: 1 shapes
+    Console.WriteLine($"{w.Code}: {w.Shapes.Length} shapes");   // mesh.deflection-exceeded: 1 shapes
 ```
 
 ## 7. Meshing
@@ -920,8 +920,8 @@ need to know which faces did, use the kernel's mesher,** which returns a `Result
 using Kerf.Meshing;
 
 Result<Kerf.Meshing.ShapeMesh> result = part.Shape.Mesh(new MeshOptions { LinearDeflection = 0.05, AngularDeflection = 0.3 });
-if (result.IsFailure) Console.WriteLine(result.Error);           // meshing.failed: why
-foreach (var d in result.Diagnostics) Console.WriteLine(d);      // meshing.faces-not-meshed: which faces were left out
+if (result.IsFailure) Console.WriteLine(result.Error);           // mesh.failed: why
+foreach (var d in result.Diagnostics) Console.WriteLine(d);      // mesh.faces-not-meshed: which faces were left out
 var m = result.Value;                                            // Positions, Normals, Triangles, Faces, Edges
 ```
 
@@ -930,10 +930,10 @@ var m = result.Value;                                            // Positions, N
   part's size: `MeshTolerances.For(part.Shape)` gives 0.1% of the bounding box's diagonal. Where the box isn't known (a
   damaged face, whose box is the whole space: `part.CheckedBounds()` says so), it takes 0.1% of the box measured from a
   fine mesh (`ShapeBoxKind.Measured`, a size to within its `Tolerance`), of a box that holds the part, or of its edges'
-  extent, and warns `meshing.deflection-estimated`; where neither has a size it throws
-  `meshing.deflection-unknown`, so give tolerances. `Renderer.DefaultMeshOptions` does the same as a result. A tiny deflection on a
+  extent, and warns `mesh.deflection-estimated`; where neither has a size it throws
+  `mesh.deflection-unknown`, so give tolerances. `Renderer.DefaultMeshOptions` does the same as a result. A tiny deflection on a
   large part asks for millions of triangles. `MeshOptions.MaxTriangles` (10 million by default) refuses a mesh it
-  expects to go past the limit, as `meshing.too-large`.
+  expects to go past the limit, as `mesh.too-large`.
 - `MeshOptions { Relative = true }` makes the deflection a proportion of each edge's size, as OCCT's relative mode.
 - **A closed solid's mesh is closed, wherever it is placed** (the kernel's decision 2704): the faces either side of an
   edge share its points (`m.Points`, and `m.GetPointTriangles()` for the triangles on them), and a part moved or turned
@@ -942,7 +942,7 @@ var m = result.Value;                                            // Positions, N
   the surface in millimetres, and an `Angle` in radians (0.01 and 0.1 by default; before 0.10 the tolerance was
   relative to each edge's size). A mesh you have made already is written as it is with the kernel's writers
   (`Kerf.Exchange.Stl.Write(mesh, stream)`, `ThreeMf.Write([ModelNode.Part(mesh, "name")], stream)`).
-- **A mesh further from the surface than the deflection says so,** with the warning `meshing.deflection-exceeded`:
+- **A mesh further from the surface than the deflection says so,** with the warning `mesh.deflection-exceeded`:
   every face's mesh is bounded once made, whatever its surface (planes, spheres and cylinders exactly, other surfaces by
   a grid's points plus the interpolation's error from their second derivatives, proven from the poles on B-splines and
   Béziers, sampled on offsets and said so), spheres and tori are refined as
@@ -958,7 +958,7 @@ var m = result.Value;                                            // Positions, N
 Part rod = new Cylinder(10, 40);
 Part pin = Fillet(rod, rod.Edges().GroupBy(Axis.Z).Last(), 0.3).Value;
 var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = 0.5, Relative = true });
-foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning meshing.deflection-exceeded: Face 2 is … 1.032 times the deflection
+foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning mesh.deflection-exceeded: Face 2 is … 1.032 times the deflection
 ```
 
 ## 8. Import and export
@@ -1006,7 +1006,7 @@ data past the limits (size, nesting) fails with `exchange.limit-exceeded`. A STE
 reference to something that isn't in the file say, succeeds with a warning in its `Diagnostics`
 (`exchange.entity-skipped`) that names them. One that reads nothing at all, from data that parsed (no product or shape
 representation in it, every entity of a type Kerf doesn't support, or every part lost), fails with
-`exchange.nothing-done` (the kernel's `Step.NothingDone`), saying which, with that warning beside it: an empty model is
+`exchange.nothing-done` (the kernel's `ExchangeDiagnostics.NothingDone`), saying which, with that warning beside it: an empty model is
 never a success (since 0.10).
 
 A STEP import checks the faces it may have read wrongly: those its healing changed (a seam added, a wire reversed, an
@@ -1137,7 +1137,7 @@ new ExportDxf(textOutput: TextOutput.Text).AddDrawing(annotated).Write("plate-to
   ASCII, so a note that isn't is written as outlines there, with a warning (`modeling.dxf-text-as-outlines`).
 - A note's size is the font's em, as `Text`'s is; `NoteStyle` sets the font, the alignment on the note's position
   (`TextAlign.Left`, `Center`, `Right`; `Bottom`, `Center`, `Top`, `TopFirstLine`) and a rotation in degrees.
-  `DrawingNote.Make` fails as `MakeText` does (`text.missing-glyph`, `text.empty`).
+  `DrawingNote.Make` fails as `MakeText` does (`font.missing-glyph`, `font.text-empty`).
 - The title block's fields are plain text the caller fills: title, part number, scale (the views' own, `2:1`, or `As shown`
   when they differ, unless given), units (`mm`), date, author and sheet (`1 of 1`). Nothing reads the clock, so the same sheet is the same file.
 - A view is placed by the centre of its drawing's extent, at a scale of paper millimetres to the model's unit; a view

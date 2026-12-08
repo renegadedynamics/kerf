@@ -100,7 +100,7 @@ public static class HealingOperations
         /// <summary>
         /// The shape fixed (OCCT's <c>ShapeFix_Shape</c>): wires, faces, shells and solids, tolerances and
         /// SameParameter, as the options allow. A shape that needs nothing comes back as it is. A result still invalid
-        /// (by <see cref="Validate"/>'s default check) is a failure with the code <c>result.invalid</c> naming the sub-shapes
+        /// (by <see cref="Validate"/>'s default check) is a failure with the code <c>kerf.invalid-result</c> naming the sub-shapes
         /// left invalid, which carries what fixing did (<c>TryGetInvalid</c>): it may be as good as the shape can be made.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
@@ -301,7 +301,7 @@ public static class HealingOperations
         /// edges). The face isn't changed; the result shares what wasn't fixed.
         /// </summary>
         /// <exception cref="ArgumentException">The face is null.</exception>
-        /// <param name="checkResult">Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid.</param>
+        /// <param name="checkResult">Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid.</param>
         public Result<ShapeWithHistory<Shape>> FixFace(bool checkResult = true)
         {
             Face input = face;

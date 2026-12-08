@@ -35,7 +35,7 @@ public static class OffsetVolumes
     // Sharp joins go as far as their mitre
     private const double GrowthOfMitre = 1000;
 
-    /// <summary>The error if <paramref name="result"/> can't be an offset of <paramref name="input"/>, or null; <c>measurement.unconfirmed</c>
+    /// <summary>The error if <paramref name="result"/> can't be an offset of <paramref name="input"/>, or null; <c>measurement.accuracy-unconfirmed</c>
     /// where a volume or centre it needs couldn't be confirmed to its precision (decision 2460); <c>offset.join-refused</c> for a
     /// join no offset builds (<see cref="JoinKind.Tangent"/>).</summary>
     /// <param name="input">The shape.</param>

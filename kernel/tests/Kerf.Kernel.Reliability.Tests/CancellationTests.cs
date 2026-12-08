@@ -167,7 +167,7 @@ public class CancellationTests
     [Fact]
     public void A_mesh_too_large_to_be_meant_fails_at_once()
     {
-        Assert.Equal("meshing.too-large", ChildProcess.Run("mesh-too-fine", 60));
+        Assert.Equal("mesh.too-large", ChildProcess.Run("mesh-too-fine", 60));
         Assert.Equal("ok", ChildProcess.Run("mesh-sensible"));
     }
 

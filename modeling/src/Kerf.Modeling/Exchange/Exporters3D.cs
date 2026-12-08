@@ -66,7 +66,7 @@ internal static class ExportTolerances
 /// <remarks>
 /// <para>
 /// Each returns a <see cref="Result"/>, as the importers do: an empty shape is
-/// <c>exchange.nothing-done</c>, a mesh that can't be made is the mesher's diagnostic, a writer's failure the exchange's
+/// <c>modeling.nothing-exported</c>, a mesh that can't be made is the mesher's diagnostic, a writer's failure the exchange's
 /// (<c>exchange.write-failed</c>, <c>exchange.failed</c>), and a file or stream that can't be written
 /// <c>exchange.write-failed</c>. Misuse throws: a null argument, a unit that isn't a length
 /// (<see cref="ArgumentException"/>), a folder that doesn't exist (<see cref="DirectoryNotFoundException"/>, as a

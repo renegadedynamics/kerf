@@ -81,9 +81,9 @@ public static class TextShapes
     /// <paramref name="options"/> says. Line feeds break lines; tabs and spaces advance.
     /// </summary>
     /// <returns>
-    /// The shapes, or a failure: <c>input.invalid</c> for a size that isn't positive and finite, <see cref="FontDiagnostics.TextEmpty"/>,
+    /// The shapes, or a failure: <c>kerf.invalid-input</c> for a size that isn't positive and finite, <see cref="FontDiagnostics.TextEmpty"/>,
     /// <see cref="FontDiagnostics.MissingGlyph"/> naming the characters, the font's diagnostic for a glyph it can't read, or
-    /// <c>result.invalid</c> carrying the shapes where a glyph's face isn't valid (a font whose contours cross).
+    /// <c>kerf.invalid-result</c> carrying the shapes where a glyph's face isn't valid (a font whose contours cross).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="font"/> or <paramref name="text"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An alignment is for the other direction, or the tab size isn't positive.</exception>

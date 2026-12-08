@@ -54,7 +54,7 @@ public class SilentResultTests
     }
 
     // The inverted cone, apex at the origin (its reference radius there), failed inwards with either join and outwards with
-    // mitres (result.invalid); it is now made as the upright cone is (decision 2897). Eroded, with either join (a convex
+    // mitres (kerf.invalid-result); it is now made as the upright cone is (decision 2897). Eroded, with either join (a convex
     // solid's inner offset is its faces' moved inwards), and grown with mitres, it is a cone of the same half-angle, its apex
     // moved 13 d / 5 along the axis and its top d: height 12 - 18 |d| / 5 inwards, 12 + 18 d / 5 outwards
     [Theory]
@@ -130,7 +130,7 @@ public class SilentResultTests
         Assert.DoesNotContain(thick.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
     }
 
-    // The inverted cone's thick solids inwards failed (result.invalid); they are now made as the upright cone's (decision 2897):
+    // The inverted cone's thick solids inwards failed (kerf.invalid-result); they are now made as the upright cone's (decision 2897):
     // with no opening the cone eroded by 1 (apex 2.6 up, top 1 down), with its top open the cone less the cone 2.6 higher
     [Fact]
     public void A_thick_solid_of_the_inverted_cone_inwards_is_exact()
@@ -200,7 +200,7 @@ public class SilentResultTests
 
         Result<Face> off = Face.FromSurface(surface, (new Interval(0, 3), new Interval(0, 30)));
         Assert.False(off.IsSuccess);
-        Assert.Equal("result.invalid", off.Error!.Code.Value);
+        Assert.Equal("kerf.invalid-result", off.Error!.Code.Value);
 
         Assert.True(Face.FromSurface(surface, (new Interval(0, 1), new Interval(0, 30))).IsSuccess);
         Assert.True(Face.FromSurface(surface, (new Interval(0, 3), new Interval(0, 30)), checkResult: false).IsSuccess);

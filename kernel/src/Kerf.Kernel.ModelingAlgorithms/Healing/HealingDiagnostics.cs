@@ -14,9 +14,9 @@ public static class HealingDiagnostics
     /// <summary>Sewing that failed: <c>healing.sewing-failed</c>.</summary>
     public static DiagnosticCode SewingFailed { get; } = new("healing.sewing-failed");
 
-    /// <summary>A shell that doesn't make a solid: <c>healing.not-a-closed-shell</c>.</summary>
-    public static DiagnosticCode ShellNotClosed { get; } = new("healing.not-a-closed-shell");
+    /// <summary>A shell that doesn't make a solid: <c>healing.shell-not-closed</c>.</summary>
+    public static DiagnosticCode ShellNotClosed { get; } = new("healing.shell-not-closed");
 
-    /// <summary>Unifying that failed: <c>healing.unify-failed</c>.</summary>
-    public static DiagnosticCode SimplifyFailed { get; } = new("healing.unify-failed");
+    /// <summary>Unifying that failed: <c>healing.simplify-failed</c>.</summary>
+    public static DiagnosticCode SimplifyFailed { get; } = new("healing.simplify-failed");
 }

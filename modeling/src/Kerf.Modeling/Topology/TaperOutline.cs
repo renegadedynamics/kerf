@@ -599,7 +599,7 @@ internal sealed partial class TaperOutline
 
     /// <summary>
     /// The furthest from its distance of the kernel's offsets this outline was measured against that were near it, not exact
-    /// (<c>offset.approximate</c>: a polyline stood in for a bend tighter than the offset), or null if none was: the taper
+    /// (<c>offset.approximated</c>: a polyline stood in for a bend tighter than the offset), or null if none was: the taper
     /// says so once, as its checks were made against them.
     /// </summary>
     public Diagnostic? ApproximateOffset { get; private set; }

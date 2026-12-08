@@ -208,7 +208,7 @@ public static class ShapeFactory
         /// A wire of <paramref name="edges"/> in the order given (OCCT's <c>BRepBuilderAPI_MakeWire</c>, each edge added in
         /// turn): each edge must meet the wire so far, sharing a vertex with it or ending within a vertex's tolerance of
         /// one, where the two vertices are merged. An edge that doesn't fails the wire with
-        /// <c>construction.disconnected-wire</c>, never leaving the edge out: the message names the edge by its index
+        /// <c>construction.wire-not-connected</c>, never leaving the edge out: the message names the edge by its index
         /// (from 0) and says how far each of its ends is from the wire's open ends; the diagnostic carries the index as its
         /// value <c>edge</c>, the nearest of those distances as <c>gap</c>, and the edge as its shape. For edges in any
         /// order, use <c>Wire.Connect</c>. No edges is <c>construction.empty-wire</c>.
@@ -247,7 +247,7 @@ public static class ShapeFactory
         /// <summary>
         /// The wire the edges make in whatever order they are given, each connected where it meets the others (OCCT's
         /// <c>BRepBuilderAPI_MakeWire</c> given the list: edges meeting within their vertices' tolerances share a vertex).
-        /// <c>construction.disconnected-wire</c> or <c>construction.non-manifold-wire</c> if they don't make one wire.
+        /// <c>construction.wire-not-connected</c> or <c>construction.non-manifold-wire</c> if they don't make one wire.
         /// </summary>
         /// <exception cref="ArgumentException">An edge is null.</exception>
         public static Result<Wire> FromEdgesInAnyOrder(IEnumerable<Edge> edges)
@@ -290,7 +290,7 @@ public static class ShapeFactory
                 }
                 return polygon.IsDone
                     ? polygon.Wire()
-                    : Result<Wire>.Failure(Diagnostic.Error(new DiagnosticCode("construction.degenerate-polygon"), "The points don't make a polygon: they coincide."));
+                    : Result<Wire>.Failure(Diagnostic.Error(ConstructionDiagnostics.DegeneratePolygon, "The points don't make a polygon: they coincide."));
             });
         }
     }
@@ -686,7 +686,7 @@ public static class ShapeFactory
             : ends.Length == 1
                 ? string.Create(invariant, $"its end, at {At(ends[0])}, is {gaps[0]:G3} from {against}")
                 : "it has no vertices";
-        var diagnostic = Diagnostic.Error(new DiagnosticCode("construction.disconnected-wire"),
+        var diagnostic = Diagnostic.Error(ConstructionDiagnostics.WireNotConnected,
             $"Edge {index} doesn't meet the wire of {so}: {where}. Wire.FromEdges takes the edges in the order given, each "
             + "meeting the wire so far; Wire.Connect takes them in any order.")
             .WithValue("edge", index)

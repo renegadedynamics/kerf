@@ -16,8 +16,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// <summary>
 /// Decision 2742: a face left without triangles, or with triangles of no area though it is wider than its deflection,
 /// counts as not meshed, whether or not a step of the mesher said so. The revolved offset of a cusp meshed to no triangles
-/// in silence (the boxes review, SHOULD 1); it is now said by <c>meshing.faces-not-meshed</c>, naming the face, or fails
-/// with <c>meshing.failed</c> where no face of the shape is meshed. A face of no area (a patch whose poles lie on one
+/// in silence (the boxes review, SHOULD 1); it is now said by <c>mesh.faces-not-meshed</c>, naming the face, or fails
+/// with <c>mesh.failed</c> where no face of the shape is meshed. A face of no area (a patch whose poles lie on one
 /// line) meshed to triangles of no area is meshed as it is.
 /// </summary>
 public class MesherEmptyFaceTests

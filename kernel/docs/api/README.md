@@ -141,9 +141,9 @@ public enum Severity { Warning, Error }
 
 public readonly record struct DiagnosticCode(string Value)   // well-known codes as static properties per area
 {
-    public static DiagnosticCode InvalidInput { get; }       // "input.invalid"
-    public static DiagnosticCode NotConverged { get; }       // "numerics.not-converged"
-    public static DiagnosticCode Cancelled { get; }          // "operation.cancelled"
+    public static DiagnosticCode InvalidInput { get; }       // "kerf.invalid-input"
+    public static DiagnosticCode NotConverged { get; }       // "kerf.not-converged"
+    public static DiagnosticCode Cancelled { get; }          // "kerf.canceled"
 }
 ```
 
@@ -194,7 +194,7 @@ wants it asks.
 ```csharp
 Result<Built<Shape>> rounded = box.Fillet(box.AllEdges(), 11);
 if (rounded.TryGetInvalid(out Built<Shape>? invalid))
-    Show(invalid.Shape, rounded.Error!.Message);   // result.invalid: "The fillet's result isn't valid: Unorientable shape (and 1 more kind of fault)."
+    Show(invalid.Shape, rounded.Error!.Message);   // kerf.invalid-result: "The fillet's result isn't valid: Unorientable shape (and 1 more kind of fault)."
 ```
 
 The check is `Validate`'s, and `Error.Shapes` names the faulty sub-shapes. **Which operations check:**

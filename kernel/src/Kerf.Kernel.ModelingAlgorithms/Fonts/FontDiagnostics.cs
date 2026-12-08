@@ -11,15 +11,15 @@ public static class FontDiagnostics
     /// <summary>Data that isn't a font, or a font damaged past reading: <c>font.malformed</c>.</summary>
     public static DiagnosticCode Malformed { get; } = new("font.malformed");
 
-    /// <summary>A character the font has no glyph for: <c>text.missing-glyph</c>. The message says which.</summary>
-    public static DiagnosticCode MissingGlyph { get; } = new("text.missing-glyph");
+    /// <summary>A character the font has no glyph for: <c>font.missing-glyph</c>. The message says which.</summary>
+    public static DiagnosticCode MissingGlyph { get; } = new("font.missing-glyph");
 
     /// <summary>A font was replaced by another: a family the library hasn't, a style the family hasn't, or a font file it
     /// can't read: <c>font.substituted</c>. The message says which was asked for and which is used.</summary>
     public static DiagnosticCode Substituted { get; } = new("font.substituted");
 
-    /// <summary>Text with nothing to draw: empty, or only spaces and line breaks: <c>text.empty</c>.</summary>
-    public static DiagnosticCode TextEmpty { get; } = new("text.empty");
+    /// <summary>Text with nothing to draw: empty, or only spaces and line breaks: <c>font.text-empty</c>.</summary>
+    public static DiagnosticCode TextEmpty { get; } = new("font.text-empty");
 
     /// <summary>A font in a form the reader doesn't read (WOFF, CFF2, Type 1, bitmaps only): <c>font.unsupported</c>.</summary>
     public static DiagnosticCode Unsupported { get; } = new("font.unsupported");

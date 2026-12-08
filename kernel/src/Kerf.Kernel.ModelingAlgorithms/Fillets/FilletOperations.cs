@@ -70,7 +70,7 @@ public sealed record FilletTolerances
 /// <summary>How a 3D fillet is built (OCCT's <c>BRepFilletAPI_MakeFillet</c>).</summary>
 public sealed record FilletOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>The defaults: rational fillets, C1 inside.</summary>
@@ -105,7 +105,7 @@ public enum ChamferMode
 /// <summary>How a 3D chamfer is built (OCCT's <c>BRepFilletAPI_MakeChamfer</c>).</summary>
 public sealed record ChamferOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>The defaults: classic chamfers.</summary>
@@ -121,7 +121,7 @@ public sealed record ChamferOptions
     /// <summary>
     /// How long Kerf's own construction may take, where ChFi3d fails or makes something invalid and the chamfer's faces are
     /// carried on until they meet instead (decisions 2179, 2185): 20 s by default; any positive time up to 49 days, or
-    /// <see cref="Timeout.InfiniteTimeSpan"/> for no limit. Past it the chamfer fails with <c>fillet.time-limit</c>. It's
+    /// <see cref="Timeout.InfiniteTimeSpan"/> for no limit. Past it the chamfer fails with <c>fillet.timed-out</c>. It's
     /// wall-clock time, so a chamfer close to it can build on a quiet machine and fail on a busy one. The caller's own
     /// cancellation stops the construction first, as a cancellation. Zero, a negative time or one over 49 days is refused.
     /// </summary>
@@ -974,7 +974,7 @@ public static class FilletOperations
             Edge[] at = [.. face.AllEdges().Where(e => e.AllVertices().Any(w => w.IsSame(v)))];
             if (at.Length == 1)
             {
-                return Diagnostic.Error(new DiagnosticCode("fillet.connexion-error"),
+                return Diagnostic.Error(FilletDiagnostics.ConnectionError,
                     $"The vertex at {Where(v.Point)} is the seam of a closed edge of the face, where the edge meets itself, not a corner between "
                     + $"two of its edges, so {asked} can't be made there.").WithShapes([v]);
             }
@@ -1160,9 +1160,9 @@ public static class FilletOperations
     // The one classifier for exceptions caught in the 2D fillet and chamfer path (decision 2884, round 9): OCCT's own
     // failure to do what it was asked, which may be judged (didn't build, too small, no gap), against a bug in the port
     // (an exception of the kinds the engine catches that isn't OCCT's: a null reference, a bad cast, an index out of
-    // range…), which never is, and always reaches the caller as an engine.fault diagnostic. The engine's own guard
+    // range…), which never is, and always reaches the caller as an kerf.engine-fault diagnostic. The engine's own guard
     // (EngineOperation.Run, and Build's catch at each corner) makes the same split when it turns an exception into a
-    // diagnostic: OCCT's failures get their engine.* code, anything else engine.fault
+    // diagnostic: OCCT's failures get their engine.* code, anything else kerf.engine-fault
     internal static bool IsOcctFailure(Exception e) => Refusal.IsFailure(e);
 
     internal static bool IsPortBug(Exception e) => Diagnostic.IsKernelBug(e);
@@ -1248,7 +1248,7 @@ public static class FilletOperations
         failure.Code == FilletDiagnostics.TooSmall || failure.Code == DiagnosticCode.InvalidResult || failure.Code == FilletDiagnostics.SizeNotComputed || BuildFailures.Contains(failure.Code.Value);
 
     // OCCT's builder failing to make what it was asked (StdFail_NotDone, Standard_ConstructionError, Standard_DomainError).
-    // Not engine.fault, an exception that isn't OCCT's, which is a bug in the port: a larger size happening to build
+    // Not kerf.engine-fault, an exception that isn't OCCT's, which is a bug in the port: a larger size happening to build
     // would hide it behind "a radius of … was shown to build there" (round 4)
     private static readonly HashSet<string> BuildFailures = new(StringComparer.Ordinal)
     {
@@ -1443,7 +1443,7 @@ public static class FilletOperations
                 catch (Exception e) when (IsOcctFailure(e) || IsPortBug(e))
                 {
                     // Which corner OCCT's builder failed at, for the judgement of too small; a bug in the port becomes
-                    // engine.fault here (FromException), which no judgement takes as a size
+                    // kerf.engine-fault here (FromException), which no judgement takes as a size
                     ImmutableArray<Diagnostic> failed = OperationDiagnostics.FromException(e);
                     return new EngineOutcome(false, static () => default, Failure: failed[0].WithShapes([c.Vertex]), MoreFailures: failed[1..]);
                 }

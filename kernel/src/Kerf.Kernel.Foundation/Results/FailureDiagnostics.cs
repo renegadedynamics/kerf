@@ -15,7 +15,7 @@ namespace Kerf.Engine.Foundation;
 /// An OCCT exception (a <see cref="FailureException"/>) has the code <c>engine.</c> followed by its OCCT class name,
 /// without the package, in lower case with hyphens between words: <c>StdFail_NotDone</c> is <c>engine.not-done</c>,
 /// <c>Standard_ConstructionError</c> <c>engine.construction-error</c>. Any other exception from inside the engine
-/// (an index out of range, a null reference) is a fault in the port: <c>engine.fault</c>. The Booleans' own failure
+/// (an index out of range, a null reference) is a fault in the port: <c>kerf.engine-fault</c>. The Booleans' own failure
 /// (<c>BRepAlgoAPI_Failure</c>) is <c>boolean.failed</c>. docs/api/diagnostics.md
 /// lists the codes.
 /// </para>

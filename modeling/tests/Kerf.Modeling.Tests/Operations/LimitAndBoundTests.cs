@@ -112,7 +112,7 @@ public class LimitAndBoundTests
     public void A_shell_whose_walls_meet_carries_only_a_bound(double s)
     {
         // Open at the top, the sides 30 apart meet at 15, but the check of a wall can't see a cavity of less than a ten-thousandth
-        // of the volume: 14.99 fails, and 15 isn't a limit. It was result.invalid, "its volume is 23999 from 24000", naming nothing
+        // of the volume: 14.99 fails, and 15 isn't a limit. It was kerf.invalid-result, "its volume is 23999 from 24000", naming nothing
         Part box = new Box(40 * s, 30 * s, 20 * s);
         var open = new ModelOffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] };
         Assert.True(Offset(box, -14.9 * s, open).IsSuccess);

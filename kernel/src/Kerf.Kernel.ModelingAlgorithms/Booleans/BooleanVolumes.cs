@@ -130,8 +130,8 @@ public static class BooleanVolumes
 
     /// <summary>
     /// The error if <paramref name="result"/> can't be what <paramref name="kind"/> makes of <paramref name="arguments"/> and
-    /// <paramref name="tools"/>: <c>result.invalid</c>, naming the rule and the figures, or saying that its faces don't close,
-    /// though no point shows it wrong, so the solid they bound isn't the one asked for; <c>measurement.unconfirmed</c> where a
+    /// <paramref name="tools"/>: <c>kerf.invalid-result</c>, naming the rule and the figures, or saying that its faces don't close,
+    /// though no point shows it wrong, so the solid they bound isn't the one asked for; <c>measurement.accuracy-unconfirmed</c> where a
     /// volume it needs couldn't be confirmed to its precision, as an unknown volume proves nothing right (decision 2460);
     /// <c>measurement.classification-unknown</c> where a point it needs couldn't be classified (decision 2941). Null
     /// if it may be right, or if no rule applies to these shapes.
@@ -1288,7 +1288,7 @@ public static class BooleanVolumes
     }
 
     // What ProvedToOverlap's question returns for a point that proves the result may be right
-    private static readonly Diagnostic Passed = Diagnostic.Warning(new DiagnosticCode("boolean.passed"), "");
+    private static readonly Diagnostic Passed = Diagnostic.Warning(BooleanDiagnostics.Passed, "");
 
     // Faces or shells against solids have no volume to go by, so their result's faces are looked at (decision 1932): what a common
     // keeps must not be outside the solids, and what a cut keeps must not be inside them. OCCT #1039 keeps 86898 of a slice through a

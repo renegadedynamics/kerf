@@ -9,9 +9,9 @@ public static class MeasurementDiagnostics
 {
     /// <summary>
     /// The code of an area, volume or centre that couldn't be confirmed to the precision asked for:
-    /// <c>measurement.unconfirmed</c> (decision 2460). The message names the face and why.
+    /// <c>measurement.accuracy-unconfirmed</c> (decision 2460). The message names the face and why.
     /// </summary>
-    public static DiagnosticCode AccuracyUnconfirmed { get; } = new("measurement.unconfirmed");
+    public static DiagnosticCode AccuracyUnconfirmed { get; } = new("measurement.accuracy-unconfirmed");
 
     /// <summary>The code of the warning: <c>measurement.box-fallback</c>.</summary>
     public static DiagnosticCode BoxFallback { get; } = new("measurement.box-fallback");

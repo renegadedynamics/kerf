@@ -24,7 +24,7 @@ namespace Kerf;
 /// </para>
 /// <para>
 /// A failure may carry what the operation made when that isn't valid (<see cref="Invalid(T, Diagnostic, ImmutableArray{Diagnostic})"/>,
-/// <c>result.invalid</c>): no operation reports success for an invalid result, and a caller who wants to look at it asks
+/// <c>kerf.invalid-result</c>): no operation reports success for an invalid result, and a caller who wants to look at it asks
 /// for it with <see cref="TryGetInvalid"/>. It stays a failure in every other way: <see cref="Value"/> throws, and the
 /// combinators don't pass it on.
 /// </para>

@@ -189,7 +189,7 @@ internal static class ExchangeTree
 
     /// <summary>
     /// The failure of a reader that met a fault of its own (<see cref="Diagnostic.IsKernelBug"/>: a null reference, a bad
-    /// cast, an index out of range): <c>engine.fault</c>, the kernel's code for a bug in the port, naming the exception's
+    /// cast, an index out of range): <c>kerf.engine-fault</c>, the kernel's code for a bug in the port, naming the exception's
     /// kind, and that the data may be damaged too. The exception's own text says nothing to the reader of the message, so
     /// it is left out.
     /// </summary>
@@ -228,8 +228,8 @@ internal static class ExchangeTree
     /// <paramref name="mesh"/>, each part's shape is meshed first (the mesh formats), as drawn, its own rigid placement
     /// left to its instance (decision 2704); a mesh part is written as one face holding its triangles on its points, in
     /// its order (decision 2812). A part whose faces are meshed further from their surfaces than the deflection adds a
-    /// warning to <paramref name="warnings"/> (<c>meshing.deflection-exceeded</c>, decision 2071), and one with faces
-    /// that couldn't be meshed, so the file lacks them, <c>meshing.faces-not-meshed</c>, as the mesher and the STL writer
+    /// warning to <paramref name="warnings"/> (<c>mesh.deflection-exceeded</c>, decision 2071), and one with faces
+    /// that couldn't be meshed, so the file lacks them, <c>mesh.faces-not-meshed</c>, as the mesher and the STL writer
     /// say.
     /// </summary>
     public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null)

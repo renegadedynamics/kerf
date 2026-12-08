@@ -50,13 +50,13 @@ public sealed record UnifyOptions
 - **No copy before fixing.** The modelling layer copies a shape (`PrivateCopy(obj, copyGeometry: true)`) before
   `ShapeFix_Shape` today, because ShapeFix writes into its input; the public `Fix` never does (plan 2.4, unit 10H4).
 - `Validate` returns a report, not a `Result`: an invalid shape is a finding, not a failed operation.
-- **What `Fix` can't fix is a failure** (decision 1742): `result.invalid`, with the shapes left invalid, carrying what fixing
+- **What `Fix` can't fix is a failure** (decision 1742): `kerf.invalid-result`, with the shapes left invalid, carrying what fixing
   did for `TryGetInvalid`, as it may be as good as the shape can be made. `FixOptions.CheckResult = false` leaves the check out.
 - **`Unify` never moves a boundary on spheres made turned or near-coincident** (decision 2823): where merging such faces changed a solid's volume (or, holding no solid,
   the faces' area) by more than the shape's largest tolerance and the linear tolerance over the faces merged, it fails
-  `healing.unify-failed`, with what it made for `TryGetInvalid`.
-- **Diagnostics:** `result.invalid`, `healing.sewing-failed`, `healing.unify-failed`,
-  `healing.not-a-closed-shell`; `ShapeProblem` codes from `BRepCheck_Status` by name (`check.not-closed`,
+  `healing.simplify-failed`, with what it made for `TryGetInvalid`.
+- **Diagnostics:** `kerf.invalid-result`, `healing.sewing-failed`, `healing.simplify-failed`,
+  `healing.shell-not-closed`; `ShapeProblem` codes from `BRepCheck_Status` by name (`check.not-closed`,
   `check.self-intersecting-wire`, `check.bad-orientation`…).
 
 ## Examples

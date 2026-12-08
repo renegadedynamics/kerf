@@ -221,7 +221,7 @@ public sealed class Font
     /// collection, read within <paramref name="limits"/>.
     /// </summary>
     /// <returns>The font, or a failure: <see cref="FontDiagnostics.Malformed"/>, <see cref="FontDiagnostics.LimitExceeded"/>, <see cref="FontDiagnostics.Unsupported"/>, or
-    /// <c>input.invalid</c> for a face past the collection's.</returns>
+    /// <c>kerf.invalid-input</c> for a face past the collection's.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="faceIndex"/> is negative.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>

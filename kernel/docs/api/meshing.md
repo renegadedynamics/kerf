@@ -22,7 +22,7 @@ public sealed record MeshOptions
     public bool Relative { get; init; }                         // deflection relative to each edge's size
     public bool Parallel { get; init; } = true;
     public double MinSize { get; init; }
-    public long MaxTriangles { get; init; } = 10_000_000;     // more fails with meshing.too-large
+    public long MaxTriangles { get; init; } = 10_000_000;     // more fails with mesh.too-large
     public bool InternalVertices { get; init; } = true;
 }
 
@@ -172,7 +172,7 @@ with what merging did (`MeshSolid`); `mesh.faces-merged` is a warning only past 
 (`IntegrateArea`, `IntegrateVolume`, `MassProperties`, `Measure`, `CentreOfArea`), box (`BoundingBox` and
 `CheckedBoundingBox`, loose and optimal) and Boolean (`Fuse`, `Cut`, `Common`, `Section`: each operand's mesh made its
 solid, its warnings on the result, or the operation failing with the mesh's own code) goes through it. `MeshParts.ToSolid`
-gives such a shape with its mesh made a solid; `mesh.mixed` is a shell or solid holding both kinds of face.
+gives such a shape with its mesh made a solid; `mesh.mixed-with-faces` is a shell or solid holding both kinds of face.
 
 `Measure` gives the area, or the volume the triangles enclose, with centre and inertia, in closed form: exact for the
 triangles, summed about their box's centre, its `MassProperties.Error` bounding the arithmetic's rounding. A volume
@@ -191,12 +191,12 @@ Shape holed = solid.Value.Cut(Solid.Cylinder(2, 100, frame).Value).Value.Shape;
 
 ## What a mesh reports
 
-`Mesh` fails with `meshing.failed` (no face could be meshed, or none holds a triangle of any area: the failure carries the
+`Mesh` fails with `mesh.failed` (no face could be meshed, or none holds a triangle of any area: the failure carries the
 edges' polylines and names the faces),
-`meshing.too-large` (past `MaxTriangles`) or `meshing.faces-refused` (the failure carries the other faces' mesh). It
+`mesh.too-large` (past `MaxTriangles`) or `mesh.faces-refused` (the failure carries the other faces' mesh). It
 succeeds with these warnings:
 
-- `meshing.faces-not-meshed` (`Mesher.FacesNotMeshed`): some faces aren't meshed, named (`Shapes`, and their places
+- `mesh.faces-not-meshed` (`Mesher.FacesNotMeshed`): some faces aren't meshed, named (`Shapes`, and their places
   among the shape's faces in the message). A face counts as not meshed whether or not a step of the mesher said so
   (decision 2742): one it left without triangles in silence (the revolved offset of a cusp, whose grid gives no point),
   and one whose triangles all have no area though the face is wider than its deflection (its area more than the
@@ -208,7 +208,7 @@ succeeds with these warnings:
   named without a reason. A face of no area, or a sliver no wider than the deflection, meshed to triangles of
   no area is meshed as it is. A triangle has no area where its sides' cross product is under 1e-12 of its longest side
   squared: its corners lie on one line, or at one point.
-- `meshing.deflection-exceeded` (`Mesher.DeflectionExceeded`, decision 2071): some faces are, or may be, further from
+- `mesh.deflection-exceeded` (`Mesher.DeflectionExceeded`, decision 2071): some faces are, or may be, further from
   their surfaces than the deflection. Every face's mesh is bounded once it's made, whatever its surface (decisions 2860,
   2868, 2869): a plane's, a sphere's and a cylinder's triangles exactly, a cone's by a bound in closed form, any other
   surface's by its points' distances on a grid over each triangle (2 by 2, then 4, 8 and 16 with the points projected

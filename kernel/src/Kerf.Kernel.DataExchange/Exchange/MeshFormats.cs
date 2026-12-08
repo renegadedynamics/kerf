@@ -221,7 +221,7 @@ public static class Stl
     /// (as drawn, its own placement applied last: decision 2704); a part's mesh is written as it is, placed by its
     /// assemblies once, in double precision. Colours aren't written (STL's are not standard).
     /// </summary>
-    /// <returns>Success, with the meshes' warnings (<c>meshing.deflection-exceeded</c>, <c>meshing.faces-not-meshed</c>);
+    /// <returns>Success, with the meshes' warnings (<c>mesh.deflection-exceeded</c>, <c>mesh.faces-not-meshed</c>);
     /// or a part's meshing failure; or a failure (<c>exchange.write-failed</c>) for a model without triangles.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -506,8 +506,8 @@ public static class Gltf
     /// shapes are meshed to <see cref="GltfWriteOptions.LinearDeflection"/> and <see cref="GltfWriteOptions.AngularDeflection"/>, as drawn
     /// (decision 2704); meshes are written as they are.
     /// </summary>
-    /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection, <c>meshing.faces-not-meshed</c> for each part with faces left without triangles, and
+    /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
+    /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
@@ -669,8 +669,8 @@ public static class ThreeMf
     /// object is closed (decision 2704). Vertices are written in single precision, without exponents; the objects are
     /// named by their nodes' names; the <c>Application</c> metadata is <see cref="ThreeMfWriteOptions.Producer"/>.
     /// </summary>
-    /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection, <c>meshing.faces-not-meshed</c> for each part with faces left without triangles, and
+    /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
+    /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
@@ -768,8 +768,8 @@ public static class Obj
     /// if given, which the OBJ names <paramref name="materialsName"/>. The parts' shapes are meshed with
     /// <see cref="ObjWriteOptions.LinearDeflection"/> and <see cref="ObjWriteOptions.AngularDeflection"/>, as drawn (decision 2704).
     /// </summary>
-    /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection, <c>meshing.faces-not-meshed</c> for each part with faces left without triangles, and
+    /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
+    /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> or <paramref name="obj"/> is null.</exception>

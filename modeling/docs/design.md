@@ -267,7 +267,7 @@ build123d's `importers.py` and `exporters3d.py` are `Importers` and `Exporters3D
 - **Hostile input.** `ImportLimits` (bytes, STEP records, nesting depth, triangles, glTF nodes; generous defaults),
   in an `ImportOptions` with the cancellation token after it, is passed to the readers, which stop with an error
   rather than allocate past it. Each importer returns a `Result<ModelShape>` (unit 10M3; one type since 0.10): data past a limit, or that isn't the format, is a failure with the exchange's diagnostic
-  (`exchange.failed`, `exchange.malformed`, `exchange.limit-exceeded`, `exchange.external-references`). A missing file
+  (`exchange.failed`, `exchange.malformed`, `exchange.limit-exceeded`, `exchange.external-references-not-read`). A missing file
   still throws `FileNotFoundException`.
 - **Exports return results too** (unit 10P2), with an options record each (`StepExportOptions`, `StlExportOptions`,
   `GltfExportOptions`, `ThreeMfExportOptions`): an empty shape is `exchange.nothing-done`, a file or stream that can't

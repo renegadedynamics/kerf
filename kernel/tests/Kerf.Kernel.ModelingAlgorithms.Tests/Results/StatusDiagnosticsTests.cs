@@ -58,7 +58,7 @@ public class StatusDiagnosticsTests
     [Fact]
     public void SomeCodes()
     {
-        Assert.Equal("construction.disconnected-wire", StatusDiagnostics.ToDiagnostic(WireError.DisconnectedWire)!.Code.Value);
+        Assert.Equal("construction.wire-not-connected", StatusDiagnostics.ToDiagnostic(WireError.DisconnectedWire)!.Code.Value);
         Assert.Equal("fillet.walking-failed", StatusDiagnostics.ToDiagnostic(ErrorStatus.WalkingFailure)!.Code.Value);
         Assert.Equal("offset.c0-geometry", StatusDiagnostics.ToDiagnostic(Error.C0Geometry)!.Code.Value);
         var feature = StatusDiagnostics.ToDiagnostic(StatusError.LocOpeNotDone)!;

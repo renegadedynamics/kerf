@@ -56,7 +56,7 @@ public class ConstructionTests
         Edge far = Edge.Line(new(5, 5, 0), new(6, 5, 0)).Value;
         var broken = Wire.FromEdges([line, far]);
         Assert.False(broken.IsSuccess);
-        Assert.Equal("construction.disconnected-wire", broken.Error!.Code.Value);
+        Assert.Equal("construction.wire-not-connected", broken.Error!.Code.Value);
 
         Wire square = Square(10);
         Face face = Face.FromWire(square).Value;

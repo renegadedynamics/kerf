@@ -150,7 +150,7 @@ public class TaperHollowTests
     [InlineData(-5, 0.05, JoinKind.Arc)]
     public void A_line_meeting_an_arc_nearly_tangent_shells_with_either_join(double taper, double t, JoinKind kind)
     {
-        // The kernel's offset failed result.invalid at 5° with the arc join and at −5° with both (decision 2932), and with the
+        // The kernel's offset failed kerf.invalid-result at 5° with the arc join and at −5° with both (decision 2932), and with the
         // intersection join at 5° gave 180.59408, 2.5e-3 short (occt-issues.md)
         var face = LineArc(1e-3);
         var part = Tapered(face, 4, taper);

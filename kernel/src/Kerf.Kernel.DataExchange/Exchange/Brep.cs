@@ -45,7 +45,7 @@ public static class Brep
     /// </remarks>
     /// <returns>
     /// The shape, with the warning <c>exchange.root-scaled</c> where its root was scaled; or a failure:
-    /// <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>engine.fault</c> for a fault of the reader's own.
+    /// <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>kerf.engine-fault</c> for a fault of the reader's own.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -66,7 +66,7 @@ public static class Brep
     /// <see cref="BrepBudget.Exceeded"/>. See the other form for everything else the read does.
     /// </remarks>
     /// <returns>
-    /// The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>engine.fault</c> for a fault
+    /// The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>kerf.engine-fault</c> for a fault
     /// of the reader's own.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>

@@ -31,7 +31,7 @@ public class WireFromEdgesTests
 
         Assert.True(made.IsFailure);
         Diagnostic error = made.Error!;
-        Assert.Equal("construction.disconnected-wire", error.Code.Value);
+        Assert.Equal("construction.wire-not-connected", error.Code.Value);
         Assert.True(error.TryGetValue("edge", out double index));
         Assert.Equal(1, index);
         Assert.True(error.TryGetValue("gap", out double gap));
@@ -118,7 +118,7 @@ public class WireFromEdgesTests
         Assert.Equal(100, Math.Abs(Face.FromWire(connected).Value.IntegrateArea()), 9);
         // An edge meeting none of the others fails it, never left out
         Edge away = Edge.Line(new(20, 0, 0), new(30, 0, 0)).Value;
-        Assert.Equal("construction.disconnected-wire", Wire.FromEdgesInAnyOrder([edges[0], edges[2], away, edges[1], edges[3]]).Error!.Code.Value);
+        Assert.Equal("construction.wire-not-connected", Wire.FromEdgesInAnyOrder([edges[0], edges[2], away, edges[1], edges[3]]).Error!.Code.Value);
     }
 
     [Fact]

@@ -60,7 +60,7 @@ public class ReliabilityTests
     }
 
     // The loft's chamfer at 0.0105, with a limit of a second: the layer's failure names the limit and how to change it, and
-    // carries the kernel's fillet.time-limit. The limit is read on a clock that says it has passed at the construction's first
+    // carries the kernel's fillet.timed-out. The limit is read on a clock that says it has passed at the construction's first
     // look, and whose timers never fire, so the test is the same on any machine (on the real clock a busy runner's thread
     // pool once let the construction run on past the limit, and the chamfer was built). At 0.05, the test's length until
     // then, ChFi3d builds the chamfer itself on macOS and Linux, where no construction runs and no limit applies; at 0.0105

@@ -436,7 +436,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void ARadiusTooSmallSaysWhatWasShownToBuild()
     {
-        // It failed with construction.disconnected-wire, "wire failed: An edge isn't connected to the rest of the wire",
+        // It failed with construction.wire-not-connected, "wire failed: An edge isn't connected to the rest of the wire",
         // blaming the wire. On a square's corner 1e-6 doesn't build and 2e-6 does
         var square = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], close: true).SingleWire();
         var corner = square.Vertices().OrderByDistanceTo(new Point3D(10, 0, 0))[0];
@@ -660,7 +660,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         // Kernel decision 2884, round 8: a fault (a bug in the port) in a kernel step of the wire fillet is said to be one,
         // and its own diagnostic follows the plain one in what a Result caller (Operations.Fillet, Swarf) gets; an OCCT
         // failure is said plainly, without its words, and nothing more
-        var fault = Diagnostic.Error(new DiagnosticCode("engine.fault"), "System.NullReferenceException: Object reference not set to an instance of an object.");
+        var fault = Diagnostic.Error(new DiagnosticCode("kerf.engine-fault"), "System.NullReferenceException: Object reference not set to an instance of an object.");
         var faulted = WireFillet.KernelStepFailed("The corner at (10, 0, 0) can't be filleted with a radius of 1", Failures.Failed([fault]));
         var result = Failures.Try<int>(() => throw faulted);
         Assert.True(result.IsFailure);
@@ -682,7 +682,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         // Kernel decision 2884, round 9: the asked radius's own failure first, then the notice of what was being tried and
         // where, then the fault's own entries
-        var fault = Diagnostic.Error(new DiagnosticCode("engine.fault"), "System.NullReferenceException: a bug planted by the test");
+        var fault = Diagnostic.Error(new DiagnosticCode("kerf.engine-fault"), "System.NullReferenceException: a bug planted by the test");
         var failed = WireFillet.Composed("The corner at (10, 0, 0) can't be filleted with a radius of 1E-06: its ends fall within the tolerance of 1E-06 "
                                          + "of another vertex, so its pieces don't join.", "trying a larger radius (2E-06)", "(10, 0, 0)", [fault], null);
         var result = Failures.Try<int>(() => throw failed);
@@ -694,12 +694,12 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(fault.Message, result.Diagnostics[2].Message);
         // The notice has its own code, so a caller counting faults counts this one once (round 10)
         Assert.Equal(ModelingDiagnostics.FilletInterrupted, result.Diagnostics[1].Code);
-        Assert.Single(result.Diagnostics, d => d.Code.Value == "engine.fault");
+        Assert.Single(result.Diagnostics, d => d.Code.Value == "kerf.engine-fault");
         // An exception of a bug's kind is a bug too, by the kernel's one list, an argument out of range among them (round
         // 2's crash in Splice threw one), and becomes a fault diagnostic
         Assert.True(WireFillet.IsPortBug(new NullReferenceException()));
         Assert.True(WireFillet.IsPortBug(new ArgumentOutOfRangeException("index")));
         Assert.False(WireFillet.IsOcctFailure(new NullReferenceException()));
-        Assert.Equal("engine.fault", Diagnostic.FromException(new ArgumentOutOfRangeException("index")).Code.Value);
+        Assert.Equal("kerf.engine-fault", Diagnostic.FromException(new ArgumentOutOfRangeException("index")).Code.Value);
     }
 }

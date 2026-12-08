@@ -23,8 +23,8 @@ public static class ConstructionDiagnostics
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
 
-    /// <summary>A helix's approximation is coarser than asked (a warning): <c>construction.helix-tolerance</c>.</summary>
-    public static DiagnosticCode HelixToleranceExceeded { get; } = new("construction.helix-tolerance");
+    /// <summary>A helix's approximation is coarser than asked (a warning): <c>construction.helix-tolerance-exceeded</c>.</summary>
+    public static DiagnosticCode HelixToleranceExceeded { get; } = new("construction.helix-tolerance-exceeded");
 
     /// <summary>
     /// A loft whose surface folds back on itself, so it crosses itself and its volume is wrong, though every edge lies on its
@@ -88,6 +88,78 @@ public static class ConstructionDiagnostics
     public static DiagnosticCode TransformFailed { get; } = new("construction.transform-failed");
 
     /// <summary>An error: an edge doesn't meet the wire the edges before it make, or the edges don't make one wire:
-    /// <c>construction.disconnected-wire</c>.</summary>
-    public static DiagnosticCode WireNotConnected { get; } = new("construction.disconnected-wire");
+    /// <c>construction.wire-not-connected</c>.</summary>
+    public static DiagnosticCode WireNotConnected { get; } = new("construction.wire-not-connected");
+
+    /// <summary>An error: an edge's curve couldn't be projected onto the surface: <c>construction.curve-projection-failed</c>.</summary>
+    public static DiagnosticCode CurveProjectionFailed { get; } = new("construction.curve-projection-failed");
+
+    /// <summary>An error: the points don't make a polygon: they coincide: <c>construction.degenerate-polygon</c>.</summary>
+    public static DiagnosticCode DegeneratePolygon { get; } = new("construction.degenerate-polygon");
+
+    /// <summary>An error: the end points of an edge on a closed curve differ where they should coincide: <c>construction.different-points-on-closed-curve</c>.</summary>
+    public static DiagnosticCode DifferentPointsOnClosedCurve { get; } = new("construction.different-points-on-closed-curve");
+
+    /// <summary>An error: a face isn't connected to the rest of the shell: <c>construction.disconnected-shell</c>.</summary>
+    public static DiagnosticCode DisconnectedShell { get; } = new("construction.disconnected-shell");
+
+    /// <summary>An error: the shell has no faces: <c>construction.empty-shell</c>.</summary>
+    public static DiagnosticCode EmptyShell { get; } = new("construction.empty-shell");
+
+    /// <summary>An error: the wire has no edges: <c>construction.empty-wire</c>.</summary>
+    public static DiagnosticCode EmptyWire { get; } = new("construction.empty-wire");
+
+    /// <summary>An error: the profile can't keep contact with the guide: <c>construction.impossible-contact</c>.</summary>
+    public static DiagnosticCode ImpossibleContact { get; } = new("construction.impossible-contact");
+
+    /// <summary>An error: a line can't pass through two identical points: <c>construction.line-through-identical-points</c>.</summary>
+    public static DiagnosticCode LineThroughIdenticalPoints { get; } = new("construction.line-through-identical-points");
+
+    /// <summary>An error: the loft's surfaces couldn't be built: <c>construction.loft-failed</c>.</summary>
+    public static DiagnosticCode LoftFailed { get; } = new("construction.loft-failed");
+
+    /// <summary>An error: the loft couldn't be built: <c>construction.loft-not-done</c>.</summary>
+    public static DiagnosticCode LoftNotDone { get; } = new("construction.loft-not-done");
+
+    /// <summary>An error: an edge of a section has no 3D curve: <c>construction.loft-null-curve</c>.</summary>
+    public static DiagnosticCode LoftNullCurve { get; } = new("construction.loft-null-curve");
+
+    /// <summary>An error: the sections are inconsistent: a vertex is given where a wire is needed, or the reverse: <c>construction.loft-sections-inconsistent</c>.</summary>
+    public static DiagnosticCode LoftSectionsInconsistent { get; } = new("construction.loft-sections-inconsistent");
+
+    /// <summary>An error: a vertex section is allowed only first or last: <c>construction.loft-wrong-usage</c>.</summary>
+    public static DiagnosticCode LoftWrongUsage { get; } = new("construction.loft-wrong-usage");
+
+    /// <summary>An error: no face was built: the input gave no surface: <c>construction.no-face</c>.</summary>
+    public static DiagnosticCode NoFace { get; } = new("construction.no-face");
+
+    /// <summary>An error: the edges branch: more than two meet at a vertex: <c>construction.non-manifold-wire</c>.</summary>
+    public static DiagnosticCode NonManifoldWire { get; } = new("construction.non-manifold-wire");
+
+    /// <summary>An error: the wire isn't planar, so no plane holds it: <c>construction.not-planar</c>.</summary>
+    public static DiagnosticCode NotPlanar { get; } = new("construction.not-planar");
+
+    /// <summary>An error: an end parameter is outside the curve's range: <c>construction.parameter-out-of-range</c>.</summary>
+    public static DiagnosticCode ParameterOutOfRange { get; } = new("construction.parameter-out-of-range");
+
+    /// <summary>An error: the parameters are outside the surface's range: <c>construction.parameters-out-of-range</c>.</summary>
+    public static DiagnosticCode ParametersOutOfRange { get; } = new("construction.parameters-out-of-range");
+
+    /// <summary>An error: the sweep couldn't be built: <c>construction.pipe-not-done</c>.</summary>
+    public static DiagnosticCode PipeNotDone { get; } = new("construction.pipe-not-done");
+
+    /// <summary>An error: a section's plane doesn't meet the guide: <c>construction.plane-not-intersecting-guide</c>.</summary>
+    public static DiagnosticCode PlaneNotIntersectingGuide { get; } = new("construction.plane-not-intersecting-guide");
+
+    /// <summary>An error: an end point isn't at the curve's point for its parameter: <c>construction.point-and-parameter-differ</c>.</summary>
+    public static DiagnosticCode PointAndParameterDiffer { get; } = new("construction.point-and-parameter-differ");
+
+    /// <summary>An error: an end point couldn't be projected onto the curve: <c>construction.point-projection-failed</c>.</summary>
+    public static DiagnosticCode PointProjectionFailed { get; } = new("construction.point-projection-failed");
+
+    /// <summary>An error: an end point was given at an infinite parameter: <c>construction.point-with-infinite-parameter</c>.</summary>
+    public static DiagnosticCode PointWithInfiniteParameter { get; } = new("construction.point-with-infinite-parameter");
+
+    /// <summary>An error: the parameters are outside the surface's range: <c>construction.shell-parameters-out-of-range</c>.</summary>
+    public static DiagnosticCode ShellParametersOutOfRange { get; } = new("construction.shell-parameters-out-of-range");
 }

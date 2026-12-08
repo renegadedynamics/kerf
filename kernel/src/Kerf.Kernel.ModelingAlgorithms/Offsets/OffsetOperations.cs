@@ -17,7 +17,7 @@ namespace Kerf.Offsets;
 /// <summary>How a 3D offset is built (OCCT's <c>BRepOffset_MakeOffset</c>).</summary>
 public sealed record OffsetOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>The defaults: arc joins, only adjacent faces intersected.</summary>
@@ -44,7 +44,7 @@ public sealed record OffsetOptions
 /// <summary>How a planar wire or face is offset in its plane (OCCT's <c>BRepOffsetAPI_MakeOffset</c>).</summary>
 public sealed record Offset2DOptions
 {
-    /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
+    /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>The defaults: arc joins, closed result.</summary>
@@ -177,7 +177,7 @@ public static class OffsetOperations
                     ? new MakeWireOffset((Face)s, options.Join, options.OneSided)
                     : new MakeWireOffset((Wire)s, options.Join, options.OneSided);
                 offset.Perform(distance);
-                return StoodIn(MakerOutcome.Done(offset, [s], () => Refused(offset) ?? Diagnostic.Error(new DiagnosticCode("offset.not-planar"),
+                return StoodIn(MakerOutcome.Done(offset, [s], () => Refused(offset) ?? Diagnostic.Error(OffsetDiagnostics.NotPlanar,
                     "The offset in the plane couldn't be built: the shape may not be planar, or the distance too large.")), offset, distance);
             }, Failure, checkedAs: options.CheckResult ? "The offset's result" : null);
         }
@@ -207,7 +207,7 @@ public static class OffsetOperations
                 offset.Init(plane, options.Join, options.OneSided);
                 offset.AddWire(w);
                 offset.Perform(distance);
-                return StoodIn(MakerOutcome.Done(offset, [w], () => Refused(offset) ?? Diagnostic.Error(new DiagnosticCode("offset.not-planar"),
+                return StoodIn(MakerOutcome.Done(offset, [w], () => Refused(offset) ?? Diagnostic.Error(OffsetDiagnostics.NotPlanar,
                     "The offset in the plane couldn't be built: the distance may be too large.")), offset, distance);
             }, Failure, checkedAs: options.CheckResult ? "The offset's result" : null);
         }
@@ -358,7 +358,7 @@ public static class OffsetOperations
     /// <summary>
     /// <paramref name="meet"/> among what a build that failed <paramref name="reported"/>: first only ahead of a failure that
     /// says no more than that nothing was made (<see cref="OffsetDiagnostics.Failed"/>: no shape, not done, or an unknown error) or that what was
-    /// made isn't valid (<c>result.invalid</c>, Kerf's own check, as for a result found wrong); any other status the kernel
+    /// made isn't valid (<c>kerf.invalid-result</c>, Kerf's own check, as for a result found wrong); any other status the kernel
     /// gave says more, and stays the first error, this after it.
     /// </summary>
     internal static ImmutableArray<Diagnostic> FacesMeetPlaced(Diagnostic meet, ImmutableArray<Diagnostic> reported) =>

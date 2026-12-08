@@ -35,13 +35,13 @@ public class OptionsAndResultsTests
         Assert.Equal("construction.curves-3d-incomplete", ConstructionDiagnostics.Curves3DIncomplete.Value);
         Assert.Equal("construction.not-solid", ConstructionDiagnostics.NotSolid.Value);
         Assert.Equal("construction.helix-failed", ConstructionDiagnostics.HelixFailed.Value);
-        Assert.Equal("construction.helix-tolerance", ConstructionDiagnostics.HelixToleranceExceeded.Value);
-        Assert.Equal("drawing.failed", DrawingDiagnostics.ProjectionFailed.Value);
+        Assert.Equal("construction.helix-tolerance-exceeded", ConstructionDiagnostics.HelixToleranceExceeded.Value);
+        Assert.Equal("drawing.projection-failed", DrawingDiagnostics.ProjectionFailed.Value);
         Assert.Equal("drawing.faces-not-meshed", DrawingDiagnostics.FacesNotMeshed.Value);
-        Assert.Equal("render.failed", DrawingDiagnostics.RenderFailed.Value);
+        Assert.Equal("drawing.render-failed", DrawingDiagnostics.RenderFailed.Value);
         Assert.Equal("measurement.distance-failed", MeasurementDiagnostics.DistanceFailed.Value);
-        Assert.Equal("meshing.failed", MeshDiagnostics.Failed.Value);
-        Assert.Equal("meshing.faces-not-meshed", MeshDiagnostics.FacesNotMeshed.Value);
+        Assert.Equal("mesh.failed", MeshDiagnostics.Failed.Value);
+        Assert.Equal("mesh.faces-not-meshed", MeshDiagnostics.FacesNotMeshed.Value);
     }
 
     [Fact]

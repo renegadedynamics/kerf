@@ -132,8 +132,8 @@ public sealed class DrawingNote
     /// break lines.
     /// </summary>
     /// <returns>The note, with the font's warnings; or the failure <see cref="TextShapes.Make"/> gives: an empty text
-    /// (<c>text.empty</c>), a character the font has no glyph for (<c>text.missing-glyph</c>), a glyph whose face isn't
-    /// valid (<c>result.invalid</c>).</returns>
+    /// (<c>font.text-empty</c>), a character the font has no glyph for (<c>font.missing-glyph</c>), a glyph whose face isn't
+    /// valid (<c>kerf.invalid-result</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<DrawingNote> Make(string text, Point2D position, NoteStyle? style = null, CancellationToken cancellationToken = default)

@@ -13,7 +13,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 /// face is carried on along its tangent past its edge until it meets its neighbour's offset, as flat faces are mitred, where
 /// OCCT carried it on along its own curve. Each figure is the exact straight mitre (Pappus on the straight profile, or the
 /// section's area by hand), placed every way; where the straight mitre can't be built exactly, the offset is refused
-/// (<c>offset.mitre-not-straight</c>, decision 2895); a pole a hair off its axis is refused quickly (decision 2894).
+/// (<c>offset.miter-not-straight</c>, decision 2895); a pole a hair off its axis is refused quickly (decision 2894).
 /// </summary>
 public class StraightMitreTests
 {

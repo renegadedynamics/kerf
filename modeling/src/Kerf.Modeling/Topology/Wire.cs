@@ -235,7 +235,7 @@ public static partial class WireExtensions
         /// so far (the kernel's <c>Wire.FromEdges</c>). For edges in any order, use <c>Wire.Make</c>.
         /// </summary>
         /// <exception cref="ModelingException">An edge doesn't meet the wire so far: the kernel's
-        /// <c>construction.disconnected-wire</c>, naming the edge by its index in the two wires' edges together.</exception>
+        /// <c>construction.wire-not-connected</c>, naming the edge by its index in the two wires' edges together.</exception>
         public Wire Stitch(Wire other)
         {
             if (self.IsEmpty || other.IsEmpty)
@@ -526,7 +526,7 @@ public static partial class WireExtensions
                     break;
                 case "construction.empty-wire":
                     throw new InvalidOperationException("Wire is empty");
-                case "construction.disconnected-wire":
+                case "construction.wire-not-connected":
                     // Edges a caller drew that don't meet: the geometry's failure, said once here for every operation that
                     // joins edges (a sweep's path, a curve's offset, Wire.Make itself)
                     throw Failures.Expected(ModelingDiagnostics.PathNotJoined, "The edges don't join end to end into one wire.",

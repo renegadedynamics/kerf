@@ -146,7 +146,7 @@ public class FilletTests
         Assert.Equal(100 - 0.5, face.Chamfer2D([(bottom, right)], 1).Value.Shape.IntegrateArea(), 1e-9);
         Result<ShapeWithHistory<Face>> twice = face.Chamfer2D([(bottom, right), (bottom, right)], 1);
         Assert.True(twice.IsFailure);
-        Assert.Equal(new DiagnosticCode("fillet.connexion-error"), twice.Error!.Code);
+        Assert.Equal(new DiagnosticCode("fillet.connection-error"), twice.Error!.Code);
     }
 
     // K-39: each failure of a 2D fillet or chamfer a caller can meet has its own code, says what was asked and why it
@@ -168,7 +168,7 @@ public class FilletTests
         Face square = Face.FromWire(ConstructionTests.Square(10, z: 3)).Value;
         Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 3), 1e-9));
         Result<ShapeWithHistory<Face>> made = square.Fillet2D([corner], 50);
-        SaysWhy(made, "fillet.computation-error", "A fillet of radius 50 doesn't fit the corner at (10, 0, 3): no arc of that radius was found touching "
+        SaysWhy(made, "fillet.size-not-computed", "A fillet of radius 50 doesn't fit the corner at (10, 0, 3): no arc of that radius was found touching "
                 + "both of its edges within their lengths, so the radius may be too large for them (a fillet or chamfer already made at an edge's other end leaves less of it).");
         Assert.True(made.Error!.Shapes[0].IsSame(corner));
     }
@@ -178,7 +178,7 @@ public class FilletTests
     {
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
         Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 10, 0), 1e-9));
-        SaysWhy(square.Fillet2D([corner, corner], 1), "fillet.connexion-error", "The vertex at (10, 10, 0) isn't a corner of the face between two of its "
+        SaysWhy(square.Fillet2D([corner, corner], 1), "fillet.connection-error", "The vertex at (10, 10, 0) isn't a corner of the face between two of its "
                 + "edges, so a fillet of radius 1 can't be made there. A corner given twice is refused this way: the first fillet has already replaced it.");
     }
 
@@ -224,7 +224,7 @@ public class FilletTests
         // the radius was too large (K-39, round 2)
         Solid cylinder = Solid.Cylinder(5, 10).Value;
         Face disc = cylinder.AllFaces().First(static f => f.TryGetSurface(out Surface? s) && s is PlaneSurface && f.AllVertices()[0].Point.Z > 5);
-        SaysWhy(disc.Fillet2D([disc.AllVertices()[0]], 1), "fillet.connexion-error", "The vertex at (5, 0, 10) is the seam of a closed edge of the face, "
+        SaysWhy(disc.Fillet2D([disc.AllVertices()[0]], 1), "fillet.connection-error", "The vertex at (5, 0, 10) is the seam of a closed edge of the face, "
                 + "where the edge meets itself, not a corner between two of its edges, so a fillet of radius 1 can't be made there.");
     }
 
@@ -256,7 +256,7 @@ public class FilletTests
     {
         Solid cylinder = Solid.Cylinder(5, 10).Value;
         Face disc = cylinder.AllFaces().First(static f => f.TryGetSurface(out Surface? s) && s is PlaneSurface && f.AllVertices()[0].Point.Z > 5);
-        SaysWhy(disc.Chamfer2D([disc.AllVertices()[0]], 1), "fillet.connexion-error", "The vertex at (5, 0, 10) is the seam of a closed edge of the face, "
+        SaysWhy(disc.Chamfer2D([disc.AllVertices()[0]], 1), "fillet.connection-error", "The vertex at (5, 0, 10) is the seam of a closed edge of the face, "
                 + "where the edge meets itself, not a corner between two of its edges, so a chamfer of 1 can't be made there.");
     }
 
