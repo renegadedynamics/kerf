@@ -31,7 +31,10 @@ namespace Kerf.Tools.Rename;
 /// </summary>
 internal static class AngleWrapper
 {
-    private sealed record Row(string Member, string Slot, bool Degrees, bool KeepsDouble);
+    private sealed record Row(string Member, string Slot, bool Degrees, bool KeepsDouble, bool Retype);
+
+    /// <summary>A retyped parameter's uses: the number it held, read from the angle, and whether the angle can be passed on as it is.</summary>
+    private sealed record Retyped(string Access, bool PassesAsIs, bool Degrees);
 
     /// <summary>Inserts <paramref name="Text"/> at <paramref name="Position"/> of the original text and deletes the
     /// <paramref name="Length"/> characters from there; at one position, insertions go in by <paramref name="Order"/>.</summary>
@@ -55,7 +58,7 @@ internal static class AngleWrapper
                 throw new FormatException("wrap-angles: bad row: " + raw);
             }
 
-            rows[(f[0], f[1])] = new Row(f[0], f[1], f[2] == "degrees", f.Length > 3 && f[3] == "keeps-double");
+            rows[(f[0], f[1])] = new Row(f[0], f[1], f[2] == "degrees", f.Length > 3 && f[3] == "keeps-double", f.Length > 3 && f[3] == "retype");
         }
 
         var used = new ConcurrentDictionary<(string, string), int>();
@@ -88,6 +91,59 @@ internal static class AngleWrapper
                         : name.Parent is MemberBindingExpressionSyntax binding ? binding : name;
                     ITypeSymbol type = member is IPropertySymbol p ? p.Type : ((IFieldSymbol)member).Type;
                     carried[at.Span] = (valueRow, at, type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T);
+                }
+            }
+
+            // Retyped parameters (rows marked retype): the declaration takes an Angle, and each use in the body reads the
+            // number it held before, in its unit, so the body computes exactly as it did
+            var retyped = new Dictionary<IParameterSymbol, Retyped>(SymbolEqualityComparer.Default);
+            foreach (ParameterSyntax declaration in root.DescendantNodes().OfType<ParameterSyntax>())
+            {
+                if (declaration.Type is null || model.GetDeclaredSymbol(declaration, ct) is not IParameterSymbol parameter
+                    || parameter.ContainingSymbol is not IMethodSymbol owner || !rows.TryGetValue((KeyOf(owner), parameter.Name), out Row? row) || !row.Retype)
+                {
+                    continue;
+                }
+
+                if (owner.MethodKind == MethodKind.Constructor && owner.ContainingType.IsRecord && declaration.Parent?.Parent is TypeDeclarationSyntax)
+                {
+                    notices.Add($"{Where(declaration)}: {row.Member}({row.Slot}) is a positional record parameter, by hand");
+                    continue;
+                }
+
+                used.AddOrUpdate((row.Member, row.Slot), 1, (_, n) => n + 1);
+                string unit = row.Degrees ? "Degrees" : "Radians";
+                bool nullableBefore = parameter.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+                needsAngle.Add(declaration.SpanStart);
+                if (declaration.Default is null || (parameter.HasExplicitDefaultValue && parameter.ExplicitDefaultValue is double d && d == 0 && !double.IsNegative(d)))
+                {
+                    edits.Add(new Edit(declaration.Type.SpanStart, declaration.Type.Span.Length, nullableBefore ? "Angle?" : "Angle", 0));
+                    if (declaration.Default is not null)
+                    {
+                        edits.Add(new Edit(declaration.Default.Value.SpanStart, declaration.Default.Value.Span.Length, "default", 0));
+                    }
+
+                    retyped[parameter] = new Retyped(nullableBefore ? $"{parameter.Name}?.{unit}" : $"{parameter.Name}.{unit}", PassesAsIs: !nullableBefore, row.Degrees);
+                }
+                else
+                {
+                    edits.Add(new Edit(declaration.Type.SpanStart, declaration.Type.Span.Length, "Angle?", 0));
+                    edits.Add(new Edit(declaration.Default.Value.SpanStart, declaration.Default.Value.Span.Length, "null", 0));
+                    string fallback = declaration.Default.Value.ToString();
+                    retyped[parameter] = new Retyped(fallback == "null" ? $"{parameter.Name}?.{unit}" : $"({parameter.Name}?.{unit} ?? {fallback})", PassesAsIs: false, row.Degrees);
+                }
+            }
+
+            var uses = new List<(IdentifierNameSyntax Name, Retyped How)>();
+            if (retyped.Count > 0)
+            {
+                foreach (IdentifierNameSyntax name in root.DescendantNodes().OfType<IdentifierNameSyntax>())
+                {
+                    if (model.GetSymbolInfo(name, ct).Symbol is IParameterSymbol p && retyped.TryGetValue(p.OriginalDefinition, out Retyped? how)
+                        && name.Parent is not NameColonSyntax && !IsDeclarationOrNameOf(name))
+                    {
+                        uses.Add((name, how));
+                    }
                 }
             }
 
@@ -127,6 +183,23 @@ internal static class AngleWrapper
                         Wrap(assignment.Right, row, false);
                         break;
                 }
+            }
+
+            foreach ((IdentifierNameSyntax name, Retyped how) in uses)
+            {
+                if (flows.Contains(name.Span))
+                {
+                    continue;
+                }
+
+                if (name.Parent is AssignmentExpressionSyntax assigned && assigned.Left == name || name.Parent is PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax
+                    || name.Parent is ArgumentSyntax { RefKindKeyword.RawKind: not 0 })
+                {
+                    notices.Add($"{Where(name)}: {name} (now an Angle) is written, by hand");
+                    continue;
+                }
+
+                edits.Add(new Edit(name.SpanStart, name.Span.Length, how.Access, 0));
             }
 
             foreach ((TextSpan span, (Row row, ExpressionSyntax at, bool nullable)) in carried)
@@ -188,6 +261,12 @@ internal static class AngleWrapper
                 if (carried.TryGetValue(inner.Span, out var c) && c.Row.Degrees == row.Degrees)
                 {
                     flows.Add(inner.Span);   // an angle passed on in its unit: nothing to write
+                    return;
+                }
+
+                if (inner is IdentifierNameSyntax id && uses.FirstOrDefault(u => u.Name.Span == id.Span).How is { PassesAsIs: true } how && how.Degrees == row.Degrees)
+                {
+                    flows.Add(id.Span);      // a retyped parameter passed on in its unit
                     return;
                 }
 
