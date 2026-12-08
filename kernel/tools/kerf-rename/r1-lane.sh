@@ -48,6 +48,9 @@ fi
 dotnet build "$proj" -c Release -nodeReuse:false -p:NuGetAudit=false > "$out/tool-build.log" \
   || { echo "The tool did not build: $out/tool-build.log"; exit 1; }
 dll="$(ls "$proj"/bin/Release/net10.0/kerf-rename.dll)"
+# The tool binds the solution as it compiles: restored, or every package's name is unbound and its renames missed
+dotnet restore Kerf.slnx -nodeReuse:false -p:NuGetAudit=false > "$out/restore.log" \
+  || { echo "The solution did not restore: $out/restore.log"; exit 1; }
 dotnet "$dll" apply-tsv --solution Kerf.slnx --tsv "$out/0.11.0.tsv" --map "$out/r1.map" \
   --assembly Kerf.Kernel.Foundation --assembly Kerf.Kernel.ModelingData --assembly Kerf.Kernel.ModelingAlgorithms \
   --assembly Kerf.Kernel.DataExchange --assembly Kerf.Modeling --assembly Kerf.Sketching \
