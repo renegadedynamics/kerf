@@ -246,11 +246,8 @@ public class ModelingLayerApiTests
 
     // What Wire.Connect does that Wire.FromEdges doesn't (rename spec, Q8): FromEdges adds the edges one by one, each
     // meeting the wire so far (OCCT's MakeWire.Add(edge)); Connect takes them in any order, joining them where their
-    // vertices coincide (MakeWire.Add(list)). The same square's edges, out of order, show it.
-    // KNOWN WRONG, pinned as found: FromEdges leaves out an edge that doesn't meet the wire so far and still succeeds,
-    // with no diagnostic. The owner's ruling (7 December 2026) sends it to a lane of its own (fix/from-edges-order), where
-    // FromEdges fails, names the edge and points to FromEdgesInAnyOrder; that lane turns the three lines marked below
-    // into a failure.
+    // vertices coincide (MakeWire.Add(list)). The same square's edges, out of order, show it: FromEdges refuses them,
+    // naming the edge that doesn't meet the wire so far (decision 3000; WireFromEdgesTests has the rest).
     [Fact]
     public void FromEdges_needs_the_edges_in_order_and_Connect_takes_them_in_any_order()
     {
@@ -259,9 +256,9 @@ public class ModelingLayerApiTests
 
         Assert.Equal(4, Wire.FromEdges(edges).Value.AllEdges().Length);
         Result<Wire> inGivenOrder = Wire.FromEdges(shuffled);
-        Assert.True(inGivenOrder.IsSuccess);                    // known wrong (fix/from-edges-order)
-        Assert.Equal(3, inGivenOrder.Value.AllEdges().Length);  // known wrong
-        Assert.Empty(inGivenOrder.Diagnostics);                 // known wrong
+        Assert.True(inGivenOrder.IsFailure);
+        Assert.True(inGivenOrder.Error!.TryGetValue("edge", out double edge));
+        Assert.Equal(1, edge);
 
         Wire connected = Wire.Connect(shuffled).Value;
         Assert.Equal(4, connected.AllEdges().Length);
