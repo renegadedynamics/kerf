@@ -36,7 +36,16 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <exception cref="ArithmeticException">The figure couldn't be confirmed to the tolerance (<see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/>,
         /// decision 2460).</exception>
-        public double IntegrateVolume(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Volume, options, massOnly: true).Mass();
+        public double IntegrateVolume(MassOptions? options = null)
+        {
+            Shape s = NotNull(shape.AsShape());
+            // Kerf (decision 7701): a frozen shape's figure with the default options is kept in its own frame, and read back by
+            // whoever measures it there again, the same integration of the same faces; not where the faces are asked to be
+            // integrated on several threads, which a caller may want to see done
+            return KeptVolumes.Keeps(options) && !ParallelVolumes.Current && s.Placement.IsIdentity && s.Orientation == Orientation.Forward
+                ? KeptVolumes.AtHome(s, options, IntegratedVolume)
+                : IntegratedVolume(s, options);
+        }
 
         /// <summary>The area of the shape's faces (<c>BRepGProp::SurfaceProperties</c>).</summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
@@ -430,6 +439,10 @@ public static class MeasureOperations
             // A mesh is classified as the solid it bounds (decision 2809), or this throws saying why it bounds none
             KeptClassifiers.State(MeshSolids.OrThrow(NotNull(shape.AsShape()), "A point's classification"), point, tolerance);
     }
+
+    /// <summary>The volume <paramref name="shape"/>'s faces bound, integrated with <paramref name="options"/>, never read from
+    /// <see cref="KeptVolumes"/>.</summary>
+    internal static double IntegratedVolume(Shape shape, MassOptions? options) => Integrate(shape, Dimension.Volume, options, massOnly: true).Mass();
 
     // A centre and moments follow a face's mass less closely than the mass does: 4e-6 out on a cylinder at 1e-6, exact from 1e-8 (decision 1808)
     private static readonly MassOptions Moments = new() { Tolerance = 1e-9 };

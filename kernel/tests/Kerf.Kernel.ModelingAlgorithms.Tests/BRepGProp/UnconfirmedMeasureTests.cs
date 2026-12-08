@@ -2,6 +2,7 @@
 
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Offsets;
@@ -85,6 +86,9 @@ public class UnconfirmedMeasureTests
         Solid box = Box();
         Shape grown = box.Offset(1).Value.Shape;
         Assert.Null(OffsetVolumes.Check(box, 1, JoinKind.Arc, grown, "the offset"));
-        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, Unconfirmable(() => OffsetVolumes.Check(box, 1, JoinKind.Arc, grown, "the offset"))?.Code);
+        // The offset kept both volumes, confirmed, when it checked itself (decision 7701): unfrozen copies of them, which nothing
+        // keeps, are measured afresh, where nothing confirms them
+        Shape input = TestCopies.ExactCopyForWrite(box, out _), made = TestCopies.ExactCopyForWrite(grown, out _);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, Unconfirmable(() => OffsetVolumes.Check(input, 1, JoinKind.Arc, made, "the offset"))?.Code);
     }
 }

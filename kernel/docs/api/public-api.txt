@@ -1647,6 +1647,7 @@ assembly Kerf.Kernel.ModelingAlgorithms
 public static class Kerf.Booleans.BooleanDiagnostics
   public static DiagnosticCode EmptyResult { get; }
   public static DiagnosticCode Failed { get; }
+  public static DiagnosticCode MadeAgainClosed { get; }
   public static DiagnosticCode NotSimplified { get; }
   public static DiagnosticCode Passed { get; }
   public static DiagnosticCode RetriedWithFuzzyTolerance { get; }

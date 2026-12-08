@@ -203,6 +203,25 @@ public class CrossingsApartTests
         }
     }
 
+    // Decision 7703 (the owner's perf decision 5): a result made again to close its faces' gaps says so, with how many there
+    // were and whether that closed them, as it's slow; a Boolean whose first result had none says nothing of it
+    [Fact]
+    public void A_result_made_again_to_close_its_gaps_says_so()
+    {
+        (Shape cylinder, Shape tool) = Inputs(500, 1e-10);
+        Assert.True(Gaps(Cut(500, 1e-10, 0)) > 0);
+        Result<ShapeWithHistory<Shape>> cut = cylinder.Cut(tool);
+        Assert.True(cut.IsSuccess);
+        Diagnostic said = Assert.Single(cut.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
+        Assert.False(said.IsError);
+        Assert.Contains("made again with its crossings held apart", said.Message);
+        Assert.Contains("and is the result", said.Message);
+        Assert.Equal(0, Gaps(cut.Value.Shape));
+
+        Shape plain = Solid.Box(10, 10, 10).Value.Shape.Cut(Solid.Cylinder(2, 20).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(5, 5, -5))).Value.Shape).Value.Shape;
+        Assert.DoesNotContain(Solid.Box(10, 10, 10).Value.Shape.Cut(plain).Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
+    }
+
     // The cut of radius 0.1, 2e-7 off, which decision 2228 failed and decision 2258 passed as right read through its vertex:
     // five gaps, 2.8e-4 apart as OCCT read it. The cylinders' sections there are the ellipses of crossing axes, a little off
     // the faces' edges; their curves on the faces now end where the edges do, and it's closed, OCCT's reading the public one

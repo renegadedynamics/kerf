@@ -1,4 +1,5 @@
 using System.Reflection;
+using Kerf.Booleans;
 using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
 
@@ -35,11 +36,13 @@ public class HoleTests
     private static void Near(double expected, double actual, double relative = 1e-7) =>
         Assert.True(Math.Abs(expected - actual) <= relative * Math.Abs(expected), $"expected {expected:R}, was {actual:R}");
 
-    // A success with no warnings, its volume as worked
+    // A success with no warnings, its volume as worked. Kernel decision 7703's word that the cut was made again to close its
+    // faces' gaps says only that it took longer: a tilted hole at a step's edge or a tube's bore has a crossing in a vertex's
+    // tolerance, which the kernel closes
     private static Part Cut(Result<Part> result, double volume, double relative = 1e-7)
     {
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error!.Message : "");
-        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.Diagnostics.Where(static d => d.Code != BooleanDiagnostics.MadeAgainClosed));
         Near(volume, result.Value.Volume, relative);
         Assert.True(result.Value.IsValid);
         return result.Value;
