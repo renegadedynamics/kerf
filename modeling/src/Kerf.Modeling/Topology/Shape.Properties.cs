@@ -250,7 +250,7 @@ public static partial class ShapeExtensions
         /// <summary>The smallest box in any orientation containing this shape.</summary>
         public OrientedBox OrientedBounds()
         {
-            return Kerf.Geometry.OrientedBox.FromOrientedBox(self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : self.AsShape().OrientedBounds());
+            return self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : self.AsShape().OrientedBounds();
         }
 
         // ---- Distances ----

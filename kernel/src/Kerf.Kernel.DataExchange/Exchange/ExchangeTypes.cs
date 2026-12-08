@@ -208,22 +208,22 @@ public sealed record ModelNode
 public enum LengthUnit
 {
     /// <summary>The millimetre.</summary>
-    Millimeter,
+    Millimeter = 0,
 
     /// <summary>The micrometre.</summary>
-    Micrometer,
+    Micrometer = 1,
 
     /// <summary>The centimetre.</summary>
-    Centimeter,
+    Centimeter = 2,
 
     /// <summary>The metre.</summary>
-    Meter,
+    Meter = 3,
 
     /// <summary>The inch.</summary>
-    Inch,
+    Inch = 4,
 
     /// <summary>The foot.</summary>
-    Foot,
+    Foot = 5,
 }
 
 /// <summary>The conversions of <see cref="LengthUnit"/>.</summary>
@@ -239,6 +239,19 @@ public static class LengthUnits
         LengthUnit.Meter => 1000.0,
         LengthUnit.Inch => 25.4,
         LengthUnit.Foot => 304.8,
+        _ => throw new KernelArgumentOutOfRangeException(nameof(unit), unit, "Not a length unit."),
+    };
+
+    /// <summary>The unit's symbol: "mm", "µm", "cm", "m", "in" or "ft".</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not one of the enum's units.</exception>
+    public static string Symbol(this LengthUnit unit) => unit switch
+    {
+        LengthUnit.Millimeter => "mm",
+        LengthUnit.Micrometer => "µm",
+        LengthUnit.Centimeter => "cm",
+        LengthUnit.Meter => "m",
+        LengthUnit.Inch => "in",
+        LengthUnit.Foot => "ft",
         _ => throw new KernelArgumentOutOfRangeException(nameof(unit), unit, "Not a length unit."),
     };
 }
@@ -346,9 +359,6 @@ public enum StepUncertainty
 
     /// <summary>The greatest tolerance.</summary>
     Greatest = 1,
-
-    /// <summary>OCCT's session value (<c>write.precision.val</c>).</summary>
-    Session = 2,
 }
 
 /// <summary>How STEP is written (AP214).</summary>
@@ -374,6 +384,12 @@ public sealed record StepWriteOptions
 
     /// <summary>The application protocol written (OCCT's <c>write.step.schema</c>).</summary>
     public StepSchema Schema { get; init; } = StepSchema.Ap214;
+
+    /// <summary>
+    /// The time stamp written in the header's FILE_NAME in place of the time of writing (an ISO 8601 time, for repeatable
+    /// output); null for the time of writing.
+    /// </summary>
+    public string? Timestamp { get; init; }
 
     /// <summary>
     /// Merge equal points, directions, lines, planes, circles and placements after the transfer, and remove the duplicates,

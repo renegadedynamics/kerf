@@ -110,7 +110,7 @@ public class SeamBoxTests(ITestOutputHelper output)
         BoundingBox sampled = BoundingBox.Of([.. points]);
         double size = sampled.Minimum.DistanceTo(sampled.Maximum);
 
-        BoundingBox loose = face.Bounds();
+        BoundingBox loose = face.Bounds(optimal: false);
         Assert.True(Short(loose, sampled, 1e-10 * size) <= 0, $"the loose box {loose.Minimum} .. {loose.Maximum} misses {sampled.Minimum} .. {sampled.Maximum}");
 
         OrientedBox oriented = face.OrientedBounds();
@@ -180,7 +180,7 @@ public class SeamBoxTests(ITestOutputHelper output)
         var (u, v) = face.UVBounds;
         BoundingBox sampled = FacePoints(offset, u, v, 1200, 40);
         double slack = 1e-10 * Math.Max(1, sampled.Minimum.DistanceTo(sampled.Maximum));
-        BoundingBox loose = face.Bounds();
+        BoundingBox loose = face.Bounds(optimal: false);
         Assert.True(Short(loose, sampled, slack) <= 0, $"the loose box {loose.Minimum} .. {loose.Maximum} misses points {sampled.Minimum} .. {sampled.Maximum}");
         var made = new Box();
         Kerf.Engine.Measurement.Bounds.AddOptimal(face, ref made, false, false, out int cuts);
@@ -430,7 +430,7 @@ public class SeamBoxTests(ITestOutputHelper output)
     {
         var (fu, fv) = face.UVBounds;
         BoundingBox points = FacePoints(surface, fu, fv, 120, 120);
-        checkBox($"{name}: face box", face.Bounds(), points);
+        checkBox($"{name}: face box", face.Bounds(optimal: false), points);
         checkOptimal($"{name}: face optimal box", face, surface, points);
     }
 
@@ -445,7 +445,7 @@ public class SeamBoxTests(ITestOutputHelper output)
             check($"{name}: curve box a period on", bounds.Box(a + curve.Period, b + curve.Period, 0), points);
         }
         Edge edge = Edge.FromCurve(curve, new Interval(a, b)).Value;
-        checkBox($"{name}: edge box", edge.Bounds(), points);
+        checkBox($"{name}: edge box", edge.Bounds(optimal: false), points);
         checkBox($"{name}: edge optimal box", edge.Bounds(optimal: true), points);
     }
 

@@ -109,7 +109,7 @@ public class PlaneTests
 
         plane = new Plane(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 0, 0)));
         Check.Near(new Vector3D(1, 0, 0), plane.ZDirection);
-        Assert.True(plane.ZDirection.Cross(plane.XDirection).Dot(plane.YDirection) > 0.99);
+        Assert.True(plane.ZDirection.ToVector().Cross(plane.XDirection).Dot(plane.YDirection) > 0.99);
 
         Assert.Throws<ArgumentException>(() => new Plane(new Axis(new Point3D(0, 0, 0), new Vector3D(0, 0, 1)), xDirection: new Vector3D(0, 0, 0)));
         var zero = Assert.Throws<ArgumentException>(() => new Plane(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, 0)));
@@ -170,7 +170,7 @@ public class PlaneTests
             Check.AlmostEqual(p.Origin, reversed.Origin, 6);
             Check.AlmostEqual(p.XDirection, reversed.XDirection, 6);
             Check.AlmostEqual(-p.ZDirection, reversed.ZDirection, 6);
-            Check.AlmostEqual((-p.ZDirection).Cross(p.XDirection).Normalized(), reversed.YDirection, 6);
+            Check.AlmostEqual((-p.ZDirection).ToVector().Cross(p.XDirection).Normalized(), reversed.YDirection, 6);
         }
     }
 
@@ -392,8 +392,8 @@ public class PlaneTests
         Check.AlmostEqual(new Vector3D(1, 0, 0), p.XDirection, 6);
         Check.AlmostEqual(new Vector3D(0, 1, 0), p.YDirection, 6);
         Check.AlmostEqual(new Vector3D(0, 0, 1), p.ZDirection, 6);
-        Check.AlmostEqual(p.XDirection.Cross(p.YDirection).Normalized(), p.ZDirection, 6);
-        Check.AlmostEqual(p.ZDirection.Cross(p.XDirection).Normalized(), p.YDirection, 6);
+        Check.AlmostEqual(p.XDirection.ToVector().Cross(p.YDirection).Normalized(), p.ZDirection, 6);
+        Check.AlmostEqual(p.ZDirection.ToVector().Cross(p.XDirection).Normalized(), p.YDirection, 6);
 
         Assert.Throws<ArgumentException>(() => Plane.FromXAndYDirections(new Point3D(0, 0, 0), new Vector3D(0, 0, 0), new Vector3D(0, 1, 0)));
         Assert.Throws<ArgumentException>(() => Plane.FromXAndYDirections(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 0)));

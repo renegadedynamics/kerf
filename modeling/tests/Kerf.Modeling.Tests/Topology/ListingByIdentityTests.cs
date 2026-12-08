@@ -141,7 +141,7 @@ public sealed class ListingByIdentityTests
         {
             Part box = new Box(20, 10, 6);
             var top = box.Faces().OrderBy(f => f.Center().Z).Last();
-            return Ops.Hollow(box, -1, new Ops.ModelOffsetOptions { Openings = [top] }).Value;
+            return Ops.Hollow(box, -1, new ModelOffsetOptions { Openings = [top] }).Value;
         });
         yield return ("pattern", () =>
         {

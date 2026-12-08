@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -273,13 +272,13 @@ public sealed class ModelHistory
             if (piece.Type == ShapeKind.Solid || named.Contains(piece))
                 continue;
             boxes ??= new BoundingBox?[givenSubs.Length];
-            var box = piece.Bounds();
+            var box = piece.Bounds(optimal: false);
             for (int i = 0; i < givenSubs.Length; i++)
             {
                 var sub = givenSubs[i];
                 if (sub.Type != piece.Type)
                     continue;
-                boxes[i] ??= Margined(sub.Bounds());
+                boxes[i] ??= Margined(sub.Bounds(optimal: false));
                 if (Holds(boxes[i]!.Value, box) && LiesOn(piece, sub))
                     return false;
             }

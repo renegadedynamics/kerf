@@ -3,65 +3,65 @@ using System.Collections.Immutable;
 
 namespace Kerf.Modeling;
 
+/// <summary>How <see cref="ControlledLoft"/> joins its sections and leaves its ends.</summary>
+public sealed record ModelLoftOptions
+{
+    /// <summary>The defaults: an open loft, seams and connectors chosen, paired by arc length, free at both ends.</summary>
+    public static ModelLoftOptions Default { get; } = new();
+
+    /// <summary>A ring: the last section joined back to the first (three sections or more, and no end conditions).</summary>
+    public bool Closed { get; init; }
+
+    /// <summary>
+    /// Each section's seam, where its first face starts, one for every section; empty (the default) to have them chosen:
+    /// carried along each pair's connectors from the first connector given, and where a pair has none, the point
+    /// whose pairing with the section before lies closest (decision 2713). <see cref="LoftReport.Seams"/> says which.
+    /// </summary>
+    /// <exception cref="ArgumentException">A seam is null.</exception>
+    public ImmutableArray<SectionPoint> Seams
+    {
+        get;
+        init => field = value.IsDefault ? [] : value.Any(s => s is null)
+            ? throw new ArgumentException("A seam can't be null.", nameof(value))
+            : value;
+    } = [];
+
+    /// <summary>
+    /// The points joined between consecutive sections, besides the seams: the loft runs straight from each connector's
+    /// start to its end, an edge of the solid along it. A pair of sections with none, where no seams are given, has
+    /// its corners joined in order where both have as many and both seams are corners.
+    /// </summary>
+    /// <exception cref="ArgumentException">A connector is null.</exception>
+    public ImmutableArray<LoftConnector> Connectors
+    {
+        get;
+        init => field = value.IsDefault ? [] : value.Any(c => c is null || c.From is null || c.To is null)
+            ? throw new ArgumentException("A connector and its two points can't be null.", nameof(value))
+            : value;
+    } = [];
+
+    /// <summary>How the sections' points are paired between those joined: by arc length (the default) or parameter.</summary>
+    public LoftPairing Pairing { get; init; } = LoftPairing.ArcLength;
+
+    /// <summary>How the loft leaves its first section: free (the default), square to it, or tangent to faces.</summary>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    public LoftEnd Start
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = new LoftEnd.Free();
+
+    /// <summary>How the loft arrives at its last section: free (the default), square to it, or tangent to faces.</summary>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    public LoftEnd End
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = new LoftEnd.Free();
+}
+
 public static partial class Operations
 {
-    /// <summary>How <see cref="ControlledLoft"/> joins its sections and leaves its ends.</summary>
-    public sealed record ModelLoftOptions
-    {
-        /// <summary>The defaults: an open loft, seams and connectors chosen, paired by arc length, free at both ends.</summary>
-        public static ModelLoftOptions Default { get; } = new();
-
-        /// <summary>A ring: the last section joined back to the first (three sections or more, and no end conditions).</summary>
-        public bool Closed { get; init; }
-
-        /// <summary>
-        /// Each section's seam, where its first face starts, one for every section; empty (the default) to have them chosen:
-        /// carried along each pair's connectors from the first connector given, and where a pair has none, the point
-        /// whose pairing with the section before lies closest (decision 2713). <see cref="LoftReport.Seams"/> says which.
-        /// </summary>
-        /// <exception cref="ArgumentException">A seam is null.</exception>
-        public ImmutableArray<SectionPoint> Seams
-        {
-            get;
-            init => field = value.IsDefault ? [] : value.Any(s => s is null)
-                ? throw new ArgumentException("A seam can't be null.", nameof(value))
-                : value;
-        } = [];
-
-        /// <summary>
-        /// The points joined between consecutive sections, besides the seams: the loft runs straight from each connector's
-        /// start to its end, an edge of the solid along it. A pair of sections with none, where no seams are given, has
-        /// its corners joined in order where both have as many and both seams are corners.
-        /// </summary>
-        /// <exception cref="ArgumentException">A connector is null.</exception>
-        public ImmutableArray<LoftConnector> Connectors
-        {
-            get;
-            init => field = value.IsDefault ? [] : value.Any(c => c is null || c.From is null || c.To is null)
-                ? throw new ArgumentException("A connector and its two points can't be null.", nameof(value))
-                : value;
-        } = [];
-
-        /// <summary>How the sections' points are paired between those joined: by arc length (the default) or parameter.</summary>
-        public LoftPairing Pairing { get; init; } = LoftPairing.ArcLength;
-
-        /// <summary>How the loft leaves its first section: free (the default), square to it, or tangent to faces.</summary>
-        /// <exception cref="ArgumentNullException">The condition is null.</exception>
-        public LoftEnd Start
-        {
-            get;
-            init => field = value ?? throw new ArgumentNullException(nameof(value));
-        } = new LoftEnd.Free();
-
-        /// <summary>How the loft arrives at its last section: free (the default), square to it, or tangent to faces.</summary>
-        /// <exception cref="ArgumentNullException">The condition is null.</exception>
-        public LoftEnd End
-        {
-            get;
-            init => field = value ?? throw new ArgumentNullException(nameof(value));
-        } = new LoftEnd.Free();
-    }
-
     /// <summary>
     /// A solid lofted through closed sections (wires, or faces without holes) whose points are joined as asked: seams and
     /// connectors between consecutive sections, paired by arc length or parameter between them, and its ends free,

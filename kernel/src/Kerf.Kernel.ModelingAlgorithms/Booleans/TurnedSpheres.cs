@@ -181,7 +181,7 @@ internal static class TurnedSpheres
                     if (seen.Add(faces.Current()))
                     {
                         Face face = ShapeCasts.Face(faces.Current());
-                        _faces.Add((face, faces.Current().Bounds()));
+                        _faces.Add((face, faces.Current().Bounds(optimal: false)));
                         if (Tool.Surface(face) is SphericalSurface sphere)
                         {
                             _spheres.Add((face, sphere.Origin, sphere.Radius));
@@ -193,7 +193,7 @@ internal static class TurnedSpheres
                     Edge edge = ShapeCasts.Edge(edges.Current());
                     if (seen.Add(edge) && !Tool.Degenerated(edge))
                     {
-                        _edges.Add((edge, edges.Current().Bounds()));
+                        _edges.Add((edge, edges.Current().Bounds(optimal: false)));
                     }
                 }
                 for (var vertices = new Explorer(shape, ShapeKind.Vertex); vertices.More(); vertices.Next())

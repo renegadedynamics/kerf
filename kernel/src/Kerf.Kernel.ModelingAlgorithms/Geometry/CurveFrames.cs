@@ -14,10 +14,10 @@ namespace Kerf.Geometry;
 public enum CurveFrameMode
 {
     /// <summary>The Frenet frame: the normal points to the centre of curvature, so it can flip where the curve straightens.</summary>
-    Frenet,
+    Frenet = 0,
 
     /// <summary>The corrected Frenet frame: it turns as little as it can, as a profile swept along the curve does.</summary>
-    CorrectedFrenet,
+    CorrectedFrenet = 1,
 }
 
 /// <summary>A frame on a curve: its point, and the unit tangent, normal and binormal there.</summary>

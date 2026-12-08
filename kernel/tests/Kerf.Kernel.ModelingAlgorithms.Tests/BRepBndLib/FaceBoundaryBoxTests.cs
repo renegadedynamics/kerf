@@ -340,7 +340,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         foreach (var (name, box) in new[]
                  {
                      ("optimal", optimal), ("whole shape's optimal", whole.Bounds(optimal: true)),
-                     ("loose", face.Bounds()), ("whole shape's loose", whole.Bounds()),
+                     ("loose", face.Bounds(optimal: false)), ("whole shape's loose", whole.Bounds(optimal: false)),
                  })
         {
             double trimShort = Short(box, trim), curvesShort = Short(box, curves);
@@ -471,7 +471,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         foreach (var (name, face) in faces)
         {
             var (trim, _, _) = Reference(face);
-            foreach (var (which, box) in new[] { ("optimal", face.Bounds(optimal: true)), ("loose", face.Bounds()) })
+            foreach (var (which, box) in new[] { ("optimal", face.Bounds(optimal: true)), ("loose", face.Bounds(optimal: false)) })
             {
                 double shortBy = Short(box, trim);
                 output.WriteLine($"{name}: {which} box short of the face by {shortBy:G3}");

@@ -290,8 +290,8 @@ public static partial class SolidExtensions
         /// side is ruled exactly to its own offset at the far end (decision 2927), or, where a wire's can't be, the wire is
         /// lofted to its offset, saying why. <paramref name="flipInner"/> tapers holes the opposite way, for mould release.
         /// <paramref name="maxDeviation"/> is how far a taper's sides that aren't drafted may stray from the taper's and still be built,
-        /// with the warning <see cref="ModelingDiagnostics.TaperApproximate"/> (<see cref="Operations.ModelExtrudeOptions.MaxTaperDeviation"/>).
-        /// <paramref name="corners"/> is how the outline's corners are made (<see cref="Operations.ModelExtrudeOptions.TaperCorners"/>):
+        /// with the warning <see cref="ModelingDiagnostics.TaperApproximate"/> (<see cref="ModelExtrudeOptions.MaxTaperDeviation"/>).
+        /// <paramref name="corners"/> is how the outline's corners are made (<see cref="ModelExtrudeOptions.TaperCorners"/>):
         /// sharp, or rounded where the taper opens them out, at <paramref name="roundedAt"/>, the profile's vertices to round,
         /// or at every such corner where it is null or empty.
         /// </summary>
@@ -299,12 +299,12 @@ public static partial class SolidExtensions
         /// The taper can't be built right: its profile's outline changes shape before the far end
         /// (<see cref="ModelingDiagnostics.TaperChangesShape"/>, saying how far along as its <see cref="DiagnosticValue.Bound"/>), the
         /// kernel can't offset the outline (<see cref="ModelingDiagnostics.TaperNotOffset"/>), or the solid built isn't the taper
-        /// (<see cref="ModelingDiagnostics.TaperInexact"/>). <see cref="Operations.Extrude(IShape, double, Operations.ModelExtrudeOptions?)"/>
+        /// (<see cref="ModelingDiagnostics.TaperInexact"/>). <see cref="Operations.Extrude(IShape, double, ModelExtrudeOptions?)"/>
         /// returns them as a failed result.
         /// </exception>
         /// <exception cref="ArgumentException">Vertices to round are given with sharp corners, or one isn't a vertex of the profile.</exception>
         public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true,
-                                         double maxDeviation = Operations.ModelExtrudeOptions.DefaultMaxTaperDeviation,
+                                         double maxDeviation = ModelExtrudeOptions.DefaultMaxTaperDeviation,
                                          TaperCorners corners = TaperCorners.Sharp, IEnumerable<Vertex>? roundedAt = null)
         {
             if (!(double.IsFinite(maxDeviation) && maxDeviation >= 0))
@@ -372,7 +372,7 @@ public static partial class SolidExtensions
         /// <paramref name="normalOverride"/> says which way is up, flipping the face's normal if it points the other way.
         /// </summary>
         /// <exception cref="ModelingException">The surface can't be thickened (<see cref="ModelingDiagnostics.ThickenFailed"/>,
-        /// or the kernel's code): the shorthand of <see cref="Operations.Thicken(IShape, double, Operations.ModelThickenOptions?)"/>.</exception>
+        /// or the kernel's code): the shorthand of <see cref="Operations.Thicken(IShape, double, ModelThickenOptions?)"/>.</exception>
         public static Solid Thicken(IShape2D surface, double depth, Vector3D? normalOverride = null) =>
             double.IsFinite(depth) && depth != 0
                 ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(surface, depth, normalOverride))
@@ -423,7 +423,7 @@ public static partial class SolidExtensions
         Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, true, deviationLimit, index, rounding: rounding));
 
     /// <summary>
-    /// The corners a taper rounds, from <see cref="Operations.ModelExtrudeOptions.TaperCorners"/> and the vertices to round
+    /// The corners a taper rounds, from <see cref="ModelExtrudeOptions.TaperCorners"/> and the vertices to round
     /// (<paramref name="at"/>, empty for every corner the taper opens out), checked against the faces extruded: null for
     /// sharp corners. Vertices given with sharp corners would round nothing, and one that isn't a vertex of any of
     /// <paramref name="faces"/> would round nothing either, so each is refused.
@@ -453,7 +453,7 @@ public static partial class SolidExtensions
     /// the caller's to collect.
     /// </summary>
     internal static Solid ExtrudeTaperExactly(Face profile, Vector3D direction, double taper, bool flipInner, TaperOutline.Rounding? rounding = null) =>
-        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, flipInner, Operations.ModelExtrudeOptions.DefaultMaxTaperDeviation,
+        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, flipInner, ModelExtrudeOptions.DefaultMaxTaperDeviation,
                                                                         exactOnly: true, rounding: rounding));
 
     private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner, double deviationLimit, int? index = null,

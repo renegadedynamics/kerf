@@ -171,11 +171,11 @@ public class PublicMemberTests
         var (x, y, z) = Vertex.Make(1, 2, 3);
         Assert.Equal((1.0, 2.0, 3.0), (x, y, z));
 
-        Assert.Equal(["µm", "mm", "cm", "m", "in", "ft", "g", "kg", "lb"],
-                     new[] { LengthUnit.Micrometer, LengthUnit.Millimeter, LengthUnit.Centimeter, LengthUnit.Meter, LengthUnit.Inch, LengthUnit.Foot, LengthUnit.Gram, LengthUnit.Kilogram, LengthUnit.Pound }.Select(u => u.Symbol()));
+        Assert.Equal(["µm", "mm", "cm", "m", "in", "ft"],
+                     new[] { LengthUnit.Micrometer, LengthUnit.Millimeter, LengthUnit.Centimeter, LengthUnit.Meter, LengthUnit.Inch, LengthUnit.Foot }.Select(u => u.Symbol()));
         Assert.Throws<ArgumentOutOfRangeException>(() => ((LengthUnit)999).Symbol());
         Assert.Equal([1.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], new GeneralTransform3D().TransposedList());
-        Assert.True(new MeshOptions(0.1, 0.2) with { IsRelative = true, LinearDeflection = 0.3, AngularDeflection = 0.4 } is { IsRelative: true, LinearDeflection: 0.3, AngularDeflection: 0.4 });
+        Assert.True(new MeshOptions { LinearDeflection = 0.1, AngularDeflection = 0.2 } with { IsRelative = true, LinearDeflection = 0.3, AngularDeflection = 0.4 } is { IsRelative: true, LinearDeflection: 0.3, AngularDeflection: 0.4 });
 
         BoundingBox box = new Box(2, 2, 2).Bounds();
         Assert.Equal(1, box.Maximum.X, 9);
@@ -240,7 +240,7 @@ public class PublicMemberTests
         Assert.Equal(2, Split(vertical, cutter, Keep.Top).Value.Area, 6);
 
         Edge path = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 4));
-        Assert.Equal(4 * 4, Sweep((Shape)new Rectangle(2, 2), path, new Kerf.Modeling.Operations.ModelSweepOptions { IsFrenet = true }).Value.Volume, 3);
+        Assert.Equal(4 * 4, Sweep((Shape)new Rectangle(2, 2), path, new ModelSweepOptions { IsFrenet = true }).Value.Volume, 3);
         Assert.Equal(2 * 4, Sweep(new Curve([Edge.MakeLine(new Point3D(-1, 0, 0), new Point3D(1, 0, 0))]), path).Value.Area, 3);
 
         Check.Near(new Point3D(1, 1, 0), ProjectPoints([Vertex.Make(1, 1, 5)], Plane.XY)[0]);
@@ -254,7 +254,7 @@ public class PublicMemberTests
         Assert.Equal(4 - 0.04 + Math.PI * 0.01, Fillet(corner, corner.Vertices()[0], 0.2).Value.Area, 6);
         Assert.Equal(8, flat.Volume, 6);
 
-        var thicken = new Kerf.Modeling.Operations.ModelThickenOptions { Clean = true, NormalOverride = new Vector3D(0, 0, 1) };
+        var thicken = new ModelThickenOptions { Clean = true, NormalOverride = new Vector3D(0, 0, 1) };
         Assert.Equal(4, Thicken(square, 1, thicken).Value.Volume, 6);
 
         Assert.Equal(4, Kerf.Measurement.MeasureOperations.IntegrateArea(OneD.OffsetFace(square, 0.1)), 6);

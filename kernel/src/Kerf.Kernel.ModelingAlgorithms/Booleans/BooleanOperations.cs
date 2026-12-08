@@ -151,7 +151,7 @@ public static class BooleanOperations
         {
             return false;
         }
-        Kerf.Geometry.BoundingBox box = result.Bounds();
+        Kerf.Geometry.BoundingBox box = result.Bounds(optimal: false);
         return largest > Math.Max(band, Math.Min(2 * vertices, box.IsEmpty ? 0 : SizeOfVertex * box.Minimum.DistanceTo(box.Maximum)));
     }
 
@@ -416,7 +416,7 @@ public static class BooleanOperations
         options ??= BooleanOptions.Default;
         var analysis = new ShapeToleranceAnalysis();
         double tolerance = shapes.Max(s => analysis.Tolerance(s, 1));
-        double size = shapes.Max(static s => s.Bounds() is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
+        double size = shapes.Max(static s => s.Bounds(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
         foreach (double times in FuzzyOfTolerance)
         {
             double fuzzy = times * tolerance;
@@ -896,7 +896,7 @@ public static class BooleanOperations
             {
                 if (size < 0)
                 {
-                    size = arguments.Concat(tools).Max(static s => s.Bounds() is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
+                    size = arguments.Concat(tools).Max(static s => s.Bounds(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
                 }
                 if (!(fuzzy <= FuzzyOfSize * size))
                 {

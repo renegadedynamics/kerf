@@ -224,7 +224,7 @@ public class MadeByTests
         var path = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30));
         Part[] made =
         [
-            Ops.Extrude(profile, 5, new Ops.ModelExtrudeOptions { Taper = 5 }).Value,
+            Ops.Extrude(profile, 5, new ModelExtrudeOptions { Taper = 5 }).Value,
             Ops.Sweep(profile, path).Value,
             Ops.Thicken(profile, 2).Value,
             Ops.Revolve(new Translation(20, 0, 0) * new Rectangle(4, 4), Axis.Y, 90).Value,
@@ -246,7 +246,7 @@ public class MadeByTests
         // (rule B, decision 2758)
         var box = new Box(20, 20, 20);
         var top = box.Faces().Single(f => Near(f.Center().Z, 10));
-        var shell = Ops.Offset(box, -2, new Ops.ModelOffsetOptions { Openings = [top] }).Value;
+        var shell = Ops.Offset(box, -2, new ModelOffsetOptions { Openings = [top] }).Value;
         Assert.NotNull(shell.History);
         var boxes = shell.FacesMadeBy(box);
         Assert.True(boxes.IsSuccess, boxes.Error?.Message);
@@ -359,7 +359,7 @@ public class MadeByTests
         foreach (var clean in new[] { false, true })
         {
             var top = Plate.Faces().Single(f => Near(f.Center().Z, 5));
-            var up = Ops.Extrude(top, 3, new Ops.ModelExtrudeOptions { Clean = clean }).Value;
+            var up = Ops.Extrude(top, 3, new ModelExtrudeOptions { Clean = clean }).Value;
             var plateFirst = Plate + up;
             var upFirst = up + Plate;
             foreach (var step in new Part[] { Plate, up })

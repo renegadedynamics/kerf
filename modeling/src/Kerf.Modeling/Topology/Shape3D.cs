@@ -70,11 +70,7 @@ public static partial class Shape3DExtensions
                 // BRepFilletAPI_MakeChamfer's Add of two distances on the face
                 specs.Add(new EdgeChamfer(edge, length, distance2, ReferenceFace: topoFace));
             }
-            var kernelOptions = options is null ? null : new ChamferOptions
-            {
-                TightCorners = options.TightCorners == Kerf.Fillets.TightCorners.Collapse ? Kerf.Fillets.TightCorners.Collapse : Kerf.Fillets.TightCorners.Refuse,
-                Timeout = options.Timeout,
-            };
+            var kernelOptions = options;
             var chamfered = self.AsShape().Chamfer(specs, kernelOptions);
             // A broken result's error already says the chamfer couldn't be built at its length (decision 1985)
             if (!chamfered.TryGetValue(out var built))
@@ -320,7 +316,7 @@ public static partial class Shape3DExtensions
 
         /// <summary>
         /// This shape offset by <paramref name="thickness"/> (positive outwards), with <paramref name="openings"/> removed:
-        /// <see cref="Operations.Offset(Part, double, Operations.ModelOffsetOptions?)"/>'s solids, which returns the failure this
+        /// <see cref="Operations.Offset(Part, double, ModelOffsetOptions?)"/>'s solids, which returns the failure this
         /// throws as a <see cref="ModelingException"/>.
         /// </summary>
         internal Shape Offset3D(IEnumerable<Face>? openings, double thickness, double tolerance = 0.0001, JoinKind kind = JoinKind.Arc)

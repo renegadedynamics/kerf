@@ -1,5 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Geometry;
+
 namespace Kerf.Fillets;
 
 /// <summary>The codes of fillets and chamfers: <c>fillet.*</c>, one property per code (design-rules 1, N7).</summary>
@@ -40,6 +42,8 @@ public static class FilletDiagnostics
     /// </summary>
     public static DiagnosticCode SelfIntersecting { get; } = new("fillet.self-intersecting");
 
+    /// <summary>An error: the size of a 2D fillet or chamfer at a corner couldn't be computed (no arc or line of that size
+    /// touches both edges there): <c>fillet.computation-error</c>.</summary>
     public static DiagnosticCode SizeNotComputed { get; } = new("fillet.computation-error");
 
     /// <summary>

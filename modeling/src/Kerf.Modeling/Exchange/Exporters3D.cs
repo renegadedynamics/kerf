@@ -3,34 +3,6 @@ using Kerf.Exchange;
 
 namespace Kerf.Modeling;
 
-/// <summary>How <c>ExportStep</c> writes STEP.</summary>
-public sealed record StepExportOptions
-{
-    /// <summary>The options by default: millimetres, with pcurves, at the average precision, stamped with the time of writing.</summary>
-    public static StepWriteOptions Default { get; } = new();
-
-    /// <summary>
-    /// The length unit the file is written in, the model's millimetres converted to it (a 10 mm box written in inches
-    /// holds 0.3937…; decision 2707); a unit that isn't a length throws <see cref="ArgumentException"/> when used.
-    /// </summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
-
-    /// <summary>Whether edges keep their curves on surfaces.</summary>
-    public bool WriteParametricCurves { get; init; } = true;
-
-    /// <summary>The precision the file declares.</summary>
-    public StepUncertainty PrecisionMode { get; init; } = StepUncertainty.Average;
-
-    /// <summary>An ISO 8601 time stamp in place of the time of writing in the header, for repeatable output.</summary>
-    public string? Timestamp { get; init; }
-
-    /// <summary>
-    /// Merge equal points, directions, lines, planes, circles and placements, for a smaller file holding the same shapes.
-    /// Off by default.
-    /// </summary>
-    public bool CleanDuplicates { get; init; }
-}
-
 /// <summary>
 /// The tolerances the mesh exports mesh to (decision 2705): <c>Tolerance</c>, the most a facet may stand off the true
 /// surface, a distance in the model's units (millimetres) whatever the model's size; and <c>Angle</c>, the most two
@@ -48,6 +20,32 @@ internal static class ExportTolerances
     /// <summary>The writers' mark: Kerf.Modeling, as STEP's originating system.</summary>
     public const string Producer = "Kerf.Modeling";
 
+    /// <summary>The modelling layer's STEP options where none are given: millimetres, with pcurves, average precision.</summary>
+    public static readonly StepWriteOptions Step = new();
+
+    /// <summary>The modelling layer's STL options where none are given: binary, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
+    public static readonly StlWriteOptions Stl = new() { LinearDeflection = Tolerance, AngularDeflection = Angle, Producer = Producer };
+
+    /// <summary>The modelling layer's glTF options where none are given: JSON, from millimetres, to 0.01 mm and 0.1 radians,
+    /// marked "Kerf.Modeling".</summary>
+    public static readonly GltfWriteOptions Gltf = new() { Binary = false, LinearDeflection = Tolerance, AngularDeflection = Angle, Producer = Producer };
+
+    /// <summary>The modelling layer's 3MF options where none are given: millimetres, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
+    public static readonly ThreeMfWriteOptions ThreeMf = new() { LinearDeflection = Tolerance, AngularDeflection = Angle, Producer = Producer };
+
+    /// <summary>
+    /// The modelling layer's shapes are in millimetres: a write option's <c>Unit</c> is the shapes' unit, so it must be
+    /// millimetres here; the file's unit is <c>FileUnit</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The unit isn't millimetres.</exception>
+    public static void Millimetres(LengthUnit unit, string name)
+    {
+        if (unit != LengthUnit.Millimeter)
+        {
+            throw new ArgumentException($"Kerf.Modeling's shapes are in millimetres, so {name}.Unit must be Millimeter; to write the file in {unit}, set FileUnit (before 0.11, Unit was the file's unit).", name);
+        }
+    }
+
     public static double Checked(double value, string name) =>
         value > 0 && double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(name, value, "The tolerance must be a finite number more than zero.");
 
@@ -58,74 +56,6 @@ internal static class ExportTolerances
             : stl && value is not null && value.TrimStart().StartsWith("solid", StringComparison.OrdinalIgnoreCase)
                 ? throw new ArgumentException("An STL's mark can't begin \"solid\": a binary file would look like text.", name)
                 : value;
-}
-
-/// <summary>How <c>ExportStl</c> meshes and writes STL.</summary>
-public sealed record StlExportOptions
-{
-    /// <summary>The options by default: binary, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
-    public static StlWriteOptions Default { get; } = new();
-
-    /// <summary>The most a facet may stand off the true surface, in millimetres (decision 2705).</summary>
-    public double LinearDeflection { get; init => field = ExportTolerances.Checked(value, nameof(LinearDeflection)); } = ExportTolerances.Tolerance;
-
-    /// <summary>The most two neighbouring facets may turn, in radians.</summary>
-    public double AngularDeflection { get; init => field = ExportTolerances.Checked(value, nameof(AngularDeflection)); } = ExportTolerances.Angle;
-
-    /// <summary>Whether to write ASCII rather than binary.</summary>
-    public bool Ascii { get; init; }
-
-    /// <summary>
-    /// The writer's mark (decision 2706): the binary header's text, or the name after <c>solid</c> in ASCII; null for
-    /// none. Printable ASCII of at most 80 characters, not beginning "solid"; another throws as it is set.
-    /// </summary>
-    public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer), stl: true); } = ExportTolerances.Producer;
-}
-
-/// <summary>How <c>ExportGltf</c> meshes and writes glTF.</summary>
-public sealed record GltfExportOptions
-{
-    /// <summary>The options by default: JSON, from millimetres, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
-    public static GltfWriteOptions Default { get; } = new();
-
-    /// <summary>The shape's length unit, turned into metres as glTF wants; a unit that isn't a length throws <see cref="ArgumentException"/> when used.</summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
-
-    /// <summary>Whether to write binary (<c>.glb</c>) rather than JSON (<c>.gltf</c>).</summary>
-    public bool Binary { get; init; }
-
-    /// <summary>The most a facet may stand off the true surface, in the model's units (decision 2705).</summary>
-    public double LinearDeflection { get; init => field = ExportTolerances.Checked(value, nameof(LinearDeflection)); } = ExportTolerances.Tolerance;
-
-    /// <summary>The most two neighbouring facets may turn, in radians.</summary>
-    public double AngularDeflection { get; init => field = ExportTolerances.Checked(value, nameof(AngularDeflection)); } = ExportTolerances.Angle;
-
-    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); null for none. Printable ASCII, at most
-    /// 80 characters; another throws as it is set.</summary>
-    public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer)); } = ExportTolerances.Producer;
-}
-
-/// <summary>How <c>Export3mf</c> meshes and writes 3MF.</summary>
-public sealed record ThreeMfExportOptions
-{
-    /// <summary>The options by default: millimetres, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
-    public static ThreeMfWriteOptions Default { get; } = new();
-
-    /// <summary>
-    /// The length unit the file is written in, the model's millimetres converted to it (decision 2707); a unit that isn't a
-    /// length throws <see cref="ArgumentException"/> when used.
-    /// </summary>
-    public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
-
-    /// <summary>The most a facet may stand off the true surface, in millimetres (decision 2705).</summary>
-    public double LinearDeflection { get; init => field = ExportTolerances.Checked(value, nameof(LinearDeflection)); } = ExportTolerances.Tolerance;
-
-    /// <summary>The most two neighbouring facets may turn, in radians.</summary>
-    public double AngularDeflection { get; init => field = ExportTolerances.Checked(value, nameof(AngularDeflection)); } = ExportTolerances.Angle;
-
-    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); null for none. Printable ASCII, at
-    /// most 80 characters; another throws as it is set.</summary>
-    public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer)); } = ExportTolerances.Producer;
 }
 
 /// <summary>
@@ -176,16 +106,10 @@ public static class Exporters3D
     public static Result ExportStep(IShape shape, Stream stream, StepWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        options ??= StepWriteOptions.Default;
-        var writeOptions = new StepWriteOptions
-        {
-            // The model is in millimetres, converted to the unit asked for (decision 2707)
-            Unit = LengthUnit.Millimeter,
-            FileUnit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
-            WriteParametricCurves = options.WriteParametricCurves,
-            Uncertainty = (StepUncertainty)(int)options.PrecisionMode,
-            CleanDuplicates = options.CleanDuplicates,
-        };
+        options ??= ExportTolerances.Step;
+        // The model is in millimetres, converted to the file's unit (decision 2707)
+        ExportTolerances.Millimetres(options.Unit, nameof(options));
+        var writeOptions = options;
         return Export(shape, () =>
         {
             using var text = new MemoryStream();
@@ -209,7 +133,7 @@ public static class Exporters3D
     public static Result ExportStl(IShape shape, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        options ??= StlWriteOptions.Default;
+        options ??= ExportTolerances.Stl;
         var writeOptions = new StlWriteOptions { Ascii = options.Ascii, LinearDeflection = options.LinearDeflection, AngularDeflection = options.AngularDeflection, Producer = options.Producer };
         return Export(shape, () => Stl.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
     }
@@ -226,7 +150,7 @@ public static class Exporters3D
     public static Result ExportGltf(IShape shape, Stream stream, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var writeOptions = GltfOptions(options ?? GltfWriteOptions.Default);
+        var writeOptions = GltfOptions(options ?? ExportTolerances.Gltf);
         return Export(shape, () => Gltf.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
     }
 
@@ -237,7 +161,7 @@ public static class Exporters3D
     public static Result ExportGltf(IShape shape, string path, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(path);
-        options ??= GltfWriteOptions.Default;
+        options ??= ExportTolerances.Gltf;
         if (options.Binary)
             return ToFile(path, s => ExportGltf(shape, s, options, cancellationToken));
         var writeOptions = GltfOptions(options);
@@ -265,16 +189,10 @@ public static class Exporters3D
     public static Result ExportThreeMf(IShape shape, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        options ??= ThreeMfWriteOptions.Default;
-        var writeOptions = new ThreeMfWriteOptions
-        {
-            // The model is in millimetres, converted to the unit asked for (decision 2707)
-            Unit = LengthUnit.Millimeter,
-            FileUnit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
-            LinearDeflection = options.LinearDeflection,
-            AngularDeflection = options.AngularDeflection,
-            Producer = options.Producer,
-        };
+        options ??= ExportTolerances.ThreeMf;
+        // The model is in millimetres, converted to the file's unit (decision 2707)
+        ExportTolerances.Millimetres(options.Unit, nameof(options));
+        var writeOptions = options;
         return Export(shape, () => ThreeMf.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
     }
 
@@ -306,14 +224,14 @@ public static class Exporters3D
     public static Task<Result> ExportStepAsync(IShape shape, Stream stream, StepWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        ExchangeUnits.LengthUnit((options ?? StepWriteOptions.Default).Unit, "unit");
+        ExportTolerances.Millimetres((options ?? ExportTolerances.Step).Unit, nameof(options));
         return AsyncIo.ToStreamAsync(stream, s => ExportStep(shape, s, options, cancellationToken), cancellationToken);
     }
 
     /// <summary>Writes a shape to a STEP file asynchronously (see the stream form). A missing folder throws at once.</summary>
     public static Task<Result> ExportStepAsync(IShape shape, string path, StepWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ExchangeUnits.LengthUnit((options ?? StepWriteOptions.Default).Unit, "unit");
+        ExportTolerances.Millimetres((options ?? ExportTolerances.Step).Unit, nameof(options));
         return AsyncIo.ToFileAsync(path, s => ExportStep(shape, s, options, cancellationToken), cancellationToken);
     }
 
@@ -340,7 +258,7 @@ public static class Exporters3D
     public static Task<Result> ExportGltfAsync(IShape shape, Stream stream, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        ExchangeUnits.LengthUnit((options ?? GltfWriteOptions.Default).Unit, "unit");
+        ExchangeUnits.LengthUnit((options ?? ExportTolerances.Gltf).Unit, "unit");
         return AsyncIo.ToStreamAsync(stream, s => ExportGltf(shape, s, options, cancellationToken), cancellationToken);
     }
 
@@ -351,7 +269,7 @@ public static class Exporters3D
     public static Task<Result> ExportGltfAsync(IShape shape, string path, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(path);
-        options ??= GltfWriteOptions.Default;
+        options ??= ExportTolerances.Gltf;
         var writeOptions = GltfOptions(options);
         if (options.Binary)
             return AsyncIo.ToFileAsync(path, s => ExportGltf(shape, s, options, cancellationToken), cancellationToken);
@@ -384,14 +302,14 @@ public static class Exporters3D
     public static Task<Result> ExportThreeMfAsync(IShape shape, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        ExchangeUnits.LengthUnit((options ?? ThreeMfWriteOptions.Default).Unit, "unit");
+        ExportTolerances.Millimetres((options ?? ExportTolerances.ThreeMf).Unit, nameof(options));
         return AsyncIo.ToStreamAsync(stream, s => ExportThreeMf(shape, s, options, cancellationToken), cancellationToken);
     }
 
     /// <summary>Writes a shape or assembly to a 3MF file asynchronously (see the stream form). A missing folder throws at once.</summary>
     public static Task<Result> ExportThreeMfAsync(IShape shape, string path, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ExchangeUnits.LengthUnit((options ?? ThreeMfWriteOptions.Default).Unit, "unit");
+        ExportTolerances.Millimetres((options ?? ExportTolerances.ThreeMf).Unit, nameof(options));
         return AsyncIo.ToFileAsync(path, s => ExportThreeMf(shape, s, options, cancellationToken), cancellationToken);
     }
 

@@ -642,7 +642,7 @@ internal static class OffsetLimits
     /// </summary>
     internal static (Face Face, Point3D Point)? ApexPassed(Shape input, Shape result, double reach)
     {
-        BoundingBox inputBox = input.Bounds(), resultBox = result.Bounds();
+        BoundingBox inputBox = input.Bounds(optimal: false), resultBox = result.Bounds(optimal: false);
         // How far past, along each axis, either side
         Vector3D past = new(Math.Max(0, Math.Max(resultBox.Maximum.X - inputBox.Maximum.X, inputBox.Minimum.X - resultBox.Minimum.X) - reach),
                             Math.Max(0, Math.Max(resultBox.Maximum.Y - inputBox.Maximum.Y, inputBox.Minimum.Y - resultBox.Minimum.Y) - reach),

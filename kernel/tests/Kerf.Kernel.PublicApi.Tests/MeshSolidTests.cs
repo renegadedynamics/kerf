@@ -526,7 +526,7 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(6000, face.IntegrateVolume(), 9);
         Assert.Equal(2200, face.IntegrateArea(), 9);
         Assert.Equal(6000, face.Measure(Dimension.Volume).Value.Mass, 9);
-        BoundingBox box = face.Bounds();
+        BoundingBox box = face.Bounds(optimal: false);
         Assert.InRange(box.Maximum.Z, 30, 30 + 1e-6);
         Shape moved = face.Moved(new Placement(Transform3D.Translation(new Vector3D(100, 0, 0))));
         Assert.Equal(105, moved.MassProperties(Dimension.Volume).CenterOfMass.X, 9);

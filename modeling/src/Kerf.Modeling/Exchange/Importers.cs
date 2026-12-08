@@ -31,14 +31,14 @@ public static class Importers
         var maxBytes = limits.MaxBytes;
         if (ReadAll(stream, maxBytes, cancellationToken) is not { } bytes)
             return Result<ModelShape>.Failure(Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, $"The BREP data is larger than the limit of {maxBytes} bytes"));
-        return FromBrep(Extras.ReadBRep(bytes, limits.ToReadLimits(), cancellationToken), cancellationToken);
+        return FromBrep(Extras.ReadBRep(bytes, limits, cancellationToken), cancellationToken);
     }
 
     // The kernel's read as a model, its walk of the compounds hearing the token; a limit named as this caller sets it
     private static Result<ModelShape> FromBrep(Result<Shape> read, CancellationToken cancellationToken)
     {
         if (read.Error is { } error && error.Code == ExchangeDiagnostics.LimitExceeded)
-            return Result<ModelShape>.Failure(error with { Message = AsImportLimits(error.Message) });
+            return Result<ModelShape>.Failure(error);
         using var cancellation = Kerf.Cancellation.Use(AsyncIo.Effective(cancellationToken));
         return read.Map(ModelShape.For);
     }
@@ -64,7 +64,7 @@ public static class Importers
         {
             if (await AsyncIo.ReadAllAsync(stream, maxBytes, AsyncIo.Effective(cancellationToken)).ConfigureAwait(false) is not { } bytes)
                 return Result<ModelShape>.Failure(Diagnostic.Error(ExchangeDiagnostics.LimitExceeded, $"The BREP data is larger than the limit of {maxBytes} bytes"));
-            return FromBrep(Extras.ReadBRep(bytes, LimitsOf(options).ToReadLimits(), cancellationToken), cancellationToken);
+            return FromBrep(Extras.ReadBRep(bytes, LimitsOf(options), cancellationToken), cancellationToken);
         }
     }
 
@@ -107,7 +107,7 @@ public static class Importers
     }
 
     private static StepReadOptions StepOptions(ImportOptions? options, bool externalFiles) =>
-        new() { Limits = LimitsOf(options).ToReadLimits(), ReadExternalReferences = externalFiles };
+        new() { Limits = LimitsOf(options), ReadExternalReferences = externalFiles };
 
     private static ReadLimits LimitsOf(ImportOptions? options) => options?.Limits ?? ReadLimits.Default;
 
@@ -155,7 +155,7 @@ public static class Importers
             if (error.Code.Value is "exchange.external-references")
                 return Result<ModelShape>.Failure(read.Diagnostics);
             if (error.Code == ExchangeDiagnostics.LimitExceeded)
-                return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: it is past the import's limits. {AsImportLimits(error.Message)}" });
+                return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: it is past the import's limits. {error.Message}" });
             // Data that parsed but gave no shape says why, with the warnings of what was left out (the kernel's decision
             // 3001): an empty model would look like a valid model of nothing
             if (error.Code == ExchangeDiagnostics.NothingDone)
@@ -216,7 +216,7 @@ public static class Importers
     }
 
     private static StlReadOptions StlOptions(LengthUnit modelUnit, ImportOptions? options) =>
-        new() { Limits = LimitsOf(options).ToReadLimits(), Unit = ExchangeUnits.LengthUnit(modelUnit, "model_scale") };
+        new() { Limits = LimitsOf(options), Unit = ExchangeUnits.LengthUnit(modelUnit, "model_scale") };
 
     /// <summary>The model of an STL file: a sketch of one face holding its triangles.</summary>
     public static Result<ModelShape> ImportStl(string path, LengthUnit modelUnit = LengthUnit.Millimeter, ImportOptions? options = null,
@@ -263,7 +263,7 @@ public static class Importers
     }
 
     private static GltfReadOptions GltfOptions(LengthUnit modelUnit, ImportOptions? options) =>
-        new() { Limits = LimitsOf(options).ToReadLimits(), Unit = ExchangeUnits.LengthUnit(modelUnit, "model_unit") };
+        new() { Limits = LimitsOf(options), Unit = ExchangeUnits.LengthUnit(modelUnit, "model_unit") };
 
     /// <summary>The model of a glTF 2.0 file. External buffers aren't read.</summary>
     public static Result<ModelShape> ImportGltf(string path, LengthUnit modelUnit = LengthUnit.Millimeter, ImportOptions? options = null,
@@ -304,17 +304,6 @@ public static class Importers
         return new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.Read);
     }
 
-    // The kernel's words name its ReadLimits; a caller of the importers sets ImportLimits, which has the same names for
-    // the limits it passes on (no name of theirs begins another's)
-    private static string AsImportLimits(string message)
-    {
-        foreach (string limit in (ReadOnlySpan<string>)["MaxBytes", "MaxEntities", "MaxDepth", "MaxTriangles", "MaxNodes", "MaxExpandedShapes", "MaxPlacementItems", "MaxWalkSteps", "MaxSubShapes"])
-        {
-            message = message.Replace($"ReadLimits.{limit}", $"ImportLimits.{limit}", StringComparison.Ordinal);
-        }
-
-        return message;
-    }
 
     // The stream's bytes, or null past the limit
     private static byte[]? ReadAll(Stream stream, long maxBytes, CancellationToken cancellationToken)

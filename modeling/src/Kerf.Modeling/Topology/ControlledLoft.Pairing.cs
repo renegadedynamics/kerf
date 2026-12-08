@@ -90,7 +90,7 @@ internal static partial class ControlledLoft
     /// The sections' seams and anchors: as given; or, where no seams are given, carried along each pair's connectors, and
     /// chosen where a pair has none (decision 2713).
     /// </summary>
-    private static Correspondence Correspond(List<Section> sections, Operations.ModelLoftOptions options)
+    private static Correspondence Correspond(List<Section> sections, ModelLoftOptions options)
     {
         var k = sections.Count;
         var pairing = options.Pairing;

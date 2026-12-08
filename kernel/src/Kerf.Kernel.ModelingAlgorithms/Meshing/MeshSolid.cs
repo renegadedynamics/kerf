@@ -105,7 +105,7 @@ public static class MeshDiagnostics
     /// <summary>The code of a mesh that couldn't be made: <c>meshing.failed</c>.</summary>
     public static DiagnosticCode Failed { get; } = new("meshing.failed");
 
-    /// <summary>The code of <see cref="Problem"/>: <c>mesh.mixed</c>.</summary>
+    /// <summary>The code of <see cref="MeshParts.Problem"/>: <c>mesh.mixed</c>.</summary>
     public static DiagnosticCode MixedWithFaces { get; } = new("mesh.mixed");
 
     /// <summary>

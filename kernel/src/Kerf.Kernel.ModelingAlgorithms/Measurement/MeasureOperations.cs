@@ -125,13 +125,14 @@ public static class MeasureOperations
         }
 
         /// <summary>
-        /// A box aligned with the axes containing the shape (OCCT's <c>BRepBndLib::Add</c>): enlarged by the shape's
-        /// tolerances and loose (fast) by default, tight when <paramref name="optimal"/> (<c>AddOptimal</c>, slower).
+        /// A box aligned with the axes containing the shape: tight by default (OCCT's <c>BRepBndLib::AddOptimal</c>), loose
+        /// and faster when <paramref name="optimal"/> is false (<c>BRepBndLib::Add</c>), enlarged by the shape's tolerances
+        /// either way. Before 0.11 the default was the loose box.
         /// A stored mesh is used where a face or edge has one only with <paramref name="useTriangulation"/>; a shape
         /// with nothing to bound gives the empty box.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public BoundingBox Bounds(bool optimal = false, bool useTriangulation = false)
+        public BoundingBox Bounds(bool optimal = true, bool useTriangulation = false)
         {
             Shape s = NotNull(shape.AsShape());
             // A mesh has nothing but its triangles to bound (decision 2807): its points' box, beside the rest's (2808); one

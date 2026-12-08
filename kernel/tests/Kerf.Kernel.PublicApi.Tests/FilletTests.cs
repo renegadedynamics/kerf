@@ -142,7 +142,7 @@ public class FilletTests
         Wire outline = Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 10, 0), new(0, 10, 0)], closed: true).Value;
         Face face = Face.FromWire(outline).Value;
         Edge[] edges = [.. face.AllEdges()];
-        Edge bottom = edges.First(static e => e.Bounds().Maximum.Y < 1e-3), right = edges.First(static e => e.Bounds().Minimum.X > 9.99);
+        Edge bottom = edges.First(static e => e.Bounds(optimal: false).Maximum.Y < 1e-3), right = edges.First(static e => e.Bounds(optimal: false).Minimum.X > 9.99);
         Assert.Equal(100 - 0.5, face.Chamfer2D([(bottom, right)], 1).Value.Shape.IntegrateArea(), 1e-9);
         Result<ShapeWithHistory<Face>> twice = face.Chamfer2D([(bottom, right), (bottom, right)], 1);
         Assert.True(twice.IsFailure);

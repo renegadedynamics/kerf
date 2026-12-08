@@ -777,7 +777,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
                 whole = whole.Including(p);
             }
             string kind = BasisKind(face);
-            BoundingBox loose = face.Bounds();
+            BoundingBox loose = face.Bounds(optimal: false);
             sw.Restart();
             BoundingBox optimal = face.Bounds(optimal: true);
             optimalSeconds += sw.Elapsed.TotalSeconds;
@@ -879,7 +879,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         }
         // The whole shape's boxes, timed alone: K-40b's timing gate reads these
         sw.Restart();
-        BoundingBox shapeLoose = drawn.Bounds();
+        BoundingBox shapeLoose = drawn.Bounds(optimal: false);
         d["shapeLooseSeconds"] = sw.Elapsed.TotalSeconds;
         sw.Restart();
         BoundingBox shapeOptimal = drawn.Bounds(optimal: true);

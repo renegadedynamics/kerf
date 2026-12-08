@@ -230,7 +230,7 @@ public class MovedOffsetTests
 
         static Point3D Centre(Shape s)
         {
-            BoundingBox b = s.Bounds();
+            BoundingBox b = s.Bounds(optimal: false);
             return new Point3D((b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2);
         }
 

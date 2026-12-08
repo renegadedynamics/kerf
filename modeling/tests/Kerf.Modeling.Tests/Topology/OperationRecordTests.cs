@@ -33,7 +33,7 @@ public class OperationRecordTests
     {
         foreach (var clean in new[] { true, false })
         {
-            var block = Ops.Extrude(Profile, 5, new Ops.ModelExtrudeOptions { Clean = clean }).Value;
+            var block = Ops.Extrude(Profile, 5, new ModelExtrudeOptions { Clean = clean }).Value;
             var made = block.Faces(Select.New).Value;
             // the four sides and the top; the bottom is the profile itself
             Assert.Equal(5, made.Count);
@@ -63,7 +63,7 @@ public class OperationRecordTests
     public void AnExtrusionBothWaysIsAllNew()
     {
         // the profile is inside, gone
-        var both = Ops.Extrude(Profile, 5, new Ops.ModelExtrudeOptions { BothDirections = true }).Value;
+        var both = Ops.Extrude(Profile, 5, new ModelExtrudeOptions { BothDirections = true }).Value;
         Assert.Equal(6, both.Faces(Select.New).Value.Count);
         Assert.Equal(12, both.Edges(Select.New).Value.Count);
     }
@@ -142,8 +142,8 @@ public class OperationRecordTests
         var box = new Box(10, 10, 10);
         return name switch
         {
-            "thicken both" => Ops.Thicken(Profile, 2, new Ops.ModelThickenOptions { BothDirections = true }).Value,
-            "multisection sweep" => Ops.Sweep([Profile, new Translation(z: 10) * new Rectangle(6, 12)], path, new Ops.ModelSweepOptions { Multisection = true }).Value,
+            "thicken both" => Ops.Thicken(Profile, 2, new ModelThickenOptions { BothDirections = true }).Value,
+            "multisection sweep" => Ops.Sweep([Profile, new Translation(z: 10) * new Rectangle(6, 12)], path, new ModelSweepOptions { Multisection = true }).Value,
             "sketch offset" => Ops.Offset((Sketch)Profile, 1).Value,
             _ => new Part(Solid.MakeBox(1, 1, 1)),
         };

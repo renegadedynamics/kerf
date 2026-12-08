@@ -41,7 +41,7 @@ public class ConstructionInputsUnchangedTests
     {
         Box part = Part();
         Face top = Top(part);
-        Shape result = Untouched(part, () => Ops.Extrude(top, 3, new Ops.ModelExtrudeOptions { Clean = false }).Value);
+        Shape result = Untouched(part, () => Ops.Extrude(top, 3, new ModelExtrudeOptions { Clean = false }).Value);
         Assert.True(Holds(result, top));
         Assert.All(top.Edges(), e => Assert.True(Holds(result, e)));
         Shape solid = Untouched(part, () => Solid.Extrude(top, new Vector3D(0, 0, 3)));
@@ -63,7 +63,7 @@ public class ConstructionInputsUnchangedTests
         Box part = Part();
         Face top = Top(part);
         Edge path = Edge.MakeThreePointArc(new Point3D(5, 3, 4), new Point3D(5, 8, 9), new Point3D(5, 13, 4));
-        Untouched(part, () => Ops.Sweep(top, path, new Ops.ModelSweepOptions { Clean = false }).Value);
+        Untouched(part, () => Ops.Sweep(top, path, new ModelSweepOptions { Clean = false }).Value);
     }
 
     [Fact]

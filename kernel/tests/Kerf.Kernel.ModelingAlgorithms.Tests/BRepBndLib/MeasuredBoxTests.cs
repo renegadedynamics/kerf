@@ -146,7 +146,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
         ShapeBox loose = face.CheckedBounds();
         Assert.Equal(ShapeBoxKind.Known, loose.Kind);
         Assert.Equal(0.0, loose.Tolerance);
-        Assert.Equal(face.Bounds(), loose.Box);
+        Assert.Equal(face.Bounds(optimal: false), loose.Box);
         ShapeBox sphere = Sphere().CheckedBounds(optimal: true);
         Assert.True(sphere.IsKnown);
         Assert.Equal(Sphere().Bounds(optimal: true), sphere.Box);

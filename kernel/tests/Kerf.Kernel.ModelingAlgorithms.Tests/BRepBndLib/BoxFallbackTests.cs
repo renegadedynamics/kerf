@@ -34,7 +34,7 @@ public class BoxFallbackTests
         Assert.Equal(MeasurementDiagnostics.BoxFallback, warning.Code);
         Assert.False(warning.IsError);
         // The optimal box is the face's loose box (its offset's basis grown by the distance): finite, and it holds the face
-        BoundingBox loose = face.Bounds();
+        BoundingBox loose = face.Bounds(optimal: false);
         Assert.Equal(loose, optimal.Enclosure);
         Assert.False(optimal.Enclosure.IsInfinite);
         // The plain box gives the same, without a word, as every box read in the kernel does
@@ -54,7 +54,7 @@ public class BoxFallbackTests
         ShapeBox alone = off.CheckedBounds(optimal: true);
         Assert.True(alone.IsKnown);
         Assert.Null(alone.Reason);
-        BoundingBox expected = across.Bounds().Union(alone.Box);
+        BoundingBox expected = across.Bounds(optimal: false).Union(alone.Box);
         Assert.Equal(expected, optimal.Enclosure);
     }
 
@@ -85,7 +85,7 @@ public class BoxFallbackTests
         Diagnostic warning = optimal.Reason!;
         Assert.Equal(MeasurementDiagnostics.BoxFallback, warning.Code);
         Assert.Contains("may be larger than the shape", warning.Message, StringComparison.Ordinal);
-        Assert.Equal(face.Bounds(), optimal.Enclosure);
+        Assert.Equal(face.Bounds(optimal: false), optimal.Enclosure);
     }
 
     // A surface the loose box can only sample (a kind the bounds don't know), which can't be evaluated over a disc in the

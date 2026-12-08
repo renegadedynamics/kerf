@@ -25,7 +25,7 @@ public class DerivationTests
     public void AShellsInnerFrontWallIsDerivedFromTheOuterFrontWall()
     {
         var box = new Box(20, 20, 20);
-        var shell = Ops.Offset(box, -2, new Ops.ModelOffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
+        var shell = Ops.Offset(box, -2, new ModelOffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
         var outerFront = box.Faces().Single(f => Near(f.Center().Y, -10));
         var derived = shell.FacesDerivedFrom([outerFront], box);
         Succeeds(derived);
@@ -173,7 +173,7 @@ public class DerivationTests
     public void ATapersFarEdgesAreDerivedFromItsProfileEdges()
     {
         var profile = new Rectangle(10, 20);
-        var taper = Ops.Extrude(profile, 5, new Ops.ModelExtrudeOptions { Taper = 5 }).Value;
+        var taper = Ops.Extrude(profile, 5, new ModelExtrudeOptions { Taper = 5 }).Value;
         foreach (var edge in profile.Edges())
         {
             var derived = taper.EdgesDerivedFrom([edge], profile, directly: true);
@@ -730,7 +730,7 @@ public class DerivationTests
             Assert.Equal(2, parents.Value.Count);
             Assert.Contains(parents.Value, p => p.IsSame(face));
         }
-        var shell = Ops.Offset(box, -2, new Ops.ModelOffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
+        var shell = Ops.Offset(box, -2, new ModelOffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
         // Where the inner front wall meets the rim, the kernel names the edge as made from the box's top front edge, so the
         // rule isn't needed there: what the kernel says comes first
         var rimEdge = shell.Edges().Single(e => Near(e.Center().Z, 10) && Near(e.Center().Y, -8));
@@ -754,9 +754,9 @@ public class DerivationTests
         // its record names the taper's walls and caps it keeps, so made-by answers, the shell's new walls its own; they come
         // from a region the record has as no input, so what each was derived from isn't said, and asked, the answer is loud
         // (decision 2760)
-        var taper = Ops.Extrude(new Rectangle(20, 10), 10, new Ops.ModelExtrudeOptions { Taper = 5 }).Value;
+        var taper = Ops.Extrude(new Rectangle(20, 10), 10, new ModelExtrudeOptions { Taper = 5 }).Value;
         var top = taper.Faces().Single(f => Near(f.Center().Z, 10, 1e-6));
-        var shell = Ops.Offset(taper, thickness, new Ops.ModelOffsetOptions { Openings = [top] }).Value;
+        var shell = Ops.Offset(taper, thickness, new ModelOffsetOptions { Openings = [top] }).Value;
         var own = shell.FacesMadeBy(shell);
         Succeeds(own);
         var walls = taper.Faces().Where(f => !Near(f.Center().Z, 10, 1e-6)).ToList();
@@ -1080,7 +1080,7 @@ public class DerivationTests
         Part a = new Box(10, 10, 10);
         Part b = new Translation(10, 0, 0) * a;
         Part j = a + b;
-        var sh = Ops.Offset(j, -1, new Ops.ModelOffsetOptions { Openings = [.. j.Faces().Where(x => Near(x.Center().Z, -5))] }).Value;
+        var sh = Ops.Offset(j, -1, new ModelOffsetOptions { Openings = [.. j.Faces().Where(x => Near(x.Center().Z, -5))] }).Value;
         var inner = sh.Faces().Single(x => Near(x.Center().Z, 4));
         Assert.True(a.Faces().Single(x => Near(x.Center().Z, 5)).AsShape().IsSame(Assert.Single(sh.ParentsOf(inner, a).Value)));
         Assert.True(b.Faces().Single(x => Near(x.Center().Z, 5)).AsShape().IsSame(Assert.Single(sh.ParentsOf(inner, b).Value)));

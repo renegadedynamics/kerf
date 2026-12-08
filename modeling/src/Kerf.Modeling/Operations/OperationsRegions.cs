@@ -3,7 +3,6 @@ using System.Globalization;
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Healing;
-using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -226,7 +225,7 @@ public static partial class Operations
     // A rectangle on the plane, wider than the curves by their size on every side, and its edges
     private static (Face Sheet, HashSet<Shape> Border) RegionSheet(Plane3D plane, IEnumerable<Edge> edges)
     {
-        var box = Compound.Create(edges.Select(e => (Shape)e)).Bounds();
+        var box = Compound.Create(edges.Select(e => (Shape)e)).Bounds(optimal: false);
         var origin = plane.Origin;
         Direction3D x = plane.XAxis.Direction, y = plane.YAxis.Direction;
         double uMin = double.MaxValue, uMax = double.MinValue, vMin = double.MaxValue, vMax = double.MinValue;

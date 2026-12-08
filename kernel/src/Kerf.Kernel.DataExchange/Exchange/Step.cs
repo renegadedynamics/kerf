@@ -258,6 +258,12 @@ public static class Step
         {
             done = writer.Transfer(document, in parameters, ModelType.AsIs, null, new ProgressIndicator(cancellationToken, progress).Start());
             cancellationToken.ThrowIfCancellationRequested();
+            if (options.Timestamp is { } timestamp
+                && writer.Writer().Model().HeaderEntity(typeof(global::Kerf.Engine.Exchange.Step.Header.FileName)) is global::Kerf.Engine.Exchange.Step.Header.FileName fileName)
+            {
+                fileName.SetTimeStamp(new global::Kerf.Engine.TCollection_HAsciiString(timestamp));
+            }
+
             using OperationContext.Scope texts = OperationContext.Begin(StepWriter.TextsAsDirectives, true);
             done = done && writer.WriteStream(stream) == ReturnStatus.RetDone;
         }

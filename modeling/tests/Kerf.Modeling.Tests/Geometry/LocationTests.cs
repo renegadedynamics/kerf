@@ -258,7 +258,7 @@ public class LocationTests
 
         // Still right-handed
         var plane = new Plane(mirrored);
-        Assert.True(plane.XDirection.Cross(plane.YDirection).Dot(plane.ZDirection) > 0.999);
+        Assert.True(plane.XDirection.ToVector().Cross(plane.YDirection).Dot(plane.ZDirection) > 0.999);
     }
 
     [Fact]

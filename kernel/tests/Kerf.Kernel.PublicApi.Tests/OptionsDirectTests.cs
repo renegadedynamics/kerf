@@ -145,7 +145,7 @@ public class OptionsDirectTests
         Assert.True(BoundingBox.Empty != a);
         // a solid's box, asked twice, is the same box
         Solid aBox = Fixtures.Box();
-        Assert.True(aBox.Bounds() == aBox.Bounds());
+        Assert.True(aBox.Bounds(optimal: false) == aBox.Bounds(optimal: false));
     }
 
     [Fact]

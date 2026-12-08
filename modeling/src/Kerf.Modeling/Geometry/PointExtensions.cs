@@ -92,9 +92,6 @@ public static class PointExtensions
         /// <exception cref="Exception">The vector has zero length (the kernel's construction error).</exception>
         public Direction3D ToDirection() => new(vector.X, vector.Y, vector.Z);
 
-        /// <summary>The cross product. The kernel's <c>Crossed</c> and <c>^</c> are the same; this one reads like a direction's.</summary>
-        public Vector3D Cross(Vector3D other) => vector.Cross(other);
-
         /// <summary>The unsigned angle to another vector, in degrees.</summary>
         /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
         public double AngleInDegreesTo(Vector3D other) => vector.AngleTo(other) * Constants.RadToDeg;
@@ -154,9 +151,6 @@ public static class PointExtensions
 
         /// <summary>The dot product with a vector.</summary>
         public double Dot(Vector3D other) => direction.ToVector().Dot(other);
-
-        /// <summary>The cross product, as a vector: not normalised, unlike the kernel's <c>Crossed</c>, which refuses parallel directions.</summary>
-        public Vector3D Cross(Vector3D other) => direction.ToVector().Cross(other);
 
         /// <summary>The unsigned angle to a vector, in degrees.</summary>
         /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>

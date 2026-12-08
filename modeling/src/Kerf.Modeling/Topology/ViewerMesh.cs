@@ -3,48 +3,51 @@ using Kerf.Meshing;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The tolerances to triangulate with: the distance between the mesh and the surface to aim for (<see cref="LinearDeflection"/>,
-/// in the model's units, or relative to each edge's size with <see cref="IsRelative"/>) and the largest angle between
-/// neighbouring facets (<see cref="AngularDeflection"/>, in radians).
+/// The modelling layer's additions to the kernel's <see cref="MeshOptions"/>, the tolerances to triangulate with: the distance between the mesh and the surface to aim for (<see cref="MeshOptions.LinearDeflection"/>,
+/// in the model's units, or relative to each edge's size with <see cref="MeshOptions.IsRelative"/>) and the largest angle between
+/// neighbouring facets (<see cref="MeshOptions.AngularDeflection"/>, in radians).
 /// </summary>
 /// <remarks>
-/// At an absolute deflection the mesh keeps within <see cref="LinearDeflection"/> of every kind of surface, measured from the
+/// At an absolute deflection the mesh keeps within <see cref="MeshOptions.LinearDeflection"/> of every kind of surface, measured from the
 /// surface over <c>data/occ</c>, spheres, tori, cylinders, cones and Bento's examples (the kernel's decision 1954). It is
 /// measured, not proved: a face the survey didn't meet could stray. Relative to each edge's size, a sphere and a torus
 /// keep within the deflection worked out for each face, but for some small fillet tori, up to 1.14 times out beside a long
 /// boundary edge (the kernel's decisions 2056 and 2057); other kinds keep OCCT's meshes.
 /// </remarks>
-public readonly record struct MeshTolerances(double LinearDeflection, double AngularDeflection, bool IsRelative = false)
+public static class MeshOptionsExtensions
 {
-    /// <summary>
-    /// Tolerances in proportion to a shape: a linear deflection of <paramref name="linearDeflection"/> percent of the
-    /// bounding box's diagonal, so a shape of any size gets the same apparent quality. Where the shape's size isn't known
-    /// (<see cref="ShapeExtensions.CheckedBounds"/>: its box was measured from a mesh, is only an enclosure, or no finite
-    /// box is known to hold it), the same percentage of the measured box or the enclosure, or of its edges' extent, with the
-    /// kernel's warning
-    /// <c>meshing.deflection-estimated</c> raised (<see cref="Warnings"/>) saying the figure and why; where neither has a
-    /// size, it throws (<c>meshing.deflection-unknown</c>): give tolerances (the kernel's decision 2680).
-    /// </summary>
-    /// <param name="shape">The shape to be triangulated.</param>
-    /// <param name="linearDeflection">The deflection, as a percentage of the diagonal.</param>
-    /// <param name="angular">The angular deflection, in radians.</param>
-    /// <exception cref="InvalidOperationException">The shape's size isn't known and its edges give none
-    /// (<c>meshing.deflection-unknown</c>).</exception>
-    public static MeshOptions For(Shape shape, double linearDeflection = 0.1, double angular = 0.2)
+    extension(MeshOptions)
     {
-        var box = shape.CheckedBounds();
-        // Known: today's figure, to the bit. A measured box (the kernel's decision 2798) is taken by the kernel's estimate,
-        // which says so
-        if (box.IsKnown && box.TryGetBox(out var known))
+        /// <summary>
+        /// Tolerances in proportion to a shape: a linear deflection of <paramref name="linearDeflection"/> percent of the
+        /// bounding box's diagonal, so a shape of any size gets the same apparent quality. Where the shape's size isn't known
+        /// (<see cref="ShapeExtensions.CheckedBounds"/>: its box was measured from a mesh, is only an enclosure, or no finite
+        /// box is known to hold it), the same percentage of the measured box or the enclosure, or of its edges' extent, with the
+        /// kernel's warning
+        /// <c>meshing.deflection-estimated</c> raised (<see cref="Warnings"/>) saying the figure and why; where neither has a
+        /// size, it throws (<c>meshing.deflection-unknown</c>): give tolerances (the kernel's decision 2680).
+        /// </summary>
+        /// <param name="shape">The shape to be triangulated.</param>
+        /// <param name="linearDeflection">The deflection, as a percentage of the diagonal.</param>
+        /// <param name="angular">The angular deflection, in radians.</param>
+        /// <exception cref="InvalidOperationException">The shape's size isn't known and its edges give none
+        /// (<c>meshing.deflection-unknown</c>).</exception>
+        public static MeshOptions For(Shape shape, double linearDeflection = 0.1, double angular = 0.2)
         {
-            var diagonal = known.Diagonal;
-            // A point or an empty shape has no size: any small value does
-            return new MeshOptions(diagonal > Constants.Tolerance ? diagonal * linearDeflection / 100 : 1e-3, angular);
-        }
+            var box = shape.CheckedBounds();
+            // Known: today's figure, to the bit. A measured box (the kernel's decision 2798) is taken by the kernel's estimate,
+            // which says so
+            if (box.IsKnown && box.TryGetBox(out var known))
+            {
+                var diagonal = known.Diagonal;
+                // A point or an empty shape has no size: any small value does
+                return new MeshOptions { LinearDeflection = diagonal > Constants.Tolerance ? diagonal * linearDeflection / 100 : 1e-3, AngularDeflection = angular };
+            }
 
-        // Never a figure of the whole space, nor one of a box larger than the shape unsaid
-        var estimated = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.EstimatedDeflection(shape, box, linearDeflection / 100), () => "mesh tolerances");
-        return new MeshOptions(estimated, angular);
+            // Never a figure of the whole space, nor one of a box larger than the shape unsaid
+            var estimated = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.EstimatedDeflection(shape, box, linearDeflection / 100), () => "mesh tolerances");
+            return new MeshOptions { LinearDeflection = estimated, AngularDeflection = angular };
+        }
     }
 }
 
@@ -60,7 +63,7 @@ public sealed class ViewerMesh
         => (Faces, Edges, VertexPositions, Options) = (faces, edges, vertices, tolerances);
 
     /// <summary>The mesh of an empty shape: no faces, edges or vertices.</summary>
-    public static ViewerMesh Empty { get; } = new([], [], [], default);
+    public static ViewerMesh Empty { get; } = new([], [], [], MeshOptions.Default);
 
     /// <summary>The faces' meshes, in the order of <c>Faces</c>.</summary>
     public IReadOnlyList<ViewerFaceMesh> Faces { get; }
@@ -91,13 +94,10 @@ public sealed class ViewerMesh
     {
         // The kernel's mesher meshes in a working overlay and reads the meshes out (unit 10L3): the shape is never
         // written, and its faces, edges and vertices come in the order of Faces(), Edges() and Vertices()
-        var options = new global::Kerf.Meshing.MeshOptions
+        var options = tolerances with
         {
-            LinearDeflection = tolerances.LinearDeflection,
-            AngularDeflection = tolerances.AngularDeflection,
-            IsRelative = tolerances.IsRelative,
             Parallel = true,
-            EdgeDeflection = tolerances.IsRelative ? MeshOptions.For(shape).LinearDeflection : null,
+            EdgeDeflection = tolerances.IsRelative ? MeshOptions.For(shape).LinearDeflection : tolerances.EdgeDeflection,
         };
         var mesh = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.Mesh(shape, options), () => "mesh");
         var faceMeshes = mesh.Faces.Select(f => new ViewerFaceMesh(f.NodePositions, f.Normals, f.Triangles, GeomTypeOf(f.Kind))).ToArray();
@@ -227,15 +227,15 @@ public static partial class ShapeExtensions
         /// changed, and the same shape and tolerances always give the same mesh.
         /// </summary>
         public ViewerMesh Triangulate(double linearDeflection, double angularDeflection = 0.2, bool isRelative = false) =>
-            ViewerMesh.Of(self.AsShape(), new MeshOptions(linearDeflection, angularDeflection, isRelative));
+            ViewerMesh.Of(self.AsShape(), new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = angularDeflection, IsRelative = isRelative });
 
-        /// <summary>The shape's triangulation with the given tolerances, by default <see cref="MeshOptions.For"/> it.</summary>
+        /// <summary>The shape's triangulation with the given tolerances, by default <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, double)"/> it.</summary>
         public ViewerMesh Triangulate(MeshOptions? tolerances = null) => ViewerMesh.Of(self.AsShape(), tolerances ?? MeshOptions.For(self.AsShape()));
 
         /// <summary>
         /// The shape's assembly tree, triangulated (see <see cref="MeshNode"/>): labels, colours and locations, with each
         /// geometry meshed once however many instances there are. By default the tolerances are
-        /// <see cref="MeshOptions.For"/> the whole shape, so every part is meshed to the same quality.
+        /// <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, double)"/> the whole shape, so every part is meshed to the same quality.
         /// </summary>
         public MeshNode TriangulateTree(MeshOptions? tolerances = null) => MeshNode.Of(self, tolerances ?? MeshOptions.For(self.AsShape()));
     }

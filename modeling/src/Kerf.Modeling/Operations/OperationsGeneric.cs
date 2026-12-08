@@ -1071,7 +1071,7 @@ public static partial class Operations
         if (faces.Count == 0 || faces.Any(f => f.TryGetPlane is null))
             return null;
         var plane = new Plane(faces[0]);
-        return faces.All(f => Math.Abs(plane.ToLocalCoordinates(f.Center()).Z) <= Constants.Tolerance && new Plane(f).ZDirection.Cross(plane.ZDirection).Magnitude <= 1e-9)
+        return faces.All(f => Math.Abs(plane.ToLocalCoordinates(f.Center()).Z) <= Constants.Tolerance && new Plane(f).ZDirection.ToVector().Cross(plane.ZDirection).Magnitude <= 1e-9)
             ? plane : null;
     }
 

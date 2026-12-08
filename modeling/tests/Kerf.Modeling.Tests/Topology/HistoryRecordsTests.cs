@@ -20,7 +20,7 @@ public class HistoryRecordsTests
     private static (Box Box, Part Shell) Shelled()
     {
         var box = new Box(20, 20, 20);
-        var shell = (Part)Ops.Offset(box, -2, new Ops.ModelOffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
+        var shell = (Part)Ops.Offset(box, -2, new ModelOffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
         return (box, shell);
     }
 
@@ -54,7 +54,7 @@ public class HistoryRecordsTests
     public void AShellOutwardsMakesItsWallsAndTheirRounds()
     {
         var box = new Box(20, 20, 20);
-        var shell = Ops.Offset(box, 2, new Ops.ModelOffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
+        var shell = Ops.Offset(box, 2, new ModelOffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
         // The box's five faces kept inside, five offset outside, the rim, and a round at each of the 8 edges and 4 corners
         // that the five faces outside meet at below the rim. The rim lies beside the opening, not on it, so it is new too
         // (the owner's ruling, decision 2758)
@@ -107,7 +107,7 @@ public class HistoryRecordsTests
         // outwards (decision 2758): 18, as Select.Last says
         var box = new Box(20, 20, 20);
         var top = box.Faces().Single(f => Near(f.Center().Z, 10));
-        var shell = Ops.Offset(box, 2, new Ops.ModelOffsetOptions { Openings = [top] }).Value;
+        var shell = Ops.Offset(box, 2, new ModelOffsetOptions { Openings = [top] }).Value;
         var own = shell.FacesMadeBy(shell).Value;
         Assert.Equal(18, own.Count);
         var rim = Assert.Single(own, f => Near(f.Center().Z, 10));
@@ -131,12 +131,12 @@ public class HistoryRecordsTests
         // the side; inwards, the band is the side trimmed, and stays the box's
         var box = new Box(20, 20, 20);
         var side = box.Faces().Single(f => Near(f.Center().X, 10));
-        var outwards = Ops.Offset(box, 2, new Ops.ModelOffsetOptions { Openings = [side] }).Value;
+        var outwards = Ops.Offset(box, 2, new ModelOffsetOptions { Openings = [side] }).Value;
         var band = Assert.Single(outwards.Faces(), f => f.GeomType == GeometryKind.Plane && Near(f.Center().X, 10));
         Assert.Contains(outwards.FacesMadeBy(outwards).Value, f => f.IsSame(band));
         Assert.DoesNotContain(outwards.FacesMadeBy(box).Value, f => f.IsSame(band));
         Assert.Contains(outwards.FacesDerivedFrom([side], box, directly: true).Value, f => f.IsSame(band));
-        var inwards = Ops.Offset(box, -2, new Ops.ModelOffsetOptions { Openings = [side] }).Value;
+        var inwards = Ops.Offset(box, -2, new ModelOffsetOptions { Openings = [side] }).Value;
         var inBand = Assert.Single(inwards.Faces(), f => f.GeomType == GeometryKind.Plane && Near(f.Center().X, 10));
         Assert.Contains(inwards.FacesMadeBy(box).Value, f => f.IsSame(inBand));
         Assert.DoesNotContain(inwards.FacesDerivedFrom([side], box).Value, f => f.IsSame(inBand));
@@ -183,7 +183,7 @@ public class HistoryRecordsTests
         var box = new Box(20, 20, 20);
         var top = FaceAt(box, 2, 10);
         var side = FaceAt(box, axis, at);
-        var shell = (Part)Ops.Offset(box, thickness, new Ops.ModelOffsetOptions { Openings = [top, side] }).Value;
+        var shell = (Part)Ops.Offset(box, thickness, new ModelOffsetOptions { Openings = [top, side] }).Value;
         Assert.NotNull(shell.History);
         // By hand: four walls kept outside, four offset inside, and the two rims. Of the box's 12 edges, the one between the
         // openings is left in two pieces and the other 11 whole, so 13 of the 24 edges are old and the 11 inside new; the 8
@@ -224,7 +224,7 @@ public class HistoryRecordsTests
         // edges and the rims in 6, all new: 21 edges. The corner where the openings meet is gone; the other 7 are the box's,
         // and 7 inside are new (three where the pieces end)
         var box = new Box(20, 20, 20);
-        var shell = (Part)Ops.Offset(box, -2, new Ops.ModelOffsetOptions { Openings = [FaceAt(box, 2, 10), FaceAt(box, 0, 10), FaceAt(box, 1, 10)] }).Value;
+        var shell = (Part)Ops.Offset(box, -2, new ModelOffsetOptions { Openings = [FaceAt(box, 2, 10), FaceAt(box, 0, 10), FaceAt(box, 1, 10)] }).Value;
         Assert.NotNull(shell.History);
         Assert.Equal(9, shell.Faces().Count);
         Assert.Equal(3, shell.Faces(Select.New).Value.Count);
@@ -253,7 +253,7 @@ public class HistoryRecordsTests
         var top = cylinder.Faces().Where(f => f.GeomType == GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
         var side = cylinder.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
         var bottomZ = cylinder.Faces().Where(f => f.GeomType == GeometryKind.Plane).Min(f => f.Center().Z);
-        var shell = (Part)Ops.Offset(cylinder, -2, new Ops.ModelOffsetOptions { Openings = [top, side] }).Value;
+        var shell = (Part)Ops.Offset(cylinder, -2, new ModelOffsetOptions { Openings = [top, side] }).Value;
         Assert.NotNull(shell.History);
         Assert.Equal(3, shell.Faces().Count);
         var floor = Assert.Single(shell.Faces(Select.New).Value);
@@ -289,7 +289,7 @@ public class HistoryRecordsTests
         var box = new Box(20, 20, 20);
         var top = FaceAt(box, 2, 10);
         var side = FaceAt(box, 0, 10);
-        var shell = (Part)Ops.Offset(box, -2, new Ops.ModelOffsetOptions { Openings = [top, side] }).Value;
+        var shell = (Part)Ops.Offset(box, -2, new ModelOffsetOptions { Openings = [top, side] }).Value;
         var between = box.Edges().Single(e => top.Edges().Any(t => t.IsSame(e)) && side.Edges().Any(s => s.IsSame(e)));
         var record = shell.History!;
         Assert.NotEmpty(record.Modified(between));
@@ -345,7 +345,7 @@ public class HistoryRecordsTests
     public void AFaceThickenedBothWaysIsUnknownNotNone()
     {
         // The face is inside the result and goes: the record can't say where it went, so it is dropped, loudly
-        var thick = Ops.Thicken(Profile, 2, new Ops.ModelThickenOptions { BothDirections = true }).Value;
+        var thick = Ops.Thicken(Profile, 2, new ModelThickenOptions { BothDirections = true }).Value;
         Assert.Null(thick.History);
         Assert.Equal(ModelingDiagnostics.NoHistory, thick.Faces(Select.New).Error!.Code);
         Assert.Equal(6, thick.FacesMadeBy(thick).Value.Count);
@@ -401,7 +401,7 @@ public class HistoryRecordsTests
     public void ASweepThatRecordsNothingSaysSo()
     {
         // Several sections, and curves, are still swept without a record: unknown, never "none"
-        var multi = Ops.Sweep([Profile, new Translation(0, 0, 30) * new Rectangle(6, 12)], Path, new Ops.ModelSweepOptions { Multisection = true }).Value;
+        var multi = Ops.Sweep([Profile, new Translation(0, 0, 30) * new Rectangle(6, 12)], Path, new ModelSweepOptions { Multisection = true }).Value;
         Assert.Equal(ModelingDiagnostics.NoHistory, multi.Faces(Select.New).Error!.Code);
         var curve = Ops.Sweep(new Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)), Path).Value;
         Assert.Equal(ModelingDiagnostics.NoHistory, curve.Faces(Select.New).Error!.Code);
@@ -414,7 +414,7 @@ public class HistoryRecordsTests
     [InlineData(-5.0)]
     public void ATapersNewFacesAreAllButTheProfile(double taper)
     {
-        var tapered = Ops.Extrude(Profile, 5, new Ops.ModelExtrudeOptions { Taper = taper }).Value;
+        var tapered = Ops.Extrude(Profile, 5, new ModelExtrudeOptions { Taper = taper }).Value;
         Assert.NotNull(tapered.History);
         Assert.Equal(6, tapered.Faces().Count);
         var made = tapered.Faces(Select.New).Value;
@@ -431,12 +431,12 @@ public class HistoryRecordsTests
     [Fact]
     public void ATaperedHoleAndCircleAreRecordedToo()
     {
-        var holed = Ops.Extrude(Profile - new Circle(2), 5, new Ops.ModelExtrudeOptions { Taper = 5 }).Value;
+        var holed = Ops.Extrude(Profile - new Circle(2), 5, new ModelExtrudeOptions { Taper = 5 }).Value;
         Assert.NotNull(holed.History);
         // The four walls, the hole's wall, the top; the bottom is the profile
         Assert.Equal(7, holed.Faces().Count);
         Assert.Equal(6, holed.Faces(Select.New).Value.Count);
-        var cone = Ops.Extrude(new Circle(4), 5, new Ops.ModelExtrudeOptions { Taper = 10 }).Value;
+        var cone = Ops.Extrude(new Circle(4), 5, new ModelExtrudeOptions { Taper = 10 }).Value;
         Assert.NotNull(cone.History);
         Assert.Equal(2, cone.Faces(Select.New).Value.Count);
     }
@@ -444,7 +444,7 @@ public class HistoryRecordsTests
     [Fact]
     public void ATaperThenAFilletAnswersForBoth()
     {
-        var tapered = Ops.Extrude(Profile, 5, new Ops.ModelExtrudeOptions { Taper = 5 }).Value;
+        var tapered = Ops.Extrude(Profile, 5, new ModelExtrudeOptions { Taper = 5 }).Value;
         var top = tapered.Edges().Where(e => Near(e.Center().Z, 5));
         Assert.Equal(4, top.Count);
         var rounded = Ops.Fillet(tapered, top, 0.5).Value;

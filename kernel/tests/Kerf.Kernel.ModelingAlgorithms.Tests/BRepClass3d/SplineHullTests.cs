@@ -150,7 +150,7 @@ public class SplineHullTests(ITestOutputHelper output)
         int asked = 0;
         foreach (Edge edge in edges)
         {
-            BoundingBox box = ((Shape)edge).Bounds();
+            BoundingBox box = ((Shape)edge).Bounds(optimal: false);
             foreach (double distance in new[] { 1e-7, 0.05, 0.4 })
             {
                 for (int i = 0; i <= 4; i++)

@@ -84,7 +84,7 @@ public class LineCircleKeepAwayTests(ITestOutputHelper output)
         foreach (Edge edge in part.SubShapes<Edge>())
         {
             double tolerance = Engine.Topology.Brep.Tool.Tolerance(edge);
-            BoundingBox box = edge.Bounds();
+            BoundingBox box = edge.Bounds(optimal: false);
             for (int n = 0; n < 40; n++)
             {
                 // Points about the edge's box, some within a few tolerances of the edge

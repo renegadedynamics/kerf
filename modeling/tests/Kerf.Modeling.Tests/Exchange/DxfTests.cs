@@ -346,7 +346,7 @@ public class DxfTests
         Item hidden = read.TableRecords("LTYPE").Single(t => t.Text(2) == "HIDDEN");
         Assert.Equal(3.75 * scale, hidden.Number(40), 1e-12);
         Assert.Equal([2.5 * scale, -1.25 * scale], hidden.Numbers(49));
-        Assert.Throws<ArgumentException>(() => new ExportDxf(unit: LengthUnit.Gram));
+        Assert.Throws<ArgumentException>(() => new ExportDxf(unit: (LengthUnit)999));
     }
 
     [Fact]

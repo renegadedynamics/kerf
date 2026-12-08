@@ -98,7 +98,7 @@ public static partial class FaceExtensions
                     IEnumerable<Edge> edges = shapeEdges;
                     if (shapeEdges.Any(e => e.GeomType != GeometryKind.Line))
                     {
-                        var corners = self.OrientedBounds().Corners;
+                        var corners = self.OrientedBounds().DistinctCorners;
                         edges = edges.Concat(Enumerable.Range(0, 4).Select(i => Edge.MakeLine(corners[i], corners[(i + 1) % 4])));
                     }
                     crossDirs = [.. edges.SelectMany(e => new[] { 0.0, 0.5, 1.0 }.Select(p => (e.PositionAt(p) - cog).Normalized()))];

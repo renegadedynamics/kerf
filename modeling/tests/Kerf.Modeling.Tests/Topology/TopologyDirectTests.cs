@@ -246,26 +246,27 @@ public class TopologyDirectTests
     [Fact]
     public void Export_options_default_as_documented()
     {
-        StepWriteOptions step = StepWriteOptions.Default;
+        // Where no options are given, the modelling layer writes with its own defaults (the kernel's records, merged in 0.11)
+        StepWriteOptions step = ExportTolerances.Step;
         Assert.Equal(LengthUnit.Millimeter, step.Unit);
         Assert.True(step.WriteParametricCurves);
-        Assert.Equal(StepUncertainty.Average, step.PrecisionMode);
+        Assert.Equal(StepUncertainty.Average, step.Uncertainty);
         Assert.Null(step.Timestamp);
         Assert.False(step.CleanDuplicates);
 
-        StlWriteOptions stl = StlWriteOptions.Default;
+        StlWriteOptions stl = ExportTolerances.Stl;
         Assert.Equal(0.01, stl.LinearDeflection);
         Assert.Equal(0.1, stl.AngularDeflection);
         Assert.Equal("Kerf.Modeling", stl.Producer);
         Assert.False(stl.Ascii);
 
-        GltfWriteOptions gltf = GltfWriteOptions.Default;
+        GltfWriteOptions gltf = ExportTolerances.Gltf;
         Assert.Equal(LengthUnit.Millimeter, gltf.Unit);
         Assert.False(gltf.Binary);
         Assert.Equal(0.01, gltf.LinearDeflection);
         Assert.Equal(0.1, gltf.AngularDeflection);
 
-        ThreeMfWriteOptions threeMf = ThreeMfWriteOptions.Default;
+        ThreeMfWriteOptions threeMf = ExportTolerances.ThreeMf;
         Assert.Equal(LengthUnit.Millimeter, threeMf.Unit);
         Assert.Equal(0.01, threeMf.LinearDeflection);
         Assert.Equal(0.1, threeMf.AngularDeflection);

@@ -120,7 +120,7 @@ internal static class OcctBoxes
     // argument to native is OCCT's
     private static void HoldsItsFace(in Face theFace)
     {
-        BoundingBox aLoose = theFace.Bounds(), anOptimal = theFace.Bounds(optimal: true);
+        BoundingBox aLoose = theFace.Bounds(optimal: false), anOptimal = theFace.Bounds(optimal: true);
         double aSlack = 1e-9 * Math.Max(1.0, Math.Max(aLoose.Minimum.DistanceTo(new Point3D(0, 0, 0)), aLoose.Maximum.DistanceTo(new Point3D(0, 0, 0))));
         Assert.True(aLoose.Minimum.X <= anOptimal.Minimum.X + aSlack && aLoose.Minimum.Y <= anOptimal.Minimum.Y + aSlack && aLoose.Minimum.Z <= anOptimal.Minimum.Z + aSlack
                     && aLoose.Maximum.X >= anOptimal.Maximum.X - aSlack && aLoose.Maximum.Y >= anOptimal.Maximum.Y - aSlack && aLoose.Maximum.Z >= anOptimal.Maximum.Z - aSlack,

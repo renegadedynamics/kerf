@@ -42,7 +42,7 @@ public static class ExchangeDiagnostics
     public static DiagnosticCode NothingDone { get; } = new("exchange.nothing-done");
 
     /// <summary>
-    /// STL data with a corner further from the origin than <see cref="MaxCoordinate"/>: <c>exchange.out-of-range</c>
+    /// STL data with a corner further from the origin than <see cref="Stl.MaxCoordinate"/>: <c>exchange.out-of-range</c>
     /// (decision 2708), its <c>triangle</c> value the first such triangle, from 1, and its <c>limit</c> the largest
     /// coordinate read.
     /// </summary>

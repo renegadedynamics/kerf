@@ -82,6 +82,9 @@ public readonly struct OrientedBox : IEquatable<OrientedBox>
     /// <summary>The volume; zero if the box is empty.</summary>
     public double Volume => 8 * HalfSize.X * HalfSize.Y * HalfSize.Z;
 
+    /// <summary>The full extents along the box's directions: twice <see cref="HalfSize"/>; zero for an empty box.</summary>
+    public Vector3D Size => HalfSize * 2.0;
+
     /// <summary>The eight corners, or none if the box is empty.</summary>
     public Point3D[] Corners()
     {

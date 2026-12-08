@@ -133,7 +133,7 @@ public static class OffsetVolumes
             return Wrong(what, FormattableString.Invariant($"from a solid it made a {result.Type}, with no solid in it"));
         }
 
-        BoundingBox inputBox = input.Bounds(), resultBox = result.Bounds();
+        BoundingBox inputBox = input.Bounds(optimal: false), resultBox = result.Bounds(optimal: false);
         if (inputBox.IsEmpty || resultBox.IsEmpty)
         {
             return null;
@@ -182,7 +182,7 @@ public static class OffsetVolumes
     /// having no volume to compare, gets alone, its reach worked out from its geometry (decision 2709).</summary>
     internal static Diagnostic? ThickeningReaches(Shape input, double reach, Shape result, string what)
     {
-        BoundingBox inputBox = input.Bounds(), resultBox = result.Bounds();
+        BoundingBox inputBox = input.Bounds(optimal: false), resultBox = result.Bounds(optimal: false);
         if (inputBox.IsEmpty || resultBox.IsEmpty)
         {
             return null;

@@ -81,7 +81,7 @@ public class MeasurementTests
     public void Bounding_boxes_are_loose_or_tight()
     {
         Solid box = Fixtures.Box();
-        BoundingBox loose = box.Bounds();
+        BoundingBox loose = box.Bounds(optimal: false);
         BoundingBox tight = box.Bounds(optimal: true);
         Assert.True(loose.Contains(new Point3D(0, 0, 0)) && loose.Contains(new Point3D(10, 20, 30)));
         Assert.True(tight.Minimum.IsEqual(new Point3D(0, 0, 0), 1e-6) && tight.Maximum.IsEqual(new Point3D(10, 20, 30), 1e-6));
@@ -215,7 +215,7 @@ public class MeasurementTests
     public void A_null_shape_is_misuse()
     {
         KernelAssert.Throws<ArgumentException>(() => default(Shape).IntegrateVolume());
-        KernelAssert.Throws<ArgumentException>(() => default(Shape).Bounds());
+        KernelAssert.Throws<ArgumentException>(() => default(Shape).Bounds(optimal: false));
         KernelAssert.Throws<ArgumentException>(() => Fixtures.Box().Distance(default(Shape)));
     }
 }

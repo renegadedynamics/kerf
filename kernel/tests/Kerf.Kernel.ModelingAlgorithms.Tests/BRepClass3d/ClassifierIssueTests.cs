@@ -29,7 +29,7 @@ public class ClassifierIssueTests
     {
         Solid cheek = Read("1700-cheek").AllSolids().Single();
         Point3D p = new(142.98277910146606, -1.303540193564, 8.904633106342246);
-        Assert.True(cheek.Bounds().Minimum.Y > p.Y + 6);
+        Assert.True(cheek.Bounds(optimal: false).Minimum.Y > p.Y + 6);
 
         Assert.Equal(Containment.Out, cheek.Classify(p, 1e-7));
         Assert.Equal(Containment.Out, cheek.Classify(p, 1e-3));

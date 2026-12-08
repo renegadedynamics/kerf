@@ -46,7 +46,7 @@ public class ProvedBoxesTests(ITestOutputHelper output)
         var (_, shell) = TeaCup();
         var exact = new BoundingBox(new Point3D(-69, -69, 0), new Point3D(69, 69, 105));
         var limit = exact.Enlarged(0.01 * exact.Minimum.DistanceTo(exact.Maximum) + 3);
-        Assert.False(ProvedBoxes.Within(shell.Bounds(), limit));
+        Assert.False(ProvedBoxes.Within(shell.Bounds(optimal: false), limit));
         BoundingBox box = ProvedBoxes.Enclosing(shell, limit);
         output.WriteLine($"enclosure {box.Minimum} .. {box.Maximum}");
         var inside = new BoundingBox(new Point3D(-69 + 1e-6, -69 + 1e-6, 1e-6), new Point3D(69 - 1e-6, 69 - 1e-6, 105 - 1e-6));
@@ -157,7 +157,7 @@ public class ProvedBoxesTests(ITestOutputHelper output)
         BoundingBox sampled = face.Bounds(optimal: true);
         double size = sampled.Minimum.DistanceTo(sampled.Maximum);
         BoundingBox limit = sampled.Enlarged(0.01 * size);
-        Assert.False(ProvedBoxes.Within(face.Bounds(), limit));
+        Assert.False(ProvedBoxes.Within(face.Bounds(optimal: false), limit));
         BoundingBox box = ProvedBoxes.Enclosing(face, limit, sampledFirst);
         output.WriteLine($"rational {rational}: {ProvedBoxes.s_lastPieces} pieces, enclosure {box.Minimum} .. {box.Maximum}, points {sampled.Minimum} .. {sampled.Maximum}");
         Assert.True(ProvedBoxes.s_lastPieces > 0);
@@ -292,7 +292,7 @@ public class ProvedBoxesTests(ITestOutputHelper output)
         BoundingBox extent = prism.Bounds(optimal: true);
         var size = extent.Maximum - extent.Minimum;
         Shape input = Solid.Box(size.X, size.Y, size.Z).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(extent.Minimum - Origin)));
-        Assert.False(ProvedBoxes.Within(prism.Bounds(), input.Bounds(optimal: true).Enlarged(0.01 * extent.Minimum.DistanceTo(extent.Maximum) + 1e-3)));
+        Assert.False(ProvedBoxes.Within(prism.Bounds(optimal: false), input.Bounds(optimal: true).Enlarged(0.01 * extent.Minimum.DistanceTo(extent.Maximum) + 1e-3)));
         var (wrong, seconds, bytes) = Timed(input, -1e-3, prism);
         output.WriteLine($"{spans} × {spans} spans, right: {seconds:F3} s, {bytes / 1e6:F1} MB, {wrong?.Message ?? "passed"}");
         Assert.Null(wrong);

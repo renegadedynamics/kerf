@@ -1,5 +1,4 @@
 // Ported from build123d/build_enums.py
-using Kerf.Exchange;
 
 namespace Kerf.Modeling;
 
@@ -64,20 +63,6 @@ public enum CenterOf
 }
 
 /// <summary>
-/// Continuity level for geometric connections, such as shared vertices between edges or shared edges
-/// between faces. Compatible with OCCT's GeomAbs_Shape.
-/// </summary>
-public enum ContinuityLevel
-{
-    /// <summary>Positional continuity: elements meet but may have sharp angles.</summary>
-    C0 = 0,
-    /// <summary>Tangent continuity: elements share a tangent direction at the junction.</summary>
-    C1 = 1,
-    /// <summary>Curvature continuity: elements share curvature at the junction.</summary>
-    C2 = 2,
-}
-
-/// <summary>
 /// How the material of a shape sits around one of its elements. It is a property of the element's
 /// relationship to the shape it was selected from, not of the element alone.
 /// </summary>
@@ -107,15 +92,6 @@ public enum Intrinsic
 #pragma warning disable CS1591 // Self-describing axis orders
     XYZ, XZY, YZX, YXZ, ZXY, ZYX, XYX, XZX, YZY, YXY, ZXZ, ZYZ,
 #pragma warning restore CS1591
-}
-
-/// <summary>Moving frame calculation method.</summary>
-public enum FrameMethod
-{
-    /// <summary>The Frenet frame.</summary>
-    Frenet,
-    /// <summary>The corrected Frenet frame, which avoids flips.</summary>
-    CorrectedFrenet,
 }
 
 /// <summary>CAD geometry object type.</summary>
@@ -161,17 +137,6 @@ public enum Keep
 {
 #pragma warning disable CS1591
     All, Bottom, Both, Inside, Outside, Top,
-#pragma warning restore CS1591
-}
-
-/// <summary>
-/// An offset's corners: rounded or mitred. build123d's <c>Kind.TANGENT</c> has no counterpart: in 2D it gave the mitre's
-/// result or nothing, and 3D offsets take only these two (kernel decision 1982).
-/// </summary>
-public enum Kind
-{
-#pragma warning disable CS1591
-    Arc, Intersection,
 #pragma warning restore CS1591
 }
 
@@ -232,14 +197,6 @@ public enum PositionMode
     Length,
     /// <summary>A fraction of the curve's length, from 0 to 1.</summary>
     Parameter,
-}
-
-/// <summary>Precision of the geometric data written to a STEP file.</summary>
-public enum PrecisionMode
-{
-#pragma warning disable CS1591 // Values match OCCT's write.precision.mode
-    Session = 2, Greatest = 1, Average = 0, Least = -1,
-#pragma warning restore CS1591
 }
 
 /// <summary>Sheet metal relief shapes. Each names a shape, not a placement.</summary>
@@ -311,20 +268,6 @@ public enum ShapeKey
 }
 
 /// <summary>
-/// What a chamfer does at a convex arc of its face whose radius is no more than the chamfer's length on that face (a Kerf
-/// addition, not build123d's; the kernel's docs/chamfer-corners.md).
-/// </summary>
-public enum TightCorners
-{
-    /// <summary>Refuse, saying what fits.</summary>
-    Refuse,
-
-    /// <summary>Let the corner collapse to a point: the straight insets beside it meet, and the chamfer over the arc is a cone
-    /// from there to the arc's contact on the other face. Whole loops of a planar face, their sides square to it.</summary>
-    Collapse,
-}
-
-/// <summary>
 /// How a tapered extrusion makes the corners of its profile's outline as the taper moves it (a Kerf addition, decision
 /// 2936 and the rounded corners' decision).
 /// </summary>
@@ -341,56 +284,6 @@ public enum TaperCorners
     /// sides, so no side is carried on past its end there; a corner the taper closes (a convex corner narrowing, or a
     /// concave one widening) stays sharp, where the sides simply meet.</summary>
     Rounded,
-}
-
-/// <summary>Sweep discontinuity handling option.</summary>
-public enum Transition
-{
-#pragma warning disable CS1591
-    RightCorner, RoundCorner, Transformed,
-#pragma warning restore CS1591
-}
-
-/// <summary>Standard units. <see cref="UnitExtensions.Symbol"/> gives the unit's symbol.</summary>
-public enum Unit
-{
-    /// <summary>Micrometre (µm).</summary>
-    Micrometer,
-    /// <summary>Millimetre (mm).</summary>
-    Millimeter,
-    /// <summary>Centimetre (cm).</summary>
-    Centimeter,
-    /// <summary>Metre (m).</summary>
-    Meter,
-    /// <summary>Inch (in).</summary>
-    Inch,
-    /// <summary>Foot (ft).</summary>
-    Foot,
-    /// <summary>Gram (g).</summary>
-    Gram,
-    /// <summary>Kilogram (kg).</summary>
-    Kilogram,
-    /// <summary>Pound (lb).</summary>
-    Pound,
-}
-
-/// <summary>Helpers for <see cref="LengthUnit"/>.</summary>
-public static class UnitExtensions
-{
-    /// <summary>The unit's symbol, e.g. "mm".</summary>
-    public static string Symbol(this LengthUnit unit) => unit switch
-    {
-        LengthUnit.Micrometer => "µm",
-        LengthUnit.Millimeter => "mm",
-        LengthUnit.Centimeter => "cm",
-        LengthUnit.Meter => "m",
-        LengthUnit.Inch => "in",
-        LengthUnit.Foot => "ft",
-        LengthUnit.Gram => "g",
-        LengthUnit.Kilogram => "kg",
-        LengthUnit.Pound => "lb",
-        _ => throw new ArgumentOutOfRangeException(nameof(unit)),
-    };
 }
 
 /// <summary>Which face of the target an extrusion runs up to.</summary>

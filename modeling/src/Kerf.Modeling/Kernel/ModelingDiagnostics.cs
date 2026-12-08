@@ -385,7 +385,7 @@ public static class ModelingDiagnostics
     /// longer meet: the taper's sharp corner isn't defined there: <c>modeling.taper-corner-unmet</c>. The message names the
     /// corner (its point on the profile) and the face; the error's <see cref="DiagnosticValue.Bound"/> is how far along the
     /// extrusion they part, so a taper shorter than that may be built. Kerf doesn't round the corner instead unless asked:
-    /// with <see cref="TaperCorners.Rounded"/> (<see cref="Operations.ModelExtrudeOptions.TaperCorners"/>) such a corner is
+    /// with <see cref="TaperCorners.Rounded"/> (<see cref="ModelExtrudeOptions.TaperCorners"/>) such a corner is
     /// rounded about its vertex, the true offset, and this isn't said.
     /// </summary>
     public static DiagnosticCode TaperCornerGap { get; } = new("modeling.taper-corner-unmet");
@@ -404,7 +404,7 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A tapered extrusion couldn't be confirmed as the taper: <c>modeling.taper-inexact</c>. Kerf measures a lofted taper
     /// (free-form sides, or lines and arcs whose draft failed) on its sides against the taper's (decision 2934), and
-    /// refuses it where they stray further than <see cref="Operations.ModelExtrudeOptions.MaxTaperDeviation"/>, where its volume
+    /// refuses it where they stray further than <see cref="ModelExtrudeOptions.MaxTaperDeviation"/>, where its volume
     /// is more than 0.1% from the taper's, where they couldn't be measured (the kernel couldn't offset the outline where
     /// they're measured), or where its volume is further off than the distances measured allow. The message gives the
     /// volumes, and the largest distance in millimetres and against the tolerance, and the error carries the volumes as its
@@ -414,7 +414,7 @@ public static class ModelingDiagnostics
     /// than the whole solid's (a hole reaching through the outer wall, or the whole solid not made, when the loft is
     /// carried alone), the error carries <c>wire</c> too, the loft's wire (0 the outer outline, then the holes), and the
     /// message says so; why the whole couldn't be made follows, with its own code (decision 2935). From
-    /// <see cref="Operations.Extrude(IShape, double, Operations.ModelExtrudeOptions?)"/>, it carries <c>face</c> too: the 0-based
+    /// <see cref="Operations.Extrude(IShape, double, ModelExtrudeOptions?)"/>, it carries <c>face</c> too: the 0-based
     /// index of the face it concerns among those extruded, in the order given (decision 2933), so a caller extruding several
     /// faces knows whose it is without extruding each alone.
     /// </summary>
@@ -422,19 +422,19 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A warning: a tapered extrusion was built, but its sides stray from the taper's by more than Kerf.Modeling's
-    /// tolerance, within <see cref="Operations.ModelExtrudeOptions.MaxTaperDeviation"/>: <c>modeling.taper-approximate</c>
+    /// tolerance, within <see cref="ModelExtrudeOptions.MaxTaperDeviation"/>: <c>modeling.taper-approximate</c>
     /// (decision 2934, for the owner to confirm). Kerf lofts a profile with free-form sides (and lines and arcs whose draft
     /// failed) to its outline offset at the far end, and measures the loft's sides against the taper's; how far a maker
     /// accepts within the limit is theirs to decide, so the solid is built and this says how far. Its values:
     /// <c>largest</c>, the largest distance found, in millimetres; <c>mean</c>, that loft's mean; <c>tolerance</c>, the
     /// tolerance it's judged by; <c>limit</c>, the limit it was built within; <c>volume-error</c>, that loft's volume's
     /// relative error against its taper's; <c>wire</c>, the wire whose loft strays furthest (0 the outer outline, then the
-    /// holes); and, from <see cref="Operations.Extrude(IShape, double, Operations.ModelExtrudeOptions?)"/>, <c>face</c>, the
+    /// holes); and, from <see cref="Operations.Extrude(IShape, double, ModelExtrudeOptions?)"/>, <c>face</c>, the
     /// 0-based index of the face it concerns among those extruded, in the order given (decision 2933), within which
     /// <c>wire</c> names the loop. The words give the figures too.
     /// </summary>
     public static DiagnosticCode TaperApproximate { get; } = new("modeling.taper-approximate");
 
-
+    /// <summary>An export that wrote nothing: <c>modeling.nothing-exported</c>.</summary>
     public static DiagnosticCode NothingExported { get; } = new("exchange.nothing-done");
 }

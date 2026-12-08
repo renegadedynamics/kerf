@@ -143,7 +143,7 @@ public readonly struct Axis : IEquatable<Axis>, IFormattable, IGeometry
         }
 
         // Coplanar when the offset between them lies in the plane their directions span
-        var coplanarity = (Origin - other.Origin).Dot(Direction.Cross(other.Direction));
+        var coplanarity = (Origin - other.Origin).Dot(Direction.ToVector().Cross(other.Direction));
         return Math.Abs(coplanarity) > tolerance;
     }
 
@@ -185,9 +185,9 @@ public readonly struct Axis : IEquatable<Axis>, IFormattable, IGeometry
         // rule gives the same answer as build123d's least-squares solve
         var d1 = Direction;
         var c1 = -axis.Direction;
-        var c2 = d1.Cross(axis.Direction);
+        var c2 = d1.ToVector().Cross(axis.Direction);
         var rhs = axis.Origin - Origin;
-        var c1xc2 = c1.Cross(c2);
+        var c1xc2 = c1.ToVector().Cross(c2);
         double t1 = rhs.Dot(c1xc2) / d1.Dot(c1xc2);
         return Origin + d1 * t1;
     }

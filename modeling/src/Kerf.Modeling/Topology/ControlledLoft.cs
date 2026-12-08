@@ -51,7 +51,7 @@ internal static partial class ControlledLoft
         public H4[,] Grid { get; set; } = new H4[0, 0];
     }
 
-    internal static LoftedPart Build(IReadOnlyList<Shape> given, Operations.ModelLoftOptions options)
+    internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options)
     {
         var k = given.Count;
         var closed = options.Closed;
@@ -588,7 +588,7 @@ internal static partial class ControlledLoft
         }
         // A point outside the face's box is that far from it at least: no projection asked
         if (!cache.Boxes.TryGetValue(face, out var box))
-            cache.Boxes[face] = box = ((Shape)face).Bounds();
+            cache.Boxes[face] = box = ((Shape)face).Bounds(optimal: false);
         var (lo, hi) = (box.Minimum, box.Maximum);
         var outside = new Vector3D(Math.Max(0, Math.Max(lo.X - p.X, p.X - hi.X)), Math.Max(0, Math.Max(lo.Y - p.Y, p.Y - hi.Y)), Math.Max(0, Math.Max(lo.Z - p.Z, p.Z - hi.Z))).Magnitude;
         if (outside > 1e-6 * Math.Max(1, hi.DistanceTo(lo)))
@@ -813,7 +813,7 @@ internal static partial class ControlledLoft
     /// </summary>
     private sealed record WeightLimits(double? Start, double? End, bool Alike);
 
-    private static WeightLimits? Limits(Operations.ModelLoftOptions options, Func<double, double, FoldFinding?> built)
+    private static WeightLimits? Limits(ModelLoftOptions options, Func<double, double, FoldFinding?> built)
     {
         var (start, end) = (options.Start is not LoftEnd.Free, options.End is not LoftEnd.Free);
         if (!start && !end)
@@ -826,7 +826,7 @@ internal static partial class ControlledLoft
         return null;
     }
 
-    private static ModelingException Folded(FoldFinding finding, Operations.ModelLoftOptions options, WeightLimits? limits, List<Section> sections)
+    private static ModelingException Folded(FoldFinding finding, ModelLoftOptions options, WeightLimits? limits, List<Section> sections)
     {
         var where = string.Create(CultureInfo.InvariantCulture, $"({finding.At.X:G6}, {finding.At.Y:G6}, {finding.At.Z:G6})");
         var what = finding.Unproved

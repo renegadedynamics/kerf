@@ -349,7 +349,7 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void Center()
     {
-        var center = Solid.MakeBox(1, 1, 1).OrientedBounds().Center();
+        var center = Solid.MakeBox(1, 1, 1).OrientedBounds().Center;
         Check.AlmostEqual(0.5, center.X, 6);
         Check.AlmostEqual(0.5, center.Y, 6);
         Check.AlmostEqual(0.5, center.Z, 6);
@@ -367,8 +367,8 @@ public class OrientedBoundBoxWithShapesTests
     public void IsOutside()
     {
         var obb = Solid.MakeBox(1, 1, 1).OrientedBounds();
-        Assert.False(obb.IsOutside(obb.Center()));
-        Assert.True(obb.IsOutside(new Point3D(10, 10, 10)));
+        Assert.False(!obb.Contains(obb.Center));
+        Assert.True(!obb.Contains(new Point3D(10, 10, 10)));
     }
 
     [Fact]
@@ -376,18 +376,8 @@ public class OrientedBoundBoxWithShapesTests
     {
         var largeObb = Solid.MakeBox(2, 2, 2).OrientedBounds();
         var smallObb = (new Translation(0.5, 0.5, 0.5) * Solid.MakeBox(1, 1, 1)).OrientedBounds();
-        Assert.True(largeObb.IsCompletelyInside(smallObb));
-        Assert.False(smallObb.IsCompletelyInside(largeObb));
-    }
-
-    [Fact]
-    public void InitFromBndObb()
-    {
-        var obb1 = Solid.MakeBox(1, 1, 1).OrientedBounds();
-        var obb2 = OrientedBox.FromOrientedBox(obb1.Wrapped);
-        Check.AlmostEqual(obb1.Diagonal, obb2.Diagonal, 6);
-        Check.TupleAlmostEqual(Check.Of(obb1.Size), Check.Of(obb2.Size), 6);
-        Check.TupleAlmostEqual(Check.Of(obb1.Center()), Check.Of(obb2.Center()), 6);
+        Assert.True(largeObb.Contains(smallObb));
+        Assert.False(smallObb.Contains(largeObb));
     }
 
     [Fact]
@@ -404,32 +394,20 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void Repr()
     {
+        // The kernel's box, since 0.11 (Kerf.Modeling's OrientedBoundBox merged into it): its centre, axes and half-size
         var rep = Solid.MakeBox(1, 1, 1).OrientedBounds().ToString();
-        Assert.Contains("OrientedBoundBox(center=(", rep);
-        Assert.Contains("size=(", rep);
-        Assert.Contains("plane=((", rep);
-
-        const string n = @"([-\d\.]+)";
-        var pattern = $@"OrientedBoundBox\(center=\({n}, {n}, {n}\), size=\({n}, {n}, {n}\), "
-                      + $@"plane=\(\({n}, {n}, {n}\), \({n}, {n}, {n}\), \({n}, {n}, {n}\)\)\)";
-        var m = System.Text.RegularExpressions.Regex.Match(rep, "^" + pattern);
-        Assert.True(m.Success, "The ToString() didn't match the expected format.");
-        double G(int i) => double.Parse(m.Groups[i].Value, System.Globalization.CultureInfo.InvariantCulture);
-        Check.AlmostEqual(0.5, G(1), 6);
-        Check.AlmostEqual(0.5, G(2), 6);
-        Check.AlmostEqual(0.5, G(3), 6);
-        Check.AlmostEqual(1.0, G(4), 6);
-        Check.AlmostEqual(1.0, G(5), 6);
-        Check.AlmostEqual(1.0, G(6), 6);
+        Assert.StartsWith("OrientedBox(centre ", rep, StringComparison.Ordinal);
+        Assert.Contains(", half-size ", rep, StringComparison.Ordinal);
+        Assert.Equal("OrientedBox(empty)", OrientedBox.Empty.ToString());
     }
 
     [Fact]
     public void RotatedCubeCorners()
     {
         var obb = (new Rotation(45, 45, 45) * Objects.Box(2, 2, 2)).OrientedBounds();
-        var corners = obb.Corners;
+        var corners = obb.DistinctCorners;
         Assert.Equal(8, corners.Count);
-        var center = obb.Center();
+        var center = obb.Center;
         foreach (var corner in corners)
             Check.AlmostEqual(Math.Sqrt(3), (corner - center).Magnitude, 6);
     }
@@ -437,7 +415,7 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void PlanarFaceCorners()
     {
-        var corners = Face.MakeRect(2, 2).OrientedBounds().Corners;
+        var corners = Face.MakeRect(2, 2).OrientedBounds().DistinctCorners;
         var uniquePoints = corners.Select(pt => (Math.Round(pt.X, 6), Math.Round(pt.Y, 6), Math.Round(pt.Z, 6))).ToHashSet();
         Assert.Equal(4, uniquePoints.Count);
 
@@ -445,14 +423,14 @@ public class OrientedBoundBoxWithShapesTests
         foreach (var pln in new[] { Kerf.Modeling.Plane.XY, Kerf.Modeling.Plane.XZ, Kerf.Modeling.Plane.YZ })
         {
             var rect = Face.MakeRect(1, 2, pln);
-            var poly = Face.Make(Wire.MakePolygon(rect.OrientedBounds().Corners));   // Polygon(*corners, align=None)
+            var poly = Face.Make(Wire.MakePolygon(rect.OrientedBounds().DistinctCorners));   // Polygon(*corners, align=None)
             var area = rect.Intersect(poly).Faces().Sum(f => f.Area);
             Check.AlmostEqual(rect.Area, area, 5);
         }
 
         foreach (var face in Objects.Box(1, 2, 3).Faces())
         {
-            var poly = Face.Make(Wire.MakePolygon(face.OrientedBounds().Corners));
+            var poly = Face.Make(Wire.MakePolygon(face.OrientedBounds().DistinctCorners));
             var area = face.Intersect(poly).Faces().Sum(f => f.Area);
             Check.AlmostEqual(face.Area, area, 5);
         }
@@ -461,14 +439,14 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void LineCorners()
     {
-        var corners = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).OrientedBounds().Corners;
+        var corners = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).OrientedBounds().DistinctCorners;
         var uniquePoints = corners.Select(pt => (Math.Round(pt.X, 6), Math.Round(pt.Y, 6), Math.Round(pt.Z, 6))).ToHashSet();
         Assert.Equal(2, uniquePoints.Count);
 
         // Orientation
         foreach (var end in new Point3D[] { new Point3D(1, 0, 0), new Point3D(0, 1, 0), new Point3D(0, 0, 1) })
         {
-            corners = Edge.MakeLine(new Point3D(0, 0, 0), end).OrientedBounds().Corners;
+            corners = Edge.MakeLine(new Point3D(0, 0, 0), end).OrientedBounds().DistinctCorners;
             Assert.Equal(2, corners.Count);
             Assert.Contains(end, corners, PointComparer.Near);
         }
@@ -481,7 +459,7 @@ public class OrientedBoundBoxWithShapesTests
         var loc = obb.Location;
         Assert.IsType<Kerf.Modeling.Location>(loc);
 
-        var center = obb.Center();
+        var center = obb.Center;
         Check.AlmostEqual(center.X, loc.Origin.X, 6);
         Check.AlmostEqual(center.Y, loc.Origin.Y, 6);
         Check.AlmostEqual(center.Z, loc.Origin.Z, 6);

@@ -83,7 +83,7 @@ public class ShapeBoxTests
         Assert.False(box.IsKnown);
         Assert.Equal(MeasurementDiagnostics.BoxFallback, box.Reason!.Code);
         Assert.True(box.Reason.TryGetValue("faces", out double faces) && faces == 1);
-        Assert.Equal(face.Bounds(), box.Enclosure);
+        Assert.Equal(face.Bounds(optimal: false), box.Enclosure);
         Assert.True(box.TryGetEnclosure(out BoundingBox enclosure) && enclosure == box.Enclosure);
         Assert.False(box.TryGetBox(out _));
         AssertUnknownThrown(() => box.Box);
@@ -209,7 +209,7 @@ public class ShapeBoxTests
         Face face = Sphere();
         Result<MeshOptions> options = Renderer.DefaultMeshOptions(face);
         Assert.Empty(options.Diagnostics);
-        BoundingBox loose = face.Bounds();
+        BoundingBox loose = face.Bounds(optimal: false);
         double d = Math.Sqrt((loose.Maximum.X - loose.Minimum.X) * (loose.Maximum.X - loose.Minimum.X) + (loose.Maximum.Y - loose.Minimum.Y) * (loose.Maximum.Y - loose.Minimum.Y)
                              + (loose.Maximum.Z - loose.Minimum.Z) * (loose.Maximum.Z - loose.Minimum.Z));
         Assert.Equal(d / 1000, options.Value.LinearDeflection);

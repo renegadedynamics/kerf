@@ -409,7 +409,7 @@ public class BooleanVolumeTests
         double ring = 0;
         foreach (Edge edge in section.AllEdges())
         {
-            BoundingBox box = edge.Bounds();
+            BoundingBox box = edge.Bounds(optimal: false);
             if (Math.Max(Math.Abs(box.Minimum.X), Math.Abs(box.Maximum.X)) < 70 && Math.Max(Math.Abs(box.Minimum.Y), Math.Abs(box.Maximum.Y)) < 70)
             {
                 ring += edge.IntegrateLength();

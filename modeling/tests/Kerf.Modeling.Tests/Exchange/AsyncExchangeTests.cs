@@ -163,7 +163,7 @@ public class AsyncExchangeTests
         string noFolder = Path.Combine(Path.GetTempPath(), $"kerf-14g-{Guid.NewGuid():N}", "part.step");
         Assert.Throws<DirectoryNotFoundException>(() => { _ = Exporters3D.ExportStepAsync(Block(), noFolder); });
         Assert.Throws<DirectoryNotFoundException>(() => { _ = new ExportDxf().WithShape(new Rectangle(5, 5)).WriteAsync(noFolder); });
-        Assert.Throws<ArgumentException>(() => { _ = Importers.ImportStlAsync(new MemoryStream(), LengthUnit.Gram); });
+        Assert.Throws<ArgumentException>(() => { _ = Importers.ImportStlAsync(new MemoryStream(), (LengthUnit)999); });
 
         // Cancelled
         using var cancelled = new CancellationTokenSource();

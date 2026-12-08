@@ -1,5 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Geometry;
+
 namespace Kerf.Construction;
 
 /// <summary>The codes of construction: primitives, shapes from parts, sweeps, lofts and fills: <c>construction.*</c>, one property per code (design-rules 1, N7).</summary>
@@ -85,5 +87,7 @@ public static class ConstructionDiagnostics
     /// <summary>The transformation couldn't be applied: <c>construction.transform-failed</c>.</summary>
     public static DiagnosticCode TransformFailed { get; } = new("construction.transform-failed");
 
+    /// <summary>An error: an edge doesn't meet the wire the edges before it make, or the edges don't make one wire:
+    /// <c>construction.disconnected-wire</c>.</summary>
     public static DiagnosticCode WireNotConnected { get; } = new("construction.disconnected-wire");
 }
