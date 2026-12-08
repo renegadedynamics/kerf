@@ -195,7 +195,7 @@ internal static class Scenarios
     {
         Shape shape = Box();
         var along = new Placement(Transform3D.Translation(new Vector3D(1, 0, 0)));
-        var turn = new Placement(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitZ), 0.001));
+        var turn = new Placement(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitZ), Angle.FromRadians(0.001)));
         for (int i = 0; i < 100_000; i++)
         {
             shape = shape.Moved(i % 2 == 0 ? along : turn);

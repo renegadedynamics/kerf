@@ -75,8 +75,12 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
     /// <summary>The reflection in an axis.</summary>
     public static Transform2D Mirror(in Axis2D axis) => new Transform2D().WithMirror(axis);
 
+    /// <summary>The rotation about <paramref name="point"/> by <paramref name="angle"/>, anticlockwise.</summary>
+    public static Transform2D Rotation(in Point2D point, Angle angle)
+        => Rotation(point, angle.Radians);
+
     /// <summary>The rotation about <paramref name="point"/> by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public static Transform2D Rotation(in Point2D point, double angle) => new Transform2D().WithRotation(point, angle);
+    internal static Transform2D Rotation(in Point2D point, double angle) => new Transform2D().WithRotation(point, angle);
 
     /// <summary>The uniform scale about <paramref name="point"/>. Unlike 3D's, a factor of zero isn't refused.</summary>
     public static Transform2D Scale(in Point2D point, double factor) => new Transform2D().WithScale(point, factor);
@@ -139,8 +143,12 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
         return new Transform2D(scale, shape, matrix, loc);
     }
 
+    /// <summary>The rotation about <paramref name="point"/> by <paramref name="angle"/>, anticlockwise. It replaces this value rather than composing with it.</summary>
+    public readonly Transform2D WithRotation(in Point2D point, Angle angle)
+        => WithRotation(point, angle.Radians);
+
     /// <summary>The rotation about <paramref name="point"/> by <paramref name="angle"/> radians, anticlockwise. It replaces this value rather than composing with it.</summary>
-    public readonly Transform2D WithRotation(in Point2D point, double angle)
+    internal readonly Transform2D WithRotation(in Point2D point, double angle)
     {
         double scale = _scale;
         TransformForm shape = _shape;
@@ -480,8 +488,8 @@ public readonly partial struct Transform2D : IEquatable<Transform2D>
     /// <summary>The matrix without the scale factor.</summary>
     internal readonly Matrix2x2 RotationPart => _matrix;
 
-    /// <summary>The angle of the rotation part, in ]-PI, PI].</summary>
-    public readonly double RotationAngle => Math.Atan2(_matrix.Value(2, 1), _matrix.Value(1, 1));
+    /// <summary>The angle of the rotation part, in (−180°, 180°].</summary>
+    public readonly Angle RotationAngle => Angle.FromRadians(Math.Atan2(_matrix.Value(2, 1), _matrix.Value(1, 1)));
 
     /// <summary>The coefficient at a row (1 to 2) and column (1 to 3) of the 2x3 matrix, scale included.</summary>
     internal readonly double Value(int row, int col)

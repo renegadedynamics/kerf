@@ -167,7 +167,7 @@ public class ConstraintKindTests
     {
         var s = Solved(new ConstrainedSketch().Arc("a1", new(0, 0), new(5, 0), new(0, 5)).Fix("fa", "a1")
                                               .Arc("a2", new(0.5, 8.2), new(0.3, 5.1), new(3.2, 8.4)).Coincident("j", "a2.start", "a1.end")
-                                              .Tangent("t", "a1.end", "a2.start").Radius("r", "a2", 3).SweepAngle("sw", "a2", 90));
+                                              .Tangent("t", "a1.end", "a2.start").Radius("r", "a2", 3).SweepAngle("sw", "a2", Angle.FromDegrees(90)));
         At(s, "a2.center", 0, 8);
         At(s, "a2.start", 0, 5);
         At(s, "a2.end", 3, 8);
@@ -333,14 +333,14 @@ public class ConstraintKindTests
     [InlineData(390, 8, 6, 8.660254037844387, 5)]
     public void Angle_from_one_line_to_another_counter_clockwise(double degrees, double drawnX, double drawnY, double x, double y)
     {
-        var s = Solved(BaseLine().Line("l", new(0, 0), new(drawnX, drawnY)).Fix("f", "l.start").Length("len", "l", 10).Angle("a", "base", "l", degrees));
+        var s = Solved(BaseLine().Line("l", new(0, 0), new(drawnX, drawnY)).Fix("f", "l.start").Length("len", "l", 10).Angle("a", "base", "l", Angle.FromDegrees(degrees)));
         At(s, "l.end", x, y);
     }
 
     [Fact]
     public void An_angle_met_the_opposite_way_round_fails()
     {
-        var result = BaseLine().Line("l", new(0, 0), new(-8, -6)).Fix("f", "l.start").Length("len", "l", 10).Angle("a", "base", "l", 30).Solve();
+        var result = BaseLine().Line("l", new(0, 0), new(-8, -6)).Fix("f", "l.start").Length("len", "l", 10).Angle("a", "base", "l", Angle.FromDegrees(30)).Solve();
         Assert.Equal(SketchingDiagnostics.Unsatisfied, result.Error!.Code);
         Assert.Contains("'a' measures -150°", result.Error.Message);
     }
@@ -352,9 +352,9 @@ public class ConstraintKindTests
     public void Sweep(double degrees, double drawnX, double drawnY, double x, double y)
     {
         var s = Solved(new ConstrainedSketch().Arc("a", new(0, 0), new(5, 0), new(drawnX, drawnY)).Fix("fc", "a.center").Fix("fs", "a.start")
-                                              .SweepAngle("sw", "a", degrees));
+                                              .SweepAngle("sw", "a", Angle.FromDegrees(degrees)));
         At(s, "a.end", x, y);
-        Near(degrees, ((SketchArc)s.Entity("a")).SweepAngle);
+        Near(degrees, ((SketchArc)s.Entity("a")).SweepAngle.Degrees);
     }
 
     // ---- Driven dimensions ----
@@ -369,18 +369,18 @@ public class ConstraintKindTests
             .VerticalDistance("up", "bottom.end", "right.end").Radius("r", "c").Diameter("d", "c").SweepAngle("sw", "a");
         var s = Solved(sketch);
         Assert.Equal(["top length", "corner", "diagonal", "to top", "between", "across", "up", "r", "d", "sw"], s.DrivenValues.Select(d => d.Id));
-        Near(40, s.Measure("top length"));
-        Near(90, s.Measure("corner"));
-        Near(Math.Sqrt(40 * 40 + 20 * 20), s.Measure("diagonal"));
-        Near(20, s.Measure("to top"));
-        Near(20, s.Measure("between"));
-        Near(40, s.Measure("across"));
-        Near(20, s.Measure("up"));
-        Near(3, s.Measure("r"));
-        Near(6, s.Measure("d"));
-        Near(90, s.Measure("sw"));
-        Near(40, s.Measure("width"));                    // a driving dimension measures too
-        Assert.Equal(s.DrivenValues.Select(d => d.Value), s.DrivenValues.Select(d => s.Measure(d.Id)));
+        Near(40, s.Measure("top length").Number());
+        Near(90, s.Measure("corner").Number());
+        Near(Math.Sqrt(40 * 40 + 20 * 20), s.Measure("diagonal").Number());
+        Near(20, s.Measure("to top").Number());
+        Near(20, s.Measure("between").Number());
+        Near(40, s.Measure("across").Number());
+        Near(20, s.Measure("up").Number());
+        Near(3, s.Measure("r").Number());
+        Near(6, s.Measure("d").Number());
+        Near(90, s.Measure("sw").Number());
+        Near(40, s.Measure("width").Number());                    // a driving dimension measures too
+        Assert.Equal(s.DrivenValues.Select(d => d.Number()), s.DrivenValues.Select(d => s.Measure(d.Id).Number()));
     }
 
     [Fact]
@@ -390,7 +390,7 @@ public class ConstraintKindTests
         At(Solved(sketch), "right.end", 50, 20);
         var driven = sketch.AsDriven("width").Length("w2", "top", 30);
         var s = Solved(driven);
-        Near(30, s.DrivenValues.Single(d => d.Id == "width").Value);
+        Near(30, s.DrivenValues.Single(d => d.Id == "width").Number());
         Assert.Null(driven.Constraint("width").Value);
         Assert.True(driven.Constraint("width").IsDriven);
     }

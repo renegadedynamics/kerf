@@ -716,7 +716,7 @@ internal sealed partial class TaperOutline
                 var length = Math.Sqrt(lift.Z * lift.Z + far * far);
                 var up = Math.Sign(lift.Z * frame.ZDirection.Z);
                 var angle = Math.Atan2(side.Away * far * up, Math.Abs(lift.Z));
-                side.Surface = new ConicalSurface(new CoordinateSystem(frame.Origin, frame.ZDirection, frame.XDirection), angle, 0);
+                side.Surface = new ConicalSurface(new CoordinateSystem(frame.Origin, frame.ZDirection, frame.XDirection), Angle.FromRadians(angle), 0);
                 var v1 = up * length;
                 side.Up = v1 > 0;
                 side.Param = (u, fraction) => (u, fraction * v1);
@@ -776,7 +776,7 @@ internal sealed partial class TaperOutline
                 var length = Math.Sqrt(lift.Z * lift.Z + far * far);
                 var up = Math.Sign(lift.Z * axis.Z);
                 var angle = Math.Atan2(side.Away * far * up, Math.Abs(lift.Z));
-                side.Surface = new ConicalSurface(new CoordinateSystem(circle.Origin, axis, circle.XAxis.Direction), angle, circle.Radius);
+                side.Surface = new ConicalSurface(new CoordinateSystem(circle.Origin, axis, circle.XAxis.Direction), Angle.FromRadians(angle), circle.Radius);
                 var v1 = up * length;
                 side.Up = v1 > 0;
                 side.Param = (u, fraction) => (u, fraction * v1);

@@ -118,7 +118,7 @@ public class ContapTests
             Assert.Equal(ContourLineType.Circle, L.TypeContour());
             Assert.Equal(10.0, L.Circle().Radius, 1e-12);
             Assert.True(L.Circle().Origin.IsEqual(new Point3D(1, 2, 3), 1e-12));
-            Assert.True(L.Circle().Axis.Direction.IsParallel(new Direction3D(0, 0, 1), 1e-12));
+            Assert.True(L.Circle().Axis.Direction.IsParallel(new Direction3D(0, 0, 1), Angle.FromRadians(1e-12)));
         }
     }
 

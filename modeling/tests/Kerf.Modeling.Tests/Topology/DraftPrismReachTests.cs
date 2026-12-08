@@ -33,7 +33,7 @@ public class DraftPrismReachTests
         // at depth s is 0.25 + 4·0.5·s·t + π(s·t)², so it takes 0.25 + t + π t²/3. It stopped 1 − cos(taper) short of the
         // bottom (0.0038 at 5 degrees), a floor across it
         var profile = Face.MakeRect(0.5, 0.5, new Plane(new Point3D(0, 0, 1)));
-        var pocket = Block().DraftPrism(null, [profile], taper: taper, additive: false);
+        var pocket = Block().DraftPrism(null, [profile], taper: Angle.FromDegrees(taper), additive: false);
         Assert.True(pocket.IsValid);
         double t = Math.Tan(taper * Math.PI / 180);
         Check.AlmostEqual(1 - (0.25 + t + Math.PI * t * t / 3), pocket.Volume, 6);
@@ -48,7 +48,7 @@ public class DraftPrismReachTests
         var box = Solid.MakeBox(10, 10, 10);
         var block = (Solid)box.Fillet(2, box.Edges().ParallelTo(Axis.Z));
         var side = block.Faces().Where(f => Math.Abs(f.Center().X) < 1e-9).ToList();
-        var drafted = block.Draft(side, new Plane(new Point3D(0, 0, 0)), 3);
+        var drafted = block.Draft(side, new Plane(new Point3D(0, 0, 0)), Angle.FromDegrees(3));
         Assert.True(drafted.IsValid);
         double tan = Math.Tan(3 * Math.PI / 180);
         double Area(double d) => Math.Pow(10 - 2 * d, 2) - (4 - Math.PI) * Math.Pow(2 - d, 2);

@@ -140,7 +140,7 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its locations is null.</exception>
     public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Location> at, double radius, double counterSinkRadius,
-                                                  double counterSinkAngle, double? depth = null)
+                                                  Angle counterSinkAngle, double? depth = null)
     {
         var locations = Arguments(part, at);
         return Failures.TryWarned(null, () =>
@@ -148,12 +148,12 @@ public static partial class Operations
             Positive("radius", radius);
             Positive("countersink's radius", counterSinkRadius);
             Depth(depth);
-            if (!(counterSinkAngle > 0 && counterSinkAngle < 180))
-                throw Refused($"The countersink's angle must be more than 0° and less than 180°; it is {N(counterSinkAngle)}°.");
+            if (!(counterSinkAngle.Degrees > 0 && counterSinkAngle.Degrees < 180))
+                throw Refused($"The countersink's angle must be more than 0° and less than 180°; it is {N(counterSinkAngle.Degrees)}°.");
             if (counterSinkRadius <= radius)
                 throw Refused($"The countersink must be wider than the hole: its radius is {N(counterSinkRadius)} and the hole's {N(radius)}. " +
                               "Give a larger countersink radius, or cut a plain hole.");
-            var slope = Math.Tan(counterSinkAngle / 2 * Constants.DegToRad);
+            var slope = Math.Tan(counterSinkAngle.Degrees / 2 * Constants.DegToRad);
             var cone = counterSinkRadius / slope;
             if (depth is { } d && d < cone)
                 throw Refused($"The hole must be at least {N(cone)} deep, the depth of the countersink's cone to its tip, or the tip would poke out " +
@@ -650,7 +650,7 @@ public static partial class Operations
             return t.TryGetSphere(out var f) && Between(e.Origin, f.Origin).Magnitude <= within && Math.Abs(e.Radius - f.Radius) <= within;
         if (s.TryGetCone(out var g))
             return t.TryGetCone(out var h) && Parallel(Unit(g.Axis.Direction), Unit(h.Axis.Direction)) && Between(g.Apex, h.Apex).Magnitude <= within
-                   && Math.Abs(Math.Abs(g.SemiAngle) - Math.Abs(h.SemiAngle)) <= 1e-9;
+                   && Math.Abs(Math.Abs(g.SemiAngle.Radians) - Math.Abs(h.SemiAngle.Radians)) <= 1e-9;
         if (t.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Sphere or SurfaceKind.Cone)
             return false;
         // Five points of a, not in a line in its parameters, each on b's surface. That shows a meets b's surface at those

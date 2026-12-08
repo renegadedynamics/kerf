@@ -165,8 +165,8 @@ public class DiagnosticsTests
         Assert.Empty(result.Value.Diagnostics);
         Assert.Equal(0, result.Value.DegreesOfFreedom);
         Assert.Equal(["rh", "diag"], result.Value.DrivenValues.Select(d => d.Id));
-        Near(20, result.Value.DrivenValues[0].Value, 1e-9);
-        Near(Math.Sqrt(2000), result.Value.DrivenValues[1].Value, 1e-9);
+        Near(20, result.Value.DrivenValues[0].Number(), 1e-9);
+        Near(Math.Sqrt(2000), result.Value.DrivenValues[1].Number(), 1e-9);
 
         // A driven dimension that disagrees with the sketch measures what is there; driving, it conflicts
         var wrong = ClassicSketches.RectangleSketch().Length("rh", "right");
@@ -184,7 +184,7 @@ public class DiagnosticsTests
         // Bottom horizontal and left vertical are 90° apart; 80° can't hold with both. Where h1 and v1 alone hold (nearest the
         // drawing: the bottom 38 long, level), the angle row is |u|·sin(φ − θ) = 38·sin 10° = 6.599 mm (φ = −90°, θ = ∓80°,
         // and at +80° it is 38·sin 170°, the same), and no motion keeping them changes the angle between the lines
-        var last = Failed(ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", degrees).Solve(), SketchingDiagnostics.Conflicting);
+        var last = Failed(ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", Angle.FromDegrees(degrees)).Solve(), SketchingDiagnostics.Conflicting);
         var issue = last.Diagnostics[^1];
         Assert.Equal(["tilt", "h1", "v1"], issue.Ids.AsEnumerable());
         Assert.Equal("The constraints 'h1', 'tilt' and 'v1' conflict: they can't all hold. Where 'h1' and 'v1' hold, 'tilt' is 6.599 mm from "
@@ -199,7 +199,7 @@ public class DiagnosticsTests
         // there), so 17A reported 'degenerate'. Where 'h' and 'v' hold (the bottom 30 long), 'tilt' is 30·sin 10° = 5.209 mm off
         var sketch = new ConstrainedSketch().Line("bottom", new(0, 0), new(30, 1)).Line("left", new(1, 20), new(0, 0))
             .Coincident("corner", "left.end", "bottom.start").Fix("pin", "bottom.start")
-            .Horizontal("h", "bottom").Vertical("v", "left").Angle("tilt", "bottom", "left", -80);
+            .Horizontal("h", "bottom").Vertical("v", "left").Angle("tilt", "bottom", "left", Angle.FromDegrees(-80));
         Assert.Equal(SketchingDiagnostics.Degenerate, SketchSolver.Solve(sketch, DiagnosticsDepth.Light).Error!.Code);
         var issue = Failed(sketch.Solve(), SketchingDiagnostics.Conflicting).Diagnostics[^1];
         Assert.Equal(["tilt", "h", "v"], issue.Ids.AsEnumerable());
@@ -299,7 +299,7 @@ public class DiagnosticsTests
         // above: every corner turns the other way
         var result = new ConstrainedSketch().Line("ab", new(0, 0), new(10, 0)).Line("bc", new(10, 0), new(4, 6)).Line("ca", new(4, 6), new(0, 0))
             .Coincident("k1", "ab.end", "bc.start").Coincident("k2", "bc.end", "ca.start").Coincident("k3", "ca.end", "ab.start")
-            .Fix("o", "ab").Length("lb", "bc", 9).Angle("turn", "ab", "ca", 120).Solve();
+            .Fix("o", "ab").Length("lb", "bc", 9).Angle("turn", "ab", "ca", Angle.FromDegrees(120)).Solve();
         Assert.True(result.IsSuccess);
         Assert.True(result.Value.Position("bc.end").Y < 0);
         var issue = Assert.Single(result.Value.Diagnostics);
@@ -331,7 +331,7 @@ public class DiagnosticsTests
         // The line runs +x into the arc's start; drawn, the centre is above, so the arc carries on smoothly. The centre fixed
         // at (0, −5) puts the arc's tangent at its start along −x: a cusp. The sweeps are 90° both, so no bulge flips
         var result = new ConstrainedSketch().Line("l", new(-10, 0), new(0, 0)).Arc("a", new(0, 4), new(0, 0), new(4, 4))
-            .Fix("fc", "a.center", new(0, -5)).Fix("fs", "a.start", new(0, 0)).SweepAngle("sw", "a", 90)
+            .Fix("fc", "a.center", new(0, -5)).Fix("fs", "a.start", new(0, 0)).SweepAngle("sw", "a", Angle.FromDegrees(90))
             .Coincident("j", "l.end", "a.start").Tangent("t", "l.end", "a.start").Length("len", "l", 10).Solve();
         Assert.True(result.IsSuccess);
         Assert.Equal(0, result.Value.DegreesOfFreedom);
@@ -384,7 +384,7 @@ public class DiagnosticsTests
             {
                 var (entities, constraints) = ClassicSketches.Rectangle();
                 return name == "conflict"
-                    ? (entities, [.. constraints, s => s.Angle("tilt", "bottom", "left", -80)])
+                    ? (entities, [.. constraints, s => s.Angle("tilt", "bottom", "left", Angle.FromDegrees(-80))])
                     : (entities, [.. constraints.Where((_, i) => i != 9)]);   // without 'height'
             }
 
@@ -401,13 +401,13 @@ public class DiagnosticsTests
             case "mirrored":
                 return ([s => s.Line("ab", new(0, 0), new(10, 0)), s => s.Line("bc", new(10, 0), new(4, 6)), s => s.Line("ca", new(4, 6), new(0, 0))],
                         [s => s.Coincident("k1", "ab.end", "bc.start"), s => s.Coincident("k2", "bc.end", "ca.start"), s => s.Coincident("k3", "ca.end", "ab.start"),
-                         s => s.Fix("o", "ab"), s => s.Length("lb", "bc", 9), s => s.Angle("turn", "ab", "ca", 120)]);
+                         s => s.Fix("o", "ab"), s => s.Length("lb", "bc", 9), s => s.Angle("turn", "ab", "ca", Angle.FromDegrees(120))]);
             case "arc":
                 return ([s => s.Arc("a", new(0, 2), new(-5, 0), new(5, 0)), s => s.Line("m", new(-5, -2), new(5, -2))],
                         [s => s.Fix("fm", "m"), s => s.Fix("s", "a.start"), s => s.Fix("e", "a.end"), s => s.On("on", "a.center", "m")]);
             default:
                 return ([s => s.Line("l", new(-10, 0), new(0, 0)), s => s.Arc("a", new(0, 4), new(0, 0), new(4, 4))],
-                        [s => s.Fix("fc", "a.center", new(0, -5)), s => s.Fix("fs", "a.start", new(0, 0)), s => s.SweepAngle("sw", "a", 90),
+                        [s => s.Fix("fc", "a.center", new(0, -5)), s => s.Fix("fs", "a.start", new(0, 0)), s => s.SweepAngle("sw", "a", Angle.FromDegrees(90)),
                          s => s.Coincident("j", "l.end", "a.start"), s => s.Tangent("t", "l.end", "a.start"), s => s.Length("len", "l", 10)]);
         }
     }
@@ -442,7 +442,7 @@ public class DiagnosticsTests
     [Fact]
     public void Diagnostics_on_two_threads_at_once_are_the_same()
     {
-        var sketch = ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", -80);
+        var sketch = ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", Angle.FromDegrees(-80));
         string expected = Fingerprint(sketch.Solve());
         var results = new string[2];
         var threads = Enumerable.Range(0, 2).Select(t => new Thread(() =>

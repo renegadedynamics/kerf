@@ -116,7 +116,7 @@ public class IntAnaConicQuadOracleTests(ITestOutputHelper output)
             double aSemiAngle = anOracle.Real(0.1, 1.4);
             var aPln = new Plane3D(aSAx);
             var aCyl = new Cylinder3D(aSAx, aR);
-            var aCone = new Cone3D(aSAx, aSemiAngle, aR);
+            var aCone = new Cone3D(aSAx, Angle.FromRadians(aSemiAngle), aR);
             var aSph = new Sphere3D(aSAx, aR);
             using var aNSAx = Oracle.ToNative(aSAx);
             using N.Geom_Surface aNS = theSurf switch

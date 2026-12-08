@@ -45,7 +45,7 @@ public static class DemoCore
 
         long t2 = Stopwatch.GetTimestamp();
         // Meshing includes reading the buffers out. A face of the file that already holds a mesh fine enough keeps it.
-        ShapeMesh aMesh = aShape.Mesh(new MeshOptions { LinearDeflection = aResult.Deflection, AngularDeflection = Angle }).Value;
+        ShapeMesh aMesh = aShape.Mesh(new MeshOptions { LinearDeflection = aResult.Deflection, AngularDeflection = Kerf.Geometry.Angle.FromRadians(Angle) }).Value;
         long t3 = Stopwatch.GetTimestamp();
 
         aResult.ReadMs = Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds;

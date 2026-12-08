@@ -2554,7 +2554,7 @@ internal class ComposeShellFixer : RootFixer
                     }
 
                     // short segment is to be taken with highest priority by angle
-                    double ang = (shorts[i] > 0 ? M_PI : endTan.AngleTo(lVec));
+                    double ang = (shorts[i] > 0 ? M_PI : endTan.AngleRadiansTo(lVec));
                     if (_closedMode && shorts[i] <= 0 && M_PI - ang < Kerf.Engine.Foundation.Precision.Angular())
                     {
                         ang = 0.0; // abv 21 Mar 00: trj3_s1-md-214.stp #2471: avoid going back

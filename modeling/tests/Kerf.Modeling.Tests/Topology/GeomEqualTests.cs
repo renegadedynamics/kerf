@@ -60,7 +60,7 @@ public class EdgeGeomEqualCircleTests
     {
         // Two circles with same radius/endpoints but different center/axis
         var f1 = Ops.MakeFace(new RadiusArc(new Point3D(5, 0, 0), new Point3D(-5, 0, 0), 15) + new Line(new Point3D(5, 0, 0), new Point3D(-5, 0, 0))).Value;
-        var p1 = Ops.Revolve(f1, Axis.X, 90).Value;
+        var p1 = Ops.Revolve(f1, Axis.X, Angle.FromDegrees(90)).Value;
         var circles = p1.Edges().Where(GeometryKind.Circle);
         Assert.Equal(2, circles.Count);
         var value1 = circles[0];
@@ -85,16 +85,16 @@ public class EdgeGeomEqualCircleTests
     [Fact]
     public void SameArc()
     {
-        var e1 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
-        var e2 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
+        var e1 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90));
+        var e2 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90));
         Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
     public void DifferentArcAngle()
     {
-        var e1 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
-        var e2 = Edge.MakeCircle(10, startAngle: 0, endAngle: 180);
+        var e1 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90));
+        var e2 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
@@ -187,7 +187,7 @@ public class EdgeGeomEqualEllipseTests
 public class EdgeGeomEqualHyperbolaTests
 {
     private static Edge Hyperbola(double xRadius, double yRadius, Plane? plane = null) =>
-        Edge.MakeHyperbola(xRadius, yRadius, plane: plane, startAngle: -45, endAngle: 45);
+        Edge.MakeHyperbola(xRadius, yRadius, plane: plane, startAngle: Angle.FromDegrees(-45), endAngle: Angle.FromDegrees(45));
 
     [Fact]
     public void SameHyperbola()
@@ -222,7 +222,7 @@ public class EdgeGeomEqualHyperbolaTests
 public class EdgeGeomEqualParabolaTests
 {
     private static Edge Parabola(double focalLength, Plane? plane = null) =>
-        Edge.MakeParabola(focalLength, plane: plane, startAngle: 0, endAngle: 60);
+        Edge.MakeParabola(focalLength, plane: plane, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(60));
 
     [Fact]
     public void SameParabola()
@@ -453,8 +453,8 @@ public class EdgeGeomEqualReversedTests
     [Fact]
     public void ArcReversedNotEqual()
     {
-        var e1 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
-        var e2 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90).Reversed();
+        var e1 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90));
+        var e2 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)).Reversed();
         // Reversed edge has swapped start/end points
         Assert.False(e1.IsGeometricallyEqual(e2));
     }
@@ -476,8 +476,8 @@ public class EdgeGeomEqualArcVariationsTests
     [Fact]
     public void ArcDifferentStartSameSweep()
     {
-        var e1 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90);
-        var e2 = Edge.MakeCircle(10, startAngle: 90, endAngle: 180);
+        var e1 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90));
+        var e2 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(90), endAngle: Angle.FromDegrees(180));
         // Same radius and sweep angle, but different positions
         Assert.False(e1.IsGeometricallyEqual(e2));
     }
@@ -485,8 +485,8 @@ public class EdgeGeomEqualArcVariationsTests
     [Fact]
     public void ArcSameEndpointsDifferentDirection()
     {
-        var e1 = Edge.MakeCircle(10, startAngle: 0, endAngle: 90, angularDirection: AngularDirection.Counterclockwise);
-        var e2 = Edge.MakeCircle(10, startAngle: 90, endAngle: 0, angularDirection: AngularDirection.Clockwise);
+        var e1 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90), angularDirection: AngularDirection.Counterclockwise);
+        var e2 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(90), endAngle: Angle.FromDegrees(0), angularDirection: AngularDirection.Clockwise);
         // These trace different paths (short arc vs long arc)
         Assert.False(e1.IsGeometricallyEqual(e2));
     }
@@ -639,7 +639,7 @@ public class WireGeomEqualTests
         static Wire Make() => Wire.Make(
             [
                 Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)),
-                Edge.MakeCircle(0.5, startAngle: 0, endAngle: 180).Located(new Location(new Point3D(1.5, 0, 0))),
+                Edge.MakeCircle(0.5, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)).Located(new Location(new Point3D(1.5, 0, 0))),
                 Edge.MakeLine(new Point3D(2, 0, 0), new Point3D(3, 0, 0)),
             ]);
         Assert.True(Make().IsGeometricallyEqual(Make()));
@@ -652,13 +652,13 @@ public class WireGeomEqualTests
         var w1 = Wire.Make(
             [
                 Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)),
-                Edge.MakeCircle(0.5, startAngle: 0, endAngle: 180).Located(new Location(new Point3D(1.5, 0, 0))),
+                Edge.MakeCircle(0.5, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)).Located(new Location(new Point3D(1.5, 0, 0))),
             ]);
         // Wire 2: line + different arc (different radius)
         var w2 = Wire.Make(
             [
                 Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)),
-                Edge.MakeCircle(0.6, startAngle: 0, endAngle: 180).Located(new Location(new Point3D(1.6, 0, 0))),
+                Edge.MakeCircle(0.6, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)).Located(new Location(new Point3D(1.6, 0, 0))),
             ]);
         Assert.False(w1.IsGeometricallyEqual(w2));
     }

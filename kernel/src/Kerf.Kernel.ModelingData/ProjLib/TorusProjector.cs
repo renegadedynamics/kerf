@@ -125,14 +125,14 @@ internal class TorusProjector : Projector
         else
         {
             // Iso U  -> U = angle( Xt, OC)
-            double u = xt.SignedAngleTo(oc, xt ^ yt);
+            double u = xt.SignedAngleRadiansTo(oc, xt ^ yt);
             if (u < 0.0)
             {
                 u += 2 * M_PI;
             }
 
             // Origin of the line
-            double v1 = oc.SignedAngleTo(xc, oc ^ zt);
+            double v1 = oc.SignedAngleRadiansTo(xc, oc ^ zt);
             if (v1 < 0.0)
             {
                 v1 += 2 * M_PI;

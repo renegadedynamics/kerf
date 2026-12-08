@@ -313,7 +313,7 @@ internal class ExtElCS
             //
             Direction3D xDir = pos.XDirection;
             Span<double> T = stackalloc double[2];
-            T[0] = xDir.SignedAngleTo(extLine, nCirc);
+            T[0] = xDir.SignedAngleRadiansTo(extLine, nCirc);
             if (T[0] < 0.0)
             {
                 // Put in period

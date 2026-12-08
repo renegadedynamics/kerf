@@ -157,7 +157,7 @@ public class BRepGPropOracleTests(ITestOutputHelper output)
                 aNT.SetRotation(aNAx, anAngle);
             }
 
-            aT = aT.WithRotation(anAx, anAngle);
+            aT = aT.WithRotation(anAx, Angle.FromRadians(anAngle));
         }
 
         if (theOracle.Bool())

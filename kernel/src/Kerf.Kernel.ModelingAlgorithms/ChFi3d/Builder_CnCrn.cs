@@ -3087,14 +3087,14 @@ internal static class Builder_CnCrn
         Batten bat = new(p2d1, p2d2, h);
         bat.SetFreeSliding(true);
         double ang1 = 0.0, ang2 = 0.0;
-        ang1 = dir1.AngleTo(dir3);
-        if (dir1.AngleTo(dir4) > 0)
+        ang1 = dir1.AngleRadiansTo(dir3);
+        if (dir1.AngleRadiansTo(dir4) > 0)
         {
-            ang2 = M_PI - dir1.AngleTo(dir4);
+            ang2 = M_PI - dir1.AngleRadiansTo(dir4);
         }
         else
         {
-            ang2 = -M_PI - dir1.AngleTo(dir4);
+            ang2 = -M_PI - dir1.AngleRadiansTo(dir4);
         }
         if (contraint1 && contraint2)
         {

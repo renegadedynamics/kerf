@@ -101,7 +101,7 @@ internal class BinarySurfaceSet
         os = os << p.XAxis.Direction;
         os = os << p.YAxis.Direction;
         os = os << p.ReferenceRadius;
-        os = os << p.SemiAngle;
+        os = os << p.SemiAngle.Radians;
     }
 
     private static void Write(OStream os, SphericalSurface s)

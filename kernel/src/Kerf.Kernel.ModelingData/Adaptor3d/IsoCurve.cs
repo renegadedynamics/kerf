@@ -606,7 +606,7 @@ internal class IsoCurve : CurveAdaptorBase
                             }
                         case IsoV:
                             {
-                                return global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, _parameter);
+                                return global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle.Radians, _parameter);
                             }
                         case NoneIso:
                             {

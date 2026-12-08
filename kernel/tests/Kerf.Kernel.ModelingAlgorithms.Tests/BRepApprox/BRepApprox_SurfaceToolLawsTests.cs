@@ -77,8 +77,8 @@ public class BRepApprox_SurfaceToolLawsTests
     public void Each_kind_of_face_gives_back_its_surface()
     {
         Direction3D aNormal = ApproximationSurfaceTool.Plane(FaceOf(new MakeBox(1, 2, 3).Shape(), SurfaceKind.Plane)).Axis.Direction;
-        Assert.True(aNormal.IsParallel(Direction3D.UnitX, 1e-12) || aNormal.IsParallel(Direction3D.UnitY, 1e-12) || aNormal.IsParallel(Direction3D.UnitZ, 1e-12));
-        Assert.Equal(Math.Atan(0.3), Math.Abs(ApproximationSurfaceTool.Cone(FaceOf(new ApiMakeCone(5, 2, 10).Shape(), SurfaceKind.Cone)).SemiAngle), 12);
+        Assert.True(aNormal.IsParallel(Direction3D.UnitX, Angle.FromRadians(1e-12)) || aNormal.IsParallel(Direction3D.UnitY, Angle.FromRadians(1e-12)) || aNormal.IsParallel(Direction3D.UnitZ, Angle.FromRadians(1e-12)));
+        Assert.Equal(Math.Atan(0.3), Math.Abs(ApproximationSurfaceTool.Cone(FaceOf(new ApiMakeCone(5, 2, 10).Shape(), SurfaceKind.Cone)).SemiAngle.Radians), 12);
         Assert.Equal(4, ApproximationSurfaceTool.Sphere(FaceOf(new MakeSphere(4).Shape(), SurfaceKind.Sphere)).Radius);
         Torus3D aTorus = ApproximationSurfaceTool.Torus(FaceOf(new MakeTorus(6, 2).Shape(), SurfaceKind.Torus));
         Assert.Equal((6.0, 2.0), (aTorus.MajorRadius, aTorus.MinorRadius));
@@ -91,12 +91,12 @@ public class BRepApprox_SurfaceToolLawsTests
         Edge aProfile = new MakeEdge(new Ellipse3D(new Frame3D(new Point3D(8, 0, 0), Direction3D.UnitY), 2, 1)).Edge();
         Shape aRevolved = new ApiMakeRevol(aProfile, new Axis3D(Point3D.Origin, Direction3D.UnitZ)).Shape();
         FaceSurfaceAdaptor aRevolution = FaceOf(aRevolved, SurfaceKind.SurfaceOfRevolution);
-        Assert.True(ApproximationSurfaceTool.AxeOfRevolution(aRevolution).Direction.IsParallel(Direction3D.UnitZ, 1e-12));
+        Assert.True(ApproximationSurfaceTool.AxeOfRevolution(aRevolution).Direction.IsParallel(Direction3D.UnitZ, Angle.FromRadians(1e-12)));
         Assert.Equal(CurveKind.Ellipse, ApproximationSurfaceTool.BasisCurve(aRevolution).GetType());
         Edge anArc = new MakeEdge(new Ellipse3D(new Frame3D(Point3D.Origin, Direction3D.UnitZ), 5, 3)).Edge();
         Shape anExtruded = new ApiMakePrism(anArc, new Vector3D(0, 0, 4)).Shape();
         FaceSurfaceAdaptor anExtrusion = FaceOf(anExtruded, SurfaceKind.SurfaceOfExtrusion);
-        Assert.True(ApproximationSurfaceTool.Direction(anExtrusion).IsParallel(Direction3D.UnitZ, 1e-12));
+        Assert.True(ApproximationSurfaceTool.Direction(anExtrusion).IsParallel(Direction3D.UnitZ, Angle.FromRadians(1e-12)));
         Assert.Equal(CurveKind.Ellipse, ApproximationSurfaceTool.BasisCurve(anExtrusion).GetType());
     }
 

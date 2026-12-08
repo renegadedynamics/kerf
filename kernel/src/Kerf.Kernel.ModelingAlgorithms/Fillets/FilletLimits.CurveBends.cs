@@ -64,7 +64,7 @@ internal static partial class FilletLimits
         {
             return [];
         }
-        double theta = up.AngleTo(across);
+        double theta = up.AngleRadiansTo(across);
         if (theta < 1e-6 || theta > Math.PI - 1e-6)
         {
             return [];

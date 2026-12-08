@@ -65,8 +65,8 @@ internal sealed class ConeGrid : GeomGridEvalGrid.ISurfaceEvaluator
             ZY = zDir.Y,
             ZZ = zDir.Z,
             RefRadius = cone.ReferenceRadius,
-            SinAng = Math.Sin(cone.SemiAngle),
-            CosAng = Math.Cos(cone.SemiAngle),
+            SinAng = Math.Sin(cone.SemiAngle.Radians),
+            CosAng = Math.Cos(cone.SemiAngle.Radians),
         };
     }
 

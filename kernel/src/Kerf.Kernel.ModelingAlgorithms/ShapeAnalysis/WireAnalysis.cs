@@ -1879,8 +1879,8 @@ internal class WireAnalysis : Transient
         _max3d = tol * _max2d / Max(tol2d, Constants.Resolution());
         _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE1);
         if (_max2d < Kerf.Engine.Foundation.Precision.PConfusion() || //: abv 03.06.02 CTS21866.stp
-            (v1.MagnitudeSquared > Constants.Resolution() && Math.Abs(v12.AngleTo(v1)) > 0.9 * M_PI)
-            || (v2.MagnitudeSquared > Constants.Resolution() && Math.Abs(v12.AngleTo(v2)) > 0.9 * M_PI))
+            (v1.MagnitudeSquared > Constants.Resolution() && Math.Abs(v12.AngleRadiansTo(v1)) > 0.9 * M_PI)
+            || (v2.MagnitudeSquared > Constants.Resolution() && Math.Abs(v12.AngleRadiansTo(v2)) > 0.9 * M_PI))
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE2);
         }
@@ -2038,7 +2038,7 @@ internal class WireAnalysis : Transient
             return false;
         }
 
-        if (Math.Abs(v2.AngleTo(v1)) > 0.1 || p2d1.DistanceTo(p2d2) > tolerance)
+        if (Math.Abs(v2.AngleRadiansTo(v1)) > 0.1 || p2d1.DistanceTo(p2d2) > tolerance)
         {
             return false;
         }

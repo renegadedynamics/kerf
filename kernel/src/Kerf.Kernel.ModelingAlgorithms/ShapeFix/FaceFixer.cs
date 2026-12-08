@@ -3055,7 +3055,7 @@ internal partial class FaceFixer : RootFixer
 
         // Retrieve conical props
         double coneBaseR = coneBaseCirc.Radius;
-        double semiAngle = coneSurf.SemiAngle;
+        double semiAngle = coneSurf.SemiAngle.Radians;
 
         if (Math.Abs(semiAngle) <= Kerf.Engine.Foundation.Precision.Confusion())
         {

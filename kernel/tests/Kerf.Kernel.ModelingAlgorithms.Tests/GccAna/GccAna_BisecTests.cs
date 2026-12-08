@@ -124,7 +124,7 @@ public class GccAna_BisecTests
         Assert.True(anAlgo.IsDone);
         Assert.Equal(2, anAlgo.SolutionCount);
         // The first along D1 + D2
-        Assert.True(anAlgo.ThisSolution(1).Direction.IsParallel(new Direction2D(DX.XY() + aL2.Direction.XY()), 1.0e-12));
+        Assert.True(anAlgo.ThisSolution(1).Direction.IsParallel(new Direction2D(DX.XY() + aL2.Direction.XY()), Angle.FromRadians(1.0e-12)));
         for (int i = 1; i <= 2; i++)
         {
             Line2D aSol = anAlgo.ThisSolution(i);

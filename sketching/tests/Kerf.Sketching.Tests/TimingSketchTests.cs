@@ -62,7 +62,7 @@ public class TimingSketchTests
             Near(10, ((SketchLine)s.Entity($"line{i}")).Length, 1e-9);
             var arc = (SketchArc)s.Entity($"arc{i}");
             Near(2, arc.Radius, 1e-9);
-            Near(i % 2 == 0 ? TimingSketches.Left(corners) : TimingSketches.Right, arc.SweepAngle, 1e-9);
+            Near(i % 2 == 0 ? TimingSketches.Left(corners) : TimingSketches.Right, arc.SweepAngle.Degrees, 1e-9);
         }
 
         // Each pair of corners turns the profile by 720°/corners, so the start of line 2k is the start of line 0 turned
@@ -92,7 +92,7 @@ public class TimingSketchTests
         var solved = Solved(TimingSketches.Make(family, size));
         var (id, value) = TimingSketches.Change(family, size);
         var changed = Solved(solved.Sketch.WithValue(id, value));
-        Near(value, changed.Measure(id), 1e-9);
+        Near(value, changed.Measure(id).Number(), 1e-9);
 
         var (free, point, target) = TimingSketches.Drag(family, size, solved.Sketch);
         var frame = free.Solve(new SketchSolveOptions { Drags = [new(point, target)] });

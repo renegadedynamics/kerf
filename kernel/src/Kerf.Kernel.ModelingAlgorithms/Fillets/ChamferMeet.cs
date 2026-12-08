@@ -394,7 +394,7 @@ internal static partial class ChamferMeet
         for (int i = 0; i < specs.Length; i++)
         {
             EdgeChamfer spec = specs[i];
-            if (spec.Angle is { } angle)
+            if (spec.Angle?.Radians is { } angle)
             {
                 nearer.AddDA(spec.Distance, angle, spec.Edge, referenceFaces[i]);
             }
@@ -1450,12 +1450,12 @@ internal static partial class ChamferMeet
                 EdgeChamfer spec = lines[line].Spec;
                 bool onReference = lines[line].Reference.IsSame(face);
                 double allowed = tolerance + foot.Tolerance;
-                double? distance = spec.Angle is not null ? (onReference ? spec.Distance : null) : onReference ? spec.Distance : spec.SecondDistance ?? spec.Distance;
+                double? distance = spec.Angle?.Radians is not null ? (onReference ? spec.Distance : null) : onReference ? spec.Distance : spec.SecondDistance ?? spec.Distance;
                 if (distance is { } d && Math.Abs(x.DistanceTo(foot.Point) - d) > allowed)
                 {
                     return null;
                 }
-                if (spec.Angle is { } angle && onReference)
+                if (spec.Angle?.Radians is { } angle && onReference)
                 {
                     Vector3D along = foot.Tangent;
                     Vector3D onFace = NormalAt(face, x).Cross(along), onChamfer = NormalAt(chamferFace, x).Cross(along);

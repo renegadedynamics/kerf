@@ -386,8 +386,8 @@ public class ChamferMeetTests
     public void Without_the_check_the_path_isnt_taken()
     {
         (Shape shell, Edge along, Edge across, Face floor) = EightJ1();
-        Result<ShapeWithHistory<Shape>> made = shell.Chamfer([new EdgeChamfer(along, 0.1, Angle: Math.PI / 3, ReferenceFace: floor),
-                                                   new EdgeChamfer(across, 0.06, Angle: Math.PI / 3, ReferenceFace: floor)],
+        Result<ShapeWithHistory<Shape>> made = shell.Chamfer([new EdgeChamfer(along, 0.1, Angle: Angle.FromRadians(Math.PI / 3), ReferenceFace: floor),
+                                                   new EdgeChamfer(across, 0.06, Angle: Angle.FromRadians(Math.PI / 3), ReferenceFace: floor)],
                                                   new ChamferOptions { CheckResult = false });
         Assert.False(made.IsSuccess);
     }
@@ -765,14 +765,14 @@ public class ChamferMeetTests
     }
 
     private static EdgeChamfer Spec(Edge edge, double distance, double? second, double? degrees, Face reference) =>
-        new(edge, distance, second, degrees is { } a ? a * Math.PI / 180 : null, second is null && degrees is null ? null : reference);
+        new(edge, distance, second, degrees is { } a ? Angle.FromRadians(a * Math.PI / 180) : null, second is null && degrees is null ? null : reference);
 
     private static MakeChamfer Native(Shape shape, EdgeChamfer[] specs)
     {
         var native = new MakeChamfer(shape);
         foreach (EdgeChamfer spec in specs)
         {
-            if (spec.Angle is { } angle)
+            if (spec.Angle?.Radians is { } angle)
             {
                 native.AddDA(spec.Distance, angle, spec.Edge, spec.ReferenceFace!.Value);
             }

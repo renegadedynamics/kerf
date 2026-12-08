@@ -252,7 +252,7 @@ internal sealed class SurfaceCustom
                 else
                 {
                     Vector3D vec2 = new Vector3D(p1[1], p1[2]);
-                    double angle = vec.AngleTo(vec2);
+                    double angle = vec.AngleRadiansTo(vec2);
                     if (r[1] < r[2])
                     {
                         ConicalSurface anObject = new ConicalSurface(aAx3, angle, r[1]);

@@ -162,7 +162,7 @@ public class Extrema_ElementaryTest
             double aSemiAngle = 0.1 + 1.2 * aRandom.NextDouble();
             Check(aP, new ExtPElS(aP, new Plane3D(anAx), 1e-7), new Plane3D(anAx), 1);
             Check(aP, new ExtPElS(aP, new Cylinder3D(anAx, aR), 1e-7), new Cylinder3D(anAx, aR), 2);
-            Check(aP, new ExtPElS(aP, new Cone3D(anAx, aSemiAngle, aR), 1e-7), new Cone3D(anAx, aSemiAngle, aR), 2);
+            Check(aP, new ExtPElS(aP, new Cone3D(anAx, Angle.FromRadians(aSemiAngle), aR), 1e-7), new Cone3D(anAx, Angle.FromRadians(aSemiAngle), aR), 2);
             Check(aP, new ExtPElS(aP, new Sphere3D(anAx, aR), 1e-7), new Sphere3D(anAx, aR), 2);
             Check(aP, new ExtPElS(aP, new Torus3D(anAx, aR + 5, aR), 1e-7), new Torus3D(anAx, aR + 5, aR), 4);
         }

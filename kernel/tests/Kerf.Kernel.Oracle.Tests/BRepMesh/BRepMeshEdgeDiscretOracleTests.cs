@@ -402,7 +402,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
         {
             Direction3D aZ = anOracle.Dir();
             Direction3D aRef = anOracle.Dir();
-            Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
+            Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, Angle.FromRadians(0.1)) ? (aZ.IsParallel(new Direction3D(1, 0, 0), Angle.FromRadians(0.1)) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
             using var aNAx2 = new N.gp_Ax2(Oracle.ToNative(anOracle.Pnt()), Oracle.ToNative(aZ), Oracle.ToNative(aX));
             double r = anOracle.Real(0.5, 20), h = anOracle.Real(0.5, 30);
             N.TopoDS_Shape aShape = (i % 5) switch

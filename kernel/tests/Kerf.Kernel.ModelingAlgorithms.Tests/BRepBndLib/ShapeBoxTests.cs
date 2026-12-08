@@ -213,7 +213,7 @@ public class ShapeBoxTests
         double d = Math.Sqrt((loose.Maximum.X - loose.Minimum.X) * (loose.Maximum.X - loose.Minimum.X) + (loose.Maximum.Y - loose.Minimum.Y) * (loose.Maximum.Y - loose.Minimum.Y)
                              + (loose.Maximum.Z - loose.Minimum.Z) * (loose.Maximum.Z - loose.Minimum.Z));
         Assert.Equal(d / 1000, options.Value.LinearDeflection);
-        Assert.Equal(0.3, options.Value.AngularDeflection);
+        Assert.Equal(0.3, options.Value.AngularDeflection?.Radians);
     }
 
     [Fact]

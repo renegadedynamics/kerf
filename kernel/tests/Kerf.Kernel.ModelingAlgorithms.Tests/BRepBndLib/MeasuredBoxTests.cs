@@ -74,7 +74,7 @@ public class MeasuredBoxTests(ITestOutputHelper output)
     {
         Face face = which == "as made" ? ApexOnItsEdge()
             : ShapeCasts.Face(ApexOnItsEdge().Moved(new Placement(Transform3D.Translation(new Vector3D(3, -2, 7))
-                .Multiplied(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 1, 0)), 0.7)))));
+                .Multiplied(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 1, 0)), Angle.FromRadians(0.7))))));
         ShapeBox asked = ShapeBoxes.Asked(face, optimal: true, useTriangulation: false);
         Assert.Equal(ShapeBoxKind.Enclosure, asked.Kind);
 

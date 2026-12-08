@@ -103,7 +103,7 @@ public class OperationsSketchTests
     [Fact]
     public void FullRoundEdges()
     {
-        var trap = new Trapezoid(0.5, 1, 90 - 8);
+        var trap = new Trapezoid(0.5, 1, Angle.FromDegrees(90 - 8));
         var test = FullRound(trap.Edges().OrderBy(Axis.Y)[^1], trap).Value;
         Assert.True(test.SingleFace().Area < trap.SingleFace().Area);
 

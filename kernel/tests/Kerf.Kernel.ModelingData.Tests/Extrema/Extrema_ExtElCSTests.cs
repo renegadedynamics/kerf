@@ -38,7 +38,7 @@ public class Extrema_ExtElCSTests
     {
         Direction3D aN = RandomDir(theRandom);
         Direction3D aX = RandomDir(theRandom);
-        while (aN.IsParallel(aX, 0.1))
+        while (aN.IsParallel(aX, Angle.FromRadians(0.1)))
         {
             aX = RandomDir(theRandom);
         }

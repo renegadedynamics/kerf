@@ -339,7 +339,7 @@ internal static class FeatureVolumes
     {
         CylindricalSurface c => c.Radius,
         ConicalSurface k => k.ReferenceRadius + (new Vector3D(k.Axis.Origin, o).Dot(new Vector3D(k.Axis.Direction)) + h * d.Dot(new Vector3D(k.Axis.Direction)))
-                            * Math.Tan(k.SemiAngle),
+                            * Math.Tan(k.SemiAngle.Radians),
         _ => double.NaN,
     };
 

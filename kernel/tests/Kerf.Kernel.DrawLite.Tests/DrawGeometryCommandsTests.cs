@@ -174,7 +174,7 @@ public class DrawGeometryCommandsTests
         i.Eval("cylinder cy 3; sphere sp 1 1 1 2; cone co 0 0 0 0 0 1 30 5; torus to 0 0 0 0 0 1 1 0 0 10 2");
         Assert.Equal(3, Geometry<CylindricalSurface>(i, "cy").Radius);
         Assert.Equal(2, Geometry<SphericalSurface>(i, "sp").Radius);
-        Assert.Equal(30 * (Math.PI / 180.0), Geometry<ConicalSurface>(i, "co").SemiAngle);
+        Assert.Equal(30 * (Math.PI / 180.0), Geometry<ConicalSurface>(i, "co").SemiAngle.Radians);
         Assert.Equal(10, Geometry<ToroidalSurface>(i, "to").MajorRadius);
         Assert.Equal("DrawTrSurf_Surface", i.GetDrawable("to")!.TypeName);
 

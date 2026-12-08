@@ -112,8 +112,8 @@ public class AxisTests
     [Fact]
     public void AngleBetween()
     {
-        Check.AlmostEqual(90, Axis.X.AngleInDegreesTo(Axis.Y), 5);
-        Check.AlmostEqual(180, Axis.X.AngleInDegreesTo(new Axis(new Point3D(1, 1, 1), new Vector3D(-1, 0, 0))), 5);
+        Check.AlmostEqual(90, Axis.X.AngleTo(Axis.Y).Degrees, 5);
+        Check.AlmostEqual(180, Axis.X.AngleTo(new Axis(new Point3D(1, 1, 1), new Vector3D(-1, 0, 0))).Degrees, 5);
     }
 
     [Fact]

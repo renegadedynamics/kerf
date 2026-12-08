@@ -677,7 +677,7 @@ internal class ProjectOnPlane : CurveAdaptorBase
                             // projected ellipse (swap eigenvectors in respect to major and minor axes)
                             Matrix eigenVec = eigenCalc.Vectors();
                             Transform2D trsfInPlane = new Transform2D().WithValues(eigenVec[1, 2], eigenVec[1, 1], 0.0, eigenVec[2, 2], eigenVec[2, 1], 0.0);
-                            Transform3D rot = new Transform3D().WithRotation(new Axis3D(p, _plane.ZDirection), trsfInPlane.RotationAngle);
+                            Transform3D rot = new Transform3D().WithRotation(new Axis3D(p, _plane.ZDirection), trsfInPlane.RotationAngle.Radians);
 
                             dx = _plane.XDirection.Transformed(rot);
                             dy = _plane.YDirection.Transformed(rot);

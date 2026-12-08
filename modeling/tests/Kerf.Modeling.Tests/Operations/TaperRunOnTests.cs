@@ -13,7 +13,7 @@ public class TaperRunOnTests
     private static Point3D P(double x, double y) => new(x, y, 0);
 
     private static Result<Part> Tapered(Face face, double length, double taper) =>
-        Extrude([face], length, new ModelExtrudeOptions { Taper = taper });
+        Extrude([face], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper) });
 
     private static Face Letter(string letter, double size = 10) => TaperProfiles.Letters(letter, size)[0];
 
@@ -221,7 +221,7 @@ public class TaperRunOnTests
     {
         // The 4 beside a square, each a face of one Extrude: the corner is the second face's, and said so
         var square = Face.MakeRect(4, 4).Moved(new Location(new Point3D(-10, 0, 0)));
-        var result = Extrude([square, Letter("4")], 1, new ModelExtrudeOptions { Taper = 1 });
+        var result = Extrude([square, Letter("4")], 1, new ModelExtrudeOptions { Taper = Angle.FromDegrees(1) });
         Assert.False(result.IsSuccess);
         Assert.Equal(ModelingDiagnostics.TaperCornerGap, result.Error!.Code);
         Assert.Contains("of face 1's hole", result.Error.Message);

@@ -136,8 +136,8 @@ public class ChamferLimitTests
         Assert.Contains("the most that fits is 1.7", Chamfer(prism, Outline(prism), 1.71, 1, reference: end).Error!.Message, StringComparison.Ordinal);
 
         // By an angle, length2 is length times its tangent: 1 on the end and 1.71 down the side fits; 1.71 on the end doesn't
-        Assert.True(Chamfer(prism, Outline(prism), 1, angle: Math.Atan(1.71) * 180 / Math.PI, reference: end).IsSuccess);
-        Assert.Contains("the most that fits is 1.7", Chamfer(prism, Outline(prism), 1.71, angle: 30, reference: end).Error!.Message, StringComparison.Ordinal);
+        Assert.True(Chamfer(prism, Outline(prism), 1, angle: Angle.FromDegrees(Math.Atan(1.71) * 180 / Math.PI), reference: end).IsSuccess);
+        Assert.Contains("the most that fits is 1.7", Chamfer(prism, Outline(prism), 1.71, angle: Angle.FromDegrees(30), reference: end).Error!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

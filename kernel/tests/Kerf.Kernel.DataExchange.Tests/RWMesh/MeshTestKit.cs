@@ -36,7 +36,7 @@ internal static class MeshTestKit
     /// <summary>A quarter turn about Z, then a translation.</summary>
     public static Placement QuarterTurn(double theX, double theY, double theZ)
         => new(Transform3D.Translation(new Vector3D(theX, theY, theZ))
-               * Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Math.PI / 2));
+               * Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(Math.PI / 2)));
 
     /// <summary>
     /// A sample assembly placed at (1, 2, 3): a red box "Box" twice (the second turned, green, named "Box2" on the

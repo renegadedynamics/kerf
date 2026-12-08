@@ -11,7 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Features;
 
-/// <summary>Where <see cref="FeatureOperations.ExtrudeUntil"/> stops.</summary>
+/// <summary>Where <see cref="FeatureOperations.ExtrudeUntil{TShape}(TShape, Face, Face, Angle, ExtrudeUntilOptions)"/> stops.</summary>
 public enum ExtrudeExtent
 {
     /// <summary>At <see cref="ExtrudeUntilOptions.Height"/> from the sketch face.</summary>
@@ -27,7 +27,7 @@ public enum ExtrudeExtent
     ThroughAll,
 }
 
-/// <summary>How <see cref="FeatureOperations.ExtrudeUntil"/> extrudes (OCCT's <c>BRepFeat_MakeDPrism</c>).</summary>
+/// <summary>How <see cref="FeatureOperations.ExtrudeUntil{TShape}(TShape, Face, Face, Angle, ExtrudeUntilOptions)"/> extrudes (OCCT's <c>BRepFeat_MakeDPrism</c>).</summary>
 public sealed record ExtrudeUntilOptions
 {
     /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid: true by default.</summary>
@@ -82,12 +82,28 @@ public static class FeatureOperations
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
+        /// <summary>The shape with <paramref name="faces"/> tilted by <paramref name="angle"/> from
+        /// <paramref name="pullDirection"/>, about their intersection with <paramref name="neutralPlane"/>.</summary>
+        public Result<ShapeWithHistory<Shape>> Draft(IEnumerable<Face> faces, Direction3D pullDirection, Angle angle, in Plane3D neutralPlane)
+            => shape.Draft(faces, pullDirection, angle.Radians, neutralPlane);
+
         /// <summary>The shape with <paramref name="faces"/> tilted by <paramref name="angle"/> (radians) from
         /// <paramref name="pullDirection"/>, about their intersection with <paramref name="neutralPlane"/>.</summary>
-        public Result<ShapeWithHistory<Shape>> Draft(IEnumerable<Face> faces, Direction3D pullDirection, double angle, in Plane3D neutralPlane)
+        internal Result<ShapeWithHistory<Shape>> Draft(IEnumerable<Face> faces, Direction3D pullDirection, double angle, in Plane3D neutralPlane)
         {
             KernelArgumentNullException.ThrowIfNull(faces);
             return shape.Draft(faces.Select(f => (f, angle)), pullDirection, neutralPlane);
+        }
+
+        /// <summary>
+        /// The shape with each face drafted by its own angle from <paramref name="pullDirection"/>, about the line where it
+        /// meets <paramref name="neutralPlane"/> (OCCT's <c>BRepOffsetAPI_DraftAngle</c>, a face at a time).
+        /// </summary>
+        /// <exception cref="ArgumentException">The shape is null, or a face isn't one of its faces.</exception>
+        public Result<ShapeWithHistory<Shape>> Draft(IEnumerable<(Face Face, Angle Angle)> faces, Direction3D pullDirection, in Plane3D neutralPlane)
+        {
+            KernelArgumentNullException.ThrowIfNull(faces);
+            return shape.Draft(faces.Select(p => (p.Face, p.Angle.Radians)), pullDirection, neutralPlane);
         }
 
         /// <summary>
@@ -95,7 +111,7 @@ public static class FeatureOperations
         /// meets <paramref name="neutralPlane"/> (OCCT's <c>BRepOffsetAPI_DraftAngle</c>, a face at a time).
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, or a face isn't one of its faces.</exception>
-        public Result<ShapeWithHistory<Shape>> Draft(IEnumerable<(Face Face, double Angle)> faces, Direction3D pullDirection, in Plane3D neutralPlane)
+        internal Result<ShapeWithHistory<Shape>> Draft(IEnumerable<(Face Face, double Angle)> faces, Direction3D pullDirection, in Plane3D neutralPlane)
         {
             KernelArgumentNullException.ThrowIfNull(faces);
             Shape s = shape.AsShape();
@@ -128,8 +144,13 @@ public static class FeatureOperations
         }
 
         /// <summary>The shape with <paramref name="profile"/>, a face on <paramref name="sketchFace"/> (a face of the
+        /// shape, or a null face for none), extruded with a taper of <paramref name="taper"/> and added or taken away.</summary>
+        public Result<ShapeWithHistory<Shape>> ExtrudeUntil(Face profile, Face sketchFace, Angle taper, ExtrudeUntilOptions options)
+            => shape.ExtrudeUntil(profile, sketchFace, taper.Radians, options);
+
+        /// <summary>The shape with <paramref name="profile"/>, a face on <paramref name="sketchFace"/> (a face of the
         /// shape, or a null face for none), extruded with a taper of <paramref name="taper"/> (radians) and added or taken away.</summary>
-        public Result<ShapeWithHistory<Shape>> ExtrudeUntil(Face profile, Face sketchFace, double taper, ExtrudeUntilOptions options)
+        internal Result<ShapeWithHistory<Shape>> ExtrudeUntil(Face profile, Face sketchFace, double taper, ExtrudeUntilOptions options)
         {
             KernelArgumentNullException.ThrowIfNull(options);
             Shape s = shape.AsShape();

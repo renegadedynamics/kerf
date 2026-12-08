@@ -685,7 +685,7 @@ internal static class OffsetReach
                     SurfaceKind.Plane => From(box, SurfaceKind.Plane, surface.Plane().Axis, 0, 0),
                     SurfaceKind.Cylinder => From(box, SurfaceKind.Cylinder, surface.Cylinder().Axis, surface.Cylinder().Radius, 0),
                     SurfaceKind.Cone => From(box, SurfaceKind.Cone, new Axis3D(surface.Cone().Apex, surface.Cone().Axis.Direction),
-                                             Math.Abs(surface.Cone().SemiAngle), 0),
+                                             Math.Abs(surface.Cone().SemiAngle.Radians), 0),
                     SurfaceKind.Sphere => From(box, SurfaceKind.Sphere, surface.Sphere().CoordinateSystem.Axis, surface.Sphere().Radius, 0),
                     SurfaceKind.Torus => From(box, SurfaceKind.Torus, surface.Torus().Axis, surface.Torus().MajorRadius, surface.Torus().MinorRadius),
                     _ => new FaceReach(box, SurfaceKind.OtherSurface, box.Minimum, new Vector3D(0, 0, 0), 0, 0),

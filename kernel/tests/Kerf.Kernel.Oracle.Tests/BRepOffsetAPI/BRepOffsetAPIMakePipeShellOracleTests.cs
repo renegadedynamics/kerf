@@ -391,7 +391,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                 aB.D1(aB.FirstParameter(), out Point3D aBStart, out Vector3D aBIn);
                 if (aAEnd.DistanceTo(aBStart) <= 1e-6 && aAOut.Magnitude > 1e-12 && aBIn.Magnitude > 1e-12)
                 {
-                    aTurn = Math.Max(aTurn, aAOut.AngleTo(aBIn));
+                    aTurn = Math.Max(aTurn, aAOut.AngleTo(aBIn).Radians);
                 }
             }
         }
@@ -878,7 +878,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                 aPoints.Add(aPoints[^1].Translated(aDir * anOracle.Real(8, 14)));
                 double anAngle = anOracle.Real(20, 120) * Math.PI / 180;
                 Axis3D anAxis = new(new Point3D(), new Direction3D(anOracle.Real(-1, 1), anOracle.Real(-1, 1), 0.01));
-                aDir = aDir.Rotated(anAxis, anAngle);
+                aDir = aDir.Rotated(anAxis, Angle.FromRadians(anAngle));
             }
             Wire aSpine = Polyline(false, [.. aPoints]);
             Frame3D aFrame = StartFrame(aSpine);

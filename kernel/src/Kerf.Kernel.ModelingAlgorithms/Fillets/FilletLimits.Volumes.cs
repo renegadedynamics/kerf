@@ -33,8 +33,8 @@ internal static partial class FilletLimits
             // With the caller's tolerances, which decide how far a chain runs (review 2)
             var fillet = new MakeFillet(solid, options.SurfaceForm);
             FilletTolerances t = options.Tolerances;
-            fillet.SetParams(t.Angular, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
-            fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance);
+            fillet.SetParams(t.Angular.Radians, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+            fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance.Radians);
             foreach (EdgeFillet spec in given)
             {
                 fillet.Add(1, spec.Edge);
@@ -120,7 +120,7 @@ internal static partial class FilletLimits
                 : Math.Max(spec.Distance / Math.Sin(opening), spec.Distance * Math.Abs(Math.Cos(opening) / Math.Sin(opening))),
             // A length d on the reference face and an angle θ from it: the triangle's corners are α at the edge and θ at the
             // reference face's, so the other leg is d·sin θ / sin(α + θ), unbounded as α + θ nears π
-            _ when spec.Angle is { } angle => Math.Sin(opening + angle) < FoldedShut || opening + angle >= Math.PI ? double.PositiveInfinity
+            _ when spec.Angle?.Radians is { } angle => Math.Sin(opening + angle) < FoldedShut || opening + angle >= Math.PI ? double.PositiveInfinity
                 : Math.Max(spec.Distance, spec.Distance * Math.Sin(angle) / Math.Sin(opening + angle)),
             _ => Math.Max(spec.Distance, spec.SecondDistance ?? spec.Distance),
         };

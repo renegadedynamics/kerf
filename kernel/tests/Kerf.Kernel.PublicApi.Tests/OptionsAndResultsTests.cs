@@ -92,7 +92,7 @@ public class OptionsAndResultsTests
         FillConstraint[] boundaries = [.. plane.AllEdges().Select(e => new FillConstraint(e, Continuity.C0) { IsBoundary = true })];
         var options = new FillOptions
         {
-            AngularTolerance = 0.1,
+            AngularTolerance = Angle.FromRadians(0.1),
             Anisotropic = false,
             CurvatureTolerance = 0.1,
             Degree = 3,
@@ -114,7 +114,7 @@ public class OptionsAndResultsTests
         Edge edge = box.AllEdges()[0];
         var tolerances = new FilletTolerances
         {
-            Angular = 0.05,
+            Angular = Angle.FromRadians(0.05),
             Approximation2D = 1e-5,
             Approximation3D = 1e-4,
             Deflection = 1e-3,
@@ -123,7 +123,7 @@ public class OptionsAndResultsTests
         };
         var options = new FilletOptions
         {
-            AngularTolerance = 0.05,
+            AngularTolerance = Angle.FromRadians(0.05),
             InternalContinuity = Continuity.C1,
             SurfaceForm = FilletSurfaceForm.Rational,
             Tolerances = tolerances,
@@ -147,7 +147,7 @@ public class OptionsAndResultsTests
         ShapeWithHistory<Shape> sewn = HealingOperations.Sew(box.AllFaces().Select(f => (Shape)f), sew).Value;
         Assert.Equal(6, sewn.Shape.AllFaces().Length);
 
-        Assert.Equal(1000, box.Simplify(new SimplifyOptions { AngularTolerance = 1e-3, LinearTolerance = 1e-3 }).Value.Shape.IntegrateVolume(), Tol);
+        Assert.Equal(1000, box.Simplify(new SimplifyOptions { AngularTolerance = Angle.FromRadians(1e-3), LinearTolerance = 1e-3 }).Value.Shape.IntegrateVolume(), Tol);
         Assert.True(box.Validate(new ValidationOptions { CheckGeometry = true }).IsValid);
 
         var approximate = new BSplineApproximationOptions
@@ -209,7 +209,7 @@ public class OptionsAndResultsTests
             return System.Text.Encoding.UTF8.GetString(stream.ToArray());
         }
         // the Y-up swap and the scale reach the vertices: the box's far corner (10, 10, 10) at 20
-        string scaled = Obj(new ObjWriteOptions { Scale = 2, YUp = true, Normals = false, LinearDeflection = 0.001, AngularDeflection = 0.5 });
+        string scaled = Obj(new ObjWriteOptions { Scale = 2, YUp = true, Normals = false, LinearDeflection = 0.001, AngularDeflection = Angle.FromRadians(0.5) });
         Assert.Contains("v 20 20", scaled, StringComparison.Ordinal);
         Assert.DoesNotContain("vn ", scaled, StringComparison.Ordinal);
         Assert.Contains("vn ", Obj(new ObjWriteOptions { Normals = true }), StringComparison.Ordinal);
@@ -245,7 +245,7 @@ public class OptionsAndResultsTests
             AmbientLight = 0.5,
             EdgeColor = new Color(1f, 0f, 0f),
             EdgeWidth = 2,
-            FeatureAngle = 0.5,
+            FeatureAngle = Angle.FromDegrees(0.5),
             Lights = [new DirectionalLight(new Vector3D(0, 0, -1), 0.5)],
             Margin = 0.1,
             Shading = Shading.Flat,

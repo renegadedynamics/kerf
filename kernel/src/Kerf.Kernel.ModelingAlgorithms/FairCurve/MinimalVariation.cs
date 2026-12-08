@@ -239,7 +239,7 @@ internal class MinimalVariation : Batten
         // Definition of constraints of interpolation
         NCollection_Array1<Xy> aDelta = new(1, l);
         Vector2D vOld = new(_oldP1, _oldP2), vNew = new(-(_oldP1.XY() + deltaP1.XY()) + (_oldP2.XY() + deltaP2.XY()));
-        double dAngleRef = vNew.AngleTo(vOld);
+        double dAngleRef = vNew.AngleRadiansTo(vOld);
         double dAngle1 = deltaAngle1 - dAngleRef,
                dAngle2 = dAngleRef - deltaAngle2; // Correction of Delta by the Delta induced by the points.
 
@@ -347,8 +347,8 @@ internal class MinimalVariation : Batten
 
         // Angles corresponding to axis ox
 
-        angle1 = ox.AngleTo(p1P2) + alph1;
-        angle2 = -ox.AngleTo(p1P2) + alph2;
+        angle1 = ox.AngleRadiansTo(p1P2) + alph1;
+        angle2 = -ox.AngleRadiansTo(p1P2) + alph2;
 
         // Calculation of the length of sliding (imposed or initial);
 
@@ -424,7 +424,7 @@ internal class MinimalVariation : Batten
 
                 if (_newConstraintOrder1 == 0)
                 {
-                    _oldAngle1 = p1P2.AngleTo(tangente);
+                    _oldAngle1 = p1P2.AngleRadiansTo(tangente);
                 }
                 else
                 {
@@ -448,7 +448,7 @@ internal class MinimalVariation : Batten
                 tangente = tangente.WithXY(_poles.Value(_poles.Upper()).XY() - _poles.Value(_poles.Upper() - 1).XY());
                 if (_newConstraintOrder2 == 0)
                 {
-                    _oldAngle2 = (-tangente).AngleTo(-p1P2);
+                    _oldAngle2 = (-tangente).AngleRadiansTo(-p1P2);
                 }
                 else
                 {

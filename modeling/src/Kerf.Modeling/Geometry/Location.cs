@@ -42,7 +42,7 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
             var origin = new Point3D(0, 0, 0);
             var dir = direction.ToDirection();
             var axis = new Axis3D(origin, dir);
-            return trsf.WithRotation(axis, angle * Constants.DegToRad);
+            return trsf.WithRotation(axis, Angle.FromDegrees(angle));
         }), owned: true)
     {
     }
@@ -52,8 +52,8 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
     /// (default <see cref="Intrinsic.XYZ"/>).
     /// </summary>
     public Location(Point3D position, Vector3D orientation, RotationOrder ordering = default)
-        : this(Build(position, _ => Transform3D.Rotation(ordering.ToOcct(), orientation.X * Constants.DegToRad,
-                                                         orientation.Y * Constants.DegToRad, orientation.Z * Constants.DegToRad)),
+        : this(Build(position, _ => Transform3D.Rotation(ordering.ToOcct(), Angle.FromDegrees(orientation.X),
+                                                         Angle.FromDegrees(orientation.Y), Angle.FromDegrees(orientation.Z))),
                owned: true)
     {
     }
@@ -108,7 +108,7 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
         get
         {
             var (a, b, c) = Wrapped.Transform.ToEulerAngles(EulerSequence.IntrinsicXYZ);
-            return new Vector3D(a * Constants.RadToDeg, b * Constants.RadToDeg, c * Constants.RadToDeg);
+            return new Vector3D(a.Degrees, b.Degrees, c.Degrees);
         }
     }
 
@@ -132,8 +132,8 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
         var trsfPosition = new Transform3D();
         var v = Wrapped.Transform.TranslationPart;
         trsfPosition = trsfPosition.WithTranslationPart(v);
-        var trsfOrientation = Transform3D.Rotation(EulerSequence.IntrinsicXYZ, orientation.X * Constants.DegToRad,
-                                                   orientation.Y * Constants.DegToRad, orientation.Z * Constants.DegToRad);
+        var trsfOrientation = Transform3D.Rotation(EulerSequence.IntrinsicXYZ, Angle.FromDegrees(orientation.X),
+                                                   Angle.FromDegrees(orientation.Y), Angle.FromDegrees(orientation.Z));
         var combined = trsfPosition.Multiplied(trsfOrientation);
         return Own(new Placement(combined));
     }
@@ -259,7 +259,7 @@ public class Rotation : Location
         if (angle != 0.0)
         {
             var ax1 = axis.ToAxis3D();
-            trsf = trsf.WithRotation(ax1, angle * Constants.DegToRad);
+            trsf = trsf.WithRotation(ax1, Angle.FromDegrees(angle));
         }
         return new Placement(trsf);
     }

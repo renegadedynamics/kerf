@@ -34,8 +34,8 @@ public class SurfaceTests
         Assert.Equal(new Interval(0, 2 * Math.PI), cylinder.Bounds.U);
         Assert.Equal(2, cylinder.Cylinder.Radius);
         SurfaceDerivatives d = cylinder.Derivatives(0, 0, 2);
-        Assert.True(d.DerivativeUU.IsEqual(new Vector3D(-2, 0, 0), 1e-12, 1e-12));
-        Assert.True(cylinder.Derivative(0, 0, 0, 1).IsEqual(new Vector3D(0, 0, 1), 1e-12, 1e-12));
+        Assert.True(d.DerivativeUU.IsEqual(new Vector3D(-2, 0, 0), 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(cylinder.Derivative(0, 0, 0, 1).IsEqual(new Vector3D(0, 0, 1), 1e-12, Angle.FromRadians(1e-12)));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => cylinder.Derivative(0, 0, 0, 0));
     }
 
@@ -99,8 +99,8 @@ public class SurfaceTests
         var torus = new Torus3D(CoordinateSystem.World, 3, 1);
         Assert.Equal(3, torus.MajorRadius);
         Assert.Equal(1, torus.MinorRadius);
-        var cone = new Cone3D(CoordinateSystem.World, Math.PI / 4, 1);
-        Assert.Equal(Math.PI / 4, cone.SemiAngle, 12);
+        var cone = new Cone3D(CoordinateSystem.World, Angle.FromRadians(Math.PI / 4), 1);
+        Assert.Equal(Math.PI / 4, cone.SemiAngle.Radians, 12);
         Assert.Equal(1, cone.ReferenceRadius);
     }
 

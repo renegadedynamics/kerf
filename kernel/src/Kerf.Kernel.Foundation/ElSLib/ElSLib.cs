@@ -30,7 +30,7 @@ internal static class ElSLib
     public static Point3D Value(double u, double v, in Plane3D pl) => PlaneValue(u, v, pl.CoordinateSystem);
 
     public static Point3D Value(double u, double v, in Cone3D c)
-        => ConeValue(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle);
+        => ConeValue(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle.Radians);
 
     public static Point3D Value(double u, double v, in Cylinder3D c) => CylinderValue(u, v, c.CoordinateSystem, c.Radius);
 
@@ -43,7 +43,7 @@ internal static class ElSLib
     public static Vector3D DN(double u, double v, in Plane3D pl, int nu, int nv) => PlaneDN(u, v, pl.CoordinateSystem, nu, nv);
 
     public static Vector3D DN(double u, double v, in Cone3D c, int nu, int nv)
-        => ConeDN(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, nu, nv);
+        => ConeDN(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle.Radians, nu, nv);
 
     public static Vector3D DN(double u, double v, in Cylinder3D c, int nu, int nv)
         => CylinderDN(u, v, c.CoordinateSystem, c.Radius, nu, nv);
@@ -58,7 +58,7 @@ internal static class ElSLib
     public static void D0(double u, double v, in Plane3D pl, out Point3D p) => PlaneD0(u, v, pl.CoordinateSystem, out p);
 
     public static void D0(double u, double v, in Cone3D c, out Point3D p)
-        => ConeD0(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, out p);
+        => ConeD0(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle.Radians, out p);
 
     public static void D0(double u, double v, in Cylinder3D c, out Point3D p)
         => CylinderD0(u, v, c.CoordinateSystem, c.Radius, out p);
@@ -74,7 +74,7 @@ internal static class ElSLib
         => PlaneD1(u, v, pl.CoordinateSystem, out p, out vu, out vv);
 
     public static void D1(double u, double v, in Cone3D c, out Point3D p, out Vector3D vu, out Vector3D vv)
-        => ConeD1(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, out p, out vu, out vv);
+        => ConeD1(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle.Radians, out p, out vu, out vv);
 
     public static void D1(double u, double v, in Cylinder3D c, out Point3D p, out Vector3D vu, out Vector3D vv)
         => CylinderD1(u, v, c.CoordinateSystem, c.Radius, out p, out vu, out vv);
@@ -88,7 +88,7 @@ internal static class ElSLib
     /// <summary>The point, the first derivatives and the second derivatives Vuu, Vvv and Vuv.</summary>
     public static void D2(double u, double v, in Cone3D c, out Point3D p, out Vector3D vu, out Vector3D vv,
                           out Vector3D vuu, out Vector3D vvv, out Vector3D vuv)
-        => ConeD2(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, out p, out vu, out vv, out vuu, out vvv, out vuv);
+        => ConeD2(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle.Radians, out p, out vu, out vv, out vuu, out vvv, out vuv);
 
     public static void D2(double u, double v, in Cylinder3D c, out Point3D p, out Vector3D vu, out Vector3D vv,
                           out Vector3D vuu, out Vector3D vvv, out Vector3D vuv)
@@ -108,7 +108,7 @@ internal static class ElSLib
     public static void D3(double u, double v, in Cone3D c, out Point3D p, out Vector3D vu, out Vector3D vv,
                           out Vector3D vuu, out Vector3D vvv, out Vector3D vuv,
                           out Vector3D vuuu, out Vector3D vvvv, out Vector3D vuuv, out Vector3D vuvv)
-        => ConeD3(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, out p, out vu, out vv, out vuu, out vvv, out vuv,
+        => ConeD3(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle.Radians, out p, out vu, out vv, out vuu, out vvv, out vuv,
                   out vuuu, out vvvv, out vuuv, out vuvv);
 
     public static void D3(double u, double v, in Cylinder3D c, out Point3D p, out Vector3D vu, out Vector3D vv,
@@ -137,7 +137,7 @@ internal static class ElSLib
         => CylinderParameters(c.CoordinateSystem, c.Radius, p, out u, out v);
 
     public static void Parameters(in Cone3D c, in Point3D p, out double u, out double v)
-        => ConeParameters(c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, p, out u, out v);
+        => ConeParameters(c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle.Radians, p, out u, out v);
 
     public static void Parameters(in Sphere3D s, in Point3D p, out double u, out double v)
         => SphereParameters(s.CoordinateSystem, s.Radius, p, out u, out v);
@@ -1458,7 +1458,7 @@ internal static class ElSLib
         else
         {
             Direction3D dP = new Direction3D(dPV);
-            v = dx.SignedAngleTo(dP, dx ^ Constants.DZ());
+            v = dx.SignedAngleRadiansTo(dP, dx ^ Constants.DZ());
         }
 
         NormalizeAngle(ref v);

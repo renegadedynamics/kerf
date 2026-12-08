@@ -140,8 +140,12 @@ public abstract class Geometry2D : ITransient
         return g;
     }
 
-    /// <summary>A copy rotated by Ang radians about P.</summary>
-    public Geometry2D Rotated(in Point2D point, double angle)
+    /// <summary>A copy rotated by <paramref name="angle"/> about <paramref name="point"/>.</summary>
+    public Geometry2D Rotated(in Point2D point, Angle angle)
+        => Rotated(point, angle.Radians);
+
+    /// <summary>A copy rotated by <paramref name="angle"/> radians about <paramref name="point"/>.</summary>
+    internal Geometry2D Rotated(in Point2D point, double angle)
     {
         Geometry2D g = Copy();
         g.Rotate(point, angle);

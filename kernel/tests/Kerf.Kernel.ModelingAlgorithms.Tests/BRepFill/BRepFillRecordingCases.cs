@@ -221,7 +221,7 @@ internal static class BRepFillRecordingCases
     {
         Transform3D aRot = new();
         double anAngle = r.R(-3, 3);
-        aRot = aRot.WithRotation(new Axis3D(new Point3D(0, 0, 0), Dir(r)), anAngle);
+        aRot = aRot.WithRotation(new Axis3D(new Point3D(0, 0, 0), Dir(r)), Angle.FromRadians(anAngle));
         Transform3D aTr = new();
         Point3D aP = Pnt(r, theScale);
         aTr = aTr.WithTranslation(new Vector3D(aP.XYZ()));
@@ -773,7 +773,7 @@ internal static class BRepFillRecordingCases
             double tx = r.R(-1, 1);
             double ty = r.R(-1, 1);
             aTr = aTr.WithTranslation(new Vector3D(tx, ty, 5.0 * i));
-            Transform3D aRot = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), r.R(-0.5, 0.5));
+            Transform3D aRot = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(r.R(-0.5, 0.5)));
             aTr = aTr * aRot;
             if ((i == 1 && aFirstPoint) || (i == aNb && aLastPoint))
             {

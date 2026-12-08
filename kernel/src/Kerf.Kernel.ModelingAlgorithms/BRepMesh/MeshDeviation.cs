@@ -766,7 +766,7 @@ internal static class MeshDeviation
         public static Bound Sphere(in Sphere3D sphere) => new(BoundKind.Sphere, sphere.Origin, default, sphere.Radius, 0, 1);
 
         public static Bound Cone(in Cone3D cone) =>
-            new(BoundKind.Cone, cone.Origin, cone.Axis.Direction, cone.ReferenceRadius, Math.Sin(cone.SemiAngle), Math.Cos(cone.SemiAngle));
+            new(BoundKind.Cone, cone.Origin, cone.Axis.Direction, cone.ReferenceRadius, Math.Sin(cone.SemiAngle.Radians), Math.Cos(cone.SemiAngle.Radians));
 
         // The triangle's distance from the surface (a bound, for a cone), or null where the closed form doesn't hold (a
         // cone's triangle reaching past its apex, or one about its axis); in distance the furthest point of it measured, the

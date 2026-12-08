@@ -43,9 +43,9 @@ public class MisuseAndFailureTests
         ["negative length"] = () => Base.Length("k", "l", -1),
         ["infinite distance"] = () => Base.Distance("k", "p", "l.end", double.PositiveInfinity),
         ["negative radius"] = () => Base.Radius("k", "c", -2),
-        ["angle not finite"] = () => Base.Angle("k", "l", "m", double.NaN),
-        ["sweep of 360"] = () => Base.SweepAngle("k", "a", 360),
-        ["sweep of 0"] = () => Base.SweepAngle("k", "a", 0),
+        ["angle not finite"] = () => Base.Angle("k", "l", "m", Angle.FromDegrees(double.NaN)),
+        ["sweep of 360"] = () => Base.SweepAngle("k", "a", Angle.FromDegrees(360)),
+        ["sweep of 0"] = () => Base.SweepAngle("k", "a", Angle.FromDegrees(0)),
         ["a value for a non-dimension"] = () => Base.Horizontal("h", "l").WithValue("h", 3),
         ["a negative value"] = () => Base.WithValue("len", -3),
         ["removing what is named"] = () => Base.Remove("l"),
@@ -54,7 +54,7 @@ public class MisuseAndFailureTests
         ["reading a line as a point"] = () => Base.Position("l"),
         ["a null reference"] = () => Base.Horizontal("h", null!),
         ["a null plane is the XY plane, but a null point name isn't"] = () => new ConstrainedSketch(null).Position(null!),
-        ["measuring a non-dimension"] = () => Solved(Base.Horizontal("h", "l")).Measure("h"),
+        ["measuring a non-dimension"] = () => Solved(Base.Horizontal("h", "l")).Measure("h").Number(),
         ["an edge of a point"] = () => Solved(Base).Edge("p"),
     };
 
@@ -88,7 +88,7 @@ public class MisuseAndFailureTests
     {
         // A horizontal line can't also be at 30° to a fixed horizontal one (17B names the conflict; 17A said not converged)
         var result = new ConstrainedSketch().Line("base", new(0, 0), new(10, 0)).Fix("f", "base")
-            .Line("l", new(0, 0), new(8, 1)).Fix("g", "l.start").Length("len", "l", 8).Horizontal("level", "l").Angle("tilt", "base", "l", 30).Solve();
+            .Line("l", new(0, 0), new(8, 1)).Fix("g", "l.start").Length("len", "l", 8).Horizontal("level", "l").Angle("tilt", "base", "l", Angle.FromDegrees(30)).Solve();
         Assert.False(result.IsSuccess);
         Assert.Equal(SketchingDiagnostics.Conflicting, result.Error!.Code);
         Assert.StartsWith("The constraints 'f', 'level' and 'tilt' conflict", result.Error.Message);

@@ -73,7 +73,7 @@ public class IntPatchImpPrmIntersectionTests
         new(new SphericalSurface(new CoordinateSystem(new Point3D(0.5, 0.5, 0.25), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)),
                                       0.3));
 
-    private static SurfaceAdaptor Cone() => new(new ConicalSurface(Axis, M_PI / 6, 0.2), 0, 2 * M_PI, -1, 2);
+    private static SurfaceAdaptor Cone() => new(new ConicalSurface(Axis, Angle.FromRadians(M_PI / 6), 0.2), 0, 2 * M_PI, -1, 2);
 
     private static ImpPrmIntersection Run(SurfaceAdaptor theS1, SurfaceAdaptor theS2) =>
         new(theS1, new TopolTool(theS1), theS2, new TopolTool(theS2), TolArc, TolTang, Fleche, Pas);

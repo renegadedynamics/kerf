@@ -39,7 +39,7 @@ public class OperationsDirectTests
     [InlineData(2, 1, 3, Math.PI / 2)]
     public void A_cone_s_volume_is_its_formula_where_its_frame_puts_it(double r1, double r2, double h, double angle)
     {
-        Solid cone = Solid.Cone(r1, r2, h, Up, angle).Value;
+        Solid cone = Solid.Cone(r1, r2, h, Up, Angle.FromRadians(angle)).Value;
         Assert.True(cone.Validate().IsValid);
         Assert.Equal(Math.PI * h / 3 * (r1 * r1 + r1 * r2 + r2 * r2) * angle / (2 * Math.PI), cone.IntegrateVolume(), 6);
         Assert.Equal(3, cone.Bounds(optimal: true).Minimum.Z, 6);
@@ -58,33 +58,33 @@ public class OperationsDirectTests
     public void A_sphere_s_options_are_radians_and_cut_it_by_formula()
     {
         SphereOptions d = SphereOptions.Default;
-        Assert.Equal(-Math.PI / 2, d.MinLatitude);
-        Assert.Equal(Math.PI / 2, d.MaxLatitude);
-        Assert.Equal(2 * Math.PI, d.SweepAngle);
+        Assert.Equal(-Math.PI / 2, d.MinLatitude.Radians);
+        Assert.Equal(Math.PI / 2, d.MaxLatitude.Radians);
+        Assert.Equal(2 * Math.PI, d.SweepAngle.Radians);
 
         const double r = 2;
         double whole = 4.0 / 3 * Math.PI * r * r * r;
         Assert.Equal(whole, Solid.Sphere(r, Up, new SphereOptions()).Value.Shape.IntegrateVolume(), 6);
         // a hemisphere, then a quarter of it
-        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { MinLatitude = 0 }).Value.Shape.IntegrateVolume(), 6);
-        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { MaxLatitude = 0 }).Value.Shape.IntegrateVolume(), 6);
-        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { SweepAngle = Math.PI }).Value.Shape.IntegrateVolume(), 6);
-        Solid quarter = Solid.Sphere(r, Up, d with { MinLatitude = 0, SweepAngle = Math.PI / 2 }).Value;
+        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { MinLatitude = Angle.FromRadians(0) }).Value.Shape.IntegrateVolume(), 6);
+        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { MaxLatitude = Angle.FromRadians(0) }).Value.Shape.IntegrateVolume(), 6);
+        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { SweepAngle = Angle.FromRadians(Math.PI) }).Value.Shape.IntegrateVolume(), 6);
+        Solid quarter = Solid.Sphere(r, Up, d with { MinLatitude = Angle.FromRadians(0), SweepAngle = Angle.FromRadians(Math.PI / 2) }).Value;
         Assert.Equal(whole / 8, quarter.IntegrateVolume(), 6);
         Assert.True(quarter.Validate().IsValid);
         // a band: pi h (3 r^2 - h^2 ...) by the slices' integral, pi (r^2 z - z^3 / 3)
         double a = Math.Sin(-0.5) * r, b = Math.Sin(0.5) * r;
         double band = Math.PI * (r * r * (b - a) - (b * b * b - a * a * a) / 3);
-        Assert.Equal(band, Solid.Sphere(r, Up, d with { MinLatitude = -0.5, MaxLatitude = 0.5 }).Value.Shape.IntegrateVolume(), 6);
+        Assert.Equal(band, Solid.Sphere(r, Up, d with { MinLatitude = Angle.FromRadians(-0.5), MaxLatitude = Angle.FromRadians(0.5) }).Value.Shape.IntegrateVolume(), 6);
     }
 
     [Fact]
     public void A_sphere_with_its_latitudes_the_wrong_way_round_or_empty_is_not_built()
     {
         SphereOptions d = SphereOptions.Default;
-        Assert.ThrowsAny<ArgumentException>(() => Solid.Sphere(1, Up, d with { MinLatitude = 1, MaxLatitude = -1 }));
-        Assert.ThrowsAny<ArgumentException>(() => Solid.Sphere(1, Up, d with { MinLatitude = 1, MaxLatitude = 1 }));
-        Assert.ThrowsAny<ArgumentException>(() => Solid.Sphere(1, Up, d with { SweepAngle = 0 }));
+        Assert.ThrowsAny<ArgumentException>(() => Solid.Sphere(1, Up, d with { MinLatitude = Angle.FromRadians(1), MaxLatitude = Angle.FromRadians(-1) }));
+        Assert.ThrowsAny<ArgumentException>(() => Solid.Sphere(1, Up, d with { MinLatitude = Angle.FromRadians(1), MaxLatitude = Angle.FromRadians(1) }));
+        Assert.ThrowsAny<ArgumentException>(() => Solid.Sphere(1, Up, d with { SweepAngle = Angle.FromRadians(0) }));
         Assert.ThrowsAny<ArgumentException>(() => Solid.Sphere(0, Up));
     }
 
@@ -92,14 +92,14 @@ public class OperationsDirectTests
     public void A_torus_s_options_are_radians_and_cut_it_by_formula()
     {
         TorusOptions d = TorusOptions.Default;
-        Assert.Equal(0, d.MinorStartAngle);
-        Assert.Equal(2 * Math.PI, d.MinorEndAngle);
-        Assert.Equal(2 * Math.PI, d.MajorAngle);
+        Assert.Equal(0, d.MinorStartAngle.Radians);
+        Assert.Equal(2 * Math.PI, d.MinorEndAngle.Radians);
+        Assert.Equal(2 * Math.PI, d.MajorAngle.Radians);
 
         const double big = 5, small = 1;
         double whole = 2 * Math.PI * Math.PI * big * small * small;
         Assert.Equal(whole, Solid.Torus(big, small, Up, new TorusOptions()).Value.Shape.IntegrateVolume(), 5);
-        Assert.Equal(whole / 2, Solid.Torus(big, small, Up, d with { MajorAngle = Math.PI }).Value.Shape.IntegrateVolume(), 5);
+        Assert.Equal(whole / 2, Solid.Torus(big, small, Up, d with { MajorAngle = Angle.FromRadians(Math.PI) }).Value.Shape.IntegrateVolume(), 5);
     }
 
     // A slice's volume by Pappus: the section's area, times the way its centroid travels
@@ -123,7 +123,7 @@ public class OperationsDirectTests
     public void Part_of_the_minor_circle_is_a_slice_of_the_tube(double start, double end, double angle)
     {
         const double big = 5, small = 1;
-        var options = new TorusOptions { MinorStartAngle = start, MinorEndAngle = end, MajorAngle = angle };
+        var options = new TorusOptions { MinorStartAngle = Angle.FromRadians(start), MinorEndAngle = Angle.FromRadians(end), MajorAngle = Angle.FromRadians(angle) };
         Solid slice = Solid.Torus(big, small, Up, options).Value;
         Assert.Equal(SliceVolume(big, small, start, end, angle), slice.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }), 6);
         Assert.True(slice.Validate().IsValid);
@@ -137,12 +137,12 @@ public class OperationsDirectTests
     [Fact]
     public void The_outer_half_of_a_tube_is_the_figure_that_was_asked_about()
     {
-        var options = new TorusOptions { MinorStartAngle = -Math.PI / 2, MinorEndAngle = Math.PI / 2 };
+        var options = new TorusOptions { MinorStartAngle = Angle.FromRadians(-Math.PI / 2), MinorEndAngle = Angle.FromRadians(Math.PI / 2) };
         // Pappus: 2 pi (R + 4 r / 3 pi) pi r^2 / 2, and not the 210.6 of the solid under the arc
         Assert.Equal(53.54, Solid.Torus(5, 1, options).Value.Shape.IntegrateVolume(), 2);
         // A whole circle, however it's asked for, is the torus
         double whole = 2 * Math.PI * Math.PI * 5;
-        Assert.Equal(whole, Solid.Torus(5, 1, new TorusOptions { MinorStartAngle = -Math.PI, MinorEndAngle = Math.PI }).Value.Shape.IntegrateVolume(), 5);
+        Assert.Equal(whole, Solid.Torus(5, 1, new TorusOptions { MinorStartAngle = Angle.FromRadians(-Math.PI), MinorEndAngle = Angle.FromRadians(Math.PI) }).Value.Shape.IntegrateVolume(), 5);
     }
 
     [Fact]
@@ -150,8 +150,8 @@ public class OperationsDirectTests
     {
         KernelAssert.Throws<ArgumentException>(() => Solid.Torus(1, 2, Up));
         KernelAssert.Throws<ArgumentException>(() => Solid.Torus(1, 1, Up));
-        KernelAssert.Throws<ArgumentException>(() => Solid.Torus(1, 2, Up, new TorusOptions { MinorStartAngle = 1, MinorEndAngle = 4 }));
-        Solid clear = Solid.Torus(1, 2, Up, new TorusOptions { MinorStartAngle = -0.5, MinorEndAngle = 0.5 }).Value;
+        KernelAssert.Throws<ArgumentException>(() => Solid.Torus(1, 2, Up, new TorusOptions { MinorStartAngle = Angle.FromRadians(1), MinorEndAngle = Angle.FromRadians(4) }));
+        Solid clear = Solid.Torus(1, 2, Up, new TorusOptions { MinorStartAngle = Angle.FromRadians(-0.5), MinorEndAngle = Angle.FromRadians(0.5) }).Value;
         Assert.True(clear.Validate().IsValid);
     }
 
@@ -339,7 +339,7 @@ public class OperationsDirectTests
     public void Fillet_options_default_as_documented()
     {
         FilletTolerances t = FilletTolerances.Default;
-        Assert.Equal(1e-2, t.Angular);
+        Assert.Equal(1e-2, t.Angular.Radians);
         Assert.Equal(1e-4, t.EdgeChain);
         Assert.Equal(1e-5, t.Parametric);
         Assert.Equal(1e-4, t.Approximation3D);
@@ -349,7 +349,7 @@ public class OperationsDirectTests
         FilletOptions f = FilletOptions.Default;
         Assert.Equal(FilletSurfaceForm.Rational, f.SurfaceForm);
         Assert.Equal(Continuity.C1, f.InternalContinuity);
-        Assert.Equal(1e-2, f.AngularTolerance);
+        Assert.Equal(1e-2, f.AngularTolerance.Radians);
         Assert.Equal(t, f.Tolerances);
 
         Assert.Equal(ChamferMode.ByDistances, ChamferOptions.Default.Mode);
@@ -384,7 +384,7 @@ public class OperationsDirectTests
         Assert.Equal(edge, even.Edge);
         Assert.Equal(1, even.Distance);
         Assert.Null(even.SecondDistance);
-        Assert.Null(even.Angle);
+        Assert.Null(even.Angle?.Radians);
         Assert.Null(even.ReferenceFace);
         Assert.Equal(64 - 0.5 * 1 * 1 * 4, box.Chamfer([even]).Value.Shape.IntegrateVolume(), 6);
 
@@ -394,8 +394,8 @@ public class OperationsDirectTests
         Assert.Equal(64 - 0.5 * 1 * 2 * 4, box.Chamfer([pair]).Value.Shape.IntegrateVolume(), 6);
 
         // 45 degrees is the even chamfer
-        var angled = new EdgeChamfer(edge, 1, null, Math.PI / 4, face);
-        Assert.Equal(Math.PI / 4, angled.Angle);
+        var angled = new EdgeChamfer(edge, 1, null, Angle.FromRadians(Math.PI / 4), face);
+        Assert.Equal(Math.PI / 4, angled.Angle?.Radians);
         Assert.Equal(64 - 0.5 * 1 * 1 * 4, box.Chamfer([angled]).Value.Shape.IntegrateVolume(), 6);
     }
 
@@ -445,7 +445,7 @@ public class OperationsDirectTests
         Assert.True(unify.ConcatBSplines);
         Assert.False(unify.AllowInternalEdges);
         Assert.Equal(Tolerances.Linear, unify.LinearTolerance);
-        Assert.Equal(Tolerances.Angular, unify.AngularTolerance);
+        Assert.Equal(Tolerances.Angular.Radians, unify.AngularTolerance.Radians);
 
         BSplineApproximationOptions approximation = BSplineApproximationOptions.Default;
         Assert.Equal(0.01, approximation.Tolerance3D);

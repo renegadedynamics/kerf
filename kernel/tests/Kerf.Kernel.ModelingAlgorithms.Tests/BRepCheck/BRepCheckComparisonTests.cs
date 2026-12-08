@@ -391,7 +391,7 @@ public class BRepCheckComparisonTests(ITestOutputHelper output)
     public void Placed_turned_and_mirrored()
     {
         Transform3D aMove = Transform3D.Translation(new Vector3D(1000, -2000, 3000));
-        Transform3D aTurn = Transform3D.Rotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 1)), 1.1);
+        Transform3D aTurn = Transform3D.Rotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 1)), Angle.FromRadians(1.1));
         Transform3D aScale = Transform3D.Scale(new Point3D(1, 1, 1), 3.0);
         Transform3D aMirror = Transform3D.Mirror(new Point3D(1, 2, 3));
         foreach (Transform3D aTrsf in new[] { aMove, aTurn, aMove * aTurn, aScale, aMirror })
@@ -419,7 +419,7 @@ public class BRepCheckComparisonTests(ITestOutputHelper output)
             double aTol = aTolerances[aRandom.Next(aTolerances.Length)];
             double anOffset = anOffsets[aRandom.Next(anOffsets.Length)];
             Transform3D aTrsf = aRandom.Next(2) == 0
-                ? Transform3D.Rotation(new Axis3D(new Point3D(aRandom.NextDouble(), 0, 0), new Direction3D(aRandom.NextDouble() + 0.1, aRandom.NextDouble(), 1)), aRandom.NextDouble() * 6.0)
+                ? Transform3D.Rotation(new Axis3D(new Point3D(aRandom.NextDouble(), 0, 0), new Direction3D(aRandom.NextDouble() + 0.1, aRandom.NextDouble(), 1)), Angle.FromRadians(aRandom.NextDouble() * 6.0))
                 : new Transform3D();
 
             bool isBad = aRandom.Next(4) != 0;

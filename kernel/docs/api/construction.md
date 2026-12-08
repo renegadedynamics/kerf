@@ -35,7 +35,7 @@ public static class Sweeps
 {
     // extension(Shape profile): profile.Extrude(…), profile.Revolve(…)
     public static Result<ShapeWithHistory<Shape>> Extrude(Shape profile, Vector3D direction, ExtrudeOptions? options = null);
-    public static Result<ShapeWithHistory<Shape>> Revolve(Shape profile, in Axis3D axis, double angle, RevolveOptions? options = null);
+    public static Result<ShapeWithHistory<Shape>> Revolve(Shape profile, in Axis3D axis, Angle? angle = null, RevolveOptions? options = null);   // null: a full turn
     public static Result<ShapeWithHistory<Shape>> Sweep(Shape profile, Wire spine, SweepOptions? options = null,
                                              IProgress<double>? progress = null, CancellationToken cancellationToken = default);
     public static Result<ShapeWithHistory<Shape>> Sweep(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions? options = null, …);
@@ -124,7 +124,7 @@ var lofted = Sweeps.Loft([bottomWire, middleWire, topWire], new LoftOptions { Ru
 ```
 
 ```csharp
-var spun = Sweeps.Revolve(profile, new Axis3D(Point3D.Origin, Direction3D.Z), Math.PI);
+var spun = Sweeps.Revolve(profile, new Axis3D(Point3D.Origin, Direction3D.Z), Angle.HalfTurn);
 IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what build123d's revolve history needs
 ```
 

@@ -29,14 +29,14 @@ public class DxfTests
         ["rectangle"] = () => new Rectangle(20, 10),
         ["plate_with_hole"] = () => new Rectangle(50, 20) - new Circle(4),
         ["circle_moved"] = () => new Translation(15, 5) * new Circle(3),
-        ["arc_ccw"] = () => Edge.MakeCircle(5, startAngle: 10, endAngle: 100),
-        ["arc_cw"] = () => Edge.MakeCircle(5, startAngle: 10, endAngle: 100, angularDirection: AngularDirection.Clockwise),
-        ["arc_placed"] = () => new Location(new Point3D(2, 3, 0), new Vector3D(0, 0, 30)) * Edge.MakeCircle(4, startAngle: 200, endAngle: 350),
-        ["arc_flipped"] = () => Edge.MakeCircle(5, Flipped, startAngle: 20, endAngle: 120),
-        ["arc_wrapping"] = () => Edge.MakeCircle(3, startAngle: 300, endAngle: 60),
+        ["arc_ccw"] = () => Edge.MakeCircle(5, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(100)),
+        ["arc_cw"] = () => Edge.MakeCircle(5, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(100), angularDirection: AngularDirection.Clockwise),
+        ["arc_placed"] = () => new Location(new Point3D(2, 3, 0), new Vector3D(0, 0, 30)) * Edge.MakeCircle(4, startAngle: Angle.FromDegrees(200), endAngle: Angle.FromDegrees(350)),
+        ["arc_flipped"] = () => Edge.MakeCircle(5, Flipped, startAngle: Angle.FromDegrees(20), endAngle: Angle.FromDegrees(120)),
+        ["arc_wrapping"] = () => Edge.MakeCircle(3, startAngle: Angle.FromDegrees(300), endAngle: Angle.FromDegrees(60)),
         ["ellipse"] = () => Edge.MakeEllipse(6, 3),
-        ["ellipse_arc"] = () => Edge.MakeEllipse(6, 3, startAngle: 30, endAngle: 200),
-        ["ellipse_arc_flipped"] = () => Edge.MakeEllipse(6, 3, Flipped, startAngle: 30, endAngle: 200),
+        ["ellipse_arc"] = () => Edge.MakeEllipse(6, 3, startAngle: Angle.FromDegrees(30), endAngle: Angle.FromDegrees(200)),
+        ["ellipse_arc_flipped"] = () => Edge.MakeEllipse(6, 3, Flipped, startAngle: Angle.FromDegrees(30), endAngle: Angle.FromDegrees(200)),
         ["ellipse_sketch_rotated"] = () => new Rotation(0, 0, 40) * new Ellipse(8, 3),
         ["spline"] = () => Spline(),
         ["spline_periodic"] = () => Edge.MakeSpline([new(0, 0, 0), new(5, 3, 0), new(9, -1, 0), new(4, -4, 0)], periodic: true),
@@ -282,8 +282,8 @@ public class DxfTests
         // An offset curve, a parabola and a hyperbola: LWPOLYLINE in 2013, POLYLINE in R12, within the tolerance
         var curves = new IShape[]
         {
-            Edge.MakeParabola(2, startAngle: -40, endAngle: 60),
-            Edge.MakeHyperbola(3, 2, startAngle: -30, endAngle: 40),
+            Edge.MakeParabola(2, startAngle: Angle.FromDegrees(-40), endAngle: Angle.FromDegrees(60)),
+            Edge.MakeHyperbola(3, 2, startAngle: Angle.FromDegrees(-30), endAngle: Angle.FromDegrees(40)),
             new OffsetCurve3DEdge().Make(),
         };
         foreach (DxfVersion version in new[] { DxfVersion.R2013, DxfVersion.R12 })
@@ -552,8 +552,8 @@ public class DxfTests
                 (e, t) => e.WithLayer(t.ToString(), ColorIndex.Green, 0.5, t).WithShape(new Translation((int)t * 3, 0) * new Circle(1), t.ToString()));
             Assert.True(all.Write(Path.Combine(folder, "line_types" + suffix + ".dxf")).IsSuccess);
             var others = new ExportDxf(version)
-                .WithShape(Edge.MakeParabola(2, startAngle: -40, endAngle: 60))
-                .WithShape(Edge.MakeHyperbola(3, 2, startAngle: -30, endAngle: 40))
+                .WithShape(Edge.MakeParabola(2, startAngle: Angle.FromDegrees(-40), endAngle: Angle.FromDegrees(60)))
+                .WithShape(Edge.MakeHyperbola(3, 2, startAngle: Angle.FromDegrees(-30), endAngle: Angle.FromDegrees(40)))
                 .WithShape(new OffsetCurve3DEdge().Make())
                 .WithShape(new Rotation(60, 0, 0) * Edge.MakeCircle(4))
                 .WithShape(new Box(10, 10, 10));

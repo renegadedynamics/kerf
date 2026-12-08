@@ -243,7 +243,7 @@ internal class SweptToElementary : CustomModification
                 Point3D p0 = sph.Origin;
                 Vector3D vs = new Vector3D(p0, ps);
                 Vector3D vr = new Vector3D(p0, pr);
-                double angle = vs.AngleTo(vr);
+                double angle = vs.AngleRadiansTo(vr);
                 Vector2D shift = new Vector2D(0, vs1 - vr1 + angle);
                 c.Translate(shift);
             }

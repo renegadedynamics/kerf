@@ -1007,11 +1007,11 @@ internal partial class UnifySameDomain
                 {
                     dirRef = dirRef.Reversed();
                 }
-                angle = xdirRefSurf.SignedAngleTo(xdirSurfFace, dirRef);
+                angle = xdirRefSurf.SignedAngleRadiansTo(xdirSurfFace, dirRef);
             }
             else
             {
-                angle = xdirRefSurf.AngleTo(xdirSurfFace);
+                angle = xdirRefSurf.AngleRadiansTo(xdirSurfFace);
             }
 
             toRotate = (Math.Abs(angle) > global::Kerf.Engine.Foundation.Precision.PConfusion());
@@ -1873,7 +1873,7 @@ internal partial class UnifySameDomain
                             {
                                 dir = dir.Reversed();
                             }
-                            double angle = curDir.AngleTo(dir);
+                            double angle = curDir.AngleRadiansTo(dir);
                             if (angle < minAngle)
                             {
                                 minAngle = angle;

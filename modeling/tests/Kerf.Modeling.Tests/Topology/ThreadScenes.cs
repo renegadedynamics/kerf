@@ -109,7 +109,7 @@ internal static class ThreadScenes
     }
 
     // A tool turned about Z by an angle in radians
-    private static Shape Turned(Shape tool, double angle) => new Part(tool).Rotated(Axis.Z, angle * 180 / Math.PI).Shape;
+    private static Shape Turned(Shape tool, double angle) => new Part(tool).Rotated(Axis.Z, Angle.FromDegrees(angle * 180 / Math.PI)).Shape;
 
     // The turn Swarf gives a right-hand tool on Z whose frame is at height `origin` and whose screw starts at `bottom` in it,
     // so that the form's crest is at height 0 at angle 0 whichever way it was made: a hole and its bolt are one helix
@@ -178,7 +178,7 @@ internal static class ThreadScenes
         double e = Pitch / 4;
         Face triangle = Face.Make(Wire.MakePolygon([
             new Point3D(BoltMinor - e, 0, e), new Point3D(wall + e, 0, e), new Point3D(wall + e, 0, e - (wall + 2 * e - BoltMinor))]));
-        Part ring = Kerf.Modeling.Operations.Revolve((Shape)triangle, Axis.Z, 360).Value;
+        Part ring = Kerf.Modeling.Operations.Revolve((Shape)triangle, Axis.Z, Angle.FromDegrees(360)).Value;
         return bolt.Subtract([ring.Moved(top).Shape]).Value;
     }
 }

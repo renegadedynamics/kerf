@@ -1157,7 +1157,7 @@ internal static class ElCLib
         }
 
         // Angle between X direction and projected vector
-        double teta = pos.XDirection.SignedAngleTo(new Direction3D(vProj), dir);
+        double teta = pos.XDirection.SignedAngleRadiansTo(new Direction3D(vProj), dir);
         NormalizeAngle(ref teta);
         return teta;
     }
@@ -1178,7 +1178,7 @@ internal static class ElCLib
         yaxis.Multiply(ny * (majorRadius / minorRadius));
         Xyz om = xaxis.Multiplied(nx);
         om.Add(yaxis);
-        double teta = new Vector3D(xaxis).SignedAngleTo(new Vector3D(om), new Vector3D(pos.ZDirection));
+        double teta = new Vector3D(xaxis).SignedAngleRadiansTo(new Vector3D(om), new Vector3D(pos.ZDirection));
         NormalizeAngle(ref teta);
         return teta;
     }
@@ -1201,7 +1201,7 @@ internal static class ElCLib
 
     public static double CircleParameter(in Frame2D pos, in Point2D p)
     {
-        double teta = pos.XDirection.AngleTo(new Direction2D(new Vector2D(pos.Origin, p)));
+        double teta = pos.XDirection.AngleRadiansTo(new Direction2D(new Vector2D(pos.Origin, p)));
         teta = ((pos.XDirection ^ pos.YDirection) >= 0.0) ? teta : -teta;
         NormalizeAngle(ref teta);
         return teta;
@@ -1216,7 +1216,7 @@ internal static class ElCLib
         Xy om = xaxis.Multiplied(op.Dot(xaxis));
         yaxis.Multiply((op.Dot(yaxis)) * (majorRadius / minorRadius));
         om.Add(yaxis);
-        double teta = new Vector2D(xaxis).AngleTo(new Vector2D(om));
+        double teta = new Vector2D(xaxis).AngleRadiansTo(new Vector2D(om));
         teta = ((pos.XDirection ^ pos.YDirection) >= 0.0) ? teta : -teta;
         NormalizeAngle(ref teta);
         return teta;

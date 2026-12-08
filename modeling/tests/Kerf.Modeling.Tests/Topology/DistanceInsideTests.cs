@@ -15,7 +15,7 @@ public class DistanceInsideTests
     {
         Point3D[] poles = [new(0, 0, 0), new(4, 0, 0.2), new(0.3, 0, 3), new(5, 0, 5), new(0, 0, 6)];
         var spline = Edge.MakeBSpline(poles, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], 3, [1, 20, 1, 20, 1]);
-        return Solid.Revolve(Wire.Make([spline, Edge.MakeLine(poles[^1], poles[0])]), 360, Axis.Z);
+        return Solid.Revolve(Wire.Make([spline, Edge.MakeLine(poles[^1], poles[0])]), Angle.FromDegrees(360), Axis.Z);
     }
 
     // Points off the revolved face along its normal, at each depth in turn, at parameters drawn from a fixed seed: inside

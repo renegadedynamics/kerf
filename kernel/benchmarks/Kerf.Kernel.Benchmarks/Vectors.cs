@@ -10,6 +10,7 @@ using BenchmarkDotNet.Toolchains.InProcess.Emit;
 using Kerf.Drawing;
 using Kerf.Meshing;
 using Kerf.Topology;
+using Kerf.Geometry;
 
 namespace Kerf.Kernel.Benchmarks;
 
@@ -60,7 +61,7 @@ public class RenderBenchmarks
         _scene = new Scene(new SceneItem(mesh));
         _options = Options == "viewer"
             ? RenderOptions.Default with { Parallel = false }
-            : new RenderOptions { Width = 1800, Height = 1100, Shading = Shading.Flat, Edges = EdgeDisplay.Feature, FeatureAngle = 25, Supersampling = 2, Parallel = false };
+            : new RenderOptions { Width = 1800, Height = 1100, Shading = Shading.Flat, Edges = EdgeDisplay.Feature, FeatureAngle = Angle.FromDegrees(25), Supersampling = 2, Parallel = false };
     }
 
     [Benchmark(Baseline = true)]

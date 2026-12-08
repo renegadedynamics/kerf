@@ -27,7 +27,7 @@ public class ShortTrimTests
     private static IEnumerable<(string Where, Func<Edge> Trim)> Pieces(double r, double span)
     {
         var circle = Edge.MakeCircle(r);
-        var across = Edge.MakeCircle(r, startAngle: -60, endAngle: 60);
+        var across = Edge.MakeCircle(r, startAngle: Angle.FromDegrees(-60), endAngle: Angle.FromDegrees(60));
         double u = span / (2 * Math.PI), ua = span / (2 * Math.PI / 3);
         yield return ("at the seam", () => circle.Trim(0, u));
         yield return ("ending at the seam", () => circle.Trim(1 - u, 1));
@@ -125,10 +125,10 @@ public class ShortTrimTests
         foreach (double r in Radii)
         {
             double degrees = 5e-10 * 180 / Math.PI;
-            var e = Assert.Throws<ModelingException>(() => Edge.MakeCircle(r, startAngle: 10, endAngle: 10 + degrees));
+            var e = Assert.Throws<ModelingException>(() => Edge.MakeCircle(r, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(10 + degrees)));
             Assert.Contains(e.Diagnostics, d => d.Code == ConstructionDiagnostics.PieceTooShort);
-            Assert.Throws<ModelingException>(() => Edge.MakeCircle(r, startAngle: -degrees / 2, endAngle: degrees / 2));
-            Assert.Equal(2e-9 * r, Edge.MakeCircle(r, startAngle: 10, endAngle: 10 + 2e-9 * 180 / Math.PI).Length, 1e-6 * 2e-9 * r);
+            Assert.Throws<ModelingException>(() => Edge.MakeCircle(r, startAngle: Angle.FromDegrees(-degrees / 2), endAngle: Angle.FromDegrees(degrees / 2)));
+            Assert.Equal(2e-9 * r, Edge.MakeCircle(r, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(10 + 2e-9 * 180 / Math.PI)).Length, 1e-6 * 2e-9 * r);
         }
     }
     // Wire.Trim left out a piece of an edge shorter than the tolerance by position along it, not by length, so on a wire
@@ -143,7 +143,7 @@ public class ShortTrimTests
         // Within the tolerance of the end, the piece is left out and the wire ends within it of where it was asked to
         Assert.Single(wire.Trim(0, 0.5 + 5e-7 / 2e5).Edges());
         // A piece of an arc too short for the kernel fails loudly here too
-        var arcs = Wire.Make([Edge.MakeLine(new Point3D(-1, 0, 0), new Point3D(0, 0, 0)), Edge.MakeCircle(1e5, new Plane(new Point3D(1e5, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), startAngle: 180, endAngle: 270)]);
+        var arcs = Wire.Make([Edge.MakeLine(new Point3D(-1, 0, 0), new Point3D(0, 0, 0)), Edge.MakeCircle(1e5, new Plane(new Point3D(1e5, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(270))]);
         double arcLength = Math.PI / 2 * 1e5, total = 1 + arcLength;
         var e = Assert.Throws<ModelingException>(() => arcs.Trim(0, (1 + 5e-10 * 1e5) / total));
         Assert.Contains(e.Diagnostics, d => d.Code == ConstructionDiagnostics.PieceTooShort);
@@ -152,7 +152,7 @@ public class ShortTrimTests
     [Fact]
     public void A_whole_circle_from_large_angles_is_the_whole_circle()
     {
-        var circle = Edge.MakeCircle(2, startAngle: 3600033.3, endAngle: 3600393.3);
+        var circle = Edge.MakeCircle(2, startAngle: Angle.FromDegrees(3600033.3), endAngle: Angle.FromDegrees(3600393.3));
         Assert.Equal(4 * Math.PI, circle.Length, 1e-6);
     }
 }

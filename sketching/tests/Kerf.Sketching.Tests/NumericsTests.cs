@@ -159,7 +159,7 @@ public class NumericsTests
             ["distances"] = b.Distance("k", "p", "q", 3).Distance("k2", "p", "l2", 2).Distance("k3", "l1", "l2", 4)
                              .HorizontalDistance("k4", "p", "q", 1).VerticalDistance("k5", "q", "p", 2),
             ["length radius diameter"] = b.Length("k", "l1", 4).Radius("k2", "c1", 2).Radius("k3", "a1", 2).Diameter("k4", "a2", 3),
-            ["angle and sweep"] = b.Angle("k", "l1", "l2", 37).SweepAngle("k2", "a1", 123),
+            ["angle and sweep"] = b.Angle("k", "l1", "l2", Angle.FromDegrees(37)).SweepAngle("k2", "a1", Angle.FromDegrees(123)),
             ["on a spline"] = b.Spline("s", [new(1, 1), new(4, 6), new(9, -2), new(13, 3), new(17, 0.5)]).On("k", "p", "s").On("k2", "q", "s"),
             ["tangent at a spline's ends"] = b.Spline("s", [new(9.9, 1.2), new(12, 4), new(15, 0), new(15.6, 3.1)])
                 .Spline("s2", [new(15.2, 2.8), new(18, 7), new(22, 5)], degree: 2)
@@ -171,7 +171,7 @@ public class NumericsTests
             ["tangent at elliptical ends"] = e.Tangent("k", "l1.end", "e2.start").Tangent("k2", "e2.end", "a1.start").Tangent("k3", "a2.end", "e2.start"),
             ["tangent ellipses at a point"] = e.On("j", "p", "e1").On("j2", "p", "e2").Tangent("k", "e1", "e2")
                                                .On("j3", "q", "e1").On("j4", "q", "c1").Tangent("k2", "c1", "e1"),
-            ["ellipse axis"] = e.Horizontal("k", "e1").Vertical("k2", "e2").Angle("k3", "l1", "e1", 25).Parallel("k4", "e2", "l2"),
+            ["ellipse axis"] = e.Horizontal("k", "e1").Vertical("k2", "e2").Angle("k3", "l1", "e1", Angle.FromDegrees(25)).Parallel("k4", "e2", "l2"),
             ["ellipse radii"] = e.MajorRadius("k", "e1", 4).MinorRadius("k2", "e2", 1.5),
             ["concentric ellipses"] = e.Concentric("k", "e1", "c1").Concentric("k2", "e2", "e1"),
             ["midpoint of an elliptical arc"] = e.Midpoint("k", "p", "e2"),

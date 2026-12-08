@@ -85,10 +85,10 @@ public static class Renderer
         if (box.IsKnown)
         {
             // Today's figure, to the bit
-            return new MeshOptions { LinearDeflection = DrawingOperations.Size([shape]) / 1000, AngularDeflection = 0.3 };
+            return new MeshOptions { LinearDeflection = DrawingOperations.Size([shape]) / 1000, AngularDeflection = Angle.FromRadians(0.3) };
         }
 
-        return Mesher.EstimatedDeflection(shape, box, 1.0 / 1000).Map(d => new MeshOptions { LinearDeflection = d, AngularDeflection = 0.3 });
+        return Mesher.EstimatedDeflection(shape, box, 1.0 / 1000).Map(d => new MeshOptions { LinearDeflection = d, AngularDeflection = Angle.FromRadians(0.3) });
     }
 
     /// <summary>The scene rendered by the camera.</summary>
@@ -263,7 +263,7 @@ public static class Renderer
         private void AddEdges(ShapeMesh mesh, Transform3D t, double alpha, int itemIndex)
         {
             Dictionary<(int, int, int), List<int>>? nodesAt = null;
-            double cosFeature = Math.Cos(_options.FeatureAngle * Math.PI / 180);
+            double cosFeature = Math.Cos(_options.FeatureAngle.Degrees * Math.PI / 180);
             if (_options.Edges == EdgeDisplay.Feature)
             {
                 nodesAt = NodesByPosition(mesh);

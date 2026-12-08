@@ -135,7 +135,7 @@ internal sealed partial class DraftModification
                     else
                     {
                         Cone3D co = ((ConicalSurface)newS).Cone;
-                        double vapex = -co.ReferenceRadius / Math.Sin(co.SemiAngle);
+                        double vapex = -co.ReferenceRadius / Math.Sin(co.SemiAngle.Radians);
                         if (vmin < vapex)
                         { // vmax should not exceed Vapex
                             if (vmax + deltav > vapex)
@@ -1757,7 +1757,7 @@ internal sealed partial class DraftModification
                 {
                     alpha = -alpha;
                 }
-                if (Math.Abs(alpha - co1.SemiAngle) < global::Kerf.Engine.Foundation.Precision.Angular())
+                if (Math.Abs(alpha - co1.SemiAngle.Radians) < global::Kerf.Engine.Foundation.Precision.Angular())
                 {
                     newS = s;
                 }

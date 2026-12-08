@@ -65,7 +65,7 @@ public sealed class TextTests : IDisposable
         Assert.Null(t.Align);
         Assert.Null(t.TextPath);
         Assert.Equal(0, t.PositionOnPath);
-        Assert.Equal(0, t.Rotation);
+        Assert.Equal(0, t.Rotation.Degrees);
         Assert.Equal(4, t.Faces().Count);
         Assert.True(t.Faces()[0].NormalAt().IsNear(new Vector3D(0, 0, 1)));
     }
@@ -122,7 +122,7 @@ public sealed class TextTests : IDisposable
         AssertBox(aligned, 0, 0, 32.6953127, 9.3212892625);
         Assert.Equal(new Alignment(Align.Minimum, Align.Minimum), aligned.Align);
 
-        var turned = new Text("Turned 30", 10, fontPath: Liberation, rotation: 30);
+        var turned = new Text("Turned 30", 10, fontPath: Liberation, rotation: Angle.FromDegrees(30));
         Assert.Equal(90.36050041516623, turned.Faces().Sum(f => f.Area), 1e-9);
         AssertBox(turned, -21.17241431126888, -12.87044035966881, 19.965788348130456, 13.446437475734943);
     }
@@ -138,7 +138,7 @@ public sealed class TextTests : IDisposable
         Assert.Equal(0.1, onLine.PositionOnPath);
         Assert.NotNull(onLine.TextPath);
 
-        var arc = Edge.MakeCircle(40, startAngle: 0, endAngle: 180);
+        var arc = Edge.MakeCircle(40, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         var onArc = new Text("Round the arc", 10, fontPath: Liberation, textAlign: (TextAlign.Left, TextAlign.Bottom), path: arc);
         Assert.Equal(11, onArc.Faces().Count);
         Assert.Equal(124.15964603424071, onArc.Faces().Sum(f => f.Area), 1e-9);
@@ -150,7 +150,7 @@ public sealed class TextTests : IDisposable
     {
         // build123d places each face of a character on its own (the dot of an i at its own centre's tangent); Kerf places
         // the character (decision 2024): the dots stay over their stems
-        var arc = Edge.MakeCircle(20, startAngle: 0, endAngle: 180);
+        var arc = Edge.MakeCircle(20, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
         var text = new Text("iiij%", 10, fontPath: Liberation, textAlign: (TextAlign.Left, TextAlign.Bottom), path: arc, positionOnPath: 0.2);
         Assert.Equal(11, text.Faces().Count);
         Assert.Equal(42.36591259638468, text.Faces().Sum(f => f.Area), 1e-9);

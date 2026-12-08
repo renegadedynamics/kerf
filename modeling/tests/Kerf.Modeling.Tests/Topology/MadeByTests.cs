@@ -224,10 +224,10 @@ public class MadeByTests
         var path = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30));
         Part[] made =
         [
-            Ops.Extrude(profile, 5, new ModelExtrudeOptions { Taper = 5 }).Value,
+            Ops.Extrude(profile, 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value,
             Ops.Sweep(profile, path).Value,
             Ops.Thicken(profile, 2).Value,
-            Ops.Revolve(new Translation(20, 0, 0) * new Rectangle(4, 4), Axis.Y, 90).Value,
+            Ops.Revolve(new Translation(20, 0, 0) * new Rectangle(4, 4), Axis.Y, Angle.FromDegrees(90)).Value,
         ];
         foreach (var part in made)
         {
@@ -313,7 +313,7 @@ public class MadeByTests
         var bevelled = Ops.Chamfer(joined, plain, 1).Value;
         Assert.Equal(5, bevelled.FacesMadeBy(boss).Value.Count);
         IEnumerable<Face> sides = [.. Plate.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 1e-9)];
-        var drafted = Ops.Draft(Plate, sides, Plane.XY, 5).Value;
+        var drafted = Ops.Draft(Plate, sides, Plane.XY, Angle.FromDegrees(5)).Value;
         Assert.Equal(6, drafted.FacesMadeBy(Plate).Value.Count);
         // A kernel shape given brings no record: unknown, said
         Assert.Equal(ModelingDiagnostics.MadeByUnknown, Ops.Fillet(joined.Shape, plain, 1).Value.FacesMadeBy(boss).Error!.Code);
@@ -405,7 +405,7 @@ public class MadeByTests
         var lowerEnd = left.Vertices().Single(v => Near(v.Point.Z, -5));
 
         // Turned half round about Z and its far edges rounded: the edge now leftmost is the other end of the bar
-        var turned = bar.Rotated(Axis.Z, 180);
+        var turned = bar.Rotated(Axis.Z, Angle.FromDegrees(180));
         var far = turned.Edges().Where(e => Near(e.Center().X, -30) && Math.Abs(e.Center().Z) < 1e-6);
         var rounded = Ops.Fillet(turned, far, 1).Value;
 

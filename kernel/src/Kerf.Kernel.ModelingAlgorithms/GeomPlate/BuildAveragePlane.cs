@@ -149,7 +149,7 @@ internal class BuildAveragePlane
             {
                 for (j = i + 1; j <= nn; j++)
                 {
-                    double angle = normals.Value(i).AngleTo(normals.Value(j));
+                    double angle = normals.Value(i).AngleRadiansTo(normals.Value(j));
                     if (angle > maxAngle)
                     {
                         maxAngle = angle;
@@ -341,7 +341,7 @@ internal class BuildAveragePlane
                     a = a.WithCoord(3, a.Coord(3) + d.Coord(3));
                 }
                 Vector3D oz1 = a;
-                double theAngle = oz.AngleTo(oz1);
+                double theAngle = oz.AngleRadiansTo(oz1);
                 if (theAngle > M_PI / 2)
                 {
                     theAngle = M_PI - theAngle;
@@ -604,7 +604,7 @@ internal class BuildAveragePlane
                         }
                         else
                         {
-                            if (newNormals.Value(i).AngleTo(normals.Value(ind1)) > newNormals.Value(i).AngleTo(normals.Value(ind2)))
+                            if (newNormals.Value(i).AngleRadiansTo(normals.Value(ind1)) > newNormals.Value(i).AngleRadiansTo(normals.Value(ind2)))
                             {
                                 b2set[k]._ind2 = ind1;
                                 b2set[k]._ind1 = ii;
@@ -656,7 +656,7 @@ internal class BuildAveragePlane
                         }
                         else
                         {
-                            if (newNormals.Value(i).AngleTo(normals.Value(ind1)) > newNormals.Value(i).AngleTo(normals.Value(ind2)))
+                            if (newNormals.Value(i).AngleRadiansTo(normals.Value(ind1)) > newNormals.Value(i).AngleRadiansTo(normals.Value(ind2)))
                             {
                                 b2set[k]._ind2 = ind1;
                                 b2set[k]._ind1 = ii;

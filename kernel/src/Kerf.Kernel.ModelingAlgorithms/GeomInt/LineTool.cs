@@ -194,7 +194,7 @@ internal static class LineTool
                 double dotX, angleX, pc;
                 //
                 dotX = vec.Dot(acurvec);
-                angleX = vec.AngleTo(acurvec);
+                angleX = vec.AngleRadiansTo(acurvec);
                 pc = global::Kerf.Engine.Foundation.Precision.PConfusion();
                 //
                 if (dotX > 0.0 && Math.Abs(angleX) < pc)
@@ -710,7 +710,7 @@ internal static class LineTool
                                     }
                                     else
                                     {
-                                        double angle = newVec.AngleTo(vecOld);
+                                        double angle = newVec.AngleRadiansTo(vecOld);
 
                                         if ((Math.Abs(angle) < (M_PI * 0.25)) && (newVec.Dot(vecOld) > 0.0))
                                         {

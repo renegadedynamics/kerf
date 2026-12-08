@@ -258,8 +258,12 @@ public readonly partial struct Plane3D : IEquatable<Plane3D>
     /// <summary>True when <paramref name="point"/> is within <paramref name="linearTolerance"/> of it.</summary>
     public readonly bool Contains(in Point3D point, double linearTolerance) => DistanceTo(point) <= linearTolerance;
 
+    /// <summary>True when the location of <paramref name="line"/> is within <paramref name="linearTolerance"/> of the plane, and the line is parallel to it within <paramref name="angularTolerance"/>.</summary>
+    public readonly bool Contains(in Line3D line, double linearTolerance, Angle angularTolerance)
+        => Contains(line, linearTolerance, angularTolerance.Radians);
+
     /// <summary>True when the location of <paramref name="line"/> is within <paramref name="linearTolerance"/> of the plane, and the line is parallel to it within <paramref name="angularTolerance"/> radians.</summary>
-    public readonly bool Contains(in Line3D line, double linearTolerance, double angularTolerance)
+    internal readonly bool Contains(in Line3D line, double linearTolerance, double angularTolerance)
         => Contains(line.Origin, linearTolerance)
            && _position.ZDirection.IsNormal(line.Direction, angularTolerance);
 
@@ -272,8 +276,12 @@ public readonly partial struct Plane3D : IEquatable<Plane3D>
     /// <summary>The reflection in the XY plane of <paramref name="frame"/>.</summary>
     public readonly Plane3D Mirrored(in Frame3D frame) => new(_position.Mirrored(frame));
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Plane3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Plane3D Rotated(in Axis3D axis, double angle)
+    internal readonly Plane3D Rotated(in Axis3D axis, double angle)
     {
         CoordinateSystem position = _position;
         position = position.Rotated(axis, angle);

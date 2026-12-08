@@ -1789,7 +1789,7 @@ internal class WireCheck : ResultCheck
                 continue;
             }
 
-            angle = -derRef.AngleTo(der);
+            angle = -derRef.AngleRadiansTo(der);
 
             if (angle < 0.0)
             {

@@ -126,7 +126,7 @@ public sealed class ShapeGraph                                  // TopExp.MapSha
 
 ```csharp
 foreach (Face face in solid.AllFaces())
-    if (face.ToSurface().TryGetPlane(out Plane3D plane) && plane.Normal.IsParallel(Direction3D.Z, 1e-9))
+    if (face.ToSurface().TryGetPlane(out Plane3D plane) && plane.Normal.IsParallel(Direction3D.Z, Angle.FromRadians(1e-9)))
         topFaces.Add(face);
 ```
 

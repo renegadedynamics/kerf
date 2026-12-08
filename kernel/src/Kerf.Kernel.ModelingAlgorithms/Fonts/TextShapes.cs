@@ -56,10 +56,10 @@ public sealed record TextOptions
     public bool Kerning { get; init; } = true;
 
     /// <summary>
-    /// A slant in degrees, leaning the glyphs right as an italic does, for a font with no italic style (OCCT synthesises
-    /// italics at 10°); 0 for none.
+    /// A slant, leaning the glyphs right as an italic does, for a font with no italic style (OCCT synthesises italics at
+    /// 10°); zero for none.
     /// </summary>
-    public double Slant { get; init; }
+    public Angle Slant { get; init; }
 
     /// <summary>
     /// The font draws strokes, not outlines (a single-line engraving font): each contour is an open wire, as the font draws
@@ -109,7 +109,7 @@ public static class TextShapes
             return Result<Shape>.Failure(Diagnostic.Error(DiagnosticCode.InvalidInput, $"The text's size must be positive: it is {size.ToString(CultureInfo.InvariantCulture)}."));
         }
 
-        if (!double.IsFinite(options.Slant) || Math.Abs(options.Slant) >= 90)
+        if (!double.IsFinite(options.Slant.Degrees) || Math.Abs(options.Slant.Degrees) >= 90)
         {
             return Result<Shape>.Failure(Diagnostic.Error(DiagnosticCode.InvalidInput, "The slant must be between -90° and 90°."));
         }
@@ -139,7 +139,7 @@ public static class TextShapes
         List<TextLayout.Placed> placed = TextLayout.Lay(codePoints, Advance, font.Ascender * scale, font.LineSpacing * scale,
             options.HorizontalAlignment, options.VerticalAlignment, options.TabSize);
 
-        var glyphs = new GlyphShapes(font, size, options.Slant, options.SingleStroke);
+        var glyphs = new GlyphShapes(font, size, options.Slant.Degrees, options.SingleStroke);
         var shapes = new List<Shape>(placed.Count);
         var checkedGlyphs = new Dictionary<int, Diagnostic?>();
         Diagnostic? invalid = null;

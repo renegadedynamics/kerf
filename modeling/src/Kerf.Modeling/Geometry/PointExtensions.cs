@@ -89,27 +89,12 @@ public static class PointExtensions
         /// <exception cref="Exception">The vector has zero length (the kernel's construction error).</exception>
         public Direction3D ToDirection() => new(vector.X, vector.Y, vector.Z);
 
-        /// <summary>The unsigned angle to another vector, in degrees.</summary>
-        /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
-        public double AngleInDegreesTo(Vector3D other) => vector.AngleTo(other) * Constants.RadToDeg;
-
-        /// <summary>
-        /// The signed angle to another vector, in degrees, positive when the turn is anticlockwise seen from
-        /// the tip of <paramref name="normal"/> (default -Z).
-        /// </summary>
-        /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
-        public double SignedAngleInDegreesTo(Vector3D other, Vector3D? normal = null) =>
-            vector.SignedAngleTo(other, normal ?? new Vector3D(0, 0, -1)) * Constants.RadToDeg;
-
         /// <summary>The projection of this vector onto the line through the origin along <paramref name="line"/>.</summary>
         public Vector3D ProjectToLine(Vector3D line)
         {
             double length = line.Magnitude;
             return line * (vector.Dot(line) / (length * length));
         }
-
-        /// <summary>This vector rotated by an angle in degrees about an axis's direction (its position doesn't matter to a vector).</summary>
-        public Vector3D Rotated(Axis axis, double angle) => vector.Rotated(axis.ToAxis3D(), angle * Constants.DegToRad);
 
         /// <summary>
         /// This vector transformed by a matrix as a vector is, as the kernel's <c>Vector3D.Transformed</c>: turned, scaled
@@ -148,14 +133,6 @@ public static class PointExtensions
 
         /// <summary>The dot product with a vector.</summary>
         public double Dot(Vector3D other) => direction.ToVector().Dot(other);
-
-        /// <summary>The unsigned angle to a vector, in degrees.</summary>
-        /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
-        public double AngleInDegreesTo(Vector3D other) => direction.ToVector().AngleInDegreesTo(other);
-
-        /// <summary>The signed angle to a vector, in degrees, positive when the turn is anticlockwise seen from the tip of <paramref name="normal"/> (default -Z).</summary>
-        /// <remarks>Interim (unit R1): degrees as a <c>double</c>, named so that the kernel's radians can't be mistaken for them. The <c>Angle</c> unit that follows R1 replaces it, as every angle in both layers becomes an <c>Angle</c>.</remarks>
-        public double SignedAngleInDegreesTo(Vector3D other, Vector3D? normal = null) => direction.ToVector().SignedAngleInDegreesTo(other, normal);
 
         /// <summary>"Direction: (X=1, Y=0, Z=0)", with components to six significant figures.</summary>
         public string Describe() => Labelled("Direction", direction.X, direction.Y, direction.Z);

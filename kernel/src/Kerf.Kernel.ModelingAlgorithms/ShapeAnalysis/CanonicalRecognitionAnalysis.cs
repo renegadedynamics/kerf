@@ -249,7 +249,7 @@ internal sealed class CanonicalRecognitionAnalysis
     {
         CoordinateSystem pos = cone.CoordinateSystem;
         NCollection_Array1<double> aParams = new(1, 2);
-        aParams[1] = cone.SemiAngle;
+        aParams[1] = cone.SemiAngle.Radians;
         aParams[2] = cone.ReferenceRadius;
         //
         SurfaceKind target = SurfaceKind.Cone;
@@ -1000,7 +1000,7 @@ internal sealed class CanonicalRecognitionAnalysis
         {
             Cone3D con = gas.Cone();
             pos = con.CoordinateSystem;
-            theParams[1] = con.SemiAngle;
+            theParams[1] = con.SemiAngle.Radians;
             theParams[2] = con.ReferenceRadius;
         }
         else if (target == SurfaceKind.Sphere)

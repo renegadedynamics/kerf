@@ -345,7 +345,7 @@ public class BRepOffsetAPI_ThruSectionsTests
 
         // Wire 1: arc from a circle whose axis is rotated 5 degrees around Z
         Point3D aCenter1 = new(0, 10, 0);
-        Frame3D aAxis1 = new Frame3D(aCenter1, Constants.DY().Reversed(), Constants.DX()).Rotated(new Axis3D(aCenter1, Constants.DZ()), aAngle);
+        Frame3D aAxis1 = new Frame3D(aCenter1, Constants.DY().Reversed(), Constants.DX()).Rotated(new Axis3D(aCenter1, Constants.DZ()), Angle.FromRadians(aAngle));
 
         MakeCirc aMakeCirc1 = new(aAxis1, aRad);
         Assert.True(aMakeCirc1.IsDone);
@@ -462,6 +462,81 @@ public class BRepOffsetAPI_ThruSectionsTests
             Assert.True(Volume(aLoft.Shape()) > 0);
             Assert.Equal(aRuled ? 8 : 4, aLoft.Generated(aV1).Count); // ruled: the chain of lateral edges through the square
             Assert.Equal(3, aLoft.Wires().Count);
+        }
+    }
+
+    // Decision 44002: a ruled loft through sections of one closed edge each (circles, ellipses) has a seam on every face, so
+    // each of its vertices has three edges in a face where OCCT's chain expects two; OCCT's walk then took a section's
+    // edge for the lateral one and, from the fourth section on, looked for a vertex in a face that doesn't hold it
+    // (Standard_NoSuchObject, which failed the loft as engine.no-such-object, as Kerf makes the history with the loft)
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void A_ruled_loft_of_closed_edges_chains_its_lateral_edges_section_by_section(int theCount)
+    {
+        ThruSections aLoft = new(true, true);
+        for (int i = 0; i < theCount; i++)
+        {
+            aLoft.AddWire(Circle(3 * i, 2 + (i % 2)));
+        }
+        aLoft.Build();
+        Assert.True(aLoft.IsDone);
+        Shape aResult = aLoft.Shape();
+        IReadOnlyList<Shape> anEdges = aLoft.Generated(new Explorer(aLoft.Wires()[0], ShapeKind.Vertex).Current());
+        Assert.Equal(theCount - 1, anEdges.Count);
+        IndexedSet<Shape> aResultMap = new(ShapeHasher.Instance);
+        Exploration.MapShapes(aResult, aResultMap);
+        for (int i = 0; i < anEdges.Count; i++)
+        {
+            // each a lateral edge, from section i to section i + 1
+            Edge anEdge = ShapeCasts.Edge(anEdges[i]);
+            Assert.True(aResultMap.Contains(anEdge));
+            Exploration.Vertices(anEdge, out Vertex aFirst, out Vertex aLast);
+            double[] aZ = [Tool.Pnt(aFirst).Z, Tool.Pnt(aLast).Z];
+            Array.Sort(aZ);
+            Assert.Equal(3.0 * i, aZ[0], 9);
+            Assert.Equal(3.0 * (i + 1), aZ[1], 9);
+        }
+    }
+
+    // Decision 44002, on a ring: circles A, B, C, D round a circle of radius 30, and A again; each vertex's history is a
+    // lateral edge per gap, the last from D back to A
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_closed_ruled_ring_of_circles_chains_its_lateral_edges_round_the_ring(bool theSolid)
+    {
+        static Wire RingCircle(double theDegrees)
+        {
+            double aT = theDegrees * Math.PI / 180;
+            Frame3D aFrame = new(new Point3D(30 * Math.Cos(aT), 30 * Math.Sin(aT), 0), new Direction3D(-Math.Sin(aT), Math.Cos(aT), 0));
+            return new MakeWire(new MakeEdge(new Circle3D(aFrame, 5)).Edge()).Wire();
+        }
+        Wire[] aRing = [RingCircle(0), RingCircle(90), RingCircle(180), RingCircle(270)];
+        ThruSections aLoft = new(theSolid, true);
+        foreach (Wire aW in aRing)
+        {
+            aLoft.AddWire(aW);
+        }
+        aLoft.AddWire(aRing[0]);
+        aLoft.Build();
+        Assert.True(aLoft.IsDone);
+        IndexedSet<Shape> aResultMap = new(ShapeHasher.Instance);
+        Exploration.MapShapes(aLoft.Shape(), aResultMap);
+        IReadOnlyList<Shape> anEdges = aLoft.Generated(new Explorer(aRing[0], ShapeKind.Vertex).Current());
+        Assert.Equal(4, anEdges.Count);
+        for (int i = 0; i < 4; i++)
+        {
+            Edge anEdge = ShapeCasts.Edge(anEdges[i]);
+            Assert.True(aResultMap.Contains(anEdge));
+            Assert.DoesNotContain(anEdges.Take(i), e => e.IsSame(anEdge));
+            // its ends on sections i and i + 1 (the fourth back on the first): each end 5 from that section's center
+            Exploration.Vertices(anEdge, out Vertex aFirst, out Vertex aLast);
+            int[] aOn = [.. new[] { Tool.Pnt(aFirst), Tool.Pnt(aLast) }.Select(p => Enumerable.Range(0, 4).Single(
+                k => Math.Abs(p.DistanceTo(new Point3D(30 * Math.Cos(k * Math.PI / 2), 30 * Math.Sin(k * Math.PI / 2), 0)) - 5) < 1e-7))];
+            Array.Sort(aOn);
+            Assert.Equal(i == 3 ? [0, 3] : new[] { i, i + 1 }, aOn);
         }
     }
 

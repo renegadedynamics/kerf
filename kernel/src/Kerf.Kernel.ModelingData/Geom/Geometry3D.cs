@@ -14,7 +14,7 @@ namespace Kerf.Geometry;
 /// </summary>
 /// <remarks>
 /// Geom objects are immutable to callers: <see cref="Transformed"/>, <see cref="Mirrored(in Point3D)"/>,
-/// <see cref="Rotated"/>, ... and the <c>With</c> methods of the derived classes return changed copies. Inside
+/// <see cref="Rotated(in Axis3D, Angle)"/>, ... and the <c>With</c> methods of the derived classes return changed copies. Inside
 /// Kerf the in-place mutators remain (internal), and throw <see cref="ImmutableObjectException"/> once the
 /// object is frozen (shared, for instance by topology). <see cref="Copy"/> always returns an unfrozen object.
 /// </remarks>
@@ -157,8 +157,12 @@ public abstract class Geometry3D : ITransient
         return g;
     }
 
-    /// <summary>A copy rotated by Ang radians about A1.</summary>
-    public Geometry3D Rotated(in Axis3D axis, double angle)
+    /// <summary>A copy rotated by <paramref name="angle"/> about <paramref name="axis"/>.</summary>
+    public Geometry3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
+    /// <summary>A copy rotated by <paramref name="angle"/> radians about <paramref name="axis"/>.</summary>
+    internal Geometry3D Rotated(in Axis3D axis, double angle)
     {
         Geometry3D g = Copy();
         g.Rotate(axis, angle);

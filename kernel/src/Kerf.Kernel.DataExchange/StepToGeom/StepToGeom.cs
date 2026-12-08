@@ -1953,7 +1953,7 @@ internal static class StepToGeom
             {
                 ConicalSurface conicS = theBasis as ConicalSurface;
                 uFact = angleFact;
-                vFact = lengthFact / Math.Cos(conicS.SemiAngle);
+                vFact = lengthFact / Math.Cos(conicS.SemiAngle.Radians);
             }
             else if (theBasis is PlaneSurface)
             {

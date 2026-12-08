@@ -14,7 +14,7 @@ public class gp_PlnTest
         CoordinateSystem anAx3 = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
         Plane3D aPln = new(anAx3);
         Assert.True(aPln.Origin.IsEqual(new Point3D(0.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
-        Assert.True(aPln.Axis.Direction.IsEqual(new Direction3D(0.0, 0.0, 1.0), global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aPln.Axis.Direction.IsEqual(new Direction3D(0.0, 0.0, 1.0), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -24,7 +24,7 @@ public class gp_PlnTest
         Direction3D aNorm = new(0.0, 0.0, 1.0);
         Plane3D aPln = new(aLoc, aNorm);
         Assert.True(aPln.Origin.IsEqual(aLoc, global::Kerf.Engine.Foundation.Precision.Confusion()));
-        Assert.True(aPln.Axis.Direction.IsEqual(aNorm, global::Kerf.Engine.Foundation.Precision.Angular()));
+        Assert.True(aPln.Axis.Direction.IsEqual(aNorm, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class gp_PlnTest
     {
         Plane3D aPln = new(new Point3D(1.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
         Axis3D anAxis = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
-        Plane3D aRotated = aPln.Rotated(anAxis, M_PI_2);
+        Plane3D aRotated = aPln.Rotated(anAxis, Angle.FromRadians(M_PI_2));
         Assert.Equal(0.0, aRotated.Origin.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(1.0, aRotated.Origin.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
     }

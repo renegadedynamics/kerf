@@ -37,7 +37,7 @@ public class IntAna_ConicQuadTests
     {
         Direction3D aN = RandomDir(theRandom);
         Direction3D aX = RandomDir(theRandom);
-        while (aN.IsParallel(aX, 0.1))
+        while (aN.IsParallel(aX, Angle.FromRadians(0.1)))
         {
             aX = RandomDir(theRandom);
         }
@@ -166,7 +166,7 @@ public class IntAna_ConicQuadTests
             {
                 0 => new Quadric(new Plane3D(anAx)),
                 1 => new Quadric(new Cylinder3D(anAx, aR)),
-                2 => new Quadric(new Cone3D(anAx, Real(aRandom, 0.1, 1.4), aR)),
+                2 => new Quadric(new Cone3D(anAx, Angle.FromRadians(Real(aRandom, 0.1, 1.4)), aR)),
                 _ => new Quadric(new Sphere3D(anAx, aR)),
             };
             Point3D aLoc = anAx.Origin.Translated(new Vector3D(Real(aRandom, -aR, aR), Real(aRandom, -aR, aR), Real(aRandom, -aR, aR)));
@@ -307,7 +307,7 @@ public class IntAna_ConicQuadTests
         Assert.True(aQ.SpecialPoints()[1].IsEqual(new Point3D(1, 2, 5), 1e-15));
         Assert.True(Residual(aQ, new Point3D(3, 2, 3)) < 1e-15);
 
-        var aCone = new Quadric(new Cone3D(new CoordinateSystem(), M_PI / 4, 1));
+        var aCone = new Quadric(new Cone3D(new CoordinateSystem(), Angle.FromRadians(M_PI / 4), 1));
         Assert.Single(aCone.SpecialPoints());
         Assert.True(aCone.SpecialPoints()[0].IsEqual(new Point3D(0, 0, -1), 1e-12));
         Assert.Empty(new Quadric(new Cylinder3D(new CoordinateSystem(), 1)).SpecialPoints());

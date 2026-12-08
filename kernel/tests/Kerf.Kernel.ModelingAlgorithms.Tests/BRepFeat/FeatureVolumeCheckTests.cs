@@ -56,7 +56,7 @@ public class FeatureVolumeCheckTests
         Shape box = Box();
         foreach (ExtrudeExtent until in (ReadOnlySpan<ExtrudeExtent>)[ExtrudeExtent.ThroughAll, ExtrudeExtent.End])
         {
-            var made = box.ExtrudeUntil(Disc(5, 5, z, 2, up), new Face(), 0, new ExtrudeUntilOptions { Until = until, AddMaterial = false });
+            var made = box.ExtrudeUntil(Disc(5, 5, z, 2, up), new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = until, AddMaterial = false });
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.Equal(Holed, Volume(made.Value.Shape), 1e-6 * 1000);
         }
@@ -70,7 +70,7 @@ public class FeatureVolumeCheckTests
         // From 14 it stopped at 4 (924.60), from 25 it cut nothing (1000)
         Shape box = Box();
         Face bottom = box.AllFaces().First(f => f.Bounds().Maximum.Z < 1e-6);
-        var made = box.ExtrudeUntil(Disc(5, 5, z, 2, false), new Face(), 0, new ExtrudeUntilOptions { Until = ExtrudeExtent.Face, Face = bottom, AddMaterial = false });
+        var made = box.ExtrudeUntil(Disc(5, 5, z, 2, false), new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.Face, Face = bottom, AddMaterial = false });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(Holed, Volume(made.Value.Shape), 1e-6 * 1000);
     }
@@ -85,7 +85,7 @@ public class FeatureVolumeCheckTests
         // The hollow sphere with a window (radii 10 and 7, its outer seam along the window's side y = 0): from z = 12 the prism
         // stopped at -8, short of the outer sphere's bottom at -8.66 (2461.24 for 2456.98), and from 30 it cut nothing
         Shape body = Cut(Cut(Primitives.Sphere(10).Value.Shape, Primitives.Sphere(7).Value.Shape), Primitives.Box(new Point3D(0, -25, -3), new Point3D(25, 0, 3)).Value.Shape);
-        var made = body.ExtrudeUntil(Disc(x, y, z, 1.5, false), new Face(), 0, new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false });
+        var made = body.ExtrudeUntil(Disc(x, y, z, 1.5, false), new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false });
         Assert.True(made.IsSuccess, made.Error?.Message);
         double expected = Volume(Cut(body, Primitives.Cylinder(1.5, 100, new Frame3D(new Point3D(x, y, -50), Direction3D.UnitZ)).Value.Shape));
         Assert.Equal(expected, Volume(made.Value.Shape), 1e-6 * expected);
@@ -100,7 +100,7 @@ public class FeatureVolumeCheckTests
         // OCCT ran the side the shape's height along its slant, so the hole stopped 10 (1 - cos taper) short of the far side
         // (0.038 at 5 degrees), a skin across it. Now a cone widening from 2 at the top to 2 + 10 tan(taper) at the bottom
         Shape box = Box();
-        var made = box.ExtrudeUntil(Disc(5, 5, 10, 2, true), Top(box, 10), taper * Deg, new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false });
+        var made = box.ExtrudeUntil(Disc(5, 5, 10, 2, true), Top(box, 10), Angle.FromDegrees(taper), new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false });
         Assert.True(made.IsSuccess, made.Error?.Message);
         double r1 = 2 + 10 * Math.Tan(taper * Deg);
         Assert.Equal(1000 - Math.PI * 10 / 3 * (4 + 2 * r1 + r1 * r1), Volume(made.Value.Shape), 1e-6 * 1000);
@@ -117,7 +117,7 @@ public class FeatureVolumeCheckTests
         foreach (Face profile in (Face[])[(Face)Disc(5, 5, 14, 2, false).Reversed(), (Face)Disc(5, 5, -4, 2, true).Reversed(),
                                           Mirrored(Disc(5, 5, 14, 2, false)), Mirrored(Disc(5, 5, -4, 2, true)), Mirrored(Disc(5, 5, 14, 2, true))])
         {
-            var made = box.ExtrudeUntil(profile, new Face(), 0, new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false });
+            var made = box.ExtrudeUntil(profile, new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false });
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.Equal(Holed, Volume(made.Value.Shape), 1e-6 * 1000);
         }
@@ -129,7 +129,7 @@ public class FeatureVolumeCheckTests
         Shape box = Box();
         var n = new Direction3D(1, 1, 1);
         Face tilted = ShapeFactory.FromWire(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(5, 5, 5), n), 1)).Value]).Value).Value;
-        var made = box.ExtrudeUntil(tilted, new Face(), 0, new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false });
+        var made = box.ExtrudeUntil(tilted, new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false });
         Assert.True(made.IsSuccess, made.Error?.Message);
         double far = 30 / Math.Sqrt(3);
         double expected = Volume(Cut(box, Primitives.Cylinder(1, 60, new Frame3D(new Point3D(5 - far, 5 - far, 5 - far), n)).Value.Shape));
@@ -176,7 +176,7 @@ public class FeatureVolumeCheckTests
         // tangent chain): the draft's change runs the whole rim
         Shape rounded = Rounded(side);
         Face[] corner = [.. Faces(rounded, (f, _) => Kind(f) == SurfaceKind.Cylinder).Take(1)];
-        var made = rounded.Draft(corner, Direction3D.UnitZ, angle * Deg, Floor);
+        var made = rounded.Draft(corner, Direction3D.UnitZ, Angle.FromDegrees(angle), Floor);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(RoundedFrustum(side, Math.Tan(angle * Deg)), Volume(made.Value.Shape), 1e-6 * side * side * 10);
 
@@ -200,19 +200,19 @@ public class FeatureVolumeCheckTests
     {
         double t = Math.Tan(angle * Deg);
         Shape box = Box();
-        var side = box.Draft(Faces(box, (f, b) => Math.Abs(b.Center.X) < 1e-6), Direction3D.UnitZ, angle * Deg, Floor);
+        var side = box.Draft(Faces(box, (f, b) => Math.Abs(b.Center.X) < 1e-6), Direction3D.UnitZ, Angle.FromDegrees(angle), Floor);
         Assert.True(side.IsSuccess, side.Error?.Message);
         Assert.Equal(1000 - 500 * t, Volume(side.Value.Shape), 1e-6 * 1000);
 
         // About a plane 50 below, outwards: the face moves 50 tan to 60 tan
-        var far = box.Draft(Faces(box, (f, b) => Math.Abs(b.Center.X) < 1e-6), Direction3D.UnitZ, -angle * Deg, new Plane3D(new Point3D(0, 0, -50), Direction3D.UnitZ));
+        var far = box.Draft(Faces(box, (f, b) => Math.Abs(b.Center.X) < 1e-6), Direction3D.UnitZ, Angle.FromDegrees(-angle), new Plane3D(new Point3D(0, 0, -50), Direction3D.UnitZ));
         Assert.True(far.IsSuccess, far.Error?.Message);
         Assert.Equal(1000 + 5500 * t, Volume(far.Value.Shape), 1e-6 * 1000);
 
         Shape cylinder = Primitives.Cylinder(10, 20).Value.Shape;
         if (angle < 20)
         {
-            var cone = cylinder.Draft(Faces(cylinder, (f, _) => Kind(f) == SurfaceKind.Cylinder), Direction3D.UnitZ, angle * Deg, Floor);
+            var cone = cylinder.Draft(Faces(cylinder, (f, _) => Kind(f) == SurfaceKind.Cylinder), Direction3D.UnitZ, Angle.FromDegrees(angle), Floor);
             Assert.True(cone.IsSuccess, cone.Error?.Message);
             double r1 = 10 - 20 * t;
             Assert.Equal(Math.PI * 20 / 3 * (100 + 10 * r1 + r1 * r1), Volume(cone.Value.Shape), 1e-6 * 6283);
@@ -220,7 +220,7 @@ public class FeatureVolumeCheckTests
 
         // A hole in a plate widening downwards, its seam on the plate's side away from everything
         Shape plate = Cut(Primitives.Box(new Point3D(-15, -15, 0), new Point3D(15, 15, 10)).Value.Shape, Primitives.Cylinder(4, 10).Value.Shape);
-        var hole = plate.Draft(Faces(plate, (f, _) => Kind(f) == SurfaceKind.Cylinder), Direction3D.UnitZ, angle * Deg, Floor);
+        var hole = plate.Draft(Faces(plate, (f, _) => Kind(f) == SurfaceKind.Cylinder), Direction3D.UnitZ, Angle.FromDegrees(angle), Floor);
         Assert.True(hole.IsSuccess, hole.Error?.Message);
         double r = 4 + 10 * t;
         Assert.Equal(9000 - Math.PI * 10 / 3 * (16 + 4 * r + r * r), Volume(hole.Value.Shape), 1e-6 * 9000);
@@ -237,8 +237,8 @@ public class FeatureVolumeCheckTests
                                                 Primitives.Box(new Point3D(0, -2, -1), new Point3D(16, 0, 11)).Value.Shape);
         foreach (double angle in (ReadOnlySpan<double>)[3, 10])
         {
-            Result<ShapeWithHistory<Shape>> Half2(double seam) { Shape s = Half(seam); return s.Draft(Faces(s, (_, b) => b.Size.Z > 19), Direction3D.UnitZ, angle * Deg, Floor); }
-            Result<ShapeWithHistory<Shape>> Inner(double seam) { Shape s = Keyhole(seam); return s.Draft(Faces(s, (_, b) => b.Size.Z > 9 && b.Size.X < 13 && b.Size.Y < 13), Direction3D.UnitZ, angle * Deg, Floor); }
+            Result<ShapeWithHistory<Shape>> Half2(double seam) { Shape s = Half(seam); return s.Draft(Faces(s, (_, b) => b.Size.Z > 19), Direction3D.UnitZ, Angle.FromDegrees(angle), Floor); }
+            Result<ShapeWithHistory<Shape>> Inner(double seam) { Shape s = Keyhole(seam); return s.Draft(Faces(s, (_, b) => b.Size.Z > 9 && b.Size.X < 13 && b.Size.Y < 13), Direction3D.UnitZ, Angle.FromDegrees(angle), Floor); }
             foreach (Func<double, Result<ShapeWithHistory<Shape>>> draft in (Func<double, Result<ShapeWithHistory<Shape>>>[])[Half2, Inner])
             {
                 var atSeam = draft(0);
@@ -278,7 +278,7 @@ public class FeatureVolumeCheckTests
     {
         Shape box = Box();
         Face profile = Disc(5, 5, 10, 2, true);
-        var boss = box.ExtrudeUntil(profile, Top(box, 10), 0, new ExtrudeUntilOptions { Until = ExtrudeExtent.Height, Height = 5 });
+        var boss = box.ExtrudeUntil(profile, Top(box, 10), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.Height, Height = 5 });
         Assert.True(boss.IsSuccess, boss.Error?.Message);
         Assert.Equal(1000 + Math.PI * 4 * 5, Volume(boss.Value.Shape), 1e-6 * 1000);
         Assert.Null(FeatureVolumes.ExtrusionProblem(box, boss.Value.Shape, profile, 0, 5));
@@ -308,7 +308,7 @@ public class FeatureVolumeCheckTests
         // Kerf's own Boolean of the same prism is refused there too; the Boolean's check refuses the cut, and the prism run a
         // little further past the shape is cut right (decision 43002). The last two were right with OCCT's height
         Shape body = Cut(Cut(Primitives.Sphere(10).Value.Shape, Primitives.Sphere(7).Value.Shape), Primitives.Box(new Point3D(0, -25, -3), new Point3D(25, 0, 3)).Value.Shape);
-        var made = body.ExtrudeUntil(Disc(x, y, z, 2, up), new Face(), 0, new ExtrudeUntilOptions { Until = until, AddMaterial = false });
+        var made = body.ExtrudeUntil(Disc(x, y, z, 2, up), new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = until, AddMaterial = false });
         Assert.True(made.IsSuccess, made.Error?.Message);
         double expected = Volume(Cut(body, Primitives.Cylinder(2, 100, new Frame3D(new Point3D(x, y, -50), Direction3D.UnitZ)).Value.Shape));
         Assert.Equal(expected, Volume(made.Value.Shape), 1e-6 * expected);
@@ -321,7 +321,7 @@ public class FeatureVolumeCheckTests
         // refused too: loud, carrying the wrong result (it was valid and silent with OCCT's height). Should either Boolean be
         // made right there, the result is the Boolean's
         Shape body = Cut(Cut(Primitives.Sphere(10).Value.Shape, Primitives.Sphere(7).Value.Shape), Primitives.Box(new Point3D(0, -25, -3), new Point3D(25, 0, 3)).Value.Shape);
-        var made = body.ExtrudeUntil(Disc(-6, -6, 10, 2, false), new Face(), 0, new ExtrudeUntilOptions { Until = ExtrudeExtent.End, AddMaterial = false });
+        var made = body.ExtrudeUntil(Disc(-6, -6, 10, 2, false), new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.End, AddMaterial = false });
         double expected = Volume(Cut(body, Primitives.Cylinder(2, 100, new Frame3D(new Point3D(-6, -6, -50), Direction3D.UnitZ)).Value.Shape));
         if (made.IsSuccess)
         {
@@ -350,7 +350,7 @@ public class FeatureVolumeCheckTests
         // (lane volchk's p5 and p6)
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
         Face disc = at > 0 ? Disc(0, -10.400000079999998, 3.0000001, r, up) : Disc(7.80000006, -6.500000049999999, -6.000000099999999, r, up);
-        var made = torus.ExtrudeUntil(disc, new Face(), taper * Deg, new ExtrudeUntilOptions { Until = until, AddMaterial = false, Height = 4 });
+        var made = torus.ExtrudeUntil(disc, new Face(), Angle.FromDegrees(taper), new ExtrudeUntilOptions { Until = until, AddMaterial = false, Height = 4 });
         if (at < 0 && until != ExtrudeExtent.Height)
         {
             // Below the inner side through all and to the end, Kerf's Boolean of the prism is right (887.90, as a cone primitive's
@@ -373,7 +373,7 @@ public class FeatureVolumeCheckTests
         // tolerance half its size), and Kerf's own fuse of the same prism came back the torus alone (888.26), passing its own
         // check, where the Boolean with a cone primitive adds 2.39 (890.65). Held to the common part, it isn't taken: loud
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
-        var made = torus.ExtrudeUntil(Disc(0, -10.400000079999998, 3.0000001, 2, false), new Face(), 12 * Deg,
+        var made = torus.ExtrudeUntil(Disc(0, -10.400000079999998, 3.0000001, 2, false), new Face(), Angle.FromDegrees(12),
                                       new ExtrudeUntilOptions { Until = ExtrudeExtent.Height, Height = 4 });
         if (made.IsSuccess)
         {

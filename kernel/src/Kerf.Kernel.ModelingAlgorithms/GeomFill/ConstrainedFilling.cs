@@ -199,14 +199,14 @@ internal class ConstrainedFilling
             {
                 tgn = tgn.Reversed();
             }
-            double ang = M_PI - tgi.AngleTo(tgn);
+            double ang = M_PI - tgi.AngleRadiansTo(tgn);
             stat[next].TgtAng(ang);
             if (bound[i].HasNormals && bound[next].HasNormals)
             {
                 stat[next].Constraint();
                 nori = bound[i].Norm(li);
                 norn = bound[next].Norm(fn);
-                ang = nori.AngleTo(norn);
+                ang = nori.AngleRadiansTo(norn);
                 stat[next].NorAng(ang);
             }
         }
@@ -1429,7 +1429,7 @@ internal class ConstrainedFilling
             }
             if (vnor.Magnitude > 1.0e-15 && vtg.Magnitude > 1.0e-15)
             {
-                double alpha = Math.Abs(M_PI / 2.0 - Math.Abs(vnor.AngleTo(vtg)));
+                double alpha = Math.Abs(M_PI / 2.0 - Math.Abs(vnor.AngleRadiansTo(vtg)));
                 if (Math.Abs(alpha) > maxang)
                 {
                     maxang = Math.Abs(alpha);
@@ -1471,7 +1471,7 @@ internal class ConstrainedFilling
                 vbound = bou.Norm(uu);
                 if (vapp.Magnitude > 1.0e-15 && vbound.Magnitude > 1.0e-15)
                 {
-                    double alpha = Math.Abs(M_PI / 2.0 - Math.Abs(vbound.AngleTo(vapp)));
+                    double alpha = Math.Abs(M_PI / 2.0 - Math.Abs(vbound.AngleRadiansTo(vapp)));
                     if (Math.Abs(alpha) > maxang)
                     {
                         maxang = Math.Abs(alpha);
@@ -1549,7 +1549,7 @@ internal class ConstrainedFilling
                 vres[k] = V1.Cross(V2);
                 if (vres[k].Magnitude > 1.0e-15 && vbound[k].Magnitude > 1.0e-15)
                 {
-                    double alpha = Math.Abs(vres[k].AngleTo(vbound[k]));
+                    double alpha = Math.Abs(vres[k].AngleRadiansTo(vbound[k]));
                     alpha = Min(alpha, Math.Abs(M_PI - alpha));
                     if (alpha > maxang)
                     {

@@ -337,7 +337,7 @@ public class BRepLibRegularityTests
     {
         // a Bezier face moved and turned: its extension contains it, in place
         Face aBase = TestShapes.Frozen(BRepGPropTestShapes.NaturalFace(Bezier()));
-        Transform3D aT = Transform3D.Rotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0)), 0.8)
+        Transform3D aT = Transform3D.Rotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0)), Angle.FromRadians(0.8))
                                     .Multiplied(Transform3D.Translation(new Vector3D(5, -3, 2)));
         Face aF = ShapeCasts.Face(aBase.Moved(new Placement(aT)));
         BrepLibrary.ExtendFace(aF, 1.0, true, true, true, true, out Face anExt);

@@ -169,7 +169,7 @@ what is held to a copy can move its original, and a dimension on a copy can set 
 | Kind | Method | Holds |
 |---|---|---|
 | Translated | `Translated(id, copy, original, step, k)` | every point of the copy at the same point of the original moved k times the vector of the line `step`, start to end; a radius (an ellipse's minor radius) the same |
-| Rotated | `Rotated(id, copy, original, center, degrees, k)` | every point turned k times the angle, counter-clockwise, about the point `center`; a radius the same |
+| Rotated | `Rotated(id, copy, original, center, angle, k)` | every point turned k times the angle, counter-clockwise, about the point `center`; a radius the same |
 | Offset | `Offset(id, copy, original, distance, ends = Moved)` | a line parallel at the distance, a circle or arc concentric with its radius less the distance, to the left as the original runs |
 
 - **A copy adds no freedom.** The constraint has one equation for each of the copy's coordinates, and the copy's own
@@ -212,8 +212,10 @@ what is held to a copy can move its original, and a dimension on a copy can set 
 
 **With a value, a dimension drives:** it is an equation. **Without one, it is driven:** it only measures, after the
 solve (`SketchSolution.DrivenValues`, in the order the dimensions were added), and never over-constrains.
-`WithValue(id, value)` makes a dimension drive with that value; `AsDriven(id)` makes it driven. `Measure(id)` on a
-solution measures any dimension, driving or driven.
+`WithValue(id, value)` makes a dimension drive with that value (millimetres, or an `Angle` for an angle's; a number given
+for an angle's is refused); `AsDriven(id)` makes it driven. `Measure(id)` on a solution measures any dimension, driving
+or driven: a `SketchMeasure` holding a `Distance` or an `Angle`. Angles are `Kerf.Geometry.Angle`, and the solver works in
+their degrees (decision 41005).
 
 Values: lengths, distances, radii and diameters finite and not negative; an angle any finite number, taken modulo 360°;
 a sweep more than 0° and less than 360°. Signed dimensions keep the side they are drawn on: a point-to-line distance

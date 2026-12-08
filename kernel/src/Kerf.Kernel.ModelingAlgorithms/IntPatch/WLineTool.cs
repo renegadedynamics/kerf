@@ -806,7 +806,7 @@ internal static partial class WLineTool
 
         Vector3D v12f = new Vector3D(p1, p2), v12l = new Vector3D(p2, p3);
 
-        if (v12f.AngleTo(v12l) > myMaxConcatAngle)
+        if (v12f.AngleRadiansTo(v12l) > myMaxConcatAngle)
         {
             return false;
         }

@@ -402,7 +402,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
 
         CoordinateSystem axe = _axeRev;
         Direction3D ldir = (_basisCurve!.Line()).Direction;
-        double angle = (axe.ZDirection).AngleTo(ldir);
+        double angle = (axe.ZDirection).AngleRadiansTo(ldir);
         Point3D p0 = Value(0.0, 0.0);
         double r = (axe.Origin).DistanceTo(p0);
         if (r >= global::Kerf.Engine.Foundation.Precision.Confusion())

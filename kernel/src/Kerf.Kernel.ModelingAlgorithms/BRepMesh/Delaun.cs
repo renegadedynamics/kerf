@@ -1444,7 +1444,7 @@ internal sealed class Delaun
                 leprousLinks.Add(neighbourLinkId);
             }
 
-            double angle = refLinkDir.AngleTo(curLinkDir);
+            double angle = refLinkDir.AngleRadiansTo(curLinkDir);
             bool isFrontier = (neighbourLink.Movability() == DegreeOfFreedom.Frontier);
 
             bool isCheckPointOnEdge = true;
@@ -1787,7 +1787,7 @@ internal sealed class Delaun
                 return true;
             }
 
-            totalAng += curVertexDir.AngleTo(prevVertexDir);
+            totalAng += curVertexDir.AngleRadiansTo(prevVertexDir);
             prevVertexDir = curVertexDir;
         }
 
@@ -2315,7 +2315,7 @@ internal sealed class Delaun
             Vector2D distanceDir = new(refVertices[1], pivotVertex);
 
             double dist = refEdgeDir ^ distanceDir;
-            double angle = Math.Abs(refEdgeDir.AngleTo(distanceDir));
+            double angle = Math.Abs(refEdgeDir.AngleRadiansTo(distanceDir));
             double absDist = Math.Abs(dist);
             if (absDist < Precision || dist < 0.0)
             {

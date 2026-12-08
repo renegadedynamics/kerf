@@ -563,6 +563,6 @@ public class Geom2dConvertTests
         CircleCurve2D aCircle = new(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 2.0);
         PPoint2D anOnCurve = new(M_PI / 2, new CurveAdaptor2D(aCircle));
         Assert.True(new Point2D(anOnCurve.Point()).DistanceTo(new Point2D(0, 2)) < 1e-15);
-        Assert.True(new Vector2D(anOnCurve.D1()).IsParallel(new Vector2D(-1, 0), 1e-12));
+        Assert.True(new Vector2D(anOnCurve.D1()).IsParallel(new Vector2D(-1, 0), Angle.FromRadians(1e-12)));
     }
 }

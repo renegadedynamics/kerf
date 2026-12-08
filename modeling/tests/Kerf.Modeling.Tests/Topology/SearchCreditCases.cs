@@ -191,7 +191,7 @@ internal static class SearchCreditCases
             patches.Add((s, t) => P(R(t) * s, w, h * t));
         }
 
-        return (r0 == r1 ? () => Solid.MakeCylinder(r0, h, f.Plane, turn) : () => Solid.MakeCone(r0, r1, h, f.Plane, turn), new Reference(patches));
+        return (r0 == r1 ? () => Solid.MakeCylinder(r0, h, f.Plane, Angle.FromDegrees(turn)) : () => Solid.MakeCone(r0, r1, h, f.Plane, Angle.FromDegrees(turn)), new Reference(patches));
     }
 
     private static (Func<Shape>, Reference) Ball(Point3D c, double r) =>
@@ -204,7 +204,7 @@ internal static class SearchCreditCases
 
     // A torus, turned through `turn` degrees about its axis and its tube from `from` to `to` degrees; only its torus patch
     private static (Func<Shape>, Reference) Ring(Frame f, double big, double small, double turn = 360, double from = 0, double to = 360) =>
-        (() => Solid.MakeTorus(big, small, f.Plane, from, to, turn),
+        (() => Solid.MakeTorus(big, small, f.Plane, Angle.FromDegrees(from), Angle.FromDegrees(to), Angle.FromDegrees(turn)),
          Reference.Of((s, t) =>
          {
              double u = turn * Math.PI / 180 * s, v = (from + (to - from) * t) * Math.PI / 180;

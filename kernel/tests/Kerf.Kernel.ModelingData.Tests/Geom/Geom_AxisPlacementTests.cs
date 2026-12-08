@@ -44,7 +44,7 @@ public class Geom_AxisPlacementTests
         Assert.Equal(A, G.Ax1());
         Assert.Equal(A, G.Axis());
 
-        Transform3D T = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 0.5);
+        Transform3D T = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(0.5));
         Axis1Placement GT = (Axis1Placement)G.Transformed(T);
         Axis3D AT = A.Transformed(T);
         AssertPnt(AT.Origin, GT.Location());
@@ -73,7 +73,7 @@ public class Geom_AxisPlacementTests
         AssertAx2(A, G);
         AssertAx2(A, new Axis2Placement(A));
 
-        Transform3D T = Transform3D.Rotation(new Axis3D(new Point3D(3, 0, 0), new Direction3D(1, 1, 1)), 1.2)
+        Transform3D T = Transform3D.Rotation(new Axis3D(new Point3D(3, 0, 0), new Direction3D(1, 1, 1)), Angle.FromRadians(1.2))
                       .Multiplied(Transform3D.Translation(new Vector3D(1, 2, 3)));
         AssertAx2(A.Transformed(T), (Axis2Placement)G.Transformed(T));
         AssertAx2(A.Mirrored(new Point3D(0, 0, 0)), (Axis2Placement)G.Mirrored(new Point3D(0, 0, 0)));

@@ -20,7 +20,7 @@ public class PlacementProductTests
         {
             var axis = new Axis3D(new Point3D(random.NextDouble(), random.NextDouble(), random.NextDouble()),
                 new Direction3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() + 0.1));
-            Transform3D t = Transform3D.Rotation(axis, random.NextDouble() * 3)
+            Transform3D t = Transform3D.Rotation(axis, Angle.FromRadians(random.NextDouble() * 3))
                 .Multiplied(Transform3D.Translation(new Vector3D(random.NextDouble() * 100, -random.NextDouble() * 50, 7.25 * i)));
             datums[i] = new Datum3D(t);
         }

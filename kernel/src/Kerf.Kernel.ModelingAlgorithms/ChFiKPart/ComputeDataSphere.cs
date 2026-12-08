@@ -115,7 +115,7 @@ internal static class ComputeDataSphere
         }
         data.ChangeInterferenceOnS1().SetInterference(ChFiKPart_IndexCurveInDS(c, dStr), trans, c2d, c2dFil);
         // The other side.
-        double ang = ddx.AngleTo(ddy);
+        double ang = ddx.AngleRadiansTo(ddy);
         Direction3D dci = ddx.Cross(ddy);
         Frame3D axci = new(cen, dci, ddx);
         Circle3D ci2 = new(axci, rad);

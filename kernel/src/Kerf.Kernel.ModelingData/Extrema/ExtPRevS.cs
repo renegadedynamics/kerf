@@ -281,7 +281,7 @@ internal class ExtPRevS : Transient
             }
             else
             {
-                u = new Vector3D(o, ppp).SignedAngleTo(new Vector3D(o, pp), dir);
+                u = new Vector3D(o, ppp).SignedAngleRadiansTo(new Vector3D(o, pp), dir);
             }
         }
 
@@ -292,7 +292,7 @@ internal class ExtPRevS : Transient
             {
                 oPq = new Vector3D(o, _s.Value(M_PI / 2, aCurve.LastParameter() / 10));
             }
-            if (oPpp.SignedAngleTo(oPq, dir) < 0)
+            if (oPpp.SignedAngleRadiansTo(oPq, dir) < 0)
             {
                 u += M_PI;
             }

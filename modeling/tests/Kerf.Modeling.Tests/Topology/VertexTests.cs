@@ -88,7 +88,7 @@ public class EdgeWireSmokeTests
         Check.AlmostEqual(4 * Math.PI, circle.Length);
         Check.AlmostEqual(new Point3D(0, 0, 0), circle.ArcCenter!.Value);
         Assert.True(circle.IsClosed);
-        var arc = Edge.MakeCircle(1, startAngle: 0, endAngle: 90);
+        var arc = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(1, 0, 0), arc.StartPoint());
         Check.AlmostEqual(new Point3D(0, 1, 0), arc.EndPoint());
     }

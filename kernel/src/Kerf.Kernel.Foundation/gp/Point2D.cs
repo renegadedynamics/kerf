@@ -94,8 +94,12 @@ public readonly partial struct Point2D : IEquatable<Point2D>
         return new Point2D(coord);
     }
 
+    /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/>, anticlockwise.</summary>
+    public readonly Point2D Rotated(in Point2D point, Angle angle)
+        => Rotated(point, angle.Radians);
+
     /// <summary>Rotated about <paramref name="point"/> by <paramref name="angle"/> radians, anticlockwise.</summary>
-    public readonly Point2D Rotated(in Point2D point, double angle)
+    internal readonly Point2D Rotated(in Point2D point, double angle)
     {
         Xy coord = _coord;
         Transform2D t = new Transform2D().WithRotation(point, angle);

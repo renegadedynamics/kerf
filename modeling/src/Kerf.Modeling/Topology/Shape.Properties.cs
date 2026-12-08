@@ -272,12 +272,13 @@ public static partial class ShapeExtensions
         // ---- Meshing ----
 
         /// <summary>A triangulated approximation: the vertices and the triangles as index triples into them.</summary>
-        public (IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles) Tessellate(double linearDeflection, double angularDeflection = 0.1)
+        /// <remarks>Left null, <paramref name="angularDeflection"/> 0.1 radians (about 5.7°).</remarks>
+        public (IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles) Tessellate(double linearDeflection, Angle? angularDeflection = null)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Cannot tessellate an empty shape");
             // The kernel's mesher leaves the shape alone and hands the meshes back (unit 10L3)
-            var options = new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = angularDeflection, IsRelative = true, Parallel = true };
+            var options = new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = Angle.FromRadians((angularDeflection?.Radians ?? 0.1)), IsRelative = true, Parallel = true };
             var mesh = Failures.GetWarnedWithCodes(self.AsShape().Mesh(options), () => "tessellate");
             var meshes = new Dictionary<Shape, global::Kerf.Meshing.FaceMesh>(ShapeComparer.Same);
             foreach (var faceMesh in mesh.Faces)

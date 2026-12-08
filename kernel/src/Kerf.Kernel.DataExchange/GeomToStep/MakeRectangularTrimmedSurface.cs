@@ -69,7 +69,7 @@ internal sealed class MakeRectangularTrimmedSurface : GeometryRoot
         else if (theSurf is ConicalSurface)
         {
             ConicalSurface conicS = theSurf as ConicalSurface;
-            double semAng = conicS.SemiAngle;
+            double semAng = conicS.SemiAngle.Radians;
             uFact = angleFact;
             vFact = Math.Cos(semAng) / lengthFact;
         }

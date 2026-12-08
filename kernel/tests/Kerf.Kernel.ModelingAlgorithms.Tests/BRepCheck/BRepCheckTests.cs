@@ -138,7 +138,7 @@ public class BRepCheckTests
     public void PrecSurface_ConeUsesItsLargestNumber()
     {
         Assert.Equal(RealEpsilon(), BRepCheckCheck.PrecSurface(new SurfaceAdaptor(new PlaneSurface(new Point3D(900, 0, 0), new Direction3D(0, 0, 1)))));
-        var aCone = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, -200), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 0.3, 3);
+        var aCone = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, -200), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), Angle.FromRadians(0.3), 3);
         Assert.Equal(Epsilon(200.0), BRepCheckCheck.PrecSurface(new SurfaceAdaptor(aCone)));
     }
 

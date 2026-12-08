@@ -111,7 +111,7 @@ internal sealed class OffsetSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         {
             return null;
         }
-        double sin = Math.Sin(cone.SemiAngle);
+        double sin = Math.Sin(cone.SemiAngle.Radians);
         return cone.ReferenceRadius + vMin * sin >= 0 && cone.ReferenceRadius + vMax * sin >= 0 ? equiv : null;
     }
 }

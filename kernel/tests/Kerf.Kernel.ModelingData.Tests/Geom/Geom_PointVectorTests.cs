@@ -25,13 +25,13 @@ public class Geom_PointVectorTests
     {
         Point3D P = new(3, -1, 2);
         CartesianPoint G = new(P);
-        Transform3D T = Transform3D.Rotation(Axis, 0.9).Multiplied(Transform3D.Scale(new Point3D(0, 1, 0), 1.5));
+        Transform3D T = Transform3D.Rotation(Axis, Angle.FromRadians(0.9)).Multiplied(Transform3D.Scale(new Point3D(0, 1, 0), 1.5));
 
         AssertPnt(P.Transformed(T), ((CartesianPoint)G.Transformed(T)).Pnt());
         AssertPnt(P.Mirrored(new Point3D(1, 1, 1)), ((Point)G.Mirrored(new Point3D(1, 1, 1))).Pnt());
         AssertPnt(P.Mirrored(Axis), ((Point)G.Mirrored(Axis)).Pnt());
         AssertPnt(P.Mirrored(new Frame3D()), ((Point)G.Mirrored(new Frame3D())).Pnt());
-        AssertPnt(P.Rotated(Axis, 0.4), ((Point)G.Rotated(Axis, 0.4)).Pnt());
+        AssertPnt(P.Rotated(Axis, Angle.FromRadians(0.4)), ((Point)G.Rotated(Axis, Angle.FromRadians(0.4))).Pnt());
         AssertPnt(P.Scaled(-3, new Point3D(1, 1, 1)), ((Point)G.Scaled(-3, new Point3D(1, 1, 1))).Pnt());
         AssertPnt(P.Translated(new Vector3D(1, 2, 3)), ((Point)G.Translated(new Vector3D(1, 2, 3))).Pnt());
         AssertPnt(P.Translated(new Point3D(1, 1, 1), new Point3D(2, 0, 5)),
@@ -42,7 +42,7 @@ public class Geom_PointVectorTests
 
         // The internal mutators, as ported code calls them
         G.Rotate(Axis, 0.4);
-        AssertPnt(P.Rotated(Axis, 0.4), G.Pnt());
+        AssertPnt(P.Rotated(Axis, Angle.FromRadians(0.4)), G.Pnt());
     }
 
     [Fact]

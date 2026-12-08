@@ -35,7 +35,7 @@ public class GccAna_Lin2dTanOblTests
         Assert.True(anAlgo.IsDone);
         Assert.Equal(1, anAlgo.SolutionCount);
         Line2D aSol = anAlgo.ThisSolution(1);
-        Assert.Equal(anAngle, aL.Direction.AngleTo(aSol.Direction), 1.0e-12);
+        Assert.Equal(anAngle, aL.Direction.AngleTo(aSol.Direction).Radians, 1.0e-12);
         Assert.True(aSol.DistanceTo(aP) < Tol);
         anAlgo.Tangency1(1, out double aPs, out double aPa, out Point2D aT);
         Assert.Equal(aP, aT);
@@ -68,7 +68,7 @@ public class GccAna_Lin2dTanOblTests
         for (int i = 1; i <= 2; i++)
         {
             Line2D aSol = anAlgo.ThisSolution(i);
-            Assert.Equal(anAngle, aL.Direction.AngleTo(aSol.Direction), 1.0e-12);
+            Assert.Equal(anAngle, aL.Direction.AngleTo(aSol.Direction).Radians, 1.0e-12);
             Assert.Equal(aC.Radius, aSol.DistanceTo(aC.Origin), Tol);
             anAlgo.Tangency1(i, out double aPs, out double aPa, out Point2D aT);
             Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPs, aSol).DistanceTo(aT) < Tol);

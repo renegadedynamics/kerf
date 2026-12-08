@@ -230,8 +230,12 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
         return new Ellipse3D(pos, _majorRadius, _minorRadius);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Ellipse3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Ellipse3D Rotated(in Axis3D axis, double angle)
+    internal readonly Ellipse3D Rotated(in Axis3D axis, double angle)
     {
         Frame3D pos = _pos;
         pos = pos.Rotated(axis, angle);

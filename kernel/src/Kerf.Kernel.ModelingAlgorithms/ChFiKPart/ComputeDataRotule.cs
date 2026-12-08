@@ -52,7 +52,7 @@ internal static class ComputeDataRotule
         {
             dpl2 = dpl2.Reversed();
         }
-        double alpha = dpl1.AngleTo(dpl2);
+        double alpha = dpl1.AngleRadiansTo(dpl2);
         QuadQuadGeo lInt = new(pl1, pl2, global::Kerf.Engine.Foundation.Precision.Angular(), global::Kerf.Engine.Foundation.Precision.Confusion());
         Point3D ptor = new(), pcirc;
         if (lInt.IsDone)

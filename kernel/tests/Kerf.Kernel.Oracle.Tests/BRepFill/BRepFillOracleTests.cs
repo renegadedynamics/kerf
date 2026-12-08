@@ -195,7 +195,7 @@ public sealed class BRepFillOracleTests(ITestOutputHelper output) : IDisposable
 
     private static Placement Location(Oracle theO)
     {
-        Transform3D aT = Transform3D.Rotation(theO.Ax1(), theO.Angle());
+        Transform3D aT = Transform3D.Rotation(theO.Ax1(), Angle.FromRadians(theO.Angle()));
         aT = aT.WithTranslationPart(theO.Vec());
         return new Placement(aT);
     }

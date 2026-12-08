@@ -91,7 +91,7 @@ internal sealed class SurfaceSectionPlacement
     private static double EvalAngle(in Vector3D v1, in Vector3D v2)
     {
         double angle;
-        angle = v1.AngleTo(v2);
+        angle = v1.AngleRadiansTo(v2);
         if (angle > M_PI / 2)
         {
             angle = M_PI - angle;
@@ -691,7 +691,7 @@ internal sealed class SurfaceSectionPlacement
             if (!profileNormal.IsParallel(spineStartDir, global::Kerf.Engine.Foundation.Precision.Angular()))
             {
                 Direction3D dirAxeOfRotation = profileNormal ^ spineStartDir;
-                angle = profileNormal.SignedAngleTo(spineStartDir, dirAxeOfRotation);
+                angle = profileNormal.SignedAngleRadiansTo(spineStartDir, dirAxeOfRotation);
                 Axis3D axeOfRotation = new Axis3D(_theAxe.Origin, dirAxeOfRotation);
                 rot = rot.WithRotation(axeOfRotation, angle);
             }

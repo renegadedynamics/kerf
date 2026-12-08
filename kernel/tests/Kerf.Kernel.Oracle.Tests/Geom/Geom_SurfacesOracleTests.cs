@@ -233,7 +233,7 @@ public class Geom_SurfacesOracleTests(ITestOutputHelper output)
             {
                 double anAng = theOracle.Real(0.05, 1.5) * (theOracle.Int(0, 1) == 0 ? 1 : -1);
                 double R = theOracle.Int(0, 4) == 0 ? 0.0 : theOracle.Real(0.1, 20);
-                return (new N.Geom_ConicalSurface(aNAx3, anAng, R), new ConicalSurface(anAx3, anAng, R));
+                return (new N.Geom_ConicalSurface(aNAx3, anAng, R), new ConicalSurface(anAx3, Angle.FromRadians(anAng), R));
             }
             case 3:
             {
@@ -285,9 +285,9 @@ public class Geom_SurfacesOracleTests(ITestOutputHelper output)
                 using var aNCone = N.Geom_ConicalSurface.DownCast(theN)!;
                 aNCone.Coefficients(ref A1, ref A2, ref A3, ref B1, ref B2, ref B3, ref C1, ref C2, ref C3, ref D);
                 aCone.Coefficients(out a1, out a2, out a3, out b1, out b2, out b3, out c1, out c2, out c3, out d);
-                theOracle.Same(aNCone.SemiAngle(), aCone.SemiAngle, theWhat + " SemiAngle");
+                theOracle.Same(aNCone.SemiAngle(), aCone.SemiAngle.Radians, theWhat + " SemiAngle");
                 theOracle.Same(aNCone.RefRadius(), aCone.ReferenceRadius, theWhat + " RefRadius");
-                if (Math.Abs(aCone.SemiAngle) > 1e-3)
+                if (Math.Abs(aCone.SemiAngle.Radians) > 1e-3)
                 {
                     using N.gp_Pnt anApex = aNCone.Apex();
                     theOracle.Same(anApex, aCone.Apex, theWhat + " Apex");

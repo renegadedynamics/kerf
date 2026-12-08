@@ -166,8 +166,12 @@ public readonly partial struct Cylinder3D : IEquatable<Cylinder3D>
         return new Cylinder3D(pos, _radius);
     }
 
+    /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/>, anticlockwise looking against the axis's direction.</summary>
+    public readonly Cylinder3D Rotated(in Axis3D axis, Angle angle)
+        => Rotated(axis, angle.Radians);
+
     /// <summary>Rotated about <paramref name="axis"/> by <paramref name="angle"/> radians, anticlockwise looking against the axis's direction.</summary>
-    public readonly Cylinder3D Rotated(in Axis3D axis, double angle)
+    internal readonly Cylinder3D Rotated(in Axis3D axis, double angle)
     {
         CoordinateSystem pos = _pos;
         pos = pos.Rotated(axis, angle);

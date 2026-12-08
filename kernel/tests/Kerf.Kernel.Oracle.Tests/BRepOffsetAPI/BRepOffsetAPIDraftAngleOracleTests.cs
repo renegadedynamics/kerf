@@ -137,7 +137,7 @@ public sealed class BRepOffsetAPIDraftAngleOracleTests(ITestOutputHelper output)
         return aS switch
         {
             PlaneSurface p => Math.Abs(p.Plane.Axis.Direction.Z) < 1.0e-9,
-            ElementarySurface e and (CylindricalSurface or ConicalSurface) => e.Axis.Direction.IsParallel(new Direction3D(0, 0, 1), 1.0e-9),
+            ElementarySurface e and (CylindricalSurface or ConicalSurface) => e.Axis.Direction.IsParallel(new Direction3D(0, 0, 1), Angle.FromRadians(1.0e-9)),
             _ => false,
         };
     }

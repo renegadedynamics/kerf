@@ -75,7 +75,7 @@ public class BRepLibCheckTests
     public void CheckCurveOnSurface_LocatedEdgeAndFace()
     {
         var aT = new Transform3D();
-        aT = aT.WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0)), 0.7);
+        aT = aT.WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0)), Angle.FromRadians(0.7));
         aT = aT.WithTranslationPart(new Vector3D(5, -3, 2));
         (Edge anE, Face aF) = EdgeOnPlane(0.02, new Placement(aT));
         var aCheck = new LibraryCheckCurveOnSurface(anE, aF);
@@ -190,7 +190,7 @@ public class BRepLibCheckTests
     public void ValidateEdge_OnAnEdgeOfACone()
     {
         // the cone's numbers widen the tolerance by Epsilon(apex coordinates, radius)
-        var aCone = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 1e6), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 0.5, 3.0);
+        var aCone = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 1e6), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), Angle.FromRadians(0.5), 3.0);
         var aPC = new CurveAdaptor2D(new LineCurve2D(new Point2D(0, 0), new Direction2D(1, 0)), 0.0, 2 * Math.PI);
         var aCOS = new CurveOnSurface(aPC, new SurfaceAdaptor(aCone));
         var aCircle = new CircleCurve3D(new Frame3D(new Point3D(0, 0, 1e6), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 3.0);

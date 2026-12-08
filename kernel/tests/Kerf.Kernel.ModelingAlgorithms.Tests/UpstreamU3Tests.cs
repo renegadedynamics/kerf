@@ -26,7 +26,7 @@ public class UpstreamU3Tests
     // ---- The cone's seam (decision 2965)
 
     private static readonly double s_vMin = -25.0 * Math.Sqrt(2.0);
-    private static readonly ConicalSurface s_cone = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Math.PI / 4.0, 36.4);
+    private static readonly ConicalSurface s_cone = new(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), Angle.FromRadians(Math.PI / 4.0), 36.4);
 
     // Upstream's face: a cone's natural face bounded by its top and bottom circles and a seam whose pcurves lean by tilt
     private static Face TiltedSeamCone(double tilt)
@@ -173,7 +173,7 @@ public class UpstreamU3Tests
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(bent).Value, ShapeFactory.Line(new Point3D(1000, 0, 0), new Point3D(500, -300, 0)).Value,
                                             ShapeFactory.Line(new Point3D(500, -300, 0), new Point3D(0, 0, 0)).Value]).Value;
         Face face = ShapeFactory.FromPlane(new Plane3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), wire).Value;
-        var mesh = face.Mesh(new MeshOptions { LinearDeflection = 0.01, AngularDeflection = 0.1, Parallel = false });
+        var mesh = face.Mesh(new MeshOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1), Parallel = false });
         Assert.True(mesh.IsSuccess);
         // The boundary's nodes along the bent edge, in order of x; the polyline through them at x = 500
         double[] xs = [.. mesh.Value.ToPointArray().Where(p => p.Y > -1e-6 && p.Y <= height + 1e-9).Select(p => p.X).Order()];
@@ -474,7 +474,7 @@ public class UpstreamU3Tests
     public void A_thick_solid_whose_glue_leaves_a_shell_open_isnt_a_success()
     {
         EllipseCurve3D ellipse = new(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 15.0, 10.0);
-        Transform3D rotation = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), Math.PI / 2.0);
+        Transform3D rotation = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), Angle.FromRadians(Math.PI / 2.0));
         Curve3D turned = (Curve3D)ellipse.Transformed(rotation);
         MakeEdge arc = new(turned, 0.0, Math.PI / 2.0);
         Assert.True(arc.IsDone);

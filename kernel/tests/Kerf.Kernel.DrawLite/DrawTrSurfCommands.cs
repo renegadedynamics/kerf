@@ -165,7 +165,7 @@ internal static class DrawTrSurfCommands
             last -= 3;
             var P = new Point3D(theDI.Atof(a[last - 2]), theDI.Atof(a[last - 1]), theDI.Atof(a[last]));
             last -= 3;
-            T = T.WithRotation(new Axis3D(P, D), ang);
+            T = T.WithRotation(new Axis3D(P, D), Angle.FromRadians(ang));
         }
 
         for (int i = 1; i <= last; i++)
@@ -260,7 +260,7 @@ internal static class DrawTrSurfCommands
             last--;
             var P = new Point2D(theDI.Atof(a[last - 1]), theDI.Atof(a[last]));
             last -= 2;
-            T = T.WithRotation(P, ang);
+            T = T.WithRotation(P, Angle.FromRadians(ang));
         }
 
         for (int i = 1; i <= last; i++)

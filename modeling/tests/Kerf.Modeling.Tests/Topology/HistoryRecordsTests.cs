@@ -414,7 +414,7 @@ public class HistoryRecordsTests
     [InlineData(-5.0)]
     public void ATapersNewFacesAreAllButTheProfile(double taper)
     {
-        var tapered = Ops.Extrude(Profile, 5, new ModelExtrudeOptions { Taper = taper }).Value;
+        var tapered = Ops.Extrude(Profile, 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper) }).Value;
         Assert.NotNull(tapered.History);
         Assert.Equal(6, tapered.Faces().Count);
         var made = tapered.Faces(Select.New).Value;
@@ -431,12 +431,12 @@ public class HistoryRecordsTests
     [Fact]
     public void ATaperedHoleAndCircleAreRecordedToo()
     {
-        var holed = Ops.Extrude(Profile - new Circle(2), 5, new ModelExtrudeOptions { Taper = 5 }).Value;
+        var holed = Ops.Extrude(Profile - new Circle(2), 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value;
         Assert.NotNull(holed.History);
         // The four walls, the hole's wall, the top; the bottom is the profile
         Assert.Equal(7, holed.Faces().Count);
         Assert.Equal(6, holed.Faces(Select.New).Value.Count);
-        var cone = Ops.Extrude(new Circle(4), 5, new ModelExtrudeOptions { Taper = 10 }).Value;
+        var cone = Ops.Extrude(new Circle(4), 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10) }).Value;
         Assert.NotNull(cone.History);
         Assert.Equal(2, cone.Faces(Select.New).Value.Count);
     }
@@ -444,7 +444,7 @@ public class HistoryRecordsTests
     [Fact]
     public void ATaperThenAFilletAnswersForBoth()
     {
-        var tapered = Ops.Extrude(Profile, 5, new ModelExtrudeOptions { Taper = 5 }).Value;
+        var tapered = Ops.Extrude(Profile, 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value;
         var top = tapered.Edges().Where(e => Near(e.Center().Z, 5));
         Assert.Equal(4, top.Count);
         var rounded = Ops.Fillet(tapered, top, 0.5).Value;

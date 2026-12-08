@@ -73,9 +73,9 @@ public class ErrorContextTests
         [
             () => new Box(0, 1, 1),
             () => new Cone(0, 0, 1),
-            () => new Sphere(1, 10, 10),
+            () => new Sphere(1, Angle.FromDegrees(10), Angle.FromDegrees(10)),
             () => new Torus(1, 1),
-            () => new Circle(1, 0),
+            () => new Circle(1, Angle.FromDegrees(0)),
             () => new Bezier([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0)], [1, -1, 1]),
             () => Solid.Extrude(Face.MakeRect(1, 1), new Vector3D(0, 0, 0)),
         ];
@@ -104,7 +104,7 @@ public class ErrorContextTests
         {
             "extrude" => () => Solid.Extrude(Face.MakeRect(1, 1), new Vector3D(0, 0, 0)),
             "loft" => () => Solid.MakeLoft([Wire.MakeRect(1, 1), Wire.MakeRect(1, 1)]),
-            "revolve" => () => Solid.Revolve(Face.MakeRect(1, 1).Moved(new Location(new Point3D(5.0, 0.0, 0.0))), 0, Axis.Y),
+            "revolve" => () => Solid.Revolve(Face.MakeRect(1, 1).Moved(new Location(new Point3D(5.0, 0.0, 0.0))), Angle.FromDegrees(0), Axis.Y),
             _ => () => Solid.Sweep(Wire.MakeCircle(1), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 1e-9))),
         };
         var failed = Failures.Try(make);

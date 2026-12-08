@@ -148,7 +148,7 @@ public class AppDef_VariationalTests(ITestOutputHelper output)
         {
             aC.D1(1, aV.Parameters()[i], out Point3D aP, out Vector3D aD);
             Assert.True(aP.DistanceTo(aLine.Value(i).Point(1)) < 1.0e-10);
-            Assert.True(aD.IsParallel(aLine.Value(i).Tang(1), 1.0e-8), $"tangent at {i}");
+            Assert.True(aD.IsParallel(aLine.Value(i).Tang(1), Angle.FromRadians(1.0e-8)), $"tangent at {i}");
         }
     }
 
@@ -178,7 +178,7 @@ public class AppDef_VariationalTests(ITestOutputHelper output)
             Assert.True(aP.DistanceTo(aLine.Value(i).Point2d(1)) < 1.0e-9, $"pass point {i}");
             if (i != 16)
             {
-                Assert.True(aD1.IsParallel(aLine.Value(i).Tang2d(1), 1.0e-8), $"tangent at {i}");
+                Assert.True(aD1.IsParallel(aLine.Value(i).Tang2d(1), Angle.FromRadians(1.0e-8)), $"tangent at {i}");
                 // curvature of the result
                 double aK = Math.Abs(aD1.Cross(aD2)) / Math.Pow(aD1.Magnitude, 3);
                 Assert.Equal(0.5, aK, 1.0e-6);

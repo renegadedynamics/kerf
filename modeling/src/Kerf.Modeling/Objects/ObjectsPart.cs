@@ -59,12 +59,13 @@ public class Box : BasePartObject
 /// <summary>A full or partial cone of a bottom and top radius (which may be zero) and a height; centred by default.</summary>
 public class Cone : BasePartObject
 {
-    /// <summary>A cone; <paramref name="arcSize"/> is its angular size in degrees.</summary>
-    public Cone(double bottomRadius, double topRadius, double height, double arcSize = 360, Rotation? rotation = null,
+    /// <summary>A cone; <paramref name="sweepAngle"/> is its angular size.</summary>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    public Cone(double bottomRadius, double topRadius, double height, Angle? sweepAngle = null, Rotation? rotation = null,
                 Alignment? align = null)
-        : base(Failures.Building(() => "cone", () => Solid.MakeCone(bottomRadius, topRadius, height, angle: arcSize)), rotation, align ?? Centered)
+        : base(Failures.Building(() => "cone", () => Solid.MakeCone(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), rotation, align ?? Centered)
     {
-        (BottomRadius, TopRadius, Height, ArcSize, Align) = (bottomRadius, topRadius, height, arcSize, align ?? Centered);
+        (BottomRadius, TopRadius, Height, SweepAngle, Align) = (bottomRadius, topRadius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
 
     /// <summary>The bottom radius.</summary>
@@ -76,8 +77,8 @@ public class Cone : BasePartObject
     /// <summary>The height (build123d's <c>cone_height</c>).</summary>
     public double Height { get; }
 
-    /// <summary>The angular size in degrees.</summary>
-    public double ArcSize { get; }
+    /// <summary>The angular size.</summary>
+    public Angle SweepAngle { get; }
 
     /// <summary>How it is placed relative to its bounding box on each axis, as it was built.</summary>
     public Alignment Align { get; }
@@ -86,11 +87,12 @@ public class Cone : BasePartObject
 /// <summary>A full or partial cylinder of a radius and height; centred by default.</summary>
 public class Cylinder : BasePartObject
 {
-    /// <summary>A cylinder; <paramref name="arcSize"/> is its angular size in degrees.</summary>
-    public Cylinder(double radius, double height, double arcSize = 360, Rotation? rotation = null, Alignment? align = null)
-        : base(Failures.Building(() => "cylinder", () => Solid.MakeCylinder(radius, height, angle: arcSize)), rotation, align ?? Centered)
+    /// <summary>A cylinder; <paramref name="sweepAngle"/> is its angular size.</summary>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    public Cylinder(double radius, double height, Angle? sweepAngle = null, Rotation? rotation = null, Alignment? align = null)
+        : base(Failures.Building(() => "cylinder", () => Solid.MakeCylinder(radius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), rotation, align ?? Centered)
     {
-        (Radius, Height, ArcSize, Align) = (radius, height, arcSize, align ?? Centered);
+        (Radius, Height, SweepAngle, Align) = (radius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
 
     /// <summary>The radius.</summary>
@@ -99,8 +101,8 @@ public class Cylinder : BasePartObject
     /// <summary>The height (build123d's <c>cylinder_height</c>).</summary>
     public double Height { get; }
 
-    /// <summary>The angular size in degrees.</summary>
-    public double ArcSize { get; }
+    /// <summary>The angular size.</summary>
+    public Angle SweepAngle { get; }
 
     /// <summary>How it is placed relative to its bounding box on each axis, as it was built.</summary>
     public Alignment Align { get; }
@@ -109,26 +111,27 @@ public class Cylinder : BasePartObject
 /// <summary>A full or partial sphere of a radius; centred by default.</summary>
 public class Sphere : BasePartObject
 {
-    /// <summary>A sphere from latitude <paramref name="minLatitude"/> to <paramref name="maxLatitude"/>, revolved through <paramref name="sweepAngle"/> degrees.</summary>
-    public Sphere(double radius, double minLatitude = -90, double maxLatitude = 90, double sweepAngle = 360, Rotation? rotation = null,
+    /// <summary>A sphere from latitude <paramref name="minLatitude"/> to <paramref name="maxLatitude"/>, revolved through <paramref name="sweepAngle"/>.</summary>
+    /// <remarks>Left null, <paramref name="minLatitude"/> -90° (−π/2 radians), <paramref name="maxLatitude"/> 90° (π/2 radians), <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    public Sphere(double radius, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null, Rotation? rotation = null,
                   Alignment? align = null)
-        : base(Failures.Building(() => "sphere", () => Solid.MakeSphere(radius, minLatitude: minLatitude, maxLatitude: maxLatitude, sweepAngle: sweepAngle)), rotation,
+        : base(Failures.Building(() => "sphere", () => Solid.MakeSphere(radius, minLatitude: Angle.FromDegrees((minLatitude?.Degrees ?? -90)), maxLatitude: Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), sweepAngle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), rotation,
                align ?? Centered)
     {
-        (Radius, MinLatitude, MaxLatitude, SweepAngle, Align) = (radius, minLatitude, maxLatitude, sweepAngle, align ?? Centered);
+        (Radius, MinLatitude, MaxLatitude, SweepAngle, Align) = (radius, minLatitude ?? Angle.FromDegrees(-90), maxLatitude ?? Angle.FromDegrees(90), sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
 
     /// <summary>The radius.</summary>
     public double Radius { get; }
 
     /// <summary>The angular size of the bottom hemisphere.</summary>
-    public double MinLatitude { get; }
+    public Angle MinLatitude { get; }
 
     /// <summary>The angular size of the top hemisphere.</summary>
-    public double MaxLatitude { get; }
+    public Angle MaxLatitude { get; }
 
     /// <summary>The angle revolved about the pole.</summary>
-    public double SweepAngle { get; }
+    public Angle SweepAngle { get; }
 
     /// <summary>How it is placed relative to its bounding box on each axis, as it was built.</summary>
     public Alignment Align { get; }
@@ -137,15 +140,16 @@ public class Sphere : BasePartObject
 /// <summary>A full or partial torus of a major and minor radius; centred by default.</summary>
 public class Torus : BasePartObject
 {
-    /// <summary>A torus whose minor arc runs from <paramref name="minorStartAngle"/> to <paramref name="minorEndAngle"/>, revolved through <paramref name="majorAngle"/> degrees.</summary>
-    public Torus(double majorRadius, double minorRadius, double minorStartAngle = 0, double minorEndAngle = 360, double majorAngle = 360,
+    /// <summary>A torus whose minor arc runs from <paramref name="minorStartAngle"/> to <paramref name="minorEndAngle"/>, revolved through <paramref name="majorAngle"/>.</summary>
+    /// <remarks>Left null, <paramref name="minorEndAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
+    public Torus(double majorRadius, double minorRadius, Angle minorStartAngle = default, Angle? minorEndAngle = null, Angle? majorAngle = null,
                  Rotation? rotation = null, Alignment? align = null)
-        : base(Failures.Building(() => "torus", () => Solid.MakeTorus(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: minorEndAngle,
-                                                                   majorAngle: majorAngle)),
+        : base(Failures.Building(() => "torus", () => Solid.MakeTorus(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: Angle.FromDegrees((minorEndAngle?.Degrees ?? 360)),
+                                                                   majorAngle: Angle.FromDegrees((majorAngle?.Degrees ?? 360)))),
                rotation, align ?? Centered)
     {
         (MajorRadius, MinorRadius, MinorStartAngle, MinorEndAngle, MajorAngle, Align) =
-            (majorRadius, minorRadius, minorStartAngle, minorEndAngle, majorAngle, align ?? Centered);
+            (majorRadius, minorRadius, minorStartAngle, minorEndAngle ?? Angle.FromDegrees(360), majorAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
 
     /// <summary>The major radius.</summary>
@@ -155,13 +159,13 @@ public class Torus : BasePartObject
     public double MinorRadius { get; }
 
     /// <summary>Where the minor arc starts.</summary>
-    public double MinorStartAngle { get; }
+    public Angle MinorStartAngle { get; }
 
     /// <summary>Where the minor arc ends.</summary>
-    public double MinorEndAngle { get; }
+    public Angle MinorEndAngle { get; }
 
     /// <summary>The angle the minor arc is revolved through.</summary>
-    public double MajorAngle { get; }
+    public Angle MajorAngle { get; }
 
     /// <summary>How it is placed relative to its bounding box on each axis, as it was built.</summary>
     public Alignment Align { get; }
@@ -296,10 +300,11 @@ public class CounterSinkHole : BaseHole
     /// A countersunk hole down from the origin to <paramref name="depth"/>, a cylinder of the countersink's radius
     /// reaching as far above. For one right through a part, use <see cref="Operations.CutCounterSinkHole"/> with no depth.
     /// </summary>
-    public CounterSinkHole(double radius, double counterSinkRadius, double depth, double counterSinkAngle = 82)
-        : base(Failures.Building(() => "countersunk hole", () => Make(radius, counterSinkRadius, depth, counterSinkAngle)), null)
+    /// <remarks>Left null, <paramref name="counterSinkAngle"/> 82° (1.431169987 radians).</remarks>
+    public CounterSinkHole(double radius, double counterSinkRadius, double depth, Angle? counterSinkAngle = null)
+        : base(Failures.Building(() => "countersunk hole", () => Make(radius, counterSinkRadius, depth, (counterSinkAngle?.Degrees ?? 82))), null)
     {
-        (Radius, CounterSinkRadius, HoleDepth, CounterSinkAngle) = (radius, counterSinkRadius, depth, counterSinkAngle);
+        (Radius, CounterSinkRadius, HoleDepth, CounterSinkAngle) = (radius, counterSinkRadius, depth, counterSinkAngle ?? Angle.FromDegrees(82));
     }
 
     private static Shape Make(double radius, double counterSinkRadius, double depth, double angle)
@@ -314,7 +319,7 @@ public class CounterSinkHole : BaseHole
     public double Radius { get; }
     public double CounterSinkRadius { get; }
     public double HoleDepth { get; }
-    public double CounterSinkAngle { get; }
+    public Angle CounterSinkAngle { get; }
 #pragma warning restore CS1591
 }
 

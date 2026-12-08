@@ -846,7 +846,7 @@ internal class WireframeFixer : RootFixer
                                         }
                                         else
                                         {
-                                            ang1 = Math.Abs(vec1.AngleTo(vec2));
+                                            ang1 = Math.Abs(vec1.AngleRadiansTo(vec2));
                                         }
                                         c2.D1(last2, out _, out vec1);
                                         c3!.D1(first3, out _, out vec2);
@@ -864,7 +864,7 @@ internal class WireframeFixer : RootFixer
                                         }
                                         else
                                         {
-                                            ang2 = Math.Abs(vec1.AngleTo(vec2));
+                                            ang2 = Math.Abs(vec1.AngleRadiansTo(vec2));
                                         }
                                         // isLimAngle = (theLimitAngle != -1 && std::min(Ang1,Ang2) > theLimitAngle);
                                         // take_next = (Ang2<Ang1);
@@ -1398,7 +1398,7 @@ internal class WireframeFixer : RootFixer
                             }
                             else
                             {
-                                ang1 = Math.Abs(vec1.AngleTo(vec2));
+                                ang1 = Math.Abs(vec1.AngleRadiansTo(vec2));
                             }
                             c2.D1(last2, out _, out vec1);
                             c3!.D1(first3, out _, out vec2);
@@ -1416,7 +1416,7 @@ internal class WireframeFixer : RootFixer
                             }
                             else
                             {
-                                ang2 = Math.Abs(vec1.AngleTo(vec2));
+                                ang2 = Math.Abs(vec1.AngleRadiansTo(vec2));
                             }
                             // isLimAngle = (theLimitAngle != -1 && std::min(Ang1,Ang2) > theLimitAngle);
                             // take_next = (Ang2<Ang1);

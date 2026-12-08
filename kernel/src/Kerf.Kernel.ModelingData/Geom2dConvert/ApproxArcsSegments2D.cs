@@ -245,13 +245,13 @@ internal sealed class ApproxArcsSegments2D
             Span<double> absAngle = [0.0, 0.0];
             if (first.IsNotEqual(_ext[0]))
             {
-                double ang = dirLine.AngleTo(new Direction2D(first.D1()));
+                double ang = dirLine.AngleRadiansTo(new Direction2D(first.D1()));
                 absAngle[0] = (ang > 0.0 ? ang : -ang);
             }
 
             if (last.IsNotEqual(_ext[1]))
             {
-                double ang = dirLine.AngleTo(new Direction2D(last.D1()));
+                double ang = dirLine.AngleRadiansTo(new Direction2D(last.D1()));
                 absAngle[1] = (ang > 0.0 ? ang : -ang);
             }
 
@@ -604,13 +604,13 @@ internal sealed class ApproxArcsSegments2D
         // more rigid if the curve is the entire input curve
         // (possible pb. connecting with other boundaries)
         Vector2D delta = new(pnt1 - pnt0);
-        double angle1 = delta.AngleTo(new Vector2D(dir0));
+        double angle1 = delta.AngleRadiansTo(new Vector2D(dir0));
         if (angle1 < 0.0)
         {
             angle1 = -angle1;
         }
 
-        double angle2 = delta.AngleTo(new Vector2D(dir1));
+        double angle2 = delta.AngleRadiansTo(new Vector2D(dir1));
         if (angle2 < 0.0)
         {
             angle2 = -angle2;
@@ -854,7 +854,7 @@ internal sealed class ApproxArcsSegments2D
         curve.D2(param, out Point2D p1, out Vector2D d1, out Vector2D d2);
         double sqMod = d1.XY().SquareModulus();
         double curvature = Math.Abs(d1.XY() ^ d2.XY()) / (sqMod * Math.Sqrt(sqMod));
-        double contAngle = Math.Abs(new Vector2D(p1.XY() - firstInfl.Point()).AngleTo(d1));
+        double contAngle = Math.Abs(new Vector2D(p1.XY() - firstInfl.Point()).AngleRadiansTo(d1));
         contAngle = Min(contAngle, Math.Abs(M_PI - contAngle));
         return (curvature < MyCurvatureTolerance && contAngle < angleTol);
     }

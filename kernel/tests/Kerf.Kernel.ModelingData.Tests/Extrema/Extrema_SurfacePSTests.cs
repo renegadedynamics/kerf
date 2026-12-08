@@ -115,7 +115,7 @@ public class Extrema_SurfacePSTests
             new CylindricalSurface(new CoordinateSystem(Constants.XOY()), 2.0),
             new SphericalSurface(new CoordinateSystem(Constants.XOY()), 2.0),
             new ToroidalSurface(new CoordinateSystem(Constants.XOY()), 5.0, 1.0),
-            new ConicalSurface(new CoordinateSystem(Constants.XOY()), 0.3, 1.0),
+            new ConicalSurface(new CoordinateSystem(Constants.XOY()), Angle.FromRadians(0.3), 1.0),
         ];
         foreach (Surface aS in aSurfaces)
         {

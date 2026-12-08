@@ -167,9 +167,9 @@ public class ElSLibTests
 
         global::Kerf.Engine.Geometry.ElSLib.ConeD0(aU, aV, aPos, Radius, SAngle, out aP);
         Assert.Equal(global::Kerf.Engine.Geometry.ElSLib.ConeValue(aU, aV, aPos, Radius, SAngle), aP);
-        global::Kerf.Engine.Geometry.ElSLib.D0(aU, aV, new Cone3D(aPos, SAngle, Radius), out aP);
+        global::Kerf.Engine.Geometry.ElSLib.D0(aU, aV, new Cone3D(aPos, Angle.FromRadians(SAngle), Radius), out aP);
         Assert.Equal(global::Kerf.Engine.Geometry.ElSLib.ConeValue(aU, aV, aPos, Radius, SAngle), aP);
-        Assert.Equal(global::Kerf.Engine.Geometry.ElSLib.ConeValue(aU, aV, aPos, Radius, SAngle), global::Kerf.Engine.Geometry.ElSLib.Value(aU, aV, new Cone3D(aPos, SAngle, Radius)));
+        Assert.Equal(global::Kerf.Engine.Geometry.ElSLib.ConeValue(aU, aV, aPos, Radius, SAngle), global::Kerf.Engine.Geometry.ElSLib.Value(aU, aV, new Cone3D(aPos, Angle.FromRadians(SAngle), Radius)));
 
         global::Kerf.Engine.Geometry.ElSLib.SphereD0(aU, aV, aPos, Radius, out aP);
         Assert.Equal(global::Kerf.Engine.Geometry.ElSLib.SphereValue(aU, aV, aPos, Radius), aP);
@@ -190,7 +190,7 @@ public class ElSLibTests
         Assert.Equal(aP2, aP);
         Assert.Equal(aVu2, aVu);
         Assert.Equal(aVv2, aVv);
-        global::Kerf.Engine.Geometry.ElSLib.Parameters(new Cone3D(aPos, SAngle, Radius), aP, out double aPU, out double aPV);
+        global::Kerf.Engine.Geometry.ElSLib.Parameters(new Cone3D(aPos, Angle.FromRadians(SAngle), Radius), aP, out double aPU, out double aPV);
         global::Kerf.Engine.Geometry.ElSLib.ConeParameters(aPos, Radius, SAngle, aP, out double aPU2, out double aPV2);
         Assert.Equal(aPU2, aPU);
         Assert.Equal(aPV2, aPV);

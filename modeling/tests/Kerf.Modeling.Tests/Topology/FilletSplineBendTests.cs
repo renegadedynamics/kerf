@@ -109,7 +109,7 @@ public class FilletSplineBendTests
     {
         // The sides are ruled B-splines at 5°: the top's corners have a least radius of 0.882, the corner's rate tan(42.5°), so
         // the ball's contact closes at 0.882/0.9163 = 0.9625 (decision 56103, where the ball touches the side)
-        Part tapered = Extrude(Outline(), 10, new ModelExtrudeOptions { Taper = 5 }).Value;
+        Part tapered = Extrude(Outline(), 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value;
         Edge seed = TopAt(tapered, 10)[0];
         double limit = tapered.Shape.FilletRadiusBound([seed])!.Value.Value;
         Assert.InRange(limit, 0.9625, 0.96254);

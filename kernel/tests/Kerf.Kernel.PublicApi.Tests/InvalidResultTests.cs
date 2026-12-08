@@ -73,13 +73,13 @@ public class InvalidResultTests
         Wire profile = Wire.FromEdges(
         [
             Edge.Line(new(0, 0, 0), new(0, 72.5, 0)).Value,
-            Edge.Arc(arc, 0.5 * Math.PI, Math.PI).Value,
+            Edge.Arc(arc, Angle.FromRadians(0.5 * Math.PI), Angle.FromRadians(Math.PI)).Value,
             Edge.Line(new(-50, 22.5, 0), new(-50, 0, 0)).Value,
             Edge.Line(new(-50, 0, 0), new(0, 0, 0)).Value,
         ]).Value;
         Shape prism = Face.FromWire(profile).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
         Face[] walls = [.. prism.AllFaces().Where(f => !IsCap(f))];
-        Shape plate = prism.Draft(walls.Select(f => (f, 5 * Math.PI / 180)), Direction3D.UnitZ, new Plane3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
+        Shape plate = prism.Draft(walls.Select(f => (f, Angle.FromRadians(5 * Math.PI / 180))), Direction3D.UnitZ, new Plane3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
         Edge[] edges = [.. plate.AllEdges().Where(IsArcOrStraightOnTop)];
         Assert.Equal(2, edges.Length);
 
@@ -227,7 +227,7 @@ public class InvalidResultTests
     {
         // OCCT #1567 (decision 1818): a sphere of the minor radius, centred on the centre circle where a torus sector ends,
         // touches it along that end's circle. Native reports success with an empty fuse, and a cut that removes nothing.
-        Solid torus = Solid.Torus(5, 1, new TorusOptions { MajorAngle = Math.PI / 2 }).Value.Shape;
+        Solid torus = Solid.Torus(5, 1, new TorusOptions { MajorAngle = Angle.FromRadians(Math.PI / 2) }).Value.Shape;
         Solid sphere = Solid.Sphere(1, new Frame3D(new Point3D(5, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0))).Value.Shape;
         double sector = Math.PI * 5 * (Math.PI / 2), half = 2.0 / 3.0 * Math.PI;
         Assert.Equal(sector + half, torus.Fuse(sphere).Value.Shape.IntegrateVolume(), 1e-6);
@@ -242,7 +242,7 @@ public class InvalidResultTests
     public void A_fuse_is_never_empty_and_a_success(double theRadius)
     {
         // Just off that tangency the intersection is still walked, and a fuse holds all of what it was given
-        Solid torus = Solid.Torus(5, 1, new TorusOptions { MajorAngle = Math.PI / 2 }).Value.Shape;
+        Solid torus = Solid.Torus(5, 1, new TorusOptions { MajorAngle = Angle.FromRadians(Math.PI / 2) }).Value.Shape;
         Solid sphere = Solid.Sphere(theRadius, new Frame3D(new Point3D(5, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0))).Value.Shape;
         Result<ShapeWithHistory<Shape>> result = torus.Fuse(sphere, new BooleanOptions { CheckResult = false });
         if (result.IsSuccess)
@@ -271,7 +271,7 @@ public class InvalidResultTests
     {
         // OCCT builds these, and they aren't valid (decision 2029); a primitive made of a length under 1e-5 is checked
         Carries(Solid.Cylinder(1e-8, 1), static b => b.Shape, "The cylinder");
-        Carries(Solid.Cylinder(1, 1, 1e-9), static b => b.Shape, "The cylinder");
+        Carries(Solid.Cylinder(1, 1, Angle.FromRadians(1e-9)), static b => b.Shape, "The cylinder");
         Carries(Solid.Sphere(1e-8), static b => b.Shape, "The sphere");
         Carries(Solid.Torus(1, 1e-8), static b => b.Shape, "The torus");
         Carries(Solid.Wedge(1, 1, 1, new WedgeOptions { TopMinimum = (0.5, 0.5), TopMaximum = (0.5 + 1e-9, 0.5 + 1e-9) }), static b => b.Shape, "The wedge");

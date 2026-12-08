@@ -165,7 +165,7 @@ public static partial class FaceExtensions
                 if (flatEdges.Count == 4)
                 {
                     var pairs = flat.Vertices().Select(v => flatEdges.Where(e => e.Vertices().Contains(v, ShapeComparer<Vertex>.Same)).ToList()).ToList();
-                    if (pairs.All(p => p[0].TangentAt(0).AngleInDegreesTo(p[1].TangentAt(0)) == 90))
+                    if (pairs.All(p => p[0].TangentAt(0).AngleTo(p[1].TangentAt(0)).Degrees == 90))
                     {
                         result = "RECTANGLE";
                         if (flatEdges.GroupBy(ShapeKey.Length).Count == 1)
@@ -353,15 +353,15 @@ public static partial class FaceExtensions
             }
         }
 
-        /// <summary>The semi-angle in degrees of a cone, else null.</summary>
-        public double? SemiAngle
+        /// <summary>The semi-angle of a cone (the kernel's, held in radians), else null.</summary>
+        public Angle? SemiAngle
         {
             get
             {
                 if (self.GeomType != GeometryKind.Cone)
                     return null;
                 self.ToSurface().TryGetCone(out var cone);
-                return cone.SemiAngle * Constants.RadToDeg;
+                return cone.SemiAngle;
             }
         }
 
@@ -797,12 +797,12 @@ public static partial class FaceExtensions
             return result;
         }
 
-        /// <summary>An edge revolved through <paramref name="angle"/> degrees about an axis.</summary>
-        public static Face Revolve(Edge profile, double angle, Axis axis)
+        /// <summary>An edge revolved through <paramref name="angle"/> about an axis.</summary>
+        public static Face Revolve(Edge profile, Angle angle, Axis axis)
         {
             var ax1 = axis.ToAxis3D();
             // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
-            var revolved = Failures.Get(profile.Revolve(ax1, angle * Constants.DegToRad, copyProfile: true), () => "revolve");
+            var revolved = Failures.Get(profile.Revolve(ax1, angle, copyProfile: true), () => "revolve");
             return (Face)revolved.Shape;
         }
 

@@ -262,10 +262,10 @@ public class AppParCurvesTests
 
         aCurve.D2(1, 0.0, out Point3D aP, out Vector3D aV1, out Vector3D aV2);
         Assert.Equal(new Point3D(0, 0, 0), aP);
-        Assert.True(aV1.IsEqual(new Vector3D(3, 6, 1.5), 1e-14, 1e-14));
+        Assert.True(aV1.IsEqual(new Vector3D(3, 6, 1.5), 1e-14, Angle.FromRadians(1e-14)));
         aCurve.D2(2, 1.0, out Point2D aP2, out Vector2D aV12, out _);
         Assert.Equal(new Point2D(4, 0.5), aP2);
-        Assert.True(aV12.IsEqual(new Vector2D(6, 4.5), 1e-14, 1e-14));
+        Assert.True(aV12.IsEqual(new Vector2D(6, 4.5), 1e-14, Angle.FromRadians(1e-14)));
         EngineAssert.ThrowsAny<OutOfRangeException>(() => aCurve.Value(2, 0.5, out Point3D _));
 
         NCollection_Array1<Point2D> aPoles2d = new(1, 4);
@@ -289,7 +289,7 @@ public class AppParCurvesTests
         Assert.True(aP1.IsEqual(new Point3D(4, 1, 0), 1e-14));
         aCurve.D1(2, 1.0, out Point2D _, out Vector2D aV);
         // end derivative of a clamped cubic: 3 (P5 - P4) / (1 - 0.4)
-        Assert.True(aV.IsEqual(new Vector2D(10, 2.5), 1e-12, 1e-12));
+        Assert.True(aV.IsEqual(new Vector2D(10, 2.5), 1e-12, Angle.FromRadians(1e-12)));
 
         NCollection_Array1<double> aKnots = aCurve.Knots();
         aKnots[2] = 0.9;

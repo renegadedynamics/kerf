@@ -34,16 +34,25 @@ public static partial class GeometryOperations
         public static Result<TrimmedCurve3D> ArcFromTangent(Point3D start, Vector3D tangent, Point3D end) =>
             Made(() => new MakeArcOfCircle(start, tangent, end), static m => m.IsDone, static m => m.Status(), static m => m.Value());
 
+        /// <summary>The arc of <paramref name="circle"/> between two angles, counter-clockwise about its axis
+        /// unless <paramref name="counterclockwise"/> is false.</summary>
+        public static Result<TrimmedCurve3D> Arc(in Circle3D circle, Angle startAngle, Angle endAngle, bool counterclockwise = true)
+            => Arc(circle, startAngle.Radians, endAngle.Radians, counterclockwise);
+
         /// <summary>The arc of <paramref name="circle"/> between two angles (radians), counter-clockwise about its axis
         /// unless <paramref name="counterclockwise"/> is false.</summary>
-        public static Result<TrimmedCurve3D> Arc(in Circle3D circle, double startAngle, double endAngle, bool counterclockwise = true)
+        internal static Result<TrimmedCurve3D> Arc(in Circle3D circle, double startAngle, double endAngle, bool counterclockwise = true)
         {
             Circle3D c = circle;
             return Made(() => new MakeArcOfCircle(c, startAngle, endAngle, counterclockwise), static m => m.IsDone, static m => m.Status(), static m => m.Value());
         }
 
+        /// <summary>The arc of <paramref name="ellipse"/> between two parameters.</summary>
+        public static Result<TrimmedCurve3D> Arc(in Ellipse3D ellipse, Angle startAngle, Angle endAngle, bool counterclockwise = true)
+            => Arc(ellipse, startAngle.Radians, endAngle.Radians, counterclockwise);
+
         /// <summary>The arc of <paramref name="ellipse"/> between two parameters (radians).</summary>
-        public static Result<TrimmedCurve3D> Arc(in Ellipse3D ellipse, double startAngle, double endAngle, bool counterclockwise = true)
+        internal static Result<TrimmedCurve3D> Arc(in Ellipse3D ellipse, double startAngle, double endAngle, bool counterclockwise = true)
         {
             Ellipse3D e = ellipse;
             return Made(() => new MakeArcOfEllipse(e, startAngle, endAngle, counterclockwise), static m => m.IsDone, static m => m.Status(), static m => m.Value());

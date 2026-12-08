@@ -40,7 +40,7 @@ public class IntAna_IntQuadQuadPropertyTests
         do
         {
             aX = RandomDir(theRnd);
-        } while (aX.IsParallel(aN, 0.1));
+        } while (aX.IsParallel(aN, Angle.FromRadians(0.1)));
         return new CoordinateSystem(RandomPnt(theRnd, theSize), aN, aN.Cross(aX).Cross(aN));
     }
 
@@ -65,7 +65,7 @@ public class IntAna_IntQuadQuadPropertyTests
                 }
             case 2:
                 {
-                    Cone3D aK = new(anAx, 0.2 + 1.0 * theRnd.NextDouble(), 2.0 * theRnd.NextDouble());
+                    Cone3D aK = new(anAx, Angle.FromRadians(0.2 + 1.0 * theRnd.NextDouble()), 2.0 * theRnd.NextDouble());
                     return (new Quadric(aK), P => ConeDistance(aK, P), "cone");
                 }
             default:
@@ -175,7 +175,7 @@ public class IntAna_IntQuadQuadPropertyTests
         int aNbDone = 0, aNbCurves = 0, aNbPoints = 0, aNbFound = 0;
         for (int anIter = 0; anIter < 400; anIter++)
         {
-            Cone3D aCone = new(RandomAx3(aRnd, 1.0), 0.2 + 1.0 * aRnd.NextDouble(), 2.0 * aRnd.NextDouble());
+            Cone3D aCone = new(RandomAx3(aRnd, 1.0), Angle.FromRadians(0.2 + 1.0 * aRnd.NextDouble()), 2.0 * aRnd.NextDouble());
             (Quadric aQuad, Func<Point3D, double> aDist, string aName) = RandomQuadric(aRnd, true);
             IntQuadQuad anInt = new(aCone, aQuad, 1.0e-7);
             if (!anInt.IsDone)
@@ -218,7 +218,7 @@ public class IntAna_IntQuadQuadPropertyTests
     private static Direction3D ConeNormal(in Cone3D theCone, in Point3D theP)
     {
         global::Kerf.Engine.Geometry.ElSLib.Parameters(theCone, theP, out double aU, out double aV);
-        global::Kerf.Engine.Geometry.ElSLib.ConeD1(aU, aV, theCone.CoordinateSystem, theCone.ReferenceRadius, theCone.SemiAngle, out _, out Vector3D aDu,
+        global::Kerf.Engine.Geometry.ElSLib.ConeD1(aU, aV, theCone.CoordinateSystem, theCone.ReferenceRadius, theCone.SemiAngle.Radians, out _, out Vector3D aDu,
                       out Vector3D aDv);
         return new Direction3D(aDu.Cross(aDv));
     }

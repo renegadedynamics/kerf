@@ -243,7 +243,7 @@ pass the mesh's warnings on.
 ## Examples
 
 ```csharp
-ShapeMesh mesh = part.Mesh(new MeshOptions { LinearDeflection = 0.01, AngularDeflection = 0.2 }).Value;
+ShapeMesh mesh = part.Mesh(new MeshOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.2) }).Value;
 gpu.Upload(mesh.Positions.Span, mesh.Normals.Span, mesh.Triangles.Span);
 ```
 
