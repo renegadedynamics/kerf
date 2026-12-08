@@ -40,13 +40,17 @@ of one in `KERF_WORK`), which must be on `<branch>` with nothing uncommitted, it
 commit it makes ends with a `Co-Authored-By:` line. Exits 1 at the first step that fails, leaving the worktree as it is
 (3 for the suites, 4 for the push).
 
-## `map-placeholders.py <prefix>`
+## `map-placeholders.py [--dry-run] [--closing] <prefix>`
 
 Run by `pr-unit.sh` in the worktree, after `renumber.pl`: maps the placeholders starting with `<prefix>` that
 `renumber.pl` misses (bare numbers in the CHANGELOGs, the modelling and sketching layers, the kernel's docs and code
 comments) by the latest numbering in `decision-map.txt` and `decision-map.d/`. Only on a line that says "decision" and,
 in code, only in its comment, as a number in a data table can match a placeholder; it prints `LOOK` for other lines
-holding one.
+holding one. It applies the history as `renumber.pl` does: only keys of 5000 or more whose latest mapping is a real
+heading in the tree, and not in `decisions.md`, the record, which quotes old placeholders (its lines are printed,
+`LOOK`). A key that is also a placeholder heading in the tree is refused (exit 2, naming each, nothing written), and
+`pr-unit.sh` stops. `--closing` maps instead the closing references (`occt-defects.md`'s rows, the CHANGELOGs' lines
+ending "N).") that `pr-unit.sh` used to map inline from every key with the prefix; `--dry-run` writes nothing.
 
 ## `stack-prs.sh <pr:row> ...`
 

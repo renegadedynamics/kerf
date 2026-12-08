@@ -88,26 +88,10 @@ for ref in origin/main $(gh pr list --state open --json headRefName -q '.[].head
 done
 echo "numbering after $floor"
 perl kernel/tools/merge/renumber.pl kernel "$floor" || { echo "Stopping: renumber.pl refused (above); nothing committed for the numbering."; exit 1; }
-"$PY" "$S/map-placeholders.py" "$prefix" | grep -v '^LOOK' | cut -c1-110
-"$PY" - "$prefix" <<'PY'
-import re, sys
-prefix = sys.argv[1]
-import glob
-mapping = {}
-for f in ['kernel/tools/merge/decision-map.txt'] + sorted(glob.glob('kernel/tools/merge/decision-map.d/*.txt'), key=lambda x: int(re.search(r'(\d+)\.txt$', x).group(1))):
-    mapping.update(dict(l.split() for l in open(f, encoding='utf-8') if l.startswith(prefix)))
-if mapping:
-    number = re.compile(rf'(?<![\d.])({"|".join(mapping)})(?![\d.]*\d)')
-    for p, pat in [('kernel/docs/occt-defects.md', r'\| [\d, to]+ \|\s*$'), ('kernel/CHANGELOG.md', r'\d\)\.\s*$'), ('modeling/CHANGELOG.md', r'\d\)\.\s*$')]:
-        lines = open(p, encoding='utf-8', newline='').read().split('\n')
-        changed = 0
-        for i, l in enumerate(lines):
-            if number.search(l) and re.search(pat, l):
-                lines[i], n = number.subn(lambda m: mapping[m.group(1)], l)
-                changed += n
-        if changed:
-            open(p, 'w', encoding='utf-8', newline='').write('\n'.join(lines))
-PY
+mapped=$("$PY" "$S/map-placeholders.py" "$prefix" 2>&1) || { echo "$mapped"; echo "Stopping: map-placeholders.py refused (above)."; exit 1; }
+echo "$mapped" | grep -v '^LOOK' | cut -c1-110
+# the CHANGELOGs' and occt-defects.md's closing references, by the same mapping
+"$PY" "$S/map-placeholders.py" --closing "$prefix" || { echo "Stopping: map-placeholders.py --closing refused (above)."; exit 1; }
 echo "--- placeholders left (check each):"
 git grep -nE "\b${prefix}[0-9]{2}\b" -- '*.md' ':!kernel/docs/benchmarks' ':!kernel/tools/merge/decision-map.txt' ':!kernel/tools/merge/decision-map.d' | cut -c1-120 | head -8
 # the numbering renumber.pl records in a new decision-map.d file is staged with the rest
