@@ -29,6 +29,11 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     public static Result<DistanceResult> Distance(Shape a, Shape b, DistanceOptions? options = null, CancellationToken cancellationToken = default);
     // BRepClass3d_SolidClassifier
     public static Containment Classify(Solid solid, Point3D point, double tolerance = Tolerances.Confusion);
+    // IntTools_FClass2d: a point of a face's surface, by its parameters (u, v), against the face
+    public static Containment Classify(Face face, Point2D parameters, double tolerance = Tolerances.Confusion);
+    // The same for many points of one face, its wires sampled once for them all (decision 5002); safe between threads, and
+    // kept only by its holder: hold one while asking a face many points, then let it go
+    public static FaceParameterClassifier ParameterClassifier(Face face, double tolerance = Tolerances.Confusion);
     // BRepIntCurveSurface_Inter: where a line meets the faces, sorted along the line
     public static ImmutableArray<LineHit> Intersect(Shape shape, in Line3D line, double tolerance = Tolerances.Confusion);
     // How far along an edge, from one of its vertices, the point of its curve nearest a point lies, along the curve

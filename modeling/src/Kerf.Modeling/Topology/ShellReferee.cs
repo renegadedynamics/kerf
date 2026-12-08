@@ -38,7 +38,7 @@ internal static class ShellReferee
                          $"it came out in {solidsOut} solid{(solidsOut == 1 ? "" : "s")} from {solidsIn}, so a wall is missing or cut through somewhere");
         // The input's surface less its openings, which the shell doesn't offset; each face with its box, so a point is
         // measured only against the faces whose boxes come within the thickness and a little of it
-        var faces = input.Faces().Where(f => !openings.Any(o => o.IsSame(f))).Select(f => (Face: f, Box: f.Bounds())).ToList();
+        var faces = input.Faces().Where(f => !openings.Any(o => o.IsSame(f))).Select(f => (Face: f, Box: f.Bounds(), Uv: Classifier(f))).ToList();
         // The edges and vertices of the openings, where the walls meet them
         var rims = openings.SelectMany(o => o.Edges().Select(e => (Shape)e).Concat(o.Vertices().Select(v => (Shape)v))).ToList();
         var size = Math.Max(1, input.Bounds().Diagonal);
@@ -116,17 +116,17 @@ internal static class ShellReferee
 
     // A point's distance to the input's surface (less its openings): the faces whose boxes come within reach, nearest first,
     // each by its surface's foot where that lies on the face, else by Kerf's proved distance
-    private static (double D, double Allowance, SupportKind Support)? Nearest(List<(Face Face, BoundingBox Box)> faces, List<Shape> rims, Point3D p)
+    private static (double D, double Allowance, SupportKind Support)? Nearest(List<(Face Face, BoundingBox Box, Lazy<FaceParameterClassifier> Uv)> faces, List<Shape> rims, Point3D p)
     {
         // The least of the boxes' far corners bounds the distance, and only a box nearer than that can hold a nearer point
-        var gaps = faces.Select(f => (f.Face, Near: Gap(f.Box, p), Far: Reach(f.Box, p))).ToList();
+        var gaps = faces.Select(f => (f.Face, f.Uv, Near: Gap(f.Box, p), Far: Reach(f.Box, p))).ToList();
         var bound = gaps.Min(g => g.Far);
         (double D, double Allowance, SupportKind Support)? best = null;
-        foreach (var (candidate, near, _) in gaps.Where(g => g.Near <= bound).OrderBy(g => g.Near))
+        foreach (var (candidate, uv, near, _) in gaps.Where(g => g.Near <= bound).OrderBy(g => g.Near))
         {
             if (best is { } b && near > b.D + b.Allowance)
                 break;
-            var (surface, inside) = Foot(candidate, p);
+            var (surface, inside) = Foot(candidate, uv, p);
             if (inside)
             {
                 if (best is not { } kept0 || surface < kept0.D)
@@ -154,13 +154,13 @@ internal static class ShellReferee
 
     // The distance from a point to the face's surface, and whether its foot there lies on the face (then it is the distance to
     // the face); a surface with no foot found reads as at no distance and not on it, so the face is measured
-    private static (double Surface, bool Inside) Foot(Face face, Point3D p)
+    private static (double Surface, bool Inside) Foot(Face face, Lazy<FaceParameterClassifier> uv, Point3D p)
     {
         var surface = face.AsSurface();
         if (!surface.TryProjectNearest(p, out var nearest))
             return (0, false);
         // Classified by its parameters, which the projection gives: no second projection, as a point's classification makes
-        var inside = MeasureOperations.Classify(face, new Point2D(nearest.U, nearest.V)) is Containment.In or Containment.On;
+        var inside = uv.Value.Classify(new Point2D(nearest.U, nearest.V)) is Containment.In or Containment.On;
         return (nearest.Point.DistanceTo(p), inside);
     }
 
@@ -259,12 +259,17 @@ internal static class ShellReferee
         var chosen = candidates.Count <= Most ? candidates
             : [.. Enumerable.Range(0, Most).Select(n => candidates[(int)((n + 0.5) * candidates.Count / Most)])];
         var surface = face.AsSurface();
+        var inFace = Classifier(face);
         var points = new List<Point3D>();
         foreach (var (at, byBoundary) in chosen)
-            if (!byBoundary || MeasureOperations.Classify(face, at) == Containment.In)
+            if (!byBoundary || inFace.Value.Classify(at) == Containment.In)
                 points.Add(surface.Evaluate(at.X, at.Y));
         return points;
     }
+
+    // A face's classifier by parameters (decision 5002), made at its first point and held by this check alone: its points share it, and it
+    // goes when the check does, so a result kept for hours keeps none
+    private static Lazy<FaceParameterClassifier> Classifier(Face face) => new(() => face.ParameterClassifier(), LazyThreadSafetyMode.None);
 
     // A triangle's centre, and a quarter of the way from it towards each corner
     private static readonly (double, double, double)[] Weights = [(1 / 3.0, 1 / 3.0, 1 / 3.0), (0.5, 0.25, 0.25), (0.25, 0.5, 0.25), (0.25, 0.25, 0.5)];
