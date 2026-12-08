@@ -22,7 +22,7 @@ id, or an arc's), which is how residuals, and later 17B's redundancies and confl
 ## The tolerance
 
 **`ConstrainedSketch.Tolerance` = 10⁻⁷ mm**, Kerf's confusion tolerance (two points closer than this are the same point;
-the kernel's `Precision.Confusion`). Every residual is a length in millimetres, so it means the same for every
+the kernel's `Precision.Linear`). Every residual is a length in millimetres, so it means the same for every
 constraint: a point within 10⁻⁷ mm of its line, a length within 10⁻⁷ mm of its value, a line's far end within 10⁻⁷ mm
 of parallel (for an angle, |u|·sin of the angle's error). **A sketch is satisfied when every residual is within it**, and
 it is the one tolerance for whether a solve succeeded, for the checks after it, for collapse, and (from 17B) for which

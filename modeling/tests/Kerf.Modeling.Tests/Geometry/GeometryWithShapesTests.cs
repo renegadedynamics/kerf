@@ -394,7 +394,7 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void Repr()
     {
-        // The kernel's box, since 0.11 (Kerf.Modeling's OrientedBoundBox merged into it): its centre, axes and half-size
+        // The kernel's box, since 0.11 (Kerf.Modeling's OrientedBox merged into it): its centre, axes and half-size
         var rep = Solid.MakeBox(1, 1, 1).OrientedBounds().ToString();
         Assert.StartsWith("OrientedBox(centre ", rep, StringComparison.Ordinal);
         Assert.Contains(", half-size ", rep, StringComparison.Ordinal);

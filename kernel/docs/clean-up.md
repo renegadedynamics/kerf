@@ -24,7 +24,7 @@ branch point, by building with extra analysers on, by reflection over the built 
 | Mentions of OCCT.NET or build123d.NET in source | 0 | | |
 | Public members without XML docs (CS1591 with the suppression lifted) | 1,022: Foundation 912, ModelingData 103, ModelingAlgorithms 7 (1,010 at the second pass: 900, 103, 7) | All; CS1591 now fails the build in the kernel (decision 1744) | `Kerf.Modeling` keeps its pragmas on self-describing enums |
 | Summaries of two words or fewer | 44 in `Kerf.Modeling`, 139 in the kernel | 58 that said nothing rewritten (`The alignment.`, `Precision::Infinite().`, `Bilateral symmetry.`) | 21 and 162 (the second counts about 48 new ones like `The radius.`): fair |
-| `Get…` methods that could read better (`GetAngle`, `GetTopLevelShapes`, `FaceMesh.GetTriangles`) | 11 | | `GetAngle` is degrees where the kernel's `AngleTo` is radians, so the difference is useful: left alone |
+| `Get…` methods that could read better (`GetAngle`, `GetTopLevelShapes`, `FaceMesh.ToTriangleArray`) | 11 | | `GetAngle` is degrees where the kernel's `AngleTo` is radians, so the difference is useful: left alone |
 | Overloads only because C++ had them (`Translated(p1, p2)`, `LinearForm`, `CrossCrossed`, `DotCross`) | Not counted | | Question 3 |
 
 ## Private
@@ -59,5 +59,5 @@ branch point, by building with extra analysers on, by reflection over the built 
 
 - **IDE1006:** 44 folders of nine violations or fewer stay on the list because at least one name collides (`F` beside `f`, decision 1353). Each needs a person to choose a name, so they wait until the code is next touched.
 - **IDE0060:** the public and internal parameters. Six `CompareNames(name, ref arg2)` are in generated STEP code, and `isUnit` and `owned` are deliberate overload markers.
-- **Public things that look wrong, left for the owner:** `GeneralTransform2D.WithAffinity`'s parameter `A`, `Vector3D.Mirrored(in Frame3D axis)`'s `axis`, and `Placement.ToString`, which prints `TopLoc_Location`.
+- **Public things that look wrong, left for the owner:** `GeneralTransform2D.WithScaleAlong`'s parameter `A`, `Vector3D.Mirrored(in Frame3D axis)`'s `axis`, and `Placement.ToString`, which prints `TopLoc_Location`.
 - **Docs naming an internal exception:** `gp` now names what a user catches. `Kerf.Engine` namespaces aside, other public folders weren't checked for it. `GeneralTransform2D.Inverted` really does throw the internal `ConstructionErrorException` on a singular matrix, through `Matrix2x2.Invert`, not the `InvalidOperationException` its 3D twin throws.

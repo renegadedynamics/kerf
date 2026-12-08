@@ -3,7 +3,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// A selection written as plain values: the faces, edges or vertices of a shape, narrowed by a few filters and
-/// groups, such as <c>Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last()</c>. It can be kept (in a cell, say) and
+/// groups, such as <c>Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z).Last()</c>. It can be kept (in a cell, say) and
 /// applied again to a changed model, where a picked face itself would be lost.
 /// </summary>
 /// <remarks>
@@ -171,22 +171,22 @@ public sealed class Selector : IEquatable<Selector>
 
     // ---- Filters ----
 
-    /// <summary>The shapes of a geometry type: <c>Where(GeomType.Plane)</c>.</summary>
+    /// <summary>The shapes of a geometry type: <c>Where(GeometryKind.Plane)</c>.</summary>
     public sealed record OfGeometryKind(GeometryKind GeometryKind) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.Where(GeometryKind);
 
         /// <inheritdoc/>
-        public override string ToString() => $"Where(GeomType.{GeometryKind})";
+        public override string ToString() => $"Where(GeometryKind.{GeometryKind})";
     }
 
-    /// <summary>The shapes not of a geometry type: <c>WhereNot(GeomType.Plane)</c>.</summary>
+    /// <summary>The shapes not of a geometry type: <c>WhereNot(GeometryKind.Plane)</c>.</summary>
     public sealed record NotOfGeometryKind(GeometryKind GeometryKind) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WhereNot(GeometryKind);
 
         /// <inheritdoc/>
-        public override string ToString() => $"WhereNot(GeomType.{GeometryKind})";
+        public override string ToString() => $"WhereNot(GeometryKind.{GeometryKind})";
     }
 
     /// <summary>

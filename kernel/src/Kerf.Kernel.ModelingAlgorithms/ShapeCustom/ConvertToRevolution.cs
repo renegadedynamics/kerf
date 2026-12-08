@@ -123,7 +123,7 @@ internal class ConvertToRevolution : CustomModification
           bool neg = t.IsNegative();
           bool det = ( m.Determinant() <0 ? true : false );
           bool isdir = Ax3.Direct();
-          if ( ( neg != det ) == isdir ) Axis.Reverse();
+          if ( ( neg != det ) == isdir ) Axis.Reversed();
         */
         if (!ax3.IsRightHanded)
         {

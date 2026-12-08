@@ -78,7 +78,7 @@ public class ReliabilityTests
         Assert.Equal(2, clock.Readings); // as the construction started, and at its first look, where it stopped
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
-        Assert.Contains("time limit of 1 s; try another length, or a longer limit (ChamferOptions.TimeLimit", made.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("time limit of 1 s; try another length, or a longer limit (ChamferOptions.Timeout", made.Error.Message, StringComparison.Ordinal);
         Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.TimedOut && d.Message.Contains("limit of 1 s", StringComparison.Ordinal));
     }
 

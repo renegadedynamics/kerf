@@ -180,7 +180,7 @@ public sealed record Diagnostic
 
     /// <summary>The number named <paramref name="name"/>, if the diagnostic carries it.</summary>
     /// <example><code>
-    /// if (diagnostic.Code == FilletOperations.TooLarge &amp;&amp; diagnostic.TryGetValue(DiagnosticValue.Limit, out double most))
+    /// if (diagnostic.Code == FilletDiagnostics.TooLarge &amp;&amp; diagnostic.TryGetValue(DiagnosticValue.Limit, out double most))
     ///     Console.WriteLine($"At most {most} mm");
     /// </code></example>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>

@@ -13,7 +13,7 @@ section of `kernel/docs/decisions.md`, and unit 10Q2's for the values and names.
   `Line`…) and of `Assembly` (new). It holds a kernel shape and carries what a topological shape can't: label, colour,
   construction flag, history, assembly children. It converts implicitly to `Shape`, so it goes wherever a shape goes.
 - **Small kernel interfaces make one extension block serve both.** `IShape` (non-generic, `AsShape()`), and the markers
-  `IShape1D` (`Edge`, `Wire`), `IShape2D` (`Face`, `Shell`) and `IShape3D` (`Solid`, `CompSolid`, `Compound`).
+  `IShape1D` (`Edge`, `Wire`), `IShape2D` (`Face`, `Shell`) and `IShape3D` (`Solid`, `CompositeSolid`, `Compound`).
   An extension written `extension<T>(T s) where T : IShape1D` is on an edge and a wire without boxing, and on a `Line`.
   They replace build123d's `Mixin1D`, `Mixin2D` and `Mixin3D`.
 - **A shape's provenance moves to the selection.** A struct can't remember where it came from. `ShapeList<T>` does:
@@ -29,8 +29,8 @@ section of `kernel/docs/decisions.md`, and unit 10Q2's for the values and names.
 | `Part`, `Sketch`, `Curve` | Kept, as classes over `ModelShape`, no longer compounds by inheritance | Modelling ideas |
 | `Compound.Assembly(...)`, `AssemblyChildren` | Moved: `Assembly : ModelShape` | A tree of labelled, coloured children is a modelling idea |
 | `BasePartObject`, `BaseSketchObject`, `BaseCurveObject` | Kept | Modelling objects |
-| `BaseEdgeObject : Edge`, `BaseLineObject : Wire` | Now derive from `Curve` and hold an edge or wire; convert implicitly to `Edge` or `Wire` | A class can't derive from a struct. A `Line` is a modelling object |
-| `ShapeType` (modelling) | Dropped: the kernel's | Same meaning |
+| `BaseEdgeObject : Edge`, `BaseWireObject : Wire` | Now derive from `Curve` and hold an edge or wire; convert implicitly to `Edge` or `Wire` | A class can't derive from a struct. A `Line` is a modelling object |
+| `ShapeKind` (modelling) | Dropped: the kernel's | Same meaning |
 | `ShapeHistory` (modelling) | Renamed `ModelHistory` | Adds "already there" and "brought in" over the kernel's `ShapeHistory`; the name clashed |
 | `ShapeList<T>`, `ShapeGroups<T, TKey>` | Kept, `T : IShape`; gain `Origin` | Selection is a modelling idea |
 | `ShapeLog` | Dropped, with `tools/b3d-differential.ps1` | It logged each new wrapper; there is no wrapper. Native OCCT went in 10B, so the run's value was already the frozen recording, which `Build123dDifferentialTests` still checks |
@@ -104,9 +104,9 @@ traps: `part.Edges().Where(e => e.IsClosed)` compiled and read OCCT's stored fla
 
 **Equality.** `==` on a kernel shape includes orientation; `IsSame` doesn't. The layer's old `==` was `IsSame`. Inside
 the layer every set and comparison names `ShapeComparer<T>.Same` (new in the kernel), and `ShapeList` compares that way.
-`shape.SameAs(other)` is the layer's: two empty shapes are the same nothing.
+`shape.IsSame(other)` is the layer's: two empty shapes are the same nothing.
 
-**A switch's natural type.** `shape.Type switch { ShapeType.Edge => (Edge)shape, … }` assigned to `object` boxes every arm as
+**A switch's natural type.** `shape.Type switch { ShapeKind.Edge => (Edge)shape, … }` assigned to `object` boxes every arm as
 `Shape`, as they all convert to it. `TopoUtil.Typed` uses a statement. Likewise
 `OfType<Face>()` on shapes finds nothing (CA2021 catches that one; `OfKind<Face>()` is the form that works).
 
@@ -129,7 +129,7 @@ the layer every set and comparison names `ShapeComparer<T>.Same` (new in the ker
   from the kernel: an axis's, a plane's. `TangentAt` and `NormalAt` stay `Vector3D`s: they are computed, and making them directions would
   normalise them again and move their last bits.
 - **Two additions to the kernel make that readable.** A `Direction3D` converts implicitly to a `Vector3D`, as nothing is lost, so one
-  parameter takes both; and it scales to one (`plane.ZDir * amount`).
+  parameter takes both; and it scales to one (`plane.ZDirection * amount`).
 - **Tolerance has a name.** The kernel's `==` is exact and unchanged. What the old `Vector` called equal is `IsNear`, and `PointComparer.Near`
   for sets; `PointOrder`, which keeps CPython's set order, compares with it. The compiler can't find a comparison that needs it, so every
   `==`, `!=` and `/` on the old type was listed by marking those operators obsolete and building (47 in the library, 11 in the tests).
@@ -158,6 +158,6 @@ matrix; `At` counts from zero, as the kernel's indexer counts from one.
   oddly. They stay (decision 1668).
 - **Other namespaces still meet the layer's names.** `Kerf.Meshing`'s `FaceMesh`, `ShapeMesh` and `Triangle`, and `Kerf.Exchange`'s
   `Step`. A file with both qualifies one, and that stays (decision 1668). The options are nested in `Operations`.
-- **`shape.Bounds()` beside the kernel's `shape.BoundingBox()`.** The same type, with different jobs: tight, falling back on a mesh,
+- **`shape.Bounds()` beside the kernel's `shape.Bounds()`.** The same type, with different jobs: tight, falling back on a mesh,
   and fast and loose. It was `BoundBox()` until 0.3.0 (decision 1668).
 - **The `HistoryLog`.** Kept; see `kernel/docs/state.md`.

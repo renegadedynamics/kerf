@@ -182,7 +182,7 @@ public class BrepReadFollowUpsTests
         {
             Result<Shape> refused = Read(walk, new ReadLimits { MaxTraversalSteps = 100_000 }, budget);
             Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
-            Assert.Contains("(ReadLimits.MaxWalkSteps)", refused.Error.Message, StringComparison.Ordinal);
+            Assert.Contains("(ReadLimits.MaxTraversalSteps)", refused.Error.Message, StringComparison.Ordinal);
             Assert.True(Value(refused.Error, "count") > 100_000);
             Assert.Null(budget.Exceeded);
         }

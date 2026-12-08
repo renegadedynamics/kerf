@@ -275,7 +275,7 @@ rules for each, and which values each carries.
 | `sketching.redundant` | A constraint that follows from others, named with those it follows from; of a dependent set, the last by id (a warning: the sketch is solved) | 17B |
 | `sketching.flipped` | The solution reached a configuration other than the one drawn: an arc bulging the other way, a corner turning the other way, a tangency at end points on the other side, a line reversed (a warning) | 17B |
 | `sketching.ambiguous` | Two tangencies touch a curve at the same point with no point held there (17E), or constraints only just hold together where curves touch or cross (17F): the positions there are less precise, and where curves cross the degrees of freedom and redundancy can't be judged for certain (a warning) | 17E, 17F |
-| `sketching.other-answer-near` | With `SketchSolveOptions.OtherAnswerWithin`, another answer may lie within that distance, or whether one does can't be judged (a warning) | request 24 |
+| `sketching.other-answer-near` | With `SketchSolveOptions.AlternativeSolutionDistance`, another answer may lie within that distance, or whether one does can't be judged (a warning) | request 24 |
 | `sketching.projection-degenerate` | Reference geometry whose projection degenerated: a straight edge seen end-on is a point, a circle or arc seen edge-on a line (a warning, from every solve of the sketch) | 19D3 |
 
 A sketch whose collapse comes from constraints that conflict (horizontal, vertical and at 80°, met by a line of no

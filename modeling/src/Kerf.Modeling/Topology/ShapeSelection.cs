@@ -21,7 +21,7 @@ public static class ShapeSelection
 
         // ---- Filtering ----
 
-        /// <summary>The shapes of a geometry type: <c>faces.Where(GeomType.Plane)</c>.</summary>
+        /// <summary>The shapes of a geometry type: <c>faces.Where(GeometryKind.Plane)</c>.</summary>
         public ShapeList<T> Where(GeometryKind geometryKind) => Keep(shapes, s => s.AsShape().GeomType == geometryKind);
 
         /// <summary>The shapes not of a geometry type.</summary>

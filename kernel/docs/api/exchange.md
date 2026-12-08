@@ -55,10 +55,10 @@ public sealed class BrepBudget                                  // what several 
     public BrepBudget(long placementItems, long walkSteps, long subShapes);
     public long PlacementItems { get; }  public long WalkSteps { get; }  public long SubShapes { get; }   // left
     public long PlacementItemsUsed { get; }  public long WalkStepsUsed { get; }  public long SubShapesUsed { get; }
-    public BrepCount? Exceeded { get; }                         // the allowance that refused the last read, if the budget did
+    public BrepCountKind? Exceeded { get; }                         // the allowance that refused the last read, if the budget did
 }
 
-public enum BrepCount { PlacementItems, WalkSteps, SubShapes }
+public enum BrepCountKind { PlacementItems, WalkSteps, SubShapes }
 
 public sealed record ModelNode
 {
@@ -94,10 +94,10 @@ public sealed record ReadLimits                                 // hostile input
 
 public sealed record StepReadOptions { public ReadLimits Limits { get; init; } = ReadLimits.Default; public bool Heal { get; init; } = true;
                                        public bool ProductNames { get; init; } = true; public bool ExternalReferences { get; init; } }
-public sealed record StepWriteOptions { public LengthUnit Unit { get; init; } = LengthUnit.Millimetre; public bool WritePcurves { get; init; } = true;
-                                        public StepPrecision Precision { get; init; } = StepPrecision.Average; public DateTimeOffset? Timestamp { get; init; }
+public sealed record StepWriteOptions { public LengthUnit Unit { get; init; } = LengthUnit.Millimeter; public bool WritePcurves { get; init; } = true;
+                                        public StepUncertainty Precision { get; init; } = StepUncertainty.Average; public DateTimeOffset? Timestamp { get; init; }
                                         public StepSchema Schema { get; init; } = StepSchema.Ap214; public bool CleanDuplicates { get; init; } }
-public sealed record GltfWriteOptions { public bool Binary { get; init; } = true; public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+public sealed record GltfWriteOptions { public bool Binary { get; init; } = true; public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
                                         public double Tolerance { get; init; } = 1e-3; public double Angle { get; init; } = 0.5;
                                         public string? Producer { get; init; } = "Kerf"; }
 // StlWriteOptions (Ascii), ThreeMfWriteOptions (Unit, FileUnit), ObjWriteOptions (Scale, YUp, Normals): the same
@@ -110,13 +110,13 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   their STEP ids in the message (made since decision 2308: entities whose data failed its checks, an unresolved
   reference among them, or whose translation failed; the first eight ids and the first failure's text; and, where nothing
   else was read, that the model is empty, decision 2315). A STEP read that gives no shape at all, no face, edge or
-  vertex, from data that parsed fails with `exchange.nothing-done` (`Step.NothingDone`), saying why: no product or shape
+  vertex, from data that parsed fails with `exchange.nothing-done` (`ExchangeDiagnostics.NothingDone`), saying why: no product or shape
   representation, every entity of a type the reader doesn't support, or every root giving nothing, how many and of what
   kinds; the warnings come with it (decision 3001). A read that gives some shapes succeeds with its warnings. Faces the STEP reader may have read wrongly are checked
   (decision 2314): those the healing reported on, those with a vertex off its edge's curve by more than the file's
   uncertainty and those bounded by two edges or fewer, slivers (decision 2427), as `Validate` checks a face; an invalid one is a warning (`exchange.invalid-face`) with how many faces and
-  the STEP ids of the faces they were read from, on a read that still succeeds. `Step.InvalidFace` and
-  `Step.EntitySkipped` are the two warnings' codes. Assemblies nest at most `ModelNode.MaxNesting`, 64 levels, in a file or in code (decision 1854).
+  the STEP ids of the faces they were read from, on a read that still succeeds. `ExchangeDiagnostics.InvalidFace` and
+  `ExchangeDiagnostics.EntitySkipped` are the two warnings' codes. Assemblies nest at most `ModelNode.MaxNesting`, 64 levels, in a file or in code (decision 1854).
   A STEP read is bounded by what the data makes it do, not only by its size (Swarf's request 70): its model's nodes,
   each shared assembly or part counted at every place it is placed, are counted before any is built and refused past
   `MaxNodes` (decision 2888), and the sub-shapes it copies to give a mapped item or a placement a scale are counted
@@ -210,7 +210,7 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   (`exchange.extension-ignored`). `-0` and `0` are one point; a Ctrl-Z after `endsolid` ends the text.
 - **A unit without a name** (decision 2815): a STEP length unit converted from another but named `''` is a unit, its
   lengths converted by its factor, rightly: `FileUnits` holds it as `""`, and the read warns `exchange.unit-unnamed`
-  (`Step.UnitUnnamed`), one for each size of such a unit, naming its parts, with the size as `millimetres`, not
+  (`ExchangeDiagnostics.UnitUnnamed`), one for each size of such a unit, naming its parts, with the size as `millimetres`, not
   `exchange.unit-missing`.
 
 ## Async reading and writing
@@ -259,7 +259,7 @@ Shape everything = read.Value.ToShape();
 ```csharp
 var model = ModelNode.Assembly([ModelNode.Part(body, "Body", ColorRgba.FromSrgb(0.9, 0.7, 0.1)),
                                 ModelNode.Part(lid, "Lid")], name: "Box");
-Step.Write(model, file, new StepWriteOptions { Unit = LengthUnit.Millimetre }).GetValueOrThrow();
+Step.Write(model, file, new StepWriteOptions { Unit = LengthUnit.Millimeter }).GetValueOrThrow();
 ```
 
 ```csharp

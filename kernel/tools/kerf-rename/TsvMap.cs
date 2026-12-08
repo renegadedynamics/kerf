@@ -105,7 +105,7 @@ internal static class TsvMap
                     {
                         ISymbol member = index.Diagnostic(row.Old);
                         (string holderName, string newName) = SplitLast(row.New);
-                        // A holder renamed by a type row (SketchCodes to SketchingDiagnostics) is found by its old name
+                        // A holder renamed by a type row (SketchingDiagnostics to SketchingDiagnostics) is found by its old name
                         INamedTypeSymbol holder = index.Type(holderName)
                             ?? rows.Where(r => r.Kind == "type" && r.New == holderName).Select(r => index.Type(r.Old)).FirstOrDefault(t => t is not null)
                             ?? throw new ResolveException("no holder " + holderName + " (add it first)");
@@ -295,7 +295,7 @@ internal static class TsvMap
 
         public INamedTypeSymbol? Type(string name)
         {
-            // Kerf.Built<TShape> -> Kerf.Built`1; nested types by dots or pluses
+            // Kerf.ShapeWithHistory<TShape> -> Kerf.ShapeWithHistory`1; nested types by dots or pluses
             string metadata = System.Text.RegularExpressions.Regex.Replace(name, @"<([^<>]*)>", m => "`" + (m.Groups[1].Value.Count(c => c == ',') + 1));
             string[] parts = metadata.Split('.');
             for (int nested = 0; nested < parts.Length; nested++)

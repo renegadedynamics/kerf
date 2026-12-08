@@ -296,7 +296,7 @@ public class TopologyOracleTests(ITestOutputHelper output)
                 var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
                 foreach (Twin<N.TopoDS_Shape, Shape> aS in aShapes)
                 {
-                    theOracle.Same((int)aS.N.ShapeType(), (int)aS.P.Type, "ShapeType");
+                    theOracle.Same((int)aS.N.ShapeType(), (int)aS.P.Type, "ShapeKind");
                     theOracle.Same((int)aS.N.Orientation(), (int)aS.P.Orientation, "Orientation");
                     theOracle.Same(aS.N.NbChildren(), aS.P.ChildCount, "NbChildren");
                     theOracle.Same(aS.N.Location().IsIdentity(), aS.P.Placement.IsIdentity, "Location.IsIdentity");

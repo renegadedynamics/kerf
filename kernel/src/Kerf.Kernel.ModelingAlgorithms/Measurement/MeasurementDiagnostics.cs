@@ -17,11 +17,11 @@ public static class MeasurementDiagnostics
     public static DiagnosticCode BoxFallback { get; } = new("measurement.box-fallback");
 
     /// <summary>The code of a measured box's note: <c>measurement.box-measured</c>, public as the kernel's
-    /// <c>MeasureOperations.BoxMeasured</c>.</summary>
+    /// <c>MeasurementDiagnostics.BoxMeasured</c>.</summary>
     public static DiagnosticCode BoxMeasured { get; } = new("measurement.box-measured");
 
     /// <summary>The code of the failure a box that isn't known gives where its size is asked: <c>measurement.box-unknown</c>,
-    /// public as the kernel's <c>MeasureOperations.BoxUnknown</c>, beside the other measurement codes.</summary>
+    /// public as the kernel's <c>MeasurementDiagnostics.BoxUnknown</c>, beside the other measurement codes.</summary>
     public static DiagnosticCode BoxUnknown { get; } = new("measurement.box-unknown");
 
     /// <summary>

@@ -7,7 +7,7 @@ namespace Kerf.Geometry;
 /// <summary>
 /// A box in any orientation: a centre, three orthonormal axes and the half-lengths along them. It replaces OCCT's
 /// <c>Bnd_OBB</c> (a mutable struct) in the public API; the measurement area builds them
-/// (<c>MeasureOperations.OrientedBox</c>).
+/// (<c>MeasureOperations.OrientedBounds</c>).
 /// </summary>
 /// <remarks><c>default(OrientedBox)</c> is <see cref="Empty"/>: it contains nothing. Equality is exact.</remarks>
 public readonly struct OrientedBox : IEquatable<OrientedBox>

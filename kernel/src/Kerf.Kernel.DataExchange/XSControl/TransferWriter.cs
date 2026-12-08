@@ -228,7 +228,7 @@ internal class TransferWriter : Transient
         try
         {
             PrintStats(_transferMode);
-            sout.Append("******        Transferring Shape, ShapeType = ");
+            sout.Append("******        Transferring Shape, ShapeKind = ");
             sout.Append((int)aShape.Type); // the enumeration's value, as C++ streams it
             sout.Append("                      ******");
             sout.Append('\n');

@@ -959,7 +959,7 @@ public class TangentRadiusArc : BaseEdgeObject
         var arc2 = Edge.MakeCircle(radius, new Plane(centerPoint2, start - centerPoint2, arcNormal));
         if (arc2.TangentAt(0).Dot(startTangent) < 0)
             arc2 = arc2.Reversed(reconstruct: true);
-        return CurveObjects.ShortestTrimmed(l, arc, arc2) ?? throw CurveObjects.NotReached($"JernArc doesn't intersect arc limit {l}");
+        return CurveObjects.ShortestTrimmed(l, arc, arc2) ?? throw CurveObjects.NotReached($"TangentRadiusArc doesn't intersect arc limit {l}");
     }
 }
 

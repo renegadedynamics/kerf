@@ -81,7 +81,7 @@ public static partial class Shape3DExtensions
                                         // An edge it would leave sharp, named (decision 2972)
                                         ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message
                                         ?? (chamfered.Diagnostics.Any(d => d.Code == FilletDiagnostics.TimedOut)
-                                            ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its time limit of {Formatting.Number((options ?? Kerf.Fillets.ChamferOptions.Default).Timeout.TotalSeconds)} s; try another length, or a longer limit (ChamferOptions.TimeLimit; Timeout.InfiniteTimeSpan for none)."
+                                            ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its time limit of {Formatting.Number((options ?? Kerf.Fillets.ChamferOptions.Default).Timeout.TotalSeconds)} s; try another length, or a longer limit (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none)."
                                             : chamfered.TryGetInvalid(out _) ? "" : $"The chamfer with a length of {Formatting.Number(length)} failed; try a smaller length."),
                                         chamfered);
             var result = Shape3DExtensions.Make3DResult(built.Shape);

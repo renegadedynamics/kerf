@@ -73,7 +73,7 @@ internal static class ShapeCasts
     public static CompositeSolid CompSolid(in Shape shape)
     {
         Standard_TypeMismatch_Raise_if(shape.IsDefault ? false : shape.Type != ShapeKind.CompositeSolid,
-                                       "TopoDS::CompSolid");
+                                       "TopoDS::CompositeSolid");
         return new CompositeSolid(shape.TShape(), shape.Placement, shape.Orientation);
     }
 

@@ -65,7 +65,7 @@ internal class BuildShapeSet
         }
         else
         {
-            throw new ProgramErrorException("ShapeSet : bad ShapeType");
+            throw new ProgramErrorException("ShapeSet : bad ShapeKind");
         }
 
         _checkShape = false; // temporary NYI

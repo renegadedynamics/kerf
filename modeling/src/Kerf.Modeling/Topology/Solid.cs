@@ -646,7 +646,7 @@ public static partial class SolidExtensions
                                           + (measured is not { } strays ? ""
                                              : $"; it strays from the taper's sides by up to {outline.Distance(strays)}"
                                                + (strays.Largest > deviationLimit
-                                                   ? $", further than the limit of {TaperOutline.Millimetres(deviationLimit)} (ExtrudeOptions.TaperDeviationLimit): Kerf can't loft this outline nearer the taper than that"
+                                                   ? $", further than the limit of {TaperOutline.Millimetres(deviationLimit)} (ModelExtrudeOptions.MaxTaperDeviation): Kerf can't loft this outline nearer the taper than that"
                                                    : "")), true, measured, false);
                     else if (measured is not { } deviation)
                         unconfirmed = (i, $"couldn't be measured against the taper: {why2}", false, null, false);
@@ -656,7 +656,7 @@ public static partial class SolidExtensions
                         // A larger limit accepts it only where its volume is within the bound too; otherwise the volume's
                         // rule refuses it at any limit, and the words say so rather than offer a limit that can't help
                         unconfirmed = (i, $"strays from the taper's sides by up to {outline.Distance(deviation)}, further than the limit of "
-                                          + $"{TaperOutline.Millimetres(deviationLimit)} (ExtrudeOptions.TaperDeviationLimit): Kerf can't {(ruled[i] is null ? "loft" : "build")} this outline "
+                                          + $"{TaperOutline.Millimetres(deviationLimit)} (ModelExtrudeOptions.MaxTaperDeviation): Kerf can't {(ruled[i] is null ? "loft" : "build")} this outline "
                                           + $"nearer the taper than that. That {noun} holds {TaperOutline.Percent(volumeError)} its taper's volume"
                                           + (Math.Abs(volumeError) > MostVolumeError
                                               ? $", past the {TaperOutline.Percent(MostVolumeError, signed: false)} Kerf accepts, so no limit would accept it"

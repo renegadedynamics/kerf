@@ -19,7 +19,7 @@ using Kerf.Construction;
 //   TestSurfaceHoles: monkey-patch or mock OCCT/build123d internals.
 // - test_a_face_has_no_mass_or_volume: mass() is not yet ported; only the volume is checked.
 // Translated: builder-made objects become direct-API shapes (Box, Cylinder, Cone, Sphere, Torus, Rectangle, Circle,
-// Ellipse, Triangle, RegularPolygon, Polyline, Spline, JernArc, PolarLocations, BuildSketch/make_face in
+// Ellipse, Triangle, RegularPolygon, Polyline, Spline, TangentRadiusArc, PolarLocations, BuildSketch/make_face in
 // test_make_holes and test_axes_of_symmetry, the RegularPolygon prism in test_geometry). test_axes_of_symmetry checks
 // the number of axes only, as the Python's other two assertions are on generators and always pass.
 // test_wire is SingleWire (the C# name of wire(); a method can't be named after the Wire type it uses).
@@ -1018,7 +1018,7 @@ public class FaceTests
         Check.Is<Face>(revolved);
         Check.AlmostEqual(2 * Math.PI * 3 * 2, revolved.Area, 5);
 
-        // JernArc(l1 @ 1, l1 % 1, 1, 90): a quarter circle about (2, 2) from (3, 2) to (2, 3)
+        // TangentRadiusArc(l1 @ 1, l1 % 1, 1, 90): a quarter circle about (2, 2) from (3, 2) to (2, 3)
         var l2 = Edge.MakeThreePointArc(l1.PositionAt(1), new Point3D(2 + Math.Sqrt(0.5), 2 + Math.Sqrt(0.5), 0), new Point3D(2, 3, 0));
         var w1 = Wire.Make([l1, l2]);
         var revolvedShell = Shell.Revolve(w1, 180, Axis.Y);

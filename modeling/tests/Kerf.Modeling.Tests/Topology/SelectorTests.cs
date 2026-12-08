@@ -17,7 +17,7 @@ public class SelectorTests
     {
         var selector = new Selector(ShapeKind.Face, [new Selector.OfGeometryKind(GeometryKind.Plane), new Selector.GroupByAxis(Axis.Z, -1)]);
         Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z).Last().Upcast().ToList(), selector.Apply(Part).Value.ToList());
-        Assert.Equal("Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last()", selector.ToString());
+        Assert.Equal("Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z).Last()", selector.ToString());
         Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z)[^1].Upcast().ToList(), selector.Apply(Part).Value.ToList());
     }
 
@@ -191,7 +191,7 @@ public class SelectorTests
         var foot = BossPlate.Edges().Where(GeometryKind.Circle).GroupBy(Axis.Z).First().Single();
         var found = Selector.For(BossPlate, foot);
         Assert.Equal(
-            ["Edges().Where(GeomType.Circle).GroupBy(Axis.Z).First()", "Edges().GroupBy(ShapeKey.Distance).First()", "Edges().GroupBy(Axis.Z)[2].Where(GeomType.Circle)"],
+            ["Edges().Where(GeometryKind.Circle).GroupBy(Axis.Z).First()", "Edges().GroupBy(ShapeKey.Distance).First()", "Edges().GroupBy(Axis.Z)[2].Where(GeometryKind.Circle)"],
             found.Select(s => s.ToString()));
         AllPickExactly(BossPlate, [foot], found);
     }

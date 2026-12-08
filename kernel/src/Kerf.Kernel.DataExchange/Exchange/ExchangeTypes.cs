@@ -71,7 +71,7 @@ public sealed record ModelNode
     /// The length units the file a model was read from declares, by the names it gives them ("INCH", "millimetre"), each
     /// once, in the order met; set on the root of a model read from STEP, whose lengths were converted from them to
     /// millimetres (decision 2707), and empty otherwise. A unit the file converts from another without naming it is the
-    /// empty name, "" (decision 2815; <c>Step.UnitUnnamed</c> warns of it with its size).
+    /// empty name, "" (decision 2815; <c>ExchangeDiagnostics.UnitUnnamed</c> warns of it with its size).
     /// </summary>
     public ImmutableArray<string> FileUnits { get; init; } = [];
 

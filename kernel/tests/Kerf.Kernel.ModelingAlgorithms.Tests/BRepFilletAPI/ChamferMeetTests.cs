@@ -574,7 +574,7 @@ public class ChamferMeetTests
         }
         Assert.False(chamfered.IsSuccess);
         Assert.Equal(FilletDiagnostics.TimedOut, chamfered.Error!.Code);
-        Assert.Contains("limit of 1 s (ChamferOptions.TimeLimit; Timeout.InfiniteTimeSpan for none)", chamfered.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("limit of 1 s (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none)", chamfered.Error.Message, StringComparison.Ordinal);
         Assert.True(chamfered.Diagnostics.Length > 1); // ChFi3d's own failure, or its invalid result's, after it
 
         // Read as the construction started and at its first look, where it stopped: it went no further

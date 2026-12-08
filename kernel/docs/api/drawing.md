@@ -133,7 +133,7 @@ var sheet = new Sheet(PageSize.A3)            // landscape; PageOrientation.Port
     Views = [new SheetView(part.ProjectLines(Camera.Front).Value, new Point2D(120, 180), 0.5)],   // 1:2, centred there
 };
 Result<LineDrawing> drawn = sheet.Draw();
-string svg = Svg.WriteToString(drawn.Value, sheet.PageOptions());
+string svg = Svg.WriteToString(drawn.Value, sheet.ToSvgOptions());
 ```
 
 - **Paper:** ISO A0 to A10 and US letter, legal and ledger (build123d's `PageSize`), with ANSI C, D and E; `AnsiA` is
@@ -146,7 +146,7 @@ string svg = Svg.WriteToString(drawn.Value, sheet.PageOptions());
   millimetres to the drawing's unit); its curves are transformed, its notes made again at the scale.
 - **`Draw`** gives the sheet as one `LineDrawing` in millimetres from the paper's bottom left corner, so it is written
   as any drawing is: `Svg` on a page of the paper's size with `PageOptions` (or any `SvgOptions` with `PageOptions(style)`),
-  Kerf.Modeling's `ExportDxf.AddDrawing` as it is. A view outside the border or over the title block, and an entry wider
+  Kerf.Modeling's `ExportDxf.WithDrawing` as it is. A view outside the border or over the title block, and an entry wider
   than its cell, are warnings (`drawing.sheet-overflow`); an entry the default font can't set fails.
 
 ## Pictures

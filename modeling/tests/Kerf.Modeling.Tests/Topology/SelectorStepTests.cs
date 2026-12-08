@@ -19,7 +19,7 @@ public class SelectorStepTests
 
     public static TheoryData<string, Selector.Stage> Faces => new()
     {
-        { "WhereNot(GeomType.Plane)", new Selector.NotOfGeometryKind(GeometryKind.Plane) },
+        { "WhereNot(GeometryKind.Plane)", new Selector.NotOfGeometryKind(GeometryKind.Plane) },
         { "ParallelTo(Axis.X, tolerance: 0.001)", new Selector.ParallelTo(Axis.X, 0.001) },
         { "NotParallelTo(Axis.Z)", new Selector.NotParallelTo(Axis.Z) },
         { "ParallelTo(Plane.XY)", new Selector.ParallelToPlane(Plane.XY) },
@@ -42,7 +42,7 @@ public class SelectorStepTests
     // What each step's C# does, run as LINQ on the plate's faces
     private static ShapeList<Face> Expected(string call) => call switch
     {
-        "WhereNot(GeomType.Plane)" => Plate.Faces().WhereNot(GeometryKind.Plane),
+        "WhereNot(GeometryKind.Plane)" => Plate.Faces().WhereNot(GeometryKind.Plane),
         "ParallelTo(Axis.X, tolerance: 0.001)" => Plate.Faces().ParallelTo(Axis.X, tolerance: 0.001),
         "NotParallelTo(Axis.Z)" => Plate.Faces().NotParallelTo(Axis.Z),
         "ParallelTo(Plane.XY)" => Plate.Faces().ParallelTo(Plane.XY),
@@ -106,7 +106,7 @@ public class SelectorStepTests
             new Selector.Between(Axis.Z, 4.5, 5.5),
             new Selector.OrderByKey(ShapeKey.Length, Descending: true),
         ]);
-        Assert.Equal("Edges().Where(GeomType.Line).NotParallelTo(Axis.Z).Between(Axis.Z, 4.5, 5.5).OrderByDescending(ShapeKey.Length)", steps.ToString());
+        Assert.Equal("Edges().Where(GeometryKind.Line).NotParallelTo(Axis.Z).Between(Axis.Z, 4.5, 5.5).OrderByDescending(ShapeKey.Length)", steps.ToString());
         var expected = Plate.Edges().Where(GeometryKind.Line).NotParallelTo(Axis.Z).Between(Axis.Z, 4.5, 5.5).OrderByDescending(ShapeKey.Length);
         Assert.Equal(8, expected.Count);
         Assert.Equal(expected.Select(e => (Shape)e), steps.Apply(Plate).Value, ShapeComparer.Same);

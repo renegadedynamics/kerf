@@ -141,7 +141,7 @@ public static class FeatureOperations
                     MakerOutcome.Positive(Math.Abs(options.Height), nameof(options));
                     break;
                 case ExtrudeExtent.Face:
-                    until = options.Face is { IsDefault: false } f ? f : throw new KernelArgumentException("ExtrudeLimit.Face needs the face.", nameof(options));
+                    until = options.Face is { IsDefault: false } f ? f : throw new KernelArgumentException("ExtrudeExtent.Face needs the face.", nameof(options));
                     break;
                 case ExtrudeExtent.End or ExtrudeExtent.ThroughAll:
                     break;

@@ -5,15 +5,15 @@
 
 ## Main types
 
-`Shape` and the typed `Vertex`, `Edge`, `Wire`, `Face`, `Shell`, `Solid`, `CompSolid`, `Compound` (README section 5);
-`ShapeType`, `Orientation`, `Containment` (from TopAbs); `Placement` (from `TopLoc_Location`). New: `IShape`, `IShape<T>`, `IShape1D`, `IShape2D`, `IShape3D`,
+`Shape` and the typed `Vertex`, `Edge`, `Wire`, `Face`, `Shell`, `Solid`, `CompositeSolid`, `Compound` (README section 5);
+`ShapeKind`, `Orientation`, `Containment` (from TopAbs); `Placement` (from `TopLoc_Location`). New: `IShape`, `IShape<T>`, `IShape1D`, `IShape2D`, `IShape3D`,
 `ShapeComparer`, `ShapeHistory`, `ShapeGraph`, `EdgeCurve`, `FaceSurface`, `WireCurve`, `SubShapes<T>`.
 
 ```csharp
 public readonly struct Shape
 {
     // identity and placement
-    public ShapeType Type { get; }  public Orientation Orientation { get; }  public Placement Placement { get; }
+    public ShapeKind Type { get; }  public Orientation Orientation { get; }  public Placement Placement { get; }
     public bool IsNull { get; }
     public Shape Reversed();  public Shape Oriented(Orientation orientation);
     public Shape Located(Placement placement);                 // replaces the placement
@@ -23,7 +23,7 @@ public readonly struct Shape
     // traversal
     public int ChildCount { get; }
     public SubShapes<Shape> Children { get; }                   // TopoDS_Iterator: struct enumerator, no allocation
-    public SubShapes<TShape> Explore<TShape>(ShapeType? avoid = null) where TShape : struct, IShape<TShape>;  // TopExp_Explorer
+    public SubShapes<TShape> Explore<TShape>(ShapeKind? avoid = null) where TShape : struct, IShape<TShape>;  // TopExp_Explorer
     public ImmutableArray<Vertex> Vertices();                   // unique (IsSame), in exploration order: TopExp.MapShapes
     public ImmutableArray<Edge> Edges();  public ImmutableArray<Wire> Wires();  public ImmutableArray<Face> Faces();
     public ImmutableArray<Shell> Shells();  public ImmutableArray<Solid> Solids();
@@ -40,7 +40,7 @@ public readonly struct Shape
 public static class ShapeFactories   // static extension members, raw assembly: no sewing, no checks
 {
     // Compound.Create(IEnumerable<Shape>), Wire.Create(IEnumerable<Edge>), Shell.Create(IEnumerable<Face>),
-    // Solid.Create(IEnumerable<Shell>), CompSolid.Create(IEnumerable<Solid>)
+    // Solid.Create(IEnumerable<Shell>), CompositeSolid.Create(IEnumerable<Solid>)
 }
 
 public readonly struct Vertex { public Point3D Point { get; } public double Tolerance { get; } }
@@ -116,9 +116,9 @@ public sealed class ShapeHistory
 public sealed class ShapeGraph                                  // TopExp.MapShapesAndAncestors, built once per shape
 {
     public static ShapeGraph Build(Shape root);
-    public IReadOnlyList<Shape> Ancestors(Shape shape, ShapeType ancestorType);
+    public IReadOnlyList<Shape> Ancestors(Shape shape, ShapeKind ancestorType);
     public int IndexOf(Shape shape);                            // 0-based, -1 when absent
-    public IReadOnlyList<Shape> All(ShapeType type);
+    public IReadOnlyList<Shape> All(ShapeKind type);
 }
 ```
 
@@ -131,8 +131,8 @@ foreach (Face face in solid.AllFaces())
 ```
 
 ```csharp
-var graph = ShapeGraph.Build(solid);
-IReadOnlyList<Shape> facesOfEdge = graph.Ancestors(edge, ShapeType.Face);
+var graph = ShapeGraph.Of(solid);
+IReadOnlyList<Shape> facesOfEdge = graph.Ancestors(edge, ShapeKind.Face);
 ```
 
 ```csharp
@@ -147,8 +147,8 @@ Compound assembly = Compound.Create([part1, part2.Moved(Transform3D.Translation(
 ```csharp
 switch (shape.Type)
 {
-    case ShapeType.Solid: Measure((Solid)shape); break;
-    case ShapeType.Face when shape.TryAs(out Face face): Show(face); break;
+    case ShapeKind.Solid: Measure((Solid)shape); break;
+    case ShapeKind.Face when shape.TryAs(out Face face): Show(face); break;
 }
 ```
 
@@ -158,11 +158,11 @@ switch (shape.Type)
 |---|---|
 | `TopoDS_Shape`, `TopoDS_Edge`… | `Shape`, `Edge`… |
 | `TopoDS.Edge(s)` | `(Edge)s`, `s.As<Edge>()`, `s.TryAs(out Edge e)` |
-| `TopAbs_ShapeEnum.TopAbs_FACE`, `TopAbs_Orientation`, `TopAbs_State` | `ShapeType.Face`, `Orientation`, `Containment` |
+| `TopAbs_ShapeEnum.TopAbs_FACE`, `TopAbs_Orientation`, `TopAbs_State` | `ShapeKind.Face`, `Orientation`, `Containment` |
 | `TopLoc_Location` | `Placement` |
 | `shape.ShapeType()`, `NbChildren()`, `Closed()`, `Location()` | `Type`, `ChildCount`, `IsClosed`, `Placement` |
 | `TopoDS_Iterator` | `shape.Children` |
-| `TopExp_Explorer` | `shape.Explore<T>()` |
+| `TopExp_Explorer` | `shape.SubShapes<T>()` |
 | `TopExp.MapShapes`, `MapShapesAndAncestors`, `FirstVertex`, `LastVertex` | `Faces()`…, `ShapeGraph`, `Edge.FirstVertex`… |
 | `TopTools_IndexedMapOfShape`, `…DataMapOfShapeShape`, `…ListOfShape` | `ShapeGraph`; `Dictionary<Shape, T>(ShapeComparer.Same)`; `ImmutableArray<Shape>` |
 | `TopTools_ShapeMapHasher` | `ShapeComparer.Same`, `ShapeComparer.Equal` |

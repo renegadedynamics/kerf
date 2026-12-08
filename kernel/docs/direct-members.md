@@ -50,7 +50,7 @@ Measured: 4,526 members; called directly 4,319; of them checked 4,317; no direct
 
 - `get_CheckResult()`
 
-## `Kerf.Construction.FillBoundary`
+## `Kerf.Construction.FillConstraint`
 
 - `set_Support(Face?)`
 
@@ -359,7 +359,7 @@ Measured: 4,526 members; called directly 4,319; of them checked 4,317; no direct
 - `get_Tolerance()`
 - `set_CheckResult(Boolean)`
 
-## `Kerf.Healing.UnifyOptions`
+## `Kerf.Healing.SimplifyOptions`
 
 - `get_CheckResult()`
 - `set_AllowInternalEdges(Boolean)`
@@ -386,7 +386,7 @@ Measured: 4,526 members; called directly 4,319; of them checked 4,317; no direct
 
 ## `Kerf.Measurement.DistanceSolution`
 
-- `.ctor(Point3D, Point3D, SupportKind, Shape, Point2D, SupportKind, Shape, Point2D)`
+- `.ctor(Point3D, Point3D, ClosestFeatureKind, Shape, Point2D, ClosestFeatureKind, Shape, Point2D)`
 
 ## `Kerf.Measurement.LineHit`
 
@@ -440,7 +440,7 @@ Measured: 4,526 members; called directly 4,319; of them checked 4,317; no direct
 - `get_CheckResult()`
 - `set_CheckResult(Boolean)`
 
-## `Kerf.Topology.CompSolid`
+## `Kerf.Topology.CompositeSolid`
 
 - `get_Placement()`
 

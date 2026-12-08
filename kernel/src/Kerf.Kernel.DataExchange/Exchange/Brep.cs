@@ -92,7 +92,7 @@ public static class Brep
         {
             using OperationContext.Scope shared = BrepReadBudget.Enter(
                 Bound(limits.MaxPlacementItems, "ReadLimits.MaxPlacementItems", items, "BrepBudget.PlacementItems"),
-                Bound(limits.MaxTraversalSteps, "ReadLimits.MaxWalkSteps", steps, "BrepBudget.WalkSteps"),
+                Bound(limits.MaxTraversalSteps, "ReadLimits.MaxTraversalSteps", steps, "BrepBudget.TraversalSteps"),
                 Bound(limits.MaxSubShapes, "ReadLimits.MaxSubShapes", subShapes, "BrepBudget.SubShapes"));
             counts = BrepReadBudget.Current!;
             return Read(stream, limits, counts, cancellationToken);

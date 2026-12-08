@@ -134,7 +134,7 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
     }
 
     /// <summary>
-    /// The viewer's deflection for a shape: 0.1% of its bounding box's diagonal (build123d.NET's MeshTolerances.For), from
+    /// The viewer's deflection for a shape: 0.1% of its bounding box's diagonal (build123d.NET's MeshOptions.For), from
     /// the box OCCT computes (<see cref="OcctLooseBox"/>), not Kerf's own.
     /// </summary>
     /// <remarks>

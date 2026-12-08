@@ -67,7 +67,7 @@ public static class ShapeFactory   // static extension members
     // Wire.FromEdges(IEnumerable<Edge>)                                                         -> Result<Wire>   (in the order given, each edge
     //                                     meeting the wire so far; one that doesn't fails it, construction.wire-not-connected naming
     //                                     the edge by its index, value `edge`, and its nearest end's distance, `gap`; decision 3000)
-    // Wire.Connect(IEnumerable<Edge>)                                                           -> Result<Wire>   (the edges in any order)
+    // Wire.FromEdgesInAnyOrder(IEnumerable<Edge>)                                                           -> Result<Wire>   (the edges in any order)
     // Wire.Polygon(ReadOnlySpan<Point3D>, bool closed)                                           -> Result<Wire>
     // Face.FromWire(Wire, bool onlyPlane = false), Face.FromWires(Wire outer, IEnumerable<Wire> holes)  -> Result<Face>
     // Face.FromSurface(Surface, (Interval U, Interval V)? bounds = null, Wire? boundary = null)    -> Result<Face>
@@ -93,8 +93,8 @@ public static class Projections
 
 public static class Surfaces
 {
-    public static Result<Built<Face>> Fill(IReadOnlyList<FillBoundary> boundaries, FillOptions? options = null, …);
-    // FillBoundary: an Edge with a Continuity (C0, G1, G2) and an optional support Face; FillOptions: degree, points on curve, iterations, tolerances
+    public static Result<Built<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = null, …);
+    // FillConstraint: an Edge with a Continuity (C0, G1, G2) and an optional support Face; FillOptions: degree, points on curve, iterations, tolerances
 }
 ```
 

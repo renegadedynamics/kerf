@@ -8,7 +8,7 @@ changes are listed for Bento in [10m2-bento.md](10m2-bento.md).
 
 ## Enums
 
-Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millimeter` (`Unit.Millimeter.Symbol()` gives `"mm"`). `Intrinsic` and
+Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `Unit.Millimeter` (`Unit.Millimeter.Symbol()` gives `"mm"`). `Intrinsic` and
 `Extrinsic` keep their axis names (`Intrinsic.XYZ`). A parameter that accepts either one is a
 `RotationOrder`, which both convert to implicitly.
 
@@ -39,7 +39,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `axis.position = …`, `axis.direction = …` | `axis.WithPosition(…)`, `axis.WithDirection(…)` |
 | `axis & other` (returns a union of types) | `axis.Intersect(other)`: an `IGeometry?`; pattern-match with `is Vector v` |
 | `location.position = …`, `.orientation = …` | `WithPosition(…)`, `WithOrientation(…)` |
-| `location ** n` | `location.Pow(n)` |
+| `location ** n` | `location.Power(n)` |
 | `tuple(location)` | `var (position, orientation) = location;` |
 | `location.wrapped` | `ToPlacement()` (the kernel's placement), `ToTransform3D()` |
 | `Rot` | `Rotation` (or `using Rot = Kerf.Modeling.Rotation;`) |
@@ -65,7 +65,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `GeomEncoder` (JSON) | Not yet ported |
 | `Vector(vertex)` | `vertex.Point` |
 | `Plane(face)`, `BoundBox(shape)` | `new Plane(face)`, `shape.Bounds()` |
-| `plane.to_local_coords(shape)` | `plane.ToLocalCoords(shape)` (keeps the shape's class) |
+| `plane.to_local_coords(shape)` | `plane.ToLocalCoordinates(shape)` (keeps the shape's class) |
 
 ## Topology
 
@@ -94,13 +94,13 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `edge.trim(a, b)` with floats or points | `Trim(a, b)`: each a `CurvePosition`, from a `double`, a `Vector` or a `Vertex` |
 | `ShapeList.first`, `.last`, `shapes[-1]` | LINQ's `First()`, `Last()`; `shapes[^1]` |
 | `filter_by(lambda)`, `sort_by(lambda)` | LINQ's `Where(e => …)`, `OrderBy(e => …)` (then `ToShapeList()` for a list) |
-| `filter_by(GeomType.LINE)`, `filter_by(Axis.Z)`, `filter_by(Plane.XY)`, `reverse=True` | `Where(GeomType.Line)`, `ParallelTo(Axis.Z)`, `ParallelTo(Plane.XY)`; `WhereNot(…)`, `NotParallelTo(…)` |
+| `filter_by(GeometryKind.LINE)`, `filter_by(Axis.Z)`, `filter_by(Plane.XY)`, `reverse=True` | `Where(GeometryKind.Line)`, `ParallelTo(Axis.Z)`, `ParallelTo(Plane.XY)`; `WhereNot(…)`, `NotParallelTo(…)` |
 | `filter_by(Edge.is_closed)` (a `property`, or its name) | `Where(e => e.IsClosed)`; names aren't taken (unit 10M2) |
 | `filter_by_position(Axis.Z, min, max, inclusive=(a, b))` | `Between(Axis.Z, min, max, includeMinimum: a, includeMaximum: b)` |
 | `sort_by(Axis.Z)`, `sort_by(SortBy.AREA)`, `reverse=True` | `OrderBy(Axis.Z)`, `OrderBy(ShapeKey.Area)`; `OrderByDescending(…)` |
 | `sort_by_distance(other)` | `OrderByDistanceTo(other)`, `OrderByDescendingDistanceTo(other)` |
 | `group_by(Axis.Z)`, `group_by(SortBy.LENGTH)`, `group_by(lambda)` | `GroupBy(Axis.Z)`, `GroupBy(ShapeKey.Length)`, `GroupByValue(e => …)`: a `ShapeGroups<T, TKey>`; `GroupByConvexity()` for the enum |
-| `list > Axis.Z`, `list < Axis.Z`, `list | GeomType.LINE`, `list >> Axis.Z`, `list << Axis.Z` | `OrderBy(Axis.Z)`, `OrderByDescending(Axis.Z)`, `Where(GeomType.Line)`, `GroupBy(Axis.Z).Last()`, `GroupBy(Axis.Z).First()` |
+| `list > Axis.Z`, `list < Axis.Z`, `list | GeometryKind.LINE`, `list >> Axis.Z`, `list << Axis.Z` | `OrderBy(Axis.Z)`, `OrderByDescending(Axis.Z)`, `Where(GeometryKind.Line)`, `GroupBy(Axis.Z).Last()`, `GroupBy(Axis.Z).First()` |
 | (none: a Kerf addition) | `Selector`, a selection as a value (`Edges().GroupBy(Axis.Z).Last()`) that applies to a changed model; `Selector.For(shape, picked)` finds selectors for a picked face, edge or vertex, or a set of them (the guide's section 4) |
 | `list + list`, `list - list`, `list & list` | `AddRange`, `Except`, `Intersect` (a `ShapeList`) |
 | `compound.get_type(Solid)` | `ElementsOfType<Solid>()` |
@@ -111,7 +111,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `warnings.warn` | `using var w = Warnings.Capture();` then `w.Messages`: per operation, not global |
 | `topo_explore_connected_edges`, `edges_to_wires`, … | `edge.ConnectedEdges`, `edge.ConnectedFaces`, `Wire.Combine`, …; `Vertex.CommonVertex` |
 | `topo_distance_to(shapes)` | Internal |
-| `show_topology("Face")` | `ShowTopology(ShapeType.Face)` |
+| `show_topology("Face")` | `ShowTopology(ShapeKind.Face)` |
 | `filter_by_value(Edge.length, 3)` | `WithValue(e => e.Length, 3)` or `WithValue(ShapeKey.Length, 3)`; `WithoutValue(…)` for the rest |
 | `ShapeHistory.merge` (in place), on `ModelHistory` | `Merge` returns a new record |
 | `shape.mesh(tol)` (in place) | Not ported: a shape holds no mesh; `Triangulate` gives one (unit 10M1) |
@@ -129,7 +129,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `mode=Mode.PRIVATE` | Not ported |
 | `box.box_height`, `rect.rectangle_height` | `Height`, `Height` (as Python names them) |
 | `Line(p1, p2)`, `Polyline(*pts, close=…)` | `new Line(p1, p2)`, `new Polyline(pts, close: …)` or `new Polyline(p1, p2, …)` |
-| `CenterArc(c, r, start, arc_size)` with a float or a limit (`Shape`, `Axis`, …) | Two overloads: `double arcSize`, or a `CurveLimit` (from a shape, axis, location, plane or point); the same for `JernArc`, the conic arcs and `PolarLine`'s length |
+| `CenterArc(c, r, start, arc_size)` with a float or a limit (`Shape`, `Axis`, …) | Two overloads: `double arcSize`, or a `CurveExtent` (from a shape, axis, location, plane or point); the same for `TangentRadiusArc`, the conic arcs and `PolarLine`'s length |
 | `ConstrainedArcs(…, selector=lambda arcs: …)` | `new ConstrainedArcs(…, selector: arcs => …)`, the selector returning edges; `center_on` with two targets is `ConstrainedArcs.CenteredOn(…)` |
 | `GridLocations(…) * Circle(1)` | The same operator over the `LocationList` |
 | `Text(txt, font_size, font=, font_path=, font_style=, text_align=(h, v), align=, path=, position_on_path=, single_line_width=, rotation=)` | `new Text(txt, fontSize, font, fontPath, fontStyle, textAlign: (h, v), align, path, positionOnPath, singleLineWidth, rotation)`; `Operations.MakeText(…)` for a `Result<Text>` (unit 13E) |
@@ -171,10 +171,10 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `import_stl(path, model_unit)` | `Importers.ImportStl(stream or path, modelUnit, limits, token)`: a `Face` holding the triangles |
 | (none) | `Importers.ImportGltf(stream or path, modelUnit, limits, token)`: parts and assemblies with names and colours |
 | `export_brep(shape, path)` | `Exporters3D.ExportBrep(shape, stream or path)` |
-| `export_step(shape, path, unit, write_pcurves, precision_mode, timestamp=…)` | `Exporters3D.ExportStep(shape, stream or path, StepExportOptions, token)`: a `string` time stamp (`datetime.isoformat()`'s); assemblies, product names and colours on the the kernel backend, natively the shape's compound alone |
-| `export_stl(shape, path, tolerance, angular_tolerance, ascii_format)` | `Exporters3D.ExportStl(shape, stream or path, StlExportOptions, token)` |
-| `export_gltf(shape, path, unit, binary, linear_deflection, angular_deflection)` | `Exporters3D.ExportGltf(shape, stream or path, GltfExportOptions, token)`; to a stream, a `.gltf` embeds its buffer |
-| `Mesher(unit).add_shape(shape, linear_deflection, angular_deflection)` then `write("x.3mf")` | `Exporters3D.Export3mf(shape, stream or path, ThreeMfExportOptions, token)` |
+| `export_step(shape, path, unit, write_pcurves, precision_mode, timestamp=…)` | `Exporters3D.ExportStep(shape, stream or path, StepWriteOptions, token)`: a `string` time stamp (`datetime.isoformat()`'s); assemblies, product names and colours on the the kernel backend, natively the shape's compound alone |
+| `export_stl(shape, path, tolerance, angular_tolerance, ascii_format)` | `Exporters3D.ExportStl(shape, stream or path, StlWriteOptions, token)` |
+| `export_gltf(shape, path, unit, binary, linear_deflection, angular_deflection)` | `Exporters3D.ExportGltf(shape, stream or path, GltfWriteOptions, token)`; to a stream, a `.gltf` embeds its buffer |
+| `Mesher(unit).add_shape(shape, linear_deflection, angular_deflection)` then `write("x.3mf")` | `Exporters3D.ExportThreeMf(shape, stream or path, ThreeMfWriteOptions, token)` |
 | `ExportDXF(version=DXF2013, unit=Unit.MM, color, line_weight, line_type)` | `new ExportDxf(DxfVersion.R2013, Unit.Millimeter, color, lineWeight, lineType, tolerance)`: immutable, each `Add…` returning a new exporter; `DxfVersion.R12` as well (kernel decision 2011) |
 | `exporter.add_layer(name, color=, line_weight=, line_type=)` | `AddLayer(name, color, lineWeight, lineType)`; a duplicate name, a forbidden character or a weight DXF hasn't got is `ArgumentException` |
 | `exporter.add_shape(shape or shapes, layer="")` | `AddShape(shape, layer)`, `AddShape(shapes, layer)`; the layer must have been added (`""` is `"0"`) |
@@ -187,7 +187,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `ColorIndex.RED`, … `LIGHT_GRAY` | `ColorIndex.Red`, … `LightGray` |
 | `Export2D.LINETYPE_DEFS`, `LTYPE_SCALE`, `DEFAULT_LINE_WEIGHT`, `PARAMETRIC_TOLERANCE` | `Export2D.LineTypeDefinition(type)`, `LineTypeScale(unit)`, `DefaultLineWeight`, `ParametricTolerance` |
 | (none: async I/O) | `Importers.ImportBrepAsync`, `ImportStepAsync`, `ImportStlAsync`, `ImportGltfAsync`, `Exporters3D.ExportBrepAsync`, `ExportStepAsync`, `ExportStlAsync`, `ExportGltfAsync`, `Export3mfAsync` and `ExportDxf.WriteAsync`, by stream or path, with a token: the file read into memory asynchronously, then parsed, or made in memory, then written asynchronously (unit 14G; guide.md section 8). The modelling operations have no async forms (guide.md section 9) |
-| `ValueError` from a reader | `ArgumentException`; past an `ImportLimits` limit, `InvalidDataException` |
+| `ValueError` from a reader | `ArgumentException`; past an `ReadLimits` limit, `InvalidDataException` |
 | `FileNotFoundError` (no file, or `export_stl`'s missing folder) | `FileNotFoundException`, `DirectoryNotFoundException` (every exporter) |
 
 ## Not yet ported

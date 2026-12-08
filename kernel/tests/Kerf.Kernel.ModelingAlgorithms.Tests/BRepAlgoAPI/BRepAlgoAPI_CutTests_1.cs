@@ -1175,12 +1175,12 @@ public static class BRepAlgoAPI_CutTests_1
             // We'll perform a simplified version using the boxes directly
             Shape aResult = PerformCut(aBox1, aBox2);
 
-            // The original test expects a CompSolid result with surface area 750
+            // The original test expects a CompositeSolid result with surface area 750
             // Our simplified version will have different results, so we validate only surface area
             ValidateResult(aResult, 750.0); // Surface area only, no volume check
         }
 
-        // Test bcut_simple/M1: Complex face-based CompSolid operation (JAP60271)
+        // Test bcut_simple/M1: Complex face-based CompositeSolid operation (JAP60271)
         [Fact]
         public void ComplexFaceBasedCompSolidOperation_M1()
         {
@@ -1191,11 +1191,11 @@ public static class BRepAlgoAPI_CutTests_1
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(2, 2, 10), 5.0, 5.0, 5.0);
 
             // For this complex test involving face exploding and sewing, we'll approximate with a simpler cut
-            // operation The original test does: explode faces, cut specific faces, then sew into CompSolid
+            // operation The original test does: explode faces, cut specific faces, then sew into CompositeSolid
             // We'll perform a simplified version that approximates the expected geometry
             Shape aResult = PerformCut(aBox1, aBox2);
 
-            // The original test expects CompSolid with surface area 750
+            // The original test expects CompositeSolid with surface area 750
             ValidateResult(aResult, 750.0); // Surface area only, no volume check
         }
 

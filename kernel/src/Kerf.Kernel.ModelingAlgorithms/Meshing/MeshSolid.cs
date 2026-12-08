@@ -68,7 +68,7 @@ public static class MeshDiagnostics
     /// defaults mean; or the extent of its edges, so it may be finer or coarser, as
     /// the shape's size isn't known; its value <c>unbounded-edges</c> counting any edges left out as they have no finite box)
     /// and why the box isn't known (the box's reason, whose value <c>faces</c> it carries). Kerf's defaults
-    /// (<c>Renderer.DefaultMeshOptions</c>, Kerf.Modeling's <c>MeshTolerances.For</c> and so <c>Triangulate()</c>) give it.
+    /// (<c>Renderer.DefaultMeshOptions</c>, Kerf.Modeling's <c>MeshOptions.For</c> and so <c>Triangulate()</c>) give it.
     /// </summary>
     public static DiagnosticCode DeflectionEstimated { get; } = new("mesh.deflection-estimated");
 
@@ -344,7 +344,7 @@ public sealed partial class TriangleMesh
         if (estimate > options.MaxMemoryBytes)
         {
             return Result<MeshSolid>.Failure(Diagnostic.Error(MeshDiagnostics.LimitExceeded, string.Create(CultureInfo.InvariantCulture,
-                    $"The solid would have {faces.Count} faces and take about {estimate / 1e6:F0} MB, past the limit of {options.MaxMemoryBytes / 1e6:F0} MB (MeshSolidOptions.MemoryLimit): its flat faces are merged already, so the mesh has too many triangles off any plane to model with. Simplify it, or raise the limit where the memory is there."))
+                    $"The solid would have {faces.Count} faces and take about {estimate / 1e6:F0} MB, past the limit of {options.MaxMemoryBytes / 1e6:F0} MB (MeshSolidOptions.MaxMemoryBytes): its flat faces are merged already, so the mesh has too many triangles off any plane to model with. Simplify it, or raise the limit where the memory is there."))
                 .WithValue("faces", faces.Count).WithValue("estimate", estimate).WithValue(DiagnosticValue.Limit, options.MaxMemoryBytes));
         }
 

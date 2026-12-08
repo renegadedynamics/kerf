@@ -5,8 +5,8 @@ ChFiKPart, BRepBlend, Blend, BlendFunc, FilletSurf) and `Kerf.Engine.Fillets.Pla
 
 ## Main types
 
-New: `FilletOperations`, `FilletOptions`, `ChamferOptions`, `FilletShape` (Rational, QuasiAngular, Polynomial),
-`ChamferSpec` and `FilletSpec` (per-edge values).
+New: `FilletOperations`, `FilletOptions`, `ChamferOptions`, `FilletSurfaceForm` (Rational, QuasiAngular, Polynomial),
+`EdgeChamfer` and `EdgeFillet` (per-edge values).
 
 ```csharp
 public static class FilletOperations   // extension members on Shape and Face
@@ -14,23 +14,23 @@ public static class FilletOperations   // extension members on Shape and Face
     // 3D: BRepFilletAPI_MakeFillet
     public static Result<Built<Shape>> Fillet(Shape shape, IEnumerable<Edge> edges, double radius, FilletOptions? options = null,
                                               IProgress<double>? progress = null, CancellationToken cancellationToken = default);
-    public static Result<Built<Shape>> Fillet(Shape shape, IEnumerable<FilletSpec> edges, FilletOptions? options = null, …);
+    public static Result<Built<Shape>> Fillet(Shape shape, IEnumerable<EdgeFillet> edges, FilletOptions? options = null, …);
     // 3D: BRepFilletAPI_MakeChamfer
     public static Result<Built<Shape>> Chamfer(Shape shape, IEnumerable<Edge> edges, double distance, ChamferOptions? options = null, …);
-    public static Result<Built<Shape>> Chamfer(Shape shape, IEnumerable<ChamferSpec> edges, ChamferOptions? options = null, …);
+    public static Result<Built<Shape>> Chamfer(Shape shape, IEnumerable<EdgeChamfer> edges, ChamferOptions? options = null, …);
     // 2D, on a planar face's vertices: BRepFilletAPI_MakeFillet2d
     public static Result<Built<Face>> Fillet2D(Face face, IEnumerable<Vertex> vertices, double radius);
     public static Result<Built<Face>> Chamfer2D(Face face, IEnumerable<Vertex> vertices, double distance, double? distance2 = null);
     public static Result<Built<Face>> Chamfer2D(Face face, Vertex vertex, double distance, double angle);
 }
 
-public readonly record struct FilletSpec(Edge Edge, double Radius, double? EndRadius = null);  // EndRadius: linear variation
-public readonly record struct ChamferSpec(Edge Edge, double Distance, double? Distance2 = null, double? Angle = null, Face? ReferenceFace = null);
+public readonly record struct EdgeFillet(Edge Edge, double Radius, double? EndRadius = null);  // EndRadius: linear variation
+public readonly record struct EdgeChamfer(Edge Edge, double Distance, double? Distance2 = null, double? Angle = null, Face? ReferenceFace = null);
 
 public sealed record FilletOptions
 {
     public static FilletOptions Default { get; } = new();
-    public FilletShape Shape { get; init; } = FilletShape.Rational;
+    public FilletSurfaceForm Shape { get; init; } = FilletSurfaceForm.Rational;
     public Continuity InternalContinuity { get; init; } = Continuity.C1;
     public double AngularTolerance { get; init; } = 0.01;
     public FilletTolerances Tolerances { get; init; } = FilletTolerances.Default;   // SetParams' six values, named
@@ -40,7 +40,7 @@ public sealed record ChamferOptions
 {
     public static ChamferOptions Default { get; } = new();
     public bool CheckResult { get; init; } = true;
-    public ChamferMode Mode { get; init; } = ChamferMode.Classic;
+    public ChamferMode Mode { get; init; } = ChamferMode.ByDistances;
     public TightCorners TightCorners { get; init; } = TightCorners.Refuse;
     public TimeSpan TimeLimit { get; init; } = TimeSpan.FromSeconds(20);    // Timeout.InfiniteTimeSpan for none
 }
@@ -56,7 +56,7 @@ public sealed record ChamferOptions
 - **A fillet past a bend** (decision 2974): as a chamfer's, a radius whose contact on a plane beside the contour passes the centre of a convex circle (or the tightest curvature of a convex ellipse) in it, the other face a cylinder or cone about the circle's axis or a wall swept square to the plane, fails with `fillet.too-large` before anything is built, saying what fits, each contour judged by its own radius (a varying one by its largest on the contour, refused past the limit); a constant radius within the shape's tolerance above the limit is taken as the limit, where ChFi3d is asked and is right (a rim's corner there is a sphere). `FilletLimit` and `MaxFillet` include it, rounded down to nine places. A B-spline outline isn't judged yet. OCCT built upstream's trefoil slab at its lobes' radius and past it, valid and up to 1,360 mm³ low.
 - **Shallow corners and edges left out** (decisions 2972, 2973): a corner whose faces meet at less than 0.1 radians is rounded or chamfered, as upstream does since 3f3d32d9f3, where OCCT 8.0.1 left it sharp and built the rest without a word; only an edge stored G1 or more, or whose faces are tangent within 1e-6 radians (for a fillet of radius r, within √(8e-7/r), where its fillet would differ from it by under 1e-7), is smooth, and is left out without a word (nothing is there to round). Any other edge asked for that the algorithm makes nothing of (one that bounds one face only) fails the whole fillet or chamfer with `fillet.not-rounded`, naming it. A prism or revolution codes a profile's corner G1 only within 1e-12 radians (it was 0.00175).
 - **Edges that meet** (decision 2125): a result whose edges meet where no vertex is, or run along each other, fails with `fillet.self-intersecting`, carrying it and naming the edges, after the validity and tolerance checks; `CheckResult = false` leaves it out. Only the edges of faces the operation made or trimmed are asked, boxes first, and pairs that share a vertex are settled by their tangents and curvatures. A fillet's face that only narrows to a point between two of its edges is built with a vertex there, in two faces (decision 2131).
-- **A chamfer ChFi3d can't build on B-spline faces** (decisions 2146, 2172, 2179): where ChFi3d fails at a corner, or makes something invalid, and the check is on, the chamfer faces are built Kerf's own way and carried on until they meet; a solid is returned only once its volume matches the input's less the chamfers' exact sections and their corners'. It takes seconds (about 14 s for reliability.md's loft), so it has a time limit, joined to the caller's token: past it the chamfer fails with `fillet.timed-out`, whose message names the limit and how to change it, ChFi3d's own failure after it among the diagnostics; the caller's own cancellation still stops it as a cancellation. The limit is `ChamferOptions.TimeLimit` (decision 2186): 20 s by default; any positive `TimeSpan` up to 49 days to raise or lower it; `Timeout.InfiniteTimeSpan` to turn it off, leaving only the caller's token. Zero, a negative time or one over 49 days is refused (`ArgumentOutOfRangeException`). The limit is wall-clock time, so a chamfer close to it can build on a quiet machine and fail on a busy one: a caller who would rather wait, or who sets its own deadline with a token, raises it or turns it off.
+- **A chamfer ChFi3d can't build on B-spline faces** (decisions 2146, 2172, 2179): where ChFi3d fails at a corner, or makes something invalid, and the check is on, the chamfer faces are built Kerf's own way and carried on until they meet; a solid is returned only once its volume matches the input's less the chamfers' exact sections and their corners'. It takes seconds (about 14 s for reliability.md's loft), so it has a time limit, joined to the caller's token: past it the chamfer fails with `fillet.timed-out`, whose message names the limit and how to change it, ChFi3d's own failure after it among the diagnostics; the caller's own cancellation still stops it as a cancellation. The limit is `ChamferOptions.Timeout` (decision 2186): 20 s by default; any positive `TimeSpan` up to 49 days to raise or lower it; `Timeout.InfiniteTimeSpan` to turn it off, leaving only the caller's token. Zero, a negative time or one over 49 days is refused (`ArgumentOutOfRangeException`). The limit is wall-clock time, so a chamfer close to it can build on a quiet machine and fail on a busy one: a caller who would rather wait, or who sets its own deadline with a token, raises it or turns it off.
 - **A chamfer that runs on to where its faces meet smoothly** (decision 2467): a chamfer carried along edges tangent to those asked to a vertex whose other edges are all between faces tangent to each other, as a box's vertical edges run up the mitre between two fillets of its top, fails, where it fails, with `fillet.tangent-end`: the message names the first such vertex, how many more there are, and says that another length is unlikely to help and that chamfering before filleting does; its `Shapes` are the edges asked whose chamfer runs on, ChFi3d's own failure after it. ChFi3d's corner there degenerates and Kerf's own construction can't end a band there; a length may build by chance where the contacts end just clear of the seams. Kerf's construction no longer drops a stripe it set aside and couldn't build its own way: it gives up instead, so such a chamfer fails rather than throwing (decision 2467).
 - **The band about a limit** (decision 2047): `FilletSizeLimit(edges)` and `ChamferSizeLimit(edges)` give the limit as a `SizeLimit`, its `Value` and the `Tolerance` within which a size is taken as it; `JustBelow`, the value less twice that, is the largest size asked of the algorithm as itself. `Kerf.Modeling`'s `MaxFillet` and `MaxChamfer` try it where the limit itself doesn't build.
 - 2D fillets and chamfers return the face; their history maps each vertex to the new edge (`Generated(vertex)`).
@@ -73,7 +73,7 @@ var chamfered = part.Chamfer(topEdges, 1.5, new ChamferOptions());
 ```
 
 ```csharp
-var varying = part.Fillet([new FilletSpec(edge, Radius: 1, EndRadius: 3)]);
+var varying = part.Fillet([new EdgeFillet(edge, Radius: 1, EndRadius: 3)]);
 ```
 
 ```csharp
@@ -85,11 +85,11 @@ Face rounded2D = FilletOperations.Fillet2D(sketchFace, sketchFace.Vertices(), 5)
 | Today | Kerf |
 |---|---|
 | `new BRepFilletAPI_MakeFillet(shape)`, `Add(radius, edge)`, `Build()`, `IsDone()` | `FilletOperations.Fillet(shape, edges, radius)` |
-| `Add(r1, r2, edge)`, `SetRadius(…)` | `FilletSpec(edge, radius, endRadius)` |
+| `Add(r1, r2, edge)`, `SetRadius(…)` | `EdgeFillet(edge, radius, endRadius)` |
 | `SetParams(Tang, Tesp, T2d, TApp3d, TolApp2d, Fleche)`, `SetContinuity` | `FilletOptions.Tolerances`, `InternalContinuity` |
-| `ChFi3d_FilletShape` | `FilletShape` |
+| `ChFi3d_FilletShape` | `FilletSurfaceForm` |
 | `NbFaultyContours`, `FaultyContour`, `StripeStatus`, `ChFiDS_ErrorStatus` | `Diagnostics` with codes and edges |
-| `BRepFilletAPI_MakeChamfer` (`Add(d, edge)`, `Add(d1, d2, edge, face)`, `AddDA`) | `Chamfer` with `ChamferSpec` |
+| `BRepFilletAPI_MakeChamfer` (`Add(d, edge)`, `Add(d1, d2, edge, face)`, `AddDA`) | `Chamfer` with `EdgeChamfer` |
 | `BRepFilletAPI_MakeFillet2d` (`AddFillet`, `AddChamfer`, `Status`) | `Fillet2D`, `Chamfer2D` |
 | `Modified`, `Generated`, `IsDeleted`, `NewFaces(i)` | `Built.History` |
 
@@ -98,6 +98,6 @@ Face rounded2D = FilletOperations.Fillet2D(sketchFace, sketchFace.Vertices(), 5)
 
 ## Open points
 
-- The modelling layer's chamfer by distance and angle needs a reference face; `ChamferSpec.ReferenceFace` defaults to
+- The modelling layer's chamfer by distance and angle needs a reference face; `EdgeChamfer.ReferenceFace` defaults to
   the first face of the edge, as build123d does.
 - A partial result (some contours built) isn't returned: OCCT builds all or none for `Build()`. Keep it so.

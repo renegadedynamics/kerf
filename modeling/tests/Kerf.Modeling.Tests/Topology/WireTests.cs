@@ -298,7 +298,7 @@ public class WireTests
     [Fact]
     public void TangentAtReversedEdges()
     {
-        // JernArc((0, 1), (0, 1), 1, -90) is the tangent arc from (0, 1) to (1, 2)
+        // TangentRadiusArc((0, 1), (0, 1), 1, -90) is the tangent arc from (0, 1) to (1, 2)
         var w = Wire.Make(
             [
                 Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 1, 0)),

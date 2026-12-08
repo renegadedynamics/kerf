@@ -5,10 +5,10 @@ BOPTools, BRepAlgoAPI) and `Kerf.Engine.Booleans.Legacy` (TopOpeBRep*, the old B
 
 ## Main types
 
-New: `BooleanOperations`, `BooleanOptions`, `GlueMode` (Off, Shift, Full), `SplitOptions`.
+New: `BooleanOperations`, `BooleanOptions`, `CoincidentFaces` (Off, Shift, Full), `SplitOptions`.
 
 ```csharp
-public static class BooleanOperations   // each also an extension member: a.Fuse(b), a.Cut(b), a.Common(b)
+public static class BooleanOperations   // each also an extension member: a.Fuse(b), a.Cut(b), a.Intersect(b)
 {
     public static Result<Built<Shape>> Fuse(Shape a, Shape b, BooleanOptions? options = null,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default);
@@ -25,7 +25,7 @@ public sealed record BooleanOptions
 {
     public static BooleanOptions Default { get; } = new();
     public double FuzzyValue { get; init; }                  // 0: exact; OCCT's SetFuzzyValue
-    public GlueMode Glue { get; init; } = GlueMode.Off;      // shapes known to touch only by coinciding faces
+    public CoincidentFaces Glue { get; init; } = CoincidentFaces.None;      // shapes known to touch only by coinciding faces
     public bool Parallel { get; init; } = true;
     public bool CheckInverted { get; init; } = true;
     public bool UseObb { get; init; }
@@ -62,7 +62,7 @@ public sealed record BooleanOptions
 
   A result proved wrong is first made again with its inputs' spheres turned, where a pole of one lies on the other inputs within ten times their tolerances: each such face remade on its sphere turned, the same solid, its poles and seam away from where the inputs cross (warning `boolean.retried-with-spheres-turned`; decision 2820). A result that passed but whose tolerance grew over such a pole, an exact edge's or a vertex's past ten times its inputs' (an approximated edge's past 300 times), is made again so too; any other result that passed is returned as made. A result made so is kept only if it's valid, checked right against the inputs as given, its edges not grown so and its vertices no more than twice the first attempt's (and a hundred-thousandth of its size), and its volume what a second Boolean of the turned inputs gives. Its spherical faces lie on the turned spheres, so its seams and poles move: an edge on them may come back split where a new seam crosses it, and the old seams and poles are removed in the history. Then with its inputs the other way round (warning `boolean.retried-with-inputs-swapped`; decision 1937), then with a fuzzy value of ten times the inputs' largest tolerance, and then of a thousand times it while that's no more than a hundred-thousandth of the largest input's size (warning `boolean.retried-with-fuzzy-tolerance`, naming it; decisions 2103 and 2117), and then with each crossing near a vertex given a vertex of its own, where OCCT grows the one vertex over them, kept where two ways of doing that agree in volume and area (warning `boolean.retried-with-separate-crossing-vertices`; decision 2364). An invalid result is made again the same ways (decision 2366). A retry is kept only if it's valid and passes every check the first had, judged by the inputs' tolerances, never by one the retry grew or its fuzzy value (a result of the whole first input made with a fuzzy value as large as the inputs' offset was passed; decision 2822); otherwise the first failure stands. A result that says one input lies inside the other, or that they barely overlap, is tested by the inputs' tolerance where each point is, and for near-coincident inputs on a finer grid; a result whose edges' tolerance the Boolean grew past 300 times its inputs' and a tenth of its size (without tolerance) is refused (decisions 2821, 2822). The simplification only tidies: where merging faces on spheres made turned, or near-coincident with another of its spheres, would move the boundary of a valid result (its volume changed by more than the inputs' tolerance over the faces it merged), the result is returned as made, with the warning `boolean.not-simplified` (decision 2823). An empty common, or a cut that removed nothing, is looked for at a grid of points in the boxes' overlap and at points just inside the inputs' faces (decision 2104).
 
-  Each with a margin of a ten-thousandth of the larger input, and more for large tolerances or a fuzzy value. Nothing is said where anything isn't a solid (faces, shells, half-spaces), for an input that isn't valid, or about Split, Partition and Section. `BooleanVolumes.Check(rule, arguments, tools, result, fuzzyValue)` is the check itself, for a caller that runs one with `CheckResult = false` and tidies after, as `Kerf.Modeling` does. `BooleanOperations.Retry(rule, arguments, tools, options)` makes again, in the same ways, a result such a caller proved wrong: the first that passes, with its warning, or `boolean.failed`. `BooleanOperations.Turned(rule, arguments, tools, result, options)` makes again with the spheres turned a result such a caller checked right whose tolerance grew over a pole, or gives null.
+  Each with a margin of a ten-thousandth of the larger input, and more for large tolerances or a fuzzy value. Nothing is said where anything isn't a solid (faces, shells, half-spaces), for an input that isn't valid, or about Split, Partition and Section. `BooleanVolumes.Check(rule, arguments, tools, result, fuzzyValue)` is the check itself, for a caller that runs one with `CheckResult = false` and tidies after, as `Kerf.Modeling` does. `BooleanOperations.RetryWithVolumeCheck(rule, arguments, tools, options)` makes again, in the same ways, a result such a caller proved wrong: the first that passes, with its warning, or `boolean.failed`. `BooleanOperations.RetryWithSpheresTurned(rule, arguments, tools, result, options)` makes again with the spheres turned a result such a caller checked right whose tolerance grew over a pole, or gives null.
 
 ## Examples
 
@@ -71,14 +71,14 @@ Shape bracket = BooleanOperations.Cut(plate, holes).Value;          // holes: a 
 ```
 
 ```csharp
-var fused = a.Fuse(b, new BooleanOptions { FuzzyValue = 1e-5, Glue = GlueMode.Shift });
+var fused = a.Fuse(b, new BooleanOptions { FuzzyValue = 1e-5, Glue = CoincidentFaces.Partial });
 if (!fused.IsSuccess)
     foreach (var d in fused.Diagnostics) log.Add($"{d.Code}: {d.Message} ({d.Shapes.Length} shapes)");
 ```
 
 ```csharp
 var halves = BooleanOperations.Split([part], [splittingFace]).Value;
-foreach (Solid half in halves.Shape.Explore<Solid>()) …
+foreach (Solid half in halves.Shape.SubShapes<Solid>()) …
 ```
 
 ```csharp

@@ -153,7 +153,7 @@ public static class ShapeTraversal
     {
         if (T.Type == ShapeKind.Shape)
         {
-            throw new KernelArgumentException("Explore needs a shape type: Vertex, Edge, Wire, Face, Shell, Solid, CompSolid or Compound.");
+            throw new KernelArgumentException("Explore needs a shape type: Vertex, Edge, Wire, Face, Shell, Solid, CompositeSolid or Compound.");
         }
 
         return new(shape, T.Type, avoid ?? ShapeKind.Shape, children: false);

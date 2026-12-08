@@ -9,7 +9,7 @@ using static Kerf.Modeling.Operations;
 Part block = Extrude(new Rectangle(40, 20), 10).Value;
 var made = block.Faces(Select.New).Value;
 Console.WriteLine($"1 extruded: {made.Count} of {block.Faces().Count} faces new, the lowest at z {made.Min(f => f.Center().Z):F3} (guide: the sides and the top)");
-Part holed = block - new Pos(z: 10) * new Cylinder(4, 8);
+Part holed = block - new Translation(z: 10) * new Cylinder(4, 8);
 var rim = holed.Edges(Select.New).Value;
 Console.WriteLine($"2 cut: {rim.Count} new edge, a {rim[0].GeomType} of radius {rim[0].Radius:F3} at z {rim[0].Center().Z:F3} (guide: the circle in the top)");
 Part rounded = Fillet(holed, rim, 1).Value;
@@ -20,7 +20,7 @@ var sweptNew = swept.Faces(Select.New);
 Console.WriteLine($"5 swept: history {(swept.History is null ? "none" : "kept")}, {(sweptNew.IsSuccess ? $"{sweptNew.Value.Count} new" : $"unknown ({sweptNew.Error!.Code})")}");
 // "What a step made, through the steps after it"
 Part plate = new Box(60, 40, 10);
-Part boss = Extrude(new Pos(z: 5) * new Rectangle(20, 10), 8).Value;
+Part boss = Extrude(new Translation(z: 5) * new Rectangle(20, 10), 8).Value;
 Part joined = plate + boss;
 Part top = Fillet(joined, joined.EdgesMadeBy(boss).Value.Where(e => e.Center().Z > 12.9), 1).Value;
 Console.WriteLine($"6 made by the boss: {top.FacesMadeBy(boss).Value.Count} faces, {top.FacesMadeBy(boss, MadeByIncluding.Generated).Value.Count} with the rounds (guide: four walls and the top, and four rounds)");

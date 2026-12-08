@@ -382,7 +382,7 @@ public partial class ExchangeTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
-        Assert.Contains("(ReadLimits.MaxWalkSteps)", refused.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("(ReadLimits.MaxTraversalSteps)", refused.Error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
     }
 

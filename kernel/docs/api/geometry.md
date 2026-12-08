@@ -162,7 +162,7 @@ double radius = ((CircleCurve3D)arc.Basis).Radius;
 ```
 
 ```csharp
-if (surface.TryGetPlane(Tolerances.Confusion, out Plane3D plane))
+if (surface.TryGetPlane(Tolerances.Linear, out Plane3D plane))
     Console.WriteLine(plane.Normal);
 ```
 
@@ -193,7 +193,7 @@ double gap = nearest.IsEmpty ? double.NaN : nearest[0].Distance;
 | `GeomLib_IsPlanarSurface` | `Surface.TryGetPlane` |
 | `GeomAPI.To2d/To3d` | `ToCurve2D`, `ToCurve3D` |
 | `Bnd_Box`, `Bnd_OBB` | `BoundingBox`, `OrientedBox` (values; built by Measurement) |
-| `Precision.Confusion()` | `Tolerances.Confusion` |
+| `Precision.Confusion()` | `Tolerances.Linear` |
 | `TColgp_Array1OfPnt`, `TColStd_Array1OfReal`, `TColgp_Array2OfPnt` | `ReadOnlySpan<Point3D>`, `ReadOnlySpan<double>`, `Grid<Point3D>` |
 
 **Disappears from the public API:** `Geom_CartesianPoint`, `Geom_Direction`, `Geom_Vector`, the `…Placement` classes and

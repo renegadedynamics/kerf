@@ -370,7 +370,7 @@ public class TopoDS_BuilderTests
         Assert.Equal(ShapeKind.Solid, aSolid.Type);
         Assert.True(aSolid.Free());
 
-        // CompSolid
+        // CompositeSolid
         CompositeSolid aCompSolid = new();
         aBuilder.MakeCompSolid(ref aCompSolid);
         Assert.False(aCompSolid.IsDefault);

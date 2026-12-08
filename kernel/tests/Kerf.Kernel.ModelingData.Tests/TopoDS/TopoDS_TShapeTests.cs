@@ -25,7 +25,7 @@ public class TopoDS_TShapeTests
     {
         var aBuilder = new Builder();
 
-        // Create various shapes and verify ShapeType
+        // Create various shapes and verify ShapeKind
         Vertex aVertex = MakeVertex(new Point3D(0, 0, 0));
         Assert.Equal(ShapeKind.Vertex, aVertex.TShape()!.ShapeType());
 
@@ -192,7 +192,7 @@ public class TopoDS_TShapeTests
             Assert.Equal(ShapeKind.Solid, aSolid.TShape()!.EmptyCopy().ShapeType());
         }
 
-        // Test CompSolid EmptyCopy
+        // Test CompositeSolid EmptyCopy
         {
             CompositeSolid aCompSolid = new();
             aBuilder.MakeCompSolid(ref aCompSolid);

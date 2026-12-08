@@ -1,7 +1,7 @@
 // Ported from build123d tests/test_direct_api/test_shells.py.
 // Omitted:
 // - The Shell(foo="bar") check in test_constructor: an argument-type check the compiler rules out.
-// Translated: the objects become direct-API shapes (Rectangle, Circle, Spline, Polyline, JernArc as three-point
+// Translated: the objects become direct-API shapes (Rectangle, Circle, Spline, Polyline, TangentRadiusArc as three-point
 // arcs), and in test_constructor sweep() of a 1D section becomes the Shell.sweep it calls.
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -75,10 +75,10 @@ public class ShellTests
     [Fact]
     public void Sweep()
     {
-        // JernArc((0, 0), (-1, 0), 1, 180): a half circle about (0, -1)
+        // TangentRadiusArc((0, 0), (-1, 0), 1, 180): a half circle about (0, -1)
         var pathC1 = Edge.MakeThreePointArc(new Point3D(0, 0, 0), new Point3D(-1, -1, 0), new Point3D(0, -2, 0));
         var pathE = pathC1;
-        // ... + JernArc((0, 0), (1, 0), 2, -90): a clockwise quarter circle about (0, -2)
+        // ... + TangentRadiusArc((0, 0), (1, 0), 2, -90): a clockwise quarter circle about (0, -2)
         var pathC2 = new Curve([pathC1, Edge.MakeThreePointArc(new Point3D(0, 0, 0), new Point3D(Math.Sqrt(2), -2 + Math.Sqrt(2), 0), new Point3D(2, -2, 0))]);
         var pathW = Assert.Single(pathC2.Wires());
         var sectionE = Edge.MakeCircle(0.5);

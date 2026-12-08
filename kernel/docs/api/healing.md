@@ -5,7 +5,7 @@ ShapeAnalysis, ShapeUpgrade, ShapeCustom, ShapeBuild, ShapeConstruct, ShapeExten
 
 ## Main types
 
-New: `HealingOperations`, `FixOptions`, `SewOptions`, `UnifyOptions`, `BSplineConversionOptions`, `ValidationReport`,
+New: `HealingOperations`, `FixOptions`, `SewOptions`, `SimplifyOptions`, `BSplineConversionOptions`, `ValidationReport`,
 `ShapeProblem`.
 
 ```csharp
@@ -15,7 +15,7 @@ public static class HealingOperations   // extension members on Shape
     public static Result<Built<Shape>> Fix(Shape shape, FixOptions? options = null,                 // ShapeFix_Shape
                                            IProgress<double>? progress = null, CancellationToken cancellationToken = default);
     public static Result<Built<Shape>> Sew(IEnumerable<Shape> shapes, SewOptions? options = null, …);    // BRepBuilderAPI_Sewing
-    public static Result<Built<Shape>> Unify(Shape shape, UnifyOptions? options = null);           // ShapeUpgrade_UnifySameDomain
+    public static Result<Built<Shape>> Unify(Shape shape, SimplifyOptions? options = null);           // ShapeUpgrade_UnifySameDomain
     public static Result<Built<Solid>> MakeSolid(Shell shell);                                     // ShapeFix_Solid.SolidFromShell
     public static Result<Built<Shape>> FixWireframe(Shape shape, double tolerance);               // ShapeFix_Wireframe: gaps, small edges
     public static Result<ImmutableArray<Wire>> ConnectEdges(IEnumerable<Edge> edges, double tolerance, bool shared = false);  // ShapeAnalysis_FreeBounds
@@ -39,7 +39,7 @@ public sealed record FixOptions
     public bool FixSmallEdges { get; init; } = true;
 }
 
-public sealed record UnifyOptions
+public sealed record SimplifyOptions
 {
     public bool Edges { get; init; } = true;  public bool Faces { get; init; } = true;
     public bool ConcatBSplines { get; init; } = true;
@@ -72,7 +72,7 @@ Solid closed = HealingOperations.MakeSolid((Shell)shell).Value;
 ```
 
 ```csharp
-Shape tidy = part.Unify(new UnifyOptions { ConcatBSplines = false }).Value;
+Shape tidy = part.Simplify(new SimplifyOptions { ConcatBSplines = false }).Value;
 ```
 
 ```csharp

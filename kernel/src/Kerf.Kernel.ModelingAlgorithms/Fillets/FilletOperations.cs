@@ -223,7 +223,7 @@ public static class FilletOperations
     internal static Diagnostic LateFailure(TimeSpan limit) =>
         Diagnostic.Error(FilletDiagnostics.TimedOut, "The chamfer couldn't be built: ChFi3d failed, and building its faces until they meet took longer than its limit of "
                                     + limit.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)
-                                    + " s (ChamferOptions.TimeLimit; Timeout.InfiniteTimeSpan for none).");
+                                    + " s (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none).");
 
     // The longest limit a deadline can have (CancellationTokenSource.CancelAfter's), about 49.7 days
     private static readonly TimeSpan LongestTimeLimit = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);

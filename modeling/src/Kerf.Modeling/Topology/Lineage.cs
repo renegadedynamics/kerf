@@ -1039,7 +1039,7 @@ internal sealed class Lineage
 
         // An edge the step made and named nowhere, where it bounds exactly two faces, one the step made from what the record
         // names (a fillet's round, a chamfer's face) and one it kept or rebuilt: that is where the two meet, so it is derived
-        // from both, between them (DerivationKind.Between). Found from the faces it bounds, not the geometry (decision
+        // from both, between them (DerivationKind.BetweenShapes). Found from the faces it bounds, not the geometry (decision
         // 2760); an edge bounding one face twice (a seam), more than two, two new ones, or one the record names nowhere,
         // stays unrecorded
         if (rule == CreditRule.Carry && unrecorded is not null)

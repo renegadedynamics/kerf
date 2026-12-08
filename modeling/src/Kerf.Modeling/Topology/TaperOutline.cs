@@ -513,7 +513,7 @@ internal sealed partial class TaperOutline
                     : _wires.Count == 2 ? $"The hole's {noun}" : $"Hole {wire}'s {noun}";
         var approaches = ruled ? "" : ", and a loft only approaches the taper's sides";
         var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} is approximate: {which} strays from the taper's sides by "
-                      + $"up to {Distance(deviation)}, within the limit of {Millimetres(limit)} (ExtrudeOptions.TaperDeviationLimit). {whose} holds "
+                      + $"up to {Distance(deviation)}, within the limit of {Millimetres(limit)} (ModelExtrudeOptions.MaxTaperDeviation). {whose} holds "
                       + $"{Percent(volumeError)} its taper's volume. {char.ToUpperInvariant(how[0])}{how[1..]}{approaches}; a straight extrusion is exact.";
         var warning = Diagnostic.Warning(ModelingDiagnostics.TaperApproximate, message)
                                 .WithValue(LargestValue, deviation.Largest)

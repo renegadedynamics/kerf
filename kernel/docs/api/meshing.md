@@ -72,7 +72,7 @@ public readonly record struct Triangle(int A, int B, int C);   // 0-based
 ## Points shared by topology, and the placement applied last (decision 2704)
 
 A vertex of the shape is one point of its mesh, and so is each node along an edge, whichever faces meet there: each
-face's node of it holds the same numbers (`Positions`, `FaceMesh.GetNodes`), and is the same entry of `Points`
+face's node of it holds the same numbers (`Positions`, `FaceMesh.ToNodeArray`), and is the same entry of `Points`
 (`NodePoints`). So the mesh of a closed solid is closed whether it is read by indices (`GetPointTriangles`, which leaves
 out the triangles of no area at a pole or apex) or by values, as a slicer reads an STL. Nothing is joined by distance.
 
@@ -175,7 +175,7 @@ solid, its warnings on the result, or the operation failing with the mesh's own 
 gives such a shape with its mesh made a solid; `mesh.mixed-with-faces` is a shell or solid holding both kinds of face.
 
 `Measure` gives the area, or the volume the triangles enclose, with centre and inertia, in closed form: exact for the
-triangles, summed about their box's centre, its `MassProperties.Error` bounding the arithmetic's rounding. A volume
+triangles, summed about their box's centre, its `MassProperties.EstimatedError` bounding the arithmetic's rounding. A volume
 needs the same checks as `ToSolid` and carries the same codes: a mesh with a hole has no volume, and none is made up.
 How far the triangles are from the part they were made of isn't in them: a sphere's mesh is inside the sphere by up to
 its triangles' sagitta, which a caller who knows the part works out. A mesh-only face's measures (`IntegrateVolume`,
@@ -196,7 +196,7 @@ edges' polylines and names the faces),
 `mesh.too-large` (past `MaxTriangles`) or `mesh.faces-refused` (the failure carries the other faces' mesh). It
 succeeds with these warnings:
 
-- `mesh.faces-not-meshed` (`Mesher.FacesNotMeshed`): some faces aren't meshed, named (`Shapes`, and their places
+- `mesh.faces-not-meshed` (`MeshDiagnostics.FacesNotMeshed`): some faces aren't meshed, named (`Shapes`, and their places
   among the shape's faces in the message). A face counts as not meshed whether or not a step of the mesher said so
   (decision 2742): one it left without triangles in silence (the revolved offset of a cusp, whose grid gives no point),
   and one whose triangles all have no area though the face is wider than its deflection (its area more than the
@@ -208,7 +208,7 @@ succeeds with these warnings:
   named without a reason. A face of no area, or a sliver no wider than the deflection, meshed to triangles of
   no area is meshed as it is. A triangle has no area where its sides' cross product is under 1e-12 of its longest side
   squared: its corners lie on one line, or at one point.
-- `mesh.deflection-exceeded` (`Mesher.DeflectionExceeded`, decision 2071): some faces are, or may be, further from
+- `mesh.deflection-exceeded` (`MeshDiagnostics.DeflectionExceeded`, decision 2071): some faces are, or may be, further from
   their surfaces than the deflection. Every face's mesh is bounded once it's made, whatever its surface (decisions 2860,
   2868, 2869): a plane's, a sphere's and a cylinder's triangles exactly, a cone's by a bound in closed form, any other
   surface's by its points' distances on a grid over each triangle (2 by 2, then 4, 8 and 16 with the points projected
@@ -231,7 +231,7 @@ succeeds with these warnings:
 
 ```csharp
 Result<ShapeMesh> meshed = part.Mesh(new MeshOptions { LinearDeflection = 0.005, Relative = true });
-foreach (Diagnostic d in meshed.Diagnostics.Where(d => d.Code == Mesher.DeflectionExceeded))
+foreach (Diagnostic d in meshed.Diagnostics.Where(d => d.Code == MeshDiagnostics.DeflectionExceeded))
     Console.WriteLine($"{d.Message} ({d.Shapes.Length} faces)");
 ```
 

@@ -62,7 +62,7 @@ replaces them (decision 1349, 58). Unit 10E applied these names: [api/kerf.map](
   Never a `Get` prefix on a property.
 - No OCCT protocol names in the public API: no `Perform`, `IsDone`, `Build`, `Init`/`More`/`Next`/`Value` (section 4).
 - Enum members without the enum's prefix: `TransformForm.Rotation`, not `gp_Rotation`. Code names them with their enum
-  (`ShapeType.Edge`), not bare through `using static`: several enums and types share names such as `Edge`, `Cylinder`
+  (`ShapeKind.Edge`), not bare through `using static`: several enums and types share names such as `Edge`, `Cylinder`
   and `In`.
 - A private method isn't named so that it overloads a public one: `LengthCore`, not `Length` beside `Length(…)`.
 
