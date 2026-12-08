@@ -261,22 +261,21 @@ public class FilletReseamTests
     }
 
     [Fact]
-    public void Where_the_result_with_the_seam_moved_cant_be_proved_the_failure_says_why()
+    public void A_fillet_that_ends_on_a_face_across_it_is_proved_with_the_seam_moved()
     {
-        // The cut end's eight edges alone: four of them end on the top, where a fillet's end isn't tangent to the face it ends on,
-        // which the stage's proof doesn't allow for. So it's refused, and the failure names the seam
+        // The cut end's eight edges alone: four of them end on the top, where a fillet's end isn't tangent to the face it ends on.
+        // The proof asked that, and refused it; it now asks tangency only where a new face meets the faces the ball rolls on
+        // (decision 50002, placeholder), so it's built, and it's what ChFi3d makes with the seam elsewhere
         Shape input = Other("ends", 0);
         Edge[] edges = Asked("ends", input);
         Assert.Equal(8, edges.Length);
-        long refused = FilletLimits.s_reseamRefused;
         Result<ShapeWithHistory<Shape>> made = input.Fillet(edges, 1);
-        Assert.False(made.IsSuccess);
-        Assert.True(FilletLimits.s_reseamRefused > refused);
-        Assert.Contains("seam", made.Error!.Message);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Empty(EdgeCrossings.All(input, made.Value.Shape));
 
-        // With the seam elsewhere ChFi3d builds it
         Shape clear = Other("ends", 3 * Math.PI / 4);
-        Assert.True(clear.Fillet(Asked("ends", clear), 1).IsSuccess);
+        Assert.Equal(clear.Fillet(Asked("ends", clear), 1).Value.Shape.IntegrateVolume(Precise), made.Value.Shape.IntegrateVolume(Precise), 1e-6);
     }
 
     private static void Proved(Shape input, Edge[] edges, double radius)

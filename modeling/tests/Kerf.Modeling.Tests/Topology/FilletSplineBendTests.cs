@@ -257,7 +257,7 @@ public class FilletSplineBendTests
     }
 
     [Theory]
-    [InlineData("spool", 8.367263, 6.0, 8.5, "closes to the centre")]
+    [InlineData("spool", 8.367263, 6.0, 8.5, "closes to the center")]
     [InlineData("vase", 6.120603, 4.0, 6.3, "before that face ends at a sharp edge")]
     public void A_wall_of_revolution_that_curves_back_is_judged_by_its_contact(string name, double limit, double builds, double refused, string why)
     {

@@ -135,11 +135,24 @@ public sealed record ChamferOptions
 /// </summary>
 public static class FilletOperations
 {
-    private static readonly Diagnostic Failure = Diagnostic.Error(FilletDiagnostics.Failed, "The fillet couldn't be built.");
+    private static readonly Diagnostic Failure = Diagnostic.Error(FilletDiagnostics.Failed, GeneralFailure);
+
+    // ChFi3d's general failure, as its status says it (StatusDiagnostics), and a chamfer's
+    private const string GeneralFailure = "The fillet couldn't be built.";
+    private static readonly Diagnostic ChamferFailureDefault = Diagnostic.Error(FilletDiagnostics.Failed, "The chamfer couldn't be built.");
 
     private const string OnSeam = "The fillet couldn't be built: an edge to round ends on a seam, the line where a cylinder's, a cone's, a "
                                   + "sphere's or a torus's face closes on itself, which the fillet's algorithm can't start from, and moving the seam clear "
                                   + "of the edges couldn't be done, or its result proved. Making the body with its seam turned away from them builds it.";
+
+    // Where a chamfer fails, or is refused, with an edge that ends on a seam (OCCT #26655), why it may have: nothing moves the seam
+    // for a chamfer (decision 50002, placeholder)
+    private const string ChamferOnSeam = "An edge to chamfer ends on a seam, the line where a cylinder's, a cone's, a sphere's or a torus's face closes on "
+                                         + "itself, where the chamfer's algorithm fails or builds wrongly. Making the body with its seam turned away from "
+                                         + "the edges may build it.";
+
+    // How the chamfer's refusal by volume starts (decision 50001, placeholder)
+    private const string VolumeRefused = "The chamfer's result is wrong: its volume";
 
     // A chamfer whose faces are off the distance asked, along guides smoothed off their edges and along the edges too
     private static Diagnostic OffDistance(EdgeChamfer[] specs) =>
@@ -261,6 +274,8 @@ public static class FilletOperations
             FilletLimits.Fit? fit = null;
             EdgeFillet[] specs = given;
             EngineOutcome? built = null;
+            // The reaches the check by volume holds a result to, found when first asked (decision 50001, placeholder)
+            var filletReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.FilletReaches(solid, given, options), LazyThreadSafetyMode.None);
             Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
             {
                 fit = FilletLimits.Judge(solid, given);
@@ -427,9 +442,12 @@ public static class FilletOperations
                 return alone.IsDone ? alone.Shape() : null;
             }
 
+            // And by volume, against what rounding the edges asked, and the chains ChFi3d carries them along, can change (decision
+            // 50001, placeholder): the specs given, as one at a limit is within its tolerance of them; the reaches found once
             Diagnostic? Check(Shape made) =>
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Radius, s.EndRadius ?? 0.0))), "The fillet's result")
-                ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting);
+                ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting)
+                ?? FilletLimits.VolumeChangeProblem(solid, made, filletReaches.Value, "The fillet's result", "a fillet of these radii");
 
             // What ChFi3d made isn't valid: as much a failure of it as any (decision 1910). It costs nothing unless that happens
             if (done.TryGetInvalid(out _))
@@ -572,6 +590,8 @@ public static class FilletOperations
             MakeChamfer? built = null;
             bool meetBuilt = false;
             FilletLimits.Fit? judged = null;
+            // The reaches the check by volume holds a result to, found when first asked (decision 50001, placeholder)
+            var chamferReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.ChamferReaches(solid, given, options), LazyThreadSafetyMode.None);
             Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
             {
                 // Past a tight corner, where asked: collapsed, beside ChFi3d, which isn't asked (decision 1988)
@@ -694,7 +714,7 @@ public static class FilletOperations
                     : unproved is { } tooLittle ? new EngineOutcome(false, static () => default, Failure: UnprovedFailure(tooLittle, specs), MoreFailures: Failures(outcome))
                     : TangentEndFailure(solid, chamfer, specs) is { } tangentEnd ? new EngineOutcome(false, static () => default, Failure: tangentEnd, MoreFailures: Failures(outcome))
                     : outcome;
-            }, Failure, progress, cancellationToken, options.CheckResult ? "The chamfer's result" : null, Check);
+            }, ChamferFailureDefault, progress, cancellationToken, options.CheckResult ? "The chamfer's result" : null, Check);
 
             // One length on both faces of every edge
             bool OneLength() => specs.All(s => (s.SecondDistance ?? s.Distance) == s.Distance && s.Distance == specs[0].Distance);
@@ -742,9 +762,11 @@ public static class FilletOperations
                 return chamfer;
             }
 
+            // And by volume, as a fillet's is (decision 50001, placeholder)
             Diagnostic? Check(Shape made) =>
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
-                ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting);
+                ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting)
+                ?? FilletLimits.VolumeChangeProblem(solid, made, chamferReaches.Value, "The chamfer's result", "a chamfer of these lengths");
 
             // What ChFi3d made is broken at a corner: its faces carried on until they meet instead, if that's proved (units 15U,
             // 15V), within its time limit, under the caller's token. Not where what's broken is that construction's own, which
@@ -760,7 +782,7 @@ public static class FilletOperations
                 }
                 if (instead is { } outcome)
                 {
-                    Result<ShapeWithHistory<Shape>> met = EngineOperation.Run<Shape>(_ => outcome, Failure, progress, cancellationToken, "The chamfer's result", Check);
+                    Result<ShapeWithHistory<Shape>> met = EngineOperation.Run<Shape>(_ => outcome, ChamferFailureDefault, progress, cancellationToken, "The chamfer's result", Check);
                     if (met.IsSuccess)
                     {
                         return met;
@@ -772,17 +794,27 @@ public static class FilletOperations
             if (done.TryGetInvalid(out ShapeWithHistory<Shape>? invalid) && done.Error is { } error)
             {
                 ImmutableArray<Diagnostic> all = done.Diagnostics;
-                all = all.Replace(error, error with { Message = $"{error.Message} {CouldNotBuild(specs)}" });
+                // Not after a refusal by volume, where a smaller length isn't the remedy (review 1)
+                if (!error.Message.StartsWith(VolumeRefused, StringComparison.Ordinal))
+                {
+                    all = all.Replace(error, error with { Message = $"{error.Message} {CouldNotBuild(specs)}" });
+                }
 
                 // Past a face's width, which ChFi3d is still asked (decision 1898), that's why: said first, as where it fails (unit 18E)
                 if (judged is { Above: true } past && FilletLimits.TooLarge(past, specs) is { } tooLarge && !all.Any(d => d.Code == FilletDiagnostics.TooLarge))
                 {
                     all = [tooLarge, .. all];
                 }
+                if (SeamEnded())
+                {
+                    all = [.. all, Diagnostic.Error(FilletDiagnostics.Failed, ChamferOnSeam)];
+                }
                 return Result<ShapeWithHistory<Shape>>.Invalid(invalid, tooLong ? [LateFailure(options.Timeout), .. all]
                                                              : tooLittle is { } refused ? [UnprovedFailure(refused, specs), .. all] : all);
             }
-            return done;
+            return !done.IsSuccess && SeamEnded() ? Result<ShapeWithHistory<Shape>>.Failure([.. done.Diagnostics, Diagnostic.Error(FilletDiagnostics.Failed, ChamferOnSeam)]) : done;
+
+            bool SeamEnded() => FilletLimits.EndsOnSeam(solid, [.. specs.Select(static s => new EdgeFillet(s.Edge, s.Distance))]);
         }
     }
 
@@ -1620,6 +1652,11 @@ public static class FilletOperations
             }
 
             Diagnostic status = StatusDiagnostics.ToDiagnostic(stripeStatus(contour)) ?? Diagnostic.Error(FilletDiagnostics.Failed, $"The {what} couldn't be built.");
+            // ChFi3d's general status speaks of a fillet; a chamfer's is a chamfer's (one name for one thing)
+            if (what != "fillet" && status.Message.StartsWith(GeneralFailure, StringComparison.Ordinal))
+            {
+                status = status with { Message = $"The {what} couldn't be built.{status.Message[GeneralFailure.Length..]}" };
+            }
             first ??= status;
             var own = new List<Shape>();
             for (int j = 1; j <= fillet.NbEdges(contour); j++)

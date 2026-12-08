@@ -363,7 +363,7 @@ public static partial class ShapeExtensions
             if (tool is IShape { IsEmpty: true })
                 throw new ArgumentException("Can't split with an empty tool");
             if (keep is Keep.Inside or Keep.Outside)
-                throw new ArgumentException($"{keep} is invalid");
+                throw new ArgumentException($"{keep} is invalid: a split keeps Top, Bottom, Both or All.", nameof(keep));
             if (self.IsEmpty)   // nothing to split; nothing on either side
                 return ([], [], []);
 
