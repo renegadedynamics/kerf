@@ -256,6 +256,29 @@ public partial class ExchangeTests
     }
 
     [Fact]
+    public void StepFaceWhoseBoundIsntThereIsLeftOutNotImportedAsItsWholeSurface()
+    {
+        // A box's STEP data with one face's loop changed to an identifier the data doesn't have: the import held that
+        // face as its whole plane, of area 2E+100 and no edges, while the warning said it was left out; now it is left
+        // out, named, and the other five are imported with the warning (the kernel's decision 8001)
+        var stream = new MemoryStream();
+        Assert.True(Exporters3D.ExportStep(new Box(10, 10, 10), stream).IsSuccess);
+        string step = Encoding.ASCII.GetString(stream.ToArray());
+        Match bound = Regex.Match(step, @"(#\d+) ?= ?FACE_(OUTER_)?BOUND\('[^']*',(#\d+),");
+        Assert.True(bound.Success);
+        string broken = step.Remove(bound.Groups[3].Index, bound.Groups[3].Length).Insert(bound.Groups[3].Index, "#99999999");
+
+        var read = Importers.ImportStep(new MemoryStream(Encoding.ASCII.GetBytes(broken)));
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(5, read.Value.Faces().Count);
+        Assert.Equal(500, read.Value.Area, 9);
+        var skipped = Assert.Single(read.Diagnostics);
+        Assert.Equal(global::Kerf.Exchange.Step.EntitySkipped, skipped.Code);
+        Assert.Contains($"{bound.Groups[1].Value}. The first says: A face one of whose bounds couldn't be read is left out.", skipped.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void StepOfNoProductFailsSayingSo()
     {
         // Data that parses but holds nothing to read was an empty assembly, a success (the kernel's decision 3001)

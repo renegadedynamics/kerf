@@ -816,7 +816,6 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         return shbinder;
     }
 
-    /// <summary>Transfers shape representation entity</summary>
     /// <summary>
     /// Kerf (decision 8002): a curve, point or surface placed straight among the items of a product's shape
     /// representation, not in a geometric set, is no shape the reader makes (OCCT recognises none, and nor does Kerf),
@@ -824,13 +823,10 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
     /// nothing is (decision 2957). A placement there is a frame, not geometry left out, and isn't named; nor are the items
     /// of a representation of a property rather than of a product's shape (<see cref="RepresentsAProperty"/>).
     /// </summary>
-    private static void NoteLooseGeometry(RepresentationItem? item)
-    {
-        if (item is StepCurve or StepPoint or StepSurface)
-        {
-            global::Kerf.Engine.Exchange.Step.EntityRefusals.Note(item, "A curve, point or surface that is an item of a shape representation, not in a geometric set, isn't read");
-        }
-    }
+    private static bool IsLooseGeometry(RepresentationItem? item) => item is StepCurve or StepPoint or StepSurface;
+
+    private static void NoteLooseGeometry(RepresentationItem item)
+        => global::Kerf.Engine.Exchange.Step.EntityRefusals.Note(item, "A curve, point or surface that is an item of a shape representation, not in a geometric set, isn't read");
 
     /// <summary>
     /// Kerf (decision 8002): whether the representation is that of a property, not of a product's shape: one that a
@@ -854,6 +850,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         return false;
     }
 
+    /// <summary>Transfers shape representation entity</summary>
     protected ShapeBinder TransferEntity(StepShapeRepresentation sr, TransientProcess tp,
                                                       in Factors localFactors, ref bool isBound, bool useTrsf = false,
                                                       ProgressRange progress = default)
@@ -864,10 +861,13 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         if (!Recognize(sr))
         {
             // Kerf (decision 8002): its curves, points and surfaces are named, as below
-            bool ofProperty = RepresentsAProperty(sr, tp);
-            for (int item = 1; item <= sr.NbItems() && !ofProperty; item++)
+            bool? ofProperty = null;
+            for (int item = 1; item <= sr.NbItems(); item++)
             {
-                NoteLooseGeometry(sr.ItemsValue(item));
+                if (IsLooseGeometry(sr.ItemsValue(item)) && !(ofProperty ??= RepresentsAProperty(sr, tp)))
+                {
+                    NoteLooseGeometry(sr.ItemsValue(item));
+                }
             }
             return shbinder;
         }
@@ -992,7 +992,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                     nsh++;
                 }
             }
-            else if (anitem is StepCurve or StepPoint or StepSurface && !(ofAProperty ??= RepresentsAProperty(sr, tp)))
+            else if (IsLooseGeometry(anitem) && !(ofAProperty ??= RepresentsAProperty(sr, tp)))
             {
                 NoteLooseGeometry(anitem);
             }

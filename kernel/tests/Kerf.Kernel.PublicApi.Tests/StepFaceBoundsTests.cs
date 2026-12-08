@@ -302,6 +302,17 @@ public class StepFaceBoundsTests
         Assert.True(placed.IsSuccess, placed.Error?.Message);
         Assert.Empty(placed.Diagnostics);
 
+        // Nor the items of a property's representation: a validation property's centroid, a shape aspect's curve and
+        // surface, as CAx-IF's files write them (OCCT's trj2_as1-ec-214.stp, trj7_c2-sd-214.stp, trj12_gd1-id-214.stp)
+        string properties = square + "\n#930=PROPERTY_DEFINITION('geometric_validation_property','centroid',#916);"
+                            + "\n#931=SHAPE_REPRESENTATION('centroid',(#1),#904);\n#932=SHAPE_DEFINITION_REPRESENTATION(#930,#931);"
+                            + "\n#933=SHAPE_ASPECT('','',#916,.F.);\n#934=PROPERTY_DEFINITION('','',#933);"
+                            + "\n#935=SHAPE_REPRESENTATION('',(#30,#60),#904);\n#936=SHAPE_DEFINITION_REPRESENTATION(#934,#935);";
+        Result<ModelNode> ofProperties = Read(StepOf(properties));
+        Assert.True(ofProperties.IsSuccess, ofProperties.Error?.Message);
+        Assert.Empty(ofProperties.Diagnostics);
+        Assert.Equal(100, ofProperties.Value.ToShape().IntegrateArea(), 1e-9);
+
         Result<ModelNode> set = Read(StepOf(Line + "\n#91=GEOMETRIC_CURVE_SET('',(#90));", "GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION", "#91"));
         Assert.True(set.IsSuccess, set.Error?.Message);
         Assert.Empty(set.Diagnostics);
