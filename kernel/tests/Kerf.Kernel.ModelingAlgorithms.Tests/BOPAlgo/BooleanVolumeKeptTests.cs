@@ -31,29 +31,16 @@ public class BooleanVolumeKeptTests
     // placement with a scale or a mirror, the shape as placed
     private static double Fresh(Shape shape)
     {
-        KeptVolumes.s_off = true;
-        try
+        if (shape.Placement.Transformation.ScaleFactor == 1.0 && shape.Orientation is Orientation.Forward or Orientation.Reversed)
         {
-            return BooleanVolumes.VolumeOf(shape);
+            double home = FreshAsPlaced(shape.Located(new Placement()).Oriented(Orientation.Forward));
+            return shape.Orientation == Orientation.Reversed ? -home : home;
         }
-        finally
-        {
-            KeptVolumes.s_off = false;
-        }
+        return FreshAsPlaced(shape);
     }
 
-    private static double FreshAsPlaced(Shape shape)
-    {
-        KeptVolumes.s_off = true;
-        try
-        {
-            return shape.IntegrateVolume(Measured);
-        }
-        finally
-        {
-            KeptVolumes.s_off = false;
-        }
-    }
+    // Integrated now, as placed, never read from the table
+    private static double FreshAsPlaced(Shape shape) => MeasureOperations.IntegratedVolume(shape, Measured);
 
     private static void Same(Shape shape)
     {

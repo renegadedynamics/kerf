@@ -22,30 +22,43 @@ namespace Kerf.Engine.Measurement;
 /// confirmation one integration needed and the other didn't leaves the rest in step.
 /// </para>
 /// <para>
-/// It holds at most <see cref="Most"/> points (64 MiB); past that, the rest are evaluated. One tape is kept for each thread,
-/// held weakly, so the collector can take it back between Boolean checks. Not for two threads at once.
+/// The tapes of every thread together hold at most <see cref="Most"/> points (64 MiB) while their checks run; past that, the
+/// rest are evaluated, so checks on several threads at once share the 64 MiB rather than taking it each. When a check is
+/// done, its tape gives back all but <see cref="Kept"/> points' room (1 MiB), and is held weakly for the thread's next
+/// check, so the collector can take that back too. Not for two threads at once.
 /// </para>
 /// </remarks>
 internal sealed class NormalTape
 {
-    /// <summary>The most points a tape holds, 64 bytes each.</summary>
+    /// <summary>The most points the tapes of every thread hold together while their checks run, 64 bytes each.</summary>
     internal const int Most = 1 << 20;
+
+    /// <summary>The most points' room a tape keeps between checks.</summary>
+    internal const int Kept = 1 << 14;
 
     // Points in chunks, eight doubles a point (u, v, the point, the normal): 1,024 points a chunk, 64 kB, below the large
     // object heap
     private const int ChunkPoints = 1024;
     private const int Doubles = 8;
 
+    // The chunks held by the tapes rented now, of the process (Interlocked)
+    private static int s_chunksHeld;
+
     private readonly List<double[]> _chunks = [];
     private readonly List<(double Key, int Start)> _passes = [];
     private int _count, _read, _end;
-    private bool _replaying;
+    private bool _replaying, _full;
     // The face recorded, and whether the face replaying is it
     private Face? _face;
     private bool _same;
 
     [ThreadStatic]
     private static WeakReference<NormalTape>? t_spare;
+
+    // Only rented (Rent), so that what it holds is counted and given back (Return)
+    private NormalTape()
+    {
+    }
 
     // For the tests: on this thread, the points given back
     [ThreadStatic]
@@ -57,6 +70,8 @@ internal sealed class NormalTape
         NormalTape tape = t_spare is { } spare && spare.TryGetTarget(out NormalTape? kept) ? kept : new NormalTape();
         t_spare = null;
         tape.Clear();
+        // Its room, at most Kept points, counts again while it's rented
+        Interlocked.Add(ref s_chunksHeld, tape._chunks.Count);
         return tape;
     }
 
@@ -64,15 +79,23 @@ internal sealed class NormalTape
     internal static void Return(NormalTape tape)
     {
         tape.Clear();
+        Interlocked.Add(ref s_chunksHeld, -tape._chunks.Count);
+        if (tape._chunks.Count > Kept / ChunkPoints)
+        {
+            tape._chunks.RemoveRange(Kept / ChunkPoints, tape._chunks.Count - Kept / ChunkPoints);
+        }
         t_spare = new WeakReference<NormalTape>(tape);
     }
+
+    /// <summary>For the tests: the chunks of room the tapes rented now hold together.</summary>
+    internal static int ChunksHeld => Volatile.Read(ref s_chunksHeld);
 
     /// <summary>Forgets what was recorded, keeping the room, and records again.</summary>
     internal void Clear()
     {
         _passes.Clear();
         _count = _read = _end = 0;
-        _replaying = _same = false;
+        _replaying = _same = _full = false;
         _face = null;
     }
 
@@ -134,7 +157,9 @@ internal sealed class NormalTape
         {
             double[] chunk = _chunks[_read / ChunkPoints];
             int i = Doubles * (_read % ChunkPoints);
-            if (chunk[i] == u && chunk[i + 1] == v)
+            // To the bit: -0 isn't +0 here
+            if (BitConverter.DoubleToInt64Bits(chunk[i]) == BitConverter.DoubleToInt64Bits(u)
+                && BitConverter.DoubleToInt64Bits(chunk[i + 1]) == BitConverter.DoubleToInt64Bits(v))
             {
                 p = new Point3D(chunk[i + 2], chunk[i + 3], chunk[i + 4]);
                 normal = new Vector3D(chunk[i + 5], chunk[i + 6], chunk[i + 7]);
@@ -148,16 +173,23 @@ internal sealed class NormalTape
         return false;
     }
 
-    /// <summary>Records the point and normal at (<paramref name="u"/>, <paramref name="v"/>), while recording and not full.</summary>
+    /// <summary>Records the point and normal at (<paramref name="u"/>, <paramref name="v"/>), while recording and while there's
+    /// room: this tape's, or a new chunk within what every rented tape holds together.</summary>
     internal void Write(double u, double v, in Point3D p, in Vector3D normal)
     {
-        if (_replaying || _count >= Most)
+        if (_replaying || _full || _count >= Most)
         {
             return;
         }
         int at = _count / ChunkPoints;
         if (at == _chunks.Count)
         {
+            if (Interlocked.Increment(ref s_chunksHeld) > Most / ChunkPoints)
+            {
+                Interlocked.Decrement(ref s_chunksHeld);
+                _full = true;
+                return;
+            }
             _chunks.Add(new double[Doubles * ChunkPoints]);
         }
         double[] chunk = _chunks[at];

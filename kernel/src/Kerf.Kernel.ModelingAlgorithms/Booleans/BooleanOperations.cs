@@ -638,7 +638,9 @@ public static class BooleanOperations
         // them to have none the inputs didn't
         Result<Built<Shape>> best = first;
         int gaps = open;
-        bool remade = false;
+        // Whether one was kept, and whether one that left fewer gaps was turned away: not valid, or not passing the check, or
+        // without the first's volume or area
+        bool remade = false, refused = false;
         bool otherWayRound = arguments.Count == 1 && tools.Count == 1 && first.Diagnostics.Any(static d => d.Code == BuiltOtherWayRound);
         double before = double.NaN, areaBefore = double.NaN;
         foreach ((double Apart, bool Touches, bool SmallPieces) way in WaysApart)
@@ -650,9 +652,14 @@ public static class BooleanOperations
             }
 
             int left = Gaps(closed.Shape);
-            if (left >= open || (options is { CheckResult: false } && !closed.Shape.Validate().IsValid)
+            if (left >= open)
+            {
+                continue;
+            }
+            if ((options is { CheckResult: false } && !closed.Shape.Validate().IsValid)
                 || BooleanVolumes.CheckAgain(rule, arguments, tools, closed.Shape, options?.FuzzyValue ?? 0) is not null)
             {
+                refused = true;
                 continue;
             }
 
@@ -666,6 +673,7 @@ public static class BooleanOperations
             double after = MeasureOperations.VolumeOrNaN(closed.Shape, SameVolumeMeasured);
             if (!(Math.Abs(after - before) <= SameVolume * Math.Max(Math.Abs(before), Math.Abs(after))))
             {
+                refused = true;
                 continue;
             }
 
@@ -674,7 +682,11 @@ public static class BooleanOperations
                 areaBefore = MeasureOperations.AreaOrNaN(built.Shape, SameVolumeMeasured);
             }
             double areaAfter = MeasureOperations.AreaOrNaN(closed.Shape, SameVolumeMeasured);
-            if (Math.Abs(areaAfter - areaBefore) <= SameVolume * Math.Max(Math.Abs(areaBefore), Math.Abs(areaAfter)))
+            if (!(Math.Abs(areaAfter - areaBefore) <= SameVolume * Math.Max(Math.Abs(areaBefore), Math.Abs(areaAfter))))
+            {
+                refused = true;
+            }
+            else
             {
                 // One that stands in for a result made again says so as that did: made the other way round too, or else with
                 // its crossings apart, where that one had a fuzzy value this one hasn't
@@ -694,11 +706,14 @@ public static class BooleanOperations
         // Kerf (decision 7703, the owner's perf decision 5): it says so, as this is slow, and its author may want to know why
         return best.TryGetValue(out Built<Shape>? kept) && kept is not null
             ? Result<Built<Shape>>.Success(kept, [.. best.Diagnostics, Diagnostic.Warning(MadeAgainClosed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"The first result had {gaps} gaps in its faces' boundaries inside a vertex's tolerance, where its inputs had {given}, so it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; {(remade ? $"one of those ways left {open}, and is the result" : "none of those ways left fewer, and the first stands")}. A face crossed almost tangentially, as a thin feature grazing a curved face, is the usual cause."))])
+                $"The first result had {Count(gaps, "gap")} in its faces' boundaries inside a vertex's tolerance, where its inputs had {given}, so it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; {(remade ? $"one of those ways left {open}, was valid, passed the check and had the first's volume and area, and is the result" : refused ? "a way that left fewer wasn't valid, failed the check or hadn't the first's volume or area, so the first stands" : "none of those ways left fewer, so the first stands")}. A face crossed almost tangentially, as a thin feature grazing a curved face, is the usual cause."))])
             : best;
     }
 
     private static readonly MassOptions SameVolumeMeasured = new() { Tolerance = 1e-8 };
+
+    // "1 gap", "4 gaps"
+    private static string Count(int n, string what) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{n} {what}{(n == 1 ? "" : "s")}");
 
     // The gaps the faces' boundaries have in their parameters inside a vertex's tolerance
     private static int Gaps(Shape shape)

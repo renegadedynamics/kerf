@@ -37,10 +37,6 @@ internal static class KeptVolumes
     [ThreadStatic]
     internal static int s_measured;
 
-    // For the tests: on this thread, nothing read or kept, so every figure is a fresh integration
-    [ThreadStatic]
-    internal static bool s_off;
-
     /// <summary>
     /// Whether <paramref name="options"/> are <see cref="Options"/>: the default tolerance and choices, and threads as the
     /// scope says. A caller that asks for the faces on several threads, or on one, is given an integration so.
@@ -53,7 +49,7 @@ internal static class KeptVolumes
     /// </summary>
     internal static double AtHome(in Shape shape, MassOptions? options, Func<Shape, MassOptions?, double> integrate)
     {
-        if (s_off || shape.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null)
+        if (shape.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null)
         {
             return integrate(shape, options);
         }
@@ -83,7 +79,7 @@ internal static class KeptVolumes
             double volume = AtHome(home, Options, MeasureOperations.IntegratedVolume);
             return shape.Orientation == Orientation.Reversed ? -volume : volume;
         }
-        if (s_off || shape.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null)
+        if (shape.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null)
         {
             return MeasureOperations.IntegratedVolume(shape, Options);
         }

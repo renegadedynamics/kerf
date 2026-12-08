@@ -1900,14 +1900,14 @@ public static class BooleanVolumes
     internal static (double AboutLow, double AboutHigh, double Parts) VolumesAbout(Shape shape, in Point3D low, in Point3D high)
     {
         double aboutLow = 0, aboutHigh = 0, parts = 0;
-        NormalTape? tape = s_untaped ? null : NormalTape.Rent();
+        NormalTape tape = NormalTape.Rent();
         try
         {
             foreach (Face face in shape.AllFaces())
             {
-                tape?.Clear();
+                tape.Clear();
                 double fromLow = MassPropertiesBuilder.VolumeAbout(face, low, Measured.Tolerance, tape);
-                tape?.Replay();
+                tape.Replay();
                 double fromHigh = MassPropertiesBuilder.VolumeAbout(face, high, Measured.Tolerance, tape);
                 aboutLow += fromLow;
                 aboutHigh += fromHigh;
@@ -1916,17 +1916,10 @@ public static class BooleanVolumes
         }
         finally
         {
-            if (tape is not null)
-            {
-                NormalTape.Return(tape);
-            }
+            NormalTape.Return(tape);
         }
         return (aboutLow, aboutHigh, parts);
     }
-
-    // For the tests: on this thread, the two volumes about the box's corners integrated each on its own (decision 7702)
-    [ThreadStatic]
-    internal static bool s_untaped;
 
     // A planar face of a result: a point within its tolerance of the plane, and inside the face, is on the result's boundary
     internal sealed record ResultPlane(Plane3D World, Plane3D Own, Placement Placement, InFace Classifier, double Tolerance)
