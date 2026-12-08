@@ -817,6 +817,43 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
     }
 
     /// <summary>Transfers shape representation entity</summary>
+    /// <summary>
+    /// Kerf (decision 8002): a curve, point or surface placed straight among the items of a product's shape
+    /// representation, not in a geometric set, is no shape the reader makes (OCCT recognises none, and nor does Kerf),
+    /// and went missing without a word, alone or beside a solid. It is named, as an element of a geometric set that makes
+    /// nothing is (decision 2957). A placement there is a frame, not geometry left out, and isn't named; nor are the items
+    /// of a representation of a property rather than of a product's shape (<see cref="RepresentsAProperty"/>).
+    /// </summary>
+    private static void NoteLooseGeometry(RepresentationItem? item)
+    {
+        if (item is StepCurve or StepPoint or StepSurface)
+        {
+            global::Kerf.Engine.Exchange.Step.EntityRefusals.Note(item, "A curve, point or surface that is an item of a shape representation, not in a geometric set, isn't read");
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 8002): whether the representation is that of a property, not of a product's shape: one that a
+    /// property's definition that isn't a product's shape refers to (a validation property's centroid, a datum's or a
+    /// shape aspect's geometry), or a product shape's that characterises a shape aspect. Its items are geometry of the
+    /// product's shape referred to again, or values, not shapes left out.
+    /// </summary>
+    private static bool RepresentsAProperty(StepShapeRepresentation sr, TransientProcess tp)
+    {
+        EntityIterator sharing = tp.Graph().Sharings(sr);
+        for (sharing.Start(); sharing.More(); sharing.Next())
+        {
+            if (sharing.Value() is PropertyDefinitionRepresentation pdr && pdr.Definition()?.PropertyDefinition() is { } property
+                && (property is not ProductDefinitionShape
+                    || property.Definition()?.ShapeAspect() is not null || property.Definition()?.ShapeAspectRelationship() is not null))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     protected ShapeBinder TransferEntity(StepShapeRepresentation sr, TransientProcess tp,
                                                       in Factors localFactors, ref bool isBound, bool useTrsf = false,
                                                       ProgressRange progress = default)
@@ -826,6 +863,12 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         StepModel stepModel = tp.Model() as StepModel;
         if (!Recognize(sr))
         {
+            // Kerf (decision 8002): its curves, points and surfaces are named, as below
+            bool ofProperty = RepresentsAProperty(sr, tp);
+            for (int item = 1; item <= sr.NbItems() && !ofProperty; item++)
+            {
+                NoteLooseGeometry(sr.ItemsValue(item));
+            }
             return shbinder;
         }
         isBound = false;
@@ -878,6 +921,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         // Kerf (Swarf's request 70, decision 2886): OCCT maps every sub-shape of each item's result, at every place it is
         // used, to ask only whether a later item's result is among them; HeldShapes answers the same without the walk
         var compoundedShapes = new HeldShapes();
+        bool? ofAProperty = null; // Kerf (decision 8002): whether the representation is a property's, found when first needed
         for (int i = 1; i <= nb && ps.More(); i++)
         {
             ProgressRange range = ps.Next();
@@ -947,6 +991,10 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                     b.Add(comp, theResult);
                     nsh++;
                 }
+            }
+            else if (anitem is StepCurve or StepPoint or StepSurface && !(ofAProperty ??= RepresentsAProperty(sr, tp)))
+            {
+                NoteLooseGeometry(anitem);
             }
         }
 

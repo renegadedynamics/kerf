@@ -358,6 +358,11 @@ public class StepSplineChecksTests
             // 3001)
             Assert.False(read.IsSuccess);
             Assert.Equal(Kerf.Exchange.Step.NothingDone, read.Error!.Code);
+            Assert.Equal("Nothing was read: its root for transfer in the STEP data (1 PRODUCT_DEFINITION) gave no shape.", read.Error.Message);
+            Assert.True(read.Error.TryGetValue("roots", out double roots));
+            Assert.Equal(1, roots);
+            Assert.True(read.Error.TryGetValue("entities", out double entities));
+            Assert.Equal(Regex.Count(text, @"^\s*#\d+\s*=", RegexOptions.Multiline), entities);
         }
         else
         {
