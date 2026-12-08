@@ -6,7 +6,13 @@ branch, medians of 9, three alternating processes on a loaded machine): `Face.Ou
 property took 0.15 µs (+0.1 µs, +288 bytes, where it allocated nothing), `UVBounds()` 0.32 µs for 0.25 to 0.47 (+288
 bytes), `EdgeCurve.ParameterAtLength` 0.73 to 1.10 µs for 0.68 to 1.04 (+288 bytes). The scope is a recorder and an
 `AsyncLocal` write; a faster form, which opened no scope where one is open already (inside an operation), would lose the
-member's own warning to the operation round it, so it isn't taken without the owner (quality before speed). **Kept volumes
+member's own warning to the operation round it, and isn't taken (the coordinator, 8 December: each member's result keeps its
+warning). The scopes' recorders are pooled instead (`InexactFits.Watch`, up to 8 a thread): 288 bytes a call become 208.
+A recorder is in one scope at a time, taken out by `Watch` and given back, empty and a generation on, by the scope's one
+`Dispose`, so nested scopes never share one; a report carrying an ended generation is dropped (a flow that outlived its
+scope, which nobody reads), and reading `Recorded` after the scope has ended throws. The rest, the scope's node and its two
+`AsyncLocal` writes, aren't pooled: a flow started in a scope keeps its node, which reused would take that flow's reports
+into a later scope. **Kept volumes
 (decision 7701):** a figure whose integration kept a fit past its tolerance isn't kept (`KeptVolumes.Measured`): it is that
 call's, with its warning, and whoever asks again measures again and is warned too; where no scope is open, the fit is
 refused as before and nothing is kept either. Shape boxes (`CheckedBounds`) keep the unknown box with its reason, so every

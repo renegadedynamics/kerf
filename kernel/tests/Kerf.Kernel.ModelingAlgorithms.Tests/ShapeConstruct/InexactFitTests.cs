@@ -240,4 +240,68 @@ public class InexactFitTests
         Assert.False(approx.IsWithin);
         Assert.InRange(approx.Deviation, 0.009, 0.011);
     }
+
+    // The scopes' recorders are reused (unit A1b-K), one scope at a time each: nested scopes have their own, a scope that
+    // ends gives its recorder back empty, reading it after is loud, and a report of an ended use is dropped
+    [Fact]
+    public void Nested_scopes_have_their_own_recorders_and_a_reused_one_starts_empty()
+    {
+        InexactFits.Recorder inner;
+        using (InexactFits.Scope outer = InexactFits.Watch())
+        {
+            InexactFits.Scope first = InexactFits.Watch();
+            inner = first.Recorded;
+            Assert.NotSame(outer.Recorded, inner);
+            InexactFits.Report(1, 0.1, "a test's fit");
+            Assert.Equal(1, inner.Count);
+            Assert.Equal(1, outer.Recorded.Count);
+            int ended = inner.Generation;
+            first.Dispose();
+            Assert.Throws<InvalidOperationException>(() => first.Recorded);
+            first.Dispose();   // twice: the recorder is given back once
+            inner.Add(ended, 5, 0.1, "a report of the ended use");
+            Assert.Equal(0, inner.Count);
+
+            using InexactFits.Scope second = InexactFits.Watch();
+            using InexactFits.Scope third = InexactFits.Watch();
+            Assert.Same(inner, second.Recorded);
+            Assert.NotSame(second.Recorded, third.Recorded);
+            Assert.Equal(0, second.Recorded.Count);
+            InexactFits.Report(2, 0.1, "another fit");
+            Assert.Equal(1, second.Recorded.Count);
+            Assert.Equal(1, third.Recorded.Count);
+            Assert.Equal(2, outer.Recorded.Count);
+        }
+    }
+
+    [Fact]
+    public void Scopes_on_many_threads_each_hear_their_own_reports()
+    {
+        int[] wrong = new int[1];
+        Parallel.For(0, 64, new ParallelOptions { MaxDegreeOfParallelism = 8 }, k =>
+        {
+            for (int round = 0; round < 200; round++)
+            {
+                using InexactFits.Scope outer = InexactFits.Watch();
+                int reports = 1 + ((k + round) % 3);
+                using (InexactFits.Scope inner = InexactFits.Watch())
+                {
+                    for (int r = 0; r < reports; r++)
+                    {
+                        InexactFits.Report(1 + r, 0.1, "a fit");
+                    }
+                    if (inner.Recorded.Count != reports)
+                    {
+                        Interlocked.Increment(ref wrong[0]);
+                    }
+                }
+                InexactFits.Report(1, 0.1, "a fit");
+                if (outer.Recorded.Count != reports + 1)
+                {
+                    Interlocked.Increment(ref wrong[0]);
+                }
+            }
+        });
+        Assert.Equal(0, wrong[0]);
+    }
 }

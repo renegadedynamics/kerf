@@ -20,14 +20,34 @@ namespace Kerf;
 /// </remarks>
 internal static class InexactFits
 {
-    private static readonly AsyncLocal<AmbientScope<Recorder>?> Innermost = new();
+    private static readonly AsyncLocal<AmbientScope<Ticket>?> Innermost = new();
+
+    // A scope's recorder and the use of it the scope holds: a recorder is reused by later scopes (Watch), each use a new
+    // generation, and a report carrying an old one is dropped, as it would have reached a scope that had ended
+    internal readonly record struct Ticket(Recorder Recorder, int Generation);
+
+    // Recorders kept for reuse on this thread, so that a scope allocates none of its own (unit A1b-K: a public member's scope
+    // on every call). A recorder is in at most one scope at a time: taken out by Watch, put back, its generation moved on,
+    // by the scope's one Dispose
+    [ThreadStatic]
+    private static Recorder?[]? s_pool;
+
+    [ThreadStatic]
+    private static int s_pooled;
+
+    private const int Pooled = 8;
 
     /// <summary>The worst approximation reported in a scope: how far it strays, and the tolerance it was asked for.</summary>
     internal sealed class Recorder
     {
-        // A plain object, never a Lock (decision 2476: a contended Lock fails in multithreaded WebAssembly)
-        private readonly object _lock = new();
+        // Locked on itself, a plain object, never a Lock (decision 2476: a contended Lock fails in multithreaded WebAssembly)
         private double _ratio;
+
+        // Which use of the recorder this is: moved on when its scope ends, so a report or a read of a scope that has ended
+        // is told apart from the scope that reuses it
+        private int _generation;
+
+        internal int Generation => Volatile.Read(ref _generation);
 
         /// <summary>The largest distance of the worst approximation reported, the one furthest past its tolerance.</summary>
         public double Largest { get; private set; }
@@ -66,10 +86,16 @@ internal static class InexactFits
                 .WithValue("largest", Largest).WithValue("tolerance", Tolerance);
         }
 
-        internal void Add(double largest, double tolerance, string what)
+        internal void Add(int generation, double largest, double tolerance, string what)
         {
-            lock (_lock)
+            lock (this)
             {
+                if (generation != _generation)
+                {
+                    // A report from a flow its scope outlived, reaching it as it ended: nobody reads the ended scope
+                    return;
+                }
+
                 Count++;
                 double ratio = tolerance > 0 ? largest / tolerance : double.PositiveInfinity;
                 if (Count == 1 || ratio > _ratio)
@@ -81,13 +107,44 @@ internal static class InexactFits
                 }
             }
         }
+
+        // Ends this use, if it is the one given: the next generation, and nothing recorded. False where it had ended already
+        internal bool End(int generation)
+        {
+            lock (this)
+            {
+                if (generation != _generation)
+                {
+                    return false;
+                }
+
+                _generation++;
+                Count = 0;
+                _ratio = 0;
+                Largest = 0;
+                Tolerance = 0;
+                What = "";
+                return true;
+            }
+        }
     }
 
     /// <summary>Opens a scope that records what's reported inside it until it is disposed.</summary>
     public static Scope Watch()
     {
-        var recorder = new Recorder();
-        return new Scope(AmbientScope<Recorder>.Open(Innermost, recorder), recorder);
+        Recorder recorder = s_pooled > 0 ? s_pool![--s_pooled]! : new Recorder();
+        int generation = recorder.Generation;
+        return new Scope(AmbientScope<Ticket>.Open(Innermost, new Ticket(recorder, generation)), recorder, generation);
+    }
+
+    // A recorder its scope has ended, back for reuse on this thread
+    private static void Return(Recorder recorder)
+    {
+        s_pool ??= new Recorder?[Pooled];
+        if (s_pooled < Pooled)
+        {
+            s_pool[s_pooled++] = recorder;
+        }
     }
 
     /// <summary>
@@ -100,7 +157,7 @@ internal static class InexactFits
     /// as an error, as an <see cref="ArithmeticException"/> (decision 2990), not a programming error.</exception>
     public static void Report(double largest, double tolerance, string what)
     {
-        var innermost = AmbientScope<Recorder>.Live(Innermost.Value);
+        var innermost = AmbientScope<Ticket>.Live(Innermost.Value);
         if (innermost is null)
         {
             Expect($"a report of {what}");
@@ -114,9 +171,9 @@ internal static class InexactFits
             throw new Kerf.Engine.Foundation.UnwatchedFitException(double.IsFinite(largest) ? error.WithValue("largest", largest) : error);
         }
 
-        for (var scope = innermost; scope is not null; scope = AmbientScope<Recorder>.Live(scope.Parent))
+        for (var scope = innermost; scope is not null; scope = AmbientScope<Ticket>.Live(scope.Parent))
         {
-            scope.Value.Add(largest, tolerance, what);
+            scope.Value.Recorder.Add(scope.Value.Generation, largest, tolerance, what);
         }
     }
 
@@ -144,7 +201,7 @@ internal static class InexactFits
     }
 
     /// <summary>Whether a scope is open on this flow: what the tests of the public boundaries check.</summary>
-    internal static bool IsWatched => AmbientScope<Recorder>.Live(Innermost.Value) is not null;
+    internal static bool IsWatched => AmbientScope<Ticket>.Live(Innermost.Value) is not null;
 
     // The tests' hook (the review of f476fc251): while set on a flow, every fit proved and every report made on it outside
     // a scope is noted with where it was made, so a sweep of the public operations finds any boundary left unwatched
@@ -205,18 +262,36 @@ internal static class InexactFits
     /// <summary>What <see cref="Watch"/> returns: its recorder, and disposing it ends the scope.</summary>
     public readonly struct Scope : IDisposable
     {
-        private readonly AmbientScope<Recorder>? _scope;
+        private readonly AmbientScope<Ticket>? _scope;
+        private readonly Recorder _recorder;
+        private readonly int _generation;
 
-        internal Scope(AmbientScope<Recorder> scope, Recorder recorder)
+        internal Scope(AmbientScope<Ticket> scope, Recorder recorder, int generation)
         {
             _scope = scope;
-            Recorded = recorder;
+            _recorder = recorder;
+            _generation = generation;
         }
 
-        /// <summary>What was reported in the scope.</summary>
-        public Recorder Recorded { get; }
+        /// <summary>What was reported in the scope, read while it is open.</summary>
+        /// <exception cref="InvalidOperationException">The scope has ended: its recorder is another scope's now.</exception>
+        public Recorder Recorded => _recorder.Generation == _generation
+            ? _recorder
+            : throw new InvalidOperationException("The scope's recorder was read after the scope ended: read it inside the scope.");
 
-        /// <summary>Ends the scope, wherever it is disposed.</summary>
-        public void Dispose() => _scope?.End(Innermost);
+        /// <summary>Ends the scope, wherever it is disposed, and puts its recorder back for reuse, once.</summary>
+        public void Dispose()
+        {
+            if (_scope is null)
+            {
+                return;
+            }
+
+            _scope.End(Innermost);
+            if (_recorder.End(_generation))
+            {
+                Return(_recorder);
+            }
+        }
     }
 }
