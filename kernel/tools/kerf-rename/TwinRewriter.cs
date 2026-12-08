@@ -338,6 +338,11 @@ internal static class TwinRewriter
         report.AppendLine($"kerf-rename rewrite-twins {tablePath}: {(dryRun ? "would change" : "changed")} {files} files, {changes} edits");
         report.AppendLine();
         report.AppendLine("Rows and the sites they matched:");
+        foreach (string key in used.Keys.Where(k => k.StartsWith("capture ", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        {
+            report.AppendLine($"  {used[key],6}  {key}  ->  cast back to the receiver's type");
+        }
+
         foreach (string key in types.Keys.Select(k => "type " + k).Concat(members.Keys).Order(StringComparer.Ordinal))
         {
             string row = key.StartsWith("type ", StringComparison.Ordinal) ? types[key[5..]] : members[key];
