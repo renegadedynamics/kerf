@@ -72,8 +72,8 @@ internal class IteratorSI : DataIterator
             ShapeInfo si1 = _ds.ShapeInfo(pair.ID1);
             ShapeInfo si2 = _ds.ShapeInfo(pair.ID2);
 
-            ShapeType type1 = si1.ShapeType();
-            ShapeType type2 = si2.ShapeType();
+            ShapeKind type1 = si1.ShapeType();
+            ShapeKind type2 = si2.ShapeType();
 
             int iType1 = DataTools.TypeToInteger(type1);
             int iType2 = DataTools.TypeToInteger(type2);

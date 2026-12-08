@@ -131,7 +131,7 @@ public class ExchangeTests
         // decision 2257 is on this branch
         ShapeMesh mesh = strip.Mesh().Value;
         Assert.Equal(2, mesh.TriangleCount);
-        float[] across = [.. Enumerable.Range(0, mesh.NodeCount).Select(node => mesh.Positions.Span[3 * node + 1])];
+        float[] across = [.. Enumerable.Range(0, mesh.NodeCount).Select(node => mesh.NodePositions.Span[3 * node + 1])];
         Assert.Equal(0.001, across.Max() - across.Min(), 1e-6);
     }
 
@@ -148,14 +148,14 @@ public class ExchangeTests
         Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(StripStep("#15"))));
 
         Assert.False(read.IsSuccess);
-        Assert.Equal(Step.NothingDone, read.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.NothingDone, read.Error!.Code);
         Assert.Equal("exchange.nothing-done", read.Error.Code.Value);
         Assert.Equal("Nothing was read: its root for transfer in the STEP data (1 PRODUCT_DEFINITION) gave no shape.", read.Error.Message);
         Diagnostic skipped = Assert.Single(read.Diagnostics, d => !d.IsError);
         Assert.Equal("exchange.entity-skipped", skipped.Code.Value);
         Assert.Equal(Severity.Warning, skipped.Severity);
         Assert.Contains("#11", skipped.Message);
-        Assert.Equal(Step.EntitySkipped, skipped.Code);
+        Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
         // nothing else is left, and the warning says so (decision 2315)
         Assert.EndsWith("Nothing else was read: the model is empty.", skipped.Message);
     }
@@ -172,7 +172,7 @@ public class ExchangeTests
         Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(step)));
 
         Assert.False(read.IsSuccess);
-        Assert.Equal(Step.NothingDone, read.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.NothingDone, read.Error!.Code);
         Assert.Equal("Nothing was read: the STEP data holds no product or shape representation to read among its 2 entities.", read.Error.Message);
         Assert.True(read.Error.TryGetValue("entities", out double entities));
         Assert.Equal(2, entities);
@@ -196,12 +196,12 @@ public class ExchangeTests
         Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(step)));
 
         Assert.False(read.IsSuccess);
-        Assert.Equal(Step.NothingDone, read.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.NothingDone, read.Error!.Code);
         Assert.Equal("Nothing was read: the STEP data holds no product or shape representation to read, as every one of its 3 entities is of a type the reader doesn't support (KERF_UNHEARD_OF, (KERF_FIRST,KERF_SECOND)).",
                      read.Error.Message);
 
         Result<ModelNode> mixed = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(StepOf("#1=KERF_UNHEARD_OF('',1.);", "#2=CARTESIAN_POINT('',(0.,0.,0.));"))));
-        Assert.Equal(Step.NothingDone, mixed.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.NothingDone, mixed.Error!.Code);
         Assert.Equal("Nothing was read: the STEP data holds no product or shape representation to read among its 2 entities, 1 of them of types the reader doesn't support (KERF_UNHEARD_OF).",
                      mixed.Error.Message);
     }
@@ -220,7 +220,7 @@ public class ExchangeTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Diagnostic skipped = Assert.Single(read.Diagnostics);
-        Assert.Equal(Step.EntitySkipped, skipped.Code);
+        Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
         Assert.DoesNotContain("the model is empty", skipped.Message);
         Assert.Single(read.Value.ToShape().AllFaces());
     }
@@ -234,7 +234,9 @@ public class ExchangeTests
     /// <summary>
     /// Upstream OCCT's `573b4be651` (decision 2395): an oriented edge that refers to itself, or two that refer to each
     /// other, sent the reader round the chain until the stack overflowed, ending the process. The chain is followed in a
-    /// loop now and has no vertices where it comes back on itself.
+    /// loop now and has no vertices where it comes back on itself. The ring is no edge, so the strip's loop isn't whole
+    /// and the strip is left out, named (decision 8001), where it was made of the one edge left; nothing else is left, so
+    /// the read fails (decision 3001).
     /// </summary>
     [Theory]
     [InlineData("#50=ORIENTED_EDGE('',*,*,#50,.T.);", "#51=ORIENTED_EDGE('',*,*,#41,.F.);")]
@@ -246,10 +248,12 @@ public class ExchangeTests
 
         Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(step)));
 
-        // Before, the read never returned: the process ended with a stack overflow. What the ring leaves of the strip is
-        // the file's fault; the second ring's face is reported invalid
-        Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.True(read.Value.ToShape().AllFaces().Length <= 1);
+        // Before, the read never returned: the process ended with a stack overflow
+        Assert.False(read.IsSuccess);
+        Assert.Equal(ExchangeDiagnostics.NothingDone, read.Error!.Code);
+        Diagnostic skipped = Assert.Single(read.Diagnostics, d => !d.IsError);
+        Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
+        Assert.Contains("#64, #60. The first (#64) says: A face whose loop couldn't be made is left out.", skipped.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A strip of plane 0.001 wide and 1 long, its first vertex at the point <paramref name="firstVertexPoint"/>.</summary>
@@ -303,7 +307,7 @@ public class ExchangeTests
     public void STEP_of_a_shape_in_inches()
     {
         var stream = new MemoryStream();
-        Assert.True(Step.Write(Fixtures.Box(), stream, new StepWriteOptions { Unit = LengthUnit.Inch, Precision = StepPrecision.Greatest }).IsSuccess);
+        Assert.True(Step.Write(Fixtures.Box(), stream, new StepWriteOptions { Unit = LengthUnit.Inch, Uncertainty = StepUncertainty.Greatest }).IsSuccess);
         Assert.Contains("INCH", Encoding.ASCII.GetString(stream.ToArray()));
     }
 
@@ -330,11 +334,11 @@ public class ExchangeTests
         Assert.StartsWith("solid", Encoding.ASCII.GetString(ascii.ToArray()));
 
         binary.Position = 0;
-        Result<TriangleMesh> read = Stl.Read(binary, new StlReadOptions { Unit = LengthUnit.Centimetre });
+        Result<TriangleMesh> read = Stl.Read(binary, new StlReadOptions { Unit = LengthUnit.Centimeter });
         Assert.True(read.IsSuccess);
         Assert.Equal(12, read.Value.TriangleCount);
         Assert.Equal(8, read.Value.PointCount);   // the coincident corners merged
-        Assert.Equal(300, read.Value.Positions.ToArray().Max(), 1e-3);   // centimetres scaled to millimetres
+        Assert.Equal(300, read.Value.PointPositions.ToArray().Max(), 1e-3);   // centimetres scaled to millimetres
         Assert.False(Stl.Read(new MemoryStream("solid x\nfacet garbage"u8.ToArray())).IsSuccess);
     }
 
@@ -372,7 +376,7 @@ public class ExchangeTests
     {
         ModelNode model = ModelNode.Part(Fixtures.Box(), "Body", new Color(0.2, 0.4, 0.6));
         var package = new MemoryStream();
-        Assert.True(ThreeMf.Write(model, package, new ThreeMfWriteOptions { Unit = LengthUnit.Millimetre }).IsSuccess);
+        Assert.True(ThreeMf.Write(model, package, new ThreeMfWriteOptions { Unit = LengthUnit.Millimeter }).IsSuccess);
         Assert.Equal("PK", Encoding.ASCII.GetString(package.ToArray(), 0, 2));
         var obj = new MemoryStream();
         var mtl = new MemoryStream();
@@ -410,10 +414,10 @@ public class ExchangeTests
         Assert.False(assembly.IsPart);
         Shape all = assembly.ToShape();
         Assert.Equal(12000, all.IntegrateVolume(), 1e-6);
-        Assert.Equal(100, all.BoundingBox(optimal: true).Min.X, 1e-6);
+        Assert.Equal(100, all.Bounds(optimal: true).Minimum.X, 1e-6);
         KernelAssert.Throws<ArgumentException>(() => ModelNode.Part(default(Shape)));
         Assert.Equal(1L << 30, ReadLimits.Default.MaxBytes);
-        Assert.Equal(25.4, LengthUnit.Inch.Millimetres());
+        Assert.Equal(25.4, LengthUnit.Inch.MillimetersPerUnit());
     }
 
     private static IEnumerable<ModelNode> Parts(ModelNode node)

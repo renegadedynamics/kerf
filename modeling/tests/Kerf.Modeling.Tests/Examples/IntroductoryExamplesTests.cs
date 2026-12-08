@@ -113,7 +113,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex5()
     {
         double a = 90, b = 45, c = 15, d = 7.5;
-        var sk5 = new Circle(a) - new Pos(b, 0.0) * new Rectangle(c, c) - new Pos(0.0, b) * new Circle(d);
+        var sk5 = new Circle(a) - new Translation(b, 0.0) * new Rectangle(c, c) - new Translation(0.0, b) * new Circle(d);
         return Extrude(sk5, c).Value;
     }
 
@@ -208,8 +208,8 @@ public class IntroductoryExamplesTests
     private static Shape Ex14()
     {
         double a = 40, b = 20;
-        var l1 = new JernArc(new Point3D(0, 0, 0), new Vector3D(0, 1, 0), a, 180);
-        var l2 = new JernArc(l1.PositionAt(1), l1.TangentAt(1), a, -90);
+        var l1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(0, 1, 0), a, 180);
+        var l2 = new TangentRadiusArc(l1.PositionAt(1), l1.TangentAt(1), a, -90);
         var l3 = new Line(l2.PositionAt(1), l2.PositionAt(1) + new Vector3D(-a, a, 0));
         var path = l1 + l2 + l3;
         var sk14 = Plane.XZ * new Rectangle(b, b);
@@ -236,7 +236,7 @@ public class IntroductoryExamplesTests
         Shape sk16 = new Rectangle(Length, Width);
         sk16 = Fillet(sk16, sk16.Vertices(), Length / 10).Value;
         var circles = new GridLocations(Length / 4, 0, 3, 1).Select(loc => (Shape)(loc * new Circle(Length / 12)));
-        sk16 = sk16 - circles - new Rectangle(Length, Width, align: new Alignment(Align.Min, Align.Min));
+        sk16 = sk16 - circles - new Rectangle(Length, Width, align: new Alignment(Align.Minimum, Align.Minimum));
         var single = Extrude(Plane.XZ * sk16, Length).Value;
         Plane[] planes = [Plane.XY.Offset(Width), Plane.YX.Offset(Width), Plane.YZ.Offset(Width), Plane.YZ.Offset(-Width)];
         return single + planes.Select(p => (Shape)Mirror(single, p));
@@ -272,7 +272,7 @@ public class IntroductoryExamplesTests
         var vtx = topf.Vertices().GroupBy(Axis.X)[^1][0];
         var vtx2 = topf.Vertices().OrderBy(new Axis(new Point3D(0, 0, 0), new Vector3D(-1, -0.5, 0)))[^1];
         var circle = new Circle(length / 8);
-        var sk2 = new Pos(vtx.X, vtx.Y) * circle + new Pos(vtx2.X, vtx2.Y) * circle;
+        var sk2 = new Translation(vtx.X, vtx.Y) * circle + new Translation(vtx2.X, vtx2.Y) * circle;
         ex19 -= Extrude(sk2, thickness).Value;
         return ex19;
     }
@@ -291,7 +291,7 @@ public class IntroductoryExamplesTests
     {
         double width = 10.0, length = 60.0;
         Shape ex21 = Extrude(new Circle(width / 2), length).Value;
-        var plane = new Plane(ex21.Center(), zDir: new Vector3D(-1, 0, 0));
+        var plane = new Plane(ex21.Center(), zDirection: new Vector3D(-1, 0, 0));
         ex21 += plane * Extrude(new Circle(width / 2), length).Value;
         return ex21;
     }
@@ -303,7 +303,7 @@ public class IntroductoryExamplesTests
         var plane = new Plane(ex22.Faces().GroupBy(Axis.Z)[0][0]) * new Rot(0, 50, 0);
         var holes = new Sketch().Add(new GridLocations(Length / 4, Width / 4, 2, 2)
             .Select(loc => (Shape)(new Location(plane) * loc * new Circle(Thickness / 4)))).Value;
-        ex22 -= Extrude(holes, -100, new ExtrudeOptions { Both = true }).Value;
+        ex22 -= Extrude(holes, -100, new ModelExtrudeOptions { BothDirections = true }).Value;
         return ex22;
     }
 
@@ -313,7 +313,7 @@ public class IntroductoryExamplesTests
         var l1 = new Polyline(new Point3D(-25, 35, 0), new Point3D(-25, 0, 0), new Point3D(-20, 0, 0), new Point3D(-20, 5, 0), new Point3D(-15, 10, 0), new Point3D(-15, 35, 0));
         var l2 = new Line(l1.PositionAt(1), l1.PositionAt(0));
         Shape sk23 = MakeFace([l1, l2]).Value;
-        sk23 += new Pos(0, 35) * new Circle(25);
+        sk23 += new Translation(0, 35) * new Circle(25);
         sk23 = Plane.XZ * Split(sk23, bisectBy: Plane.ZY).Value;
         return Revolve(sk23, Axis.Z).Value;
     }
@@ -334,7 +334,7 @@ public class IntroductoryExamplesTests
         double rad = 50, offs = 10;
         var sk1 = new RegularPolygon(rad, 5);
         var sk2 = Offset(Plane.XY.Offset(15) * new RegularPolygon(rad, 5), offs).Value;
-        var sk3 = Offset(Plane.XY.Offset(30) * new RegularPolygon(rad, 5), offs, new OffsetOptions { Kind = Kind.Intersection }).Value;
+        var sk3 = Offset(Plane.XY.Offset(30) * new RegularPolygon(rad, 5), offs, new ModelOffsetOptions { Join = JoinKind.Intersection }).Value;
         var sk25 = new Sketch().Add([sk1, sk2, sk3]).Value;
         return Extrude(sk25, 1).Value;
     }
@@ -345,7 +345,7 @@ public class IntroductoryExamplesTests
         double wall = 2.0;
         Shape ex26 = new Box(Length, Width, Thickness);
         var topf = ex26.Faces().OrderBy(Axis.Z).Last();
-        return Offset(ex26, -wall, new OffsetOptions { Openings = [topf] }).Value;
+        return Offset(ex26, -wall, new ModelOffsetOptions { Openings = [topf] }).Value;
     }
 
     // 27. Splitting an object
@@ -383,7 +383,7 @@ public class IntroductoryExamplesTests
         var neck = new Plane(ex29.Faces().OrderBy(Axis.Z).Last()) * new Circle(t);
         ex29 += Extrude(neck, n).Value;
         var necktopf = ex29.Faces().OrderBy(Axis.Z).Last();
-        return Offset(ex29, -b, new OffsetOptions { Openings = [necktopf] }).Value;
+        return Offset(ex29, -b, new ModelOffsetOptions { Openings = [necktopf] }).Value;
     }
 
     // 30. Bezier curve
@@ -440,7 +440,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex36()
     {
         double rad = 6, rev = 50;
-        var sk36 = new Pos(0, rev) * new Circle(rad);
+        var sk36 = new Translation(0, rev) * new Circle(rad);
         Shape ex36 = Revolve(sk36, Axis.X, revolutionArc: 180).Value;
         var sk36b = new Rectangle(rad, rev);
         ex36 += Extrude(sk36b, Until.Next, ex36).Value;
@@ -450,7 +450,7 @@ public class IntroductoryExamplesTests
     // 37. Positioning sketches within a plane (builder mode in build123d: the three sketches' faces, extruded)
     private static Shape Ex37()
     {
-        var sk1 = new Rectangle(1, 2, align: new Alignment(Align.Center, Align.Min));
+        var sk1 = new Rectangle(1, 2, align: new Alignment(Align.Center, Align.Minimum));
         var origin = sk1.Vertices().GroupBy(Axis.Y)[0].OrderBy(Axis.X)[0];
         var sk2 = Plane.XY.ShiftOrigin(origin) * new Circle(1);
         var sk3 = new Plane(new Point3D(0.5, 2, 0)) * new Ellipse(0.5, 1);
@@ -461,9 +461,9 @@ public class IntroductoryExamplesTests
     private static Shape Ex38()
     {
         double length = 24, width = 8, height = 4, spacing = 30;
-        var aboutAxis = new Box(length, width, height).Rotate(new Axis(new Point3D(-length / 2, -width / 2, 0), new Vector3D(0, 0, 1)), 20);
-        var withConstructor = new Pos(y: spacing) * new Box(length, width, height, rotation: new Rotation(0, 0, 40));
-        var withLocation = new Pos(y: 2 * spacing) * new Rot(z: 60) * new Box(length, width, height);
+        var aboutAxis = new Box(length, width, height).Rotated(new Axis(new Point3D(-length / 2, -width / 2, 0), new Vector3D(0, 0, 1)), 20);
+        var withConstructor = new Translation(y: spacing) * new Box(length, width, height, rotation: new Rotation(0, 0, 40));
+        var withLocation = new Translation(y: 2 * spacing) * new Rot(z: 60) * new Box(length, width, height);
         return new Part().Add([aboutAxis, withConstructor, withLocation]).Value;
     }
 }

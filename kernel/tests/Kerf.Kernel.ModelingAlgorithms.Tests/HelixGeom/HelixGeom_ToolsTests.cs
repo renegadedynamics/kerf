@@ -34,7 +34,7 @@ public class HelixGeom_ToolsTests
 
         // Test curve properties
         Assert.True(aBSpline.Degree > 0);
-        Assert.True(aBSpline.PoleCount > 0);
+        Assert.True(aBSpline.ControlPointCount > 0);
     }
 
     [Fact]

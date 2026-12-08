@@ -135,7 +135,7 @@ internal class SurfaceSet
             os.Write("\n  Origin :");
         }
 
-        Print(p.Location, os, compact);
+        Print(p.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Axis   :");
@@ -179,7 +179,7 @@ internal class SurfaceSet
             os.Write("\n  Origin :");
         }
 
-        Print(p.Location, os, compact);
+        Print(p.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Axis   :");
@@ -229,7 +229,7 @@ internal class SurfaceSet
             os.Write("\n  Origin :");
         }
 
-        Print(p.Location, os, compact);
+        Print(p.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Axis   :");
@@ -253,7 +253,7 @@ internal class SurfaceSet
             os.Write("\n  Radius :");
         }
 
-        Out(os, p.RefRadius);
+        Out(os, p.ReferenceRadius);
         os.Write("\n");
         if (!compact)
         {
@@ -286,13 +286,13 @@ internal class SurfaceSet
             os.Write("\n  Center :");
         }
 
-        Print(p.Location, os, compact);
+        Print(p.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Axis   :");
         }
 
-        Print(p.Position.Axis.Direction, os, compact);
+        Print(p.CoordinateSystem.Axis.Direction, os, compact);
         if (!compact)
         {
             os.Write("\n  XAxis  :");
@@ -336,7 +336,7 @@ internal class SurfaceSet
             os.Write("\n  Origin :");
         }
 
-        Print(p.Location, os, compact);
+        Print(p.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Axis   :");
@@ -414,7 +414,7 @@ internal class SurfaceSet
             os.Write("\n  Origin    :");
         }
 
-        Print(s.Location, os, compact);
+        Print(s.Origin, os, compact);
         if (!compact)
         {
             os.Write("\n  Direction :");
@@ -622,8 +622,8 @@ internal class SurfaceSet
         int i, j, udegree, vdegree, nbupoles, nbvpoles, nbuknots, nbvknots;
         udegree = s.UDegree;
         vdegree = s.VDegree;
-        nbupoles = s.UPoleCount;
-        nbvpoles = s.VPoleCount;
+        nbupoles = s.UControlPointCount;
+        nbvpoles = s.VControlPointCount;
         nbuknots = s.UKnotCount;
         nbvknots = s.VKnotCount;
         if (!compact)
@@ -928,7 +928,7 @@ internal class SurfaceSet
         ReadDir(IS, ref ax);
         ReadDir(IS, ref ay);
         CoordinateSystem ax3 = new(p, a, ax);
-        if (ay.DotCross(a, ax) < 0)
+        if (ay.ScalarTripleProduct(a, ax) < 0)
         {
             ax3 = ax3.YReversed();
         }

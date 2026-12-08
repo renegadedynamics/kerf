@@ -16,7 +16,7 @@ using System.Globalization;
 using System.Text;
 using Kerf.Kernel.TestHarness;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -101,7 +101,7 @@ public sealed class BRepOffsetAPIDraftAngleOracleTests(ITestOutputHelper output)
         Face aRect = Polygon((-5, -3), (5, -3), (5, 3), (-5, 3));
         Face aRectHole = new Cut(aRect, new MakeFace(
             new MakeWire(new MakeEdge(new Circle3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 1.5)).Edge()).Wire()).Face()).Shape() is var aCut
-            && new Explorer(aCut, ShapeType.Face) is { } anExp && anExp.More() ? ShapeCasts.Face(anExp.Current()) : aRect;
+            && new Explorer(aCut, ShapeKind.Face) is { } anExp && anExp.More() ? ShapeCasts.Face(anExp.Current()) : aRect;
         return
         [
             ("rectangle", aRect, 4),
@@ -115,7 +115,7 @@ public sealed class BRepOffsetAPIDraftAngleOracleTests(ITestOutputHelper output)
     private static IndexedSet<Shape> FacesOf(in Shape theShape)
     {
         var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(theShape, ShapeType.Face, aFaces);
+        Exploration.MapShapes(theShape, ShapeKind.Face, aFaces);
         return aFaces;
     }
 
@@ -224,10 +224,10 @@ public sealed class BRepOffsetAPIDraftAngleOracleTests(ITestOutputHelper output)
             Wire anOuter = BrepTools.OuterWire(aProfile);
             var aSides = new List<int>();
             var anInner = new HashSet<int>();
-            for (Explorer anExp = new(aProfile, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (Explorer anExp = new(aProfile, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 bool isOuter = false;
-                for (Explorer anOut = new(anOuter, ShapeType.Edge); anOut.More(); anOut.Next())
+                for (Explorer anOut = new(anOuter, ShapeKind.Edge); anOut.More(); anOut.Next())
                 {
                     isOuter |= anOut.Current().IsSame(anExp.Current());
                 }
@@ -267,7 +267,7 @@ public sealed class BRepOffsetAPIDraftAngleOracleTests(ITestOutputHelper output)
                 continue;
             }
             Assert.True(BrepTools.Read(out Shape aShape, aFile));
-            if (aShape.IsNull || !new Explorer(aShape, ShapeType.Solid).More())
+            if (aShape.IsDefault || !new Explorer(aShape, ShapeKind.Solid).More())
             {
                 continue;
             }
@@ -315,7 +315,7 @@ public sealed class BRepOffsetAPIDraftAngleOracleTests(ITestOutputHelper output)
             theTally.InputsChanged++;
             theTally.Differences.Add($"{aWhat}: the port's input changed");
         }
-        if (aP.PortResult is Shape aPR && !aPR.IsNull && !aPR.TShape()!.IsFrozen)
+        if (aP.PortResult is Shape aPR && !aPR.IsDefault && !aPR.TShape()!.IsFrozen)
         {
             theTally.NotFrozen++;
             theTally.Differences.Add($"{aWhat}: the port's result isn't frozen");
@@ -427,7 +427,7 @@ public sealed class BRepOffsetAPIDraftAngleOracleTests(ITestOutputHelper output)
 
     private static string IndexOf(IndexedSet<Shape> theMap, in Shape theS)
     {
-        if (theS.IsNull)
+        if (theS.IsDefault)
         {
             return "null";
         }
@@ -445,7 +445,7 @@ public sealed class BRepOffsetAPIDraftAngleOracleTests(ITestOutputHelper output)
         {
             using var aDraft = new N.BRepOffsetAPI_DraftAngle(theInput);
             using var aDir = new N.gp_Dir(theCase.Dir.X, theCase.Dir.Y, theCase.Dir.Z);
-            Point3D aLoc = theCase.Plane.Location;
+            Point3D aLoc = theCase.Plane.Origin;
             Direction3D aNorm = theCase.Plane.Axis.Direction;
             using var aPLoc = new N.gp_Pnt(aLoc.X, aLoc.Y, aLoc.Z);
             using var aPDir = new N.gp_Dir(aNorm.X, aNorm.Y, aNorm.Z);
@@ -537,7 +537,7 @@ public sealed class BRepOffsetAPIDraftAngleOracleTests(ITestOutputHelper output)
             for (int i = 1; i <= anInMap.Count; i++)
             {
                 Shape aS = anInMap[i - 1];
-                if (aS.Type != ShapeType.Face)
+                if (aS.Type != ShapeKind.Face)
                 {
                     continue;
                 }

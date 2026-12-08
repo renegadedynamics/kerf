@@ -44,34 +44,34 @@ internal static class BOPTestUtilityCommands
         Shape aShENew = theDI.GetShape(theArgVal[2]);
         Shape aShFace = theDI.GetShape(theArgVal[3]);
 
-        if (aShEOld.IsNull)
+        if (aShEOld.IsDefault)
         {
             theResult.Append(theArgVal[1]).Append(" is null shape\n");
             return 1;
         }
-        else if (aShEOld.Type != ShapeType.Edge)
+        else if (aShEOld.Type != ShapeKind.Edge)
         {
             theResult.Append(theArgVal[1]).Append(" is not an edge\n");
             return 1;
         }
 
-        if (aShENew.IsNull)
+        if (aShENew.IsDefault)
         {
             theResult.Append(theArgVal[2]).Append(" is null shape\n");
             return 1;
         }
-        else if (aShENew.Type != ShapeType.Edge)
+        else if (aShENew.Type != ShapeKind.Edge)
         {
             theResult.Append(theArgVal[2]).Append(" is not an edge\n");
             return 1;
         }
 
-        if (aShFace.IsNull)
+        if (aShFace.IsDefault)
         {
             theResult.Append(theArgVal[3]).Append(" is null shape\n");
             return 1;
         }
-        else if (aShFace.Type != ShapeType.Face)
+        else if (aShFace.Type != ShapeKind.Face)
         {
             theResult.Append(theArgVal[3]).Append(" is not a face\n");
             return 1;
@@ -112,7 +112,7 @@ internal static class BOPTestUtilityCommands
         }
         //
         Shape anEdges = theDI.GetShape(theArgVal[2]);
-        if (anEdges.IsNull)
+        if (anEdges.IsDefault)
         {
             theResult.Append("no edges\n");
             return 1;
@@ -137,7 +137,7 @@ internal static class BOPTestUtilityCommands
         }
         //
         Shape anEdges = theDI.GetShape(theArgVal[2]);
-        if (anEdges.IsNull)
+        if (anEdges.IsDefault)
         {
             theResult.Append("no edges\n");
             return 1;
@@ -188,7 +188,7 @@ internal static class BOPTestUtilityCommands
         }
 
         Shape aShape = theDI.GetShape(theArgVal[1]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             theResult.Append(theArgVal[1]).Append(" is null shape\n");
             return 1;
@@ -197,7 +197,7 @@ internal static class BOPTestUtilityCommands
         // OCCT writes into the shape itself: Draw-lite into an unfrozen copy, rebound afterwards (see the class)
         SWDRAWShapeFixCommands.InPlace(theDI, aShape, aWork =>
         {
-            Explorer exp = new(aWork, ShapeType.Face);
+            Explorer exp = new(aWork, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 Face aF = ShapeCasts.Face(exp.Current());
@@ -205,7 +205,7 @@ internal static class BOPTestUtilityCommands
                 if (aS.GetType() == SurfaceKind.Plane)
                 {
                     NCollection_List<Shape> aLE = new();
-                    Explorer exp1 = new(aF, ShapeType.Edge);
+                    Explorer exp1 = new(aF, ShapeKind.Edge);
                     for (; exp1.More(); exp1.Next())
                     {
                         aLE.Append(exp1.Current());

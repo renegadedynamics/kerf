@@ -127,14 +127,14 @@ internal class ShapeFixer : RootFixer
         int                savFixVertexTolMode     = _fixVertexTolMode;
         FaceFixer      fft                     = FixFaceTool();
         savFixSmallAreaWireMode = fft.FixSmallAreaWireMode();
-        if (savFixSmallAreaWireMode == -1 && _shape.Type == ShapeType.Face)
+        if (savFixSmallAreaWireMode == -1 && _shape.Type == ShapeKind.Face)
         {
             fft.FixSmallAreaWireMode() = 1;
         }
 
         _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
         bool             status = false;
-        ShapeType st;
+        ShapeKind st;
 
         // gka fix for sharing assembly
         Placement nullLoc = new(), l;
@@ -167,8 +167,8 @@ internal class ShapeFixer : RootFixer
 
         switch (st)
         {
-            case ShapeType.Compound:
-            case ShapeType.CompSolid:
+            case ShapeKind.Compound:
+            case ShapeKind.CompositeSolid:
             {
                 Shape shape                   = _shape;
                 int          savFixSameParameterMode = _fixSameParameterMode;
@@ -195,7 +195,7 @@ internal class ShapeFixer : RootFixer
                 _shape                = shape;
                 break;
             }
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
             {
                 if (!NeedFix(_fixSolidMode))
                 {
@@ -212,7 +212,7 @@ internal class ShapeFixer : RootFixer
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE4);
                 break;
             }
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
             {
                 if (!NeedFix(_fixShellMode))
                 {
@@ -230,7 +230,7 @@ internal class ShapeFixer : RootFixer
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE4);
                 break;
             }
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 if (!NeedFix(_fixFaceMode))
                 {
@@ -251,7 +251,7 @@ internal class ShapeFixer : RootFixer
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE3);
                 break;
             }
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
             {
                 if (!NeedFix(_fixWireMode))
                 {
@@ -278,7 +278,7 @@ internal class ShapeFixer : RootFixer
                 _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE2);
                 break;
             }
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
             {
                 EdgeFixer sfe = FixEdgeTool();
                 sfe.SetContext(context);
@@ -288,8 +288,8 @@ internal class ShapeFixer : RootFixer
                 }
                 break;
             }
-            case ShapeType.Vertex:
-            case global::Kerf.Topology.ShapeType.Shape:
+            case ShapeKind.Vertex:
+            case global::Kerf.Topology.ShapeKind.Shape:
             default:
                 break;
         }
@@ -312,7 +312,7 @@ internal class ShapeFixer : RootFixer
         if (NeedFix(_fixVertexTolMode))
         {
             int nbF    = 0;
-            var expF = new Explorer(_result, ShapeType.Face);
+            var expF = new Explorer(_result, ShapeKind.Face);
             for (; expF.More() && nbF <= 1; expF.Next())
             {
                 nbF++;
@@ -328,7 +328,7 @@ internal class ShapeFixer : RootFixer
                 for (expF.ReInit(); expF.More(); expF.Next())
                 {
                     Face f     = ShapeCasts.Face(expF.Current());
-                    var         expE = new Explorer(f, ShapeType.Edge);
+                    var         expE = new Explorer(f, ShapeKind.Edge);
                     for (; expE.More(); expE.Next())
                     {
                         sfe.FixVertexTolerance(ShapeCasts.Edge(expE.Current()), f);

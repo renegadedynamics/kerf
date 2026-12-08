@@ -72,7 +72,7 @@ internal class BoundWithSurf : Boundary
         Point3D p;
         Vector3D su, sv;
         _conS.GetSurface()!.D1(x, y, out p, out su, out sv);
-        su = su.Crossed(sv);
+        su = su.Cross(sv);
         su = su.Normalized();
         return su;
     }
@@ -99,7 +99,7 @@ internal class BoundWithSurf : Boundary
         Point3D p;
         Vector3D su, sv, suu, suv, svv;
         _conS.GetSurface()!.D2(x, y, out p, out su, out sv, out suu, out svv, out suv);
-        n = su.Crossed(sv);
+        n = su.Cross(sv);
         n = n.Normalized();
         double nsuu = n.Dot(suu), nsuv = n.Dot(suv), nsvv = n.Dot(svv);
         double susu = su.Dot(su), susv = su.Dot(sv), svsv = sv.Dot(sv);

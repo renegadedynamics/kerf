@@ -84,8 +84,8 @@ internal static class FairCurveRecordings
 
     private static string Curve(BSplineCurve2D theC)
     {
-        StringBuilder aS = new(Str(theC.Degree) + "," + Str(theC.PoleCount));
-        for (int i = 1; i <= theC.PoleCount; i++)
+        StringBuilder aS = new(Str(theC.Degree) + "," + Str(theC.ControlPointCount));
+        for (int i = 1; i <= theC.ControlPointCount; i++)
         {
             aS.Append(',').Append(Hex(theC.Pole(i)));
         }

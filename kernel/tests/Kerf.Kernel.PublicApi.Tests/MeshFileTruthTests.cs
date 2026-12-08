@@ -98,7 +98,7 @@ public class MeshFileTruthTests
         BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(84 + 50 * 7 + 12 + 12 * corner + 4), bad);
         Result<TriangleMesh> read = Stl.Read(new MemoryStream(data));
         Assert.False(read.IsSuccess);
-        Assert.Equal(Stl.NotFinite, read.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.NotFinite, read.Error!.Code);
         Assert.True(read.Error.TryGetValue("triangle", out double triangle));
         Assert.Equal(8, triangle); // from 1, as the message counts
     }
@@ -113,7 +113,7 @@ public class MeshFileTruthTests
                       + $"facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 {bad}\nvertex 1 1 0\nendloop\nendfacet\nendsolid t\n";
         Result<TriangleMesh> read = Stl.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
         Assert.False(read.IsSuccess);
-        Assert.Equal(Stl.NotFinite, read.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.NotFinite, read.Error!.Code);
         Assert.True(read.Error.TryGetValue("triangle", out double triangle));
         Assert.Equal(2, triangle);
     }
@@ -128,7 +128,7 @@ public class MeshFileTruthTests
         BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(84 + 50 * 7 + 12 + 4), huge);
         Result<TriangleMesh> read = Stl.Read(new MemoryStream(data));
         Assert.False(read.IsSuccess);
-        Assert.Equal(Stl.OutOfRange, read.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.OutOfRange, read.Error!.Code);
         Assert.True(read.Error.TryGetValue("triangle", out double triangle));
         Assert.Equal(8, triangle);
         Assert.True(read.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
@@ -140,7 +140,7 @@ public class MeshFileTruthTests
     {
         string text = "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1e39 0\nendloop\nendfacet\nendsolid t\n";
         Result<TriangleMesh> read = Stl.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
-        Assert.Equal(Stl.OutOfRange, read.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.OutOfRange, read.Error!.Code);
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public class MeshFileTruthTests
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(80), 40);
         Result<TriangleMesh> read = Stl.Read(new MemoryStream(data));
         Assert.False(read.IsSuccess);
-        Assert.Contains(read.Error!.Code, new[] { Stl.OutOfRange, Stl.NotFinite, new DiagnosticCode("exchange.malformed") });
+        Assert.Contains(read.Error!.Code, new[] { ExchangeDiagnostics.OutOfRange, ExchangeDiagnostics.NotFinite, new DiagnosticCode("exchange.malformed") });
     }
 
     // A STEP assembly of two parts, and its length units' entity numbers and its contexts' unit lists
@@ -191,7 +191,7 @@ public class MeshFileTruthTests
         foreach (Match u in units)
         {
             Result<ModelNode> read = Read(text.Remove(u.Index, u.Length).Insert(u.Index, u.Value.Replace(".MILLI.", "$", StringComparison.Ordinal)));
-            Assert.True(read.Diagnostics.Any(d => d.Code == Step.UnitsMixed), $"#{u.Groups[1].Value} made metres: {string.Join("; ", read.Diagnostics)}");
+            Assert.True(read.Diagnostics.Any(d => d.Code == ExchangeDiagnostics.UnitsMixed), $"#{u.Groups[1].Value} made metres: {string.Join("; ", read.Diagnostics)}");
             Assert.Equal(2, read.Value.FileUnits.Length);
         }
     }
@@ -213,7 +213,7 @@ public class MeshFileTruthTests
             Assert.NotEqual(list.Groups[1].Value.Length, kept.Length);
             Group group = list.Groups[1];
             Result<ModelNode> read = Read(text.Remove(group.Index, group.Length).Insert(group.Index, kept));
-            Diagnostic warned = Assert.Single(read.Diagnostics, d => d.Code == Step.UnitMissing);
+            Diagnostic warned = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.UnitMissing);
             Assert.Contains("read as millimetres", warned.Message, StringComparison.Ordinal);
             Assert.Contains(read.Value.FileUnits, u => u.Contains("metre", StringComparison.OrdinalIgnoreCase));
             named.AddRange(new[] { "block", "peg", "pair" }.Where(n => warned.Message.Contains($"'{n}'", StringComparison.Ordinal)));
@@ -245,13 +245,13 @@ public class MeshFileTruthTests
     public void A_triangle_past_a_thousand_kilometres_is_refused_with_a_code(float s)
     {
         Result<TriangleMesh> read = Stl.Read(new MemoryStream(RightTriangle(s)));
-        Assert.Equal(Stl.OutOfRange, read.Error!.Code);
+        Assert.Equal(ExchangeDiagnostics.OutOfRange, read.Error!.Code);
     }
 
     [Theory]
-    [InlineData(2e8f, LengthUnit.Metre)]   // 2e11 mm: the normal's square overflowed single precision from about 4e9
+    [InlineData(2e8f, LengthUnit.Meter)]   // 2e11 mm: the normal's square overflowed single precision from about 4e9
     [InlineData(9e8f, LengthUnit.Foot)]    // 2.7e11 mm
-    [InlineData(9e8f, LengthUnit.Millimetre)]
+    [InlineData(9e8f, LengthUnit.Millimeter)]
     public void A_large_triangle_within_the_limit_reads_with_a_unit_normal(float s, LengthUnit unit)
     {
         Result<TriangleMesh> read = Stl.Read(new MemoryStream(RightTriangle(s)), new StlReadOptions { Unit = unit });
@@ -276,10 +276,10 @@ public class MeshFileTruthTests
     }
 
     [Theory]
-    [InlineData(LengthUnit.Millimetre, "millimeter")]
-    [InlineData(LengthUnit.Micrometre, "micron")]
-    [InlineData(LengthUnit.Centimetre, "centimeter")]
-    [InlineData(LengthUnit.Metre, "meter")]
+    [InlineData(LengthUnit.Millimeter, "millimeter")]
+    [InlineData(LengthUnit.Micrometer, "micron")]
+    [InlineData(LengthUnit.Centimeter, "centimeter")]
+    [InlineData(LengthUnit.Meter, "meter")]
     [InlineData(LengthUnit.Inch, "inch")]
     [InlineData(LengthUnit.Foot, "foot")]
     public void Every_file_unit_is_one_3MF_names(LengthUnit unit, string name)
@@ -306,7 +306,7 @@ public class MeshFileTruthTests
     public void A_STEP_file_written_in_inches_holds_inches()
     {
         // The box's millimetres converted (request 40): written in inches, read back as the same millimetres
-        string text = StepText(new StepWriteOptions { Unit = LengthUnit.Millimetre, FileUnit = LengthUnit.Inch });
+        string text = StepText(new StepWriteOptions { Unit = LengthUnit.Millimeter, FileUnit = LengthUnit.Inch });
         Assert.Contains("INCH", text, StringComparison.Ordinal);
         Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
         Assert.True(read.IsSuccess, read.Error?.Message);

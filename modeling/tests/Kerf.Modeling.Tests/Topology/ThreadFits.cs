@@ -82,23 +82,23 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
             tools.Add(Screw(HoleMajor, HoleMinor, inner, turns, bottom + start * P));
         }
 
-        tools.Add(new Cylinder(core, P / 2 - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, coreBottom))).Shape);
+        tools.Add(new Cylinder(core, P / 2 - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, coreBottom))).Shape);
         if (LeadIn)
         {
             double tip = HoleMinor * 0.625, mouth = HoleMajor + P / 4, low = -(mouth - tip);
-            tools.Add(new Cone(tip, mouth + P, P - low, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, low))).Shape);
+            tools.Add(new Cone(tip, mouth + P, P - low, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, low))).Shape);
         }
 
-        Part block = new Box(Width, Width, Depth, align: new Alignment(Align.Center, Align.Center, Align.Max));
+        Part block = new Box(Width, Width, Depth, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
         Part cut = Made(block.Subtract(TurnedAll(tools, Turned(bottom))));
         var ends = new List<Shape>();
         if (!LeadIn)
         {
-            ends.Add(new Cylinder(HoleMajor + Hair, P + P / 16, align: new Alignment(Align.Center, Align.Center, Align.Min))
+            ends.Add(new Cylinder(HoleMajor + Hair, P + P / 16, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
                 .Moved(new Location(new Vector3D(0, 0, -P / 16))).Shape);
         }
 
-        ends.Add(new Cylinder(HoleMajor + Hair, P + P / 16, align: new Alignment(Align.Center, Align.Center, Align.Max))
+        ends.Add(new Cylinder(HoleMajor + Hair, P + P / 16, align: new Alignment(Align.Center, Align.Center, Align.Maximum))
             .Moved(new Location(new Vector3D(0, 0, -Depth + P / 16))).Shape);
         return Made(cut.Subtract(TurnedAll(ends, Turned(bottom))));
     }
@@ -115,7 +115,7 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
         double bottom = Tip - 1.5 * P;
         int turns = TurnsReaching(bottom, Top + 1.5 * P);
         double wall = BoltMajor + P / 2;
-        Part blank = new Cylinder(BoltMajor, Top - Tip, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, Tip)));
+        Part blank = new Cylinder(BoltMajor, Top - Tip, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, Tip)));
         Part cut = Made(blank.Subtract(TurnedAll([Screw(BoltMajor, BoltMinor, wall, turns, bottom)], Turned(bottom))));
         if (Chamfer)
         {
@@ -138,10 +138,10 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
         int turns = TurnsReaching(bottom, Top + 1.5 * Lead);
         double inner = BoltMinor / 2, core = (inner + BoltMinor) / 2;
         var screws = Enumerable.Range(0, Starts).Select(start => Screw(BoltMajor, BoltMinor, inner, turns, bottom + start * P)).ToList();
-        Part made = new Cylinder(core, Top - Tip + 2 * Lead, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, Tip - Lead)));
+        Part made = new Cylinder(core, Top - Tip + 2 * Lead, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, Tip - Lead)));
         made = Made(made.Add(TurnedAll(screws, Turned(bottom))));
-        Part length = new Cylinder(BoltMajor + P, Top - Tip, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, Tip)));
-        made = Made(made.Common([length.Shape]));
+        Part length = new Cylinder(BoltMajor + P, Top - Tip, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, Tip)));
+        made = Made(made.Intersect([length.Shape]));
         return OutOfStep == 0 && Aside == 0 ? made : made.Moved(new Location(new Vector3D(Aside, 0, OutOfStep)));
     }
 
@@ -149,7 +149,7 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
         made.IsSuccess ? made.Value : throw new InvalidOperationException(string.Join(" ", made.Diagnostics.Select(d => d.Message)));
 
     private static List<Shape> TurnedAll(IEnumerable<Shape> tools, double angle) =>
-        [.. tools.Select(t => new Part(t).Rotate(Axis.Z, angle * 180 / Math.PI).Shape)];
+        [.. tools.Select(t => new Part(t).Rotated(Axis.Z, angle * 180 / Math.PI).Shape)];
 
     private int TurnsReaching(double bottom, double top) => Math.Max(1, (int)Math.Ceiling((top - bottom) / Lead - 1 - 1e-9));
 
@@ -163,7 +163,7 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
         profile.AddRange(side);
         profile.Add((wall, top));
         double centre = bottom + P / 2;
-        Edge Turn(double r, double z) => Edge.MakeHelix(Lead, Lead, r, new Point3D(0, 0, z), angle: 0, leftHanded: LeftHanded);
+        Edge Turn(double r, double z) => Edge.MakeHelix(Lead, Lead, r, new Point3D(0, 0, z), coneAngle: 0, leftHanded: LeftHanded);
         var faces = new List<Face>();
         for (int t = 0; t < turns; t++)
         {

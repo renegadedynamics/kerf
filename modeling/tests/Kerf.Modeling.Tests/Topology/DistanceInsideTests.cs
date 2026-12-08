@@ -30,7 +30,7 @@ public class DistanceInsideTests
         {
             double u = u0 + random.NextDouble() * (u1 - u0), v = v0 + random.NextDouble() * (v1 - v0);
             SurfaceDerivatives d = surface.Derivatives(u, v, 1);
-            Vector3D n = d.DU.Crossed(d.DV);
+            Vector3D n = d.DerivativeU.Cross(d.DerivativeV);
             if (n.Magnitude < 1e-9)
                 continue;
             n /= n.Magnitude;
@@ -52,14 +52,14 @@ public class DistanceInsideTests
     {
         // The review's sampling found 43 points, of which OCCT's classification gave 29 their distance to the face
         Solid solid = Revolution();
-        Face side = solid.Faces().Single(f => f.GeomType == GeomType.Revolution);
+        Face side = solid.Faces().Single(f => f.GeomType == GeometryKind.Revolution);
         var points = Near(solid, side, 60, 60);
         Assert.True(points.Count >= 50, $"{points.Count} points");
         foreach (var (p, _, depth) in points)
         {
             Result<DistanceResult> result = MeasureOperations.Distance(solid, Vertex.Make(p));
             Assert.Empty(result.Diagnostics);
-            Assert.True(result.Value.Value == 0 && result.Value.IsInnerSolution, $"({p.X:R}, {p.Y:R}, {p.Z:R}), {depth} inside, is given {result.Value.Value:R}");
+            Assert.True(result.Value.Value == 0 && result.Value.IsInside, $"({p.X:R}, {p.Y:R}, {p.Z:R}), {depth} inside, is given {result.Value.Value:R}");
         }
     }
 
@@ -67,13 +67,13 @@ public class DistanceInsideTests
     public void Points_just_outside_a_revolution_keep_their_distance()
     {
         Solid solid = Revolution();
-        Face side = solid.Faces().Single(f => f.GeomType == GeomType.Revolution);
+        Face side = solid.Faces().Single(f => f.GeomType == GeometryKind.Revolution);
         var points = Near(solid, side, 60, 61);
         Assert.True(points.Count >= 50, $"{points.Count} points");
         foreach (var (_, p, depth) in points)
         {
             Result<DistanceResult> result = MeasureOperations.Distance(solid, Vertex.Make(p));
-            Assert.False(result.Value.IsInnerSolution);
+            Assert.False(result.Value.IsInside);
             Assert.Equal(depth, result.Value.Value, 9);
         }
     }
@@ -92,7 +92,7 @@ public class DistanceInsideTests
         Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeBox(10, 10, 10), Vertex.Make(new Point3D(x, y, z)));
         Assert.Empty(result.Diagnostics);
         Assert.Equal(0, result.Value.Value);
-        Assert.True(result.Value.IsInnerSolution);
+        Assert.True(result.Value.IsInside);
     }
 
     [Theory]
@@ -108,7 +108,7 @@ public class DistanceInsideTests
         Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeBox(10, 10, 10), lid);
         Assert.Empty(result.Diagnostics);
         Assert.Equal(expected, result.Value.Value, 9);
-        Assert.Equal(inner, result.Value.IsInnerSolution);
+        Assert.Equal(inner, result.Value.IsInside);
     }
 
     // Kernel decision 2796: a point on a cone's axis in the last 0.6 below its apex was classified OUT at any tolerance,
@@ -130,7 +130,7 @@ public class DistanceInsideTests
         Result<DistanceResult> result = MeasureOperations.Distance(Vertex.Make(p), cone);
         Assert.Empty(result.Diagnostics);
         Assert.Equal(0, result.Value.Value);
-        Assert.True(result.Value.IsInnerSolution);
+        Assert.True(result.Value.IsInside);
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class DistanceInsideTests
         {
             Point3D p = new Point3D(1, 2, 3).Translated(axis * t);
             Assert.True(cone.IsInside(p));
-            Assert.True(MeasureOperations.Distance(Vertex.Make(p), cone).Value.IsInnerSolution);
+            Assert.True(MeasureOperations.Distance(Vertex.Make(p), cone).Value.IsInside);
         }
         // Above the apex, on the axis, it is outside
         Assert.False(cone.IsInside(new Point3D(1, 2, 3).Translated(axis * 6.001)));

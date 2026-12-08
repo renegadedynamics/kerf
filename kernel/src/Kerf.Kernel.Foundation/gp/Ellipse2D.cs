@@ -31,11 +31,11 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
         _minorRadius = RealSmall();
     }
 
-    /// <summary>An ellipse whose major axis is <paramref name="majorAxis"/>, direct when <paramref name="sense"/> is true.</summary>
+    /// <summary>An ellipse whose major axis is <paramref name="majorAxis"/>, direct when <paramref name="counterclockwise"/> is true.</summary>
     /// <exception cref="ArgumentException">The minor radius is negative or greater than the major radius.</exception>
-    public Ellipse2D(in Axis2D majorAxis, double majorRadius, double minorRadius, bool sense = true)
+    public Ellipse2D(in Axis2D majorAxis, double majorRadius, double minorRadius, bool counterclockwise = true)
     {
-        _pos = new Frame2D(majorAxis, sense);
+        _pos = new Frame2D(majorAxis, counterclockwise);
         _majorRadius = majorRadius;
         _minorRadius = minorRadius;
         Refusal.ArgumentIf(!(minorRadius >= 0.0) || !(majorRadius >= minorRadius), FailureKind.ConstructionError, "gp_Elips2d() - invalid construction parameters");
@@ -53,10 +53,10 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
     // Copies
 
     /// <summary>A copy moved so that its centre is <paramref name="point"/>; its directions stay.</summary>
-    public readonly Ellipse2D WithLocation(in Point2D point)
+    public readonly Ellipse2D WithOrigin(in Point2D point)
     {
         Frame2D pos = _pos;
-        pos = pos.WithLocation(point);
+        pos = pos.WithOrigin(point);
         return new Ellipse2D(pos, _majorRadius, _minorRadius);
     }
 
@@ -82,10 +82,10 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
     }
 
     /// <summary>A copy positioned by <paramref name="frame"/>, which replaces the whole frame.</summary>
-    public readonly Ellipse2D WithAxis(in Frame2D frame)
+    public readonly Ellipse2D WithFrame(in Frame2D frame)
     {
         Frame2D pos = _pos;
-        pos = pos.WithAxis(frame);
+        pos = pos.WithFrame(frame);
         return new Ellipse2D(pos, _majorRadius, _minorRadius);
     }
 
@@ -124,7 +124,7 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
         }
         else
         {
-            Transform2D t = new Transform2D().WithTransformation(_pos.XAxis);
+            Transform2D t = new Transform2D().WithChangeOfCoordinates(_pos.XAxis);
             double t11 = t.Value(1, 1);
             double t12 = t.Value(1, 2);
             double t13 = t.Value(1, 3);
@@ -162,7 +162,7 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
             Refusal.StateIf(e <= Constants.Resolution(), FailureKind.ConstructionError, "gp_Elips2d::Directrix1() - zero eccentricity");
             Xy orig = _pos.XDirection.XY();
             orig.Multiply(_majorRadius / e);
-            orig.Add(_pos.Location.XY());
+            orig.Add(_pos.Origin.XY());
             return new Axis2D(new Point2D(orig), _pos.YDirection);
         }
     }
@@ -177,7 +177,7 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
             Refusal.StateIf(e <= Constants.Resolution(), FailureKind.ConstructionError, "gp_Elips2d::Directrix2() - zero eccentricity");
             Xy orig = _pos.XDirection.XY();
             orig.Multiply(-_majorRadius / e);
-            orig.Add(_pos.Location.XY());
+            orig.Add(_pos.Origin.XY());
             return new Axis2D(new Point2D(orig), _pos.YDirection);
         }
     }
@@ -199,7 +199,7 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
     }
 
     /// <summary>The distance between the foci.</summary>
-    public readonly double Focal => 2.0 * Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
+    public readonly double FocalDistance => 2.0 * Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
 
     /// <summary>The focus on the positive side of the X axis.</summary>
     public readonly Point2D Focus1
@@ -207,7 +207,7 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
         get
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
-            Point2D pp = _pos.Location;
+            Point2D pp = _pos.Origin;
             Direction2D dd = _pos.XDirection;
             return new Point2D(pp.X + c * dd.X, pp.Y + c * dd.Y);
         }
@@ -219,14 +219,14 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
         get
         {
             double c = Math.Sqrt(_majorRadius * _majorRadius - _minorRadius * _minorRadius);
-            Point2D pp = _pos.Location;
+            Point2D pp = _pos.Origin;
             Direction2D dd = _pos.XDirection;
             return new Point2D(pp.X - c * dd.X, pp.Y - c * dd.Y);
         }
     }
 
     /// <summary>The centre.</summary>
-    public readonly Point2D Location => _pos.Location;
+    public readonly Point2D Origin => _pos.Origin;
 
     /// <summary>The longer semi-axis.</summary>
     public readonly double MajorRadius => _majorRadius;
@@ -235,7 +235,7 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
     public readonly double MinorRadius => _minorRadius;
 
     /// <summary>The parameter (semi-latus rectum) of the ellipse: MinorRadius^2 / MajorRadius.</summary>
-    public readonly double Parameter
+    public readonly double SemiLatusRectum
     {
         get
         {
@@ -251,7 +251,7 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
     }
 
     /// <summary>The frame the curve is positioned by, whose X direction is parameter 0's and whose handedness is the sense it runs in.</summary>
-    public readonly Frame2D Axis => _pos;
+    public readonly Frame2D Frame => _pos;
 
     /// <summary>The major axis, through the centre.</summary>
     public readonly Axis2D XAxis => _pos.XAxis;
@@ -260,7 +260,7 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
     public readonly Axis2D YAxis => _pos.YAxis;
 
     /// <summary>True when the ellipse's system is direct (counterclockwise).</summary>
-    public readonly bool IsDirect => (_pos.XDirection.Crossed(_pos.YDirection)) >= 0.0;
+    public readonly bool IsCounterclockwise => (_pos.XDirection.Cross(_pos.YDirection)) >= 0.0;
 
     /// <summary>The same curve, running the other way: the Y direction reverses, which flips the frame's handedness.</summary>
     public readonly Ellipse2D Reversed()
@@ -268,7 +268,7 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
         Frame2D pos = _pos;
         Direction2D temp = _pos.YDirection;
         temp = temp.Reversed();
-        pos = pos.WithAxis(new Frame2D(_pos.Location, _pos.XDirection, temp));
+        pos = pos.WithFrame(new Frame2D(_pos.Origin, _pos.XDirection, temp));
         return new Ellipse2D(pos, _majorRadius, _minorRadius);
     }
 
@@ -296,8 +296,8 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
         return new Ellipse2D(pos, _majorRadius, _minorRadius);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: both radii are multiplied by |factor|.</summary>
-    public readonly Ellipse2D Scaled(in Point2D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: both radii are multiplied by |factor|.</summary>
+    public readonly Ellipse2D Scaled(double factor, in Point2D center)
     {
         Frame2D pos = _pos;
         double majorRadius = _majorRadius;
@@ -314,7 +314,7 @@ public readonly partial struct Ellipse2D : IEquatable<Ellipse2D>
             minorRadius = -minorRadius;
         }
 
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         return new Ellipse2D(pos, majorRadius, minorRadius);
     }
 

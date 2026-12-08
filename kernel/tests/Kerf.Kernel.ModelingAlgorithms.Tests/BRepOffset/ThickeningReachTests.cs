@@ -37,7 +37,7 @@ public class ThickeningReachTests
         Shell box = Solid.Box(10, 20, 30).Value.Shape.AllShells().Single();
         Assert.Equal(Math.Sqrt(3), OffsetLimits.ThickeningReach(box, 1, JoinKind.Intersection), 9);
         // Two faces meeting at a sharp edge: 1 / cos(φ / 2)
-        Solid wedge = Solid.Wedge(100, 0.1, 10, new WedgeOptions { TopLength = 0 }).Value.Shape;
+        Solid wedge = Solid.Wedge(100, 0.1, 10, new WedgeOptions { TopLengthX = 0 }).Value.Shape;
         var big = wedge.AllFaces().OrderByDescending(f => f.IntegrateArea()).Take(2).Select(f => (Shape)f);
         Shell two = Kerf.Healing.HealingOperations.Sew(big).Value.Shape.AllShells().Single();
         double mitre = 1 / Math.Sin(Math.Atan(0.1 / 100) / 2);
@@ -96,7 +96,7 @@ public class ThickeningReachTests
     }
 
     // As Kerf.Modeling thickens: mitred joins
-    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, Intersection = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
 
     [Fact]
     public void Built_whole_across_a_cones_apex_the_thickening_is_wrong_and_said_so()
@@ -105,12 +105,12 @@ public class ThickeningReachTests
         Face side = ConeSide(Solid.Cone(10, 0, 20).Value.Shape);
         var whole = OffsetOperations.Thickened(side, 2, Mitred, null, default, splitAtApexes: false);
         Assert.False(whole.IsSuccess);
-        Assert.Equal(OffsetOperations.ConeApex, whole.Error!.Code);
+        Assert.Equal(OffsetDiagnostics.ConeApex, whole.Error!.Code);
         Assert.Equal("The thickened solid is wrong: a conical face comes to a point at (0, 0, 20), its apex, and the offset couldn't be "
                      + "built across it, whole or split in two halves along the cone; it came out reaching further from the face than a "
                      + "thickening of 2 can. A thick cone can be made as one cone less another.", whole.Error.Message);
         Assert.True(whole.Error.Shapes.Single().IsSame(side));
-        Assert.True(whole.TryGetInvalid(out Built<Solid>? made));
+        Assert.True(whole.TryGetInvalid(out ShapeWithHistory<Solid>? made));
         Assert.True(made.Shape.IntegrateVolume() > 1e100);
     }
 
@@ -121,10 +121,10 @@ public class ThickeningReachTests
         // so (offset.unverified), which only a checked thickening does
         Face side = ConeSide(Solid.Cone(10, 0, 20).Value.Shape);
         var fine = Mitred with { Tolerance = 1e-6 };
-        Assert.Equal(OffsetOperations.ConeApex, OffsetOperations.Thickened(side, 1e-5, fine, null, default, splitAtApexes: false).Error!.Code);
+        Assert.Equal(OffsetDiagnostics.ConeApex, OffsetOperations.Thickened(side, 1e-5, fine, null, default, splitAtApexes: false).Error!.Code);
         var thin = side.Thicken(1e-5, fine);
         Assert.True(thin.IsSuccess, thin.Error?.Message);
-        Assert.Contains(thin.Diagnostics, d => d.Code == OffsetOperations.Unverified);
+        Assert.Contains(thin.Diagnostics, d => d.Code == OffsetDiagnostics.Unverified);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public class ThickeningReachTests
         double h = Math.Sqrt(0.5);
         var frame = new Frame3D(new Point3D(-50 * h, -50, 15 + 50 * h), new Direction3D(h, 0, h), new Direction3D(h, 0, -h));
         Solid cut = cylinder.Cut(Solid.Box(100, 100, 50, frame).Value.Shape).Value.Shape.AllSolids().Single();
-        var faces = cut.AllFaces().Where(f => f.TryGetSurface(out Surface? s) && (s is CylindricalSurface || s is PlaneSurface p && Math.Abs(p.Position.Direction.Z) < 0.9)).ToList();
+        var faces = cut.AllFaces().Where(f => f.TryGetSurface(out Surface? s) && (s is CylindricalSurface || s is PlaneSurface p && Math.Abs(p.CoordinateSystem.ZDirection.Z) < 0.9)).ToList();
         Assert.Equal(2, faces.Count);
         double reach = OffsetLimits.ThickeningReach(Shell.Create(faces), 1, JoinKind.Intersection);
         Assert.InRange(reach, 2.39, 1 / Math.Cos(3 * Math.PI / 8) + 1e-6);
@@ -159,7 +159,7 @@ public class ThickeningReachTests
     {
         // A wedge's floor and slope 1e-4 apart over 100: folded so nearly flat back that the mitre, 2e6 times the thickness,
         // isn't well fixed; the fallback, a thousand, stands for it
-        Solid wedge = Solid.Wedge(100, 1e-4, 10, new WedgeOptions { TopLength = 0 }).Value.Shape;
+        Solid wedge = Solid.Wedge(100, 1e-4, 10, new WedgeOptions { TopLengthX = 0 }).Value.Shape;
         var big = wedge.AllFaces().OrderByDescending(f => f.IntegrateArea()).Take(2).Select(f => (Shape)f);
         Shell two = Kerf.Healing.HealingOperations.Sew(big).Value.Shape.AllShells().Single();
         Assert.Equal(1000, OffsetLimits.ThickeningReach(two, 1, JoinKind.Intersection), 9);

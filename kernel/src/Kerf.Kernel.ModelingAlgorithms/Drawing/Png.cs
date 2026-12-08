@@ -38,11 +38,8 @@ public sealed record PngOptions
 /// </summary>
 public static class Png
 {
-    /// <summary>The code of a picture that couldn't be written: <c>png.write-failed</c>.</summary>
-    public static DiagnosticCode WriteFailed { get; } = new("png.write-failed");
-
     /// <summary>Writes the picture as PNG to the stream.</summary>
-    /// <returns>Success, or a failure (<see cref="WriteFailed"/>) if the stream couldn't be written.</returns>
+    /// <returns>Success, or a failure (<see cref="DrawingDiagnostics.PngWriteFailed"/>) if the stream couldn't be written.</returns>
     /// <exception cref="ArgumentNullException">The picture or the stream is null.</exception>
     public static Result Write(RgbaImage image, Stream stream, PngOptions? options = null)
     {
@@ -56,7 +53,7 @@ public static class Png
         }
         catch (Exception e) when (e is IOException or NotSupportedException or ObjectDisposedException or UnauthorizedAccessException)
         {
-            return Result.Failure(Diagnostic.Error(WriteFailed, $"The PNG couldn't be written: {FailureDiagnostics.PublicText(e)}"));
+            return Result.Failure(Diagnostic.Error(DrawingDiagnostics.PngWriteFailed, $"The PNG couldn't be written: {FailureDiagnostics.PublicText(e)}"));
         }
     }
 
@@ -65,7 +62,7 @@ public static class Png
     /// caller's thread, then written to the stream without blocking a thread, and the stream flushed. The same bytes and
     /// result as the synchronous form.
     /// </summary>
-    /// <returns>Success, or a failure (<see cref="WriteFailed"/>) if the stream couldn't be written.</returns>
+    /// <returns>Success, or a failure (<see cref="DrawingDiagnostics.PngWriteFailed"/>) if the stream couldn't be written.</returns>
     /// <exception cref="ArgumentNullException">The picture or the stream is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
     public static Task<Result> WriteAsync(RgbaImage image, Stream stream, PngOptions? options = null, CancellationToken cancellationToken = default)
@@ -87,7 +84,7 @@ public static class Png
             }
             catch (Exception e) when (e is IOException or NotSupportedException or ObjectDisposedException or UnauthorizedAccessException)
             {
-                return Result.Failure(Diagnostic.Error(WriteFailed, $"The PNG couldn't be written: {FailureDiagnostics.PublicText(e)}"));
+                return Result.Failure(Diagnostic.Error(DrawingDiagnostics.PngWriteFailed, $"The PNG couldn't be written: {FailureDiagnostics.PublicText(e)}"));
             }
         }
     }

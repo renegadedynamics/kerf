@@ -51,7 +51,7 @@ public class CrossingsApartTests
     private static int Gaps(Shape shape)
     {
         int gaps = 0;
-        for (var faces = new Explorer(shape, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             gaps += GapClosures.Of(ShapeCasts.Face(faces.Current()))?.Count ?? 0;
         }
@@ -73,7 +73,7 @@ public class CrossingsApartTests
     private static double WidestVertex(Shape shape)
     {
         double widest = 0;
-        for (var vertices = new Explorer(shape, ShapeType.Vertex); vertices.More(); vertices.Next())
+        for (var vertices = new Explorer(shape, ShapeKind.Vertex); vertices.More(); vertices.Next())
         {
             widest = Math.Max(widest, Tool.Tolerance(ShapeCasts.Vertex(vertices.Current())));
         }
@@ -97,7 +97,7 @@ public class CrossingsApartTests
         Shape made = Cut(500, offset, 10);
         Assert.Equal(0, Gaps(made));
         Assert.True(made.Validate().IsValid);
-        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Inputs(500, offset).Cylinder], [Inputs(500, offset).Tool], made, 0));
+        Assert.Null(BooleanVolumes.Check(BooleanKind.Cut, [Inputs(500, offset).Cylinder], [Inputs(500, offset).Tool], made, 0));
         Assert.Equal(expected, AsOcct(made), 1e-9 * expected);
         Assert.True(WidestVertex(made) < 0.1 * apart);
     }
@@ -112,7 +112,7 @@ public class CrossingsApartTests
         double apart = Math.Sqrt(2 * Radius * Offset);
         Shape made = Cut(Radius, Offset, 10);
         int found = 0;
-        for (var vertices = new Explorer(made, ShapeType.Vertex); vertices.More(); vertices.Next())
+        for (var vertices = new Explorer(made, ShapeKind.Vertex); vertices.More(); vertices.Next())
         {
             Point3D at = Tool.Pnt(ShapeCasts.Vertex(vertices.Current()));
             if (Math.Abs(at.Z - Radius) < 1e-9 && Math.Abs(Math.Abs(at.Y) - apart) < 1e-6 && Math.Abs(Math.Abs(at.X) - Radius) < 1e-6)
@@ -193,7 +193,7 @@ public class CrossingsApartTests
         foreach ((Shape made, double expected) in new[]
                  {
                      (cylinder.Cut(tool).Value.Shape, one - common),
-                     (cylinder.Common(tool).Value.Shape, common),
+                     (cylinder.Intersect(tool).Value.Shape, common),
                      (cylinder.Fuse(tool).Value.Shape, 3 * one - common),
                  })
         {
@@ -201,6 +201,25 @@ public class CrossingsApartTests
             Assert.True(made.Validate().IsValid);
             Assert.Equal(expected, AsOcct(made), 1e-8 * expected);
         }
+    }
+
+    // Decision 7703 (the owner's perf decision 5): a result made again to close its faces' gaps says so, with how many there
+    // were and whether that closed them, as it's slow; a Boolean whose first result had none says nothing of it
+    [Fact]
+    public void A_result_made_again_to_close_its_gaps_says_so()
+    {
+        (Shape cylinder, Shape tool) = Inputs(500, 1e-10);
+        Assert.True(Gaps(Cut(500, 1e-10, 0)) > 0);
+        Result<ShapeWithHistory<Shape>> cut = cylinder.Cut(tool);
+        Assert.True(cut.IsSuccess);
+        Diagnostic said = Assert.Single(cut.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
+        Assert.False(said.IsError);
+        Assert.Contains("made again with its crossings held apart", said.Message);
+        Assert.Contains("and is the result", said.Message);
+        Assert.Equal(0, Gaps(cut.Value.Shape));
+
+        Shape plain = Solid.Box(10, 10, 10).Value.Shape.Cut(Solid.Cylinder(2, 20).Value.Shape.Transformed(Transform3D.Translation(new Vector3D(5, 5, -5))).Value.Shape).Value.Shape;
+        Assert.DoesNotContain(Solid.Box(10, 10, 10).Value.Shape.Cut(plain).Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
     }
 
     // The cut of radius 0.1, 2e-7 off, which decision 2228 failed and decision 2258 passed as right read through its vertex:
@@ -251,7 +270,7 @@ public class CrossingsApartTests
         double one = Math.PI * radius * radius * 2 * radius, common = 8.0 / 3 * radius * radius * radius;
         double expected = fuse ? 3 * one - common : one - common;
         Assert.True(made.Validate().IsValid);
-        Assert.Null(BooleanVolumes.Check(fuse ? BooleanVolumeRule.Fuse : BooleanVolumeRule.Cut, [cylinder], [tool], made, 0));
+        Assert.Null(BooleanVolumes.Check(fuse ? BooleanKind.Fuse : BooleanKind.Cut, [cylinder], [tool], made, 0));
         Assert.Equal(expected, made.IntegrateVolume(new MassOptions { Tolerance = 1e-8 }), 1e-10 * expected);
     }
 }

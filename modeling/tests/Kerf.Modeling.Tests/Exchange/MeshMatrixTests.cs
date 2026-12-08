@@ -1,4 +1,5 @@
 using Kerf.Meshing;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Exchange;
 
@@ -13,7 +14,7 @@ public class MeshMatrixTests
     private static readonly double[] P = [0, 0, 0, 10, 0, 0, 10, 20, 0, 0, 20, 0, 0, 0, 30, 10, 0, 30, 10, 20, 30, 0, 20, 30];
     private static readonly int[] C = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
 
-    private static Shape Block() => new Box(5, 5, 5, align: Align.Min).Located(new Location(new Point3D(50, 0, 0))).AsShape();
+    private static Shape Block() => new Box(5, 5, 5, align: Align.Minimum).Located(new Location(new Point3D(50, 0, 0))).Shape;
 
     // The box with its third triangle wound the wrong way, and in the same mesh a 2 × 2 × 2 box at x = 20 inside out:
     // 6008 once turned round, both warned of, so a route that read the triangles as they come would be seen
@@ -62,10 +63,10 @@ public class MeshMatrixTests
         double area = (open ? 2100 : 2200) + 24 + (block ? 150 : 0);
         Assert.Equal(area, shape.Area, 6);
         var bounds = shape.Bounds();
-        Check.AlmostEqual(block ? 55 : 22, bounds.Max.X, 5);
-        Check.AlmostEqual(30, bounds.Max.Z, 5);
-        Check.AlmostEqual(0, bounds.Min.X, 5);
-        Check.AlmostEqual(block ? 55 : 22, shape.Bounds(optimal: false).Max.X, 4);
+        Check.AlmostEqual(block ? 55 : 22, bounds.Maximum.X, 5);
+        Check.AlmostEqual(30, bounds.Maximum.Z, 5);
+        Check.AlmostEqual(0, bounds.Minimum.X, 5);
+        Check.AlmostEqual(block ? 55 : 22, shape.Bounds(optimal: false).Maximum.X, 4);
         var boxCentre = shape.Center(CenterOf.BoundingBox)!.Value;
         Check.AlmostEqual(block ? 27.5 : 11, boxCentre.X, 5);
         if (open)
@@ -94,8 +95,8 @@ public class MeshMatrixTests
     {
         var (shape, block, open) = Make(name);
         Shape pin = Solid.MakeCylinder(2, 100, new Plane(new Point3D(5, 10, -35)));
-        Shape lid = new Box(10, 20, 5, align: Align.Min).Located(new Location(new Point3D(0, 0, 30))).AsShape();
-        Part hold = new Box(100, 100, 100, align: Align.Min).Located(new Location(new Point3D(-20, -20, -20)));
+        Shape lid = new Box(10, 20, 5, align: Align.Minimum).Located(new Location(new Point3D(0, 0, 30))).Shape;
+        Part hold = new Box(100, 100, 100, align: Align.Minimum).Located(new Location(new Point3D(-20, -20, -20)));
         double rest = 8 + (block ? 125 : 0);
         if (open)
         {
@@ -122,6 +123,6 @@ public class MeshMatrixTests
         var below = shape.Split(new Plane(new Point3D(0, 0, 10)), Keep.Bottom);
         Assert.Equal(2000 + rest, below.Sum(s => s.Volume), 4);
         // The queries take the mesh as its solid
-        Assert.Equal(3, shape.Distance(new Box(1, 1, 1, align: Align.Min).Located(new Location(new Point3D(13, 5, 5))).AsShape()), 6);
+        Assert.Equal(3, shape.DistanceTo(new Box(1, 1, 1, align: Align.Minimum).Located(new Location(new Point3D(13, 5, 5))).Shape), 6);
     }
 }

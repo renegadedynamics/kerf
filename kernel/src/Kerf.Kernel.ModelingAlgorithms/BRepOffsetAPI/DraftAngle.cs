@@ -110,7 +110,7 @@ internal class DraftAngle : ModifyShape
         {
             return;
         }
-        Standard_NullObject_Raise_if(_initialShape.IsNull, "BRepOffsetAPI_DraftAngle::Add() - initial shape is not set");
+        Standard_NullObject_Raise_if(_initialShape.IsDefault, "BRepOffsetAPI_DraftAngle::Add() - initial shape is not set");
         this.Draft().Add(f, d, angle, plane, flag);
     }
 
@@ -120,8 +120,8 @@ internal class DraftAngle : ModifyShape
     /// <exception cref="NullObjectException">No shape was given.</exception>
     public bool AddDone()
     {
-        Standard_NullObject_Raise_if(_initialShape.IsNull, "BRepOffsetAPI_DraftAngle::AddDone() - initial shape is not set");
-        return this.Draft().ProblematicShape().IsNull;
+        Standard_NullObject_Raise_if(_initialShape.IsDefault, "BRepOffsetAPI_DraftAngle::AddDone() - initial shape is not set");
+        return this.Draft().ProblematicShape().IsDefault;
     }
 
     //=================================================================================================
@@ -131,7 +131,7 @@ internal class DraftAngle : ModifyShape
     /// <exception cref="NoSuchObjectException">The face wasn't added, or the draft was built.</exception>
     public void Remove(in Face f)
     {
-        Standard_NullObject_Raise_if(_initialShape.IsNull, "BRepOffsetAPI_DraftAngle::Remove() - initial shape is not set");
+        Standard_NullObject_Raise_if(_initialShape.IsDefault, "BRepOffsetAPI_DraftAngle::Remove() - initial shape is not set");
         this.Draft().Remove(f);
     }
 
@@ -141,7 +141,7 @@ internal class DraftAngle : ModifyShape
     /// <exception cref="NullObjectException">No shape was given.</exception>
     public Shape ProblematicShape()
     {
-        Standard_NullObject_Raise_if(_initialShape.IsNull,
+        Standard_NullObject_Raise_if(_initialShape.IsDefault,
                                      "BRepOffsetAPI_DraftAngle::ProblematicShape() - initial shape is not set");
         return this.Draft().ProblematicShape();
     }
@@ -152,7 +152,7 @@ internal class DraftAngle : ModifyShape
     /// <exception cref="NullObjectException">No shape was given.</exception>
     public DraftErrorStatus Status()
     {
-        Standard_NullObject_Raise_if(_initialShape.IsNull, "BRepOffsetAPI_DraftAngle::Status() - initial shape is not set");
+        Standard_NullObject_Raise_if(_initialShape.IsDefault, "BRepOffsetAPI_DraftAngle::Status() - initial shape is not set");
         return this.Draft().Error();
     }
 
@@ -164,7 +164,7 @@ internal class DraftAngle : ModifyShape
     /// <exception cref="NotDoneException">The draft isn't built.</exception>
     public IReadOnlyList<Shape> ConnectedFaces(in Face f)
     {
-        Standard_NullObject_Raise_if(_initialShape.IsNull,
+        Standard_NullObject_Raise_if(_initialShape.IsDefault,
                                      "BRepOffsetAPI_DraftAngle::ConnectedFaces() - initial shape is not set");
         return PublishedList(this.Draft().ConnectedFaces(f));
     }
@@ -176,7 +176,7 @@ internal class DraftAngle : ModifyShape
     /// <exception cref="NotDoneException">An Add failed.</exception>
     public IReadOnlyList<Shape> ModifiedFaces()
     {
-        Standard_NullObject_Raise_if(_initialShape.IsNull,
+        Standard_NullObject_Raise_if(_initialShape.IsDefault,
                                      "BRepOffsetAPI_DraftAngle::ModifiedFaces() - initial shape is not set");
         return PublishedList(this.Draft().ModifiedFaces());
     }
@@ -186,10 +186,10 @@ internal class DraftAngle : ModifyShape
     internal override NCollection_List<Shape> InternalGenerated(in Shape s)
     {
         _generated.Clear();
-        Standard_NullObject_Raise_if(_initialShape.IsNull, "BRepOffsetAPI_DraftAngle::Generated() - initial shape is not set");
+        Standard_NullObject_Raise_if(_initialShape.IsDefault, "BRepOffsetAPI_DraftAngle::Generated() - initial shape is not set");
         DraftModification dMod = this.Draft();
 
-        if (s.Type == ShapeType.Face)
+        if (s.Type == ShapeKind.Face)
         {
             if (dMod.NewSurface(ShapeCasts.Face(s), out _, out _, out _, out _, out _))
             {
@@ -211,10 +211,10 @@ internal class DraftAngle : ModifyShape
     internal override NCollection_List<Shape> InternalModified(in Shape s)
     {
         _generated.Clear();
-        Standard_NullObject_Raise_if(_initialShape.IsNull, "BRepOffsetAPI_DraftAngle::Modified() - initial shape is not set");
+        Standard_NullObject_Raise_if(_initialShape.IsDefault, "BRepOffsetAPI_DraftAngle::Modified() - initial shape is not set");
         DraftModification dMod = this.Draft();
 
-        if (s.Type == ShapeType.Face)
+        if (s.Type == ShapeKind.Face)
         {
             if (!dMod.NewSurface(ShapeCasts.Face(s), out _, out _, out _, out _, out _))
             {
@@ -240,7 +240,7 @@ internal class DraftAngle : ModifyShape
 
     internal override Shape InternalModifiedShape(in Shape s)
     {
-        if (s.Type == ShapeType.Vertex)
+        if (s.Type == ShapeKind.Vertex)
         {
             if (_vtxToReplace.ContainsKey(s))
             {
@@ -300,7 +300,7 @@ internal class DraftAngle : ModifyShape
         Shape curEdge, curWire, curFace;
         Iterator wit = new(), eit = new();
 
-        Explorer fexp = new(_shape, ShapeType.Face);
+        Explorer fexp = new(_shape, ShapeKind.Face);
         for (; fexp.More(); fexp.Next())
         {
             curFace = fexp.Current();
@@ -818,7 +818,7 @@ internal class DraftAngle : ModifyShape
                     break;
                 }
             }
-            if (!etoremove.IsNull)
+            if (!etoremove.IsDefault)
             {
                 w.Free(true);
                 bb.Remove(w, etoremove);
@@ -917,7 +917,7 @@ internal class DraftAngle : ModifyShape
         HashSet<Shape> initVertices = new(ShapeHasher.Instance);
         HashSet<Shape> initEdges = new(ShapeHasher.Instance);
         HashSet<Shape> newEdges = new(ShapeHasher.Instance);
-        Explorer exp = new(_initialShape, ShapeType.Edge);
+        Explorer exp = new(_initialShape, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             initEdges.Add(exp.Current());
@@ -930,7 +930,7 @@ internal class DraftAngle : ModifyShape
 
         BrepBuilder bb = new();
         _vtxToReplace.Clear();
-        exp.Init(_shape, ShapeType.Edge);
+        exp.Init(_shape, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Shape e = exp.Current();

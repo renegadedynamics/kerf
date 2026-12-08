@@ -38,16 +38,16 @@ public class HonestResultsTests
         // A third equal length: one warning, the same in the result and the solution, naming 'same' first (the last by id)
         var result = ClassicSketches.RectangleSketch().Equal("zsame", "bottom", "top").Solve();
         Assert.True(result.IsSuccess);
-        Assert.Equal(result.Diagnostics, result.Value.Issues);
+        Assert.Equal(result.Diagnostics, result.Value.Diagnostics);
         var warning = Assert.Single(result.Diagnostics);
-        Assert.Equal(SketchCodes.Redundant, warning.Code);
+        Assert.Equal(SketchingDiagnostics.Redundant, warning.Code);
         Assert.Equal("zsame", warning.Ids[0]);
 
         // A failure: the solution reached holds the same diagnostics, the error last, as the result lists them
         var failed = ClassicSketches.RectangleSketch().Angle("tilt", "bottom", "left", 80).Solve();
         Assert.True(failed.TryGetInvalid(out var last));
-        Assert.Equal(failed.Diagnostics, last.Issues);
-        Assert.Same(failed.Error, last.Issues[^1]);
+        Assert.Equal(failed.Diagnostics, last.Diagnostics);
+        Assert.Same(failed.Error, last.Diagnostics[^1]);
         Assert.Equal("tilt", failed.Error!.Ids[0]);
     }
 
@@ -59,7 +59,7 @@ public class HonestResultsTests
         // Collinear on two lines joined end to end: of the joint's two equations, the one across the line follows
         var partly = new ConstrainedSketch().Line("a", new(0, 0), new(10, 0)).Line("b", new(10, 0), new(20, 0))
             .Collinear("c", "a", "b").Coincident("k", "a.end", "b.start").Solve();
-        var warning = Assert.Single(partly.Diagnostics, d => d.Code == SketchCodes.Redundant);
+        var warning = Assert.Single(partly.Diagnostics, d => d.Code == SketchingDiagnostics.Redundant);
         Assert.Equal("k", warning.Ids[0]);
         Assert.Contains("partly redundant (1 of its 2 equations)", warning.Message, StringComparison.Ordinal);
         Assert.True(warning.TryGetValue(SketchValues.Equations, out double equations));
@@ -81,7 +81,7 @@ public class HonestResultsTests
         // A point on two fixed circles of radius 5 that touch at (5, 0): placed only within about √(2·tolerance/curvature)
         var touching = new ConstrainedSketch().Circle("a", new(0, 0), 5).Circle("b", new(10, 0), 5).Fix("f1", "a").Fix("f2", "b")
             .Point("p", new(5, 0.001)).On("o1", "p", "a").On("o2", "p", "b").Solve();
-        var warning = Assert.Single(touching.Diagnostics, d => d.Code == SketchCodes.Ambiguous);
+        var warning = Assert.Single(touching.Diagnostics, d => d.Code == SketchingDiagnostics.Ambiguous);
         Assert.True(warning.TryGetValue(SketchValues.Within, out double within));
         Assert.Contains($"within about {within.ToString("G4", System.Globalization.CultureInfo.InvariantCulture)} mm", warning.Message,
                         StringComparison.Ordinal);
@@ -125,11 +125,11 @@ public class HonestResultsTests
         var joined = new ConstrainedSketch().Line("l0", new(0, 0), new(10, 0)).Line("l1", new(10, 0), new(14, 9))
             .Coincident("k", "l0.end", "l1.start").Fix("f", "l0.start").Angle("a", "l0", "l1", 60).Perpendicular("p", "l0", "l1").Solve();
         Assert.False(joined.IsSuccess);
-        Assert.Equal(SketchCodes.Conflicting, joined.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, joined.Error!.Code);
         var free = new ConstrainedSketch().Line("l0", new(0, 0), new(10, 0)).Line("l1", new(0, 5), new(9, 9))
             .Angle("a", "l0", "l1", 30).Perpendicular("p", "l1", "l0").Solve();
         Assert.False(free.IsSuccess);
-        Assert.True(free.Error!.Code == SketchCodes.Conflicting || free.Error.Code == SketchCodes.Degenerate, free.Error.ToString());
+        Assert.True(free.Error!.Code == SketchingDiagnostics.Conflicting || free.Error.Code == SketchingDiagnostics.Degenerate, free.Error.ToString());
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public class HonestResultsTests
         // must not be taken for the conflict, which is the two verticals with the perpendicular
         var result = new ConstrainedSketch().Line("a", new(0, 0), new(10, -7)).Line("b", new(10, -7), new(16, 1))
             .Coincident("k", "a.end", "b.start").Fix("f", "a.start").Vertical("va", "a").Perpendicular("p", "a", "b").Vertical("vb", "b").Solve();
-        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, result.Error!.Code);
         Assert.Equal(["p", "va", "vb"], result.Error.Ids.Order(StringComparer.Ordinal));
     }
 
@@ -149,7 +149,7 @@ public class HonestResultsTests
         // The starter with corners of 4.99996 in a height of 10: its sides are left 8 × 10⁻⁵ mm long by the dimensions,
         // too short to hold their angles. Said as what the solve could leave, not as a line shrunk from its drawing
         var result = Starter(14, 10, 4.99996).Solve();
-        Assert.Equal(SketchCodes.Degenerate, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Degenerate, result.Error!.Code);
         Assert.Contains("is a line the solve could leave only", result.Error.Message, StringComparison.Ordinal);
         Assert.Contains("too short to hold its angle", result.Error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("shrunk", result.Error.Message, StringComparison.Ordinal);
@@ -175,7 +175,7 @@ public class HonestResultsTests
         // Where nothing can turn, the perpendicular can't hold: a conflict with the fixes, named, in words that read
         var result = new ConstrainedSketch().Line("a", new(0, 0), new(30, 0)).Line("b", new(0, 10), new(30, 10))
             .Fix("fa", "a").Fix("fb", "b").Perpendicular("p", "a", "b").Solve();
-        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, result.Error!.Code);
         Assert.Equal(["p", "fa", "fb"], result.Error.Ids.AsEnumerable());
         Assert.DoesNotContain("  ", result.Error.Message, StringComparison.Ordinal);
         Assert.True(result.Error.TryGetValue(SketchValues.Residual, out double residual));
@@ -193,10 +193,10 @@ public class HonestResultsTests
             .Distance("d", "p", "left", 0);
         var zero = plate.Solve();
         Assert.True(zero.IsSuccess);
-        Assert.DoesNotContain(zero.Diagnostics, d => d.Code == SketchCodes.SideChosen);
+        Assert.DoesNotContain(zero.Diagnostics, d => d.Code == SketchingDiagnostics.SideChosen);
         var five = zero.Value.Sketch.WithValue("d", 5).Solve();
         Assert.True(five.IsSuccess);
-        var warning = Assert.Single(five.Diagnostics, d => d.Code == SketchCodes.SideChosen);
+        var warning = Assert.Single(five.Diagnostics, d => d.Code == SketchingDiagnostics.SideChosen);
         Assert.Equal(["d", "p", "left"], warning.Ids.AsEnumerable());
         Near(5, Math.Abs(five.Value.Position("p").X + 30), 1e-7);
 
@@ -215,12 +215,12 @@ public class HonestResultsTests
     {
         // A vertical distance between points drawn level, and a circle tangent to a line its centre was drawn on
         var level = new ConstrainedSketch().Point("a", new(0, 0)).Fix("fa", "a").Point("b", new(10, 0)).VerticalDistance("v", "a", "b", 3).Solve();
-        Assert.Equal(["v", "a", "b"], Assert.Single(level.Diagnostics, d => d.Code == SketchCodes.SideChosen).Ids.AsEnumerable());
+        Assert.Equal(["v", "a", "b"], Assert.Single(level.Diagnostics, d => d.Code == SketchingDiagnostics.SideChosen).Ids.AsEnumerable());
 
         var centred = new ConstrainedSketch().Line("l", new(0, 0), new(20, 0)).Fix("fl", "l").Circle("c", new(10, 0), 4)
             .Tangent("t", "l", "c").Solve();
         Assert.True(centred.IsSuccess);
-        Assert.Equal(["t", "l", "c"], Assert.Single(centred.Diagnostics, d => d.Code == SketchCodes.SideChosen).Ids.AsEnumerable());
+        Assert.Equal(["t", "l", "c"], Assert.Single(centred.Diagnostics, d => d.Code == SketchingDiagnostics.SideChosen).Ids.AsEnumerable());
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public class HonestResultsTests
         var result = new ConstrainedSketch().Line("l", new(0, 0), new(10, 0)).Fix("fl", "l").Arc("a", new(14, 0), new(10, 0), new(18, 0.5))
             .Coincident("j", "l.end", "a.start").Tangent("t", "l.end", "a.start").Solve();
         Assert.True(result.IsSuccess, result.Error?.ToString());
-        Assert.Equal(["t", "l", "a"], Assert.Single(result.Diagnostics, d => d.Code == SketchCodes.SideChosen).Ids.AsEnumerable());
+        Assert.Equal(["t", "l", "a"], Assert.Single(result.Diagnostics, d => d.Code == SketchingDiagnostics.SideChosen).Ids.AsEnumerable());
     }
 
     [Fact]
@@ -240,7 +240,7 @@ public class HonestResultsTests
         var result = new ConstrainedSketch().Line("a", new(0, 0), new(10, 0)).Line("b", new(10, 0), new(20, 0))
             .Coincident("k", "a.end", "b.start").Fix("f", "a").Perpendicular("p", "a", "b").Solve();
         Assert.True(result.IsSuccess, result.Error?.ToString());
-        var warning = Assert.Single(result.Diagnostics, d => d.Code == SketchCodes.SideChosen);
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == SketchingDiagnostics.SideChosen);
         Assert.Equal(["p", "a", "b"], warning.Ids.AsEnumerable());
     }
 
@@ -252,7 +252,7 @@ public class HonestResultsTests
         var bare = plate.Solve(new SketchSolveOptions { Diagnose = false });
         Assert.True(bare.IsSuccess);
         Assert.Empty(bare.Diagnostics);
-        Assert.Contains(plate.Solve().Diagnostics, d => d.Code == SketchCodes.SideChosen);
+        Assert.Contains(plate.Solve().Diagnostics, d => d.Code == SketchingDiagnostics.SideChosen);
     }
 
     // ---- A line shrunk to meet an angle ----
@@ -265,7 +265,7 @@ public class HonestResultsTests
         double t = 1.75e-5;
         var result = new ConstrainedSketch().Line("a", new(0, 0), new(30, 0)).Line("b", new(0, 10), new(30, 10 + 30 * t)).Perpendicular("p", "a", "b").Solve();
         Assert.True(result.IsSuccess);
-        var warning = Assert.Single(result.Diagnostics, d => d.Code == SketchCodes.LineShrunk);
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == SketchingDiagnostics.LineShrunk);
         Assert.Equal(["a", "p"], warning.Ids.AsEnumerable());
         Assert.True(warning.TryGetValue(SketchValues.DrawnLength, out double drawn));
         Assert.True(warning.TryGetValue(SketchValues.Length, out double length));
@@ -275,7 +275,7 @@ public class HonestResultsTests
 
         // A line drawn nearly upright and made horizontal
         var level = new ConstrainedSketch().Line("l", new(0, 0), new(0.04, 16.2)).Horizontal("h", "l").Solve();
-        Assert.Equal(["l", "h"], Assert.Single(level.Diagnostics, d => d.Code == SketchCodes.LineShrunk).Ids.AsEnumerable());
+        Assert.Equal(["l", "h"], Assert.Single(level.Diagnostics, d => d.Code == SketchingDiagnostics.LineShrunk).Ids.AsEnumerable());
     }
 
     [Fact]
@@ -284,7 +284,7 @@ public class HonestResultsTests
         // Sized, it is meant to be that long
         var sized = new ConstrainedSketch().Line("l", new(0, 0), new(0.04, 16.2)).Horizontal("h", "l").Length("len", "l", 2).Solve();
         Assert.True(sized.IsSuccess);
-        Assert.DoesNotContain(sized.Diagnostics, d => d.Code == SketchCodes.LineShrunk);
+        Assert.DoesNotContain(sized.Diagnostics, d => d.Code == SketchingDiagnostics.LineShrunk);
 
         // A tangency isn't a relation the warning means: a starter jittered 2 mm, its sides drawn askew, isn't warned of
         var rng = new Random(9411);
@@ -317,7 +317,7 @@ public class HonestResultsTests
             };
         }
 
-        Assert.DoesNotContain(jittered.Solve().Diagnostics, d => d.Code == SketchCodes.LineShrunk && d.Ids.Any(id => id.StartsWith("tangent", StringComparison.Ordinal)));
+        Assert.DoesNotContain(jittered.Solve().Diagnostics, d => d.Code == SketchingDiagnostics.LineShrunk && d.Ids.Any(id => id.StartsWith("tangent", StringComparison.Ordinal)));
 
         // Nothing drawn far from holding in the classic sketches, the starter or the timing sketches
         foreach (var sketch in new[]
@@ -327,7 +327,7 @@ public class HonestResultsTests
                      TimingSketches.Make("profile", 50),
                  })
         {
-            Assert.DoesNotContain(sketch.Solve().Diagnostics, d => d.Code == SketchCodes.LineShrunk);
+            Assert.DoesNotContain(sketch.Solve().Diagnostics, d => d.Code == SketchingDiagnostics.LineShrunk);
         }
     }
 
@@ -340,9 +340,9 @@ public class HonestResultsTests
         // still unmet; the fewest the solver can't meet together are a warning of their own
         var result = new ConstrainedSketch().Point("a", new(0, 0)).Point("b", new(10, 0)).Point("p", new(5, 0))
             .Fix("fa", "a").Fix("fb", "b").Distance("da", "a", "p", 6).Distance("db", "b", "p", 6).Solve();
-        Assert.Equal(SketchCodes.NotConverged, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.NotConverged, result.Error!.Code);
         Assert.DoesNotContain("fewest", result.Error.Message, StringComparison.Ordinal);
-        var suspected = Assert.Single(result.Diagnostics, d => d.Code == SketchCodes.SuspectedConflict);
+        var suspected = Assert.Single(result.Diagnostics, d => d.Code == SketchingDiagnostics.SuspectedConflict);
         Assert.Equal(Severity.Warning, suspected.Severity);
         Assert.Equal(["da", "db", "fa", "fb"], suspected.Ids.AsEnumerable());
     }
@@ -357,9 +357,9 @@ public class HonestResultsTests
         // and the fewest the solver can't meet together are a warning of their own, where they were words added to the
         // error, their ids after those unmet (Swarf's request 28)
         var result = Starter(width, height, radius).Solve();
-        Assert.Equal(SketchCodes.NotConverged, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.NotConverged, result.Error!.Code);
         Assert.DoesNotContain("fewest", result.Error.Message, StringComparison.Ordinal);
-        var suspected = Assert.Single(result.Diagnostics, d => d.Code == SketchCodes.SuspectedConflict);
+        var suspected = Assert.Single(result.Diagnostics, d => d.Code == SketchingDiagnostics.SuspectedConflict);
         // The base named the same twelve, in the error's words and after its 31 ids
         Assert.Equal(["coincident2", "coincident3", "coincident4", "equal1", "height", "horizontal1", "horizontal2", "radius",
                       "tangent1", "tangent2", "tangent3", "width"], suspected.Ids.AsEnumerable());
@@ -395,7 +395,7 @@ public class HonestResultsTests
     {
         var solution = Solved(Starter(14, 10, 3));
         Assert.Equal(0, solution.DegreesOfFreedom);
-        Assert.Empty(solution.Issues);
+        Assert.Empty(solution.Diagnostics);
     }
 
     // ---- Cancellation ----

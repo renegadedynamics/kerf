@@ -59,7 +59,7 @@ public class DrawingTests
         Edge[] edges = box.AllEdges().ToArray();
         Assert.All(drawing.Edges, e => Assert.Contains(edges, edge => edge.IsSame(e.Source)));
         Assert.All(drawing.Visible, e => Assert.All(e.Source.AllVertices(), v => Assert.Equal(30, v.Point.Z, 1e-9)));
-        (Point2D min, Point2D max) = drawing.GetBounds()!.Value;
+        (Point2D min, Point2D max) = drawing.Bounds()!.Value;
         Assert.Equal(new Point2D(0, 0), min);
         Assert.Equal(new Point2D(10, 20), max);
         Assert.Equal(before, BrepBytes(box));
@@ -87,12 +87,12 @@ public class DrawingTests
         // seam, which lies on the silhouette there (an outline edge is drawn as sharp, as OCCT does)
         Assert.Equal(40, Length(drawing.Visible), 1e-6);
         Assert.Equal(20, Length(drawing.Hidden), 1e-6);
-        Assert.Equal(3, drawing.Of(LineKind.Sharp, true).Count());
-        Assert.Single(drawing.Of(LineKind.Outline, true));
+        Assert.Equal(3, drawing.EdgesOf(LineKind.Sharp, true).Count());
+        Assert.Single(drawing.EdgesOf(LineKind.Outline, true));
         Assert.Equal(2, drawing.Hidden.Count());
-        DrawnEdge outline = drawing.Of(LineKind.Outline, true).Single();
+        DrawnEdge outline = drawing.EdgesOf(LineKind.Outline, true).Single();
         Assert.Equal(-5, outline.Start.X, 1e-9);
-        Assert.Equal(ShapeType.Face, outline.Source.Type);
+        Assert.Equal(ShapeKind.Face, outline.Source.Type);
     }
 
     [Fact]
@@ -117,24 +117,24 @@ public class DrawingTests
         // half visible, its back half hidden
         double a = 5, b = 5 / Math.Sqrt(3), h = (a - b) * (a - b) / ((a + b) * (a + b));
         double perimeter = Math.PI * (a + b) * (1 + 3 * h / (10 + Math.Sqrt(4 - 3 * h)));
-        Assert.Equal(1.5 * perimeter, Length(drawing.Of(LineKind.Sharp, true)), 1e-3);
-        Assert.Equal(0.5 * perimeter, Length(drawing.Of(LineKind.Sharp, false)), 1e-3);
-        Assert.All(drawing.Of(LineKind.Sharp, true), e => Assert.IsType<EllipseCurve2D>(((TrimmedCurve2D)e.Curve).BasisCurve));
+        Assert.Equal(1.5 * perimeter, Length(drawing.EdgesOf(LineKind.Sharp, true)), 1e-3);
+        Assert.Equal(0.5 * perimeter, Length(drawing.EdgesOf(LineKind.Sharp, false)), 1e-3);
+        Assert.All(drawing.EdgesOf(LineKind.Sharp, true), e => Assert.IsType<EllipseCurve2D>(((TrimmedCurve2D)e.Curve).BasisCurve));
         // Two silhouettes on the cylindrical face, and the seam in front, each 10 √(2/3)
         Face side = cylinder.AllFaces().Single(f => f.AllEdges().Length == 3); // the side: its seam and two circles
-        Assert.Equal(2, drawing.Of(LineKind.Outline, true).Count());
-        Assert.All(drawing.Of(LineKind.Outline, true), e => Assert.True(e.Source.IsSame(side)));
-        Assert.Equal(2 * 10 * Isometric, Length(drawing.Of(LineKind.Outline, true)), 1e-9);
-        DrawnEdge seam = Assert.Single(drawing.Of(LineKind.Sewn, true));
+        Assert.Equal(2, drawing.EdgesOf(LineKind.Outline, true).Count());
+        Assert.All(drawing.EdgesOf(LineKind.Outline, true), e => Assert.True(e.Source.IsSame(side)));
+        Assert.Equal(2 * 10 * Isometric, Length(drawing.EdgesOf(LineKind.Outline, true)), 1e-9);
+        DrawnEdge seam = Assert.Single(drawing.EdgesOf(LineKind.Seam, true));
         Assert.Equal(10 * Isometric, Length(seam.Curve), 1e-9);
-        Assert.Equal(ShapeType.Edge, seam.Source.Type);
-        Assert.Empty(drawing.Of(LineKind.IsoLine, true));
+        Assert.Equal(ShapeKind.Edge, seam.Source.Type);
+        Assert.Empty(drawing.EdgesOf(LineKind.IsoLine, true));
 
         // The polygonal algorithm: the same lines as polylines, within the mesh's deflection
         LineDrawing polygonal = cylinder.ProjectLines(Camera.Isometric, new DrawingOptions { Method = HiddenLineMethod.Polygonal }).Value;
         Assert.Equal(Length(drawing.Visible), Length(polygonal.Visible), 0.05);
         Assert.Equal(Length(drawing.Hidden), Length(polygonal.Hidden), 0.05);
-        Assert.Equal(2, polygonal.Of(LineKind.Outline, true).Count());
+        Assert.Equal(2, polygonal.EdgesOf(LineKind.Outline, true).Count());
     }
 
     [Fact]
@@ -142,8 +142,8 @@ public class DrawingTests
     {
         Solid cylinder = Fixtures.Cylinder();
         LineDrawing drawing = cylinder.ProjectLines(Camera.Isometric, new DrawingOptions { IsoLineCount = 2 }).Value;
-        Assert.NotEmpty(drawing.Of(LineKind.IsoLine, true));
-        Assert.NotEmpty(drawing.Of(LineKind.IsoLine, false));
+        Assert.NotEmpty(drawing.EdgesOf(LineKind.IsoLine, true));
+        Assert.NotEmpty(drawing.EdgesOf(LineKind.IsoLine, false));
         Face[] faces = cylinder.AllFaces().ToArray();
         Assert.All(drawing.Edges.Where(e => e.Kind == LineKind.IsoLine), e => Assert.Contains(faces, f => f.IsSame(e.Source)));
     }
@@ -153,7 +153,7 @@ public class DrawingTests
     {
         Solid sphere = Solid.Sphere(10).Value;
         LineDrawing drawing = sphere.ProjectLines(Camera.Isometric).Value;
-        DrawnEdge outline = Assert.Single(drawing.Of(LineKind.Outline, true));
+        DrawnEdge outline = Assert.Single(drawing.EdgesOf(LineKind.Outline, true));
         Assert.Equal(10, Assert.IsType<CircleCurve2D>(((TrimmedCurve2D)outline.Curve).BasisCurve).Radius, 1e-9);
         Assert.Equal(2 * Math.PI * 10, Length(outline.Curve), 1e-4);
     }
@@ -242,7 +242,7 @@ public class DrawingTests
 
         Shape loft = Sweeps.Loft(sections, new LoftOptions { MakeSolid = true, Ruled = false }).Value.Shape;
         LineDrawing drawing = loft.ProjectLines(Camera.Front, new DrawingOptions { Method = HiddenLineMethod.Exact }).Value;
-        DrawnEdge[] outlines = [.. drawing.Of(LineKind.Outline, true)];
+        DrawnEdge[] outlines = [.. drawing.EdgesOf(LineKind.Outline, true)];
         Assert.InRange(Length(outlines), expected - 0.2, expected + 0.2);
         Assert.Contains(outlines, e => e.Start.X < -20);
         Assert.Contains(outlines, e => e.Start.X > 20);

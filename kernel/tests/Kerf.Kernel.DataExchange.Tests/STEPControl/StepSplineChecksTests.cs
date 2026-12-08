@@ -221,7 +221,7 @@ public class StepSplineChecksTests
         Assert.Empty(read.Value.ToShape().AllSolids());
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.Contains("#33", skipped, StringComparison.Ordinal);
-        Assert.Contains($"The first says: {why}.", skipped, StringComparison.Ordinal);
+        Assert.Contains($"The first (#33) says: {why}.", skipped, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public class StepSplineChecksTests
         Assert.All(shape.AllFaces(), face => Assert.True(face.IntegrateArea() < 1000, $"a face of area {face.IntegrateArea()}"));
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.Contains("#65", skipped, StringComparison.Ordinal);
-        Assert.Contains("The first says: The knots of a B-spline curve span nothing.", skipped, StringComparison.Ordinal);
+        Assert.Contains("The first (#65) says: The knots of a B-spline curve span nothing.", skipped, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -261,7 +261,7 @@ public class StepSplineChecksTests
         Assert.Empty(read.Value.ToShape().AllSolids());
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.Contains("#35", skipped, StringComparison.Ordinal);
-        Assert.Contains("The first says: The knots of a B-spline surface in U go down (0.724297483804 then 0.382330599584).", skipped, StringComparison.Ordinal);
+        Assert.Contains("The first (#35) says: The knots of a B-spline surface in U go down (0.724297483804 then 0.382330599584).", skipped, StringComparison.Ordinal);
     }
 
     // ---- the read: free curves and points, in a geometric set
@@ -357,7 +357,12 @@ public class StepSplineChecksTests
             // The damaged curve is the set's only element: nothing is left, so the read fails, with the warning (decision
             // 3001)
             Assert.False(read.IsSuccess);
-            Assert.Equal(Kerf.Exchange.Step.NothingDone, read.Error!.Code);
+            Assert.Equal(ExchangeDiagnostics.NothingDone, read.Error!.Code);
+            Assert.Equal("Nothing was read: its root for transfer in the STEP data (1 PRODUCT_DEFINITION) gave no shape.", read.Error.Message);
+            Assert.True(read.Error.TryGetValue("roots", out double roots));
+            Assert.Equal(1, roots);
+            Assert.True(read.Error.TryGetValue("entities", out double entities));
+            Assert.Equal(Regex.Count(text, @"^\s*#\d+\s*=", RegexOptions.Multiline), entities);
         }
         else
         {
@@ -366,7 +371,7 @@ public class StepSplineChecksTests
         }
         string skipped = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped").Message;
         Assert.StartsWith(string.Create(CultureInfo.InvariantCulture, $"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: {named}."), skipped, StringComparison.Ordinal);
-        Assert.Contains($"The first says: {why}.", skipped, StringComparison.Ordinal);
+        Assert.Contains($"The first ({named}) says: {why}.", skipped, StringComparison.Ordinal);
         Assert.True(read.Diagnostics.Single(d => d.Code.Value == "exchange.entity-skipped").TryGetValue("count", out double count));
         Assert.Equal(1, count);
     }
@@ -404,7 +409,7 @@ public class StepSplineChecksTests
             Assert.Contains("DESCRIPTIVE_REPRESENTATION_ITEM('data format','STEP AP214')", text, StringComparison.Ordinal);
             File.WriteAllText(main, change(text));
             files?.Invoke(folder);
-            return Step.Read(main, new StepReadOptions { ExternalReferences = true });
+            return Step.Read(main, new StepReadOptions { ReadExternalReferences = true });
         }
         finally
         {
@@ -450,7 +455,7 @@ public class StepSplineChecksTests
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(2, read.Value.ToShape().AllSolids().Length);
         Diagnostic warning = Assert.Single(read.Diagnostics);
-        Assert.Equal("exchange.external-references", warning.Code.Value);
+        Assert.Equal("exchange.external-references-not-read", warning.Code.Value);
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.Equal("2 external references of the STEP data give their file's format as other than STEP AP203, AP214 or AP242, and were read as STEP all the same, as the file's content decides: partA.stp ('IGES'), partB.stp ('IGES').", warning.Message);
         Assert.True(warning.TryGetValue("count", out double count));
@@ -507,7 +512,7 @@ public class StepSplineChecksTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Single(read.Value.ToShape().AllSolids());
-        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references");
+        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references-not-read");
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.StartsWith("1 external reference of the STEP data gave no shape, and the part it holds is empty in the model: partA.stp: ", warning.Message, StringComparison.Ordinal);
         Assert.True(warning.TryGetValue("count", out double count));
@@ -525,7 +530,7 @@ public class StepSplineChecksTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Single(read.Value.ToShape().AllSolids());
-        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references");
+        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code.Value == "exchange.external-references-not-read");
         Assert.Contains("it names no file", warning.Message, StringComparison.Ordinal);
     }
 

@@ -26,7 +26,7 @@ public class GeomConvert_CurveToAnaCurveTests
     {
         NCollection_Array1<Point2D> aPoles2d = theConvert.Poles();
         var aPoles = new NCollection_Array1<Point3D>(1, aPoles2d.Length());
-        Transform3D aT = Transform3D.Transformation(new CoordinateSystem(thePosition), new CoordinateSystem(Constants.XOY()));
+        Transform3D aT = Transform3D.ChangeOfCoordinates(new CoordinateSystem(thePosition), new CoordinateSystem(Constants.XOY()));
         for (int i = aPoles2d.Lower(); i <= aPoles2d.Upper(); i++)
         {
             aPoles[i] = new Point3D(aPoles2d[i].X, aPoles2d[i].Y, 0.0).Transformed(aT);
@@ -81,7 +81,7 @@ public class GeomConvert_CurveToAnaCurveTests
         var aP0 = new Point3D(3, 1, 0);
         Assert.True(CurveToAnaCurve.GetCircle(ref aCirc, aP0, new Point3D(1, 3, 0), new Point3D(-1, 1, 0)));
         Assert.Equal(2.0, aCirc.Radius, 12);
-        Assert.True(aCirc.Location.DistanceTo(new Point3D(1, 1, 0)) < 1e-12);
+        Assert.True(aCirc.Origin.DistanceTo(new Point3D(1, 1, 0)) < 1e-12);
         // The X axis points to P0
         Assert.True(aCirc.XAxis.Direction.IsEqual(new Direction3D(1, 0, 0), 1e-12));
 
@@ -122,7 +122,7 @@ public class GeomConvert_CurveToAnaCurveTests
                                                                      ref cf, ref cl, ref aDev);
         CircleCurve3D aCircle = Assert.IsType<CircleCurve3D>(aRes);
         Assert.Equal(2.5, aCircle.Radius, 10);
-        Assert.True(aCircle.Location.DistanceTo(s_Ax2.Location) < 1e-10);
+        Assert.True(aCircle.Origin.DistanceTo(s_Ax2.Origin) < 1e-10);
         Assert.True(aDev < 1e-10);
         Assert.Equal(0.0, cf, 12); // the X axis is put at the start point
         Assert.Equal(2.5, cl, 9);
@@ -144,7 +144,7 @@ public class GeomConvert_CurveToAnaCurveTests
         EllipseCurve3D anEllipse = Assert.IsType<EllipseCurve3D>(aRes);
         Assert.Equal(3.0, anEllipse.MajorRadius, 7);
         Assert.Equal(1.2, anEllipse.MinorRadius, 7);
-        Assert.True(anEllipse.Location.DistanceTo(new Point3D(1.0, -2.0, 0.5)) < 1e-7);
+        Assert.True(anEllipse.Origin.DistanceTo(new Point3D(1.0, -2.0, 0.5)) < 1e-7);
         Assert.True(aDev < 1e-6);
         Assert.True(anEllipse.Value(cf).DistanceTo(anArc.Value(anArc.FirstParameter)) < 1e-6);
         Assert.True(anEllipse.Value(cl).DistanceTo(anArc.Value(anArc.LastParameter)) < 1e-6);
@@ -171,8 +171,8 @@ public class GeomConvert_CurveToAnaCurveTests
             EllipseCurve3D anEllipse = Assert.IsType<EllipseCurve3D>(aRes);
             Assert.Equal(3.0, anEllipse.MajorRadius, 7);
             Assert.Equal(1.2, anEllipse.MinorRadius, 7);
-            Assert.True(anEllipse.Location.DistanceTo(new Point3D(1.0, -2.0, 0.5)) < 1e-7, $"{aStep * 15} degrees");
-            Assert.True(Math.Abs(anEllipse.Position.XDirection.Dot(EllipseAx2(anAngle).XDirection)) > 1 - 1e-9, $"{aStep * 15} degrees");
+            Assert.True(anEllipse.Origin.DistanceTo(new Point3D(1.0, -2.0, 0.5)) < 1e-7, $"{aStep * 15} degrees");
+            Assert.True(Math.Abs(anEllipse.Frame.XDirection.Dot(EllipseAx2(anAngle).XDirection)) > 1 - 1e-9, $"{aStep * 15} degrees");
             Assert.True(aDev < 1e-6);
             Assert.True(anEllipse.Value(cf).DistanceTo(anArc.Value(anArc.FirstParameter)) < 1e-6);
             Assert.True(anEllipse.Value(cl).DistanceTo(anArc.Value(anArc.LastParameter)) < 1e-6);

@@ -266,7 +266,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
     private static void ChargeCopy(in Shape shape, in Placement placement)
     {
         if (ReadBudget.Current is { } budget
-            && Math.Abs(Math.Abs(placement.Transformation.ScaleFactor) - 1.0) > Placement.ScalePrec())
+            && Math.Abs(Math.Abs(placement.Transform.ScaleFactor) - 1.0) > Placement.ScalePrec())
         {
             budget.ChargeCopy(shape);
         }
@@ -559,11 +559,11 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
             }
 
             Shape theResult = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(binder);
-            if (!theResult.IsNull)
+            if (!theResult.IsDefault)
             {
                 result1 = theResult;
                 // [BEGIN] ssv: OCCT#22436: extra compound in NMSSR case
-                if (_nmDetected && result1.Type == ShapeType.Compound)
+                if (_nmDetected && result1.Type == ShapeKind.Compound)
                 {
                     Iterator it = new Iterator(result1);
                     for (; it.More(); it.Next())
@@ -620,11 +620,11 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
             if (binder is not null)
             {
                 theResult = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(binder);
-                if (!theResult.IsNull)
+                if (!theResult.IsDefault)
                 {
                     result1 = theResult;
                     // [BEGIN] ssv: OCCT#22436: extra compound in NMSSR case
-                    if (_nmDetected && result1.Type == ShapeType.Compound)
+                    if (_nmDetected && result1.Type == ShapeKind.Compound)
                     {
                         Iterator it = new Iterator(result1);
                         for (; it.More(); it.Next())
@@ -647,7 +647,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
             if (readSRR && /*theResult.IsNull() &&*/ i <= nbNotAspect)
             {
                 Shape newResult = TransferRelatedSRR(tp, rep, useTrsf, readConstructiveGeomRR, localFactors, cund, ps1);
-                if (!newResult.IsNull)
+                if (!newResult.IsDefault)
                 {
                     result1 = newResult;
                 }
@@ -781,7 +781,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                     binder = TransferEntity(pd, tp, localFactors, false, ps.Next());
                 }
                 theResult = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(binder);
-                if (!theResult.IsNull)
+                if (!theResult.IsDefault)
                 {
                     if (iatrsf)
                     {
@@ -798,14 +798,14 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 }
             }
 
-            if (theResult.IsNull && srr is not null)
+            if (theResult.IsDefault && srr is not null)
             {
                 binder = tp.Find(srr);
                 if (binder is null)
                 {
                     binder = TransferEntity(srr, tp, localFactors, 0, false, ps.Next());
                     theResult = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(binder);
-                    if (!theResult.IsNull)
+                    if (!theResult.IsDefault)
                     {
                         shbinder = new ShapeBinder(theResult);
                     }
@@ -814,6 +814,40 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         }
         tp.Bind(nauo, shbinder);
         return shbinder;
+    }
+
+    /// <summary>
+    /// Kerf (decision 8002): a curve, point or surface placed straight among the items of a product's shape
+    /// representation, not in a geometric set, is no shape the reader makes (OCCT recognises none, and nor does Kerf),
+    /// and went missing without a word, alone or beside a solid. It is named, as an element of a geometric set that makes
+    /// nothing is (decision 2957). A placement there is a frame, not geometry left out, and isn't named; nor are the items
+    /// of a representation of a property rather than of a product's shape (<see cref="RepresentsAProperty"/>).
+    /// </summary>
+    private static bool IsLooseGeometry(RepresentationItem? item) => item is StepCurve or StepPoint or StepSurface;
+
+    private static void NoteLooseGeometry(RepresentationItem item)
+        => global::Kerf.Engine.Exchange.Step.EntityRefusals.Note(item, "A curve, point or surface that is an item of a shape representation, not in a geometric set, isn't read");
+
+    /// <summary>
+    /// Kerf (decision 8002): whether the representation is that of a property, not of a product's shape: one that a
+    /// property's definition that isn't a product's shape refers to (a validation property's centroid, a datum's or a
+    /// shape aspect's geometry), or a product shape's that characterises a shape aspect. Its items are geometry of the
+    /// product's shape referred to again, or values, not shapes left out.
+    /// </summary>
+    private static bool RepresentsAProperty(StepShapeRepresentation sr, TransientProcess tp)
+    {
+        EntityIterator sharing = tp.Graph().Sharings(sr);
+        for (sharing.Start(); sharing.More(); sharing.Next())
+        {
+            if (sharing.Value() is PropertyDefinitionRepresentation pdr && pdr.Definition()?.PropertyDefinition() is { } property
+                && (property is not ProductDefinitionShape
+                    || property.Definition()?.ShapeAspect() is not null || property.Definition()?.ShapeAspectRelationship() is not null))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Transfers shape representation entity</summary>
@@ -826,6 +860,15 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         StepModel stepModel = tp.Model() as StepModel;
         if (!Recognize(sr))
         {
+            // Kerf (decision 8002): its curves, points and surfaces are named, as below
+            bool? ofProperty = null;
+            for (int item = 1; item <= sr.NbItems(); item++)
+            {
+                if (IsLooseGeometry(sr.ItemsValue(item)) && !(ofProperty ??= RepresentsAProperty(sr, tp)))
+                {
+                    NoteLooseGeometry(sr.ItemsValue(item));
+                }
+            }
             return shbinder;
         }
         isBound = false;
@@ -878,6 +921,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         // Kerf (Swarf's request 70, decision 2886): OCCT maps every sub-shape of each item's result, at every place it is
         // used, to ask only whether a later item's result is among them; HeldShapes answers the same without the walk
         var compoundedShapes = new HeldShapes();
+        bool? ofAProperty = null; // Kerf (decision 8002): whether the representation is a property's, found when first needed
         for (int i = 1; i <= nb && ps.More(); i++)
         {
             ProgressRange range = ps.Next();
@@ -915,13 +959,13 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                         {
                             CoordinateSystem ax3Orig = new CoordinateSystem(new Point3D(0.0, 0.0, 0), new Direction3D(Direction3D.D.Z), new Direction3D(Direction3D.D.X));
                             CoordinateSystem ax3Targ = new CoordinateSystem(targAP.Ax2());
-                            if (ax3Targ.Location.SquareDistanceTo(ax3Orig.Location) < global::Kerf.Engine.Foundation.Precision.SquareConfusion()
-                                && ax3Targ.Direction.IsEqual(ax3Orig.Direction, global::Kerf.Engine.Foundation.Precision.Angular())
+                            if (ax3Targ.Origin.DistanceSquaredTo(ax3Orig.Origin) < global::Kerf.Engine.Foundation.Precision.SquareConfusion()
+                                && ax3Targ.ZDirection.IsEqual(ax3Orig.ZDirection, global::Kerf.Engine.Foundation.Precision.Angular())
                                 && ax3Targ.XDirection.IsEqual(ax3Orig.XDirection, global::Kerf.Engine.Foundation.Precision.Angular()))
                             {
                                 continue;
                             }
-                            trsf = trsf.WithTransformation(ax3Targ, ax3Orig);
+                            trsf = trsf.WithChangeOfCoordinates(ax3Targ, ax3Orig);
                         }
                         continue;
                     }
@@ -938,7 +982,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 binder = tp.Find(anitem);
             }
             Shape theResult = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(binder);
-            if (!theResult.IsNull)
+            if (!theResult.IsDefault)
             {
                 oneResult = theResult;
                 if (!compoundedShapes.Contains(theResult))
@@ -947,6 +991,10 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                     b.Add(comp, theResult);
                     nsh++;
                 }
+            }
+            else if (IsLooseGeometry(anitem) && !(ofAProperty ??= RepresentsAProperty(sr, tp)))
+            {
+                NoteLooseGeometry(anitem);
             }
         }
 
@@ -964,10 +1012,11 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
             ShapeProcessor.SetParameter("FixShape.NonManifold", "1", true, parameters);
             ShapeProcessor shapeProcessor = new ShapeProcessor(parameters);
             Shape fixedResult = shapeProcessor.InternalProcessShape(comp, GetProcessingFlags().Item1, ps1.Next());
-            HealedFaceCheck.Check(comp, fixedResult, shapeProcessor.GetContext(), tp); // Kerf: decision 2314
+            fixedResult = HealedFaceCheck.Check(comp, fixedResult, shapeProcessor.GetContext(), tp, out var removed); // Kerf: decisions 2314, 8001
             shapeProcessor.InternalMergeTransferInfo(tp, nbTPitems);
+            HealedFaceCheck.ClearResults(tp, removed);
 
-            if (fixedResult.Type == ShapeType.Compound)
+            if (fixedResult.Type == ShapeKind.Compound)
             {
                 comp = ShapeCasts.Compound(fixedResult);
             }
@@ -1006,7 +1055,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                     brepBuilder.Add(compWithClosings, adjustedShell);
                 }
                 // Put not suspected open Shells as they are (updated 23.11.2010)
-                Explorer allShellsExp = new Explorer(comp, ShapeType.Shell);
+                Explorer allShellsExp = new Explorer(comp, ShapeKind.Shell);
                 for (; allShellsExp.More(); allShellsExp.Next())
                 {
                     Shape currentShell = allShellsExp.Current();
@@ -1022,18 +1071,18 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
             // [BEGIN] Reconstruct Solids from Closed Shells (ssv; 15.11.2010)
             Compound reconstComp = new Compound();
             brepBuilder.MakeCompound(ref reconstComp);
-            Explorer exp = new Explorer(comp, ShapeType.Shell);
+            Explorer exp = new Explorer(comp, ShapeKind.Shell);
             for (; exp.More(); exp.Next())
             {
                 Shape subShape = exp.Current();
-                if (subShape.Type == ShapeType.Shell && subShape.ClosedFlag)
+                if (subShape.Type == ShapeKind.Shell && subShape.ClosedFlag)
                 {
                     Solid nextSolid = new Solid();
                     brepBuilder.MakeSolid(ref nextSolid);
                     brepBuilder.Add(nextSolid, subShape);
                     brepBuilder.Add(reconstComp, nextSolid);
                 }
-                else if (subShape.Type == ShapeType.Shell)
+                else if (subShape.Type == ShapeKind.Shell)
                 {
                     brepBuilder.Add(reconstComp, subShape);
                 }
@@ -1110,7 +1159,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         }
         theResult = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(binder);
 
-        if (!theResult.IsNull)
+        if (!theResult.IsDefault)
         {
             if (iatrsf)
             {
@@ -1188,7 +1237,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 binder = tp.Find(anitem);
             }
             Shape theResult = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(binder);
-            if (!theResult.IsNull)
+            if (!theResult.IsDefault)
             {
                 oneResult = theResult;
                 b.Add(cund, theResult);
@@ -1334,7 +1383,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 }
             }
             Shape result = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(binder);
-            if (!result.IsNull)
+            if (!result.IsDefault)
             {
                 builder.Add(comp, result);
             }
@@ -1466,7 +1515,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         if (binder is not null)
         {
             Shape theResult = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(binder);
-            if (!theResult.IsNull)
+            if (!theResult.IsDefault)
             {
                 oneResult = theResult;
                 b.Add(cund, theResult);
@@ -1510,7 +1559,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 binder = tp.Find(anitem);
             }
             Shape theResult = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(binder);
-            if (!theResult.IsNull)
+            if (!theResult.IsDefault)
             {
                 oneResult = theResult;
                 b.Add(cund, theResult);
@@ -1671,11 +1720,12 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 ShapeProcessor shapeProcessor = new ShapeProcessor(parameters);
                 Shape unhealed = mappedShape;
                 mappedShape = shapeProcessor.InternalProcessShape(mappedShape, GetProcessingFlags().Item1, ps.Next());
-                HealedFaceCheck.Check(unhealed, mappedShape, shapeProcessor.GetContext(), tp); // Kerf: decision 2314
+                mappedShape = HealedFaceCheck.Check(unhealed, mappedShape, shapeProcessor.GetContext(), tp, out var removed); // Kerf: decisions 2314, 8001
                 shapeProcessor.InternalMergeTransferInfo(tp, nbTPitems);
+                HealedFaceCheck.ClearResults(tp, removed);
             }
         }
-        found = !mappedShape.IsNull;
+        found = !mappedShape.IsDefault;
         if (found && shbinder is null)
         {
             shbinder = new ShapeBinder(mappedShape);
@@ -1725,7 +1775,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         else
         {
             Shape mappedShape = shbinder.Result();
-            if (!mappedShape.IsNull)
+            if (!mappedShape.IsDefault)
             {
                 //  Positionnement : 2 formules
                 //  1/ Ax2 dans Source et comme Target  : passage de Source a Target
@@ -1788,7 +1838,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
             using ProgressScope ps = new ProgressScope(psRoot.Next(), "Part", srRnum);
             Shape newResult = TransferRelatedSRR(tp, maprep, false, stepModel.InternalParameters.ReadConstrRelation,
                                                          localFactors, cund, ps);
-            if (!newResult.IsNull)
+            if (!newResult.IsDefault)
             {
                 result = newResult;
             }
@@ -1847,7 +1897,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
             // Apply ShapeFix
             Binder binder = tp.Find(fs);
             sb = binder as ShapeBinder;
-            if (sb is not null && !sb.Result().IsNull)
+            if (sb is not null && !sb.Result().IsDefault)
             {
                 Shape s = sb.Result();
 
@@ -1856,15 +1906,16 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 ShapeProcessor.SetParameter("FixShape.MaxTolerance3d", _maxTol, true, parameters);
                 ShapeProcessor shapeProcessor = new ShapeProcessor(parameters);
                 Shape shape = shapeProcessor.InternalProcessShape(s, GetProcessingFlags().Item1, progress);
-                HealedFaceCheck.Check(s, shape, shapeProcessor.GetContext(), tp); // Kerf: decision 2314
+                shape = HealedFaceCheck.Check(s, shape, shapeProcessor.GetContext(), tp, out var removed); // Kerf: decisions 2314, 8001
                 shapeProcessor.InternalMergeTransferInfo(tp, nbTPitems);
 
                 if (shape != s)
                 {
-                    sb.SetResult(shape);
+                    sb.SetResult(shape); // a null shape where the face was left out (decision 8001)
                 }
 
                 shapeProcessor.InternalMergeTransferInfo(tp, nbTPitems);
+                HealedFaceCheck.ClearResults(tp, removed);
             }
 
             if (oldSRContext is null && _srContext is not null)
@@ -2178,7 +2229,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         CoordinateSystem ax3Targ = new CoordinateSystem(theTarg.Ax2());
 
         //  ne pas se tromper de sens !
-        trsf = trsf.WithTransformation(ax3Targ, ax3Orig);
+        trsf = trsf.WithChangeOfCoordinates(ax3Targ, ax3Orig);
         return trsf.Form != Identity;
     }
 
@@ -2250,7 +2301,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         brepBuilder.MakeShell(ref result);
 
         // Firstly, add all existing faces to the new Shell
-        Explorer currentFExp = new Explorer(shell, ShapeType.Face);
+        Explorer currentFExp = new Explorer(shell, ShapeKind.Face);
         for (; currentFExp.More(); currentFExp.Next())
         {
             Face currentFace = ShapeCasts.Face(currentFExp.Current());
@@ -2262,7 +2313,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         // Then add the closing faces
         foreach (Shape currentClosing in closingShells)
         {
-            Explorer faceExp = new Explorer(currentClosing, ShapeType.Face);
+            Explorer faceExp = new Explorer(currentClosing, ShapeKind.Face);
 
             for (; faceExp.More(); faceExp.Next())
             {
@@ -2312,12 +2363,12 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
     private void ComputeIDEASClosings(Compound comp,
                                       IndexedMap<Shape, NCollection_List<Shape>> shellClosingsMap)
     {
-        Explorer shellExpA = new Explorer(comp, ShapeType.Shell);
+        Explorer shellExpA = new Explorer(comp, ShapeKind.Shell);
 
         for (; shellExpA.More(); shellExpA.Next())
         {
             Shape shellA = shellExpA.Current();
-            Explorer shellExpB = new Explorer(comp, ShapeType.Shell);
+            Explorer shellExpB = new Explorer(comp, ShapeKind.Shell);
             NCollection_List<Shape> closingShells = new NCollection_List<Shape>();
 
             for (; shellExpB.More(); shellExpB.Next())

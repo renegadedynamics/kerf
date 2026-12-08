@@ -167,9 +167,9 @@ internal class IntersectionTopolTool : TopolTool
             case SurfaceKind.Cone:
                 {
                     Cone3D cone = _s.Cone();
-                    Circle3D circle = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.Position, cone.RefRadius, cone.SemiAngle, vinf);
+                    Circle3D circle = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, vinf);
                     double radius = circle.Radius;
-                    circle = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.Position, cone.RefRadius, cone.SemiAngle, vsup);
+                    circle = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, vsup);
 
                     if (radius < circle.Radius)
                     {
@@ -220,14 +220,14 @@ internal class IntersectionTopolTool : TopolTool
                     if (typS == SurfaceKind.Torus)
                     {
                         Torus3D torus = _s.Torus();
-                        circle = global::Kerf.Engine.Geometry.ElSLib.TorusUIso(torus.Position, torus.MajorRadius, torus.MinorRadius, uinf);
+                        circle = global::Kerf.Engine.Geometry.ElSLib.TorusUIso(torus.CoordinateSystem, torus.MajorRadius, torus.MinorRadius, uinf);
                         radius2 = circle.Radius;
-                        circle = global::Kerf.Engine.Geometry.ElSLib.TorusUIso(torus.Position, torus.MajorRadius, torus.MinorRadius, usup);
+                        circle = global::Kerf.Engine.Geometry.ElSLib.TorusUIso(torus.CoordinateSystem, torus.MajorRadius, torus.MinorRadius, usup);
                         radius2 = (radius2 < circle.Radius) ? circle.Radius : radius2;
 
-                        circle = global::Kerf.Engine.Geometry.ElSLib.TorusVIso(torus.Position, torus.MajorRadius, torus.MinorRadius, vinf);
+                        circle = global::Kerf.Engine.Geometry.ElSLib.TorusVIso(torus.CoordinateSystem, torus.MajorRadius, torus.MinorRadius, vinf);
                         radius1 = circle.Radius;
-                        circle = global::Kerf.Engine.Geometry.ElSLib.TorusVIso(torus.Position, torus.MajorRadius, torus.MinorRadius, vsup);
+                        circle = global::Kerf.Engine.Geometry.ElSLib.TorusVIso(torus.CoordinateSystem, torus.MajorRadius, torus.MinorRadius, vsup);
                         radius1 = (radius1 < circle.Radius) ? circle.Radius : radius1;
                     }
                     else

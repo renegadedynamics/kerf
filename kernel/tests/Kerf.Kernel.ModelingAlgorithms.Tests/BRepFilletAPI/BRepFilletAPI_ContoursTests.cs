@@ -29,14 +29,14 @@ public class BRepFilletAPI_ContoursTests
     private static Edge EdgeOf(in Shape S, int k)
     {
         IndexedSet<Shape> M = new(ShapeHasher.Instance);
-        Exploration.MapShapes(S, ShapeType.Edge, M);
+        Exploration.MapShapes(S, ShapeKind.Edge, M);
         return ShapeCasts.Edge(M[k - 1]);
     }
 
     private static Face FaceOn(in Shape S, in Edge E)
     {
         IndexedMap<Shape, NCollection_List<Shape>> M = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(S, ShapeType.Edge, ShapeType.Face, M);
+        Exploration.MapShapesAndAncestors(S, ShapeKind.Edge, ShapeKind.Face, M);
         return ShapeCasts.Face(M.GetValue(E).First());
     }
 
@@ -96,7 +96,7 @@ public class BRepFilletAPI_ContoursTests
         // a cylinder of radius 3 and height 8: filleting a rim of radius 1 removes a torus-like ring
         Shape aCylinder = new ApiMakeCylinder(3.0, 8.0).Shape();
         Edge aRim = default!;
-        for (Explorer ex = new(aCylinder, ShapeType.Edge); ex.More(); ex.Next())
+        for (Explorer ex = new(aCylinder, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Edge E = ShapeCasts.Edge(ex.Current());
             if (!Tool.Degenerated(E) && !Tool.IsClosed(E, FaceOn(aCylinder, E)))
@@ -250,10 +250,10 @@ public class BRepFilletAPI_ContoursTests
     public void The_fillet_settings_are_kept_and_build_the_same_fillet()
     {
         Shape aBox = Box();
-        MakeFillet aFillet = new(aBox, Kerf.Fillets.FilletShape.Polynomial);
-        Assert.Equal(Kerf.Fillets.FilletShape.Polynomial, aFillet.GetFilletShape());
-        aFillet.SetFilletShape(Kerf.Fillets.FilletShape.Rational);
-        Assert.Equal(Kerf.Fillets.FilletShape.Rational, aFillet.GetFilletShape());
+        MakeFillet aFillet = new(aBox, Kerf.Fillets.FilletSurfaceForm.Polynomial);
+        Assert.Equal(Kerf.Fillets.FilletSurfaceForm.Polynomial, aFillet.GetFilletShape());
+        aFillet.SetFilletShape(Kerf.Fillets.FilletSurfaceForm.Rational);
+        Assert.Equal(Kerf.Fillets.FilletSurfaceForm.Rational, aFillet.GetFilletShape());
         aFillet.SetParams(1e-2, 1e-4, 1e-5, 1e-4, 1e-5, 1e-3);
         aFillet.SetContinuity(Continuity.C1, 1e-2);
         aFillet.Add(1.0, EdgeOf(aBox, 1));

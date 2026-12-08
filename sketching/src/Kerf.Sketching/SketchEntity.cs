@@ -54,7 +54,7 @@ public abstract record SketchEntity
     internal static (Point2D Start, Point2D End) Axis(SketchEntity entity) => entity switch
     {
         SketchLine line => (line.Start, line.End),
-        IEllipse ellipse => (ellipse.Center, ellipse.Major),
+        IEllipse ellipse => (ellipse.Center, ellipse.MajorAxisEnd),
         _ => throw new InvalidOperationException("Only a line or an ellipse has an axis."),
     };
 

@@ -44,7 +44,7 @@ internal sealed class DocumentProduct
                                       Attributes? attributes = null,
                                       IEnumerable<SubShape>? subShapes = null)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             throw new KernelArgumentException("A part needs a shape", nameof(shape));
         }
@@ -104,7 +104,7 @@ internal sealed class DocumentProduct
             foreach (Instance component in Components)
             {
                 Shape sub = component.Shape;
-                if (!sub.IsNull)
+                if (!sub.IsDefault)
                 {
                     builder.Add(compound, sub);
                 }

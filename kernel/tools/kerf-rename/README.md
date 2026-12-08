@@ -28,6 +28,88 @@ dotnet $TOOL apply --solution Kerf.slnx --assembly Kerf.Kernel.Foundation [--pac
 - **Another repository** (Bento): `--solution` is that repository's solution and `--assembly` names Kerf's assemblies,
   which it references as packages or projects; the map is the *applied* map of the kernel's run (below).
 
+## The release form: `apply-tsv` (unit R1)
+
+The public renames of a release are kept as a TSV (`docs/name-map/renames/<release>.tsv`: `kind`, `old`, `new`, `note`,
+names as the public API baselines print them). `apply-tsv` resolves its rows to ids against the loaded code, writes the
+map beside it (`--map`, with a `.resolution.txt` listing unresolved rows and hand work), and applies it:
+
+```sh
+dotnet $TOOL apply-tsv --solution Kerf.slnx --tsv renames.tsv --map r1.map \
+    --assembly Kerf.Kernel.Foundation --assembly Kerf.Kernel.ModelingData --assembly Kerf.Kernel.ModelingAlgorithms \
+    --assembly Kerf.Kernel.DataExchange --assembly Kerf.Modeling --assembly Kerf.Sketching \
+    [--overload Kerf.Offsets.OffsetOperations.ThickSolid] [--dry-run] --verify --report report.txt
+```
+
+- `type`, `member`, `enum-member` and `parameter` rows become the map's entries: every overload of a member (or the ones a
+  parameter list in `old` names), extension block members as their type's, a positional record's parameter with its
+  property, and interface members with their implementations.
+- `diagnostic` rows become **`move`** entries: the declaration leaves its type for the area's holder (which must exist),
+  made public, a field made a get-only property; where several declarations go to one name the defining one (`= new(...)`)
+  is kept and the others dropped, and a conflict of strings is reported. References through the old type are written
+  through the holder, with a using where needed.
+- `merge-type` rows become **`merge`** entries: references go to the survivor (its final name, qualified where its simple
+  name would mean something else); the merged type's members follow the survivor's renames; its declaration is left to
+  delete by hand.
+- `--overload` allows a rename that makes an overload on purpose (the tool otherwise drops it, as 10E's rule says).
+- `code`, `remove`, `make-internal` and `(remove)` rows are listed as hand work.
+
+**`--verify`** compiles the solution with the new text in memory and reports the errors the renames made (with each
+line's new text), then the **rebinding check**: every name whose text is an old or a new name of the plan is bound before
+and after; a site whose symbol after isn't the one before, renamed (found by the declaration's position mapped through
+the edits), is listed. That is where a new name captures a call that meant another member (rename spec, risk 2).
+
+### A lane branched before R1
+
+In the lane's worktree, on its branch (the lane doesn't have the script, so it is read from R1's branch):
+
+```sh
+bash <(git show rename/public-r1:kernel/tools/kerf-rename/r1-lane.sh)     # or pass a report folder
+```
+
+It renames the lane's code as R1 renamed Kerf, before the lane merges R1: it takes R1's map and holders from
+`rename/public-r1` (`R1_REF` for another ref), renames the internal exchange status bridge as R1 did by hand, restores
+the solution, runs `apply-tsv --verify`, and reports (by default into `kerf-tools/work/r1-lane-<branch>-<time>` beside
+the main checkout, a folder per run). The lane must contain R1's base (2d6473cfb) first.
+
+**Before renaming**, list the lane's own box calls, which the build can't judge:
+
+```sh
+git diff 2d6473cfb -- '*.cs' | grep '^+.*BoundingBox('                       # loose before R1: give them optimal: false
+git diff 2d6473cfb -- 'modeling/*.cs' | grep -E '^\+.*\.(Bounds|CheckedBounds|OrientedBounds)\('
+```
+
+The first: `Bounds()` (was `BoundingBox()`) is tight by default now. The second: in Kerf.Modeling's code a kernel shape's
+`.Bounds()`, `.CheckedBounds()` or `.OrientedBounds()` was Kerf.Modeling's before R1 (with the measured fallback and its
+warnings); after R1 Kerf.Modeling's are on its own shapes only, so in a file that imports `Kerf.Measurement` the call
+binds the kernel's silently. Write those as `BoxWithWarnings()` and `CheckedBox()` (internal to Kerf.Modeling).
+
+Keep the renamed tree aside as a folder (`$lane` below): commit it on a scratch branch and check that out in a second
+worktree (`git worktree add`; a stash won't do, `$lane` must be a folder), then put the lane's branch back as it was and
+merge R1 into it. For each file the lane changed since 2d6473cfb, merge three ways with R1's mechanical commit as the
+base, so that only the lane's own change, renamed, lands on R1's text (the rest of the lane's renamed tree is
+discarded). R1's side is `MERGE_HEAD` when merging on the lane's branch, `HEAD` when merging on R1's:
+
+```sh
+git merge --no-commit rename/public-r1
+t=$(mktemp -d)                                                      # ours, base and theirs, outside the repository
+git diff --name-only 2d6473cfb ORIG_HEAD | while read f; do         # the lane's own files
+  git show MERGE_HEAD:$f > $t/ours 2>/dev/null || { cp $lane/$f $f; continue; }   # new in the lane: its renamed file
+  git show b6d7ee53c:$f > $t/base; tr -d '\r' < $lane/$f > $t/theirs  # b6d7ee53c: R1's mechanical commit
+  git merge-file -p $t/ours $t/base $t/theirs > $f
+done
+rm -r $t
+```
+
+Expect conflicts in the generated and listing files: take R1's `public-api.txt` and regenerate it with
+`KERF_API_UPDATE=1` (the baseline test), and in docs such as `measurement.md` keep R1's lines and add the lane's. Where a
+line the lane changed is one R1 changed by hand after its tool run (ShellReferee's `f.Bounds()`, which R1 made
+`f.BoxWithWarnings()`, beside the lane's new `Uv: Classifier(f)`), the merge marks a conflict: keep both changes on the
+one line. Build with warnings as errors and fix what remains: calls to members R1 removed or merged by hand
+(`FilletLimit` is `FilletRadiusBound(…)?.Value`), and names in comments and strings. A type that a member's new name
+would capture (the engine's class `Bounds` inside `MeasureOperations`, whose `BoundingBox` is `Bounds`) is written in
+full by the tool; in a comment or a doc it isn't, so read those.
+
 ## The map
 
 A text file, one entry per line, sorted by kind and id, so a review is a diff. `#` starts a comment.

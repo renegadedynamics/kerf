@@ -16,8 +16,19 @@ internal static class Keys
                 return constructor.ContainingType.OriginalDefinition;
             case IMethodSymbol { ReducedFrom: { } reduced }:
                 return reduced.OriginalDefinition;
+            case IMethodSymbol { ContainingType: { IsStatic: true, IsExtension: false } owner } implementation
+                when ExtensionMember(owner, implementation.OriginalDefinition) is { } member:
+                // An extension block's member called in its static form (MeasureOperations.CheckedBounds(shape)):
+                // the member, so it renames with the block's
+                return member;
             case IParameterSymbol { ContainingSymbol: IMethodSymbol { ReducedFrom: { } reducedOwner } } parameter:
                 return reducedOwner.OriginalDefinition.Parameters[parameter.Ordinal + 1];
+            case IParameterSymbol { ContainingSymbol: IMethodSymbol { ContainingType: { IsStatic: true, IsExtension: false } owner } implementation } parameter
+                when ExtensionMember(owner, (IMethodSymbol)implementation.OriginalDefinition) is IMethodSymbol member:
+                // A parameter of an extension member called in its static form, or named in a call of it: the member's
+                return member.Parameters.FirstOrDefault(p => p.Name == parameter.Name) is { } own ? own.OriginalDefinition
+                    : member.ContainingType.ExtensionParameter is { } receiver && receiver.Name == parameter.Name ? receiver
+                    : parameter.OriginalDefinition;
             case IParameterSymbol { ContainingSymbol: IMethodSymbol { AssociatedSymbol: IPropertySymbol indexer } } parameter
                 when parameter.Ordinal < indexer.Parameters.Length:
                 // An indexer's accessors have parameters of their own: they are the indexer's
@@ -27,6 +38,33 @@ internal static class Keys
             default:
                 return symbol.OriginalDefinition;
         }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IMethodSymbol, ISymbol?> s_implementations = new();
+
+    /// <summary>The extension block member a static class's implementation method stands for, if it is one.</summary>
+    private static ISymbol? ExtensionMember(INamedTypeSymbol owner, IMethodSymbol implementation)
+    {
+        if (!implementation.IsImplicitlyDeclared && implementation.DeclaringSyntaxReferences.Length > 0)
+        {
+            return null;
+        }
+
+        return s_implementations.GetValue(implementation, method =>
+        {
+            foreach (INamedTypeSymbol block in owner.GetTypeMembers().Where(t => t.IsExtension))
+            {
+                foreach (IMethodSymbol member in block.GetMembers().OfType<IMethodSymbol>())
+                {
+                    if (SymbolEqualityComparer.Default.Equals(member.AssociatedExtensionImplementation?.OriginalDefinition, method))
+                    {
+                        return member.AssociatedSymbol ?? member.OriginalDefinition;
+                    }
+                }
+            }
+
+            return null;
+        });
     }
 
     /// <summary>The root of an override chain: overrides share their root's key, so they rename together.</summary>

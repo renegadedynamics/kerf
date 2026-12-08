@@ -4,7 +4,7 @@ using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.Oracle.Tests;
 
@@ -21,10 +21,10 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
 {
     private static readonly int Rounds = Tape.Cases(300, 4);
 
-    private static readonly ShapeType[] theRequestTypes = [ShapeType.Vertex, ShapeType.Edge, ShapeType.Wire, ShapeType.Face];
+    private static readonly ShapeKind[] theRequestTypes = [ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Wire, ShapeKind.Face];
 
-    private static readonly ShapeType[] theUntils =
-        [ShapeType.Shape, ShapeType.Shape, ShapeType.Shape, ShapeType.Vertex, ShapeType.Edge, ShapeType.Wire, ShapeType.Face, ShapeType.Shell, ShapeType.Solid, ShapeType.Compound];
+    private static readonly ShapeKind[] theUntils =
+        [ShapeKind.Shape, ShapeKind.Shape, ShapeKind.Shape, ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Wire, ShapeKind.Face, ShapeKind.Shell, ShapeKind.Solid, ShapeKind.Compound];
 
     /// <summary>Which native shape each port TShape is: the inputs' twins, then the new shapes met so far.</summary>
     private sealed class Identities
@@ -52,8 +52,8 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
         /// <summary>Compares the two shapes' identity, type, orientation and location; pairs new shapes.</summary>
         public void Match(Oracle theOracle, N.TopoDS_Shape theN, in Shape theP, string theWhat)
         {
-            theOracle.Same(theN.IsNull(), theP.IsNull, theWhat + " null");
-            if (theN.IsNull() || theP.IsNull)
+            theOracle.Same(theN.IsNull(), theP.IsDefault, theWhat + " null");
+            if (theN.IsNull() || theP.IsDefault)
             {
                 return;
             }
@@ -64,7 +64,7 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
             {
                 theOracle.Same(aNL.IsIdentity(), theP.Placement.IsIdentity, theWhat + " identity location");
                 using N.gp_Trsf aNT = aNL.Transformation();
-                theOracle.Same(aNT, theP.Placement.Transformation, theWhat + " location");
+                theOracle.Same(aNT, theP.Placement.Transform, theWhat + " location");
             }
 
             TShape aT = theP.TShape()!;
@@ -84,7 +84,7 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
         public void MatchTree(Oracle theOracle, N.TopoDS_Shape theN, in Shape theP, string theWhat, HashSet<TShape> theDone)
         {
             Match(theOracle, theN, theP, theWhat);
-            if (theN.IsNull() || theP.IsNull || !theDone.Add(theP.TShape()!))
+            if (theN.IsNull() || theP.IsDefault || !theDone.Add(theP.TShape()!))
             {
                 return;
             }
@@ -127,8 +127,8 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
             anIds.AddInput(aRoot);
 
             // the candidates for requests and replacements: every sub-shape as explored, and some new ones
-            var aSubs = new Dictionary<ShapeType, List<Twin<N.TopoDS_Shape, Shape>>>();
-            foreach (ShapeType aType in theRequestTypes)
+            var aSubs = new Dictionary<ShapeKind, List<Twin<N.TopoDS_Shape, Shape>>>();
+            foreach (ShapeKind aType in theRequestTypes)
             {
                 aSubs[aType] = Explore(aRoot, aType);
             }
@@ -139,7 +139,7 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
                 anExtras.Add(TwinShapes.Up(aTwins.Vertex(anOracle.Pnt())));
             }
 
-            List<Twin<N.TopoDS_Shape, Shape>> anEdges = aSubs[ShapeType.Edge];
+            List<Twin<N.TopoDS_Shape, Shape>> anEdges = aSubs[ShapeKind.Edge];
             if (anEdges.Count >= 2)
             {
                 anExtras.Add(TwinShapes.Up(aTwins.Compound(Pick(anOracle, anEdges), Pick(anOracle, anEdges))));
@@ -157,7 +157,7 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
             int aNbRequests = anOracle.Int(1, 6);
             for (int i = 0; i < aNbRequests; i++)
             {
-                ShapeType aType = theRequestTypes[anOracle.Int(0, theRequestTypes.Length - 1)];
+                ShapeKind aType = theRequestTypes[anOracle.Int(0, theRequestTypes.Length - 1)];
                 if (aSubs[aType].Count == 0)
                 {
                     continue;
@@ -174,8 +174,8 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
                 {
                     Twin<N.TopoDS_Shape, Shape> aNew = aKind switch
                     {
-                        1 when aType == ShapeType.Vertex => anExtras[anOracle.Int(0, 2)],
-                        2 when aType == ShapeType.Edge && anExtras.Count > 3 => anExtras[3],
+                        1 when aType == ShapeKind.Vertex => anExtras[anOracle.Int(0, 2)],
+                        2 when aType == ShapeKind.Edge && anExtras.Count > 3 => anExtras[3],
                         _ => Pick(anOracle, aSubs[aType]),
                     };
                     aNew = Oriented(anOracle, aNew);
@@ -188,20 +188,20 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
 
             CompareQueries(anOracle, aNReShape, aReShape, aSubs, anIds, "before Apply");
 
-            ShapeType anUntil = theUntils[anOracle.Int(0, theUntils.Length - 1)];
+            ShapeKind anUntil = theUntils[anOracle.Int(0, theUntils.Length - 1)];
             Twin<N.TopoDS_Shape, Shape> aStart = Oriented(anOracle, aRoot);
             N.TopoDS_Shape aNResult = aNReShape.Apply(aStart.N, TwinShapes.ToNative(anUntil));
             Shape aResult = aReShape.Apply(aStart.P, anUntil);
             anIds.MatchTree(anOracle, aNResult, aResult, $"Apply until {anUntil}", new HashSet<TShape>(ReferenceEqualityComparer.Instance));
-            anOracle.Same(true, aResult.IsNull || aResult.TShape()!.IsFrozen, "Apply's result is frozen");
+            anOracle.Same(true, aResult.IsDefault || aResult.TShape()!.IsFrozen, "Apply's result is frozen");
             anApplies++;
 
             CompareQueries(anOracle, aNReShape, aReShape, aSubs, anIds, "after Apply");
 
             // a second Apply on a sub-shape reuses the recorded rebuilt shapes
-            if (aSubs[ShapeType.Face].Count > 0)
+            if (aSubs[ShapeKind.Face].Count > 0)
             {
-                Twin<N.TopoDS_Shape, Shape> aFace = Pick(anOracle, aSubs[ShapeType.Face]);
+                Twin<N.TopoDS_Shape, Shape> aFace = Pick(anOracle, aSubs[ShapeKind.Face]);
                 anIds.MatchTree(anOracle, aNReShape.Apply(aFace.N), aReShape.Apply(aFace.P), "Apply of a face",
                                 new HashSet<TShape>(ReferenceEqualityComparer.Instance));
                 anApplies++;
@@ -210,7 +210,7 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
             // the history
             N.BRepTools_History aNHistory = aNReShape.History()!;
             History aHistory = aReShape.History();
-            foreach (ShapeType aType in new[] { ShapeType.Vertex, ShapeType.Edge, ShapeType.Face, ShapeType.Solid })
+            foreach (ShapeKind aType in new[] { ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Face, ShapeKind.Solid })
             {
                 foreach (Twin<N.TopoDS_Shape, Shape> aS in Explore(aRoot, aType))
                 {
@@ -260,7 +260,7 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
     }
 
     private static void CompareQueries(Oracle theOracle, N.BRepTools_ReShape theNReShape, ReShape theReShape,
-                                       Dictionary<ShapeType, List<Twin<N.TopoDS_Shape, Shape>>> theSubs,
+                                       Dictionary<ShapeKind, List<Twin<N.TopoDS_Shape, Shape>>> theSubs,
                                        Identities theIds, string theWhen)
     {
         foreach (List<Twin<N.TopoDS_Shape, Shape>> aList in theSubs.Values)
@@ -289,7 +289,7 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
     {
         using N.TopLoc_Location aNL = theN.Location();
         using N.gp_Trsf aNT = aNL.Transformation();
-        Transform3D aT = theP.Placement.Transformation;
+        Transform3D aT = theP.Placement.Transform;
         for (int r = 1; r <= 3; r++)
         {
             for (int c = 1; c <= 4; c++)
@@ -389,10 +389,10 @@ public class BRepToolsReShapeOracleTests(ITestOutputHelper output)
         return (new N.TopLoc_Location(aNT), new Placement(aT));
     }
 
-    private static List<Twin<N.TopoDS_Shape, Shape>> Explore(Twin<N.TopoDS_Shape, Shape> theShape, ShapeType theType)
+    private static List<Twin<N.TopoDS_Shape, Shape>> Explore(Twin<N.TopoDS_Shape, Shape> theShape, ShapeKind theType)
     {
         var aList = new List<Twin<N.TopoDS_Shape, Shape>>();
-        var aNExp = new N.TopExp_Explorer(theShape.N, TwinShapes.ToNative(theType), TwinShapes.ToNative(ShapeType.Shape));
+        var aNExp = new N.TopExp_Explorer(theShape.N, TwinShapes.ToNative(theType), TwinShapes.ToNative(ShapeKind.Shape));
         var anExp = new Explorer(theShape.P, theType);
         for (; anExp.More(); anExp.Next(), aNExp.Next())
         {

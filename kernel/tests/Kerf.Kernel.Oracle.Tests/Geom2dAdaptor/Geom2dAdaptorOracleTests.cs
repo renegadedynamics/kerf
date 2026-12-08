@@ -291,7 +291,7 @@ public class Geom2dAdaptorOracleTests(ITestOutputHelper output)
                             using var aNLoc = aNL.Location();
                             using var aNDir = aNL.Direction();
                             Line2D aL = aPort.Line();
-                            anOracle.Same(aNLoc, aL.Location, $"{aWhat} Line location");
+                            anOracle.Same(aNLoc, aL.Origin, $"{aWhat} Line location");
                             anOracle.Same(aNDir.X(), aL.Direction.X, $"{aWhat} Line direction X");
                             anOracle.Same(aNDir.Y(), aL.Direction.Y, $"{aWhat} Line direction Y");
                             break;
@@ -301,7 +301,7 @@ public class Geom2dAdaptorOracleTests(ITestOutputHelper output)
                             using var aNC = aNative.Circle();
                             using var aNLoc = aNC.Location();
                             Circle2D aC = aPort.Circle();
-                            anOracle.Same(aNLoc, aC.Location, $"{aWhat} Circle location");
+                            anOracle.Same(aNLoc, aC.Origin, $"{aWhat} Circle location");
                             anOracle.Same(aNC.Radius(), aC.Radius, $"{aWhat} Circle radius");
                             break;
                         }
@@ -310,7 +310,7 @@ public class Geom2dAdaptorOracleTests(ITestOutputHelper output)
                             using var aNE = aNative.Ellipse();
                             using var aNLoc = aNE.Location();
                             Ellipse2D anE = aPort.Ellipse();
-                            anOracle.Same(aNLoc, anE.Location, $"{aWhat} Ellipse location");
+                            anOracle.Same(aNLoc, anE.Origin, $"{aWhat} Ellipse location");
                             anOracle.Same(aNE.MajorRadius(), anE.MajorRadius, $"{aWhat} Ellipse major radius");
                             anOracle.Same(aNE.MinorRadius(), anE.MinorRadius, $"{aWhat} Ellipse minor radius");
                             break;

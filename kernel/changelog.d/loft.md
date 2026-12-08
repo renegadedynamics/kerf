@@ -1,4 +1,4 @@
-- **New warning `construction.loft-knots-merged`** (`Sweeps.LoftKnotsMerged`, decision 7901): a loft whose surface has
+- **New warning `construction.loft-knots-merged`** (`ConstructionDiagnostics.LoftKnotsMerged`, decision 7901): a loft whose surface has
   far more knots than its sections' edges (sections interpolated with different parameters, whose knots the loft merged)
   says so, with `surface-knots` and `section-knots`; everything done with such a loft is ten to twenty times slower.
 - **A loft's noise weights are dropped** (decision 7902): a smooth loft of sections without weights came back rational,

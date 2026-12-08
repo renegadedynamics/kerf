@@ -11,7 +11,7 @@ namespace Kerf.Measurement;
 
 /// <summary>
 /// The <see cref="ShapeBox"/> of each frozen shape at each placement it is asked at, kept with its <c>TShape</c>
-/// (<see cref="MeasureOperations"/>' <c>CheckedBoundingBox</c>).
+/// (<see cref="MeasureOperations"/>' <c>CheckedBounds</c>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -125,7 +125,7 @@ internal static class ShapeBoxes
     private static (BoundingBox Box, Diagnostic? FellBack) Watched(Shape shape, bool optimal, bool useTriangulation)
     {
         using BoxFallbacks.AloneScope watched = BoxFallbacks.WatchAlone();
-        BoundingBox box = MeasureOperations.BoundingBox(shape, optimal, useTriangulation);
+        BoundingBox box = MeasureOperations.Bounds(shape, optimal, useTriangulation);
         return (box, watched.Recorded.Warning());
     }
 
@@ -133,7 +133,7 @@ internal static class ShapeBoxes
     /// The reason a box that isn't finite has where no face said it fell back: the shape's geometry reaches infinity, or Kerf
     /// couldn't bound it and didn't say (a fault, as Swarf's request 68 was).
     /// </summary>
-    internal static Diagnostic Unbounded { get; } = Diagnostic.Warning(BoxFallbacks.Code,
+    internal static Diagnostic Unbounded { get; } = Diagnostic.Warning(MeasurementDiagnostics.BoxFallback,
             "The box isn't finite though no face of the shape fell back: its geometry reaches infinity (a face on a whole plane, a line), or Kerf couldn't bound it and didn't say why.")
         .WithValue("faces", 0);
 

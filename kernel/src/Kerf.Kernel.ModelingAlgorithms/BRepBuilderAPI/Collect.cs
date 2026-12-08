@@ -106,7 +106,7 @@ internal sealed class Collect
                                Dictionary<Shape, Shape> genBack,
                                in Shape si,
                                MakeShape mks,
-                               ShapeType shapeType)
+                               ShapeKind shapeType)
     {
         var dejaVu = new HashSet<Shape>(ShapeHasher.Instance);
         var exp = new Explorer();
@@ -157,14 +157,14 @@ internal sealed class Collect
         BuildBack(_gen, genBack); // Vraiment pas optimum a Revoir
         BuildBack(_mod, modBack);
 
-        Update(_mod, _gen, modBack, genBack, si, mks, ShapeType.Compound);
-        Update(_mod, _gen, modBack, genBack, si, mks, ShapeType.CompSolid);
-        Update(_mod, _gen, modBack, genBack, si, mks, ShapeType.Solid);
-        Update(_mod, _gen, modBack, genBack, si, mks, ShapeType.Shell);
-        Update(_mod, _gen, modBack, genBack, si, mks, ShapeType.Face);
-        Update(_mod, _gen, modBack, genBack, si, mks, ShapeType.Wire);
-        Update(_mod, _gen, modBack, genBack, si, mks, ShapeType.Edge);
-        Update(_mod, _gen, modBack, genBack, si, mks, ShapeType.Vertex);
+        Update(_mod, _gen, modBack, genBack, si, mks, ShapeKind.Compound);
+        Update(_mod, _gen, modBack, genBack, si, mks, ShapeKind.CompositeSolid);
+        Update(_mod, _gen, modBack, genBack, si, mks, ShapeKind.Solid);
+        Update(_mod, _gen, modBack, genBack, si, mks, ShapeKind.Shell);
+        Update(_mod, _gen, modBack, genBack, si, mks, ShapeKind.Face);
+        Update(_mod, _gen, modBack, genBack, si, mks, ShapeKind.Wire);
+        Update(_mod, _gen, modBack, genBack, si, mks, ShapeKind.Edge);
+        Update(_mod, _gen, modBack, genBack, si, mks, ShapeKind.Vertex);
     }
 
     /// <summary>Records <paramref name="gen"/> as generated from <paramref name="s"/>.</summary>
@@ -217,7 +217,7 @@ internal sealed class Collect
         var exp = new Explorer();
         bool yaEdge = false;
         bool yaVertex = false;
-        for (exp.Init(sf, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(sf, ShapeKind.Face); exp.More(); exp.Next())
         {
             msf.Add(exp.Current());
         }
@@ -231,18 +231,18 @@ internal sealed class Collect
             {
                 Shape ns = itl.Value();
                 // Images contiennet des edges => ajout des edges resultat dans MSF.
-                if (!yaEdge && ns.Type == ShapeType.Edge)
+                if (!yaEdge && ns.Type == ShapeKind.Edge)
                 {
-                    for (exp.Init(sf, ShapeType.Edge); exp.More(); exp.Next())
+                    for (exp.Init(sf, ShapeKind.Edge); exp.More(); exp.Next())
                     {
                         msf.Add(exp.Current());
                     }
                     yaEdge = true;
                 }
                 // Images contiennet des vertex => ajout des vertex resultat dans MSF.
-                if (!yaVertex && ns.Type == ShapeType.Vertex)
+                if (!yaVertex && ns.Type == ShapeKind.Vertex)
                 {
-                    for (exp.Init(sf, ShapeType.Vertex); exp.More(); exp.Next())
+                    for (exp.Init(sf, ShapeKind.Vertex); exp.More(); exp.Next())
                     {
                         msf.Add(exp.Current());
                     }

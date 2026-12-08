@@ -1,3 +1,5 @@
+using Kerf.Exchange;
+
 namespace Kerf.Modeling.Tests.Exchange;
 
 using Kerf.Modeling;
@@ -11,7 +13,7 @@ public class AsyncExchangeTests
     private static Part Block() => (Part)(new Box(10, 10, 10) - new Cylinder(3, 14));
 
     private static Assembly TwoParts() =>
-        new([Block().WithLabel("block").WithColor(new Color(1, 0, 0)), new Pos(20, 0, 0) * new Sphere(4).WithLabel("ball")], "pair");
+        new([Block().WithLabel("block").WithColor(new Color(1, 0, 0)), new Translation(20, 0, 0) * new Sphere(4).WithLabel("ball")], "pair");
 
     private static byte[] Written(Func<Stream, Result> write)
     {
@@ -29,15 +31,15 @@ public class AsyncExchangeTests
     public async Task EachExporterWritesTheSameBytesToAStreamAndAFile()
     {
         var model = TwoParts();
-        var step = new StepExportOptions { Timestamp = "2026-11-09T12:00:00" };
+        var step = new StepWriteOptions { Timestamp = "2026-11-09T12:00:00" };
         var cases = new (string Extension, Func<Stream, Result> Sync, Func<Stream, Task<Result>> Async, Func<string, Result> SyncFile, Func<string, Task<Result>> AsyncFile)[]
         {
             (".brep", s => Exporters3D.ExportBrep(model, s), s => Exporters3D.ExportBrepAsync(model, s), p => Exporters3D.ExportBrep(model, p), p => Exporters3D.ExportBrepAsync(model, p)),
             (".step", s => Exporters3D.ExportStep(model, s, step), s => Exporters3D.ExportStepAsync(model, s, step), p => Exporters3D.ExportStep(model, p, step), p => Exporters3D.ExportStepAsync(model, p, step)),
             (".stl", s => Exporters3D.ExportStl(model, s), s => Exporters3D.ExportStlAsync(model, s), p => Exporters3D.ExportStl(model, p), p => Exporters3D.ExportStlAsync(model, p)),
-            (".glb", s => Exporters3D.ExportGltf(model, s, new GltfExportOptions { Binary = true }), s => Exporters3D.ExportGltfAsync(model, s, new GltfExportOptions { Binary = true }),
-                     p => Exporters3D.ExportGltf(model, p, new GltfExportOptions { Binary = true }), p => Exporters3D.ExportGltfAsync(model, p, new GltfExportOptions { Binary = true })),
-            (".3mf", s => Exporters3D.Export3mf(model, s), s => Exporters3D.Export3mfAsync(model, s), p => Exporters3D.Export3mf(model, p), p => Exporters3D.Export3mfAsync(model, p)),
+            (".glb", s => Exporters3D.ExportGltf(model, s, new GltfWriteOptions { Binary = true }), s => Exporters3D.ExportGltfAsync(model, s, new GltfWriteOptions { Binary = true }),
+                     p => Exporters3D.ExportGltf(model, p, new GltfWriteOptions { Binary = true }), p => Exporters3D.ExportGltfAsync(model, p, new GltfWriteOptions { Binary = true })),
+            (".3mf", s => Exporters3D.ExportThreeMf(model, s), s => Exporters3D.ExportThreeMfAsync(model, s), p => Exporters3D.ExportThreeMf(model, p), p => Exporters3D.ExportThreeMfAsync(model, p)),
         };
         foreach (var (extension, sync, async, syncFile, asyncFile) in cases)
         {
@@ -90,12 +92,12 @@ public class AsyncExchangeTests
         byte[] brep = Written(s => Exporters3D.ExportBrep(model, s));
         byte[] step = Written(s => Exporters3D.ExportStep(model, s));
         byte[] stl = Written(s => Exporters3D.ExportStl(model, s));
-        byte[] glb = Written(s => Exporters3D.ExportGltf(model, s, new GltfExportOptions { Binary = true }));
+        byte[] glb = Written(s => Exporters3D.ExportGltf(model, s, new GltfWriteOptions { Binary = true }));
 
         Assert.Equal(BrepOf(Importers.ImportBrep(new MemoryStream(brep)).Value), BrepOf((await Importers.ImportBrepAsync(new AsyncOnlyStream(brep))).Value));
         AssertSameModel(Importers.ImportStep(new MemoryStream(step)).Value, (await Importers.ImportStepAsync(new AsyncOnlyStream(step))).Value);
-        Assert.Equal(BrepOf(Importers.ImportStl(new MemoryStream(stl), Unit.Centimeter).Value),
-                     BrepOf((await Importers.ImportStlAsync(new AsyncOnlyStream(stl), Unit.Centimeter)).Value));
+        Assert.Equal(BrepOf(Importers.ImportStl(new MemoryStream(stl), LengthUnit.Centimeter).Value),
+                     BrepOf((await Importers.ImportStlAsync(new AsyncOnlyStream(stl), LengthUnit.Centimeter)).Value));
         AssertSameModel(Importers.ImportGltf(new MemoryStream(glb)).Value, (await Importers.ImportGltfAsync(new AsyncOnlyStream(glb))).Value);
 
         foreach (var (extension, bytes) in new[] { (".brep", brep), (".step", step), (".stl", stl), (".glb", glb) })
@@ -141,7 +143,7 @@ public class AsyncExchangeTests
 
         // Past a limit, and not the format
         byte[] step = Written(s => Exporters3D.ExportStep(Block(), s));
-        var small = new ImportOptions { Limits = new ImportLimits { MaxBytes = 100 } };
+        var small = new ImportOptions { Limits = new ReadLimits { MaxBytes = 100 } };
         Assert.Equal(Importers.ImportStep(new MemoryStream(step), small).Error!.Message, (await Importers.ImportStepAsync(new AsyncOnlyStream(step), small)).Error!.Message);
         byte[] brep = Written(s => Exporters3D.ExportBrep(Block(), s));
         Assert.Equal(Importers.ImportBrep(new MemoryStream(brep), small).Error!.Message, (await Importers.ImportBrepAsync(new AsyncOnlyStream(brep), small)).Error!.Message);
@@ -160,8 +162,8 @@ public class AsyncExchangeTests
         Assert.Throws<FileNotFoundException>(() => { _ = Importers.ImportGltfAsync(missing); });
         string noFolder = Path.Combine(Path.GetTempPath(), $"kerf-14g-{Guid.NewGuid():N}", "part.step");
         Assert.Throws<DirectoryNotFoundException>(() => { _ = Exporters3D.ExportStepAsync(Block(), noFolder); });
-        Assert.Throws<DirectoryNotFoundException>(() => { _ = new ExportDxf().AddShape(new Rectangle(5, 5)).WriteAsync(noFolder); });
-        Assert.Throws<ArgumentException>(() => { _ = Importers.ImportStlAsync(new MemoryStream(), Unit.Gram); });
+        Assert.Throws<DirectoryNotFoundException>(() => { _ = new ExportDxf().WithShape(new Rectangle(5, 5)).WriteAsync(noFolder); });
+        Assert.Throws<ArgumentException>(() => { _ = Importers.ImportStlAsync(new MemoryStream(), (LengthUnit)999); });
 
         // Cancelled
         using var cancelled = new CancellationTokenSource();
@@ -174,8 +176,8 @@ public class AsyncExchangeTests
     [Fact]
     public async Task DxfIsWrittenTheSameWithItsWarnings()
     {
-        var dxf = new ExportDxf().AddLayer("cut").AddShape(new Rectangle(50, 20) - new Circle(4), "cut")
-                                 .AddShape(new Pos(0, 0, 5) * new Circle(2));   // off the XY plane: a warning
+        var dxf = new ExportDxf().WithLayer("cut").WithShape(new Rectangle(50, 20) - new Circle(4), "cut")
+                                 .WithShape(new Translation(0, 0, 5) * new Circle(2));   // off the XY plane: a warning
         var bytes = new MemoryStream();
         var expected = dxf.Write(bytes);
         var sink = new AsyncOnlyStream();

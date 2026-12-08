@@ -62,7 +62,7 @@ public sealed class Build123dDifferentialTests(ITestOutputHelper output)
          + "(decision 1306)"),
         ("OffsetOrientationTests.OffsetBoxBothWaysAndKinds",
          "a theory whose rows, logged under one name, run in the order of xUnit's IDs, which include its argument's type: "
-         + "Build123d.Kind is Kerf.Modeling.Kind since unit 10E, so the rows run in another order than when native's log "
+         + "Build123d.Kind is Kerf.Geometry.JoinKind since unit 10E, so the rows run in another order than when native's log "
          + "was recorded (decision 1356)"),
     ];
 
@@ -384,8 +384,8 @@ public sealed class Build123dDifferentialTests(ITestOutputHelper output)
         {
             Shape aShape = BooleanOracleTests.ReadPort(theText);
             var aCounts = new List<int>();
-            foreach (ShapeType aType in new[] { ShapeType.Solid, ShapeType.Shell, ShapeType.Face,
-                                                       ShapeType.Wire, ShapeType.Edge, ShapeType.Vertex })
+            foreach (ShapeKind aType in new[] { ShapeKind.Solid, ShapeKind.Shell, ShapeKind.Face,
+                                                       ShapeKind.Wire, ShapeKind.Edge, ShapeKind.Vertex })
             {
                 var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
                 Exploration.MapShapes(aShape, aType, aMap);

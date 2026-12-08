@@ -54,7 +54,7 @@ internal sealed class ShapeToleranceAnalysis
     /// A tolerance of the shape: <paramref name="mode"/> = 0 the average, &gt; 0 the maximum, &lt; 0 the minimum.
     /// <paramref name="type"/>: SHAPE (vertices, edges and faces), VERTEX, EDGE or FACE. Starts a new cumulation.
     /// </summary>
-    public double Tolerance(in Shape shape, int mode, ShapeType type = ShapeType.Shape)
+    public double Tolerance(in Shape shape, int mode, ShapeKind type = ShapeKind.Shape)
     {
         InitTolerance();
         AddTolerance(shape, type);
@@ -65,7 +65,7 @@ internal sealed class ShapeToleranceAnalysis
     /// The sub-shapes whose tolerance is over <paramref name="value"/> (<paramref name="type"/> as in
     /// <see cref="Tolerance"/>, and SHELL: shells and faces whose faces, edges or vertices are over it). A new sequence.
     /// </summary>
-    public NCollection_HSequence<Shape> OverTolerance(in Shape shape, double value, ShapeType type = ShapeType.Shape)
+    public NCollection_HSequence<Shape> OverTolerance(in Shape shape, double value, ShapeKind type = ShapeKind.Shape)
     {
         if (value >= 0)
         {
@@ -82,7 +82,7 @@ internal sealed class ShapeToleranceAnalysis
     /// if <paramref name="valmax"/> &lt; <paramref name="valmin"/>). A new sequence.
     /// </summary>
     public NCollection_HSequence<Shape> InTolerance(in Shape shape, double valmin, double valmax,
-                                                           ShapeType type = ShapeType.Shape)
+                                                           ShapeKind type = ShapeKind.Shape)
     {
         double tol;
         bool over = (valmax < valmin); // pas de liminite max
@@ -92,9 +92,9 @@ internal sealed class ShapeToleranceAnalysis
 
         // Iteration sur les Faces
 
-        if (type == ShapeType.Face || type == ShapeType.Shape)
+        if (type == ShapeKind.Face || type == ShapeKind.Shape)
         {
-            myExp.Init(shape, ShapeType.Face);
+            myExp.Init(shape, ShapeKind.Face);
             while (myExp.More())
             {
                 tol = Tool.Tolerance(ShapeCasts.Face(myExp.Current()));
@@ -108,9 +108,9 @@ internal sealed class ShapeToleranceAnalysis
 
         // Iteration sur les Edges
 
-        if (type == ShapeType.Edge || type == ShapeType.Shape)
+        if (type == ShapeKind.Edge || type == ShapeKind.Shape)
         {
-            myExp.Init(shape, ShapeType.Edge);
+            myExp.Init(shape, ShapeKind.Edge);
             while (myExp.More())
             {
                 tol = Tool.Tolerance(ShapeCasts.Edge(myExp.Current()));
@@ -124,9 +124,9 @@ internal sealed class ShapeToleranceAnalysis
 
         // Iteration sur les Vertex
 
-        if (type == ShapeType.Vertex || type == ShapeType.Shape)
+        if (type == ShapeKind.Vertex || type == ShapeKind.Shape)
         {
-            myExp.Init(shape, ShapeType.Vertex);
+            myExp.Init(shape, ShapeKind.Vertex);
             while (myExp.More())
             {
                 tol = Tool.Tolerance(ShapeCasts.Vertex(myExp.Current()));
@@ -141,16 +141,16 @@ internal sealed class ShapeToleranceAnalysis
 
         // Iteration combinee (cumul) SHELL+FACE+EDGE+VERTEX, on retourne SHELL+FACE
 
-        if (type == ShapeType.Shell)
+        if (type == ShapeKind.Shell)
         {
             //  Exploration des shells
             var mapface = new HashSet<Shape>(ShapeHasher.Instance);
-            myExp.Init(shape, ShapeType.Shell);
+            myExp.Init(shape, ShapeKind.Shell);
             while (myExp.More())
             {
                 bool iashell = false;
                 Shape ash = myExp.Current();
-                for (var face = new Explorer(ash, ShapeType.Face); face.More(); face.Next())
+                for (var face = new Explorer(ash, ShapeKind.Face); face.More(); face.Next())
                 {
                     mapface.Add(face.Current());
                     NCollection_HSequence<Shape> fc = InTolerance(face.Current(), valmin, valmax, type);
@@ -168,7 +168,7 @@ internal sealed class ShapeToleranceAnalysis
             }
 
             //  Les faces (libres ou sous shell)
-            myExp.Init(shape, ShapeType.Face);
+            myExp.Init(shape, ShapeKind.Face);
             for (; myExp.More(); myExp.Next())
             {
                 bool iaface = false;
@@ -184,14 +184,14 @@ internal sealed class ShapeToleranceAnalysis
                 else
                 {
                     // les edges contenues ?
-                    NCollection_HSequence<Shape> fl = InTolerance(myExp.Current(), valmin, valmax, ShapeType.Edge);
+                    NCollection_HSequence<Shape> fl = InTolerance(myExp.Current(), valmin, valmax, ShapeKind.Edge);
                     if (fl.Length() > 0)
                     {
                         iaface = true;
                     }
                     else
                     {
-                        fl = InTolerance(myExp.Current(), valmin, valmax, ShapeType.Vertex);
+                        fl = InTolerance(myExp.Current(), valmin, valmax, ShapeKind.Vertex);
                         if (fl.Length() > 0)
                         {
                             iaface = true;
@@ -216,7 +216,7 @@ internal sealed class ShapeToleranceAnalysis
     }
 
     /// <summary>Adds the tolerances of a shape to the cumulation (maximum, average and minimum).</summary>
-    public void AddTolerance(in Shape shape, ShapeType type = ShapeType.Shape)
+    public void AddTolerance(in Shape shape, ShapeKind type = ShapeKind.Shape)
     {
         int nbt = 0;
         double tol, cmin = 0.0, cmoy = 0.0, cmax = 0.0;
@@ -225,9 +225,9 @@ internal sealed class ShapeToleranceAnalysis
 
         // Iteration sur les Faces
 
-        if (type == ShapeType.Face || type == ShapeType.Shape)
+        if (type == ShapeKind.Face || type == ShapeKind.Shape)
         {
-            myExp.Init(shape, ShapeType.Face);
+            myExp.Init(shape, ShapeKind.Face);
             while (myExp.More())
             {
                 tol = Tool.Tolerance(ShapeCasts.Face(myExp.Current()));
@@ -238,9 +238,9 @@ internal sealed class ShapeToleranceAnalysis
 
         // Iteration sur les Edges
 
-        if (type == ShapeType.Edge || type == ShapeType.Shape)
+        if (type == ShapeKind.Edge || type == ShapeKind.Shape)
         {
-            myExp.Init(shape, ShapeType.Edge);
+            myExp.Init(shape, ShapeKind.Edge);
             while (myExp.More())
             {
                 tol = Tool.Tolerance(ShapeCasts.Edge(myExp.Current()));
@@ -251,9 +251,9 @@ internal sealed class ShapeToleranceAnalysis
 
         // Iteration sur les Vertices
 
-        if (type == ShapeType.Vertex || type == ShapeType.Shape)
+        if (type == ShapeKind.Vertex || type == ShapeKind.Shape)
         {
-            myExp.Init(shape, ShapeType.Vertex);
+            myExp.Init(shape, ShapeKind.Vertex);
             while (myExp.More())
             {
                 tol = Tool.Tolerance(ShapeCasts.Vertex(myExp.Current()));

@@ -1,3 +1,5 @@
+using Kerf.Exchange;
+
 namespace Kerf.Modeling;
 
 /// <summary>
@@ -74,7 +76,7 @@ internal static class AsyncIo
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return Result.Failure(Diagnostic.Error(Exporters3D.WriteFailed, $"The data couldn't be written: {e.Message}"));
+            return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"The data couldn't be written: {e.Message}"));
         }
         return written;
     }
@@ -124,7 +126,7 @@ internal static class AsyncIo
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return Result.Failure(Diagnostic.Error(Exporters3D.WriteFailed, $"{filePath} couldn't be written: {e.Message}"));
+            return Result.Failure(Diagnostic.Error(ExchangeDiagnostics.WriteFailed, $"{filePath} couldn't be written: {e.Message}"));
         }
         return null;
     }

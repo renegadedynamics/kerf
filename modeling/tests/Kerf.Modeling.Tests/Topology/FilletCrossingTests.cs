@@ -46,7 +46,7 @@ public class FilletCrossingTests
     {
         Part part = Issue1570();
         var edges = part.Edges();
-        double largest = part.MaxFillet([edges[0], edges[7]], tolerance: 0.5).Value;
+        double largest = part.FindMaximumFilletRadius([edges[0], edges[7]], tolerance: 0.5).Value;
         Assert.InRange(largest, 4.6, 5.3);
         Assert.True(Fillet(part, [edges[0], edges[7]], largest).IsSuccess);
     }
@@ -57,8 +57,8 @@ public class FilletCrossingTests
         // The corpus's blend/simple/X4 (kernel decision 2131): a block with a half round notch of 30 in its front, the front's
         // top edge beside the notch filleted at 30, where the fillet's line on the top just reaches the notch's deepest point. The
         // cylinder's seam is turned away from the notch's edges, as the corpus's file has it
-        Part block = new Box(120, 100, 50) - new Pos(0, -50, 0) * new Rotation(z: -90) * new Cylinder(30, 50);
-        var edge = block.Edges().Where(e => e.GeomType == GeomType.Line && Math.Abs(e.Center().Y + 50) < 1e-9
+        Part block = new Box(120, 100, 50) - new Translation(0, -50, 0) * new Rotation(z: -90) * new Cylinder(30, 50);
+        var edge = block.Edges().Where(e => e.GeomType == GeometryKind.Line && Math.Abs(e.Center().Y + 50) < 1e-9
                                             && Math.Abs(e.Center().Z - 25) < 1e-9 && e.Center().X > 30).Single();
         Result<Part> filleted = Fillet(block, [edge], 30);
         Assert.True(filleted.IsSuccess);

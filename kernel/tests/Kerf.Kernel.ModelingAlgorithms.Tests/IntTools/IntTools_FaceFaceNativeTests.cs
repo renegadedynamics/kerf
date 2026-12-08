@@ -15,7 +15,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -107,7 +107,7 @@ public class IntTools_FaceFaceNativeTests(ITestOutputHelper output)
             Assert.True(BrepTools.Read(out Shape aShape,
                                        Path.Combine(Metadata("OcctSourceDir"), "data", "occ", f)));
             IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
-            Exploration.MapShapes(aShape, ShapeType.Face, aMap);
+            Exploration.MapShapes(aShape, ShapeKind.Face, aMap);
             return aMap;
         });
 
@@ -117,7 +117,7 @@ public class IntTools_FaceFaceNativeTests(ITestOutputHelper output)
         {
             BrepTools.Read(out Shape aShape, new StringReader(theCase.FacesText));
             IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
-            Exploration.MapShapes(aShape, ShapeType.Face, aMap);
+            Exploration.MapShapes(aShape, ShapeKind.Face, aMap);
             return (ShapeCasts.Face(aMap[0]), ShapeCasts.Face(aMap[aMap.Count - 1])); // the same face twice: held once
         }
         return (ShapeCasts.Face(Faces(theCase.File1!)[theCase.Index1 - 1]),

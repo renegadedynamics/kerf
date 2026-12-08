@@ -84,7 +84,7 @@ public class FilletLimitTests
         var hexagon = Extrude(new RegularPolygon(10, 6), 20).Value;
         double apothem = 10 * Math.Cos(Math.PI / 6);
         var hexEdges = hexagon.Edges().Where(e => e.Length > 15);
-        Assert.Equal(apothem, ((Shape)hexagon).FilletLimit(hexEdges)!.Value, 1e-9);
+        Assert.Equal(apothem, ((Shape)hexagon).FilletRadiusBound(hexEdges)!.Value.Value, 1e-9);
         Same(Fillet(hexagon, hexEdges, apothem).Value, Math.PI * apothem * apothem * 20);
 
         var triangle = Extrude(new RegularPolygon(10, 3), 30).Value;
@@ -96,7 +96,7 @@ public class FilletLimitTests
     public void A_box_moved_turned_or_mirrored_is_the_same()
     {
         var box = new Box(10, 10, 10);
-        Part moved = (Part)(new Pos(3, 4, 5) * new Rotation(10, 20, 30) * (Shape)box);
+        Part moved = (Part)(new Translation(3, 4, 5) * new Rotation(10, 20, 30) * (Shape)box);
         Edge edge = moved.Edges().First();
         Same(Fillet(moved, edge, 10).Value, Math.PI / 4 * 1000, faces: 5);
 
@@ -109,7 +109,7 @@ public class FilletLimitTests
     public void A_concave_edge_fills_up_to_the_limit()
     {
         // An L: a ledge 20 wide and a wall 20 high
-        Part l = (Part)(new Box(30, 30, 10) + new Pos(-10, 0, 15) * new Box(10, 30, 20));
+        Part l = (Part)(new Box(30, 30, 10) + new Translation(-10, 0, 15) * new Box(10, 30, 20));
         Edge inside = At(l, -5, 0, 5);
         Same(Fillet(l, inside, 20).Value, l.Volume + QuarterLoss * 400 * 30);
     }
@@ -148,7 +148,7 @@ public class FilletLimitTests
         Part once = Fillet(box, At(box, 0, 5, 5), 10).Value; // the edge along X
         Assert.True(((Shape)(once - new Cylinder(1, 40))).IsValid);
         Assert.True(once.Tessellate(0.1).Triangles.Count > 0);
-        Edge curved = once.Edges().First(e => e.GeomType == GeomType.Circle);
+        Edge curved = once.Edges().First(e => e.GeomType == GeometryKind.Circle);
         Assert.True(Fillet(once, curved, 0.5).Value.IsValid);
     }
 
@@ -183,7 +183,7 @@ public class FilletLimitTests
         var box = new Box(10, 10, 10);
         var made = Fillet(box, box.Edges(), 5);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Equal(GeomType.Sphere, Assert.Single(made.Value.Faces()).GeomType);
+        Assert.Equal(GeometryKind.Sphere, Assert.Single(made.Value.Faces()).GeomType);
         Assert.True(Fillet(box, box.Edges(), 4.99).IsSuccess);
     }
 
@@ -191,10 +191,10 @@ public class FilletLimitTests
     public void MaxFillet_finds_the_limit_itself()
     {
         var box = new Box(10, 10, 10);
-        Assert.Equal(10, box.MaxFillet([At(box, 5, 5, 0)]).Value);
-        Assert.Equal(5, box.MaxFillet([At(box, 5, 0, 5), At(box, -5, 0, 5)]).Value);
+        Assert.Equal(10, box.FindMaximumFilletRadius([At(box, 5, 5, 0)]).Value);
+        Assert.Equal(5, box.FindMaximumFilletRadius([At(box, 5, 0, 5), At(box, -5, 0, 5)]).Value);
         // Below it, for what can't yet be built, by the search as it was
-        double all = box.MaxFillet(box.Edges()).Value;
+        double all = box.FindMaximumFilletRadius(box.Edges()).Value;
         Assert.InRange(all, 4.9, 5);
     }
 
@@ -203,15 +203,15 @@ public class FilletLimitTests
     {
         // It used to throw, having found radii that work, because the last of its ten tries didn't
         var cylinder = new Cylinder(5, 20);
-        var rim = cylinder.Edges().Where(e => Math.Abs(e.Center().Z - 10) < 1e-9 && e.GeomType == GeomType.Circle);
-        Assert.InRange(cylinder.MaxFillet(rim).Value, 4.9, 5);
+        var rim = cylinder.Edges().Where(e => Math.Abs(e.Center().Z - 10) < 1e-9 && e.GeomType == GeometryKind.Circle);
+        Assert.InRange(cylinder.FindMaximumFilletRadius(rim).Value, 4.9, 5);
     }
 
     [Fact]
     public void A_result_that_differs_from_the_geometrys_answer_is_refused()
     {
         // A hole in the face being cut back: the cut would run into it, so the section isn't what's taken away. ChFi3d's failure stands
-        Part holed = (Part)(new Box(10, 20, 30) - new Pos(3, 0, 12) * new Rotation(90, 0, 0) * new Cylinder(1, 40));
+        Part holed = (Part)(new Box(10, 20, 30) - new Translation(3, 0, 12) * new Rotation(90, 0, 0) * new Cylinder(1, 40));
         var failed = Fillet(holed, At(holed, 5, 10, 0), 10);
         Assert.True(failed.IsFailure);
     }
@@ -226,7 +226,7 @@ public class FilletLimitTests
         // The top runs from (0,0) to (5,0) and then falls away by this angle; the side at x = 0 is well over 5 deep
         double fall = 20 * Math.Tan(degrees * Math.PI / 180), bottom = -fall - 10;
         Part shape = Extrude(new Polygon(new Point3D(0, 0, 0), new Point3D(0, bottom, 0), new Point3D(25, bottom, 0), new Point3D(25, -fall, 0), new Point3D(5, 0, 0)), 30).Value;
-        double? limit = ((Shape)shape).FilletLimit([At(shape, 0, 0, 15)]);
+        double? limit = ((Shape)shape).FilletRadiusBound([At(shape, 0, 0, 15)])?.Value;
         Assert.NotNull(limit);
         Assert.Equal(limits, Math.Abs(limit.Value - 5) < 1e-9);
     }
@@ -237,7 +237,7 @@ public class FilletLimitTests
         // A prism cut on the slant: its top is the slant for y < 2.679 and flat at z = 20 past it, so the fillet of 10 on the edge
         // at x = -5, y = 5, which uses up both its faces, ends on the flat top near the edge and on the slant further in. ChFi3d
         // fails at 10; it's built now (unit 18D), the length along the edge at each point of the section the least of the two
-        Part cut = (Part)(new Box(10, 10, 40) - new Pos(0, 0, 30) * new Rotation(30, 0, 0) * new Box(40, 40, 20));
+        Part cut = (Part)(new Box(10, 10, 40) - new Translation(0, 0, 30) * new Rotation(30, 0, 0) * new Box(40, 40, 20));
         Edge longest = cut.Edges().OrderByDescending(e => e.Length).First();
         double slope = Math.Tan(Math.PI / 6), low = cut.Vertices().Where(v => v.Y < -4.9).Max(v => v.Z); // the slant's z at y = -5
         double Top(double y) => Math.Min(20, low + slope * (y + 5));
@@ -266,11 +266,11 @@ public class FilletLimitTests
         Assert.Equal(made.Volume, Fillet(cut, longest, 10 - 1e-9).Value.Volume, 1e-9);
 
         // MaxFillet gives the limit, which builds, where it gave the width less twice the shape's tolerance (decision 2047)
-        SizeLimit limit = cut.AsShape().FilletSizeLimit([longest])!.Value;
+        SizeBound limit = cut.Shape.FilletRadiusBound([longest])!.Value;
         Assert.Equal(10, limit.Value);
         Assert.Equal(1e-7, limit.Tolerance, 1e-20);
-        Assert.Equal(10, cut.MaxFillet([longest]).Value);
-        Assert.True(Fillet(cut, longest, limit.JustBelow).IsSuccess);
+        Assert.Equal(10, cut.FindMaximumFilletRadius([longest]).Value);
+        Assert.True(Fillet(cut, longest, limit.SafeMaximum).IsSuccess);
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public class FilletLimitTests
         Assert.Single(history.Generated(edge));
         Assert.True(history.IsRemoved(edge));
         Face fillet = (Face)history.Generated(edge)[0];
-        Assert.Equal(GeomType.Cylinder, fillet.GeomType);
+        Assert.Equal(GeometryKind.Cylinder, fillet.GeomType);
         Assert.Contains(made.Faces(), f => f.IsSame(fillet));
 
         // The two faces it used up are gone, the two it doesn't touch are as they were, and the two ends are cut

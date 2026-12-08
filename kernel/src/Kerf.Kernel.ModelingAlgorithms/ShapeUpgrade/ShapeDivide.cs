@@ -130,7 +130,7 @@ internal class ShapeDivide
     /// </summary>
     protected bool PerformAtEntry(bool newContext, Func<bool, bool> body)
     {
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             return body(newContext);
         }
@@ -146,7 +146,7 @@ internal class ShapeDivide
 
         overlay.AttachContext(_context);
         // ShapeConvertToBezier leaves myShape on the intermediate result of its surface conversion
-        bool isIntermediate = !_shape.IsNull && !ReferenceEquals(_shape.TShape(), input.TShape());
+        bool isIntermediate = !_shape.IsDefault && !ReferenceEquals(_shape.TShape(), input.TShape());
         _result = overlay.Finish(_result, isIntermediate ? [_shape] : null);
         _shape = overlay.Final(_shape);
         return res;
@@ -155,7 +155,7 @@ internal class ShapeDivide
     private bool PerformBody(bool newContext)
     {
         _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
             return false;
@@ -168,7 +168,7 @@ internal class ShapeDivide
 
         // Process COMPOUNDs separately in order to handle sharing in assemblies
         // NOTE: not optimized: subshape can be processed twice (second time - no modif)
-        if (_shape.Type == ShapeType.Compound)
+        if (_shape.Type == ShapeKind.Compound)
         {
             int locStatus = _status;
             var c = new Compound();
@@ -199,7 +199,7 @@ internal class ShapeDivide
             _status = locStatus;
             if (Status(ExtendStatus.Done))
             {
-                _result = _context.InternalApply(c, ShapeType.Shape);
+                _result = _context.InternalApply(c, ShapeKind.Shape);
                 _context.Replace(_shape, _result);
                 return true;
             }
@@ -222,12 +222,12 @@ internal class ShapeDivide
             }
             Msg doneMsg = GetFaceMsg();
 
-            for (var exp = new Explorer(_shape, ShapeType.Face); exp.More(); exp.Next())
+            for (var exp = new Explorer(_shape, ShapeKind.Face); exp.More(); exp.Next())
             {
                 Shape tmpF = exp.Current().Oriented(Forward);
                 Face f = ShapeCasts.Face(tmpF); // protection against INTERNAL shapes: cts20105a.rle
-                Shape sh = _context.InternalApply(f, ShapeType.Shape);
-                for (var exp2 = new Explorer(sh, ShapeType.Face); exp2.More(); exp2.Next())
+                Shape sh = _context.InternalApply(f, ShapeKind.Shape);
+                for (var exp2 = new Explorer(sh, ShapeKind.Face); exp2.More(); exp2.Next())
                 {
                     try
                     {
@@ -282,13 +282,13 @@ internal class ShapeDivide
             Msg doneMsg = GetWireMsg();
 
             var exp = new Explorer(); // svv Jan 10 2000 : porting on DEC
-            for (exp.Init(_shape, ShapeType.Wire, ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(_shape, ShapeKind.Wire, ShapeKind.Face); exp.More(); exp.Next())
             {
                 // smh#8
                 Shape tmpW = exp.Current().Oriented(Forward);
                 Wire w = ShapeCasts.Wire(tmpW); // protection against INTERNAL shapes
-                Shape sh = _context.InternalApply(w, ShapeType.Shape);
-                for (var exp2 = new Explorer(sh, ShapeType.Wire); exp2.More(); exp2.Next())
+                Shape sh = _context.InternalApply(w, ShapeKind.Shape);
+                for (var exp2 = new Explorer(sh, ShapeKind.Wire); exp2.More(); exp2.Next())
                 {
                     Wire wire = ShapeCasts.Wire(exp2.Current());
                     splitWire.Load(wire);
@@ -309,18 +309,18 @@ internal class ShapeDivide
 
             // Process free EDGEs
             Msg edgeDoneMsg = GetEdgeMsg();
-            for (exp.Init(_shape, ShapeType.Edge, ShapeType.Wire); exp.More(); exp.Next())
+            for (exp.Init(_shape, ShapeKind.Edge, ShapeKind.Wire); exp.More(); exp.Next())
             {
                 // smh#8
                 Shape tmpE = exp.Current().Oriented(Forward);
                 Edge e = ShapeCasts.Edge(tmpE); // protection against INTERNAL shapes
                 Exploration.Vertices(e, out Vertex v2, out Vertex v1);
-                if (v1.IsNull && v2.IsNull)
+                if (v1.IsDefault && v2.IsDefault)
                 {
                     continue; // skl 27.10.2004 for OCC5624
                 }
-                Shape sh = _context.InternalApply(e, ShapeType.Shape);
-                for (var exp2 = new Explorer(sh, ShapeType.Edge); exp2.More(); exp2.Next())
+                Shape sh = _context.InternalApply(e, ShapeKind.Shape);
+                for (var exp2 = new Explorer(sh, ShapeKind.Edge); exp2.More(); exp2.Next())
                 {
                     Edge edge = ShapeCasts.Edge(exp2.Current());
                     splitWire.Load(edge);
@@ -339,7 +339,7 @@ internal class ShapeDivide
                 }
             }
         }
-        _result = _context.InternalApply(_shape, ShapeType.Shape);
+        _result = _context.InternalApply(_shape, ShapeKind.Shape);
         return !_result.IsSame(_shape);
     }
 

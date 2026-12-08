@@ -300,7 +300,7 @@ internal partial class FilletBuilderBase
             // between this point and the point on arc.
             bool parcrois = false;
             Explorer expl = new();
-            for (expl.Init(pivot.Oriented(Forward), ShapeType.Vertex); expl.More(); expl.Next())
+            for (expl.Init(pivot.Oriented(Forward), ShapeKind.Vertex); expl.More(); expl.Next())
             {
                 if (expl.Current().IsSame(vtx))
                 {
@@ -586,7 +586,7 @@ internal partial class FilletBuilderBase
             else
             {
                 Explorer exp = new();
-                for (exp.Init(f.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(f.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     if (exp.Current().IsSame(etest))
                     {

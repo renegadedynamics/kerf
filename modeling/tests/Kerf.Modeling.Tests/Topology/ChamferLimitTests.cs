@@ -58,7 +58,7 @@ public class ChamferLimitTests
         // length, by its planes too: unit 19E)
         Part pyramid = ChamferApexTests.Pyramid();
         Edge[] corner = [.. pyramid.Edges().Where(e => e.Vertices().Any(v => Math.Abs(v.X - 5) < 1e-9 && Math.Abs(v.Y - 5) < 1e-9 && Math.Abs(v.Z) < 1e-9))];
-        double limit = pyramid.AsShape().ChamferLimit(corner)!.Value;
+        double limit = pyramid.Shape.ChamferDistanceBound(corner)!.Value.Value;
         Result<Part> made = Chamfer(pyramid, corner, limit, limit - 1e-8);
         Assert.True(made.TryGetInvalid(out _));
         Assert.EndsWith($"isn't valid: Not closed. The chamfer couldn't be built at these lengths, the longest {limit:G6}: try a smaller one.", made.Error!.Message, StringComparison.Ordinal);
@@ -70,22 +70,22 @@ public class ChamferLimitTests
         // A box's edge: the width of a face, 10, built; a disc's rim: its radius, the top closing to a point, built
         var box = new Box(10, 10, 10);
         Edge edge = box.Edges().First(e => Math.Abs(e.TangentAt(0.5).Z) > 0.5);
-        Assert.Equal(10, box.AsShape().ChamferLimit([edge]));
-        Assert.Equal(10, box.MaxChamfer([edge]).Value);
+        Assert.Equal(10, box.Shape.ChamferDistanceBound([edge])?.Value);
+        Assert.Equal(10, box.FindMaximumChamferDistance([edge]).Value);
         var disc = new Cylinder(5, 10);
         Edge rim = disc.Edges().OrderBy(e => e.Center().Z).Last();
-        Assert.Equal(5, disc.MaxChamfer([rim]).Value);
+        Assert.Equal(5, disc.FindMaximumChamferDistance([rim]).Value);
 
         // The prism: 1.7 doesn't build, as the arcs' edge on the end closes to a point, but the largest length below it by more than
         // the shape's tolerance does, a cone of radius 2e-7 at each corner; it was the halving's 1.594 (decision 2047)
         Part prism = Prism();
         ShapeList<Edge> outline = Outline(prism);
-        Assert.Equal(1.7, prism.AsShape().ChamferLimit(outline));
-        SizeLimit limit = prism.AsShape().ChamferSizeLimit(outline)!.Value;
+        Assert.Equal(1.7, prism.Shape.ChamferDistanceBound(outline)?.Value);
+        SizeBound limit = prism.Shape.ChamferDistanceBound(outline)!.Value;
         Assert.Equal(1.7, limit.Value);
         Assert.Equal(1e-7, limit.Tolerance, 1e-20);
-        double most = prism.MaxChamfer(outline).Value;
-        Assert.Equal(limit.JustBelow, most);
+        double most = prism.FindMaximumChamferDistance(outline).Value;
+        Assert.Equal(limit.SafeMaximum, most);
         Assert.Equal(1.6999998, most, 1e-15);
         Result<Part> made = Chamfer(prism, outline, most);
         Assert.True(made.IsSuccess);
@@ -103,11 +103,11 @@ public class ChamferLimitTests
         bool Works(double d)
         {
             asked.Add(d);
-            return prism.AsShape().Chamfer(outline, d).IsSuccess;
+            return prism.Shape.Chamfer(outline, d).IsSuccess;
         }
         double window = 2 * prism.Bounds().Diagonal;
-        double most = Shape3DExtensions.Largest(new SizeLimit(1.7, 1e-7), Works, window, 0.1, 10, ModelingDiagnostics.ChamferFailed, "chamfer length").Value;
-        Assert.Equal(prism.MaxChamfer(outline).Value, most);
+        double most = Shape3DExtensions.Largest(new SizeBound(1.7, 1e-7), Works, window, 0.1, 10, ModelingDiagnostics.ChamferFailed, "chamfer length").Value;
+        Assert.Equal(prism.FindMaximumChamferDistance(outline).Value, most);
         Assert.Equal([1.7, 1.7 - 2e-7], asked);
 
         // Without it, the halving's answer, within 0.1 of a length that works, from 10 tries, each past 1.7 refused at once by the
@@ -146,7 +146,7 @@ public class ChamferLimitTests
         // A cylinder's top rim at its radius is a cone on a cylinder; 5 + 1e-9 failed, though a fillet of 5 + 1e-9 there gives the
         // same as 5 (decision 2523)
         var cylinder = new Cylinder(5, 10);
-        Edge rim = cylinder.Edges().Where(e => e.GeomType == GeomType.Circle).OrderBy(e => e.Center().Z).Last();
+        Edge rim = cylinder.Edges().Where(e => e.GeomType == GeometryKind.Circle).OrderBy(e => e.Center().Z).Last();
         foreach (double length in new[] { 5 - 1e-9, 5, 5 + 1e-9 })
         {
             Assert.Equal(Math.PI * 25 * 5 * 4 / 3, Chamfer(cylinder, [rim], length).Value.Volume, 1e-6);
@@ -160,7 +160,7 @@ public class ChamferLimitTests
         // A cylinder of 5 by 4: past the top's radius, the wall's height is the less, and the two rims share it. 20 said 5, and 5
         // then said 4 or 2; now both say what a fillet says (decision 2524)
         var cylinder = new Cylinder(5, 4);
-        Edge[] rims = [.. cylinder.Edges().Where(e => e.GeomType == GeomType.Circle)];
+        Edge[] rims = [.. cylinder.Edges().Where(e => e.GeomType == GeometryKind.Circle)];
         Edge top = rims.OrderBy(e => e.Center().Z).Last();
         foreach ((Edge[] edges, string most) in new[] { (new[] { top }, "4"), (rims, "2") })
         {
@@ -184,7 +184,7 @@ public class ChamferLimitTests
     {
         // Each volume is the cylinder's less each rim's triangle turned about the axis at its centroid's distance (unit 18E)
         var low = new Cylinder(5, 4);
-        Edge[] rims = [.. low.Edges().Where(e => e.GeomType == GeomType.Circle)];
+        Edge[] rims = [.. low.Edges().Where(e => e.GeomType == GeometryKind.Circle)];
         Edge top = rims.OrderBy(e => e.Center().Z).Last();
         foreach (double length in new[] { 4 - 1e-9, 4, 4 + 1e-9 })
         {
@@ -195,7 +195,7 @@ public class ChamferLimitTests
 
         // Both rims of a cylinder of 5 by 10 at 5: a bicone
         var tall = new Cylinder(5, 10);
-        Part bicone = Chamfer(tall, tall.Edges().Where(e => e.GeomType == GeomType.Circle), 5).Value;
+        Part bicone = Chamfer(tall, tall.Edges().Where(e => e.GeomType == GeometryKind.Circle), 5).Value;
         Assert.Equal(2 * Math.PI * 25 * 5 / 3, bicone.Volume, 1e-6);
         Assert.Equal(2, bicone.Faces().Count);
     }
@@ -205,7 +205,7 @@ public class ChamferLimitTests
     {
         // The blind hole's top rim is convex and its floor concave; at 3 they share its 6 mm wall
         Part blind = new Box(30, 30, 10) - new Location(new Vector3D(0, 0, 2)) * new Cylinder(4, 6);
-        Edge[] rims = [.. blind.Edges().Where(e => e.GeomType == GeomType.Circle)];
+        Edge[] rims = [.. blind.Edges().Where(e => e.GeomType == GeometryKind.Circle)];
         double holed = 9000 - 96 * Math.PI;
         Assert.Equal(holed - 2 * Math.PI * 4.5 * 5 + 2 * Math.PI * 4.5 * 3, Chamfer(blind, rims, 3).Value.Volume, 1e-6);
         double area = 9 * (1 - Math.PI / 4), offset = 3 * (5.0 / 6 - Math.PI / 4) / (1 - Math.PI / 4);

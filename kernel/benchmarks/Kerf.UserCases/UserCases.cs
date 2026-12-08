@@ -143,7 +143,7 @@ public static class UserCases
             {
 #if KERF_0_4_OR_LATER
                 var chamfered = Operations.Chamfer(part, chosen, length,
-                    options: collapse ? new ChamferOptions { TightCorners = TightCorners.Collapse } : null);
+                    options: collapse ? new Kerf.Fillets.ChamferOptions { TightCorners = Kerf.Fillets.TightCorners.Collapse } : null);
 #else
                 var chamfered = Operations.Chamfer(part, chosen, length);
 #endif

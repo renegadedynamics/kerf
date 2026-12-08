@@ -156,7 +156,7 @@ public class FilletConvexFirstEndsTests
                 Assert.Equal(chfi3d.Shape().IntegrateVolume(Precise), shape.IntegrateVolume(Precise), 1e-9);
                 Proved(made, shape, expected);
                 built = FilletLimits.s_convexFirstBuilt;
-                shape = FilletLimits.AfterAlgorithm(input, [.. made.Edges.Select(e => new FilletSpec(e, Ball))], FilletOptions.Default)!.Value.Shape();
+                shape = FilletLimits.AfterAlgorithm(input, [.. made.Edges.Select(e => new EdgeFillet(e, Ball))], FilletOptions.Default)!.Value.Shape();
                 Assert.True(FilletLimits.s_convexFirstBuilt > built);
                 break;
         }
@@ -204,7 +204,7 @@ public class FilletConvexFirstEndsTests
     private static bool IsTop(Face f)
     {
         var s = new FaceSurfaceAdaptor(f);
-        return s.GetType() == SurfaceKind.Plane && Math.Abs(s.Plane().Location.Z - Top) < 1e-9 && Math.Abs(Math.Abs(s.Plane().Axis.Direction.Z) - 1) < 1e-9;
+        return s.GetType() == SurfaceKind.Plane && Math.Abs(s.Plane().Origin.Z - Top) < 1e-9 && Math.Abs(Math.Abs(s.Plane().Axis.Direction.Z) - 1) < 1e-9;
     }
 
     private static bool IsSide(Face f) => IsCylinder(f, Main) && Math.Abs(Math.Abs(new FaceSurfaceAdaptor(f).Cylinder().Axis.Direction.Z) - 1) < 1e-9;
@@ -224,8 +224,8 @@ public class FilletConvexFirstEndsTests
     private static bool IsRimArc(Edge e)
     {
         var c = new EdgeCurveAdaptor(e);
-        return c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Radius - Main) < 1e-9 && Math.Abs(c.Circle().Location.Z - Top) < 1e-9
-               && c.Circle().Location.DistanceTo(new Point3D(0, 0, Top)) < 1e-9;
+        return c.GetType() == CurveKind.Circle && Math.Abs(c.Circle().Radius - Main) < 1e-9 && Math.Abs(c.Circle().Origin.Z - Top) < 1e-9
+               && c.Circle().Origin.DistanceTo(new Point3D(0, 0, Top)) < 1e-9;
     }
 
     // The top rim's arcs, and the edges where the cylinder's top and side meet a face of what crosses them, those the filter keeps
@@ -326,7 +326,7 @@ public class FilletConvexFirstEndsTests
                         continue;
                     }
                     surface.D1(u, v, out Point3D p, out Vector3D du, out Vector3D dv);
-                    Vector3D n = du.Crossed(dv);
+                    Vector3D n = du.Cross(dv);
                     n = n.Divided(n.Magnitude).Multiplied(Ball);
                     double best = double.MaxValue;
                     foreach (double sign in (ReadOnlySpan<double>)[1, -1])
@@ -379,7 +379,7 @@ public class FilletConvexFirstEndsTests
     {
         Point2D uv = Tool.CurveOnSurface(edge, face, out _, out _)!.Value(t);
         new FaceSurfaceAdaptor(face).D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
-        Vector3D n = du.Crossed(dv);
+        Vector3D n = du.Cross(dv);
         return face.Orientation == Orientation.Reversed ? n.Reversed() : n;
     }
 }

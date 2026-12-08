@@ -87,7 +87,8 @@ internal static class KeptClassifiers
             }
         }
         s_made++;
-        return new SolidClassifier(shape);
+        // One that will be kept takes a smaller share of the explorers' budget for its extrema (decision 7704)
+        return new SolidClassifier(shape) { KeptForLater = slots is not null };
     }
 
     private sealed class Slots

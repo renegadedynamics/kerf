@@ -14,8 +14,8 @@ public class SingularConfigurationTests
 {
     private static Diagnostic Touching(SketchSolution solution, params string[] ids)
     {
-        var issue = Assert.Single(solution.Issues);
-        Assert.Equal(SketchCodes.Ambiguous, issue.Code);
+        var issue = Assert.Single(solution.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Ambiguous, issue.Code);
         Assert.Equal(Severity.Warning, issue.Severity);
         Assert.Equal(ids, issue.Ids.AsEnumerable());
         Assert.Contains("only just hold together here: they meet as curves that touch", issue.Message);
@@ -102,7 +102,7 @@ public class SingularConfigurationTests
         {
             var solution = Solved(Triangle(5, 0.7, s => s.Fix("o", "ab").Length("lb", "bc", 5).Length("lc", "ca", c)));
             Assert.Equal(0, solution.DegreesOfFreedom);
-            Assert.Empty(solution.Issues);
+            Assert.Empty(solution.Diagnostics);
         }
     }
 
@@ -137,8 +137,8 @@ public class SingularConfigurationTests
             .Fix("f1", "c1").Fix("f2", "c2").On("o1", "p", "c1").On("o2", "p", "c2").Length("n1", "l", 7).Length("n2", "l", 7).Solve().Value;
         Assert.Equal(3, redundant.DegreesOfFreedom);
         Assert.Equal(["l"], redundant.FreeEntities.Select(f => f.Id));
-        Assert.Equal([SketchCodes.Redundant, SketchCodes.Ambiguous], redundant.Issues.Select(i => i.Code));
-        Assert.Equal(["n2", "n1"], redundant.Issues[0].Ids.AsEnumerable());
+        Assert.Equal([SketchingDiagnostics.Redundant, SketchingDiagnostics.Ambiguous], redundant.Diagnostics.Select(i => i.Code));
+        Assert.Equal(["n2", "n1"], redundant.Diagnostics[0].Ids.AsEnumerable());
 
         // Circles free, with radii 5 and centres 10 apart, and P on both: they touch, P rigidly with them. 3 + 3 + 2, the
         // two radii, the distance and the two On rows: 3, the pair's rigid motions (to first order 4, 'r2' redundant)
@@ -160,7 +160,7 @@ public class SingularConfigurationTests
             .Circle("k1", new(0, 5), 5).Fix("f1", "k1").Circle("k2", new(0, 3), 2.9)
             .Tangent("t1", "l", "k2").Tangent("t2", "k1", "k2").Radius("r2", "k2", 3));
         Assert.Equal(0, solution.DegreesOfFreedom);
-        var issue = Assert.Single(solution.Issues);
+        var issue = Assert.Single(solution.Diagnostics);
         Assert.Contains("'t1' and 't2' touch 'k2' at the same point", issue.Message);
     }
 
@@ -174,8 +174,8 @@ public class SingularConfigurationTests
         var solution = Solved(new ConstrainedSketch().Circle("a", new(0, 0), 5).Circle("b", new(20, 0), 5).Point("p", new(5, 0)).Point("q", new(25, 0))
             .Fix("fa", "a").Fix("fb", "b").On("op", "p", "a").On("oq", "q", "b").Distance("d", "p", "q", 20));
         Assert.Equal(2, solution.DegreesOfFreedom);
-        var issue = Assert.Single(solution.Issues);
-        Assert.Equal(SketchCodes.Ambiguous, issue.Code);
+        var issue = Assert.Single(solution.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Ambiguous, issue.Code);
         Assert.Equal(["d", "fa", "fb", "op", "oq"], issue.Ids.AsEnumerable());
         Assert.Contains("can't be judged here for certain", issue.Message);
     }
@@ -190,7 +190,7 @@ public class SingularConfigurationTests
             .Fix("f", "l1").Coincident("k2", "l2.start", "l1.start").Coincident("k3", "l3.start", "l1.start")
             .Angle("a12", "l1", "l2", 30).Angle("a23", "l2", "l3", 30).Angle("a13", "l1", "l3", 60).Length("n2", "l2", 10).Length("n3", "l3", 10).Solve();
         Assert.Equal(0, angles.Value.DegreesOfFreedom);
-        Assert.Equal(["a23", "a12", "a13"], Assert.Single(angles.Value.Issues).Ids.AsEnumerable());
+        Assert.Equal(["a23", "a12", "a13"], Assert.Single(angles.Value.Diagnostics).Ids.AsEnumerable());
 
         // A short line parallel to a fixed horizontal and perpendicular to a fixed vertical: one equation twice. 4 − 1 = 3
         foreach (double length in new[] { 1e-3, 1e-5 })
@@ -198,7 +198,7 @@ public class SingularConfigurationTests
             var shortLine = new ConstrainedSketch().Line("h", new(0, 0), new(10, 0)).Line("v", new(0, 0), new(0, 10)).Line("s", new(3, 3), new(3 + length, 3 + length / 3))
                 .Fix("fh", "h").Fix("fv", "v").Parallel("par", "h", "s").Perpendicular("perp", "v", "s").Solve();
             Assert.Equal(3, shortLine.Value.DegreesOfFreedom);
-            Assert.Equal(["perp", "fh", "fv", "par"], Assert.Single(shortLine.Value.Issues).Ids.AsEnumerable());
+            Assert.Equal(["perp", "fh", "fv", "par"], Assert.Single(shortLine.Value.Diagnostics).Ids.AsEnumerable());
         }
 
         // A symmetric pair both on a free axis: their middle is on it already ('s' partly redundant), and the pair at one
@@ -206,13 +206,13 @@ public class SingularConfigurationTests
         var symmetric = new ConstrainedSketch().Line("ax", new(-10, 0.1), new(10, -0.2)).Point("p", new(1, 0)).Point("q", new(3, 0.1))
             .On("op", "p", "ax").On("oq", "q", "ax").Symmetric("s", "p", "q", "ax").Solve();
         Assert.Equal(5, symmetric.Value.DegreesOfFreedom);
-        Assert.Equal(["s", "op", "oq"], Assert.Single(symmetric.Value.Issues).Ids.AsEnumerable());
+        Assert.Equal(["s", "op", "oq"], Assert.Single(symmetric.Value.Diagnostics).Ids.AsEnumerable());
 
         // A symmetric pair drawn on its fixed axis is a pair at one point, anywhere: 2 freedoms (1 with P on the axis)
         var onAxis = Solved(new ConstrainedSketch().Line("ax", new(-10, 0), new(10, 0)).Point("p", new(2, 0)).Point("q", new(2.5, 0))
             .Fix("fa", "ax").Symmetric("s", "p", "q", "ax"));
         Assert.Equal(2, onAxis.DegreesOfFreedom);
-        Assert.Empty(onAxis.Issues);
+        Assert.Empty(onAxis.Diagnostics);
         Assert.Equal(1, Solved(onAxis.Sketch.On("op", "p", "ax")).DegreesOfFreedom);
     }
 
@@ -226,11 +226,11 @@ public class SingularConfigurationTests
         // direction was judged as if it meant something; it was not converged (or degenerate, with s first)
         var first = new ConstrainedSketch().Line("h", new(0, 0), new(10, 0)).Line("s", new(3, 3), new(3 + length, 3 + length / 3))
             .Fix("fh", "h").Parallel("par", "h", "s").Perpendicular("perp", "h", "s").Solve();
-        Assert.Equal(SketchCodes.Conflicting, first.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, first.Error!.Code);
         Assert.Contains("Where 'perp' holds, 'par' is", first.Error.Message);
         var second = new ConstrainedSketch().Line("h", new(0, 0), new(10, 0)).Line("s", new(3, 3), new(3 + length, 3 + length / 3))
             .Fix("fh", "h").Parallel("par", "s", "h").Perpendicular("perp", "s", "h").Solve();
-        Assert.Equal(SketchCodes.Conflicting, second.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, second.Error!.Code);
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public class SingularConfigurationTests
             var v = Solved(sketch);
             return string.Join("\n", [v.DegreesOfFreedom.ToString(System.Globalization.CultureInfo.InvariantCulture),
                                       .. v.FreeEntities.Select(f => f.Id + ":" + string.Join(",", f.Coordinates)),
-                                      .. v.Issues.Select(i => i.Message + string.Join(",", i.Ids)), .. Bits(v).Select(b => b.ToString(System.Globalization.CultureInfo.InvariantCulture))]);
+                                      .. v.Diagnostics.Select(i => i.Message + string.Join(",", i.Ids)), .. Bits(v).Select(b => b.ToString(System.Globalization.CultureInfo.InvariantCulture))]);
         }
 
         string expected = Print(ClassicSketches.Build([.. entities, .. constraints]));

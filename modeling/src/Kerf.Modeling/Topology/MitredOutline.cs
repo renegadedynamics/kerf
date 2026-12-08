@@ -87,7 +87,7 @@ internal sealed class MitredOutline
             if (!s.IsArc)
                 edges.Add(Edge.MakeLine(start, finish));
             else if (Math.Abs(Math.Abs(s.Sweep) - 2 * Math.PI) < 1e-9)
-                edges.Add(Edge.MakeCircle(s.Radius, new Plane(new Point3D(s.Cx, s.Cy, 0), zDir: new Vector3D(0, 0, Math.Sign(s.Sweep)))));
+                edges.Add(Edge.MakeCircle(s.Radius, new Plane(new Point3D(s.Cx, s.Cy, 0), zDirection: new Vector3D(0, 0, Math.Sign(s.Sweep)))));
             else
             {
                 var middle = Math.Atan2(s.Y0 - s.Cy, s.X0 - s.Cx) + s.Sweep / 2;
@@ -119,7 +119,7 @@ internal sealed class MitredOutline
     private static (Side[] Sides, double[] Turns, bool Merged)? Sides(Wire wire)
     {
         var edges = wire.OrderedEdges().ToList();
-        if (edges.Count == 0 || edges.Any(e => e.GeomType is not (GeomType.Line or GeomType.Circle)))
+        if (edges.Count == 0 || edges.Any(e => e.GeomType is not (GeometryKind.Line or GeometryKind.Circle)))
             return null;
         var sides = new List<Side>();
         (double X, double Y) previousEnd = default;
@@ -131,7 +131,7 @@ internal sealed class MitredOutline
             if (reversed)
                 (p0, p1, t0) = (p1, p0, -t1);
             previousEnd = (p1.X, p1.Y);
-            if (e.GeomType == GeomType.Line)
+            if (e.GeomType == GeometryKind.Line)
                 sides.Add(new(false, p0.X, p0.Y, p1.X, p1.Y, Distance((p0.X, p0.Y), (p1.X, p1.Y)), t0.X, t0.Y, 0, 0, 0, 0));
             else
             {

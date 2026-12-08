@@ -58,11 +58,11 @@ internal sealed class ChamferApi
         var itr = new Iterator(wire);
         for (; itr.More(); itr.Next())
         {
-            if (e1.IsNull)
+            if (e1.IsDefault)
             {
                 e1 = ShapeCasts.Edge(itr.Value());
             }
-            else if (e2.IsNull)
+            else if (e2.IsDefault)
             {
                 e2 = ShapeCasts.Edge(itr.Value());
             }

@@ -172,22 +172,22 @@ public class Geom2d_CurvesPortTest
         Assert.Equal(1.0, anEllipse.MinorRadius);
 
         ParabolaCurve2D aParabola = new ParabolaCurve2D(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 2.0);
-        Assert.Equal(7.0, aParabola.WithFocal(7.0).Focal);
-        Assert.Equal(2.0, aParabola.Focal);
+        Assert.Equal(7.0, aParabola.WithFocalLength(7.0).FocalLength);
+        Assert.Equal(2.0, aParabola.FocalLength);
 
         LineCurve2D aLine = new LineCurve2D(new Point2D(0, 0), new Direction2D(1, 0));
-        LineCurve2D aMoved = aLine.WithLocation(new Point2D(3, 4));
-        AssertSamePoint(new Point2D(0, 0), aLine.Location);
-        AssertSamePoint(new Point2D(3, 4), aMoved.Location);
+        LineCurve2D aMoved = aLine.WithOrigin(new Point2D(3, 4));
+        AssertSamePoint(new Point2D(0, 0), aLine.Origin);
+        AssertSamePoint(new Point2D(3, 4), aMoved.Origin);
 
-        ConicCurve2D aConic = aCircle.WithLocation(new Point2D(1, 1));
-        AssertSamePoint(new Point2D(1, 1), aConic.Location);
-        AssertSamePoint(new Point2D(0, 0), aCircle.Location);
+        ConicCurve2D aConic = aCircle.WithOrigin(new Point2D(1, 1));
+        AssertSamePoint(new Point2D(1, 1), aConic.Origin);
+        AssertSamePoint(new Point2D(0, 0), aCircle.Origin);
 
         Curve2D aReversed = aCircle.Reversed();
         Assert.False(aReversed.IsFrozen);
-        Assert.True(aCircle.Position.YDirection.IsOpposite(((CircleCurve2D)aReversed).Position.YDirection, 1e-12));
-        Assert.True(aCircle.Position.YDirection.IsEqual(new Direction2D(0, 1), 1e-12));
+        Assert.True(aCircle.Frame.YDirection.IsOpposite(((CircleCurve2D)aReversed).Frame.YDirection, 1e-12));
+        Assert.True(aCircle.Frame.YDirection.IsEqual(new Direction2D(0, 1), 1e-12));
     }
 
     [Fact]
@@ -227,12 +227,12 @@ public class Geom2d_CurvesPortTest
         BSplineCurve2D aPeriodic = aCurve.WithPeriodic();
         Assert.True(aPeriodic.IsPeriodic);
         Assert.False(aCurve.IsPeriodic);
-        BSplineCurve2D aNotPeriodic = aPeriodic.WithNotPeriodic();
+        BSplineCurve2D aNotPeriodic = aPeriodic.WithNonPeriodic();
         Assert.False(aNotPeriodic.IsPeriodic);
         Assert.True(aPeriodic.IsPeriodic);
         AssertSamePoint(aPeriodic.Value(1.3), aNotPeriodic.Value(1.3), 1e-10);
 
-        BSplineCurve2D aRaised = aCurve.DegreeIncreased(5);
+        BSplineCurve2D aRaised = aCurve.WithDegree(5);
         Assert.Equal(5, aRaised.Degree);
         Assert.Equal(3, aCurve.Degree);
         AssertSamePoint(aMid, aRaised.Value(1.5), 1e-12);
@@ -245,7 +245,7 @@ public class Geom2d_CurvesPortTest
         AssertSamePoint(new Point2D(9, 9), aPoled.Pole(2));
         AssertSamePoint(new Point2D(1, 2), aCurve.Pole(2));
 
-        BSplineCurve2D aMovedPoint = aCurve.PointMoved(1.5, new Point2D(2.5, 2.0), 1, aCurve.PoleCount, out int aFirst, out _);
+        BSplineCurve2D aMovedPoint = aCurve.PointMoved(1.5, new Point2D(2.5, 2.0), 1, aCurve.ControlPointCount, out int aFirst, out _);
         Assert.True(aFirst > 0);
         AssertSamePoint(new Point2D(2.5, 2.0), aMovedPoint.Value(1.5), 1e-9);
         AssertSamePoint(aMid, aCurve.Value(1.5), 0.0);
@@ -261,7 +261,7 @@ public class Geom2d_CurvesPortTest
         aCurve.Freeze();
         Point2D aMid = aCurve.Value(0.5);
 
-        BezierCurve2D anIncreased = aCurve.Increased(5);
+        BezierCurve2D anIncreased = aCurve.WithDegree(5);
         Assert.Equal(5, anIncreased.Degree);
         Assert.Equal(3, aCurve.Degree);
         AssertSamePoint(aMid, anIncreased.Value(0.5), 1e-12);
@@ -270,9 +270,9 @@ public class Geom2d_CurvesPortTest
         AssertSamePoint(aMid, aSegment.Value(0.5), 1e-12);
         AssertSamePoint(new Point2D(0, 0), aCurve.StartPoint);
 
-        Assert.Equal(5, aCurve.PoleInsertedAfter(2, new Point2D(1.5, 2)).PoleCount);
-        Assert.Equal(3, aCurve.PoleRemoved(2).PoleCount);
-        Assert.Equal(4, aCurve.PoleCount);
+        Assert.Equal(5, aCurve.PoleInsertedAfter(2, new Point2D(1.5, 2)).ControlPointCount);
+        Assert.Equal(3, aCurve.PoleRemoved(2).ControlPointCount);
+        Assert.Equal(4, aCurve.ControlPointCount);
         Assert.True(aCurve.WithWeightOneBased(2, 3.0).IsRational);
         Assert.False(aCurve.IsRational);
     }
@@ -286,7 +286,7 @@ public class Geom2d_CurvesPortTest
         Assert.Equal(0.5, aTrim.FirstParameter);
 
         OffsetCurve2D anOffset = new OffsetCurve2D(CubicBSpline(), 0.5);
-        OffsetCurve2D aFar = anOffset.WithOffsetValue(2.0);
+        OffsetCurve2D aFar = anOffset.WithOffset(2.0);
         Assert.Equal(2.0, aFar.Offset);
         Assert.Equal(0.5, anOffset.Offset);
     }
@@ -369,7 +369,7 @@ public class Geom2d_CurvesPortTest
     {
         BSplineCurve2D aCurve = RationalBSpline();
 
-        Assert.Equal(aCurve.InternalPoles().AsSpan().ToArray(), aCurve.Poles.ToArray());
+        Assert.Equal(aCurve.InternalPoles().AsSpan().ToArray(), aCurve.ControlPoints.ToArray());
         Assert.Equal(aCurve.InternalKnots().AsSpan().ToArray(), aCurve.Knots.ToArray());
         Assert.Equal(aCurve.InternalMultiplicities().AsSpan().ToArray(), aCurve.Multiplicities.ToArray());
         Assert.Equal(aCurve.InternalKnotSequence().AsSpan().ToArray(), aCurve.KnotSequence.ToArray());
@@ -379,20 +379,20 @@ public class Geom2d_CurvesPortTest
         Assert.Equal(aCurve.InternalWeightsArray().AsSpan().ToArray(), aCurve.Weights.ToArray());
 
         // A later internal change doesn't reach a list handed out before it
-        IReadOnlyList<Point2D> aPoles = aCurve.Poles;
+        IReadOnlyList<Point2D> aPoles = aCurve.ControlPoints;
         IReadOnlyList<double> aKnots = aCurve.Knots;
         aCurve.SetPole(2, new Point2D(42, 42));
         aCurve.SetKnot(2, 1.25);
         Assert.Equal(new Point2D(1, 2), aPoles[1]);
         Assert.Equal(1.0, aKnots[1]);
-        Assert.Equal(new Point2D(42, 42), aCurve.Poles[1]);
+        Assert.Equal(new Point2D(42, 42), aCurve.ControlPoints[1]);
 
         // Non-rational: Weights() is null, WeightsArray() is ones
         BSplineCurve2D aPlain = CubicBSpline();
         Assert.Null(aPlain.WeightsOrNull());
         Assert.Null(aPlain.InternalWeights());
         Assert.All(aPlain.Weights.ToArray(), w => Assert.Equal(1.0, w));
-        Assert.Equal(aPlain.PoleCount, aPlain.Weights.Count);
+        Assert.Equal(aPlain.ControlPointCount, aPlain.Weights.Count);
     }
 
     [Fact]
@@ -400,14 +400,14 @@ public class Geom2d_CurvesPortTest
     {
         BezierCurve2D aCurve = new BezierCurve2D(Arr(new Point2D(0, 0), new Point2D(1, 1), new Point2D(2, 0)),
                                                            Arr(1.0, 2.0, 1.0));
-        Assert.Equal(aCurve.InternalPoles().AsSpan().ToArray(), aCurve.Poles.ToArray());
+        Assert.Equal(aCurve.InternalPoles().AsSpan().ToArray(), aCurve.ControlPoints.ToArray());
         Assert.Equal(new[] { 0.0, 1.0 }, aCurve.Knots.ToArray());
         Assert.Equal(new[] { 3, 3 }, aCurve.Multiplicities.ToArray());
         Assert.Equal(new[] { 0.0, 0.0, 0.0, 1.0, 1.0, 1.0 }, aCurve.KnotSequence.ToArray());
         Assert.Equal(new[] { 1.0, 2.0, 1.0 }, aCurve.WeightsOrNull()!.ToArray());
         Assert.Equal(new[] { 1.0, 2.0, 1.0 }, aCurve.Weights.ToArray());
 
-        IReadOnlyList<Point2D> aPoles = aCurve.Poles;
+        IReadOnlyList<Point2D> aPoles = aCurve.ControlPoints;
         aCurve.SetPole(2, new Point2D(5, 5));
         Assert.Equal(new Point2D(1, 1), aPoles[1]);
 
@@ -484,14 +484,14 @@ public class Geom2d_CurvesPortTest
         NCollection_Array1<double> aKnots = Arr(0.0, 1.0, 2.0, 3.0, 4.0);
         NCollection_Array1<int> aMults = Arr(4, 2, 2, 2, 2);
         BSplineCurve2D aCurve = new BSplineCurve2D(aPoles, aKnots, aMults, 3);
-        Assert.Equal(global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(3, false, aCurve.InternalMultiplicities()), aCurve.PoleCount);
+        Assert.Equal(global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(3, false, aCurve.InternalMultiplicities()), aCurve.ControlPointCount);
 
         aCurve.IncreaseDegree(4);
         int anExpected = global::Kerf.Engine.Geometry.Splines.BSplCLib.NbPoles(aCurve.Degree, false, aCurve.InternalMultiplicities());
-        myOutput.WriteLine($"after IncreaseDegree(4): {aCurve.PoleCount} poles, multiplicities "
+        myOutput.WriteLine($"after IncreaseDegree(4): {aCurve.ControlPointCount} poles, multiplicities "
                            + $"[{string.Join(", ", aCurve.Multiplicities)}] need {anExpected}");
         // OCCT: the pole count doesn't match the multiplicities
-        Assert.NotEqual(anExpected, aCurve.PoleCount);
+        Assert.NotEqual(anExpected, aCurve.ControlPointCount);
 
         // Unclamped at both ends, BSplCLib::IncreaseDegree writes past the new poles (native OCCT, whose
         // NCollection range checks are on, throws Standard_OutOfRange too)

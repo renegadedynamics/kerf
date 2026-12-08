@@ -33,7 +33,7 @@ internal class MakeSolid : MakeShape
         _makeSolid = new LibraryMakeSolid();
     }
 
-    public MakeSolid(in CompSolid s)
+    public MakeSolid(in CompositeSolid s)
     {
         _makeSolid = new LibraryMakeSolid(s);
         TakeResult();
@@ -102,7 +102,7 @@ internal class MakeSolid : MakeShape
     /// <summary>True if the face <paramref name="s"/> was deleted (BRepLib's face status).</summary>
     public override bool IsDeleted(in Shape s)
     {
-        if (s.Type == ShapeType.Face)
+        if (s.Type == ShapeKind.Face)
         {
             LibraryShapeModification status = _makeSolid.FaceStatus(ShapeCasts.Face(s));
 

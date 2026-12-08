@@ -35,7 +35,7 @@ public class GccAna_Circ2d3TanTests
     /// <summary>The position of the solution relative to a circle, as GccEnt names it.</summary>
     private static global::Kerf.Engine.Construction.Constraints.Qualifier Classify(in Circle2D theSol, in Circle2D theArg)
     {
-        double d = theSol.Location.DistanceTo(theArg.Location);
+        double d = theSol.Origin.DistanceTo(theArg.Origin);
         double r = theSol.Radius;
         double R = theArg.Radius;
         if (Math.Abs(d - (R + r)) <= Tol)
@@ -56,7 +56,7 @@ public class GccAna_Circ2d3TanTests
     /// <summary>The side of a line the solution is on: enclosed on the left, outside on the right.</summary>
     private static global::Kerf.Engine.Construction.Constraints.Qualifier Classify(in Circle2D theSol, in Line2D theArg)
     {
-        double aCross = theArg.Direction.XY() ^ (theSol.Location.XY() - theArg.Location.XY());
+        double aCross = theArg.Direction.XY() ^ (theSol.Origin.XY() - theArg.Origin.XY());
         return aCross > 0.0 ? global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosed : global::Kerf.Engine.Construction.Constraints.Qualifier.Outside;
     }
 
@@ -85,10 +85,10 @@ public class GccAna_Circ2d3TanTests
                         Assert.NotEqual(global::Kerf.Engine.Construction.Constraints.Qualifier.Noqualifier, Classify(aSol, anArg.C));
                         break;
                     case 1:
-                        Assert.Equal(aSol.Radius, anArg.L.DistanceTo(aSol.Location), Tol);
+                        Assert.Equal(aSol.Radius, anArg.L.DistanceTo(aSol.Origin), Tol);
                         break;
                     default:
-                        Assert.Equal(aSol.Radius, aSol.Location.DistanceTo(anArg.P), Tol);
+                        Assert.Equal(aSol.Radius, aSol.Origin.DistanceTo(anArg.P), Tol);
                         break;
                 }
                 if (aSame[k](i) || theSkipTangency == k + 1)
@@ -97,12 +97,12 @@ public class GccAna_Circ2d3TanTests
                 }
                 aTangency[k](i, out double aParSol, out double aParArg, out Point2D aPnt);
                 // the tangency point is on the solution, at ParSol
-                Assert.Equal(aSol.Radius, aSol.Location.DistanceTo(aPnt), Tol);
+                Assert.Equal(aSol.Radius, aSol.Origin.DistanceTo(aPnt), Tol);
                 AssertNear(aPnt, global::Kerf.Engine.Geometry.ElCLib.Value(aParSol, aSol));
                 switch (anArg.Kind)
                 {
                     case 0:
-                        Assert.Equal(anArg.C.Radius, anArg.C.Location.DistanceTo(aPnt), Tol);
+                        Assert.Equal(anArg.C.Radius, anArg.C.Origin.DistanceTo(aPnt), Tol);
                         AssertNear(aPnt, global::Kerf.Engine.Geometry.ElCLib.Value(aParArg, anArg.C));
                         break;
                     case 1:
@@ -270,7 +270,7 @@ public class GccAna_Circ2d3TanTests
         for (int i = 1; i <= aSolver.SolutionCount; i++)
         {
             // the centres are on the bisectors of the axes
-            Point2D aP = aSolver.ThisSolution(i).Location;
+            Point2D aP = aSolver.ThisSolution(i).Origin;
             Assert.Equal(Math.Abs(aP.X), Math.Abs(aP.Y), Tol);
         }
     }
@@ -312,7 +312,7 @@ public class GccAna_Circ2d3TanTests
         CheckSolutions(aSolver, Arg.Of(aQ1), Arg.Of(aQ2), Arg.Of(aQ3));
         Assert.Equal(1, aSolver.SolutionCount);
         Assert.Equal(1.0, aSolver.ThisSolution(1).Radius, Tol);
-        AssertNear(new Point2D(1.0, 1.0), aSolver.ThisSolution(1).Location);
+        AssertNear(new Point2D(1.0, 1.0), aSolver.ThisSolution(1).Origin);
     }
 
     [Fact]
@@ -418,7 +418,7 @@ public class GccAna_Circ2d3TanTests
         for (int i = 1; i <= 2; i++)
         {
             Assert.Equal(2.0, aSolver.ThisSolution(i).Radius, Tol);
-            Assert.Equal(Math.Sqrt(3.0), Math.Abs(aSolver.ThisSolution(i).Location.X), Tol);
+            Assert.Equal(Math.Sqrt(3.0), Math.Abs(aSolver.ThisSolution(i).Origin.X), Tol);
         }
     }
 
@@ -429,7 +429,7 @@ public class GccAna_Circ2d3TanTests
         AnalyticCirc2d3Tan aSolver = new(aP1, aP2, aP3, Tol);
         CheckSolutions(aSolver, Arg.Of(aP1), Arg.Of(aP2), Arg.Of(aP3));
         Assert.Equal(1, aSolver.SolutionCount);
-        AssertNear(new Point2D(1.0, 1.0), aSolver.ThisSolution(1).Location);
+        AssertNear(new Point2D(1.0, 1.0), aSolver.ThisSolution(1).Origin);
         Assert.Equal(Math.Sqrt(2.0), aSolver.ThisSolution(1).Radius, Tol);
         aSolver.WhichQualifier(1, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ1, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ2, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ3);
         Assert.Equal((global::Kerf.Engine.Construction.Constraints.Qualifier.Noqualifier, global::Kerf.Engine.Construction.Constraints.Qualifier.Noqualifier, global::Kerf.Engine.Construction.Constraints.Qualifier.Noqualifier), (aQ1, aQ2, aQ3));

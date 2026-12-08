@@ -47,7 +47,7 @@ public class GCOracleTests(ITestOutputHelper output)
         using var aNX = aNPos.XDirection();
         using var aNZXYZ = aNZ.XYZ();
         using var aNXXYZ = aNX.XYZ();
-        theOracle.Same(Oracle.FromNative(aNLoc).XYZ(), aCirc.Location.XYZ(), theWhat + " center", theTolerance);
+        theOracle.Same(Oracle.FromNative(aNLoc).XYZ(), aCirc.Origin.XYZ(), theWhat + " center", theTolerance);
         theOracle.Same(Oracle.FromNative(aNZXYZ), aCirc.Axis.Direction.XYZ(), theWhat + " normal", theTolerance);
         theOracle.Same(Oracle.FromNative(aNXXYZ), aCirc.XAxis.Direction.XYZ(), theWhat + " X direction",
                        theTolerance);

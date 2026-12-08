@@ -1,5 +1,7 @@
 # Python → .NET name map
 
+**Names: [`docs/name-map/public.tsv`](../../docs/name-map/public.tsv)** (its `build123d` column), kept current by tests since 0.11 (unit R1); 0.11's renames are [`docs/name-map/renames/0.11.0.tsv`](../../docs/name-map/renames/0.11.0.tsv). This page explains the differences in behaviour and idiom.
+
 The port uses .NET naming: PascalCase members, properties for values, and methods for computations.
 The tables below list only names that differ in more than case. A Python member that changes the
 object has an immutable counterpart that returns a new value (see [design.md](design.md)). They map Python build123d
@@ -8,7 +10,7 @@ changes are listed for Bento in [10m2-bento.md](10m2-bento.md).
 
 ## Enums
 
-Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millimeter` (`Unit.Millimeter.Symbol()` gives `"mm"`). `Intrinsic` and
+Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUnit.Millimeter` (the kernel's, since 0.11; `LengthUnit.Millimeter.Symbol()` gives `"mm"`). `Intrinsic` and
 `Extrinsic` keep their axis names (`Intrinsic.XYZ`). A parameter that accepts either one is a
 `RotationOrder`, which both convert to implicitly.
 
@@ -39,7 +41,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `axis.position = …`, `axis.direction = …` | `axis.WithPosition(…)`, `axis.WithDirection(…)` |
 | `axis & other` (returns a union of types) | `axis.Intersect(other)`: an `IGeometry?`; pattern-match with `is Vector v` |
 | `location.position = …`, `.orientation = …` | `WithPosition(…)`, `WithOrientation(…)` |
-| `location ** n` | `location.Pow(n)` |
+| `location ** n` | `location.Power(n)` |
 | `tuple(location)` | `var (position, orientation) = location;` |
 | `location.wrapped` | `ToPlacement()` (the kernel's placement), `ToTransform3D()` |
 | `Rot` | `Rotation` (or `using Rot = Kerf.Modeling.Rotation;`) |
@@ -47,7 +49,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `Plane(origin, x_dir, y_dir=…)` | `Plane.FromXAndYDirections(origin, xDir, yDir)` |
 | `Plane([p0, p1, p2])` | `Plane.ThroughPoints(p0, p1, p2)` |
 | `Plane.front`, `.isometric`, … | `Plane.Front`, `Plane.Isometric`, … (cached; planes are immutable) |
-| `plane.origin = …`, `.x_dir = …`, `.y_dir = …` | `WithOrigin(…)`, `WithXDir(…)`, `WithYDir(…)` |
+| `plane.origin = …`, `.x_dir = …`, `.y_dir = …` | `WithOrigin(…)`, `WithXDirection(…)`, `WithYDirection(…)` |
 | `plane.move(loc)` | `plane.Moved(loc)` |
 | `plane.wrapped`, `.to_gp_ax3()`, `.to_gp_ax2()` | `ToPlane3D()`, `ToCoordinateSystem()`, `ToFrame3D()` |
 | `plane.shift_origin((x, y))` (local coordinates) | `ShiftOriginBy(x, y)`; `ShiftOrigin(point)` takes a global point |
@@ -65,7 +67,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `GeomEncoder` (JSON) | Not yet ported |
 | `Vector(vertex)` | `vertex.Point` |
 | `Plane(face)`, `BoundBox(shape)` | `new Plane(face)`, `shape.Bounds()` |
-| `plane.to_local_coords(shape)` | `plane.ToLocalCoords(shape)` (keeps the shape's class) |
+| `plane.to_local_coords(shape)` | `plane.ToLocalCoordinates(shape)` (keeps the shape's class) |
 
 ## Topology
 
@@ -84,8 +86,8 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `vertex()`, `edge()`, `wire()`, `face()`, `shell()`, `solid()`, `compound()` | `SingleVertex()`, `SingleEdge()`, … `SingleCompound()` (a method can't share its type's name) |
 | `locate(loc)`, `move(loc)`, `shape.location = …` | `Located(loc)`, `Moved(loc)`, `WithLocation(loc)`: copies |
 | `shape.label = …`, `.color = …` | `WithLabel(…)`, `WithColor(…)` |
-| `relocate`, `clean()`, `fix()`, `mirror()`, `rotate()`, `scale()`, `translate()` | `Clean()`, `Fix()`, `Mirror()`, `Rotate()`, `Scale()`, `Translate()`: copies of the caller's class |
-| `a + b`, `a - b`, `a & b` on a Part, Sketch or Curve | The same operators, typed (`Part + Shape` is a `Part`), or the methods `Add`, `Subtract`, `Common`, which give a `Result<T>` |
+| `relocate`, `clean()`, `fix()`, `mirror()`, `rotate()`, `scale()`, `translate()` | `Clean()`, `Fix()`, `Mirror()`, `Rotated()`, `Scale()`, `Translated()`: copies of the caller's class |
+| `a + b`, `a - b`, `a & b` on a Part, Sketch or Curve | The same operators, typed (`Part + Shape` is a `Part`), or the methods `Add`, `Subtract`, `Intersect`, which give a `Result<T>` |
 | `a + b`, `a - b`, `a & b` on a Solid, Face, Edge… | The same operators, giving the kernel's result as a `Shape` (one solid or a compound, a wire or a compound); `Fuse`, `Cut`, `Intersect` as in Python |
 | `shape + None` | Not allowed: a null operand throws `ArgumentNullException`; add nothing with an empty list |
 | `loc * shape`, `[locs] * shape` | The same operators, keeping the shape's class |
@@ -94,13 +96,13 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `edge.trim(a, b)` with floats or points | `Trim(a, b)`: each a `CurvePosition`, from a `double`, a `Vector` or a `Vertex` |
 | `ShapeList.first`, `.last`, `shapes[-1]` | LINQ's `First()`, `Last()`; `shapes[^1]` |
 | `filter_by(lambda)`, `sort_by(lambda)` | LINQ's `Where(e => …)`, `OrderBy(e => …)` (then `ToShapeList()` for a list) |
-| `filter_by(GeomType.LINE)`, `filter_by(Axis.Z)`, `filter_by(Plane.XY)`, `reverse=True` | `Where(GeomType.Line)`, `ParallelTo(Axis.Z)`, `ParallelTo(Plane.XY)`; `WhereNot(…)`, `NotParallelTo(…)` |
+| `filter_by(GeometryKind.LINE)`, `filter_by(Axis.Z)`, `filter_by(Plane.XY)`, `reverse=True` | `Where(GeometryKind.Line)`, `ParallelTo(Axis.Z)`, `ParallelTo(Plane.XY)`; `WhereNot(…)`, `NotParallelTo(…)` |
 | `filter_by(Edge.is_closed)` (a `property`, or its name) | `Where(e => e.IsClosed)`; names aren't taken (unit 10M2) |
 | `filter_by_position(Axis.Z, min, max, inclusive=(a, b))` | `Between(Axis.Z, min, max, includeMinimum: a, includeMaximum: b)` |
 | `sort_by(Axis.Z)`, `sort_by(SortBy.AREA)`, `reverse=True` | `OrderBy(Axis.Z)`, `OrderBy(ShapeKey.Area)`; `OrderByDescending(…)` |
 | `sort_by_distance(other)` | `OrderByDistanceTo(other)`, `OrderByDescendingDistanceTo(other)` |
 | `group_by(Axis.Z)`, `group_by(SortBy.LENGTH)`, `group_by(lambda)` | `GroupBy(Axis.Z)`, `GroupBy(ShapeKey.Length)`, `GroupByValue(e => …)`: a `ShapeGroups<T, TKey>`; `GroupByConvexity()` for the enum |
-| `list > Axis.Z`, `list < Axis.Z`, `list | GeomType.LINE`, `list >> Axis.Z`, `list << Axis.Z` | `OrderBy(Axis.Z)`, `OrderByDescending(Axis.Z)`, `Where(GeomType.Line)`, `GroupBy(Axis.Z).Last()`, `GroupBy(Axis.Z).First()` |
+| `list > Axis.Z`, `list < Axis.Z`, `list | GeometryKind.LINE`, `list >> Axis.Z`, `list << Axis.Z` | `OrderBy(Axis.Z)`, `OrderByDescending(Axis.Z)`, `Where(GeometryKind.Line)`, `GroupBy(Axis.Z).Last()`, `GroupBy(Axis.Z).First()` |
 | (none: a Kerf addition) | `Selector`, a selection as a value (`Edges().GroupBy(Axis.Z).Last()`) that applies to a changed model; `Selector.For(shape, picked)` finds selectors for a picked face, edge or vertex, or a set of them (the guide's section 4) |
 | `list + list`, `list - list`, `list & list` | `AddRange`, `Except`, `Intersect` (a `ShapeList`) |
 | `compound.get_type(Solid)` | `ElementsOfType<Solid>()` |
@@ -111,7 +113,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `warnings.warn` | `using var w = Warnings.Capture();` then `w.Messages`: per operation, not global |
 | `topo_explore_connected_edges`, `edges_to_wires`, … | `edge.ConnectedEdges`, `edge.ConnectedFaces`, `Wire.Combine`, …; `Vertex.CommonVertex` |
 | `topo_distance_to(shapes)` | Internal |
-| `show_topology("Face")` | `ShowTopology(ShapeType.Face)` |
+| `show_topology("Face")` | `ShowTopology(ShapeKind.Face)` |
 | `filter_by_value(Edge.length, 3)` | `WithValue(e => e.Length, 3)` or `WithValue(ShapeKey.Length, 3)`; `WithoutValue(…)` for the rest |
 | `ShapeHistory.merge` (in place), on `ModelHistory` | `Merge` returns a new record |
 | `shape.mesh(tol)` (in place) | Not ported: a shape holds no mesh; `Triangulate` gives one (unit 10M1) |
@@ -129,11 +131,11 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `mode=Mode.PRIVATE` | Not ported |
 | `box.box_height`, `rect.rectangle_height` | `Height`, `Height` (as Python names them) |
 | `Line(p1, p2)`, `Polyline(*pts, close=…)` | `new Line(p1, p2)`, `new Polyline(pts, close: …)` or `new Polyline(p1, p2, …)` |
-| `CenterArc(c, r, start, arc_size)` with a float or a limit (`Shape`, `Axis`, …) | Two overloads: `double arcSize`, or a `CurveLimit` (from a shape, axis, location, plane or point); the same for `JernArc`, the conic arcs and `PolarLine`'s length |
+| `CenterArc(c, r, start, arc_size)` with a float or a limit (`Shape`, `Axis`, …) | Two overloads: `double arcSize`, or a `CurveExtent` (from a shape, axis, location, plane or point); the same for `TangentRadiusArc`, the conic arcs and `PolarLine`'s length |
 | `ConstrainedArcs(…, selector=lambda arcs: …)` | `new ConstrainedArcs(…, selector: arcs => …)`, the selector returning edges; `center_on` with two targets is `ConstrainedArcs.CenteredOn(…)` |
 | `GridLocations(…) * Circle(1)` | The same operator over the `LocationList` |
 | `Text(txt, font_size, font=, font_path=, font_style=, text_align=(h, v), align=, path=, position_on_path=, single_line_width=, rotation=)` | `new Text(txt, fontSize, font, fontPath, fontStyle, textAlign: (h, v), align, path, positionOnPath, singleLineWidth, rotation)`; `Operations.MakeText(…)` for a `Result<Text>` (unit 13E) |
-| `text.txt`, `.font_size`, `.font`, `.font_path`, `.text_path`, … | `Txt`, `FontSize`, `Font`, `FontPath`, `TextPath`, …: the font and path used, as build123d resolves them (`FontPath` null for Kerf's own Liberation Sans) |
+| `text.txt`, `.font_size`, `.font`, `.font_path`, `.text_path`, … | `Content`, `FontSize`, `Font`, `FontPath`, `TextPath`, …: the font and path used, as build123d resolves them (`FontPath` null for Kerf's own Liberation Sans) |
 | `Compound.make_text(…)` | `Operations.MakeText(…).Value.Shape`: the text's compound |
 | `FontManager().available_fonts()`, `find_font(name, style)`, `register_font(path)` | The kernel's `FontLibrary.System.Fonts`, `FontLibrary.System.Find(name, style)`, `FontLibrary.Scan(folders)` or `Font.Read(stream)` (`Kerf.Fonts`) |
 | An object that can't be made from its values (`ValueError`, `RuntimeError`, an OCCT error: `Triangle(a=1, b=1, c=3)`, `RadiusArc` too small, a `Spline` through points too close) | `ModelingException` (an `InvalidOperationException`), carrying the error a `Result` would: `Error`, with its `Code`, and `Diagnostics`. An argument wrong on its own (a null, too few points, a missing angle) stays an `ArgumentException` (kernel decision 2013) |
@@ -148,13 +150,13 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `extrude(…, until=Until.NEXT, target=t)` | `Extrude(face, Until.Next, t, options)` |
 | `sweep(…, multisection=, is_frenet=, transition=, normal=, binormal=, clean=)` | `Sweep(sections, path, new SweepOptions { … })` |
 | `offset(…, openings=, kind=, side=, closed=, min_edge_length=)` | `Offset(obj, amount, new OffsetOptions { Openings = [..], Kind = …, … })`; `Kind.Arc` or `Kind.Intersection`: `Kind.TANGENT` has no counterpart (it gave the mitre's result or nothing in 2D, and 3D offsets refused it; kernel decision 1982) |
-| `thicken(…, normal_override=, both=, clean=)` | `Thicken(faces, amount, new ThickenOptions { … })` |
+| `thicken(…, normal_override=, both=, clean=)` | `Thicken(faces, amount, new ModelThickenOptions { … })` |
 | A failure (`ValueError`, `RuntimeError` from fillet, chamfer, offset, loft, draft) | A failed `Result<T>` with a code (`ModelingDiagnostics`) from the operation (`Fillet`, `Extrude`, …; unit 10M3) |
 | `DraftAngleError` | A failed `Result<Part>`, code `modeling.draft-failed`, the face as the diagnostic's shape |
 | A union return (`Part \| Sketch \| Curve \| Compound`) | Typed for a Part, Sketch or Curve given (`Mirror(part)` is a `Part`); `Compound` for a mix, a `Part`, `Sketch` or `Curve` at run time by Python's dimension rule |
 | `chamfer`/`fillet` of edges, of vertices | `Part`, and `ModelShape` (a `Sketch` or `Curve`) |
 | (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { TightCorners = TightCorners.Collapse })`: a chamfer past corners tighter than its length, collapsing them to points (the kernel's `docs/chamfer-corners.md`) |
-| (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { TimeLimit = TimeSpan.FromMinutes(2) })`: the time Kerf's own construction may take where OCCT's chamfer fails (20 s by default; `Timeout.InfiniteTimeSpan` for none; the guide's section 5) |
+| (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { Timeout = TimeSpan.FromMinutes(2) })`: the time Kerf's own construction may take where OCCT's chamfer fails (20 s by default; `Timeout.InfiniteTimeSpan` for none; the guide's section 5) |
 | (none: build123d has no equivalent; a Kerf addition) | `MakeRegions(curves, plane)`: a face for every bounded region of curves in one plane, crossing, overlapping or with tails, as Fusion's profiles, in a stable order; a `Result<Sketch>` warning of curves that enclose nothing (the guide's section 3) |
 | (none: build123d has no constraint solver; a Kerf addition) | `Kerf.Sketching`, a package of its own over Kerf.Modeling: `new ConstrainedSketch(plane)`, its points, lines, circles and arcs drawn roughly with ids, constraints and driving or driven dimensions, then `Solve()`, a `Result<SketchSolution>` whose `Edges()` `MakeFace` and `MakeRegions` take (the guide's section 10) |
 | `project(points, workplane)` | `ProjectPoints(points, workplane)`, returning the points |
@@ -171,23 +173,23 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `import_stl(path, model_unit)` | `Importers.ImportStl(stream or path, modelUnit, limits, token)`: a `Face` holding the triangles |
 | (none) | `Importers.ImportGltf(stream or path, modelUnit, limits, token)`: parts and assemblies with names and colours |
 | `export_brep(shape, path)` | `Exporters3D.ExportBrep(shape, stream or path)` |
-| `export_step(shape, path, unit, write_pcurves, precision_mode, timestamp=…)` | `Exporters3D.ExportStep(shape, stream or path, StepExportOptions, token)`: a `string` time stamp (`datetime.isoformat()`'s); assemblies, product names and colours on the the kernel backend, natively the shape's compound alone |
-| `export_stl(shape, path, tolerance, angular_tolerance, ascii_format)` | `Exporters3D.ExportStl(shape, stream or path, StlExportOptions, token)` |
-| `export_gltf(shape, path, unit, binary, linear_deflection, angular_deflection)` | `Exporters3D.ExportGltf(shape, stream or path, GltfExportOptions, token)`; to a stream, a `.gltf` embeds its buffer |
-| `Mesher(unit).add_shape(shape, linear_deflection, angular_deflection)` then `write("x.3mf")` | `Exporters3D.Export3mf(shape, stream or path, ThreeMfExportOptions, token)` |
+| `export_step(shape, path, unit, write_pcurves, precision_mode, timestamp=…)` | `Exporters3D.ExportStep(shape, stream or path, StepWriteOptions, token)`: a `string` time stamp (`datetime.isoformat()`'s); assemblies, product names and colours on the the kernel backend, natively the shape's compound alone |
+| `export_stl(shape, path, tolerance, angular_tolerance, ascii_format)` | `Exporters3D.ExportStl(shape, stream or path, StlWriteOptions, token)` |
+| `export_gltf(shape, path, unit, binary, linear_deflection, angular_deflection)` | `Exporters3D.ExportGltf(shape, stream or path, GltfWriteOptions, token)`; to a stream, a `.gltf` embeds its buffer |
+| `Mesher(unit).add_shape(shape, linear_deflection, angular_deflection)` then `write("x.3mf")` | `Exporters3D.ExportThreeMf(shape, stream or path, ThreeMfWriteOptions, token)` |
 | `ExportDXF(version=DXF2013, unit=Unit.MM, color, line_weight, line_type)` | `new ExportDxf(DxfVersion.R2013, Unit.Millimeter, color, lineWeight, lineType, tolerance)`: immutable, each `Add…` returning a new exporter; `DxfVersion.R12` as well (kernel decision 2011) |
-| `exporter.add_layer(name, color=, line_weight=, line_type=)` | `AddLayer(name, color, lineWeight, lineType)`; a duplicate name, a forbidden character or a weight DXF hasn't got is `ArgumentException` |
-| `exporter.add_shape(shape or shapes, layer="")` | `AddShape(shape, layer)`, `AddShape(shapes, layer)`; the layer must have been added (`""` is `"0"`) |
-| `ExportDXF().add_shape(drawing.visible_lines).add_shape(drawing.hidden_lines, layer=…)` | `AddDrawing(lineDrawing, visibleLayer, hiddenLayer)`, from `Kerf.Drawing`'s `ProjectLines` |
+| `exporter.add_layer(name, color=, line_weight=, line_type=)` | `WithLayer(name, color, lineWeight, lineType)`; a duplicate name, a forbidden character or a weight DXF hasn't got is `ArgumentException` |
+| `exporter.add_shape(shape or shapes, layer="")` | `WithShape(shape, layer)`, `WithShape(shapes, layer)`; the layer must have been added (`""` is `"0"`) |
+| `ExportDXF().add_shape(drawing.visible_lines).add_shape(drawing.hidden_lines, layer=…)` | `WithDrawing(lineDrawing, visibleLayer, hiddenLayer)`, from `Kerf.Drawing`'s `ProjectLines` |
 | `exporter.write(path)` | `Write(stream or path, token)`: a `Result`, warning `modeling.dxf-not-planar` of edges off the XY plane; `WriteToString()` |
-| (none: text in an exported drawing) | `Kerf.Drawing`'s `DrawingNote.Make(text, position, NoteStyle)` and `LineDrawing.WithNotes(…)`; `ExportDxf(textOutput: TextOutput.Text)` or `ExportDxf(fillOutlines: false)` (unit 13N), `AddDrawing(…, notesLayer)`, `AddNotes(notes, layer)` (unit 13F2) |
+| (none: text in an exported drawing) | `Kerf.Drawing`'s `DrawingNote.Make(text, position, NoteStyle)` and `LineDrawing.WithNotes(…)`; `ExportDxf(textOutput: TextOutput.Text)` or `ExportDxf(fillOutlines: false)` (unit 13N), `WithDrawing(…, notesLayer)`, `WithNotes(notes, layer)` (unit 13F2) |
 | `TechnicalDrawing(designed_by, design_date, page_size, title, sub_title, drawing_number, sheet_number, drawing_scale, …)` | `new Sheet(pageSize, orientation) { TitleBlock = new TitleBlock { Title, PartNumber, Scale, Units, Date, Author, Sheet }, Views = [new SheetView(drawing, center, scale)] }.Draw()`: a `LineDrawing` in millimetres with the views on it, not a sketch of faces (`Kerf.Drawing`, unit 13F2) |
 | `PageSize.A4`, `PageSize.LETTER`, `LEGAL`, `LEDGER` | `Kerf.Drawing.PageSize.A4`, `Letter`, `Legal`, `Ledger`; and `AnsiC`, `AnsiD`, `AnsiE` (`AnsiA` is `Letter`, `AnsiB` `Ledger`) |
 | `LineType.HIDDEN`, `LineType.ISO_DASH`, … | `LineType.Hidden`, `LineType.IsoDash`, …; the DXF name from `Export2D.LineTypeDefinition(type).Name` |
 | `ColorIndex.RED`, … `LIGHT_GRAY` | `ColorIndex.Red`, … `LightGray` |
 | `Export2D.LINETYPE_DEFS`, `LTYPE_SCALE`, `DEFAULT_LINE_WEIGHT`, `PARAMETRIC_TOLERANCE` | `Export2D.LineTypeDefinition(type)`, `LineTypeScale(unit)`, `DefaultLineWeight`, `ParametricTolerance` |
-| (none: async I/O) | `Importers.ImportBrepAsync`, `ImportStepAsync`, `ImportStlAsync`, `ImportGltfAsync`, `Exporters3D.ExportBrepAsync`, `ExportStepAsync`, `ExportStlAsync`, `ExportGltfAsync`, `Export3mfAsync` and `ExportDxf.WriteAsync`, by stream or path, with a token: the file read into memory asynchronously, then parsed, or made in memory, then written asynchronously (unit 14G; guide.md section 8). The modelling operations have no async forms (guide.md section 9) |
-| `ValueError` from a reader | `ArgumentException`; past an `ImportLimits` limit, `InvalidDataException` |
+| (none: async I/O) | `Importers.ImportBrepAsync`, `ImportStepAsync`, `ImportStlAsync`, `ImportGltfAsync`, `Exporters3D.ExportBrepAsync`, `ExportStepAsync`, `ExportStlAsync`, `ExportGltfAsync`, `ExportThreeMfAsync` and `ExportDxf.WriteAsync`, by stream or path, with a token: the file read into memory asynchronously, then parsed, or made in memory, then written asynchronously (unit 14G; guide.md section 8). The modelling operations have no async forms (guide.md section 9) |
+| `ValueError` from a reader | `ArgumentException`; past an `ReadLimits` limit, `InvalidDataException` |
 | `FileNotFoundError` (no file, or `export_stl`'s missing folder) | `FileNotFoundException`, `DirectoryNotFoundException` (every exporter) |
 
 ## Not yet ported

@@ -57,7 +57,7 @@ public class BooleanClosedTests
 
     private static readonly BooleanOptions AsMade = new() { Simplify = false, CheckResult = false };
 
-    private static readonly UnifyOptions Clean = new() { Edges = true, Faces = true, ConcatBSplines = true, AllowInternalEdges = false, CheckResult = false };
+    private static readonly SimplifyOptions Clean = new() { MergeEdges = true, MergeFaces = true, ConcatBSplines = true, AllowInternalEdges = false, CheckResult = false };
 
     // Radius 50000, 1e-7 short: as OCCT's vertices have it the cut removes nothing and the common is empty, the other way
     // round and at each fuzzy value too, and both failed. Made with the crossings held apart, two ways agree, valid and
@@ -71,11 +71,11 @@ public class BooleanClosedTests
 
         // What the test stands on: the cut as first made is the cylinder whole, and proved wrong
         Shape first = BooleanOperations.Cut([cylinder], [tool], AsMade).Value.Shape;
-        Assert.NotNull(BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], first, 0));
+        Assert.NotNull(BooleanVolumes.Check(global::Kerf.Booleans.BooleanKind.Cut, [cylinder], [tool], first, 0));
 
         var checkedCut = BooleanOperations.Cut([cylinder], [tool], new BooleanOptions { Simplify = false });
         Assert.True(checkedCut.IsSuccess);
-        Assert.Contains(checkedCut.Diagnostics, static d => d.Code == BooleanOperations.BuiltWithCrossingsApart);
+        Assert.Contains(checkedCut.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithSeparateCrossingVertices);
 
         Shape cut = cylinder - tool;
         Assert.True(cut.IsValid);
@@ -141,7 +141,7 @@ public class BooleanClosedTests
         Shape made = Engine(common, cylinder, tool, 10, touches);
         Assert.Equal(0, Gaps(made));
 
-        Shape merged = made.Unify(Clean).Value.Shape;
+        Shape merged = made.Simplify(Clean).Value.Shape;
         // Edges were merged: the faces' boundaries have fewer between them
         Assert.True(merged.AllFaces().Sum(static f => f.AsShape().AllEdges().Length) < made.AllFaces().Sum(static f => f.AsShape().AllEdges().Length));
         Assert.Equal(0, Gaps(merged));

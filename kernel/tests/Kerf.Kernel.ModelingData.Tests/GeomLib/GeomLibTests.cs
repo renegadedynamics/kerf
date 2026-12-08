@@ -137,7 +137,7 @@ public class GeomLibTests
 
         global::Kerf.Engine.Geometry.Library.GeomLib.AxeOfInertia(aPoints, out Frame3D anAxe, out bool anIsSingular);
         Assert.False(anIsSingular);
-        Assert.True(anAxe.Direction.IsParallel(new Direction3D(-1, 0, 1), 1e-9));
+        Assert.True(anAxe.ZDirection.IsParallel(new Direction3D(-1, 0, 1), 1e-9));
 
         // Points on a line are singular
         NCollection_Array1<Point3D> aLine = new(1, 5);
@@ -216,7 +216,7 @@ public class GeomLibTests
         GeneralTransform2D aRotation = new(new Transform2D().WithRotation(new Point2D(0, 0), 0.3));
         Assert.IsType<CircleCurve2D>(global::Kerf.Engine.Geometry.Library.GeomLib.GTransform(aCircle, aRotation));
 
-        GeneralTransform2D anAffinity = GeneralTransform2D.Affinity(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 0.5);
+        GeneralTransform2D anAffinity = GeneralTransform2D.ScaleAlong(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 0.5);
         Curve2D? anEllipse = global::Kerf.Engine.Geometry.Library.GeomLib.GTransform(aCircle, anAffinity);
         Assert.IsType<BSplineCurve2D>(anEllipse);
         for (double t = 0; t < 6; t += 0.5)
@@ -230,8 +230,8 @@ public class GeomLibTests
         LineCurve2D aLine = new(new Point2D(0, 1), new Direction2D(1, 1));
         Curve2D? aLineImage = global::Kerf.Engine.Geometry.Library.GeomLib.GTransform(aLine, anAffinity);
         Assert.IsType<LineCurve2D>(aLineImage);
-        Assert.Equal(1.0, aLine.Location.Y);
-        Assert.Equal(0.5, ((LineCurve2D)aLineImage!).Location.Y, 1e-15);
+        Assert.Equal(1.0, aLine.Origin.Y);
+        Assert.Equal(0.5, ((LineCurve2D)aLineImage!).Origin.Y, 1e-15);
 
         Assert.Null(global::Kerf.Engine.Geometry.Library.GeomLib.GTransform(new OffsetCurve2D(aCircle, 0.1), anAffinity));
         Assert.Null(global::Kerf.Engine.Geometry.Library.GeomLib.GTransform(new ParabolaCurve2D(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 1.0),
@@ -290,7 +290,7 @@ public class GeomLibTests
         Assert.IsType<LineCurve2D>(aRes);
         Assert.NotSame(aLine, aRes);
         Assert.True(aRes!.Value(0).IsEqual(aLine.Value(2), 1e-15));
-        Assert.Equal(0.0, aLine.Location.X);
+        Assert.Equal(0.0, aLine.Origin.X);
 
         // A circle turned (direct and indirect)
         foreach (bool aSense in new[] { true, false })
@@ -549,10 +549,10 @@ public class GeomLibTests
     private static double Denominator(BSplineSurface theS, double theU, double theV)
     {
         Grid<double> aW = theS.Weights;
-        NCollection_Array2<Point3D> aP = new(1, theS.UPoleCount, 1, theS.VPoleCount);
-        for (int i = 1; i <= theS.UPoleCount; i++)
+        NCollection_Array2<Point3D> aP = new(1, theS.UControlPointCount, 1, theS.VControlPointCount);
+        for (int i = 1; i <= theS.UControlPointCount; i++)
         {
-            for (int j = 1; j <= theS.VPoleCount; j++)
+            for (int j = 1; j <= theS.VControlPointCount; j++)
             {
                 aP[i, j] = new Point3D(aW[i - 1, j - 1], 0, 0);
             }

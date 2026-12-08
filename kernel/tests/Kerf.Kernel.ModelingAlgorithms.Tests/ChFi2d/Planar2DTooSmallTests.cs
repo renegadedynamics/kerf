@@ -14,18 +14,18 @@ public class Planar2DTooSmallTests
     [Fact]
     public void A_fault_is_never_taken_as_a_size_too_small()
     {
-        // engine.fault is an exception that isn't OCCT's, a bug in the port: a larger size happening to build would hide
+        // kerf.engine-fault is an exception that isn't OCCT's, a bug in the port: a larger size happening to build would hide
         // it behind "a radius of … was shown to build there"
-        Assert.False(FilletOperations.Small(Diagnostic.Error(new DiagnosticCode("engine.fault"), "the engine failed")));
+        Assert.False(FilletOperations.Small(Diagnostic.Error(new DiagnosticCode("kerf.engine-fault"), "the engine failed")));
         Assert.False(FilletOperations.Small(Diagnostic.Error(new DiagnosticCode("engine.null-object"), "the engine failed")));
         Assert.False(FilletOperations.Small(Diagnostic.Error(new DiagnosticCode("engine.out-of-range"), "the engine failed")));
 
         // OCCT's own failures to build what it was asked may be, where a larger size is then shown to build
         Assert.True(FilletOperations.Small(Diagnostic.Error(new DiagnosticCode("engine.not-done"), "command not done")));
         Assert.True(FilletOperations.Small(Diagnostic.Error(new DiagnosticCode("engine.construction-error"), "the geometry can't be constructed")));
-        Assert.True(FilletOperations.Small(Diagnostic.Error(new DiagnosticCode("result.invalid"), "isn't valid")));
-        Assert.True(FilletOperations.Small(Diagnostic.Error(FilletOperations.TooSmall, "an edge under the tolerance")));
-        Assert.False(FilletOperations.Small(Diagnostic.Error(FilletOperations.LeavesSliver, "a sliver of an edge")));
+        Assert.True(FilletOperations.Small(Diagnostic.Error(new DiagnosticCode("kerf.invalid-result"), "isn't valid")));
+        Assert.True(FilletOperations.Small(Diagnostic.Error(FilletDiagnostics.TooSmall, "an edge under the tolerance")));
+        Assert.False(FilletOperations.Small(Diagnostic.Error(FilletDiagnostics.LeavesSliver, "a sliver of an edge")));
     }
 
     [Fact]
@@ -33,10 +33,10 @@ public class Planar2DTooSmallTests
     {
         // Round 8: OCCT's own failures say nothing of why, so neither does the message; a fault, a bug in the port, does,
         // so the message says it is one and the fault's own diagnostic follows the plain one
-        var fault = Diagnostic.Error(new DiagnosticCode("engine.fault"), "System.NullReferenceException: Object reference not set to an instance of an object.");
+        var fault = Diagnostic.Error(new DiagnosticCode("kerf.engine-fault"), "System.NullReferenceException: Object reference not set to an instance of an object.");
         var faulted = FilletOperations.PlainFailure(fault, "a fillet of radius 2", true, null, null);
         Assert.Equal(2, faulted.Length);
-        Assert.Equal(FilletOperations.Failed, faulted[0].Code);
+        Assert.Equal(FilletDiagnostics.Failed, faulted[0].Code);
         Assert.Equal("A fillet of radius 2 couldn't be built: the kernel's 2D fillet and chamfer builder failed through a fault in the kernel (a bug); its details follow.",
                      faulted[0].Message);
         Assert.Same(fault, faulted[1]);
@@ -61,17 +61,17 @@ public class Planar2DTooSmallTests
         FilletOperations.BuildProbe.Value = size => { if (size > 1e-9) throw new NullReferenceException("a bug planted by the test"); };
         try
         {
-            Result<Built<Face>> made = square.Fillet2D([corner], 1e-9);
+            Result<ShapeWithHistory<Face>> made = square.Fillet2D([corner], 1e-9);
             ImmutableArray<Diagnostic> all = made.Diagnostics;
             Assert.Equal(3, all.Length);
-            Assert.Equal(FilletOperations.Failed, all[0].Code);
+            Assert.Equal(FilletDiagnostics.Failed, all[0].Code);
             Assert.Equal("A fillet of radius 1E-09 couldn't be built at the corner at (10, 0, 0): the kernel's 2D fillet and chamfer builder failed there "
                          + "without saying why.", all[0].Message);
-            Assert.Equal(FilletOperations.FaultInterrupted, all[1].Code);
+            Assert.Equal(FilletDiagnostics.InterruptedByFault, all[1].Code);
             Assert.Equal("While trying a larger size (a fillet of radius 1E-07) at the corner at (10, 0, 0), the kernel met a fault (a bug); its details "
                          + "follow.", all[1].Message);
             Assert.True(all[1].Shapes[0].IsSame(corner));
-            Assert.Equal(new DiagnosticCode("engine.fault"), all[2].Code);
+            Assert.Equal(new DiagnosticCode("kerf.engine-fault"), all[2].Code);
             Assert.Contains("a bug planted by the test", all[2].Message, StringComparison.Ordinal);
         }
         finally
@@ -90,20 +90,20 @@ public class Planar2DTooSmallTests
         FilletOperations.GapProbe.Value = () => throw new NullReferenceException("a bug planted by the test");
         try
         {
-            Result<Built<Face>> made = rectangle.Fillet2D(right, 0.99999999);
+            Result<ShapeWithHistory<Face>> made = rectangle.Fillet2D(right, 0.99999999);
             Assert.True(made.TryGetInvalid(out _));
             ImmutableArray<Diagnostic> all = made.Diagnostics;
-            Assert.Equal(new DiagnosticCode("result.invalid"), all[0].Code);
+            Assert.Equal(new DiagnosticCode("kerf.invalid-result"), all[0].Code);
             Diagnostic notice = Assert.Single(all, static d => d.Message.StartsWith("While reading the face it made for a sliver", StringComparison.Ordinal));
-            Assert.Equal(FilletOperations.FaultInterrupted, notice.Code);
-            Assert.Contains(all, static d => d.Code.Value == "engine.fault" && d.Message.Contains("a bug planted by the test", StringComparison.Ordinal));
+            Assert.Equal(FilletDiagnostics.InterruptedByFault, notice.Code);
+            Assert.Contains(all, static d => d.Code.Value == "kerf.engine-fault" && d.Message.Contains("a bug planted by the test", StringComparison.Ordinal));
         }
         finally
         {
             FilletOperations.GapProbe.Value = null;
         }
         // Unplanted, the same fillet is the sliver it is
-        Assert.Equal(FilletOperations.LeavesSliver, rectangle.Fillet2D(right, 0.99999999).Error!.Code);
+        Assert.Equal(FilletDiagnostics.LeavesSliver, rectangle.Fillet2D(right, 0.99999999).Error!.Code);
     }
 
     [Fact]
@@ -128,13 +128,13 @@ public class Planar2DTooSmallTests
         {
             ImmutableArray<Diagnostic> all = square.Fillet2D([first, second], 1).Diagnostics;
             Assert.Equal(3, all.Length);
-            Assert.Equal(FilletOperations.Failed, all[0].Code);
+            Assert.Equal(FilletDiagnostics.Failed, all[0].Code);
             Assert.Empty(all[0].Shapes);
             Assert.Equal("A fillet of radius 1 couldn't be built: the kernel's 2D fillet and chamfer builder failed without saying why.", all[0].Message);
-            Assert.Equal(FilletOperations.FaultInterrupted, all[1].Code);
+            Assert.Equal(FilletDiagnostics.InterruptedByFault, all[1].Code);
             Assert.Equal("While building the corner at (10, 0, 0) alone at the size asked, the kernel met a fault (a bug); its details follow.", all[1].Message);
             Assert.True(all[1].Shapes[0].IsSame(first));
-            Assert.Single(all, static d => d.Code.Value == "engine.fault");
+            Assert.Single(all, static d => d.Code.Value == "kerf.engine-fault");
             Assert.Contains("a bug planted by the test", all[2].Message, StringComparison.Ordinal);
         }
         finally

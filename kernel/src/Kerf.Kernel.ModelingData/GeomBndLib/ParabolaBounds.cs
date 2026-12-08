@@ -47,7 +47,7 @@ internal sealed class ParabolaBounds : CurveBounds.ICurveEvaluator
         {
             box.Add(global::Kerf.Engine.Geometry.ElCLib.Value(finite, parab));
             AddCoordinateExtrema(parab, towards < 0 ? double.NegativeInfinity : finite, towards < 0 ? finite : double.PositiveInfinity, ref box);
-            Xyz xDir = parab.Position.XDirection.XYZ(), yDir = parab.Position.YDirection.XYZ();
+            Xyz xDir = parab.Frame.XDirection.XYZ(), yDir = parab.Frame.YDirection.XYZ();
             InfiniteHelpers.OpenAlong(new Xyz(xDir.X() != 0.0 ? xDir.X() : towards * yDir.X(), xDir.Y() != 0.0 ? xDir.Y() : towards * yDir.Y(),
                                               xDir.Z() != 0.0 ? xDir.Z() : towards * yDir.Z()), ref box);
             box.Enlarge(tol);
@@ -84,13 +84,13 @@ internal sealed class ParabolaBounds : CurveBounds.ICurveEvaluator
     /// </summary>
     internal static void AddCoordinateExtrema(in Parabola3D parab, double u1, double u2, ref Box box)
     {
-        double focal = parab.Focal;
+        double focal = parab.FocalLength;
         if (Math.Abs(focal) <= Constants.Resolution())
         {
             return; // a line: its ends bound it
         }
-        Xyz xDir = parab.Position.XDirection.XYZ();
-        Xyz yDir = parab.Position.YDirection.XYZ();
+        Xyz xDir = parab.Frame.XDirection.XYZ();
+        Xyz yDir = parab.Frame.YDirection.XYZ();
         for (int k = 1; k <= 3; k++)
         {
             double xk = xDir.Coord(k);

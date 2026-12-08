@@ -11,7 +11,7 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -26,7 +26,7 @@ public class ChFi3dBuilderTests
     private static double[] VertexTolerances(in Shape S)
     {
         List<double> r = [];
-        for (Explorer ex = new(S, ShapeType.Vertex); ex.More(); ex.Next())
+        for (Explorer ex = new(S, ShapeKind.Vertex); ex.More(); ex.Next())
         {
             r.Add(Tool.Tolerance(ShapeCasts.Vertex(ex.Current())));
         }
@@ -45,7 +45,7 @@ public class ChFi3dBuilderTests
         aB.Compute();
         Assert.True(aB.IsDone);
         Assert.True(new Analyzer(aB.Shape()).IsValid());
-        Assert.Equal(1, ReconComparison.Count(aB.Shape(), ShapeType.Solid));
+        Assert.Equal(1, ReconComparison.Count(aB.Shape(), ShapeKind.Solid));
     }
 
     [Fact]

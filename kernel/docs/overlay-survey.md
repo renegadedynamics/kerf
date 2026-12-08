@@ -172,7 +172,7 @@ the overlay takes.
 | Sub-shapes added or removed | `Builder.Add`, `Builder.Remove` | `TShape._shapes`, `Modified` | Taken: the working copy's child list |
 | Shape flags | `Shape.Free(bool)`, `Closed(bool)`, … | `TShape`'s flag setters | Taken |
 | Child lists edited directly | none: `tShape._shapes.Append/Clear` | `TShape._shapes` | **Not taken**: 42 sites, 13 of them in algorithms (`Sewing`; ShapeFix `FaceFixer`, `WireVertexFixer`, `ShapeFix_Wire.CopyAtEntry`; the rest are the copy helpers and the hooks themselves; BOPTools' 5, in `ConnexityBlock` and `ToolSet`, are those classes' own fields named `_shapes`, not a TShape's). 10H2 removed TopOpeBRepBuild `WireToFace`'s, the only one in the Booleans; 10H3 `LibraryMakeFace`'s two (the face's wire swapped after a copy). 10H4 removed sewing's and ShapeFix_Face's; healing's 4 left fill compounds ShapeFix_Wire and ShapeFix_WireVertex make themselves (so as not to clear the frozen edges' Free flags), and Other's 9 more are the overlay's helpers'. 10H5 removed LocOpe `WorkingShapes`'s (its holder compound: the overlay's `Finish` takes the shapes as they are). Each unit reroutes its module's through `Builder` or `WorkingOverlay.ForWrite`, or shows they act on unfrozen TShapes only |
-| Representations edited directly | none: `gc.SetRange(…)`, `pr.Parameter(…)` on a representation | the representation | Taken when the representation came from `ChangeCurves()`/`ChangePoints()`. One read through `Curves()`/`Points()` of a frozen TShape without a working copy is the frozen one: editing it throws, as today (fail fast). 53 sites, mostly ModelingData's own |
+| Representations edited directly | none: `gc.SetRange(…)`, `pr.SemiLatusRectum(…)` on a representation | the representation | Taken when the representation came from `ChangeCurves()`/`ChangePoints()`. One read through `Curves()`/`Points()` of a frozen TShape without a working copy is the frozen one: editing it throws, as today (fail fast). 53 sites, mostly ModelingData's own |
 | Orientation and location | `Shape.Orientation(o)`, `Location(l)`, `Reverse()`, `Move(l)` | none: they change the shape value, never a TShape | Nothing to take. OCCT reorients a sub-shape in place only by `Remove` and `Add`, counted above |
 
 ## 4. What the overlay reads through
@@ -205,7 +205,7 @@ value for value and sharing for sharing (decision 1363).
 2. At the end, `Shape result = overlay.Finish(result, others);` with everything the algorithm hands out (generated
    shapes, free edges, a sweep's first and last shapes): each must pass through `Finish` or `overlay.Final(…)`, or it
    holds the caller's TShapes without the edits. Then freeze as before.
-3. Histories: the algorithm's own history is already over the caller's sub-shapes; `overlay.Composed(history)` maps
+3. Histories: the algorithm's own history is already over the caller's sub-shapes; `overlay.WithComposedOrientation(history)` maps
    its results and adds the in-place changes. `overlay.History()` alone is the direct history of the in-place edits.
 4. Remove the module's `// OCCT.NET: frozen` workarounds the overlay makes unnecessary, and its direct `_shapes` edits
    and representation edits on read-only lists (section 3).

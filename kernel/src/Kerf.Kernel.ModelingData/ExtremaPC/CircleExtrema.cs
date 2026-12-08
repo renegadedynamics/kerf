@@ -50,7 +50,7 @@ internal sealed class CircleExtrema : global::Kerf.Engine.Extrema.PointCurve.Ext
         _result.Clear();
 
         // Step 1: Project point P onto the circle plane
-        Point3D center = _circle.Location;
+        Point3D center = _circle.Origin;
         Direction3D axis = _circle.Axis.Direction;
         Vector3D toP = new(center, p);
         double height = toP.Dot(new Vector3D(axis));
@@ -72,7 +72,7 @@ internal sealed class CircleExtrema : global::Kerf.Engine.Extrema.PointCurve.Ext
 
         // Step 3: Compute the angle of the closest point
         // Us1 corresponds to minimum distance (closest point)
-        double us1 = _circle.XAxis.Direction.AngleWithRef(new Direction3D(oPp), axis);
+        double us1 = _circle.XAxis.Direction.SignedAngleTo(new Direction3D(oPp), axis);
 
         // Handle angle boundaries
         double angTol = global::Kerf.Engine.Foundation.Precision.Angular();
@@ -139,7 +139,7 @@ internal sealed class CircleExtrema : global::Kerf.Engine.Extrema.PointCurve.Ext
             global::Kerf.Engine.Extrema.PointCurve.ExtremaPC.ExtremumResult ext = new();
             ext.Parameter = u;
             ext.Point = curvePt;
-            ext.SquareDistance = p.SquareDistanceTo(curvePt);
+            ext.SquareDistance = p.DistanceSquaredTo(curvePt);
             ext.IsMinimum = (i == 0); // First solution is minimum, second is maximum
 
             _result._extrema.Add(ext);

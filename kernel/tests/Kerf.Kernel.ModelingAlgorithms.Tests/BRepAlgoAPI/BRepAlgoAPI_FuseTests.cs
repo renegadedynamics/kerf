@@ -96,7 +96,7 @@ public static class BRepAlgoAPI_FuseTests
             // Create first box and convert to NURBS
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
 
@@ -112,7 +112,7 @@ public static class BRepAlgoAPI_FuseTests
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox2 = BOPTest_Utilities.ConvertToNurbs(aBox2);
-            Assert.False(aBox2.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox2.IsDefault, "Failed to convert to NURBS");
 
             Shape aResult = PerformFuse(aBox1, aBox2);
             ValidateResult(aResult, 6.0);
@@ -125,7 +125,7 @@ public static class BRepAlgoAPI_FuseTests
             // Create first box and convert to NURBS
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(-0.5, -0.5, -0.5), 2.0, 2.0, 2.0);
 
@@ -141,7 +141,7 @@ public static class BRepAlgoAPI_FuseTests
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox2 = BOPTest_Utilities.ConvertToNurbs(aBox2);
-            Assert.False(aBox2.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox2.IsDefault, "Failed to convert to NURBS");
 
             Shape aResult = PerformFuse(aBox1, aBox2);
             ValidateResult(aResult, 24.0);
@@ -154,7 +154,7 @@ public static class BRepAlgoAPI_FuseTests
             // Create first box and convert to NURBS
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             // Create second box
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 0.5, 1.0, 0.5);
@@ -171,7 +171,7 @@ public static class BRepAlgoAPI_FuseTests
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox2 = BOPTest_Utilities.ConvertToNurbs(aBox2);
-            Assert.False(aBox2.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox2.IsDefault, "Failed to convert to NURBS");
 
             Shape aResult = PerformFuse(aBox1, aBox2);
             ValidateResult(aResult, 7.5);
@@ -183,7 +183,7 @@ public static class BRepAlgoAPI_FuseTests
         {
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, -0.5, 0), 0.5, 1.5, 1.0);
 
@@ -197,7 +197,7 @@ public static class BRepAlgoAPI_FuseTests
         {
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0.5, 0), 1.0, 1.0, 1.0);
 
@@ -211,7 +211,7 @@ public static class BRepAlgoAPI_FuseTests
         {
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0.25, 0.25, 0.25), 0.5, 0.5, 0.5);
 
@@ -227,7 +227,7 @@ public static class BRepAlgoAPI_FuseTests
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox2 = BOPTest_Utilities.ConvertToNurbs(aBox2);
-            Assert.False(aBox2.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox2.IsDefault, "Failed to convert to NURBS");
 
             Shape aResult = PerformFuse(aBox1, aBox2);
             ValidateResult(aResult, 6.0);
@@ -239,7 +239,7 @@ public static class BRepAlgoAPI_FuseTests
         {
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0.5, 0.5, 0.5), 1.0, 1.0, 1.0);
 
@@ -255,7 +255,7 @@ public static class BRepAlgoAPI_FuseTests
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox2 = BOPTest_Utilities.ConvertToNurbs(aBox2);
-            Assert.False(aBox2.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox2.IsDefault, "Failed to convert to NURBS");
 
             Shape aResult = PerformFuse(aBox1, aBox2);
             ValidateResult(aResult, 7.75);
@@ -267,7 +267,7 @@ public static class BRepAlgoAPI_FuseTests
         {
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(-0.5, -0.5, -0.5), 2.0, 2.0, 2.0);
 
@@ -281,7 +281,7 @@ public static class BRepAlgoAPI_FuseTests
         {
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.5, 0.5, 0.5);
 
@@ -295,7 +295,7 @@ public static class BRepAlgoAPI_FuseTests
         {
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, -0.5, 0), 1.5, 0.5, 0.5);
 
@@ -309,7 +309,7 @@ public static class BRepAlgoAPI_FuseTests
         {
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0.25, 0, 0), 0.5, 0.5, 1.0);
 
@@ -323,7 +323,7 @@ public static class BRepAlgoAPI_FuseTests
         {
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0.25, 0.25, 0), 0.5, 0.5, 1.5);
 
@@ -339,7 +339,7 @@ public static class BRepAlgoAPI_FuseTests
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox2 = BOPTest_Utilities.ConvertToNurbs(aBox2);
-            Assert.False(aBox2.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox2.IsDefault, "Failed to convert to NURBS");
 
             Shape aResult = PerformFuse(aBox1, aBox2);
             ValidateResult(aResult, 6.75);
@@ -351,7 +351,7 @@ public static class BRepAlgoAPI_FuseTests
         {
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0.5, 0.5, 0.5), 0.5, 0.5, 0.5);
 
@@ -367,7 +367,7 @@ public static class BRepAlgoAPI_FuseTests
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox2 = BOPTest_Utilities.ConvertToNurbs(aBox2);
-            Assert.False(aBox2.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox2.IsDefault, "Failed to convert to NURBS");
 
             Shape aResult = PerformFuse(aBox1, aBox2);
             ValidateResult(aResult, 6.0);
@@ -379,7 +379,7 @@ public static class BRepAlgoAPI_FuseTests
         {
             Shape aBox1 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = BOPTest_Utilities.ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(1, 1, 0), 0.5, 0.5, 1.0);
 
@@ -395,7 +395,7 @@ public static class BRepAlgoAPI_FuseTests
 
             Shape aBox2 = BOPTest_Utilities.CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox2 = BOPTest_Utilities.ConvertToNurbs(aBox2);
-            Assert.False(aBox2.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox2.IsDefault, "Failed to convert to NURBS");
 
             Shape aResult = PerformFuse(aBox1, aBox2);
             ValidateResult(aResult, 6.25);
@@ -1846,11 +1846,11 @@ public static class BRepAlgoAPI_FuseTests
 
             Fuse aFuseOp = new(aShape1, aShape2);
             Shape aFuseResult = aFuseOp.Shape();
-            Assert.False(aFuseResult.IsNull);
+            Assert.False(aFuseResult.IsDefault);
 
             Common aCommonOp = new(aShape1, aShape2);
             Shape aCommonResult = aCommonOp.Shape();
-            Assert.False(aCommonResult.IsNull);
+            Assert.False(aCommonResult.IsDefault);
         }
     }
 }

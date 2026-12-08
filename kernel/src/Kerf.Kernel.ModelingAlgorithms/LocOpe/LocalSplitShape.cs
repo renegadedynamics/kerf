@@ -115,9 +115,9 @@ internal sealed class LocalSplitShape
         Explorer exp = new();
         foreach (KeyValuePair<Shape, NCollection_List<Shape>> itm in _map)
         {
-            if (itm.Key.Type == ShapeType.Wire && !itm.Value.IsEmpty())
+            if (itm.Key.Type == ShapeKind.Wire && !itm.Value.IsEmpty())
             {
-                for (exp.Init(itm.Key, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(itm.Key, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     if (exp.Current().IsSame(e))
                     {
@@ -230,7 +230,7 @@ internal sealed class LocalSplitShape
             Edge e1 = ShapeCasts.Edge(localShape);
 
             Explorer exp = new();
-            for (exp.Init(edg, ShapeType.Vertex); exp.More(); exp.Next())
+            for (exp.Init(edg, ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 Vertex vtx = ShapeCasts.Vertex(exp.Current());
                 f = Tool.Parameter(vtx, edg);
@@ -332,11 +332,11 @@ internal sealed class LocalSplitShape
                 {
                     continue;
                 }
-                for (exploF.Init(faceRef, ShapeType.Wire); exploF.More(); exploF.Next())
+                for (exploF.Init(faceRef, ShapeKind.Wire); exploF.More(); exploF.Next())
                 {
                     Shape wire = exploF.Current();
                     Shape ver = new();
-                    for (exploW.Init(wire, ShapeType.Vertex); exploW.More(); exploW.Next())
+                    for (exploW.Init(wire, ShapeKind.Vertex); exploW.More(); exploW.Next())
                     {
                         ver = exploW.Current();
                         if (ver.IsSame(Ver[i]))
@@ -524,16 +524,16 @@ internal sealed class LocalSplitShape
 
         // Inserting holes
         NCollection_List<Shape> holes = new();
-        for (exploF.Init(faceRef, ShapeType.Wire); exploF.More(); exploF.Next())
+        for (exploF.Init(faceRef, ShapeKind.Wire); exploF.More(); exploF.Next())
         {
             Shape wire = exploF.Current();
-            exploW.Init(wire, ShapeType.Edge);
+            exploW.Init(wire, ShapeKind.Edge);
             Shape edge = exploW.Current();
             bool found = false;
             for (itl.Initialize(newWires); itl.More(); itl.Next())
             {
                 Shape newWire = itl.Value();
-                for (exploW.Init(newWire, ShapeType.Edge); exploW.More(); exploW.Next())
+                for (exploW.Init(newWire, ShapeKind.Edge); exploW.More(); exploW.Next())
                 {
                     if (edge.IsSame(exploW.Current()))
                     {
@@ -570,7 +570,7 @@ internal sealed class LocalSplitShape
         lf.Append(newFaces);
 
         // Update of descendants of wires
-        for (exploF.Init(f, ShapeType.Wire); exploF.More(); exploF.Next())
+        for (exploF.Init(f, ShapeKind.Wire); exploF.More(); exploF.Next())
         {
             NCollection_List<Shape> ls = _map.GetValue(exploF.Current());
             ls.Clear();
@@ -580,7 +580,7 @@ internal sealed class LocalSplitShape
         // JAG 10.11.95 Codage des regularites
         for (itl.Initialize(lInside); itl.More(); itl.Next())
         {
-            for (exploW.Init(itl.Value(), ShapeType.Edge); exploW.More(); exploW.Next())
+            for (exploW.Init(itl.Value(), ShapeKind.Edge); exploW.More(); exploW.Next())
             {
                 Edge edg = ShapeCasts.Edge(exploW.Current());
                 if (!Tool.HasContinuity(edg, f, f))
@@ -641,7 +641,7 @@ internal sealed class LocalSplitShape
         }
         // JAG 10.11.95 Codage des regularites
         BrepBuilder b = new();
-        for (exp.Init(w, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(w, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edg = ShapeCasts.Edge(exp.Current());
             if (!Tool.HasContinuity(edg, f, f))
@@ -702,7 +702,7 @@ internal sealed class LocalSplitShape
         // On suppose que les edges du wire ont des courbes 2d.
         // Comme on ne change pas de surface de base, pas besoin d`UpdateEdge.
 
-        for (exp.Init(faceRef.Oriented(Forward), ShapeType.Wire); exp.More(); exp.Next())
+        for (exp.Init(faceRef.Oriented(Forward), ShapeKind.Wire); exp.More(); exp.Next())
         {
             Wire wir = ShapeCasts.Wire(exp.Current());
             if (IsInside(f, wir, w))
@@ -788,10 +788,10 @@ internal sealed class LocalSplitShape
             fac.Orient(Forward);
             bool ffound = false;
             bool lfound = false;
-            for (exp.Init(fac, ShapeType.Wire); exp.More(); exp.Next())
+            for (exp.Init(fac, ShapeKind.Wire); exp.More(); exp.Next())
             {
                 Wire wir = ShapeCasts.Wire(exp.Current());
-                for (exp2.Init(wir, ShapeType.Vertex); exp2.More(); exp2.Next())
+                for (exp2.Init(wir, ShapeKind.Vertex); exp2.More(); exp2.Next())
                 {
                     if (!ffound && exp2.Current().IsSame(vfirst))
                     {
@@ -839,7 +839,7 @@ internal sealed class LocalSplitShape
             // on cree 2 faces en remplacement de itl.Value()
             // Essai JAG
             NCollection_List<Shape> wiresFirst = new();
-            for (exp.Init(wfirst, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(wfirst, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (Tool.IsClosed(ShapeCasts.Edge(exp.Current()), faceRef))
                 {
@@ -856,7 +856,7 @@ internal sealed class LocalSplitShape
             newW2.Orient(Forward);
 
             int nbE = 0;
-            for (exp.Init(w.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(w.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 nbE++;
                 Edge edg = ShapeCasts.Edge(exp.Current());
@@ -879,10 +879,10 @@ internal sealed class LocalSplitShape
             Curve2D c2d;
             double f, l;
 
-            for (exp.Init(w.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(w.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edg = ShapeCasts.Edge(exp.Current());
-                for (exp2.Init(edg, ShapeType.Vertex); exp2.More(); exp2.Next())
+                for (exp2.Init(edg, ShapeKind.Vertex); exp2.More(); exp2.Next())
                 {
                     if (exp2.Current().IsSame(vfirst))
                     {
@@ -909,14 +909,14 @@ internal sealed class LocalSplitShape
                 pfirst = c2d.Value(l);
             }
 
-            for (exp.Init(w.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(w.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edg = ShapeCasts.Edge(exp.Current());
                 if (nbE > 1 && edg.IsSame(lastEdge))
                 {
                     continue;
                 }
-                for (exp2.Init(edg, ShapeType.Vertex); exp2.More(); exp2.Next())
+                for (exp2.Init(edg, ShapeKind.Vertex); exp2.More(); exp2.Next())
                 {
                     if (exp2.Current().IsSame(vlast))
                     {
@@ -989,7 +989,7 @@ internal sealed class LocalSplitShape
 
                 if (nbPoss >= 1)
                 {
-                    if (nextEdge.IsNull)
+                    if (nextEdge.IsDefault)
                     {
                         // loop is not closed. Split is not possible
                         return false;
@@ -1037,7 +1037,7 @@ internal sealed class LocalSplitShape
                     b.Add(newW2, edg);
                     mapE.Add(edg);
                     nbAddBound++;
-                    if (e1.IsNull)
+                    if (e1.IsDefault)
                     {
                         e1 = edg;
                     }
@@ -1052,7 +1052,7 @@ internal sealed class LocalSplitShape
             {
                 return false;
             }
-            if (nbAddBound == 2 && !e1.IsNull && !e2.IsNull)
+            if (nbAddBound == 2 && !e1.IsDefault && !e2.IsDefault)
             {
                 if (CheckOverlapping(ShapeCasts.Edge(e1), ShapeCasts.Edge(e2), faceRef))
                 {
@@ -1066,12 +1066,12 @@ internal sealed class LocalSplitShape
             Iterator itE = new(newW1, false);
             for (; itE.More(); itE.Next())
             {
-                if (itE.Value().Type != ShapeType.Edge)
+                if (itE.Value().Type != ShapeKind.Edge)
                 {
                     continue;
                 }
                 nbAddBound++;
-                if (e11.IsNull)
+                if (e11.IsDefault)
                 {
                     e11 = itE.Value();
                 }
@@ -1085,7 +1085,7 @@ internal sealed class LocalSplitShape
             {
                 return false;
             }
-            if (nbAddBound == 2 && !e11.IsNull && !e12.IsNull)
+            if (nbAddBound == 2 && !e11.IsDefault && !e12.IsDefault)
             {
                 if (CheckOverlapping(ShapeCasts.Edge(e11), ShapeCasts.Edge(e12), faceRef))
                 {
@@ -1105,7 +1105,7 @@ internal sealed class LocalSplitShape
 
             b.Add(newF1, newW1);
             b.Add(newF2, newW2);
-            for (exp.Init(faceRef.Oriented(Forward), ShapeType.Wire); exp.More(); exp.Next())
+            for (exp.Init(faceRef.Oriented(Forward), ShapeKind.Wire); exp.More(); exp.Next())
             {
                 Wire wir = ShapeCasts.Wire(exp.Current());
                 if (!wir.IsSame(wfirst))
@@ -1131,7 +1131,7 @@ internal sealed class LocalSplitShape
             lf.Append(newF2);
 
             // Mise a jour des descendants des wires
-            for (exp.Init(F, ShapeType.Wire); exp.More(); exp.Next())
+            for (exp.Init(F, ShapeKind.Wire); exp.More(); exp.Next())
             {
                 NCollection_List<Shape> ls = _map.GetValue(exp.Current());
                 itl.Initialize(ls);
@@ -1176,13 +1176,13 @@ internal sealed class LocalSplitShape
             }
 
             // Edges de wfirst
-            for (exp.Init(wfirst.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(wfirst.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 b.Add(newWire, ShapeCasts.Edge(exp.Current()));
             }
 
             // Edges de wlast
-            for (exp.Init(wlast.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(wlast.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edg = ShapeCasts.Edge(exp.Current());
                 orient = global::Kerf.Engine.Topology.TopAbs.Compose(edg.Orientation, orRelat);
@@ -1190,7 +1190,7 @@ internal sealed class LocalSplitShape
             }
 
             // Edges du wire ajoute, et dans les 2 sens
-            for (exp.Init(w.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(w.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edg = ShapeCasts.Edge(exp.Current());
                 orient = edg.Orientation;
@@ -1204,7 +1204,7 @@ internal sealed class LocalSplitShape
             Shape localFace = faceRef.EmptyCopied();
             newFace = ShapeCasts.Face(localFace);
             faceRef.Orient(Forward);
-            for (exp.Init(faceRef.Oriented(Forward), ShapeType.Wire); exp.More(); exp.Next())
+            for (exp.Init(faceRef.Oriented(Forward), ShapeKind.Wire); exp.More(); exp.Next())
             {
                 Wire wir = ShapeCasts.Wire(exp.Current());
                 if (wir.IsSame(wfirst))
@@ -1219,7 +1219,7 @@ internal sealed class LocalSplitShape
             lf.Append(newFace);
 
             // Mise a jour des descendants des wires
-            for (exp.Init(F, ShapeType.Wire); exp.More(); exp.Next())
+            for (exp.Init(F, ShapeKind.Wire); exp.More(); exp.Next())
             {
                 NCollection_List<Shape> ls = _map.GetValue(exp.Current());
                 itl.Initialize(ls);
@@ -1261,13 +1261,13 @@ internal sealed class LocalSplitShape
     // LeftOf on working shapes
     internal NCollection_List<Shape> InternalLeftOf(in Wire w, in Face f)
     {
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             throw new NoSuchObjectException();
         }
 
         Explorer exp = new(), expw = new(), expf = new();
-        exp.Init(_shape, ShapeType.Face);
+        exp.Init(_shape, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(f))
@@ -1285,7 +1285,7 @@ internal sealed class LocalSplitShape
         Orientation orFace = theFace.Orientation;
         NCollection_List<Shape>.Iterator itl = new(), itl2 = new();
 
-        for (expw.Init(w, ShapeType.Edge); expw.More(); expw.Next())
+        for (expw.Init(w, ShapeKind.Edge); expw.More(); expw.Next())
         {
             // Kerf: once the splitting has ended, the wire's edges as they stand in the faces (unit 10H5)
             Edge edg = ShapeCasts.Edge(_work.Final(expw.Current()));
@@ -1293,7 +1293,7 @@ internal sealed class LocalSplitShape
             {
                 Face fac = ShapeCasts.Face(itl.Value());
                 fac.Orient(orFace);
-                for (expf.Init(fac, ShapeType.Edge); expf.More(); expf.Next())
+                for (expf.Init(fac, ShapeKind.Edge); expf.More(); expf.Next())
                 {
                     Edge edgbis = ShapeCasts.Edge(expf.Current());
                     if (edgbis.IsSame(edg) && edgbis.Orientation == edg.Orientation)
@@ -1366,7 +1366,7 @@ internal sealed class LocalSplitShape
         {
             NCollection_List<Shape> thelist = new();
             _map[s] = thelist;
-            if (s.Type != ShapeType.Vertex)
+            if (s.Type != ShapeKind.Vertex)
             {
                 for (Iterator theIterator = new(s); theIterator.More(); theIterator.Next())
                 {
@@ -1396,7 +1396,7 @@ internal sealed class LocalSplitShape
     private static void UpdateToleraces(in Face face,
                                         Dictionary<Shape, NCollection_List<Shape>> map)
     {
-        Explorer expE = new(face, ShapeType.Edge);
+        Explorer expE = new(face, ShapeKind.Edge);
         for (; expE.More(); expE.Next())
         {
             if (!map.ContainsKey(expE.Current()))
@@ -1427,7 +1427,7 @@ internal sealed class LocalSplitShape
 
     private bool Rebuild(in Shape s)
     {
-        if (s.Type == ShapeType.Face)
+        if (s.Type == ShapeKind.Face)
         {
             UpdateToleraces(ShapeCasts.Face(s), _map);
         }
@@ -1457,7 +1457,7 @@ internal sealed class LocalSplitShape
                 }
             }
             // Assign "Closed" flag for Wires and Shells only
-            if (result.Type == ShapeType.Wire || result.Type == ShapeType.Shell)
+            if (result.Type == ShapeKind.Wire || result.Type == ShapeKind.Shell)
             {
                 result.Closed(Tool.IsClosed(result));
             }
@@ -1501,9 +1501,9 @@ internal sealed class LocalSplitShape
             reversed = true;
         }
 
-        Explorer exp = new(w1, ShapeType.Edge);
+        Explorer exp = new(w1, ShapeKind.Edge);
         Edge edg = ShapeCasts.Edge(exp.Current());
-        Explorer exp2 = new(edg, ShapeType.Vertex);
+        Explorer exp2 = new(edg, ShapeKind.Vertex);
         Vertex vtx = ShapeCasts.Vertex(exp2.Current());
         double prm = Tool.Parameter(vtx, edg);
         Curve2D? c2d = Tool.CurveOnSurface(edg, f, out _, out _);
@@ -1526,7 +1526,7 @@ internal sealed class LocalSplitShape
     private static bool IsInside(in Face F, in Wire w)
     {
         // Attention, c`est tres boeuf !!!!
-        Explorer exp = new(w, ShapeType.Edge);
+        Explorer exp = new(w, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             Edge edg = ShapeCasts.Edge(exp.Current());
@@ -1679,7 +1679,7 @@ internal sealed class LocalSplitShape
                                                 in Face face,
                                                 NCollection_List<Shape> ldirs)
     {
-        Explorer explo = new(refDir, ShapeType.Edge);
+        Explorer explo = new(refDir, ShapeKind.Edge);
         Edge refEdge = new();
         Vertex v1, v2;
         Orientation or = Forward;
@@ -1716,7 +1716,7 @@ internal sealed class LocalSplitShape
         {
             Shape shape = itl.Value();
             Edge edge = new();
-            for (explo.Init(shape, ShapeType.Edge); explo.More(); explo.Next())
+            for (explo.Init(shape, ShapeKind.Edge); explo.More(); explo.Next())
             {
                 edge = ShapeCasts.Edge(explo.Current());
                 Exploration.Vertices(edge, out v1, out v2);

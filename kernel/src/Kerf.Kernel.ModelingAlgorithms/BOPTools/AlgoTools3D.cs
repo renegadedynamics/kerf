@@ -381,13 +381,13 @@ internal static class AlgoTools3D
     {
         aS.D1(u, v, out _, out Vector3D d1U, out Vector3D d1V);
 
-        double lenU = d1U.SquareMagnitude;
+        double lenU = d1U.MagnitudeSquared;
         if (lenU < Constants.Resolution())
         {
             return false;
         }
 
-        double lenV = d1V.SquareMagnitude;
+        double lenV = d1V.MagnitudeSquared;
         if (lenV < Constants.Resolution())
         {
             return false;
@@ -687,7 +687,7 @@ internal static class AlgoTools3D
             return;
         }
         //
-        if (aS.IsNull)
+        if (aS.IsDefault)
         {
             return;
         }
@@ -722,14 +722,14 @@ internal static class AlgoTools3D
     private static bool HasGeometry(in Shape aS)
     {
         bool bHasGeometry = true;
-        ShapeType type = aS.Type;
+        ShapeKind type = aS.Type;
 
-        if (type == ShapeType.Vertex)
+        if (type == ShapeKind.Vertex)
         {
             return bHasGeometry;
         }
         //
-        else if (type == ShapeType.Edge)
+        else if (type == ShapeKind.Edge)
         {
             BrepTEdge te = (BrepTEdge)aS.TShape()!;
             NCollection_List<CurveRepresentation>.Iterator itrc = new(te.Curves());
@@ -768,7 +768,7 @@ internal static class AlgoTools3D
             }
         }
         //
-        else if (type == ShapeType.Face)
+        else if (type == ShapeKind.Face)
         {
             BrepTFace tf = (BrepTFace)aS.TShape()!;
             if (tf.Surface() is not null)
@@ -798,7 +798,7 @@ internal static class AlgoTools3D
 
             int iFoundCount = 0;
             Edge edge = aE;
-            Explorer exp = new(aF, ShapeType.Edge);
+            Explorer exp = new(aF, ShapeKind.Edge);
 
             for (; exp.More(); exp.Next())
             {
@@ -818,7 +818,7 @@ internal static class AlgoTools3D
             return;
         }
 
-        Explorer exp2 = new(aF, ShapeType.Edge);
+        Explorer exp2 = new(aF, ShapeKind.Edge);
         for (; exp2.More(); exp2.Next())
         {
             Shape ss = exp2.Current();

@@ -98,7 +98,7 @@ internal static class OffsetTool
     {
         Box2d b = new();
         Explorer exp = new();
-        for (exp.Init(f, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(f, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
 
@@ -307,7 +307,7 @@ internal static class OffsetTool
             double u1 = 0.0, u2 = 0.0, tolProj = 1.0e-4; // 1.e-5;
             Edge theEdge = new();
             Explorer explo = new();
-            explo.Init(theFace, ShapeType.Edge);
+            explo.Init(theFace, ShapeKind.Edge);
             for (; explo.More(); explo.Next())
             {
                 Edge edge = ShapeCasts.Edge(explo.Current());
@@ -354,7 +354,7 @@ internal static class OffsetTool
                 }
             } // for (; Explo.More(); Explo.Current())
 
-            if (!theEdge.IsNull)
+            if (!theEdge.IsDefault)
             {
                 // Construction of pcurve
                 if (u2 < u1)
@@ -464,8 +464,8 @@ internal static class OffsetTool
             parOnC = AlgoTools2D.IntermediatePoint(f, l);
         }
 
-        Vector3D t1 = c.DN(parOnC, 1).Transformed(L.Transformation);
-        if (t1.SquareMagnitude > Constants.Resolution())
+        Vector3D t1 = c.DN(parOnC, 1).Transformed(L.Transform);
+        if (t1.MagnitudeSquared > Constants.Resolution())
         {
             t1 = t1.Normalized();
         }
@@ -527,8 +527,8 @@ internal static class OffsetTool
     public static bool FindCommonShapes(in Face f1, in Face f2, NCollection_List<Shape> le,
                                         NCollection_List<Shape> lv)
     {
-        bool bFoundEdges = FindCommonShapes(f1, f2, ShapeType.Edge, le);
-        bool bFoundVerts = FindCommonShapes(f1, f2, ShapeType.Vertex, lv);
+        bool bFoundEdges = FindCommonShapes(f1, f2, ShapeKind.Edge, le);
+        bool bFoundVerts = FindCommonShapes(f1, f2, ShapeKind.Vertex, lv);
         return bFoundEdges || bFoundVerts;
     }
 
@@ -538,7 +538,7 @@ internal static class OffsetTool
     /// Looks for the common sub-shapes of type <paramref name="type"/> of <paramref name="s1"/> and
     /// <paramref name="s2"/>, which <paramref name="lsc"/> receives. True if any was found.
     /// </summary>
-    public static bool FindCommonShapes(in Shape s1, in Shape s2, ShapeType type,
+    public static bool FindCommonShapes(in Shape s1, in Shape s2, ShapeKind type,
                                         NCollection_List<Shape> lsc)
     {
         lsc.Clear();
@@ -611,7 +611,7 @@ internal static class OffsetTool
         {
             case Plane:
             {
-                CoordinateSystem ax = AS.Plane().Position;
+                CoordinateSystem ax = AS.Plane().CoordinateSystem;
                 for (int i = 0; i < n; i++)
                 {
                     p = c.Value(f + i * du);
@@ -626,7 +626,7 @@ internal static class OffsetTool
             }
             case SurfaceKind.Cylinder:
             {
-                CoordinateSystem ax = AS.Cylinder().Position;
+                CoordinateSystem ax = AS.Cylinder().CoordinateSystem;
                 double rad = AS.Cylinder().Radius;
                 for (int i = 0; i < n; i++)
                 {
@@ -642,8 +642,8 @@ internal static class OffsetTool
             }
             case SurfaceKind.Cone:
             {
-                CoordinateSystem ax = AS.Cone().Position;
-                double rad = AS.Cone().RefRadius;
+                CoordinateSystem ax = AS.Cone().CoordinateSystem;
+                double rad = AS.Cone().ReferenceRadius;
                 double alp = AS.Cone().SemiAngle;
                 for (int i = 0; i < n; i++)
                 {
@@ -659,7 +659,7 @@ internal static class OffsetTool
             }
             case SurfaceKind.Sphere:
             {
-                CoordinateSystem ax = AS.Sphere().Position;
+                CoordinateSystem ax = AS.Sphere().CoordinateSystem;
                 double rad = AS.Sphere().Radius;
                 for (int i = 0; i < n; i++)
                 {
@@ -675,7 +675,7 @@ internal static class OffsetTool
             }
             case SurfaceKind.Torus:
             {
-                CoordinateSystem ax = AS.Torus().Position;
+                CoordinateSystem ax = AS.Torus().CoordinateSystem;
                 double r1 = AS.Torus().MajorRadius;
                 double r2 = AS.Torus().MinorRadius;
                 for (int i = 0; i < n; i++)
@@ -839,7 +839,7 @@ internal static class OffsetTool
         {
             InterfEE ee = eEs[aInt];
             CommonPrt cp = ee.CommonPart();
-            if (cp.Type() == ShapeType.Vertex)
+            if (cp.Type() == ShapeKind.Vertex)
             {
                 if (ee.IndexNew() == index)
                 {
@@ -854,7 +854,7 @@ internal static class OffsetTool
         {
             InterfEF ef = eFs[aInt];
             CommonPrt cp = ef.CommonPart();
-            if (cp.Type() == ShapeType.Vertex)
+            if (cp.Type() == ShapeKind.Vertex)
             {
                 if (ef.IndexNew() == index)
                 {
@@ -992,7 +992,7 @@ internal static class OffsetTool
                 Surface theSurf = curveRep.Surface()!;
                 Placement theLoc = curveRep.Location();
                 theLoc = anEdge.Placement * theLoc;
-                theSurf = (Surface)theSurf.Transformed(theLoc.Transformation);
+                theSurf = (Surface)theSurf.Transformed(theLoc.Transform);
                 Curve2D? projPCurve = global::Kerf.Engine.Geometry.Projection.GeomProjLib.Curve2d(c3d, f, l, theSurf);
                 if (projPCurve is not null)
                 {
@@ -1237,7 +1237,7 @@ internal static class OffsetTool
         }
 
         NCollection_List<Shape> compList = new();
-        AlgoTools.MakeConnexityBlocks(edges, ShapeType.Vertex, ShapeType.Edge, compList);
+        AlgoTools.MakeConnexityBlocks(edges, ShapeKind.Vertex, ShapeKind.Edge, compList);
 
         Shape nearestCompound = new();
         if (compList.Extent() == 1)
@@ -1270,7 +1270,7 @@ internal static class OffsetTool
             }
         }
 
-        Exploration.MapShapes(nearestCompound, ShapeType.Edge, trueEdges);
+        Exploration.MapShapes(nearestCompound, ShapeKind.Edge, trueEdges);
     }
 
     //=================================================================================================
@@ -1313,7 +1313,7 @@ internal static class OffsetTool
                 Vertex cv = new();
                 Exploration.CommonVertex(curEdge, edge, ref cv);
                 bool isAutonomCV = false;
-                if (!cv.IsNull)
+                if (!cv.IsDefault)
                 {
                     isAutonomCV = IsAutonomVertex(cv, pDS, f1, f2);
                 }
@@ -1350,7 +1350,7 @@ internal static class OffsetTool
             } // end of else (open wire)
 
             Edge newEdge = Glue(curEdge, edge, vfirst, vlast, after, f1, addPCurve1, f2, addPCurve2, glueTol);
-            if (newEdge.IsNull)
+            if (newEdge.IsDefault)
             {
                 return nullEdge;
             }
@@ -1410,7 +1410,7 @@ internal static class OffsetTool
         pf.Perform();
 
         IndexedSet<Shape> trueEdges = new(ShapeHasher.Instance);
-        if (!refEdge.IsNull)
+        if (!refEdge.IsDefault)
         {
             CheckIntersFF(pf.PDS()!, refEdge, trueEdges);
         }
@@ -1556,7 +1556,7 @@ internal static class OffsetTool
             isEl2 = true;
         }
 
-        if (l1.Extent() > 1 && (!isEl1 || !isEl2) && !refFace1.IsNull)
+        if (l1.Extent() > 1 && (!isEl1 || !isEl2) && !refFace1.IsDefault)
         {
             // remove excess edges that are out of range
             Exploration.Vertices(refEdge, out Vertex aV1, out Vertex aV2);
@@ -1608,7 +1608,7 @@ internal static class OffsetTool
                         }
                     }
 
-                    if (!minAngleEdge.IsNull)
+                    if (!minAngleEdge.IsDefault)
                     {
                         NCollection_List<Shape>.Iterator itlist1 = new(l1);
                         NCollection_List<Shape>.Iterator itlist2 = new(l2);
@@ -1644,7 +1644,7 @@ internal static class OffsetTool
                     edgesForConcat.Append(trueEdges[i - 1]);
                 }
                 Edge assembledEdge = AssembleEdge(pDS, f1, f2, addPCurve1, addPCurve2, edgesForConcat);
-                if (assembledEdge.IsNull)
+                if (assembledEdge.IsDefault)
                 {
                     for (i = trueEdges.Count; i >= 1; i--)
                     {
@@ -1802,7 +1802,7 @@ internal static class OffsetTool
                     }
 
                     Edge assembledEdge = AssembleEdge(pDS, f1, f2, addPCurve1, addPCurve2, localEdgesForConcat);
-                    if (assembledEdge.IsNull)
+                    if (assembledEdge.IsDefault)
                     {
                         for (j = localEdgesForConcat.Length(); j >= 1; j--)
                         {
@@ -1899,7 +1899,7 @@ internal static class OffsetTool
             c = new TrimmedCurve3D(c, f, l);
             if (!L.IsIdentity)
             {
-                c.Transform(L.Transformation);
+                c.Transform(L.Transform);
             }
             isOk = IsOnSurface(c, bouchon, tolConf, out double tolReached);
 
@@ -2556,15 +2556,15 @@ internal static class OffsetTool
         {
             if (!umininf)
             {
-                cumin = s.UIso(uMin);
+                cumin = s.UIsoCurve(uMin);
             }
             if (!umaxinf)
             {
-                cumax = s.UIso(uMax);
+                cumax = s.UIsoCurve(uMax);
             }
             if (!vmininf)
             {
-                cvmin = s.VIso(vMin);
+                cvmin = s.VIsoCurve(vMin);
                 if (Gabarit(cvmin) <= tolApex)
                 {
                     vmindegen = true;
@@ -2572,7 +2572,7 @@ internal static class OffsetTool
             }
             if (!vmaxinf)
             {
-                cvmax = s.VIso(vMax);
+                cvmax = s.VIsoCurve(vMax);
                 if (Gabarit(cvmax) <= tolApex)
                 {
                     vmaxdegen = true;
@@ -2887,13 +2887,13 @@ internal static class OffsetTool
             }
             else
             {
-                viso = s.VIso(vf1);
+                viso = s.VIsoCurve(vf1);
                 CurveAdaptor gac = new(viso);
                 double du_default = AbscissaPoint.Length(gac) * coeff;
                 du_first = (lenBeforeUfirst == -1) ? du_default : lenBeforeUfirst;
                 du_last = (lenAfterUlast == -1) ? du_default : lenAfterUlast;
-                uiso1 = s.UIso(uf1);
-                uiso2 = s.UIso(uf2);
+                uiso1 = s.UIsoCurve(uf1);
+                uiso2 = s.UIsoCurve(uf2);
                 if (Gabarit(uiso1) <= tolApex)
                 {
                     enlargeUfirst = false;
@@ -2916,13 +2916,13 @@ internal static class OffsetTool
             }
             else
             {
-                uiso = s.UIso(uf1);
+                uiso = s.UIsoCurve(uf1);
                 CurveAdaptor gac = new(uiso);
                 double dv_default = AbscissaPoint.Length(gac) * coeff;
                 dv_first = (lenBeforeVfirst == -1) ? dv_default : lenBeforeVfirst;
                 dv_last = (lenAfterVlast == -1) ? dv_default : lenAfterVlast;
-                viso1 = s.VIso(vf1);
-                viso2 = s.VIso(vf2);
+                viso1 = s.VIsoCurve(vf1);
+                viso2 = s.VIsoCurve(vf2);
                 if (Gabarit(viso1) <= tolApex)
                 {
                     enlargeVfirst = false;
@@ -2994,10 +2994,10 @@ internal static class OffsetTool
             Curve3D uiso1, uiso2, viso1, viso2;
             double gabarit_uiso1, gabarit_uiso2, gabarit_viso1, gabarit_viso2;
 
-            uiso1 = s.UIso(u1);
-            uiso2 = s.UIso(u2);
-            viso1 = s.VIso(v1);
-            viso2 = s.VIso(v2);
+            uiso1 = s.UIsoCurve(u1);
+            uiso2 = s.UIsoCurve(u2);
+            viso1 = s.VIsoCurve(v1);
+            viso2 = s.VIsoCurve(v2);
             gabarit_uiso1 = Gabarit(uiso1);
             gabarit_uiso2 = Gabarit(uiso2);
             gabarit_viso1 = Gabarit(viso1);
@@ -3132,12 +3132,12 @@ internal static class OffsetTool
             }
             double c = alongU ? points[0].Y : points[0].X;
             Curve3D? iso = basis is global::Kerf.Geometry.OffsetSurface os ? OffsetIso(os, alongU, c)
-                : (alongU ? surface.VIso(c) : surface.UIso(c)) as global::Kerf.Geometry.BSplineCurve3D;
+                : (alongU ? surface.VIsoCurve(c) : surface.UIsoCurve(c)) as global::Kerf.Geometry.BSplineCurve3D;
             if (iso is null)
             {
                 continue;
             }
-            Curve3D placed = placement.IsIdentity ? iso : (Curve3D)iso.Transformed(placement.Transformation);
+            Curve3D placed = placement.IsIdentity ? iso : (Curve3D)iso.Transformed(placement.Transform);
             double a1 = alongU ? points[0].X : points[0].Y, a2 = alongU ? points[^1].X : points[^1].Y;
             Exploration.Vertices(edge, out Vertex v1, out Vertex v2);
             if (a1 > a2)
@@ -3175,7 +3175,7 @@ internal static class OffsetTool
     internal static Curve3D? OffsetIso(global::Kerf.Geometry.OffsetSurface os, bool alongU, double c)
     {
         Surface basis = os.BasisSurface;
-        Curve3D? basisIso = alongU ? basis.VIso(c) : basis.UIso(c);
+        Curve3D? basisIso = alongU ? basis.VIsoCurve(c) : basis.UIsoCurve(c);
         if (basisIso is TrimmedCurve3D trimmed && trimmed.BasisCurve is global::Kerf.Geometry.BSplineCurve3D whole)
         {
             var segment = (global::Kerf.Geometry.BSplineCurve3D)whole.Copy();
@@ -3200,14 +3200,14 @@ internal static class OffsetTool
         {
             double t = t1 + (t2 - t1) * k / (Samples - 1);
             basis.D1(alongU ? t : c, alongU ? c : t, out Point3D p, out Vector3D du, out Vector3D dv);
-            normals[k] = du.Crossed(dv);
+            normals[k] = du.Cross(dv);
             size = Math.Max(size, Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z));
         }
         // The plane's normal: square to two of the normals that aren't parallel
         Vector3D? across = null;
         for (int k = 1; k < Samples && across is null; k++)
         {
-            Vector3D x = normals[0].Crossed(normals[k]);
+            Vector3D x = normals[0].Cross(normals[k]);
             if (x.Magnitude > 1e-6 * normals[0].Magnitude * normals[k].Magnitude)
             {
                 across = x / x.Magnitude;
@@ -3351,18 +3351,18 @@ internal static class OffsetTool
     {
         const double tolApex = 1.0e-5;
         double uMid = 0.5 * (uf1 + uf2), vMid = 0.5 * (vf1 + vf2);
-        double acrossU = AbscissaPoint.Length(new CurveAdaptor(s.VIso(vMid), uf1, uf2));
-        double acrossV = AbscissaPoint.Length(new CurveAdaptor(s.UIso(uMid), vf1, vf2));
+        double acrossU = AbscissaPoint.Length(new CurveAdaptor(s.VIsoCurve(vMid), uf1, uf2));
+        double acrossV = AbscissaPoint.Length(new CurveAdaptor(s.UIsoCurve(uMid), vf1, vf2));
         double size = Max(acrossU, acrossV);
         s.ParameterBounds(out double su1, out double su2, out double sv1, out double sv2);
         bool uWhole = (s.IsUPeriodic || s.IsUClosed) && uf2 - uf1 >= (s.IsUPeriodic ? s.UPeriod : su2 - su1) * (1 - 1e-9);
         bool vWhole = (s.IsVPeriodic || s.IsVClosed) && vf2 - vf1 >= (s.IsVPeriodic ? s.VPeriod : sv2 - sv1) * (1 - 1e-9);
-        bool uFirst = enlargeU && !uWhole && Gabarit(new TrimmedCurve3D(s.UIso(uf1), vf1, vf2)) > tolApex;
-        bool uLast = enlargeU && !uWhole && Gabarit(new TrimmedCurve3D(s.UIso(uf2), vf1, vf2)) > tolApex;
+        bool uFirst = enlargeU && !uWhole && Gabarit(new TrimmedCurve3D(s.UIsoCurve(uf1), vf1, vf2)) > tolApex;
+        bool uLast = enlargeU && !uWhole && Gabarit(new TrimmedCurve3D(s.UIsoCurve(uf2), vf1, vf2)) > tolApex;
         enlargeVfirst &= !vWhole;
         enlargeVlast &= !vWhole;
-        bool vFirstDegen = Gabarit(new TrimmedCurve3D(s.VIso(vf1), uf1, uf2)) <= tolApex;
-        bool vLastDegen = Gabarit(new TrimmedCurve3D(s.VIso(vf2), uf1, uf2)) <= tolApex;
+        bool vFirstDegen = Gabarit(new TrimmedCurve3D(s.VIsoCurve(vf1), uf1, uf2)) <= tolApex;
+        bool vLastDegen = Gabarit(new TrimmedCurve3D(s.VIsoCurve(vf2), uf1, uf2)) <= tolApex;
         isV1degen |= vFirstDegen;
         isV2degen |= vLastDegen;
         Surface original = s;
@@ -3409,11 +3409,11 @@ internal static class OffsetTool
         {
             return;
         }
-        if (!global::Kerf.Engine.Foundation.Precision.IsInfinite(v1) && Gabarit(new TrimmedCurve3D(s.VIso(v1), u1, u2)) <= tolApex)
+        if (!global::Kerf.Engine.Foundation.Precision.IsInfinite(v1) && Gabarit(new TrimmedCurve3D(s.VIsoCurve(v1), u1, u2)) <= tolApex)
         {
             isV1degen = true;
         }
-        if (!global::Kerf.Engine.Foundation.Precision.IsInfinite(v2) && Gabarit(new TrimmedCurve3D(s.VIso(v2), u1, u2)) <= tolApex)
+        if (!global::Kerf.Engine.Foundation.Precision.IsInfinite(v2) && Gabarit(new TrimmedCurve3D(s.VIsoCurve(v2), u1, u2)) <= tolApex)
         {
             isV2degen = true;
         }
@@ -3460,7 +3460,7 @@ internal static class OffsetTool
             {
                 t = -t;
             }
-            Vector3D r = new(axis.Location, p);
+            Vector3D r = new(axis.Origin, p);
             r -= a * r.Dot(a);
             double radial = r.Magnitude;
             double towards = radial > 0.0 ? -t.Dot(r / radial) : 0.0;
@@ -3485,7 +3485,7 @@ internal static class OffsetTool
         IndexedSet<Shape> emap = new(ShapeHasher.Instance);
         Curve2D? nullPCurve = null;
 
-        Exploration.MapShapes(F, ShapeType.Edge, emap);
+        Exploration.MapShapes(F, ShapeKind.Edge, emap);
 
         for (i = 1; i <= emap.Count; i++)
         {
@@ -3522,7 +3522,7 @@ internal static class OffsetTool
         Box2d b = new();
 
         Explorer exp = new();
-        for (exp.Init(f, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(f, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
             EdgeCurve2DAdaptor c = new(e, f);
@@ -3644,7 +3644,7 @@ internal static class OffsetTool
             Vector3D a = new(axis.Direction);
             for (int k = 0; k < Samples; k++)
             {
-                Vector3D r = new(axis.Location, points[k]);
+                Vector3D r = new(axis.Origin, points[k]);
                 r -= a * r.Dot(a);
                 if (!(r.Magnitude > 0) || !(across[k].Magnitude > 0))
                 {
@@ -3665,7 +3665,7 @@ internal static class OffsetTool
             (r.BasisCurve is TrimmedCurve3D t ? t.BasisCurve : r.BasisCurve) is global::Kerf.Geometry.BSplineCurve3D or global::Kerf.Geometry.BezierCurve3D;
 
         bool Straight(Vector3D d1, Vector3D d2) =>
-            !(d1.Magnitude > 0) || d1.Crossed(d2).Magnitude <= 1e-9 * d1.Magnitude * d1.Magnitude * d1.Magnitude;
+            !(d1.Magnitude > 0) || d1.Cross(d2).Magnitude <= 1e-9 * d1.Magnitude * d1.Magnitude * d1.Magnitude;
         static bool Monotone(IEnumerable<double> xs)
         {
             double[] a = [.. xs];
@@ -3742,7 +3742,7 @@ internal static class OffsetTool
         bool On(double x, double bound, bool periodic, double period) =>
             Math.Abs(x - bound) <= tol * (1 + Math.Abs(bound))
             || (periodic && Math.Abs(Math.IEEERemainder(x - bound, period)) <= tol * (1 + Math.Abs(bound)));
-        for (Explorer explo = new(f, ShapeType.Edge); explo.More(); explo.Next())
+        for (Explorer explo = new(f, ShapeKind.Edge); explo.More(); explo.Next())
         {
             Edge e = ShapeCasts.Edge(explo.Current());
             if (Tool.Degenerated(e) || Tool.IsClosed(e, f))
@@ -3865,7 +3865,7 @@ internal static class OffsetTool
             || theSurf.GetType() == typeof(RevolutionSurface)
             || theSurf.GetType() == typeof(global::Kerf.Geometry.BezierSurface) || theSurf.GetType() == typeof(global::Kerf.Geometry.BSplineSurface))
         {
-            Explorer explo = new(f, ShapeType.Edge);
+            Explorer explo = new(f, ShapeKind.Edge);
             for (; explo.More(); explo.Next())
             {
                 Edge edge = ShapeCasts.Edge(explo.Current());
@@ -3910,7 +3910,7 @@ internal static class OffsetTool
                                 vbound++;
                                 if (Tool.Degenerated(edge))
                                 {
-                                    if (Math.Abs(theLine.Location.Y - vf1) <= global::Kerf.Engine.Foundation.Precision.Confusion())
+                                    if (Math.Abs(theLine.Origin.Y - vf1) <= global::Kerf.Engine.Foundation.Precision.Confusion())
                                     {
                                         enlargeVfirst = false;
                                     }
@@ -3921,26 +3921,26 @@ internal static class OffsetTool
                                 }
                                 else
                                 {
-                                    if (theLine.Location.Y < vfirst)
+                                    if (theLine.Origin.Y < vfirst)
                                     {
-                                        vfirst = theLine.Location.Y;
+                                        vfirst = theLine.Origin.Y;
                                     }
-                                    if (theLine.Location.Y > vlast)
+                                    if (theLine.Origin.Y > vlast)
                                     {
-                                        vlast = theLine.Location.Y;
+                                        vlast = theLine.Origin.Y;
                                     }
                                 }
                             }
                             else if (theDir.IsParallel(Constants.DY2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
                             {
                                 ubound++;
-                                if (theLine.Location.X < ufirst)
+                                if (theLine.Origin.X < ufirst)
                                 {
-                                    ufirst = theLine.Location.X;
+                                    ufirst = theLine.Origin.X;
                                 }
-                                if (theLine.Location.X > ulast)
+                                if (theLine.Origin.X > ulast)
                                 {
-                                    ulast = theLine.Location.X;
+                                    ulast = theLine.Origin.X;
                                 }
                             }
                         }
@@ -3979,7 +3979,7 @@ internal static class OffsetTool
             return;
         }
         IndexedSet<Shape> edges = new(ShapeHasher.Instance);
-        Exploration.MapShapes(f, ShapeType.Edge, edges);
+        Exploration.MapShapes(f, ShapeKind.Edge, edges);
         for (int i = 0; i < edges.Count; i++)
         {
             if (WorkingOverlay.IsLocked(edges[i].TShape()!))
@@ -3992,7 +3992,7 @@ internal static class OffsetTool
         for (int i = 0; i < edges.Count; i++)
         {
             Edge e = ShapeCasts.Edge(edges[i]);
-            Placement loc = l.Predivided(e.Placement);
+            Placement loc = l.LeftDivided(e.Placement);
             BrepTEdge te = (BrepTEdge)e.TShape()!;
             for (NCollection_List<CurveRepresentation>.Iterator it = new(te.ChangeCurves()); it.More(); it.Next())
             {
@@ -4288,7 +4288,7 @@ internal static class OffsetTool
                                       Dictionary<Shape, NCollection_List<Shape>> mve)
     {
         Explorer exp = new();
-        exp.Init(s.Oriented(Forward), ShapeType.Edge);
+        exp.Init(s.Oriented(Forward), ShapeKind.Edge);
         HashSet<Shape> dejaVu = new(ShapeHasher.Instance);
         for (; exp.More(); exp.Next())
         {
@@ -4433,7 +4433,7 @@ internal static class OffsetTool
             Face fforward = F;
             fforward.Orient(Forward);
             IndexedSet<Shape> emap = new(ShapeHasher.Instance);
-            Exploration.MapShapes(fforward, ShapeType.Edge, emap);
+            Exploration.MapShapes(fforward, ShapeKind.Edge, emap);
             double f, l;
             for (int i = 0; i < emap.Count; i++)
             {
@@ -4456,7 +4456,7 @@ internal static class OffsetTool
                         //	  occ::handle<Geom2d_Curve> C2R =
                         //	    BRep_Tool::CurveOnSurface(TopoDS::Edge(CE.Reversed()),F,f,l);
                         b.UpdateEdge(ce, c2, c2R, ef, Tool.Tolerance(ce));
-                        if (!ecs.IsNull)
+                        if (!ecs.IsDefault)
                         {
                             b.UpdateEdge(ecs, c2, c2R, ef, Tool.Tolerance(ce));
                         }
@@ -4464,13 +4464,13 @@ internal static class OffsetTool
                     else
                     {
                         b.UpdateEdge(ce, c2, ef, Tool.Tolerance(ce));
-                        if (!ecs.IsNull)
+                        if (!ecs.IsDefault)
                         {
                             b.UpdateEdge(ecs, c2, ef, Tool.Tolerance(ce));
                         }
                     }
                     b.Range(ce, f, l);
-                    if (!ecs.IsNull)
+                    if (!ecs.IsDefault)
                     {
                         b.Range(ecs, f, l);
                     }
@@ -4478,7 +4478,7 @@ internal static class OffsetTool
             }
         }
 
-        for (exp.Init(F.Oriented(Forward), ShapeType.Wire); exp.More(); exp.Next())
+        for (exp.Init(F.Oriented(Forward), ShapeKind.Wire); exp.More(); exp.Next())
         {
             Wire w = ShapeCasts.Wire(exp.Current());
             Dictionary<Shape, NCollection_List<Shape>> mve = new(ShapeHasher.Instance); // Vertex -> Edges incidentes.
@@ -4493,7 +4493,7 @@ internal static class OffsetTool
             //------------------------------------------------
             // Construction edges
             //------------------------------------------------
-            for (exp2.Init(w.Oriented(Forward), ShapeType.Edge); exp2.More(); exp2.Next())
+            for (exp2.Init(w.Oriented(Forward), ShapeKind.Edge); exp2.More(); exp2.Next())
             {
                 Edge e = ShapeCasts.Edge(exp2.Current());
                 if (constShapes.ContainsKey(e))
@@ -4511,7 +4511,7 @@ internal static class OffsetTool
                 }
             }
 
-            for (exp2.Init(w.Oriented(Forward), ShapeType.Edge); exp2.More(); exp2.Next())
+            for (exp2.Init(w.Oriented(Forward), ShapeKind.Edge); exp2.More(); exp2.Next())
             {
                 Edge e = ShapeCasts.Edge(exp2.Current());
                 if (constShapes.ContainsKey(e))
@@ -4568,7 +4568,7 @@ internal static class OffsetTool
             double f, l;
             Vertex v1, v2;
 
-            for (exp2.Init(w.Oriented(Forward), ShapeType.Edge); exp2.More(); exp2.Next())
+            for (exp2.Init(w.Oriented(Forward), ShapeKind.Edge); exp2.More(); exp2.Next())
             {
                 Edge e = ShapeCasts.Edge(exp2.Current());
                 Exploration.Vertices(e, out v1, out v2);
@@ -4735,7 +4735,7 @@ internal static class OffsetTool
             //-----------------
             // Reconstruction.
             //-----------------
-            for (exp2.Init(w.Oriented(Forward), ShapeType.Edge); exp2.More(); exp2.Next())
+            for (exp2.Init(w.Oriented(Forward), ShapeKind.Edge); exp2.More(); exp2.Next())
             {
                 Edge e = ShapeCasts.Edge(exp2.Current());
                 Exploration.Vertices(e, out v1, out v2);
@@ -4926,13 +4926,13 @@ internal static class OffsetTool
         Shape ss = new();
         switch (s.Type)
         {
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
             {
                 // if the shell contains free borders that do not belong to the
                 // free borders of caps (Boundary) it is removed.
                 IndexedMap<Shape, NCollection_List<Shape>> map =
                     new(ShapeHasher.Instance);
-                Exploration.MapShapesAndAncestors(s, ShapeType.Edge, ShapeType.Face, map);
+                Exploration.MapShapesAndAncestors(s, ShapeKind.Edge, ShapeKind.Face, map);
 
                 bool jeGarde = true;
                 for (int i = 1; i <= map.Count && jeGarde; i++)
@@ -4962,15 +4962,15 @@ internal static class OffsetTool
             }
             break;
 
-            case ShapeType.Compound:
-            case ShapeType.Solid:
+            case ShapeKind.Compound:
+            case ShapeKind.Solid:
             {
                 // iterate on sub-shapes and add non-empty.
                 Iterator it = new(s);
                 Shape subShape;
                 int nbSub = 0;
                 BrepBuilder b = new();
-                if (s.Type == ShapeType.Compound)
+                if (s.Type == ShapeKind.Compound)
                 {
                     Compound c = new();
                     b.MakeCompound(ref c);
@@ -4986,7 +4986,7 @@ internal static class OffsetTool
                 {
                     Shape curS = it.Value();
                     subShape = Deboucle3D(curS, boundary);
-                    if (!subShape.IsNull)
+                    if (!subShape.IsDefault)
                     {
                         b.Add(ss, subShape);
                         nbSub++;
@@ -5035,7 +5035,7 @@ internal static class OffsetTool
                                           AsDes asDes, ShapeImage initOffset, double offset)
     {
         Explorer exp = new();
-        exp.Init(si, ShapeType.Face);
+        exp.Init(si, ShapeKind.Face);
         double f = 0.0, l = 0.0;
 
         for (; exp.More(); exp.Next())
@@ -5104,13 +5104,13 @@ internal static class OffsetTool
             return false;
         }
         //
-        Direction3D dn1 = bas1.Plane().Position.Direction;
+        Direction3D dn1 = bas1.Plane().CoordinateSystem.ZDirection;
         if (face1.Orientation == Reversed)
         {
             dn1 = dn1.Reversed();
         }
         //
-        Direction3D dn2 = bas2.Plane().Position.Direction;
+        Direction3D dn2 = bas2.Plane().CoordinateSystem.ZDirection;
         if (face2.Orientation == Reversed)
         {
             dn2 = dn2.Reversed();
@@ -5198,7 +5198,7 @@ internal static class OffsetTool
     {
         BrepBuilder bb = new();
         IndexedMap<Shape, NCollection_List<Shape>> vEmap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(face, ShapeType.Vertex, ShapeType.Edge, vEmap);
+        Exploration.MapShapesAndAncestors(face, ShapeKind.Vertex, ShapeKind.Edge, vEmap);
 
         for (int i = 0; i < vEmap.Count; i++)
         {

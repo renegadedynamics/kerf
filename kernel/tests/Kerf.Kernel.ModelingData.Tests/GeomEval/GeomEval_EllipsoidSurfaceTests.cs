@@ -118,8 +118,8 @@ public class GeomEval_EllipsoidSurfaceTest
     {
         CoordinateSystem anAx3 = new();
         EllipsoidSurface aSurf = new(anAx3, 3.0, 2.0, 1.0);
-        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.UIso(0.5));
-        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.VIso(0.5));
+        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.UIsoCurve(0.5));
+        EngineAssert.ThrowsAny<global::Kerf.Engine.Foundation.MethodNotImplementedException>(() => aSurf.VIsoCurve(0.5));
     }
 
     [Fact]

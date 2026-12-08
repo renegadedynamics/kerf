@@ -72,7 +72,7 @@ internal sealed class ToolSet : IEquatable<ToolSet>
     /// Fills the set with the sub-shapes of type <paramref name="type"/> of <paramref name="s"/>, replacing its
     /// content. Don't call it on a set that is a key of a map.
     /// </summary>
-    public void Add(in Shape s, ShapeType type)
+    public void Add(in Shape s, ShapeKind type)
     {
         ulong id, idN;
         Orientation or;
@@ -87,7 +87,7 @@ internal sealed class ToolSet : IEquatable<ToolSet>
         for (; exp.More(); exp.Next())
         {
             Shape sx = exp.Current();
-            if (type == ShapeType.Edge)
+            if (type == ShapeKind.Edge)
             {
                 Edge ex = ShapeCasts.Edge(sx);
                 if (Tool.Degenerated(ex))

@@ -46,15 +46,15 @@ internal sealed class ContAna
     {
         _done = false;
         _typL = global::Kerf.Geometry.CurveKind.Circle;
-        _pt1 = s.Location;
+        _pt1 = s.Origin;
         _dir1 = d;
         if (Math.Abs(d.Dot(s.XAxis.Direction)) < 0.9999999999999)
         {
-            _dir2 = d.Crossed(s.XAxis.Direction);
+            _dir2 = d.Cross(s.XAxis.Direction);
         }
         else
         {
-            _dir2 = d.Crossed(s.YAxis.Direction);
+            _dir2 = d.Cross(s.YAxis.Direction);
         }
         _prm = s.Radius;
         _nbSol = 1;
@@ -70,14 +70,14 @@ internal sealed class ContAna
         _dir1 = d;
         if (Math.Abs(d.Dot(s.XAxis.Direction)) < 0.9999999999999)
         {
-            _dir2 = d.Crossed(s.XAxis.Direction);
+            _dir2 = d.Cross(s.XAxis.Direction);
         }
         else
         {
-            _dir2 = d.Crossed(s.YAxis.Direction);
+            _dir2 = d.Cross(s.YAxis.Direction);
         }
-        double alpha = (s.IsDirect ? angle : -angle);
-        _pt1 = _pt1.WithXYZ(s.Location.XYZ() - s.Radius * Math.Sin(alpha) * d.XYZ());
+        double alpha = (s.IsRightHanded ? angle : -angle);
+        _pt1 = _pt1.WithXYZ(s.Origin.XYZ() - s.Radius * Math.Sin(alpha) * d.XYZ());
         _prm = s.Radius * Math.Cos(alpha);
         _nbSol = 1;
         _done = true;
@@ -89,7 +89,7 @@ internal sealed class ContAna
         _done = false;
 
         double radius = s.Radius;
-        double dist = eye.DistanceTo(s.Location);
+        double dist = eye.DistanceTo(s.Origin);
         if (dist <= radius)
         {
             _nbSol = 0;
@@ -103,16 +103,16 @@ internal sealed class ContAna
             }
             else
             {
-                Xyz locxyz = s.Location.XYZ();
+                Xyz locxyz = s.Origin.XYZ();
                 _dir1 = _dir1.WithXYZ(eye.XYZ() - locxyz);
                 _pt1 = _pt1.WithXYZ(locxyz + (radius * radius / dist) * _dir1.XYZ());
                 if (Math.Abs(_dir1.Dot(s.XAxis.Direction)) < 0.9999999999999)
                 {
-                    _dir2 = _dir1.Crossed(s.XAxis.Direction);
+                    _dir2 = _dir1.Cross(s.XAxis.Direction);
                 }
                 else
                 {
-                    _dir2 = _dir1.Crossed(s.YAxis.Direction);
+                    _dir2 = _dir1.Cross(s.YAxis.Direction);
                 }
                 _nbSol = 1;
                 _typL = global::Kerf.Geometry.CurveKind.Circle;
@@ -126,7 +126,7 @@ internal sealed class ContAna
     {
         _done = false;
 
-        Xyz normale = c.Position.Direction.XYZ();
+        Xyz normale = c.CoordinateSystem.ZDirection.XYZ();
         normale.Cross(d.XYZ());
         if (normale.Modulus() <= 1e-15)
         {
@@ -136,10 +136,10 @@ internal sealed class ContAna
         {
             normale.Normalize();
             _typL = global::Kerf.Geometry.CurveKind.Line;
-            _dir1 = c.Position.Direction;
+            _dir1 = c.CoordinateSystem.ZDirection;
             _dir2 = _dir1;
-            _pt1 = _pt1.WithXYZ(c.Location.XYZ() + c.Radius * normale);
-            _pt2 = _pt2.WithXYZ(c.Location.XYZ() - c.Radius * normale);
+            _pt1 = _pt1.WithXYZ(c.Origin.XYZ() + c.Radius * normale);
+            _pt2 = _pt2.WithXYZ(c.Origin.XYZ() - c.Radius * normale);
             _nbSol = 2;
         }
 
@@ -151,8 +151,8 @@ internal sealed class ContAna
     {
         _done = false;
 
-        double coefcos = d.Dot(c.Position.XDirection);
-        double coefsin = d.Dot(c.Position.YDirection);
+        double coefcos = d.Dot(c.CoordinateSystem.XDirection);
+        double coefsin = d.Dot(c.CoordinateSystem.YDirection);
         double coefcst = Math.Cos(M_PI * 0.5 + angle);
 
         double norm1 = coefcos * coefcos + coefsin * coefsin;
@@ -162,9 +162,9 @@ internal sealed class ContAna
         {
             _typL = global::Kerf.Geometry.CurveKind.Line;
             _nbSol = 2;
-            _dir1 = _dir2 = c.Position.Direction;
+            _dir1 = _dir2 = c.CoordinateSystem.ZDirection;
 
-            if (!c.IsDirect)
+            if (!c.IsRightHanded)
             { // The normal is inverted.
                 coefcos = -coefcos;
                 coefsin = -coefsin;
@@ -187,17 +187,17 @@ internal sealed class ContAna
             sint0 = (coefcos * _prm + coefsin * coefcst) / norm1;
             sint1 = (-coefcos * _prm + coefsin * coefcst) / norm1;
 
-            Xyz xdir = c.Position.XDirection.XYZ();
-            Xyz ydir = c.Position.YDirection.XYZ();
+            Xyz xdir = c.CoordinateSystem.XDirection.XYZ();
+            Xyz ydir = c.CoordinateSystem.YDirection.XYZ();
             Xyz dirxyz = new();
 
             dirxyz.SetLinearForm(cost0, xdir, sint0, ydir);
             dirxyz.Multiply(c.Radius);
-            _pt1 = _pt1.WithXYZ(c.Location.XYZ().Added(dirxyz));
+            _pt1 = _pt1.WithXYZ(c.Origin.XYZ().Added(dirxyz));
 
             dirxyz.SetLinearForm(cost1, xdir, sint1, ydir);
             dirxyz.Multiply(c.Radius);
-            _pt2 = _pt2.WithXYZ(c.Location.XYZ().Added(dirxyz));
+            _pt2 = _pt2.WithXYZ(c.Origin.XYZ().Added(dirxyz));
         }
         else
         {
@@ -225,10 +225,10 @@ internal sealed class ContAna
             _prm = radius * Math.Sqrt(1.0 - radius * radius / (dist * dist));
             _dir1 = c.Axis.Direction;
             _dir2 = _dir1;
-            Xyz axeye = theaxis.Normal(eye).Direction.XYZ(); // orientate the axis to the outside
-            Xyz normale = (theaxis.Direction.Crossed(new Direction3D(axeye))).XYZ();
+            Xyz axeye = theaxis.PerpendicularThrough(eye).Direction.XYZ(); // orientate the axis to the outside
+            Xyz normale = (theaxis.Direction.Cross(new Direction3D(axeye))).XYZ();
             //      normale.Normalize();
-            _pt1 = _pt1.WithXYZ(c.Location.XYZ() + (radius * radius / dist) * axeye);
+            _pt1 = _pt1.WithXYZ(c.Origin.XYZ() + (radius * radius / dist) * axeye);
             _pt2 = _pt2.WithXYZ(_pt1.XYZ() - _prm * normale);
             _pt1 = _pt1.WithXYZ(_pt1.XYZ() + _prm * normale);
             _nbSol = 2;
@@ -243,8 +243,8 @@ internal sealed class ContAna
 
         double tgtalpha = Math.Tan(c.SemiAngle);
 
-        double coefcos = d.Dot(c.Position.XDirection);
-        double coefsin = d.Dot(c.Position.YDirection);
+        double coefcos = d.Dot(c.CoordinateSystem.XDirection);
+        double coefsin = d.Dot(c.CoordinateSystem.YDirection);
         double coefcst = d.Dot(c.Axis.Direction) * tgtalpha;
 
         double norm1 = coefcos * coefcos + coefsin * coefsin;
@@ -269,8 +269,8 @@ internal sealed class ContAna
             sint0 = (coefcos * _prm + coefsin * coefcst) / norm1;
             sint1 = (-coefcos * _prm + coefsin * coefcst) / norm1;
 
-            Xyz xdir = c.Position.XDirection.XYZ();
-            Xyz ydir = c.Position.YDirection.XYZ();
+            Xyz xdir = c.CoordinateSystem.XDirection.XYZ();
+            Xyz ydir = c.CoordinateSystem.YDirection.XYZ();
             Xyz zdir = c.Axis.Direction.XYZ();
             Xyz dirxyz = new();
             dirxyz.SetLinearForm(cost0, xdir, sint0, ydir, 1.0 / tgtalpha, zdir);
@@ -297,8 +297,8 @@ internal sealed class ContAna
         double cosa = Math.Cos(ang);
         double sina = Math.Sin(ang);
 
-        double coefcos = d.Dot(c.Position.XDirection);
-        double coefsin = d.Dot(c.Position.YDirection);
+        double coefcos = d.Dot(c.CoordinateSystem.XDirection);
+        double coefsin = d.Dot(c.CoordinateSystem.YDirection);
 
         double coefcst1 = Math.Cos(M_PI * 0.5 + angle);
 
@@ -324,10 +324,10 @@ internal sealed class ContAna
             sint0 = (coefcos * _prm + coefsin * coefcst) / norm1;
             sint1 = (-coefcos * _prm + coefsin * coefcst) / norm1;
 
-            Xyz xdir = c.Position.XDirection.XYZ();
-            Xyz ydir = c.Position.YDirection.XYZ();
+            Xyz xdir = c.CoordinateSystem.XDirection.XYZ();
+            Xyz ydir = c.CoordinateSystem.YDirection.XYZ();
             Xyz zdir = c.Axis.Direction.XYZ();
-            if (!c.IsDirect)
+            if (!c.IsRightHanded)
             {
                 zdir.Reverse();
             }
@@ -358,10 +358,10 @@ internal sealed class ContAna
             sint0 = (coefcos * _prm + coefsin * coefcst) / norm1;
             sint1 = (-coefcos * _prm + coefsin * coefcst) / norm1;
 
-            Xyz xdir = c.Position.XDirection.XYZ();
-            Xyz ydir = c.Position.YDirection.XYZ();
+            Xyz xdir = c.CoordinateSystem.XDirection.XYZ();
+            Xyz ydir = c.CoordinateSystem.YDirection.XYZ();
             Xyz zdir = c.Axis.Direction.XYZ();
-            if (!c.IsDirect)
+            if (!c.IsRightHanded)
             {
                 zdir.Reverse();
             }
@@ -394,8 +394,8 @@ internal sealed class ContAna
         Xyz apexeye = eye.XYZ();
         apexeye.Subtract(c.Apex.XYZ());
 
-        double coefcos = apexeye.Dot(c.Position.XDirection.XYZ());
-        double coefsin = apexeye.Dot(c.Position.YDirection.XYZ());
+        double coefcos = apexeye.Dot(c.CoordinateSystem.XDirection.XYZ());
+        double coefsin = apexeye.Dot(c.CoordinateSystem.YDirection.XYZ());
         double coefcst = apexeye.Dot(c.Axis.Direction.XYZ()) * tgtalpha;
 
         double norm1 = coefcos * coefcos + coefsin * coefsin;
@@ -417,8 +417,8 @@ internal sealed class ContAna
             sint0 = (coefcos * _prm + coefsin * coefcst) / norm1;
             sint1 = (-coefcos * _prm + coefsin * coefcst) / norm1;
 
-            Xyz xdir = c.Position.XDirection.XYZ();
-            Xyz ydir = c.Position.YDirection.XYZ();
+            Xyz xdir = c.CoordinateSystem.XDirection.XYZ();
+            Xyz ydir = c.CoordinateSystem.YDirection.XYZ();
             Xyz zdir = c.Axis.Direction.XYZ();
             Xyz dirxyz = new();
             dirxyz.SetLinearForm(cost0, xdir, sint0, ydir, 1.0 / tgtalpha, zdir);

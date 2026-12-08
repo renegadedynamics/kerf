@@ -114,11 +114,11 @@ internal sealed class Lin2dTanPar
         {
             signe = -signe;
             _nbrSol++;
-            _linsol[_nbrSol] = new Line2D(new Point2D((c1.Location.XY()).Added(signe * xy)),
+            _linsol[_nbrSol] = new Line2D(new Point2D((c1.Origin.XY()).Added(signe * xy)),
                                           //   =========================================================================
                                           lin1.Direction);
             //                             =================
-            _pnttg1sol[_nbrSol] = new Point2D((c1.Location.XY()).Added(signe * xy));
+            _pnttg1sol[_nbrSol] = new Point2D((c1.Origin.XY()).Added(signe * xy));
             _par1sol[_nbrSol] = 0.0;
             // a circle of radius 0 puts the tangency point at its centre
             _pararg1[_nbrSol] = global::Kerf.Engine.Geometry.ElCLib.Parameter(c1, _pnttg1sol[_nbrSol]);

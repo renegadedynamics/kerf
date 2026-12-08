@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using System.Text;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -68,16 +68,16 @@ internal static class PaveFillerDump
         {
             ShapeInfo aSI = theDS.ShapeInfo(i);
             Shape aS = aSI.Shape();
-            ShapeType aType = aSI.ShapeType();
+            ShapeKind aType = aSI.ShapeType();
             aB.Append("s ").Append(i).Append(' ').Append((int)aType).Append(' ').Append((int)aS.Orientation);
             List<int> aSub = [.. aSI.SubShapes()];
             aB.Append(" sub ").Append(i < aNbSrc ? Sorted(aSub) : string.Join(",", aSub));
-            if (aType == ShapeType.Vertex)
+            if (aType == ShapeKind.Vertex)
             {
                 Vertex aV = ShapeCasts.Vertex(aS);
                 aB.Append(" tol ").Append(H(Tool.Tolerance(aV))).Append(" p ").Append(P(Tool.Pnt(aV)));
             }
-            else if (aType == ShapeType.Edge)
+            else if (aType == ShapeKind.Edge)
             {
                 Edge aE = ShapeCasts.Edge(aS);
                 aB.Append(" tol ").Append(H(Tool.Tolerance(aE))).Append(" deg ").Append(Tool.Degenerated(aE) ? 1 : 0);
@@ -92,7 +92,7 @@ internal static class PaveFillerDump
                     }
                 }
             }
-            else if (aType == ShapeType.Face)
+            else if (aType == ShapeKind.Face)
             {
                 aB.Append(" tol ").Append(H(Tool.Tolerance(ShapeCasts.Face(aS))));
                 aFaces.Add(i);
@@ -102,7 +102,7 @@ internal static class PaveFillerDump
         // p-curves of the new edges on the faces
         for (int i = aNbSrc; i < aNb; ++i)
         {
-            if (theDS.ShapeInfo(i).ShapeType() != ShapeType.Edge)
+            if (theDS.ShapeInfo(i).ShapeType() != ShapeKind.Edge)
             {
                 continue;
             }
@@ -137,7 +137,7 @@ internal static class PaveFillerDump
         for (int i = 0; i < aNb; ++i)
         {
             ShapeInfo aSI = theDS.ShapeInfo(i);
-            if (aSI.ShapeType() != ShapeType.Edge || !theDS.HasPaveBlocks(i))
+            if (aSI.ShapeType() != ShapeKind.Edge || !theDS.HasPaveBlocks(i))
             {
                 continue;
             }

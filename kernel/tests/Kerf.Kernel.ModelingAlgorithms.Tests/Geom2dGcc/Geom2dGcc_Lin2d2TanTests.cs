@@ -102,7 +102,7 @@ public class Geom2dGcc_Lin2d2TanTests
         theC.D1(theParArg, out Point2D aP, out Vector2D aV);
         Assert.True(aP.DistanceTo(thePnt) < theTol, $"{aP} != {thePnt}");
         Assert.True(theLin.DistanceTo(thePnt) < theTol);
-        Assert.True(Math.Abs(theLin.Direction.Crossed(new Direction2D(aV))) < theTol);
+        Assert.True(Math.Abs(theLin.Direction.Cross(new Direction2D(aV))) < theTol);
     }
 
     [Fact]

@@ -11,7 +11,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Kerf.Engine;
 using static Kerf.Engine.Healing.Checks.StatusCheck;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite;
 
@@ -46,8 +46,8 @@ internal static class BRepTestCheckCommands
             return 1;
         }
 
-        Edge aE = ShapeCasts.Edge(theDI.GetShape(a[1], ShapeType.Edge, true));
-        if (aE.IsNull)
+        Edge aE = ShapeCasts.Edge(theDI.GetShape(a[1], ShapeKind.Edge, true));
+        if (aE.IsDefault)
         {
             return 1;
         }
@@ -132,7 +132,7 @@ internal static class BRepTestCheckCommands
         return aName;
     }
 
-    private static void PrintSub(StringBuilder OS, DumpState theState, Analyzer Ana, in Shape S, ShapeType Subtype)
+    private static void PrintSub(StringBuilder OS, DumpState theState, Analyzer Ana, in Shape S, ShapeKind Subtype)
     {
         for (var exp = new Explorer(S, Subtype); exp.More(); exp.Next())
         {
@@ -186,7 +186,7 @@ internal static class BRepTestCheckCommands
             Print(OS, theState, Ana, iter.Value());
         }
 
-        ShapeType styp = S.Type;
+        ShapeKind styp = S.Type;
         if (Ana.Result(S) is { } aResult && !theState.theMap.ContainsKey(S))
         {
             NCollection_List<StatusCheck> aStatuses = aResult.Status();
@@ -206,22 +206,22 @@ internal static class BRepTestCheckCommands
 
         switch (styp)
         {
-            case ShapeType.Edge:
-                PrintSub(OS, theState, Ana, S, ShapeType.Vertex);
+            case ShapeKind.Edge:
+                PrintSub(OS, theState, Ana, S, ShapeKind.Vertex);
                 break;
-            case ShapeType.Wire:
-                PrintSub(OS, theState, Ana, S, ShapeType.Edge);
-                PrintSub(OS, theState, Ana, S, ShapeType.Vertex);
+            case ShapeKind.Wire:
+                PrintSub(OS, theState, Ana, S, ShapeKind.Edge);
+                PrintSub(OS, theState, Ana, S, ShapeKind.Vertex);
                 break;
-            case ShapeType.Face:
-                PrintSub(OS, theState, Ana, S, ShapeType.Wire);
-                PrintSub(OS, theState, Ana, S, ShapeType.Edge);
-                PrintSub(OS, theState, Ana, S, ShapeType.Vertex);
+            case ShapeKind.Face:
+                PrintSub(OS, theState, Ana, S, ShapeKind.Wire);
+                PrintSub(OS, theState, Ana, S, ShapeKind.Edge);
+                PrintSub(OS, theState, Ana, S, ShapeKind.Vertex);
                 break;
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
                 break;
-            case ShapeType.Solid:
-                PrintSub(OS, theState, Ana, S, ShapeType.Shell);
+            case ShapeKind.Solid:
+                PrintSub(OS, theState, Ana, S, ShapeKind.Shell);
                 break;
             default:
                 break;
@@ -273,7 +273,7 @@ internal static class BRepTestCheckCommands
     }
 
     private static void GetProblemSub(DumpState theState, Analyzer Ana, in Shape Shape, List<Shape> sl, int[] NbProblems,
-                                      ShapeType Subtype)
+                                      ShapeKind Subtype)
     {
         for (var exp = new Explorer(Shape, Subtype); exp.More(); exp.Next())
         {
@@ -313,7 +313,7 @@ internal static class BRepTestCheckCommands
             GetProblemShapes(theState, Ana, iter.Value(), sl, NbProblems);
         }
 
-        ShapeType styp = Shape.Type;
+        ShapeKind styp = Shape.Type;
         if (Ana.Result(Shape) is { } aResult && !theState.theMap.ContainsKey(Shape))
         {
             StatusCheck aFirst = aResult.Status().First();
@@ -328,18 +328,18 @@ internal static class BRepTestCheckCommands
 
         switch (styp)
         {
-            case ShapeType.Edge:
-                GetProblemSub(theState, Ana, Shape, sl, NbProblems, ShapeType.Vertex);
+            case ShapeKind.Edge:
+                GetProblemSub(theState, Ana, Shape, sl, NbProblems, ShapeKind.Vertex);
                 break;
-            case ShapeType.Face:
-                GetProblemSub(theState, Ana, Shape, sl, NbProblems, ShapeType.Wire);
-                GetProblemSub(theState, Ana, Shape, sl, NbProblems, ShapeType.Edge);
-                GetProblemSub(theState, Ana, Shape, sl, NbProblems, ShapeType.Vertex);
+            case ShapeKind.Face:
+                GetProblemSub(theState, Ana, Shape, sl, NbProblems, ShapeKind.Wire);
+                GetProblemSub(theState, Ana, Shape, sl, NbProblems, ShapeKind.Edge);
+                GetProblemSub(theState, Ana, Shape, sl, NbProblems, ShapeKind.Vertex);
                 break;
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
                 break;
-            case ShapeType.Solid:
-                GetProblemSub(theState, Ana, Shape, sl, NbProblems, ShapeType.Shell);
+            case ShapeKind.Solid:
+                GetProblemSub(theState, Ana, Shape, sl, NbProblems, ShapeKind.Shell);
                 break;
             default:
                 break;
@@ -414,13 +414,13 @@ internal static class BRepTestCheckCommands
         theCommands.Append(" ------------------------------------------------\n");
         theCommands.Append("*** Shapes with problems : ").Append(sl.Count).Append("\n");
 
-        var aByType = new (ShapeType Type, string Label, string Suffix)[]
+        var aByType = new (ShapeKind Type, string Label, string Suffix)[]
         {
-            (ShapeType.Vertex, "VERTEX", "_v"), (ShapeType.Edge, "EDGE", "_e"), (ShapeType.Wire, "WIRE", "_w"), (ShapeType.Face, "FACE", "_f"),
-            (ShapeType.Shell, "SHELL", "_s"), (ShapeType.Solid, "SOLID", "_o"),
+            (ShapeKind.Vertex, "VERTEX", "_v"), (ShapeKind.Edge, "EDGE", "_e"), (ShapeKind.Wire, "WIRE", "_w"), (ShapeKind.Face, "FACE", "_f"),
+            (ShapeKind.Shell, "SHELL", "_s"), (ShapeKind.Solid, "SOLID", "_o"),
         };
         var B = new BrepBuilder();
-        foreach ((ShapeType aType, string aLabel, string aSuffix) in aByType)
+        foreach ((ShapeKind aType, string aLabel, string aSuffix) in aByType)
         {
             List<Shape> aShapes = sl.Where(s => s.Type == aType).ToList();
             if (aShapes.Count == 0)
@@ -486,7 +486,7 @@ internal static class BRepTestCheckCommands
 
         string aShapeName = a[aCurInd];
         Shape aShape = theDI.GetShape(aShapeName);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             theCommands.Append(a[aCurInd]).Append(" is not a topological shape!!!\n");
             return 1;
@@ -611,7 +611,7 @@ internal static class BRepTestCheckCommands
         // TShapes' addresses. The port keeps the vertices met an odd number of times in the order they were first met.
         var aParity = new Dictionary<Shape, bool>(ShapeHasher.Instance);
         var anOrder = new List<Shape>();
-        for (var exp = new Explorer(S, ShapeType.Vertex); exp.More(); exp.Next())
+        for (var exp = new Explorer(S, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             if (aParity.TryGetValue(exp.Current(), out bool anIsIn))
             {
@@ -665,7 +665,7 @@ internal static class BRepTestCheckCommands
 
         Shape S = theDI.GetShape(a[1]);
         double tol;
-        if (S.Type == ShapeType.Edge)
+        if (S.Type == ShapeKind.Edge)
         {
             var bce = new EdgeCheck(ShapeCasts.Edge(S));
             tol = bce.Tolerance();
@@ -674,7 +674,7 @@ internal static class BRepTestCheckCommands
         else
         {
             var theEdges = new HashSet<Shape>(ShapeHasher.Instance);
-            for (var exp = new Explorer(S, ShapeType.Edge); exp.More(); exp.Next())
+            for (var exp = new Explorer(S, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 if (theEdges.Add(exp.Current()))
                 {

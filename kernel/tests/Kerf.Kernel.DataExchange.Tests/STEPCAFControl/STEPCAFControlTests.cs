@@ -102,7 +102,7 @@ public sealed class STEPCAFControlTests
         var aDoc = new ExchangeDocument();
         Shape aBox = Box(10.0);
         Label aPart = aDoc.AddShape(aBox, false);
-        Label aFace = aDoc.AddSubShape(aPart, new Explorer(aBox, ShapeType.Face).Current());
+        Label aFace = aDoc.AddSubShape(aPart, new Explorer(aBox, ShapeKind.Face).Current());
         aDoc.SetName(aFace, "top face");
         byte[] aText = Write(aDoc, w => w.Writer().WS()!.Statics().SetIVal("write.stepcaf.subshapes.name", 1));
         Assert.Contains("'top face'", Encoding.Latin1.GetString(aText), StringComparison.Ordinal);

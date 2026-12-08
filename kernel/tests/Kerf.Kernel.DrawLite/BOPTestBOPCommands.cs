@@ -52,7 +52,7 @@ internal static class BOPTestBOPCommands
         }
         Shape aS1 = theDI.GetShape(a[1]);
         Shape aS2 = theDI.GetShape(a[2]);
-        if (aS1.IsNull || aS2.IsNull)
+        if (aS1.IsDefault || aS2.IsDefault)
         {
             di.Append(" null shapes are not allowed \n");
             return 0;
@@ -61,7 +61,7 @@ internal static class BOPTestBOPCommands
         double aTol = aSession.FuzzyValue;
         bool bRunParallel = aSession.RunParallel;
         bool bNonDestructive = aSession.NonDestructive;
-        global::Kerf.Booleans.GlueMode aGlue = aSession.Glue;
+        global::Kerf.Booleans.CoincidentFaces aGlue = aSession.Glue;
         aLC.Append(aS1);
         aLC.Append(aS2);
         aSession.BopPaveFiller = null;
@@ -128,7 +128,7 @@ internal static class BOPTestBOPCommands
             return 0;
         }
         Shape aR = aBOP.Shape();
-        if (aR.IsNull)
+        if (aR.IsDefault)
         {
             di.Append(" null shape\n");
             return 0;
@@ -186,7 +186,7 @@ internal static class BOPTestBOPCommands
             return 0;
         }
         Shape aR = aBOP.Shape();
-        if (aR.IsNull)
+        if (aR.IsDefault)
         {
             di.Append(" null shape\n");
             return 0;
@@ -206,7 +206,7 @@ internal static class BOPTestBOPCommands
         }
         Shape aS1 = theDI.GetShape(a[2]);
         Shape aS2 = theDI.GetShape(a[3]);
-        if (aS1.IsNull || aS2.IsNull)
+        if (aS1.IsDefault || aS2.IsDefault)
         {
             di.Append(" Null shapes are not allowed \n");
             return 0;
@@ -218,7 +218,7 @@ internal static class BOPTestBOPCommands
         double aTol = aSession.FuzzyValue;
         bool bRunParallel = aSession.RunParallel;
         bool bNonDestructive = aSession.NonDestructive;
-        global::Kerf.Booleans.GlueMode aGlue = aSession.Glue;
+        global::Kerf.Booleans.CoincidentFaces aGlue = aSession.Glue;
         for (int i = 4; i < n; ++i)
         {
             if (a[i] == "-n2d")
@@ -268,7 +268,7 @@ internal static class BOPTestBOPCommands
             return 0;
         }
         Shape aR = aSec.Shape();
-        if (aR.IsNull)
+        if (aR.IsDefault)
         {
             di.Append(" null shape\n");
             return 0;
@@ -289,7 +289,7 @@ internal static class BOPTestBOPCommands
         }
         Shape aS1 = theDI.GetShape(a[2]);
         Shape aS2 = theDI.GetShape(a[3]);
-        if (aS1.IsNull || aS2.IsNull)
+        if (aS1.IsDefault || aS2.IsDefault)
         {
             di.Append(" null shapes are not allowed \n");
             return 0;
@@ -321,7 +321,7 @@ internal static class BOPTestBOPCommands
             return 0;
         }
         Shape aR = aBOP.Shape();
-        if (aR.IsNull)
+        if (aR.IsDefault)
         {
             di.Append(" null shape\n");
             return 0;
@@ -345,19 +345,19 @@ internal static class BOPTestBOPCommands
         }
         Shape S1 = theDI.GetShape(a[1]);
         Shape S2 = theDI.GetShape(a[2]);
-        if (S1.IsNull || S2.IsNull)
+        if (S1.IsDefault || S2.IsDefault)
         {
             di.Append(" Null shapes are not allowed \n");
             return 1;
         }
-        ShapeType aType = S1.Type;
-        if (aType != ShapeType.Face)
+        ShapeKind aType = S1.Type;
+        if (aType != ShapeKind.Face)
         {
             di.Append(" Type mismatch F1\n");
             return 1;
         }
         aType = S2.Type;
-        if (aType != ShapeType.Face)
+        if (aType != ShapeKind.Face)
         {
             di.Append(" Type mismatch F2\n");
             return 1;
@@ -538,7 +538,7 @@ internal static class BOPTestBOPCommands
         double aTol = aSession.FuzzyValue;
         bool bRunParallel = aSession.RunParallel;
         bool bNonDestructive = aSession.NonDestructive;
-        global::Kerf.Booleans.GlueMode aGlue = aSession.Glue;
+        global::Kerf.Booleans.CoincidentFaces aGlue = aSession.Glue;
         //
         bool bToIntersect = true;
         bool bCompounds = false;
@@ -548,7 +548,7 @@ internal static class BOPTestBOPCommands
         for (int i = 2; i < n; ++i)
         {
             Shape aS = theDI.GetShape(a[i]);
-            if (!aS.IsNull)
+            if (!aS.IsDefault)
             {
                 aLS.Append(aS);
             }

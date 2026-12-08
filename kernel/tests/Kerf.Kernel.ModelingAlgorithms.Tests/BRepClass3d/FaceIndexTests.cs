@@ -67,7 +67,7 @@ public sealed class FaceIndexTests : IDisposable
             (string indexed, Face indexedFace) = Infinite(oriented);
             Indexed(false);
             Assert.Equal(walked, indexed);
-            Assert.True(walkedFace.IsNull == indexedFace.IsNull && (walkedFace.IsNull || walkedFace.IsEqual(indexedFace)), "the deciding face differs");
+            Assert.True(walkedFace.IsDefault == indexedFace.IsDefault && (walkedFace.IsDefault || walkedFace.IsSameAndOriented(indexedFace)), "the deciding face differs");
         }
     }
 
@@ -89,9 +89,9 @@ public sealed class FaceIndexTests : IDisposable
     private static int Walked(in Shape shape)
     {
         int walked = 0;
-        for (var shells = new Explorer(shape, ShapeType.Shell); shells.More(); shells.Next())
+        for (var shells = new Explorer(shape, ShapeKind.Shell); shells.More(); shells.Next())
         {
-            for (var faces = new Explorer(shells.Current(), ShapeType.Face); faces.More(); faces.Next())
+            for (var faces = new Explorer(shells.Current(), ShapeKind.Face); faces.More(); faces.Next())
             {
                 walked++;
             }
@@ -113,7 +113,7 @@ public sealed class FaceIndexTests : IDisposable
         Shape shape = ClassifierSweep.Shape(name);
         var picked = new HashSet<Shape>(ShapeHasher.Instance);
         int k = 0;
-        for (var faces = new Explorer(shape, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             if (k++ % 3 == 0)
             {
@@ -266,7 +266,7 @@ public sealed class FaceIndexTests : IDisposable
         using (var overlay = WorkingOverlay.Begin(mesh))
         {
             // A face's tolerance raised in the overlay, which reads through to the classifiers there
-            Face face = ShapeCasts.Face(new Explorer(mesh, ShapeType.Face).Current());
+            Face face = ShapeCasts.Face(new Explorer(mesh, ShapeKind.Face).Current());
             builder.UpdateFace(face, 1e-2);
             lines = FaceIndex.s_lines;
             foreach (Point3D p in ClassifierSweep.Points(mesh, 7, 8).Select(t => t.Item1).Take(60))

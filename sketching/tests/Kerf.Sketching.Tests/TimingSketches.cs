@@ -39,9 +39,9 @@ internal static class TimingSketches
     {
         (ConstrainedSketch free, string point) = family switch
         {
-            "chain" => (solved.Remove("origin").WithDriven($"turn{entities / 2}"), $"l{entities - 1}.end"),
-            "grid" => (solved.WithDriven($"w{entities / 5 - 1}").WithDriven($"h{entities / 5 - 1}"), $"r{entities / 5 - 1}.end"),
-            _ => (solved.WithDriven("side"), $"line{Corners(entities) / 2}.start"),
+            "chain" => (solved.Remove("origin").AsDriven($"turn{entities / 2}"), $"l{entities - 1}.end"),
+            "grid" => (solved.AsDriven($"w{entities / 5 - 1}").AsDriven($"h{entities / 5 - 1}"), $"r{entities / 5 - 1}.end"),
+            _ => (solved.AsDriven("side"), $"line{Corners(entities) / 2}.start"),
         };
 
         var at = free.Position(point);

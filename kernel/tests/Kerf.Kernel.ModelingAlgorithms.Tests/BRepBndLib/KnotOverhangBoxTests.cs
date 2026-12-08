@@ -194,8 +194,8 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
     private static double Short(BoundingBox box, BoundingBox points) =>
         new[]
         {
-            box.Min.X - points.Min.X, box.Min.Y - points.Min.Y, box.Min.Z - points.Min.Z,
-            points.Max.X - box.Max.X, points.Max.Y - box.Max.Y, points.Max.Z - box.Max.Z,
+            box.Minimum.X - points.Minimum.X, box.Minimum.Y - points.Minimum.Y, box.Minimum.Z - points.Minimum.Z,
+            points.Maximum.X - box.Maximum.X, points.Maximum.Y - box.Maximum.Y, points.Maximum.Z - box.Maximum.Z,
         }.Max();
 
     // Rounding of the boxes' arithmetic, at coordinates of about 20: below what a range a hair past the knots leaves out
@@ -240,7 +240,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
         double shortBy = Short(outer, points);
         output.WriteLine($"{kind} {end} {overhang:G3}: proved box short by {shortBy:G3}, tight {proved.IsTight}, {proved.Pieces} pieces");
         Assert.True(shortBy <= 0, $"The proved box is short by {shortBy:G4}");
-        double[] reached = [points.Min.X, points.Min.Y, points.Min.Z, points.Max.X, points.Max.Y, points.Max.Z];
+        double[] reached = [points.Minimum.X, points.Minimum.Y, points.Minimum.Z, points.Maximum.X, points.Maximum.Y, points.Maximum.Z];
         for (int side = 0; side < 6; side++)
         {
             // A tight side's outer bound is within ε of a point reached: the samples can't reach past it
@@ -265,7 +265,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
         var (u1, u2, v1, v2) = Range(surface, end, overhang);
         Face face = FaceOver(surface, u1, u2, v1, v2);
         var (fu, fv) = face.UVBounds;
-        Assert.Equal((u1, u2, v1, v2), (fu.Min, fu.Max, fv.Min, fv.Max));
+        Assert.Equal((u1, u2, v1, v2), (fu.Minimum, fu.Maximum, fv.Minimum, fv.Maximum));
         BoundingBox points = Points(surface, u1, u2, v1, v2);
         Shape whole = Compound.Create([face, new MakeVertex(new Point3D(100, 100, 100)).Vertex()]);
         Box cutBox = new();
@@ -273,8 +273,8 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
         BoundingBox own = Bounding(new SurfaceBounds(surface).BoxOptimal(u1, u2, v1, v2, 0));
         foreach (var (name, box) in new[]
                  {
-                     ("loose", face.BoundingBox()), ("optimal", face.BoundingBox(optimal: true)),
-                     ("whole shape's loose", whole.BoundingBox()), ("whole shape's optimal", whole.BoundingBox(optimal: true)),
+                     ("loose", face.Bounds(optimal: false)), ("optimal", face.Bounds(optimal: true)),
+                     ("whole shape's loose", whole.Bounds(optimal: false)), ("whole shape's optimal", whole.Bounds(optimal: true)),
                  })
         {
             double shortBy = Short(box, points);
@@ -318,7 +318,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
             }
         }
         BoundingBox points = BoundingBox.Of([.. boundary]);
-        foreach (var (name, box) in new[] { ("loose", face.BoundingBox()), ("optimal", face.BoundingBox(optimal: true)) })
+        foreach (var (name, box) in new[] { ("loose", face.Bounds(optimal: false)), ("optimal", face.Bounds(optimal: true)) })
         {
             double shortBy = Short(box, points);
             output.WriteLine($"{kind} {overhang:G3}: {name} box short of the boundary by {shortBy:G3}");
@@ -351,8 +351,8 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
             for (int j = 0; j <= 60; j++)
             {
                 double u = a + (b - a) * i / 60, v = c + (d - c) * j / 60;
-                su = Math.Max(su, surface.DerivativeN(u, v, 1, 0).Magnitude);
-                sv = Math.Max(sv, surface.DerivativeN(u, v, 0, 1).Magnitude);
+                su = Math.Max(su, surface.Derivative(u, v, 1, 0).Magnitude);
+                sv = Math.Max(sv, surface.Derivative(u, v, 0, 1).Magnitude);
             }
         }
         output.WriteLine($"{kind}, whole {whole}: |S_u| {su:G4} within {sizes.U:G4}, |S_v| {sv:G4} within {sizes.V:G4}");
@@ -567,11 +567,11 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
         Assert.True(box.IsWhole, "A continuation through a zero weight has a finite loose box");
         Assert.Null(surface is BezierSurface z ? ProvedBounds.Surface(z, -5, 1, 0, 1) : ProvedBounds.Surface((BSplineSurface)surface, -5, 1, 0, 1));
         Face face = FaceThrough(surface, [(-5, 0), (1, 0), (1, 1), (-5, 1)], curves: false);
-        foreach (var (name, faceBox) in new[] { ("loose", face.BoundingBox()), ("optimal", face.BoundingBox(optimal: true)) })
+        foreach (var (name, faceBox) in new[] { ("loose", face.Bounds(optimal: false)), ("optimal", face.Bounds(optimal: true)) })
         {
-            output.WriteLine($"{name}: {faceBox.Min} .. {faceBox.Max}");
+            output.WriteLine($"{name}: {faceBox.Minimum} .. {faceBox.Maximum}");
             // The whole space reads as ±1e100 (Precision.Infinite) on every side
-            Assert.True(faceBox.Max.X - faceBox.Min.X >= 1e100, $"The face's {name} box is finite over a zero of its weight");
+            Assert.True(faceBox.Maximum.X - faceBox.Minimum.X >= 1e100, $"The face's {name} box is finite over a zero of its weight");
         }
     }
 
@@ -609,7 +609,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
         double provedShort = Short(new BoundingBox(new Point3D(proved.Outer[0], proved.Outer[1], proved.Outer[2]),
                                                    new Point3D(proved.Outer[3], proved.Outer[4], proved.Outer[5])), samples);
         Face face = FaceOver(surface, u1, u2, v1, v2);
-        double faceLoose = Short(face.BoundingBox(), samples), faceOptimal = Short(face.BoundingBox(optimal: true), samples);
+        double faceLoose = Short(face.Bounds(optimal: false), samples), faceOptimal = Short(face.Bounds(optimal: true), samples);
         output.WriteLine($"[{u1}, {u2}]: loose {loose:G3}, proved {provedShort:G3}, face loose {faceLoose:G3}, face optimal {faceOptimal:G3}");
         Assert.True(loose <= Rounding, $"The loose box is short by {loose:G4}");
         Assert.True(provedShort <= 0, $"The proved box is short by {provedShort:G4}");
@@ -641,10 +641,10 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
                 {
                     // A rational part continued so far that a weight of its poles isn't positive: nothing finite bounds it,
                     // which is loud, not garbage (this one's points reach 2.5e5 across)
-                    output.WriteLine($"{kind} [{u1}, {u2}] x [{v1}, {v2}]: whole, samples {(samples.Max - samples.Min).Magnitude:G3} across");
+                    output.WriteLine($"{kind} [{u1}, {u2}] x [{v1}, {v2}]: whole, samples {(samples.Maximum - samples.Minimum).Magnitude:G3} across");
                     continue;
                 }
-                double size = (box.Max - box.Min).Magnitude, sampled = (samples.Max - samples.Min).Magnitude;
+                double size = (box.Maximum - box.Minimum).Magnitude, sampled = (samples.Maximum - samples.Minimum).Magnitude;
                 output.WriteLine($"{kind} [{u1}, {u2}] x [{v1}, {v2}]: short by {shortBy:G3}, box {size:G3} across, samples {sampled:G3}");
                 Assert.True(shortBy <= Rounding, $"The loose box is short by {shortBy:G4}");
                 Assert.True(size <= sampled + 25, $"The loose box is {size:G4} across where the part is {sampled:G4}: garbage");
@@ -667,11 +667,11 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
         BoundingBox samples = Points(surface, u1, u2, v1, v2);
         ProvedBox? proved = surface is BezierSurface z ? ProvedBounds.Surface(z, u1, u2, v1, v2) : ProvedBounds.Surface((BSplineSurface)surface, u1, u2, v1, v2);
         Box loose = new SurfaceBounds(surface).Box(u1, u2, v1, v2, 0);
-        output.WriteLine($"{kind} {overhang:G3}: proved {(proved is null ? "refused" : "taken")}, loose whole {loose.IsWhole}, samples {samples.Min} .. {samples.Max}");
+        output.WriteLine($"{kind} {overhang:G3}: proved {(proved is null ? "refused" : "taken")}, loose whole {loose.IsWhole}, samples {samples.Minimum} .. {samples.Maximum}");
         // The proved core refuses only where a weight of the continued poles isn't positive, which makes the loose box whole
         Assert.True(proved is not null || loose.IsWhole, "The proved core refused a continuation the loose box bounds");
         Face face = FaceOver(surface, u1, u2, v1, v2);
-        var boxes = new List<(string, BoundingBox)> { ("loose", Bounding(loose)), ("face loose", face.BoundingBox()), ("face optimal", face.BoundingBox(optimal: true)) };
+        var boxes = new List<(string, BoundingBox)> { ("loose", Bounding(loose)), ("face loose", face.Bounds(optimal: false)), ("face optimal", face.Bounds(optimal: true)) };
         if (proved is not null)
         {
             boxes.Add(("proved", new BoundingBox(new Point3D(proved.Outer[0], proved.Outer[1], proved.Outer[2]), new Point3D(proved.Outer[3], proved.Outer[4], proved.Outer[5]))));
@@ -719,7 +719,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
             }
         }
         BoundingBox points = BoundingBox.Of([.. boundary]);
-        foreach (var (name, box) in new[] { ("loose", face.BoundingBox()), ("optimal", face.BoundingBox(optimal: true)) })
+        foreach (var (name, box) in new[] { ("loose", face.Bounds(optimal: false)), ("optimal", face.Bounds(optimal: true)) })
         {
             double shortBy = Short(box, points);
             output.WriteLine($"{(revolved ? "revolved" : "extruded")} {overhang:G3}: {name} box short of the boundary by {shortBy:G3}");

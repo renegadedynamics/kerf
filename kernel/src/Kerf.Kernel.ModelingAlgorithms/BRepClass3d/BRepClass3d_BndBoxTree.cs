@@ -44,8 +44,8 @@ internal sealed class BndBoxTreeSelectorPoint : SpatialTree<int, Box>.Selector
         }
 
         Shape shp = _mapOfShape[obj - 1];
-        ShapeType sht = shp.Type;
-        if (sht == ShapeType.Edge)
+        ShapeKind sht = shp.Type;
+        if (sht == ShapeKind.Edge)
         {
             Edge e = ShapeCasts.Edge(shp);
             double edgeTSq = Tool.Tolerance(e);
@@ -71,14 +71,14 @@ internal sealed class BndBoxTreeSelectorPoint : SpatialTree<int, Box>.Selector
                 }
             }
         }
-        else if (sht == ShapeType.Vertex)
+        else if (sht == ShapeKind.Vertex)
         {
             Vertex v = ShapeCasts.Vertex(shp);
             Point3D vPnt = Tool.Pnt(v);
             double vertTSq = Tool.Tolerance(v);
             vertTSq *= vertTSq;
             // Vertex-Point interference.
-            if (vPnt.SquareDistanceTo(_p) < vertTSq)
+            if (vPnt.DistanceSquaredTo(_p) < vertTSq)
             {
                 _stop = true;
                 return true;
@@ -132,12 +132,12 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
         }
 
         Shape shp = _mapOfShape[obj - 1];
-        ShapeType sht = shp.Type;
-        if (sht == ShapeType.Edge)
+        ShapeKind sht = shp.Type;
+        if (sht == ShapeKind.Edge)
         {
             Edge e = ShapeCasts.Edge(shp);
             double edgeTSq = Tool.Tolerance(e);
-            if (SplineHull.KeepsAway(e, edgeTSq, _l.Location, _l.Direction))
+            if (SplineHull.KeepsAway(e, edgeTSq, _l.Origin, _l.Direction))
             {
                 return false;
             }
@@ -178,7 +178,7 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
                 }
             }
         }
-        else if (sht == ShapeType.Vertex)
+        else if (sht == ShapeKind.Vertex)
         {
             Vertex v = ShapeCasts.Vertex(shp);
             double vertTSq = Tool.Tolerance(v);
@@ -303,7 +303,7 @@ internal static class SplineHull
                 spans = new Spans(bezier.InternalKnotSequence(), bezier.IsRational ? bezier.InternalWeightsArray() : null, bezier.Degree, from, to);
                 break;
             case LineCurve3D line:
-                return Counted(LineKeepsAway(line.Position, from, to, placement, distance + global::Kerf.Engine.Foundation.Precision.Confusion(), origin, along));
+                return Counted(LineKeepsAway(line.Axis, from, to, placement, distance + global::Kerf.Engine.Foundation.Precision.Confusion(), origin, along));
             case CircleCurve3D circle:
                 return Counted(CircleKeepsAway(circle.Circle, placement, distance + global::Kerf.Engine.Foundation.Precision.Confusion(), origin, along));
             default:
@@ -315,8 +315,8 @@ internal static class SplineHull
         if (along is { } direction)
         {
             var d = new Vector3D(direction);
-            first = d.Crossed(Math.Abs(direction.X) < 0.6 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Normalized();
-            second = d.Crossed(first);
+            first = d.Cross(Math.Abs(direction.X) < 0.6 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Normalized();
+            second = d.Cross(first);
             third = Vector3D.Zero;
         }
         else
@@ -324,7 +324,7 @@ internal static class SplineHull
             (first, second, third) = (new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
         }
         bool moved = !placement.IsIdentity;
-        Transform3D move = placement.Transformation;
+        Transform3D move = placement.Transform;
         double reach = distance + global::Kerf.Engine.Foundation.Precision.Confusion();
         int lower = poles.Lower(), count = poles.Length();
         if (count == 0 || span > count)
@@ -397,7 +397,7 @@ internal static class SplineHull
             int n = degree + 1;
             Span<double> local = stackalloc double[4 * n];
             bool moved = !placement.IsIdentity;
-            Transform3D move = placement.Transformation;
+            Transform3D move = placement.Transform;
             double size = Math.Max(Math.Abs(origin.X), Math.Max(Math.Abs(origin.Y), Math.Abs(origin.Z)));
             for (int j = 0; j < n; j++)
             {
@@ -493,11 +493,11 @@ internal static class SplineHull
         {
             return false;
         }
-        Point3D start = axis.Location.Translated(new Vector3D(axis.Direction) * from);
-        Point3D end = axis.Location.Translated(new Vector3D(axis.Direction) * to);
+        Point3D start = axis.Origin.Translated(new Vector3D(axis.Direction) * from);
+        Point3D end = axis.Origin.Translated(new Vector3D(axis.Direction) * to);
         if (!placement.IsIdentity)
         {
-            Transform3D move = placement.Transformation;
+            Transform3D move = placement.Transform;
             start = start.Transformed(move);
             end = end.Transformed(move);
         }
@@ -510,7 +510,7 @@ internal static class SplineHull
             b -= d * b.Dot(d);
         }
         Vector3D ab = b - a;
-        double length = ab.SquareMagnitude;
+        double length = ab.MagnitudeSquared;
         double t = length > 0 ? Math.Clamp(-a.Dot(ab) / length, 0, 1) : 0;
         Vector3D nearest = a + (ab * t);
         return nearest.Magnitude > reach;
@@ -522,10 +522,10 @@ internal static class SplineHull
     // less the radius
     private static bool CircleKeepsAway(in Circle3D circle, in Placement placement, double reach, in Point3D origin, Direction3D? along)
     {
-        Circle3D placed = placement.IsIdentity ? circle : circle.Transformed(placement.Transformation);
+        Circle3D placed = placement.IsIdentity ? circle : circle.Transformed(placement.Transform);
         double radius = placed.Radius;
         Vector3D normal = new(placed.Axis.Direction);
-        Vector3D toCentre = new(origin, placed.Location);
+        Vector3D toCentre = new(origin, placed.Origin);
         if (!double.IsFinite(radius) || !double.IsFinite(toCentre.X + toCentre.Y + toCentre.Z))
         {
             return false;
@@ -543,8 +543,8 @@ internal static class SplineHull
         {
             return true;
         }
-        Vector3D first = d.Crossed(Math.Abs(direction.X) < 0.6 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Normalized();
-        Vector3D second = d.Crossed(first);
+        Vector3D first = d.Cross(Math.Abs(direction.X) < 0.6 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Normalized();
+        Vector3D second = d.Cross(first);
         foreach (Vector3D axis in (ReadOnlySpan<Vector3D>)[first, second])
         {
             double tilt = normal.Dot(axis);

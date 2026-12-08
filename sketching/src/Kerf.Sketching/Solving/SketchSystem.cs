@@ -165,7 +165,7 @@ internal sealed class SketchSystem
         Together(driving);
         foreach (var k in driving)
         {
-            if (k.IsImage)
+            if (k.IsCopy)
                 _copies.Add(k.References[0]);
         }
 
@@ -650,7 +650,7 @@ internal sealed class SketchSystem
                 break;
             }
 
-            case SketchConstraintKind.Sweep:
+            case SketchConstraintKind.SweepAngle:
             {
                 int c = Center(refs[0]);
                 var (cos, sin) = KerfAngles.CosSinDegrees(k.Value!.Value);
@@ -1162,14 +1162,14 @@ internal sealed class SketchSystem
 
             case SketchEllipse ellipse:
                 FixPoint(owner, o, ellipse.Center);
-                FixPoint(owner, o + 2, ellipse.Major);
+                FixPoint(owner, o + 2, ellipse.MajorAxisEnd);
                 Add(owner, Term.Linear(o + 4, 1), -ellipse.MinorRadius);
                 break;
             case SketchEllipseArc arc:
                 // The ellipse, and the start and end each along the ellipse's tangent there: the arc's own equations hold
                 // the rest, so the fix is as many equations as the arc's seven freedoms
                 FixPoint(owner, o, arc.Center);
-                FixPoint(owner, o + 2, arc.Major);
+                FixPoint(owner, o + 2, arc.MajorAxisEnd);
                 Add(owner, Term.Linear(o + 8, 1), -arc.MinorRadius);
                 FixAlongTangent(owner, arc, o + 4, arc.Start);
                 FixAlongTangent(owner, arc, o + 6, arc.End);

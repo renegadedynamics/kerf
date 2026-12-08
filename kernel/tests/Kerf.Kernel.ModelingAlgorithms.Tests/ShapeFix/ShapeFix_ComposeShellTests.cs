@@ -11,7 +11,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -44,7 +44,7 @@ public class ShapeFix_ComposeShellTests
         return TestShapes.PolygonFace(aV, new Direction3D(0, 0, 1), new Dictionary<(int, int), Edge>(), [0, 1, 2, 3], thePlane);
     }
 
-    private static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    private static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -73,19 +73,19 @@ public class ShapeFix_ComposeShellTests
 
         aSnap.AssertUnchanged(aFace);
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Shell, aResult.Type);
-        List<Shape> aFaces = SubShapes(aResult, ShapeType.Face);
+        Assert.Equal(ShapeKind.Shell, aResult.Type);
+        List<Shape> aFaces = SubShapes(aResult, ShapeKind.Face);
         Assert.Equal(2, aFaces.Count);
         // each new face is on its own patch
         Assert.NotSame(Tool.Surface(ShapeCasts.Face(aFaces[0])), Tool.Surface(ShapeCasts.Face(aFaces[1])));
         // 4 sides split into 6 edges, and the joint line's edge
-        Assert.Equal(7, SubShapes(aResult, ShapeType.Edge).Count);
+        Assert.Equal(7, SubShapes(aResult, ShapeKind.Edge).Count);
 
         // the bottom and top edges, which cross u = 1, are recorded as split into wires, keyed by the caller's edges
         int aNbSplit = 0;
-        foreach (Shape anEdge in SubShapes(aFace, ShapeType.Edge))
+        foreach (Shape anEdge in SubShapes(aFace, ShapeKind.Edge))
         {
-            if (aContext.IsRecorded(anEdge) && aContext.Value(anEdge).Type == ShapeType.Wire)
+            if (aContext.IsRecorded(anEdge) && aContext.Value(anEdge).Type == ShapeKind.Wire)
             {
                 aNbSplit++;
             }
@@ -103,9 +103,9 @@ public class ShapeFix_ComposeShellTests
         aTool.Init(aGrid, new Placement(), aFace, Conf);
         aTool.SetContext(aContext);
         aTool.SplitEdges();
-        Assert.True(aTool.InternalResult().IsNull);
+        Assert.True(aTool.InternalResult().IsDefault);
         int aNbSplit = 0;
-        foreach (Shape anEdge in SubShapes(aFace, ShapeType.Edge))
+        foreach (Shape anEdge in SubShapes(aFace, ShapeKind.Edge))
         {
             if (!aContext.IsRecorded(anEdge))
             {
@@ -114,14 +114,14 @@ public class ShapeFix_ComposeShellTests
             // the bottom and top edges are split into wires of two edges; the sides, whose vertices the split
             // replaced, are rebuilt with the new vertices (ShapeBuild_ReShape records the rebuilt edge)
             Shape aValue = aContext.InternalValue(anEdge);
-            if (aValue.Type == ShapeType.Wire)
+            if (aValue.Type == ShapeKind.Wire)
             {
-                Assert.Equal(2, SubShapes(aValue, ShapeType.Edge).Count);
+                Assert.Equal(2, SubShapes(aValue, ShapeKind.Edge).Count);
                 aNbSplit++;
             }
             else
             {
-                Assert.Equal(ShapeType.Edge, aValue.Type);
+                Assert.Equal(ShapeKind.Edge, aValue.Type);
             }
         }
         Assert.Equal(2, aNbSplit);
@@ -138,7 +138,7 @@ public class ShapeFix_ComposeShellTests
         Assert.True(aTool.Perform());
         Shape aResult = aTool.InternalResult();
         Assert.False(aResult.TShape()!.IsFrozen);
-        Assert.Equal(2, SubShapes(aResult, ShapeType.Face).Count);
+        Assert.Equal(2, SubShapes(aResult, ShapeKind.Face).Count);
         Assert.True(ShapeFix_FaceTestsAccess.IsValid(aResult));
     }
 

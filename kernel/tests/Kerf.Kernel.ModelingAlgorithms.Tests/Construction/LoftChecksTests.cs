@@ -82,7 +82,7 @@ public class LoftChecksTests
     private static List<BSplineSurface> Surfaces(in Shape shape)
     {
         var list = new List<BSplineSurface>();
-        for (var faces = new Explorer(shape, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             if (Tool.Surface((Face)faces.Current(), out _) is BSplineSurface b)
             {
@@ -126,7 +126,7 @@ public class LoftChecksTests
     {
         List<Shape> sections = Named(name);
         Shape ported = Ported(sections);
-        Result<Built<Shape>> loft = Sweeps.Loft(sections);
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft(sections);
         Assert.True(loft.IsSuccess, loft.Error?.Message);
         Shape made = loft.Value.Shape;
 
@@ -168,12 +168,12 @@ public class LoftChecksTests
             }
             Assert.True(far < LoftWeights.Move, $"moved {far:E2}");
         }
-        foreach (ShapeType type in (ShapeType[])[ShapeType.Face, ShapeType.Edge, ShapeType.Vertex])
+        foreach (ShapeKind type in (ShapeKind[])[ShapeKind.Face, ShapeKind.Edge, ShapeKind.Vertex])
         {
             Assert.Equal(Count(ported, type), Count(made, type));
         }
         // Every edge's curve without noise weights now, and its curves on the faces on the new surfaces
-        for (var edges = new Explorer(made, ShapeType.Edge); edges.More(); edges.Next())
+        for (var edges = new Explorer(made, ShapeKind.Edge); edges.More(); edges.Next())
         {
             if (Tool.Curve((Edge)edges.Current(), out _, out _) is BSplineCurve3D c)
             {
@@ -188,7 +188,7 @@ public class LoftChecksTests
         {
             double was = Tool.Tolerance(portedEdges[k]), now = Tool.Tolerance(madeEdges[k]);
             double over = was;
-            for (var vertices = new Explorer(portedEdges[k], ShapeType.Vertex); vertices.More(); vertices.Next())
+            for (var vertices = new Explorer(portedEdges[k], ShapeKind.Vertex); vertices.More(); vertices.Next())
             {
                 over = Math.Max(over, Tool.Tolerance((Vertex)vertices.Current()));
             }
@@ -206,7 +206,7 @@ public class LoftChecksTests
     {
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
         var list = new List<Edge>();
-        for (var e = new Explorer(shape, ShapeType.Edge); e.More(); e.Next())
+        for (var e = new Explorer(shape, ShapeKind.Edge); e.More(); e.Next())
         {
             if (seen.Add(e.Current()))
             {
@@ -216,7 +216,7 @@ public class LoftChecksTests
         return list;
     }
 
-    private static int Count(in Shape shape, ShapeType type)
+    private static int Count(in Shape shape, ShapeKind type)
     {
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
         for (var e = new Explorer(shape, type); e.More(); e.Next())
@@ -230,10 +230,29 @@ public class LoftChecksTests
     [Fact]
     public void A_loft_of_rational_sections_keeps_its_weights()
     {
-        Result<Built<Shape>> loft = Sweeps.Loft(Sections(3, 1, rational: true));
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft(Sections(3, 1, rational: true));
         Assert.True(loft.IsSuccess, loft.Error?.Message);
         Assert.Contains(Surfaces(loft.Value.Shape), b => b.IsURational || b.IsVRational);
         Assert.Equal(Ported(Sections(3, 1, rational: true)).IntegrateVolume(), loft.Value.Shape.IntegrateVolume());
+    }
+
+    // (c) of the owner's decision 3: where the check falls back on the confirmed measurement (faces with weights of their
+    // own), that figure is kept (decision 7701), and measuring the loft again reads it back; where the exact figure decides,
+    // nothing is measured, so nothing is kept
+    [Fact]
+    public void The_checks_confirmed_volume_is_kept_and_the_exact_one_isnt()
+    {
+        Shape rational = Sweeps.Loft(Sections(3, 1, rational: true)).Value.Shape;
+        int read = KeptVolumes.s_read, measured = KeptVolumes.s_measured;
+        double volume = rational.IntegrateVolume();
+        Assert.Equal((read + 1, measured), (KeptVolumes.s_read, KeptVolumes.s_measured));
+        Assert.Equal(Ported(Sections(3, 1, rational: true)).IntegrateVolume(new MassOptions { Tolerance = 1e-6 }), volume, Math.Abs(volume) * 1e-6);
+
+        Shape polynomial = Sweeps.Loft(Sections()).Value.Shape;
+        read = KeptVolumes.s_read;
+        measured = KeptVolumes.s_measured;
+        polynomial.IntegrateVolume();
+        Assert.Equal((read, measured + 1), (KeptVolumes.s_read, KeptVolumes.s_measured));
     }
 
     // Sections of different knots: each its own six interior knots, so the surface has every section's (decision 7901)
@@ -246,10 +265,10 @@ public class LoftChecksTests
             double[] inner = [.. Enumerable.Range(1, 6).Select(k => (k + 0.07 * (s + 1)) / 7.5)];
             sections.Add(Loop(3 * s, 10 + Math.Sin(s), 3, inner, turn: 0.05 * s));
         }
-        Result<Built<Shape>> loft = Sweeps.Loft(sections);
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft(sections);
 
         Assert.True(loft.IsSuccess, loft.Error?.Message);
-        Diagnostic warning = Assert.Single(loft.Diagnostics, d => d.Code == Sweeps.LoftKnotsMerged);
+        Diagnostic warning = Assert.Single(loft.Diagnostics, d => d.Code == ConstructionDiagnostics.LoftKnotsMerged);
         Assert.False(warning.IsError);
         int surfaceKnots = Surfaces(loft.Value.Shape).Max(b => Math.Max(b.UKnotCount, b.VKnotCount));
         Assert.True(surfaceKnots > 64);
@@ -264,10 +283,10 @@ public class LoftChecksTests
         {
             sections.Add(Loop(3 * s, 10 + Math.Sin(s), 3, Even, turn: 0.05 * s));
         }
-        Result<Built<Shape>> loft = Sweeps.Loft(sections);
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft(sections);
 
         Assert.True(loft.IsSuccess, loft.Error?.Message);
-        Assert.DoesNotContain(loft.Diagnostics, d => d.Code == Sweeps.LoftKnotsMerged);
+        Assert.DoesNotContain(loft.Diagnostics, d => d.Code == ConstructionDiagnostics.LoftKnotsMerged);
     }
 
     public static TheoryData<string> ExactLofts() => ["clamped cubic", "clamped quintic, a double knot", "ring of circles"];
@@ -311,7 +330,7 @@ public class LoftChecksTests
         Shape cut = BooleanOperations.Cut([made], [notch]).Value.Shape;
         Assert.True(cut.IntegrateVolume() < made.IntegrateVolume() - 1);
         Assert.False(ExactVolume.TryMeasure(cut, out _, out _, out _));
-        var shell = new Explorer(made, ShapeType.Shell).Current();
+        var shell = new Explorer(made, ShapeKind.Shell).Current();
         Assert.False(ExactVolume.TryMeasure(shell, out _, out _, out _));
     }
 
@@ -319,9 +338,9 @@ public class LoftChecksTests
     [Fact]
     public void A_flat_loft_still_encloses_nothing_and_an_inside_out_ring_still_fails()
     {
-        Result<Built<Shape>> flat = Sweeps.Loft([Loop(0, 10, 3, Even), Loop(0, 5, 3, Even)]);
+        Result<ShapeWithHistory<Shape>> flat = Sweeps.Loft([Loop(0, 10, 3, Even), Loop(0, 5, 3, Even)]);
         Assert.True(flat.IsFailure);
-        Assert.Equal(Sweeps.NoVolume, flat.Error!.Code);
+        Assert.Equal(ConstructionDiagnostics.NoVolume, flat.Error!.Code);
 
         // Five hexagons round the ring, the first again at the end: inside out (decision 2866)
         Wire Hexagon(double degrees)
@@ -336,8 +355,8 @@ public class LoftChecksTests
             return ShapeFactory.Polygon(corners, closed: true).Value;
         }
         Wire first = Hexagon(0);
-        Result<Built<Shape>> ring = Sweeps.Loft([first, Hexagon(72), Hexagon(144), Hexagon(216), Hexagon(288), first]);
+        Result<ShapeWithHistory<Shape>> ring = Sweeps.Loft([first, Hexagon(72), Hexagon(144), Hexagon(216), Hexagon(288), first]);
         Assert.True(ring.IsFailure);
-        Assert.Equal(Sweeps.LoftFolds, ring.Error!.Code);
+        Assert.Equal(ConstructionDiagnostics.LoftFolds, ring.Error!.Code);
     }
 }

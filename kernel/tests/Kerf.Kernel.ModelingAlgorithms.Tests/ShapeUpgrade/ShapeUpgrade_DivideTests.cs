@@ -15,7 +15,7 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -27,7 +27,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class ShapeUpgrade_DivideTests
 {
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -58,7 +58,7 @@ public class ShapeUpgrade_DivideTests
     private static Shape Cylinder() => new ApiMakeCylinder(5, 10).Shape();
 
     private static Face FirstFace(in Shape theShape) =>
-        ShapeCasts.Face(new Explorer(theShape, ShapeType.Face).Current());
+        ShapeCasts.Face(new Explorer(theShape, ShapeKind.Face).Current());
 
     [Fact]
     public void ShapeDivideAngle_OnACylinder_SplitsTheLateralFaceInFour_TheInputIsUnchanged()
@@ -73,7 +73,7 @@ public class ShapeUpgrade_DivideTests
         aSnap.AssertUnchanged(aCyl);
         Assert.True(AllFrozen(aRes));
         Assert.True(aTool.Status(ExtendStatus.DONE2));
-        Assert.Equal(6, Count(aRes, ShapeType.Face));
+        Assert.Equal(6, Count(aRes, ShapeKind.Face));
         Assert.Equal(Area(aCyl), Area(aRes), 6);
         Assert.Equal(95 * Math.PI / 180, aTool.MaxAngle());
         Assert.True(new Analyzer(aRes).IsValid());
@@ -91,7 +91,7 @@ public class ShapeUpgrade_DivideTests
 
         aSnap.AssertUnchanged(aCyl);
         Assert.True(AllFrozen(aRes));
-        Assert.Equal(4, Count(aRes, ShapeType.Face));
+        Assert.Equal(4, Count(aRes, ShapeKind.Face));
         Assert.Equal(Area(aCyl), Area(aRes), 6);
         Assert.True(new Analyzer(aRes).IsValid());
     }
@@ -121,7 +121,7 @@ public class ShapeUpgrade_DivideTests
 
         aSnap.AssertUnchanged(aFace);
         Assert.True(AllFrozen(aRes));
-        Assert.Equal(theNbFaces, Count(aRes, ShapeType.Face));
+        Assert.Equal(theNbFaces, Count(aRes, ShapeKind.Face));
         Assert.Equal(Area(aFace), Area(aRes), 6);
     }
 
@@ -138,7 +138,7 @@ public class ShapeUpgrade_DivideTests
 
         aSnap.AssertUnchanged(aBox);
         Assert.True(AllFrozen(aRes));
-        for (var anExp = new Explorer(aRes, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aRes, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Assert.True(Area(anExp.Current()) <= 150 + 1e-6, $"{Area(anExp.Current())}");
         }
@@ -178,9 +178,9 @@ public class ShapeUpgrade_DivideTests
         aSnap.AssertUnchanged(anEdge);
         Assert.True(AllFrozen(aRes));
         Assert.True(aTool.Status(ExtendStatus.DONE1));
-        Assert.Equal(ShapeType.Wire, aRes.Type);
-        Assert.Equal(2, Count(aRes, ShapeType.Edge));
-        for (var anExp = new Explorer(aRes, ShapeType.Edge); anExp.More(); anExp.Next())
+        Assert.Equal(ShapeKind.Wire, aRes.Type);
+        Assert.Equal(2, Count(aRes, ShapeKind.Edge));
+        for (var anExp = new Explorer(aRes, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(Tool.Curve(ShapeCasts.Edge(anExp.Current()), out _, out _)!.Continuity >= C1);
         }
@@ -192,7 +192,7 @@ public class ShapeUpgrade_DivideTests
         Shape aBox = new MakeBox(1, 2, 3).Shape();
         var aTool = new global::Kerf.Engine.Healing.Upgrade.ShapeDivideContinuity(aBox);
         Assert.False(aTool.Perform());
-        Assert.True(aTool.Result().IsEqual(aBox));
+        Assert.True(aTool.Result().IsSameAndOriented(aBox));
     }
 
     [Fact]
@@ -210,14 +210,14 @@ public class ShapeUpgrade_DivideTests
 
         aSnap.AssertUnchanged(aCyl);
         Assert.True(AllFrozen(aRes));
-        for (var anExp = new Explorer(aRes, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aRes, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Face aF = ShapeCasts.Face(anExp.Current());
             Surface aS = Tool.Surface(aF)!;
             Assert.True(aS is BezierSurface or CylindricalSurface or TrimmedSurface,
                         global::Kerf.Engine.Foundation.OcctTypeNames.Of(aS.GetType()));
         }
-        for (var anExp = new Explorer(aRes, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aRes, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             if (!Tool.Degenerated(anE))
@@ -267,7 +267,7 @@ public class ShapeUpgrade_DivideTests
 
         aSnap.AssertUnchanged(aFirst);
         Assert.True(AllFrozen(aSecond));
-        for (var anExp = new Explorer(aSecond, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aSecond, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             if (Tool.Curve(anE, out double f, out double l) is BezierCurve3D)
@@ -284,7 +284,7 @@ public class ShapeUpgrade_DivideTests
         Shape aBox = new MakeBox(10, 10, 10).Shape();
         Shape aCyl = new ApiMakeCylinder(new Frame3D(new Point3D(5, 5, -1), new Direction3D(0, 0, 1)), 1, 12).Shape();
         Shape aHoled = new Cut(aBox, aCyl).Shape();
-        Assert.Equal(7, Count(aHoled, ShapeType.Face));
+        Assert.Equal(7, Count(aHoled, ShapeKind.Face));
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aHoled);
 
         var aTool = new global::Kerf.Engine.Healing.Upgrade.RemoveInternalWires(aHoled);
@@ -298,8 +298,8 @@ public class ShapeUpgrade_DivideTests
         Assert.True(aTool.Status(ExtendStatus.DONE2));
         Assert.Equal(2, aTool.RemovedWires().Length());
         Assert.Equal(1, aTool.RemovedFaces().Length());
-        Assert.Equal(6, Count(aRes, ShapeType.Face));
-        Assert.Equal(6, Count(aRes, ShapeType.Wire));
+        Assert.Equal(6, Count(aRes, ShapeKind.Face));
+        Assert.Equal(6, Count(aRes, ShapeKind.Wire));
     }
 
     [Fact]
@@ -309,28 +309,28 @@ public class ShapeUpgrade_DivideTests
         var B = new BrepBuilder();
         var aShell = new Shell();
         B.MakeShell(ref aShell);
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             B.Add(aShell, new Copy(anExp.Current()).Shape());
         }
         aShell.TShape()!.FreezeGraph();
-        Assert.Equal(24, Count(aShell, ShapeType.Edge));
+        Assert.Equal(24, Count(aShell, ShapeKind.Edge));
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aShell);
 
         Shape aRes = new global::Kerf.Engine.Healing.Upgrade.ShellSewing().ApplySewing(aShell, 1e-6);
 
         aSnap.AssertUnchanged(aShell);
-        Assert.False(aRes.IsNull);
+        Assert.False(aRes.IsDefault);
         Assert.True(AllFrozen(aRes));
-        Assert.Equal(12, Count(aRes, ShapeType.Edge));
-        Assert.Equal(8, Count(aRes, ShapeType.Vertex));
+        Assert.Equal(12, Count(aRes, ShapeKind.Edge));
+        Assert.Equal(8, Count(aRes, ShapeKind.Vertex));
     }
 
     [Fact]
     public void ShellSewing_WithoutShells_ReturnsANullShape()
     {
         Shape anEdge = new MakeEdge(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Shape();
-        Assert.True(new global::Kerf.Engine.Healing.Upgrade.ShellSewing().ApplySewing(anEdge).IsNull);
+        Assert.True(new global::Kerf.Engine.Healing.Upgrade.ShellSewing().ApplySewing(anEdge).IsDefault);
     }
 
     [Fact]
@@ -454,9 +454,9 @@ public class ShapeAlgoTests
     {
         var aContainer = new global::Kerf.Engine.Healing.AlgoContainer();
         Shape aBox = new MakeBox(1, 2, 3).Shape();
-        Face aFace = ShapeCasts.Face(new Explorer(aBox, ShapeType.Face).Current());
+        Face aFace = ShapeCasts.Face(new Explorer(aBox, ShapeKind.Face).Current());
         Assert.True(aContainer.OuterWire(aFace).IsSame(ShapeAnalysisAnalysis.OuterWire(aFace)));
-        Assert.True(aContainer.C0ShapeToC1Shape(aBox, 1e-3).IsEqual(aBox));
+        Assert.True(aContainer.C0ShapeToC1Shape(aBox, 1e-3).IsSameAndOriented(aBox));
         Assert.IsType<ShapeFixer>(aContainer.ToolContainer()!.FixShape());
     }
 

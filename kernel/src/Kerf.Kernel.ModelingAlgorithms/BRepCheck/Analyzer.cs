@@ -96,7 +96,7 @@ internal class Analyzer
     /// </summary>
     public void Init(in Shape shape, bool b = true)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             throw new NullObjectException("BRepCheck_Analyzer::Init() - NULL shape");
         }
@@ -108,7 +108,7 @@ internal class Analyzer
         // About ten sub-shapes, each way round, for each face: fewer times to grow the map. A face the memory knows is one
         // entry, with nothing under it (unit 15B: most of a chain's results' faces)
         int nbFaces = 0, known = 0;
-        for (var exp = new Explorer(shape, ShapeType.Face); exp.More(); exp.Next())
+        for (var exp = new Explorer(shape, ShapeKind.Face); exp.More(); exp.Next())
         {
             ++nbFaces;
             if (remembering && ValidMemory.Knows(exp.Current()))
@@ -161,7 +161,7 @@ internal class Analyzer
         for (int i = 0; i < _map.Count; i++)
         {
             Shape key = _map.KeyAt(i);
-            if (key.Type == ShapeType.Face && _map.ValueAt(i) is not null)
+            if (key.Type == ShapeKind.Face && _map.ValueAt(i) is not null)
             {
                 ValidMemory.Remember(key);
             }
@@ -192,7 +192,7 @@ internal class Analyzer
     public bool IsValid(in Shape s)
     {
         ResultCheck? own = _map.GetValue(s);
-        if (own is null && SkippedFaces > 0 && s.Type == ShapeType.Face)
+        if (own is null && SkippedFaces > 0 && s.Type == ShapeKind.Face)
         {
             // Skipped: a whole check found nothing wrong under it (ValidMemory)
             return true;
@@ -217,21 +217,21 @@ internal class Analyzer
 
         switch (s.Type)
         {
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
             {
-                return ValidSub(s, ShapeType.Vertex);
+                return ValidSub(s, ShapeKind.Vertex);
             }
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
-                bool valid = ValidSub(s, ShapeType.Wire);
-                valid = valid && ValidSub(s, ShapeType.Edge);
-                valid = valid && ValidSub(s, ShapeType.Vertex);
+                bool valid = ValidSub(s, ShapeKind.Wire);
+                valid = valid && ValidSub(s, ShapeKind.Edge);
+                valid = valid && ValidSub(s, ShapeKind.Vertex);
                 return valid;
             }
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
                 break;
-            case ShapeType.Solid:
-                return ValidSub(s, ShapeType.Shell);
+            case ShapeKind.Solid:
+                return ValidSub(s, ShapeKind.Shell);
             default:
                 break;
         }
@@ -275,7 +275,7 @@ internal class Analyzer
             return;
         }
 
-        if (remembering && shape.Type == ShapeType.Face && ValidMemory.Knows(shape))
+        if (remembering && shape.Type == ShapeKind.Face && ValidMemory.Knows(shape))
         {
             // Null, as for a compound: IsValid and Perform leave a face with no result alone, and what's under it isn't visited
             _map.Add(shape, null);
@@ -286,10 +286,10 @@ internal class Analyzer
         ResultCheck? hr = null;
         switch (shape.Type)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 hr = new VertexCheck(ShapeCasts.Vertex(shape));
                 break;
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
             {
                 var resEdge = new EdgeCheck(ShapeCasts.Edge(shape));
                 resEdge.GeometricControls(b);
@@ -297,28 +297,28 @@ internal class Analyzer
                 hr = resEdge;
                 break;
             }
-            case ShapeType.Wire:
+            case ShapeKind.Wire:
             {
                 var resWire = new WireCheck(ShapeCasts.Wire(shape));
                 resWire.GeometricControls(b);
                 hr = resWire;
                 break;
             }
-            case ShapeType.Face:
+            case ShapeKind.Face:
             {
                 var resFace = new FaceCheck(ShapeCasts.Face(shape));
                 resFace.GeometricControls(b);
                 hr = resFace;
                 break;
             }
-            case ShapeType.Shell:
+            case ShapeKind.Shell:
                 hr = new ShellCheck(ShapeCasts.Shell(shape));
                 break;
-            case ShapeType.Solid:
+            case ShapeKind.Solid:
                 hr = new SolidCheck(ShapeCasts.Solid(shape));
                 break;
-            case ShapeType.CompSolid:
-            case ShapeType.Compound:
+            case ShapeKind.CompositeSolid:
+            case ShapeKind.Compound:
                 break;
             default:
                 break;
@@ -398,7 +398,7 @@ internal class Analyzer
                         vectorIndex => parallelAnalyzer.Perform(arrayOfArray[vectorIndex]));
     }
 
-    private bool ValidSub(in Shape s, ShapeType subType)
+    private bool ValidSub(in Shape s, ShapeKind subType)
     {
         var itl = new NCollection_List<StatusCheck>.Iterator();
         var exp = new Explorer();
@@ -505,16 +505,16 @@ internal class Analyzer
         private void Perform(in Shape shape, ResultCheck? result, IndexedSet<Shape> mapS)
         {
             var exp = new Explorer();
-            ShapeType type = shape.Type;
+            ShapeKind type = shape.Type;
             {
                 switch (type)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                     {
                         // There is no need to check anything.
                         break;
                     }
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                     {
                         try
                         {
@@ -531,7 +531,7 @@ internal class Analyzer
                         }
 
                         mapS.Clear();
-                        for (exp.Init(shape, ShapeType.Vertex); exp.More(); exp.Next())
+                        for (exp.Init(shape, ShapeKind.Vertex); exp.More(); exp.Next())
                         {
                             Shape vertex = exp.Current();
                             ResultCheck? resOfVertex = _map.GetValue(vertex);
@@ -556,19 +556,19 @@ internal class Analyzer
 
                         break;
                     }
-                    case ShapeType.Wire:
+                    case ShapeKind.Wire:
                     {
                         break;
                     }
-                    case ShapeType.Face when result is null:
+                    case ShapeKind.Face when result is null:
                     {
                         // Kerf (unit 13K): skipped, as a whole check found nothing wrong under it (ValidMemory)
                         break;
                     }
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                     {
                         mapS.Clear();
-                        for (exp.Init(shape, ShapeType.Vertex); exp.More(); exp.Next())
+                        for (exp.Init(shape, ShapeKind.Vertex); exp.More(); exp.Next())
                         {
                             ResultCheck? faceVertexRes = _map.GetValue(exp.Current());
                             try
@@ -593,7 +593,7 @@ internal class Analyzer
                         bool performwire = true;
                         bool isInvalidTolerance = false;
                         mapS.Clear();
-                        for (exp.Init(shape, ShapeType.Edge); exp.More(); exp.Next())
+                        for (exp.Init(shape, ShapeKind.Edge); exp.More(); exp.Next())
                         {
                             ResultCheck? faceEdgeRes = _map.GetValue(exp.Current());
                             try
@@ -629,7 +629,7 @@ internal class Analyzer
                         }
 
                         bool orientofwires = performwire;
-                        for (exp.Init(shape, ShapeType.Wire); exp.More(); exp.Next())
+                        for (exp.Init(shape, ShapeKind.Wire); exp.More(); exp.Next())
                         {
                             ResultCheck? faceWireRes = _map.GetValue(exp.Current());
                             try
@@ -683,7 +683,7 @@ internal class Analyzer
                         {
                             result?.SetFailStatus(shape);
 
-                            for (exp.Init(shape, ShapeType.Wire); exp.More(); exp.Next())
+                            for (exp.Init(shape, ShapeKind.Wire); exp.More(); exp.Next())
                             {
                                 ResultCheck? faceCatchRes = _map.GetValue(exp.Current());
                                 if (faceCatchRes is not null)
@@ -697,13 +697,13 @@ internal class Analyzer
 
                         break;
                     }
-                    case ShapeType.Shell:
+                    case ShapeKind.Shell:
                     {
                         break;
                     }
-                    case ShapeType.Solid:
+                    case ShapeKind.Solid:
                     {
-                        exp.Init(shape, ShapeType.Shell);
+                        exp.Init(shape, ShapeKind.Shell);
                         for (; exp.More(); exp.Next())
                         {
                             Shape shell = exp.Current();

@@ -67,10 +67,10 @@ internal sealed partial class AnalyticCirc2d2TanRad
         double                     xdir = (l2.Direction).X;
         double                     ydir = (l2.Direction).Y;
         Direction2D normL2 = new(-ydir, xdir);
-        double                     lxloc = (l2.Location).X;
-        double                     lyloc = (l2.Location).Y;
-        double                     cxloc = (c1.Location).X;
-        double                     cyloc = (c1.Location).Y;
+        double                     lxloc = (l2.Origin).X;
+        double                     lyloc = (l2.Origin).Y;
+        double                     cxloc = (c1.Origin).X;
+        double                     cyloc = (c1.Origin).Y;
         double                     r1    = c1.Radius;
         Point2D center1 = new(cxloc, cyloc);
         Point2D origin2 = new(lxloc, lyloc);

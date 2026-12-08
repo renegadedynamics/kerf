@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
@@ -107,26 +108,26 @@ internal sealed class CurveConverter(DxfVersion version, double tolerance)
     {
         Circle2D circle = curve.Circle;
         if (u1 - u0 >= TwoPi - Export2D.ParametricTolerance)
-            return new DxfCircle(layer, circle.Location, circle.Radius);
+            return new DxfCircle(layer, circle.Origin, circle.Radius);
         // A point at u is at the angle phi + u counter-clockwise from X, or phi - u where the circle runs clockwise
         Direction2D x = circle.XAxis.Direction;
         double phi = Math.Atan2(x.Y, x.X);
-        (double start, double end) = circle.IsDirect ? (phi + u0, phi + u1) : (phi - u1, phi - u0);
+        (double start, double end) = circle.IsCounterclockwise ? (phi + u0, phi + u1) : (phi - u1, phi - u0);
         double startDegrees = Degrees(start), span = (u1 - u0) * 180 / Math.PI;
-        return new DxfArc(layer, circle.Location, circle.Radius, startDegrees, Normalised(startDegrees + span, 360));
+        return new DxfArc(layer, circle.Origin, circle.Radius, startDegrees, Normalised(startDegrees + span, 360));
     }
 
     private static DxfEllipse Ellipse(EllipseCurve2D curve, double u0, double u1, string layer)
     {
-        Frame2D frame = curve.Position;
+        Frame2D frame = curve.Frame;
         Direction2D x = frame.XDirection, y = frame.YDirection;
         var major = new Vector2D(x.X * curve.MajorRadius, x.Y * curve.MajorRadius);
         double ratio = curve.MinorRadius / curve.MajorRadius;
         if (u1 - u0 >= TwoPi - Export2D.ParametricTolerance)
-            return new DxfEllipse(layer, frame.Location, major, ratio, 0, TwoPi);
+            return new DxfEllipse(layer, frame.Origin, major, ratio, 0, TwoPi);
         bool direct = x.X * y.Y - x.Y * y.X >= 0;
         double start = Normalised(direct ? u0 : -u1, TwoPi);
-        return new DxfEllipse(layer, frame.Location, major, ratio, start, Normalised(start + (u1 - u0), TwoPi));
+        return new DxfEllipse(layer, frame.Origin, major, ratio, start, Normalised(start + (u1 - u0), TwoPi));
     }
 
     // The B-spline between the parameters, not periodic (DXF's knots are a plain sequence), as build123d's
@@ -135,15 +136,15 @@ internal sealed class CurveConverter(DxfVersion version, double tolerance)
     {
         if (u0 > spline.FirstParameter + Export2D.ParametricTolerance || u1 < spline.LastParameter - Export2D.ParametricTolerance)
             spline = spline.Segmented(u0, u1, Export2D.ParametricTolerance);
-        return spline.IsPeriodic ? spline.WithNotPeriodic() : spline;
+        return spline.IsPeriodic ? spline.WithNonPeriodic() : spline;
     }
 
     private static BSplineCurve2D Trimmed(BezierCurve2D bezier, double u0, double u1)
     {
         if (u0 > bezier.FirstParameter + Export2D.ParametricTolerance || u1 < bezier.LastParameter - Export2D.ParametricTolerance)
             bezier = bezier.Segmented(u0, u1);
-        int n = bezier.PoleCount;
-        var poles = bezier.Poles.ToArray();
+        int n = bezier.ControlPointCount;
+        var poles = bezier.ControlPoints.ToArray();
         int[] mults = [bezier.Degree + 1, bezier.Degree + 1];
         return bezier.IsRational
             ? new BSplineCurve2D(poles, [0.0, 1.0], mults, bezier.Degree, weights: bezier.Weights.ToArray())
@@ -151,7 +152,7 @@ internal sealed class CurveConverter(DxfVersion version, double tolerance)
     }
 
     private static DxfSpline Spline(BSplineCurve2D spline, string layer)
-        => new(layer, spline.Degree, [.. spline.KnotSequence], [.. spline.Poles], spline.IsRational ? [.. spline.Weights] : []);
+        => new(layer, spline.Degree, [.. spline.KnotSequence], [.. spline.ControlPoints], spline.IsRational ? [.. spline.Weights] : []);
 
     private static double Degrees(double radians) => Normalised(radians * 180 / Math.PI, 360);
 
@@ -212,7 +213,7 @@ internal sealed class CurveConverter(DxfVersion version, double tolerance)
 /// the model and paper space blocks and layouts), or an R12 file of the header, tables and entities. Numbers are
 /// written to round-trip exactly, in the invariant culture.
 /// </summary>
-internal sealed class DxfWriter(DxfVersion version, Unit unit, IReadOnlyList<DxfLayer> layers, IReadOnlyList<DxfEntity> entities,
+internal sealed class DxfWriter(DxfVersion version, LengthUnit unit, IReadOnlyList<DxfLayer> layers, IReadOnlyList<DxfEntity> entities,
                                 CancellationToken cancellationToken)
 {
     /// <summary>DXF's line weights, in hundredths of a millimetre.</summary>
@@ -347,14 +348,14 @@ internal sealed class DxfWriter(DxfVersion version, Unit unit, IReadOnlyList<Dxf
         Variable("$LTSCALE", 40, 1.0);
         Variable("$LUNITS", 70, 2);
         Variable("$HANDSEED", 5, Hex(seed));
-        Variable("$MEASUREMENT", 70, unit is Unit.Inch or Unit.Foot ? 0 : 1);
+        Variable("$MEASUREMENT", 70, unit is LengthUnit.Inch or LengthUnit.Foot ? 0 : 1);
         Variable("$INSUNITS", 70, unit switch
         {
-            Unit.Micrometer => 13,
-            Unit.Millimeter => 4,
-            Unit.Centimeter => 5,
-            Unit.Meter => 6,
-            Unit.Inch => 1,
+            LengthUnit.Micrometer => 13,
+            LengthUnit.Millimeter => 4,
+            LengthUnit.Centimeter => 5,
+            LengthUnit.Meter => 6,
+            LengthUnit.Inch => 1,
             _ => 2,
         });
         EndSection();

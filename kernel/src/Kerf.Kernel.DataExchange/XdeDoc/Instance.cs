@@ -45,7 +45,7 @@ internal sealed class Instance
         get
         {
             Shape shape = Product.Shape;
-            return shape.IsNull || Location.IsIdentity ? shape : shape.Moved(Location);
+            return shape.IsDefault || Location.IsIdentity ? shape : shape.Moved(Location);
         }
     }
 

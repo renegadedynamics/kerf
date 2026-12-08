@@ -55,10 +55,10 @@ public sealed class BrepBudget                                  // what several 
     public BrepBudget(long placementItems, long walkSteps, long subShapes);
     public long PlacementItems { get; }  public long WalkSteps { get; }  public long SubShapes { get; }   // left
     public long PlacementItemsUsed { get; }  public long WalkStepsUsed { get; }  public long SubShapesUsed { get; }
-    public BrepCount? Exceeded { get; }                         // the allowance that refused the last read, if the budget did
+    public BrepCountKind? Exceeded { get; }                         // the allowance that refused the last read, if the budget did
 }
 
-public enum BrepCount { PlacementItems, WalkSteps, SubShapes }
+public enum BrepCountKind { PlacementItems, WalkSteps, SubShapes }
 
 public sealed record ModelNode
 {
@@ -94,10 +94,10 @@ public sealed record ReadLimits                                 // hostile input
 
 public sealed record StepReadOptions { public ReadLimits Limits { get; init; } = ReadLimits.Default; public bool Heal { get; init; } = true;
                                        public bool ProductNames { get; init; } = true; public bool ExternalReferences { get; init; } }
-public sealed record StepWriteOptions { public LengthUnit Unit { get; init; } = LengthUnit.Millimetre; public bool WritePcurves { get; init; } = true;
-                                        public StepPrecision Precision { get; init; } = StepPrecision.Average; public DateTimeOffset? Timestamp { get; init; }
+public sealed record StepWriteOptions { public LengthUnit Unit { get; init; } = LengthUnit.Millimeter; public bool WritePcurves { get; init; } = true;
+                                        public StepUncertainty Precision { get; init; } = StepUncertainty.Average; public DateTimeOffset? Timestamp { get; init; }
                                         public StepSchema Schema { get; init; } = StepSchema.Ap214; public bool CleanDuplicates { get; init; } }
-public sealed record GltfWriteOptions { public bool Binary { get; init; } = true; public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+public sealed record GltfWriteOptions { public bool Binary { get; init; } = true; public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
                                         public double Tolerance { get; init; } = 1e-3; public double Angle { get; init; } = 0.5;
                                         public string? Producer { get; init; } = "Kerf"; }
 // StlWriteOptions (Ascii), ThreeMfWriteOptions (Unit, FileUnit), ObjWriteOptions (Scale, YUp, Normals): the same
@@ -110,13 +110,13 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   their STEP ids in the message (made since decision 2308: entities whose data failed its checks, an unresolved
   reference among them, or whose translation failed; the first eight ids and the first failure's text; and, where nothing
   else was read, that the model is empty, decision 2315). A STEP read that gives no shape at all, no face, edge or
-  vertex, from data that parsed fails with `exchange.nothing-done` (`Step.NothingDone`), saying why: no product or shape
+  vertex, from data that parsed fails with `exchange.nothing-done` (`ExchangeDiagnostics.NothingDone`), saying why: no product or shape
   representation, every entity of a type the reader doesn't support, or every root giving nothing, how many and of what
   kinds; the warnings come with it (decision 3001). A read that gives some shapes succeeds with its warnings. Faces the STEP reader may have read wrongly are checked
   (decision 2314): those the healing reported on, those with a vertex off its edge's curve by more than the file's
   uncertainty and those bounded by two edges or fewer, slivers (decision 2427), as `Validate` checks a face; an invalid one is a warning (`exchange.invalid-face`) with how many faces and
-  the STEP ids of the faces they were read from, on a read that still succeeds. `Step.InvalidFace` and
-  `Step.EntitySkipped` are the two warnings' codes. Assemblies nest at most `ModelNode.MaxNesting`, 64 levels, in a file or in code (decision 1854).
+  the STEP ids of the faces they were read from, on a read that still succeeds. `ExchangeDiagnostics.InvalidFace` and
+  `ExchangeDiagnostics.EntitySkipped` are the two warnings' codes. Assemblies nest at most `ModelNode.MaxNesting`, 64 levels, in a file or in code (decision 1854).
   A STEP read is bounded by what the data makes it do, not only by its size (Swarf's request 70): its model's nodes,
   each shared assembly or part counted at every place it is placed, are counted before any is built and refused past
   `MaxNodes` (decision 2888), and the sub-shapes it copies to give a mapped item or a placement a scale are counted
@@ -129,11 +129,11 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   representation read it once (decision 2891). Cancel is heard throughout the read: within 25 ms at nearly
   every point measured, 0.21 s at worst (decision 2890). An attribute record of damaged data (a colour, a name, a validation
   property, a layer) whose references are missing or of the wrong kind is passed over and named in
-  `exchange.entity-skipped`; a fault of the reader's own is `engine.fault`, never an exception (decision 2889).
+  `exchange.entity-skipped`; a fault of the reader's own is `kerf.engine-fault`, never an exception (decision 2889).
   A BREP read is bounded the same way (Swarf's request 70, decisions 2693 to 2699): the items its table of placements
   makes, past `MaxPlacementItems`; the steps of its walks that the data's listings make long (the check of every
   sub-shape's placement for a scale, each curve of an edge compared as another is added, the finishing of every
-  version-1 face), past `MaxWalkSteps`; and the copy that makes a scaled root's scale part of the geometry, past
+  version-1 face), past `MaxTraversalSteps`; and the copy that makes a scaled root's scale part of the geometry, past
   `MaxExpandedShapes`; each counted before the work, refused with `exchange.limit-exceeded`, the `count` and the
   `limit`. Cancel is heard throughout. A placement that isn't rigid (a shear, a scale that differs along its axes), which
   OCCT squares up without a word, is refused, `exchange.malformed` with its number as `placement` and how far it departs
@@ -141,7 +141,7 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   squared up to the turn, as is a uniform scale within 1e-9 of one, which can't be told from such a turn (a point moves
   by at most 1e-9 of its distance from the placement's origin). Each placement item made, composed or inverted is
   counted by its power's bits, as composing it works out its transformation to its power a round for each bit, so
-  `MaxWalkSteps` bounds the time alike whatever the powers; an item's power past the 2,147,483,647 either way it holds,
+  `MaxTraversalSteps` bounds the time alike whatever the powers; an item's power past the 2,147,483,647 either way it holds,
   which OCCT wraps without a word, is `exchange.malformed` with `power` (and `placement` where the table makes it)
   (decision 2699). A root scaled past what the geometry holds is `exchange.malformed`, never an exception.
   The sub-shapes its table of shapes lists, each built as it is read, are counted as they are read, in every entry,
@@ -197,9 +197,9 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   whose box isn't known (a damaged face, whose box is the whole space) is judged by its mesh, as STL judges every part
   (decision 2682), and written where it fits, with the box's reason (`measurement.box-fallback`, naming the part); a part
   that can't be meshed fails with its meshing's error. Every mesh writer says a part's faces not meshed
-  (`meshing.faces-not-meshed`, naming the faces), whether or not a step of the mesher said so (decision 2742), so
+  (`mesh.faces-not-meshed`, naming the faces), whether or not a step of the mesher said so (decision 2742), so
   a file missing a face is never written in silence; a part none of whose faces is meshed fails the write with
-  `meshing.failed`, as `Mesh` does, rather than being written as nothing. A part with no faces (a line, an edge, a wire)
+  `mesh.failed`, as `Mesh` does, rather than being written as nothing. A part with no faces (a line, an edge, a wire)
   puts nothing in a mesh file, as Kerf's mesh writers write only faces' triangles (glTF and OBJ could hold lines), and is
   said with the warning `exchange.part-not-written`, naming it (decision 2743); STL, with nothing at all to write, still
   refuses (`exchange.write-failed`). A writer that stops at a part keeps the warnings it had already collected for the
@@ -210,7 +210,7 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   (`exchange.extension-ignored`). `-0` and `0` are one point; a Ctrl-Z after `endsolid` ends the text.
 - **A unit without a name** (decision 2815): a STEP length unit converted from another but named `''` is a unit, its
   lengths converted by its factor, rightly: `FileUnits` holds it as `""`, and the read warns `exchange.unit-unnamed`
-  (`Step.UnitUnnamed`), one for each size of such a unit, naming its parts, with the size as `millimetres`, not
+  (`ExchangeDiagnostics.UnitUnnamed`), one for each size of such a unit, naming its parts, with the size as `millimetres`, not
   `exchange.unit-missing`.
 
 ## Async reading and writing
@@ -243,7 +243,7 @@ public static Task<Result<TriangleMesh>> ReadAsync(Stream stream, StlReadOptions
   so no difference shows in them.
 - **Arguments are checked before the task:** a null argument, and for `Step.ReadAsync(path)` a missing file, throw at
   once, as the synchronous forms do; cancellation cancels the task. `Step.ReadAsync(path)` with
-  `ExternalReferences` reads the files the data refers to synchronously, while it is translated.
+  `ReadExternalReferences` reads the files the data refers to synchronously, while it is translated.
 - Fonts (`Font.ReadAsync`, `ReadCollectionAsync`) and drawings (`Svg.WriteAsync`, `Png.WriteAsync`) work the same way:
   fonts.md, drawing.md.
 
@@ -259,7 +259,7 @@ Shape everything = read.Value.ToShape();
 ```csharp
 var model = ModelNode.Assembly([ModelNode.Part(body, "Body", ColorRgba.FromSrgb(0.9, 0.7, 0.1)),
                                 ModelNode.Part(lid, "Lid")], name: "Box");
-Step.Write(model, file, new StepWriteOptions { Unit = LengthUnit.Millimetre }).GetValueOrThrow();
+Step.Write(model, file, new StepWriteOptions { Unit = LengthUnit.Millimeter }).GetValueOrThrow();
 ```
 
 ```csharp

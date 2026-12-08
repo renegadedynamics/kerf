@@ -62,7 +62,7 @@ internal static partial class Builder_0
             {
                 pardeb = uv1.Y;
                 parfin = uv2.Y;
-                c3d = surf.UIso(uv1.X);
+                c3d = surf.UIsoCurve(uv1.X);
                 if (pardeb > parfin)
                 {
                     pardeb = c3d.ReversedParameter(pardeb);
@@ -100,7 +100,7 @@ internal static partial class Builder_0
             {
                 pardeb = uv1.X;
                 parfin = uv2.X;
-                c3d = surf.VIso(uv1.Y);
+                c3d = surf.VIsoCurve(uv1.Y);
                 if (pardeb > parfin)
                 {
                     pardeb = c3d.ReversedParameter(pardeb);
@@ -519,7 +519,7 @@ internal static partial class Builder_0
         Explorer ex = new();
 
         // process them checking that it has not been done already.
-        for (ex.Init(e, ShapeType.Vertex); ex.More(); ex.Next())
+        for (ex.Init(e, ShapeKind.Vertex); ex.More(); ex.Next())
         {
             Vertex vv = ShapeCasts.Vertex(ex.Current());
             if (vv.IsSame(v))

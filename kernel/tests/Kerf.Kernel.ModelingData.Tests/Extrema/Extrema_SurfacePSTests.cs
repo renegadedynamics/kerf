@@ -49,7 +49,7 @@ public class Extrema_SurfacePSTests
             for (int j = 0; j <= theN; j++)
             {
                 double v = theV1 + (theV2 - theV1) * j / theN;
-                aMin = Math.Min(aMin, theP.SquareDistanceTo(theS.Value(u, v)));
+                aMin = Math.Min(aMin, theP.DistanceSquaredTo(theS.Value(u, v)));
             }
         }
         return aMin;
@@ -126,7 +126,7 @@ public class Extrema_SurfacePSTests
             for (int i = 1; i <= anExt.ExtCount; i++)
             {
                 AssertStationary(anAdaptor, aP, anExt.Point(i));
-                Assert.Equal(aP.SquareDistanceTo(anExt.Point(i).Value()), anExt.SquareDistance(i), 1e-9);
+                Assert.Equal(aP.DistanceSquaredTo(anExt.Point(i).Value()), anExt.SquareDistance(i), 1e-9);
             }
         }
 
@@ -379,7 +379,7 @@ public class Extrema_SurfacePSTests
             // FuncPSNorm's F is (S - P).Su, FuncPSDist's gradient (P - S).Su
             Assert.Equal(-F[k], G[k], 1e-12);
         }
-        Assert.Equal(aP.SquareDistanceTo(aBump.Value(1.3, 2.6)), aF);
+        Assert.Equal(aP.DistanceSquaredTo(aBump.Value(1.3, 2.6)), aF);
 
         // Outside the range, FuncPSDist returns false
         X[1] = -1.0;

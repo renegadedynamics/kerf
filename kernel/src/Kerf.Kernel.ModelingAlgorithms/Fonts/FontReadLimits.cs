@@ -4,7 +4,7 @@ namespace Kerf.Fonts;
 
 /// <summary>
 /// What the font reader refuses rather than allocate or loop for, reading a file that may be damaged or hostile, as the
-/// exchange readers' <c>ReadLimits</c> do: a font past one fails with <see cref="Font.LimitExceeded"/>. The defaults
+/// exchange readers' <c>ReadLimits</c> do: a font past one fails with <see cref="FontDiagnostics.LimitExceeded"/>. The defaults
 /// pass every font a system ships, the largest CJK collections among them.
 /// </summary>
 public sealed record FontReadLimits

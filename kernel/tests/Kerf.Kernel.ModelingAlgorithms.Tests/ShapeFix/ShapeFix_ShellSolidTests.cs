@@ -13,14 +13,14 @@ using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>Shapes for the tests of ShapeFix_Shell, Solid, Shape and Wireframe.</summary>
 internal static class ShapeFixShapes
 {
-    public static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    public static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -32,9 +32,9 @@ internal static class ShapeFixShapes
         return aList;
     }
 
-    public static int Count(in Shape theShape, ShapeType theType) => SubShapes(theShape, theType).Count;
+    public static int Count(in Shape theShape, ShapeKind theType) => SubShapes(theShape, theType).Count;
 
-    public static bool HasTShapeOf(in Shape theShape, in Shape theSub, ShapeType theType)
+    public static bool HasTShapeOf(in Shape theShape, in Shape theSub, ShapeKind theType)
     {
         foreach (Shape aS in SubShapes(theShape, theType))
         {
@@ -57,7 +57,7 @@ internal static class ShapeFixShapes
     public static List<Shape> BoxFaces(double theSize = 10.0)
     {
         var aList = new List<Shape>();
-        for (var anExp = new Explorer(TestShapes.Box(theSize, theSize, theSize), ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(TestShapes.Box(theSize, theSize, theSize), ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aList.Add(anExp.Current());
         }
@@ -106,7 +106,7 @@ internal static class ShapeFixShapes
         foreach (int[] t in aTriangles)
         {
             Point3D p0 = Tool.Pnt(aV[t[0]]), p1 = Tool.Pnt(aV[t[1]]), p2 = Tool.Pnt(aV[t[2]]);
-            Vector3D aN = new Vector3D(p0, p1).Crossed(new Vector3D(p0, p2));
+            Vector3D aN = new Vector3D(p0, p1).Cross(new Vector3D(p0, p2));
             aFaces.Add(TestShapes.PolygonFace(aV, new Direction3D(aN), anEdges, t));
         }
         return Shell(aFaces);
@@ -182,15 +182,15 @@ public class ShapeFix_ShellTests
         Shape aResult = aFix.Shape();
         aSnap.AssertUnchanged(aShell);
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Shell, aResult.Type);
+        Assert.Equal(ShapeKind.Shell, aResult.Type);
         Assert.True(ShapeFixShapes.IsOriented(aResult));
         Assert.True(Tool.IsClosed(aResult));
         Assert.True(ReferenceEquals(aFix.Shell().TShape(), aResult.TShape()));
 
         // every face is the caller's (only orientations changed)
-        foreach (Shape aF in ShapeFixShapes.SubShapes(aShell, ShapeType.Face))
+        foreach (Shape aF in ShapeFixShapes.SubShapes(aShell, ShapeKind.Face))
         {
-            Assert.True(ShapeFixShapes.HasTShapeOf(aResult, aF, ShapeType.Face));
+            Assert.True(ShapeFixShapes.HasTShapeOf(aResult, aF, ShapeKind.Face));
         }
 
         // the context answers for the caller's shell
@@ -210,10 +210,10 @@ public class ShapeFix_ShellTests
         // shell is new, its faces are the caller's
         Shape aResult = aFix.Shape();
         Assert.False(ReferenceEquals(aResult.TShape(), aShell.TShape()));
-        Assert.Equal(6, ShapeFixShapes.Count(aResult, ShapeType.Face));
-        foreach (Shape aF in ShapeFixShapes.SubShapes(aShell, ShapeType.Face))
+        Assert.Equal(6, ShapeFixShapes.Count(aResult, ShapeKind.Face));
+        foreach (Shape aF in ShapeFixShapes.SubShapes(aShell, ShapeKind.Face))
         {
-            Assert.True(ShapeFixShapes.HasTShapeOf(aResult, aF, ShapeType.Face));
+            Assert.True(ShapeFixShapes.HasTShapeOf(aResult, aF, ShapeKind.Face));
         }
         Assert.False(aFix.Context()!.IsRecorded(aShell));
         Assert.True(ReferenceEquals(aFix.Context()!.Apply(aShell).TShape(), aShell.TShape()));
@@ -233,9 +233,9 @@ public class ShapeFix_ShellTests
         Assert.False(aShell.ClosedFlag);
         Assert.True(aResult.ClosedFlag);
         Assert.False(ReferenceEquals(aResult.TShape(), aShell.TShape()));
-        foreach (Shape aF in ShapeFixShapes.SubShapes(aShell, ShapeType.Face))
+        foreach (Shape aF in ShapeFixShapes.SubShapes(aShell, ShapeKind.Face))
         {
-            Assert.True(ShapeFixShapes.HasTShapeOf(aResult, aF, ShapeType.Face));
+            Assert.True(ShapeFixShapes.HasTShapeOf(aResult, aF, ShapeKind.Face));
         }
         // the result is the shell the orientation fix rebuilt, flagged as BRep_Tool::IsClosed finds it; OCCT doesn't
         // record it when it reoriented nothing, and the caller's shell wasn't changed (its copy isn't)
@@ -253,9 +253,9 @@ public class ShapeFix_ShellTests
         Assert.True(aFix.Perform());
         Assert.Equal(2, aFix.ShellCount);
         Shape aResult = aFix.Shape();
-        Assert.Equal(ShapeType.Compound, aResult.Type);
-        Assert.Equal(2, ShapeFixShapes.Count(aResult, ShapeType.Shell));
-        Assert.Equal(12, ShapeFixShapes.Count(aResult, ShapeType.Face));
+        Assert.Equal(ShapeKind.Compound, aResult.Type);
+        Assert.Equal(2, ShapeFixShapes.Count(aResult, ShapeKind.Shell));
+        Assert.Equal(12, ShapeFixShapes.Count(aResult, ShapeKind.Face));
         Assert.True(ShapeFixShapes.IsOriented(aResult));
         Assert.True(aFix.Shell().TShape()!.IsFrozen);
     }
@@ -268,14 +268,14 @@ public class ShapeFix_ShellTests
         aFix.Init(aShell);
         Assert.True(aFix.Perform());
         Shape aResult = aFix.Shape();
-        Assert.Equal(ShapeType.Compound, aResult.Type);
+        Assert.Equal(ShapeKind.Compound, aResult.Type);
         Assert.Equal(2, aFix.ShellCount);
-        Assert.Equal(7, ShapeFixShapes.Count(aResult, ShapeType.Face));
+        Assert.Equal(7, ShapeFixShapes.Count(aResult, ShapeKind.Face));
 
         // without the multiconnexity, as one shell (non-manifold)
         var aFix2 = Fixer();
         Assert.True(aFix2.FixFaceOrientation(aShell, false, false) || aFix2.ShellCount == 1);
-        Assert.Equal(7, ShapeFixShapes.Count(aFix2.Shape(), ShapeType.Face));
+        Assert.Equal(7, ShapeFixShapes.Count(aFix2.Shape(), ShapeKind.Face));
     }
 
     [Fact]
@@ -286,8 +286,8 @@ public class ShapeFix_ShellTests
         aFix.SetNonManifoldFlag(true);
         aFix.Init(aShell);
         aFix.Perform();
-        Assert.Equal(7, ShapeFixShapes.Count(aFix.Shape(), ShapeType.Face));
-        Assert.Equal(1, ShapeFixShapes.Count(aFix.Shape(), ShapeType.Shell));
+        Assert.Equal(7, ShapeFixShapes.Count(aFix.Shape(), ShapeKind.Face));
+        Assert.Equal(1, ShapeFixShapes.Count(aFix.Shape(), ShapeKind.Shell));
     }
 
     [Fact]
@@ -302,12 +302,12 @@ public class ShapeFix_ShellTests
         Assert.True(aFix.FixFaceOrientation(aShell));
         Compound anErr = aFix.ErrorFaces();
         Assert.True(anErr.TShape()!.IsFrozen);
-        Assert.True(ShapeFixShapes.Count(anErr, ShapeType.Face) > 0);
+        Assert.True(ShapeFixShapes.Count(anErr, ShapeKind.Face) > 0);
         aSnap.AssertUnchanged(aShell);
         // the error faces are the caller's faces
-        foreach (Shape aF in ShapeFixShapes.SubShapes(anErr, ShapeType.Face))
+        foreach (Shape aF in ShapeFixShapes.SubShapes(anErr, ShapeKind.Face))
         {
-            Assert.True(ShapeFixShapes.HasTShapeOf(aShell, aF, ShapeType.Face));
+            Assert.True(ShapeFixShapes.HasTShapeOf(aShell, aF, ShapeKind.Face));
         }
     }
 
@@ -324,7 +324,7 @@ public class ShapeFix_ShellTests
         // the faces are the ones the shell was made of (no copy)
         foreach (Shape aF in aFaces)
         {
-            Assert.True(ShapeFixShapes.HasTShapeOf(aResult, aF, ShapeType.Face));
+            Assert.True(ShapeFixShapes.HasTShapeOf(aResult, aF, ShapeKind.Face));
         }
         Assert.True(ShapeFixShapes.IsOriented(aResult));
     }
@@ -355,7 +355,7 @@ public class ShapeFix_SolidTests
         Assert.True(aSolid.TShape()!.IsFrozen);
         Assert.Equal(1000.0, ShapeFixShapes.Volume(aSolid), 9);
         // the shell is the caller's
-        Assert.True(ShapeFixShapes.HasTShapeOf(aSolid, aShell, ShapeType.Shell));
+        Assert.True(ShapeFixShapes.HasTShapeOf(aSolid, aShell, ShapeKind.Shell));
     }
 
     [Fact]
@@ -383,12 +383,12 @@ public class ShapeFix_SolidTests
         Shape aResult = aFix.Shape();
         aSnap.AssertUnchanged(aSolid);
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(ShapeType.Solid, aResult.Type);
+        Assert.Equal(ShapeKind.Solid, aResult.Type);
         Assert.Equal(1000.0, ShapeFixShapes.Volume(aResult), 9);
         Assert.True(ReferenceEquals(aFix.Solid().TShape(), aResult.TShape()));
-        foreach (Shape aF in ShapeFixShapes.SubShapes(aSolid, ShapeType.Face))
+        foreach (Shape aF in ShapeFixShapes.SubShapes(aSolid, ShapeKind.Face))
         {
-            Assert.True(ShapeFixShapes.HasTShapeOf(aResult, aF, ShapeType.Face));
+            Assert.True(ShapeFixShapes.HasTShapeOf(aResult, aF, ShapeKind.Face));
         }
         Assert.True(aFix.Context()!.Apply(aSolid).IsSame(aResult));
     }
@@ -414,14 +414,14 @@ public class ShapeFix_SolidTests
         aFix.Init(aSolid);
         Assert.True(aFix.Perform());
         Assert.True(aFix.Status(ExtendStatus.DONE3));
-        Assert.Equal(ShapeType.Shell, aFix.Shape().Type);
+        Assert.Equal(ShapeKind.Shell, aFix.Shape().Type);
 
         SolidFixer aFix2 = Fixer();
         aFix2.CreateOpenSolidMode() = true;
         aFix2.Init(aSolid);
         aFix2.Perform();
-        Assert.Equal(ShapeType.Solid, aFix2.Shape().Type);
-        Assert.Equal(5, ShapeFixShapes.Count(aFix2.Shape(), ShapeType.Face));
+        Assert.Equal(ShapeKind.Solid, aFix2.Shape().Type);
+        Assert.Equal(5, ShapeFixShapes.Count(aFix2.Shape(), ShapeKind.Face));
     }
 
     [Fact]
@@ -436,7 +436,7 @@ public class ShapeFix_SolidTests
         aFix.Perform();
         Shape aResult = aFix.Shape();
         Assert.Equal(1000.0 - 64.0, ShapeFixShapes.Volume(aResult), 9);
-        Assert.Equal(2, ShapeFixShapes.Count(aResult, ShapeType.Shell));
+        Assert.Equal(2, ShapeFixShapes.Count(aResult, ShapeKind.Shell));
     }
 
     [Fact]
@@ -449,8 +449,8 @@ public class ShapeFix_SolidTests
         aFix.Init(aSolid);
         aFix.Perform();
         Shape aResult = aFix.Shape();
-        Assert.Equal(ShapeType.Compound, aResult.Type);
-        Assert.Equal(2, ShapeFixShapes.Count(aResult, ShapeType.Solid));
+        Assert.Equal(ShapeKind.Compound, aResult.Type);
+        Assert.Equal(2, ShapeFixShapes.Count(aResult, ShapeKind.Solid));
         Assert.Equal(1064.0, ShapeFixShapes.Volume(aResult), 9);
     }
 }

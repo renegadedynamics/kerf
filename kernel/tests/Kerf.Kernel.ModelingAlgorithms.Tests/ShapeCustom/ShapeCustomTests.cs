@@ -16,7 +16,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Geometry.Continuity;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -28,7 +28,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class ShapeCustomTests
 {
-    private static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    private static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -77,20 +77,20 @@ public class ShapeCustomTests
     {
         Shape aBox = Mirrored(Box());
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
-        foreach (Shape aF in SubShapes(aBox, ShapeType.Face))
+        foreach (Shape aF in SubShapes(aBox, ShapeKind.Face))
         {
-            Assert.False(((ElementarySurface)Tool.Surface(ShapeCasts.Face(aF))!).Position.IsDirect);
+            Assert.False(((ElementarySurface)Tool.Surface(ShapeCasts.Face(aF))!).CoordinateSystem.IsRightHanded);
         }
 
         Shape aResult = Customize.DirectFaces(aBox);
 
         aSnap.AssertUnchanged(aBox);
         Assert.True(AllFrozen(aResult));
-        Assert.Equal(6, SubShapes(aResult, ShapeType.Face).Count);
-        Assert.Equal(12, SubShapes(aResult, ShapeType.Edge).Count);
-        foreach (Shape aF in SubShapes(aResult, ShapeType.Face))
+        Assert.Equal(6, SubShapes(aResult, ShapeKind.Face).Count);
+        Assert.Equal(12, SubShapes(aResult, ShapeKind.Edge).Count);
+        foreach (Shape aF in SubShapes(aResult, ShapeKind.Face))
         {
-            Assert.True(((ElementarySurface)Tool.Surface(ShapeCasts.Face(aF))!).Position.IsDirect);
+            Assert.True(((ElementarySurface)Tool.Surface(ShapeCasts.Face(aF))!).CoordinateSystem.IsRightHanded);
         }
         Assert.True(new Analyzer(aResult).IsValid());
         Assert.Equal(1000.0, VolumeOf(aResult), 6);
@@ -117,16 +117,16 @@ public class ShapeCustomTests
         // each face is a child of the compound, modified in turn by the same modifier: a later face adds its pcurve to
         // an edge an earlier face's result holds (the reason for the internal accessors, decision 973)
         Shape aBox = Mirrored(Box());
-        Shape aFaces = Compound([.. SubShapes(aBox, ShapeType.Face)]);
+        Shape aFaces = Compound([.. SubShapes(aBox, ShapeKind.Face)]);
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aFaces);
 
         Shape aResult = Customize.DirectFaces(aFaces);
 
         aSnap.AssertUnchanged(aFaces);
         Assert.True(AllFrozen(aResult));
-        Assert.Equal(6, SubShapes(aResult, ShapeType.Face).Count);
-        Assert.Equal(12, SubShapes(aResult, ShapeType.Edge).Count); // still shared
-        foreach (Shape anE in SubShapes(aResult, ShapeType.Edge))
+        Assert.Equal(6, SubShapes(aResult, ShapeKind.Face).Count);
+        Assert.Equal(12, SubShapes(aResult, ShapeKind.Edge).Count); // still shared
+        foreach (Shape anE in SubShapes(aResult, ShapeKind.Edge))
         {
             // two pcurves, one per face
             Assert.Equal(2, ((BrepTEdge)anE.TShape()!).CurveRepresentations().Count(c => c is GCurve g && g.IsCurveOnSurface()));
@@ -137,7 +137,7 @@ public class ShapeCustomTests
     public void ApplyModifier_ReusedAcrossPublicCalls_OnSharedSubShapes_Throws_TheFirstResultIsUnchanged()
     {
         Shape aBox = Mirrored(Box());
-        List<Shape> aFaces = SubShapes(aBox, ShapeType.Face);
+        List<Shape> aFaces = SubShapes(aBox, ShapeKind.Face);
         var aDM = new DirectModification();
         var aContext = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
         var aMD = new Modifier();
@@ -145,7 +145,7 @@ public class ShapeCustomTests
         Shape aFirst = Customize.ApplyModifier(aFaces[0], aDM, aContext, aMD);
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aFirst);
         // the second face shares an edge with the first: the modifier would add a pcurve to the first result's edge
-        Shape aNeighbour = aFaces.Skip(1).First(f => SubShapes(f, ShapeType.Edge).Any(e => SubShapes(aFaces[0], ShapeType.Edge).Any(e0 => e0.IsSame(e))));
+        Shape aNeighbour = aFaces.Skip(1).First(f => SubShapes(f, ShapeKind.Edge).Any(e => SubShapes(aFaces[0], ShapeKind.Edge).Any(e0 => e0.IsSame(e))));
         EngineAssert.Throws<ImmutableObjectException>(() => Customize.ApplyModifier(aNeighbour, aDM, aContext, aMD));
         aSnap.AssertUnchanged(aFirst);
     }
@@ -159,11 +159,11 @@ public class ShapeCustomTests
         Shape aResult = Customize.ApplyModifier(aBox, new DirectModification(), aContext, new Modifier(),
                                                          default, aReShape);
         Assert.True(AllFrozen(aResult));
-        foreach (Shape aF in SubShapes(aBox, ShapeType.Face))
+        foreach (Shape aF in SubShapes(aBox, ShapeKind.Face))
         {
             Shape aNew = aReShape.Value(aF);
             Assert.False(aNew.IsSame(aF));
-            Assert.Contains(SubShapes(aResult, ShapeType.Face), f => f.IsSame(aNew));
+            Assert.Contains(SubShapes(aResult, ShapeKind.Face), f => f.IsSame(aNew));
         }
         Assert.True(aReShape.Value(aBox).IsSame(aResult));
     }
@@ -194,7 +194,7 @@ public class ShapeCustomTests
         aSnap.AssertUnchanged(aBox);
         Assert.True(AllFrozen(aResult));
         Assert.Equal(125.0, VolumeOf(aResult), 6);
-        foreach (Shape aV in SubShapes(aResult, ShapeType.Vertex))
+        foreach (Shape aV in SubShapes(aResult, ShapeKind.Vertex))
         {
             // the vertex's own tolerance (1e-7) halved, below Precision::Confusion()
             Assert.Equal(0.5e-7, ((BrepTVertex)aV.TShape()!).Tolerance(), 15);
@@ -222,7 +222,7 @@ public class ShapeCustomTests
         }
         Assert.Same(aBox.TShape(), aChildren[0].TShape()); // planes only: the caller's own
         int aRevolutions = 0;
-        foreach (Shape aF in SubShapes(aResult, ShapeType.Face))
+        foreach (Shape aF in SubShapes(aResult, ShapeKind.Face))
         {
             aRevolutions += BasisOf(Tool.Surface(ShapeCasts.Face(aF))!) is RevolutionSurface ? 1 : 0;
         }
@@ -237,7 +237,7 @@ public class ShapeCustomTests
         var aSurface = new RevolutionSurface(new LineCurve3D(new Point3D(4, 0, 0), new Direction3D(0, 0, 1)),
                                                     new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
         Shape aRevol = new MakeFace(aSurface, 0, 2 * Math.PI, 0, 10, global::Kerf.Engine.Foundation.Precision.Confusion()).Shape();
-        Face aFace = ShapeCasts.Face(SubShapes(aRevol, ShapeType.Face)[0]);
+        Face aFace = ShapeCasts.Face(SubShapes(aRevol, ShapeKind.Face)[0]);
         Assert.IsType<RevolutionSurface>(Tool.Surface(aFace));
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aRevol);
 
@@ -245,7 +245,7 @@ public class ShapeCustomTests
 
         aSnap.AssertUnchanged(aRevol);
         Assert.True(AllFrozen(aResult));
-        Surface aNew = Tool.Surface(ShapeCasts.Face(SubShapes(aResult, ShapeType.Face)[0]))!;
+        Surface aNew = Tool.Surface(ShapeCasts.Face(SubShapes(aResult, ShapeKind.Face)[0]))!;
         Assert.IsType<CylindricalSurface>(aNew);
         Assert.Equal(4.0, ((CylindricalSurface)aNew).Radius, 12);
     }
@@ -359,7 +359,7 @@ public class ShapeCustomTests
         Assert.Same(aBox.TShape(), Customize.ConvertToBSpline(aBox, true, true, true).TShape());
         Shape aResult = Customize.ConvertToBSpline(aBox, true, true, true, true);
         Assert.True(AllFrozen(aResult));
-        foreach (Shape aF in SubShapes(aResult, ShapeType.Face))
+        foreach (Shape aF in SubShapes(aResult, ShapeKind.Face))
         {
             Assert.IsType<BSplineSurface>(BasisOf(Tool.Surface(ShapeCasts.Face(aF))!));
         }
@@ -379,7 +379,7 @@ public class ShapeCustomTests
 
         aSnap.AssertUnchanged(aCylinder);
         Assert.True(AllFrozen(aResult));
-        foreach (Shape aF in SubShapes(aResult, ShapeType.Face))
+        foreach (Shape aF in SubShapes(aResult, ShapeKind.Face))
         {
             Surface aS = Tool.Surface(ShapeCasts.Face(aF))!;
             Assert.IsType<BSplineSurface>(aS);
@@ -419,7 +419,7 @@ public class ShapeCustomTests
         var aContext = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
         Customize.ApplyModifier(aBox, aDM, aContext, new Modifier());
         Assert.Equal(6, aMsg.MapShape().Count);
-        foreach (Shape aF in SubShapes(aBox, ShapeType.Face))
+        foreach (Shape aF in SubShapes(aBox, ShapeKind.Face))
         {
             Assert.Equal("Direction of Face of revolution corrected", aMsg.MapShape().GetValue(aF).First().Value());
         }

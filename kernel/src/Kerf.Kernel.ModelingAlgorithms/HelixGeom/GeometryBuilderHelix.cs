@@ -148,7 +148,7 @@ internal sealed class GeometryBuilderHelix : BuilderHelixGen
         Transform3D trsf = new();
         CoordinateSystem ax3 = new(), ax3x = new(_position);
         // Set transformation from standard coordinate system to helix position
-        trsf = trsf.WithDisplacement(ax3, ax3x);
+        trsf = trsf.WithMoveBetween(ax3, ax3x);
         // Apply transformation to all generated curves (new and unfrozen: the coil builder's own, or translated copies)
         nbC = _curves.Length();
         for (i = 1; i <= nbC; ++i)

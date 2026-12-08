@@ -93,7 +93,7 @@ internal sealed partial class TaperOutline
     {
         if (!RoundedWire(i) || _mitred[i] is not { } mitred)
             return null;
-        var (dx, dy, dz) = (Dot(_direction, _plane.XDir), Dot(_direction, _plane.YDir), Dot(_direction, _plane.ZDir));
+        var (dx, dy, dz) = (Dot(_direction, _plane.XDirection), Dot(_direction, _plane.YDirection), Dot(_direction, _plane.ZDirection));
         if (!(Math.Abs(dx) <= 1e-12 * Math.Abs(dz) && Math.Abs(dy) <= 1e-12 * Math.Abs(dz)))
             return null;
         // Every face where the assembly put it: a side for each of the outline's sides and rounds, and its two caps
@@ -101,7 +101,7 @@ internal sealed partial class TaperOutline
             return null;
         var (points, area) = mitred.At(_far[i]);
         var cap = (Face)pieces.FarCap;
-        var corners = cap.Vertices().Select(v => _plane.ToLocalCoords(v.Point)).ToList();
+        var corners = cap.Vertices().Select(v => _plane.ToLocalCoordinates(v.Point)).ToList();
         if (corners.Count != points.Count)
             return null;
         if (!(Math.Abs(cap.Area - area) <= 1e-9 * Math.Abs(area) + _perimeters[i] * Constants.Tolerance / 100))
@@ -172,7 +172,7 @@ internal sealed partial class TaperOutline
     // a wire whose sides can't be read exactly can't be rounded, and that is said, never tapered sharp in its place
     private bool[]?[] RoundsFor(Rounding rounding)
     {
-        var chosen = rounding.At.Select(p => _plane.ToLocalCoords(p)).Select(p => new Flat(p.X, p.Y)).ToList();
+        var chosen = rounding.At.Select(p => _plane.ToLocalCoordinates(p)).Select(p => new Flat(p.X, p.Y)).ToList();
         var rounds = new bool[]?[_wires.Count];
         for (int i = 0; i < _wires.Count; i++)
         {

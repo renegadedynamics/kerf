@@ -60,7 +60,7 @@ internal static class LoftWeights
         var edges = new List<Edge>();
         var seen = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         var held = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        for (var explorer = new Explorer(made, ShapeType.Face); explorer.More(); explorer.Next())
+        for (var explorer = new Explorer(made, ShapeKind.Face); explorer.More(); explorer.Next())
         {
             if (explorer.Current().TShape() is not BrepTFace tFace || !seen.Add(tFace))
             {
@@ -78,7 +78,7 @@ internal static class LoftWeights
                 moves[twin] = move;
             }
         }
-        for (var explorer = new Explorer(made, ShapeType.Edge); explorer.More(); explorer.Next())
+        for (var explorer = new Explorer(made, ShapeKind.Edge); explorer.More(); explorer.Next())
         {
             if (explorer.Current().TShape() is not BrepTEdge tEdge || !seen.Add(tEdge))
             {
@@ -109,7 +109,7 @@ internal static class LoftWeights
             }
         }
         // A vertex's points on curves and surfaces refer to them too: the loft's vertices are its sections', frozen
-        for (var explorer = new Explorer(made, ShapeType.Vertex); explorer.More(); explorer.Next())
+        for (var explorer = new Explorer(made, ShapeKind.Vertex); explorer.More(); explorer.Next())
         {
             if (explorer.Current().TShape() is BrepTVertex tVertex && seen.Add(tVertex))
             {
@@ -177,7 +177,7 @@ internal static class LoftWeights
                 // and its curves' ends at most that further from its vertices, which the check measures against the larger
                 // of the vertex's tolerance and the edge's: the edge's tolerance grows by that much over both (decision 7902)
                 double tolerance = tEdge.Tolerance();
-                for (var vertices = new Explorer(edge, ShapeType.Vertex); vertices.More(); vertices.Next())
+                for (var vertices = new Explorer(edge, ShapeKind.Vertex); vertices.More(); vertices.Next())
                 {
                     tolerance = Math.Max(tolerance, Tool.Tolerance((Vertex)vertices.Current()));
                 }

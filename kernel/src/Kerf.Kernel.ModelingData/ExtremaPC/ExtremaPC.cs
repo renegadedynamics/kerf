@@ -312,8 +312,8 @@ internal static partial class ExtremaPC
         Point3D ptMin = eval.Value(theUMin);
         Point3D ptMax = eval.Value(theUMax);
 
-        double sqDistMin = p.SquareDistanceTo(ptMin);
-        double sqDistMax = p.SquareDistanceTo(ptMax);
+        double sqDistMin = p.DistanceSquaredTo(ptMin);
+        double sqDistMax = p.DistanceSquaredTo(ptMax);
 
         // Sample step for neighbor point evaluation
         double step = (theUMax - theUMin) * THE_NEIGHBOR_STEP_RATIO;
@@ -324,18 +324,18 @@ internal static partial class ExtremaPC
 
         // Check if UMin is a local extremum by comparing to neighbor
         Point3D neighborMin = eval.Value(theUMin + step);
-        double neighborDistMin = p.SquareDistanceTo(neighborMin);
+        double neighborDistMin = p.DistanceSquaredTo(neighborMin);
         bool isMinAtUMin = (sqDistMin <= neighborDistMin);
         bool isMaxAtUMin = (sqDistMin >= neighborDistMin);
 
         // Check if UMax is a local extremum by comparing to neighbor
         Point3D neighborMax = eval.Value(theUMax - step);
-        double neighborDistMax = p.SquareDistanceTo(neighborMax);
+        double neighborDistMax = p.DistanceSquaredTo(neighborMax);
         bool isMinAtUMax = (sqDistMax <= neighborDistMax);
         bool isMaxAtUMax = (sqDistMax >= neighborDistMax);
 
         // Also check if endpoints themselves are duplicates (for periodic curves)
-        bool endpointsAreSame = ptMin.SquareDistanceTo(ptMax) < tol * tol;
+        bool endpointsAreSame = ptMin.DistanceSquaredTo(ptMax) < tol * tol;
 
         // For periodic/closed curves, there are no true endpoints to consider
         if (endpointsAreSame)
@@ -404,7 +404,7 @@ internal static partial class ExtremaPC
                 return true;
             }
             // Check point proximity (handles periodic curves where different params map to same point)
-            double sqDist = result._extrema[i].Point.SquareDistanceTo(pt);
+            double sqDist = result._extrema[i].Point.DistanceSquaredTo(pt);
             if (sqDist < tol * tol)
             {
                 return true;

@@ -80,7 +80,7 @@ internal abstract class TShape : Transient
     private static int DrawHash() => Volatile.Read(ref s_drawHashForTests) is { } draw ? draw() : Random.Shared.Next();
 
     /// <summary>A TShape of the given type: Free, Modified and Orientable.</summary>
-    protected TShape(ShapeType type)
+    protected TShape(ShapeKind type)
     {
         _state = (ushort)((ushort)type | (ushort)BitLayout.Bit_Free | (ushort)BitLayout.Bit_Modified
                            | (ushort)BitLayout.Bit_Orientable);
@@ -222,7 +222,7 @@ internal abstract class TShape : Transient
     }
 
     /// <summary>The type: VERTEX, EDGE, WIRE, FACE, SHELL, SOLID, COMPSOLID or COMPOUND.</summary>
-    public ShapeType ShapeType() => (ShapeType)(_state & (ushort)BitLayout.Bits_ShapeType_Mask);
+    public ShapeKind ShapeType() => (ShapeKind)(_state & (ushort)BitLayout.Bits_ShapeType_Mask);
 
     /// <summary>A new, unfrozen TShape of the same type and geometry, with no sub-shapes.</summary>
     public abstract TShape EmptyCopy();

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using TShape = Kerf.Engine.Topology.TShape;
 using Ops = Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -40,7 +41,7 @@ public sealed class ListingByIdentityTests
         SameHash(edges[0], edges[1]);
 
         Assert.Equal(12, box.Edges().Count);
-        Assert.Equal(12, box.Entities(ShapeType.Edge).Count);
+        Assert.Equal(12, box.SubShapesOfType(ShapeKind.Edge).Count);
         // In the order exploration first reaches them, as before
         Assert.Equal(edges.Select(e => e.AsShape()), box.Edges().Select(e => (Shape)e), ShapeComparer.Same);
         // And so a fillet of them all rounds both
@@ -60,7 +61,7 @@ public sealed class ListingByIdentityTests
         Assert.Equal(6, box.Faces().Count);
         Assert.Equal(8, box.Vertices().Count);
         Assert.Equal(12, box.Edges().Count);
-        Assert.Equal(6, box.Entities(ShapeType.Face).Count);
+        Assert.Equal(6, box.SubShapesOfType(ShapeKind.Face).Count);
     }
 
     [Fact]
@@ -81,7 +82,7 @@ public sealed class ListingByIdentityTests
         var e = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
         var f = Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(1, 1, 0));
         var reversed = ((Shape)e).Reversed();
-        var listed = Compound.Make([e, f, reversed]).Entities(ShapeType.Edge);
+        var listed = Compound.Make([e, f, reversed]).SubShapesOfType(ShapeKind.Edge);
         Assert.Equal(2, listed.Count);
         Assert.True(listed[0].IsSame(e));
         Assert.Equal(reversed.Orientation, listed[0].Orientation);
@@ -141,7 +142,7 @@ public sealed class ListingByIdentityTests
         {
             Part box = new Box(20, 10, 6);
             var top = box.Faces().OrderBy(f => f.Center().Z).Last();
-            return Ops.Hollow(box, -1, new Ops.OffsetOptions { Openings = [top] }).Value;
+            return Ops.Hollow(box, -1, new ModelOffsetOptions { Openings = [top] }).Value;
         });
         yield return ("pattern", () =>
         {
@@ -157,9 +158,9 @@ public sealed class ListingByIdentityTests
         static string P(Point3D p) => string.Create(CultureInfo.InvariantCulture, $"({p.X:R},{p.Y:R},{p.Z:R})");
         var lines = new List<string>();
         foreach (var f in part.Faces())
-            lines.Add(string.Create(CultureInfo.InvariantCulture, $"F {f.GeomType} {((Shape)f).Orientation} {f.Area:R} {P(f.Bounds().Center())}"));
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"F {f.GeomType} {((Shape)f).Orientation} {f.Area:R} {P(f.Bounds().Center)}"));
         foreach (var e in part.Edges())
-            lines.Add(string.Create(CultureInfo.InvariantCulture, $"E {e.GeomType} {((Shape)e).Orientation} {e.Length:R} {P(e.Bounds().Center())}"));
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"E {e.GeomType} {((Shape)e).Orientation} {e.Length:R} {P(e.Bounds().Center)}"));
         foreach (var v in part.Vertices())
             lines.Add($"V {P(v.Center())}");
         return string.Join("\n", lines);

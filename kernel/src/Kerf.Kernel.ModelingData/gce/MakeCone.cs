@@ -121,7 +121,7 @@ internal sealed class MakeCone : Root
     {
         // The distance from P1 to the axis gives the base radius, and
         // the distance from P2 to the axis gives the section radius at P2.
-        Point3D p3 = axis.Location;
+        Point3D p3 = axis.Origin;
         Point3D p4 = new(p3.XYZ() + axis.Direction.XYZ());
         MakeCone cone = new(p3, p4, p1, p2);
         if (cone.IsDone)
@@ -141,7 +141,7 @@ internal sealed class MakeCone : Root
     /// </summary>
     public MakeCone(in Cone3D cone, in Point3D p)
     {
-        Xyz vecToPoint = p.XYZ() - cone.Location.XYZ();
+        Xyz vecToPoint = p.XYZ() - cone.Origin.XYZ();
         double vParam = vecToPoint.Dot(cone.Axis.Direction.XYZ());
         double radius = new Line3D(cone.Axis).DistanceTo(p);
         double tan = Math.Tan(cone.SemiAngle);
@@ -158,8 +158,8 @@ internal sealed class MakeCone : Root
             // Keep the nearest parallel cone to preserve predictable behavior.
             double cand1 = ClampToZero(candidate1);
             double cand2 = ClampToZero(candidate2);
-            double dist1 = Math.Abs((cand1 - cone.RefRadius) * cos);
-            double dist2 = Math.Abs((cand2 - cone.RefRadius) * cos);
+            double dist1 = Math.Abs((cand1 - cone.ReferenceRadius) * cos);
+            double dist2 = Math.Abs((cand2 - cone.ReferenceRadius) * cos);
             resultRadius = (dist1 <= dist2) ? cand1 : cand2;
         }
         else if (IsNonNegativeWithTol(candidate1))
@@ -175,7 +175,7 @@ internal sealed class MakeCone : Root
             _theError = NegativeRadius;
             return;
         }
-        _theCone = new Cone3D(cone.Position, cone.SemiAngle, resultRadius);
+        _theCone = new Cone3D(cone.CoordinateSystem, cone.SemiAngle, resultRadius);
         _theError = Done;
     }
 
@@ -193,13 +193,13 @@ internal sealed class MakeCone : Root
             _theError = NullAngle;
             return;
         }
-        double radius = cone.RefRadius + dist / cos;
+        double radius = cone.ReferenceRadius + dist / cos;
         if (radius < 0.0)
         {
             _theError = NegativeRadius;
             return;
         }
-        _theCone = new Cone3D(cone.Position, cone.SemiAngle, radius);
+        _theCone = new Cone3D(cone.CoordinateSystem, cone.SemiAngle, radius);
         _theError = Done;
     }
 
@@ -209,7 +209,7 @@ internal sealed class MakeCone : Root
     /// </summary>
     public MakeCone(in Line3D axis, in Point3D p1, in Point3D p2)
     {
-        Point3D p3 = axis.Location;
+        Point3D p3 = axis.Origin;
         Point3D p4 = new(p3.XYZ() + axis.Direction.XYZ());
         MakeCone cone = new(p3, p4, p1, p2);
         if (cone.IsDone)

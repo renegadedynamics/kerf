@@ -58,7 +58,7 @@ public class TinyObjectTests
         // Ellipse(1, 1e-12) was a valid face of no area, returned as a success (decision 2059)
         var made = Kerf.Modeling.Operations.MakeEllipse(1, 1e-12);
         Assert.True(made.IsFailure);
-        Assert.Equal(ModelingDiagnostics.ObjectFailed, made.Diagnostics.First(d => d.IsError).Code);
+        Assert.Equal(ModelingDiagnostics.ConstructionFailed, made.Diagnostics.First(d => d.IsError).Code);
         Assert.True(made.TryGetInvalid(out var invalid));
         Assert.True(invalid.Area < 1e-10);
     }

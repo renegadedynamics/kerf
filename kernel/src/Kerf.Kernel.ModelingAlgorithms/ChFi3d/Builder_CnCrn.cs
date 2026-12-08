@@ -163,7 +163,7 @@ internal partial class FilletBuilderBase
         }
         if (cp.IsVertex)
         {
-            for (Explorer ex = new(e, ShapeType.Vertex); ex.More(); ex.Next())
+            for (Explorer ex = new(e, ShapeKind.Vertex); ex.More(); ex.Next())
             {
                 if (ex.Current().IsSame(cp.Vertex()))
                 {
@@ -309,7 +309,7 @@ internal partial class FilletBuilderBase
             }
             evive.SetValue(0, Ecur);
             ChFi3d_cherche_edge(v1, evive, Fcur, ref enext, ref vv);
-            trouve = !enext.IsNull;
+            trouve = !enext.IsDefault;
         }
         // find sum of all face normals at V1
         SummarizeNormal(v1, Fcur, Ecur, ref sumFaceNormalAtV1);
@@ -326,7 +326,7 @@ internal partial class FilletBuilderBase
             {
                 ChFi3d_cherche_edge(v1, evive, Fcur, ref enext, ref vv);
             }
-            if (enext.IsNull)
+            if (enext.IsDefault)
             {
                 throw new ConstructionErrorException("PerformMoreThreeCorner: pb in the parsing of edges and faces");
             }
@@ -2116,7 +2116,7 @@ internal partial class FilletBuilderBase
                     {
                         orvt = Forward;
                     }
-                    if (!eproj.Value(nb).IsNull)
+                    if (!eproj.Value(nb).IsDefault)
                     {
                         n3d++;
                         proj = Tool.CurveOnSurface(ShapeCasts.Edge(eproj.Value(nb)), ShapeCasts.Face(fproj.Value(nb)), out up1,
@@ -2171,7 +2171,7 @@ internal partial class FilletBuilderBase
                         dStr.ChangeCurveInterferences(indcurve3d.Value(n3d)).Append(interfp2);
                         num = dStr.AddShape(fproj.Value(nb));
                         Explorer ex = new();
-                        for (ex.Init(fproj.Value(nb).Oriented(Forward), ShapeType.Edge); ex.More(); ex.Next())
+                        for (ex.Init(fproj.Value(nb).Oriented(Forward), ShapeKind.Edge); ex.More(); ex.Next())
                         {
                             if (Ecom.Value(nb).IsSame(ex.Current()))
                             {
@@ -2210,11 +2210,11 @@ internal partial class FilletBuilderBase
                     indice = ind;
                     if (nb != nbface)
                     {
-                        if (eproj.Value(nb).IsNull)
+                        if (eproj.Value(nb).IsDefault)
                         {
                             indice = indpoint[ic, 1];
                         }
-                        if (eproj.Value(nb + 1).IsNull)
+                        if (eproj.Value(nb + 1).IsDefault)
                         {
                             indice = indpoint[icplus, 0];
                         }
@@ -2381,7 +2381,7 @@ internal partial class FilletBuilderBase
                         }
                         int iArcspine = dStr.AddShape(arcspine);
                         Orientation oVtx = Forward;
-                        for (ex.Init(arcspine.Oriented(Forward), ShapeType.Vertex); ex.More(); ex.Next())
+                        for (ex.Init(arcspine.Oriented(Forward), ShapeKind.Vertex); ex.More(); ex.Next())
                         {
                             if (v1.IsSame(ex.Current()))
                             {
@@ -2629,7 +2629,7 @@ internal partial class FilletBuilderBase
                 {
                     for (nb = 1; nb <= nbface; nb++)
                     {
-                        if (!eproj.Value(nb).IsNull)
+                        if (!eproj.Value(nb).IsDefault)
                         {
                             n3d++;
                             ref DsCurve tcourb1 = ref dStr.ChangeCurve(indcurve3d.Value(n3d));
@@ -2807,8 +2807,8 @@ internal static class Builder_CnCrn
         IndexedSet<Shape> mapE1 = new(ShapeHasher.Instance),
                                              mapE2 = new(ShapeHasher.Instance);
 
-        Exploration.MapShapes(f1, global::Kerf.Topology.ShapeType.Edge, mapE1);
-        Exploration.MapShapes(f2, global::Kerf.Topology.ShapeType.Edge, mapE2);
+        Exploration.MapShapes(f1, global::Kerf.Topology.ShapeKind.Edge, mapE1);
+        Exploration.MapShapes(f2, global::Kerf.Topology.ShapeKind.Edge, mapE2);
         for (i = 1; i <= mapE1.Count && !trouve; i++)
         {
             Shape localShape = mapE1[i - 1];
@@ -2826,7 +2826,7 @@ internal static class Builder_CnCrn
                 }
             }
         }
-        if (edge.IsNull)
+        if (edge.IsDefault)
         {
             throw new ConstructionErrorException("Failed to find edge");
         }
@@ -2940,7 +2940,7 @@ internal static class Builder_CnCrn
             ortProj.Build();
             if (ortProj.IsDone)
             {
-                Exploration.MapShapes(ortProj.Projection(), ShapeType.Edge, mapE1);
+                Exploration.MapShapes(ortProj.Projection(), ShapeKind.Edge, mapE1);
                 if (mapE1.Count != 0)
                 {
                     if (mapE1.Count != 1)
@@ -2952,7 +2952,7 @@ internal static class Builder_CnCrn
                         mapE1.Clear();
                         if (ortProj.IsDone)
                         {
-                            Exploration.MapShapes(ortProj.Projection(), ShapeType.Edge, mapE1);
+                            Exploration.MapShapes(ortProj.Projection(), ShapeKind.Edge, mapE1);
                         }
                     }
                     if (mapE1.Count != 0)
@@ -3235,7 +3235,7 @@ internal static class Builder_CnCrn
         Face f = ShapeCasts.Face(fviveicicplus);
         Edge e = ShapeCasts.Edge(eviveic);
         Explorer ex = new();
-        for (ex.Init(f.Oriented(Forward), ShapeType.Edge); ex.More(); ex.Next())
+        for (ex.Init(f.Oriented(Forward), ShapeKind.Edge); ex.More(); ex.Next())
         {
             if (e.IsSame(ex.Current()))
             {
@@ -3542,13 +3542,13 @@ internal static class Builder_CnCrn
         Point3D p = new();
         Vector3D d1U = new(), d1V = new();
         Tool.Surface(fcur).D1(uv1.X, uv1.Y, out p, out d1U, out d1V);
-        Vector3D n = d1U.Crossed(d1V);
+        Vector3D n = d1U.Cross(d1V);
         if (fcur.Orientation == Reversed)
         {
             n = n.Reversed();
         }
 
-        if (n.SquareMagnitude <= global::Kerf.Engine.Foundation.Precision.PConfusion())
+        if (n.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.PConfusion())
         {
             return;
         }

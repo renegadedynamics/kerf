@@ -33,9 +33,9 @@ internal sealed class GeometryMakeConicalSurface : GeometryRoot
         StepAxis2Placement3d position;
         double radius, semiAngle;
 
-        Axis2Placement3dMaker mkAxis = new Axis2Placement3dMaker(cs.Position, localFactors);
+        Axis2Placement3dMaker mkAxis = new Axis2Placement3dMaker(cs.CoordinateSystem, localFactors);
         position = mkAxis.Value();
-        radius = cs.RefRadius;
+        radius = cs.ReferenceRadius;
         semiAngle = cs.SemiAngle;
         if (semiAngle < 0.0 || semiAngle > M_PI / 2.0)
         {

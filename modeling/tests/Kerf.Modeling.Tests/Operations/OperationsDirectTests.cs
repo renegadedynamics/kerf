@@ -1,7 +1,9 @@
 // Unit 11J: what tools/direct-members.cs listed in Kerf.Modeling's operations and objects. Each is named here and its
 // result checked by a law or a worked value, with the empty inputs, units and failures a user could meet.
+using Kerf.Construction;
 using Kerf.Geometry;
 using static Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests;
 
@@ -20,7 +22,7 @@ public class OperationsDirectTests
         var box = BoundingBox(new List<Shape> { a }).Value;
         Assert.IsType<Part>(box);
         Assert.Equal(8, box.Volume, 7);
-        Check.Near(new Point3D(10, 0, 0), box.Bounds().Min);
+        Check.Near(new Point3D(10, 0, 0), box.Bounds().Minimum);
     }
 
     [Fact]
@@ -45,8 +47,8 @@ public class OperationsDirectTests
         Face f = Face.MakeRect(2, 4, Plane.XY.Offset(5));
         var box = BoundingBox(new List<Shape> { f }).Value;
         Assert.Equal(8, box.Area, 7);
-        Assert.Equal(5, box.Bounds().Min.Z, 7);
-        Assert.Equal(5, box.Bounds().Max.Z, 7);
+        Assert.Equal(5, box.Bounds().Minimum.Z, 7);
+        Assert.Equal(5, box.Bounds().Maximum.Z, 7);
     }
 
     [Fact]
@@ -102,7 +104,7 @@ public class OperationsDirectTests
     {
         Plane plane = new(new Point3D(1, 1, 1), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1));
         var p = new Point3D(3, -2, 7);
-        Point3D local = plane.ToLocalCoords(p);
+        Point3D local = plane.ToLocalCoordinates(p);
         Point3D projected = ProjectPoints(new List<Point3D> { p }, plane)[0];
         Assert.Equal(local.X, projected.X, 7);
         Assert.Equal(local.Y, projected.Y, 7);
@@ -135,8 +137,8 @@ public class OperationsDirectTests
         var about = new Point3D(2, 2, 2);
         ModelShape scaled = Scale(new List<Shape> { cube }, new Vector3D(2, 2, 2), about);
         Assert.Equal(64, scaled.Volume, 6);
-        Check.Near(new Point3D(-2, -2, -2), scaled.Bounds().Min);
-        Check.Near(about, scaled.Bounds().Max);
+        Check.Near(new Point3D(-2, -2, -2), scaled.Bounds().Minimum);
+        Check.Near(about, scaled.Bounds().Maximum);
     }
 
     [Fact]
@@ -151,7 +153,7 @@ public class OperationsDirectTests
     [Fact]
     public void Scaling_a_list_scales_each_and_a_factor_of_one_changes_nothing()
     {
-        ModelShape scaled = Scale(new List<Part> { new Box(1, 1, 1), new Pos(5, 0, 0) * new Box(1, 1, 1) }, 2.0, new Point3D(0, 0, 0));
+        ModelShape scaled = Scale(new List<Part> { new Box(1, 1, 1), new Translation(5, 0, 0) * new Box(1, 1, 1) }, 2.0, new Point3D(0, 0, 0));
         Assert.Equal(16, scaled.Volume, 6);
         Assert.Equal(2, scaled.Solids().Count);
         Assert.Equal(1, Scale(new List<Part> { new Box(1, 1, 1) }, 1.0).Volume, 7);
@@ -188,9 +190,9 @@ public class OperationsDirectTests
         Assert.Equal(4, bottom.Volume, 6);
         Assert.Equal(8, both.Volume, 6);
         Assert.Equal(2, both.Solids().Count);
-        Assert.Equal(1, top.Bounds().Max.Z, 6);
-        Assert.Equal(0, top.Bounds().Min.Z, 6);
-        Assert.Equal(-1, bottom.Bounds().Min.Z, 6);
+        Assert.Equal(1, top.Bounds().Maximum.Z, 6);
+        Assert.Equal(0, top.Bounds().Minimum.Z, 6);
+        Assert.Equal(-1, bottom.Bounds().Minimum.Z, 6);
     }
 
     [Fact]
@@ -270,15 +272,15 @@ public class OperationsDirectTests
     [Fact]
     public void Extrude_options_default_as_documented_and_each_has_its_effect()
     {
-        ExtrudeOptions d = ExtrudeOptions.Default;
+        ModelExtrudeOptions d = ModelExtrudeOptions.Default;
         Assert.Null(d.Direction);
-        Assert.False(d.Both);
+        Assert.False(d.BothDirections);
         Assert.Equal(0, d.Taper);
         Assert.True(d.Clean);
 
         var square = new Rectangle(2, 2);
         Assert.Equal(8, Extrude(square, 2, d).Value.Volume, 7);
-        Assert.Equal(16, Extrude(square, 2, d with { Both = true }).Value.Volume, 7);
+        Assert.Equal(16, Extrude(square, 2, d with { BothDirections = true }).Value.Volume, 7);
         // a frustum, narrowing by tan(10 degrees) each side: V = h/3 (A + sqrt(A a) + a)
         double top = 2 - 2 * 2 * Math.Tan(10 * Math.PI / 180);
         Assert.Equal(2.0 / 3 * (4 + 2 * top + top * top), Extrude(square, 2, d with { Taper = 10 }).Value.Volume, 6);
@@ -290,10 +292,10 @@ public class OperationsDirectTests
     [Fact]
     public void Sweep_options_default_as_documented()
     {
-        SweepOptions d = SweepOptions.Default;
+        ModelSweepOptions d = ModelSweepOptions.Default;
         Assert.False(d.Multisection);
         Assert.False(d.IsFrenet);
-        Assert.Equal(Transition.Transformed, d.Transition);
+        Assert.Equal(TransitionMode.Transformed, d.Transition);
         Assert.Null(d.Normal);
         Assert.Null(d.Binormal);
         Assert.True(d.Clean);
@@ -309,9 +311,9 @@ public class OperationsDirectTests
     [Fact]
     public void Offset_options_default_as_documented_and_each_has_its_effect()
     {
-        OffsetOptions d = OffsetOptions.Default;
+        ModelOffsetOptions d = ModelOffsetOptions.Default;
         Assert.Empty(d.Openings);
-        Assert.Equal(Kind.Arc, d.Kind);
+        Assert.Equal(JoinKind.Arc, d.Join);
         Assert.Equal(Side.Both, d.Side);
         Assert.True(d.Closed);
         Assert.Null(d.MinEdgeLength);
@@ -319,25 +321,25 @@ public class OperationsDirectTests
         var square = new Rectangle(2, 2);
         // rounded corners against mitred ones: 4 + 8 r + pi r^2 and (2 + 2 r)^2
         Assert.Equal(4 + 8 + Math.PI, Offset(square, 1, d).Value.Area, 6);
-        Assert.Equal(16, Offset(square, 1, d with { Kind = Kind.Intersection }).Value.Area, 6);
+        Assert.Equal(16, Offset(square, 1, d with { Join = JoinKind.Intersection }).Value.Area, 6);
     }
 
     [Fact]
     public void Thicken_options_default_as_documented_and_each_has_its_effect()
     {
-        ThickenOptions d = ThickenOptions.Default;
+        ModelThickenOptions d = ModelThickenOptions.Default;
         Assert.Null(d.NormalOverride);
-        Assert.False(d.Both);
+        Assert.False(d.BothDirections);
         Assert.True(d.Clean);
 
         Face plate = Face.MakeRect(2, 2);
         Part up = (Part)Thicken(plate, 1, d).Value;
         Assert.Equal(4, up.Volume, 6);
-        Assert.Equal(1, up.Bounds().Max.Z, 6);
-        Assert.Equal(8, Thicken(plate, 1, d with { Both = true }).Value.Volume, 6);
+        Assert.Equal(1, up.Bounds().Maximum.Z, 6);
+        Assert.Equal(8, Thicken(plate, 1, d with { BothDirections = true }).Value.Volume, 6);
         // told that up is down
         Part down = (Part)Thicken(plate, 1, d with { NormalOverride = new Vector3D(0, 0, -1) }).Value;
-        Assert.Equal(-1, down.Bounds().Min.Z, 6);
+        Assert.Equal(-1, down.Bounds().Minimum.Z, 6);
     }
 
     // ---- Algebra over lists ----
@@ -346,17 +348,17 @@ public class OperationsDirectTests
     public void Common_over_a_list_is_the_overlap_and_of_disjoint_shapes_is_empty()
     {
         Part a = new Box(2, 2, 2);
-        Shape overlap = new Pos(1, 0, 0) * (Shape)new Box(2, 2, 2);
-        Assert.Equal(4, a.Common(new List<Shape> { overlap }).Value.Volume, 6);
-        Shape far = new Pos(100, 0, 0) * (Shape)new Box(2, 2, 2);
-        Assert.True(a.Common(new List<Shape> { far }).Value.IsEmpty);
+        Shape overlap = new Translation(1, 0, 0) * (Shape)new Box(2, 2, 2);
+        Assert.Equal(4, a.Intersect(new List<Shape> { overlap }).Value.Volume, 6);
+        Shape far = new Translation(100, 0, 0) * (Shape)new Box(2, 2, 2);
+        Assert.True(a.Intersect(new List<Shape> { far }).Value.IsEmpty);
     }
 
     [Fact]
     public void Subtracting_a_list_from_a_part_by_the_operator_leaves_the_rest()
     {
         Part a = new Box(2, 2, 2);
-        IEnumerable<Shape> cutters = new List<Shape> { new Pos(1, 0, 0) * (Shape)new Box(2, 2, 2), new Pos(-1, 0, 0) * (Shape)new Box(2, 2, 2) };
+        IEnumerable<Shape> cutters = new List<Shape> { new Translation(1, 0, 0) * (Shape)new Box(2, 2, 2), new Translation(-1, 0, 0) * (Shape)new Box(2, 2, 2) };
         Assert.True((a - cutters).IsEmpty);
         Assert.Equal(8, (a - new List<Shape>()).Volume, 7);
     }
@@ -365,14 +367,14 @@ public class OperationsDirectTests
     public void Sketches_and_curves_keep_only_what_is_common_or_left()
     {
         Sketch s = new Rectangle(2, 2);
-        Shape shifted = new Pos(1, 0, 0) * (Shape)new Rectangle(2, 2);
-        Assert.Equal(2, s.Common(new List<Shape> { shifted }).Value.Area, 7);
+        Shape shifted = new Translation(1, 0, 0) * (Shape)new Rectangle(2, 2);
+        Assert.Equal(2, s.Intersect(new List<Shape> { shifted }).Value.Area, 7);
         Assert.Equal(2, s.Subtract(new List<Shape> { shifted }).Value.Area, 7);
         Assert.Equal(4, s.Subtract(new List<Shape>()).Value.Area, 7);
 
         Curve c = new Line(new Point3D(0, 0, 0), new Point3D(2, 0, 0));
         Shape over = (Shape)new Line(new Point3D(1, 0, 0), new Point3D(3, 0, 0));
-        Assert.Equal(1, c.Common(new List<Shape> { over }).Value.Edges().Sum(e => e.Length), 7);
+        Assert.Equal(1, c.Intersect(new List<Shape> { over }).Value.Edges().Sum(e => e.Length), 7);
         Assert.Equal(1, c.Subtract(new List<Shape> { over }).Value.Edges().Sum(e => e.Length), 7);
     }
 
@@ -474,8 +476,8 @@ public class OperationsDirectTests
         Assert.Throws<ArgumentException>(() => Airfoil.ParseNaca4(code));
 
     [Theory]
-    [InlineData(Align.Min, -1, -2, -3)]
-    [InlineData(Align.Max, -4, -6, -8)]
+    [InlineData(Align.Minimum, -1, -2, -3)]
+    [InlineData(Align.Maximum, -4, -6, -8)]
     [InlineData(Align.Center, -2.5, -4, -5.5)]
     [InlineData(Align.None, 0, 0, 0)]
     public void An_alignment_moves_the_box_s_corner_or_centre_to_the_origin(Align align, double x, double y, double z)
@@ -492,7 +494,7 @@ public class OperationsDirectTests
     [Fact]
     public void A_two_axis_alignment_leaves_Z_and_an_explicit_centre_replaces_the_midpoint()
     {
-        var two = new Alignment(Align.Min, Align.Max);
+        var two = new Alignment(Align.Minimum, Align.Maximum);
         Assert.Equal(2, two.Count);
         Check.Near(new Vector3D(-1, -6, 0), two.Offset(new Point3D(1, 2, 3), new Point3D(4, 6, 8)));
         Alignment center = Align.Center;
@@ -504,15 +506,15 @@ public class OperationsDirectTests
     [Fact]
     public void The_named_planes_face_as_their_names_say()
     {
-        Check.Near(new Vector3D(-1, 0, 0), Plane.Left.ZDir.ToVector());
-        Check.Near(new Vector3D(1, 0, 0), Plane.Right.ZDir.ToVector());
-        Check.Near(new Vector3D(0, 0, 1), Plane.Top.ZDir.ToVector());
-        Check.Near(new Vector3D(0, 0, -1), Plane.Bottom.ZDir.ToVector());
+        Check.Near(new Vector3D(-1, 0, 0), Plane.Left.ZDirection.ToVector());
+        Check.Near(new Vector3D(1, 0, 0), Plane.Right.ZDirection.ToVector());
+        Check.Near(new Vector3D(0, 0, 1), Plane.Top.ZDirection.ToVector());
+        Check.Near(new Vector3D(0, 0, -1), Plane.Bottom.ZDirection.ToVector());
         foreach (Plane p in new[] { Plane.Left, Plane.Right, Plane.Top, Plane.Bottom })
         {
             // right-handed and orthonormal
-            Assert.Equal(0, p.XDir.ToVector().Dot(p.ZDir.ToVector()), 12);
-            Check.Near(p.ZDir.ToVector(), p.XDir.ToVector().Cross(p.YDir.ToVector()));
+            Assert.Equal(0, p.XDirection.ToVector().Dot(p.ZDirection.ToVector()), 12);
+            Check.Near(p.ZDirection.ToVector(), p.XDirection.ToVector().Cross(p.YDirection.ToVector()));
         }
     }
 
@@ -536,12 +538,12 @@ public class OperationsDirectTests
     {
         Plane plane = new(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
         Solid cube = Cube();
-        Solid global = plane.FromLocalCoords(cube);
+        Solid global = plane.FromLocalCoordinates(cube);
         Assert.Equal(8, global.Volume, 7);
-        Check.Near(plane.FromLocalCoords(new Point3D(0, 0, 0)), global.Vertices().OrderBy(v => v.Point.DistanceTo(plane.Origin)).First().Point);
-        Solid back = plane.ToLocalCoords(global);
-        Check.Near(cube.Bounds().Min, back.Bounds().Min);
-        Check.Near(cube.Bounds().Max, back.Bounds().Max);
+        Check.Near(plane.FromLocalCoordinates(new Point3D(0, 0, 0)), global.Vertices().OrderBy(v => v.Point.DistanceTo(plane.Origin)).First().Point);
+        Solid back = plane.ToLocalCoordinates(global);
+        Check.Near(cube.Bounds().Minimum, back.Bounds().Minimum);
+        Check.Near(cube.Bounds().Maximum, back.Bounds().Maximum);
     }
 
     // ---- Value types' forms ----
@@ -552,15 +554,15 @@ public class OperationsDirectTests
         var x = new Vector3D(1, 0, 0);
         var y = new Vector3D(0, 1, 0);
         // the default normal is -Z, so a turn anticlockwise from above is negative
-        Assert.Equal(-90, x.GetSignedAngle(y), 9);
-        Assert.Equal(90, y.GetSignedAngle(x), 9);
-        Assert.Equal(90, x.GetSignedAngle(y, new Vector3D(0, 0, 1)), 9);
-        Assert.Equal(0, x.GetSignedAngle(x), 9);
-        Assert.Equal(180, Math.Abs(x.GetSignedAngle(-x)), 9);
+        Assert.Equal(-90, x.SignedAngleInDegreesTo(y), 9);
+        Assert.Equal(90, y.SignedAngleInDegreesTo(x), 9);
+        Assert.Equal(90, x.SignedAngleInDegreesTo(y, new Vector3D(0, 0, 1)), 9);
+        Assert.Equal(0, x.SignedAngleInDegreesTo(x), 9);
+        Assert.Equal(180, Math.Abs(x.SignedAngleInDegreesTo(-x)), 9);
 
         Direction3D d = new(1, 0, 0);
-        Assert.Equal(-90, d.GetSignedAngle(y), 9);
-        Assert.Equal(90, d.GetSignedAngle(y, new Vector3D(0, 0, 1)), 9);
+        Assert.Equal(-90, d.SignedAngleInDegreesTo(y), 9);
+        Assert.Equal(90, d.SignedAngleInDegreesTo(y, new Vector3D(0, 0, 1)), 9);
     }
 
     [Fact]
@@ -568,7 +570,7 @@ public class OperationsDirectTests
     {
         Direction3D d = new(0, 0, 1);
         Assert.Equal("(0.00, 0.00, 1.00)", d.Describe("F2"));
-        Vector3D v = new Vector3D(1.23456, -1.23456, 0.5).Round(2);
+        Vector3D v = new Vector3D(1.23456, -1.23456, 0.5).Rounded(2);
         Check.Near(new Vector3D(1.23, -1.23, 0.5), v);
         Assert.Equal(1.23, v.X, 12);
     }
@@ -577,7 +579,7 @@ public class OperationsDirectTests
     public void A_general_transform_of_a_point_stretches_it()
     {
         GeneralTransform3D stretch = GeneralTransform3D.FromValues(new double[,] { { 2, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } });
-        var p = new Point3D(1, 2, 3).Transform(stretch);
+        var p = new Point3D(1, 2, 3).Transformed(stretch);
         Check.Near(new Point3D(2, 2, 3), p);
     }
 

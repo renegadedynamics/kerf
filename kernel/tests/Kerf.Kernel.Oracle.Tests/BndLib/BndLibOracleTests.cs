@@ -313,19 +313,19 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
         var anIsos = new List<Curve3D>();
         if (!global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(UMin))
         {
-            anIsos.Add(S.UIso(UMin));
+            anIsos.Add(S.UIsoCurve(UMin));
         }
         if (!global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(UMax))
         {
-            anIsos.Add(S.UIso(UMax));
+            anIsos.Add(S.UIsoCurve(UMax));
         }
         if (!global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(VMin))
         {
-            anIsos.Add(S.VIso(VMin));
+            anIsos.Add(S.VIsoCurve(VMin));
         }
         if (!global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(VMax))
         {
-            anIsos.Add(S.VIso(VMax));
+            anIsos.Add(S.VIsoCurve(VMax));
         }
         return (S, anIsos);
     }
@@ -699,7 +699,7 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
             if (anIdx1 == 0 || anIdx2 == 0)
             {
                 CoordinateSystem aLocCoordSys = new(new Point3D(aCM.X(), aCM.Y(), aCM.Z()), ToDir(aV3), ToDir(aV1));
-                aTrsf = aTrsf.WithTransformation(aLocCoordSys);
+                aTrsf = aTrsf.WithChangeOfCoordinates(aLocCoordSys);
             }
         }
 

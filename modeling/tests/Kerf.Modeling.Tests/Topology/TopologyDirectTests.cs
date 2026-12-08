@@ -1,6 +1,8 @@
 // Unit 11J: the rest of what tools/direct-members.cs listed in Kerf.Modeling: shapes' moves and measures, selection,
 // sheets, export options and small values. Each is named here and its result checked by a law or a worked value.
+using Kerf.Exchange;
 using Kerf.Geometry;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -20,7 +22,7 @@ public class TopologyDirectTests
     {
         Plane plane = Plane.XY.Offset(5);
         Solid moved = Cube().Moved(plane);
-        Assert.Equal(5, moved.Bounds().Min.Z, 7);
+        Assert.Equal(5, moved.Bounds().Minimum.Z, 7);
         Assert.Equal(8, moved.Volume, 7);
         Part part = new Box(2, 2, 2);
         Part movedPart = part.Moved(plane);
@@ -33,21 +35,21 @@ public class TopologyDirectTests
     {
         Solid moved = Cube().Moved(new Location(new Point3D(9, 9, 9)));
         Solid placed = moved.WithLocation(new Location(new Point3D(1, 0, 0)));
-        Check.Near(new Point3D(1, 0, 0), placed.Bounds().Min);
-        Check.Near(new Point3D(9, 9, 9), moved.Bounds().Min);
+        Check.Near(new Point3D(1, 0, 0), placed.Bounds().Minimum);
+        Check.Near(new Point3D(9, 9, 9), moved.Bounds().Minimum);
     }
 
     [Fact]
     public void An_object_scaled_unevenly_stays_its_class_and_measures_by_the_factors()
     {
         Part part = new Box(1, 1, 1);
-        Part scaled = part.Scale(new Vector3D(2, 3, 4), new Point3D(0, 0, 0));
+        Part scaled = part.Scaled(new Vector3D(2, 3, 4), new Point3D(0, 0, 0));
         Assert.Equal(24, scaled.Volume, 6);
         Assert.Equal(1, part.Volume, 7);
-        Assert.Throws<ArgumentException>(() => part.Scale(new Vector3D(2, 0, 4)));
+        Assert.Throws<ArgumentException>(() => part.Scaled(new Vector3D(2, 0, 4)));
         // a flat sketch has nothing for a zero to collapse along its normal
         Sketch flat = new Rectangle(1, 2);
-        Assert.Equal(4, ((Sketch)flat.Scale(new Vector3D(2, 1, 0))).Area, 6);
+        Assert.Equal(4, ((Sketch)flat.Scaled(new Vector3D(2, 1, 0))).Area, 6);
     }
 
     [Fact]
@@ -56,9 +58,9 @@ public class TopologyDirectTests
         Part solid = new Box(1, 1, 1);
         // the one solid in a part, where the part is
         Assert.Equal(1, ((Solid)solid).Volume, 7);
-        Assert.Equal(5, ((Solid)(Part)(new Pos(0, 0, 5) * solid)).Center().Z, 7);
+        Assert.Equal(5, ((Solid)(Part)(new Translation(0, 0, 5) * solid)).Center().Z, 7);
         // two aren't one
-        Part two = new Box(1, 1, 1) + new Pos(5, 0, 0) * new Box(1, 1, 1);
+        Part two = new Box(1, 1, 1) + new Translation(5, 0, 0) * new Box(1, 1, 1);
         Assert.Throws<InvalidCastException>(() => (Solid)two);
         Assert.Throws<InvalidCastException>(() => (Face)solid);
         Assert.Throws<InvalidCastException>(() => (Edge)solid);
@@ -95,7 +97,7 @@ public class TopologyDirectTests
     public void A_face_s_convexity_and_a_line_through_a_face()
     {
         Solid cylinder = Solid.MakeCylinder(1, 2);
-        Face side = cylinder.Faces().First(f => f.GeomType == GeomType.Cylinder);
+        Face side = cylinder.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
         Assert.Equal(side.Convexity, cylinder.ConvexityOf(side));
         Assert.Equal(Convexity.Convex, cylinder.ConvexityOf(side));
 
@@ -125,7 +127,7 @@ public class TopologyDirectTests
         var others = new List<IShape1D> { Segment(0, 1, 1, 2), Segment(3, 3, 4, 3) };
         Plane? plane = a.CommonPlane(others.AsEnumerable());
         Assert.NotNull(plane);
-        Assert.Equal(1, Math.Abs(plane!.ZDir.Z), 9);
+        Assert.Equal(1, Math.Abs(plane!.ZDirection.Z), 9);
         Edge skew = Edge.MakeLine(new Point3D(0, 0, 5), new Point3D(0, 1, 6));
         Assert.Null(a.CommonPlane(new List<IShape1D> { skew }.AsEnumerable()));
         // nothing else: any plane through the line will do
@@ -164,8 +166,8 @@ public class TopologyDirectTests
     [Fact]
     public void A_selector_s_steps_keep_what_built_them()
     {
-        var geometry = new Selector.OfGeomType(GeomType.Plane);
-        Assert.Equal(GeomType.Plane, geometry.GeomType);
+        var geometry = new Selector.OfGeometryKind(GeometryKind.Plane);
+        Assert.Equal(GeometryKind.Plane, geometry.GeometryKind);
         var parallel = new Selector.ParallelTo(Axis.Z);
         Assert.Equal(Axis.Z, parallel.Axis);
         var byAxis = new Selector.GroupByAxis(Axis.X, 2);
@@ -245,31 +247,32 @@ public class TopologyDirectTests
     [Fact]
     public void Export_options_default_as_documented()
     {
-        StepExportOptions step = StepExportOptions.Default;
-        Assert.Equal(Unit.Millimeter, step.Unit);
-        Assert.True(step.WritePcurves);
-        Assert.Equal(PrecisionMode.Average, step.PrecisionMode);
+        // Where no options are given, the modelling layer writes with its own defaults (the kernel's records, merged in 0.11)
+        StepWriteOptions step = ExportTolerances.Step;
+        Assert.Equal(LengthUnit.Millimeter, step.Unit);
+        Assert.True(step.WriteParametricCurves);
+        Assert.Equal(StepUncertainty.Average, step.Uncertainty);
         Assert.Null(step.Timestamp);
         Assert.False(step.CleanDuplicates);
 
-        StlExportOptions stl = StlExportOptions.Default;
-        Assert.Equal(0.01, stl.Tolerance);
-        Assert.Equal(0.1, stl.Angle);
+        StlWriteOptions stl = ExportTolerances.Stl;
+        Assert.Equal(0.01, stl.LinearDeflection);
+        Assert.Equal(0.1, stl.AngularDeflection);
         Assert.Equal("Kerf.Modeling", stl.Producer);
         Assert.False(stl.Ascii);
 
-        GltfExportOptions gltf = GltfExportOptions.Default;
-        Assert.Equal(Unit.Millimeter, gltf.Unit);
+        GltfWriteOptions gltf = ExportTolerances.Gltf;
+        Assert.Equal(LengthUnit.Millimeter, gltf.Unit);
         Assert.False(gltf.Binary);
-        Assert.Equal(0.01, gltf.Tolerance);
-        Assert.Equal(0.1, gltf.Angle);
+        Assert.Equal(0.01, gltf.LinearDeflection);
+        Assert.Equal(0.1, gltf.AngularDeflection);
 
-        ThreeMfExportOptions threeMf = ThreeMfExportOptions.Default;
-        Assert.Equal(Unit.Millimeter, threeMf.Unit);
-        Assert.Equal(0.01, threeMf.Tolerance);
-        Assert.Equal(0.1, threeMf.Angle);
+        ThreeMfWriteOptions threeMf = ExportTolerances.ThreeMf;
+        Assert.Equal(LengthUnit.Millimeter, threeMf.Unit);
+        Assert.Equal(0.01, threeMf.LinearDeflection);
+        Assert.Equal(0.1, threeMf.AngularDeflection);
 
-        ImportLimits limits = ImportLimits.Default;
+        ReadLimits limits = ReadLimits.Default;
         Assert.Equal(1L << 30, limits.MaxBytes);
         Assert.Equal(20_000_000, limits.MaxEntities);
         Assert.Equal(1_000, limits.MaxDepth);
@@ -292,12 +295,12 @@ public class TopologyDirectTests
         Tangent toEdge = edge;
         Assert.Equal(edge, toEdge.Edge);
         Assert.Null(toEdge.Point);
-        Assert.Equal(Tangency.Unqualified, toEdge.Tangency);
+        Assert.Equal(Tangency.Any, toEdge.Tangency);
         Tangent toPoint = new Point3D(1, 2, 3);
         Assert.Equal(new Point3D(1, 2, 3), toPoint.Point);
         Assert.Null(toPoint.Edge);
 
-        Assert.Equal("kernel.invalid-argument", ModelingDiagnostics.KernelInvalidArgument.Value);
+        Assert.Equal("kerf.invalid-argument", DiagnosticCode.InvalidArgument.Value);
     }
 
     [Fact]
@@ -305,13 +308,13 @@ public class TopologyDirectTests
     {
         var centred = new GridLocations(2, 3, 3, 2);
         Check.Near(new Vector3D(4, 3, 0), centred.Size);
-        Check.Near(new Point3D(-2, -1.5, 0), centred.Min);
-        Check.Near(new Point3D(2, 1.5, 0), centred.Max);
+        Check.Near(new Point3D(-2, -1.5, 0), centred.Minimum);
+        Check.Near(new Point3D(2, 1.5, 0), centred.Maximum);
         Assert.Equal(6, centred.Count);
 
-        var corner = new GridLocations(2, 3, 3, 2, Align.Min);
-        Check.Near(new Point3D(0, 0, 0), corner.Min);
-        Check.Near(new Point3D(4, 3, 0), corner.Max);
+        var corner = new GridLocations(2, 3, 3, 2, Align.Minimum);
+        Check.Near(new Point3D(0, 0, 0), corner.Minimum);
+        Check.Near(new Point3D(4, 3, 0), corner.Maximum);
 
         // a single location has no size
         var one = new GridLocations(2, 3, 1, 1);

@@ -56,7 +56,7 @@ internal partial struct Conic : IEquatable<Conic>
         //             = A  x x + B  y y + 2 C  x y + 2 D  x + 2 E  y + f
 
         dir1.Direction.Coord(out t11, out t21);
-        dir1.Location.Coord(out t13, out t23);
+        dir1.Origin.Coord(out t13, out t23);
 
         t22 = t11;
         t12 = -t21;

@@ -225,8 +225,8 @@ internal class ProjectedCurve : Curve2DAdaptorBase
             double u1y = boundLin.Direction.Y;
             double u2x = lin.Direction.X;
             double u2y = lin.Direction.Y;
-            double uo21x = lin.Location.X - boundLin.Location.X;
-            double uo21y = lin.Location.Y - boundLin.Location.Y;
+            double uo21x = lin.Origin.X - boundLin.Origin.X;
+            double uo21y = lin.Origin.Y - boundLin.Origin.Y;
 
             double d = u1y * u2x - u1x * u2y;
 
@@ -553,7 +553,7 @@ internal class ProjectedCurve : Curve2DAdaptorBase
 
                     Point3D pf = _curve.Value(f);
                     Point3D pl = _curve.Value(l);
-                    Point3D loc = sph.Position.Location;
+                    Point3D loc = sph.CoordinateSystem.Origin;
                     double maxdist = Max(pf.DistanceTo(loc), pl.DistanceTo(loc));
                     tolConf = Max(r * minang, Math.Abs(r - maxdist));
 
@@ -674,7 +674,7 @@ internal class ProjectedCurve : Curve2DAdaptorBase
                 {
                     // Check possible singularity
 
-                    Point3D p = _surface.AxeOfRevolution().Location;
+                    Point3D p = _surface.AxeOfRevolution().Origin;
                     Direction3D n = _surface.AxeOfRevolution().Direction;
 
                     Line3D L = new(p, n);
@@ -1232,11 +1232,11 @@ internal class ProjectedCurve : Curve2DAdaptorBase
                                            "ProjLib_ProjectedCurve:NbPoles");
             if (GetType() == BSplineCurve)
             {
-                return _result.InternalBSpline()!.PoleCount;
+                return _result.InternalBSpline()!.ControlPointCount;
             }
             else if (GetType() == BezierCurve)
             {
-                return _result.InternalBezier()!.PoleCount;
+                return _result.InternalBezier()!.ControlPointCount;
             }
 
             // porting WNT

@@ -49,13 +49,13 @@ internal static class ExactVolume
         volume = 0;
         areaBound = 0;
         error = 0;
-        if (solid.Type != ShapeType.Solid)
+        if (solid.Type != ShapeKind.Solid)
         {
             return false;
         }
         double size = 0, areaSize = 0;
         bool any = false;
-        for (var faces = new Explorer(solid, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(solid, ShapeKind.Face); faces.More(); faces.Next())
         {
             var face = (Face)faces.Current();
             if (face.Orientation is not (Orientation.Forward or Orientation.Reversed))
@@ -120,7 +120,7 @@ internal static class ExactVolume
         double offset = origin.X * nx + origin.Y * ny + origin.Z * nz;
         double reach = Math.Abs(origin.X) + Math.Abs(origin.Y) + Math.Abs(origin.Z);
         double enclosed = 0, sizes = 0;
-        for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+        for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
         {
             var edge = (Edge)edges.Current();
             if (Tool.Degenerated(edge))
@@ -157,7 +157,7 @@ internal static class ExactVolume
     {
         surface.ParameterBounds(out double u0, out double u1, out double v0, out double v1);
         int wires = 0;
-        for (var w = new Explorer(face, ShapeType.Wire); w.More(); w.Next())
+        for (var w = new Explorer(face, ShapeKind.Wire); w.More(); w.Next())
         {
             wires++;
         }
@@ -167,7 +167,7 @@ internal static class ExactVolume
         }
         // Every edge an iso-line on an edge of the box, and the wire round the box once: the face is the box
         double enclosed = 0;
-        for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+        for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
         {
             var edge = (Edge)edges.Current();
             if (edge.Orientation is not (Orientation.Forward or Orientation.Reversed))

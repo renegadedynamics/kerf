@@ -589,10 +589,10 @@ internal static class BndLib
             global::Kerf.Engine.Geometry.ElCLib.AdjustPeriodic(0.0, 2.0 * M_PI, tol, ref utrim1, ref utrim2);
         }
         double r = c.Radius;
-        Xyz o = c.Location.XYZ();
+        Xyz o = c.Origin.XYZ();
         Xyz xd = c.XAxis.Direction.XYZ();
         Xyz yd = c.YAxis.Direction.XYZ();
-        Frame3D pos = c.Position;
+        Frame3D pos = c.Frame;
         //
         double tt;
         double xmin, xmax, txmin, txmax;
@@ -727,7 +727,7 @@ internal static class BndLib
     public static void Add(in Circle2D c, double tol, ref Box2d b)
     {
         double r = c.Radius;
-        Xy o = c.Location.XY();
+        Xy o = c.Origin.XY();
         Xy xd = c.XAxis.Direction.XY();
         Xy yd = c.YAxis.Direction.XY();
         b.Add(new Point2D(o - r * xd - r * yd));
@@ -746,7 +746,7 @@ internal static class BndLib
                 c.Radius,
                 new Point2D(c.XAxis.Direction.XY()),
                 new Point2D(c.YAxis.Direction.XY()),
-                c.Location,
+                c.Origin,
                 ref b);
         b.Enlarge(tol);
     }
@@ -777,10 +777,10 @@ internal static class BndLib
         }
         double majR = c.MajorRadius;
         double minR = c.MinorRadius;
-        Xyz o = c.Location.XYZ();
+        Xyz o = c.Origin.XYZ();
         Xyz xd = c.XAxis.Direction.XYZ();
         Xyz yd = c.YAxis.Direction.XYZ();
-        Frame3D pos = c.Position;
+        Frame3D pos = c.Frame;
         //
         double tt;
         double xmin, xmax, txmin, txmax;
@@ -918,7 +918,7 @@ internal static class BndLib
         double rb = c.MinorRadius;
         Xy xd = c.XAxis.Direction.XY();
         Xy yd = c.YAxis.Direction.XY();
-        Xy o = c.Location.XY();
+        Xy o = c.Origin.XY();
         b.Add(new Point2D(o + ra * xd + rb * yd));
         b.Add(new Point2D(o - ra * xd + rb * yd));
         b.Add(new Point2D(o - ra * xd - rb * yd));
@@ -935,7 +935,7 @@ internal static class BndLib
                 c.MinorRadius,
                 new Point2D(c.XAxis.Direction.XY()),
                 new Point2D(c.YAxis.Direction.XY()),
-                c.Location,
+                c.Origin,
                 ref b);
         b.Enlarge(tol);
     }
@@ -1210,7 +1210,7 @@ internal static class BndLib
 
     private static void ComputeCyl(in Cylinder3D cyl, double uMin, double uMax, double vMin, double vMax, ref Box b)
     {
-        Circle3D c = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.Position, cyl.Radius, vMin);
+        Circle3D c = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.CoordinateSystem, cyl.Radius, vMin);
         Add(c, uMin, uMax, 0.0, ref b);
         //
         Vector3D t = (vMax - vMin) * new Vector3D(cyl.Axis.Direction);
@@ -1289,8 +1289,8 @@ internal static class BndLib
 
     private static void ComputeCone(in Cone3D cone, double uMin, double uMax, double vMin, double vMax, ref Box b)
     {
-        CoordinateSystem pos = cone.Position;
-        double r = cone.RefRadius;
+        CoordinateSystem pos = cone.CoordinateSystem;
+        double r = cone.ReferenceRadius;
         double sang = cone.SemiAngle;
         // Kerf (decision 2950): an end circle of any radius is boxed as its arc; OCCT took a circle within Confusion of
         // the apex for its centre, short of the cone by up to that radius (8.9e-8 seen)
@@ -1301,7 +1301,7 @@ internal static class BndLib
         }
         else
         {
-            b.Add(c.Location);
+            b.Add(c.Origin);
         }
         //
         c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(pos, r, sang, vMax);
@@ -1311,7 +1311,7 @@ internal static class BndLib
         }
         else
         {
-            b.Add(c.Location);
+            b.Add(c.Origin);
         }
     }
 
@@ -1386,7 +1386,7 @@ internal static class BndLib
 
     private static void ComputeSphere(in Sphere3D sphere, double uMin, double uMax, double vMin, double vMax, ref Box b)
     {
-        Point3D p = sphere.Location;
+        Point3D p = sphere.Origin;
         double r = sphere.Radius;
         double xmin, ymin, zmin, xmax, ymax, zmax;
         xmin = p.X - r;
@@ -1407,7 +1407,7 @@ internal static class BndLib
         {
             double u, v;
             double umax = uMin + 2.0 * M_PI;
-            CoordinateSystem pos = sphere.Position;
+            CoordinateSystem pos = sphere.CoordinateSystem;
             Point3D pExt = p;
             pExt = pExt.WithX(xmin);
             global::Kerf.Engine.Geometry.ElSLib.SphereParameters(pos, r, pExt, out u, out v);
@@ -1538,7 +1538,7 @@ internal static class BndLib
     /// <summary>Adds the whole sphere S to B, then enlarges B by Tol.</summary>
     public static void Add(in Sphere3D s, double tol, ref Box b)
     {
-        Point3D p = s.Location;
+        Point3D p = s.Origin;
         double r = s.Radius;
         double xmin, ymin, zmin, xmax, ymax, zmax;
         xmin = p.X - r;
@@ -1570,7 +1570,7 @@ internal static class BndLib
         double ra = s.MajorRadius;
         double ri = s.MinorRadius;
         Xyz zDir = s.Axis.Direction.XYZ();
-        Xyz locXYZ = s.Location.XYZ();
+        Xyz locXYZ = s.Origin.XYZ();
         Point3D xd = new(s.XAxis.Direction.XYZ());
         Point3D yd = new(s.YAxis.Direction.XYZ());
 
@@ -1739,7 +1739,7 @@ internal static class BndLib
         double rMa = s.MajorRadius;
         double rmi = s.MinorRadius;
         double r = rMa + rmi;
-        Xyz o = s.Location.XYZ();
+        Xyz o = s.Origin.XYZ();
         Xyz xd = s.XAxis.Direction.XYZ();
         Xyz yd = s.YAxis.Direction.XYZ();
         Xyz zd = s.Axis.Direction.XYZ();
@@ -1783,7 +1783,7 @@ internal static class BndLib
         eps = Epsilon(1.0);
         iErr = 1;
         //
-        Frame3D pos = aHypr.Position;
+        Frame3D pos = aHypr.Frame;
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
         rmaj = aHypr.MajorRadius;

@@ -18,7 +18,7 @@ using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Meshing.Model.StatusModel;
 using static Kerf.Engine.Foundation.Status;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Kernel.ModelingAlgorithms.Tests.BRepMeshModelKit;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -32,7 +32,7 @@ public class BRepMeshModelTests
 {
     private static Shape Box() => new MakeBox(1, 2, 3).Solid();
 
-    private static List<Shape> Explore(in Shape theShape, ShapeType theType)
+    private static List<Shape> Explore(in Shape theShape, ShapeKind theType)
     {
         var aList = new List<Shape>();
         for (var anExp = new Explorer(theShape, theType); anExp.More(); anExp.Next())
@@ -61,7 +61,7 @@ public class BRepMeshModelTests
             WireModel aDWire = aDFace.GetWire(0);
             Assert.Equal(4, aDWire.EdgesNb());
 
-            List<Shape> aFaceEdges = Explore(aDFace.GetFace(), ShapeType.Edge);
+            List<Shape> aFaceEdges = Explore(aDFace.GetFace(), ShapeKind.Edge);
             for (int e = 0; e < aDWire.EdgesNb(); e++)
             {
                 EdgeModel aDEdge = aDWire.GetEdge(e);
@@ -237,11 +237,11 @@ public class BRepMeshModelTests
 
             var aFaces = new IndexedSet<Shape>(ShapeHasher.Instance);
             var anEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-            foreach (Shape aF in Explore(aShape, ShapeType.Face))
+            foreach (Shape aF in Explore(aShape, ShapeKind.Face))
             {
                 aFaces.Add(aF.Located(new Placement()));
             }
-            Exploration.MapShapes(aShape, ShapeType.Edge, anEdges);
+            Exploration.MapShapes(aShape, ShapeKind.Edge, anEdges);
             Assert.Equal(aFaces.Count, aModel.FacesNb());
             Assert.Equal(anEdges.Count, aModel.EdgesNb());
 
@@ -254,7 +254,7 @@ public class BRepMeshModelTests
                 {
                     aWireEdges += aDFace.GetWire(w).EdgesNb();
                 }
-                int aFaceEdges = Explore(aDFace.GetFace(), ShapeType.Edge).Count(e => e.Orientation != External);
+                int aFaceEdges = Explore(aDFace.GetFace(), ShapeKind.Edge).Count(e => e.Orientation != External);
                 Assert.Equal(aFaceEdges, aWireEdges);
             }
         }
@@ -370,7 +370,7 @@ public class BRepMeshModelTests
                 Assert.Equal(aBest.NodeCount, aCurve.ParametersNb());
                 for (int k = 2; k < aBest.NodeCount; k++) // the ends are the vertices' points
                 {
-                    Point3D aNode = aBestTri!.Node(aBest.Node(k)).Transformed(aBestLoc.Transformation);
+                    Point3D aNode = aBestTri!.Node(aBest.Node(k)).Transformed(aBestLoc.Transform);
                     Assert.Equal(aNode, aCurve.GetPoint(k - 1));
                 }
                 if (aDEdge.GetSameParam())
@@ -414,7 +414,7 @@ public class BRepMeshModelTests
 
         Shape aCopy = TestCopies.ExactCopyForWrite(aShape, out _);
         var aFaceMeshes = new HashSet<Triangulation>(ReferenceEqualityComparer.Instance);
-        foreach (Shape aF in Explore(aCopy, ShapeType.Face))
+        foreach (Shape aF in Explore(aCopy, ShapeKind.Face))
         {
             aFaceMeshes.Add(Tool.Triangulation(ShapeCasts.Face(aF), out _)!);
         }
@@ -434,7 +434,7 @@ public class BRepMeshModelTests
         // The edges' polygons on those triangulations are gone; the file's stale polygons, on triangulations no face
         // holds, stay, as in OCCT.
         int aStale = 0;
-        foreach (Shape anE in Explore(aCopy, ShapeType.Edge))
+        foreach (Shape anE in Explore(aCopy, ShapeKind.Edge))
         {
             for (int p = 1; ; p++)
             {
@@ -646,7 +646,7 @@ public class BRepMeshModelTests
         // the model of the input's own sub-shapes (unit 10H6: meshed in a working overlay); the result holds what stands
         // for them (InResult)
         ModelModel aModel = aContext.GetModel()!;
-        foreach (Shape aF in Explore(aResult, ShapeType.Face))
+        foreach (Shape aF in Explore(aResult, ShapeKind.Face))
         {
             Triangulation aTri = Tool.Triangulation(ShapeCasts.Face(aF), out _)!;
             Assert.True(aTri.IsFrozen);
@@ -658,7 +658,7 @@ public class BRepMeshModelTests
         // Each edge's polygons: its discrete pcurves' parameters, nodes that are its points, its deflection.
         int aPolygons = 0;
         var anEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aResult, ShapeType.Edge, anEdges);
+        Exploration.MapShapes(aResult, ShapeKind.Edge, anEdges);
         for (int anEdgeIt = 0; anEdgeIt < anEdges.Count; anEdgeIt++)
         {
             Edge anEdge = ShapeCasts.Edge(anEdges[anEdgeIt]);
@@ -687,7 +687,7 @@ public class BRepMeshModelTests
                 for (int k = 1; k <= aPoly.NodeCount; k++)
                 {
                     Assert.Equal(aCurve.GetParameter(k - 1), aPoly.Parameters()![k]);
-                    Assert.True(aTri!.Node(aPoly.Node(k)).Transformed(aLoc.Transformation).DistanceTo(aCurve.GetPoint(k - 1)) < 1e-12);
+                    Assert.True(aTri!.Node(aPoly.Node(k)).Transformed(aLoc.Transform).DistanceTo(aCurve.GetPoint(k - 1)) < 1e-12);
                 }
             }
             if (Tool.Degenerated(anEdge))
@@ -722,7 +722,7 @@ public class BRepMeshModelTests
         aFiner.Perform(Context(new Shape(), Params(0.01), aFinerFaces));
         Assert.Equal(3, aFinerFaces.Meshed);
         Assert.NotSame(aResult.TShape(), aFiner.Shape().TShape());
-        foreach (Shape aF in Explore(aFiner.Shape(), ShapeType.Face))
+        foreach (Shape aF in Explore(aFiner.Shape(), ShapeKind.Face))
         {
             Assert.Equal(0.01, Tool.Triangulation(ShapeCasts.Face(aF), out _)!.Parameters()!.Deflection());
         }

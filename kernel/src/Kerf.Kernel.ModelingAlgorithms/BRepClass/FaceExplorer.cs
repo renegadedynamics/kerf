@@ -127,7 +127,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     /// <summary>Another half-line from <paramref name="p"/> (see <see cref="Segment"/>): each call gives another one.</summary>
     public bool OtherSegment(in Point2D p, out Line2D l, out double par)
     {
-        var expF = new Explorer(_face, ShapeType.Edge);
+        var expF = new Explorer(_face, ShapeKind.Edge);
         int i;
         double fPar;
         double lPar;
@@ -180,21 +180,21 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
                         paramIn = _curEdgePar * fPar + (1.0 - _curEdgePar) * lPar;
 
                         c2d.D1(paramIn, out pOnC, out Vector2D tanVec);
-                        par = pOnC.SquareDistanceTo(p);
+                        par = pOnC.DistanceSquaredTo(p);
 
                         if (par > tolParConf2)
                         {
                             Vector2D linVec = new(p, pOnC);
                             Direction2D linDir = new(linVec);
 
-                            double tanMod = tanVec.SquareMagnitude;
+                            double tanMod = tanVec.MagnitudeSquared;
                             if (tanMod < tolParConf2)
                             {
                                 continue;
                             }
 
                             tanVec /= Math.Sqrt(tanMod);
-                            double sinA = tanVec.Crossed(new Vector2D(linDir.XY()));
+                            double sinA = tanVec.Cross(new Vector2D(linDir.XY()));
                             const double smallAngle = 0.001;
                             bool isSmallAngle = false;
                             if (Math.Abs(sinA) < smallAngle)
@@ -216,10 +216,10 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
                             // Check if ends of a curve lie on a line.
                             c2d.D0(fPar, out pOnC);
                             Point2D fpOnC = pOnC;
-                            if (l.SquareDistanceTo(pOnC) > tolParConf2)
+                            if (l.DistanceSquaredTo(pOnC) > tolParConf2)
                             {
                                 c2d.D0(lPar, out pOnC);
-                                if (l.SquareDistanceTo(pOnC) > tolParConf2)
+                                if (l.DistanceSquaredTo(pOnC) > tolParConf2)
                                 {
                                     if (isSmallAngle)
                                     {
@@ -230,8 +230,8 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
                                         if (proj.NbPoints() > 0)
                                         {
                                             Point2D lpOnC = pOnC;
-                                            double fDist = p.SquareDistanceTo(fpOnC);
-                                            double lDist = p.SquareDistanceTo(lpOnC);
+                                            double fDist = p.DistanceSquaredTo(fpOnC);
+                                            double lDist = p.DistanceSquaredTo(lpOnC);
                                             double minDist = proj.LowerDistance();
                                             minDist *= minDist;
                                             pOnC = proj.NearestPoint();
@@ -291,7 +291,7 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     }
 
     /// <summary>Starts an exploration of the wires.</summary>
-    public void InitWires() => _wExplorer.Init(_face, ShapeType.Wire);
+    public void InitWires() => _wExplorer.Init(_face, ShapeKind.Wire);
 
     /// <summary>True if there is a current wire.</summary>
     public bool MoreWires() => _wExplorer.More();
@@ -305,9 +305,9 @@ internal class FaceExplorer : IFaceExplorer<ClassifierEdge>
     /// <summary>Starts an exploration of the edges of the current wire.</summary>
     public void InitEdges()
     {
-        _eExplorer.Init(_wExplorer.Current(), ShapeType.Edge);
+        _eExplorer.Init(_wExplorer.Current(), ShapeKind.Edge);
         _mapVE.Clear();
-        Exploration.MapShapesAndAncestors(_wExplorer.Current(), ShapeType.Vertex, ShapeType.Edge, _mapVE);
+        Exploration.MapShapesAndAncestors(_wExplorer.Current(), ShapeKind.Vertex, ShapeKind.Edge, _mapVE);
     }
 
     /// <summary>True if there is a current edge.</summary>

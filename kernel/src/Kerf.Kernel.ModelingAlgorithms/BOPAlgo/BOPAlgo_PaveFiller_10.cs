@@ -172,7 +172,7 @@ internal partial class PaveFiller
         //
         // append new vertex to DS
         ShapeInfo siv0 = new();
-        siv0.SetShapeType(ShapeType.Vertex);
+        siv0.SetShapeType(ShapeKind.Vertex);
         siv0.SetShape(vNew);
         nVNew = _ds.Append(siv0);
         //

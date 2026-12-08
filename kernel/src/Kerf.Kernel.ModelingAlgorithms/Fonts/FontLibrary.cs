@@ -26,7 +26,7 @@ public sealed record FontEntry(string Family, FontStyle Style, string StyleName,
 /// differs and the style isn't taken there; the style's words other than Regular, Bold, Italic and Oblique join the family
 /// name, as build123d names faces ("Arial Narrow"). Names match without regard to case.</para>
 /// <para><see cref="Find"/> never fails for want of a font: a family it hasn't, or a font it can't read, is replaced by
-/// Liberation Sans, with a <see cref="Substituted"/> warning, as OCCT warns (decision 2008: Liberation Sans has Arial's
+/// Liberation Sans, with a <see cref="FontDiagnostics.Substituted"/> warning, as OCCT warns (decision 2008: Liberation Sans has Arial's
 /// advance widths, so build123d's default, Arial, comes out the same size).</para>
 /// <para>Immutable once made, and safe to share between threads; it reads a font's file the first time it is found and
 /// keeps it. <see cref="System"/> is listed once, the first time it is used: fonts installed later aren't seen until
@@ -84,10 +84,6 @@ public sealed class FontLibrary
 
         Fonts = entries.ToImmutable();
     }
-
-    /// <summary>A font was replaced by another: a family the library hasn't, a style the family hasn't, or a font file it
-    /// can't read: <c>font.substituted</c>. The message says which was asked for and which is used.</summary>
-    public static DiagnosticCode Substituted { get; } = new("font.substituted");
 
     /// <summary>The fonts installed on this machine, for everyone and for this user, listed the first time it is used.</summary>
     public static FontLibrary System => SystemLibrary.Value;
@@ -221,7 +217,7 @@ public sealed class FontLibrary
     /// The font of <paramref name="family"/> in <paramref name="style"/>, read the first time it is asked for. Where the
     /// family hasn't the style, its nearest (OCCT's <c>Font_SystemFont::FontPathAny</c>: bold italic from bold, else regular;
     /// italic and bold from regular), and where the library hasn't the family, or can't read its font, Liberation Sans:
-    /// either with a <see cref="Substituted"/> warning. A caller that asked for an italic and got an upright font may slant
+    /// either with a <see cref="FontDiagnostics.Substituted"/> warning. A caller that asked for an italic and got an upright font may slant
     /// it, as OCCT synthesises an italic (<see cref="TextOptions.Slant"/>).
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="family"/> is null.</exception>
@@ -287,12 +283,12 @@ public sealed class FontLibrary
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                return Result<Font>.Failure(Diagnostic.Error(Font.Malformed, $"The font file '{key.Path}' couldn't be opened: {e.Message}"));
+                return Result<Font>.Failure(Diagnostic.Error(FontDiagnostics.Malformed, $"The font file '{key.Path}' couldn't be opened: {e.Message}"));
             }
         }, LazyThreadSafetyMode.ExecutionAndPublication)).Value;
     }
 
-    private static Diagnostic Warning(string message) => Diagnostic.Warning(Substituted, message);
+    private static Diagnostic Warning(string message) => Diagnostic.Warning(FontDiagnostics.Substituted, message);
 
     private static string Describe(FontStyle style) => style switch
     {

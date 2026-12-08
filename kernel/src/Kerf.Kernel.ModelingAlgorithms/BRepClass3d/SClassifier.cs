@@ -13,6 +13,8 @@ using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Meshing;
 using Kerf.Topology;
 using static Kerf.Engine.Extrema.ExtFlag;
 using static Kerf.Topology.Orientation;
@@ -245,9 +247,9 @@ internal class SClassifier
         SolidExplorer? unscaled = solidExplorer.Unscaled(out Placement placement);
         if (unscaled is not null && !global::Kerf.Engine.Healing.Fixes.UndoneFixes.AreUndone)
         {
-            Transform3D trsf = placement.Transformation;
+            Transform3D trsf = placement.Transform;
             Perform(unscaled, trsf.Inverted() * p, tol / Math.Abs(trsf.ScaleFactor));
-            if (!_face.IsNull)
+            if (!_face.IsDefault)
             {
                 _face.Move(placement);
             }
@@ -340,7 +342,7 @@ internal class SClassifier
 
             int curInd = solidExplorer.GetFaceSegmentIndex();
             s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"line face {curInd} flag {iFlag} at {l.Location.X:R} {l.Location.Y:R} {l.Location.Z:R} along {l.Direction.X:R} {l.Direction.Y:R} {l.Direction.Z:R} to {par:R}"));
+                $"line face {curInd} flag {iFlag} at {l.Origin.X:R} {l.Origin.Y:R} {l.Origin.Z:R} along {l.Direction.X:R} {l.Direction.Y:R} {l.Direction.Z:R} to {par:R}"));
 
             if (curInd > indFace)
             {
@@ -758,7 +760,7 @@ internal class SClassifier
     /// Kerf (decision 2941): the error of a point that couldn't be decided, <c>measurement.classification-unknown</c>, naming
     /// it and why.
     /// </summary>
-    internal global::Kerf.Engine.Foundation.UndecidedPointException Undecided() => new(Diagnostic.Error(global::Kerf.Measurement.MeasureOperations.ClassificationUnknown,
+    internal global::Kerf.Engine.Foundation.UndecidedPointException Undecided() => new(Diagnostic.Error(MeasurementDiagnostics.ClassificationUnknown,
         string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"Whether the point ({_point.X:G9}, {_point.Y:G9}, {_point.Z:G9}) is inside the solid couldn't be decided: {(_exhausted ? $"proving where its lines cross the solid's B-spline and Bézier faces took more than {PointBudget:N0} patches" : _why ?? "no line the classifier tried from it could be proved to cross the solid's B-spline and Bézier faces where it does")}. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close).")));
 
@@ -827,9 +829,9 @@ internal class SClassifier
             {
                 for (k = 0; k < 2; k++)
                 {
-                    double X = Math.Abs(x[i] - l.Location.X);
-                    double Y = Math.Abs(y[j] - l.Location.Y);
-                    double Z = Math.Abs(z[k] - l.Location.Z);
+                    double X = Math.Abs(x[i] - l.Origin.X);
+                    double Y = Math.Abs(y[j] - l.Origin.Y);
+                    double Z = Math.Abs(z[k] - l.Origin.Z);
                     if (X < 1.0e+20 && Y < 1.0e+20 && Z < 1.0e+20)
                     {
                         Point3D aP = new(x[i], y[j], z[k]);
@@ -855,7 +857,7 @@ internal class SClassifier
     {
         Surface s = Tool.Surface(aF)!;
         s.D1(u, v, out Point3D _, out Vector3D d1U, out Vector3D d1V);
-        Vector3D n = d1U.Crossed(d1V);
+        Vector3D n = d1U.Cross(d1V);
         if (n.Magnitude <= Constants.Resolution())
         {
             return false;
@@ -1007,7 +1009,7 @@ internal class SClassifier
     {
         var faces = new List<Face>();
         bool analytic = true;
-        for (var faceExplorer = new Explorer(solidExplorer.ExploredShape, ShapeType.Face); faceExplorer.More(); faceExplorer.Next())
+        for (var faceExplorer = new Explorer(solidExplorer.ExploredShape, ShapeKind.Face); faceExplorer.More(); faceExplorer.Next())
         {
             Face face = ShapeCasts.Face(faceExplorer.Current());
             if (new FaceSurfaceAdaptor(face, false).GetType() is not (SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone
@@ -1245,10 +1247,10 @@ internal class SClassifier
 
         Result<global::Kerf.Meshing.ShapeMesh> meshed = global::Kerf.Meshing.Mesher.Mesh(solid, new global::Kerf.Meshing.MeshOptions
         {
-            LinearDeflection = deflection, AngularDeflection = 0.5, Relative = false, Parallel = false, MaxTriangles = WindingBudget,
+            LinearDeflection = deflection, AngularDeflection = 0.5, IsRelative = false, Parallel = false, MaxTriangles = WindingBudget,
         });
         if (!meshed.TryGetValue(out global::Kerf.Meshing.ShapeMesh? mesh) || !meshed.IsSuccess
-            || meshed.Diagnostics.Any(d => d.Code == global::Kerf.Meshing.Mesher.DeflectionExceeded || d.Code == global::Kerf.Meshing.Mesher.FacesNotMeshed))
+            || meshed.Diagnostics.Any(d => d.Code == MeshDiagnostics.DeflectionExceeded || d.Code == MeshDiagnostics.FacesNotMeshed))
         {
             why = "no mesh near enough to read its winding number could be made within its budget";
             return 5;
@@ -1263,14 +1265,14 @@ internal class SClassifier
             return 5;
         }
 
-        Point3D[] points = mesh.GetPoints();
+        Point3D[] points = mesh.ToPointArray();
         double total = 0;
-        foreach (var triangle in mesh.GetPointTriangles())
+        foreach (var triangle in mesh.ToPointTriangleArray())
         {
             Vector3D a = new(p, points[triangle.A]), b = new(p, points[triangle.B]), c = new(p, points[triangle.C]);
             double la = a.Magnitude, lb = b.Magnitude, lc = c.Magnitude;
             // Van Oosterom and Strackee's solid angle of a triangle
-            double numerator = a.Dot(b.Crossed(c));
+            double numerator = a.Dot(b.Cross(c));
             double denominator = la * lb * lc + a.Dot(b) * lc + b.Dot(c) * la + c.Dot(a) * lb;
             total += 2 * Math.Atan2(numerator, denominator);
         }
@@ -1287,7 +1289,7 @@ internal class SClassifier
     {
         var point = new global::Kerf.Engine.Construction.Api.MakeVertex(p).InternalVertex();
         double least = double.PositiveInfinity;
-        for (var faces = new Explorer(solid, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(solid, ShapeKind.Face); faces.More(); faces.Next())
         {
             var distance = new global::Kerf.Engine.Measurement.Distance.DistanceShapeShape(point, ShapeCasts.Face(faces.Current()));
             if (!distance.IsDone || distance.SolutionCount == 0)
@@ -1315,7 +1317,7 @@ internal class SClassifier
     {
         global::Kerf.Engine.Meshing.Tools.ToolParameters parameters = new global::Kerf.Meshing.MeshOptions
         {
-            LinearDeflection = deflection, AngularDeflection = angle, Relative = false,
+            LinearDeflection = deflection, AngularDeflection = angle, IsRelative = false,
         }.ToEngine();
         double Step(double radius) =>
             global::Kerf.Engine.Measurement.TangentialDeflection.ArcAngularStep(radius, deflection, parameters.Angle, parameters.MinSize);
@@ -1323,11 +1325,11 @@ internal class SClassifier
         double total = 0;
         try
         {
-            for (var faces = new Explorer(solid, ShapeType.Face); faces.More(); faces.Next())
+            for (var faces = new Explorer(solid, ShapeKind.Face); faces.More(); faces.Next())
             {
                 Face face = ShapeCasts.Face(faces.Current());
                 double boundary = 0;
-                for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+                for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
                 {
                     Edge edge = ShapeCasts.Edge(edges.Current());
                     if (global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edge))
@@ -1380,7 +1382,7 @@ internal class SClassifier
             // ConeRangeSplitter's grid: the step at the widest radius round, and along the side that over the log ratio
             Cone3D cone = surface.Cone();
             double sin = Math.Sin(cone.SemiAngle);
-            double radius = Math.Max(Math.Abs(cone.RefRadius + v0 * sin), Math.Abs(cone.RefRadius + v1 * sin));
+            double radius = Math.Max(Math.Abs(cone.ReferenceRadius + v0 * sin), Math.Abs(cone.ReferenceRadius + v1 * sin));
             double su = step(radius), scale = su * radius;
             double ratio = Math.Max(1.0, Math.Log(dv / scale));
             grid = Math.Floor(du / su) * Math.Floor(dv / scale / ratio);

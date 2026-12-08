@@ -28,8 +28,8 @@ internal static class ComputeDataRotule
     {
         // calcul du tore.
         //---------------
-        CoordinateSystem pos = pl.Position;
-        Direction3D dpl = pos.XDirection.Crossed(pos.YDirection);
+        CoordinateSystem pos = pl.CoordinateSystem;
+        Direction3D dpl = pos.XDirection.Cross(pos.YDirection);
         Direction3D dfpl = dpl;
         Direction3D dplnat = dpl;
         if (opl == Reversed)
@@ -40,14 +40,14 @@ internal static class ComputeDataRotule
         {
             dfpl = dfpl.Reversed();
         }
-        pos = pl1.Position;
-        Direction3D dpl1 = pos.XDirection.Crossed(pos.YDirection);
+        pos = pl1.CoordinateSystem;
+        Direction3D dpl1 = pos.XDirection.Cross(pos.YDirection);
         if (opl1 == Reversed)
         {
             dpl1 = dpl1.Reversed();
         }
-        pos = pl2.Position;
-        Direction3D dpl2 = pos.XDirection.Crossed(pos.YDirection);
+        pos = pl2.CoordinateSystem;
+        Direction3D dpl2 = pos.XDirection.Cross(pos.YDirection);
         if (opl2 == Reversed)
         {
             dpl2 = dpl2.Reversed();
@@ -57,7 +57,7 @@ internal static class ComputeDataRotule
         Point3D ptor = new(), pcirc;
         if (lInt.IsDone)
         {
-            pcirc = global::Kerf.Engine.Geometry.ElCLib.Value(global::Kerf.Engine.Geometry.ElCLib.Parameter(lInt.Line(1), pl.Location), lInt.Line(1));
+            pcirc = global::Kerf.Engine.Geometry.ElCLib.Value(global::Kerf.Engine.Geometry.ElCLib.Parameter(lInt.Line(1), pl.Origin), lInt.Line(1));
             ptor = ptor.WithCoord(pcirc.X + r * dpl.X, pcirc.Y + r * dpl.Y, pcirc.Z + r * dpl.Z);
         }
         else
@@ -74,7 +74,7 @@ internal static class ComputeDataRotule
         // on compare l orientation du tore a celle de la face en bout.
         //------------------------------------------------------------
         global::Kerf.Engine.Geometry.ElSLib.TorusD1(0.0, Math.PI / 2, ppos, r, r, out Point3D pp, out Vector3D du, out Vector3D dv);
-        Direction3D drot = new(du.Crossed(dv));
+        Direction3D drot = new(du.Cross(dv));
         bool reversecur = (drot.Dot(dplnat) <= 0.0);
         bool reversefil = (drot.Dot(dfpl) <= 0.0);
         if (reversefil)
@@ -90,14 +90,14 @@ internal static class ComputeDataRotule
         // du cote du plan
         //---------------
         Frame3D circAx2 = ppos.Frame;
-        circAx2 = circAx2.WithLocation(pcirc);
+        circAx2 = circAx2.WithOrigin(pcirc);
         CircleCurve3D gc = new(circAx2, r);
         double u, v;
         global::Kerf.Engine.Geometry.ElSLib.Parameters(pl, pcirc, out u, out v);
         Point2D p2dcirc = new(u, v);
-        Direction2D dx2d = new(dpl1.Dot(pl.Position.XDirection), dpl1.Dot(pl.Position.YDirection));
-        Direction2D dy2d = new(ppos.YDirection.Dot(pl.Position.XDirection),
-                            ppos.YDirection.Dot(pl.Position.YDirection));
+        Direction2D dx2d = new(dpl1.Dot(pl.CoordinateSystem.XDirection), dpl1.Dot(pl.CoordinateSystem.YDirection));
+        Direction2D dy2d = new(ppos.YDirection.Dot(pl.CoordinateSystem.XDirection),
+                            ppos.YDirection.Dot(pl.CoordinateSystem.YDirection));
         Frame2D circ2dax = new(p2dcirc, dx2d, dy2d);
         CircleCurve2D gc2d = new(circ2dax, r);
         Point2D p2dlin = new(0.0, Math.PI / 2);

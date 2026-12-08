@@ -44,7 +44,7 @@ internal class Line2d : Curve2DAdaptorBase
     /// <summary>Loads the infinite line L.</summary>
     public void Load(in Line2D l)
     {
-        _ax2d = l.Position;
+        _ax2d = l.Axis;
         _ufirst = -global::Kerf.Engine.Foundation.Precision.Infinite();
         _ulast = global::Kerf.Engine.Foundation.Precision.Infinite();
     }
@@ -52,7 +52,7 @@ internal class Line2d : Curve2DAdaptorBase
     /// <summary>Loads the line L between Fi and La.</summary>
     public void Load(in Line2D l, double fi, double la)
     {
-        _ax2d = l.Position;
+        _ax2d = l.Axis;
         _ufirst = fi;
         _ulast = la;
     }

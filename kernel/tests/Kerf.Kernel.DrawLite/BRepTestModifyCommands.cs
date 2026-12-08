@@ -61,7 +61,7 @@ internal static class BRepTestModifyCommands
         int MaxDeg = 14;
         int MaxSeg = 16;
 
-        while ((n > arg) && !(InpShape = theDI.GetShape(a[arg])).IsNull)
+        while ((n > arg) && !(InpShape = theDI.GetShape(a[arg])).IsDefault)
         {
             Args.Append(InpShape);
             arg++;
@@ -162,7 +162,7 @@ internal static class BRepTestModifyCommands
         for (int i = 0; i < (n - 1) / 2; i++)
         {
             Shape S = theDI.GetShape(a[2 * i + 2]);
-            if (S.IsNull)
+            if (S.IsDefault)
             {
                 di.Append(a[2 * i + 2]).Append(" is not a valid shape\n");
             }
@@ -193,10 +193,10 @@ internal static class BRepTestModifyCommands
 
         var GT = new GeneralTransform3D(new Transform3D());
         var rot = new Matrix3x3(theDI.Atof(a[3]), 0, 0, 0, theDI.Atof(a[4]), 0, 0, 0, theDI.Atof(a[5]));
-        GT = GT.WithVectorialPart(rot);
+        GT = GT.WithLinearPart(rot);
         var gtrf = new GTransform(GT);
         Shape aShape = theDI.GetShape(a[2]);
-        if (aShape.IsNull)
+        if (aShape.IsDefault)
         {
             di.Append("Syntax error: '").Append(a[2]).Append("' is not a valid shape");
             return 1;
@@ -221,7 +221,7 @@ internal static class BRepTestModifyCommands
         }
 
         Shape aShapeBase = theDI.GetShape(a[2]);
-        if (aShapeBase.IsNull)
+        if (aShapeBase.IsDefault)
         {
             return 1;
         }
@@ -231,7 +231,7 @@ internal static class BRepTestModifyCommands
         double aFactorZ = theDI.Atof(a[5]);
         var aGTrsf = new GeneralTransform3D();
         var rot = new Matrix3x3(aFactorX, 0, 0, 0, aFactorY, 0, 0, 0, aFactorZ);
-        aGTrsf = aGTrsf.WithVectorialPart(rot);
+        aGTrsf = aGTrsf.WithLinearPart(rot);
         var aBRepGTrsf = new GTransform(aShapeBase, aGTrsf, false);
         if (!aBRepGTrsf.IsDone)
         {
@@ -264,7 +264,7 @@ internal static class BRepTestModifyCommands
         }
 
         Shape anInpS = theDI.GetShape(IsUseTol ? a[n - 2] : a[n - 1]);
-        if (anInpS.IsNull)
+        if (anInpS.IsDefault)
         {
             return 1;
         }
@@ -299,9 +299,9 @@ internal static class BRepTestModifyCommands
         }
 
         Shape aSh1 = theDI.GetShape(a[n - 1]);
-        bool IsF = aSh1.IsNull;
+        bool IsF = aSh1.IsDefault;
         Shape anInpS = IsF ? theDI.GetShape(a[n - 2]) : aSh1;
-        if (anInpS.IsNull)
+        if (anInpS.IsDefault)
         {
             return 1;
         }
@@ -332,12 +332,12 @@ internal static class BRepTestModifyCommands
         }
 
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
 
-        if (S.Type != ShapeType.Solid)
+        if (S.Type != ShapeKind.Solid)
         {
             return 1;
         }
@@ -358,7 +358,7 @@ internal static class BRepTestModifyCommands
 
         double Tolerance = theDI.Atof(a[2]);
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -377,7 +377,7 @@ internal static class BRepTestModifyCommands
         }
 
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 1;
         }
@@ -406,7 +406,7 @@ internal static class BRepTestModifyCommands
         if (aS1.IsSame(aS2))
         {
             di.Append("same shapes\n");
-            if (aS1.IsEqual(aS2))
+            if (aS1.IsSameAndOriented(aS2))
             {
                 di.Append("equal shapes\n");
             }
@@ -430,7 +430,7 @@ internal static class BRepTestModifyCommands
 
         Shape aSubShape = theDI.GetShape(a[1]);
         Shape aShape = theDI.GetShape(a[2]);
-        if (aSubShape.IsNull || aShape.IsNull)
+        if (aSubShape.IsDefault || aShape.IsDefault)
         {
             di.Append("null shapes\n");
             return 0;
@@ -467,20 +467,20 @@ internal static class BRepTestModifyCommands
             return 1;
         }
 
-        Shape C1 = theDI.GetShape(argv[1], ShapeType.Wire);
+        Shape C1 = theDI.GetShape(argv[1], ShapeKind.Wire);
         Shape C2 = new();
         if (argc > 2)
         {
-            C2 = theDI.GetShape(argv[2], ShapeType.Face);
+            C2 = theDI.GetShape(argv[2], ShapeKind.Face);
         }
 
-        if (C1.IsNull)
+        if (C1.IsDefault)
         {
             return 1;
         }
 
         var we = new WireExplorer();
-        if (C2.IsNull)
+        if (C2.IsDefault)
         {
             we.Init(ShapeCasts.Wire(C1));
         }

@@ -70,14 +70,14 @@ internal static class SWDRAWShapeCustomCommands
         string arg1 = argv[1];
         string arg2 = argv[2];
         Shape Shape = theDI.GetShape(arg2);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown : ").Append(arg2).Append("\n");
             return 1 /* Error */;
         }
 
         Shape result = Customize.DirectFaces(Shape);
-        if (result.IsNull)
+        if (result.IsDefault)
         {
             di.Append("NO RESULT\n");
             return 1;
@@ -368,19 +368,19 @@ internal static class SWDRAWShapeCustomCommands
         NbSurf.Init(0);
         NbCurv.Init(0);
         NbCurv2d.Init(0);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown: ").Append(arg2).Append("\n");
             return 1 /* Error */;
         }
 
-        for (var Ex = new Explorer(Shape, ShapeType.Face); Ex.More(); Ex.Next())
+        for (var Ex = new Explorer(Shape, ShapeKind.Face); Ex.More(); Ex.Next())
         {
             Face F = ShapeCasts.Face(Ex.Current());
             Surface? aSurface = Tool.Surface(F, out Placement L);
             expsurf(aSurface, NbSurf, Degree, MaxSeg, aCont);
 
-            for (var exp = new Explorer(F, ShapeType.Edge); exp.More(); exp.Next())
+            for (var exp = new Explorer(F, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge E = ShapeCasts.Edge(exp.Current());
                 if (Tool.IsClosed(E, F))
@@ -436,14 +436,14 @@ internal static class SWDRAWShapeCustomCommands
         }
         string arg2 = argv[2];
         Shape Shape = theDI.GetShape(arg2);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown: ").Append(arg2).Append("\n");
             return 1 /* Error */;
         }
 
         Shape result = Customize.ScaleShape(Shape, theDI.Atof(argv[3]));
-        if (result.IsNull)
+        if (result.IsDefault)
         {
             di.Append("NO RESULT\n");
             return 1;
@@ -466,7 +466,7 @@ internal static class SWDRAWShapeCustomCommands
         }
         string arg2 = argv[2];
         Shape Shape = theDI.GetShape(arg2);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown: ").Append(arg2).Append("\n");
             return 1 /* Error */;
@@ -486,7 +486,7 @@ internal static class SWDRAWShapeCustomCommands
         Shape result = Customize.BSplineRestriction(Shape, theDI.Atof(argv[3]), theDI.Atof(argv[4]),
                                                              theDI.Atoi(argv[5]), theDI.Atoi(argv[6]), aCont3, aCont2,
                                                              theDI.Atoi(argv[9]) != 0, theDI.Atoi(argv[10]) != 0, aParameters);
-        if (result.IsNull)
+        if (result.IsDefault)
         {
             di.Append("NO RESULT\n");
             return 1;
@@ -515,14 +515,14 @@ internal static class SWDRAWShapeCustomCommands
         string arg1 = argv[1];
         string arg2 = argv[2];
         Shape Shape = theDI.GetShape(arg2);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown : ").Append(arg2).Append("\n");
             return 1;
         }
 
         Shape result = Customize.ConvertToRevolution(Shape);
-        if (result.IsNull)
+        if (result.IsDefault)
         {
             di.Append("NO RESULT\n");
             return 1;

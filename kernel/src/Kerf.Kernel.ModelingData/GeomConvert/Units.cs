@@ -78,7 +78,7 @@ internal static class Units
         if (aCurve2d is LineCurve2D)
         {
             LineCurve2D line2d = (LineCurve2D)aCurve2d;
-            Point2D myLoc = line2d.Location;
+            Point2D myLoc = line2d.Origin;
             Direction2D myDir = line2d.Direction;
             var myNewLoc = new Point2D();
             myNewLoc = myNewLoc.WithCoord(myLoc.X * uFact, myLoc.Y * vFact);
@@ -102,8 +102,8 @@ internal static class Units
         }
 
         // Compute affinity
-        tMatu = tMatu.WithAffinity(Constants.OY2d(), uFact);
-        tMatv = tMatv.WithAffinity(Constants.OX2d(), vFact);
+        tMatu = tMatu.WithScaleAlong(Constants.OY2d(), uFact);
+        tMatv = tMatv.WithScaleAlong(Constants.OX2d(), vFact);
         if (aCurve2d is BoundedCurve2D)
         {
             if (aCurve2d is BSplineCurve2D)
@@ -111,7 +111,7 @@ internal static class Units
                 BSplineCurve2D bSpline2d = (BSplineCurve2D)aCurve2d;
                 BSplineCurve2D myNewBSpline2d =
                     (BSplineCurve2D)bSpline2d.Copy();
-                int nbPol = bSpline2d.PoleCount;
+                int nbPol = bSpline2d.ControlPointCount;
                 for (int i = 1; i <= nbPol; i++)
                 {
                     pXY = bSpline2d.Pole(i).XY();
@@ -214,14 +214,14 @@ internal static class Units
 
         // Compute affinity
 
-        tMatu = tMatu.WithAffinity(Constants.OY2d(), uFact);
-        tMatv = tMatv.WithAffinity(Constants.OX2d(), vFact);
+        tMatu = tMatu.WithScaleAlong(Constants.OY2d(), uFact);
+        tMatv = tMatv.WithScaleAlong(Constants.OX2d(), vFact);
 
         if (aPcurve is LineCurve2D)
         {
             LineCurve2D line2d = (LineCurve2D)aPcurve;
 
-            Point2D myLoc = line2d.Location;
+            Point2D myLoc = line2d.Origin;
             Direction2D myDir = line2d.Direction;
 
             var myNewLoc = new Point2D();
@@ -241,7 +241,7 @@ internal static class Units
 
             // transform the Poles of the BSplineCurve according to AngleFact and LengthFact
 
-            int nbPol = bSpline2d.PoleCount;
+            int nbPol = bSpline2d.ControlPointCount;
             for (int i = 1; i <= nbPol; i++)
             {
                 pXY = bSpline2d.Pole(i).XY();

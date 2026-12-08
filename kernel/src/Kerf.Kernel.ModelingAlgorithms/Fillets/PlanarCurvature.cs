@@ -67,7 +67,7 @@ internal static class PlanarCurvature
                 return null;
         }
         Direction3D x = Perpendicular(normal);
-        Direction3D y = normal.Crossed(x);
+        Direction3D y = normal.Cross(x);
         var peaks = new List<Peak>();
         foreach ((BezierCurve3D arc, double start, double end) in arcs)
         {
@@ -87,13 +87,13 @@ internal static class PlanarCurvature
     {
         Vector3D n = new(normal);
         Vector3D other = Math.Abs(n.X) < 0.6 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
-        return new Direction3D(n.Crossed(other));
+        return new Direction3D(n.Cross(other));
     }
 
     /// <summary>The curvature of one arc at each candidate on [0, 1], positive towards the left of (x, y).</summary>
     internal static List<(double T, double Kappa)> ArcPeaks(BezierCurve3D arc, Direction3D x, Direction3D y)
     {
-        IReadOnlyList<Point3D> poles = arc.Poles;
+        IReadOnlyList<Point3D> poles = arc.ControlPoints;
         IReadOnlyList<double> weights = arc.Weights;
         int p = poles.Count - 1;
         var found = new List<(double, double)>();

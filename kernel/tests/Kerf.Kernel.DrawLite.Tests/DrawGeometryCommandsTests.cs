@@ -33,7 +33,7 @@ public class DrawGeometryCommandsTests
     {
         DrawInterpreter i = New();
         i.Eval("line l 1 2 3 0 0 1; line l2 1 2 1 1");
-        Assert.Equal(new Point3D(1, 2, 3), Geometry<LineCurve3D>(i, "l").Line.Location);
+        Assert.Equal(new Point3D(1, 2, 3), Geometry<LineCurve3D>(i, "l").Line.Origin);
         Assert.Equal("\n\n*********** Dump of l *************\nLine\n  Origin :1, 2, 3 \n  Axis   :0, 0, 1 \n\n", i.Eval("dump l"));
         Assert.Equal(1 / Math.Sqrt(2), Geometry<LineCurve2D>(i, "l2").Direction.X);
 
@@ -52,7 +52,7 @@ public class DrawGeometryCommandsTests
         Assert.Equal(1, Geometry<EllipseCurve2D>(i, "e2").MinorRadius);
         Assert.Equal(3, Geometry<HyperbolaCurve3D>(i, "h").MajorRadius);
         Assert.IsType<HyperbolaCurve2D>(Geometry(i, "h2"));
-        Assert.Equal(2, Geometry<ParabolaCurve3D>(i, "p").Focal);
+        Assert.Equal(2, Geometry<ParabolaCurve3D>(i, "p").FocalLength);
         Assert.IsType<ParabolaCurve2D>(Geometry(i, "p2"));
         Assert.Equal("DrawTrSurf_Curve", i.GetDrawable("e")!.TypeName);
         Assert.Equal("DrawTrSurf_Curve2d", i.GetDrawable("e2")!.TypeName);
@@ -74,7 +74,7 @@ public class DrawGeometryCommandsTests
         DrawInterpreter i = New();
         i.Eval("beziercurve bz 3 0 0 0 1 1 0 2 0 0");
         var aBz = Geometry<BezierCurve3D>(i, "bz");
-        Assert.Equal(3, aBz.PoleCount);
+        Assert.Equal(3, aBz.ControlPointCount);
         Assert.False(aBz.IsRational);
         Assert.Equal("DrawTrSurf_BezierCurve", i.GetDrawable("bz")!.TypeName);
         i.Eval("beziercurve bzw 3 0 0 0 1 1 1 0 2 2 0 0 1");
@@ -85,17 +85,17 @@ public class DrawGeometryCommandsTests
         i.Eval("bsplinecurve bs 2 2 0 3 1 3 0 0 0 1 1 1 0 1 2 0 0 1");
         var aBs = Geometry<BSplineCurve3D>(i, "bs");
         Assert.Equal(2, aBs.Degree);
-        Assert.Equal(3, aBs.PoleCount);
+        Assert.Equal(3, aBs.ControlPointCount);
         Assert.Equal("DrawTrSurf_BSplineCurve", i.GetDrawable("bs")!.TypeName);
         i.Eval("pbsplinecurve pbs 1 3 0 1 1 1 2 1 0 0 0 1 1 0 0 1 0 1 0 1");
         Assert.True(Geometry<BSplineCurve3D>(i, "pbs").IsPeriodic);
 
         i.Eval("2dbeziercurve b2 3 0 0 1 1 2 0");
-        Assert.Equal(3, Geometry<BezierCurve2D>(i, "b2").PoleCount);
+        Assert.Equal(3, Geometry<BezierCurve2D>(i, "b2").ControlPointCount);
         i.Eval("2dbeziercurve b2w 3 0 0 1 1 1 2 2 0 1");
         Assert.True(Geometry<BezierCurve2D>(i, "b2w").IsRational);
         i.Eval("2dbsplinecurve s2 1 2 0 2 1 2 0 0 1 1 1 1");
-        Assert.Equal(2, Geometry<BSplineCurve2D>(i, "s2").PoleCount);
+        Assert.Equal(2, Geometry<BSplineCurve2D>(i, "s2").ControlPointCount);
         i.Eval("2dpbsplinecurve ps2 1 3 0 1 1 1 2 1 0 0 1 1 0 1 0 1 1");
         Assert.True(Geometry<BSplineCurve2D>(i, "ps2").IsPeriodic);
 
@@ -145,7 +145,7 @@ public class DrawGeometryCommandsTests
         i.Eval("reverse l c2");
         Assert.Equal(new Direction3D(-1, 0, 0), Geometry<LineCurve3D>(i, "l").Line.Direction);
         Assert.Equal(new Direction3D(1, 0, 0), aLine.Line.Direction);
-        Assert.Equal(new Direction2D(0, -1), Geometry<CircleCurve2D>(i, "c2").Position.YDirection);
+        Assert.Equal(new Direction2D(0, -1), Geometry<CircleCurve2D>(i, "c2").Frame.YDirection);
 
         i.Eval("beziercurve bz 3 0 0 0 1 1 0 2 0 0; segment bz 0.25 0.75");
         Assert.Equal(new Point3D(0.5, 0.375, 0), Geometry<BezierCurve3D>(i, "bz").StartPoint);
@@ -166,9 +166,9 @@ public class DrawGeometryCommandsTests
     {
         DrawInterpreter i = New();
         i.Eval("plane p; plane p1 1 2 3; plane p2 0 0 0 1 0 0; plane p3 0 0 0 0 0 1 0 1 0");
-        Assert.Equal(new Point3D(1, 2, 3), Geometry<PlaneSurface>(i, "p1").Location);
+        Assert.Equal(new Point3D(1, 2, 3), Geometry<PlaneSurface>(i, "p1").Origin);
         Assert.Equal(new Direction3D(1, 0, 0), Geometry<PlaneSurface>(i, "p2").Axis.Direction);
-        Assert.Equal(new Direction3D(0, 1, 0), Geometry<PlaneSurface>(i, "p3").Position.XDirection);
+        Assert.Equal(new Direction3D(0, 1, 0), Geometry<PlaneSurface>(i, "p3").CoordinateSystem.XDirection);
         Assert.Equal("\n\n*********** Dump of p *************\nPlane\n  Origin :0, 0, 0 \n  Axis   :0, 0, 1 \n  XAxis  :1, 0, -0 \n  YAxis  :-0, 1, 0 \n\n", i.Eval("dump p"));
 
         i.Eval("cylinder cy 3; sphere sp 1 1 1 2; cone co 0 0 0 0 0 1 30 5; torus to 0 0 0 0 0 1 1 0 0 10 2");
@@ -292,11 +292,11 @@ public class DrawGeometryCommandsTests
         Assert.StartsWith("Invalid parameters!\nUsage:\n", Error(i, "parameters s"));
 
         i.Eval("plane p; ureverse p");
-        Assert.Equal(new Direction3D(-1, 0, 0), Geometry<PlaneSurface>(i, "p").Position.XDirection);
+        Assert.Equal(new Direction3D(-1, 0, 0), Geometry<PlaneSurface>(i, "p").CoordinateSystem.XDirection);
         i.Eval("plane q; vreverse q");
         // Geom_Plane::VReverse reverses the Y direction only: the frame becomes indirect
-        Assert.Equal(new Direction3D(0, -1, 0), Geometry<PlaneSurface>(i, "q").Position.YDirection);
-        Assert.False(Geometry<PlaneSurface>(i, "q").Position.IsDirect);
+        Assert.Equal(new Direction3D(0, -1, 0), Geometry<PlaneSurface>(i, "q").CoordinateSystem.YDirection);
+        Assert.False(Geometry<PlaneSurface>(i, "q").CoordinateSystem.IsRightHanded);
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+using Kerf.Meshing;
+
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Construction;
@@ -38,7 +40,7 @@ public class MeasuredBoundsTests
     public void A_box_solid_is_built_from_a_measured_box_with_its_note()
     {
         Shape face = ApexOnItsEdge();
-        ShapeBox box = face.CheckedBounds();
+        ShapeBox box = face.CheckedBox();
         Assert.Equal(ShapeBoxKind.Measured, box.Kind);
 
         Result<ModelShape> built = Ops.BoundingBox(face);
@@ -67,7 +69,7 @@ public class MeasuredBoundsTests
     public void A_box_solid_isnt_built_from_an_enclosure()
     {
         Shape face = AcrossTheApex();
-        Assert.Equal(ShapeBoxKind.Enclosure, face.CheckedBounds().Kind);
+        Assert.Equal(ShapeBoxKind.Enclosure, face.CheckedBox().Kind);
         Result<ModelShape> built = Ops.BoundingBox(face);
         Assert.True(built.IsFailure);
         Diagnostic error = Assert.Single(built.Diagnostics);
@@ -85,7 +87,7 @@ public class MeasuredBoundsTests
     public void A_box_solid_isnt_built_where_no_finite_box_is_known(string file)
     {
         Shape shape = Resource(file);
-        Assert.Equal(ShapeBoxKind.Unknown, shape.CheckedBounds().Kind);
+        Assert.Equal(ShapeBoxKind.Unknown, shape.CheckedBox().Kind);
         Result<ModelShape> built = Ops.BoundingBox(shape);
         Assert.True(built.IsFailure);
         Assert.Equal(ModelingDiagnostics.BoxNotFinite, Assert.Single(built.Diagnostics).Code);
@@ -113,8 +115,8 @@ public class MeasuredBoundsTests
         for (int read = 0; read < 2; read++)
         {
             using var warnings = Warnings.Capture();
-            BoundingBox bounds = face.Bounds();
-            Assert.Equal(face.CheckedBounds().Box, bounds);
+            BoundingBox bounds = face.BoxWithWarnings();
+            Assert.Equal(face.CheckedBox().Box, bounds);
             Assert.Equal(Measured, Assert.Single(warnings.Diagnostics).Code.Value);
         }
     }
@@ -125,11 +127,11 @@ public class MeasuredBoundsTests
     {
         Shape face = ApexOnItsEdge();
         using var warnings = Warnings.Capture();
-        MeshTolerances tolerances = MeshTolerances.For(face);
+        MeshOptions tolerances = MeshOptions.For(face);
         Diagnostic said = Assert.Single(warnings.Diagnostics);
-        Assert.Equal("meshing.deflection-estimated", said.Code.Value);
+        Assert.Equal("mesh.deflection-estimated", said.Code.Value);
         Assert.Contains("measured from a mesh", said.Message, StringComparison.Ordinal);
-        Assert.Equal(face.CheckedBounds().Box.Diagonal * 0.1 / 100, tolerances.Linear, 15);
+        Assert.Equal(face.CheckedBox().Box.Diagonal * 0.1 / 100, tolerances.LinearDeflection!.Value, 15);
         Assert.True(face.Triangulate().TriangleCount > 0);
     }
 }

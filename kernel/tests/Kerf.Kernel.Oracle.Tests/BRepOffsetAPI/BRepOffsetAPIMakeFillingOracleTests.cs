@@ -347,16 +347,16 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
             }
             return;
         }
-        if (aNRes is null || aPRes.IsNull)
+        if (aNRes is null || aPRes.IsDefault)
         {
-            if ((aNRes is null) == aPRes.IsNull)
+            if ((aNRes is null) == aPRes.IsDefault)
             {
                 myIdentical++;
                 myNotDone++;
             }
             else
             {
-                myDifferences.Add($"{w}: done {aNRes is not null} natively, {!aPRes.IsNull} in the port");
+                myDifferences.Add($"{w}: done {aNRes is not null} natively, {!aPRes.IsDefault} in the port");
             }
             return;
         }
@@ -422,11 +422,11 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
             {
                 aNSubs.Add(anExp.Current());
             }
-            for (var anExp = new Explorer(aPIn[k], ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aPIn[k], ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 aPSubs.Add(anExp.Current());
             }
-            for (var anExp = new Explorer(aPIn[k], ShapeType.Vertex); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aPIn[k], ShapeKind.Vertex); anExp.More(); anExp.Next())
             {
                 aPSubs.Add(anExp.Current());
             }
@@ -451,7 +451,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
     // The largest distance between the two faces' surfaces on a grid of the native face's UV bounds.
     private static string SurfaceDeviation(in Shape theNative, in Shape thePort)
     {
-        if (theNative.Type != ShapeType.Face || thePort.Type != ShapeType.Face)
+        if (theNative.Type != ShapeKind.Face || thePort.Type != ShapeKind.Face)
         {
             return "(not faces)";
         }
@@ -533,9 +533,9 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
         {
             double a = 2.0 * Math.PI * i / aNb + theOracle.Real(-0.2, 0.2);
             double r = R * theOracle.Real(0.7, 1.3);
-            aPnts[i] = anAx.Location.Translated(new Vector3D(anAx.XDirection) * (r * Math.Cos(a)))
+            aPnts[i] = anAx.Origin.Translated(new Vector3D(anAx.XDirection) * (r * Math.Cos(a)))
                 .Translated(new Vector3D(anAx.YDirection) * (r * Math.Sin(a)))
-                .Translated(new Vector3D(anAx.Direction) * (R * theOracle.Real(-0.4, 0.4)));
+                .Translated(new Vector3D(anAx.ZDirection) * (R * theOracle.Real(-0.4, 0.4)));
         }
         var aVs = aPnts.Select(p => NVertex(p)).ToArray();
         var anEdges = new List<N.TopoDS_Shape>();
@@ -621,8 +621,8 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
         anInputs.Add(aBox.TopFace()); // input 8, for the initial surface
         var aCase = new FillingCase
         {
-            Center = anAx.Location.Translated(new Vector3D(anAx.XDirection) * (dx / 2)).Translated(new Vector3D(anAx.YDirection) * (dy / 2))
-                .Translated(new Vector3D(anAx.Direction) * (dz * theOracle.Real(0.9, 1.3))),
+            Center = anAx.Origin.Translated(new Vector3D(anAx.XDirection) * (dx / 2)).Translated(new Vector3D(anAx.YDirection) * (dy / 2))
+                .Translated(new Vector3D(anAx.ZDirection) * (dz * theOracle.Real(0.9, 1.3))),
             What = $"box hole {theIndex} ({dx:G3} x {dy:G3} x {dz:G3}, {theOrder}{(theFreeConstraint ? ", one side free" : "")})",
             Inputs = anInputs,
         };
@@ -673,7 +673,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
                 continue;
             }
             using var aP = aCurve.Value(aCurve.FirstParameter());
-            double h = (new Point3D(aP.X(), aP.Y(), aP.Z()).XYZ() - anAx.Location.XYZ()).Dot(anAx.Direction.XYZ());
+            double h = (new Point3D(aP.X(), aP.Y(), aP.Z()).XYZ() - anAx.Origin.XYZ()).Dot(anAx.ZDirection.XYZ());
             if (h > aBest)
             {
                 aBest = h;
@@ -971,9 +971,9 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
             {
                 aPErr = ErrorOf(e) ?? global::Kerf.Engine.Foundation.OcctTypeNames.Of(Refusal.Unwrapped(e).GetType());
             }
-            if (aNErr is not null || aPErr is not null || aNRes is null || aPRes.IsNull)
+            if (aNErr is not null || aPErr is not null || aNRes is null || aPRes.IsDefault)
             {
-                if (aNErr == aPErr && (aNRes is null) == aPRes.IsNull)
+                if (aNErr == aPErr && (aNRes is null) == aPRes.IsDefault)
                 {
                     myIdentical++;
                     myExceptions += aNErr is null ? 0 : 1;
@@ -981,7 +981,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
                 }
                 else
                 {
-                    myDifferences.Add($"{w2}: {aNErr ?? (aNRes is null ? "not done" : "done")} natively, {aPErr ?? (aPRes.IsNull ? "not done" : "done")} in the port");
+                    myDifferences.Add($"{w2}: {aNErr ?? (aNRes is null ? "not done" : "done")} natively, {aPErr ?? (aPRes.IsDefault ? "not done" : "done")} in the port");
                 }
                 CheckInputs(w2);
                 Intended(anIsIntended, aBefore);
@@ -1025,7 +1025,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
         var aW = new StringWriter(System.Globalization.CultureInfo.InvariantCulture) { NewLine = "\n" };
         SurfaceSet.PrintSurface(Tool.Surface(aFace)!, aW, true);
         aW.WriteLine($"face {aFace.Orientation} {Tool.Tolerance(aFace):R}");
-        for (var anExp = new Explorer(aFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             aW.WriteLine($"edge {anE.Orientation} {Tool.Tolerance(anE):R}");

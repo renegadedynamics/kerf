@@ -5,22 +5,22 @@ ShapeAnalysis, ShapeUpgrade, ShapeCustom, ShapeBuild, ShapeConstruct, ShapeExten
 
 ## Main types
 
-New: `HealingOperations`, `FixOptions`, `SewOptions`, `UnifyOptions`, `BSplineConversionOptions`, `ValidationReport`,
+New: `HealingOperations`, `FixOptions`, `SewOptions`, `SimplifyOptions`, `BSplineConversionOptions`, `ValidationReport`,
 `ShapeProblem`.
 
 ```csharp
 public static class HealingOperations   // extension members on Shape
 {
     public static ValidationReport Validate(Shape shape, ValidationOptions? options = null);      // BRepCheck_Analyzer
-    public static Result<Built<Shape>> Fix(Shape shape, FixOptions? options = null,                 // ShapeFix_Shape
+    public static Result<ShapeWithHistory<Shape>> Fix(Shape shape, FixOptions? options = null,                 // ShapeFix_Shape
                                            IProgress<double>? progress = null, CancellationToken cancellationToken = default);
-    public static Result<Built<Shape>> Sew(IEnumerable<Shape> shapes, SewOptions? options = null, …);    // BRepBuilderAPI_Sewing
-    public static Result<Built<Shape>> Unify(Shape shape, UnifyOptions? options = null);           // ShapeUpgrade_UnifySameDomain
-    public static Result<Built<Solid>> MakeSolid(Shell shell);                                     // ShapeFix_Solid.SolidFromShell
-    public static Result<Built<Shape>> FixWireframe(Shape shape, double tolerance);               // ShapeFix_Wireframe: gaps, small edges
+    public static Result<ShapeWithHistory<Shape>> Sew(IEnumerable<Shape> shapes, SewOptions? options = null, …);    // BRepBuilderAPI_Sewing
+    public static Result<ShapeWithHistory<Shape>> Simplify(Shape shape, SimplifyOptions? options = null);           // ShapeUpgrade_UnifySameDomain
+    public static Result<ShapeWithHistory<Solid>> MakeSolid(Shell shell);                                     // ShapeFix_Solid.SolidFromShell
+    public static Result<ShapeWithHistory<Shape>> FixWireframe(Shape shape, double tolerance);               // ShapeFix_Wireframe: gaps, small edges
     public static Result<ImmutableArray<Wire>> ConnectEdges(IEnumerable<Edge> edges, double tolerance, bool shared = false);  // ShapeAnalysis_FreeBounds
     public static ImmutableArray<Wire> FreeBoundaries(Shape shellOrFaces, double tolerance);        // open edges of a shell
-    public static Result<Built<Shape>> ConvertToBSpline(Shape shape, BSplineConversionOptions? options = null);  // ShapeCustom
+    public static Result<ShapeWithHistory<Shape>> ConvertToBSpline(Shape shape, BSplineConversionOptions? options = null);  // ShapeCustom
 }
 
 public sealed record ValidationReport
@@ -39,7 +39,7 @@ public sealed record FixOptions
     public bool FixSmallEdges { get; init; } = true;
 }
 
-public sealed record UnifyOptions
+public sealed record SimplifyOptions
 {
     public bool Edges { get; init; } = true;  public bool Faces { get; init; } = true;
     public bool ConcatBSplines { get; init; } = true;
@@ -50,13 +50,13 @@ public sealed record UnifyOptions
 - **No copy before fixing.** The modelling layer copies a shape (`PrivateCopy(obj, copyGeometry: true)`) before
   `ShapeFix_Shape` today, because ShapeFix writes into its input; the public `Fix` never does (plan 2.4, unit 10H4).
 - `Validate` returns a report, not a `Result`: an invalid shape is a finding, not a failed operation.
-- **What `Fix` can't fix is a failure** (decision 1742): `result.invalid`, with the shapes left invalid, carrying what fixing
+- **What `Fix` can't fix is a failure** (decision 1742): `kerf.invalid-result`, with the shapes left invalid, carrying what fixing
   did for `TryGetInvalid`, as it may be as good as the shape can be made. `FixOptions.CheckResult = false` leaves the check out.
-- **`Unify` never moves a boundary on spheres made turned or near-coincident** (decision 2823): where merging such faces changed a solid's volume (or, holding no solid,
+- **`Simplify` never moves a boundary on spheres made turned or near-coincident** (decision 2823): where merging such faces changed a solid's volume (or, holding no solid,
   the faces' area) by more than the shape's largest tolerance and the linear tolerance over the faces merged, it fails
-  `healing.unify-failed`, with what it made for `TryGetInvalid`.
-- **Diagnostics:** `result.invalid`, `healing.sewing-failed`, `healing.unify-failed`,
-  `healing.not-a-closed-shell`; `ShapeProblem` codes from `BRepCheck_Status` by name (`check.not-closed`,
+  `healing.simplify-failed`, with what it made for `TryGetInvalid`.
+- **Diagnostics:** `kerf.invalid-result`, `healing.sewing-failed`, `healing.simplify-failed`,
+  `healing.shell-not-closed`; `ShapeProblem` codes from `BRepCheck_Status` by name (`check.not-closed`,
   `check.self-intersecting-wire`, `check.bad-orientation`…).
 
 ## Examples
@@ -72,7 +72,7 @@ Solid closed = HealingOperations.MakeSolid((Shell)shell).Value;
 ```
 
 ```csharp
-Shape tidy = part.Unify(new UnifyOptions { ConcatBSplines = false }).Value;
+Shape tidy = part.Simplify(new SimplifyOptions { ConcatBSplines = false }).Value;
 ```
 
 ```csharp
@@ -87,8 +87,8 @@ var wires = HealingOperations.ConnectEdges(looseEdges, tolerance: 1e-3);
 | `new ShapeFix_Shape(copy)`, `SetPrecision`, `SetMaxTolerance`, `FixSolidMode()`… `Perform()`, `Shape()` | `Fix` with `FixOptions` |
 | `ShapeFix_Face`, `ShapeFix_Solid`, `ShapeFix_Wireframe` | `FixOptions`, `MakeSolid`, `FixWireframe` |
 | `BRepBuilderAPI_Sewing` (`Add`, `Perform`, `SewedShape`) | `Sew` |
-| `ShapeUpgrade_UnifySameDomain(shape, edges, faces, concat)`, `Build()`, `History()` | `Unify`; history in `Built` |
-| `ShapeAnalysis_FreeBounds.ConnectEdgesToWires`, `GetOpenWires` | `ConnectEdges`, `FreeBoundaries` |
+| `ShapeUpgrade_UnifySameDomain(shape, edges, faces, concat)`, `Build()`, `History()` | `Simplify`; history in `ShapeWithHistory` |
+| `ShapeAnalysis_FreeBounds.ConnectEdgesToWires`, `GetOpenWires` | `ConnectEdges`, `OpenBoundaries` |
 | `ShapeAnalysis_Shell`, `ShapeAnalysis_Edge` | `Validate`'s report |
 | `ShapeAnalysis_Surface.ValueOfUV` | `FaceSurface.Parameters` (topology.md) |
 | `ShapeCustom.BSplineRestriction`, `ShapeCustom_RestrictionParameters` | `ConvertToBSpline`, `BSplineConversionOptions` |

@@ -89,7 +89,7 @@ internal class Direction : GeometryVector3D
     protected internal override void Cross(GeometryVector3D other)
     {
         CheckMutable();
-        Direction3D v = new Direction3D(_gpVec.Crossed(other.Vec()));
+        Direction3D v = new Direction3D(_gpVec.Cross(other.Vec()));
         _gpVec = new Vector3D(v);
     }
 
@@ -98,7 +98,7 @@ internal class Direction : GeometryVector3D
     protected internal override void CrossCross(GeometryVector3D v1, GeometryVector3D v2)
     {
         CheckMutable();
-        Direction3D v = new Direction3D(_gpVec.CrossCrossed(v1.Vec(), v2.Vec()));
+        Direction3D v = new Direction3D(_gpVec.CrossOfCross(v1.Vec(), v2.Vec()));
         _gpVec = new Vector3D(v);
     }
 
@@ -106,7 +106,7 @@ internal class Direction : GeometryVector3D
     /// <exception cref="ConstructionErrorException">The vectors are parallel.</exception>
     public override GeometryVector3D Crossed(GeometryVector3D other)
     {
-        Direction3D v = new Direction3D(_gpVec.Crossed(other.Vec()));
+        Direction3D v = new Direction3D(_gpVec.Cross(other.Vec()));
         return new Direction(v);
     }
 
@@ -114,7 +114,7 @@ internal class Direction : GeometryVector3D
     /// <exception cref="ConstructionErrorException">V1 and V2, or this and V1 ^ V2, are parallel.</exception>
     public override GeometryVector3D CrossCrossed(GeometryVector3D v1, GeometryVector3D v2)
     {
-        Direction3D v = new Direction3D(_gpVec.CrossCrossed(v1.Vec(), v2.Vec()));
+        Direction3D v = new Direction3D(_gpVec.CrossOfCross(v1.Vec(), v2.Vec()));
         return new Direction(v);
     }
 

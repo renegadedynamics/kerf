@@ -43,11 +43,11 @@ public sealed record TextOptions
     public static TextOptions Default { get; } = new();
 
     /// <summary>The alignment across: <see cref="TextAlign.Left"/>, <see cref="TextAlign.Center"/> or <see cref="TextAlign.Right"/>.</summary>
-    public TextAlign Horizontal { get; init; } = TextAlign.Left;
+    public TextAlign HorizontalAlignment { get; init; } = TextAlign.Left;
 
     /// <summary>The alignment up and down: <see cref="TextAlign.Bottom"/>, <see cref="TextAlign.Center"/>,
     /// <see cref="TextAlign.Top"/> or <see cref="TextAlign.TopFirstLine"/>.</summary>
-    public TextAlign Vertical { get; init; } = TextAlign.Bottom;
+    public TextAlign VerticalAlignment { get; init; } = TextAlign.Bottom;
 
     /// <summary>A tab's stops, in characters.</summary>
     public int TabSize { get; init; } = 8;
@@ -74,12 +74,6 @@ public sealed record TextOptions
 /// </summary>
 public static class TextShapes
 {
-    /// <summary>A character the font has no glyph for: <c>text.missing-glyph</c>. The message says which.</summary>
-    public static DiagnosticCode MissingGlyph { get; } = new("text.missing-glyph");
-
-    /// <summary>Text with nothing to draw: empty, or only spaces and line breaks: <c>text.empty</c>.</summary>
-    public static DiagnosticCode Empty { get; } = new("text.empty");
-
     /// <summary>
     /// <paramref name="text"/> in <paramref name="font"/> at <paramref name="size"/> (the em's height in model units): a
     /// compound with a shape for each visible character, in order (a face, or a compound of faces for a glyph of several
@@ -87,9 +81,9 @@ public static class TextShapes
     /// <paramref name="options"/> says. Line feeds break lines; tabs and spaces advance.
     /// </summary>
     /// <returns>
-    /// The shapes, or a failure: <c>input.invalid</c> for a size that isn't positive and finite, <see cref="Empty"/>,
-    /// <see cref="MissingGlyph"/> naming the characters, the font's diagnostic for a glyph it can't read, or
-    /// <c>result.invalid</c> carrying the shapes where a glyph's face isn't valid (a font whose contours cross).
+    /// The shapes, or a failure: <c>kerf.invalid-input</c> for a size that isn't positive and finite, <see cref="FontDiagnostics.TextEmpty"/>,
+    /// <see cref="FontDiagnostics.MissingGlyph"/> naming the characters, the font's diagnostic for a glyph it can't read, or
+    /// <c>kerf.invalid-result</c> carrying the shapes where a glyph's face isn't valid (a font whose contours cross).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="font"/> or <paramref name="text"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An alignment is for the other direction, or the tab size isn't positive.</exception>
@@ -99,14 +93,14 @@ public static class TextShapes
         KernelArgumentNullException.ThrowIfNull(font);
         KernelArgumentNullException.ThrowIfNull(text);
         options ??= TextOptions.Default;
-        if (options.Horizontal is not (TextAlign.Left or TextAlign.Center or TextAlign.Right))
+        if (options.HorizontalAlignment is not (TextAlign.Left or TextAlign.Center or TextAlign.Right))
         {
-            throw new KernelArgumentOutOfRangeException(nameof(options), options.Horizontal, "The horizontal alignment must be Left, Center or Right.");
+            throw new KernelArgumentOutOfRangeException(nameof(options), options.HorizontalAlignment, "The horizontal alignment must be Left, Center or Right.");
         }
 
-        if (options.Vertical is not (TextAlign.Bottom or TextAlign.Center or TextAlign.Top or TextAlign.TopFirstLine))
+        if (options.VerticalAlignment is not (TextAlign.Bottom or TextAlign.Center or TextAlign.Top or TextAlign.TopFirstLine))
         {
-            throw new KernelArgumentOutOfRangeException(nameof(options), options.Vertical, "The vertical alignment must be Bottom, Center, Top or TopFirstLine.");
+            throw new KernelArgumentOutOfRangeException(nameof(options), options.VerticalAlignment, "The vertical alignment must be Bottom, Center, Top or TopFirstLine.");
         }
 
         KernelArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.TabSize, nameof(options));
@@ -132,9 +126,9 @@ public static class TextShapes
         double scale = size / font.UnitsPerEm;
         double Advance(int c, int next)
         {
-            int glyph = font.GlyphOf(c);
+            int glyph = font.GlyphIndex(c);
             int units = font.AdvanceWidth(glyph);
-            if (options.Kerning && next != 0 && font.GlyphOf(next) is int right and not 0)
+            if (options.Kerning && next != 0 && font.GlyphIndex(next) is int right and not 0)
             {
                 units += font.Kerning(glyph, right);
             }
@@ -143,7 +137,7 @@ public static class TextShapes
         }
 
         List<TextLayout.Placed> placed = TextLayout.Lay(codePoints, Advance, font.Ascender * scale, font.LineSpacing * scale,
-            options.Horizontal, options.Vertical, options.TabSize);
+            options.HorizontalAlignment, options.VerticalAlignment, options.TabSize);
 
         var glyphs = new GlyphShapes(font, size, options.Slant, options.SingleStroke);
         var shapes = new List<Shape>(placed.Count);
@@ -152,14 +146,14 @@ public static class TextShapes
         foreach (TextLayout.Placed p in placed)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            int glyph = font.GlyphOf(p.CodePoint);
+            int glyph = font.GlyphIndex(p.CodePoint);
             Result<Shape> shape = glyphs.Of(glyph);
             if (!shape.IsSuccess)
             {
                 return shape;
             }
 
-            if (shape.Value.IsNull)
+            if (shape.Value.IsDefault)
             {
                 continue; // a blank glyph
             }
@@ -176,7 +170,7 @@ public static class TextShapes
 
         if (shapes.Count == 0)
         {
-            return Result<Shape>.Failure(Diagnostic.Error(Empty, "The text has nothing to draw."));
+            return Result<Shape>.Failure(Diagnostic.Error(FontDiagnostics.TextEmpty, "The text has nothing to draw."));
         }
 
         Shape result = Builder.MakeCompound(shapes);
@@ -217,7 +211,7 @@ public static class TextShapes
         }
 
         string list = string.Join(", ", missing.Select(c => $"'{Describe(c)}' (U+{c:X4})"));
-        return Diagnostic.Error(MissingGlyph,
+        return Diagnostic.Error(FontDiagnostics.MissingGlyph,
             $"The font {font} has no glyph for {list}.");
     }
 

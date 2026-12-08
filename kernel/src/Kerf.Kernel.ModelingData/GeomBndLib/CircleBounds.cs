@@ -38,7 +38,7 @@ internal sealed class CircleBounds : CurveBounds.ICurveEvaluator
     {
         Box box = new();
         double r = circ.Radius;
-        Xyz o = circ.Location.XYZ();
+        Xyz o = circ.Origin.XYZ();
         Xyz xd = circ.XAxis.Direction.XYZ();
         Xyz yd = circ.YAxis.Direction.XYZ();
 
@@ -64,7 +64,7 @@ internal sealed class CircleBounds : CurveBounds.ICurveEvaluator
         global::Kerf.Engine.Geometry.Bounds.BndLib.ReduceForTurns(ref u1, ref u2);
         Box box = new();
         double r = circ.Radius;
-        Xyz o = circ.Location.XYZ();
+        Xyz o = circ.Origin.XYZ();
         Xyz xd = circ.XAxis.Direction.XYZ();
         Xyz yd = circ.YAxis.Direction.XYZ();
 
@@ -79,7 +79,7 @@ internal sealed class CircleBounds : CurveBounds.ICurveEvaluator
         global::Kerf.Engine.Geometry.ElCLib.AdjustPeriodic(0.0, 2.0 * M_PI, aTol, ref aU1, ref aU2);
 
         // Add arc endpoints.
-        Frame3D pos = circ.Position;
+        Frame3D pos = circ.Frame;
         box.Add(global::Kerf.Engine.Geometry.ElCLib.CircleValue(aU1, pos, r));
         box.Add(global::Kerf.Engine.Geometry.ElCLib.CircleValue(aU2, pos, r));
 

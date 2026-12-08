@@ -1110,7 +1110,7 @@ internal class RstRstLineBuilder
         if (finvP is CurvPointRadInv ballP)
         {
             // Kerf (decision 2162): the ball at the restriction's end is square to its tangent there.
-            ballP.SetTangent(Vector3D.LinearForm(d2drst1.X, d1urst, d2drst1.Y, d1vrst));
+            ballP.SetTangent(Vector3D.LinearCombination(d2drst1.X, d1urst, d2drst1.Y, d1vrst));
         }
         math_Vector toler = new(1, 2), infb = new(1, 2), supb = new(1, 2);
         finvP.GetTolerance(toler, _tolpoint3d);
@@ -1179,7 +1179,7 @@ internal class RstRstLineBuilder
         if (finvP is CurvPointRadInv ballP)
         {
             // Kerf (decision 2162): the ball at the restriction's end is square to its tangent there.
-            ballP.SetTangent(Vector3D.LinearForm(d2drst2.X, d1urst, d2drst2.Y, d1vrst));
+            ballP.SetTangent(Vector3D.LinearCombination(d2drst2.X, d1urst, d2drst2.Y, d1vrst));
         }
         math_Vector toler = new(1, 2), infb = new(1, 2), supb = new(1, 2);
         finvP.GetTolerance(toler, _tolpoint3d);
@@ -1284,8 +1284,8 @@ internal class RstRstLineBuilder
             }
         }
 
-        tgrst = Vector3D.LinearForm(dp2d.X, d1u, dp2d.Y, d1v);
-        normale = d1u.Crossed(d1v);
+        tgrst = Vector3D.LinearCombination(dp2d.X, d1u, dp2d.Y, d1v);
+        normale = d1u.Cross(d1v);
 
         global::Kerf.Engine.Intersection.Walking.IntSurf.MakeTransition(tgline, tgrst, new Direction3D(normale), ref tLine, ref tArc);
     }
@@ -1378,10 +1378,10 @@ internal class RstRstLineBuilder
         double norme;
         double prevNorme = 0.0;
         Vector3D corde = new(prevP, psurf);
-        norme = corde.SquareMagnitude;
+        norme = corde.MagnitudeSquared;
         if (!prevpointistangent)
         {
-            prevNorme = prevTg.SquareMagnitude;
+            prevNorme = prevTg.MagnitudeSquared;
         }
 
         double toler3d = 0.01 * _tolpoint3d;
@@ -1413,7 +1413,7 @@ internal class RstRstLineBuilder
         {
             // Check if it is necessary to control the sign of prevtg*Tgsurf
             cosi = _sens * corde * tgsurf;
-            cosi2 = cosi * cosi / tgsurf.SquareMagnitude / norme;
+            cosi2 = cosi * cosi / tgsurf.MagnitudeSquared / norme;
             if (cosi2 < cosRef3D || cosi < 0.0)
             {
                 return BlendStatus.StepTooLarge;
@@ -1465,10 +1465,10 @@ internal class RstRstLineBuilder
         double norme;
         double prevNorme = 0.0;
         Vector3D corde = new(prevP, psurf);
-        norme = corde.SquareMagnitude;
+        norme = corde.MagnitudeSquared;
         if (!prevpointistangent)
         {
-            prevNorme = prevTg.SquareMagnitude;
+            prevNorme = prevTg.MagnitudeSquared;
         }
 
         double toler3d = 0.01 * _tolpoint3d;
@@ -1500,7 +1500,7 @@ internal class RstRstLineBuilder
         {
             // Check if it is necessary to control the sign of prevtg*Tgsurf
             cosi = _sens * corde * tgsurf;
-            cosi2 = cosi * cosi / tgsurf.SquareMagnitude / norme;
+            cosi2 = cosi * cosi / tgsurf.MagnitudeSquared / norme;
             if (cosi2 < cosRef3D || cosi < 0.0)
             {
                 return BlendStatus.StepTooLarge;

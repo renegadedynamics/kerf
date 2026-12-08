@@ -16,7 +16,7 @@ using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Meshing.Model.StatusModel;
 using static Kerf.Engine.Meshing.Tools.MeshAlgoType;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -156,7 +156,7 @@ public class BRepMeshDataTests
 
         // Edges first, mapped by shape, then faces with their wires and pcurves (as BRepMesh_ShapeVisitor does).
         var anEdgeMap = new Dictionary<Shape, int>(ShapeHasher.Instance);
-        for (var anExp = new Explorer(aBox, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             if (!anEdgeMap.ContainsKey(anExp.Current()))
             {
@@ -174,12 +174,12 @@ public class BRepMeshDataTests
         }
         Assert.Equal(12, aModel.EdgesNb());
 
-        for (var aFaceExp = new Explorer(aBox, ShapeType.Face); aFaceExp.More(); aFaceExp.Next())
+        for (var aFaceExp = new Explorer(aBox, ShapeKind.Face); aFaceExp.More(); aFaceExp.Next())
         {
             Face aFace = ShapeCasts.Face(aFaceExp.Current().Oriented(Forward));
             FaceModel aDFace = aModel.AddFace(aFace);
             Assert.True(aDFace.IsValid);
-            Assert.True(aDFace.GetSurface().Face().IsEqual(aFace));
+            Assert.True(aDFace.GetSurface().Face().IsSameAndOriented(aFace));
             Wire aWire = BrepTools.OuterWire(aFace);
             WireModel aDWire = aDFace.AddWire(aWire, 4);
             Assert.Same(aDWire, aDFace.GetWire(0));
@@ -229,14 +229,14 @@ public class BRepMeshDataTests
         Face aCyl = TestShapes.CylinderFace(2, 3);
         FaceData aDFace = new(aCyl);
         Edge aSeam = new();
-        for (var anExp = new Explorer(aCyl, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aCyl, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             if (Tool.IsClosed(ShapeCasts.Edge(anExp.Current()), aCyl))
             {
                 aSeam = ShapeCasts.Edge(anExp.Current());
             }
         }
-        Assert.False(aSeam.IsNull);
+        Assert.False(aSeam.IsDefault);
 
         EdgeData aDEdge = new(aSeam);
         PCurveModel aFwd = aDEdge.AddPCurve(aDFace, Forward);

@@ -77,7 +77,7 @@ internal class UniformSection : SurfaceSectionLaw
     /// <summary>The surface swept by the section: a new, unfrozen surface of degree 1 in v.</summary>
     public override BSplineSurface? BSplineSurface()
     {
-        int ii, nbPoles = _curve.PoleCount;
+        int ii, nbPoles = _curve.ControlPointCount;
         NCollection_Array2<Point3D> poles = new(1, nbPoles, 1, 2);
         NCollection_Array1<double> curKnots = _curve.InternalKnots();
         NCollection_Array1<double> uKnots = new(curKnots);
@@ -104,7 +104,7 @@ internal class UniformSection : SurfaceSectionLaw
 
     public override void SectionShape(out int nbPoles, out int nbKnots, out int degree)
     {
-        nbPoles = _curve.PoleCount;
+        nbPoles = _curve.ControlPointCount;
         nbKnots = _curve.KnotCount;
         degree = _curve.Degree;
     }

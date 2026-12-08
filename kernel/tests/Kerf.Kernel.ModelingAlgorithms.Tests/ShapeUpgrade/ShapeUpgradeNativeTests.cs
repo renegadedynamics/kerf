@@ -17,7 +17,7 @@ using Kerf.Kernel.ModelingData.Tests;
 using Xunit.Abstractions;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -98,9 +98,9 @@ public class ShapeUpgradeNativeTests(ITestOutputHelper output)
         return aS.ToString();
     }
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return 0;
         }
@@ -111,7 +111,7 @@ public class ShapeUpgradeNativeTests(ITestOutputHelper output)
 
     private static string Record(string theTool, in Shape theRes, int theStatus)
     {
-        if (!theRes.IsNull && !theRes.TShape()!.IsFrozen)
+        if (!theRes.IsDefault && !theRes.TShape()!.IsFrozen)
         {
             throw new InvalidOperationException($"{theTool}: the result isn't frozen");
         }
@@ -121,7 +121,7 @@ public class ShapeUpgradeNativeTests(ITestOutputHelper output)
             File.WriteAllText(Path.Combine(s_dump, $"{s_name}.{theTool}.brep"), aText);
         }
         return string.Create(CultureInfo.InvariantCulture,
-                             $"{theTool} {theStatus:x5} {Hash(aText):x16} {Count(theRes, ShapeType.Face)} {Count(theRes, ShapeType.Edge)} {Count(theRes, ShapeType.Vertex)}");
+                             $"{theTool} {theStatus:x5} {Hash(aText):x16} {Count(theRes, ShapeKind.Face)} {Count(theRes, ShapeKind.Edge)} {Count(theRes, ShapeKind.Vertex)}");
     }
 
     private static readonly ExtendStatus[] s_flags =

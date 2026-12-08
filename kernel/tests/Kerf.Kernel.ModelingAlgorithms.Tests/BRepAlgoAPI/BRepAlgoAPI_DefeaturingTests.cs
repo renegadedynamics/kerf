@@ -7,7 +7,7 @@ using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.TestHarness;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -57,12 +57,12 @@ public class BRepAlgoAPI_DefeaturingTests
         History? aHistory = aDF.History();
         Assert.NotNull(aHistory);
         // every shape the history gives is a sub-shape of the result, frozen
-        foreach (Shape aF in BOPAlgo_RemoveFeaturesTests.SubShapes(aShape, ShapeType.Face))
+        foreach (Shape aF in BOPAlgo_RemoveFeaturesTests.SubShapes(aShape, ShapeKind.Face))
         {
             foreach (Shape aM in aDF.Modified(aF))
             {
                 Assert.True(aM.TShape()!.IsFrozen);
-                Assert.Contains(BOPAlgo_RemoveFeaturesTests.SubShapes(aResult, ShapeType.Face), r => r.IsSame(aM));
+                Assert.Contains(BOPAlgo_RemoveFeaturesTests.SubShapes(aResult, ShapeKind.Face), r => r.IsSame(aM));
             }
         }
         Assert.Equal(aBefore, BRepTextComparison.Write(aShape));
@@ -86,11 +86,11 @@ public class BRepAlgoAPI_DefeaturingTests
     public void Errors_and_warnings_are_reported()
     {
         Shape aBox = BOPAlgo_RemoveFeaturesTests.Box();
-        Defeaturing aDF = Defeature(aBox, BOPAlgo_RemoveFeaturesTests.SubShapes(BOPAlgo_RemoveFeaturesTests.Box(), ShapeType.Face));
+        Defeaturing aDF = Defeature(aBox, BOPAlgo_RemoveFeaturesTests.SubShapes(BOPAlgo_RemoveFeaturesTests.Box(), ShapeKind.Face));
         Assert.False(aDF.IsDone);
         Assert.True(aDF.HasError(typeof(AlertNoFacesToRemove)));
 
-        aDF = Defeature(aBox, [BOPAlgo_RemoveFeaturesTests.SubShapes(aBox, ShapeType.Face)[0]]);
+        aDF = Defeature(aBox, [BOPAlgo_RemoveFeaturesTests.SubShapes(aBox, ShapeKind.Face)[0]]);
         Assert.True(aDF.IsDone);
         Assert.True(aDF.HasWarning(typeof(AlertUnableToRemoveTheFeature)));
         Assert.True(aDF.Shape().IsSame(aBox));

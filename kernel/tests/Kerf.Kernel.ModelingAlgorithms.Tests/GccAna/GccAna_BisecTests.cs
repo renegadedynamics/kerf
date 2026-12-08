@@ -20,7 +20,7 @@ public class GccAna_BisecTests
 
     private static Circle2D Circ(double x, double y, double r) => new(new Axis2D(new Point2D(x, y), DX), r);
 
-    private static double DistToCirc(in Circle2D theC, in Point2D theP) => Math.Abs(theC.Location.DistanceTo(theP) - theC.Radius);
+    private static double DistToCirc(in Circle2D theC, in Point2D theP) => Math.Abs(theC.Origin.DistanceTo(theP) - theC.Radius);
 
     /// <summary>
     /// True if theP is equidistant from the two circles in one of the senses GccAna's bisectors take: the distances to
@@ -28,7 +28,7 @@ public class GccAna_BisecTests
     /// </summary>
     private static bool Equidistant(in Circle2D theC1, in Circle2D theC2, in Point2D theP, double theTol)
     {
-        double d1 = theC1.Location.DistanceTo(theP), d2 = theC2.Location.DistanceTo(theP);
+        double d1 = theC1.Origin.DistanceTo(theP), d2 = theC2.Origin.DistanceTo(theP);
         foreach (double a in new[] { Math.Abs(d1 - theC1.Radius), d1 + theC1.Radius })
         {
             foreach (double b in new[] { Math.Abs(d2 - theC2.Radius), d2 + theC2.Radius })
@@ -150,8 +150,8 @@ public class GccAna_BisecTests
         Line2D aL2 = new(new Point2D(5, 2), new Direction2D(-1, 0));
         Lin2dBisec anAlgo = new(aL1, aL2);
         Assert.Equal(1, anAlgo.SolutionCount);
-        Assert.Equal(1.0, anAlgo.ThisSolution(1).Location.Y, Tol);
-        Assert.Equal(0.0, anAlgo.ThisSolution(1).Direction.Crossed(DX), Tol);
+        Assert.Equal(1.0, anAlgo.ThisSolution(1).Origin.Y, Tol);
+        Assert.Equal(0.0, anAlgo.ThisSolution(1).Direction.Cross(DX), Tol);
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public class GccAna_BisecTests
             foreach (Point2D aP in Samples(aB))
             {
                 // the first parabola is equidistant from the line and the circle's near side, the second its far side
-                double aDc = aC.Location.DistanceTo(aP);
+                double aDc = aC.Origin.DistanceTo(aP);
                 Assert.Equal(aL.DistanceTo(aP), i == 1 ? Math.Abs(aDc - aC.Radius) : aDc + aC.Radius, Tol);
             }
         }
@@ -289,7 +289,7 @@ public class GccAna_BisecTests
         Assert.Equal(3.0, aBs[2].Circle().Radius);
         Assert.Equal(2.0, aBs[3].Ellipse().MinorRadius);
         Assert.Equal(3.0, aBs[4].Hyperbola().MajorRadius);
-        Assert.Equal(2.0, aBs[5].Parabola().Focal);
+        Assert.Equal(2.0, aBs[5].Parabola().FocalLength);
         EngineAssert.Throws<MethodNotImplementedException>(() => aBs[0].Line());
         EngineAssert.Throws<MethodNotImplementedException>(() => aBs[1].Circle());
         EngineAssert.Throws<MethodNotImplementedException>(() => aBs[2].Ellipse());

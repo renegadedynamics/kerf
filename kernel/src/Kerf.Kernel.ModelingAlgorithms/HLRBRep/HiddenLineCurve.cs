@@ -161,10 +161,10 @@ internal sealed class HiddenLineCurve
                     {
                         _type = global::Kerf.Geometry.CurveKind.Ellipse;
                         // compute the angle offset
-                        Direction3D d3 = d1.Crossed(Constants.DZ());
+                        Direction3D d3 = d1.Cross(Constants.DZ());
                         Direction3D d2 = BCurveTool.Circle(_curve).XAxis.Direction;
                         d2 = d2.Transformed(Proj().Transformation());
-                        _ox = d3.AngleWithRef(d2, d1);
+                        _ox = d3.SignedAngleTo(d2, d1);
                     }
                 }
                 break;
@@ -219,7 +219,7 @@ internal sealed class HiddenLineCurve
                 L = new Line3D(pl, new Direction3D(vl));
                 l3d = pl.DistanceTo(BCurveTool.Value(_curve, 1.0));
             }
-            Point3D p = L.Location;
+            Point3D p = L.Origin;
             Vector3D v = new(L.Direction);
             p = p.Transformed(Proj().Transformation());
             v = v.Transformed(Proj().Transformation());
@@ -500,11 +500,11 @@ internal sealed class HiddenLineCurve
         Circle3D c = BCurveTool.Circle(_curve);
         c = c.Transformed(Proj().Transformation());
         Direction3D d1 = c.Axis.Direction;
-        Direction3D d3 = d1.Crossed(Constants.DZ());
-        Direction3D d2 = d1.Crossed(d3);
+        Direction3D d3 = d1.Cross(Constants.DZ());
+        Direction3D d2 = d1.Cross(d3);
         double rap = Sqrt(d2.X * d2.X + d2.Y * d2.Y);
         Direction2D d = new(d1.Y, -d1.X);
-        Point2D p = new(c.Location.X, c.Location.Y);
+        Point2D p = new(c.Origin.X, c.Origin.Y);
         Ellipse2D el = new(new Axis2D(p, d), c.Radius, c.Radius * rap);
         if (d1.Z < 0)
         {

@@ -27,7 +27,7 @@ internal static class SurfProps
                 Plane3D pl = HSurfaceTool.Plane(s);
                 norm = new Vector3D(pl.Axis.Direction);
                 p = global::Kerf.Engine.Geometry.ElSLib.Value(u, v, pl);
-                if (!pl.IsDirect)
+                if (!pl.IsRightHanded)
                 {
                     norm = norm.Reversed();
                 }
@@ -38,8 +38,8 @@ internal static class SurfProps
             {
                 Sphere3D sp = HSurfaceTool.Sphere(s);
                 p = global::Kerf.Engine.Geometry.ElSLib.Value(u, v, sp);
-                norm = new Vector3D(sp.Location, p);
-                if (sp.IsDirect)
+                norm = new Vector3D(sp.Origin, p);
+                if (sp.IsRightHanded)
                 {
                     norm = norm.Divided(sp.Radius);
                 }
@@ -54,9 +54,9 @@ internal static class SurfProps
             {
                 Cylinder3D cy = HSurfaceTool.Cylinder(s);
                 p = global::Kerf.Engine.Geometry.ElSLib.Value(u, v, cy);
-                norm = Vector3D.LinearForm(Math.Cos(u), new Vector3D(cy.XAxis.Direction), Math.Sin(u),
+                norm = Vector3D.LinearCombination(Math.Cos(u), new Vector3D(cy.XAxis.Direction), Math.Sin(u),
                                    new Vector3D(cy.YAxis.Direction));
-                if (!cy.IsDirect)
+                if (!cy.IsRightHanded)
                 {
                     norm = norm.Reversed();
                 }
@@ -70,7 +70,7 @@ internal static class SurfProps
                 double angle = co.SemiAngle;
                 double sina = Math.Sin(angle);
                 double cosa = Math.Cos(angle);
-                double rad = co.RefRadius;
+                double rad = co.ReferenceRadius;
 
                 double vcalc = v;
                 if (Math.Abs(v * sina + rad) <= 1e-12)
@@ -81,17 +81,17 @@ internal static class SurfProps
 
                 if (rad + vcalc * sina < 0.0)
                 {
-                    norm = Vector3D.LinearForm(sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
+                    norm = Vector3D.LinearCombination(sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
                                        new Vector3D(co.XAxis.Direction), cosa * Math.Sin(u),
                                        new Vector3D(co.YAxis.Direction));
                 }
                 else
                 {
-                    norm = Vector3D.LinearForm(-sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
+                    norm = Vector3D.LinearCombination(-sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
                                        new Vector3D(co.XAxis.Direction), cosa * Math.Sin(u),
                                        new Vector3D(co.YAxis.Direction));
                 }
-                if (!co.IsDirect)
+                if (!co.IsRightHanded)
                 {
                     norm = norm.Reversed();
                 }
@@ -100,7 +100,7 @@ internal static class SurfProps
             default:
             {
                 HSurfaceTool.D1(s, u, v, out p, out Vector3D d1u, out Vector3D d1v);
-                norm = d1u.Crossed(d1v);
+                norm = d1u.Cross(d1v);
             }
             break;
         }
@@ -119,7 +119,7 @@ internal static class SurfProps
                 Plane3D pl = HSurfaceTool.Plane(s);
                 norm = new Vector3D(pl.Axis.Direction);
                 global::Kerf.Engine.Geometry.ElSLib.D1(u, v, pl, out p, out d1u, out d1v);
-                if (!pl.IsDirect)
+                if (!pl.IsRightHanded)
                 {
                     norm = norm.Reversed();
                 }
@@ -130,8 +130,8 @@ internal static class SurfProps
             {
                 Sphere3D sp = HSurfaceTool.Sphere(s);
                 global::Kerf.Engine.Geometry.ElSLib.D1(u, v, sp, out p, out d1u, out d1v);
-                norm = new Vector3D(sp.Location, p);
-                if (sp.IsDirect)
+                norm = new Vector3D(sp.Origin, p);
+                if (sp.IsRightHanded)
                 {
                     norm = norm.Divided(sp.Radius);
                 }
@@ -146,9 +146,9 @@ internal static class SurfProps
             {
                 Cylinder3D cy = HSurfaceTool.Cylinder(s);
                 global::Kerf.Engine.Geometry.ElSLib.D1(u, v, cy, out p, out d1u, out d1v);
-                norm = Vector3D.LinearForm(Math.Cos(u), new Vector3D(cy.XAxis.Direction), Math.Sin(u),
+                norm = Vector3D.LinearCombination(Math.Cos(u), new Vector3D(cy.XAxis.Direction), Math.Sin(u),
                                    new Vector3D(cy.YAxis.Direction));
-                if (!cy.IsDirect)
+                if (!cy.IsRightHanded)
                 {
                     norm = norm.Reversed();
                 }
@@ -162,7 +162,7 @@ internal static class SurfProps
                 double angle = co.SemiAngle;
                 double sina = Math.Sin(angle);
                 double cosa = Math.Cos(angle);
-                double rad = co.RefRadius;
+                double rad = co.ReferenceRadius;
 
                 double vcalc = v;
                 if (Math.Abs(v * sina + rad) <= RealEpsilon())
@@ -180,17 +180,17 @@ internal static class SurfProps
 
                 if (rad + vcalc * sina < 0.0)
                 {
-                    norm = Vector3D.LinearForm(sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
+                    norm = Vector3D.LinearCombination(sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
                                        new Vector3D(co.XAxis.Direction), cosa * Math.Sin(u),
                                        new Vector3D(co.YAxis.Direction));
                 }
                 else
                 {
-                    norm = Vector3D.LinearForm(-sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
+                    norm = Vector3D.LinearCombination(-sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
                                        new Vector3D(co.XAxis.Direction), cosa * Math.Sin(u),
                                        new Vector3D(co.YAxis.Direction));
                 }
-                if (!co.IsDirect)
+                if (!co.IsRightHanded)
                 {
                     norm = norm.Reversed();
                 }
@@ -199,7 +199,7 @@ internal static class SurfProps
             default:
             {
                 HSurfaceTool.D1(s, u, v, out p, out d1u, out d1v);
-                norm = d1u.Crossed(d1v);
+                norm = d1u.Cross(d1v);
             }
             break;
         }
@@ -220,7 +220,7 @@ internal static class SurfProps
                 Plane3D pl = HSurfaceTool.Plane(s);
                 p = global::Kerf.Engine.Geometry.ElSLib.Value(u, v, pl);
                 norm = new Vector3D(pl.Axis.Direction);
-                if (!pl.IsDirect)
+                if (!pl.IsRightHanded)
                 {
                     norm = norm.Reversed();
                 }
@@ -232,9 +232,9 @@ internal static class SurfProps
             {
                 Sphere3D sp = HSurfaceTool.Sphere(s);
                 global::Kerf.Engine.Geometry.ElSLib.D1(u, v, sp, out p, out dnu, out dnv);
-                norm = new Vector3D(sp.Location, p);
+                norm = new Vector3D(sp.Origin, p);
                 double rad = sp.Radius;
-                if (!sp.IsDirect)
+                if (!sp.IsRightHanded)
                 {
                     rad = -rad;
                 }
@@ -248,11 +248,11 @@ internal static class SurfProps
             {
                 Cylinder3D cy = HSurfaceTool.Cylinder(s);
                 p = global::Kerf.Engine.Geometry.ElSLib.Value(u, v, cy);
-                norm = Vector3D.LinearForm(Math.Cos(u), new Vector3D(cy.XAxis.Direction), Math.Sin(u),
+                norm = Vector3D.LinearCombination(Math.Cos(u), new Vector3D(cy.XAxis.Direction), Math.Sin(u),
                                    new Vector3D(cy.YAxis.Direction));
-                dnu = Vector3D.LinearForm(-Math.Sin(u), new Vector3D(cy.XAxis.Direction), Math.Cos(u),
+                dnu = Vector3D.LinearCombination(-Math.Sin(u), new Vector3D(cy.XAxis.Direction), Math.Cos(u),
                                   new Vector3D(cy.YAxis.Direction));
-                if (!cy.IsDirect)
+                if (!cy.IsRightHanded)
                 {
                     norm = norm.Reversed();
                     dnu = dnu.Reversed();
@@ -268,7 +268,7 @@ internal static class SurfProps
                 double angle = co.SemiAngle;
                 double sina = Math.Sin(angle);
                 double cosa = Math.Cos(angle);
-                double rad = co.RefRadius;
+                double rad = co.ReferenceRadius;
                 double vcalc = v;
                 if (Math.Abs(v * sina + rad) <= RealEpsilon())
                 { // on est a l'apex
@@ -285,19 +285,19 @@ internal static class SurfProps
 
                 if (rad + vcalc * sina < 0.0)
                 {
-                    norm = Vector3D.LinearForm(sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
+                    norm = Vector3D.LinearCombination(sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
                                        new Vector3D(co.XAxis.Direction), cosa * Math.Sin(u),
                                        new Vector3D(co.YAxis.Direction));
                 }
                 else
                 {
-                    norm = Vector3D.LinearForm(-sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
+                    norm = Vector3D.LinearCombination(-sina, new Vector3D(co.Axis.Direction), cosa * Math.Cos(u),
                                        new Vector3D(co.XAxis.Direction), cosa * Math.Sin(u),
                                        new Vector3D(co.YAxis.Direction));
                 }
-                dnu = Vector3D.LinearForm(-cosa * Math.Sin(u), new Vector3D(co.XAxis.Direction), cosa * Math.Cos(u),
+                dnu = Vector3D.LinearCombination(-cosa * Math.Sin(u), new Vector3D(co.XAxis.Direction), cosa * Math.Cos(u),
                                   new Vector3D(co.YAxis.Direction));
-                if (!co.IsDirect)
+                if (!co.IsRightHanded)
                 {
                     norm = norm.Reversed();
                     dnu = dnu.Reversed();
@@ -310,9 +310,9 @@ internal static class SurfProps
             {
                 HSurfaceTool.D2(s, u, v, out p, out Vector3D d1u, out Vector3D d1v, out Vector3D d2u,
                                           out Vector3D d2v, out Vector3D d2uv);
-                norm = d1u.Crossed(d1v);
-                dnu = d2u.Crossed(d1v) + d1u.Crossed(d2uv);
-                dnv = d2uv.Crossed(d1v) + d1u.Crossed(d2v);
+                norm = d1u.Cross(d1v);
+                dnu = d2u.Cross(d1v) + d1u.Cross(d2uv);
+                dnv = d2uv.Cross(d1v) + d1u.Cross(d2v);
             }
             break;
         }

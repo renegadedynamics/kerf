@@ -31,22 +31,22 @@ internal sealed class ShapeToleranceFixer
     /// and their vertices; any other for all three) to [tmin, tmax] (no maximum if tmax &lt; tmin). Returns true if a
     /// tolerance changed. Writes into the shape.
     /// </summary>
-    internal bool LimitTolerance(in Shape shape, double tmin, double tmax = 0.0, ShapeType styp = ShapeType.Shape)
+    internal bool LimitTolerance(in Shape shape, double tmin, double tmax = 0.0, ShapeKind styp = ShapeKind.Shape)
     {
-        if (shape.IsNull || tmin < 0)
+        if (shape.IsDefault || tmin < 0)
         {
             return false;
         }
         bool   iamax = (tmax >= tmin);
         double prec;
         bool   fait = false;
-        if (styp == ShapeType.Vertex || styp == ShapeType.Edge || styp == ShapeType.Face)
+        if (styp == ShapeKind.Vertex || styp == ShapeKind.Edge || styp == ShapeKind.Face)
         {
             for (var ex = new Explorer(shape, styp); ex.More(); ex.Next())
             {
                 Shape sh     = ex.Current();
                 int          newtol = 0;
-                if (styp == ShapeType.Vertex)
+                if (styp == ShapeKind.Vertex)
                 {
                     Vertex v = ShapeCasts.Vertex(sh);
                     prec = Tool.Tolerance(v);
@@ -65,7 +65,7 @@ internal sealed class ShapeToleranceFixer
                         fait = true;
                     }
                 }
-                else if (styp == ShapeType.Edge)
+                else if (styp == ShapeKind.Edge)
                 {
                     Edge e = ShapeCasts.Edge(sh);
                     prec = Tool.Tolerance(e);
@@ -84,7 +84,7 @@ internal sealed class ShapeToleranceFixer
                         fait = true;
                     }
                 }
-                else if (styp == ShapeType.Face)
+                else if (styp == ShapeKind.Face)
                 {
                     Face f = ShapeCasts.Face(sh);
                     prec = Tool.Tolerance(f);
@@ -105,31 +105,31 @@ internal sealed class ShapeToleranceFixer
                 }
             }
         }
-        else if (styp == ShapeType.Wire)
+        else if (styp == ShapeKind.Wire)
         {
-            for (var ex = new Explorer(shape, ShapeType.Edge); ex.More(); ex.Next())
+            for (var ex = new Explorer(shape, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 Shape sh = ex.Current();
                 Edge  e  = ShapeCasts.Edge(sh);
                 // OCCT: the edges' own result isn't added to fait (only their vertices'): a change of edge
                 // tolerances alone returns false
-                LimitTolerance(e, tmin, tmax, ShapeType.Edge);
+                LimitTolerance(e, tmin, tmax, ShapeKind.Edge);
                 Exploration.Vertices(e, out Vertex v1, out Vertex v2);
-                if (!v1.IsNull)
+                if (!v1.IsDefault)
                 {
-                    fait |= LimitTolerance(v1, tmin, tmax, ShapeType.Vertex);
+                    fait |= LimitTolerance(v1, tmin, tmax, ShapeKind.Vertex);
                 }
-                if (!v2.IsNull)
+                if (!v2.IsDefault)
                 {
-                    fait |= LimitTolerance(v2, tmin, tmax, ShapeType.Vertex);
+                    fait |= LimitTolerance(v2, tmin, tmax, ShapeKind.Vertex);
                 }
             }
         }
         else
         {
-            fait |= LimitTolerance(shape, tmin, tmax, ShapeType.Vertex);
-            fait |= LimitTolerance(shape, tmin, tmax, ShapeType.Edge);
-            fait |= LimitTolerance(shape, tmin, tmax, ShapeType.Face);
+            fait |= LimitTolerance(shape, tmin, tmax, ShapeKind.Vertex);
+            fait |= LimitTolerance(shape, tmin, tmax, ShapeKind.Edge);
+            fait |= LimitTolerance(shape, tmin, tmax, ShapeKind.Face);
         }
         return fait;
     }
@@ -138,35 +138,35 @@ internal sealed class ShapeToleranceFixer
     /// Sets the tolerances of the sub-shapes of type <paramref name="styp"/> (as <see cref="LimitTolerance"/>) to
     /// <paramref name="preci"/> (nothing if it isn't positive). Writes into the shape.
     /// </summary>
-    internal void SetTolerance(in Shape shape, double preci, ShapeType styp = ShapeType.Shape)
+    internal void SetTolerance(in Shape shape, double preci, ShapeKind styp = ShapeKind.Shape)
     {
         //   VERTEX ou EDGE ou FACE : ces types seulement
         //   WIRE : EDGE + VERTEX
         //   Autres : TOUT (donc == WIRE + FACE)
-        if (shape.IsNull || preci <= 0)
+        if (shape.IsDefault || preci <= 0)
         {
             return;
         }
-        if (styp == ShapeType.Vertex || styp == ShapeType.Edge || styp == ShapeType.Face)
+        if (styp == ShapeKind.Vertex || styp == ShapeKind.Edge || styp == ShapeKind.Face)
         {
             for (var ex = new Explorer(shape, styp); ex.More(); ex.Next())
             {
                 Shape sh = ex.Current();
-                if (styp == ShapeType.Vertex)
+                if (styp == ShapeKind.Vertex)
                 {
                     Vertex v = ShapeCasts.Vertex(sh);
                     //	B.UpdateVertex (V,preci);
                     var tv = (BrepTVertex)v.TShape()!;
                     tv.Tolerance(preci);
                 }
-                else if (styp == ShapeType.Edge)
+                else if (styp == ShapeKind.Edge)
                 {
                     Edge e = ShapeCasts.Edge(sh);
                     //	B.UpdateEdge   (E,preci);
                     var te = (BrepTEdge)e.TShape()!;
                     te.Tolerance(preci);
                 }
-                else if (styp == ShapeType.Face)
+                else if (styp == ShapeKind.Face)
                 {
                     Face f = ShapeCasts.Face(sh);
                     //	B.UpdateFace   (F,preci);
@@ -175,9 +175,9 @@ internal sealed class ShapeToleranceFixer
                 }
             }
         }
-        else if (styp == ShapeType.Wire)
+        else if (styp == ShapeKind.Wire)
         {
-            for (var ex = new Explorer(shape, ShapeType.Edge); ex.More(); ex.Next())
+            for (var ex = new Explorer(shape, ShapeKind.Edge); ex.More(); ex.Next())
             {
                 Shape sh = ex.Current();
                 Edge  e  = ShapeCasts.Edge(sh);
@@ -185,13 +185,13 @@ internal sealed class ShapeToleranceFixer
                 var te = (BrepTEdge)e.TShape()!;
                 te.Tolerance(preci);
                 Exploration.Vertices(e, out Vertex v1, out Vertex v2);
-                if (!v1.IsNull)
+                if (!v1.IsDefault)
                 {
                     //	B.UpdateVertex (V1,preci);
                     var tv = (BrepTVertex)v1.TShape()!;
                     tv.Tolerance(preci);
                 }
-                if (!v2.IsNull)
+                if (!v2.IsDefault)
                 {
                     //	B.UpdateVertex (V2,preci);
                     var tv = (BrepTVertex)v2.TShape()!;
@@ -201,9 +201,9 @@ internal sealed class ShapeToleranceFixer
         }
         else
         {
-            SetTolerance(shape, preci, ShapeType.Vertex);
-            SetTolerance(shape, preci, ShapeType.Edge);
-            SetTolerance(shape, preci, ShapeType.Face);
+            SetTolerance(shape, preci, ShapeKind.Vertex);
+            SetTolerance(shape, preci, ShapeKind.Edge);
+            SetTolerance(shape, preci, ShapeKind.Face);
         }
     }
 
@@ -215,7 +215,7 @@ internal sealed class ShapeToleranceFixer
     /// <paramref name="isDone"/> is <c>LimitTolerance</c>'s result (true if a tolerance changed).
     /// </summary>
     public Shape ToleranceLimited(in Shape shape, double tmin, out bool isDone, double tmax = 0.0,
-                                         ShapeType styp = ShapeType.Shape)
+                                         ShapeKind styp = ShapeKind.Shape)
     {
         Shape work = WorkingOverlay.WithUnfrozenCopied(shape, out Dictionary<TShape, TShape>? copies);
         using var overlay = WorkingOverlay.Begin(work);
@@ -229,7 +229,7 @@ internal sealed class ShapeToleranceFixer
     /// The shape with the tolerances set as <see cref="SetTolerance"/> does, frozen; see
     /// <see cref="ToleranceLimited"/>.
     /// </summary>
-    public Shape WithTolerance(in Shape shape, double preci, ShapeType styp = ShapeType.Shape)
+    public Shape WithTolerance(in Shape shape, double preci, ShapeKind styp = ShapeKind.Shape)
     {
         Shape work = WorkingOverlay.WithUnfrozenCopied(shape, out Dictionary<TShape, TShape>? copies);
         using var overlay = WorkingOverlay.Begin(work);

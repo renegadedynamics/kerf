@@ -44,7 +44,7 @@ internal class ShellSplitter : BooleanAlgorithm
         GetReport().Clear();
         using var ps = new ProgressScope(range, "Building shells", 1);
         //
-        AlgoTools.MakeConnexityBlocks(_startShapes, ShapeType.Edge, ShapeType.Face, _lcb);
+        AlgoTools.MakeConnexityBlocks(_startShapes, ShapeKind.Edge, ShapeKind.Face, _lcb);
         if (UserBreak(ps))
         {
             return;
@@ -96,7 +96,7 @@ internal class ShellSplitter : BooleanAlgorithm
                 Shape f = itF.Value();
                 if (mFaces.Contains(f))
                 {
-                    Exploration.MapShapesAndAncestors(f, ShapeType.Edge, ShapeType.Face, efMap);
+                    Exploration.MapShapesAndAncestors(f, ShapeKind.Edge, ShapeKind.Face, efMap);
                 }
             }
             //
@@ -167,7 +167,7 @@ internal class ShellSplitter : BooleanAlgorithm
             bb.Add(shell, ff);
 
             mefp.Clear();
-            Exploration.MapShapesAndAncestors(shell, ShapeType.Edge, ShapeType.Face, mefp);
+            Exploration.MapShapesAndAncestors(shell, ShapeKind.Edge, ShapeKind.Face, mefp);
             //
             // loop on faces added to Shell;
             // add their neighbor faces to Shell and so on
@@ -178,7 +178,7 @@ internal class ShellSplitter : BooleanAlgorithm
                 bool isBoundary = boundaryFaces.Contains(f);
                 //
                 // loop on edges of aF; find a good neighbor face of aF by aE
-                exp.Init(f, ShapeType.Edge);
+                exp.Init(f, ShapeKind.Edge);
                 for (; exp.More(); exp.Next())
                 {
                     Edge e = ShapeCasts.Edge(exp.Current());
@@ -264,10 +264,10 @@ internal class ShellSplitter : BooleanAlgorithm
                         }
                     }
                     //
-                    if (!selF.IsNull && addedFacesMap.Add(selF))
+                    if (!selF.IsDefault && addedFacesMap.Add(selF))
                     {
                         bb.Add(shell, selF);
-                        Exploration.MapShapesAndAncestors(selF, ShapeType.Edge, ShapeType.Face, mefp);
+                        Exploration.MapShapesAndAncestors(selF, ShapeKind.Edge, ShapeKind.Face, mefp);
                     }
                 } // for (; aExp.More(); aExp.Next()) {
             } // for (; aItS.More(); aItS.Next()) {
@@ -390,7 +390,7 @@ internal class ShellSplitter : BooleanAlgorithm
             {
                 Face f = ShapeCasts.Face(itLF0.Value());
                 ++nbF;
-                Explorer exp0 = new(f, ShapeType.Edge);
+                Explorer exp0 = new(f, ShapeKind.Edge);
                 for (; exp0.More(); exp0.Next())
                 {
                     Shape ef = exp0.Current();
@@ -447,7 +447,7 @@ internal class ShellSplitter : BooleanAlgorithm
                 {
                     Shape fp = itLFP.Value();
                     //
-                    exp.Init(fp, ShapeType.Edge);
+                    exp.Init(fp, ShapeKind.Edge);
                     for (; exp.More(); exp.Next())
                     {
                         Edge e = ShapeCasts.Edge(exp.Current());

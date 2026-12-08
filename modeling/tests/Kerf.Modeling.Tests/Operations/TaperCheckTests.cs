@@ -12,7 +12,7 @@ using Kerf.Modeling;
 public class TaperCheckTests
 {
     private static Result<Part> Tapered(Face face, double length, double taper) =>
-        Extrude([face], length, new ExtrudeOptions { Taper = taper });
+        Extrude([face], length, new ModelExtrudeOptions { Taper = taper });
 
     private static Diagnostic Failed(Result<Part> result, DiagnosticCode code)
     {
@@ -98,7 +98,7 @@ public class TaperCheckTests
         // The D's ruled sides measure 5e-8 (its hole's loft was 2.1e-3 off); a caller asking for 1e-9 has it refused, with
         // the figure and the limit, and a limit that isn't a distance is misuse
         var d = TaperProfiles.Letters("D")[0];
-        var strict = Extrude([d], 1, new ExtrudeOptions { Taper = 1, TaperDeviationLimit = 1e-9 });
+        var strict = Extrude([d], 1, new ModelExtrudeOptions { Taper = 1, MaxTaperDeviation = 1e-9 });
         var error = Failed(strict, ModelingDiagnostics.TaperInexact);
         Assert.Contains("further than the limit of 1E-09 mm", error.Message);
         Assert.Contains("A larger limit accepts the ruled solid as it is", error.Message);
@@ -107,12 +107,12 @@ public class TaperCheckTests
         // Its words name the ruled solid, never a loft it wasn't
         Assert.DoesNotContain("loft", error.Message, StringComparison.OrdinalIgnoreCase);
         // As it does
-        Assert.True(Extrude([d], 1, new ExtrudeOptions { Taper = 1, TaperDeviationLimit = 1e-7 }).IsSuccess);
+        Assert.True(Extrude([d], 1, new ModelExtrudeOptions { Taper = 1, MaxTaperDeviation = 1e-7 }).IsSuccess);
         Assert.True(error.TryGetValue("largest", out var largest));
         Assert.InRange(largest, 1e-9, 1e-7);
-        Assert.Equal(0.05, ExtrudeOptions.Default.TaperDeviationLimit);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ExtrudeOptions { TaperDeviationLimit = -1 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ExtrudeOptions { TaperDeviationLimit = double.NaN });
+        Assert.Equal(0.05, ModelExtrudeOptions.Default.MaxTaperDeviation);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelExtrudeOptions { MaxTaperDeviation = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelExtrudeOptions { MaxTaperDeviation = double.NaN });
     }
 
     [Fact]
@@ -303,7 +303,7 @@ public class TaperCheckTests
         // collapse" (the kernel's offset of the outline leaves nothing at any distance); the outline is now worked out by
         // hand, and the corner said to part (decision 2936), not the shape to change: the true inward offset, rounding the
         // neck, would go on until the neck's width is gone, at d = 1.658
-        var error = Failed(Tapered(TaperProfiles.Peanut(), 1.5, 45), ModelingDiagnostics.TaperCornerUnmet);
+        var error = Failed(Tapered(TaperProfiles.Peanut(), 1.5, 45), ModelingDiagnostics.TaperCornerGap);
         Assert.Equal(0.5, Bound(error), 6);
         Assert.Contains("they no longer meet", error.Message);
         Assert.Matches(@"at the corner at \(2\.5, -?1\.65831, 0\) of face 0's outline", error.Message);

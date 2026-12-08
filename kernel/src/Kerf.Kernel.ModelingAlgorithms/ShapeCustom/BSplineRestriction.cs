@@ -479,7 +479,7 @@ internal class BSplineRestriction : CustomModification
     {
         // OCCT: dereferences C, null when the approximation of the basis curve failed (an access violation natively)
         BSplineCurve3D bspl = (BSplineCurve3D)c!;
-        int nbPoles = bspl.PoleCount;
+        int nbPoles = bspl.ControlPointCount;
         NCollection_Array1<Point3D> poles = bspl.InternalPoles();
         NCollection_Array1<double> weights = bspl.InternalWeightsArray();
         NCollection_Array1<double> knots = bspl.InternalKnots();

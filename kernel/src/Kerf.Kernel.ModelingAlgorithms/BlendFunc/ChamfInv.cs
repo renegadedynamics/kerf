@@ -167,7 +167,7 @@ internal class ChamfInv : GenChamfInv
         }
 
         // derivees par rapport a T
-        temp = Vector3D.LinearForm(v2d.X, d1u, v2d.Y, d1v);
+        temp = Vector3D.LinearCombination(v2d.X, d1u, v2d.Y, d1v);
         if (_first)
         {
             d[1, 1] = nplan.Dot(temp);

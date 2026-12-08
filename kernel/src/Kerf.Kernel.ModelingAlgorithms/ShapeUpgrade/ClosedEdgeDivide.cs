@@ -39,7 +39,7 @@ internal class ClosedEdgeDivide : EdgeDivide
             _hasCurve3d = curve3d is not null;
             double f2d = 0.0, l2d = 0.0;
             Curve2D? pcurve1 = null;
-            if (!_face.IsNull)
+            if (!_face.IsDefault)
             { // process free edges
                 sae.PCurve(anEdge, _face, out pcurve1, out f2d, out l2d, false);
             }
@@ -53,7 +53,7 @@ internal class ClosedEdgeDivide : EdgeDivide
                 for (int i = 1; i < 23; i++, param += step)
                 {
                     Point3D curPnt = curve3d!.Value(param);
-                    double dist = pntV.SquareDistanceTo(curPnt);
+                    double dist = pntV.DistanceSquaredTo(curPnt);
                     if (dist > dMax)
                     {
                         maxPar = param;
@@ -95,7 +95,7 @@ internal class ClosedEdgeDivide : EdgeDivide
                 {
                     Point2D p2d = pcurve1!.Value(param);
                     Point3D curPnt = surf.Value(p2d.X, p2d.Y);
-                    double dist = pntV.SquareDistanceTo(curPnt);
+                    double dist = pntV.DistanceSquaredTo(curPnt);
                     if (dist > dMax)
                     {
                         maxPar = param;

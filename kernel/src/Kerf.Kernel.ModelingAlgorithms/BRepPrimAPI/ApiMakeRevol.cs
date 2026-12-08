@@ -104,7 +104,7 @@ internal class ApiMakeRevol : MakeSweep
         var degE = new Dictionary<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
         var bb = new BrepBuilder();
 
-        var exp = new Explorer(_shape, ShapeType.Edge);
+        var exp = new Explorer(_shape, ShapeKind.Edge);
         // Problem is that some degenerated edges can be shared by different faces.
         // It is not valid for correct shape.
         // To solve problem it is possible to copy shared degenerated edge for each face, which has it,
@@ -142,13 +142,13 @@ internal class ApiMakeRevol : MakeSweep
             var subs = new ReShape();
             var degF = new Dictionary<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
             bool isReplaced = false;
-            exp.Init(_shape, ShapeType.Face);
+            exp.Init(_shape, ShapeKind.Face);
             // Replace degenerated edge by its copies for different faces
             // First, for each face list of d.e. is created
             for (; exp.More(); exp.Next())
             {
                 Shape f = exp.Current();
-                var expE = new Explorer(f, ShapeType.Edge);
+                var expE = new Explorer(f, ShapeKind.Edge);
                 for (; expE.More(); expE.Next())
                 {
                     Shape e = expE.Current();
@@ -183,7 +183,7 @@ internal class ApiMakeRevol : MakeSweep
                         var it = new NCollection_List<Shape>.Iterator(cel);
                         for (; it.More(); it.Next())
                         {
-                            if (it.Value().IsEqual(e))
+                            if (it.Value().IsSameAndOriented(e))
                             {
                                 // First occurrence of initial deg. edge is not replaced
                                 cel.Remove(it);
@@ -237,11 +237,11 @@ internal class ApiMakeRevol : MakeSweep
         if (c.GetType() == Circle)
         {
             Circle3D circ = c.Circle();
-            Point3D centr = circ.Location;
+            Point3D centr = circ.Origin;
             double r2 = circ.Radius;
             r2 -= global::Kerf.Engine.Foundation.Precision.Confusion();
             r2 *= r2;
-            if (axis.SquareDistanceTo(centr) > r2)
+            if (axis.DistanceSquaredTo(centr) > r2)
             {
                 return false;
             }
@@ -274,7 +274,7 @@ internal class ApiMakeRevol : MakeSweep
     /// <summary>False if an edge of <paramref name="shape"/> crosses the axis (edges lying on it are valid).</summary>
     protected bool CheckValidity(in Shape shape, in Axis3D a)
     {
-        var exp = new Explorer(shape, ShapeType.Edge);
+        var exp = new Explorer(shape, ShapeKind.Edge);
         bool isValid = true;
         for (; exp.More(); exp.Next())
         {
@@ -285,7 +285,7 @@ internal class ApiMakeRevol : MakeSweep
             }
 
             Curve3D c = Tool.Curve(e, out Placement l, out double first, out double last)!;
-            Transform3D tr = l.Transformation;
+            Transform3D tr = l.Transform;
             c = (Curve3D)c.Copy();
             c = new TrimmedCurve3D(c, first, last);
             c.Transform(tr);
@@ -351,11 +351,11 @@ internal class ApiMakeRevol : MakeSweep
         }
 
         Shape gs = _revol.Shape(ss);
-        if (!gs.IsNull)
+        if (!gs.IsDefault)
         {
             if (History.IsSupportedType(gs))
             {
-                if (gs.Type == ShapeType.Edge)
+                if (gs.Type == ShapeKind.Edge)
                 {
                     bool isDeg = Tool.Degenerated(ShapeCasts.Edge(gs));
                     if (isDeg)

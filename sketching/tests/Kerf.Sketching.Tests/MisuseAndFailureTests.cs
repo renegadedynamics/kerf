@@ -44,8 +44,8 @@ public class MisuseAndFailureTests
         ["infinite distance"] = () => Base.Distance("k", "p", "l.end", double.PositiveInfinity),
         ["negative radius"] = () => Base.Radius("k", "c", -2),
         ["angle not finite"] = () => Base.Angle("k", "l", "m", double.NaN),
-        ["sweep of 360"] = () => Base.Sweep("k", "a", 360),
-        ["sweep of 0"] = () => Base.Sweep("k", "a", 0),
+        ["sweep of 360"] = () => Base.SweepAngle("k", "a", 360),
+        ["sweep of 0"] = () => Base.SweepAngle("k", "a", 0),
         ["a value for a non-dimension"] = () => Base.Horizontal("h", "l").WithValue("h", 3),
         ["a negative value"] = () => Base.WithValue("len", -3),
         ["removing what is named"] = () => Base.Remove("l"),
@@ -90,12 +90,12 @@ public class MisuseAndFailureTests
         var result = new ConstrainedSketch().Line("base", new(0, 0), new(10, 0)).Fix("f", "base")
             .Line("l", new(0, 0), new(8, 1)).Fix("g", "l.start").Length("len", "l", 8).Horizontal("level", "l").Angle("tilt", "base", "l", 30).Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, result.Error!.Code);
         Assert.StartsWith("The constraints 'f', 'level' and 'tilt' conflict", result.Error.Message);
         Assert.True(result.TryGetInvalid(out var last));
-        Assert.True(last.MaxResidual > ConstrainedSketch.Tolerance);
-        var issue = Assert.Single(last.Issues);
-        Assert.Equal(SketchCodes.Conflicting, issue.Code);
+        Assert.True(last.MaximumResidual > ConstrainedSketch.Tolerance);
+        var issue = Assert.Single(last.Diagnostics);
+        Assert.Equal(SketchingDiagnostics.Conflicting, issue.Code);
         Assert.Equal(result.Error.Message, issue.Message);
         Assert.Equal(["tilt", "f", "level"], issue.Ids.AsEnumerable());
         Assert.Throws<InvalidOperationException>(() => result.Value);
@@ -105,7 +105,7 @@ public class MisuseAndFailureTests
     public void Lengths_that_can_t_all_hold_fail()
     {
         var result = new ConstrainedSketch().Line("l", new(0, 0), new(20, 0)).Fix("a", "l.start").Fix("b", "l.end").Length("len", "l", 10).Solve();
-        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, result.Error!.Code);
         Assert.Contains("'len' is 10 mm from holding", result.Error.Message);
     }
 
@@ -113,13 +113,13 @@ public class MisuseAndFailureTests
     public void Geometry_that_collapses_fails_as_degenerate()
     {
         var result = new ConstrainedSketch().Line("l", new(0, 0), new(5, 1)).Length("len", "l", 0).Solve();
-        Assert.Equal(SketchCodes.Degenerate, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Degenerate, result.Error!.Code);
         Assert.Contains("'l'", result.Error.Message);
         Assert.True(result.TryGetInvalid(out var last));
         Assert.Empty(last.Edges());
         Assert.Throws<InvalidOperationException>(() => last.Edge("l"));
         var circle = new ConstrainedSketch().Circle("c", new(0, 0), 3).Radius("r", "c", 0).Solve();
-        Assert.Equal(SketchCodes.Degenerate, circle.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Degenerate, circle.Error!.Code);
     }
 
     [Fact]

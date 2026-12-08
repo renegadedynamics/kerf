@@ -46,14 +46,14 @@ internal class ExtPElC
         _done = false;
         _nbExt = 0;
         Vector3D v1 = new(l.Direction);
-        Point3D or = l.Location;
+        Point3D or = l.Origin;
         Vector3D v = new(or, p);
         double mydist = v1.Dot(v);
         if ((mydist >= uinf - tol) && (mydist <= usup + tol))
         {
             Point3D myP = or.Translated(mydist * v1);
             POnCurv myPOnCurve = new(mydist, myP);
-            _sqDist[0] = p.SquareDistanceTo(myP);
+            _sqDist[0] = p.DistanceSquaredTo(myP);
             _point[0] = myPOnCurve;
             _isMin[0] = true;
             _nbExt = 1;
@@ -98,7 +98,7 @@ internal class ExtPElC
 
         // 1- Projection of the point P in the plane of circle -> Pp ...
 
-        Point3D o = c.Location;
+        Point3D o = c.Origin;
         Vector3D axe = new(c.Axis.Direction);
         Vector3D trsl = axe.Multiplied(-(new Vector3D(o, p).Dot(axe)));
         Point3D pp = p.Translated(trsl);
@@ -111,7 +111,7 @@ internal class ExtPElC
             return;
         }
         Span<double> usol = stackalloc double[2];
-        usol[0] = c.XAxis.Direction.AngleWithRef(new Direction3D(oPp), new Direction3D(axe)); // -M_PI<U1<M_PI
+        usol[0] = c.XAxis.Direction.SignedAngleTo(new Direction3D(oPp), new Direction3D(axe)); // -M_PI<U1<M_PI
 
         double angTol = global::Kerf.Engine.Foundation.Precision.Angular();
         if (usol[0] + M_PI < angTol)
@@ -156,7 +156,7 @@ internal class ExtPElC
             if (((uinf - us) < tolU) && ((us - usup) < tolU))
             {
                 cu = global::Kerf.Engine.Geometry.ElCLib.Value(us, c);
-                _sqDist[_nbExt] = cu.SquareDistanceTo(p);
+                _sqDist[_nbExt] = cu.DistanceSquaredTo(p);
                 _isMin[_nbExt] = (noSol == 0);
                 _point[_nbExt] = new POnCurv(us, cu);
                 _nbExt++;
@@ -197,7 +197,7 @@ internal class ExtPElC
 
         // 1- Projection of point P in the plane of the ellipse -> Pp ...
 
-        Point3D o = c.Location;
+        Point3D o = c.Origin;
         Vector3D axe = new(c.Axis.Direction);
         Vector3D trsl = axe.Multiplied(-(new Vector3D(o, p).Dot(axe)));
         Point3D pp = p.Translated(trsl);
@@ -239,10 +239,10 @@ internal class ExtPElC
         {
             us = sol.Value(noSol);
             cu = global::Kerf.Engine.Geometry.ElCLib.Value(us, c);
-            _sqDist[_nbExt] = cu.SquareDistanceTo(p);
+            _sqDist[_nbExt] = cu.DistanceSquaredTo(p);
             _point[_nbExt] = new POnCurv(us, cu);
             cu = global::Kerf.Engine.Geometry.ElCLib.Value(us + 0.1, c);
-            _isMin[_nbExt] = _sqDist[_nbExt] < cu.SquareDistanceTo(p);
+            _isMin[_nbExt] = _sqDist[_nbExt] < cu.DistanceSquaredTo(p);
             _nbExt++;
         }
         _done = true;
@@ -289,7 +289,7 @@ internal class ExtPElC
 
         // 1- Projection of point P in the plane of hyperbola -> Pp ...
 
-        Point3D o = c.Location;
+        Point3D o = c.Origin;
         Vector3D axe = new(c.Axis.Direction);
         Vector3D trsl = axe.Multiplied(-(new Vector3D(o, p).Dot(axe)));
         Point3D pp = p.Translated(trsl);
@@ -327,7 +327,7 @@ internal class ExtPElC
                     dejaEnr = false;
                     for (noExt = 0; noExt < _nbExt; noExt++)
                     {
-                        if (tbExt[noExt].SquareDistanceTo(cu) < tol2)
+                        if (tbExt[noExt].DistanceSquaredTo(cu) < tol2)
                         {
                             dejaEnr = true;
                             break;
@@ -336,8 +336,8 @@ internal class ExtPElC
                     if (!dejaEnr)
                     {
                         tbExt[_nbExt] = cu;
-                        _sqDist[_nbExt] = cu.SquareDistanceTo(p);
-                        _isMin[_nbExt] = _sqDist[_nbExt] < p.SquareDistanceTo(global::Kerf.Engine.Geometry.ElCLib.Value(us + 1, c));
+                        _sqDist[_nbExt] = cu.DistanceSquaredTo(p);
+                        _isMin[_nbExt] = _sqDist[_nbExt] < p.DistanceSquaredTo(global::Kerf.Engine.Geometry.ElCLib.Value(us + 1, c));
                         _point[_nbExt] = new POnCurv(us, cu);
                         _nbExt++;
                     }
@@ -379,14 +379,14 @@ internal class ExtPElC
 
         // 1- Projection of point P in the plane of the parabola -> Pp ...
 
-        Point3D o = c.Location;
+        Point3D o = c.Origin;
         Vector3D axe = new(c.Axis.Direction);
         Vector3D trsl = axe.Multiplied(-(new Vector3D(o, p).Dot(axe)));
         Point3D pp = p.Translated(trsl);
 
         // 2- Calculation of solutions ...
 
-        double f = c.Focal;
+        double f = c.FocalLength;
         Vector3D oPp = new(o, pp);
         double x = oPp.Dot(new Vector3D(c.XAxis.Direction));
         double y = oPp.Dot(new Vector3D(c.YAxis.Direction));
@@ -411,7 +411,7 @@ internal class ExtPElC
                 dejaEnr = false;
                 for (noExt = 0; noExt < _nbExt; noExt++)
                 {
-                    if (tbExt[noExt].SquareDistanceTo(cu) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                    if (tbExt[noExt].DistanceSquaredTo(cu) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         dejaEnr = true;
                         break;
@@ -420,8 +420,8 @@ internal class ExtPElC
                 if (!dejaEnr)
                 {
                     tbExt[_nbExt] = cu;
-                    _sqDist[_nbExt] = cu.SquareDistanceTo(p);
-                    _isMin[_nbExt] = _sqDist[_nbExt] < p.SquareDistanceTo(global::Kerf.Engine.Geometry.ElCLib.Value(us + 1, c));
+                    _sqDist[_nbExt] = cu.DistanceSquaredTo(p);
+                    _isMin[_nbExt] = _sqDist[_nbExt] < p.DistanceSquaredTo(global::Kerf.Engine.Geometry.ElCLib.Value(us + 1, c));
                     _point[_nbExt] = new POnCurv(us, cu);
                     _nbExt++;
                 }

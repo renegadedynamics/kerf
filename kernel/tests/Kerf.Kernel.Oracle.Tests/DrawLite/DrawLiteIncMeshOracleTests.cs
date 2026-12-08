@@ -66,7 +66,7 @@ public sealed partial class DrawLiteIncMeshOracleTests(ITestOutputHelper output)
 
     private static bool HasTorusOrSphere(in Shape theShape)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             if (new FaceSurfaceAdaptor(ShapeCasts.Face(anExp.Current())).GetType() is SurfaceKind.Torus or SurfaceKind.Sphere)
             {

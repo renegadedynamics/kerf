@@ -22,9 +22,9 @@ internal static partial class FilletLimits
     internal static long s_reseamBuilt;
     internal static long s_reseamRefused;
 
-    private static EngineOutcome? BuildReseamed(Shape shape, FilletSpec[] specs, FilletOptions options)
+    private static EngineOutcome? BuildReseamed(Shape shape, EdgeFillet[] specs, FilletOptions options)
     {
-        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeType.Solid or ShapeType.Compound) || specs.Length == 0)
+        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound) || specs.Length == 0)
         {
             return null;
         }
@@ -37,12 +37,12 @@ internal static partial class FilletLimits
         Cancellation.ThrowIfRequested();
 
         // ChFi3d, on the edges as the shape remade holds them
-        var fillet = new MakeFillet(remade, options.Shape);
+        var fillet = new MakeFillet(remade, options.SurfaceForm);
         FilletTolerances t = options.Tolerances;
-        fillet.SetParams(t.Angular, t.Spine, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+        fillet.SetParams(t.Angular, t.EdgeChain, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
         fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance);
         var asked = new List<Edge>();
-        foreach (FilletSpec spec in specs)
+        foreach (EdgeFillet spec in specs)
         {
             if (Images(reshape, spec.Edge) is not { } images)
             {
@@ -67,8 +67,21 @@ internal static partial class FilletLimits
         {
             return null;
         }
+        // Every edge ChFi3d rounded: the asked edges' whole tangent chains (its contours), not only those asked (review 1)
+        var spine = new List<Edge>();
+        for (int ic = 1; ic <= fillet.ContourCount; ic++)
+        {
+            for (int j = 1; j <= fillet.NbEdges(ic); j++)
+            {
+                Edge edge = fillet.Edge(ic, j);
+                if (!spine.Any(e => e.IsSame(edge)))
+                {
+                    spine.Add(edge);
+                }
+            }
+        }
         var blends = new List<Face>();
-        foreach (Edge edge in asked)
+        foreach (Edge edge in spine)
         {
             foreach (Shape face in fillet.Generated(edge))
             {
@@ -78,14 +91,34 @@ internal static partial class FilletLimits
                 }
             }
         }
-        if (Validity.Problem(result, "The fillet") is not null || blends.Count == 0 || !BallOnFaces(remade, result, blends, radius, t))
+
+        // The ball on the faces it rolls on, those of every edge rounded, and tangency where a new face meets them or another new
+        // face: not where a fillet ends on a face across it (decision 50002, placeholder). Each support's image in the result must
+        // be known, from ChFi3d's history or as a face of the result itself; where it isn't, nothing is proved
+        var remadeNeighbours = new Neighbours(remade);
+        var supports = new List<Face>();
+        foreach (Edge edge in spine)
+        {
+            foreach (Face face in remadeNeighbours.Faces(edge))
+            {
+                if (!supports.Any(f => f.IsSame(face)))
+                {
+                    supports.Add(face);
+                }
+            }
+        }
+        List<Face>? supportImages = SupportImages(fillet, result, supports);
+        List<Face> touched = [.. blends, .. supportImages ?? []];
+        if (supportImages is null || Validity.Problem(result, "The fillet") is not null || blends.Count == 0
+            || !BallOnFaces(remade, result, blends, radius, t, supports, f => touched.Any(x => x.IsSame(f)))
+            || !ClearOfTheRest(result, blends))
         {
             Interlocked.Increment(ref s_reseamRefused);
             return null;
         }
         // The history: the remaking's, then ChFi3d's; each edge asked for generated what ChFi3d made from its image, and is gone
         history.Merge(outcome.History);
-        foreach (FilletSpec spec in specs)
+        foreach (EdgeFillet spec in specs)
         {
             foreach (Edge image in Images(reshape, spec.Edge)!)
             {
@@ -100,11 +133,34 @@ internal static partial class FilletLimits
         return new EngineOutcome(true, () => result, history, Valid: true);
     }
 
+    // The faces of the result the supports became: ChFi3d's Modified, or the support itself where it's still a face of the result;
+    // null if any support's image can't be found (a gap in the history, or a support used up, which ChFi3d's IsDeleted can't tell
+    // apart from a face it never knew), as then the contacts' tangency would go unchecked
+    internal static List<Face>? SupportImages(MakeFillet fillet, Shape result, IEnumerable<Face> supports)
+    {
+        Face[] resultFaces = [.. result.AllFaces()];
+        var images = new List<Face>();
+        foreach (Face support in supports)
+        {
+            Face[] own = [.. fillet.Modified(support).Where(static m => m.Type == ShapeKind.Face).Select(static m => ShapeCasts.Face(m))];
+            if (own.Length == 0)
+            {
+                own = [.. resultFaces.Where(f => f.IsSame(support))];
+                if (own.Length == 0)
+                {
+                    return null;
+                }
+            }
+            images.AddRange(own);
+        }
+        return images;
+    }
+
     // An edge as the shape remade holds it: itself, its copy on a face remade, or the two it became where a new seam cut it
     private static List<Edge>? Images(ReShape reshape, Edge edge)
     {
         Shape image = reshape.Value(edge);
-        if (image.IsNull || image.Type is not (ShapeType.Edge or ShapeType.Wire))
+        if (image.IsDefault || image.Type is not (ShapeKind.Edge or ShapeKind.Wire))
         {
             return null;
         }
@@ -113,10 +169,10 @@ internal static partial class FilletLimits
 
     /// <summary>Whether an edge asked for ends on a face's seam, where the face's surface closes on itself: where ChFi3d fails (OCCT
     /// #26655), and what the failure says if the seam couldn't be moved.</summary>
-    public static bool EndsOnSeam(Shape shape, FilletSpec[] specs)
+    public static bool EndsOnSeam(Shape shape, EdgeFillet[] specs)
     {
         var ends = new HashSet<Shape>(ShapeHasher.Instance);
-        foreach (FilletSpec spec in specs)
+        foreach (EdgeFillet spec in specs)
         {
             // A whole circle's one vertex is always its face's seam's, and ChFi3d builds those
             Vertex[] own = [.. spec.Edge.AllVertices()];
@@ -144,15 +200,15 @@ internal static partial class FilletLimits
     }
 
     // For the tests: the shape with its seams moved, as the stage would ask ChFi3d of it
-    internal static Shape? ReseamedForTests(Shape shape, FilletSpec[] specs) => Reseam(shape, specs)?.Remade;
+    internal static Shape? ReseamedForTests(Shape shape, EdgeFillet[] specs) => Reseam(shape, specs)?.Remade;
 
     // The shape with each cylinder's, cone's or sphere's seam that ends at a vertex of an edge asked for moved away; the same solid
-    private static (Shape Remade, ReShape Reshape, History History)? Reseam(Shape shape, FilletSpec[] specs)
+    private static (Shape Remade, ReShape Reshape, History History)? Reseam(Shape shape, EdgeFillet[] specs)
     {
         // The faces whose seam ends at a vertex of an edge asked for
         var ends = new HashSet<Shape>(ShapeHasher.Instance);
         var asked = new HashSet<Shape>(ShapeHasher.Instance);
-        foreach (FilletSpec spec in specs)
+        foreach (EdgeFillet spec in specs)
         {
             asked.Add(spec.Edge);
             foreach (Vertex vertex in spec.Edge.AllVertices())
@@ -187,7 +243,7 @@ internal static partial class FilletLimits
             return null;
         }
         Shape remade = reshape.Apply(shape);
-        if (remade.IsNull || remade.AllSolids().Length != 1 || Validity.Problem(remade, "The fillet") is not null)
+        if (remade.IsDefault || remade.AllSolids().Length != 1 || Validity.Problem(remade, "The fillet") is not null)
         {
             return null;
         }
@@ -219,15 +275,15 @@ internal static partial class FilletLimits
         // A seam is an edge the face uses twice; an edge with two curves on it used once (a boundary along the seam's line, as
         // Booleans leave) is an edge like any other, with the curve of the side it's used on
         var times = new Dictionary<Shape, int>(ShapeHasher.Instance);
-        for (var all = new Explorer(face, ShapeType.Edge); all.More(); all.Next())
+        for (var all = new Explorer(face, ShapeKind.Edge); all.More(); all.Next())
         {
             times[all.Current()] = times.GetValueOrDefault(all.Current()) + 1;
         }
         bool IsSeam(Edge edge) => times.GetValueOrDefault(edge) == 2 && Tool.IsClosed(edge, face);
         static bool RoundTheAxis(Curve2D curve) => curve is LineCurve2D line && Math.Abs(Math.Abs(line.Direction.X) - 1) <= 1e-12;
-        for (var wires = new Explorer(face, ShapeType.Wire); wires.More(); wires.Next())
+        for (var wires = new Explorer(face, ShapeKind.Wire); wires.More(); wires.Next())
         {
-            for (var edges = new Explorer(wires.Current(), ShapeType.Edge); edges.More(); edges.Next())
+            for (var edges = new Explorer(wires.Current(), ShapeKind.Edge); edges.More(); edges.Next())
             {
                 Edge edge = ShapeCasts.Edge(edges.Current());
                 if (IsSeam(edge))
@@ -360,7 +416,7 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        var turned = (Surface)surface.Rotated(surface.Axis, surface.Position.IsDirect ? at : -at);
+        var turned = (Surface)surface.Rotated(surface.Axis, surface.CoordinateSystem.IsRightHanded ? at : -at);
         var copy = new Face();
         builder.MakeFace(ref copy, turned, location, Tool.Tolerance(face));
 
@@ -373,7 +429,7 @@ internal static partial class FilletLimits
             Edge edge = ShapeCasts.Edge(whole.Oriented(Orientation.Forward));
             var line = (LineCurve2D)Tool.CurveOnSurface(edge, face, out double first, out double last)!;
             double du = line.Direction.X;
-            double u0 = line.Location.X;
+            double u0 = line.Origin.X;
             if (points.Any(c => c.IsSame(edge)))
             {
                 Exploration.Vertices(edge, out Vertex own, out _);
@@ -384,7 +440,7 @@ internal static partial class FilletLimits
                 builder.Range(again, first, last);
                 builder.Degenerated(again, true);
                 reshape.Replace(edge, again);
-                ends.Add((edge, [again], own, Tool.Pnt(own), line.Location.Y));
+                ends.Add((edge, [again], own, Tool.Pnt(own), line.Origin.Y));
                 continue;
             }
             double t = first + Wrap((at - (u0 + du * first)) * du);
@@ -404,7 +460,7 @@ internal static partial class FilletLimits
                 builder.UpdateEdge(remade, (Curve2D)line.Translated(new Vector2D(target - ut, 0)), copy, Tool.Tolerance(edge));
                 builder.Range(remade, t, t + turn);
                 reshape.Replace(edge, remade);
-                ends.Add((edge, [remade], vertex, p, line.Location.Y));
+                ends.Add((edge, [remade], vertex, p, line.Origin.Y));
                 continue;
             }
             if (t <= first + 1e-9 || t >= last - 1e-9)
@@ -426,7 +482,7 @@ internal static partial class FilletLimits
             builder.Add(both, before);
             builder.Add(both, after);
             reshape.Replace(edge, both);
-            ends.Add((edge, [before, after], vertex, p, line.Location.Y));
+            ends.Add((edge, [before, after], vertex, p, line.Origin.Y));
         }
         if (ends.Count != 2)
         {
@@ -438,12 +494,12 @@ internal static partial class FilletLimits
         Curve3D along3d;
         if (surface is SphericalSurface sphere)
         {
-            Point3D centre = sphere.Location;
+            Point3D centre = sphere.Origin;
             Point3D on = surface.Value(at, v0);
             Vector3D radial = new(centre, surface.Value(at, 0)), up = new(centre, surface.Value(at, Math.PI / 2));
             Vector3D onwards = (radial * -Math.Sin(v0) + up * Math.Cos(v0)) * Math.Sign(v1 - v0);
             var from = new Direction3D(new Vector3D(centre, on));
-            along3d = new CircleCurve3D(new Frame3D(centre, from.Crossed(new Direction3D(onwards)), from), sphere.Radius);
+            along3d = new CircleCurve3D(new Frame3D(centre, from.Cross(new Direction3D(onwards)), from), sphere.Radius);
         }
         else
         {

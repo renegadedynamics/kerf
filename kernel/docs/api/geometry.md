@@ -162,7 +162,7 @@ double radius = ((CircleCurve3D)arc.Basis).Radius;
 ```
 
 ```csharp
-if (surface.TryGetPlane(Tolerances.Confusion, out Plane3D plane))
+if (surface.TryGetPlane(Tolerances.Linear, out Plane3D plane))
     Console.WriteLine(plane.Normal);
 ```
 
@@ -178,10 +178,10 @@ double gap = nearest.IsEmpty ? double.NaN : nearest[0].Distance;
 | `gp_Pnt`, `gp_Vec`, `gp_Dir`, `gp_Ax1`/`2`/`3`, `gp_Trsf`… | The values above (README section 4) |
 | `gp_Pnt.X()`, `SetX(…)`, `Coord()` | `X` property; `WithX(…)`; no `gp_XYZ` in public |
 | `gp::Origin()`, `gp::DZ()` | `Point3D.Origin`, `Direction3D.Z` |
-| `gp_Quaternion` | `Transform3D.Rotation(…)`, `GetEulerAngles(…)` |
+| `gp_Quaternion` | `Transform3D.Rotation(…)`, `ToEulerAngles(…)` |
 | `Geom_Curve.D0/D1/D2/D3/DN` and `ResD1…ResD3` | `Evaluate`, `Derivatives(u, order)` → `CurveDerivatives` |
-| `Geom_BSplineCurve.Pole(i)`, `NbPoles()`, `Poles(TColgp_Array1OfPnt)` | `Poles[i - 1]`, `Poles.Length`, `Poles` span |
-| `Geom_BSplineCurve.SetPole`, `Segment`, `IncreaseDegree` (internal mutators) | `WithPole`, `Segment`, `WithDegree` (copies) |
+| `Geom_BSplineCurve.Pole(i)`, `NbPoles()`, `Poles(TColgp_Array1OfPnt)` | `ControlPoints[i - 1]`, `ControlPoints.Length`, `ControlPoints` span |
+| `Geom_BSplineCurve.SetPole`, `Segment`, `IncreaseDegree` (internal mutators) | `WithControlPoint`, `Segment`, `WithDegree` (copies) |
 | `GeomAdaptor_Curve`, `GeomAdaptor_Surface` | The curve's and surface's own members |
 | `GC_MakeArcOfCircle`, `…OfEllipse/Hyperbola/Parabola`, `GC_MakeSegment` | `TrimmedCurve3D.ArcThrough`, `Arc`, `Segment` |
 | `gce_Make…` | The values' constructors and factories |
@@ -193,7 +193,7 @@ double gap = nearest.IsEmpty ? double.NaN : nearest[0].Distance;
 | `GeomLib_IsPlanarSurface` | `Surface.TryGetPlane` |
 | `GeomAPI.To2d/To3d` | `ToCurve2D`, `ToCurve3D` |
 | `Bnd_Box`, `Bnd_OBB` | `BoundingBox`, `OrientedBox` (values; built by Measurement) |
-| `Precision.Confusion()` | `Tolerances.Confusion` |
+| `Precision.Confusion()` | `Tolerances.Linear` |
 | `TColgp_Array1OfPnt`, `TColStd_Array1OfReal`, `TColgp_Array2OfPnt` | `ReadOnlySpan<Point3D>`, `ReadOnlySpan<double>`, `Grid<Point3D>` |
 
 **Disappears from the public API:** `Geom_CartesianPoint`, `Geom_Direction`, `Geom_Vector`, the `…Placement` classes and
@@ -205,5 +205,5 @@ double gap = nearest.IsEmpty ? double.NaN : nearest[0].Distance;
 - `Curve3D`/`Curve2D` keep separate hierarchies (as Geom and Geom2d do); no shared generic base. Agreed by default.
 - `Interval` (a `readonly record struct` of `Min`, `Max`) is new; OCCT uses pairs of doubles and `Bnd_Range`.
 - Whether `CurveDerivatives` holds `ReadOnlySpan<Vector3D>` (any order, a `ref struct`) or three fixed fields (orders
-  1 to 3, a plain struct). Proposed: fixed fields, with `DerivativeN(u, n)` for higher orders.
+  1 to 3, a plain struct). Proposed: fixed fields, with `Derivative(u, n)` for higher orders.
 - Units: radians in the kernel throughout; the modelling layer converts degrees.

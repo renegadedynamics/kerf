@@ -38,7 +38,7 @@ internal partial class FilBuilder : FilletBuilderBase
     private SectionShape _shape;
 
     /// <summary>Initializes the builder on <paramref name="s"/>.</summary>
-    public FilBuilder(in Shape s, global::Kerf.Fillets.FilletShape fShape = global::Kerf.Fillets.FilletShape.Rational, double ta = 1.0e-2)
+    public FilBuilder(in Shape s, global::Kerf.Fillets.FilletSurfaceForm fShape = global::Kerf.Fillets.FilletSurfaceForm.Rational, double ta = 1.0e-2)
         : base(s, ta)
     {
         SetFilletShape(fShape);
@@ -117,17 +117,17 @@ internal partial class FilBuilder : FilletBuilderBase
 
     //=================================================================================================
 
-    public void SetFilletShape(global::Kerf.Fillets.FilletShape fShape)
+    public void SetFilletShape(global::Kerf.Fillets.FilletSurfaceForm fShape)
     {
         switch (fShape)
         {
-            case global::Kerf.Fillets.FilletShape.Rational:
+            case global::Kerf.Fillets.FilletSurfaceForm.Rational:
                 _shape = SectionShape.Rational;
                 break;
-            case global::Kerf.Fillets.FilletShape.QuasiAngular:
+            case global::Kerf.Fillets.FilletSurfaceForm.QuasiAngular:
                 _shape = SectionShape.QuasiAngular;
                 break;
-            case global::Kerf.Fillets.FilletShape.Polynomial:
+            case global::Kerf.Fillets.FilletSurfaceForm.Polynomial:
                 _shape = SectionShape.Polynomial;
                 break;
         }
@@ -135,19 +135,19 @@ internal partial class FilBuilder : FilletBuilderBase
 
     //=================================================================================================
 
-    public global::Kerf.Fillets.FilletShape GetFilletShape()
+    public global::Kerf.Fillets.FilletSurfaceForm GetFilletShape()
     {
-        global::Kerf.Fillets.FilletShape filshape = global::Kerf.Fillets.FilletShape.Rational;//  need to set default value
+        global::Kerf.Fillets.FilletSurfaceForm filshape = global::Kerf.Fillets.FilletSurfaceForm.Rational;//  need to set default value
         switch (_shape)
         {
             case SectionShape.Rational:
-                filshape = global::Kerf.Fillets.FilletShape.Rational;
+                filshape = global::Kerf.Fillets.FilletSurfaceForm.Rational;
                 break;
             case SectionShape.QuasiAngular:
-                filshape = global::Kerf.Fillets.FilletShape.QuasiAngular;
+                filshape = global::Kerf.Fillets.FilletSurfaceForm.QuasiAngular;
                 break;
             case SectionShape.Polynomial:
-                filshape = global::Kerf.Fillets.FilletShape.Polynomial;
+                filshape = global::Kerf.Fillets.FilletSurfaceForm.Polynomial;
                 break;
             default:
                 break;
@@ -449,8 +449,8 @@ internal partial class FilBuilder : FilletBuilderBase
                 Cylinder3D cy = AS.Cylinder();
                 ref CircSection sec1 = ref sec.ChangeValue(1);
                 ref CircSection sec2 = ref sec.ChangeValue(2);
-                sec1.Set(global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cy.Position, cy.Radius, v1), u1, u2);
-                sec2.Set(global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cy.Position, cy.Radius, v2), u1, u2);
+                sec1.Set(global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cy.CoordinateSystem, cy.Radius, v1), u1, u2);
+                sec2.Set(global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cy.CoordinateSystem, cy.Radius, v2), u1, u2);
             }
             break;
             case SurfaceKind.Torus: {
@@ -471,7 +471,7 @@ internal partial class FilBuilder : FilletBuilderBase
                 {
                     ref CircSection isec = ref sec.ChangeValue(i);
                     double u = u1 + (i - 1) * (u2 - u1) / (n - 1);
-                    isec.Set(global::Kerf.Engine.Geometry.ElSLib.TorusUIso(to.Position, majr, minr, u), v1, v2);
+                    isec.Set(global::Kerf.Engine.Geometry.ElSLib.TorusUIso(to.CoordinateSystem, majr, minr, u), v1, v2);
                 }
             }
             break;
@@ -493,7 +493,7 @@ internal partial class FilBuilder : FilletBuilderBase
                 {
                     ref CircSection isec = ref sec.ChangeValue(i);
                     double u = u1 + (i - 1) * (u2 - u1) / (n - 1);
-                    isec.Set(global::Kerf.Engine.Geometry.ElSLib.SphereUIso(sp.Position, rad, u), v1, v2);
+                    isec.Set(global::Kerf.Engine.Geometry.ElSLib.SphereUIso(sp.CoordinateSystem, rad, u), v1, v2);
                 }
             }
             break;
@@ -1354,7 +1354,7 @@ internal partial class FilBuilder : FilletBuilderBase
                     if (!EnvelopeCornersBuilt)
                     {
                         spine.SetErrorStatus(ErrorStatus.EnvelopeCorner);
-                        throw new FailureException("PerformSurf : the radius changes where the path of the ball's centre has a corner");
+                        throw new FailureException("PerformSurf : the radius changes where the path of the ball's center has a corner");
                     }
 
                     // Past the tolerance the two surfaces are left ending on their own circles, and the corner is
@@ -1404,7 +1404,7 @@ internal partial class FilBuilder : FilletBuilderBase
                 && gap * gap > 2.0 * radius * _tolapp3d)
             {
                 spine.SetErrorStatus(ErrorStatus.EnvelopeCorner);
-                throw new FailureException("PerformSurf : the radius changes where the centre's path has a corner");
+                throw new FailureException("PerformSurf : the radius changes where the center's path has a corner");
             }
         }
     }
@@ -1755,8 +1755,8 @@ internal partial class FilBuilder : FilletBuilderBase
         iSurf = @ref.Surf();
         Surface? surf = dStr.Surface(iSurf).Surface();
         surf.ParameterBounds(out uFirst, out uLast, out vFirst, out vLast);
-        Curve3D? courbe1 = surf.UIso(uFirst);
-        Curve3D? courbe2 = surf.UIso(uLast);
+        Curve3D? courbe1 = surf.UIsoCurve(uFirst);
+        Curve3D? courbe2 = surf.UIsoCurve(uLast);
         SearchSing fonc = new(courbe1, courbe2);
 
         NCollection_Sequence<double> lesVi = new();
@@ -1810,7 +1810,7 @@ internal partial class FilBuilder : FilletBuilderBase
                     // vanishes at every local minimum, including regular narrow fillets: split only where the width is nothing (decision 2973)
                     courbe1.D0(racine, out Point3D at1);
                     courbe2.D0(racine, out Point3D at2);
-                    if (at1.SquareDistanceTo(at2) < _tolapp3d * _tolapp3d)
+                    if (at1.DistanceSquaredTo(at2) < _tolapp3d * _tolapp3d)
                     {
                         // the solution (avoiding the risks of confusion)
                         if (lesVi.Length() == 0)

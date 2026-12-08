@@ -1265,7 +1265,7 @@ internal sealed class Delaun
 
         Vector2D refLinkDir = new(pivotVertex.Coord() - startEdgeVertexS.Coord());
 
-        if (refLinkDir.SquareMagnitude < Precision2)
+        if (refLinkDir.MagnitudeSquared < Precision2)
         {
             return true;
         }
@@ -1433,7 +1433,7 @@ internal sealed class Delaun
 
             Vector2D curLinkDir = new(GetVertex(otherNode).Coord() - pivotVertex.Coord());
 
-            if (curLinkDir.SquareMagnitude < Precision2)
+            if (curLinkDir.MagnitudeSquared < Precision2)
             {
                 deadLinks.Add(neighbourLinkId);
                 continue;
@@ -1771,7 +1771,7 @@ internal sealed class Delaun
 
         MeshVertex firstVertex = GetVertex(polygonVertices[0]);
         Vector2D prevVertexDir = new(firstVertex.Coord() - centerPointXY);
-        if (prevVertexDir.SquareMagnitude < Precision2)
+        if (prevVertexDir.MagnitudeSquared < Precision2)
         {
             return true;
         }
@@ -1782,7 +1782,7 @@ internal sealed class Delaun
             MeshVertex polyVertex = GetVertex(polygonVertices[polyIt]);
 
             Vector2D curVertexDir = new(polyVertex.Coord() - centerPointXY);
-            if (curVertexDir.SquareMagnitude < Precision2)
+            if (curVertexDir.MagnitudeSquared < Precision2)
             {
                 return true;
             }
@@ -2032,8 +2032,8 @@ internal sealed class Delaun
                         return;
                     }
 
-                    double dist1 = intPnt.SquareDistanceTo(nextPnts[0]);
-                    double dist2 = intPnt.SquareDistanceTo(nextPnts[1]);
+                    double dist1 = intPnt.DistanceSquaredTo(nextPnts[0]);
+                    double dist2 = intPnt.DistanceSquaredTo(nextPnts[1]);
 
                     // Choose node with lower distance
                     bool isCloseToStart = (dist1 < dist2);

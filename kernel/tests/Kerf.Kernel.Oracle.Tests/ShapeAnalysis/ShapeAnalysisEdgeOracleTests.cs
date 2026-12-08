@@ -8,7 +8,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Xunit.Abstractions;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Engine.Exchange.Brep.FormatVersion;
 
 namespace Kerf.Kernel.Oracle.Tests;
@@ -74,7 +74,7 @@ public class ShapeAnalysisEdgeOracleTests(ITestOutputHelper output) : IDisposabl
             var aPSae = new EdgeAnalysis();
 
             var aNFExp = new N.TopExp_Explorer(aNS, N.TopAbs_ShapeEnum.TopAbs_FACE);
-            var aPFExp = new Explorer(aPS, ShapeType.Face);
+            var aPFExp = new Explorer(aPS, ShapeKind.Face);
             int aFaceIndex = 0;
             for (; aNFExp.More(); aNFExp.Next(), aPFExp.Next(), aFaceIndex++)
             {
@@ -86,7 +86,7 @@ public class ShapeAnalysisEdgeOracleTests(ITestOutputHelper output) : IDisposabl
                 Surface? aPSurf = Tool.Surface(aPF, out Placement aPLoc);
 
                 var aNEExp = new N.TopExp_Explorer(aNF, N.TopAbs_ShapeEnum.TopAbs_EDGE);
-                var aPEExp = new Explorer(aPF, ShapeType.Edge);
+                var aPEExp = new Explorer(aPF, ShapeKind.Edge);
                 N.TopoDS_Edge? aNPrev = null;
                 Edge aPPrev = new();
                 int anEdgeIndex = 0;
@@ -140,14 +140,14 @@ public class ShapeAnalysisEdgeOracleTests(ITestOutputHelper output) : IDisposabl
         // vertices
         N.TopoDS_Vertex aNV1 = n.FirstVertex(aNE), aNV2 = n.LastVertex(aNE);
         Vertex aPV1 = p.FirstVertex(aPE), aPV2 = p.LastVertex(aPE);
-        SameBool(o, aNV1.IsNull(), aPV1.IsNull, w + ", FirstVertex null");
-        SameBool(o, aNV2.IsNull(), aPV2.IsNull, w + ", LastVertex null");
-        if (!aPV1.IsNull)
+        SameBool(o, aNV1.IsNull(), aPV1.IsDefault, w + ", FirstVertex null");
+        SameBool(o, aNV2.IsNull(), aPV2.IsDefault, w + ", LastVertex null");
+        if (!aPV1.IsDefault)
         {
             o.Same(N.BRep_Tool.Pnt(aNV1), Tool.Pnt(aPV1), w + ", FirstVertex");
             o.Same((int)aNV1.Orientation(), (int)aPV1.Orientation, w + ", FirstVertex orientation");
         }
-        if (!aPV2.IsNull)
+        if (!aPV2.IsDefault)
         {
             o.Same(N.BRep_Tool.Pnt(aNV2), Tool.Pnt(aPV2), w + ", LastVertex");
             o.Same((int)aNV2.Orientation(), (int)aPV2.Orientation, w + ", LastVertex orientation");

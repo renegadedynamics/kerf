@@ -42,7 +42,7 @@ internal class Frenet : TrihedronLaw
     {
         double norma = f.Magnitude;
         Vector3D result = (d2F - 2 * df * (f * df) / (norma * norma)) / norma
-                        - f * ((df.SquareMagnitude + f * d2F - 3 * (f * df) * (f * df) / (norma * norma))
+                        - f * ((df.MagnitudeSquared + f * d2F - 3 * (f * df) * (f * df) / (norma * norma))
                                / (norma * norma * norma));
         return result;
     }
@@ -359,7 +359,7 @@ internal class Frenet : TrihedronLaw
         double infCOS = Math.Cos(global::Kerf.Engine.Foundation.Precision.Angular()); // 0.99999995
         double tol = Constants.Resolution();
 
-        Vector3D axis = tangent.Crossed(newTangent);
+        Vector3D axis = tangent.Cross(newTangent);
 
         double nt = axis.Magnitude;
         if (nt <= tol)
@@ -543,7 +543,7 @@ internal class Frenet : TrihedronLaw
         else
         {
             tangent = tangent / ndu;
-            biNormal = tangent.Crossed(biNormal);
+            biNormal = tangent.Cross(biNormal);
 
             norm = biNormal.Magnitude;
             if (norm <= Constants.Resolution())
@@ -557,7 +557,7 @@ internal class Frenet : TrihedronLaw
             }
 
             normal = biNormal;
-            normal = normal.Crossed(tangent);
+            normal = normal.Cross(tangent);
         }
 
         return true;
@@ -580,7 +580,7 @@ internal class Frenet : TrihedronLaw
         _trimmed!.D3(theParam, out _p, out Vector3D dc1, out Vector3D dc2, out Vector3D dc3);
         tangent = dc1.Normalized();
 
-        if (tangent.Crossed(dc2).Magnitude <= Constants.Resolution())
+        if (tangent.Cross(dc2).Magnitude <= Constants.Resolution())
         {
             Frame3D axe = new Frame3D(new Point3D(0, 0, 0), new Direction3D(tangent));
             normal = normal.WithXYZ(axe.XDirection.XYZ());
@@ -592,20 +592,20 @@ internal class Frenet : TrihedronLaw
         }
         else
         {
-            biNormal = tangent.Crossed(dc2).Normalized();
+            biNormal = tangent.Cross(dc2).Normalized();
         }
 
-        normal = biNormal.Crossed(tangent);
+        normal = biNormal.Cross(tangent);
 
         dTangent = FDeriv(dc1, dc2);
 
         Vector3D instead_DC1, instead_DC2;
-        instead_DC1 = tangent.Crossed(dc2);
-        instead_DC2 = dTangent.Crossed(dc2) + tangent.Crossed(dc3);
+        instead_DC1 = tangent.Cross(dc2);
+        instead_DC2 = dTangent.Cross(dc2) + tangent.Cross(dc3);
 
         dBiNormal = FDeriv(instead_DC1, instead_DC2);
 
-        dNormal = dBiNormal.Crossed(tangent) + biNormal.Crossed(dTangent);
+        dNormal = dBiNormal.Cross(tangent) + biNormal.Cross(dTangent);
         return true;
     }
 
@@ -629,7 +629,7 @@ internal class Frenet : TrihedronLaw
 
         tangent = dc1.Normalized();
 
-        if (tangent.Crossed(dc2).Magnitude <= Constants.Resolution())
+        if (tangent.Cross(dc2).Magnitude <= Constants.Resolution())
         {
             Frame3D axe = new Frame3D(new Point3D(0, 0, 0), new Direction3D(tangent));
             normal = normal.WithXYZ(axe.XDirection.XYZ());
@@ -644,25 +644,25 @@ internal class Frenet : TrihedronLaw
         }
         else
         {
-            biNormal = tangent.Crossed(dc2).Normalized();
+            biNormal = tangent.Cross(dc2).Normalized();
         }
 
-        normal = biNormal.Crossed(tangent);
+        normal = biNormal.Cross(tangent);
 
         dTangent = FDeriv(dc1, dc2);
         d2Tangent = DDeriv(dc1, dc2, dc3);
 
         Vector3D instead_DC1, instead_DC2, instead_DC3;
-        instead_DC1 = tangent.Crossed(dc2);
-        instead_DC2 = dTangent.Crossed(dc2) + tangent.Crossed(dc3);
-        instead_DC3 = d2Tangent.Crossed(dc2) + 2 * dTangent.Crossed(dc3) + tangent.Crossed(dc4);
+        instead_DC1 = tangent.Cross(dc2);
+        instead_DC2 = dTangent.Cross(dc2) + tangent.Cross(dc3);
+        instead_DC3 = d2Tangent.Cross(dc2) + 2 * dTangent.Cross(dc3) + tangent.Cross(dc4);
 
         dBiNormal = FDeriv(instead_DC1, instead_DC2);
         d2BiNormal = DDeriv(instead_DC1, instead_DC2, instead_DC3);
 
-        dNormal = dBiNormal.Crossed(tangent) + biNormal.Crossed(dTangent);
+        dNormal = dBiNormal.Cross(tangent) + biNormal.Cross(dTangent);
 
-        d2Normal = d2BiNormal.Crossed(tangent) + 2 * dBiNormal.Crossed(dTangent) + biNormal.Crossed(d2Tangent);
+        d2Normal = d2BiNormal.Cross(tangent) + 2 * dBiNormal.Cross(dTangent) + biNormal.Cross(d2Tangent);
 
         return true;
     }
@@ -754,8 +754,8 @@ internal class Frenet : TrihedronLaw
         aNormal /= num + 1;
 
         aTangent = aTangent.Normalized();
-        aBiNormal = aTangent.Crossed(aNormal).Normalized();
-        aNormal = aBiNormal.Crossed(aTangent);
+        aBiNormal = aTangent.Cross(aNormal).Normalized();
+        aNormal = aBiNormal.Cross(aTangent);
     }
 
     public override bool IsConstant => _curve!.GetType() == Line;
@@ -816,12 +816,12 @@ internal class Frenet : TrihedronLaw
         i++;
         for (; i <= maxN; i++)
         {
-            biNormal = tangent.Crossed(_trimmed!.DN(u, i));
+            biNormal = tangent.Cross(_trimmed!.DN(u, i));
             double magn = biNormal.Magnitude;
             if (magn > global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 // modified by jgv, 12.08.03 for OCC605 ////
-                Vector3D nextBiNormal = tangent.Crossed(_trimmed.DN(u, i + 1));
+                Vector3D nextBiNormal = tangent.Cross(_trimmed.DN(u, i + 1));
                 if (nextBiNormal.Magnitude > magn)
                 {
                     i++;
@@ -864,7 +864,7 @@ internal class Frenet : TrihedronLaw
         tangent *= tFlag;
         biNormal *= bnFlag;
         normal = biNormal;
-        normal = normal.Crossed(tangent);
+        normal = normal.Cross(tangent);
 
         return true;
     }
@@ -884,8 +884,8 @@ internal class Frenet : TrihedronLaw
         dTangent = FDeriv(f, df);
 
         dtmp = _trimmed.DN(param, k);
-        f = tangent.Crossed(dtmp);
-        df = dTangent.Crossed(dtmp) + tangent.Crossed(_trimmed.DN(param, k + 1));
+        f = tangent.Cross(dtmp);
+        df = dTangent.Cross(dtmp) + tangent.Cross(_trimmed.DN(param, k + 1));
         dBiNormal = FDeriv(f, df);
 
         if (tFlag < 0)
@@ -900,8 +900,8 @@ internal class Frenet : TrihedronLaw
             dBiNormal = -dBiNormal;
         }
 
-        normal = biNormal.Crossed(tangent);
-        dNormal = dBiNormal.Crossed(tangent) + biNormal.Crossed(dTangent);
+        normal = biNormal.Cross(tangent);
+        dNormal = dBiNormal.Cross(tangent) + biNormal.Cross(dTangent);
 
         return true;
     }
@@ -925,9 +925,9 @@ internal class Frenet : TrihedronLaw
 
         dtmp1 = _trimmed.DN(param, k);
         dtmp2 = _trimmed.DN(param, k + 1);
-        f = tangent.Crossed(dtmp1);
-        df = dTangent.Crossed(dtmp1) + tangent.Crossed(dtmp2);
-        d2F = d2Tangent.Crossed(dtmp1) + 2 * dTangent.Crossed(dtmp2) + tangent.Crossed(_trimmed.DN(param, k + 2));
+        f = tangent.Cross(dtmp1);
+        df = dTangent.Cross(dtmp1) + tangent.Cross(dtmp2);
+        d2F = d2Tangent.Cross(dtmp1) + 2 * dTangent.Cross(dtmp2) + tangent.Cross(_trimmed.DN(param, k + 2));
         dBiNormal = FDeriv(f, df);
         d2BiNormal = DDeriv(f, df, d2F);
 
@@ -945,9 +945,9 @@ internal class Frenet : TrihedronLaw
             d2BiNormal = -d2BiNormal;
         }
 
-        normal = biNormal.Crossed(tangent);
-        dNormal = dBiNormal.Crossed(tangent) + biNormal.Crossed(dTangent);
-        d2Normal = d2BiNormal.Crossed(tangent) + 2 * dBiNormal.Crossed(dTangent) + biNormal.Crossed(d2Tangent);
+        normal = biNormal.Cross(tangent);
+        dNormal = dBiNormal.Cross(tangent) + biNormal.Cross(dTangent);
+        d2Normal = d2BiNormal.Cross(tangent) + 2 * dBiNormal.Cross(dTangent) + biNormal.Cross(d2Tangent);
 
         return true;
     }

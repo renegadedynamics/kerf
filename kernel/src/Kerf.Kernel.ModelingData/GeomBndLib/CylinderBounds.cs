@@ -47,7 +47,7 @@ internal sealed class CylinderBounds : SurfaceBounds.ISurfaceEvaluator
                                         ref Box box)
     {
         // Add circle at VMin.
-        Circle3D c = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.Position, cyl.Radius, vMin);
+        Circle3D c = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.CoordinateSystem, cyl.Radius, vMin);
         box.Add(CircleBounds.Box(c, uMin, uMax, 0.0));
 
         // Add circle at VMax by translating.
@@ -72,7 +72,7 @@ internal sealed class CylinderBounds : SurfaceBounds.ISurfaceEvaluator
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(vMax))
             {
                 // Fully infinite V: add the arc at V=0 to give the box finite radial extent.
-                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.Position, cyl.Radius, 0.0);
+                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.CoordinateSystem, cyl.Radius, 0.0);
                 box.Add(CircleBounds.Box(c, uMin, uMax, 0.0));
                 InfiniteHelpers.OpenMinMax(dir, ref box);
             }
@@ -87,7 +87,7 @@ internal sealed class CylinderBounds : SurfaceBounds.ISurfaceEvaluator
             if (global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(vMax))
             {
                 // Reversed infinite V: add the arc at V=0 to give the box finite radial extent.
-                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.Position, cyl.Radius, 0.0);
+                Circle3D c = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(cyl.CoordinateSystem, cyl.Radius, 0.0);
                 box.Add(CircleBounds.Box(c, uMin, uMax, 0.0));
                 InfiniteHelpers.OpenMinMax(dir, ref box);
             }

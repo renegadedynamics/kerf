@@ -19,7 +19,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 /// </summary>
 public class ConeApexWayTests
 {
-    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, Intersection = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
     private static readonly OffsetOptions Round = OffsetOptions.Default;
 
     private static readonly Transform3D Mirror = Transform3D.Mirror(new Frame3D(new Point3D(3, 0, 0), new Direction3D(1, 0.3, 0.2)));
@@ -102,7 +102,7 @@ public class ConeApexWayTests
                 // A shell with more than the cone's side, thickened inwards with round joins, isn't built (a compound: OCCT's
                 // offset, as before this branch, forward and turned round alike); it is loud, and the mitred one is exact
                 Assert.False(inRound.IsSuccess, $"{row} {place} {form} in round: pin the new outcome");
-                Assert.Equal(OffsetOperations.Failed, inRound.Error!.Code);
+                Assert.Equal(OffsetDiagnostics.Failed, inRound.Error!.Code);
             }
         }
     }
@@ -112,31 +112,31 @@ public class ConeApexWayTests
     {
         var surface = face.ToSurface();
         var (u, v) = surface.Bounds;
-        double um = (u.Min + u.Max) / 2, vm = (v.Min + v.Max) / 2;
+        double um = (u.Minimum + u.Maximum) / 2, vm = (v.Minimum + v.Maximum) / 2;
         Point3D p = surface.Evaluate(um, vm);
         Assert.True(surface.TryGetCone(out Cone3D cone));
         var axis = new Vector3D(cone.Axis.Direction);
-        var from = new Vector3D(cone.Axis.Location, p);
+        var from = new Vector3D(cone.Axis.Origin, p);
         return new Vector3D(surface.Normal(um, vm)).Dot(from - axis * from.Dot(axis)) > 0 ? 1 : -1;
     }
 
     // Exact, or not a success: a failure or a warning-free result of another size is what can't happen
-    private static void NeverWrong(double expected, Result<Built<Solid>> made, string what)
+    private static void NeverWrong(double expected, Result<ShapeWithHistory<Solid>> made, string what)
     {
-        if (made.TryGetValue(out Built<Solid>? built) && !made.Diagnostics.Any(d => d.Code == OffsetOperations.JoinChanged))
+        if (made.TryGetValue(out ShapeWithHistory<Solid>? built) && !made.Diagnostics.Any(d => d.Code == OffsetDiagnostics.JoinChanged))
         {
             Assert.Equal(expected, built.Shape.IntegrateVolume(), 1e-7 * expected);
         }
         else
         {
-            Assert.True(made.Diagnostics.Any(d => d.Code == OffsetOperations.JoinChanged) || !made.IsSuccess, what);
+            Assert.True(made.Diagnostics.Any(d => d.Code == OffsetDiagnostics.JoinChanged) || !made.IsSuccess, what);
         }
     }
 
-    private static void Exactly(double expected, Result<Built<Solid>> made, string what)
+    private static void Exactly(double expected, Result<ShapeWithHistory<Solid>> made, string what)
     {
         Assert.True(made.IsSuccess, $"{what}: {made.Error?.Code} {made.Error?.Message}");
-        Assert.DoesNotContain(made.Diagnostics, d => d.Code == OffsetOperations.JoinChanged);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
         Assert.Equal(expected, made.Value.Shape.IntegrateVolume(), 1e-7 * expected);
     }
 
@@ -192,7 +192,7 @@ public class ConeApexWayTests
                 }
                 else
                 {
-                    NeverWrong(exact, made.Map(static b => new Built<Solid>((Solid)b.Shape.AllSolids().Single(), b.History)), $"{place} {distance}");
+                    NeverWrong(exact, made.Map(static b => new ShapeWithHistory<Solid>((Solid)b.Shape.AllSolids().Single(), b.History)), $"{place} {distance}");
                 }
             }
         }
@@ -224,7 +224,7 @@ public class ConeApexWayTests
     {
         var surface = face.ToSurface();
         var (u, v) = surface.Bounds;
-        double um = (u.Min + u.Max) / 2, vm = (v.Min + v.Max) / 2;
+        double um = (u.Minimum + u.Maximum) / 2, vm = (v.Minimum + v.Maximum) / 2;
         Point3D p = surface.Evaluate(um, vm);
         return new Vector3D(surface.Normal(um, vm)).Dot(new Vector3D(p.X, p.Y, 0)) > 0 ? 1 : -1;
     }

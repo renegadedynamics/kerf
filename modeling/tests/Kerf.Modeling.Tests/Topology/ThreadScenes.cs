@@ -102,14 +102,14 @@ internal static class ThreadScenes
         int turns = (int)Math.Ceiling((1.5 * Pitch - first) / Pitch);
         Solid screw = Screw(HoleMajor, HoleMinor, inner, turns, first);
         double coreBottom = first + 0.75 * Pitch, coreTop = first + turns * Pitch - 0.75 * Pitch;
-        Part coreCylinder = new Cylinder(core, coreTop - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Min))
+        Part coreCylinder = new Cylinder(core, coreTop - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
             .Moved(new Location(new Vector3D(0, 0, coreBottom)));
-        Part box = new Box(20, 20, thickness, align: new Alignment(Align.Center, Align.Center, Align.Max));
+        Part box = new Box(20, 20, thickness, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
         return box.Subtract([(Shape)screw, coreCylinder.Shape]).Value;
     }
 
     // A tool turned about Z by an angle in radians
-    private static Shape Turned(Shape tool, double angle) => new Part(tool).Rotate(Axis.Z, angle * 180 / Math.PI).Shape;
+    private static Shape Turned(Shape tool, double angle) => new Part(tool).Rotated(Axis.Z, angle * 180 / Math.PI).Shape;
 
     // The turn Swarf gives a right-hand tool on Z whose frame is at height `origin` and whose screw starts at `bottom` in it,
     // so that the form's crest is at height 0 at angle 0 whichever way it was made: a hole and its bolt are one helix
@@ -135,23 +135,23 @@ internal static class ThreadScenes
         double radius = HoleMajor + Pitch / 2, bottom = -thickness - 1.5 * Pitch;
         double inner = HoleMinor / 2, core = (inner + HoleMinor) / 2, coreBottom = bottom + 1.25 * Pitch;
         Solid screw = Screw(HoleMajor, HoleMinor, inner, TurnsReaching(bottom, 1.5 * Pitch), bottom + Pitch / 2);
-        Part coreCylinder = new Cylinder(core, Pitch / 2 - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Min))
+        Part coreCylinder = new Cylinder(core, Pitch / 2 - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
             .Moved(new Location(new Vector3D(0, 0, coreBottom)));
-        Part blank = new Cylinder(radius, thickness, align: new Alignment(Align.Center, Align.Center, Align.Max));
+        Part blank = new Cylinder(radius, thickness, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
         Part sleeve = blank.Subtract([(Shape)screw, coreCylinder.Shape]).Value;
         double tip = HoleMinor * 0.625, mouth = HoleMajor + Pitch / 4, low = tip - mouth;
         Part start = leadIn
-            ? new Cone(tip, mouth + Pitch, Pitch - low, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, low)))
-            : new Cylinder(HoleMajor + hair, Pitch + Pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, -Pitch / 16)));
-        Part exit = new Cylinder(HoleMajor + hair, Pitch + Pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Max))
+            ? new Cone(tip, mouth + Pitch, Pitch - low, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, low)))
+            : new Cylinder(HoleMajor + hair, Pitch + Pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, -Pitch / 16)));
+        Part exit = new Cylinder(HoleMajor + hair, Pitch + Pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Maximum))
             .Moved(new Location(new Vector3D(0, 0, -thickness + Pitch / 16)));
         sleeve = sleeve.Subtract([start.Shape, exit.Shape]).Value;
 
-        Part box = new Box(20, 20, thickness, align: new Alignment(Align.Center, Align.Center, Align.Max));
-        Part bore = new Cylinder(radius, thickness + 1, align: new Alignment(Align.Center, Align.Center, Align.Max)).Moved(new Location(new Vector3D(0, 0, 1)));
+        Part box = new Box(20, 20, thickness, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
+        Part bore = new Cylinder(radius, thickness + 1, align: new Alignment(Align.Center, Align.Center, Align.Maximum)).Moved(new Location(new Vector3D(0, 0, 1)));
         Part bored = box.Subtract([bore.Shape]).Value;
         var placed = new Part(Turned(sleeve.Shape, Phase(0, bottom)));
-        bool Spent(Face f) => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Math.Abs(r - radius) < 1e-7;
+        bool Spent(Face f) => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Math.Abs(r - radius) < 1e-7;
         var faces = bored.Faces().Where(f => !Spent(f)).Concat(placed.Faces().Where(f => !Spent(f))).ToList();
         return new Part(Solid.Make(Shell.Make(faces, 1e-6))).Clean();
     }
@@ -167,7 +167,7 @@ internal static class ThreadScenes
         double bottom = -(high - low) - 1.5 * Pitch, wall = Major / 2 + Pitch / 2;
         Solid screw = Screw(BoltMajor, BoltMinor, wall, TurnsReaching(bottom, 1.5 * Pitch), bottom + Pitch / 2);
         var top = new Location(new Vector3D(0, 0, high));
-        Part rod = new Cylinder(Major / 2, high - low, align: new Alignment(Align.Center, Align.Center, Align.Min))
+        Part rod = new Cylinder(Major / 2, high - low, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
             .Moved(new Location(new Vector3D(0, 0, low)));
         Part bolt = rod.Subtract([new Part(Turned((Shape)screw, Phase(high, bottom))).Moved(top).Shape]).Value;
         if (!chamfer)

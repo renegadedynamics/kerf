@@ -48,7 +48,7 @@ public class IntTools_FaceFaceOracleTests(ITestOutputHelper output) : IDisposabl
     private static N.gp_Ax3 NativeAx3(Oracle theO, double theRange)
     {
         Direction3D aN = Oracle.Settled(theO.Dir());
-        Direction3D aX = Oracle.Settled(new Direction3D(new Vector3D(aN).Crossed(new Vector3D(theO.Dir()))));
+        Direction3D aX = Oracle.Settled(new Direction3D(new Vector3D(aN).Cross(new Vector3D(theO.Dir()))));
         var anAx = new CoordinateSystem(new Point3D(theO.Real(-theRange, theRange), theO.Real(-theRange, theRange),
                                          theO.Real(-theRange, theRange)), aN, aX);
         return Oracle.ToNative(anAx);

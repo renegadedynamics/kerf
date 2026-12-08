@@ -70,7 +70,7 @@ internal sealed class BuildFaceBuilder
         // Fills up map <mapVon1E>, with vertices of W, connected to only one edge
         IndexedMap<Shape, NCollection_List<Shape>> mapVedges =
             new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(w, ShapeType.Vertex, global::Kerf.Topology.ShapeType.Edge, mapVedges);
+        Exploration.MapShapesAndAncestors(w, ShapeKind.Vertex, global::Kerf.Topology.ShapeKind.Edge, mapVedges);
         int nV = mapVedges.Count;
 
         for (int i = 0; i < nV; i++)
@@ -232,7 +232,7 @@ internal sealed class BuildFaceBuilder
                 else if (res == Unclosedw)
                 {
                     Explorer ex = new();
-                    for (ex.Init(w, global::Kerf.Topology.ShapeType.Edge); ex.More(); ex.Next())
+                    for (ex.Init(w, global::Kerf.Topology.ShapeKind.Edge); ex.More(); ex.Next())
                     {
                         int I = _blockBuilder.Element(ex.Current());
                         _blockBuilder.SetValid(I, false);
@@ -306,7 +306,7 @@ internal sealed class BuildFaceBuilder
         } // MoreFace
 
         IndexedMap<Shape, NCollection_List<Shape>> mapVOE = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(cmp, ShapeType.Vertex, global::Kerf.Topology.ShapeType.Edge, mapVOE);
+        Exploration.MapShapesAndAncestors(cmp, ShapeKind.Vertex, global::Kerf.Topology.ShapeKind.Edge, mapVOE);
         int nv = mapVOE.Count;
 
         mapE.Clear();

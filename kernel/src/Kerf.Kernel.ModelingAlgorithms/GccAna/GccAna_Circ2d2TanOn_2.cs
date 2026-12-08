@@ -35,8 +35,8 @@ internal sealed partial class AnalyticCirc2d2TanOn
         // calculation of bisectrices of L1 and L2
         Line2D l1 = qualified1.Qualified();
         Line2D l2 = qualified2.Qualified();
-        Point2D originL1 = l1.Location;
-        Point2D originL2 = l2.Location;
+        Point2D originL1 = l1.Origin;
+        Point2D originL2 = l2.Origin;
         Lin2dBisec bis = new(l1, l2);
 
         if (bis.IsDone)
@@ -79,7 +79,7 @@ internal sealed partial class AnalyticCirc2d2TanOn
 
         for (int i = 1; i <= _nbrSol; i++)
         {
-            Point2D pbid = _cirsol[i].Location;
+            Point2D pbid = _cirsol[i].Origin;
             double radius = _cirsol[i].Radius;
             bool ok = false;
 

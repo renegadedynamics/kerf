@@ -35,7 +35,7 @@ public sealed class ModelingException : InvalidOperationException
     public ImmutableArray<Diagnostic> Diagnostics { get; }
 
     /// <summary>
-    /// What the operation made that isn't valid (<c>result.invalid</c>), if it kept it, as a failed result's
+    /// What the operation made that isn't valid (<c>kerf.invalid-result</c>), if it kept it, as a failed result's
     /// <see cref="Result{T}.TryGetInvalid"/>: to look at or to draw, not to build on (decision 1742).
     /// </summary>
     public bool TryGetInvalid(out Shape invalid)

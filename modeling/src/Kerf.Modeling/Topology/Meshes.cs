@@ -13,7 +13,7 @@ namespace Kerf.Modeling;
 internal static class Meshes
 {
     /// <summary>The triangles of a shape of mesh-only faces alone, or null for any other shape.</summary>
-    internal static TriangleMesh? Of(Shape shape) => shape.IsNull ? null : TriangleMesh.Of(shape);
+    internal static TriangleMesh? Of(Shape shape) => shape.IsDefault ? null : TriangleMesh.Of(shape);
 
     /// <summary>Where a shape's mesh is, at any depth, and the rest of it (the kernel's one resolver, decision 2808).</summary>
     internal static MeshParts Parts(Shape shape) => MeshParts.Of(shape);
@@ -25,7 +25,7 @@ internal static class Meshes
     /// <exception cref="ModelingException">A mesh in it bounds no solid: its <c>mesh.*</c> code says why.</exception>
     internal static Shape AsSolid(Shape shape)
     {
-        if (shape.IsNull || !Parts(shape).HasMesh)
+        if (shape.IsDefault || !Parts(shape).HasMesh)
             return shape;
         // Kept for the same shape, so the same mesh asked again isn't made a solid again
         return Failures.GetWarnedWithCodes(MeshParts.SolidOf(shape), () => "the mesh's solid (as Operations.MeshToSolid makes it)");
@@ -81,7 +81,7 @@ public static partial class Operations
     {
         ArgumentNullException.ThrowIfNull(mesh);
         var parts = Meshes.Parts(mesh.AsShape());
-        if (parts is not { Meshes.Length: > 0, Rest.IsNull: true, Problem: null })
+        if (parts is not { Meshes.Length: > 0, Remainder.IsDefault: true, Problem: null })
             throw new ArgumentException("The shape isn't a mesh: only faces of triangles with no surface, as ImportStl gives, make a solid this way.", nameof(mesh));
         // Each mesh its own solid, as in every other operation (the kernel's decisions 2809 and 2810)
         return Failures.TryWarned(null, () =>

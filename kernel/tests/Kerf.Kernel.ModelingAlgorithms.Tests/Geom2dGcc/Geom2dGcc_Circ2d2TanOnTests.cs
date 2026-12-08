@@ -107,13 +107,13 @@ public class Geom2dGcc_Circ2d2TanOnTests
         for (int i = 1; i <= 2; i++)
         {
             Circle2D aSol = aGcc.ThisSolution(i);
-            Assert.Equal(0, aSol.Location.X, 1.0e-9);
-            Assert.Equal(2, Math.Abs(aSol.Location.Y), 1.0e-9);
+            Assert.Equal(0, aSol.Origin.X, 1.0e-9);
+            Assert.Equal(2, Math.Abs(aSol.Origin.Y), 1.0e-9);
             Assert.Equal(Math.Sqrt(13) - 1, aSol.Radius, 1.0e-9);
             aGcc.CenterOn3(i, out double aPar, out Point2D aCen);
             Assert.True(anEllipse.Value(aPar).DistanceTo(aCen) < 1.0e-9);
             aGcc.Tangency1(i, out _, out _, out Point2D t1);
-            Assert.Equal(1, t1.DistanceTo(c1.Location), 1.0e-9);
+            Assert.Equal(1, t1.DistanceTo(c1.Origin), 1.0e-9);
             aGcc.WhichQualifier(i, out Qualifier q1, out Qualifier q2);
             Assert.Equal((Qualifier.Outside, Qualifier.Outside), (q1, q2));
         }
@@ -132,8 +132,8 @@ public class Geom2dGcc_Circ2d2TanOnTests
         Assert.True(aGcc.IsDone);
         Assert.Equal(1, aGcc.SolutionCount);
         Circle2D aSol = aGcc.ThisSolution(1);
-        Assert.Equal(6.5, aSol.Location.X, 1.0e-6);
-        Assert.Equal(0, aSol.Location.Y, 1.0e-6);
+        Assert.Equal(6.5, aSol.Origin.X, 1.0e-6);
+        Assert.Equal(0, aSol.Origin.Y, 1.0e-6);
         Assert.Equal(2.5, aSol.Radius, 1.0e-6);
         // the Iter's parameters and the centre, copied (OCCT returned 0 and left the centre the origin: decision 1545)
         aGcc.Tangency1(1, out double aParSol, out double aParArg, out Point2D t1);
@@ -141,8 +141,8 @@ public class Geom2dGcc_Circ2d2TanOnTests
         Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aParSol, aSol).DistanceTo(t1) < 1.0e-6);
         Assert.True(anEllipse.Value(aParArg).DistanceTo(t1) < 1.0e-6);
         aGcc.CenterOn3(1, out double aParCen, out Point2D aCen);
-        Assert.True(aCen.DistanceTo(aSol.Location) < 1.0e-9);
-        Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aParCen, Lin(0, 0, 1, 0)).DistanceTo(aSol.Location) < 1.0e-6);
+        Assert.True(aCen.DistanceTo(aSol.Origin) < 1.0e-9);
+        Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aParCen, Lin(0, 0, 1, 0)).DistanceTo(aSol.Origin) < 1.0e-6);
     }
 
     [Fact]
@@ -156,8 +156,8 @@ public class Geom2dGcc_Circ2d2TanOnTests
         Assert.True(aGcc.IsDone);
         Assert.Equal(1, aGcc.SolutionCount);
         Circle2D aSol = aGcc.ThisSolution(1);
-        Assert.Equal(7.0, aSol.Location.X, 1.0e-6);
-        Assert.Equal(0.0, aSol.Location.Y, 1.0e-6);
+        Assert.Equal(7.0, aSol.Origin.X, 1.0e-6);
+        Assert.Equal(0.0, aSol.Origin.Y, 1.0e-6);
         Assert.Equal(3.0, aSol.Radius, 1.0e-6);
         aGcc.Tangency1(1, out double aParSol, out double aParArg, out Point2D t1);
         Assert.True(t1.DistanceTo(new Point2D(4, 0)) < 1.0e-6);

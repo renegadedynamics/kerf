@@ -20,8 +20,8 @@ internal sealed class NumShapeIterator
 
     public NumShapeIterator()
     {
-        _numShape = new NumShape(0, ShapeType.Shape);
-        _currentNumShape = new NumShape(0, ShapeType.Shape);
+        _numShape = new NumShape(0, ShapeKind.Shape);
+        _currentNumShape = new NumShape(0, ShapeKind.Shape);
         _currentRange = 0;
         _more = false;
     }
@@ -30,14 +30,14 @@ internal sealed class NumShapeIterator
     public void Init(in NumShape aShape)
     {
         _numShape = aShape;
-        if (_numShape.Type() == ShapeType.Edge)
+        if (_numShape.Type() == ShapeKind.Edge)
         {
             int nbvert = _numShape.Index();
             _more = (nbvert >= 1);
             if (_more)
             {
                 _currentRange = 1;
-                _currentNumShape = new NumShape(1, ShapeType.Vertex, _numShape.Closed(), false, false);
+                _currentNumShape = new NumShape(1, ShapeKind.Vertex, _numShape.Closed(), false, false);
                 if (nbvert == 1)
                 {
                     if (_numShape.BegInfinite())
@@ -65,9 +65,9 @@ internal sealed class NumShapeIterator
         _more = _currentRange <= _numShape.Index();
         if (_more)
         {
-            if (_numShape.Type() == ShapeType.Edge)
+            if (_numShape.Type() == ShapeKind.Edge)
             {
-                _currentNumShape = new NumShape(_currentRange, ShapeType.Vertex, _numShape.Closed(), false, false);
+                _currentNumShape = new NumShape(_currentRange, ShapeKind.Vertex, _numShape.Closed(), false, false);
                 _currentOrientation = Reversed;
             }
         }

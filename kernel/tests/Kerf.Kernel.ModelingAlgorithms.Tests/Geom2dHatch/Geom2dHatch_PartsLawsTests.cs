@@ -59,7 +59,7 @@ public class Geom2dHatch_PartsLawsTests
         Point2D aP = new(0.5, 5);
         Assert.True(anElements.Segment(aP, out Line2D aLine, out double aPar));
         // the half-line starts at the point and meets the axis at its parameter, within the stretch probed
-        Assert.Equal(0, aLine.Location.DistanceTo(aP), 15);
+        Assert.Equal(0, aLine.Origin.DistanceTo(aP), 15);
         Point2D aHit = new(aP.X + aPar * aLine.Direction.X, aP.Y + aPar * aLine.Direction.Y);
         Assert.Equal(0, aHit.Y, 9);
         Assert.InRange(aHit.X, theFrom - 1.0e-9, theTo + 1.0e-9);

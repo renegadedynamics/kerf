@@ -156,7 +156,7 @@ internal static class ClassifierSweep
     private static Plane3D Plane(List<Point3D> points, int[] corners)
     {
         Point3D a = points[corners[0]], b = points[corners[1]], c = points[corners[2]];
-        return new Plane3D(a, new Direction3D(new Vector3D(a, b).Crossed(new Vector3D(a, c))));
+        return new Plane3D(a, new Direction3D(new Vector3D(a, b).Cross(new Vector3D(a, c))));
     }
 
     private static Shape FromPolygons(List<Point3D> points, List<(Plane3D, int[])> polygons) =>
@@ -179,15 +179,15 @@ internal static class ClassifierSweep
         Shape plate = Plate();
         var builder = new BrepBuilder();
         using var overlay = WorkingOverlay.Begin(plate);
-        for (var e = new Explorer(plate, ShapeType.Vertex); e.More(); e.Next())
+        for (var e = new Explorer(plate, ShapeKind.Vertex); e.More(); e.Next())
         {
             builder.UpdateVertex(ShapeCasts.Vertex(e.Current()), 2e-2);
         }
-        for (var e = new Explorer(plate, ShapeType.Edge); e.More(); e.Next())
+        for (var e = new Explorer(plate, ShapeKind.Edge); e.More(); e.Next())
         {
             builder.UpdateEdge(ShapeCasts.Edge(e.Current()), 1e-2);
         }
-        for (var e = new Explorer(plate, ShapeType.Face); e.More(); e.Next())
+        for (var e = new Explorer(plate, ShapeKind.Face); e.More(); e.Next())
         {
             builder.UpdateFace(ShapeCasts.Face(e.Current()), 5e-3);
         }
@@ -231,11 +231,11 @@ internal static class ClassifierSweep
     {
         public bool SameAs(in Outcome other) =>
             State == other.State && Rejected == other.Rejected && OnFace == other.OnFace && Undecided == other.Undecided
-            && Route == other.Route && Thrown == other.Thrown && Face.IsNull == other.Face.IsNull
-            && (Face.IsNull || Face.IsEqual(other.Face));
+            && Route == other.Route && Thrown == other.Thrown && Face.IsDefault == other.Face.IsDefault
+            && (Face.IsDefault || Face.IsSameAndOriented(other.Face));
 
         public override string ToString() =>
-            $"{State}{(Rejected ? " rejected" : "")}{(OnFace ? " on a face" : "")}{(Face.IsNull ? "" : $" face {Face.TShape()?.GetHashCode()}/{Face.Orientation}")}{(Thrown is null ? "" : " threw " + Thrown)}{(Undecided is null ? "" : " undecided: " + Undecided)} route {Route}";
+            $"{State}{(Rejected ? " rejected" : "")}{(OnFace ? " on a face" : "")}{(Face.IsDefault ? "" : $" face {Face.TShape()?.GetHashCode()}/{Face.Orientation}")}{(Thrown is null ? "" : " threw " + Thrown)}{(Undecided is null ? "" : " undecided: " + Undecided)} route {Route}";
     }
 
     /// <summary>The point classified by <paramref name="classifier"/>, its route recorded.</summary>
@@ -335,7 +335,7 @@ internal static class ClassifierSweep
         var skew = new Vector3D(0.36, 0.48, 0.8);
         var across = new Vector3D(0.8, -0.6, 0);
 
-        foreach (Shape f in Spread(shape, ShapeType.Face, cap))
+        foreach (Shape f in Spread(shape, ShapeKind.Face, cap))
         {
             Face face = ShapeCasts.Face(f);
             BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
@@ -352,7 +352,7 @@ internal static class ClassifierSweep
             {
                 double u = u0 + su * (u1 - u0), v = v0 + sv * (v1 - v0);
                 surface.D1(u, v, out Point3D at, out Vector3D du, out Vector3D dv);
-                Vector3D normal = du.Crossed(dv);
+                Vector3D normal = du.Cross(dv);
                 Vector3D along = normal.Magnitude > 1e-12 ? normal.Normalized() : skew;
                 foreach (double d in offsets)
                 {
@@ -361,7 +361,7 @@ internal static class ClassifierSweep
             }
         }
 
-        foreach (Shape e in Spread(shape, ShapeType.Edge, cap))
+        foreach (Shape e in Spread(shape, ShapeKind.Edge, cap))
         {
             Edge edge = ShapeCasts.Edge(e);
             if (Tool.Degenerated(edge) || Tool.Curve(edge, out double first, out double last) is not { } curve)
@@ -382,7 +382,7 @@ internal static class ClassifierSweep
             }
         }
 
-        foreach (Shape v in Spread(shape, ShapeType.Vertex, cap))
+        foreach (Shape v in Spread(shape, ShapeKind.Vertex, cap))
         {
             Point3D at = Tool.Pnt(ShapeCasts.Vertex(v));
             foreach (double d in new[] { 0, 0.5 * fine, 2 * fine, coarse, -coarse, 1e-2 * size })
@@ -410,7 +410,7 @@ internal static class ClassifierSweep
     }
 
     // At most `cap` of the shape's sub-shapes of a kind, spread evenly over them
-    private static List<Shape> Spread(Shape shape, ShapeType type, int cap)
+    private static List<Shape> Spread(Shape shape, ShapeKind type, int cap)
     {
         var all = new List<Shape>();
         var seen = new HashSet<Shape>(ShapeHasher.Instance);

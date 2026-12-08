@@ -104,7 +104,7 @@ internal sealed class WiresOnShape : Transient
         for (; i <= nb; i++)
         {
             Shape curSplit = edges[i];
-            Explorer expE = new(curSplit, global::Kerf.Topology.ShapeType.Edge);
+            Explorer expE = new(curSplit, global::Kerf.Topology.ShapeKind.Edge);
             for (; expE.More(); expE.Next())
             {
                 Shape curE = expE.Current();
@@ -123,7 +123,7 @@ internal sealed class WiresOnShape : Transient
                 anEdges.Append(curE);
             }
         }
-        Explorer expFaces = new(_shape, ShapeType.Face);
+        Explorer expFaces = new(_shape, ShapeKind.Face);
         int numF = 1;
         NCollection_PackedMapOfInteger usedEdges = new();
         for (; expFaces.More(); expFaces.Next(), numF++)
@@ -215,7 +215,7 @@ internal sealed class WiresOnShape : Transient
         using WorkingOverlay.Scope scope = _work.Enter(); // Kerf: the working overlay (unit 10H5)
         Shape aW = w;
         Face aF = ShapeCasts.Face(f);
-        for (Explorer exp = new(aW, global::Kerf.Topology.ShapeType.Edge); exp.More(); exp.Next())
+        for (Explorer exp = new(aW, global::Kerf.Topology.ShapeKind.Edge); exp.More(); exp.Next())
         {
             BindCore(ShapeCasts.Edge(exp.Current()), aF);
         }
@@ -226,7 +226,7 @@ internal sealed class WiresOnShape : Transient
         using WorkingOverlay.Scope scope = _work.Enter(); // Kerf: the working overlay (unit 10H5)
         Shape aComp = comp;
         Face aF = ShapeCasts.Face(f);
-        for (Explorer exp = new(aComp, global::Kerf.Topology.ShapeType.Edge); exp.More(); exp.Next())
+        for (Explorer exp = new(aComp, global::Kerf.Topology.ShapeKind.Edge); exp.More(); exp.Next())
         {
             BindCore(ShapeCasts.Edge(exp.Current()), aF);
         }
@@ -244,7 +244,7 @@ internal sealed class WiresOnShape : Transient
     {
         if (!_mapEF.ContainsKey(e))
         {
-            Explorer exp = new(f, global::Kerf.Topology.ShapeType.Edge);
+            Explorer exp = new(f, global::Kerf.Topology.ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 if (exp.Current().IsSame(e))
@@ -288,12 +288,12 @@ internal sealed class WiresOnShape : Transient
 
             PutPCurves(eref, eimg, _shape);
 
-            for (exp.Init(eref, ShapeType.Vertex); exp.More(); exp.Next())
+            for (exp.Init(eref, ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 Vertex vtx = ShapeCasts.Vertex(exp.Current());
                 if (!theMap.Contains(vtx))
                 { // pas deja traite
-                    for (exp2.Init(eimg, ShapeType.Vertex); exp2.More(); exp2.Next())
+                    for (exp2.Init(eimg, ShapeKind.Vertex); exp2.More(); exp2.Next())
                     {
                         Vertex vtx2 = ShapeCasts.Vertex(exp2.Current());
                         if (vtx2.IsSame(vtx))
@@ -371,7 +371,7 @@ internal sealed class WiresOnShape : Transient
             Face fac = ShapeCasts.Face(_mapEF.ValueAt(ind - 1));
             // JAG 02.02.96 : On verifie les pcurves...
 
-            for (exp.Init(edg, ShapeType.Vertex); exp.More(); exp.Next())
+            for (exp.Init(edg, ShapeKind.Vertex); exp.More(); exp.Next())
             {
                 Vertex vtx = ShapeCasts.Vertex(exp.Current());
                 if (theMap.Contains(vtx))
@@ -396,7 +396,7 @@ internal sealed class WiresOnShape : Transient
                 if (isProjected)
                 {
                     Shape sh = _map.GetValue(vtx);
-                    if (sh.Type != global::Kerf.Topology.ShapeType.Edge)
+                    if (sh.Type != global::Kerf.Topology.ShapeKind.Edge)
                     {
                         continue;
                     }
@@ -409,7 +409,7 @@ internal sealed class WiresOnShape : Transient
                 bool ok = Project(vtx, p2d, fac, ref epro, ref prm);
                 if (ok && !isProjected)
                 {
-                    for (exp2.Init(epro, ShapeType.Vertex); exp2.More(); exp2.Next())
+                    for (exp2.Init(epro, ShapeKind.Vertex); exp2.More(); exp2.Next())
                     {
                         Vertex vtx2 = ShapeCasts.Vertex(exp2.Current());
                         if (vtx2.IsSame(vtx))
@@ -443,7 +443,7 @@ internal sealed class WiresOnShape : Transient
         //  Modified by Sergey KHROMOV - Mon Feb 12 16:26:50 2001 Begin
         foreach (KeyValuePair<Shape, Shape> ite in _map)
         {
-            if (ite.Key.Type == global::Kerf.Topology.ShapeType.Edge)
+            if (ite.Key.Type == global::Kerf.Topology.ShapeKind.Edge)
             {
                 _mapEF.Add(ite.Key, ite.Value);
             }
@@ -520,7 +520,7 @@ internal sealed class WiresOnShape : Transient
         vs = new Vertex();
         if (_map.ContainsKey(vw))
         {
-            if (_map.GetValue(vw).Type == ShapeType.Vertex)
+            if (_map.GetValue(vw).Type == ShapeKind.Vertex)
             {
                 vs = ShapeCasts.Vertex(_map.GetValue(vw));
                 return true;
@@ -547,7 +547,7 @@ internal sealed class WiresOnShape : Transient
     {
         ed = new Edge();
         prm = 0.0; // OCCT: unchanged
-        if (!_map.ContainsKey(v) || _map.GetValue(v).Type == ShapeType.Vertex)
+        if (!_map.ContainsKey(v) || _map.GetValue(v).Type == ShapeKind.Vertex)
         {
             return false;
         }
@@ -573,7 +573,7 @@ internal sealed class WiresOnShape : Transient
     {
         ed = new Edge();
         prm = 0.0; // OCCT: unchanged
-        if (!_map.ContainsKey(v) || _map.GetValue(v).Type == ShapeType.Vertex)
+        if (!_map.ContainsKey(v) || _map.GetValue(v).Type == ShapeKind.Vertex)
         {
             return false;
         }
@@ -586,7 +586,7 @@ internal sealed class WiresOnShape : Transient
 
         Shape shape = _mapEF.GetValue(edgeFrom);
         Curve3D? c = Tool.Curve(ed, out _, out _);
-        if (c is null && shape.Type == ShapeType.Face)
+        if (c is null && shape.Type == ShapeKind.Face)
         {
             Face face = ShapeCasts.Face(shape);
             double vtx_param = Tool.Parameter(v, edgeFrom);
@@ -614,16 +614,16 @@ internal sealed class WiresOnShape : Transient
     private static bool Project(in Vertex v, in Point2D p2d, in Face F, ref Edge edge, ref double param)
     {
         double tolV = Tool.Tolerance(v);
-        double dmin = (edge.IsNull ? RealLast() : tolV * tolV);
+        double dmin = (edge.IsDefault ? RealLast() : tolV * tolV);
 
         bool valret = false;
 
         Surface surf = Tool.Surface(F)!;
 
-        if (edge.IsNull)
+        if (edge.IsDefault)
         {
             Point3D toproj = Tool.Pnt(v);
-            for (Explorer exp = new(F.Oriented(Forward), global::Kerf.Topology.ShapeType.Edge); exp.More(); exp.Next())
+            for (Explorer exp = new(F.Oriented(Forward), global::Kerf.Topology.ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edg = ShapeCasts.Edge(exp.Current());
                 Curve3D? c = Tool.Curve(edg, out double f, out double l);
@@ -637,7 +637,7 @@ internal sealed class WiresOnShape : Transient
                         continue;
                     }
                     c.D0(curPar, out Point3D curPBound);
-                    curDist = curPBound.SquareDistanceTo(toproj);
+                    curDist = curPBound.DistanceSquaredTo(toproj);
                 }
 
                 else if (!global::Kerf.Engine.Foundation.Precision.IsInfinite(p2d.X))
@@ -656,7 +656,7 @@ internal sealed class WiresOnShape : Transient
                     Curve2D pc = Tool.CurveOnSurface(edg, F, out f, out l)!;
                     pc.D0(curPar, out Point2D pProj);
                     surf.D0(pProj.X, pProj.Y, out Point3D curPBound);
-                    curDist = curPBound.SquareDistanceTo(toproj);
+                    curDist = curPBound.DistanceSquaredTo(toproj);
                 }
 
                 if (curDist < dmin)
@@ -667,7 +667,7 @@ internal sealed class WiresOnShape : Transient
                     param = curPar;
                 }
             }
-            if (edge.IsNull)
+            if (edge.IsDefault)
             {
                 return false;
             }
@@ -756,7 +756,7 @@ internal sealed class WiresOnShape : Transient
                 // added check by 3D the same as in the BRepCheck_Wire::SelfIntersect
                 surf.D0(pBound2d.X, pBound2d.Y, out Point3D pBound);
                 surf.D0(p2d.X, p2d.Y, out Point3D pv2d);
-                double distPoints_3D = pv2d.SquareDistanceTo(pBound);
+                double distPoints_3D = pv2d.DistanceSquaredTo(pBound);
                 double maxDist = Max(distPoints_3D, dist3d * dist3d);
 
                 BrepBuilder b = new();
@@ -781,7 +781,7 @@ internal sealed class WiresOnShape : Transient
         Curve3D c = Tool.Curve(edge, out Placement loc, out double f, out double l)!;
         if (!loc.IsIdentity)
         {
-            Geometry3D gg = c.Transformed(loc.Transformation);
+            Geometry3D gg = c.Transformed(loc.Transform);
             c = (Curve3D)gg;
         }
         proj.Init(toproj, c, f, l);
@@ -853,7 +853,7 @@ internal sealed class WiresOnShape : Transient
         Curve3D c = Tool.Curve(edg, out Placement loc, out f, out l)!;
         if (!loc.IsIdentity)
         {
-            Geometry3D gg = c.Transformed(loc.Transformation);
+            Geometry3D gg = c.Transformed(loc.Transform);
             c = (Curve3D)gg;
         }
 
@@ -866,11 +866,11 @@ internal sealed class WiresOnShape : Transient
 
         double tolFirst = -1, tolLast = -1;
         Exploration.Vertices(edg, out Vertex v1, out Vertex v2);
-        if (!v1.IsNull)
+        if (!v1.IsDefault)
         {
             tolFirst = Tool.Tolerance(v1);
         }
-        if (!v2.IsNull)
+        if (!v2.IsDefault)
         {
             tolLast = Tool.Tolerance(v2);
         }
@@ -908,7 +908,7 @@ internal sealed class WiresOnShape : Transient
             v2 = Exploration.LastVertex(edg);
         }
 
-        if (!v1.IsNull && v2.IsNull)
+        if (!v1.IsDefault && v2.IsDefault)
         {
             // Handling of internal vertices
             // OCCT: V2 is null here, so BRep_Tool::Tolerance(V2) dereferences a null shape (occt-issues.md)
@@ -1000,9 +1000,9 @@ internal sealed class WiresOnShape : Transient
         NCollection_List<Shape> lfaces = new();
         Explorer exp = new(), exp2 = new();
 
-        for (exp.Init(myShape, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(myShape, ShapeKind.Face); exp.More(); exp.Next())
         {
-            for (exp2.Init(exp.Current(), global::Kerf.Topology.ShapeType.Edge); exp2.More(); exp2.Next())
+            for (exp2.Init(exp.Current(), global::Kerf.Topology.ShapeKind.Edge); exp2.More(); exp2.Next())
             {
                 if (exp2.Current().IsSame(eto))
                 {
@@ -1055,7 +1055,7 @@ internal sealed class WiresOnShape : Transient
                 c = Tool.Curve(efrom, out loc, out f, out l)!;
                 if (!loc.IsIdentity)
                 {
-                    Geometry3D gg = c.Transformed(loc.Transformation);
+                    Geometry3D gg = c.Transformed(loc.Transform);
                     c = (Curve3D)gg;
                 }
 
@@ -1185,7 +1185,7 @@ internal sealed class WiresOnShape : Transient
             c = Tool.Curve(efrom, out loc, out f, out l)!;
             if (!loc.IsIdentity)
             {
-                Geometry3D gg = c.Transformed(loc.Transformation);
+                Geometry3D gg = c.Transformed(loc.Transform);
                 c = (Curve3D)gg;
             }
 
@@ -1201,7 +1201,7 @@ internal sealed class WiresOnShape : Transient
             c = Tool.Curve(eto, out loc, out f, out l)!;
             if (!loc.IsIdentity)
             {
-                Geometry3D gg = c.Transformed(loc.Transformation);
+                Geometry3D gg = c.Transformed(loc.Transform);
                 c = (Curve3D)gg;
             }
 
@@ -1220,7 +1220,7 @@ internal sealed class WiresOnShape : Transient
                 c = Tool.Curve(efrom, out loc, out f, out l)!;
                 if (!loc.IsIdentity)
                 {
-                    Geometry3D gg = c.Transformed(loc.Transformation);
+                    Geometry3D gg = c.Transformed(loc.Transform);
                     c = (Curve3D)gg;
                 }
 
@@ -1353,7 +1353,7 @@ internal sealed class WiresOnShape : Transient
         tolV2d[0] = Max(tolV2d[0], global::Kerf.Engine.Foundation.Precision.PConfusion());
         tolV2d[1] = Max(tolV2d[1], global::Kerf.Engine.Foundation.Precision.PConfusion());
         double distMax = global::Kerf.Engine.Foundation.Precision.Confusion() * global::Kerf.Engine.Foundation.Precision.Confusion();
-        Explorer explo = new(face, global::Kerf.Topology.ShapeType.Edge);
+        Explorer explo = new(face, global::Kerf.Topology.ShapeKind.Edge);
         for (; explo.More(); explo.Next())
         {
             Edge anEdge = ShapeCasts.Edge(explo.Current());
@@ -1426,10 +1426,10 @@ internal sealed class WiresOnShape : Transient
                     Point3D point = curve!.Value(intPar);
                     Point3D pointInt = theCurve.Value(theIntPar);
 
-                    if (pointInt.SquareDistanceTo(thePnt[0]) > tolVExt[0]
-                        && pointInt.SquareDistanceTo(thePnt[1]) > tolVExt[1]
-                        && point.SquareDistanceTo(thePnt[0]) > tolVExt[0]
-                        && point.SquareDistanceTo(thePnt[1]) > tolVExt[1])
+                    if (pointInt.DistanceSquaredTo(thePnt[0]) > tolVExt[0]
+                        && pointInt.DistanceSquaredTo(thePnt[1]) > tolVExt[1]
+                        && point.DistanceSquaredTo(thePnt[0]) > tolVExt[0]
+                        && point.DistanceSquaredTo(thePnt[1]) > tolVExt[1])
                     {
                         splitPars.Append(theIntPar);
                         if (dist > distMax)
@@ -1465,7 +1465,7 @@ internal sealed class WiresOnShape : Transient
         {
             Point3D pnt1 = theCurve.Value(splitPars[i]);
             Point3D pnt2 = theCurve.Value(splitPars[i + 1]);
-            if (pnt1.SquareDistanceTo(pnt2) <= global::Kerf.Engine.Foundation.Precision.Confusion() * global::Kerf.Engine.Foundation.Precision.Confusion())
+            if (pnt1.DistanceSquaredTo(pnt2) <= global::Kerf.Engine.Foundation.Precision.Confusion() * global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 splitPars.Remove(i + 1);
             }

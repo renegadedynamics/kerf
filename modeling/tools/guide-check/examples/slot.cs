@@ -32,4 +32,4 @@ Point2D topStart = solution.Position("top.start");
 Console.WriteLine($"2 top.start ({topStart.X:F6}, {topStart.Y:F6}) (guide: 30, 5)");
 Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;
 Console.WriteLine($"3 face {face.Area:F3} (guide: 378.540, 30 x 10 + 25 pi)");
-Console.WriteLine($"4 steps {solution.Iterations}, max residual {solution.MaxResidual:G3}");
+Console.WriteLine($"4 steps {solution.Iterations}, max residual {solution.MaximumResidual:G3}");

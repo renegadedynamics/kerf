@@ -48,7 +48,7 @@ internal sealed class BuildWires
         for (; itl.More(); itl.Next())
         {
             Shape edg = itl.Value();
-            if (theMap.Add(edg) && edg.Type == ShapeType.Edge)
+            if (theMap.Add(edg) && edg.Type == ShapeKind.Edge)
             {
                 b.Add(c, edg.Oriented(Forward)); // orientation importante pour
                 // appel a TopExp::Vertices
@@ -56,7 +56,7 @@ internal sealed class BuildWires
         }
 
         IndexedMap<Shape, NCollection_List<Shape>> theMapVE = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(c, ShapeType.Vertex, ShapeType.Edge, theMapVE);
+        Exploration.MapShapesAndAncestors(c, ShapeKind.Vertex, ShapeKind.Edge, theMapVE);
 
         HashSet<Shape> bords = new(ShapeHasher.Instance);
         int i;

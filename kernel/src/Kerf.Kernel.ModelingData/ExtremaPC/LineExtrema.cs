@@ -35,7 +35,7 @@ internal sealed class LineExtrema : global::Kerf.Engine.Extrema.PointCurve.Extre
     /// <summary>Evaluates point on line at parameter.</summary>
     public Point3D Value(double u)
     {
-        return _line.Location.Translated(u * new Vector3D(_line.Direction));
+        return _line.Origin.Translated(u * new Vector3D(_line.Direction));
     }
 
     /// <summary>Returns true if domain is bounded.</summary>
@@ -53,7 +53,7 @@ internal sealed class LineExtrema : global::Kerf.Engine.Extrema.PointCurve.Extre
 
         // Compute projection parameter: u = (P - O) . Direction
         Direction3D dir = _line.Direction;
-        Point3D origin = _line.Location;
+        Point3D origin = _line.Origin;
         Vector3D vec = new(origin, p);
         double u = vec.Dot(new Vector3D(dir));
 
@@ -78,7 +78,7 @@ internal sealed class LineExtrema : global::Kerf.Engine.Extrema.PointCurve.Extre
         global::Kerf.Engine.Extrema.PointCurve.ExtremaPC.ExtremumResult ext = new();
         ext.Parameter = u;
         ext.Point = ptOnLine;
-        ext.SquareDistance = p.SquareDistanceTo(ptOnLine);
+        ext.SquareDistance = p.DistanceSquaredTo(ptOnLine);
         ext.IsMinimum = true;
 
         _result._extrema.Add(ext);

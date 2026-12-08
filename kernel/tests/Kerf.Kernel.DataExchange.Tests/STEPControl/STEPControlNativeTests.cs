@@ -140,7 +140,7 @@ public sealed class STEPControlNativeTests(ITestOutputHelper output)
         {
             output.WriteLine(aLine);
         }
-        Assert.Equal(334, aSame);
+        Assert.Equal(333, aSame);
         Assert.DoesNotContain(aDifferent, d => !KnownReadDifferences.Contains(d.Split(':')[0]));
         Assert.Contains("bug32314_corrupted.stp: native 'L 58 178 0' port 'L 58 204 0'", aDifferent);
     }
@@ -155,6 +155,9 @@ public sealed class STEPControlNativeTests(ITestOutputHelper output)
         // each to the entity at the record of that number (decision 2308), so the load's checks count 204 warnings for
         // native's 178, on the same 58 entities
         "bug32314_corrupted.stp",
+        // a face whose bound #18 was removed from the file, which native makes its whole plane, split off into a shell of
+        // its own; left out, named (decision 8001)
+        "bug33665.step",
         // a sphere's and a torus's patches whose outer boundary curves run clockwise, which native reads as the rest of
         // each surface, or the far side of a rod's hemispherical end (decision 2446, OCCT #1652)
         "trj4_k1_geo-pe-203.stp", "trj4_k1_geo-pe-214.stp",
@@ -322,7 +325,7 @@ public sealed class STEPControlNativeTests(ITestOutputHelper output)
                     }
                     // ... and refuses what has no solid (3), as for its faceted modes
                     else if (aMode == ModelType.BrepWithVoids && aNativeLines.Count == 1 && aNativeLines[0] == aHead + "2"
-                             && aLines.Count == 1 && aLines[0] == aHead + "3" && !new Explorer(aShape, ShapeType.Solid).More())
+                             && aLines.Count == 1 && aLines[0] == aHead + "3" && !new Explorer(aShape, ShapeKind.Solid).More())
                     {
                         aVoids++;
                     }
@@ -367,7 +370,7 @@ public sealed class STEPControlNativeTests(ITestOutputHelper output)
 
     private static bool AllPlanes(in Shape theShape)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             if (Tool.Surface(ShapeCasts.Face(anExp.Current())) is not PlaneSurface)
             {

@@ -33,7 +33,7 @@ internal class ConeRangeSplitter : DefaultRangeSplitter
         (double first, double second) rangeV = GetRangeV();
 
         Cone3D cone = GetDFace().GetSurface().Cone();
-        double refR = cone.RefRadius;
+        double refR = cone.ReferenceRadius;
         double sAng = cone.SemiAngle;
         double radius = Max(Math.Abs(refR + rangeV.first * Math.Sin(sAng)),
                              Math.Abs(refR + rangeV.second * Math.Sin(sAng)));

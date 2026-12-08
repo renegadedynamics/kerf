@@ -29,38 +29,38 @@ public readonly partial struct Sphere3D : IEquatable<Sphere3D>
     }
 
     /// <exception cref="ArgumentException"><paramref name="radius"/> is negative.</exception>
-    public Sphere3D(in CoordinateSystem position, double radius)
+    public Sphere3D(in CoordinateSystem coordinateSystem, double radius)
     {
-        _pos = position;
+        _pos = coordinateSystem;
         _radius = radius;
         Refusal.ArgumentIf(!(radius >= 0.0), FailureKind.ConstructionError, "gp_Sphere() - radius should be >= 0");
     }
 
     // Copies
 
-    /// <summary>A copy moved so that its centre is <paramref name="location"/>; its directions stay.</summary>
-    public readonly Sphere3D WithLocation(in Point3D location)
+    /// <summary>A copy moved so that its centre is <paramref name="origin"/>; its directions stay.</summary>
+    public readonly Sphere3D WithOrigin(in Point3D origin)
     {
         CoordinateSystem pos = _pos;
-        pos = pos.WithLocation(location);
+        pos = pos.WithOrigin(origin);
         return new Sphere3D(pos, _radius);
     }
 
-    /// <summary>A copy positioned by <paramref name="position"/>, keeping its size.</summary>
-    public readonly Sphere3D WithPosition(in CoordinateSystem position)
+    /// <summary>A copy positioned by <paramref name="coordinateSystem"/>, keeping its size.</summary>
+    public readonly Sphere3D WithCoordinateSystem(in CoordinateSystem coordinateSystem)
     {
         CoordinateSystem pos = _pos;
-        pos = position;
+        pos = coordinateSystem;
         return new Sphere3D(pos, _radius);
     }
 
     /// <summary>A copy with this radius.</summary>
-    /// <exception cref="ArgumentException"><paramref name="r"/> is negative.</exception>
-    public readonly Sphere3D WithRadius(double r)
+    /// <exception cref="ArgumentException"><paramref name="radius"/> is negative.</exception>
+    public readonly Sphere3D WithRadius(double radius)
     {
         double newRadius = _radius;
-        Refusal.ArgumentIf(!(r >= 0.0), FailureKind.ConstructionError, "gp_Sphere::SetRadius() - radius should be >= 0");
-        newRadius = r;
+        Refusal.ArgumentIf(!(radius >= 0.0), FailureKind.ConstructionError, "gp_Sphere::SetRadius() - radius should be >= 0");
+        newRadius = radius;
         return new Sphere3D(_pos, newRadius);
     }
 
@@ -96,7 +96,7 @@ public readonly partial struct Sphere3D : IEquatable<Sphere3D>
     {
         // Dans le repere local de la sphere :
         // X*X + Y*Y + Z*Z - radius * radius = 0
-        Transform3D t = new Transform3D().WithTransformation(_pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(_pos);
         double t11 = t.Value(1, 1);
         double t12 = t.Value(1, 2);
         double t13 = t.Value(1, 3);
@@ -122,13 +122,13 @@ public readonly partial struct Sphere3D : IEquatable<Sphere3D>
     }
 
     /// <summary>True when the coordinate system is right-handed.</summary>
-    public readonly bool IsDirect => _pos.IsDirect;
+    public readonly bool IsRightHanded => _pos.IsRightHanded;
 
     /// <summary>The centre of the sphere.</summary>
-    public readonly Point3D Location => _pos.Location;
+    public readonly Point3D Origin => _pos.Origin;
 
     /// <summary>The coordinate system the surface is positioned by.</summary>
-    public readonly CoordinateSystem Position => _pos;
+    public readonly CoordinateSystem CoordinateSystem => _pos;
 
     /// <summary>The radius.</summary>
     public readonly double Radius => _radius;
@@ -137,10 +137,10 @@ public readonly partial struct Sphere3D : IEquatable<Sphere3D>
     public readonly double Volume => (4.0 * M_PI * _radius * _radius * _radius) / 3.0;
 
     /// <summary>The axis through the centre along the X direction: where the angular parameter is 0.</summary>
-    public readonly Axis3D XAxis => new(_pos.Location, _pos.XDirection);
+    public readonly Axis3D XAxis => new(_pos.Origin, _pos.XDirection);
 
     /// <summary>The axis through the centre along the Y direction: where the angular parameter is PI/2.</summary>
-    public readonly Axis3D YAxis => new(_pos.Location, _pos.YDirection);
+    public readonly Axis3D YAxis => new(_pos.Origin, _pos.YDirection);
 
     /// <summary>The central symmetry through <paramref name="point"/>.</summary>
     public readonly Sphere3D Mirrored(in Point3D point)
@@ -174,12 +174,12 @@ public readonly partial struct Sphere3D : IEquatable<Sphere3D>
         return new Sphere3D(pos, _radius);
     }
 
-    /// <summary>Scaled about <paramref name="point"/> by <paramref name="factor"/>: the radius is multiplied by |factor|.</summary>
-    public readonly Sphere3D Scaled(in Point3D point, double factor)
+    /// <summary>Scaled about <paramref name="center"/> by <paramref name="factor"/>: the radius is multiplied by |factor|.</summary>
+    public readonly Sphere3D Scaled(double factor, in Point3D center)
     {
         CoordinateSystem pos = _pos;
         double radius = _radius;
-        pos = pos.Scaled(point, factor);
+        pos = pos.Scaled(factor, center);
         radius *= factor;
         if (radius < 0)
         {

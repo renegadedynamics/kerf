@@ -27,10 +27,10 @@ public static partial class SolidExtensions
         {
             var faceList = faces.ToList();
             foreach (var face in faceList)
-                if (face.GeomType is not (GeomType.Plane or GeomType.Cylinder or GeomType.Cone))
+                if (face.GeomType is not (GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone))
                     throw Failures.Expected(ModelingDiagnostics.DraftFailed,
                         $"The face to draft is a {face.GeomType}: a draft takes planes, cylinders and cones only.", shapes: face);
-            var dir = neutralPlane.ZDir.ToDirection();
+            var dir = neutralPlane.ZDirection.ToDirection();
             var pln = neutralPlane.ToPlane3D();
             var drafted = self.Draft(faceList.Select(f => f), dir, angle * Constants.DegToRad, pln);
             if (!drafted.TryGetValue(out var built))
@@ -74,7 +74,7 @@ public static partial class SolidExtensions
             // Faces are equal geometrically, not as the same OCCT object: compare a grid of positions and normals
             bool FacesEqual(Face f1, Face f2, int gridSize = 4)
             {
-                if (!f1.Bounds(optimal: false).IntersectsNear(f2.Bounds(optimal: false), tolerance))
+                if (!f1.BoxWithWarnings(optimal: false).IntersectsNear(f2.BoxWithWarnings(optimal: false), tolerance))
                     return false;
                 for (int i = 0; i < gridSize; i++)
                     for (int j = 0; j < gridSize; j++)
@@ -90,7 +90,7 @@ public static partial class SolidExtensions
             bool IsDuplicate(Shape shape, IEnumerable<Shape> existing) => TopoUtil.Typed(shape) switch
             {
                 Vertex v => existing.OfKind<Vertex>().Any(o => v.Point.IsNear(o.Point)),
-                Edge e => existing.OfKind<Edge>().Any(o => e.GeomEqual(o, tolerance)),
+                Edge e => existing.OfKind<Edge>().Any(o => e.IsGeometricallyEqual(o, tolerance)),
                 Face f => existing.OfKind<Face>().Any(o => FacesEqual(f, o)),
                 _ => false,
             };
@@ -107,8 +107,8 @@ public static partial class SolidExtensions
                         foundSolids ??= [.. ShapeExtensions.IntersectOne(self.AsShape(), other, tolerance, includeTouched: false) ?? []];
                         intersectFaces = foundSolids.SelectMany(s => s.Faces()).ToList();
                     }
-                    var selfFaces = self.Faces().Select(f => (Face: f, Box: f.Bounds(optimal: false))).ToList();
-                    var otherFaces = other.Faces().Select(f => (Face: f, Box: f.Bounds(optimal: false))).ToList();
+                    var selfFaces = self.Faces().Select(f => (Face: f, Box: f.BoxWithWarnings(optimal: false))).ToList();
+                    var otherFaces = other.Faces().Select(f => (Face: f, Box: f.BoxWithWarnings(optimal: false))).ToList();
                     var raw = new List<Shape>();
                     foreach (var (sf, sfBox) in selfFaces)
                         foreach (var (of, ofBox) in otherFaces)
@@ -138,8 +138,8 @@ public static partial class SolidExtensions
                 }
                 case Edge or Wire:
                 {
-                    var selfFaces = self.Faces().Select(f => (Face: f, Box: f.Bounds(optimal: false))).ToList();
-                    var otherBox = other.Bounds(optimal: false);
+                    var selfFaces = self.Faces().Select(f => (Face: f, Box: f.BoxWithWarnings(optimal: false))).ToList();
+                    var otherBox = other.BoxWithWarnings(optimal: false);
                     // The edge's ends on the boundary
                     foreach (var ov in other.Vertices())
                         if (selfFaces.Any(sf => VertexOnFace(ov, sf.Face)))
@@ -154,8 +154,8 @@ public static partial class SolidExtensions
                             continue;
                         foreach (var solution in extrema.Solutions)
                         {
-                            var p1 = solution.OnA;
-                            var p2 = solution.OnB;
+                            var p1 = solution.PointOnA;
+                            var p2 = solution.PointOnB;
                             if (p1.DistanceTo(p2) > tolerance)
                                 continue;
                             var vertex = Vertex.Make(p1.X, p1.Y, p1.Z);
@@ -192,11 +192,11 @@ public static partial class SolidExtensions
             });
 
         /// <summary>A full or partial cone from the plane's origin (default XY).</summary>
-        public static Solid MakeCone(double baseRadius, double topRadius, double height, Plane? plane = null, double angle = 360) =>
-            Failures.Doing(() => $"cone of radii {Formatting.Number(baseRadius)} and {Formatting.Number(topRadius)}, height {Formatting.Number(height)}", () =>
+        public static Solid MakeCone(double bottomRadius, double topRadius, double height, Plane? plane = null, double angle = 360) =>
+            Failures.Doing(() => $"cone of radii {Formatting.Number(bottomRadius)} and {Formatting.Number(topRadius)}, height {Formatting.Number(height)}", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
-                return Failures.Get(Solid.Cone(baseRadius, topRadius, height, ax2, angle * Constants.DegToRad),
+                return Failures.Get(Solid.Cone(bottomRadius, topRadius, height, ax2, angle * Constants.DegToRad),
                                               () => "cone").Shape;
             });
 
@@ -210,15 +210,15 @@ public static partial class SolidExtensions
             });
 
         /// <summary>A full or partial sphere centred on the plane's origin (default XY).</summary>
-        public static Solid MakeSphere(double radius, Plane? plane = null, double angle1 = -90, double angle2 = 90, double angle3 = 360) =>
+        public static Solid MakeSphere(double radius, Plane? plane = null, double minLatitude = -90, double maxLatitude = 90, double sweepAngle = 360) =>
             Failures.Doing(() => $"sphere of radius {Formatting.Number(radius)}", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
                 var options = new SphereOptions
                 {
-                    MinLatitude = angle1 * Constants.DegToRad,
-                    MaxLatitude = angle2 * Constants.DegToRad,
-                    Angle = angle3 * Constants.DegToRad,
+                    MinLatitude = minLatitude * Constants.DegToRad,
+                    MaxLatitude = maxLatitude * Constants.DegToRad,
+                    SweepAngle = sweepAngle * Constants.DegToRad,
                 };
                 return Failures.Get(Solid.Sphere(radius, ax2, options), () => "sphere").Shape;
             });
@@ -231,35 +231,35 @@ public static partial class SolidExtensions
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
                 var options = new TorusOptions
                 {
-                    MinorStart = startAngle * Constants.DegToRad,
-                    MinorEnd = endAngle * Constants.DegToRad,
-                    Angle = majorAngle * Constants.DegToRad,
+                    MinorStartAngle = startAngle * Constants.DegToRad,
+                    MinorEndAngle = endAngle * Constants.DegToRad,
+                    MajorAngle = majorAngle * Constants.DegToRad,
                 };
                 return Failures.Get(Solid.Torus(majorRadius, minorRadius, ax2, options), () => "torus").Shape;
             });
 
         /// <summary>A wedge on the plane (default XY).</summary>
-        public static Solid MakeWedge(double deltaX, double deltaY, double deltaZ, double minX, double minZ, double maxX, double maxZ,
+        public static Solid MakeWedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ,
                                       Plane? plane = null) =>
             Failures.Doing(() => "wedge", () =>
             {
                 var ax2 = (plane ?? Plane.XY).ToFrame3D();
-                var options = new WedgeOptions { TopMin = (minX, minZ), TopMax = (maxX, maxZ) };
-                return Failures.Get(Solid.Wedge(deltaX, deltaY, deltaZ, options, ax2), () => "wedge").Shape;
+                var options = new WedgeOptions { TopMinimum = (minimumX, minimumZ), TopMaximum = (maximumX, maximumZ) };
+                return Failures.Get(Solid.Wedge(xSize, ySize, zSize, options, ax2), () => "wedge").Shape;
             });
 
         /// <summary>A loft through wires, optionally starting or ending with a vertex; ruled (stepped) or smooth.</summary>
-        public static Solid MakeLoft<T>(IEnumerable<T> objects, bool ruled = false) where T : IShape => Solid.MakeLoft(objects.Select(o => o.AsShape()), ruled);
+        public static Solid MakeLoft<T>(IEnumerable<T> shapes, bool ruled = false) where T : IShape => Solid.MakeLoft(shapes.Select(o => o.AsShape()), ruled);
 
         /// <inheritdoc cref="MakeLoft{T}(IEnumerable{T}, bool)"/>
-        public static Solid MakeLoft(IEnumerable<Shape> objects, bool ruled = false) =>
-            Failures.Doing(() => "loft", () => ((Solid)TopoUtil.MakeLoft(objects, true, ruled)));
+        public static Solid MakeLoft(IEnumerable<Shape> shapes, bool ruled = false) =>
+            Failures.Doing(() => "loft", () => ((Solid)TopoUtil.MakeLoft(shapes, true, ruled)));
 
         /// <summary>A box the size of a bounding box, where it is.</summary>
-        public static Solid FromBoundingBox(BoundingBox box) => Solid.MakeBox(box.Size.X, box.Size.Y, box.Size.Z).Located(new Location(box.Min));
+        public static Solid FromBoundingBox(BoundingBox box) => Solid.MakeBox(box.Size.X, box.Size.Y, box.Size.Z).Located(new Location(box.Minimum));
 
         /// <summary>A box the size of an oriented bounding box, where it is.</summary>
-        public static Solid FromBoundingBox(OrientedBoundBox box)
+        public static Solid FromBoundingBox(OrientedBox box)
         {
             var moved = new Plane(new Location(-box.Size / 2)).Moved(box.Location);
             return Solid.MakeBox(box.Size.X, box.Size.Y, box.Size.Z, moved);
@@ -268,8 +268,8 @@ public static partial class SolidExtensions
         // ---- Extrusions, sweeps and revolutions ----
 
         /// <summary>A face extruded into a solid.</summary>
-        public static Solid Extrude(Face obj, Vector3D direction) =>
-            Failures.Doing(() => "extrude", () => ((Solid)TopoUtil.Extrude(obj, direction)));
+        public static Solid Extrude(Face shape, Vector3D direction) =>
+            Failures.Doing(() => "extrude", () => ((Solid)TopoUtil.Extrude(shape, direction)));
 
         /// <summary>
         /// A "twisted prism": a section (a face, or a wire with optional holes) extruded along <paramref name="normal"/> while
@@ -289,9 +289,9 @@ public static partial class SolidExtensions
         /// planar, cylindrical or conical sides the sides are drafted, which keeps them planes and cones; otherwise each edge's
         /// side is ruled exactly to its own offset at the far end (decision 2927), or, where a wire's can't be, the wire is
         /// lofted to its offset, saying why. <paramref name="flipInner"/> tapers holes the opposite way, for mould release.
-        /// <paramref name="deviationLimit"/> is how far a taper's sides that aren't drafted may stray from the taper's and still be built,
-        /// with the warning <see cref="ModelingDiagnostics.TaperApproximate"/> (<see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>).
-        /// <paramref name="corners"/> is how the outline's corners are made (<see cref="Operations.ExtrudeOptions.TaperCorners"/>):
+        /// <paramref name="maxDeviation"/> is how far a taper's sides that aren't drafted may stray from the taper's and still be built,
+        /// with the warning <see cref="ModelingDiagnostics.TaperApproximate"/> (<see cref="ModelExtrudeOptions.MaxTaperDeviation"/>).
+        /// <paramref name="corners"/> is how the outline's corners are made (<see cref="ModelExtrudeOptions.TaperCorners"/>):
         /// sharp, or rounded where the taper opens them out, at <paramref name="roundedAt"/>, the profile's vertices to round,
         /// or at every such corner where it is null or empty.
         /// </summary>
@@ -299,18 +299,18 @@ public static partial class SolidExtensions
         /// The taper can't be built right: its profile's outline changes shape before the far end
         /// (<see cref="ModelingDiagnostics.TaperChangesShape"/>, saying how far along as its <see cref="DiagnosticValue.Bound"/>), the
         /// kernel can't offset the outline (<see cref="ModelingDiagnostics.TaperNotOffset"/>), or the solid built isn't the taper
-        /// (<see cref="ModelingDiagnostics.TaperInexact"/>). <see cref="Operations.Extrude(IShape, double, Operations.ExtrudeOptions?)"/>
+        /// (<see cref="ModelingDiagnostics.TaperInexact"/>). <see cref="Operations.Extrude(IShape, double, ModelExtrudeOptions?)"/>
         /// returns them as a failed result.
         /// </exception>
         /// <exception cref="ArgumentException">Vertices to round are given with sharp corners, or one isn't a vertex of the profile.</exception>
         public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true,
-                                         double deviationLimit = Operations.ExtrudeOptions.DefaultTaperDeviationLimit,
+                                         double maxDeviation = ModelExtrudeOptions.DefaultMaxTaperDeviation,
                                          TaperCorners corners = TaperCorners.Sharp, IEnumerable<Vertex>? roundedAt = null)
         {
-            if (!(double.IsFinite(deviationLimit) && deviationLimit >= 0))
-                throw new ArgumentOutOfRangeException(nameof(deviationLimit), deviationLimit, "A deviation limit must be a distance of zero or more.");
+            if (!(double.IsFinite(maxDeviation) && maxDeviation >= 0))
+                throw new ArgumentOutOfRangeException(nameof(maxDeviation), maxDeviation, "A deviation limit must be a distance of zero or more.");
             var rounding = SolidExtensions.TaperRounding(corners, roundedAt?.ToList() ?? [], [profile]);
-            return Failures.Doing(() => "tapered extrude", () => SolidExtensions.ExtrudeTaperCore(profile, direction, taper, flipInner, deviationLimit, rounding: rounding));
+            return Failures.Doing(() => "tapered extrude", () => SolidExtensions.ExtrudeTaperCore(profile, direction, taper, flipInner, maxDeviation, rounding: rounding));
         }
 
         /// <summary>
@@ -342,29 +342,29 @@ public static partial class SolidExtensions
         /// <remarks>
         /// Without <paramref name="isFrenet"/> the profile's orientation is kept as constant as possible, which along a helix
         /// makes it creep round; with it, the orientation follows the path's curvature, which keeps a helical sweep steady but
-        /// can twist oddly along other paths. <paramref name="mode"/> gives a fixed binormal direction or an auxiliary spine.
+        /// can twist oddly along other paths. <paramref name="guide"/> gives a fixed binormal direction or an auxiliary spine.
         /// </remarks>
-        public static Shape Sweep(IShape2D section, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepMode? mode = null,
-                                  Transition transition = Transition.Transformed) =>
+        public static Shape Sweep(IShape2D section, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepGuide? guide = null,
+                                  TransitionMode transition = TransitionMode.Transformed) =>
             section.AsShape().TryAs(out Face face)
-                ? SolidExtensions.SweepCore(face.OuterWire(), face.InnerWires(), path, makeSolid, isFrenet, mode, transition, face)
+                ? SolidExtensions.SweepCore(face.OuterWire(), face.InnerWires(), path, makeSolid, isFrenet, guide, transition, face)
                 : throw new ArgumentException("section must be a Face or a Wire");
 
-        /// <inheritdoc cref="Sweep(IShape2D, IShape1D, bool, bool, SweepMode?, Transition)"/>
+        /// <inheritdoc cref="Sweep(IShape2D, IShape1D, bool, bool, SweepGuide?, TransitionMode)"/>
         public static Shape Sweep(Wire section, IShape1D path, IEnumerable<Wire>? innerWires = null, bool makeSolid = true, bool isFrenet = false,
-                                  SweepMode? mode = null, Transition transition = Transition.Transformed) =>
-            SolidExtensions.SweepCore(section, innerWires?.ToList() ?? [], path, makeSolid, isFrenet, mode, transition);
+                                  SweepGuide? guide = null, TransitionMode transition = TransitionMode.Transformed) =>
+            SolidExtensions.SweepCore(section, innerWires?.ToList() ?? [], path, makeSolid, isFrenet, guide, transition);
 
         /// <summary>A sweep through a sequence of profiles (wires or faces' outer wires) along a path.</summary>
-        public static Solid SweepMulti(IEnumerable<Face> profiles, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepMode? binormal = null) =>
-            Solid.SweepMulti(profiles.Select(p => p.OuterWire()), path, makeSolid, isFrenet, binormal);
+        public static Solid SweepMulti(IEnumerable<Face> profiles, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepGuide? guide = null) =>
+            Solid.SweepMulti(profiles.Select(p => p.OuterWire()), path, makeSolid, isFrenet, guide);
 
-        /// <inheritdoc cref="SweepMulti(IEnumerable{Face}, IShape1D, bool, bool, SweepMode?)"/>
+        /// <inheritdoc cref="SweepMulti(IEnumerable{Face}, IShape1D, bool, bool, SweepGuide?)"/>
         /// <exception cref="ArgumentException"><paramref name="makeSolid"/> is false: that sweep is a shell, which
         /// <c>Shell.SweepMulti</c> makes (it was a cast of the shell to a solid, which failed).</exception>
-        public static Solid SweepMulti(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepMode? binormal = null) =>
+        public static Solid SweepMulti(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepGuide? guide = null) =>
             makeSolid
-                ? Failures.Doing(() => "multi-section sweep", () => (Solid)SolidExtensions.SweepMultiCore(profiles, path, true, isFrenet, binormal))
+                ? Failures.Doing(() => "multi-section sweep", () => (Solid)SolidExtensions.SweepMultiCore(profiles, path, true, isFrenet, guide))
                 : throw new ArgumentException("A multi-section sweep that isn't made a solid is a shell: Shell.SweepMulti makes it.", nameof(makeSolid));
 
         /// <summary>
@@ -372,7 +372,7 @@ public static partial class SolidExtensions
         /// <paramref name="normalOverride"/> says which way is up, flipping the face's normal if it points the other way.
         /// </summary>
         /// <exception cref="ModelingException">The surface can't be thickened (<see cref="ModelingDiagnostics.ThickenFailed"/>,
-        /// or the kernel's code): the shorthand of <see cref="Operations.Thicken(IShape, double, Operations.ThickenOptions?)"/>.</exception>
+        /// or the kernel's code): the shorthand of <see cref="Operations.Thicken(IShape, double, ModelThickenOptions?)"/>.</exception>
         public static Solid Thicken(IShape2D surface, double depth, Vector3D? normalOverride = null) =>
             double.IsFinite(depth) && depth != 0
                 ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(surface, depth, normalOverride))
@@ -398,7 +398,7 @@ public static partial class SolidExtensions
         static Shape ExtrudeAuxSpine(Wire wire, Wire spine, Wire auxSpine)
         {
             // BRepOffsetAPI_MakePipeShell with an auxiliary spine, closed into a solid
-            var options = new SweepOptions { Frame = SweepFrame.Auxiliary, AuxiliarySpine = auxSpine, MakeSolid = true };
+            var options = new SweepOptions { Frame = SweepFrame.Auxiliary, AuxiliaryPath = auxSpine, MakeSolid = true };
             return Failures.Get(Sweeps.Sweep(wire, spine, options), () => "sweep").Shape;
         }
         // A straight spine and an auxiliary helical one that turns the section
@@ -423,7 +423,7 @@ public static partial class SolidExtensions
         Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, true, deviationLimit, index, rounding: rounding));
 
     /// <summary>
-    /// The corners a taper rounds, from <see cref="Operations.ExtrudeOptions.TaperCorners"/> and the vertices to round
+    /// The corners a taper rounds, from <see cref="ModelExtrudeOptions.TaperCorners"/> and the vertices to round
     /// (<paramref name="at"/>, empty for every corner the taper opens out), checked against the faces extruded: null for
     /// sharp corners. Vertices given with sharp corners would round nothing, and one that isn't a vertex of any of
     /// <paramref name="faces"/> would round nothing either, so each is refused.
@@ -453,7 +453,7 @@ public static partial class SolidExtensions
     /// the caller's to collect.
     /// </summary>
     internal static Solid ExtrudeTaperExactly(Face profile, Vector3D direction, double taper, bool flipInner, TaperOutline.Rounding? rounding = null) =>
-        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, flipInner, Operations.ExtrudeOptions.DefaultTaperDeviationLimit,
+        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, flipInner, ModelExtrudeOptions.DefaultMaxTaperDeviation,
                                                                         exactOnly: true, rounding: rounding));
 
     private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner, double deviationLimit, int? index = null,
@@ -464,12 +464,12 @@ public static partial class SolidExtensions
         // as two faces, the shorter shrinking away on its own: it is made one first, so the draft, the check and the words
         // are the profile's (MitredOutline.Merged; each corner merged away lies within the tolerance of the new side)
         var local = new Plane(profile);
-        var outer = local.ToLocalCoords(profile.OuterWire());
-        var holes = profile.InnerWires().Select(w => local.ToLocalCoords(w)).ToList();
+        var outer = local.ToLocalCoordinates(profile.OuterWire());
+        var holes = profile.InnerWires().Select(w => local.ToLocalCoordinates(w)).ToList();
         var merged = new[] { outer }.Concat(holes).Select(MitredOutline.Merged).ToList();
         if (merged.Any(m => m is not null))
         {
-            var wires = merged.Select((m, i) => local.FromLocalCoords(m ?? (i == 0 ? outer : holes[i - 1]))).ToList();
+            var wires = merged.Select((m, i) => local.FromLocalCoordinates(m ?? (i == 0 ? outer : holes[i - 1]))).ToList();
             profile = Face.Make(wires[0], wires.Skip(1));
         }
         var profileWires = new List<Wire> { profile.OuterWire() };
@@ -533,7 +533,7 @@ public static partial class SolidExtensions
         string? draftWrong = null;
         // Built only exactly, a profile with holes is ruled, each wire's solid its own, so where its wires meet is found
         // (nor where a corner is rounded, which the draft would keep sharp: decision 2923)
-        if (alongNormal && sideFaces.All(s => s.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone) && !(exactOnly && profileWires.Count > 1)
+        if (alongNormal && sideFaces.All(s => s.Face.GeomType is GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone) && !(exactOnly && profileWires.Count > 1)
             && !outline.Rounded)
         {
             // Draft the sides about the plane of the profile, which keeps its size
@@ -542,7 +542,7 @@ public static partial class SolidExtensions
             var neutral = new Plane3D(center, pullDir);
             // The draft can't build every taper a loft can: a failure falls back to the loft
             var drafted = prism.Draft(sideFaces.Select(s => (s.Face, s.Angle * Constants.DegToRad)), pullDir, neutral);
-            Built<Shape>? draft = null;
+            ShapeWithHistory<Shape>? draft = null;
             // Not if the draft's sides run into each other, as when a hole widens through a wall: that fails, as not valid
             if (drafted.TryGetValue(out var built) && built.Shape.IsSolid())
             {
@@ -579,7 +579,7 @@ public static partial class SolidExtensions
             var unruled = new Dictionary<int, string>();
             (int Wire, string Why, bool Wrong, TaperOutline.Deviation? Measured, bool LargerLimit)? unconfirmed = null;
             (int Wire, TaperOutline.Deviation Measured, double VolumeError)? furthest = null;
-            var freeForm = !sideFaces.All(f => f.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone);
+            var freeForm = !sideFaces.All(f => f.Face.GeomType is GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone);
             ModelingException? unmade = null;
             for (int i = 0; i < profileWires.Count && unmade is null; i++)
             {
@@ -610,7 +610,7 @@ public static partial class SolidExtensions
                         }
                         // A loft that folds back on itself is refused below as the taper's, with its figures and the whole
                         // solid carried, as one too far from the taper is (decision 2865): it's the taper that came out wrong
-                        catch (ModelingException e) when (e.Error.Code == Sweeps.LoftFolds && e.TryGetInvalid(out var folded) && folded.TryAs(out Solid foldedSolid))
+                        catch (ModelingException e) when (e.Error.Code == ConstructionDiagnostics.LoftFolds && e.TryGetInvalid(out var folded) && folded.TryAs(out Solid foldedSolid))
                         {
                             loft = foldedSolid;
                             folds = true;
@@ -646,7 +646,7 @@ public static partial class SolidExtensions
                                           + (measured is not { } strays ? ""
                                              : $"; it strays from the taper's sides by up to {outline.Distance(strays)}"
                                                + (strays.Largest > deviationLimit
-                                                   ? $", further than the limit of {TaperOutline.Millimetres(deviationLimit)} (ExtrudeOptions.TaperDeviationLimit): Kerf can't loft this outline nearer the taper than that"
+                                                   ? $", further than the limit of {TaperOutline.Millimetres(deviationLimit)} (ModelExtrudeOptions.MaxTaperDeviation): Kerf can't loft this outline nearer the taper than that"
                                                    : "")), true, measured, false);
                     else if (measured is not { } deviation)
                         unconfirmed = (i, $"couldn't be measured against the taper: {why2}", false, null, false);
@@ -656,7 +656,7 @@ public static partial class SolidExtensions
                         // A larger limit accepts it only where its volume is within the bound too; otherwise the volume's
                         // rule refuses it at any limit, and the words say so rather than offer a limit that can't help
                         unconfirmed = (i, $"strays from the taper's sides by up to {outline.Distance(deviation)}, further than the limit of "
-                                          + $"{TaperOutline.Millimetres(deviationLimit)} (ExtrudeOptions.TaperDeviationLimit): Kerf can't {(ruled[i] is null ? "loft" : "build")} this outline "
+                                          + $"{TaperOutline.Millimetres(deviationLimit)} (ModelExtrudeOptions.MaxTaperDeviation): Kerf can't {(ruled[i] is null ? "loft" : "build")} this outline "
                                           + $"nearer the taper than that. That {noun} holds {TaperOutline.Percent(volumeError)} its taper's volume"
                                           + (Math.Abs(volumeError) > MostVolumeError
                                               ? $", past the {TaperOutline.Percent(MostVolumeError, signed: false)} Kerf accepts, so no limit would accept it"
@@ -856,7 +856,7 @@ public static partial class SolidExtensions
             var near = record.Modified(vertex).Where(present.Contains).Concat(present.Contains(vertex) ? [(Shape)vertex] : []).Distinct(ShapeComparer.Same).ToList();
             if (near.Count != 1)
                 continue;
-            var along = resultEdges.Where(e => !nearEdges.Contains(e) && !e.IsDegenerated && e.Vertices().Any(v => v.IsSame(near[0])))
+            var along = resultEdges.Where(e => !nearEdges.Contains(e) && !e.IsDegenerate && e.Vertices().Any(v => v.IsSame(near[0])))
                                    .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
             if (along.Count != 1)
                 continue;
@@ -930,12 +930,12 @@ public static partial class SolidExtensions
         // Non-destructive, so the target's tolerances are left alone
         var intersectOp = Failures.Get(TopoUtil.Boolean(BooleanKind.Common, [target], [extrusion]), () => "intersect");
         var intersection = intersectOp.Shape;
-        if (!intersection.Explore<Face>().Any())
-            throw Failures.Expected(ModelingDiagnostics.LimitNotReached,
+        if (!intersection.SubShapes<Face>().Any())
+            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached,
                                     "The extrusion doesn't reach the target: it passes beside it or runs away from it.", shapes: target);
         var history = intersectOp.History;
         var modifiedTargetFaces = new List<Shape>();
-        foreach (var targetFace in target.Explore<Face>())
+        foreach (var targetFace in target.SubShapes<Face>())
             modifiedTargetFaces.AddRange(history.Modified(targetFace).Select(m => (Shape)(Face)m));
 
         // 3: sewn into one shell per surface passed through, sorted by distance from the profile
@@ -950,7 +950,7 @@ public static partial class SolidExtensions
         // 4: split the extrusion by that surface
         var pieces = extrusion.Split(limit.AsShape(), Keep.All);
         if (pieces.Count < 2)
-            throw Failures.Expected(ModelingDiagnostics.LimitNotReached,
+            throw Failures.Expected(ModelingDiagnostics.ExtentNotReached,
                                     "The surface the extrusion reaches doesn't cut it: the profile lies in it, or only touches it.", shapes: limit.AsShape());
 
         // 5: the profile is the extrusion's own base face and survives the split, so return the piece that holds it, its
@@ -978,9 +978,9 @@ public static partial class SolidExtensions
     {
         if (surfaces.Count == 1)
             return surfaces[0];
-        var profileBox = profile.Bounds();
+        var profileBox = profile.BoxWithWarnings();
         var bounds = surfaces.Select(s => (Surface: s,
-                                           Least: SolidExtensions.GapBetween(s.Bounds(), profileBox),
+                                           Least: SolidExtensions.GapBetween(s.BoxWithWarnings(), profileBox),
                                            Most: s.Vertices().Select(v => v.DistanceTo(profile)).DefaultIfEmpty(double.PositiveInfinity).Min())).ToList();
         foreach (var candidate in bounds)
         {
@@ -996,20 +996,20 @@ public static partial class SolidExtensions
 
     private static double GapBetween(in BoundingBox a, in BoundingBox b)
     {
-        double x = Math.Max(0, Math.Max(a.Min.X - b.Max.X, b.Min.X - a.Max.X));
-        double y = Math.Max(0, Math.Max(a.Min.Y - b.Max.Y, b.Min.Y - a.Max.Y));
-        double z = Math.Max(0, Math.Max(a.Min.Z - b.Max.Z, b.Min.Z - a.Max.Z));
+        double x = Math.Max(0, Math.Max(a.Minimum.X - b.Maximum.X, b.Minimum.X - a.Maximum.X));
+        double y = Math.Max(0, Math.Max(a.Minimum.Y - b.Maximum.Y, b.Minimum.Y - a.Maximum.Y));
+        double z = Math.Max(0, Math.Max(a.Minimum.Z - b.Maximum.Z, b.Minimum.Z - a.Maximum.Z));
         return Math.Sqrt(x * x + y * y + z * z);
     }
 
     private static Shape SweepCore(Wire outerWire, IReadOnlyList<Wire> innerWires, IShape1D path, bool makeSolid, bool isFrenet,
-                                   SweepMode? mode, Transition transition, Face? profile = null) =>
+                                   SweepGuide? mode, TransitionMode transition, Face? profile = null) =>
         Failures.Doing(() => "sweep", () => SolidExtensions.SweepShapes(outerWire, innerWires, path, makeSolid, isFrenet, mode, transition, profile));
 
     // A swept face's record (decision 2763): the kernel's names where each edge and vertex of its wire went, the copy at the start
     // modified from it and the one at the end generated; the face itself is the cap at the start, which those copies bound, and
     // generates the cap at the end. A cap that isn't one face holding them all is left unnamed, so the record is dropped later
-    private static Shape SweptFrom(Built<Shape> swept, Wire wire, Face? profile, bool outer)
+    private static Shape SweptFrom(ShapeWithHistory<Shape> swept, Wire wire, Face? profile, bool outer)
     {
         if (HistoryLog.Current is null)
             return swept.Shape;
@@ -1022,7 +1022,7 @@ public static partial class SolidExtensions
                 // The walls the edges swept out, which a one-edge profile's copy bounds too
                 var walls = edges.SelectMany(e => record.Generated(e)).Where(g => g.IsFace()).ToList();
                 if (CapOf(swept.Shape, edges.SelectMany(e => record.Modified(e)), walls) is { } start)
-                    record = record.AddModified(face, start);
+                    record = record.WithModified(face, start);
                 if (CapOf(swept.Shape, edges.SelectMany(e => record.Generated(e)).Where(g => g.IsEdge()), walls) is { } end)
                     record = record.AddGenerated(face, end);
             }
@@ -1042,7 +1042,7 @@ public static partial class SolidExtensions
     }
 
     private static Shape SweepShapes(Wire outerWire, IReadOnlyList<Wire> innerWires, IShape1D path, bool makeSolid, bool isFrenet,
-                                     SweepMode? mode, Transition transition, Face? profile)
+                                     SweepGuide? mode, TransitionMode transition, Face? profile)
     {
         var shapes = new List<Shape>();
         var pathWire = TopoUtil.AsWire(path);
@@ -1052,20 +1052,20 @@ public static partial class SolidExtensions
             // Checked, a shell too: a sweep that folds over itself or crosses itself fails with the kernel's own code
             // (construction.sweep-folds), valid or not, where a shell was returned unchecked (decision 2866)
             var swept = Sweeps.Sweep(wire, pathWire, options);
-            if (swept.TryGetInvalid(out var edgeOn) && swept.Error?.Code == Sweeps.NoVolume)
+            if (swept.TryGetInvalid(out var edgeOn) && swept.Error?.Code == ConstructionDiagnostics.NoVolume)
                 SolidExtensions.EnclosingSomething(edgeOn.Shape, mode);
-            if (swept.Error?.Code == Sweeps.SweepFolds)
+            if (swept.Error?.Code == ConstructionDiagnostics.SweepFolds)
                 Failures.Get(swept, () => "sweep");
             shapes.Add(swept.TryGetInvalid(out _)
-                ? throw Failures.Expected(Sweeps.SweepFailed, "A path with a sharp corner needs transition=Transition.RIGHT or "
+                ? throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "A path with a sharp corner needs transition=Transition.RIGHT or "
                                           + "Transition.ROUND, or a filleted path, and the section must be small enough to turn each corner.", swept)
                 : SweptFrom(Failures.GetWarned(swept, () => "sweep"), wire, profile, outer: shapes.Count == 0));
             // The holes turn as the outside does, in the frame it ended up in
             options = options with
             {
                 TryOtherFrames = false,
-                Frame = swept.Diagnostics.Any(d => d.Code == Sweeps.SweptWithFrenet) ? SweepFrame.Frenet
-                      : swept.Diagnostics.Any(d => d.Code == Sweeps.SweptWithDiscrete) ? SweepFrame.Discrete
+                Frame = swept.Diagnostics.Any(d => d.Code == ConstructionDiagnostics.SweptWithFrenet) ? SweepFrame.Frenet
+                      : swept.Diagnostics.Any(d => d.Code == ConstructionDiagnostics.SweptWithDiscrete) ? SweepFrame.Discrete
                       : options.Frame,
             };
         }
@@ -1080,11 +1080,11 @@ public static partial class SolidExtensions
     /// to a sweep's direction, so one square to the path, or a path in the section's plane, leaves it edge-on (decision 1742).
     /// The test is against its area, so it holds at any size, and a sliver at 1e-6 of a right angle still passes.
     /// </summary>
-    private static TShape EnclosingSomething<TShape>(TShape swept, SweepMode? mode) where TShape : struct, IShape<TShape>
+    private static TShape EnclosingSomething<TShape>(TShape swept, SweepGuide? mode) where TShape : struct, IShape<TShape>
     {
         if (Math.Abs(swept.Volume) > 1e-10 * Math.Pow(swept.Area, 1.5))
             return swept;
-        throw Failures.Expected(Sweeps.SweepFailed, mode?.Direction is { } direction
+        throw Failures.Expected(ConstructionDiagnostics.SweepFailed, mode?.Direction is { } direction
             ? $"The sweep encloses no volume: the direction ({Formatting.Number(direction.X)}, {Formatting.Number(direction.Y)}, {Formatting.Number(direction.Z)}) "
               + "is square to the path, which leaves the section edge-on. Give a direction along the path, or none."
             : "The sweep encloses no volume: the path lies in the section's plane, which leaves the section edge-on.",
@@ -1095,32 +1095,32 @@ public static partial class SolidExtensions
     /// The sweep's frame: fixed (a binormal vector, the profiles turned to the path), along an auxiliary spine (a wire or
     /// edge, by curvilinear equivalence), or Frenet or corrected Frenet.
     /// </summary>
-    private static SweepOptions SweepFrameOf(IShape1D path, SweepMode? mode, bool isFrenet)
+    private static SweepOptions SweepFrameOf(IShape1D path, SweepGuide? mode, bool isFrenet)
     {
         if (mode?.Direction is { } v)
         {
             var system = new Frame3D();
             var start = path.StartPoint();
             var dir = v.ToDirection();
-            system = system.WithLocation(start);
+            system = system.WithOrigin(start);
             system = system.WithDirection(dir);
-            return new SweepOptions { Frame = SweepFrame.Fixed, FixedFrame = system, WithCorrection = true };
+            return new SweepOptions { Frame = SweepFrame.Fixed, FixedFrame = system, TurnProfileNormalToPath = true };
         }
         if (mode?.Spine is { } spine)
-            return new SweepOptions { Frame = SweepFrame.Auxiliary, AuxiliarySpine = spine, CurvilinearEquivalence = true };
+            return new SweepOptions { Frame = SweepFrame.Auxiliary, AuxiliaryPath = spine, MatchAuxiliaryPathByLength = true };
         return new SweepOptions { Frame = isFrenet ? SweepFrame.Frenet : SweepFrame.CorrectedFrenet };
     }
 
-    internal static Shape SweepMultiCore(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid, bool isFrenet, SweepMode? binormal)
+    internal static Shape SweepMultiCore(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid, bool isFrenet, SweepGuide? binormal)
     {
         var pathWire = TopoUtil.AsWire(path);
         var options = SolidExtensions.SweepFrameOf(path, binormal, isFrenet) with { MakeSolid = makeSolid };
         // Checked, a shell too (decision 2866)
         var made = Sweeps.Sweep([.. profiles.Select(p => p)], pathWire, options);
-        if (made.Error?.Code == Sweeps.SweepFolds)
+        if (made.Error?.Code == ConstructionDiagnostics.SweepFolds)
             Failures.Get(made, () => "sweep");
         if (made.TryGetInvalid(out _))
-            throw Failures.Expected(Sweeps.SweepFailed, "The profiles may be too large for the curvature of the path "
+            throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The profiles may be too large for the curvature of the path "
                                     + "or cross each other along it.", made);
         var swept = Failures.GetWarned(made, () => "sweep").Shape;
         return makeSolid ? SolidExtensions.EnclosingSomething((Solid)swept, binormal) : swept;
@@ -1129,11 +1129,11 @@ public static partial class SolidExtensions
     // The kernel's failed thickening as the layer's: a thickness past a centre the face curves about says the most that fits
     // (decision 2582); one built wrong across a cone's apex says where the apex is and why (decision 2709), so no advice is
     // added to it
-    internal static ModelingException ThickenFailure(Result<Built<Kerf.Topology.Solid>> thickened) =>
+    internal static ModelingException ThickenFailure(Result<ShapeWithHistory<Kerf.Topology.Solid>> thickened) =>
         Failures.Expected(ModelingDiagnostics.ThickenFailed,
-                          thickened.Error?.Code == OffsetOperations.TooLarge
+                          thickened.Error?.Code == OffsetDiagnostics.TooLarge
                               ? thickened.TryGetInvalid(out _) ? "" : thickened.Error.Message
-                              : thickened.Error?.Code == OffsetOperations.ConeApex
+                              : thickened.Error?.Code == OffsetDiagnostics.ConeApex
                                   ? ""
                                   : "The surface can't be thickened.",
                           thickened);
@@ -1150,7 +1150,7 @@ public static partial class SolidExtensions
         var options = new OffsetOptions
         {
             Tolerance = 1.0e-5,
-            Intersection = true,
+            IntersectAllFaces = true,
             Join = JoinKind.Intersection,
             RemoveInternalEdges = true,
         };
@@ -1170,23 +1170,23 @@ public static partial class SolidExtensions
 /// What turns a sweep's sections along the path, in place of its own frames: a fixed binormal direction, or an auxiliary
 /// spine they follow. A <see cref="Vector3D"/>, <see cref="Direction3D"/>, <see cref="Wire"/> or <see cref="Edge"/> converts to one.
 /// </summary>
-public sealed class SweepMode
+public sealed class SweepGuide
 {
-    private SweepMode(Vector3D? direction, Wire? spine) => (Direction, Spine) = (direction, spine);
+    private SweepGuide(Vector3D? direction, Wire? spine) => (Direction, Spine) = (direction, spine);
 
     internal Vector3D? Direction { get; }
 
     internal Wire? Spine { get; }
 
     /// <summary>The sections keep a fixed binormal direction.</summary>
-    public static implicit operator SweepMode(Vector3D direction) => new(direction, null);
+    public static implicit operator SweepGuide(Vector3D direction) => new(direction, null);
 
     /// <inheritdoc cref="op_Implicit(Vector3D)"/>
-    public static implicit operator SweepMode(Direction3D direction) => new((Vector3D)direction, null);
+    public static implicit operator SweepGuide(Direction3D direction) => new((Vector3D)direction, null);
 
     /// <summary>The sections follow an auxiliary spine, point for point by the fraction of its length.</summary>
-    public static implicit operator SweepMode(Wire spine) => new(null, spine);
+    public static implicit operator SweepGuide(Wire spine) => new(null, spine);
 
     /// <inheritdoc cref="op_Implicit(Wire)"/>
-    public static implicit operator SweepMode(Edge spine) => new(null, Wire.Make(spine));
+    public static implicit operator SweepGuide(Edge spine) => new(null, Wire.Make(spine));
 }

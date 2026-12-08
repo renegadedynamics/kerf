@@ -63,7 +63,7 @@ public class Geom_BSplineCurve_Test
 
         // Verify basic properties are identical
         Assert.Equal(myOriginalCurve.Degree, aCopiedCurve.Degree);
-        Assert.Equal(myOriginalCurve.PoleCount, aCopiedCurve.PoleCount);
+        Assert.Equal(myOriginalCurve.ControlPointCount, aCopiedCurve.ControlPointCount);
         Assert.Equal(myOriginalCurve.KnotCount, aCopiedCurve.KnotCount);
         Assert.Equal(myOriginalCurve.IsPeriodic, aCopiedCurve.IsPeriodic);
         Assert.Equal(myOriginalCurve.IsRational, aCopiedCurve.IsRational);
@@ -75,7 +75,7 @@ public class Geom_BSplineCurve_Test
         BSplineCurve3D aCopiedCurve = new(myOriginalCurve);
 
         // Verify all poles are identical
-        for (int i = 1; i <= myOriginalCurve.PoleCount; ++i)
+        for (int i = 1; i <= myOriginalCurve.ControlPointCount; ++i)
         {
             Point3D anOrigPole = myOriginalCurve.Pole(i);
             Point3D aCopyPole = aCopiedCurve.Pole(i);
@@ -105,7 +105,7 @@ public class Geom_BSplineCurve_Test
 
         // Verify the copy is functionally identical
         Assert.Equal(myOriginalCurve.Degree, aCopiedCurve.Degree);
-        Assert.Equal(myOriginalCurve.PoleCount, aCopiedCurve.PoleCount);
+        Assert.Equal(myOriginalCurve.ControlPointCount, aCopiedCurve.ControlPointCount);
 
         // Test evaluation at several points
         for (double u = 0.0; u <= 1.0; u += 0.25)
@@ -126,7 +126,7 @@ public class Geom_BSplineCurve_Test
         Assert.True(aCopiedRational.IsRational);
 
         // Verify weights are copied correctly
-        for (int i = 1; i <= aRationalCurve.PoleCount; ++i)
+        for (int i = 1; i <= aRationalCurve.ControlPointCount; ++i)
         {
             Assert.Equal(aRationalCurve.Weight(i), aCopiedRational.Weight(i));
         }
@@ -328,7 +328,7 @@ public class Geom_BSplineCurve_Test
                                                  new Point3D(4, 0, 0));
         BSplineCurve3D aCurve = new(aPoles, Reals(0.0, 1.0, 2.0, 3.0), Ints(3, 1, 1, 3), 2);
         Assert.Equal(4, aCurve.KnotCount);
-        Assert.Equal(5, aCurve.PoleCount);
+        Assert.Equal(5, aCurve.ControlPointCount);
 
         // Evaluate at knot boundaries
         aCurve.D0(0.0, out Point3D aPnt);
@@ -376,7 +376,7 @@ public class Geom_BSplineCurve_Test
     [Fact]
     public void PolesAccess()
     {
-        IReadOnlyList<Point3D> aPoles = myOriginalCurve.Poles;
+        IReadOnlyList<Point3D> aPoles = myOriginalCurve.ControlPoints;
         Assert.Equal(4, aPoles.Count);
         Assert.True(aPoles[0].IsEqual(new Point3D(0, 0, 0), 1e-10));
     }
@@ -434,7 +434,7 @@ public class Geom_BSplineCurve_Test
     public void MovePoint()
     {
         Point3D aTarget = new(1.5, 0.8, 0);
-        myOriginalCurve.MovePoint(0.5, aTarget, 1, myOriginalCurve.PoleCount, out int aFirst, out int aLast);
+        myOriginalCurve.MovePoint(0.5, aTarget, 1, myOriginalCurve.ControlPointCount, out int aFirst, out int aLast);
         Assert.True(aFirst > 0);
         Point3D aMoved = myOriginalCurve.Value(0.5);
         Assert.True(aMoved.IsEqual(aTarget, 1e-6));
@@ -555,7 +555,7 @@ public class Geom_BSplineCurve_Test
     {
         Assert.False(myOriginalCurve.IsRational);
         NCollection_Array1<double> aWeights = myOriginalCurve.InternalWeightsArray();
-        Assert.Equal(myOriginalCurve.PoleCount, aWeights.Length());
+        Assert.Equal(myOriginalCurve.ControlPointCount, aWeights.Length());
         Assert.False(aWeights.IsDeletable());
         for (int i = 1; i <= aWeights.Length(); ++i)
         {

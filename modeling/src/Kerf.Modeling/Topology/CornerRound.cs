@@ -56,14 +56,14 @@ internal static class CornerRound
             }
             var kites = Solid.MakeLoft([Kite(from), Kite(to)], ruled: true);
             var (r0, r1) = (axis.RadiusAt(from), axis.RadiusAt(to));
-            var cone = Solid.MakeCone(r0, r1, to - from, new Plane(axis.At(from), zDir: e));
+            var cone = Solid.MakeCone(r0, r1, to - from, new Plane(axis.At(from), zDirection: e));
             carried = ShapeExtensions.BoolOp([kites], [cone], BooleanKind.Cut);
         }
         // Cut to the heights asked, in a box about the axis
         var size = 4 * ((to - from) + Math.Abs(axis.RadiusAt(from)) + Math.Abs(axis.RadiusAt(to)));
-        var frame = new Plane(origin + low * up, zDir: up);
+        var frame = new Plane(origin + low * up, zDirection: up);
         var across = axis.Origin - origin - (axis.Origin - origin).Dot(up) * up;
-        var box = Solid.MakeBox(size, size, high - low, new Plane(frame.Origin + across - 0.5 * size * frame.XDir - 0.5 * size * frame.YDir, frame.XDir, up));
+        var box = Solid.MakeBox(size, size, high - low, new Plane(frame.Origin + across - 0.5 * size * frame.XDirection - 0.5 * size * frame.YDirection, frame.XDirection, up));
         return ShapeExtensions.BoolOp([carried], [box], BooleanKind.Common);
     }
 }

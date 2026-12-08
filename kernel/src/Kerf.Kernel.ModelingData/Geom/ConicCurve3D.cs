@@ -33,7 +33,7 @@ public abstract class ConicCurve3D : Curve3D
     internal void SetLocation(in Point3D p)
     {
         CheckMutable();
-        _pos = _pos.WithLocation(p);
+        _pos = _pos.WithOrigin(p);
     }
 
     internal void SetPosition(in Frame3D a2)
@@ -51,7 +51,7 @@ public abstract class ConicCurve3D : Curve3D
     }
 
     /// <summary>A copy located at theP.</summary>
-    public ConicCurve3D WithLocation(in Point3D point)
+    public ConicCurve3D WithOrigin(in Point3D point)
     {
         ConicCurve3D copy = (ConicCurve3D)Copy();
         copy.SetLocation(point);
@@ -59,7 +59,7 @@ public abstract class ConicCurve3D : Curve3D
     }
 
     /// <summary>A copy with the local coordinate system theA2.</summary>
-    public ConicCurve3D WithPosition(in Frame3D frame)
+    public ConicCurve3D WithFrame(in Frame3D frame)
     {
         ConicCurve3D copy = (ConicCurve3D)Copy();
         copy.SetPosition(frame);
@@ -70,26 +70,26 @@ public abstract class ConicCurve3D : Curve3D
     public Axis3D Axis => _pos.Axis;
 
     /// <summary>The centre (circle, ellipse, hyperbola) or apex (parabola).</summary>
-    public Point3D Location => _pos.Location;
+    public Point3D Origin => _pos.Origin;
 
     /// <summary>The local coordinate system; its X direction is the origin of the parameter.</summary>
-    public Frame3D Position => _pos;
+    public Frame3D Frame => _pos;
 
     /// <summary>The eccentricity: 0 for a circle, in [0, 1) for an ellipse, more than 1 for a hyperbola, 1 for a parabola.</summary>
     /// <exception cref="DomainErrorException">A hyperbola with a null major radius.</exception>
     public abstract double Eccentricity { get; }
 
     /// <summary>The X axis: the origin of the parametrization.</summary>
-    public Axis3D XAxis => new Axis3D(_pos.Location, _pos.XDirection);
+    public Axis3D XAxis => new Axis3D(_pos.Origin, _pos.XDirection);
 
     /// <summary>The Y axis, perpendicular to the X axis in the plane of the conic.</summary>
-    public Axis3D YAxis => new Axis3D(_pos.Location, _pos.YDirection);
+    public Axis3D YAxis => new Axis3D(_pos.Origin, _pos.YDirection);
 
     /// <summary>Reverses the parametrization by reversing the main direction of the local coordinate system.</summary>
     protected internal override void Reverse()
     {
         CheckMutable();
-        Direction3D vz = _pos.Direction;
+        Direction3D vz = _pos.ZDirection;
         vz = vz.Reversed();
         _pos = _pos.WithDirection(vz);
     }

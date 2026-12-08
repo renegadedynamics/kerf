@@ -187,7 +187,7 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
         {
             Curve3D basisCurve = Untrimmed(_geom.BasisCurve);
             Axis3D axis = _geom.Axis;
-            Point3D origin = axis.Location;
+            Point3D origin = axis.Origin;
             Direction3D axisDir = axis.Direction;
 
             VRange(basisCurve, vMin, vMax, out double aVMin, out double aVMax);
@@ -227,7 +227,7 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
         {
             Curve3D basisCurve = Untrimmed(_geom.BasisCurve);
             Axis3D axis = _geom.Axis;
-            Point3D origin = axis.Location;
+            Point3D origin = axis.Origin;
             Direction3D axisDir = axis.Direction;
 
             VRange(basisCurve, vMin, vMax, out double aVMin, out double aVMax);

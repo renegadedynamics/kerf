@@ -87,7 +87,7 @@ public class Extrema_SurfaceCSSSTests
             Point3D aP = theC.Value(theC.FirstParameter() + (theC.LastParameter() - theC.FirstParameter()) * k / (4 * theN));
             foreach (Point3D aQ in aSPnts)
             {
-                aMin = Math.Min(aMin, aP.SquareDistanceTo(aQ));
+                aMin = Math.Min(aMin, aP.DistanceSquaredTo(aQ));
             }
         }
         return aMin;
@@ -115,7 +115,7 @@ public class Extrema_SurfaceCSSSTests
         {
             foreach (Point3D aQ in aG2)
             {
-                aMin = Math.Min(aMin, aP.SquareDistanceTo(aQ));
+                aMin = Math.Min(aMin, aP.DistanceSquaredTo(aQ));
             }
         }
         return aMin;
@@ -152,7 +152,7 @@ public class Extrema_SurfaceCSSSTests
         X[2] = 1.3;
         X[3] = 0.7;
         Assert.True(aF.Value(X, out double F0));
-        Assert.Equal(aC.Value(1.1).SquareDistanceTo(aS.Value(1.3, 0.7)), F0, 1e-14);
+        Assert.Equal(aC.Value(1.1).DistanceSquaredTo(aS.Value(1.3, 0.7)), F0, 1e-14);
 
         math_Vector G = new(1, 3);
         Matrix H = new(1, 3, 1, 3);
@@ -299,7 +299,7 @@ public class Extrema_SurfaceCSSSTests
         aF.GetStateNumber();
         aF.GetStateNumber();
         Assert.Equal(1, aF.ExtCount);
-        Assert.Equal(aC.Value(1.3).SquareDistanceTo(aS.Value(1.7, 0.6)), aF.SquareDistance(1), 1e-14);
+        Assert.Equal(aC.Value(1.3).DistanceSquaredTo(aS.Value(1.7, 0.6)), aF.SquareDistance(1), 1e-14);
         Assert.Equal(1.3, aF.PointOnCurve(1).Parameter());
 
         EngineAssert.Throws<TypeMismatchException>(() => new FuncExtCS().Value(X, F));
@@ -377,7 +377,7 @@ public class Extrema_SurfaceCSSSTests
         {
             aMin = Math.Min(aMin, anExt.SquareDistance(i));
             AssertStationaryCS(aC, aS, anExt.PointOnCurve(i), anExt.PointOnSurface(i));
-            Assert.Equal(anExt.PointOnCurve(i).Value().SquareDistanceTo(anExt.PointOnSurface(i).Value()),
+            Assert.Equal(anExt.PointOnCurve(i).Value().DistanceSquaredTo(anExt.PointOnSurface(i).Value()),
                 anExt.SquareDistance(i), 1e-12);
         }
         Assert.True(aMin <= aSampled + 1e-9, $"{aMin} > sampled {aSampled}");
@@ -462,7 +462,7 @@ public class Extrema_SurfaceCSSSTests
         {
             aMin = Math.Min(aMin, anExt.SquareDistance(i));
             aMax = Math.Max(aMax, anExt.SquareDistance(i));
-            Assert.Equal(anExt.PointOnS1(i).Value().SquareDistanceTo(anExt.PointOnS2(i).Value()), anExt.SquareDistance(i),
+            Assert.Equal(anExt.PointOnS1(i).Value().DistanceSquaredTo(anExt.PointOnS2(i).Value()), anExt.SquareDistance(i),
                 1e-10);
         }
         Assert.Equal(4.0, aMin, 1e-7); // (5 - 1 - 2)^2
@@ -508,7 +508,7 @@ public class Extrema_SurfaceCSSSTests
         {
             aMin = Math.Min(aMin, anExt.SquareDistance(i));
             anExt.Points(i, out POnSurf aP1, out POnSurf aP2);
-            Assert.Equal(aP1.Value().SquareDistanceTo(aP2.Value()), anExt.SquareDistance(i), 1e-9);
+            Assert.Equal(aP1.Value().DistanceSquaredTo(aP2.Value()), anExt.SquareDistance(i), 1e-9);
         }
         double aSampled = SampledMinSS(aS1, aS2);
         Assert.True(aMin <= aSampled + 1e-9, $"{aMin} > sampled {aSampled}");

@@ -268,7 +268,7 @@ public class ExtremaPC_BezierCurveTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnCurve = aBezier.Value(aResult[aMinIdx].Parameter);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnCurve), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnCurve), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnCurve), aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
     //==================================================================================================
@@ -425,7 +425,7 @@ public class ExtremaPC_BezierCurveTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnCurve = aBezier.Value(aResult[aMinIdx].Parameter);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnCurve), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnCurve), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnCurve), aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
     //==================================================================================================
@@ -449,7 +449,7 @@ public class ExtremaPC_BezierCurveTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnCurve = aBezier.Value(aResult[aMinIdx].Parameter);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnCurve), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnCurve), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnCurve), aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
     [Fact]
@@ -644,7 +644,7 @@ public class ExtremaPC_BezierCurveTest
             double aU = aResult[i].Parameter;
             Point3D aCurvePt = aBezier.Value(aU);
 
-            double aExpectedSqDist = aPoint.SquareDistanceTo(aCurvePt);
+            double aExpectedSqDist = aPoint.DistanceSquaredTo(aCurvePt);
             Assert.Equal(aExpectedSqDist, aSqDist, THE_TOL);
         }
     }

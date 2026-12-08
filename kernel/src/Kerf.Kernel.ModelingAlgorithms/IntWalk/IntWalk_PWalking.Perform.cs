@@ -645,7 +645,7 @@ internal partial class PWalking
                                             pl = _previousPoint.Value();
                                             if (bTestFirstPoint)
                                             {
-                                                if (pf.SquareDistanceTo(pl) < sqDistMax)
+                                                if (pf.DistanceSquaredTo(pl) < sqDistMax)
                                                 {
                                                     IncKey++;
                                                     if (IncKey == 5000)
@@ -667,7 +667,7 @@ internal partial class PWalking
                                             // intersection curve is closed in 3D. This catches cases where the
                                             // UV-based closure check in TestArret fails (e.g., near-tangent surfaces
                                             // with shared edges).
-                                            else if (pf.SquareDistanceTo(pl) < sqDistMax)
+                                            else if (pf.DistanceSquaredTo(pl) < sqDistMax)
                                             {
                                                 _close = true;
                                                 arrive = true;
@@ -758,7 +758,7 @@ internal partial class PWalking
 
                                                 if (bTestFirstPoint)
                                                 {
-                                                    if (pf.SquareDistanceTo(pl) < sqDistMax)
+                                                    if (pf.DistanceSquaredTo(pl) < sqDistMax)
                                                     {
                                                         IncKey++;
                                                         if (IncKey == 5000)
@@ -874,7 +874,7 @@ internal partial class PWalking
 
                                                     if (bTestFirstPoint)
                                                     {
-                                                        if (pf.SquareDistanceTo(pl) < sqDistMax)
+                                                        if (pf.DistanceSquaredTo(pl) < sqDistMax)
                                                         {
                                                             IncKey++;
 
@@ -911,10 +911,10 @@ internal partial class PWalking
                                                         Vector2D prevToCurOnS2 = new(prevPntOnS2, curPntOnS2);
                                                         double maxAngle = 3 * M_PI / 4;
                                                         double angleS1 = 0.0, angleS2 = 0.0;
-                                                        double sqmParS1 = prevToParamOnS1.SquareMagnitude;
-                                                        double sqmParS2 = prevToParamOnS2.SquareMagnitude;
-                                                        double sqmCurS1 = prevToCurOnS1.SquareMagnitude;
-                                                        double sqmCurS2 = prevToCurOnS2.SquareMagnitude;
+                                                        double sqmParS1 = prevToParamOnS1.MagnitudeSquared;
+                                                        double sqmParS2 = prevToParamOnS2.MagnitudeSquared;
+                                                        double sqmCurS1 = prevToCurOnS1.MagnitudeSquared;
+                                                        double sqmCurS2 = prevToCurOnS2.MagnitudeSquared;
 
                                                         if (sqmCurS1 < Constants.Resolution())
                                                         {

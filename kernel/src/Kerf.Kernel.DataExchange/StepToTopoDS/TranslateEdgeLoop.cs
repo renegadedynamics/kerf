@@ -40,7 +40,7 @@ internal sealed class TranslateEdgeLoop : ImportRoot
 
     private static void RemovePCurves(in Wire aWire, in Face aFace)
     {
-        var edgeExp = new Explorer(aWire, ShapeType.Edge);
+        var edgeExp = new Explorer(aWire, ShapeKind.Edge);
         while (edgeExp.More())
         {
             Edge myEdge = ShapeCasts.Edge(edgeExp.Current());
@@ -114,6 +114,18 @@ internal sealed class TranslateEdgeLoop : ImportRoot
             // advanced check
             ShapeProcessor.CheckPCurve(myEdge, aFace, preci, sbwd.IsSeam(i), stdSameParameterMode);
         }
+    }
+
+    // Kerf (decision 8001): whether the edge's 3D curve was read in the loop's first pass (bound in the transient process)
+    private static bool CurveWasRead(StepEdgeCurve ec, TransientProcess tp)
+    {
+        StepCurve curve = ec.EdgeGeometry();
+        if (curve is StepSurfaceCurve surfaceCurve)
+        {
+            curve = surfaceCurve.Curve3d();
+        }
+
+        return curve is not null && tp.FindTransient(curve) is Curve3D;
     }
 
     public TranslateEdgeLoop()
@@ -219,8 +231,13 @@ internal sealed class TranslateEdgeLoop : ImportRoot
 
             if (orEdge1 is null || orEdge1.EdgeElement() is null)
             {
-                tp.AddWarning(orEdge1, "Incorrect Oriented_Edge is not translated. Oriented_Edge definition is not correct");
-                continue;
+                // Kerf (decision 8001): an edge the loop refers to that couldn't be read (a reference to an entity that
+                // isn't there, decision 2308) leaves the loop open; OCCT made the wire of the edges left, and the face of
+                // that open wire. The loop isn't made, so that the face is left out and named (decision 2961)
+                tp.AddFail(el, "Incorrect Oriented_Edge: the EdgeLoop is not translated");
+                _done = false;
+                _error = TranslateEdgeLoopError.TranslateEdgeLoopOther;
+                return;
             }
 
             // see bug #29979: oriented edge contains another oriented edge
@@ -232,8 +249,12 @@ internal sealed class TranslateEdgeLoop : ImportRoot
             StepEdgeCurve ec = orEdge1.EdgeElement() as StepEdgeCurve;
             if (ec is null)
             {
-                tp.AddWarning(orEdge1, "Edge does not contain EDGE_CURVE, skipped");
-                continue;
+                // Kerf (decision 8001): as for an edge that couldn't be read, the loop would be open without it (an
+                // oriented edge that refers round to itself, decision 2395, is one): the loop isn't made
+                tp.AddFail(el, "Edge does not contain EDGE_CURVE: the EdgeLoop is not translated");
+                _done = false;
+                _error = TranslateEdgeLoopError.TranslateEdgeLoopOther;
+                return;
             }
 
             StepCurve c = ec.EdgeGeometry();
@@ -371,7 +392,7 @@ internal sealed class TranslateEdgeLoop : ImportRoot
                 v2 = ShapeCasts.Vertex(myTranVertex2.InternalValue());
             }
 
-            if (v1.IsNull || v2.IsNull)
+            if (v1.IsDefault || v2.IsDefault)
             {
                 continue; // not treated
             }
@@ -453,7 +474,7 @@ internal sealed class TranslateEdgeLoop : ImportRoot
             if (myTranEdge.IsDone)
             {
                 e = ShapeCasts.Edge(myTranEdge.InternalValue());
-                if (e.IsNull)
+                if (e.IsDefault)
                 {
                     continue; // NULL, on saute
                 }
@@ -711,7 +732,7 @@ internal sealed class TranslateEdgeLoop : ImportRoot
                     }
                 }
 
-                if (e.IsNull)
+                if (e.IsDefault)
                 {
                     tp.AddFail(ec, " an Edge not mapped");
                     _done = false;
@@ -734,7 +755,11 @@ internal sealed class TranslateEdgeLoop : ImportRoot
                 StepVertex vs1, vs2;
                 vs1 = ec.EdgeStart();
                 vs2 = ec.EdgeEnd();
-                if (vs1 is not null && vs2 is not null && vs1 == vs2)
+                // Kerf (decision 8001): only an edge whose curve was read is passed over as degenerate. A closed edge
+                // whose curve couldn't be read (a reference to an entity that isn't there, or a curve of bad data) is a
+                // full circle lost: passed over, its loop was a wire of no edges, and a round hole or a disc's face
+                // was made without it, the face too large or the plane's whole extent
+                if (vs1 is not null && vs2 is not null && vs1 == vs2 && CurveWasRead(ec, tp))
                 {
                     _done = true;
                     tp.AddFail(el, " Edge with equal vertices failed, scipped");

@@ -40,9 +40,9 @@ internal class ExtPExtS : Transient
     // Returns the projection of a point Point on a plane ThePlane along a direction TheDir.
     private static Point3D ProjectPnt(in Frame3D thePlane, in Direction3D theDir, in Point3D point)
     {
-        Vector3D po = new(point, thePlane.Location);
-        double alpha = po * new Vector3D(thePlane.Direction);
-        alpha /= theDir * thePlane.Direction;
+        Vector3D po = new(point, thePlane.Origin);
+        double alpha = po * new Vector3D(thePlane.ZDirection);
+        alpha /= theDir * thePlane.ZDirection;
         Point3D p = new Point3D().WithXYZ(point.XYZ() + alpha * theDir.XYZ());
         return p;
     }
@@ -76,9 +76,9 @@ internal class ExtPExtS : Transient
             Point3D pe = ProjectPnt(ortogSection, direction, GetValue(u, _c!)),
                    pprev = ProjectPnt(ortogSection, direction, GetValue(u - step, _c!)),
                    pnext = ProjectPnt(ortogSection, direction, GetValue(u + step, _c!));
-            d2e = p.SquareDistanceTo(pe);
-            d2next = p.SquareDistanceTo(pnext);
-            d2prev = p.SquareDistanceTo(pprev);
+            d2e = p.DistanceSquaredTo(pe);
+            d2next = p.DistanceSquaredTo(pnext);
+            d2prev = p.DistanceSquaredTo(pprev);
             bool notFound;
             if (isMin)
             {
@@ -111,7 +111,7 @@ internal class ExtPExtS : Transient
                 d2e = d2next;
                 pe = pnext;
                 pnext = ProjectPnt(ortogSection, direction, GetValue(u + step, _c!));
-                d2next = p.SquareDistanceTo(pnext);
+                d2next = p.DistanceSquaredTo(pnext);
                 if (isMin)
                 {
                     notFound = d2e > d2next;
@@ -248,7 +248,7 @@ internal class ExtPExtS : Transient
 
         Frame3D ortogSection = new(p, direction);
         double U, V;
-        bool isMin, isSimpleCase = _direction.IsParallel(new Vector3D(_position.Direction), global::Kerf.Engine.Foundation.Precision.Angular());
+        bool isMin, isSimpleCase = _direction.IsParallel(new Vector3D(_position.ZDirection), global::Kerf.Engine.Foundation.Precision.Angular());
         int i, nbExt = ext.ExtCount;
         math_Vector uv = new(1, 2), tol = new(1, 2), uVinf = new(1, 2), uVsup = new(1, 2);
         tol[1] = _mytolu;
@@ -451,19 +451,19 @@ internal class ExtPExtS : Transient
             case Line:
                 {
                     Line3D l = c.Line();
-                    Plane3D pln = new(l.Location, l.Direction);
+                    Plane3D pln = new(l.Origin, l.Direction);
                     //: abv 30.05.02: OCC  - use constructor instead of Set...s() to avoid exception
-                    Frame3D pos = new(pln.Location, pln.Position.Direction, pln.Position.XDirection);
+                    Frame3D pos = new(pln.Origin, pln.CoordinateSystem.ZDirection, pln.CoordinateSystem.XDirection);
                     return pos;
                 }
             case Circle:
-                return c.Circle().Position;
+                return c.Circle().Frame;
             case Ellipse:
-                return c.Ellipse().Position;
+                return c.Ellipse().Frame;
             case Hyperbola:
-                return c.Hyperbola().Position;
+                return c.Hyperbola().Frame;
             case Parabola:
-                return c.Parabola().Position;
+                return c.Parabola().Frame;
             default:
                 return new Frame3D();
         }
@@ -509,7 +509,7 @@ internal class ExtPExtS : Transient
                 return false;
         }
         // check if it is a plane
-        return Math.Abs(curvePos.Direction * surfaceDirection) > Constants.Resolution();
+        return Math.Abs(curvePos.ZDirection * surfaceDirection) > Constants.Resolution();
     }
 
     private static Point3D GetValue(double u, CurveAdaptorBase c)

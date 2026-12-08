@@ -93,7 +93,7 @@ internal class SolidCheck : ResultCheck
             //
             // 3. myPnt
             par_T = 0.43213918; // 10*e^(-PI)
-            exp.Init(_solid, ShapeType.Edge);
+            exp.Init(_solid, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
@@ -161,7 +161,7 @@ internal class SolidCheck : ResultCheck
         //-------------------------------------------------
         // 1. InvalidImbricationOfShells
         bFound = false;
-        exp.Init(_shape, ShapeType.Face);
+        exp.Init(_shape, ShapeKind.Face);
         for (; !bFound && exp.More(); exp.Next())
         {
             Shape f = exp.Current();
@@ -184,7 +184,7 @@ internal class SolidCheck : ResultCheck
         {
             Shape sx = it.Value();
             //
-            if (sx.Type != ShapeType.Shell)
+            if (sx.Type != ShapeKind.Shell)
             {
                 or = sx.Orientation;
                 if (or != Internal)

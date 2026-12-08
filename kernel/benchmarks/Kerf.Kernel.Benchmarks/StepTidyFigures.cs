@@ -46,7 +46,7 @@ internal static class StepTidyFigures
         Console.WriteLine("file\toff bytes\ton bytes\treduction %\toff alloc\ton alloc\tfaces off\tfaces on\tvolume off\tvolume on");
         foreach ((string aName, string aPath) in aFiles)
         {
-            if (Read(aName, File.ReadAllBytes(aPath)) is not { IsNull: false } aShape)
+            if (Read(aName, File.ReadAllBytes(aPath)) is not { IsDefault: false } aShape)
             {
                 aNotRead++;
                 continue;
@@ -150,12 +150,12 @@ internal static class StepTidyFigures
 
     private static (int Faces, double Volume) Measure(Shape? theShape)
     {
-        if (theShape is not { IsNull: false } aShape)
+        if (theShape is not { IsDefault: false } aShape)
         {
             return (-1, double.NaN);
         }
         int aFaces = 0;
-        for (var anExplorer = new Explorer(aShape, ShapeType.Face); anExplorer.More(); anExplorer.Next())
+        for (var anExplorer = new Explorer(aShape, ShapeKind.Face); anExplorer.More(); anExplorer.Next())
         {
             aFaces++;
         }

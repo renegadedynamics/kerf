@@ -95,11 +95,11 @@ internal sealed class FilletAlgo
         var itr = new Iterator(wire);
         for (; itr.More(); itr.Next())
         {
-            if (theEdge1.IsNull)
+            if (theEdge1.IsDefault)
             {
                 theEdge1 = ShapeCasts.Edge(itr.Value());
             }
-            else if (theEdge2.IsNull)
+            else if (theEdge2.IsDefault)
             {
                 theEdge2 = ShapeCasts.Edge(itr.Value());
             }
@@ -108,7 +108,7 @@ internal sealed class FilletAlgo
                 break;
             }
         }
-        if (theEdge1.IsNull || theEdge2.IsNull)
+        if (theEdge1.IsDefault || theEdge2.IsDefault)
         {
             throw new ConstructionErrorException("The fillet algorithms expects a wire consisting of two edges.");
         }
@@ -184,7 +184,7 @@ internal sealed class FilletAlgo
     {
         // Check the given start and end if they are identical. If yes
         // return false
-        if (start.SquareDistanceTo(end) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (start.DistanceSquaredTo(end) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return false;
         }
@@ -289,7 +289,7 @@ internal sealed class FilletAlgo
             }
             step *= 2;
             _curve1!.D1(param, out aPoint, out Vector2D vec);
-            if (vec.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.Confusion())
+            if (vec.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 continue;
             }
@@ -318,7 +318,7 @@ internal sealed class FilletAlgo
         int a, nb = proj.NbPoints();
         for (a = nb; a > 0; a--)
         {
-            if (aPoint.SquareDistanceTo(proj.Point(a)) < global::Kerf.Engine.Foundation.Precision.Confusion())
+            if (aPoint.DistanceSquaredTo(proj.Point(a)) < global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 continue;
             }
@@ -588,7 +588,7 @@ internal sealed class FilletAlgo
     {
         double x, y;
         Point2D targetPoint2d = new();
-        global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(_plane!.Plane.Position, point, out x, out y);
+        global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(_plane!.Plane.CoordinateSystem, point, out x, out y);
         targetPoint2d = targetPoint2d.WithCoord(x, y);
 
         // iterate through all possible solutions.
@@ -617,7 +617,7 @@ internal sealed class FilletAlgo
         Edge result = new();
         Point2D targetPoint2d = new();
         double x, y;
-        global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(_plane!.Plane.Position, point, out x, out y);
+        global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(_plane!.Plane.CoordinateSystem, point, out x, out y);
         targetPoint2d = targetPoint2d.WithCoord(x, y);
 
         // choose the nearest circle
@@ -663,12 +663,12 @@ internal sealed class FilletAlgo
         // create circle edge
         Point3D center = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(nearest.GetCenter().X,
                                            nearest.GetCenter().Y,
-                                           _plane.Plane.Position);
+                                           _plane.Plane.CoordinateSystem);
         var circle = new CircleCurve3D(new Frame3D(center, _plane.Plane.Axis.Direction), _radius);
         _curve1!.D0(nearest.GetParam(), out Point2D point2d1);
         _curve2!.D0(nearest.GetParam2(), out Point2D point2d2);
-        Point3D point1 = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(point2d1.X, point2d1.Y, _plane.Plane.Position);
-        Point3D point2 = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(point2d2.X, point2d2.Y, _plane.Plane.Position);
+        Point3D point1 = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(point2d1.X, point2d1.Y, _plane.Plane.CoordinateSystem);
+        Point3D point2 = global::Kerf.Engine.Geometry.ElSLib.PlaneValue(point2d2.X, point2d2.Y, _plane.Plane.CoordinateSystem);
 
         var proj = new ProjectPointOnCurve(point, circle);
         double targetParam = proj.LowerDistanceParameter();

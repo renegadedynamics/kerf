@@ -75,7 +75,7 @@ public class ShapeFix_Face_Test
     public void Perform_FaceReplacedByCompound_PreservesReplacement()
     {
         Face aFace = makePlanarFace();
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
 
         var aBuilder = new BrepBuilder();
         var aCompound = new Compound();
@@ -96,7 +96,7 @@ public class ShapeFix_Face_Test
     public void Perform_RemovedFace_PreservesNullReplacement()
     {
         Face aFace = makePlanarFace();
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
 
         var aContext = new ReShapeBuilder();
         aContext.Remove(aFace);
@@ -106,7 +106,7 @@ public class ShapeFix_Face_Test
 
         Assert.False(aFixer.Perform());
         Assert.True(aFixer.Status(ExtendStatus.OK));
-        Assert.True(aFixer.Result().IsNull);
+        Assert.True(aFixer.Result().IsDefault);
     }
 
     // No SetContext() call (the ordinary usage) -- used to SIGSEGV in FixPeriodicDegenerated().
@@ -114,12 +114,12 @@ public class ShapeFix_Face_Test
     public void NoCrashOnPeriodicConicalSingleWire()
     {
         Face aFace = MakeFaceOnPeriodicConicalSingleWire(out _);
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
 
         var aFixer = new FaceFixer(aFace);
         aFixer.Perform();
 
-        Assert.False(aFixer.Face().IsNull);
+        Assert.False(aFixer.Face().IsDefault);
     }
 
     // With a context supplied, the same input heals to a genuinely valid face.
@@ -127,14 +127,14 @@ public class ShapeFix_Face_Test
     public void ValidFaceOnPeriodicConicalSingleWireWithContext()
     {
         Face aFace = MakeFaceOnPeriodicConicalSingleWire(out _);
-        Assert.False(aFace.IsNull);
+        Assert.False(aFace.IsDefault);
 
         var aFixer = new FaceFixer(aFace);
         aFixer.SetContext(new ReShapeBuilder());
         aFixer.Perform();
 
         Face aFixed = aFixer.Face();
-        Assert.False(aFixed.IsNull);
+        Assert.False(aFixed.IsDefault);
         Assert.True(new Analyzer(aFixed).IsValid());
     }
 }

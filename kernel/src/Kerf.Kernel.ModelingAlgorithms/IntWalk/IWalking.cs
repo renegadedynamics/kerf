@@ -1165,7 +1165,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                     pointAlone2 = line2a.Value(1);
                 }
                 p2d2 = pointAlone2.ValueOnSurface(_reversed);
-                double sqDist = p2d1.SquareDistanceTo(p2d2);
+                double sqDist = p2d1.DistanceSquaredTo(p2d2);
                 if (sqDist < minSqDist)
                 {
                     minSqDist = sqDist;
@@ -1203,7 +1203,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
             Point3D pnt1 = pointAlone1.Value();
             Point3D pnt2 = pointAlone2.Value();
             p2d2 = pointAlone2.ValueOnSurface(_reversed);
-            double minSqDist3d = pnt1.SquareDistanceTo(pnt2);
+            double minSqDist3d = pnt1.DistanceSquaredTo(pnt2);
             if (minSqDist3d <= _epsilon
                 || (Math.Abs(p2d1.X - p2d2.X) <= _tolerance[1] && Math.Abs(p2d1.Y - p2d2.Y) <= _tolerance[2])) // close points
             {
@@ -2707,7 +2707,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
 
         Vector3D corde = new(_previousPoint.Value(), sp.Point());
 
-        double norme = corde.SquareMagnitude;
+        double norme = corde.MagnitudeSquared;
 
         if ((norme <= 4.0 * global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             && ((duv <= global::Kerf.Engine.Foundation.Precision.SquarePConfusion()) || (statusPrecedent != StatusDeflection.OK)))
@@ -2725,7 +2725,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
 
             if (cosi * stepSign >= 0.0)
             { // angle 3d <= pi/2 !!!!
-                double div = _previousd3d.SquareMagnitude * norme;
+                double div = _previousd3d.MagnitudeSquared * norme;
                 if (div == 0)
                 {
                     return status;
@@ -2804,7 +2804,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                 }
 
                 cosi = corde * sp.Direction3d();
-                cosi2 = cosi * cosi / sp.Direction3d().SquareMagnitude / norme;
+                cosi2 = cosi * cosi / sp.Direction3d().MagnitudeSquared / norme;
                 if (cosi2 < CosRef3D)
                 { // angle 3d too great
                     step = step / 2.0;
@@ -3202,8 +3202,8 @@ internal class IWalking<TheIWFunction, TheIWLine>
             solver.Root(vecPrms);
 
             Point3D pa = func.PSurface().Value(uMin, vMin), pb = func.PSurface().Value(vecPrms[1], vecPrms[2]);
-            double sqD1 = pb.SquareDistanceTo(p3d);
-            double sqD2 = pa.SquareDistanceTo(pb);
+            double sqD1 = pb.DistanceSquaredTo(p3d);
+            double sqD2 = pa.DistanceSquaredTo(pb);
 
             if (sqD1 < 4.0 * sqD2)
             {

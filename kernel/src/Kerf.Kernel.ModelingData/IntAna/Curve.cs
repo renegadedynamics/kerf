@@ -136,8 +136,8 @@ internal partial struct Curve : IEquatable<Curve>
                                     bool twocurves,
                                     bool takezpositive)
     {
-        _ax3 = cone.Position;
-        _rCyl = cone.RefRadius;
+        _ax3 = cone.CoordinateSystem;
+        _rCyl = cone.ReferenceRadius;
 
         _angle = cone.SemiAngle;
         double unSurTgAngle = 1.0 / (Math.Tan(cone.SemiAngle));
@@ -203,7 +203,7 @@ internal partial struct Curve : IEquatable<Curve>
                                         bool twocurves,
                                         bool takezpositive)
     {
-        _ax3 = cyl.Position;
+        _ax3 = cyl.CoordinateSystem;
         _rCyl = cyl.Radius;
         _typequadric = SurfaceKind.Cylinder;
 
@@ -537,7 +537,7 @@ internal partial struct Curve : IEquatable<Curve>
                 sqTol = sqTolPrecision;
             }
 
-            if (aP.SquareDistanceTo(p) < sqTol)
+            if (aP.DistanceSquaredTo(p) < sqTol)
             {
                 theParams.Append(aParams[i]);
             }

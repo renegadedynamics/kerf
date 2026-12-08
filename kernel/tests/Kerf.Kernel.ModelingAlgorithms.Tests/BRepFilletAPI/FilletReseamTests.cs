@@ -91,14 +91,14 @@ public class FilletReseamTests
     public void Where_no_seam_ends_at_the_edges_the_stage_isnt_asked()
     {
         Shape input = Tube(3 * Math.PI / 4);
-        Assert.Null(FilletLimits.ReseamedForTests(input, [.. Window(input).Select(e => new FilletSpec(e, 1))]));
+        Assert.Null(FilletLimits.ReseamedForTests(input, [.. Window(input).Select(e => new EdgeFillet(e, 1))]));
     }
 
     [Fact]
     public void The_tube_remade_is_the_same_solid()
     {
         Shape input = Tube(0);
-        Shape remade = FilletLimits.ReseamedForTests(input, [.. Window(input).Select(e => new FilletSpec(e, 1))])!.Value;
+        Shape remade = FilletLimits.ReseamedForTests(input, [.. Window(input).Select(e => new EdgeFillet(e, 1))])!.Value;
         Assert.True(remade.Validate().IsValid);
         Assert.Equal(input.IntegrateVolume(Precise), remade.IntegrateVolume(Precise), 1e-9);
         Assert.Equal(input.AllFaces().Length, remade.AllFaces().Length);
@@ -204,7 +204,7 @@ public class FilletReseamTests
         Assert.Equal(12, edges.Length);
 
         // The same solid, remade
-        Shape remade = FilletLimits.ReseamedForTests(input, [.. edges.Select(e => new FilletSpec(e, radius))])!.Value;
+        Shape remade = FilletLimits.ReseamedForTests(input, [.. edges.Select(e => new EdgeFillet(e, radius))])!.Value;
         Assert.True(remade.Validate().IsValid);
         Assert.Equal(input.IntegrateVolume(Precise), remade.IntegrateVolume(Precise), 1e-9);
         Assert.Equal(input.AllFaces().Length, remade.AllFaces().Length);
@@ -219,7 +219,7 @@ public class FilletReseamTests
         Assert.False(chfi3d.IsDone && chfi3d.Shape().Validate().IsValid);
 
         long before = FilletLimits.s_reseamBuilt;
-        Built<Shape> made = input.Fillet(edges, radius).Value;
+        ShapeWithHistory<Shape> made = input.Fillet(edges, radius).Value;
         Assert.True(FilletLimits.s_reseamBuilt > before);
         Shape shape = made.Shape;
         Assert.True(shape.Validate().IsValid);
@@ -261,22 +261,21 @@ public class FilletReseamTests
     }
 
     [Fact]
-    public void Where_the_result_with_the_seam_moved_cant_be_proved_the_failure_says_why()
+    public void A_fillet_that_ends_on_a_face_across_it_is_proved_with_the_seam_moved()
     {
-        // The cut end's eight edges alone: four of them end on the top, where a fillet's end isn't tangent to the face it ends on,
-        // which the stage's proof doesn't allow for. So it's refused, and the failure names the seam
+        // The cut end's eight edges alone: four of them end on the top, where a fillet's end isn't tangent to the face it ends on.
+        // The proof asked that, and refused it; it now asks tangency only where a new face meets the faces the ball rolls on
+        // (decision 50002, placeholder), so it's built, and it's what ChFi3d makes with the seam elsewhere
         Shape input = Other("ends", 0);
         Edge[] edges = Asked("ends", input);
         Assert.Equal(8, edges.Length);
-        long refused = FilletLimits.s_reseamRefused;
-        Result<Built<Shape>> made = input.Fillet(edges, 1);
-        Assert.False(made.IsSuccess);
-        Assert.True(FilletLimits.s_reseamRefused > refused);
-        Assert.Contains("seam", made.Error!.Message);
+        Result<ShapeWithHistory<Shape>> made = input.Fillet(edges, 1);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Shape.Validate().IsValid);
+        Assert.Empty(EdgeCrossings.All(input, made.Value.Shape));
 
-        // With the seam elsewhere ChFi3d builds it
         Shape clear = Other("ends", 3 * Math.PI / 4);
-        Assert.True(clear.Fillet(Asked("ends", clear), 1).IsSuccess);
+        Assert.Equal(clear.Fillet(Asked("ends", clear), 1).Value.Shape.IntegrateVolume(Precise), made.Value.Shape.IntegrateVolume(Precise), 1e-6);
     }
 
     private static void Proved(Shape input, Edge[] edges, double radius)
@@ -291,7 +290,7 @@ public class FilletReseamTests
         Assert.False(chfi3d.IsDone && chfi3d.Shape().Validate().IsValid);
 
         long before = FilletLimits.s_reseamBuilt;
-        Built<Shape> made = input.Fillet(edges, radius).Value;
+        ShapeWithHistory<Shape> made = input.Fillet(edges, radius).Value;
         Assert.True(FilletLimits.s_reseamBuilt > before);
         Shape shape = made.Shape;
         Assert.True(shape.Validate().IsValid);
@@ -403,7 +402,7 @@ public class FilletReseamTests
                         continue;
                     }
                     surface.D1(u, v, out Point3D p, out Vector3D du, out Vector3D dv);
-                    Vector3D n = du.Crossed(dv);
+                    Vector3D n = du.Cross(dv);
                     n = n.Divided(n.Magnitude).Multiplied(radius);
                     double best = double.MaxValue;
                     foreach (double sign in (ReadOnlySpan<double>)[1, -1])
@@ -462,7 +461,7 @@ public class FilletReseamTests
     {
         Point2D uv = Tool.CurveOnSurface(edge, face, out _, out _)!.Value(t);
         new FaceSurfaceAdaptor(face).D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
-        Vector3D n = du.Crossed(dv);
+        Vector3D n = du.Cross(dv);
         return face.Orientation == Orientation.Reversed ? n.Reversed() : n;
     }
 }

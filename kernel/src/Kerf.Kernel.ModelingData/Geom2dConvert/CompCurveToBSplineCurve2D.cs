@@ -68,18 +68,18 @@ internal sealed class CompCurveToBSplineCurve2D
         _tol = tolerance;
         double sqTol = tolerance * tolerance;
 
-        int lBs = bs.PoleCount, lCb = _curve.PoleCount;
-        double d1 = _curve.Pole(1).SquareDistanceTo(bs.Pole(1));
-        double d2 = _curve.Pole(1).SquareDistanceTo(bs.Pole(lBs));
+        int lBs = bs.ControlPointCount, lCb = _curve.ControlPointCount;
+        double d1 = _curve.Pole(1).DistanceSquaredTo(bs.Pole(1));
+        double d2 = _curve.Pole(1).DistanceSquaredTo(bs.Pole(lBs));
 
-        bool isBeforeReversed = (_curve.Pole(1).SquareDistanceTo(bs.Pole(1)) < sqTol) && (d1 < d2);
-        bool isBefore = (_curve.Pole(1).SquareDistanceTo(bs.Pole(lBs)) < sqTol) || isBeforeReversed;
+        bool isBeforeReversed = (_curve.Pole(1).DistanceSquaredTo(bs.Pole(1)) < sqTol) && (d1 < d2);
+        bool isBefore = (_curve.Pole(1).DistanceSquaredTo(bs.Pole(lBs)) < sqTol) || isBeforeReversed;
 
-        d1 = _curve.Pole(lCb).SquareDistanceTo(bs.Pole(1));
-        d2 = _curve.Pole(lCb).SquareDistanceTo(bs.Pole(lBs));
+        d1 = _curve.Pole(lCb).DistanceSquaredTo(bs.Pole(1));
+        d2 = _curve.Pole(lCb).DistanceSquaredTo(bs.Pole(lBs));
 
-        bool isAfterReversed = (_curve.Pole(lCb).SquareDistanceTo(bs.Pole(lBs)) < sqTol) && (d2 < d1);
-        bool isAfter = (_curve.Pole(lCb).SquareDistanceTo(bs.Pole(1)) < sqTol) || isAfterReversed;
+        bool isAfterReversed = (_curve.Pole(lCb).DistanceSquaredTo(bs.Pole(lBs)) < sqTol) && (d2 < d1);
+        bool isAfter = (_curve.Pole(lCb).DistanceSquaredTo(bs.Pole(1)) < sqTol) || isAfterReversed;
 
         // myCurve and NewCurve together form a closed curve
         if (isBefore && isAfter)
@@ -146,7 +146,7 @@ internal sealed class CompCurveToBSplineCurve2D
         double l1, l2, U_de_raccord;
         int ii, jj;
         double ratio = 1, ratio1, ratio2, delta1, delta2;
-        int nbP1 = firstCurve.PoleCount, nbP2 = secondCurve.PoleCount;
+        int nbP1 = firstCurve.ControlPointCount, nbP2 = secondCurve.ControlPointCount;
         int nbK1 = firstCurve.KnotCount, nbK2 = secondCurve.KnotCount;
         NCollection_Array1<double> noeuds = new(1, nbK1 + nbK2 - 1);
         NCollection_Array1<Point2D> poles = new(1, nbP1 + nbP2 - 1);

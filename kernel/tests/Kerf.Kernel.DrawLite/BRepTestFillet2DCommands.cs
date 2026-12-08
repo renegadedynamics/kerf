@@ -49,8 +49,8 @@ internal static class BRepTestFillet2DCommands
         }
 
         // set up the algorithm
-        Shape F = theDI.GetShape(a[2], ShapeType.Face);
-        if (F.IsNull)
+        Shape F = theDI.GetShape(a[2], ShapeKind.Face);
+        if (F.IsDefault)
         {
             di.Append("chfi2d : ").Append(a[2]).Append(" not a face");
             return 1;
@@ -68,12 +68,12 @@ internal static class BRepTestFillet2DCommands
         int i = 3;
         while (i + 1 < n)
         {
-            Shape aLocalEdge = theDI.GetShape(a[i], ShapeType.Edge);
+            Shape aLocalEdge = theDI.GetShape(a[i], ShapeKind.Edge);
             Edge E1 = ShapeCasts.Edge(aLocalEdge);
-            aLocalEdge = theDI.GetShape(a[i + 1], ShapeType.Edge);
+            aLocalEdge = theDI.GetShape(a[i + 1], ShapeKind.Edge);
             Edge E2 = ShapeCasts.Edge(aLocalEdge);
 
-            if (E1.IsNull || E2.IsNull)
+            if (E1.IsDefault || E2.IsDefault)
             {
                 di.Append("chfi2d : ").Append(a[i]).Append(" or ").Append(a[i + 1]).Append(" not an edge");
                 if (partial_result)
@@ -235,10 +235,10 @@ internal static class BRepTestFillet2DCommands
         Point3D p22 = Tool.Pnt(v22);
 
         Point3D common = new();
-        double d1121 = p11.SquareDistanceTo(p21);
-        double d1122 = p11.SquareDistanceTo(p22);
-        double d1221 = p12.SquareDistanceTo(p21);
-        double d1222 = p12.SquareDistanceTo(p22);
+        double d1121 = p11.DistanceSquaredTo(p21);
+        double d1122 = p11.DistanceSquaredTo(p22);
+        double d1221 = p12.DistanceSquaredTo(p21);
+        double d1222 = p12.DistanceSquaredTo(p22);
         if (d1121 < d1122 && d1121 < d1221 && d1121 < d1222)
         {
             common = p11;
@@ -264,7 +264,7 @@ internal static class BRepTestFillet2DCommands
         // The common point for two edges inside a wire
         // is a sharing vertex of two edges.
         HashSet<Shape> vertices = new(ShapeHasher.Instance);
-        var aExp = new Explorer(W, ShapeType.Vertex);
+        var aExp = new Explorer(W, ShapeKind.Vertex);
         for (; aExp.More(); aExp.Next())
         {
             if (!vertices.Add(aExp.Current()))
@@ -294,13 +294,13 @@ internal static class BRepTestFillet2DCommands
         if (n == 5)
         {
             // Get the edges.
-            E1 = theDI.GetShape(a[2], ShapeType.Edge, true);
-            E2 = theDI.GetShape(a[3], ShapeType.Edge, true);
+            E1 = theDI.GetShape(a[2], ShapeKind.Edge, true);
+            E2 = theDI.GetShape(a[3], ShapeKind.Edge, true);
         }
         else
         {
             // Get the wire.
-            W = theDI.GetShape(a[2], ShapeType.Wire, true);
+            W = theDI.GetShape(a[2], ShapeKind.Wire, true);
         }
 
         // Get the radius value.
@@ -349,7 +349,7 @@ internal static class BRepTestFillet2DCommands
         // Get the result for the "nearest" solution (near the common point).
         Edge M1 = new(), M2 = new(); // modified E1 and E2
         Edge fillet = algo.Result(common, ref M1, ref M2);
-        if (fillet.IsNull)
+        if (fillet.IsDefault)
         {
             di.Append("Error: the algorithm produced no result.");
             return 1;
@@ -399,12 +399,12 @@ internal static class BRepTestFillet2DCommands
         if (n == 6)
         {
             // Get the edges.
-            E1 = theDI.GetShape(a[2], ShapeType.Edge, true);
-            E2 = theDI.GetShape(a[3], ShapeType.Edge, true);
+            E1 = theDI.GetShape(a[2], ShapeKind.Edge, true);
+            E2 = theDI.GetShape(a[3], ShapeKind.Edge, true);
         }
         else
         {
-            W = theDI.GetShape(a[2], ShapeType.Wire, true);
+            W = theDI.GetShape(a[2], ShapeKind.Wire, true);
         }
 
         // Get the lengths.
@@ -431,7 +431,7 @@ internal static class BRepTestFillet2DCommands
         // Get the result.
         Edge M1 = new(), M2 = new(); // modified E1 and E2
         Edge chamfer = algo.Result(ref M1, ref M2, length1, length2);
-        if (chamfer.IsNull)
+        if (chamfer.IsDefault)
         {
             di.Append("Error: the algorithm produced no result.");
             return 1;

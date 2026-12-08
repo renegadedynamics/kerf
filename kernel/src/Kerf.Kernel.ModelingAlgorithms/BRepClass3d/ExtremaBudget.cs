@@ -55,20 +55,23 @@ internal sealed class ExtremaBudget(long most)
 
     /// <summary>
     /// Takes <paramref name="nodes"/> for <paramref name="owner"/>, whose charge <paramref name="charge"/> is made at its first
-    /// take; false, taking nothing, where they don't fit even after the nodes of the explorers collected are given back.
+    /// take; false, taking nothing, where they don't fit even after the nodes of the explorers collected are given back. They
+    /// fit where every explorer's nodes together stay within <paramref name="ceiling"/>, at most <see cref="Most"/>: less for
+    /// an explorer kept for later (decision 7704).
     /// </summary>
-    internal bool TryTake(object owner, ref Charge? charge, long nodes)
+    internal bool TryTake(object owner, ref Charge? charge, long nodes, long ceiling)
     {
         if (nodes == 0)
         {
             return true;
         }
+        ceiling = Math.Min(ceiling, most);
         lock (_owners)
         {
-            if (_nodes + nodes > most)
+            if (_nodes + nodes > ceiling)
             {
                 Sweep();
-                if (_nodes + nodes > most)
+                if (_nodes + nodes > ceiling)
                 {
                     return false;
                 }

@@ -122,7 +122,7 @@ internal class MakeOffsetShape : MakeShape
         else if (_lastUsedAlgo == OffsetAlgo_Type.OffsetAlgo_SIMPLE)
         {
             Shape genShape = _simpleOffsetShape.InternalGenerated(s);
-            if (!genShape.IsNull && !genShape.IsSame(s))
+            if (!genShape.IsDefault && !genShape.IsSame(s))
             {
                 _generated.Append(genShape);
             }
@@ -143,7 +143,7 @@ internal class MakeOffsetShape : MakeShape
         else if (_lastUsedAlgo == OffsetAlgo_Type.OffsetAlgo_SIMPLE)
         {
             Shape genShape = _simpleOffsetShape.InternalModified(s);
-            if (!genShape.IsNull && !genShape.IsSame(s))
+            if (!genShape.IsDefault && !genShape.IsSame(s))
             {
                 _generated.Append(genShape);
             }

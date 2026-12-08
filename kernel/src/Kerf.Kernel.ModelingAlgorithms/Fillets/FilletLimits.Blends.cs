@@ -28,9 +28,9 @@ internal static partial class FilletLimits
     private const int FirstSections = 16;
     private const int MostSections = 1024;
 
-    private static EngineOutcome? BuildBlends(Shape shape, FilletSpec[] specs)
+    private static EngineOutcome? BuildBlends(Shape shape, EdgeFillet[] specs)
     {
-        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeType.Solid or ShapeType.Compound) || specs.Length == 0)
+        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound) || specs.Length == 0)
         {
             return null;
         }
@@ -41,7 +41,7 @@ internal static partial class FilletLimits
         }
         var neighbours = new Neighbours(shape);
         var wanted = new HashSet<Shape>(ShapeHasher.Instance);
-        foreach (FilletSpec spec in specs)
+        foreach (EdgeFillet spec in specs)
         {
             IReadOnlyList<Face> faces = neighbours.Faces(spec.Edge);
             Edge forward = ShapeCasts.Edge(spec.Edge.Oriented(Orientation.Forward));
@@ -119,7 +119,7 @@ internal static partial class FilletLimits
             }
             if (!placement.IsIdentity)
             {
-                surface = (Surface)surface.Transformed(placement.Transformation);
+                surface = (Surface)surface.Transformed(placement.Transform);
             }
             if (extrusions && surface is ExtrusionSurface extrusion)
             {
@@ -127,8 +127,8 @@ internal static partial class FilletLimits
             }
             (bool cylinder, double rho, CoordinateSystem frame) = surface switch
             {
-                CylindricalSurface c => (true, c.Radius, c.Position),
-                PlaneSurface p => (false, 0.0, p.Position),
+                CylindricalSurface c => (true, c.Radius, c.CoordinateSystem),
+                PlaneSurface p => (false, 0.0, p.CoordinateSystem),
                 _ => (false, -1.0, default),
             };
             if (rho < 0)
@@ -137,7 +137,7 @@ internal static partial class FilletLimits
             }
             return new Support
             {
-                Face = face, IsCylinder = cylinder, Rho = rho, Origin = V.Of(frame.Location), Axis = V.Of(frame.Direction),
+                Face = face, IsCylinder = cylinder, Rho = rho, Origin = V.Of(frame.Origin), Axis = V.Of(frame.ZDirection),
                 X = V.Of(frame.XDirection), Y = V.Of(frame.YDirection),
             };
         }

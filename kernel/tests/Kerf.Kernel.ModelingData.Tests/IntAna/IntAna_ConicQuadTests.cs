@@ -113,7 +113,7 @@ public class IntAna_ConicQuadTests
             double aMaj = Real(aRandom, 3, 10), aMin = Real(aRandom, 0.5, aMaj - 0.5);
             CoordinateSystem anAx = RandomAx3(aRandom, RandomPnt(aRandom));
             var aTor = new Torus3D(anAx, aMaj, aMin);
-            var aLin = new Line3D(anAx.Location.Translated(new Vector3D(Real(aRandom, -aMaj, aMaj), Real(aRandom, -aMaj, aMaj),
+            var aLin = new Line3D(anAx.Origin.Translated(new Vector3D(Real(aRandom, -aMaj, aMaj), Real(aRandom, -aMaj, aMaj),
                                                                         Real(aRandom, -aMin, aMin))), RandomDir(aRandom));
             var anInt = new IntLinTorus(aLin, aTor);
             if (!anInt.IsDone)
@@ -169,7 +169,7 @@ public class IntAna_ConicQuadTests
                 2 => new Quadric(new Cone3D(anAx, Real(aRandom, 0.1, 1.4), aR)),
                 _ => new Quadric(new Sphere3D(anAx, aR)),
             };
-            Point3D aLoc = anAx.Location.Translated(new Vector3D(Real(aRandom, -aR, aR), Real(aRandom, -aR, aR), Real(aRandom, -aR, aR)));
+            Point3D aLoc = anAx.Origin.Translated(new Vector3D(Real(aRandom, -aR, aR), Real(aRandom, -aR, aR), Real(aRandom, -aR, aR)));
             var aCAx = new Frame3D(aLoc, RandomDir(aRandom));
             double aMaj = Real(aRandom, 0.5, 2 * aR), aMin = Real(aRandom, 0.2, aMaj);
 
@@ -233,7 +233,7 @@ public class IntAna_ConicQuadTests
         for (int i = 0; i < Cases; i++)
         {
             var aPln = new Plane3D(RandomAx3(aRandom, RandomPnt(aRandom)));
-            var aCAx = new Frame3D(aPln.Location.Translated(new Vector3D(RandomDir(aRandom)) * Real(aRandom, 0, 8)), RandomDir(aRandom));
+            var aCAx = new Frame3D(aPln.Origin.Translated(new Vector3D(RandomDir(aRandom)) * Real(aRandom, 0, 8)), RandomDir(aRandom));
             double aMaj = Real(aRandom, 0.5, 10), aMin = Real(aRandom, 0.2, aMaj);
             var aLin = new Line3D(aCAx.Axis);
             var aCirc = new Circle3D(aCAx, aMaj);

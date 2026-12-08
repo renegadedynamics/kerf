@@ -33,7 +33,7 @@ internal static class SightLines
         Frame3D frame = camera.ViewFrame;
         var x = new Vector3D(frame.XDirection.X, frame.XDirection.Y, frame.XDirection.Z);
         var y = new Vector3D(frame.YDirection.X, frame.YDirection.Y, frame.YDirection.Z);
-        var z = new Vector3D(frame.Direction.X, frame.Direction.Y, frame.Direction.Z);
+        var z = new Vector3D(frame.ZDirection.X, frame.ZDirection.Y, frame.ZDirection.Z);
         bool perspective = camera.Projection == Projection.Perspective;
         Point3D eye = camera.Eye;
 
@@ -47,7 +47,7 @@ internal static class SightLines
         var faces = new List<(Face Face, double X0, double Y0, double X1, double Y1, double Z1)>();
         foreach (Shape shape in shapes)
         {
-            for (var ex = new Explorer(shape, ShapeType.Face); ex.More(); ex.Next())
+            for (var ex = new Explorer(shape, ShapeKind.Face); ex.More(); ex.Next())
             {
                 Face face = ShapeCasts.Face(ex.Current());
                 var box = new Box();
@@ -61,7 +61,7 @@ internal static class SightLines
                 double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue, z1 = double.MinValue;
                 for (int c = 0; c < 8; c++)
                 {
-                    var v = new Vector3D(frame.Location, new Point3D((c & 1) == 0 ? bx0 : bx1, (c & 2) == 0 ? by0 : by1, (c & 4) == 0 ? bz0 : bz1));
+                    var v = new Vector3D(frame.Origin, new Point3D((c & 1) == 0 ? bx0 : bx1, (c & 2) == 0 ? by0 : by1, (c & 4) == 0 ? bz0 : bz1));
                     double vx = v.Dot(x), vy = v.Dot(y), vz = v.Dot(z);
                     (x0, x1, y0, y1, z1) = (Math.Min(x0, vx), Math.Max(x1, vx), Math.Min(y0, vy), Math.Max(y1, vy), Math.Max(z1, vz));
                 }
@@ -74,13 +74,13 @@ internal static class SightLines
         bool Crosses(Point3D from, double near)
         {
             Vector3D toward = perspective ? new Vector3D(from, eye) : z;
-            double far = perspective ? toward.Magnitude : from.DistanceTo(frame.Location) + 2 * size;
+            double far = perspective ? toward.Magnitude : from.DistanceTo(frame.Origin) + 2 * size;
             if (!(far > near))
             {
                 return false;
             }
 
-            var at = new Vector3D(frame.Location, from);
+            var at = new Vector3D(frame.Origin, from);
             double px = at.Dot(x), py = at.Dot(y), pz = at.Dot(z);
             var line = new Line3D(from, new Direction3D(toward));
             for (int f = 0; f < faces.Count; f++)
@@ -135,7 +135,7 @@ internal static class SightLines
             return null;
         }
 
-        return Diagnostic.Error(DrawingOperations.VisibilityWrong,
+        return Diagnostic.Error(DrawingDiagnostics.VisibilityWrong,
             $"{wrong} of the drawing's {samples.Count} lines are drawn visible where the shapes cover them, or hidden where nothing does, by their sight lines (the first is line {first}).");
     }
 }

@@ -61,7 +61,7 @@ internal static class MeshExtraction
         KernelArgumentNullException.ThrowIfNull(edges);
 
         var edgeFaces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(root, ShapeType.Edge, ShapeType.Face, edgeFaces);
+        Exploration.MapShapesAndAncestors(root, ShapeKind.Edge, ShapeKind.Face, edgeFaces);
 
         // Sizes first, so each buffer is allocated once at its final length
         var tris = new Triangulation?[faces.Count];
@@ -107,16 +107,16 @@ internal static class MeshExtraction
     /// The distinct faces of a shape in exploration order, as Kerf.Modeling's <c>Shape.Faces()</c>: each face once
     /// (<see cref="Shape.IsSame"/>), at its first place, with the orientation of its last occurrence.
     /// </summary>
-    public static List<Shape> Faces(in Shape shape) => Entities(shape, ShapeType.Face);
+    public static List<Shape> Faces(in Shape shape) => Entities(shape, ShapeKind.Face);
 
     /// <summary>The distinct edges of a shape, as <see cref="Faces"/>: Kerf.Modeling's <c>Shape.Edges()</c>.</summary>
-    public static List<Shape> Edges(in Shape shape) => Entities(shape, ShapeType.Edge);
+    public static List<Shape> Edges(in Shape shape) => Entities(shape, ShapeKind.Edge);
 
-    private static List<Shape> Entities(in Shape shape, ShapeType type)
+    private static List<Shape> Entities(in Shape shape, ShapeKind type)
     {
         var index = new Dictionary<Shape, int>(ShapeHasher.Instance);
         var found = new List<Shape>();
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return found;
         }
@@ -174,7 +174,7 @@ internal static class MeshExtraction
                                      ? tri
                                      : ToolTriangulatedShape.NormalsComputed(face, tri)!;
             bool isWritten = ReferenceEquals(aTri, tri) && !tri.HasNormals;
-            Transform3D trsf = location.Transformation;
+            Transform3D trsf = location.Transform;
             bool isReversed = face.Orientation == Reversed;
             // Winding follows the surface's natural normal: flipped for a reversed face, and again by a mirroring location
             // (the face's own, or the last placement's)
@@ -266,7 +266,7 @@ internal static class MeshExtraction
                     }
                     else
                     {
-                        Transform3D trsf = location.Transformation;
+                        Transform3D trsf = location.Transform;
                         for (int i = 1; i <= polygon.NodeCount; ++i)
                         {
                             AddPoint(Last(tri.Node(polygon.Node(i)).Transformed(trsf)));
@@ -282,7 +282,7 @@ internal static class MeshExtraction
                 Polygon3D? polygon = Tool.Polygon3D(edge, out Placement location);
                 if (polygon is not null)
                 {
-                    Transform3D trsf = location.Transformation;
+                    Transform3D trsf = location.Transform;
                     NCollection_Array1<Point3D> nodes = polygon.Nodes();
                     for (int i = 1; i <= polygon.NodeCount; ++i)
                     {

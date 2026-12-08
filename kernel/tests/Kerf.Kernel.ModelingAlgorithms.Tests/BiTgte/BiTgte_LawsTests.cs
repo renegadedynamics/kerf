@@ -20,7 +20,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class BiTgte_LawsTests
 {
     private static List<Face> Faces(in Shape theShape) =>
-        BRepOffset_MakeOffsetTests.SubShapes(theShape, ShapeType.Face).Select(f => ShapeCasts.Face(f)).ToList();
+        BRepOffset_MakeOffsetTests.SubShapes(theShape, ShapeKind.Face).Select(f => ShapeCasts.Face(f)).ToList();
 
     // A negative radius rolls the ball inside the solid, as OCCT's rollingball tests do
     private static OffsetBlend Rolled(in Shape theShape, int theFace1, int theFace2, double theRadius, bool theBuild = true)
@@ -53,7 +53,7 @@ public class BiTgte_LawsTests
                 aSpheres++;
                 Assert.Equal(theRadius, aSphere.Radius, 1e-9);
                 // centred a radius in from a corner along each axis
-                Point3D aC = aSphere.Position.Location;
+                Point3D aC = aSphere.CoordinateSystem.Origin;
                 foreach (double aCoord in new[] { aC.X, aC.Y, aC.Z })
                 {
                     Assert.True(Math.Abs(aCoord - theRadius) < 1e-9 || Math.Abs(aCoord - (10 - theRadius)) < 1e-9, aC.ToString());
@@ -246,7 +246,7 @@ public class BiTgte_LawsTests
     {
         Shape aBox = new MakeBox(10, 10, 10).Shape();
         var aFillet = new global::Kerf.Engine.Fillets.Api.MakeFillet(aBox);
-        foreach (Shape anE in BRepOffset_MakeOffsetTests.SubShapes(aBox, ShapeType.Edge))
+        foreach (Shape anE in BRepOffset_MakeOffsetTests.SubShapes(aBox, ShapeKind.Edge))
         {
             Edge anEdge = ShapeCasts.Edge(anE);
             Exploration.Vertices(anEdge, out Vertex aV1, out Vertex aV2);
@@ -258,7 +258,7 @@ public class BiTgte_LawsTests
         Shape aRounded = aFillet.Shape();
         List<Face> aFaces = Faces(aRounded);
         int Plane(Func<Point3D, bool> theOn) => aFaces.FindIndex(f =>
-            Tool.Surface(f) is PlaneSurface && BRepOffset_MakeOffsetTests.SubShapes(f, ShapeType.Vertex).All(v => theOn(Tool.Pnt(ShapeCasts.Vertex(v)))));
+            Tool.Surface(f) is PlaneSurface && BRepOffset_MakeOffsetTests.SubShapes(f, ShapeKind.Vertex).All(v => theOn(Tool.Pnt(ShapeCasts.Vertex(v)))));
         return (aRounded, Plane(p => Math.Abs(p.Z - 10) < 1e-9), Plane(p => Math.Abs(p.Y) < 1e-9));
     }
 
@@ -289,7 +289,7 @@ public class BiTgte_LawsTests
         // turns round the fillet's two end arcs with tori whose tube is the ball and whose ring is 3 less 1
         Shape aBox = new MakeBox(10, 10, 10).Shape();
         var aFillet = new global::Kerf.Engine.Fillets.Api.MakeFillet(aBox);
-        aFillet.Add(3, ShapeCasts.Edge(BRepOffset_MakeOffsetTests.SubShapes(aBox, ShapeType.Edge)[0]));
+        aFillet.Add(3, ShapeCasts.Edge(BRepOffset_MakeOffsetTests.SubShapes(aBox, ShapeKind.Edge)[0]));
         Shape aOne = aFillet.Shape();
         Assert.Equal(1000 - ((9 - (9 * Math.PI / 4)) * 10), BRepOffset_MakeOffsetTests.Volume(aOne), 9);
         List<Face> aFaces = Faces(aOne);
@@ -334,9 +334,9 @@ public class BiTgte_LawsTests
         // is a free border, between a face and nothing, which the ball has no second face to roll on
         Shape aBox = new MakeBox(10, 10, 10).Shape();
         var aSew = new Sewing(1.0e-6);
-        foreach (Shape aFace in BRepOffset_MakeOffsetTests.SubShapes(aBox, ShapeType.Face))
+        foreach (Shape aFace in BRepOffset_MakeOffsetTests.SubShapes(aBox, ShapeKind.Face))
         {
-            if (!BRepOffset_MakeOffsetTests.SubShapes(aFace, ShapeType.Vertex).All(v => Math.Abs(Tool.Pnt(ShapeCasts.Vertex(v)).Z - 10) < 1e-9))
+            if (!BRepOffset_MakeOffsetTests.SubShapes(aFace, ShapeKind.Vertex).All(v => Math.Abs(Tool.Pnt(ShapeCasts.Vertex(v)).Z - 10) < 1e-9))
             {
                 aSew.Add(aFace);
             }
@@ -351,7 +351,7 @@ public class BiTgte_LawsTests
         {
             if (aRoll.Surface(i) is SphericalSurface aSphere)
             {
-                Assert.Equal(1, aSphere.Position.Location.Z, 1e-9);
+                Assert.Equal(1, aSphere.CoordinateSystem.Origin.Z, 1e-9);
                 continue;
             }
             aTubes++;

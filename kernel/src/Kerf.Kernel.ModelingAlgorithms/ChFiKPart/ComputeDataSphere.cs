@@ -39,7 +39,7 @@ internal static class ComputeDataSphere
         // - u+ to P2S2
         double ptol = global::Kerf.Engine.Foundation.Precision.Confusion();
         s1.D1(ps1.X, ps1.Y, out Point3D p1, out Vector3D v1, out Vector3D v2);
-        Direction3D ds1 = new(v1.Crossed(v2));
+        Direction3D ds1 = new(v1.Cross(v2));
         Direction3D df1 = ds1;
         Direction3D dnat1 = ds1;
         if (or1 == Reversed)
@@ -54,7 +54,7 @@ internal static class ComputeDataSphere
         s2.D0(p2S2.X, p2S2.Y, out Point3D p3);
         Circle3D ci = new MakeCirc(p1, p2, p3).Value();
         Direction3D di = ci.Axis.Direction;
-        Point3D pp = ci.Location;
+        Point3D pp = ci.Origin;
         double rr = ci.Radius;
         double delta = Math.Sqrt(rad * rad - rr * rr);
         Point3D cen = new(pp.X + delta * di.X, pp.Y + delta * di.Y, pp.Z + delta * di.Z);
@@ -72,7 +72,7 @@ internal static class ComputeDataSphere
         Direction3D ddx = new(new Vector3D(cen, p2));
         Direction3D dddx = ddx;
         Direction3D ddy = new(new Vector3D(cen, p3));
-        Direction3D dx = dz.Crossed(ddx.Crossed(dz));
+        Direction3D dx = dz.Cross(ddx.Cross(dz));
         Direction3D ddz = dz.Reversed();
         CoordinateSystem filAx3 = new(cen, dz, dx);
         if (filAx3.YDirection.Dot(ddy) <= 0.0)
@@ -116,7 +116,7 @@ internal static class ComputeDataSphere
         data.ChangeInterferenceOnS1().SetInterference(ChFiKPart_IndexCurveInDS(c, dStr), trans, c2d, c2dFil);
         // The other side.
         double ang = ddx.AngleTo(ddy);
-        Direction3D dci = ddx.Crossed(ddy);
+        Direction3D dci = ddx.Cross(ddy);
         Frame3D axci = new(cen, dci, ddx);
         Circle3D ci2 = new(axci, rad);
         c = new CircleCurve3D(ci2);
@@ -142,7 +142,7 @@ internal static class ComputeDataSphere
             c2d = ChFiKPart_PCurve(p1S2, p2S2, 0.0, ang);
         }
         s2.D1(p1S2.X, p1S2.Y, out Point3D pp1, out v1, out v2);
-        Direction3D ds2 = new(v1.Crossed(v2));
+        Direction3D ds2 = new(v1.Cross(v2));
         toreverse = (ds2.Dot(dddx) <= 0.0);
         trans = Reversed;
         if (!toreverse)

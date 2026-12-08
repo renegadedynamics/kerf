@@ -79,10 +79,10 @@ internal class GlobOptFuncConicS : MultipleVarFunction
         if (ct >= _tf && ct <= _tl)
         {
             Point3D pc = _c!.Value(ct);
-            f = Min(f, ps.SquareDistanceTo(pc));
+            f = Min(f, ps.DistanceSquaredTo(pc));
         }
-        f = Min(f, ps.SquareDistanceTo(_cPf));
-        f = Min(f, ps.SquareDistanceTo(_cPl));
+        f = Min(f, ps.DistanceSquaredTo(_cPf));
+        f = Min(f, ps.DistanceSquaredTo(_cPl));
     }
 
     private bool CheckInputData(math_Vector x, out double su, out double sv)
@@ -219,15 +219,15 @@ internal class GlobOptFuncConicS : MultipleVarFunction
         if (ct >= _tf && ct <= _tl)
         {
             Point3D pc = _c!.Value(ct);
-            f = Min(f, ps.SquareDistanceTo(pc));
+            f = Min(f, ps.DistanceSquaredTo(pc));
         }
-        double fext = ps.SquareDistanceTo(_cPf);
+        double fext = ps.DistanceSquaredTo(_cPf);
         if (fext < f)
         {
             f = fext;
             ct = _tf;
         }
-        fext = ps.SquareDistanceTo(_cPl);
+        fext = ps.DistanceSquaredTo(_cPl);
         if (fext < f)
         {
             f = fext;
