@@ -54,18 +54,18 @@ public class SweepThroughSectionsTests
     public void A_sweep_through_sections_along_a_curve_says_nothing_of_them()
     {
         // Before decision 2917 the squares were missed, the warning said so; now the sweep passes through them
-        Result<Built<Shape>> swept = Sweeps.Sweep(Sections(), Spine());
+        Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(Sections(), Spine());
         Assert.True(swept.IsSuccess, swept.Error?.Message);
-        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == Sweeps.SweepMissesSection);
+        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepMissesSection);
     }
 
     [Fact]
     public void A_single_profile_isnt_measured()
     {
         // A single profile is where the sweep starts, so it isn't measured, even at a tolerance it can't reach
-        Result<Built<Shape>> swept = Sweeps.Sweep(Circle(0), Spine(), new SweepOptions { Tolerance = 1e-12 });
+        Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(Circle(0), Spine(), new SweepOptions { Tolerance = 1e-12 });
         Assert.True(swept.IsSuccess, swept.Error?.Message);
-        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == Sweeps.SweepMissesSection);
+        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepMissesSection);
     }
 
     private static Wire Ring(Point3D centre, Vector3D tangent, double radius) =>
@@ -85,9 +85,9 @@ public class SweepThroughSectionsTests
         var volumes = new List<double>();
         foreach (Wire path in new[] { line, uneven })
         {
-            Result<Built<Shape>> swept = Sweeps.Sweep(rings, path);
+            Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(rings, path);
             Assert.True(swept.IsSuccess, swept.Error?.Message);
-            Assert.DoesNotContain(swept.Diagnostics, d => d.Code == Sweeps.SweepMissesSection);
+            Assert.DoesNotContain(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepMissesSection);
             volumes.Add(swept.Value.Shape.IntegrateVolume());
         }
         Assert.All(volumes, v => Assert.True(Math.Abs(v - exact) <= 1e-6 * exact, $"{v} is not the cone's {exact}"));
@@ -104,9 +104,9 @@ public class SweepThroughSectionsTests
         Shape[] sections = [.. Sections()];
         double reference = Sweeps.Sweep(sections, Spine()).Value.Shape.IntegrateVolume();
         var reweighted = Wire.FromEdges([Edge.FromCurve(new BezierCurve3D(Poles, [1, lambda, lambda * lambda, lambda * lambda * lambda])).Value]).Value;
-        Result<Built<Shape>> swept = Sweeps.Sweep(sections, reweighted);
+        Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(sections, reweighted);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
-        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == Sweeps.SweepMissesSection);
+        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepMissesSection);
         double volume = swept.Value.Shape.IntegrateVolume();
         Assert.True(Math.Abs(volume - reference) <= 1e-5 * reference, $"{volume} against {reference} at weight {lambda}");
     }
@@ -124,16 +124,16 @@ public class SweepThroughSectionsTests
         var guided = new SweepOptions
         {
             Frame = SweepFrame.Auxiliary,
-            AuxiliarySpine = Wire.FromEdges([Edge.FromCurve(new BezierCurve3D(guidePoles)).Value]).Value,
-            CurvilinearEquivalence = curvilinear,
+            AuxiliaryPath = Wire.FromEdges([Edge.FromCurve(new BezierCurve3D(guidePoles)).Value]).Value,
+            MatchAuxiliaryPathByLength = curvilinear,
         };
         Shape[] sections = [.. Sections()];
-        Result<Built<Shape>> reference = Sweeps.Sweep(sections, Spine(), guided);
+        Result<ShapeWithHistory<Shape>> reference = Sweeps.Sweep(sections, Spine(), guided);
         Assert.True(reference.IsSuccess, reference.Error?.Message);
         var reweighted = Wire.FromEdges([Edge.FromCurve(new BezierCurve3D(Poles, [1, lambda, lambda * lambda, lambda * lambda * lambda])).Value]).Value;
-        Result<Built<Shape>> swept = Sweeps.Sweep(sections, reweighted, guided);
+        Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(sections, reweighted, guided);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
-        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == Sweeps.SweepMissesSection);
+        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepMissesSection);
         double volume = swept.Value.Shape.IntegrateVolume(), expected = reference.Value.Shape.IntegrateVolume();
         Assert.True(Math.Abs(volume - expected) <= 1e-5 * expected, $"{volume} against {expected} at weight {lambda}");
     }

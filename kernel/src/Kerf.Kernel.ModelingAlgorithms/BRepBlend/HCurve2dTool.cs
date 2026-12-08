@@ -75,7 +75,7 @@ internal static class HCurve2dTool
         }
         else if (typC == BezierCurve)
         {
-            nbs = 3 + c.Bezier().PoleCount;
+            nbs = 3 + c.Bezier().ControlPointCount;
         }
         else if (typC == BSplineCurve)
         {

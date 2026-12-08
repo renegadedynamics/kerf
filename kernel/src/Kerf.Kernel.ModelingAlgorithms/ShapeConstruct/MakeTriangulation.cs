@@ -60,10 +60,10 @@ internal sealed class MakeTriangulation : MakeShape
     /// <summary>Triangulates the wire (once).</summary>
     public override void Build(ProgressRange range = default)
     {
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             // Triangulate polygonal wire
-            if (!_wire.IsNull)
+            if (!_wire.IsDefault)
             {
                 Triangulate(_wire);
             }
@@ -71,7 +71,7 @@ internal sealed class MakeTriangulation : MakeShape
     }
 
     /// <summary>True if a face or shell was built.</summary>
-    public override bool IsDone => !_shape.IsNull;
+    public override bool IsDone => !_shape.IsDefault;
 
     private void Triangulate(in Wire wire)
     {
@@ -273,7 +273,7 @@ internal sealed class MakeTriangulation : MakeShape
                     {
                         lindex = theSegments[ii * 4 + best1 + 1];
                         rindex = theSegments[ii * 4 + best1 + 2];
-                        if (special && !theSLEdge.IsNull)
+                        if (special && !theSLEdge.IsDefault)
                         {
                             Shape localShape = theSLEdge.Reversed();
                             theLEdge = ShapeCasts.Edge(localShape);
@@ -308,7 +308,7 @@ internal sealed class MakeTriangulation : MakeShape
                         if (!special)
                         {
                             // Add edges to the new wire
-                            if (theNewWire.IsNull)
+                            if (theNewWire.IsDefault)
                             {
                                 b.MakeWire(ref theNewWire);
                             }
@@ -337,7 +337,7 @@ internal sealed class MakeTriangulation : MakeShape
                 theAPnt = null;
 
                 // Triangulate the rest of edges
-                if (!theNewWire.IsNull)
+                if (!theNewWire.IsDefault)
                 {
                     Triangulate(theNewWire);
                 }
@@ -347,7 +347,7 @@ internal sealed class MakeTriangulation : MakeShape
 
     private void AddFacet(in Wire wire)
     {
-        if (wire.IsNull)
+        if (wire.IsDefault)
         {
             return;
         }
@@ -425,13 +425,13 @@ internal sealed class MakeTriangulation : MakeShape
         b.Add(theFace, wire);
 
         // Add new face to the shell
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             _shape = theFace;
         }
         else
         {
-            if (_shape.Type == ShapeType.Face)
+            if (_shape.Type == ShapeKind.Face)
             {
                 Face firstFace = ShapeCasts.Face(_shape);
                 Shell theShell = new();

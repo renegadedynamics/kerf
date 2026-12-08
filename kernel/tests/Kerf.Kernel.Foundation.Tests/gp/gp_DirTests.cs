@@ -61,11 +61,11 @@ public class gp_DirTest
         Direction3D aD1 = new(1.0, 0.0, 0.0);
         Direction3D aD2 = new(0.0, 1.0, 0.0);
         Direction3D aRef = new(0.0, 0.0, 1.0);
-        double anAngle = aD1.AngleWithRef(aD2, aRef);
+        double anAngle = aD1.SignedAngleTo(aD2, aRef);
         Assert.Equal(M_PI_2, anAngle, global::Kerf.Engine.Foundation.Precision.Angular());
 
         // Reverse reference direction should negate the angle
-        double anAngleReversed = aD1.AngleWithRef(aD2, new Direction3D(0.0, 0.0, -1.0));
+        double anAngleReversed = aD1.SignedAngleTo(aD2, new Direction3D(0.0, 0.0, -1.0));
         Assert.Equal(-M_PI_2, anAngleReversed, global::Kerf.Engine.Foundation.Precision.Angular());
     }
 
@@ -106,7 +106,7 @@ public class gp_DirTest
     {
         Direction3D aD1 = new(1.0, 0.0, 0.0);
         Direction3D aD2 = new(0.0, 1.0, 0.0);
-        Direction3D aCross = aD1.Crossed(aD2);
+        Direction3D aCross = aD1.Cross(aD2);
         Assert.Equal(0.0, aCross.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(0.0, aCross.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(1.0, aCross.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -118,7 +118,7 @@ public class gp_DirTest
         Direction3D aA = new(1.0, 0.0, 0.0);
         Direction3D aB = new(1.0, 1.0, 0.0);
         Direction3D aC = new(0.0, 0.0, 1.0);
-        Direction3D aCrossCross = aA.CrossCrossed(aB, aC);
+        Direction3D aCrossCross = aA.CrossOfCross(aB, aC);
         // Result should be a valid normalized direction
         double aMag = Math.Sqrt(aCrossCross.X * aCrossCross.X + aCrossCross.Y * aCrossCross.Y
                                 + aCrossCross.Z * aCrossCross.Z);

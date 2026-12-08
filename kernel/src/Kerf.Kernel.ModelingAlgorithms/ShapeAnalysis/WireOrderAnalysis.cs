@@ -271,10 +271,10 @@ internal sealed class WireOrderAnalysis
                 int curJointType;
                 double curMin;
                 // distance for four possible cases
-                double seqTailEdgeHead = lastPnt3D.SquareDistanceTo(new Point3D(begins3D[i]));
-                double seqTailEdgeTail = lastPnt3D.SquareDistanceTo(new Point3D(ends3D[i]));
-                double seqHeadEdgeTail = firstPnt3D.SquareDistanceTo(new Point3D(ends3D[i]));
-                double seqHeadEdgeHead = firstPnt3D.SquareDistanceTo(new Point3D(begins3D[i]));
+                double seqTailEdgeHead = lastPnt3D.DistanceSquaredTo(new Point3D(begins3D[i]));
+                double seqTailEdgeTail = lastPnt3D.DistanceSquaredTo(new Point3D(ends3D[i]));
+                double seqHeadEdgeTail = firstPnt3D.DistanceSquaredTo(new Point3D(ends3D[i]));
+                double seqHeadEdgeHead = firstPnt3D.DistanceSquaredTo(new Point3D(begins3D[i]));
                 // the best distances for joints with head and tail of sequence
                 double minDistToTail, minDistToHead;
                 int tailJoinType, headJointType;
@@ -354,10 +354,10 @@ internal sealed class WireOrderAnalysis
                         jointMask3D |= (1 << 3);
                     }
 
-                    double seqTailEdgeHead2D = lastPnt2D.SquareDistanceTo(new Point2D(begins2D[i]));
-                    double seqTailEdgeTail2D = lastPnt2D.SquareDistanceTo(new Point2D(ends2D[i]));
-                    double seqHeadEdgeTail2D = firstPnt2D.SquareDistanceTo(new Point2D(ends2D[i]));
-                    double seqHeadEdgeHead2D = firstPnt2D.SquareDistanceTo(new Point2D(begins2D[i]));
+                    double seqTailEdgeHead2D = lastPnt2D.DistanceSquaredTo(new Point2D(begins2D[i]));
+                    double seqTailEdgeTail2D = lastPnt2D.DistanceSquaredTo(new Point2D(ends2D[i]));
+                    double seqHeadEdgeTail2D = firstPnt2D.DistanceSquaredTo(new Point2D(ends2D[i]));
+                    double seqHeadEdgeHead2D = firstPnt2D.DistanceSquaredTo(new Point2D(begins2D[i]));
                     if (seqTailEdgeHead2D < tolP2)
                     {
                         jointMask2D |= (1 << 0);
@@ -446,7 +446,7 @@ internal sealed class WireOrderAnalysis
             if (isFound)
             {
                 // distance between first and last point in sequence
-                double closeDist = firstPnt3D.SquareDistanceTo(lastPnt3D);
+                double closeDist = firstPnt3D.DistanceSquaredTo(lastPnt3D);
                 // if it's better to insert the edge than to close the loop, just insert the edge according to joint type
                 if (bestMin3D <= RealSmall() || bestMin3D < closeDist)
                 {
@@ -577,8 +577,8 @@ internal sealed class WireOrderAnalysis
                             Point3D mainLoopLast = new Point3D(nextEdgeIdx2 > 0 ? begins3D[nextEdgeIdx2] : ends3D[-nextEdgeIdx2]);
                             // getting the sum of square distances if we try to sew the current loop with the main loop
                             // in current positions
-                            double directDist = curLoopFirst.SquareDistanceTo(mainLoopFirst) + curLoopLast.SquareDistanceTo(mainLoopLast);
-                            double reverseDist = curLoopFirst.SquareDistanceTo(mainLoopLast) + curLoopLast.SquareDistanceTo(mainLoopFirst);
+                            double directDist = curLoopFirst.DistanceSquaredTo(mainLoopFirst) + curLoopLast.DistanceSquaredTo(mainLoopLast);
+                            double reverseDist = curLoopFirst.DistanceSquaredTo(mainLoopLast) + curLoopLast.DistanceSquaredTo(mainLoopFirst);
                             // take the best result
                             double joinDist;
                             if ((directDist < tol2) || (directDist < 2.0 * reverseDist))

@@ -21,21 +21,21 @@ public sealed class CylindricalSurface : ElementarySurface
 
     /// <summary>A cylinder of radius Radius whose local coordinate system is A3.</summary>
     /// <exception cref="ConstructionErrorException">Radius &lt; 0.</exception>
-    public CylindricalSurface(in CoordinateSystem position, double radius)
+    public CylindricalSurface(in CoordinateSystem coordinateSystem, double radius)
     {
         _radius = radius;
         if (!(radius >= 0.0))
         {
             throw Refusal.Argument(new ConstructionErrorException());
         }
-        _pos = position;
+        _pos = coordinateSystem;
     }
 
     /// <summary>A cylinder from a gp cylinder.</summary>
     public CylindricalSurface(in Cylinder3D cylinder)
     {
         _radius = cylinder.Radius;
-        _pos = cylinder.Position;
+        _pos = cylinder.CoordinateSystem;
     }
 
     /// <summary>A new surface with the same values, which can be changed independently of this one.</summary>
@@ -71,7 +71,7 @@ public sealed class CylindricalSurface : ElementarySurface
     {
         CheckMutable();
         _radius = c.Radius;
-        _pos = c.Position;
+        _pos = c.CoordinateSystem;
     }
 
     /// <exception cref="ConstructionErrorException">R &lt; 0.</exception>
@@ -95,10 +95,10 @@ public sealed class CylindricalSurface : ElementarySurface
 
     /// <summary>A copy of radius R.</summary>
     /// <exception cref="ConstructionErrorException">R &lt; 0.</exception>
-    public CylindricalSurface WithRadius(double r)
+    public CylindricalSurface WithRadius(double radius)
     {
         CylindricalSurface copy = (CylindricalSurface)Copy();
-        copy.SetRadius(r);
+        copy.SetRadius(radius);
         return copy;
     }
 
@@ -126,7 +126,7 @@ public sealed class CylindricalSurface : ElementarySurface
                              out double c3,
                              out double d)
     {
-        Transform3D t = new Transform3D().WithTransformation(_pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(_pos);
         double t11 = t.Value(1, 1);
         double t12 = t.Value(1, 2);
         double t13 = t.Value(1, 3);
@@ -218,14 +218,14 @@ public sealed class CylindricalSurface : ElementarySurface
     }
 
     /// <summary>The U iso-parametric line (a Geom_Line).</summary>
-    public sealed override Curve3D UIso(double u)
+    public sealed override Curve3D UIsoCurve(double u)
     {
         LineCurve3D gl = new LineCurve3D(global::Kerf.Engine.Geometry.ElSLib.CylinderUIso(_pos, _radius, u));
         return gl;
     }
 
     /// <summary>The V iso-parametric circle (a Geom_Circle).</summary>
-    public sealed override Curve3D VIso(double v)
+    public sealed override Curve3D VIsoCurve(double v)
     {
         CircleCurve3D gc = new CircleCurve3D(global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(_pos, _radius, v));
         return gc;
@@ -253,7 +253,7 @@ public sealed class CylindricalSurface : ElementarySurface
     {
         GeneralTransform2D t2 = new GeneralTransform2D();
         Axis2D axis = new Axis2D(Constants.Origin2d(), Constants.DX2d());
-        t2 = t2.WithAffinity(axis, Math.Abs(transform.ScaleFactor));
+        t2 = t2.WithScaleAlong(axis, Math.Abs(transform.ScaleFactor));
         return t2;
     }
 }

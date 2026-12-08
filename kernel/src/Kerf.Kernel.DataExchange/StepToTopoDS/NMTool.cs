@@ -98,7 +98,7 @@ internal sealed class NMTool
     public bool IsPureNMShell(in Shape shell)
     {
         bool result = true;
-        var edgeExp = new Explorer(shell, ShapeType.Edge);
+        var edgeExp = new Explorer(shell, ShapeKind.Edge);
         for (; edgeExp.More(); edgeExp.Next())
         {
             Shape currentEdge = edgeExp.Current();
@@ -136,11 +136,11 @@ internal sealed class NMTool
             return false;
         }
 
-        var edgeExpA = new Explorer(shellA, ShapeType.Edge);
+        var edgeExpA = new Explorer(shellA, ShapeKind.Edge);
         for (; edgeExpA.More(); edgeExpA.Next())
         {
             Shape currentEdgeA = edgeExpA.Current();
-            var edgeExpB = new Explorer(shellB, ShapeType.Edge);
+            var edgeExpB = new Explorer(shellB, ShapeKind.Edge);
             for (; edgeExpB.More(); edgeExpB.Next())
             {
                 Shape currentEdgeB = edgeExpB.Current();

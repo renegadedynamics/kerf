@@ -43,11 +43,11 @@ public class ChamferBendTests
     private static double Expected(double d1, double d2) =>
         36000 - (4 - Math.PI) * R * R * 30 - (126.4 * d1 * d2 / 2 + 2 * Math.PI * (R - d1 / 3) * d1 * d2 / 2);
 
-    private static void AssertRefused(Result<Built<Shape>> made, string most)
+    private static void AssertRefused(Result<ShapeWithHistory<Shape>> made, string most)
     {
         Assert.True(made.IsFailure);
         Assert.False(made.TryGetInvalid(out _));
-        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
         Assert.Contains($"the most that fits is {most}, ", made.Error.Message, StringComparison.Ordinal);
         // And as a number, for a program (Swarf's request 14)
         Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
@@ -63,7 +63,7 @@ public class ChamferBendTests
 
         foreach (double d in new[] { 1.71, 3 })
         {
-            Result<Built<Shape>> refused = Prism.Chamfer(Loop, d);
+            Result<ShapeWithHistory<Shape>> refused = Prism.Chamfer(Loop, d);
             AssertRefused(refused, "1.7");
             Assert.Equal($"The chamfer with a length of {d} is too large for these 8 edges: the most that fits is 1.7, the radius of the tightest "
                          + "convex arc in a face beside them, where its edge on that face closes to a point.", refused.Error!.Message);
@@ -81,9 +81,9 @@ public class ChamferBendTests
         // where R - 1e-7 built 35,732.638342 before; just under that, it builds
         foreach (double d in new[] { R - 1e-7, R, R + 1e-9 })
         {
-            Result<Built<Shape>> at = Prism.Chamfer(Loop, d);
+            Result<ShapeWithHistory<Shape>> at = Prism.Chamfer(Loop, d);
             Assert.True(at.IsFailure);
-            Assert.Equal(FilletOperations.TooLarge, at.Error!.Code);
+            Assert.Equal(FilletDiagnostics.TooLarge, at.Error!.Code);
             Assert.Contains("with a length of 1.7 brings its edge on a face beside these 8 edges to a point", at.Error.Message, StringComparison.Ordinal);
             Assert.Contains("try a slightly smaller length", at.Error.Message, StringComparison.Ordinal);
             Assert.True(at.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
@@ -106,7 +106,7 @@ public class ChamferBendTests
     public void An_arc_alone_between_sharp_corners_has_the_same_limit()
     {
         // A 20 mm square's corners cut by a cylinder of 12: four arcs of 12 meeting the sides at an angle
-        Shape clipped = Solid.Box(new Point3D(-10, -10, 0), new Point3D(10, 10, 10)).Value.Shape.Common(Solid.Cylinder(12, 10).Value.Shape).Value.Shape;
+        Shape clipped = Solid.Box(new Point3D(-10, -10, 0), new Point3D(10, 10, 10)).Value.Shape.Intersect(Solid.Cylinder(12, 10).Value.Shape).Value.Shape;
         Edge arc = clipped.AllEdges().First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle && e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
         Assert.True(clipped.Chamfer([arc], 9).IsSuccess);
         AssertRefused(clipped.Chamfer([arc], 12.1), "12");
@@ -118,12 +118,12 @@ public class ChamferBendTests
         Face top = Top(Prism, 30);
 
         // 1.71 on the top doesn't fit, whichever face is the reference
-        AssertRefused(Prism.Chamfer(Loop.Select(e => new ChamferSpec(e, 1.71, 1, ReferenceFace: top))), "1.7");
-        AssertRefused(Prism.Chamfer([new ChamferSpec(Arc, 1, 1.71, ReferenceFace: Side)]), "1.7");
+        AssertRefused(Prism.Chamfer(Loop.Select(e => new EdgeChamfer(e, 1.71, 1, ReferenceFace: top))), "1.7");
+        AssertRefused(Prism.Chamfer([new EdgeChamfer(Arc, 1, 1.71, ReferenceFace: Side)]), "1.7");
 
         // 3 down the side does: the side is straight along the chamfer
-        Assert.Equal(Expected(1, 3), Prism.Chamfer([new ChamferSpec(Arc, 1, 3, ReferenceFace: top)]).Value.Shape.IntegrateVolume(), 1e-6);
-        Assert.Equal(Expected(1, 3), Prism.Chamfer([new ChamferSpec(Arc, 3, 1, ReferenceFace: Side)]).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(Expected(1, 3), Prism.Chamfer([new EdgeChamfer(Arc, 1, 3, ReferenceFace: top)]).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(Expected(1, 3), Prism.Chamfer([new EdgeChamfer(Arc, 3, 1, ReferenceFace: Side)]).Value.Shape.IntegrateVolume(), 1e-6);
     }
 
     [Fact]
@@ -132,10 +132,10 @@ public class ChamferBendTests
         Face top = Top(Prism, 30);
 
         // On the top, the length; on the side, square to the top, the top's is the length times the angle's tangent
-        Assert.True(Prism.Chamfer([new ChamferSpec(Arc, 1.69, Angle: Math.PI / 6, ReferenceFace: top)]).IsSuccess);
-        AssertRefused(Prism.Chamfer([new ChamferSpec(Arc, 1.71, Angle: Math.PI / 6, ReferenceFace: top)]), "1.7");
-        Assert.Equal(Expected(1.69, 1), Prism.Chamfer([new ChamferSpec(Arc, 1, Angle: Math.Atan(1.69), ReferenceFace: Side)]).Value.Shape.IntegrateVolume(), 1e-6);
-        AssertRefused(Prism.Chamfer([new ChamferSpec(Arc, 1, Angle: Math.Atan(1.71), ReferenceFace: Side)]), "1.7");
+        Assert.True(Prism.Chamfer([new EdgeChamfer(Arc, 1.69, Angle: Math.PI / 6, ReferenceFace: top)]).IsSuccess);
+        AssertRefused(Prism.Chamfer([new EdgeChamfer(Arc, 1.71, Angle: Math.PI / 6, ReferenceFace: top)]), "1.7");
+        Assert.Equal(Expected(1.69, 1), Prism.Chamfer([new EdgeChamfer(Arc, 1, Angle: Math.Atan(1.69), ReferenceFace: Side)]).Value.Shape.IntegrateVolume(), 1e-6);
+        AssertRefused(Prism.Chamfer([new EdgeChamfer(Arc, 1, Angle: Math.Atan(1.71), ReferenceFace: Side)]), "1.7");
     }
 
     [Fact]
@@ -146,8 +146,8 @@ public class ChamferBendTests
         var alone = new ChamferOptions { CheckResult = false };
         Assert.True(Prism.Chamfer(Loop, 1.71, alone).Value.Shape.Validate().IsValid is false);
         Face top = Top(Prism, 30);
-        double under = Prism.Chamfer([new ChamferSpec(Arc, R * 0.999, Angle: Math.PI / 6, ReferenceFace: top)]).Value.Shape.IntegrateVolume();
-        double over = Prism.Chamfer([new ChamferSpec(Arc, R * 1.01, Angle: Math.PI / 6, ReferenceFace: top)], alone).Value.Shape.IntegrateVolume();
+        double under = Prism.Chamfer([new EdgeChamfer(Arc, R * 0.999, Angle: Math.PI / 6, ReferenceFace: top)]).Value.Shape.IntegrateVolume();
+        double over = Prism.Chamfer([new EdgeChamfer(Arc, R * 1.01, Angle: Math.PI / 6, ReferenceFace: top)], alone).Value.Shape.IntegrateVolume();
         Assert.True(over > under);
     }
 
@@ -235,12 +235,12 @@ public class ChamferBendTests
     public void An_ellipse_is_judged_by_its_tightest_curvature()
     {
         // A cylinder of 5 slanting through a slab, its axis (1, 0, 2): ellipses of 5 by 5 sqrt(5) / 2, tightest 2 sqrt(5)
-        Shape slab = Solid.Box(new Point3D(0, 0, 0), new Point3D(40, 40, 20)).Value.Shape.Common(
+        Shape slab = Solid.Box(new Point3D(0, 0, 0), new Point3D(40, 40, 20)).Value.Shape.Intersect(
             Solid.Cylinder(5, 60, new Frame3D(new Point3D(10, 20, -20), new Direction3D(1, 0, 2))).Value.Shape).Value.Shape;
         Edge ellipse = slab.AllEdges().First(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 20) < 1e-9) && !Tool.Degenerated(e));
         Assert.Equal(CurveKind.Ellipse, new EdgeCurveAdaptor(ellipse).GetType());
         Assert.True(slab.Chamfer([ellipse], 4.47).IsSuccess);
-        Result<Built<Shape>> refused = slab.Chamfer([ellipse], 4.48);
+        Result<ShapeWithHistory<Shape>> refused = slab.Chamfer([ellipse], 4.48);
         AssertRefused(refused, "4.472135955");
         Assert.Contains("comes to a cusp", refused.Error!.Message, StringComparison.Ordinal);
     }
@@ -264,10 +264,10 @@ public class ChamferBendTests
         // by its planes too: unit 19E)
         Shape pyramid = ChamferConvexTests.Pyramid;
         Edge[] corner = ChamferConvexTests.AtCorner(pyramid, new Point3D(5, 5, 0), 3);
-        double limit = pyramid.ChamferLimit(corner)!.Value;
-        Result<Built<Shape>> made = pyramid.Chamfer(corner.Select(e => new ChamferSpec(e, limit, limit - 1e-8)));
+        double limit = pyramid.ChamferDistanceBound(corner)!.Value.Value;
+        Result<ShapeWithHistory<Shape>> made = pyramid.Chamfer(corner.Select(e => new EdgeChamfer(e, limit, limit - 1e-8)));
         Assert.True(made.TryGetInvalid(out _));
-        Assert.Equal("result.invalid", made.Error!.Code.Value);
+        Assert.Equal("kerf.invalid-result", made.Error!.Code.Value);
         Assert.EndsWith($"The chamfer couldn't be built at these lengths, the longest {limit:G6}: try a smaller one.", made.Error.Message, StringComparison.Ordinal);
     }
 
@@ -275,7 +275,7 @@ public class ChamferBendTests
     public void A_chamfer_by_its_throat_or_unchecked_isnt_refused_here()
     {
         // A throat isn't measured along the face; and a caller who leaves the check out has asked for what ChFi3d makes
-        Result<Built<Shape>> throat = Prism.Chamfer(Loop, 3, new ChamferOptions { Mode = ChamferMode.ConstantThroat });
+        Result<ShapeWithHistory<Shape>> throat = Prism.Chamfer(Loop, 3, new ChamferOptions { Mode = ChamferMode.ConstantThroat });
         Assert.False(throat.IsFailure && throat.Error!.Message.Contains("most that fits", StringComparison.Ordinal));
         Assert.True(Prism.Chamfer(Loop, 1.71, new ChamferOptions { CheckResult = false }).IsSuccess);
     }

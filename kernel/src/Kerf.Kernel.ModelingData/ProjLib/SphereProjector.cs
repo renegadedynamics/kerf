@@ -44,9 +44,9 @@ internal class SphereProjector : Projector
 
     private static Point2D EvalPnt2d(in Vector3D p, in Sphere3D sp)
     {
-        double x = p.Dot(new Vector3D(sp.Position.XDirection));
-        double y = p.Dot(new Vector3D(sp.Position.YDirection));
-        double z = p.Dot(new Vector3D(sp.Position.Direction));
+        double x = p.Dot(new Vector3D(sp.CoordinateSystem.XDirection));
+        double y = p.Dot(new Vector3D(sp.CoordinateSystem.YDirection));
+        double z = p.Dot(new Vector3D(sp.CoordinateSystem.ZDirection));
         double u, v;
 
         if (Math.Abs(x) > global::Kerf.Engine.Foundation.Precision.PConfusion() || Math.Abs(y) > global::Kerf.Engine.Foundation.Precision.PConfusion())
@@ -82,18 +82,18 @@ internal class SphereProjector : Projector
         //                      Xc & Yc must be perpendicular to Zs ->IsoV;
         //                      O,Zs is in the Plane O,Xc,Yc;       ->IsoU;
 
-        o = _sphere.Location;
-        xc = c.Position.XDirection;
-        yc = c.Position.YDirection;
+        o = _sphere.Origin;
+        xc = c.Frame.XDirection;
+        yc = c.Frame.YDirection;
         zc = xc ^ yc;
-        xs = _sphere.Position.XDirection;
-        ys = _sphere.Position.YDirection;
-        zs = _sphere.Position.Direction;
+        xs = _sphere.CoordinateSystem.XDirection;
+        ys = _sphere.CoordinateSystem.YDirection;
+        zs = _sphere.CoordinateSystem.ZDirection;
 
         bool isIsoU, isIsoV;
         double tol = global::Kerf.Engine.Foundation.Precision.Confusion();
 
-        isIsoU = zc.IsNormal(zs, tol) && o.IsEqual(c.Location, tol);
+        isIsoU = zc.IsNormal(zs, tol) && o.IsEqual(c.Origin, tol);
         isIsoV = xc.IsNormal(zs, tol) && yc.IsNormal(zs, tol);
 
         Point2D p2d1 = new(), p2d2;
@@ -142,12 +142,12 @@ internal class SphereProjector : Projector
             _type = global::Kerf.Geometry.CurveKind.Line;
 
             // P2d(U,V) :first point of the PCurve.
-            double u = xs.AngleWithRef(xc, xs ^ ys);
+            double u = xs.SignedAngleTo(xc, xs ^ ys);
             if (u < 0)
             {
                 u += 2 * M_PI;
             }
-            double z = new Vector3D(o, c.Location).Dot(new Vector3D(zs));
+            double z = new Vector3D(o, c.Origin).Dot(new Vector3D(zs));
             double v = Math.Asin(z / _sphere.Radius);
             p2d1 = new Point2D(u, v);
             d2d = new Direction2D((xc ^ yc).Dot(xs ^ ys), 0.0);

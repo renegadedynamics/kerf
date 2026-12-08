@@ -28,8 +28,8 @@ var twice = full.Length("topLength", "top", 40);                                
 var r = twice.Solve();
 Console.WriteLine($"3 redundant: success {r.IsSuccess}; " + string.Join("; ", r.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
 
-var dragged = loose.Solve(new SketchSolveOptions { Drag = [new SketchDrag("top.start", new Point2D(45, 25))] });
+var dragged = loose.Solve(new SketchSolveOptions { Drags = [new SketchDrag("top.start", new Point2D(45, 25))] });
 var t = dragged.Value.Position("top.start");
 Console.WriteLine($"4 drag top.start towards (45, 25): at ({t.X:F3}, {t.Y:F3}), degrees of freedom {dragged.Value.DegreesOfFreedom}");
-var quick = loose.Solve(new SketchSolveOptions { Drag = [new SketchDrag("top.start", new Point2D(45, 25))], Diagnose = false });
+var quick = loose.Solve(new SketchSolveOptions { Drags = [new SketchDrag("top.start", new Point2D(45, 25))], Diagnose = false });
 Console.WriteLine($"5 without diagnostics: degrees of freedom {quick.Value.DegreesOfFreedom}, same point {quick.Value.Position("top.start") == t}");

@@ -79,7 +79,7 @@ internal class Transformation2 : Transient
     public Transformation2 Powered(int n)
     {
         Transform2D temp = _gpTrsf2d;
-        temp = temp.Powered(n);
+        temp = temp.Power(n);
         return new Transformation2(temp);
     }
 
@@ -120,13 +120,13 @@ internal class Transformation2 : Transient
     internal void SetTransformation(in Axis2D toAxis)
     {
         CheckMutable();
-        _gpTrsf2d = _gpTrsf2d.WithTransformation(toAxis);
+        _gpTrsf2d = _gpTrsf2d.WithChangeOfCoordinates(toAxis);
     }
 
     internal void SetTransformation(in Axis2D fromAxis1, in Axis2D toAxis2)
     {
         CheckMutable();
-        _gpTrsf2d = _gpTrsf2d.WithTransformation(fromAxis1, toAxis2);
+        _gpTrsf2d = _gpTrsf2d.WithChangeOfCoordinates(fromAxis1, toAxis2);
     }
 
     internal void SetTranslation(in Vector2D v)
@@ -162,7 +162,7 @@ internal class Transformation2 : Transient
     internal void Power(int n)
     {
         CheckMutable();
-        _gpTrsf2d = _gpTrsf2d.Powered(n);
+        _gpTrsf2d = _gpTrsf2d.Power(n);
     }
 
     internal void PreMultiply(Transformation2 other)

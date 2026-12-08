@@ -41,7 +41,7 @@ internal sealed class SphereDeflectionMeshAlgo : DelaunayNodeInsertionMeshAlgo<S
     private void OptimizeMesh(Delaun mesher, ProgressRange range)
     {
         Sphere3D sphere = GetDFace().GetSurface().Sphere();
-        Point3D centre = sphere.Location;
+        Point3D centre = sphere.Origin;
         double radius = sphere.Radius;
         double deflection = Deflection.SurfaceLimit(GetDFace(), GetParameters());
         double minSize = GetParameters().MinSize;
@@ -93,8 +93,8 @@ internal sealed class SphereDeflectionMeshAlgo : DelaunayNodeInsertionMeshAlgo<S
                 }
 
                 // The triangle's nearest point to the centre, where it is furthest inside the sphere, when that is inside it
-                Vector3D normal = new Vector3D(points[0], points[1]).Crossed(new Vector3D(points[0], points[2]));
-                double sqNormal = normal.SquareMagnitude;
+                Vector3D normal = new Vector3D(points[0], points[1]).Cross(new Vector3D(points[0], points[2]));
+                double sqNormal = normal.MagnitudeSquared;
                 if (sqNormal > 1e-24)
                 {
                     double along = normal.Dot(new Vector3D(points[0], centre)) / sqNormal;
@@ -136,7 +136,7 @@ internal sealed class SphereDeflectionMeshAlgo : DelaunayNodeInsertionMeshAlgo<S
                     {
                         // As OCCT's control: the normals at its ends, which on a sphere are the directions from the centre
                         Vector3D a = new(centre, points[i]), b = new(centre, points[j]);
-                        split = a.SquareMagnitude > 0 && b.SquareMagnitude > 0 && a.AngleTo(b) > angle;
+                        split = a.MagnitudeSquared > 0 && b.MagnitudeSquared > 0 && a.AngleTo(b) > angle;
                     }
 
                     if (split)
@@ -172,7 +172,7 @@ internal sealed class SphereDeflectionMeshAlgo : DelaunayNodeInsertionMeshAlgo<S
         for (int i = 0; i < 3; i++)
         {
             Point3D a = points[i], b = points[(i + 1) % 3];
-            if (new Vector3D(a, b).Crossed(new Vector3D(a, point)).Dot(normal) < 0)
+            if (new Vector3D(a, b).Cross(new Vector3D(a, point)).Dot(normal) < 0)
             {
                 return false;
             }
@@ -187,7 +187,7 @@ internal sealed class SphereDeflectionMeshAlgo : DelaunayNodeInsertionMeshAlgo<S
                             ReadOnlySpan<Point3D> points, double sqMinSize, out Point2D node)
     {
         node = default;
-        if (centre.SquareDistanceTo(point) < 1e-24)
+        if (centre.DistanceSquaredTo(point) < 1e-24)
         {
             return false;
         }
@@ -195,7 +195,7 @@ internal sealed class SphereDeflectionMeshAlgo : DelaunayNodeInsertionMeshAlgo<S
         Point3D onSphere = centre.Translated(new Vector3D(centre, point).Normalized().Multiplied(sphere.Radius));
         for (int i = 0; i < points.Length; i++)
         {
-            if (onSphere.SquareDistanceTo(points[i]) < sqMinSize)
+            if (onSphere.DistanceSquaredTo(points[i]) < sqMinSize)
             {
                 return false;
             }

@@ -351,7 +351,7 @@ internal partial class WireSplitter
                     {
                         if (bIsClosed)
                         {
-                            d2 = paPrev.SquareDistanceTo(pb);
+                            d2 = paPrev.DistanceSquaredTo(pb);
                             isSameV2d = d2 < tol2D2;
                             if (isSameV2d)
                             {
@@ -475,7 +475,7 @@ internal partial class WireSplitter
                             //
                             p2Dx = Coord2dVf(e, myFace);
                             //
-                            d2 = p2Dx.SquareDistanceTo(pb);
+                            d2 = p2Dx.DistanceSquaredTo(pb);
                             if (d2 > tol2D2)
                             {
                                 continue;
@@ -579,7 +579,7 @@ internal partial class WireSplitter
             for (int b = a + 1; b < places.Count; ++b)
             {
                 Point2D p = places[a], q = places[b];
-                if (p.SquareDistanceTo(q) <= tol2D2)
+                if (p.DistanceSquaredTo(q) <= tol2D2)
                 {
                     continue;
                 }
@@ -587,7 +587,7 @@ internal partial class WireSplitter
                 foreach (double t in (ReadOnlySpan<double>)[0.25, 0.5, 0.75])
                 {
                     Point3D between = aGAS.EvalD0(p.X + t * (q.X - p.X), p.Y + t * (q.Y - p.Y));
-                    if (between.SquareDistanceTo(at) > tolerance * tolerance)
+                    if (between.DistanceSquaredTo(at) > tolerance * tolerance)
                     {
                         return true;
                     }
@@ -721,7 +721,7 @@ internal partial class WireSplitter
         for (; it.More(); it.Next())
         {
             Shape vx = it.Value();
-            if (!vx.IsEqual(aV))
+            if (!vx.IsSameAndOriented(aV))
             {
                 aV1 = ShapeCasts.Vertex(vx);
                 return;

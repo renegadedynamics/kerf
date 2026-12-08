@@ -60,7 +60,7 @@ public class ShapeFix_RepairsOfSolidsTests
     private static double ShortestEdge(in Shape theS)
     {
         double aMin = double.MaxValue;
-        for (var anExp = new Explorer(theS, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theS, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anE = ShapeCasts.Edge(anExp.Current());
             if (!Tool.Degenerated(anE))
@@ -196,7 +196,7 @@ public class ShapeFix_RepairsOfSolidsTests
         aResult = aFix.Shape();
         aSnap.AssertUnchanged(aFace);
         int aFaces = 0;
-        for (var anExp = new Explorer(aResult, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces++;
             Assert.True(Area(anExp.Current()) > 1);
@@ -217,7 +217,7 @@ public class ShapeFix_RepairsOfSolidsTests
         aFix.FixSplitFace(aFace);
         Shape aResult = aFix.Shape();
         int aFaces = 0;
-        for (var anExp = new Explorer(aResult, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces++;
         }
@@ -301,7 +301,7 @@ public class ShapeFix_RepairsOfSolidsTests
     private static int Wires(in Shape theS)
     {
         int aCount = 0;
-        for (var anExp = new Explorer(theS, ShapeType.Wire); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theS, ShapeKind.Wire); anExp.More(); anExp.Next())
         {
             aCount++;
         }
@@ -327,7 +327,7 @@ public class ShapeFix_RepairsOfSolidsTests
         Assert.Equal(2, Wires(aResult));
         Assert.Equal(100, Area(aResult), 3);
         int anEdges = 0;
-        for (var anExp = new Explorer(aResult, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             anEdges++;
         }
@@ -346,15 +346,15 @@ public class ShapeFix_RepairsOfSolidsTests
         aFix.FixSmallEdges();
         Shape aResult = aFix.Shape();
         int aEdges = 0;
-        if (!aResult.IsNull)
+        if (!aResult.IsDefault)
         {
-            for (var anExp = new Explorer(aResult, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aResult, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 aEdges++;
             }
         }
         // merged down to one edge, which only the drop mode then takes away, with its wire
-        Assert.Equal(theDrop, aResult.IsNull);
+        Assert.Equal(theDrop, aResult.IsDefault);
         Assert.Equal(theDrop ? 0 : 1, aEdges);
     }
 
@@ -401,7 +401,7 @@ public class ShapeFix_RepairsOfSolidsTests
         Shape aResult = aFix.Shape();
         Assert.True(ShortestEdge(aResult) > 1e-3);
         int anInternal = 0;
-        for (var anExp = new Explorer(aResult, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             for (var anIt = new Iterator(anExp.Current(), false); anIt.More(); anIt.Next())
             {

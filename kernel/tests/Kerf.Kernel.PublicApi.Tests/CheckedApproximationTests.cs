@@ -36,7 +36,7 @@ public class CheckedApproximationTests
     // The largest distance between the curve and its approximation at the same parameter, at 20000 points
     private static double Densely(Curve3D curve, Curve3D fit)
     {
-        var (a, b) = (curve.Range.Min, curve.Range.Max);
+        var (a, b) = (curve.Range.Minimum, curve.Range.Maximum);
         double largest = 0;
         for (int k = 0; k <= 20000; k++)
         {
@@ -62,8 +62,8 @@ public class CheckedApproximationTests
         var circle = BumpedCircle(50, points, bump);
         var curve = new OffsetCurve3D(circle, offset, Direction3D.UnitZ);
         var fit = curve.ToBSpline(Fine).Value;
-        Assert.Equal(curve.Range.Min, fit.Range.Min);
-        Assert.Equal(curve.Range.Max, fit.Range.Max);
+        Assert.Equal(curve.Range.Minimum, fit.Range.Minimum);
+        Assert.Equal(curve.Range.Maximum, fit.Range.Maximum);
         Assert.True(Densely(curve, fit) <= 1e-7, $"{Densely(curve, fit)} off");
     }
 
@@ -74,7 +74,7 @@ public class CheckedApproximationTests
         var curve = new OffsetCurve3D(BumpedCircle(50, 32, 6), 0.7, Direction3D.UnitZ);
         var result = curve.ToBSpline(Fine with { Tolerance = 1e-13, MaxSegments = 1, MaxDegree = 2 });
         Assert.False(result.IsSuccess);
-        Assert.Equal(GeometryOperations.ConversionInexact, result.Error!.Code);
+        Assert.Equal(GeometryDiagnostics.ConversionInexact, result.Error!.Code);
         Assert.True(result.Error.TryGetValue("tolerance", out var tolerance));
         Assert.Equal(1e-13, tolerance);
         Assert.True(result.Error.TryGetValue("largest", out var largest));
@@ -110,7 +110,7 @@ public class CheckedApproximationTests
         }
         else
         {
-            Assert.Equal(GeometryOperations.ConversionInexact, result.Error!.Code);
+            Assert.Equal(GeometryDiagnostics.ConversionInexact, result.Error!.Code);
         }
     }
 }

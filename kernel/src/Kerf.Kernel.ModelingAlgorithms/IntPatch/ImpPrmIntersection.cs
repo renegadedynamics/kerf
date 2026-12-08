@@ -392,16 +392,16 @@ internal partial class ImpPrmIntersection
                         thelin.Value(k).ParametersOnS2(out u2, out v2);
                         norm1 = quad.Normale(valpt);
                         surf2.D1(u2, v2, out _, out d1u, out d1v);
-                        norm2 = d1u.Crossed(d1v);
+                        norm2 = d1u.Cross(d1v);
                     }
                     else
                     {
                         thelin.Value(k).ParametersOnS1(out u2, out v2);
                         norm2 = quad.Normale(valpt);
                         surf1.D1(u2, v2, out _, out d1u, out d1v);
-                        norm1 = d1u.Crossed(d1v);
+                        norm1 = d1u.Cross(d1v);
                     }
-                    if (tgline.DotCross(norm2, norm1) > 0.0)
+                    if (tgline.ScalarTripleProduct(norm2, norm1) > 0.0)
                     {
                         trans1 = WalkingTypeTrans.Out;
                         trans2 = WalkingTypeTrans.In;
@@ -608,7 +608,7 @@ internal partial class ImpPrmIntersection
                                     surf1.D1(u1, v1, out _, out d1u, out d1v); //-- @@@@
                                 }
 
-                                vecNormale = d1u.Crossed(d1v);
+                                vecNormale = d1u.Cross(d1v);
                                 //-- Modif du 27 Septembre 94 (Recadrage des pts U,V)
                                 ptdeb.SetValue(pPoint.Value(), tolArc, false);
                                 ptdeb.SetParameters(u1, v1, u2, v2);
@@ -619,9 +619,9 @@ internal partial class ImpPrmIntersection
                                 currentarc = _solrst.Point(i).Arc();
                                 currentparam = _solrst.Point(i).Parameter();
                                 currentarc.D1(currentparam, out p2d, out d2d);
-                                tgrst = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                                tgrst = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
-                                double squaremagnitudeVecNormale = vecNormale.SquareMagnitude;
+                                double squaremagnitudeVecNormale = vecNormale.MagnitudeSquared;
                                 if (squaremagnitudeVecNormale > 1e-13)
                                 {
                                     dirNormale = new Direction3D(vecNormale);
@@ -696,7 +696,7 @@ internal partial class ImpPrmIntersection
 
                                     pPoint.Parameters(themult, out u2, out v2);
                                     surf2.D1(u2, v2, out _, out d1u, out d1v); //-- @@@@
-                                    vecNormale = d1u.Crossed(d1v); //-- @@@@
+                                    vecNormale = d1u.Cross(d1v); //-- @@@@
                                 }
                                 else
                                 {
@@ -713,7 +713,7 @@ internal partial class ImpPrmIntersection
 
                                     pPoint.Parameters(themult, out u1, out v1);
                                     surf1.D1(u1, v1, out _, out d1u, out d1v); //-- @@@@
-                                    vecNormale = d1u.Crossed(d1v); //-- @@@@
+                                    vecNormale = d1u.Cross(d1v); //-- @@@@
                                 }
 
                                 ptfin.SetValue(pPoint.Value(), tolArc, false);
@@ -725,9 +725,9 @@ internal partial class ImpPrmIntersection
                                 currentarc = _solrst.Point(i).Arc();
                                 currentparam = _solrst.Point(i).Parameter();
                                 currentarc.D1(currentparam, out p2d, out d2d);
-                                tgrst = Vector3D.LinearForm(d2d.X, d1u, d2d.Y, d1v);
+                                tgrst = Vector3D.LinearCombination(d2d.X, d1u, d2d.Y, d1v);
 
-                                double squaremagnitudeVecNormale = vecNormale.SquareMagnitude;
+                                double squaremagnitudeVecNormale = vecNormale.MagnitudeSquared;
                                 if (squaremagnitudeVecNormale > 1e-13)
                                 {
                                     dirNormale = new Direction3D(vecNormale);
@@ -901,7 +901,7 @@ internal partial class ImpPrmIntersection
                     tol2 *= tol2;
                     Point3D pf = thesegm.FirstPoint().Value();
                     Point3D pl = thesegm.LastPoint().Value();
-                    if (pf.SquareDistanceTo(pl) <= tol2)
+                    if (pf.DistanceSquaredTo(pl) <= tol2)
                     {
                         // segment can be degenerated - check inner point
                         paramf = thesegm.FirstPoint().Parameter();
@@ -916,7 +916,7 @@ internal partial class ImpPrmIntersection
                         {
                             surf2.D0(_p2d.X, _p2d.Y, out pm);
                         }
-                        if (pm.SquareDistanceTo(pf) <= tol2)
+                        if (pm.DistanceSquaredTo(pf) <= tol2)
                         {
                             // Degenerated
                             continue;
@@ -980,21 +980,21 @@ internal partial class ImpPrmIntersection
                     _thepointAtBeg.SetArc(reversed, thesegm.Curve(), paramf, tLineUnk, tArcUnk);
 
                     surf1.D1(_u1, _v1, out _, out Vector3D d1u1, out Vector3D d1v1);
-                    norm1 = d1u1.Crossed(d1v1);
+                    norm1 = d1u1.Cross(d1v1);
                     surf2.D1(_u2, _v2, out _, out Vector3D d1u2, out Vector3D d1v2);
-                    norm2 = d1u2.Crossed(d1v2);
+                    norm2 = d1u2.Cross(d1v2);
 
                     thesegm.Curve().D1(paramf, out _p2d, out Vector2D _d2d);
                     tgline = new Vector3D();
                     if (reversed)
                     {
-                        tgline = Vector3D.LinearForm(_d2d.X, d1u1, _d2d.Y, d1v1);
+                        tgline = Vector3D.LinearCombination(_d2d.X, d1u1, _d2d.Y, d1v1);
                     }
                     else
                     {
-                        tgline = Vector3D.LinearForm(_d2d.X, d1u2, _d2d.Y, d1v2);
+                        tgline = Vector3D.LinearCombination(_d2d.X, d1u2, _d2d.Y, d1v2);
                     }
-                    _u1 = tgline.DotCross(norm2, norm1);
+                    _u1 = tgline.ScalarTripleProduct(norm2, norm1);
                     transitionOK = true;
                     if (_u1 > 0.00000001)
                     {
@@ -1048,21 +1048,21 @@ internal partial class ImpPrmIntersection
                     _thepointAtEnd.SetArc(reversed, thesegm.Curve(), paraml, tLineUnk, tArcUnk);
 
                     surf1.D1(_u1, _v1, out _, out Vector3D d1u1, out Vector3D d1v1);
-                    norm1 = d1u1.Crossed(d1v1);
+                    norm1 = d1u1.Cross(d1v1);
                     surf2.D1(_u2, _v2, out _, out Vector3D d1u2, out Vector3D d1v2);
-                    norm2 = d1u2.Crossed(d1v2);
+                    norm2 = d1u2.Cross(d1v2);
 
                     thesegm.Curve().D1(paraml, out _p2d, out Vector2D _d2d);
                     tgline = new Vector3D();
                     if (reversed)
                     {
-                        tgline = Vector3D.LinearForm(_d2d.X, d1u1, _d2d.Y, d1v1);
+                        tgline = Vector3D.LinearCombination(_d2d.X, d1u1, _d2d.Y, d1v1);
                     }
                     else
                     {
-                        tgline = Vector3D.LinearForm(_d2d.X, d1u2, _d2d.Y, d1v2);
+                        tgline = Vector3D.LinearCombination(_d2d.X, d1u2, _d2d.Y, d1v2);
                     }
-                    _u1 = tgline.DotCross(norm2, norm1);
+                    _u1 = tgline.ScalarTripleProduct(norm2, norm1);
                     transitionOK = true;
                     if (_u1 > 0.00000001)
                     {

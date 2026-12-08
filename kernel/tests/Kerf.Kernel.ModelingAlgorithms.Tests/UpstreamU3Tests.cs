@@ -33,8 +33,8 @@ public class UpstreamU3Tests
     {
         Point3D top = s_cone.Value(0.0, 0.0), bottom = s_cone.Value(0.0, s_vMin);
         Vertex topVertex = TestShapes.Vertex(top), bottomVertex = TestShapes.Vertex(bottom);
-        Edge topEdge = TestShapes.Edge(s_cone.VIso(0.0), 0.0, 2.0 * Math.PI, topVertex, topVertex);
-        Edge bottomEdge = TestShapes.Edge(s_cone.VIso(s_vMin), 0.0, 2.0 * Math.PI, bottomVertex, bottomVertex);
+        Edge topEdge = TestShapes.Edge(s_cone.VIsoCurve(0.0), 0.0, 2.0 * Math.PI, topVertex, topVertex);
+        Edge bottomEdge = TestShapes.Edge(s_cone.VIsoCurve(s_vMin), 0.0, 2.0 * Math.PI, bottomVertex, bottomVertex);
         Edge seamEdge = TestShapes.Edge(new LineCurve3D(top, new Direction3D(new Vector3D(top, bottom))), 0.0, -s_vMin, topVertex, bottomVertex);
 
         BrepBuilder builder = new();
@@ -67,7 +67,7 @@ public class UpstreamU3Tests
         Triangulation? triangulation = Tool.Triangulation(meshed, out Placement location);
         Assert.NotNull(triangulation);
         Assert.True(triangulation.HasUVNodes);
-        Transform3D trsf = location.Transformation;
+        Transform3D trsf = location.Transform;
         for (int i = 1; i <= triangulation.NodeCount; i++)
         {
             Point2D uv = triangulation.UVNode(i);
@@ -78,7 +78,7 @@ public class UpstreamU3Tests
         {
             triangulation.Triangle(i).Get(out int a, out int b, out int c);
             Point3D pa = triangulation.Node(a), pb = triangulation.Node(b), pc = triangulation.Node(c);
-            area += 0.5 * new Vector3D(pa, pb).Crossed(new Vector3D(pa, pc)).Magnitude;
+            area += 0.5 * new Vector3D(pa, pb).Cross(new Vector3D(pa, pc)).Magnitude;
         }
         return (triangulation.TriangleCount, area);
     }
@@ -117,7 +117,7 @@ public class UpstreamU3Tests
     /// <summary>
     /// Kerf's own natural face of the cone (ShapeFactory.FromSurface), its seam's two pcurves made to lean in its BREP
     /// text, meshed through the public API at 0.01: as the upright seam, 2457 triangles, nothing said, both orientations.
-    /// With decision 1930's choice a lean of 1e-8 or more failed, <c>meshing.failed</c> (this face's pcurves come the
+    /// With decision 1930's choice a lean of 1e-8 or more failed, <c>mesh.failed</c> (this face's pcurves come the
     /// other way round from upstream's, which 1930 already meshed).
     /// </summary>
     [Theory]
@@ -176,7 +176,7 @@ public class UpstreamU3Tests
         var mesh = face.Mesh(new MeshOptions { LinearDeflection = 0.01, AngularDeflection = 0.1, Parallel = false });
         Assert.True(mesh.IsSuccess);
         // The boundary's nodes along the bent edge, in order of x; the polyline through them at x = 500
-        double[] xs = [.. mesh.Value.GetPoints().Where(p => p.Y > -1e-6 && p.Y <= height + 1e-9).Select(p => p.X).Order()];
+        double[] xs = [.. mesh.Value.ToPointArray().Where(p => p.Y > -1e-6 && p.Y <= height + 1e-9).Select(p => p.X).Order()];
         double left = xs.Where(x => x <= 500 + 1e-9).Max(), right = xs.Where(x => x >= 500 - 1e-9).Min();
         double yLeft = left * height / 500, yRight = (1000 - right) * height / 500;
         double atBend = right - left < 1e-9 ? yLeft : yLeft + (yRight - yLeft) * (500 - left) / (right - left);
@@ -237,14 +237,14 @@ public class UpstreamU3Tests
         Assert.True(maker.IsDone);
         Shape result = maker.Shape();
         Assert.True(new Analyzer(result).IsValid());
-        Edge[] edges = [.. result.Explore<Edge>()];
+        Edge[] edges = [.. result.SubShapes<Edge>()];
         Edge resultEdge = Assert.Single(edges);
         Assert.True(resultEdge.TryGetCurve(out Curve3D? curve, out Interval range));
         CircleCurve3D circle = Assert.IsType<CircleCurve3D>(curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve);
         double change = isArc && (isPlaneReversed != isEdgeReversed) ? -offset : offset;
         Assert.Equal(SourceRadius + change, circle.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.True(circle.Position.Location.DistanceTo(new Point3D(0, 0, 0)) <= global::Kerf.Engine.Foundation.Precision.Confusion());
-        Assert.Equal(isArc ? ArcLast - ArcFirst : 2 * Math.PI, range.Max - range.Min, global::Kerf.Engine.Foundation.Precision.PConfusion());
+        Assert.True(circle.Frame.Origin.DistanceTo(new Point3D(0, 0, 0)) <= global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(isArc ? ArcLast - ArcFirst : 2 * Math.PI, range.Maximum - range.Minimum, global::Kerf.Engine.Foundation.Precision.PConfusion());
         Assert.Equal(!isArc, Tool.IsClosed(resultEdge));
     }
 
@@ -258,7 +258,7 @@ public class UpstreamU3Tests
     public void One_circle_or_arc_offset_through_the_public_api_is_built_on_its_side(bool isPlaneReversed, bool isArc, bool isEdgeReversed, double offset)
     {
         Face face = CircleOnPlane(isPlaneReversed, isArc, isEdgeReversed);
-        Wire wire = Assert.Single(face.Explore<Wire>());
+        Wire wire = Assert.Single(face.SubShapes<Wire>());
         Face plane = ShapeFactory.FromPlane(new Plane3D(new Point3D(0, 0, 0), isPlaneReversed ? new Direction3D(0, 0, -1) : new Direction3D(0, 0, 1))).Value;
         foreach (bool open in new[] { true, false })
         {
@@ -269,10 +269,10 @@ public class UpstreamU3Tests
             double expected = SourceRadius + (isArc && (isPlaneReversed != isEdgeReversed) ? -offset : offset);
             foreach (bool viaFace in new[] { true, false })
             {
-                var result = viaFace ? face.Offset2D(offset, new Offset2DOptions { Open = open })
-                                     : wire.Offset2D(offset, plane, new Offset2DOptions { Open = open });
+                var result = viaFace ? face.Offset2D(offset, new Offset2DOptions { OneSided = open })
+                                     : wire.Offset2D(offset, plane, new Offset2DOptions { OneSided = open });
                 Assert.True(result.IsSuccess, $"open {open}, via face {viaFace}: {(result.IsSuccess ? "" : result.Error!.Message)}");
-                Edge edge = Assert.Single(result.Value.Shape.Explore<Edge>());
+                Edge edge = Assert.Single(result.Value.Shape.SubShapes<Edge>());
                 Assert.True(edge.TryGetCurve(out Curve3D? curve, out _));
                 CircleCurve3D circle = Assert.IsType<CircleCurve3D>(curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve);
                 Assert.Equal(expected, circle.Radius, 1e-9);
@@ -321,7 +321,7 @@ public class UpstreamU3Tests
         Face plane = ShapeFactory.FromPlane(new Plane3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))).Value;
         foreach (double distance in new[] { 1.0, -1.0 })
         {
-            var result = wire.Offset2D(distance, plane, new Offset2DOptions { Open = !closed });
+            var result = wire.Offset2D(distance, plane, new Offset2DOptions { OneSided = !closed });
             Assert.True(result.IsSuccess, result.IsSuccess ? "" : result.Error!.Message);
             Shape offset = result.Value.Shape;
             if (closed)
@@ -497,7 +497,7 @@ public class UpstreamU3Tests
         if (offset.IsDone)
         {
             Assert.True(new Analyzer(offset.Shape()).IsValid());
-            foreach (Shell shell in offset.Shape().Explore<Shell>())
+            foreach (Shell shell in offset.Shape().SubShapes<Shell>())
             {
                 Assert.True(Tool.IsClosed(shell));
             }
@@ -517,7 +517,7 @@ public class UpstreamU3Tests
         MakeOffset offset = new();
         offset.Initialize(cap, -1.0, 1.0e-7, OffsetMode.Skin, false, false, JoinKind.Arc);
         int removed = 0;
-        foreach (Face face in cap.Explore<Face>())
+        foreach (Face face in cap.SubShapes<Face>())
         {
             if (Tool.Surface(face) is PlaneSurface)
             {

@@ -50,7 +50,7 @@ internal sealed partial class AnalyticCirc2d3Tan
 
         Circle2D c1 = qualified1.Qualified();
         double r1 = c1.Radius;
-        Point2D center1 = c1.Location;
+        Point2D center1 = c1.Origin;
         NCollection_Array1<double> radius = new(1, 2);
 
         if (point2.IsEqual(point3, global::Kerf.Engine.Foundation.Precision.Confusion()))

@@ -23,13 +23,13 @@ internal static class GccLaws
     internal sealed record CircArg(Circle2D C, Qualifier Q) : Arg(Q)
     {
         public override string ToString() => FormattableString.Invariant(
-            $"circle ({C.Location.X:R}, {C.Location.Y:R}) r {C.Radius:R}{(C.IsDirect ? "" : " indirect")} {Q}");
+            $"circle ({C.Origin.X:R}, {C.Origin.Y:R}) r {C.Radius:R}{(C.IsCounterclockwise ? "" : " indirect")} {Q}");
     }
 
     internal sealed record LinArg(Line2D L, Qualifier Q) : Arg(Q)
     {
         public override string ToString() => FormattableString.Invariant(
-            $"line ({L.Location.X:R}, {L.Location.Y:R}) d ({L.Direction.X:R}, {L.Direction.Y:R}) {Q}");
+            $"line ({L.Origin.X:R}, {L.Origin.Y:R}) d ({L.Direction.X:R}, {L.Direction.Y:R}) {Q}");
     }
 
     internal sealed record PntArg(Point2D P) : Arg(Qualifier.Unqualified)
@@ -71,12 +71,12 @@ internal static class GccLaws
     }
 
     /// <summary>The side of a line a circle argument is on, as a qualifier: enclosing on the left, outside on the right.</summary>
-    public static Qualifier SideOf(in Line2D theSol, in Circle2D theC) => SignedDistance(theSol, theC.Location) >= 0.0 ? Qualifier.Enclosing : Qualifier.Outside;
+    public static Qualifier SideOf(in Line2D theSol, in Circle2D theC) => SignedDistance(theSol, theC.Origin) >= 0.0 ? Qualifier.Enclosing : Qualifier.Outside;
 
     /// <summary>True if a line touches an argument (a circle, as its qualifier asks, or a point it passes through).</summary>
     public static bool Touches(in Line2D theSol, Arg theArg, double theTol) => theArg switch
     {
-        CircArg c => Math.Abs(Math.Abs(SignedDistance(theSol, c.C.Location)) - c.C.Radius) <= theTol
+        CircArg c => Math.Abs(Math.Abs(SignedDistance(theSol, c.C.Origin)) - c.C.Radius) <= theTol
                      && (c.Q == Qualifier.Unqualified || c.Q == SideOf(theSol, c.C) || c.C.Radius <= theTol),
         PntArg p => Math.Abs(SignedDistance(theSol, p.P)) <= theTol,
         _ => false,
@@ -134,7 +134,7 @@ internal static class GccLaws
                                   double theTol, List<string> theBroken)
     {
         Line2D aSol = S.Solution(i);
-        string aWhat = FormattableString.Invariant($"solution {i} ({aSol.Location.X:R}, {aSol.Location.Y:R}) d ({aSol.Direction.X:R}, {aSol.Direction.Y:R})");
+        string aWhat = FormattableString.Invariant($"solution {i} ({aSol.Origin.X:R}, {aSol.Origin.Y:R}) d ({aSol.Direction.X:R}, {aSol.Direction.Y:R})");
         if (theDirectionLaw?.Invoke(aSol) is string aLaw)
         {
             theBroken.Add($"{aWhat}: {aLaw}");
@@ -144,7 +144,7 @@ internal static class GccLaws
         for (int k = 0; k < theArgs.Count; k++)
         {
             Arg anArg = theArgs[k];
-            if (anArg is CircArg c0 && Math.Abs(Math.Abs(SignedDistance(aSol, c0.C.Location)) - c0.C.Radius) > theTol
+            if (anArg is CircArg c0 && Math.Abs(Math.Abs(SignedDistance(aSol, c0.C.Origin)) - c0.C.Radius) > theTol
                 || anArg is PntArg p0 && Math.Abs(SignedDistance(aSol, p0.P)) > theTol)
             {
                 theBroken.Add($"{aWhat}: not tangent to argument {k + 1}");
@@ -164,7 +164,7 @@ internal static class GccLaws
             }
             (double aParSol, double aParArg, Point2D aP) = S.Tangency(i, k + 1);
             Point2D anExpected = anArg is CircArg c2
-                ? new Point2D(c2.C.Location.XY() - SignedDistance(aSol, c2.C.Location) * new Xy(-aSol.Direction.Y, aSol.Direction.X))
+                ? new Point2D(c2.C.Origin.XY() - SignedDistance(aSol, c2.C.Origin) * new Xy(-aSol.Direction.Y, aSol.Direction.X))
                 : ((PntArg)anArg).P;
             aFirst ??= anExpected;
             if (!Near(aP, anExpected, theTol))
@@ -217,17 +217,17 @@ internal static class GccLaws
                 break;
             case Circle2D c:
                 {
-                    if (Math.Abs(anI.P.DistanceTo(c.Location) - c.Radius) > theTol || !Near(ElCLib.Value(anI.ParArg, c), anI.P, theTol))
+                    if (Math.Abs(anI.P.DistanceTo(c.Origin) - c.Radius) > theTol || !Near(ElCLib.Value(anI.ParArg, c), anI.P, theTol))
                     {
                         theBroken.Add($"{aWhat}: intersection point off the second circle or its parameter");
                     }
                     // the nearer of the two intersections to the first tangency point
-                    double s = SignedDistance(aSol, c.Location);
-                    Point2D aFoot = new(c.Location.XY() - s * new Xy(-aSol.Direction.Y, aSol.Direction.X));
+                    double s = SignedDistance(aSol, c.Origin);
+                    Point2D aFoot = new(c.Origin.XY() - s * new Xy(-aSol.Direction.Y, aSol.Direction.X));
                     double h = Math.Sqrt(Math.Max(0.0, c.Radius * c.Radius - s * s));
                     Point2D aA = new(aFoot.XY() + h * aSol.Direction.XY());
                     Point2D aB = new(aFoot.XY() - h * aSol.Direction.XY());
-                    Point2D T = aFirst ?? aSol.Location;
+                    Point2D T = aFirst ?? aSol.Origin;
                     double aNear = Math.Min(T.DistanceTo(aA), T.DistanceTo(aB));
                     if (T.DistanceTo(anI.P) > aNear + theTol)
                     {
@@ -247,7 +247,7 @@ internal static class GccLaws
         {
             case CircArg c:
                 {
-                    double d = theSol.Location.DistanceTo(c.C.Location);
+                    double d = theSol.Origin.DistanceTo(c.C.Origin);
                     double r = c.C.Radius;
                     if (Math.Abs(d - R - r) <= theTol)
                     {
@@ -265,7 +265,7 @@ internal static class GccLaws
                 }
             case LinArg l:
                 {
-                    double s = SignedDistance(l.L, theSol.Location);
+                    double s = SignedDistance(l.L, theSol.Origin);
                     if (Math.Abs(Math.Abs(s) - R) <= theTol)
                     {
                         aFits.Add(s >= 0.0 ? Qualifier.Enclosed : Qualifier.Outside);
@@ -273,7 +273,7 @@ internal static class GccLaws
                     break;
                 }
             case PntArg p:
-                if (Math.Abs(theSol.Location.DistanceTo(p.P) - R) <= theTol)
+                if (Math.Abs(theSol.Origin.DistanceTo(p.P) - R) <= theTol)
                 {
                     aFits.Add(Qualifier.Unqualified);
                 }
@@ -284,11 +284,11 @@ internal static class GccLaws
 
     /// <summary>The distance of a point from a line, positive on its left (a line's enclosed side).</summary>
     public static double SignedDistance(in Line2D theL, in Point2D theP)
-        => theL.Direction.XY() ^ (theP.XY() - theL.Location.XY());
+        => theL.Direction.XY() ^ (theP.XY() - theL.Origin.XY());
 
     /// <summary>True if the circle is the argument circle itself.</summary>
     public static bool IsArgument(in Circle2D theSol, Arg theArg, double theTol)
-        => theArg is CircArg c && theSol.Location.DistanceTo(c.C.Location) <= theTol
+        => theArg is CircArg c && theSol.Origin.DistanceTo(c.C.Origin) <= theTol
            && Math.Abs(theSol.Radius - c.C.Radius) <= theTol;
 
     /// <summary>True if a circle is a valid solution: tangent to every argument with its qualifier, on the locus, of the radius.</summary>
@@ -302,26 +302,26 @@ internal static class GccLaws
                 return false;
             }
         }
-        return (theLocus is null || OnLocus(theLocus, theSol.Location, theTol))
+        return (theLocus is null || OnLocus(theLocus, theSol.Origin, theTol))
                && (theRadius is null || Math.Abs(theSol.Radius - theRadius.Value) <= theTol);
     }
 
     private static bool OnLocus(Locus theLocus, in Point2D theP, double theTol) => theLocus switch
     {
         OnLine l => Math.Abs(SignedDistance(l.L, theP)) <= theTol,
-        OnCircle c => Math.Abs(theP.DistanceTo(c.C.Location) - c.C.Radius) <= theTol,
+        OnCircle c => Math.Abs(theP.DistanceTo(c.C.Origin) - c.C.Radius) <= theTol,
         _ => false,
     };
 
     /// <summary>Where a circle touches an argument it is tangent to with the given qualifier.</summary>
     private static Point2D TouchPoint(in Circle2D theSol, Arg theArg, Qualifier theFit)
     {
-        Point2D C = theSol.Location;
+        Point2D C = theSol.Origin;
         switch (theArg)
         {
             case CircArg c:
                 {
-                    Xy u = (c.C.Location.XY() - C.XY()) / C.DistanceTo(c.C.Location);
+                    Xy u = (c.C.Origin.XY() - C.XY()) / C.DistanceTo(c.C.Origin);
                     return new Point2D(C.XY() + (theFit == Qualifier.Enclosed ? -theSol.Radius : theSol.Radius) * u);
                 }
             case LinArg l:
@@ -384,26 +384,26 @@ internal static class GccLaws
                                  List<string> theBroken)
     {
         Circle2D aSol = S.Solution(i);
-        string aWhat = FormattableString.Invariant($"solution {i} ({aSol.Location.X:R}, {aSol.Location.Y:R}) r {aSol.Radius:R}");
+        string aWhat = FormattableString.Invariant($"solution {i} ({aSol.Origin.X:R}, {aSol.Origin.Y:R}) r {aSol.Radius:R}");
         if (theRadius is double R && Math.Abs(aSol.Radius - R) > theTol)
         {
             theBroken.Add($"{aWhat}: radius not {R}");
         }
         if (theLocus is not null)
         {
-            if (!OnLocus(theLocus, aSol.Location, theTol))
+            if (!OnLocus(theLocus, aSol.Origin, theTol))
             {
                 theBroken.Add($"{aWhat}: centre off the locus");
             }
             if (S.CenterOn is not null)
             {
                 (double aPar, Point2D aP) = S.CenterOn(i);
-                if (!Near(aP, aSol.Location, theTol))
+                if (!Near(aP, aSol.Origin, theTol))
                 {
                     theBroken.Add($"{aWhat}: CenterOn3's point is not the centre");
                 }
                 Point2D aAt = theLocus is OnLine l ? ElCLib.Value(aPar, l.L) : ElCLib.Value(aPar, ((OnCircle)theLocus).C);
-                if (!Near(aAt, aSol.Location, theTol))
+                if (!Near(aAt, aSol.Origin, theTol))
                 {
                     theBroken.Add($"{aWhat}: CenterOn3's parameter is not the centre's");
                 }

@@ -484,7 +484,7 @@ internal partial class PWalking
                         isoDir = new Direction2D(Direction2D.D.X);
                     }
 
-                    if (tangentZoneDir.SquareMagnitude > Constants.Resolution())
+                    if (tangentZoneDir.MagnitudeSquared > Constants.Resolution())
                     {
                         double piquota = M_PI * 0.25;
 
@@ -505,7 +505,7 @@ internal partial class PWalking
                                     new Point2D(firstParams.Value(afirstindex), firstParams.Value(afirstindex + 1)),
                                     new Point2D(lastParams.Value(afirstindex), lastParams.Value(afirstindex + 1)));
                                 ii++;
-                            } while ((d1.SquareMagnitude < asqresol) && (ii < seqOfNewPoint.Length()));
+                            } while ((d1.MagnitudeSquared < asqresol) && (ii < seqOfNewPoint.Length()));
 
                             nextii = ii;
 
@@ -524,7 +524,7 @@ internal partial class PWalking
                                         new Point2D(firstParams.Value(afirstindex), firstParams.Value(afirstindex + 1)),
                                         new Point2D(lastParams.Value(afirstindex), lastParams.Value(afirstindex + 1)));
                                     jj++;
-                                } while ((nextd1.SquareMagnitude < asqresol) && (jj < seqOfNewPoint.Length()));
+                                } while ((nextd1.MagnitudeSquared < asqresol) && (jj < seqOfNewPoint.Length()));
                                 nextii = jj;
 
                                 if (Math.Abs(d1.AngleTo(nextd1)) > piquota)
@@ -589,7 +589,7 @@ internal partial class PWalking
         aSurf1.D1(init[1], init[2], out Point3D p1, out Vector3D d1u, out Vector3D d1v);
         aSurf2.D1(init[3], init[4], out Point3D p2, out Vector3D d2U, out Vector3D d2V);
 
-        double sqDistPrev = p1.SquareDistanceTo(p2);
+        double sqDistPrev = p1.DistanceSquaredTo(p2);
 
         Vector3D p12 = new(p1, p2);
 
@@ -628,7 +628,7 @@ internal partial class PWalking
             aSurf1.D1(paRu, paRv, out Point3D pt1, out d1u, out d1v);
             aSurf2.D1(parU, parV, out Point3D pt2, out d2U, out d2V);
 
-            double sqDist = pt1.SquareDistanceTo(pt2);
+            double sqDist = pt1.DistanceSquaredTo(pt2);
 
             if (sqDist < sqDistPrev)
             {
@@ -700,7 +700,7 @@ internal partial class PWalking
 
             Vector3D vec = new(p0, ps);
 
-            double sqDist = vec.SquareMagnitude;
+            double sqDist = vec.MagnitudeSquared;
 
             if (sqDist >= sqDistPrev)
             {
@@ -790,7 +790,7 @@ internal partial class PWalking
                         if (Math.Abs(lowBorder[iu] - pars[iu]) < tolU)
                         {
                             p = surfs[k].Value(lowBorder[iu], pars[iv]);
-                            if (pInt.SquareDistanceTo(p) < tol2)
+                            if (pInt.DistanceSquaredTo(p) < tol2)
                             {
                                 pars[iu] = lowBorder[iu];
                             }
@@ -798,7 +798,7 @@ internal partial class PWalking
                         else if (Math.Abs(uppBorder[iu] - pars[iu]) < tolU)
                         {
                             p = surfs[k].Value(uppBorder[iu], pars[iv]);
-                            if (pInt.SquareDistanceTo(p) < tol2)
+                            if (pInt.DistanceSquaredTo(p) < tol2)
                             {
                                 pars[iu] = uppBorder[iu];
                             }
@@ -811,7 +811,7 @@ internal partial class PWalking
                         if (Math.Abs(lowBorder[iv] - pars[iv]) < tolV)
                         {
                             p = surfs[k].Value(pars[iu], lowBorder[iv]);
-                            if (pInt.SquareDistanceTo(p) < tol2)
+                            if (pInt.DistanceSquaredTo(p) < tol2)
                             {
                                 pars[iv] = lowBorder[iv];
                             }
@@ -819,7 +819,7 @@ internal partial class PWalking
                         else if (Math.Abs(uppBorder[iv] - pars[iv]) < tolV)
                         {
                             p = surfs[k].Value(pars[iu], uppBorder[iv]);
-                            if (pInt.SquareDistanceTo(p) < tol2)
+                            if (pInt.DistanceSquaredTo(p) < tol2)
                             {
                                 pars[iv] = uppBorder[iv];
                             }
@@ -925,7 +925,7 @@ internal partial class PWalking
         Point3D p2 = aSurf2.Value(pnt[3], pnt[4]);
         Point3D pInt = new(0.5 * (p1.XYZ() + p2.XYZ()));
 
-        double sqDist = pInt.SquareDistanceTo(p1);
+        double sqDist = pInt.DistanceSquaredTo(p1);
         if (sqDist > tol * tol)
         {
             return isOK;
@@ -970,7 +970,7 @@ internal partial class PWalking
                 for (; pInd <= nbPnts; pInd++)
                 {
                     p1 = p1.WithXYZ(_line.Value(pInd).Value().XYZ());
-                    if (p1.SquareDistanceTo(pInt) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                    if (p1.DistanceSquaredTo(pInt) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         break;
                     }
@@ -979,7 +979,7 @@ internal partial class PWalking
                 for (++pInd; pInd <= nbPnts; pInd++)
                 {
                     p2 = p2.WithXYZ(_line.Value(pInd).Value().XYZ());
-                    if (p1.SquareDistanceTo(p2) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                    if (p1.DistanceSquaredTo(p2) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         break;
                     }
@@ -1002,7 +1002,7 @@ internal partial class PWalking
             }
 
             p1 = p1.WithXYZ(_line.Value(1).Value().XYZ());
-            if (p1.SquareDistanceTo(pInt) <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+            if (p1.DistanceSquaredTo(pInt) <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
                 RemoveAPoint(1);
             }
@@ -1021,7 +1021,7 @@ internal partial class PWalking
                 for (; pInd > 0; pInd--)
                 {
                     pCurr = pCurr.WithXYZ(_line.Value(pInd).Value().XYZ());
-                    if (pCurr.SquareDistanceTo(pInt) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                    if (pCurr.DistanceSquaredTo(pInt) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         break;
                     }
@@ -1030,7 +1030,7 @@ internal partial class PWalking
                 for (--pInd; pInd > 0; pInd--)
                 {
                     pPrev = pPrev.WithXYZ(_line.Value(pInd).Value().XYZ());
-                    if (pCurr.SquareDistanceTo(pPrev) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                    if (pCurr.DistanceSquaredTo(pPrev) > global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         break;
                     }
@@ -1054,7 +1054,7 @@ internal partial class PWalking
 
             int nbPntsL = _line.PointCount;
             p1 = p1.WithXYZ(_line.Value(nbPntsL).Value().XYZ());
-            if (p1.SquareDistanceTo(pInt) <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+            if (p1.DistanceSquaredTo(pInt) <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
                 RemoveAPoint(nbPntsL);
             }
@@ -1380,7 +1380,7 @@ internal partial class PWalking
                     Point3D p1 = aSurf1.Value(pnt[1], pnt[2]), p2 = aSurf2.Value(pnt[3], pnt[4]);
                     Point3D pInt = new(0.5 * (p1.XYZ() + p2.XYZ()));
 
-                    double sqDist1 = pInt.SquareDistanceTo(p1), sqDist2 = pInt.SquareDistanceTo(p2);
+                    double sqDist1 = pInt.DistanceSquaredTo(p1), sqDist2 = pInt.DistanceSquaredTo(p2);
 
                     if ((sqDist1 < tol) && (sqDist2 < tol))
                     {

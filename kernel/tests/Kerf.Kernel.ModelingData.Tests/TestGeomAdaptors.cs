@@ -755,11 +755,11 @@ internal sealed class TestGeomAdaptor_Curve : CurveAdaptorBase
         {
             if (myTypeCurve == BezierCurve)
             {
-                return myBezier!.PoleCount;
+                return myBezier!.ControlPointCount;
             }
             else if (myTypeCurve == BSplineCurve)
             {
-                return myBSpline!.PoleCount;
+                return myBSpline!.ControlPointCount;
             }
             throw new global::Kerf.Engine.Foundation.NoSuchObjectException();
         }
@@ -1581,11 +1581,11 @@ internal sealed class TestGeom2dAdaptor_Curve : Curve2DAdaptorBase
         {
             if (myTypeCurve == BezierCurve)
             {
-                return myBezier!.PoleCount;
+                return myBezier!.ControlPointCount;
             }
             else if (myTypeCurve == BSplineCurve)
             {
-                return myBSpline!.PoleCount;
+                return myBSpline!.ControlPointCount;
             }
             throw new global::Kerf.Engine.Foundation.NoSuchObjectException();
         }
@@ -1617,7 +1617,7 @@ internal sealed class TestGeom2dAdaptor_Curve : Curve2DAdaptorBase
         }
         else if (theCurve is BezierCurve2D aBezier)
         {
-            nbs = 3 + aBezier.PoleCount;
+            nbs = 3 + aBezier.ControlPointCount;
         }
         else if (theCurve is BSplineCurve2D aBSpline)
         {

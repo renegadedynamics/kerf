@@ -22,7 +22,7 @@ public class InexactFitScopeSweepTests(ITestOutputHelper output)
     public void Every_public_operation_measures_its_fits_inside_a_scope()
     {
         Shape box = Primitives.Box(10, 8, 6).Value.Shape;
-        Shape filleted = Kerf.Fillets.FilletOperations.Fillet(box, box.Explore<Edge>().ToList(), 1).Value.Shape;
+        Shape filleted = Kerf.Fillets.FilletOperations.Fillet(box, box.SubShapes<Edge>().ToList(), 1).Value.Shape;
         Shape round = Kerf.Booleans.BooleanOperations.Fuse([Primitives.Sphere(4).Value.Shape], [Primitives.Cylinder(2, 8).Value.Shape]).Value.Shape;
         int called = 0, skipped = 0;
         var unwatched = new List<string>();
@@ -138,8 +138,8 @@ public class InexactFitScopeSweepTests(ITestOutputHelper output)
     private static object? Make(Type t, string name, Shape sample, out bool made)
     {
         made = true;
-        Face face = sample.Explore<Face>().First();
-        Edge edge = sample.Explore<Edge>().First();
+        Face face = sample.SubShapes<Face>().First();
+        Edge edge = sample.SubShapes<Edge>().First();
         if (t == typeof(Shape))
         {
             return sample;
@@ -158,15 +158,15 @@ public class InexactFitScopeSweepTests(ITestOutputHelper output)
         }
         if (t == typeof(Wire))
         {
-            return sample.Explore<Wire>().First();
+            return sample.SubShapes<Wire>().First();
         }
         if (t == typeof(Shell))
         {
-            return sample.Explore<Shell>().First();
+            return sample.SubShapes<Shell>().First();
         }
         if (t == typeof(Vertex))
         {
-            return sample.Explore<Vertex>().First();
+            return sample.SubShapes<Vertex>().First();
         }
         if (t == typeof(IReadOnlyList<Shape>) || t == typeof(IEnumerable<Shape>))
         {
@@ -174,7 +174,7 @@ public class InexactFitScopeSweepTests(ITestOutputHelper output)
         }
         if (t == typeof(IEnumerable<Edge>) || t == typeof(IReadOnlyList<Edge>))
         {
-            return sample.Explore<Edge>().Take(2).ToList();
+            return sample.SubShapes<Edge>().Take(2).ToList();
         }
         if (t == typeof(IEnumerable<Face>) || t == typeof(IReadOnlyList<Face>))
         {

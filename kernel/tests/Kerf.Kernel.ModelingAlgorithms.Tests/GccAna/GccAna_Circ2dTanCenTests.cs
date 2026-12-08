@@ -18,8 +18,8 @@ public class GccAna_Circ2dTanCenTests
     private static void CheckCircle(AnalyticCirc2dTanCen theAlgo, int theIndex, in Circle2D theArg, in Point2D theCentre)
     {
         Circle2D aSol = theAlgo.ThisSolution(theIndex);
-        Assert.Equal(theCentre, aSol.Location);
-        double d = theArg.Location.DistanceTo(theCentre);
+        Assert.Equal(theCentre, aSol.Origin);
+        double d = theArg.Origin.DistanceTo(theCentre);
         theAlgo.WhichQualifier(theIndex, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ);
         double anExpected = aQ switch
         {
@@ -29,7 +29,7 @@ public class GccAna_Circ2dTanCenTests
         };
         Assert.Equal(anExpected, aSol.Radius, Tol);
         theAlgo.Tangency1(theIndex, out double aPs, out double aPa, out Point2D aT);
-        Assert.Equal(theArg.Radius, aT.DistanceTo(theArg.Location), Tol);
+        Assert.Equal(theArg.Radius, aT.DistanceTo(theArg.Origin), Tol);
         Assert.Equal(aSol.Radius, aT.DistanceTo(theCentre), Tol);
         Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPs, aSol).DistanceTo(aT) < Tol);
         Assert.True(global::Kerf.Engine.Geometry.ElCLib.Value(aPa, theArg).DistanceTo(aT) < Tol);

@@ -89,12 +89,12 @@ public sealed class StepToGeomTests
     {
         Axis2Placement? A = global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis2Placement(Placement());
         Assert.NotNull(A);
-        Assert.Equal(new Point3D(1, 2, 3), A.Ax2().Location);
-        Assert.Equal(new Direction3D(0, 0, 1), A.Ax2().Direction);
+        Assert.Equal(new Point3D(1, 2, 3), A.Ax2().Origin);
+        Assert.Equal(new Direction3D(0, 0, 1), A.Ax2().ZDirection);
 
         // a reference direction parallel to the axis is ignored
         Axis2Placement? B = global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis2Placement(Placement(Direction(1, 0, 0), Direction(-2, 0, 0)));
-        Assert.Equal(new Direction3D(1, 0, 0), B!.Ax2().Direction);
+        Assert.Equal(new Direction3D(1, 0, 0), B!.Ax2().ZDirection);
         Assert.True(B.Ax2().XDirection.IsNormal(new Direction3D(1, 0, 0), 1e-12));
     }
 
@@ -118,7 +118,7 @@ public sealed class StepToGeomTests
         ConicalSurface? G = global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeConicalSurface(C, Inches);
         Assert.NotNull(G);
         Assert.Equal(30 * (M_PI / 180.0), G.SemiAngle);
-        Assert.Equal(2 * 25.4, G.RefRadius);
+        Assert.Equal(2 * 25.4, G.ReferenceRadius);
 
         C.SetSemiAngle(0);
         Assert.Equal(global::Kerf.Engine.Foundation.Precision.Angular(), global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeConicalSurface(C)!.SemiAngle);
@@ -168,7 +168,7 @@ public sealed class StepToGeomTests
 
         BSplineCurve3D? G = global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeBSplineCurve(B);
         Assert.NotNull(G);
-        Assert.Equal(2, G.PoleCount);
+        Assert.Equal(2, G.ControlPointCount);
         Assert.Equal(new Point3D(2, 4, 0), G.Pole(1));
         Assert.Equal(new Point3D(3, 9, 0), G.Pole(2));
     }
@@ -344,17 +344,17 @@ public sealed class StepToGeomTests
         }
         // none: the world frame; c alone lifts it, a alone moves it along X
         Frame3D aNone = global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis2Placement(Su(0, 0, 0, 0, 0, 0)).Ax2();
-        Assert.True(aNone.Location.DistanceTo(Point3D.Origin) < 1e-12 && aNone.Direction.IsEqual(Direction3D.UnitZ, 1e-12) && aNone.XDirection.IsEqual(Direction3D.UnitX, 1e-12));
-        Assert.True(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis2Placement(Su(0, 0, 0, 0, 5, 0)).Ax2().Location.DistanceTo(new Point3D(0, 0, 5)) < 1e-12);
-        Assert.True(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis2Placement(Su(2, 0, 0, 0, 0, 0)).Ax2().Location.DistanceTo(new Point3D(2, 0, 0)) < 1e-12);
+        Assert.True(aNone.Origin.DistanceTo(Point3D.Origin) < 1e-12 && aNone.ZDirection.IsEqual(Direction3D.UnitZ, 1e-12) && aNone.XDirection.IsEqual(Direction3D.UnitX, 1e-12));
+        Assert.True(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis2Placement(Su(0, 0, 0, 0, 5, 0)).Ax2().Origin.DistanceTo(new Point3D(0, 0, 5)) < 1e-12);
+        Assert.True(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis2Placement(Su(2, 0, 0, 0, 0, 0)).Ax2().Origin.DistanceTo(new Point3D(2, 0, 0)) < 1e-12);
         // gamma turns everything about Z, beta the X direction about the axis
         Frame3D aTurned = global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis2Placement(Su(2, 0, 0, Math.PI / 2, 0, Math.PI / 2)).Ax2();
-        Assert.True(aTurned.Location.DistanceTo(new Point3D(0, 2, 0)) < 1e-12);
+        Assert.True(aTurned.Origin.DistanceTo(new Point3D(0, 2, 0)) < 1e-12);
         Assert.True(aTurned.XDirection.IsEqual(new Direction3D(-1, 0, 0), 1e-12));
         // alpha tilts the axis, and b runs along the tilted axis
         Frame3D aTilted = global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeAxis2Placement(Su(0, Math.PI / 2, 3, 0, 0, 0)).Ax2();
-        Assert.True(aTilted.Direction.IsEqual(new Direction3D(0, -1, 0), 1e-12));
-        Assert.True(aTilted.Location.DistanceTo(new Point3D(0, -3, 0)) < 1e-12);
+        Assert.True(aTilted.ZDirection.IsEqual(new Direction3D(0, -1, 0), 1e-12));
+        Assert.True(aTilted.Origin.DistanceTo(new Point3D(0, -3, 0)) < 1e-12);
     }
 
     [Fact]

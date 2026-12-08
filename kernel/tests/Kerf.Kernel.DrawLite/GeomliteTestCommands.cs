@@ -452,7 +452,7 @@ internal static class GeomliteTestCommands
             if (index1 == 0)
             {
                 index1 = 2;
-                index2 = G2.PoleCount - 1;
+                index2 = G2.ControlPointCount - 1;
             }
             G2.D0(u, out Point3D p);
             p = p.WithCoord(p.X + dx, p.Y + dy, p.Z + dz);
@@ -466,7 +466,7 @@ internal static class GeomliteTestCommands
             if (index1 == 0)
             {
                 index1 = 2;
-                index2 = G4.PoleCount - 1;
+                index2 = G4.ControlPointCount - 1;
             }
             G4.D0(u, out Point2D p);
             p = p.WithCoord(p.X + dx, p.Y + dy);
@@ -494,19 +494,19 @@ internal static class GeomliteTestCommands
 
         if (GBz is not null)
         {
-            DrawTrSurf.Set(theDI, a[1], GBz.Increased(Deg));
+            DrawTrSurf.Set(theDI, a[1], GBz.WithDegree(Deg));
         }
         else if (GBs is not null)
         {
-            DrawTrSurf.Set(theDI, a[1], GBs.DegreeIncreased(Deg));
+            DrawTrSurf.Set(theDI, a[1], GBs.WithDegree(Deg));
         }
         else if (GBz2d is not null)
         {
-            DrawTrSurf.Set(theDI, a[1], GBz2d.Increased(Deg));
+            DrawTrSurf.Set(theDI, a[1], GBz2d.WithDegree(Deg));
         }
         else if (GBs2d is not null)
         {
-            DrawTrSurf.Set(theDI, a[1], GBs2d.DegreeIncreased(Deg));
+            DrawTrSurf.Set(theDI, a[1], GBs2d.WithDegree(Deg));
         }
         else
         {
@@ -1388,7 +1388,7 @@ internal static class GeomliteTestCommands
         double par = theDI.Atof(a[3]);
         if (DrawTrSurf.GetSurface(theDI, a[2]) is { } GS)
         {
-            DrawTrSurf.Set(theDI, a[1], a[0][0] == 'u' ? GS.UIso(par) : GS.VIso(par));
+            DrawTrSurf.Set(theDI, a[1], a[0][0] == 'u' ? GS.UIsoCurve(par) : GS.VIsoCurve(par));
         }
 
         return 0;

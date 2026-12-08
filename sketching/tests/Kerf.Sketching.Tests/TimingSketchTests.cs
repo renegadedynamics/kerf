@@ -95,9 +95,9 @@ public class TimingSketchTests
         Near(value, changed.Measure(id), 1e-9);
 
         var (free, point, target) = TimingSketches.Drag(family, size, solved.Sketch);
-        var frame = free.Solve(new SketchSolveOptions { Drag = [new(point, target)] });
+        var frame = free.Solve(new SketchSolveOptions { Drags = [new(point, target)] });
         Assert.True(frame.IsSuccess, frame.IsSuccess ? "" : frame.Error!.ToString());
-        Assert.True(frame.Value.MaxResidual <= ConstrainedSketch.Tolerance);
+        Assert.True(frame.Value.MaximumResidual <= ConstrainedSketch.Tolerance);
         if (family != "profile")
             At(frame.Value, point, target.X, target.Y, 1e-9);   // the chain and the grid can reach it; the profile only scales
     }
@@ -132,7 +132,7 @@ public class TimingSketchTests
         var (id, value) = TimingSketches.Change(family, size);
         var changed = Solved(solved.Sketch.WithValue(id, value));
         var (free, point, target) = TimingSketches.Drag(family, size, solved.Sketch);
-        var frame = free.Solve(new SketchSolveOptions { Drag = [new(point, target)] }).Value;
+        var frame = free.Solve(new SketchSolveOptions { Drags = [new(point, target)] }).Value;
         return (DeterminismTests.Hash(Bits(solved)), DeterminismTests.Hash(Bits(changed)), DeterminismTests.Hash(Bits(frame)));
     }
 }

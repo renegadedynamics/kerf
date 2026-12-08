@@ -154,7 +154,7 @@ public class BinToolsFormatTests
         var aL1 = new Placement(aT);
         var aL2 = new Placement(aR);
         var aSet = new global::Kerf.Engine.Exchange.Brep.Binary.BinaryLocationSet();
-        aSet.Add(aL1 * aL2.Powered(3));
+        aSet.Add(aL1 * aL2.Power(3));
 
         byte[] anExpected = new Expected()
             .Text("Locations 3\n")
@@ -236,18 +236,18 @@ public class BinToolsFormatTests
     {
         var aStream = new MemoryStream();
         var anOStream = new global::Kerf.Engine.Exchange.Brep.Binary.OStream(aStream);
-        anOStream.WriteShape(ShapeType.Compound, Orientation.External);
-        anOStream.WriteShape(ShapeType.Face, Orientation.Reversed);
+        anOStream.WriteShape(ShapeKind.Compound, Orientation.External);
+        anOStream.WriteShape(ShapeKind.Face, Orientation.Reversed);
         anOStream.PutBools(true, false, true);
         Assert.Equal(new byte[] { 203, 217, 5 }, aStream.ToArray());
         Assert.Equal(3UL, anOStream.Position());
 
         var anIStream = new global::Kerf.Engine.Exchange.Brep.Binary.IStream(new MemoryStream(aStream.ToArray()));
         anIStream.ReadType();
-        Assert.Equal(ShapeType.Compound, anIStream.ShapeType());
+        Assert.Equal(ShapeKind.Compound, anIStream.ShapeType());
         Assert.Equal(Orientation.External, anIStream.ShapeOrientation());
         anIStream.ReadType();
-        Assert.Equal(ShapeType.Face, anIStream.ShapeType());
+        Assert.Equal(ShapeKind.Face, anIStream.ShapeType());
         Assert.Equal(Orientation.Reversed, anIStream.ShapeOrientation());
         anIStream.ReadBools(out bool a1, out bool a2, out bool a3);
         Assert.True(a1);

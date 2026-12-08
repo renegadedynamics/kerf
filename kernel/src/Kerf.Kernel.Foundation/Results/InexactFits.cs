@@ -187,7 +187,7 @@ internal static class InexactFits
         public void Dispose() => restore();
     }
 
-    // geometry.conversion-inexact, as GeometryOperations.ConversionInexact names it
+    // geometry.conversion-inexact, as GeometryDiagnostics.ConversionInexact names it
     private static readonly DiagnosticCode Code = new("geometry.conversion-inexact");
 
     /// <summary>What <see cref="Watch"/> returns: its recorder, and disposing it ends the scope.</summary>

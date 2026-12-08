@@ -6,7 +6,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepAlgoAPI;
 
@@ -57,7 +57,7 @@ public static class BOPTest_Utilities
     /// <summary>Calculate surface area of a shape.</summary>
     public static double GetSurfaceArea(in Shape theShape)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return 0.0;
         }
@@ -69,7 +69,7 @@ public static class BOPTest_Utilities
     /// <summary>Calculate volume of a shape.</summary>
     public static double GetVolume(in Shape theShape)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return 0.0;
         }
@@ -266,7 +266,7 @@ public static class BOPTest_Utilities
                         Direction3D aXDirection = new(aXDir);
 
                         // Use the current plane's origin but new orientation
-                        CoordinateSystem aNewAx3 = new(aWorkingPlane.Location, aNormalDir, aXDirection);
+                        CoordinateSystem aNewAx3 = new(aWorkingPlane.Origin, aNormalDir, aXDirection);
                         aWorkingPlane = new Plane3D(aNewAx3);
                     }
                     break;
@@ -477,7 +477,7 @@ public static class BOPTest_Utilities
     /// <summary>Get a face from a shape by index (for nexplode simulation).</summary>
     public static Face GetFaceByIndex(in Shape theShape, int theIndex)
     {
-        Explorer anExp = new(theShape, ShapeType.Face);
+        Explorer anExp = new(theShape, ShapeKind.Face);
         int aCurrentIndex = 1;
 
         while (anExp.More())
@@ -573,7 +573,7 @@ public static class BOPTest_Utilities
     {
         // Use DRAW pcylinder approach exactly:
         // S = BRepPrimAPI_MakeCylinder(P->Pln().Position().Ax2(), radius, height);
-        Frame3D anAx2 = thePlane.Position.Frame;
+        Frame3D anAx2 = thePlane.CoordinateSystem.Frame;
 
         ApiMakeCylinder aCylinderMaker = new(anAx2, theRadius, theHeight);
         aCylinderMaker.Build();
@@ -626,7 +626,7 @@ public abstract class BRepAlgoAPI_TestBase
             return;
         }
 
-        Assert.False(theResult.IsNull, "Result shape should not be null");
+        Assert.False(theResult.IsDefault, "Result shape should not be null");
 
         if (theExpectedSurfaceArea >= 0.0)
         {

@@ -17,6 +17,7 @@
 // overload throws.)
 // - test_rotation.py and test_matrix.py: no cases use topology.
 using Ops = Kerf.Modeling.Operations;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling.Tests.Geometry;
 
@@ -34,11 +35,11 @@ public class AxisWithShapesTests
     public void AxisInit()
     {
         var axis = new Axis(Edge.MakeLine(new Point3D(1, 2, 3), new Point3D(1, 2, 4)));
-        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Position, 5);
+        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), axis.Direction, 5);
 
         axis = new Axis(edge: Edge.MakeLine(new Point3D(1, 2, 3), new Point3D(1, 2, 4)));
-        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Position, 5);
+        Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), axis.Direction, 5);
     }
 
@@ -71,7 +72,7 @@ public class AxisWithShapesTests
 
         var l = (Edge.MakeLine(new Point3D(0, 0, 1), new Point3D(0, 0, 2))).LocationAt(1);
         var i = Assert.IsType<Location>(Axis.Z.Intersect(l));
-        Check.AlmostEqual(l.Position, i.Position, 5);
+        Check.AlmostEqual(l.Origin, i.Origin, 5);
         Check.AlmostEqual(l.Orientation, i.Orientation, 5);
 
         Assert.Null(Axis.Z.Intersect(Edge.MakeLine(new Point3D(0, 0, 1), new Point3D(1, 0, 0)).LocationAt(1)));
@@ -93,26 +94,26 @@ public class PlaneWithShapesTests
         foreach (var p in new[] { pFromFace, new Plane(face: f), new Plane(pln) })
         {
             Check.AlmostEqual(new Point3D(1, 2, 3), p.Origin, 6);
-            Check.AlmostEqual(new Vector3D(R2, 0.5, 0.5), p.XDir, 6);
-            Check.AlmostEqual(new Vector3D(-R2, 0.5, 0.5), p.YDir, 6);
-            Check.AlmostEqual(new Vector3D(0, -R2, R2), p.ZDir, 6);
-            Check.AlmostEqual(Check.LocationOf(f).Position, p.Location.Position, 6);
+            Check.AlmostEqual(new Vector3D(R2, 0.5, 0.5), p.XDirection, 6);
+            Check.AlmostEqual(new Vector3D(-R2, 0.5, 0.5), p.YDirection, 6);
+            Check.AlmostEqual(new Vector3D(0, -R2, R2), p.ZDirection, 6);
+            Check.AlmostEqual(Check.LocationOf(f).Origin, p.Location.Origin, 6);
             Check.AlmostEqual(Check.LocationOf(f).Orientation, p.Location.Orientation, 6);
         }
 
         // From a face with an x direction
         f = Face.MakeRect(1, 2);
         Vector3D x = new Vector3D(1, 1, 0), y = new Vector3D(-1, 1, 0);
-        foreach (var p in new[] { new Plane(f, x), new Plane(f, xDir: x), new Plane(face: f, xDir: x) })
+        foreach (var p in new[] { new Plane(f, x), new Plane(f, xDirection: x), new Plane(face: f, xDirection: x) })
         {
             Check.AlmostEqual(new Point3D(0, 0, 0), p.Origin, 6);
-            Check.AlmostEqual(x.Normalized(), p.XDir, 6);
-            Check.AlmostEqual(y.Normalized(), p.YDir, 6);
-            Check.AlmostEqual(new Vector3D(0, 0, 1), p.ZDir, 6);
+            Check.AlmostEqual(x.Normalized(), p.XDirection, 6);
+            Check.AlmostEqual(y.Normalized(), p.YDirection, 6);
+            Check.AlmostEqual(new Vector3D(0, 0, 1), p.ZDirection, 6);
         }
 
         // From planar faces of surface types other than Geom_Plane: this loft's trapezoid faces are B-spline surfaces
-        var loftedSolid = Solid.MakeLoft([Face.MakeRect(3, 1).SingleWire(), new Pos(0, 0, 1) * Face.MakeRect(1, 1).SingleWire()]);   // Rectangle(...).wire()
+        var loftedSolid = Solid.MakeLoft([Face.MakeRect(3, 1).SingleWire(), new Translation(0, 0, 1) * Face.MakeRect(1, 1).SingleWire()]);   // Rectangle(...).wire()
         (Direction3D X, Direction3D Y, Direction3D Z)[] expected =
         [
             (Axis.X.Direction, Axis.Z.Direction, -Axis.Y.Direction),   // trapezoid face, negative y
@@ -124,11 +125,11 @@ public class PlaneWithShapesTests
         {
             var p = new Plane(faces[i]);
             var face = faces[i];
-            var centre = global::Kerf.Measurement.MeasureOperations.MassProperties(face, global::Kerf.Measurement.Dimension.Area).CentreOfMass;
+            var centre = global::Kerf.Measurement.MeasureOperations.MassProperties(face, global::Kerf.Measurement.Dimension.Area).CenterOfMass;
             Check.AlmostEqual(centre, p.Origin, 6);
-            Check.AlmostEqual(expected[i].X.ToVector(), p.XDir, 6);
-            Check.AlmostEqual(expected[i].Y.ToVector(), p.YDir, 6);
-            Check.AlmostEqual(expected[i].Z.ToVector(), p.ZDir, 6);
+            Check.AlmostEqual(expected[i].X.ToVector(), p.XDirection, 6);
+            Check.AlmostEqual(expected[i].Y.ToVector(), p.YDirection, 6);
+            Check.AlmostEqual(expected[i].Z.ToVector(), p.ZDirection, 6);
         }
     }
 
@@ -136,15 +137,15 @@ public class PlaneWithShapesTests
     public void PlaneMulShape()
     {
         var p = Plane.XY.Offset(2);
-        Assert.Equal(Objects.Box(1, 2, 3).Translate(new Vector3D(0, 0, 2)).Bounds().Describe(),
+        Assert.Equal(Objects.Box(1, 2, 3).Translated(new Vector3D(0, 0, 2)).Bounds().Describe(),
                      (p * Objects.Box(1, 2, 3)).Bounds().Describe());
     }
 
     [Fact]
     public void PlaneMethods()
     {
-        var p = new Plane(new Point3D(0, 0, 0), xDir: new Vector3D(1, 0, 0), zDir: new Vector3D(0, 1, 0));
-        var localBox = p.ToLocalCoords(Solid.MakeBox(1, 1, 1));
+        var p = new Plane(new Point3D(0, 0, 0), xDirection: new Vector3D(1, 0, 0), zDirection: new Vector3D(0, 1, 0));
+        var localBox = p.ToLocalCoordinates(Solid.MakeBox(1, 1, 1));
         var vertices = localBox.Vertices();
         double[][] targets =
         [
@@ -162,35 +163,35 @@ public class PlaneWithShapesTests
         var random = new Random();
         double x = random.NextDouble(), y = random.NextDouble(), z = random.NextDouble();
         var vertex = Vertex.Make(x, y, z);
-        Check.AlmostEqual(new Point3D(y, z, x), Plane.YZ.ToLocalCoords(vertex).Point, 5);
-        Check.AlmostEqual(new Point3D(y, z, x), Plane.YZ.ToLocalCoords(vertex).Point, 5);
+        Check.AlmostEqual(new Point3D(y, z, x), Plane.YZ.ToLocalCoordinates(vertex).Point, 5);
+        Check.AlmostEqual(new Point3D(y, z, x), Plane.YZ.ToLocalCoordinates(vertex).Point, 5);
     }
 
     [Fact]
     public void FromNonPlanarFace()
     {
         Assert.IsType<Plane>(new Plane(Face.MakeRect(1, 1)));
-        var cyl = Solid.MakeCylinder(1, 4).Faces().WhereNot(GeomType.Plane)[0];
+        var cyl = Solid.MakeCylinder(1, 4).Faces().WhereNot(GeometryKind.Plane)[0];
         Assert.Throws<ArgumentException>(() => new Plane(cyl));
     }
 
     [Fact]
     public void ShiftOriginAxis()
     {
-        var cyl = new Cylinder(1, 2, align: Align.Min);
+        var cyl = new Cylinder(1, 2, align: Align.Minimum);
         var top = cyl.Faces().OrderBy(Axis.Z)[^1];
         var pln = new Plane(top).ShiftOrigin(Axis.Z);
-        var p = cyl - Ops.Extrude(pln * (new Pos(1, 1) * new Circle(0.5)), -2).Value;
+        var p = cyl - Ops.Extrude(pln * (new Translation(1, 1) * new Circle(0.5)), -2).Value;
         Check.AlmostEqual(Math.PI * (1 - 0.5 * 0.5) * 2, p.Volume, 5);
     }
 
     [Fact]
     public void ShiftOriginVertex()
     {
-        var box = new Box(1, 1, 1, align: Align.Min);
+        var box = new Box(1, 1, 1, align: Align.Minimum);
         var front = box.Faces().OrderBy(Axis.X)[^1];
         var pln = new Plane(front).ShiftOrigin(front.Vertices().GroupBy(Axis.Z)[^1].OrderBy(Axis.Y)[^1]);
-        var p = box - Ops.Extrude(pln * (new Pos(-0.5, 0.5) * new Circle(0.5)), -1).Value;
+        var p = box - Ops.Extrude(pln * (new Translation(-0.5, 0.5) * new Circle(0.5)), -1).Value;
         Check.AlmostEqual(1 - Math.PI * 0.5 * 0.5 * 1, p.Volume, 5);
     }
 
@@ -200,9 +201,9 @@ public class PlaneWithShapesTests
         var plate = new Box(4, 4, 2);
         var b = Ops.Fillet(plate, plate.Edges().ParallelTo(Axis.Z), 0.5).Value;
         var top = b.Faces().OrderBy(Axis.Z)[^1];
-        var reference = top.Edges().Where(GeomType.Circle).GroupBy(Axis.X)[^1].OrderBy(Axis.Y)[0].ArcCenter!.Value;
-        var pln = new Plane(top, xDir: new Vector3D(0, 1, 0)).ShiftOrigin(reference);
-        var p = b - Ops.Extrude(pln * (new Pos(0.5, 0.5) * new Rectangle(2, 2, align: Align.Min)), -1).Value;
+        var reference = top.Edges().Where(GeometryKind.Circle).GroupBy(Axis.X)[^1].OrderBy(Axis.Y)[0].ArcCenter!.Value;
+        var pln = new Plane(top, xDirection: new Vector3D(0, 1, 0)).ShiftOrigin(reference);
+        var p = b - Ops.Extrude(pln * (new Translation(0.5, 0.5) * new Rectangle(2, 2, align: Align.Minimum)), -1).Value;
         Check.AlmostEqual(b.Volume - 2 * 2 * 1, p.Volume, 5);
     }
 
@@ -239,31 +240,31 @@ public class BoundBoxWithShapesTests
         var shape = Solid.MakeBox(1, 2, 3);
         var expected = shape.Bounds();
         var bbox = shape.Bounds();
-        Check.AlmostEqual(expected.Min, bbox.Min, 7);
-        Check.AlmostEqual(expected.Max, bbox.Max, 7);
+        Check.AlmostEqual(expected.Minimum, bbox.Minimum, 7);
+        Check.AlmostEqual(expected.Maximum, bbox.Maximum, 7);
 
         var expectedNonoptimal = shape.Bounds(optimal: false);
         var bboxNonoptimal = shape.Bounds(optimal: false);
-        Check.AlmostEqual(expectedNonoptimal.Min, bboxNonoptimal.Min, 7);
-        Check.AlmostEqual(expectedNonoptimal.Max, bboxNonoptimal.Max, 7);
+        Check.AlmostEqual(expectedNonoptimal.Minimum, bboxNonoptimal.Minimum, 7);
+        Check.AlmostEqual(expectedNonoptimal.Maximum, bboxNonoptimal.Maximum, 7);
     }
 
     [Fact]
     public void EmptyShapeConstructor()
     {
         var emptyShape = default(Solid);
-        var expected = emptyShape.Bounds();
-        var bbox = emptyShape.Bounds();
+        var expected = emptyShape.BoxWithWarnings();
+        var bbox = emptyShape.BoxWithWarnings();
         Assert.True(bbox.IsEmpty);
         Assert.Equal(expected, bbox);   // the kernel's box has no corners when empty, where the layer's had the origin
-        Assert.Throws<InvalidOperationException>(() => bbox.Min);
+        Assert.Throws<InvalidOperationException>(() => bbox.Minimum);
         Assert.Equal(expected.Size, bbox.Size);
     }
 
     [Fact]
     public void EmptyBoxPredicates()
     {
-        var empty = default(Solid).Bounds();
+        var empty = default(Solid).BoxWithWarnings();
         var box = Box(new Point3D(0, 0, 0), new Point3D(1, 1, 1));
         Assert.False(empty.Covers(box));
         Assert.False(empty.CoveredBy(box));
@@ -310,7 +311,7 @@ public class BoundBoxWithShapesTests
         bb1 = cylinder.Bounds(optimal: false);
         Check.AlmostEqual(new Vector3D(2, 2, 1), bb1.Size, 1);
 
-        var small = Solid.MakeCylinder(0.5, 0.5).Translate(new Vector3D(0, 0, 0.1));
+        var small = Solid.MakeCylinder(0.5, 0.5).Translated(new Vector3D(0, 0, 0.1));
         bb2 = small.Bounds(optimal: false);
         Assert.True(bb2.Within(bb1));
     }
@@ -320,7 +321,7 @@ public class BoundBoxWithShapesTests
         Assert.Equal("bbox: 0 <= x <= 1, 0 <= y <= 1, 0 <= z <= 1", Solid.MakeBox(1, 1, 1).Bounds().Describe());
 
     [Fact]
-    public void CenterOfBoundbox() => Check.AlmostEqual(new Point3D(0.5, 0.5, 0.5), Solid.MakeBox(1, 1, 1).Bounds().Center(), 5);
+    public void CenterOfBoundbox() => Check.AlmostEqual(new Point3D(0.5, 0.5, 0.5), Solid.MakeBox(1, 1, 1).Bounds().Center, 5);
 
     [Fact]
     public void CleanBoundbox()
@@ -338,7 +339,7 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void SizeAndDiagonal()
     {
-        var obb = Solid.MakeBox(1, 1, 1).OrientedBoundingBox();
+        var obb = Solid.MakeBox(1, 1, 1).OrientedBounds();
         var size = obb.Size;
         Check.AlmostEqual(1.0, size.X, 6);
         Check.AlmostEqual(1.0, size.Y, 6);
@@ -349,7 +350,7 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void Center()
     {
-        var center = Solid.MakeBox(1, 1, 1).OrientedBoundingBox().Center();
+        var center = Solid.MakeBox(1, 1, 1).OrientedBounds().Center;
         Check.AlmostEqual(0.5, center.X, 6);
         Check.AlmostEqual(0.5, center.Y, 6);
         Check.AlmostEqual(0.5, center.Z, 6);
@@ -358,7 +359,7 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void DirectionsAreUnitVectors()
     {
-        var obb = (new Rotation(45, 45, 0) * Solid.MakeBox(1, 1, 1)).OrientedBoundingBox();
+        var obb = (new Rotation(45, 45, 0) * Solid.MakeBox(1, 1, 1)).OrientedBounds();
         foreach (var direction in new[] { obb.XDirection, obb.YDirection, obb.ZDirection })
             Check.AlmostEqual(1.0, direction.ToVector().Magnitude, 6);
     }
@@ -366,28 +367,18 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void IsOutside()
     {
-        var obb = Solid.MakeBox(1, 1, 1).OrientedBoundingBox();
-        Assert.False(obb.IsOutside(obb.Center()));
-        Assert.True(obb.IsOutside(new Point3D(10, 10, 10)));
+        var obb = Solid.MakeBox(1, 1, 1).OrientedBounds();
+        Assert.False(!obb.Contains(obb.Center));
+        Assert.True(!obb.Contains(new Point3D(10, 10, 10)));
     }
 
     [Fact]
     public void IsCompletelyInside()
     {
-        var largeObb = Solid.MakeBox(2, 2, 2).OrientedBoundingBox();
-        var smallObb = (new Pos(0.5, 0.5, 0.5) * Solid.MakeBox(1, 1, 1)).OrientedBoundingBox();
-        Assert.True(largeObb.IsCompletelyInside(smallObb));
-        Assert.False(smallObb.IsCompletelyInside(largeObb));
-    }
-
-    [Fact]
-    public void InitFromBndObb()
-    {
-        var obb1 = Solid.MakeBox(1, 1, 1).OrientedBoundingBox();
-        var obb2 = OrientedBoundBox.FromOrientedBox(obb1.Wrapped);
-        Check.AlmostEqual(obb1.Diagonal, obb2.Diagonal, 6);
-        Check.TupleAlmostEqual(Check.Of(obb1.Size), Check.Of(obb2.Size), 6);
-        Check.TupleAlmostEqual(Check.Of(obb1.Center()), Check.Of(obb2.Center()), 6);
+        var largeObb = Solid.MakeBox(2, 2, 2).OrientedBounds();
+        var smallObb = (new Translation(0.5, 0.5, 0.5) * Solid.MakeBox(1, 1, 1)).OrientedBounds();
+        Assert.True(largeObb.Contains(smallObb));
+        Assert.False(smallObb.Contains(largeObb));
     }
 
     [Fact]
@@ -395,41 +386,29 @@ public class OrientedBoundBoxWithShapesTests
     {
         // The plane's orientation may not be consistent across platforms
         var rect = new Rotation(0, 0, 10) * Face.MakeRect(1, 2);
-        var pln = rect.OrientedBoundingBox().Plane;
-        Check.AlmostEqual(1.0, Math.Abs(pln.ZDir.Dot(new Vector3D(0, 0, 1))), 6);
-        Assert.Contains(new[] { pln.XDir, pln.YDir, pln.ZDir },
-                        d => Math.Abs(d.Dot(new Vector3D(1, 0, 0).Rotate(Axis.Z, 10))) > 0.999);
+        var pln = rect.OrientedBounds().Plane;
+        Check.AlmostEqual(1.0, Math.Abs(pln.ZDirection.Dot(new Vector3D(0, 0, 1))), 6);
+        Assert.Contains(new[] { pln.XDirection, pln.YDirection, pln.ZDirection },
+                        d => Math.Abs(d.Dot(new Vector3D(1, 0, 0).Rotated(Axis.Z, 10))) > 0.999);
     }
 
     [Fact]
     public void Repr()
     {
-        var rep = Solid.MakeBox(1, 1, 1).OrientedBoundingBox().ToString();
-        Assert.Contains("OrientedBoundBox(center=(", rep);
-        Assert.Contains("size=(", rep);
-        Assert.Contains("plane=((", rep);
-
-        const string n = @"([-\d\.]+)";
-        var pattern = $@"OrientedBoundBox\(center=\({n}, {n}, {n}\), size=\({n}, {n}, {n}\), "
-                      + $@"plane=\(\({n}, {n}, {n}\), \({n}, {n}, {n}\), \({n}, {n}, {n}\)\)\)";
-        var m = System.Text.RegularExpressions.Regex.Match(rep, "^" + pattern);
-        Assert.True(m.Success, "The ToString() didn't match the expected format.");
-        double G(int i) => double.Parse(m.Groups[i].Value, System.Globalization.CultureInfo.InvariantCulture);
-        Check.AlmostEqual(0.5, G(1), 6);
-        Check.AlmostEqual(0.5, G(2), 6);
-        Check.AlmostEqual(0.5, G(3), 6);
-        Check.AlmostEqual(1.0, G(4), 6);
-        Check.AlmostEqual(1.0, G(5), 6);
-        Check.AlmostEqual(1.0, G(6), 6);
+        // The kernel's box, since 0.11 (Kerf.Modeling's OrientedBox merged into it): its centre, axes and half-size
+        var rep = Solid.MakeBox(1, 1, 1).OrientedBounds().ToString();
+        Assert.StartsWith("OrientedBox(centre ", rep, StringComparison.Ordinal);
+        Assert.Contains(", half-size ", rep, StringComparison.Ordinal);
+        Assert.Equal("OrientedBox(empty)", OrientedBox.Empty.ToString());
     }
 
     [Fact]
     public void RotatedCubeCorners()
     {
-        var obb = (new Rotation(45, 45, 45) * Objects.Box(2, 2, 2)).OrientedBoundingBox();
-        var corners = obb.Corners;
+        var obb = (new Rotation(45, 45, 45) * Objects.Box(2, 2, 2)).OrientedBounds();
+        var corners = obb.DistinctCorners;
         Assert.Equal(8, corners.Count);
-        var center = obb.Center();
+        var center = obb.Center;
         foreach (var corner in corners)
             Check.AlmostEqual(Math.Sqrt(3), (corner - center).Magnitude, 6);
     }
@@ -437,7 +416,7 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void PlanarFaceCorners()
     {
-        var corners = Face.MakeRect(2, 2).OrientedBoundingBox().Corners;
+        var corners = Face.MakeRect(2, 2).OrientedBounds().DistinctCorners;
         var uniquePoints = corners.Select(pt => (Math.Round(pt.X, 6), Math.Round(pt.Y, 6), Math.Round(pt.Z, 6))).ToHashSet();
         Assert.Equal(4, uniquePoints.Count);
 
@@ -445,14 +424,14 @@ public class OrientedBoundBoxWithShapesTests
         foreach (var pln in new[] { Kerf.Modeling.Plane.XY, Kerf.Modeling.Plane.XZ, Kerf.Modeling.Plane.YZ })
         {
             var rect = Face.MakeRect(1, 2, pln);
-            var poly = Face.Make(Wire.MakePolygon(rect.OrientedBoundingBox().Corners));   // Polygon(*corners, align=None)
+            var poly = Face.Make(Wire.MakePolygon(rect.OrientedBounds().DistinctCorners));   // Polygon(*corners, align=None)
             var area = rect.Intersect(poly).Faces().Sum(f => f.Area);
             Check.AlmostEqual(rect.Area, area, 5);
         }
 
         foreach (var face in Objects.Box(1, 2, 3).Faces())
         {
-            var poly = Face.Make(Wire.MakePolygon(face.OrientedBoundingBox().Corners));
+            var poly = Face.Make(Wire.MakePolygon(face.OrientedBounds().DistinctCorners));
             var area = face.Intersect(poly).Faces().Sum(f => f.Area);
             Check.AlmostEqual(face.Area, area, 5);
         }
@@ -461,14 +440,14 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void LineCorners()
     {
-        var corners = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).OrientedBoundingBox().Corners;
+        var corners = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).OrientedBounds().DistinctCorners;
         var uniquePoints = corners.Select(pt => (Math.Round(pt.X, 6), Math.Round(pt.Y, 6), Math.Round(pt.Z, 6))).ToHashSet();
         Assert.Equal(2, uniquePoints.Count);
 
         // Orientation
         foreach (var end in new Point3D[] { new Point3D(1, 0, 0), new Point3D(0, 1, 0), new Point3D(0, 0, 1) })
         {
-            corners = Edge.MakeLine(new Point3D(0, 0, 0), end).OrientedBoundingBox().Corners;
+            corners = Edge.MakeLine(new Point3D(0, 0, 0), end).OrientedBounds().DistinctCorners;
             Assert.Equal(2, corners.Count);
             Assert.Contains(end, corners, PointComparer.Near);
         }
@@ -477,18 +456,18 @@ public class OrientedBoundBoxWithShapesTests
     [Fact]
     public void Location()
     {
-        var obb = Solid.MakeBox(1, 1, 1).OrientedBoundingBox();
+        var obb = Solid.MakeBox(1, 1, 1).OrientedBounds();
         var loc = obb.Location;
         Assert.IsType<Kerf.Modeling.Location>(loc);
 
-        var center = obb.Center();
-        Check.AlmostEqual(center.X, loc.Position.X, 6);
-        Check.AlmostEqual(center.Y, loc.Position.Y, 6);
-        Check.AlmostEqual(center.Z, loc.Position.Z, 6);
+        var center = obb.Center;
+        Check.AlmostEqual(center.X, loc.Origin.X, 6);
+        Check.AlmostEqual(center.Y, loc.Origin.Y, 6);
+        Check.AlmostEqual(center.Z, loc.Origin.Z, 6);
 
         var plane = obb.Plane;
-        Check.TupleAlmostEqual(Check.Of(plane.XDir), Check.Of(loc.XAxis.Direction), 6);
-        Check.TupleAlmostEqual(Check.Of(plane.ZDir), Check.Of(loc.ZAxis.Direction), 6);
+        Check.TupleAlmostEqual(Check.Of(plane.XDirection), Check.Of(loc.XAxis.Direction), 6);
+        Check.TupleAlmostEqual(Check.Of(plane.ZDirection), Check.Of(loc.ZAxis.Direction), 6);
     }
 }
 
@@ -497,7 +476,7 @@ public class VectorWithShapesTests
     [Fact]
     public void VectorConstructors()
     {
-        var vertex = Vertex.Make(0, 0, 0).Moved(new Pos(0, 0, 10));
+        var vertex = Vertex.Make(0, 0, 0).Moved(new Translation(0, 0, 10));
         Check.AlmostEqual(new Point3D(0, 0, 10), vertex.Point, 4);
     }
 
@@ -517,8 +496,8 @@ public class LocationWithShapesTests
     public void MultIterable()
     {
         var locs = new Location(new Point3D(1, 2, 0)) * new GridLocations(4, 4, 2, 1);
-        Check.AlmostEqual(new Point3D(-1, 2, 0), locs[0].Position, 5);
-        Check.AlmostEqual(new Point3D(3, 2, 0), locs[1].Position, 5);
+        Check.AlmostEqual(new Point3D(-1, 2, 0), locs[0].Origin, 5);
+        Check.AlmostEqual(new Point3D(3, 2, 0), locs[1].Origin, 5);
     }
 
     [Fact]
@@ -536,7 +515,7 @@ public class LocationWithShapesTests
         var p = Plane.XY.Rotated(new Vector3D(45, 0, 0)).ShiftOrigin(new Point3D(1, 0, 0));
         var l = new Location(new Point3D(1, 0, 0), new Vector3D(1, 0, 0), 45);
         var i = Assert.IsType<Location>(l.Intersect(p));
-        Check.AlmostEqual(new Point3D(1, 0, 0), i.Position, 5);
+        Check.AlmostEqual(new Point3D(1, 0, 0), i.Origin, 5);
         Check.AlmostEqual(l.Orientation, i.Orientation, 5);
 
         var b = Solid.MakeBox(1, 1, 1);
@@ -554,7 +533,7 @@ public class LocationWithShapesTests
         var e5 = Edge.MakeLine(new Point3D(2, -1, 0), new Point3D(2, 1, 0));
         Assert.Empty(e3.Intersect(e4, e5));
 
-        Assert.Empty(b.Intersect(b.Moved(new Pos(10))));
+        Assert.Empty(b.Intersect(b.Moved(new Translation(10))));
 
         // Common vertices (endpoint-endpoint contacts are touches, not intersections)
         e1 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
@@ -577,7 +556,7 @@ public class LocationWithShapesTests
         v = found.SingleVertex();
         Assert.Equal((1.0, 0.0, 0.0), (v.X, v.Y, v.Z));
 
-        e2 = Edge.MakeLine(p1.Origin, p1.Origin + 2 * p1.XDir);
+        e2 = Edge.MakeLine(p1.Origin, p1.Origin + 2 * p1.XDirection);
         found = e2.Intersect(p1);
         Assert.Equal(2, found.Vertices().Count);
         Assert.Single(found.Edges());

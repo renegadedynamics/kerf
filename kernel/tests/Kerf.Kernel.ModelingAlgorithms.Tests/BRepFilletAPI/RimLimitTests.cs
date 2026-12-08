@@ -34,17 +34,17 @@ public class RimLimitTests
     private static Edge Rim(Shape shape, double z, double radius) =>
         Rims(shape).First(e => Math.Abs(e.AllVertices()[0].Point.Z - z) < 1e-9 && Math.Abs(new EdgeCurveAdaptor(e).Circle().Radius - radius) < 1e-9);
 
-    private static double Volume(Result<Built<Shape>> made)
+    private static double Volume(Result<ShapeWithHistory<Shape>> made)
     {
         Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : null);
         return made.Value.Shape.IntegrateVolume();
     }
 
     // Past a face's width a chamfer is still ChFi3d's first (decision 1898), so the failure may carry what it made; it says what fits
-    private static void AssertRefused(Result<Built<Shape>> made, string most)
+    private static void AssertRefused(Result<ShapeWithHistory<Shape>> made, string most)
     {
         Assert.True(made.IsFailure);
-        Assert.Contains(made.Diagnostics, d => d.Code == FilletOperations.TooLarge && d.Message.Contains($"the most that fits is {most}, ", StringComparison.Ordinal));
+        Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.TooLarge && d.Message.Contains($"the most that fits is {most}, ", StringComparison.Ordinal));
     }
 
     private static Shape Cut(Shape shape, Shape tool) => shape.Cut(tool).Value.Shape;
@@ -82,7 +82,7 @@ public class RimLimitTests
         Shape tall = Solid.Cylinder(5, 10).Value.Shape;
         foreach (double d in new[] { 5 - 1e-9, 5, 5 + 1e-9 })
         {
-            Result<Built<Shape>> bicone = tall.Chamfer(Rims(tall), d);
+            Result<ShapeWithHistory<Shape>> bicone = tall.Chamfer(Rims(tall), d);
             Assert.Equal(2 * Math.PI * 25 * 5 / 3, Volume(bicone), 1e-6);
             Assert.Equal(2, bicone.Value.Shape.AllFaces().Length);
         }
@@ -192,7 +192,7 @@ public class RimLimitTests
         Shape l = L();
         foreach (double r in new[] { 0.5, 1, 2, 2.99 })
         {
-            Result<Built<Shape>> made = l.Fillet(TopLoop(l), r);
+            Result<ShapeWithHistory<Shape>> made = l.Fillet(TopLoop(l), r);
             Assert.Equal(LTopLoop(r), Volume(made), 1e-6);
             Assert.Contains(made.Value.Shape.AllFaces(), f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Torus);
         }
@@ -214,8 +214,8 @@ public class RimLimitTests
             Assert.Equal(LTopLoop(3), Volume(l.Fillet(top, d)), 1e-6);
 
             // A chamfer there has no construction yet, and ChFi3d isn't asked
-            Result<Built<Shape>> chamfer = l.Chamfer(top, d);
-            Assert.Equal(FilletOperations.TooLarge, chamfer.Error!.Code);
+            Result<ShapeWithHistory<Shape>> chamfer = l.Chamfer(top, d);
+            Assert.Equal(FilletDiagnostics.TooLarge, chamfer.Error!.Code);
             Assert.Contains("uses up the whole width of a face", chamfer.Error.Message, StringComparison.Ordinal);
         }
     }
@@ -231,7 +231,7 @@ public class RimLimitTests
         static bool Inner(Edge e) => e.AllVertices().Any(v => Math.Abs(v.Point.X - 6) < 1e-9 && Math.Abs(v.Point.Y - 6) < 1e-9);
         foreach (double d in new[] { 1e-6, 1e-2 })
         {
-            Result<Built<Shape>> made = l.Fillet(top.Select(e => new FilletSpec(e, Inner(e) ? 1 + d : 1)));
+            Result<ShapeWithHistory<Shape>> made = l.Fillet(top.Select(e => new EdgeFillet(e, Inner(e) ? 1 + d : 1)));
             Assert.True(made.IsFailure);
             Assert.False(made.TryGetInvalid(out _));
             Assert.Contains("re-entrant corner at (6, 6, 8)", made.Error!.Message, StringComparison.Ordinal);
@@ -266,7 +266,7 @@ public class RimLimitTests
             double angle = (i + 0.5) / Steps * Math.PI / 2, w = r * (1 - Math.Sin(angle));
             removed += (120 * w - 4 * w * w + 84 * w + Math.PI * w * w) * r * Math.Sin(angle) * (Math.PI / 2) / Steps;
         }
-        Result<Built<Shape>> made = frame.Fillet(rim, r);
+        Result<ShapeWithHistory<Shape>> made = frame.Fillet(rim, r);
         Assert.Equal(9000 - 26 * 16 * 8 - removed, Volume(made), 1e-6);
         Assert.Equal(4, made.Value.Shape.AllFaces().Count(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Torus));
     }

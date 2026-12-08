@@ -82,7 +82,7 @@ internal sealed class Piece
 
     private double T(double fraction) => T0 + (T1 - T0) * fraction;
 
-    private double Speed(double t) => V3.Of(Curve.DerivativeN(t, 1)).Length;
+    private double Speed(double t) => V3.Of(Curve.Derivative(t, 1)).Length;
 
     private double Integrate(double a, double b)
     {
@@ -95,7 +95,7 @@ internal sealed class Piece
     public V3 At(double t) => V3.Of(Curve.Evaluate(t));
 
     /// <summary>The unit tangent in the loft's direction round the section.</summary>
-    public V3 Tangent(double t) => V3.Of(Curve.DerivativeN(t, 1)).Unit * Math.Sign(T1 - T0);
+    public V3 Tangent(double t) => V3.Of(Curve.Derivative(t, 1)).Unit * Math.Sign(T1 - T0);
 
     /// <summary>The curve's parameter a given arc length from where the loft enters the edge.</summary>
     public double TAtArc(double arc)
@@ -160,7 +160,7 @@ internal sealed class SectionCurve
         foreach (var edge in edges)
         {
             var curve = edge.ToCurve();
-            var (a, b) = (curve.Range.Min, curve.Range.Max);
+            var (a, b) = (curve.Range.Minimum, curve.Range.Maximum);
             var piece = new Piece(edge, curve, a, b);
             pieces.Add(piece);
         }
@@ -306,8 +306,8 @@ internal sealed class SectionCurve
         {
             var c = piece.Curve.Derivatives(tt, 2);
             var d = V3.Of(c.Point) - p;
-            var d1 = V3.Of(c.D1);
-            var d2 = V3.Of(c.D2);
+            var d1 = V3.Of(c.FirstDerivative);
+            var d2 = V3.Of(c.SecondDerivative);
             var f = d.Dot(d1);
             var g = d1.Dot(d1) + d.Dot(d2);
             if (g <= 0) break;
@@ -382,7 +382,7 @@ internal static class LoftMeasure
             if (!closed && fs.TryGetPlane(out var plane))
             {
                 var n = V3.Of(plane.Axis.Direction);
-                var o = V3.Of(plane.Location);
+                var o = V3.Of(plane.Origin);
                 bool IsCap(int s) => Math.Abs(Math.Abs(n.Dot(secs[s].Normal)) - 1) < 1e-9 && Math.Abs(Signed(s, o)) < 1e-6 * Math.Max(1, secs[s].Size);
                 if (IsCap(0) || IsCap(k - 1))
                     continue;
@@ -409,16 +409,16 @@ internal static class LoftMeasure
             V3 Eval(double a, double c) => V3.Of(acrossV ? fs.Evaluate(a, c) : fs.Evaluate(c, a));
             for (int ai = 0; ai <= Along; ai++)
             {
-                var a = alongB.Min + alongB.Length * ai / Along;
+                var a = alongB.Minimum + alongB.Length * ai / Along;
                 for (int s = 0; s < k; s++)
                 {
                     const int steps = 200;
                     double bestC = double.NaN, bestD = double.PositiveInfinity;
-                    var prevC = acrossB.Min;
+                    var prevC = acrossB.Minimum;
                     var prev = Signed(s, Eval(a, prevC));
                     for (int st = 0; st <= steps; st++)
                     {
-                        var c = acrossB.Min + acrossB.Length * st / steps;
+                        var c = acrossB.Minimum + acrossB.Length * st / steps;
                         var val = Signed(s, Eval(a, c));
                         double? root = null;
                         if (Math.Abs(val) < 1e-12 * Math.Max(1, secs[s].Size))
@@ -517,11 +517,11 @@ internal static class LoftMeasure
                 V3 Eval(double c) => V3.Of(acrossV ? fs.Evaluate(a, c) : fs.Evaluate(c, a));
                 V3? found = null;
                 double bestD = double.PositiveInfinity;
-                var prev = Signed(next, Eval(acrossB.Min));
-                var prevC = acrossB.Min;
+                var prev = Signed(next, Eval(acrossB.Minimum));
+                var prevC = acrossB.Minimum;
                 for (int st = 0; st <= 400; st++)
                 {
-                    var c = acrossB.Min + acrossB.Length * st / 400;
+                    var c = acrossB.Minimum + acrossB.Length * st / 400;
                     var val = Signed(next, Eval(c));
                     double? root = Math.Abs(val) < 1e-12 ? c : null;
                     if (root is null && st > 0 && Math.Sign(val) != Math.Sign(prev))
@@ -593,11 +593,11 @@ internal static class LoftMeasure
     /// <summary>Whether the face's two ends in one parameter each lie in a section's plane (so that parameter runs across).</summary>
     private static bool OnSections(FaceSurface fs, Interval ub, Interval vb, bool acrossV, List<SectionCurve> secs)
     {
-        foreach (var end in acrossV ? new[] { vb.Min, vb.Max } : [ub.Min, ub.Max])
+        foreach (var end in acrossV ? new[] { vb.Minimum, vb.Maximum } : [ub.Minimum, ub.Maximum])
         {
             var pts = Enumerable.Range(0, 9).Select(i =>
             {
-                var a = acrossV ? ub.Min + ub.Length * i / 8 : vb.Min + vb.Length * i / 8;
+                var a = acrossV ? ub.Minimum + ub.Length * i / 8 : vb.Minimum + vb.Length * i / 8;
                 return V3.Of(acrossV ? fs.Evaluate(a, end) : fs.Evaluate(end, a));
             }).ToList();
             // An end iso is a section's when all its points lie in that section's plane (a straight edge has no plane of its own)
@@ -629,9 +629,9 @@ internal static class LoftMeasure
             for (int i = 0; i < g; i++)
                 for (int j = 0; j < g; j++)
                 {
-                    var d = eval(ub.Min + ub.Length * i / (g - 1), vb.Min + vb.Length * j / (g - 1));
+                    var d = eval(ub.Minimum + ub.Length * i / (g - 1), vb.Minimum + vb.Length * j / (g - 1));
                     pts[f][i, j] = V3.Of(d.Point);
-                    var (du, dv) = (V3.Of(d.DU), V3.Of(d.DV));
+                    var (du, dv) = (V3.Of(d.DerivativeU), V3.Of(d.DerivativeV));
                     var cross = du.Cross(dv);
                     if (cross.Length <= 1e-9 * Math.Max(du.Length * dv.Length, 1e-300) || du.Length < 1e-12 || dv.Length < 1e-12)
                         return string.Create(CultureInfo.InvariantCulture, $"a pinch: face {f}'s surface is degenerate at ({i}/{g - 1}, {j}/{g - 1})");

@@ -5,6 +5,243 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 
 ## Unreleased
 
+### The public rename (unit R1)
+
+The public names follow one set of rules (the rename specification, `docs/name-map/`): American spelling, one name per
+concept, no OCCT protocol or abbreviation, `Minimum`/`Maximum` for a value's extremes, `…Kind` for classifying enums,
+participles for copies, and one holder per area for the diagnostic codes, each code's string its holder's prefix and its
+name in kebab case. **Nothing that is persisted changes:** no file format holds a Kerf name; Swarf's files hold its own keys.
+The full list, old to new, is `docs/name-map/renames/0.11.0.tsv` (parameters included); the table below has this package's
+types, members, enum members and codes. Every public name is in `docs/name-map/public.tsv`, with OCCT's and build123d's.
+
+What changes behaviour, not only a name:
+
+- **Kerf.Modeling's twins of kernel types are gone** for the kernel's: `ContinuityLevel` (`Continuity`; G1, G2, C3 and CN
+  are refused where C0, C1 or C2 were taken), `FrameMethod` (`CurveFrameMode`), `Kind` (`JoinKind`), `PrecisionMode`
+  (`StepUncertainty`), `TightCorners`, `Transition` (`TransitionMode`, `Right`/`Round` now `RightCorner`/`RoundCorner`),
+  `Unit` (`LengthUnit`; the mass units go), `ImportLimits` (`ReadLimits`), the export options (`StlWriteOptions`,
+  `GltfWriteOptions`, `ThreeMfWriteOptions`, `StepWriteOptions`), `Operations.ChamferOptions` (the kernel's, whose `Mode` and
+  `CheckResult` are now honoured), `MeshTolerances` (`MeshOptions`, `MeshOptions.For(shape)`) and `OrientedBoundBox`
+  (`OrientedBox`, with `DistinctCorners`, `Plane` and `Location` from Kerf.Modeling).
+- **An export's `Unit` is the shapes' unit**, as the kernel's: the modelling layer's shapes are millimetres, so another
+  `Unit` is refused, naming `FileUnit`, which is the file's unit (before, `Unit` was the file's). Exports without options
+  keep the modelling layer's settings (0.01 mm, 0.1 rad, "Kerf.Modeling", JSON glTF), and so do options given for
+  what they leave unset (below). glTF too refuses a `Unit` other than millimetres (before, it scaled the model).
+- **A field left unset is the modelling layer's**: the merged records' tolerances, `Producer` and glTF's `Binary` are
+  nullable, null meaning not set, and each layer fills in its own default. So `new StlWriteOptions { Ascii = true }`
+  given to Kerf.Modeling writes the file 0.10.0 wrote with `Ascii` set (0.01 mm, 0.1 rad, "Kerf.Modeling"), and a
+  glTF given only a tolerance is JSON, its `.bin` beside it, as before; `Triangulate(new MeshOptions { … })` takes
+  `MeshOptions.For(shape)`'s where unset, and a relative deflection must be given. `Producer = ""` writes no mark.
+  Reading a tolerance gives a `double?` (`!.Value` where it was set).
+- **`Bounds`, `CheckedBounds` and `OrientedBounds` are Kerf.Modeling's on its own shapes (`Part`, `Sketch`, `Curve`,
+  `Assembly`) and the kernel's on the kernel's shapes**, so code with both `Kerf.Measurement` and `Kerf.Modeling` in
+  scope has one member to call (before, `solid.Bounds()` was ambiguous there). All are tight by default; a kernel shape's
+  box needs `using Kerf.Measurement`, and doesn't raise the measured-box warnings into `Warnings` (it carries them in its
+  `CheckedBounds`); a default (null) kernel shape's box throws, as the kernel's always has, where an empty part's is empty.
+- **A vector's `Transformed(GeneralTransform3D)` turns it as a vector**, without the translation, as the kernel's
+  `Transformed(Transform3D)` does (before, as `Transform`, it moved the point at its tip, unless `isDirection`, which is
+  gone: `.Normalized()` gives a direction).
+- **`OrientedBounds()` is the tight box**, as the kernel's now is by default (before 0.11, the loose one): it can be
+  smaller, a torus's diagonal for example 34.176 where it was 36.949; a box of planes is the same.
+- **On a kernel shape, `Scaled(factor, center)` is the kernel's** (`Kerf.Construction`, a `Result` with the history), so
+  code with both namespaces in scope has one to call; Kerf.Modeling keeps `Scaled(factor)` (about the shape's position)
+  on kernel shapes, `Scaled(factor, center)` on its own, and `Operations.Scale(shape, factor, center)` for any.
+- `Scaled` and `Scale` name their centre `center` (was `about`), as the kernel's `Scaled(factor, center)`;
+  `MeshOptions.For(shape, percentOfDiagonal, angularDeflection)` (was `deviation`, `angular`): the first is a percentage of
+  the diagonal, not a deflection.
+- **Angles stay in degrees, under names that say so** (`AngleInDegreesTo`, `SignedAngleInDegreesTo`), beside the kernel's
+  radians (`AngleTo`, `SignedAngleTo`). These names are interim: the `Angle` unit of 0.11 replaces them.
+- `Bounds` stays the modelling layer's form of the kernel's (tight, with the measured fallback and its warnings); the
+  kernel's is tight by default too now.
+- Removed, one member per job: `Cross` (the kernel's `Cross`; for a `Direction3D`, `ToVector().Cross(v)` keeps the
+  unnormalised vector), `Distance` (`DistanceTo`), `ComputeVolume` (`Volume`, `Length` or `Area` by kind), `ShapeOf(IShape)`,
+  the public `ModelShape.AsShape()` (`Shape`), and `Center()` on a point or a box (the point; the box's `Center`).
+- `FaceExtensions.IsPlanar` is `TryGetPlane(out Plane)`; the DXF builder's and `ModelHistory`'s copies are `With…` and
+  `[Pure]`; the options records left `Operations` (`ModelExtrudeOptions`, …).
+- `modeling.nothing-exported` (was `exchange.nothing-done`) for an export of nothing; `exchange.nothing-done` stays the
+  read's.
+
+Migration, old to new:
+
+| Kind | Old | New |
+|---|---|---|
+| Type | `Kerf.Modeling.ApproxOption` | `Kerf.Modeling.ApproximationKind` |
+| Type | `Kerf.Modeling.BaseLineObject` | `Kerf.Modeling.BaseWireObject` |
+| Type | `Kerf.Modeling.CurveLimit` | `Kerf.Modeling.CurveExtent` |
+| Type | `Kerf.Modeling.EdgeMesh` | `Kerf.Modeling.ViewerEdgeMesh` |
+| Type | `Kerf.Modeling.FaceMesh` | `Kerf.Modeling.ViewerFaceMesh` |
+| Type | `Kerf.Modeling.GeomType` | `Kerf.Modeling.GeometryKind` |
+| Type | `Kerf.Modeling.HeadType` | `Kerf.Modeling.HeadKind` |
+| Type | `Kerf.Modeling.HemType` | `Kerf.Modeling.HemKind` |
+| Type | `Kerf.Modeling.JernArc` | `Kerf.Modeling.TangentRadiusArc` |
+| Type | `Kerf.Modeling.MeshType` | `Kerf.Modeling.MeshKind` |
+| Type | `Kerf.Modeling.Operations.ExtrudeOptions` | `Kerf.Modeling.ModelExtrudeOptions` |
+| Type | `Kerf.Modeling.Operations.LoftOptions` | `Kerf.Modeling.ModelLoftOptions` |
+| Type | `Kerf.Modeling.Operations.OffsetOptions` | `Kerf.Modeling.ModelOffsetOptions` |
+| Type | `Kerf.Modeling.Operations.SweepOptions` | `Kerf.Modeling.ModelSweepOptions` |
+| Type | `Kerf.Modeling.Operations.ThickenOptions` | `Kerf.Modeling.ModelThickenOptions` |
+| Type | `Kerf.Modeling.Pos` | `Kerf.Modeling.Translation` |
+| Type | `Kerf.Modeling.ReliefType` | `Kerf.Modeling.ReliefKind` |
+| Type | `Kerf.Modeling.Selector.NotOfGeomType` | `Kerf.Modeling.Selector.NotOfGeometryKind` |
+| Type | `Kerf.Modeling.Selector.OfGeomType` | `Kerf.Modeling.Selector.OfGeometryKind` |
+| Type | `Kerf.Modeling.Selector.Step` | `Kerf.Modeling.Selector.Stage` |
+| Type | `Kerf.Modeling.ShapeMesh` | `Kerf.Modeling.ViewerMesh` |
+| Type | `Kerf.Modeling.SweepMode` | `Kerf.Modeling.SweepGuide` |
+| Type, merged | `Kerf.Modeling.ContinuityLevel` | `Kerf.Geometry.Continuity` |
+| Type, merged | `Kerf.Modeling.FrameMethod` | `Kerf.Geometry.CurveFrameMode` |
+| Type, merged | `Kerf.Modeling.GltfExportOptions` | `Kerf.Exchange.GltfWriteOptions` |
+| Type, merged | `Kerf.Modeling.ImportLimits` | `Kerf.Exchange.ReadLimits` |
+| Type, merged | `Kerf.Modeling.Kind` | `Kerf.Geometry.JoinKind` |
+| Type, merged | `Kerf.Modeling.MeshTolerances` | `Kerf.Meshing.MeshOptions` |
+| Type, merged | `Kerf.Modeling.Operations.ChamferOptions` | `Kerf.Fillets.ChamferOptions` |
+| Type, merged | `Kerf.Modeling.OrientedBoundBox` | `Kerf.Geometry.OrientedBox` |
+| Type, merged | `Kerf.Modeling.PrecisionMode` | `Kerf.Exchange.StepUncertainty` |
+| Type, merged | `Kerf.Modeling.StepExportOptions` | `Kerf.Exchange.StepWriteOptions` |
+| Type, merged | `Kerf.Modeling.StlExportOptions` | `Kerf.Exchange.StlWriteOptions` |
+| Type, merged | `Kerf.Modeling.ThreeMfExportOptions` | `Kerf.Exchange.ThreeMfWriteOptions` |
+| Type, merged | `Kerf.Modeling.TightCorners` | `Kerf.Fillets.TightCorners` |
+| Type, merged | `Kerf.Modeling.Transition` | `Kerf.Construction.TransitionMode` |
+| Type, merged | `Kerf.Modeling.Unit` | `Kerf.Exchange.LengthUnit` |
+| Member | `Kerf.Modeling.Airfoil.CamberPos` | `CamberPosition` |
+| Member | `Kerf.Modeling.Airfoil.FiniteTE` | `FiniteTrailingEdge` |
+| Member | `Kerf.Modeling.Airfoil.MaxCamber` | `MaximumCamber` |
+| Member | `Kerf.Modeling.Assembly.DoChildrenIntersect` | `FindIntersectingChildren` |
+| Member | `Kerf.Modeling.Axis.AngleBetween` | `AngleInDegreesTo` |
+| Member | `Kerf.Modeling.Axis.Position` | `Origin` |
+| Member | `Kerf.Modeling.Axis.Reverse` | `Reversed` |
+| Member | `Kerf.Modeling.Axis.WithPosition` | `WithOrigin` |
+| Member | `Kerf.Modeling.BoundingBoxExtensions.ToAlignOffset` | `AlignmentOffset` |
+| Member | `Kerf.Modeling.BoundingBoxExtensions.get_Measure` | `Volume` |
+| Member | `Kerf.Modeling.BoxCorners.Max` | `Maximum` |
+| Member | `Kerf.Modeling.BoxCorners.Min` | `Minimum` |
+| Member | `Kerf.Modeling.Curve.Common` | `Intersect` |
+| Member | `Kerf.Modeling.EdgeExtensions.FindTangent` | `ParametersWithTangentAngle` |
+| Member | `Kerf.Modeling.EdgeExtensions.GeomEqual` | `IsGeometricallyEqual` |
+| Member | `Kerf.Modeling.EdgeMesh.Points` | `Positions` |
+| Member | `Kerf.Modeling.EdgeMesh.Type` | `Kind` |
+| Member | `Kerf.Modeling.ExportDxf.AddDrawing` | `WithDrawing` |
+| Member | `Kerf.Modeling.ExportDxf.AddLayer` | `WithLayer` |
+| Member | `Kerf.Modeling.ExportDxf.AddNotes` | `WithNotes` |
+| Member | `Kerf.Modeling.ExportDxf.AddShape` | `WithShape` |
+| Member | `Kerf.Modeling.Exporters3D.Export3mfAsync` | `ExportThreeMfAsync` |
+| Member | `Kerf.Modeling.Exporters3D.Export3mf` | `ExportThreeMf` |
+| Member | `Kerf.Modeling.FaceExtensions.IsPlanar` | `TryGetPlane` |
+| Member | `Kerf.Modeling.FaceExtensions.ParamAtPoint` | `ParameterAtPoint` |
+| Member | `Kerf.Modeling.FaceMesh.Positions` | `NodePositions` |
+| Member | `Kerf.Modeling.FaceMesh.Type` | `Kind` |
+| Member | `Kerf.Modeling.GridLocations.Max` | `Maximum` |
+| Member | `Kerf.Modeling.GridLocations.Min` | `Minimum` |
+| Member | `Kerf.Modeling.HexLocations.MajorRadius` | `IsRadiusToCorners` |
+| Member | `Kerf.Modeling.ImportLimits.MaxWalkSteps` | `MaxTraversalSteps` |
+| Member | `Kerf.Modeling.JernArc.CenterPoint` | `Center` |
+| Member | `Kerf.Modeling.JernArc.EndOfArc` | `End` |
+| Member | `Kerf.Modeling.Operations.MakeJernArc` | `MakeTangentRadiusArc` |
+| Member | `Kerf.Modeling.Location.Inverse` | `Inverted` |
+| Member | `Kerf.Modeling.Location.Mirror` | `Mirrored` |
+| Member | `Kerf.Modeling.Location.Position` | `Origin` |
+| Member | `Kerf.Modeling.Location.Pow` | `Power` |
+| Member | `Kerf.Modeling.Location.WithPosition` | `WithOrigin` |
+| Member | `Kerf.Modeling.LoftReport.Columns` | `LateralFaceCount` |
+| Member | `Kerf.Modeling.LoftReport.EndReport.Asked` | `Requested` |
+| Member | `Kerf.Modeling.LoftReport.EndReport.OffAsked` | `AngleFromRequested` |
+| Member | `Kerf.Modeling.LoftReport.EndReport.OffNormal` | `AngleFromNormal` |
+| Member | `Kerf.Modeling.LoftReport.PairingDeparture` | `PairingDeviation` |
+| Member | `Kerf.Modeling.MeshTolerances.Angular` | `AngularDeflection` |
+| Member | `Kerf.Modeling.MeshTolerances.Linear` | `LinearDeflection` |
+| Member | `Kerf.Modeling.MeshTolerances.Relative` | `IsRelative` |
+| Member | `Kerf.Modeling.ModelHistory.AddModified` | `WithModified` |
+| Member | `Kerf.Modeling.ModelHistory.Before` | `ExistingInputs` |
+| Member | `Kerf.Modeling.ModelHistory.Brought` | `AddedInputs` |
+| Member | `Kerf.Modeling.ModelShapeOperations.Mirror` | `Mirrored` |
+| Member | `Kerf.Modeling.ModelShapeOperations.Rotate` | `Rotated` |
+| Member | `Kerf.Modeling.ModelShapeOperations.Scale` | `Scaled` |
+| Member | `Kerf.Modeling.ModelShapeOperations.Translate` | `Translated` |
+| Member | `Kerf.Modeling.ModelingDiagnostics.LimitNotReached` | `ExtentNotReached` |
+| Member | `Kerf.Modeling.Operations.ExtrudeOptions.Both` | `BothDirections` |
+| Member | `Kerf.Modeling.Operations.ExtrudeOptions.DefaultTaperDeviationLimit` | `DefaultMaxTaperDeviation` |
+| Member | `Kerf.Modeling.Operations.ExtrudeOptions.TaperDeviationLimit` | `MaxTaperDeviation` |
+| Member | `Kerf.Modeling.Operations.OffsetOptions.Kind` | `Join` |
+| Member | `Kerf.Modeling.Operations.ThickenOptions.Both` | `BothDirections` |
+| Member | `Kerf.Modeling.Part.ChamferSizeLimit` | `ChamferDistanceBound` |
+| Member | `Kerf.Modeling.Part.Common` | `Intersect` |
+| Member | `Kerf.Modeling.Part.FilletSizeLimit` | `FilletRadiusBound` |
+| Member | `Kerf.Modeling.Plane.FromLocalCoords` | `FromLocalCoordinates` |
+| Member | `Kerf.Modeling.Plane.Reverse` | `Reversed` |
+| Member | `Kerf.Modeling.Plane.ToLocalCoords` | `ToLocalCoordinates` |
+| Member | `Kerf.Modeling.Plane.WithXDir` | `WithXDirection` |
+| Member | `Kerf.Modeling.Plane.WithYDir` | `WithYDirection` |
+| Member | `Kerf.Modeling.Plane.XDir` | `XDirection` |
+| Member | `Kerf.Modeling.Plane.YDir` | `YDirection` |
+| Member | `Kerf.Modeling.Plane.ZDir` | `ZDirection` |
+| Member | `Kerf.Modeling.PointExtensions.DistanceToPlane` | `DistanceTo` |
+| Member | `Kerf.Modeling.PointExtensions.GetAngle` | `AngleInDegreesTo` |
+| Member | `Kerf.Modeling.PointExtensions.GetSignedAngle` | `SignedAngleInDegreesTo` |
+| Member | `Kerf.Modeling.PointExtensions.Rotate` | `Rotated` |
+| Member | `Kerf.Modeling.PointExtensions.Round` | `Rounded` |
+| Member | `Kerf.Modeling.PointExtensions.SignedDistanceFromPlane` | `SignedDistanceTo` |
+| Member | `Kerf.Modeling.PointExtensions.Transform` | `Transformed` |
+| Member | `Kerf.Modeling.Selector.NotOfGeomType.GeomType` | `GeometryKind` |
+| Member | `Kerf.Modeling.Selector.OfGeomType.GeomType` | `GeometryKind` |
+| Member | `Kerf.Modeling.Selector.Of` | `ShapeKind` |
+| Member | `Kerf.Modeling.Shape1DExtensions.ParamAtPoint` | `ParameterAtPoint` |
+| Member | `Kerf.Modeling.Shape1DExtensions.ParamAt` | `ParameterAt` |
+| Member | `Kerf.Modeling.Shape3DExtensions.MaxChamfer` | `FindMaximumChamferDistance` |
+| Member | `Kerf.Modeling.Shape3DExtensions.MaxFillet` | `FindMaximumFilletRadius` |
+| Member | `Kerf.Modeling.ShapeExtensions.Entities` | `SubShapesOfType` |
+| Member | `Kerf.Modeling.ShapeExtensions.GetTopLevelShapes` | `TopLevelShapes` |
+| Member | `Kerf.Modeling.ShapeExtensions.OrientedBoundingBox` | `OrientedBounds` |
+| Member | `Kerf.Modeling.ShapeExtensions.SameAs` | `IsSame` |
+| Member | `Kerf.Modeling.ShapeMesh.Tolerances` | `Options` |
+| Member | `Kerf.Modeling.ShapeMesh.Vertices` | `VertexPositions` |
+| Member | `Kerf.Modeling.ShapeOperations.Mirror` | `Mirrored` |
+| Member | `Kerf.Modeling.ShapeOperations.Rotate` | `Rotated` |
+| Member | `Kerf.Modeling.ShapeOperations.Scale` | `Scaled` |
+| Member | `Kerf.Modeling.ShapeOperations.Translate` | `Translated` |
+| Member | `Kerf.Modeling.Sketch.Common` | `Intersect` |
+| Member | `Kerf.Modeling.Sphere.ArcSize1` | `MinLatitude` |
+| Member | `Kerf.Modeling.Sphere.ArcSize2` | `MaxLatitude` |
+| Member | `Kerf.Modeling.Sphere.ArcSize3` | `SweepAngle` |
+| Member | `Kerf.Modeling.Superellipse.SuperOrder` | `Exponent` |
+| Member | `Kerf.Modeling.Text.Font` | `FontName` |
+| Member | `Kerf.Modeling.Text.Txt` | `Content` |
+| Member | `Kerf.Modeling.TransformExtensions.Svd` | `SingularValueDecomposition` |
+| Member | `Kerf.Modeling.WireExtensions.GeomEqual` | `IsGeometricallyEqual` |
+| Enum member | `Kerf.Modeling.Align.Max` | `Maximum` |
+| Enum member | `Kerf.Modeling.Align.Min` | `Minimum` |
+| Enum member | `Kerf.Modeling.AngularDirection.CounterClockwise` | `Counterclockwise` |
+| Enum member | `Kerf.Modeling.DerivationKind.Between` | `BetweenShapes` |
+| Enum member | `Kerf.Modeling.DerivationKind.OfAnotherKind` | `FromOtherKind` |
+| Enum member | `Kerf.Modeling.DerivationKind.OfItsKind` | `FromSameKind` |
+| Enum member | `Kerf.Modeling.FrameMethod.Corrected` | `CorrectedFrenet` |
+| Enum member | `Kerf.Modeling.SheetSurface.Mid` | `Middle` |
+| Enum member | `Kerf.Modeling.Transition.Right` | `RightCorner` |
+| Enum member | `Kerf.Modeling.Transition.Round` | `RoundCorner` |
+| Code property | `Kerf.Modeling.Exporters3D.NothingDone` | `Kerf.Modeling.ModelingDiagnostics.NothingExported` |
+| Code property | `Kerf.Modeling.Exporters3D.WriteFailed` | `Kerf.Exchange.ExchangeDiagnostics.WriteFailed` |
+| Code property | `Kerf.Modeling.Importers.LimitExceeded` | `Kerf.Exchange.ExchangeDiagnostics.LimitExceeded` |
+| Code property | `Kerf.Modeling.ModelingDiagnostics.ClassificationUnknown` | `Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown` |
+| Code property | `Kerf.Modeling.ModelingDiagnostics.KernelInvalidArgument` | `Kerf.DiagnosticCode.InvalidArgument` |
+| Code property | `Kerf.Modeling.ModelingDiagnostics.LimitNotReached` | `Kerf.Modeling.ModelingDiagnostics.ExtentNotReached` |
+| Code property | `Kerf.Modeling.ModelingDiagnostics.LoftSectionSideOn` | `Kerf.Modeling.ModelingDiagnostics.LoftSectionEdgeOn` |
+| Code property | `Kerf.Modeling.ModelingDiagnostics.ObjectFailed` | `Kerf.Modeling.ModelingDiagnostics.ConstructionFailed` |
+| Code property | `Kerf.Modeling.ModelingDiagnostics.SweepWarning` | `Kerf.Modeling.ModelingDiagnostics.SweepFrameChanged` |
+| Code property | `Kerf.Modeling.ModelingDiagnostics.TaperCornerUnmet` | `Kerf.Modeling.ModelingDiagnostics.TaperCornerGap` |
+| Code string | `exchange.nothing-done` | `modeling.nothing-exported` |
+| Code string | `kernel.invalid-argument` | `kerf.invalid-argument` |
+| Code string | `modeling.classification-unknown` | `measurement.classification-unknown` |
+| Code string | `modeling.limit-not-reached` | `modeling.extent-not-reached` |
+| Code string | `modeling.loft-section-side-on` | `modeling.loft-section-edge-on` |
+| Code string | `modeling.object-failed` | `modeling.construction-failed` |
+| Code string | `modeling.sweep-warning` | `modeling.sweep-frame-changed` |
+| Code string | `modeling.taper-corner-unmet` | `modeling.taper-corner-gap` |
+| Removed | `Kerf.Modeling.BoundingBoxExtensions.Center` | `Kerf.Geometry.BoundingBox.Center (property, was Centre)` |
+| Removed | `Kerf.Modeling.ModelShape.AsShape` | `Kerf.Modeling.ModelShape.Shape (IShape.AsShape implemented explicitly)` |
+| Removed | `Kerf.Modeling.PointExtensions.Center` | `(the point itself)` |
+| Removed | `Kerf.Modeling.PointExtensions.Cross` | `Kerf.Geometry.Vector3D.Cross (was Crossed); for a Direction3D, d.ToVector().Cross(v)` |
+| Removed | `Kerf.Modeling.ShapeExtensions.ComputeVolume` | `Kerf.Modeling.ShapeExtensions.Volume, Length or Area by kind` |
+| Removed | `Kerf.Modeling.ShapeExtensions.Distance` | `Kerf.Modeling.ShapeExtensions.DistanceTo` |
+| Removed | `Kerf.Modeling.ShapeExtensions.ShapeOf(IShape)` | `AsShape() or the implicit conversion` |
+
 ## 0.10.0
 
 0.10.0 makes Kerf.Modeling fail one way and say more. An operation whose failure a caller should expect returns a

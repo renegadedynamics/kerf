@@ -45,7 +45,7 @@ public sealed record NoteStyle
 
     /// <summary>The alignment across, on the note's position: <see cref="TextAlign.Left"/>, <see cref="TextAlign.Center"/>
     /// or <see cref="TextAlign.Right"/>.</summary>
-    public TextAlign Horizontal
+    public TextAlign HorizontalAlignment
     {
         get;
         init => field = value is TextAlign.Left or TextAlign.Center or TextAlign.Right
@@ -56,7 +56,7 @@ public sealed record NoteStyle
     /// <summary>The alignment up and down, on the note's position: <see cref="TextAlign.Bottom"/> (the last line's baseline),
     /// <see cref="TextAlign.Center"/>, <see cref="TextAlign.Top"/> (the first line's ascender) or
     /// <see cref="TextAlign.TopFirstLine"/> (its baseline).</summary>
-    public TextAlign Vertical
+    public TextAlign VerticalAlignment
     {
         get;
         init => field = value is TextAlign.Bottom or TextAlign.Center or TextAlign.Top or TextAlign.TopFirstLine
@@ -132,8 +132,8 @@ public sealed class DrawingNote
     /// break lines.
     /// </summary>
     /// <returns>The note, with the font's warnings; or the failure <see cref="TextShapes.Make"/> gives: an empty text
-    /// (<c>text.empty</c>), a character the font has no glyph for (<c>text.missing-glyph</c>), a glyph whose face isn't
-    /// valid (<c>result.invalid</c>).</returns>
+    /// (<c>font.text-empty</c>), a character the font has no glyph for (<c>font.missing-glyph</c>), a glyph whose face isn't
+    /// valid (<c>kerf.invalid-result</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<DrawingNote> Make(string text, Point2D position, NoteStyle? style = null, CancellationToken cancellationToken = default)
@@ -145,7 +145,7 @@ public sealed class DrawingNote
             return Result<DrawingNote>.Failure(Diagnostic.Error(DiagnosticCode.InvalidInput, "A note's position must be finite."));
         }
 
-        var options = new TextOptions { Horizontal = style.Horizontal, Vertical = style.Vertical };
+        var options = new TextOptions { HorizontalAlignment = style.HorizontalAlignment, VerticalAlignment = style.VerticalAlignment };
         Result<Shape> shapes = TextShapes.Make(style.Font, text, style.Size, options, cancellationToken);
         if (!shapes.IsSuccess)
         {
@@ -165,12 +165,12 @@ public sealed class DrawingNote
             yMax = Math.Max(yMax, p.Y);
         }
 
-        foreach (Face face in shapes.Value.Explore<Face>())
+        foreach (Face face in shapes.Value.SubShapes<Face>())
         {
-            foreach (Wire wire in face.Explore<Wire>())
+            foreach (Wire wire in face.SubShapes<Wire>())
             {
                 var contour = ImmutableArray.CreateBuilder<Curve2D>();
-                foreach (Edge edge in wire.Explore<Edge>())
+                foreach (Edge edge in wire.SubShapes<Edge>())
                 {
                     Curve2D? curve = Placed(edge, Place);
                     if (curve is null)
@@ -226,7 +226,7 @@ public sealed class DrawingNote
         bool reversed = edge.Orientation == Orientation.Reversed;
         if (curve is BezierCurve3D bezier && first == bezier.FirstParameter && last == bezier.LastParameter)
         {
-            var poles = bezier.Poles.Select(p => place(p.X, p.Y)).ToArray();
+            var poles = bezier.ControlPoints.Select(p => place(p.X, p.Y)).ToArray();
             if (reversed)
             {
                 Array.Reverse(poles);
@@ -296,7 +296,7 @@ public sealed class DrawingNote
             lineTop -= lineSpacing;
         }
 
-        double top = style.Vertical switch
+        double top = style.VerticalAlignment switch
         {
             TextAlign.Bottom => -lineSpacing - lineTop,
             TextAlign.Center => 0.5 * lineSpacing * texts.Count,
@@ -320,7 +320,7 @@ public sealed class DrawingNote
     // The top of the capital H, in ems
     private static double CapHeightOf(Font font)
     {
-        int glyph = font.GlyphOf('H');
+        int glyph = font.GlyphIndex('H');
         if (glyph != 0 && font.Outline(glyph) is { IsSuccess: true } outline)
         {
             double top = outline.Value.Contours.SelectMany(c => c).Select(s => s.End.Y).DefaultIfEmpty(0).Max();

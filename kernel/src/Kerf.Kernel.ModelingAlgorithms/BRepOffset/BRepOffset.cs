@@ -33,7 +33,7 @@ internal static class BRepOffset
         if (theType == typeof(PlaneSurface))
         {
             PlaneSurface p = (PlaneSurface)surface;
-            Vector3D t = new(p.Position.XDirection ^ p.Position.YDirection);
+            Vector3D t = new(p.CoordinateSystem.XDirection ^ p.CoordinateSystem.YDirection);
             t *= offset;
             result = p.Translated(t) as PlaneSurface;
         }
@@ -41,8 +41,8 @@ internal static class BRepOffset
         {
             CylindricalSurface c = (CylindricalSurface)surface;
             double radius = c.Radius;
-            CoordinateSystem axis = c.Position;
-            if (axis.IsDirect)
+            CoordinateSystem axis = c.CoordinateSystem;
+            if (axis.IsRightHanded)
             {
                 radius += offset;
             }
@@ -56,7 +56,7 @@ internal static class BRepOffset
             }
             else if (radius <= -tol)
             {
-                axis = axis.Rotated(new Axis3D(axis.Location, axis.Direction), M_PI);
+                axis = axis.Rotated(new Axis3D(axis.Origin, axis.ZDirection), M_PI);
                 result = new CylindricalSurface(axis, Math.Abs(radius));
                 status = OffsetStatus.Reversed;
             }
@@ -69,21 +69,21 @@ internal static class BRepOffset
         {
             ConicalSurface c = (ConicalSurface)surface;
             double alpha = c.SemiAngle;
-            double radius = c.RefRadius + offset * Math.Cos(alpha);
-            CoordinateSystem axis = c.Position;
+            double radius = c.ReferenceRadius + offset * Math.Cos(alpha);
+            CoordinateSystem axis = c.CoordinateSystem;
             if (radius >= 0.0)
             {
-                Vector3D z = new(axis.Direction);
+                Vector3D z = new(axis.ZDirection);
                 z *= -offset * Math.Sin(alpha);
                 axis = axis.Translated(z);
             }
             else
             {
                 radius = -radius;
-                Vector3D z = new(axis.Direction);
+                Vector3D z = new(axis.ZDirection);
                 z *= -offset * Math.Sin(alpha);
                 axis = axis.Translated(z);
-                axis = axis.Rotated(new Axis3D(axis.Location, axis.Direction), M_PI);
+                axis = axis.Rotated(new Axis3D(axis.Origin, axis.ZDirection), M_PI);
                 alpha = -alpha;
             }
             result = new ConicalSurface(axis, alpha, radius);
@@ -92,8 +92,8 @@ internal static class BRepOffset
         {
             SphericalSurface s = (SphericalSurface)surface;
             double radius = s.Radius;
-            CoordinateSystem axis = s.Position;
-            if (axis.IsDirect)
+            CoordinateSystem axis = s.CoordinateSystem;
+            if (axis.IsRightHanded)
             {
                 radius += offset;
             }
@@ -107,7 +107,7 @@ internal static class BRepOffset
             }
             else if (radius <= -tol)
             {
-                axis = axis.Rotated(new Axis3D(axis.Location, axis.Direction), M_PI);
+                axis = axis.Rotated(new Axis3D(axis.Origin, axis.ZDirection), M_PI);
                 axis = axis.ZReversed();
                 result = new SphericalSurface(axis, -radius);
                 status = OffsetStatus.Reversed;
@@ -122,10 +122,10 @@ internal static class BRepOffset
             ToroidalSurface s = (ToroidalSurface)surface;
             double majorRadius = s.MajorRadius;
             double minorRadius = s.MinorRadius;
-            CoordinateSystem axis = s.Position;
+            CoordinateSystem axis = s.CoordinateSystem;
             if (minorRadius < majorRadius)
             { // A FINIR
-                if (axis.IsDirect)
+                if (axis.IsRightHanded)
                 {
                     minorRadius += offset;
                 }
@@ -198,7 +198,7 @@ internal static class BRepOffset
         // find singularities (vertices of degenerated edges)
         NCollection_List<Point3D> degenPnt = new();
         NCollection_List<double> degenTol = new();
-        for (Explorer exp = new(face, ShapeType.Edge); exp.More(); exp.Next())
+        for (Explorer exp = new(face, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edge = ShapeCasts.Edge(exp.Current());
             if (!Tool.Degenerated(edge))

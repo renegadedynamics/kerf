@@ -93,7 +93,7 @@ internal sealed class NSections : SectionLaw
             // apply transformation if needed
             if (!loc.IsIdentity)
             {
-                bsCurve.Transform(loc.Transformation);
+                bsCurve.Transform(loc.Transform);
             }
 
             // reparameterize to [0,1]
@@ -655,14 +655,14 @@ internal sealed class NSections : SectionLaw
 
         if (index <= _edges!.ColLength())
         {
-            BSplineCurve3D curve = (BSplineCurve3D)LawSurface(index).VIso(param);
+            BSplineCurve3D curve = (BSplineCurve3D)LawSurface(index).VIsoCurve(param);
             double first = curve.FirstParameter;
             curve.D0(first, out p);
             b.UpdateVertex(v, p, global::Kerf.Engine.Foundation.Precision.Confusion());
         }
         else if (index == _edges.ColLength() + 1)
         {
-            BSplineCurve3D curve = (BSplineCurve3D)LawSurface(index - 1).VIso(param);
+            BSplineCurve3D curve = (BSplineCurve3D)LawSurface(index - 1).VIsoCurve(param);
             double last = curve.LastParameter;
             curve.D0(last, out p);
             b.UpdateVertex(v, p, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -761,7 +761,7 @@ internal sealed class NSections : SectionLaw
             nCompo.Clear();
             for (int jj = 1; jj <= _shapes.Length(); jj++)
             {
-                nCompo.Append(_surface.VIso(_params[jj]));
+                nCompo.Append(_surface.VIsoCurve(_params[jj]));
             }
             law = new SurfaceNSections(nCompo, _trsfs, _params, ufirst, ulast, vfirst, vlast, _surface);
         }
@@ -852,7 +852,7 @@ internal sealed class NSections : SectionLaw
         int ii, nbEdge = _laws!.Length();
         for (ii = 1; ii <= nbEdge; ii++)
         {
-            BSplineCurve3D curve = (BSplineCurve3D)LawSurface(ii).VIso(v);
+            BSplineCurve3D curve = (BSplineCurve3D)LawSurface(ii).VIsoCurve(v);
             double first = curve.FirstParameter, last = curve.LastParameter;
             Edge e = new LibraryMakeEdge(curve, first, last).InternalEdge();
             mw.Add(e);

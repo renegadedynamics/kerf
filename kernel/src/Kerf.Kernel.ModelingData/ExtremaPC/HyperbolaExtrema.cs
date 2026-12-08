@@ -88,7 +88,7 @@ internal sealed class HyperbolaExtrema : global::Kerf.Engine.Extrema.PointCurve.
 
     private void CacheGeometry()
     {
-        Point3D center = _hyperbola.Location;
+        Point3D center = _hyperbola.Origin;
         _centerX = center.X;
         _centerY = center.Y;
         _centerZ = center.Z;
@@ -160,7 +160,7 @@ internal sealed class HyperbolaExtrema : global::Kerf.Engine.Extrema.PointCurve.
             {
                 _result.Status = global::Kerf.Engine.Extrema.PointCurve.ExtremaPC.Status.InfiniteSolutions;
                 Point3D ptOnCurve = Value(0.0);
-                _result.InfiniteSquareDistance = p.SquareDistanceTo(ptOnCurve);
+                _result.InfiniteSquareDistance = p.DistanceSquaredTo(ptOnCurve);
             }
             else
             {
@@ -193,7 +193,7 @@ internal sealed class HyperbolaExtrema : global::Kerf.Engine.Extrema.PointCurve.
             bool duplicate = false;
             for (int j = 0; j < _result._extrema.Count; ++j)
             {
-                if (curvePt.SquareDistanceTo(_result._extrema[j].Point) < tol2)
+                if (curvePt.DistanceSquaredTo(_result._extrema[j].Point) < tol2)
                 {
                     duplicate = true;
                     break;
@@ -203,7 +203,7 @@ internal sealed class HyperbolaExtrema : global::Kerf.Engine.Extrema.PointCurve.
                 continue;
 
             // Determine if minimum or maximum using neighbor comparison
-            double sqDist = p.SquareDistanceTo(curvePt);
+            double sqDist = p.DistanceSquaredTo(curvePt);
             double neighborU;
             if (domain.HasValue)
             {
@@ -217,7 +217,7 @@ internal sealed class HyperbolaExtrema : global::Kerf.Engine.Extrema.PointCurve.
                 neighborU = u + 1.0;
             }
             Point3D neighborPt = Value(neighborU);
-            double neighborDist = p.SquareDistanceTo(neighborPt);
+            double neighborDist = p.DistanceSquaredTo(neighborPt);
             bool isMin = sqDist < neighborDist;
 
             // Filter by search mode

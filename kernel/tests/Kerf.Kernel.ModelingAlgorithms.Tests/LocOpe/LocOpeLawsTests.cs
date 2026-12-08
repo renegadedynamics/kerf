@@ -30,7 +30,7 @@ public class LocOpeLawsTests
 
     private static double Area(in Shape theShape) => LocOpeTests.Area(theShape);
 
-    private static int Count(in Shape theShape, ShapeType theType) => LocOpeTests.Count(theShape, theType);
+    private static int Count(in Shape theShape, ShapeKind theType) => LocOpeTests.Count(theShape, theType);
 
     private static Edge Segment(double x1, double y1, double z1, double x2, double y2, double z2) =>
         LocOpeTests.Segment(new Point3D(x1, y1, z1), new Point3D(x2, y2, z2));
@@ -47,7 +47,7 @@ public class LocOpeLawsTests
 
     private static Face FaceAt(in Shape theShape, Func<Point3D, bool> theWhere)
     {
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             var aProps = new Properties();
             MassPropertiesBuilder.SurfaceProperties(anExp.Current(), aProps);
@@ -323,8 +323,8 @@ public class LocOpeLawsTests
         int aCount = 0;
         for (aFind.InitIterator(); aFind.More(); aFind.Next())
         {
-            Assert.False(aFind.EdgeFrom().IsNull);
-            Assert.False(aFind.EdgeTo().IsNull);
+            Assert.False(aFind.EdgeFrom().IsDefault);
+            Assert.False(aFind.EdgeTo().IsDefault);
             aCount++;
         }
         return aCount;
@@ -436,9 +436,9 @@ public class LocOpeLawsTests
         Shape aRes = aPrism.Shape();
         Assert.True(LocOpeTests.AllFrozen(aRes));
         // the two faces at each end, and one side for each of the 6 free edges: not the edge the faces share
-        Assert.Equal(2 + 2 + 6, Count(aRes, ShapeType.Face));
+        Assert.Equal(2 + 2 + 6, Count(aRes, ShapeKind.Face));
         var aForm = new LinearForm(aShell, new Vector3D(0, 0, 5), new Point3D(), new Point3D(1, 0, 0));
-        Assert.Equal(10, Count(aForm.Shape(), ShapeType.Face));
+        Assert.Equal(10, Count(aForm.Shape(), ShapeKind.Face));
     }
 
     // The top face and the side x = 10 of the box, sharing an edge, as a shell
@@ -490,7 +490,7 @@ public class LocOpeLawsTests
         Curve3D? aBaryc = aRevol.BarycCurve();
         var aMiddle = Assert.IsType<CircleCurve3D>(aBaryc);
         Assert.Equal(12, aMiddle.Radius, 9);
-        Assert.Equal(3, aMiddle.Circle.Location.Y, 9);
+        Assert.Equal(3, aMiddle.Circle.Origin.Y, 9);
         // a point on the axis has no circle
         Circle3D aCi = new();
         Assert.False(LocalRevol.FindCircle(anAxis, new Point3D(0, 5, 0), ref aCi));
@@ -505,8 +505,8 @@ public class LocOpeLawsTests
         var aForm = new RevolutionForm();
         aForm.Perform(aFace, new Axis3D(new Point3D(), new Direction3D(0, 1, 0)), 0.5);
         Assert.Equal(24 * 12 * 0.5, Math.Abs(Volume(aForm.Shape())), 7);
-        Assert.False(aForm.FirstShape().IsNull);
-        Assert.False(aForm.LastShape().IsNull);
+        Assert.False(aForm.FirstShape().IsDefault);
+        Assert.False(aForm.LastShape().IsDefault);
     }
 
     [Fact]
@@ -518,10 +518,10 @@ public class LocOpeLawsTests
         aRevol.Perform(aShell, anAxis, 0.5);
         Shape aRes = aRevol.Shape();
         Assert.True(LocOpeTests.AllFrozen(aRes));
-        Assert.True(Count(aRes, ShapeType.Face) > 2);
+        Assert.True(Count(aRes, ShapeKind.Face) > 2);
         var aForm = new RevolutionForm();
         aForm.Perform(aShell, anAxis, 0.5);
-        Assert.Equal(Count(aRes, ShapeType.Face), Count(aForm.Shape(), ShapeType.Face));
+        Assert.Equal(Count(aRes, ShapeKind.Face), Count(aForm.Shape(), ShapeKind.Face));
     }
 
     [Fact]
@@ -550,8 +550,8 @@ public class LocOpeLawsTests
         Assert.True(aPipe.Spine().IsSame(aSpine));
         Assert.True(aPipe.Profile().IsSame(aFace));
         Assert.True(LocOpeTests.AllFrozen(aPipe.Shape()));
-        Assert.False(aPipe.FirstShape().IsNull);
-        Assert.False(aPipe.LastShape().IsNull);
+        Assert.False(aPipe.FirstShape().IsDefault);
+        Assert.False(aPipe.LastShape().IsDefault);
         var aPoints = new NCollection_Sequence<Point3D>();
         aPoints.Append(new Point3D(3, 7, 0));
         aPoints.Append(new Point3D(7, 13, 0));
@@ -584,7 +584,7 @@ public class LocOpeLawsTests
         (Shape aShell, _, _) = TwoFaces();
         Wire aSpine = new MakeWire(new MakeEdge(new BezierCurve3D(Bent())).Edge()).Wire();
         var aPipe = new LocalPipe(aSpine, aShell);
-        Assert.Equal(10, Count(aPipe.Shape(), ShapeType.Face));
+        Assert.Equal(10, Count(aPipe.Shape(), ShapeKind.Face));
     }
 
     // The split drafts: OCCT only gets past its pipes when the two new planes don't meet and the wire isn't on a line
@@ -617,7 +617,7 @@ public class LocOpeLawsTests
         Assert.True(new Analyzer(aRes).IsValid());
         // a wedge of 30 high, 30 tan(angle) deep at the top and 20 wide
         Assert.Equal(BoxVolume - 0.5 * 30 * 30 * Math.Tan(anAngle) * 20, Volume(aRes), 5);
-        Assert.Equal(7, Count(aRes, ShapeType.Face));
+        Assert.Equal(7, Count(aRes, ShapeKind.Face));
         Assert.Equal(2, aDrafts.ShapesFromShape(aSide).Extent());
     }
 
@@ -693,7 +693,7 @@ public class LocOpeLawsTests
         }
         Shape aRes = aSplit.DescendantShapes(aBox).First();
         Assert.Equal(anArea, Area(aRes), 7);
-        Assert.Equal(8, Count(aRes, ShapeType.Face));
+        Assert.Equal(8, Count(aRes, ShapeKind.Face));
         Assert.True(new Analyzer(aRes).IsValid());
         Assert.Equal(3, aSplit.DescendantShapes(aTop).Extent());
     }
@@ -716,7 +716,7 @@ public class LocOpeLawsTests
         Assert.Equal(3, aSplit.DescendantShapes(aTop).Extent());
         Shape aRes = aSplit.DescendantShapes(aBox).First();
         Assert.Equal(anArea, Area(aRes), 7);
-        Assert.Equal(8, Count(aRes, ShapeType.Face));
+        Assert.Equal(8, Count(aRes, ShapeKind.Face));
         Assert.True(new Analyzer(aRes).IsValid());
     }
 
@@ -764,7 +764,7 @@ public class LocOpeLawsTests
 
     private static Vertex VertexOnEdge(LocalSplitShape theSplit, Face theFace, Point3D theP)
     {
-        for (var anExp = new Explorer(theFace, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theFace, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             Tool.Range(anEdge, out double aF, out double aL);
@@ -835,7 +835,7 @@ public class LocOpeLawsTests
         aWires.Bind(Polyline(new Point3D(0, 10, 30), new Point3D(5, 5, 30), new Point3D(10, 10, 30)), aTop);
         (Shape aRes, Spliter aSpliter) = Split(aBox, aWires);
         Assert.Equal(anArea, Area(aRes), 7);
-        Assert.Equal(7, Count(aRes, ShapeType.Face));
+        Assert.Equal(7, Count(aRes, ShapeKind.Face));
         Assert.True(new Analyzer(aRes).IsValid());
         Assert.Equal(2, aSpliter.DescendantShapes(aTop).Extent());
     }
@@ -871,7 +871,7 @@ public class LocOpeLawsTests
         aWires.BindAll();
         (Shape aRes, _) = Split(aBox, aWires);
         Assert.Equal(anArea, Area(aRes), 7);
-        Assert.Equal(7, Count(aRes, ShapeType.Face));
+        Assert.Equal(7, Count(aRes, ShapeKind.Face));
     }
 
     [Fact]
@@ -881,7 +881,7 @@ public class LocOpeLawsTests
         Face aTop = LocOpeTests.TopFace(aBox);
         double anArea = Area(aBox);
         Edge anOnEdge = new();
-        for (var anExp = new Explorer(aTop, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aTop, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Edge anEdge = ShapeCasts.Edge(anExp.Current());
             Exploration.Vertices(anEdge, out Vertex aV1, out Vertex aV2);
@@ -901,7 +901,7 @@ public class LocOpeLawsTests
         (Shape aRes, _) = Split(aBox, aWires);
         Assert.Equal(anArea, Area(aRes), 7);
         Assert.True(new Analyzer(aRes).IsValid());
-        Assert.True(Count(aRes, ShapeType.Edge) > 12);
+        Assert.True(Count(aRes, ShapeKind.Edge) > 12);
     }
 
     [Fact]
@@ -915,7 +915,7 @@ public class LocOpeLawsTests
         (Shape aRes, _) = Split(aCylinder, aWires);
         Assert.Equal(anArea, Area(aRes), 6);
         Assert.True(new Analyzer(aRes).IsValid());
-        Assert.True(Count(aRes, ShapeType.Edge) > Count(aCylinder, ShapeType.Edge));
+        Assert.True(Count(aRes, ShapeKind.Edge) > Count(aCylinder, ShapeKind.Edge));
     }
 
     [Fact]
@@ -942,44 +942,44 @@ public class LocOpeLawsTests
     {
         Shape aBox = Box();
         var aFaces = new NCollection_List<Shape>();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Append(anExp.Current());
         }
         Shape aSolid = new BuildShape(aFaces).Shape();
-        Assert.Equal(1, Count(aSolid, ShapeType.Solid));
+        Assert.Equal(1, Count(aSolid, ShapeKind.Solid));
         Assert.Equal(BoxVolume, Math.Abs(Volume(aSolid)), 6);
         var aSome = new NCollection_List<Shape>();
         aSome.Append(LocOpeTests.TopFace(aBox));
         aSome.Append(FaceAt(aBox, p => Math.Abs(p.Z) < 1e-9));
         Shape aTwoApart = new BuildShape(aSome).Shape();
-        Assert.Equal(0, Count(aTwoApart, ShapeType.Solid));
-        Assert.Equal(2, Count(aTwoApart, ShapeType.Shell));
+        Assert.Equal(0, Count(aTwoApart, ShapeKind.Solid));
+        Assert.Equal(2, Count(aTwoApart, ShapeKind.Shell));
         // two boxes apart: two solids
         Shape aSecond = new MakeBox(new Point3D(50, 0, 0), 1, 1, 1).Shape();
         var aBoth = new NCollection_List<Shape>();
         foreach (Shape aShape in new[] { aBox, aSecond })
         {
-            for (var anExp = new Explorer(aShape, ShapeType.Face); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aShape, ShapeKind.Face); anExp.More(); anExp.Next())
             {
                 aBoth.Append(anExp.Current());
             }
         }
-        Assert.Equal(2, Count(new BuildShape(aBoth).Shape(), ShapeType.Solid));
+        Assert.Equal(2, Count(new BuildShape(aBoth).Shape(), ShapeKind.Solid));
         // one box inside another: a solid with a cavity
         Shape anInner = new MakeBox(new Point3D(1, 1, 1), 2, 2, 2).Shape();
         var aNested = new NCollection_List<Shape>();
-        for (var anExp = new Explorer(aBox, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aNested.Append(anExp.Current());
         }
-        for (var anExp = new Explorer(anInner.Reversed(), ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(anInner.Reversed(), ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aNested.Append(anExp.Current());
         }
         Shape aHollow = new BuildShape(aNested).Shape();
-        Assert.Equal(1, Count(aHollow, ShapeType.Solid));
-        Assert.Equal(2, Count(aHollow, ShapeType.Shell));
+        Assert.Equal(1, Count(aHollow, ShapeKind.Solid));
+        Assert.Equal(2, Count(aHollow, ShapeKind.Shell));
         Assert.Equal(BoxVolume - 8, Math.Abs(Volume(aHollow)), 6);
     }
 }

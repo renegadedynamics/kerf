@@ -8,18 +8,18 @@ namespace Kerf.Geometry;
 /// </summary>
 /// <param name="Order">How many derivatives were computed, 0 to 3.</param>
 /// <param name="Point">The point.</param>
-/// <param name="D1">The first derivative.</param>
-/// <param name="D2">The second derivative.</param>
-/// <param name="D3">The third derivative.</param>
-public readonly record struct CurveDerivatives(int Order, Point3D Point, Vector3D D1 = default, Vector3D D2 = default, Vector3D D3 = default);
+/// <param name="FirstDerivative">The first derivative.</param>
+/// <param name="SecondDerivative">The second derivative.</param>
+/// <param name="ThirdDerivative">The third derivative.</param>
+public readonly record struct CurveDerivatives(int Order, Point3D Point, Vector3D FirstDerivative = default, Vector3D SecondDerivative = default, Vector3D ThirdDerivative = default);
 
 /// <summary>A 2D curve's point and derivatives at a parameter, up to the third (<see cref="CurveDerivatives"/>'s twin).</summary>
 /// <param name="Order">How many derivatives were computed, 0 to 3.</param>
 /// <param name="Point">The point.</param>
-/// <param name="D1">The first derivative.</param>
-/// <param name="D2">The second derivative.</param>
-/// <param name="D3">The third derivative.</param>
-public readonly record struct CurveDerivatives2D(int Order, Point2D Point, Vector2D D1 = default, Vector2D D2 = default, Vector2D D3 = default);
+/// <param name="FirstDerivative">The first derivative.</param>
+/// <param name="SecondDerivative">The second derivative.</param>
+/// <param name="ThirdDerivative">The third derivative.</param>
+public readonly record struct CurveDerivatives2D(int Order, Point2D Point, Vector2D FirstDerivative = default, Vector2D SecondDerivative = default, Vector2D ThirdDerivative = default);
 
 /// <summary>
 /// A surface's point and partial derivatives at (u, v), up to the third order: what <c>Surface.Derivatives</c> returns in
@@ -27,19 +27,19 @@ public readonly record struct CurveDerivatives2D(int Order, Point2D Point, Vecto
 /// </summary>
 /// <param name="Order">The highest order computed, 0 to 3.</param>
 /// <param name="Point">The point.</param>
-/// <param name="DU">The first derivative in u.</param>
-/// <param name="DV">The first derivative in v.</param>
-/// <param name="DUU">The second derivative in u.</param>
-/// <param name="DVV">The second derivative in v.</param>
-/// <param name="DUV">The mixed second derivative.</param>
-/// <param name="DUUU">The third derivative in u.</param>
-/// <param name="DVVV">The third derivative in v.</param>
-/// <param name="DUUV">The third derivative, twice in u and once in v.</param>
-/// <param name="DUVV">The third derivative, once in u and twice in v.</param>
-public readonly record struct SurfaceDerivatives(int Order, Point3D Point, Vector3D DU = default, Vector3D DV = default,
-                                                 Vector3D DUU = default, Vector3D DVV = default, Vector3D DUV = default,
-                                                 Vector3D DUUU = default, Vector3D DVVV = default, Vector3D DUUV = default,
-                                                 Vector3D DUVV = default);
+/// <param name="DerivativeU">The first derivative in u.</param>
+/// <param name="DerivativeV">The first derivative in v.</param>
+/// <param name="DerivativeUU">The second derivative in u.</param>
+/// <param name="DerivativeVV">The second derivative in v.</param>
+/// <param name="DerivativeUV">The mixed second derivative.</param>
+/// <param name="DerivativeUUU">The third derivative in u.</param>
+/// <param name="DerivativeVVV">The third derivative in v.</param>
+/// <param name="DerivativeUUV">The third derivative, twice in u and once in v.</param>
+/// <param name="DerivativeUVV">The third derivative, once in u and twice in v.</param>
+public readonly record struct SurfaceDerivatives(int Order, Point3D Point, Vector3D DerivativeU = default, Vector3D DerivativeV = default,
+                                                 Vector3D DerivativeUU = default, Vector3D DerivativeVV = default, Vector3D DerivativeUV = default,
+                                                 Vector3D DerivativeUUU = default, Vector3D DerivativeVVV = default, Vector3D DerivativeUUV = default,
+                                                 Vector3D DerivativeUVV = default);
 
 /// <summary>A point on a curve: its parameter, the point, and its distance from what was projected.</summary>
 /// <param name="Parameter">The curve's parameter.</param>

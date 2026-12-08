@@ -27,7 +27,7 @@ public class EllipseTests
     }
 
     private static bool Has(Result<SketchSolution> result, DiagnosticCode code) =>
-        result.Diagnostics.Any(d => d.Code == code) || result.TryGetInvalid(out var s) && s.Issues.Any(i => i.Code == code);
+        result.Diagnostics.Any(d => d.Code == code) || result.TryGetInvalid(out var s) && s.Diagnostics.Any(i => i.Code == code);
 
     // ---- The entities ----
 
@@ -38,7 +38,7 @@ public class EllipseTests
                                             .EllipseArc("ea", new(0, 0), new(10, 0), 4, new(10, 0), new(0, 4));
         var e = (SketchEllipse)sketch.Entity("e");
         Assert.Equal(new Point2D(1, 2), e.Center);
-        Assert.Equal(new Point2D(7, 10), e.Major);
+        Assert.Equal(new Point2D(7, 10), e.MajorAxisEnd);
         Assert.Equal(10, e.MajorRadius);
         Assert.Equal(4, e.MinorRadius);
         Assert.Equal(new Point2D(7, 10), sketch.Position("e.major"));
@@ -65,7 +65,7 @@ public class EllipseTests
         Assert.Throws<ArgumentException>(() => s.Line("l", new(0, 5), new(5, 5)).Tangent("t", "l.start", "ea.major"));
         Assert.Throws<ArgumentException>(() => s.WithMinorRadius("c", 2));
         Assert.Throws<ArgumentOutOfRangeException>(() => s.WithMinorRadius("e", -1));
-        Assert.Throws<ArgumentException>(() => s.Sweep("sw", "ea", 90));
+        Assert.Throws<ArgumentException>(() => s.SweepAngle("sw", "ea", 90));
     }
 
     // ---- Freedoms ----
@@ -95,7 +95,7 @@ public class EllipseTests
         Assert.Equal(0, s.DegreesOfFreedom);
         Assert.True(s.IsFullyConstrained);
         Assert.Empty(s.FreeEntities);
-        Assert.Empty(s.Issues);
+        Assert.Empty(s.Diagnostics);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public class EllipseTests
         Assert.Equal(0, s.DegreesOfFreedom);
         At(s, "ea.start", 10, 0, 1e-15);
         At(s, "ea.end", 0, 4, 1e-15);
-        Assert.Empty(s.Issues);
+        Assert.Empty(s.Diagnostics);
     }
 
     // ---- The major axis: Horizontal, Vertical, Angle, Symmetric ----
@@ -177,7 +177,7 @@ public class EllipseTests
         Assert.True(s.Position("p").X > 0 && s.Position("p").Y > 0);
         var beyond = FixedQuarter().Point("p", new(-9, -2)).On("on", "p", "ea", withinEnds: true).Solve();
         Assert.False(beyond.IsSuccess);
-        Assert.Equal(SketchCodes.Unsatisfied, beyond.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Unsatisfied, beyond.Error!.Code);
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public class EllipseTests
         At(s, "l.start", 5.000000000000001, 3.4641016151377544);
         At(s, "l.end", -4.74354703692446, 5.714277416989803);
         Assert.Equal(0, s.DegreesOfFreedom);
-        Assert.Empty(s.Issues);
+        Assert.Empty(s.Diagnostics);
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public class EllipseTests
         var byCurves = Solved(LineFromTheArcsEnd().Tangent("t", "l", "ea"));
         At(byCurves, "l.end", -4.74354703692446, 5.714277416989803);
         Assert.Equal(atEnds.DegreesOfFreedom, byCurves.DegreesOfFreedom);
-        Assert.Empty(byCurves.Issues);
+        Assert.Empty(byCurves.Diagnostics);
     }
 
     [Fact]
@@ -251,7 +251,7 @@ public class EllipseTests
         // At (10, 0) the ellipse's normal is along x: a circle of radius 3 tangent there, outside, is centred at (13, 0)
         var sketch = new ConstrainedSketch().EllipseArc("ea", new(0, 0), new(10, 0), 4, new(0, -4), new(10, 0)).Fix("fe", "ea")
             .Arc("a", new(12.8, 0.3), new(10.1, 0.2), new(12.9, -2.8))
-            .Coincident("c", "ea.end", "a.start").Tangent("t", "ea.end", "a.start").Radius("r", "a", 3).Sweep("sw", "a", 90);
+            .Coincident("c", "ea.end", "a.start").Tangent("t", "ea.end", "a.start").Radius("r", "a", 3).SweepAngle("sw", "a", 90);
         var s = Solved(sketch);
         At(s, "a.center", 13, 0);
         At(s, "a.end", 13, -3);
@@ -290,7 +290,7 @@ public class EllipseTests
     {
         var result = FixedEllipse().Circle("c", new(13, 0), 3).Tangent("t", "e", "c").Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Unsatisfied, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Unsatisfied, result.Error!.Code);
         Assert.Contains("'t'", result.Error.Message, StringComparison.Ordinal);
         Assert.Contains("no point held on both", result.Error.Message, StringComparison.Ordinal);
     }
@@ -335,7 +335,7 @@ public class EllipseTests
     {
         var result = FixedQuarter().Point("p", new(-6.5, -3.2)).Midpoint("m", "p", "ea").Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Unsatisfied, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Unsatisfied, result.Error!.Code);
     }
 
     // ---- Dimensions ----
@@ -359,7 +359,7 @@ public class EllipseTests
         var s = Solved(Solved(sketch).Sketch.WithValue("a", 12).WithValue("b", 5));
         At(s, "e.major", 12, 0);
         Near(5, ((SketchEllipse)s.Entity("e")).MinorRadius);
-        var driven = Solved(sketch.WithDriven("b"));
+        var driven = Solved(sketch.AsDriven("b"));
         Assert.Equal(1, driven.DegreesOfFreedom);
     }
 
@@ -370,12 +370,12 @@ public class EllipseTests
             .MajorRadius("a", "e", 10).MinorRadius("b", "e", 12);
         var result = sketch.Solve();
         Assert.True(result.IsSuccess);
-        Assert.Contains(result.Value.Issues, i => i.Code == SketchCodes.Flipped && i.Ids.Contains("e"));
+        Assert.Contains(result.Value.Diagnostics, i => i.Code == SketchingDiagnostics.Flipped && i.Ids.Contains("e"));
         var face = Operations.MakeFace(result.Value.Edges().Select(e => (Shape)e.Edge)).Value;
         Near(376.99111843077515, face.Area, 1e-6);
         var bounds = face.Bounds();
-        Near(20, bounds.Max.X - bounds.Min.X, 1e-6);
-        Near(24, bounds.Max.Y - bounds.Min.Y, 1e-6);
+        Near(20, bounds.Maximum.X - bounds.Minimum.X, 1e-6);
+        Near(24, bounds.Maximum.Y - bounds.Minimum.Y, 1e-6);
     }
 
     // ---- Redundant and conflicting ----
@@ -385,7 +385,7 @@ public class EllipseTests
     {
         var result = FixedEllipse().MajorRadius("zz", "e", 10).Solve();
         Assert.True(result.IsSuccess);
-        var issue = Assert.Single(result.Value.Issues, i => i.Code == SketchCodes.Redundant);
+        var issue = Assert.Single(result.Value.Diagnostics, i => i.Code == SketchingDiagnostics.Redundant);
         Assert.Equal("zz", issue.Ids[0]);
         Assert.Contains("fe", issue.Ids);
     }
@@ -395,9 +395,9 @@ public class EllipseTests
     {
         var result = FixedEllipse().MinorRadius("zz", "e", 5).Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var s));
-        var issue = Assert.Single(s.Issues, i => i.Code == SketchCodes.Conflicting);
+        var issue = Assert.Single(s.Diagnostics, i => i.Code == SketchingDiagnostics.Conflicting);
         Assert.Equal(["fe", "zz"], issue.Ids.Order(StringComparer.Ordinal));
     }
 
@@ -408,14 +408,14 @@ public class EllipseTests
         var result = FixedEllipse().Line("l", new(-3, 4.6), new(5, 4.4)).Horizontal("h", "l").Tangent("t", "l", "e")
             .Point("q", new(0, 4.5)).Fix("fq", "q").On("on", "q", "l").Solve();
         Assert.False(result.IsSuccess);
-        Assert.True(Has(result, SketchCodes.Conflicting) || result.Error!.Code == SketchCodes.NotConverged, result.Error!.ToString());
+        Assert.True(Has(result, SketchingDiagnostics.Conflicting) || result.Error!.Code == SketchingDiagnostics.NotConverged, result.Error!.ToString());
     }
 
     // ---- Dragging ----
 
     private static SketchSolution Dragged(ConstrainedSketch sketch, string point, Point2D target)
     {
-        var result = sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag(point, target)] });
+        var result = sketch.Solve(new SketchSolveOptions { Drags = [new SketchDrag(point, target)] });
         Assert.True(result.IsSuccess, result.IsSuccess ? "" : result.Error!.ToString());
         return result.Value;
     }
@@ -460,7 +460,7 @@ public class EllipseTests
             .Angle("ang", "ref", "e", 30).MajorRadius("a", "e", 10).MinorRadius("b", "e", 4);
         var s = Solved(sketch);
         var edge = s.Edge("e");
-        Assert.Equal(GeomType.Ellipse, edge.GeomType);
+        Assert.Equal(GeometryKind.Ellipse, edge.GeomType);
         Near(0, edge.PositionAt(0).X - (20 + 8.660254037844387), 1e-9);
         var face = Operations.MakeFace([edge]).Value;
         Near(125.66370614359172, face.Area, 1e-9);
@@ -474,7 +474,7 @@ public class EllipseTests
         var sketch = new ConstrainedSketch().EllipseArc("ea", new(0, 0), new(10, 0), 4, new(10, 0), new(-10, 0)).Fix("fe", "ea")
             .Line("d", new(-10.2, 0.1), new(9.8, -0.2)).Coincident("c1", "ea.end", "d.start").Coincident("c2", "d.end", "ea.start");
         var s = Solved(sketch);
-        Assert.Equal(GeomType.Ellipse, s.Edge("ea").GeomType);
+        Assert.Equal(GeometryKind.Ellipse, s.Edge("ea").GeomType);
         var face = Operations.MakeFace(s.Edges().Select(e => (Shape)e.Edge)).Value;
         Near(62.83185307179586, face.Area, 1e-9);
         Near(314.1592653589793, Operations.Extrude(face, 5).Value.Volume, 1e-6);
@@ -485,7 +485,7 @@ public class EllipseTests
     {
         var s = Solved(EllipticalSlot());
         Assert.Equal(0, s.DegreesOfFreedom);
-        Assert.Empty(s.Issues);
+        Assert.Empty(s.Diagnostics);
         At(s, "right.center", 20, 0);
         At(s, "top.start", 20, 5);
         At(s, "bottom.start", 0, -5);
@@ -504,7 +504,7 @@ public class EllipseTests
         At(s, "p", 23.485063832226757, 5.744562646538028);
         Near(13.744945250253137, s.Measure("measured"), 1e-9);
         Assert.Equal(0, s.DegreesOfFreedom);
-        Assert.Empty(s.Issues);
+        Assert.Empty(s.Diagnostics);
     }
 
     [Fact]
@@ -515,9 +515,9 @@ public class EllipseTests
         var face = Operations.MakeFace([s.Edge("e")]).Value;
         Near(125.66370614359172, face.Area, 1e-9);
         var bounds = face.Bounds();
-        Near(20, bounds.Max.X - bounds.Min.X, 1e-6);
-        Near(8, bounds.Max.Z - bounds.Min.Z, 1e-6);
-        Near(0, bounds.Max.Y - bounds.Min.Y, 1e-6);
+        Near(20, bounds.Maximum.X - bounds.Minimum.X, 1e-6);
+        Near(8, bounds.Maximum.Z - bounds.Minimum.Z, 1e-6);
+        Near(0, bounds.Maximum.Y - bounds.Minimum.Y, 1e-6);
     }
 
     // ---- With splines and reference geometry (19D2's and 19D3's, met in the merge) ----
@@ -536,7 +536,7 @@ public class EllipseTests
         At(s, "s.start", 5, y0);
         At(s, "s.p1", 5 - 5 * ny / n, y0 + 5 * nx / n);
         Assert.Equal(0, s.DegreesOfFreedom);
-        Assert.Empty(s.Issues);
+        Assert.Empty(s.Diagnostics);
 
         // Its start at the arc's start, (10, 0), where the tangent is vertical: the leg runs straight down the x = 10 line
         var atStart = Solved(new ConstrainedSketch().EllipseArc("ea", new(0, 0), new(10, 0), 4, new(10, 0), new(5, y0)).Fix("fe", "ea")
@@ -544,7 +544,7 @@ public class EllipseTests
             .Coincident("c", "ea.start", "s.start").Tangent("t", "s.start", "ea.start").Distance("leg", "s.start", "s.p1", 4)
             .Fix("f2", "s.p2").Fix("f3", "s.end"));
         At(atStart, "s.p1", 10, -4);
-        Assert.Empty(atStart.Issues);
+        Assert.Empty(atStart.Diagnostics);
     }
 
     [Fact]
@@ -583,8 +583,8 @@ public class EllipseTests
         // Its fix's rows are its own, a Fix of it is redundant, and a drag of its axis's end leaves it
         var fixedToo = sketch.Fix("f", "e").Solve();
         Assert.True(fixedToo.IsSuccess);
-        Assert.Equal("f", Assert.Single(fixedToo.Value.Issues, i => i.Code == SketchCodes.Redundant).Ids[0]);
-        var frame = s.Sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag("e.major", new Point2D(8, 6))] });
+        Assert.Equal("f", Assert.Single(fixedToo.Value.Diagnostics, i => i.Code == SketchingDiagnostics.Redundant).Ids[0]);
+        var frame = s.Sketch.Solve(new SketchSolveOptions { Drags = [new SketchDrag("e.major", new Point2D(8, 6))] });
         Assert.True(frame.IsSuccess);
         Assert.Equal(new Point2D(10, 0), frame.Value.Position("e.major"));
     }
@@ -599,7 +599,7 @@ public class EllipseTests
         Assert.Equal(0, s.DegreesOfFreedom);
         var beyond = sketch.WithPoint("p", new(6.1, -3)).Solve();   // drawn below, it lands at (6, −3.2), off the arc
         Assert.False(beyond.IsSuccess);
-        Assert.Equal(SketchCodes.Unsatisfied, beyond.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Unsatisfied, beyond.Error!.Code);
     }
 
     [Fact]
@@ -610,16 +610,16 @@ public class EllipseTests
         // Its minor radius, pinned as its points are
         var minor = reference.MinorRadius("b", "e", 5).Solve();
         Assert.False(minor.IsSuccess);
-        Assert.Equal(SketchCodes.Conflicting, minor.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, minor.Error!.Code);
         Assert.True(minor.TryGetInvalid(out var s));
-        Assert.Equal(["b", "e"], s.Issues[^1].Ids.ToArray());
+        Assert.Equal(["b", "e"], s.Diagnostics[^1].Ids.ToArray());
         Assert.Equal(4, ((SketchEllipse)s.Entity("e")).MinorRadius);
 
         // Its major axis, made vertical
         var vertical = reference.Vertical("v", "e").Solve();
-        Assert.Equal(SketchCodes.Conflicting, vertical.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Conflicting, vertical.Error!.Code);
         Assert.True(vertical.TryGetInvalid(out var v));
-        Assert.Equal(["v", "e"], v.Issues[^1].Ids.ToArray());
+        Assert.Equal(["v", "e"], v.Diagnostics[^1].Ids.ToArray());
         Assert.Equal(new Point2D(10, 0), v.Position("e.major"));
     }
 

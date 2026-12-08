@@ -17,17 +17,17 @@ public class MeshingTests
     public void Triangles_come_as_records_per_face_and_for_the_whole_mesh()
     {
         ShapeMesh mesh = Fixtures.Box().Mesh().Value;
-        Triangle[] all = mesh.GetTriangles();
+        MeshTriangle[] all = mesh.ToTriangleArray();
         Assert.Equal(mesh.TriangleCount, all.Length);
         ReadOnlySpan<int> buffer = mesh.Triangles.Span;
         foreach (FaceMesh face in mesh.Faces)
         {
-            Triangle[] own = face.GetTriangles();
+            MeshTriangle[] own = face.ToTriangleArray();
             Assert.Equal(face.TriangleCount, own.Length);
             for (int i = 0; i < own.Length; i++)
             {
                 int t = face.FirstTriangle + i;
-                Assert.Equal(new Triangle(buffer[3 * t], buffer[3 * t + 1], buffer[3 * t + 2]), own[i]);
+                Assert.Equal(new MeshTriangle(buffer[3 * t], buffer[3 * t + 1], buffer[3 * t + 2]), own[i]);
                 Assert.Equal(own[i] with { A = own[i].A + face.FirstNode, B = own[i].B + face.FirstNode, C = own[i].C + face.FirstNode }, all[t]);
             }
         }
@@ -40,8 +40,8 @@ public class MeshingTests
         double worst = 0;
         foreach (FaceMesh face in mesh.Faces)
         {
-            Point3D[] nodes = face.GetNodes();
-            foreach (Triangle t in face.GetTriangles())
+            Point3D[] nodes = face.ToNodeArray();
+            foreach (MeshTriangle t in face.ToTriangleArray())
             {
                 Point3D a = nodes[t.A], b = nodes[t.B], c = nodes[t.C];
                 Point3D[] samples =
@@ -104,10 +104,10 @@ public class MeshingTests
         Assert.True(mesh.TriangleCount > 0);
 
         double area = 0;
-        Point3D[] nodes = mesh.Faces[0].GetNodes();
-        foreach (Triangle t in mesh.Faces[0].GetTriangles())
+        Point3D[] nodes = mesh.Faces[0].ToNodeArray();
+        foreach (MeshTriangle t in mesh.Faces[0].ToTriangleArray())
         {
-            area += new Vector3D(nodes[t.A], nodes[t.B]).Crossed(new Vector3D(nodes[t.A], nodes[t.C])).Magnitude / 2;
+            area += new Vector3D(nodes[t.A], nodes[t.B]).Cross(new Vector3D(nodes[t.A], nodes[t.C])).Magnitude / 2;
         }
 
         Assert.Equal(face.IntegrateArea(), area, face.IntegrateArea() * 0.01);
@@ -126,7 +126,7 @@ public class MeshingTests
         Assert.Equal(12, mesh.Edges.Count);
         Assert.Equal(12, mesh.TriangleCount);
         Assert.Equal(24, mesh.NodeCount);
-        Assert.Equal(3 * mesh.NodeCount, mesh.Positions.Length);
+        Assert.Equal(3 * mesh.NodeCount, mesh.NodePositions.Length);
         Assert.Equal(3 * mesh.NodeCount, mesh.Normals.Length);
         Assert.Equal(3 * mesh.TriangleCount, mesh.Triangles.Length);
         int nodes = 0, triangles = 0;
@@ -136,8 +136,8 @@ public class MeshingTests
             Assert.Equal(triangles, face.FirstTriangle);
             Assert.Equal(SurfaceKind.Plane, face.Kind);
             Assert.Equal(box.AllFaces().Single(f => f.IsSame(face.Face)).Orientation, face.Face.Orientation);
-            Assert.Equal(face.NodeCount, face.GetNodes().Length);
-            Assert.Equal(face.NodeCount, face.GetSurfaceParameters().Length);
+            Assert.Equal(face.NodeCount, face.ToNodeArray().Length);
+            Assert.Equal(face.NodeCount, face.ToSurfaceParameterArray().Length);
             nodes += face.NodeCount;
             triangles += face.TriangleCount;
         }
@@ -160,7 +160,7 @@ public class MeshingTests
     {
         Solid box = Fixtures.Box();
         ShapeMesh mesh = box.Mesh().Value;
-        ReadOnlySpan<float> normals = mesh.Normals.Span, positions = mesh.Positions.Span;
+        ReadOnlySpan<float> normals = mesh.Normals.Span, positions = mesh.NodePositions.Span;
         for (int i = 0; i < mesh.NodeCount; i++)
         {
             var n = new Vector3D(normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]);
@@ -178,7 +178,7 @@ public class MeshingTests
         ShapeMesh first = box.Mesh().Value;
         Assert.Equal(before, BrepBytes(box));
         ShapeMesh second = Mesher.Mesh(box).Value;
-        Assert.Equal(first.Positions.ToArray(), second.Positions.ToArray());
+        Assert.Equal(first.NodePositions.ToArray(), second.NodePositions.ToArray());
         Assert.Equal(first.Triangles.ToArray(), second.Triangles.ToArray());
     }
 
@@ -205,12 +205,12 @@ public class MeshingTests
         double area = 0;
         foreach (FaceMesh face in mesh.Faces)
         {
-            Point3D[] nodes = face.GetNodes();
+            Point3D[] nodes = face.ToNodeArray();
             ReadOnlySpan<int> triangles = face.Triangles.Span;
             for (int i = 0; i < triangles.Length; i += 3)
             {
                 Vector3D u = nodes[triangles[i + 1]] - nodes[triangles[i]], v = nodes[triangles[i + 2]] - nodes[triangles[i]];
-                area += 0.5 * u.Crossed(v).Magnitude;
+                area += 0.5 * u.Cross(v).Magnitude;
             }
         }
 

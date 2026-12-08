@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Collections.Immutable;
 
 namespace Kerf.Modeling;
@@ -191,14 +192,14 @@ public abstract class Export2D
     /// inches (build123d's <c>LTYPE_SCALE</c>, with micrometres added).
     /// </summary>
     /// <exception cref="ArgumentException">The unit isn't a length.</exception>
-    public static double LineTypeScale(Unit unit) => unit switch
+    public static double LineTypeScale(LengthUnit unit) => unit switch
     {
-        Unit.Micrometer => 2540,
-        Unit.Millimeter => 2.54,
-        Unit.Centimeter => 0.254,
-        Unit.Meter => 0.00254,
-        Unit.Inch => 0.1,
-        Unit.Foot => 0.1 / 12,
+        LengthUnit.Micrometer => 2540,
+        LengthUnit.Millimeter => 2.54,
+        LengthUnit.Centimeter => 0.254,
+        LengthUnit.Meter => 0.00254,
+        LengthUnit.Inch => 0.1,
+        LengthUnit.Foot => 0.1 / 12,
         _ => throw new ArgumentException($"{unit} isn't a unit of length.", nameof(unit)),
     };
 

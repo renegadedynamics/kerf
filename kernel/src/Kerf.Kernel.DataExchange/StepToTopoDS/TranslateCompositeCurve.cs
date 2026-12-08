@@ -125,7 +125,7 @@ internal sealed class TranslateCompositeCurve : ImportRoot
                 }
 
                 StepCompositeCurve cc = crv as StepCompositeCurve;
-                if (!Init(cc, tp, s, surf, localFactors) || _wire.IsNull)
+                if (!Init(cc, tp, s, surf, localFactors) || _wire.IsDefault)
                 {
                     continue;
                 }
@@ -229,7 +229,7 @@ internal sealed class TranslateCompositeCurve : ImportRoot
                     Curve2D c2d = trE.MakePCurve(pcurve, surf, localFactors);
                     if (c2d is not null)
                     {
-                        if (edge1.IsNull)
+                        if (edge1.IsDefault)
                         {
                             var mkEdge = new MakeEdge(c2d, surf, c2d.FirstParameter, c2d.LastParameter);
                             if (mkEdge.IsDone)
@@ -261,7 +261,7 @@ internal sealed class TranslateCompositeCurve : ImportRoot
                 }
             }
 
-            if (edge1.IsNull)
+            if (edge1.IsDefault)
             {
                 tp.AddFail(crv, "Curve can not be translated");
                 continue;

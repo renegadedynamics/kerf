@@ -709,7 +709,7 @@ internal class MakeLoops3D : MakeLoops
 
             tgt = new Direction3D(tgtXYZ);
 
-            double angle = tgt.AngleWithRef(tgtRef, normal);
+            double angle = tgt.SignedAngleTo(tgtRef, normal);
             if (angle < 1e-4 - M_PI)
             {
                 angle = M_PI;

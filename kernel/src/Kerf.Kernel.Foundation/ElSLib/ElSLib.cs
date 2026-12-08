@@ -27,80 +27,80 @@ internal static class ElSLib
     // ElSLib.lxx: the gp surface overloads
 
     /// <summary>The point of parameters (U, V) on an elementary surface.</summary>
-    public static Point3D Value(double u, double v, in Plane3D pl) => PlaneValue(u, v, pl.Position);
+    public static Point3D Value(double u, double v, in Plane3D pl) => PlaneValue(u, v, pl.CoordinateSystem);
 
     public static Point3D Value(double u, double v, in Cone3D c)
-        => ConeValue(u, v, c.Position, c.RefRadius, c.SemiAngle);
+        => ConeValue(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle);
 
-    public static Point3D Value(double u, double v, in Cylinder3D c) => CylinderValue(u, v, c.Position, c.Radius);
+    public static Point3D Value(double u, double v, in Cylinder3D c) => CylinderValue(u, v, c.CoordinateSystem, c.Radius);
 
-    public static Point3D Value(double u, double v, in Sphere3D s) => SphereValue(u, v, s.Position, s.Radius);
+    public static Point3D Value(double u, double v, in Sphere3D s) => SphereValue(u, v, s.CoordinateSystem, s.Radius);
 
     public static Point3D Value(double u, double v, in Torus3D t)
-        => TorusValue(u, v, t.Position, t.MajorRadius, t.MinorRadius);
+        => TorusValue(u, v, t.CoordinateSystem, t.MajorRadius, t.MinorRadius);
 
     /// <summary>The derivative of order Nu in U and Nv in V at the point of parameters (U, V).</summary>
-    public static Vector3D DN(double u, double v, in Plane3D pl, int nu, int nv) => PlaneDN(u, v, pl.Position, nu, nv);
+    public static Vector3D DN(double u, double v, in Plane3D pl, int nu, int nv) => PlaneDN(u, v, pl.CoordinateSystem, nu, nv);
 
     public static Vector3D DN(double u, double v, in Cone3D c, int nu, int nv)
-        => ConeDN(u, v, c.Position, c.RefRadius, c.SemiAngle, nu, nv);
+        => ConeDN(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, nu, nv);
 
     public static Vector3D DN(double u, double v, in Cylinder3D c, int nu, int nv)
-        => CylinderDN(u, v, c.Position, c.Radius, nu, nv);
+        => CylinderDN(u, v, c.CoordinateSystem, c.Radius, nu, nv);
 
     public static Vector3D DN(double u, double v, in Sphere3D s, int nu, int nv)
-        => SphereDN(u, v, s.Position, s.Radius, nu, nv);
+        => SphereDN(u, v, s.CoordinateSystem, s.Radius, nu, nv);
 
     public static Vector3D DN(double u, double v, in Torus3D t, int nu, int nv)
-        => TorusDN(u, v, t.Position, t.MajorRadius, t.MinorRadius, nu, nv);
+        => TorusDN(u, v, t.CoordinateSystem, t.MajorRadius, t.MinorRadius, nu, nv);
 
     /// <summary>The point P of parameters (U, V).</summary>
-    public static void D0(double u, double v, in Plane3D pl, out Point3D p) => PlaneD0(u, v, pl.Position, out p);
+    public static void D0(double u, double v, in Plane3D pl, out Point3D p) => PlaneD0(u, v, pl.CoordinateSystem, out p);
 
     public static void D0(double u, double v, in Cone3D c, out Point3D p)
-        => ConeD0(u, v, c.Position, c.RefRadius, c.SemiAngle, out p);
+        => ConeD0(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, out p);
 
     public static void D0(double u, double v, in Cylinder3D c, out Point3D p)
-        => CylinderD0(u, v, c.Position, c.Radius, out p);
+        => CylinderD0(u, v, c.CoordinateSystem, c.Radius, out p);
 
     public static void D0(double u, double v, in Sphere3D s, out Point3D p)
-        => SphereD0(u, v, s.Position, s.Radius, out p);
+        => SphereD0(u, v, s.CoordinateSystem, s.Radius, out p);
 
     public static void D0(double u, double v, in Torus3D t, out Point3D p)
-        => TorusD0(u, v, t.Position, t.MajorRadius, t.MinorRadius, out p);
+        => TorusD0(u, v, t.CoordinateSystem, t.MajorRadius, t.MinorRadius, out p);
 
     /// <summary>The point P of parameters (U, V) and the first derivatives Vu and Vv.</summary>
     public static void D1(double u, double v, in Plane3D pl, out Point3D p, out Vector3D vu, out Vector3D vv)
-        => PlaneD1(u, v, pl.Position, out p, out vu, out vv);
+        => PlaneD1(u, v, pl.CoordinateSystem, out p, out vu, out vv);
 
     public static void D1(double u, double v, in Cone3D c, out Point3D p, out Vector3D vu, out Vector3D vv)
-        => ConeD1(u, v, c.Position, c.RefRadius, c.SemiAngle, out p, out vu, out vv);
+        => ConeD1(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, out p, out vu, out vv);
 
     public static void D1(double u, double v, in Cylinder3D c, out Point3D p, out Vector3D vu, out Vector3D vv)
-        => CylinderD1(u, v, c.Position, c.Radius, out p, out vu, out vv);
+        => CylinderD1(u, v, c.CoordinateSystem, c.Radius, out p, out vu, out vv);
 
     public static void D1(double u, double v, in Sphere3D s, out Point3D p, out Vector3D vu, out Vector3D vv)
-        => SphereD1(u, v, s.Position, s.Radius, out p, out vu, out vv);
+        => SphereD1(u, v, s.CoordinateSystem, s.Radius, out p, out vu, out vv);
 
     public static void D1(double u, double v, in Torus3D t, out Point3D p, out Vector3D vu, out Vector3D vv)
-        => TorusD1(u, v, t.Position, t.MajorRadius, t.MinorRadius, out p, out vu, out vv);
+        => TorusD1(u, v, t.CoordinateSystem, t.MajorRadius, t.MinorRadius, out p, out vu, out vv);
 
     /// <summary>The point, the first derivatives and the second derivatives Vuu, Vvv and Vuv.</summary>
     public static void D2(double u, double v, in Cone3D c, out Point3D p, out Vector3D vu, out Vector3D vv,
                           out Vector3D vuu, out Vector3D vvv, out Vector3D vuv)
-        => ConeD2(u, v, c.Position, c.RefRadius, c.SemiAngle, out p, out vu, out vv, out vuu, out vvv, out vuv);
+        => ConeD2(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, out p, out vu, out vv, out vuu, out vvv, out vuv);
 
     public static void D2(double u, double v, in Cylinder3D c, out Point3D p, out Vector3D vu, out Vector3D vv,
                           out Vector3D vuu, out Vector3D vvv, out Vector3D vuv)
-        => CylinderD2(u, v, c.Position, c.Radius, out p, out vu, out vv, out vuu, out vvv, out vuv);
+        => CylinderD2(u, v, c.CoordinateSystem, c.Radius, out p, out vu, out vv, out vuu, out vvv, out vuv);
 
     public static void D2(double u, double v, in Sphere3D s, out Point3D p, out Vector3D vu, out Vector3D vv,
                           out Vector3D vuu, out Vector3D vvv, out Vector3D vuv)
-        => SphereD2(u, v, s.Position, s.Radius, out p, out vu, out vv, out vuu, out vvv, out vuv);
+        => SphereD2(u, v, s.CoordinateSystem, s.Radius, out p, out vu, out vv, out vuu, out vvv, out vuv);
 
     public static void D2(double u, double v, in Torus3D t, out Point3D p, out Vector3D vu, out Vector3D vv,
                           out Vector3D vuu, out Vector3D vvv, out Vector3D vuv)
-        => TorusD2(u, v, t.Position, t.MajorRadius, t.MinorRadius, out p, out vu, out vv, out vuu, out vvv, out vuv);
+        => TorusD2(u, v, t.CoordinateSystem, t.MajorRadius, t.MinorRadius, out p, out vu, out vv, out vuu, out vvv, out vuv);
 
     /// <summary>
     /// The point, the first and second derivatives, and the third derivatives Vuuu, Vvvv, Vuuv and Vuvv.
@@ -108,42 +108,42 @@ internal static class ElSLib
     public static void D3(double u, double v, in Cone3D c, out Point3D p, out Vector3D vu, out Vector3D vv,
                           out Vector3D vuu, out Vector3D vvv, out Vector3D vuv,
                           out Vector3D vuuu, out Vector3D vvvv, out Vector3D vuuv, out Vector3D vuvv)
-        => ConeD3(u, v, c.Position, c.RefRadius, c.SemiAngle, out p, out vu, out vv, out vuu, out vvv, out vuv,
+        => ConeD3(u, v, c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, out p, out vu, out vv, out vuu, out vvv, out vuv,
                   out vuuu, out vvvv, out vuuv, out vuvv);
 
     public static void D3(double u, double v, in Cylinder3D c, out Point3D p, out Vector3D vu, out Vector3D vv,
                           out Vector3D vuu, out Vector3D vvv, out Vector3D vuv,
                           out Vector3D vuuu, out Vector3D vvvv, out Vector3D vuuv, out Vector3D vuvv)
-        => CylinderD3(u, v, c.Position, c.Radius, out p, out vu, out vv, out vuu, out vvv, out vuv,
+        => CylinderD3(u, v, c.CoordinateSystem, c.Radius, out p, out vu, out vv, out vuu, out vvv, out vuv,
                       out vuuu, out vvvv, out vuuv, out vuvv);
 
     public static void D3(double u, double v, in Sphere3D s, out Point3D p, out Vector3D vu, out Vector3D vv,
                           out Vector3D vuu, out Vector3D vvv, out Vector3D vuv,
                           out Vector3D vuuu, out Vector3D vvvv, out Vector3D vuuv, out Vector3D vuvv)
-        => SphereD3(u, v, s.Position, s.Radius, out p, out vu, out vv, out vuu, out vvv, out vuv,
+        => SphereD3(u, v, s.CoordinateSystem, s.Radius, out p, out vu, out vv, out vuu, out vvv, out vuv,
                     out vuuu, out vvvv, out vuuv, out vuvv);
 
     public static void D3(double u, double v, in Torus3D t, out Point3D p, out Vector3D vu, out Vector3D vv,
                           out Vector3D vuu, out Vector3D vvv, out Vector3D vuv,
                           out Vector3D vuuu, out Vector3D vvvv, out Vector3D vuuv, out Vector3D vuvv)
-        => TorusD3(u, v, t.Position, t.MajorRadius, t.MinorRadius, out p, out vu, out vv, out vuu, out vvv, out vuv,
+        => TorusD3(u, v, t.CoordinateSystem, t.MajorRadius, t.MinorRadius, out p, out vu, out vv, out vuu, out vvv, out vuv,
                    out vuuu, out vvvv, out vuuv, out vuvv);
 
     /// <summary>The parameters (U, V) of a point on an elementary surface.</summary>
     public static void Parameters(in Plane3D pl, in Point3D p, out double u, out double v)
-        => PlaneParameters(pl.Position, p, out u, out v);
+        => PlaneParameters(pl.CoordinateSystem, p, out u, out v);
 
     public static void Parameters(in Cylinder3D c, in Point3D p, out double u, out double v)
-        => CylinderParameters(c.Position, c.Radius, p, out u, out v);
+        => CylinderParameters(c.CoordinateSystem, c.Radius, p, out u, out v);
 
     public static void Parameters(in Cone3D c, in Point3D p, out double u, out double v)
-        => ConeParameters(c.Position, c.RefRadius, c.SemiAngle, p, out u, out v);
+        => ConeParameters(c.CoordinateSystem, c.ReferenceRadius, c.SemiAngle, p, out u, out v);
 
     public static void Parameters(in Sphere3D s, in Point3D p, out double u, out double v)
-        => SphereParameters(s.Position, s.Radius, p, out u, out v);
+        => SphereParameters(s.CoordinateSystem, s.Radius, p, out u, out v);
 
     public static void Parameters(in Torus3D t, in Point3D p, out double u, out double v)
-        => TorusParameters(t.Position, t.MajorRadius, t.MinorRadius, p, out u, out v);
+        => TorusParameters(t.CoordinateSystem, t.MajorRadius, t.MinorRadius, p, out u, out v);
 
     // ElSLib.cxx
 
@@ -179,7 +179,7 @@ internal static class ElSLib
     {
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         return new Point3D(u * xDir.X() + v * yDir.X() + pLoc.X(),
                           u * xDir.Y() + v * yDir.Y() + pLoc.Y(),
                           u * xDir.Z() + v * yDir.Z() + pLoc.Z());
@@ -189,8 +189,8 @@ internal static class ElSLib
     {
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double r = radius + v * Math.Sin(sAngle);
         double a3 = v * Math.Cos(sAngle);
         double a1 = r * Math.Cos(u);
@@ -207,8 +207,8 @@ internal static class ElSLib
         // Xdir, Ydir ,Zdir are the directions of the local coordinates system
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double a1 = radius * Math.Cos(u);
         double a2 = radius * Math.Sin(u);
         return new Point3D(a1 * xDir.X() + a2 * yDir.X() + v * zDir.X() + pLoc.X(),
@@ -223,8 +223,8 @@ internal static class ElSLib
         //          R * SinV * Direction
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double r = radius * Math.Cos(v);
         double a3 = radius * Math.Sin(v);
         double a1 = r * Math.Cos(u);
@@ -242,8 +242,8 @@ internal static class ElSLib
         //   MinorRadius * sin(V) * Direction
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double r = majorRadius + minorRadius * Math.Cos(v);
         double a3 = minorRadius * Math.Sin(v);
         double a1 = r * Math.Cos(u);
@@ -297,7 +297,7 @@ internal static class ElSLib
             xdir.Multiply(radius + v * Math.Sin(sAngle));
             if (nu == 0)
             {
-                xdir.Add(pos.Location.XYZ());
+                xdir.Add(pos.Origin.XYZ());
             }
 
             return new Vector3D(xdir);
@@ -307,7 +307,7 @@ internal static class ElSLib
             xdir.Multiply(Math.Sin(sAngle));
             if (nu == 0)
             {
-                xdir.Add(pos.Direction.XYZ() * Math.Cos(sAngle));
+                xdir.Add(pos.ZDirection.XYZ() * Math.Cos(sAngle));
             }
 
             return new Vector3D(xdir);
@@ -355,7 +355,7 @@ internal static class ElSLib
         }
         else if (nv == 1 && nu == 0)
         {
-            return new Vector3D(pos.Direction);
+            return new Vector3D(pos.ZDirection);
         }
         else
         {
@@ -375,7 +375,7 @@ internal static class ElSLib
         double rCosV = radius * Math.Cos(v);
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
         double a1, a2, a3, x, y, z;
         if (nu == 0)
         {
@@ -476,7 +476,7 @@ internal static class ElSLib
         double sinU = Math.Sin(u);
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
         double a1, a2, a3, x = 0, y = 0, z = 0;
         // OCC620: components below the rounding noise are zeroed
         double eps = 10.0 * (minorRadius + majorRadius) * RealEpsilon();
@@ -672,7 +672,7 @@ internal static class ElSLib
     {
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         p = new Point3D(u * xDir.X() + v * yDir.X() + pLoc.X(),
                        u * xDir.Y() + v * yDir.Y() + pLoc.Y(),
                        u * xDir.Z() + v * yDir.Z() + pLoc.Z());
@@ -682,8 +682,8 @@ internal static class ElSLib
     {
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double r = radius + v * Math.Sin(sAngle);
         double a3 = v * Math.Cos(sAngle);
         double a1 = r * Math.Cos(u);
@@ -697,8 +697,8 @@ internal static class ElSLib
     {
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double a1 = radius * Math.Cos(u);
         double a2 = radius * Math.Sin(u);
         p = new Point3D(a1 * xDir.X() + a2 * yDir.X() + v * zDir.X() + pLoc.X(),
@@ -710,8 +710,8 @@ internal static class ElSLib
     {
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double r = radius * Math.Cos(v);
         double a3 = radius * Math.Sin(v);
         double a1 = r * Math.Cos(u);
@@ -725,8 +725,8 @@ internal static class ElSLib
     {
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double r = majorRadius + minorRadius * Math.Cos(v);
         double a3 = minorRadius * Math.Sin(v);
         double a1 = r * Math.Cos(u);
@@ -757,7 +757,7 @@ internal static class ElSLib
     {
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         p = new Point3D(u * xDir.X() + v * yDir.X() + pLoc.X(),
                        u * xDir.Y() + v * yDir.Y() + pLoc.Y(),
                        u * xDir.Z() + v * yDir.Z() + pLoc.Z());
@@ -777,8 +777,8 @@ internal static class ElSLib
         // Direction() *cos(SAngle) + sin(SAng) * (cos(U) * XDirection() + sin(U) * YDirection())
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
         double cosA = Math.Cos(sAngle);
@@ -805,8 +805,8 @@ internal static class ElSLib
     {
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double a1 = radius * Math.Cos(u);
         double a2 = radius * Math.Sin(u);
         p = new Point3D(a1 * xDir.X() + a2 * yDir.X() + v * zDir.X() + pLoc.X(),
@@ -828,8 +828,8 @@ internal static class ElSLib
         // Vv = -R * SinV * Vxy + R * CosV * Direction
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
         double r1 = radius * Math.Cos(v);
@@ -861,8 +861,8 @@ internal static class ElSLib
         // Vu = (MajorRadius+MinorRadius*cos(V)) * (-sin(U)*XDirection + cos(U)*YDirection)
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
         double r1 = minorRadius * Math.Cos(v);
@@ -914,8 +914,8 @@ internal static class ElSLib
         // DUV = sin(SAng) * (-sin(U) * XDirection() + cos(U) * YDirection())
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
         double cosA = Math.Cos(sAngle);
@@ -951,8 +951,8 @@ internal static class ElSLib
     {
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double a1 = radius * Math.Cos(u);
         double a2 = radius * Math.Sin(u);
         double som1X = a1 * xDir.X() + a2 * yDir.X();
@@ -984,8 +984,8 @@ internal static class ElSLib
         // Vuv = - R * SinV * DVxy
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
         double r1 = radius * Math.Cos(v);
@@ -1026,8 +1026,8 @@ internal static class ElSLib
         // Vuv = MinorRadius * sin(V) * (sin(U)*XDirection - cos(U)*YDirection)
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
         double r1 = minorRadius * Math.Cos(v);
@@ -1106,8 +1106,8 @@ internal static class ElSLib
         // DUUV = sin(SAng) * (-cos(U)*XDirection()-sin(U) * YDirection())
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
         double cosA = Math.Cos(sAngle);
@@ -1152,8 +1152,8 @@ internal static class ElSLib
     {
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double a1 = radius * Math.Cos(u);
         double a2 = radius * Math.Sin(u);
         double som1X = a1 * xDir.X() + a2 * yDir.X();
@@ -1195,8 +1195,8 @@ internal static class ElSLib
         // Vuvv = - R * CosV * DVxy = Vuuu = -Vu
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
         double r1 = radius * Math.Cos(v);
@@ -1247,8 +1247,8 @@ internal static class ElSLib
         // Vuuv = MinorRadius * sin(V) * (cos(U)*XDirection + sin(U)*YDirection)
         Xyz xDir = pos.XDirection.XYZ();
         Xyz yDir = pos.YDirection.XYZ();
-        Xyz zDir = pos.Direction.XYZ();
-        Xyz pLoc = pos.Location.XYZ();
+        Xyz zDir = pos.ZDirection.XYZ();
+        Xyz pLoc = pos.Origin.XYZ();
         double cosU = Math.Cos(u);
         double sinU = Math.Sin(u);
         double r1 = minorRadius * Math.Cos(v);
@@ -1330,7 +1330,7 @@ internal static class ElSLib
     /// <summary>The parameters (U, V) of a point on the plane: its coordinates in the plane's system.</summary>
     public static void PlaneParameters(in CoordinateSystem pos, in Point3D p, out double u, out double v)
     {
-        Transform3D t = new Transform3D().WithTransformation(pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(pos);
         Point3D ploc = p.Transformed(t);
         u = ploc.X;
         v = ploc.Y;
@@ -1339,7 +1339,7 @@ internal static class ElSLib
     /// <summary>The parameters (U, V) of a point on the cylinder, U in [0, 2*PI].</summary>
     public static void CylinderParameters(in CoordinateSystem pos, double radius, in Point3D p, out double u, out double v)
     {
-        Transform3D t = new Transform3D().WithTransformation(pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(pos);
         Point3D ploc = p.Transformed(t);
         u = Math.Atan2(ploc.Y, ploc.X);
         NormalizeAngle(ref u);
@@ -1353,7 +1353,7 @@ internal static class ElSLib
     public static void ConeParameters(in CoordinateSystem pos, double radius, double sAngle, in Point3D p,
                                       out double u, out double v)
     {
-        Transform3D t = new Transform3D().WithTransformation(pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(pos);
         Point3D ploc = p.Transformed(t);
 
         // Check if point is at the apex
@@ -1387,7 +1387,7 @@ internal static class ElSLib
     /// <summary>The parameters (U, V) of a point on the sphere, U in [0, 2*PI] and V in [-PI/2, PI/2].</summary>
     public static void SphereParameters(in CoordinateSystem pos, double radius, in Point3D p, out double u, out double v)
     {
-        Transform3D t = new Transform3D().WithTransformation(pos);
+        Transform3D t = new Transform3D().WithChangeOfCoordinates(pos);
         Point3D ploc = p.Transformed(t);
         ploc.Coord(out double x, out double y, out double z);
         double l = Math.Sqrt(x * x + y * y);
@@ -1417,7 +1417,7 @@ internal static class ElSLib
     public static void TorusParameters(in CoordinateSystem pos, double majorRadius, double minorRadius, in Point3D p,
                                        out double u, out double v)
     {
-        Transform3D tref = new Transform3D().WithTransformation(pos);
+        Transform3D tref = new Transform3D().WithChangeOfCoordinates(pos);
         Point3D ploc = p.Transformed(tref);
         ploc.Coord(out double x, out double y, out double z);
 
@@ -1458,7 +1458,7 @@ internal static class ElSLib
         else
         {
             Direction3D dP = new Direction3D(dPV);
-            v = dx.AngleWithRef(dP, dx ^ Constants.DZ());
+            v = dx.SignedAngleTo(dP, dx ^ Constants.DZ());
         }
 
         NormalizeAngle(ref v);
@@ -1467,7 +1467,7 @@ internal static class ElSLib
     /// <summary>The U isoparametric line of the plane.</summary>
     public static Line3D PlaneUIso(in CoordinateSystem pos, double u)
     {
-        Line3D l = new Line3D(pos.Location, pos.YDirection);
+        Line3D l = new Line3D(pos.Origin, pos.YDirection);
         Vector3D ve = new Vector3D(pos.XDirection);
         ve *= u;
         l = l.Translated(ve);
@@ -1495,9 +1495,9 @@ internal static class ElSLib
     {
         Vector3D dx = new Vector3D(pos.XDirection);
         Vector3D dy = new Vector3D(pos.YDirection);
-        Direction3D dz = pos.Direction;
+        Direction3D dz = pos.ZDirection;
         Direction3D cx = new Direction3D(Math.Cos(u) * dx + Math.Sin(u) * dy);
-        Frame3D axes = new Frame3D(pos.Location, cx.Crossed(dz), cx);
+        Frame3D axes = new Frame3D(pos.Origin, cx.Cross(dz), cx);
         Circle3D circ = new Circle3D(axes, radius);
         return circ;
     }
@@ -1507,9 +1507,9 @@ internal static class ElSLib
     {
         Vector3D dx = new Vector3D(pos.XDirection);
         Vector3D dy = new Vector3D(pos.YDirection);
-        Direction3D dz = pos.Direction;
+        Direction3D dz = pos.ZDirection;
         Direction3D cx = new Direction3D(Math.Cos(u) * dx + Math.Sin(u) * dy);
-        Frame3D axes = new Frame3D(pos.Location, cx.Crossed(dz), cx);
+        Frame3D axes = new Frame3D(pos.Origin, cx.Cross(dz), cx);
         Vector3D ve = new Vector3D(cx);
         ve *= majorRadius;
         axes = axes.Translated(ve);
@@ -1520,7 +1520,7 @@ internal static class ElSLib
     /// <summary>The V isoparametric line of the plane.</summary>
     public static Line3D PlaneVIso(in CoordinateSystem pos, double v)
     {
-        Line3D l = new Line3D(pos.Location, pos.XDirection);
+        Line3D l = new Line3D(pos.Origin, pos.XDirection);
         Vector3D ve = new Vector3D(pos.YDirection);
         ve *= v;
         l = l.Translated(ve);
@@ -1531,7 +1531,7 @@ internal static class ElSLib
     public static Circle3D CylinderVIso(in CoordinateSystem pos, double radius, double v)
     {
         Frame3D axes = pos.Frame;
-        Vector3D ve = new Vector3D(pos.Direction);
+        Vector3D ve = new Vector3D(pos.ZDirection);
         ve = ve.Multiplied(v);
         axes = axes.Translated(ve);
         Circle3D c = new Circle3D(axes, radius);
@@ -1542,7 +1542,7 @@ internal static class ElSLib
     public static Circle3D ConeVIso(in CoordinateSystem pos, double radius, double sAngle, double v)
     {
         CoordinateSystem axes = pos;
-        Vector3D ve = new Vector3D(pos.Direction);
+        Vector3D ve = new Vector3D(pos.ZDirection);
         ve = ve.Multiplied(v * Math.Cos(sAngle));
         axes = axes.Translated(ve);
         double r = radius + v * Math.Sin(sAngle);
@@ -1561,7 +1561,7 @@ internal static class ElSLib
     public static Circle3D SphereVIso(in CoordinateSystem pos, double Radius, double v)
     {
         Frame3D axes = pos.Frame;
-        Vector3D ve = new Vector3D(pos.Direction);
+        Vector3D ve = new Vector3D(pos.ZDirection);
         ve = ve.Multiplied(Radius * Math.Sin(v));
         axes = axes.Translated(ve);
         double radius = Radius * Math.Cos(v);
@@ -1570,7 +1570,7 @@ internal static class ElSLib
         // Lets try to create correct isoline even on analytical continuation for |V| > PI/2...
         if (radius < 0.0)
         {
-            axes = axes.WithDirection(-axes.Direction);
+            axes = axes.WithDirection(-axes.ZDirection);
             radius = -radius;
         }
 
@@ -1582,7 +1582,7 @@ internal static class ElSLib
     public static Circle3D TorusVIso(in CoordinateSystem pos, double majorRadius, double minorRadius, double v)
     {
         CoordinateSystem axes = new CoordinateSystem(pos.Frame);
-        Vector3D ve = new Vector3D(pos.Direction);
+        Vector3D ve = new Vector3D(pos.ZDirection);
         ve = ve.Multiplied(minorRadius * Math.Sin(v));
         axes = axes.Translated(ve);
         double r = majorRadius + minorRadius * Math.Cos(v);

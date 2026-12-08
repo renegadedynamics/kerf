@@ -64,7 +64,7 @@ public class ThreadFitDistanceTests
         // model's tolerance, not the thousandth of the gap it was; with a chamfered tip, where the least may be reached on the
         // chamfer's section edges, the distance they keep from their flank, proved (4.6e-6 at M5 in step)
         Assert.True(Math.Abs(result.Value - reference) <= 1e-6, $"{fit}: {result.Value} against {reference}");
-        Assert.InRange(result.Allowance, 0, ends ? 1e-5 : 1e-6);
+        Assert.InRange(result.Uncertainty, 0, ends ? 1e-5 : 1e-6);
         // Swarf's hand figure, which takes the flanks for planes at the radius where the least is: first order, so within 1e-5
         Assert.True(Math.Abs(result.Value - fit.Hand(radius)) <= 1e-5, $"{fit}: {result.Value} against the hand figure {fit.Hand(radius)}");
     }
@@ -75,13 +75,13 @@ public class ThreadFitDistanceTests
         // Swarf measures the faces within the thread on their own, as compounds of faces: no solid, so no classifier's margin
         var fit = new ThreadFit(8, 1.25);
         Shape bolt = fit.Bolt().Shape, hole = fit.Hole().Shape;
-        static bool Thread(Face f) => f.GeomType is GeomType.BSpline;
+        static bool Thread(Face f) => f.GeomType is GeometryKind.BSpline;
         Shape a = Compound.Create(bolt.Faces().Where(Thread).Select(f => (Shape)f));
         Shape b = Compound.Create(hole.Faces().Where(Thread).Select(f => (Shape)f));
         Result<DistanceResult> measured = MeasureOperations.Distance(a, b, new DistanceOptions { Parallel = true });
         Assert.Empty(measured.Diagnostics);
         Assert.Equal(fit.Reference().Distance, measured.Value.Value, 8);
-        Assert.InRange(measured.Value.Allowance, 0, 1e-6);
+        Assert.InRange(measured.Value.Uncertainty, 0, 1e-6);
     }
 
     [Fact]
@@ -91,11 +91,11 @@ public class ThreadFitDistanceTests
         // aside by their planes' distance from the thread's strips
         var fit = new ThreadFit(8, 1.25);
         var axis = new Axis(new Point3D(1, 2, 3), new Vector3D(1, 1, 0.3));
-        Shape Placed(Part p) => new Part(p.Shape.Solids().Single()).Rotate(axis, 37).Moved(new Location(new Vector3D(5, -7, 11))).Shape;
+        Shape Placed(Part p) => new Part(p.Shape.Solids().Single()).Rotated(axis, 37).Moved(new Location(new Vector3D(5, -7, 11))).Shape;
         Result<DistanceResult> measured = MeasureOperations.Distance(Placed(fit.Bolt()), Placed(fit.Hole()), new DistanceOptions { Parallel = true });
         Assert.Empty(measured.Diagnostics);
         Assert.Equal(fit.Reference().Distance, measured.Value.Value, 8);
-        Assert.InRange(measured.Value.Allowance, 0, 1e-6);
+        Assert.InRange(measured.Value.Uncertainty, 0, 1e-6);
     }
 
     [Fact]
@@ -103,12 +103,12 @@ public class ThreadFitDistanceTests
     {
         // The pin's cylinder is a strip of the hole's screw: 0.05 inside the crests, to the crests' own approximation
         var fit = new ThreadFit(8, 1.25);
-        Shape pin = new Cylinder(fit.HoleMinor - 0.05, 6, align: new Alignment(Align.Center, Align.Center, Align.Min))
+        Shape pin = new Cylinder(fit.HoleMinor - 0.05, 6, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
             .Moved(new Location(new Vector3D(0, 0, -6))).Shape.Solids().Single();
         Result<DistanceResult> measured = MeasureOperations.Distance(pin, fit.Hole().Shape.Solids().Single(), new DistanceOptions { Parallel = true });
         Assert.Empty(measured.Diagnostics);
         Assert.Equal(0.05, measured.Value.Value, 7);
-        Assert.InRange(measured.Value.Allowance, 0, 1e-6);
+        Assert.InRange(measured.Value.Uncertainty, 0, 1e-6);
     }
 
     [Fact]
@@ -125,8 +125,8 @@ public class ThreadFitDistanceTests
         Result<DistanceResult> measured = MeasureOperations.Distance(bolt, hole, new DistanceOptions { Parallel = true });
         Assert.True(measured.IsSuccess);
         DistanceResult result = measured.Value;
-        bool unproven = measured.Diagnostics.Any(d => d.Code == MeasureOperations.DistanceUnproven);
-        Assert.True(unproven || result.Allowance > 1e-6, $"{result.Value} allowance {result.Allowance}");
+        bool unproven = measured.Diagnostics.Any(d => d.Code == MeasurementDiagnostics.DistanceUnproven);
+        Assert.True(unproven || result.Uncertainty > 1e-6, $"{result.Value} allowance {result.Uncertainty}");
         Assert.InRange(result.Value, 0.07, 0.0999);
     }
 
@@ -144,7 +144,7 @@ public class ThreadFitDistanceTests
         Assert.Empty(measured.Diagnostics);
         var (reference, radius) = fit.Reference();
         Assert.True(Math.Abs(measured.Value.Value - reference) <= 1e-6, $"{fit}: {measured.Value.Value} against {reference}");
-        Assert.InRange(measured.Value.Allowance, 0, 1e-6);
+        Assert.InRange(measured.Value.Uncertainty, 0, 1e-6);
         Assert.True(Math.Abs(measured.Value.Value - fit.Hand(radius)) <= 1e-5);
     }
 
@@ -247,6 +247,6 @@ public class ThreadFitDistanceTests
         Result<DistanceResult> measured = MeasureOperations.Distance(bolt, hole, new DistanceOptions { Parallel = true });
         Assert.Empty(measured.Diagnostics);
         Assert.True(Math.Abs(measured.Value.Value - fit.Reference().Distance) <= 1e-6);
-        Assert.InRange(measured.Value.Allowance, 3.9e-6, 9e-6);
+        Assert.InRange(measured.Value.Uncertainty, 3.9e-6, 9e-6);
     }
 }

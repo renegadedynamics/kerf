@@ -104,7 +104,7 @@ public class WorkingOverlayPrototypeTests
     private static bool LimitToleranceA(ExplicitPair pair, in Shape shape, double tmin, double tmax)
     {
         bool fait = false;
-        for (var ex = new Explorer(shape, ShapeType.Vertex); ex.More(); ex.Next())
+        for (var ex = new Explorer(shape, ShapeKind.Vertex); ex.More(); ex.Next())
         {
             Vertex v = ShapeCasts.Vertex(ex.Current());
             double prec = pair.Tolerance(v);
@@ -114,7 +114,7 @@ public class WorkingOverlayPrototypeTests
                 fait = true;
             }
         }
-        for (var ex = new Explorer(shape, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(shape, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Edge e = ShapeCasts.Edge(ex.Current());
             double prec = pair.Tolerance(e);
@@ -124,7 +124,7 @@ public class WorkingOverlayPrototypeTests
                 fait = true;
             }
         }
-        for (var ex = new Explorer(shape, ShapeType.Face); ex.More(); ex.Next())
+        for (var ex = new Explorer(shape, ShapeKind.Face); ex.More(); ex.Next())
         {
             Face f = ShapeCasts.Face(ex.Current());
             double prec = pair.Tolerance(f);
@@ -155,11 +155,11 @@ public class WorkingOverlayPrototypeTests
         // the same sub-shapes of the input kept: here none (every vertex, edge and face is limited)
         var exA = new List<TShape>();
         var exB = new List<TShape>();
-        for (var ex = new Explorer(resultA, ShapeType.Vertex); ex.More(); ex.Next())
+        for (var ex = new Explorer(resultA, ShapeKind.Vertex); ex.More(); ex.Next())
         {
             exA.Add(ex.Current().TShape()!);
         }
-        for (var ex = new Explorer(resultB, ShapeType.Vertex); ex.More(); ex.Next())
+        for (var ex = new Explorer(resultB, ShapeKind.Vertex); ex.More(); ex.Next())
         {
             exB.Add(ex.Current().TShape()!);
         }

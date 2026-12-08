@@ -166,14 +166,14 @@ public class DrawMeshingCommandsTests
         // the exploded faces are the meshed shape's own, the compound holds them, the copy is untouched
         Shape aMeshed = i.GetShape("s");
         var aFaces = new List<Shape>();
-        for (var anExp = new Explorer(aMeshed, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aMeshed, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaces.Add(anExp.Current());
         }
 
         for (int k = 1; k <= 8; k++)
         {
-            Assert.True(i.GetShape($"s_{k}").IsEqual(aFaces[k - 1]), $"s_{k}");
+            Assert.True(i.GetShape($"s_{k}").IsSameAndOriented(aFaces[k - 1]), $"s_{k}");
         }
 
         Assert.Contains("188 triangles", i.Eval("trinfo c"), StringComparison.Ordinal);

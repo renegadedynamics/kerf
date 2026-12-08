@@ -24,7 +24,7 @@ public static class BOPAlgo_BOPTests
 
     private static double GetSurfaceArea(in Shape theShape)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return 0.0;
         }
@@ -35,7 +35,7 @@ public static class BOPAlgo_BOPTests
 
     private static double GetVolume(in Shape theShape)
     {
-        if (theShape.IsNull)
+        if (theShape.IsDefault)
         {
             return 0.0;
         }
@@ -149,7 +149,7 @@ public static class BOPAlgo_BOPTests
                 return;
             }
 
-            Assert.False(theResult.IsNull, "Result shape should not be null");
+            Assert.False(theResult.IsDefault, "Result shape should not be null");
 
             if (theExpectedSurfaceArea >= 0.0)
             {
@@ -178,7 +178,7 @@ public static class BOPAlgo_BOPTests
             Shape aBox = CreateUnitBox();
 
             Shape aResult = PerformDirectBOP(aSphere, aBox, Operation.Cut);
-            Assert.False(aResult.IsNull, "Result shape should not be null");
+            Assert.False(aResult.IsDefault, "Result shape should not be null");
 
             double aSurfaceArea = GetSurfaceArea(aResult);
             Assert.True(aSurfaceArea > 0.0, "Cut result should have positive surface area");
@@ -192,7 +192,7 @@ public static class BOPAlgo_BOPTests
             Shape aBox = CreateUnitBox();
 
             Shape aResult = PerformDirectBOP(aSphere, aBox, Operation.Fuse);
-            Assert.False(aResult.IsNull, "Result shape should not be null");
+            Assert.False(aResult.IsDefault, "Result shape should not be null");
 
             double aVolume = GetVolume(aResult);
             double aSphereVolume = GetVolume(aSphere);
@@ -229,7 +229,7 @@ public static class BOPAlgo_BOPTests
         {
             Shape aBox1 = CreateBox(new Point3D(0, 0, 0), 1.0, 1.0, 1.0);
             aBox1 = ConvertToNurbs(aBox1);
-            Assert.False(aBox1.IsNull, "Failed to convert to NURBS");
+            Assert.False(aBox1.IsDefault, "Failed to convert to NURBS");
 
             Shape aBox2 = CreateBox(new Point3D(0, 1, 0), 1.0, 0.5, 1.0);
 
@@ -264,7 +264,7 @@ public static class BOPAlgo_BOPTests
             Shape aBox = CreateUnitBox();
 
             Shape aResult = PerformTwoStepBOP(aSphere, aBox, Operation.Fuse);
-            Assert.False(aResult.IsNull, "Result shape should not be null");
+            Assert.False(aResult.IsDefault, "Result shape should not be null");
 
             double aVolume = GetVolume(aResult);
             double aSphereVolume = GetVolume(aSphere);
@@ -310,7 +310,7 @@ public static class BOPAlgo_BOPTests
 
             // First intersect sphere with cylinder
             Shape aIntermediate = PerformDirectBOP(aSphere, aCylinder, Operation.Common);
-            Assert.False(aIntermediate.IsNull, "Intermediate result should not be null");
+            Assert.False(aIntermediate.IsDefault, "Intermediate result should not be null");
 
             // Then fuse with box
             Shape aFinalResult = PerformDirectBOP(aIntermediate, aBox, Operation.Fuse);
@@ -352,7 +352,7 @@ public static class BOPAlgo_BOPTests
             Shape aRes = PerformDirectBOP(aBox, aThin, Operation.Cut);
             double aBoxVol = GetVolume(aBox);
             double aOverlapV = 100.0 * 1.0e-6 * 100.0;
-            Assert.False(aRes.IsNull);
+            Assert.False(aRes.IsDefault);
             Assert.Equal(aBoxVol - aOverlapV, GetVolume(aRes), 1.0e-4);
         }
 
@@ -366,7 +366,7 @@ public static class BOPAlgo_BOPTests
             double aBoxVol = GetVolume(aBox);
             double aThinVol = 1500.0 * 1.0e-6 * 1500.0;
             double aOverlapV = 100.0 * 1.0e-6 * 100.0;
-            Assert.False(aRes.IsNull);
+            Assert.False(aRes.IsDefault);
             Assert.Equal(aBoxVol + aThinVol - aOverlapV, GetVolume(aRes), 1.0e-4);
         }
 
@@ -377,7 +377,7 @@ public static class BOPAlgo_BOPTests
             Shape aSlab = CreateBox(new Point3D(0.0, 0.0, 50.0), 100.0, 100.0, 1.0);
 
             Shape aRes = PerformDirectBOP(aBox, aSlab, Operation.Cut);
-            Assert.False(aRes.IsNull);
+            Assert.False(aRes.IsDefault);
             Assert.Equal(GetVolume(aBox) - GetVolume(aSlab), GetVolume(aRes), myTolerance);
         }
 
@@ -391,7 +391,7 @@ public static class BOPAlgo_BOPTests
             Shape aFace = aFaceMaker.Face();
 
             Shape aRes = PerformDirectBOP(aBox, aFace, Operation.Common);
-            Assert.False(aRes.IsNull);
+            Assert.False(aRes.IsDefault);
             Assert.Equal(1.0e4, GetSurfaceArea(aRes), 1.0);
         }
 
@@ -406,7 +406,7 @@ public static class BOPAlgo_BOPTests
             Assert.True(aPrismMaker.IsDone);
 
             Shape aRes = PerformDirectBOP(aBox, aPrismMaker.Shape(), Operation.Cut);
-            Assert.False(aRes.IsNull);
+            Assert.False(aRes.IsDefault);
             Assert.True(GetVolume(aRes) > 1.0);
         }
 
@@ -421,7 +421,7 @@ public static class BOPAlgo_BOPTests
             Shape aHalfSpace = aHSMaker.Solid();
 
             Shape aRes = PerformDirectBOP(aBox, aHalfSpace, Operation.Common);
-            Assert.False(aRes.IsNull);
+            Assert.False(aRes.IsDefault);
             Assert.True(GetVolume(aRes) > 1.0);
         }
     }

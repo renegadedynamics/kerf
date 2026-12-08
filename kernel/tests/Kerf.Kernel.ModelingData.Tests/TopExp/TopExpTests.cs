@@ -8,7 +8,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -24,7 +24,7 @@ public class TopExpTests
     {
         Shape aBox = MakeBox();
         var aFaceMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aBox, ShapeType.Face, aFaceMap);
+        Exploration.MapShapes(aBox, ShapeKind.Face, aFaceMap);
         Assert.Equal(6, aFaceMap.Count);
     }
 
@@ -33,7 +33,7 @@ public class TopExpTests
     {
         Shape aBox = MakeBox();
         var anEdgeMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aBox, ShapeType.Edge, anEdgeMap);
+        Exploration.MapShapes(aBox, ShapeKind.Edge, anEdgeMap);
         Assert.Equal(12, anEdgeMap.Count);
     }
 
@@ -42,7 +42,7 @@ public class TopExpTests
     {
         Shape aBox = MakeBox();
         var aVertexMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aBox, ShapeType.Vertex, aVertexMap);
+        Exploration.MapShapes(aBox, ShapeKind.Vertex, aVertexMap);
         Assert.Equal(8, aVertexMap.Count);
     }
 
@@ -50,14 +50,14 @@ public class TopExpTests
     public void FirstVertex_LastVertex()
     {
         Shape aBox = MakeBox();
-        var anExp = new Explorer(aBox, ShapeType.Edge);
+        var anExp = new Explorer(aBox, ShapeKind.Edge);
         Assert.True(anExp.More());
         Edge anEdge = ShapeCasts.Edge(anExp.Current());
 
         Vertex aFirstVertex = Exploration.FirstVertex(anEdge);
         Vertex aLastVertex = Exploration.LastVertex(anEdge);
-        Assert.False(aFirstVertex.IsNull);
-        Assert.False(aLastVertex.IsNull);
+        Assert.False(aFirstVertex.IsDefault);
+        Assert.False(aLastVertex.IsDefault);
         Assert.False(aFirstVertex.IsSame(aLastVertex));
     }
 
@@ -65,13 +65,13 @@ public class TopExpTests
     public void Vertices()
     {
         Shape aBox = MakeBox();
-        var anExp = new Explorer(aBox, ShapeType.Edge);
+        var anExp = new Explorer(aBox, ShapeKind.Edge);
         Assert.True(anExp.More());
         Edge anEdge = ShapeCasts.Edge(anExp.Current());
 
         Exploration.Vertices(anEdge, out Vertex aV1, out Vertex aV2);
-        Assert.False(aV1.IsNull);
-        Assert.False(aV2.IsNull);
+        Assert.False(aV1.IsDefault);
+        Assert.False(aV2.IsDefault);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class TopExpTests
     {
         Shape aBox = MakeBox();
         var anEdgeMap = new IndexedSet<Shape>(ShapeHasher.Instance);
-        Exploration.MapShapes(aBox, ShapeType.Edge, anEdgeMap);
+        Exploration.MapShapes(aBox, ShapeKind.Edge, anEdgeMap);
         Assert.True(anEdgeMap.Count >= 2);
 
         // Find two adjacent edges (sharing a common vertex)
@@ -93,7 +93,7 @@ public class TopExpTests
                 Vertex aCommonVertex = new();
                 if (Exploration.CommonVertex(anEdge1, anEdge2, ref aCommonVertex))
                 {
-                    Assert.False(aCommonVertex.IsNull);
+                    Assert.False(aCommonVertex.IsDefault);
                     isFound = true;
                 }
             }
@@ -109,14 +109,14 @@ public class TopExpTests
 
         int aTotalEdgeRefs = 0;
         int aFaceCount = 0;
-        for (var aFaceExp = new Explorer(aBox, ShapeType.Face); aFaceExp.More(); aFaceExp.Next())
+        for (var aFaceExp = new Explorer(aBox, ShapeKind.Face); aFaceExp.More(); aFaceExp.Next())
         {
             ++aFaceCount;
             int anEdgeCount = 0;
-            for (var anEdgeExp = new Explorer(ShapeCasts.Face(aFaceExp.Current()), ShapeType.Edge); anEdgeExp.More();
+            for (var anEdgeExp = new Explorer(ShapeCasts.Face(aFaceExp.Current()), ShapeKind.Edge); anEdgeExp.More();
                  anEdgeExp.Next())
             {
-                Assert.False(anEdgeExp.Current().IsNull);
+                Assert.False(anEdgeExp.Current().IsDefault);
                 ++anEdgeCount;
                 // Guard against infinite loop
                 Assert.True(anEdgeCount < 100);
@@ -136,10 +136,10 @@ public class TopExpTests
         Shape aBox = MakeBox();
 
         var anExp = new Explorer();
-        for (var aFaceExp = new Explorer(aBox, ShapeType.Face); aFaceExp.More(); aFaceExp.Next())
+        for (var aFaceExp = new Explorer(aBox, ShapeKind.Face); aFaceExp.More(); aFaceExp.Next())
         {
             Face aFace = ShapeCasts.Face(aFaceExp.Current());
-            anExp.Init(aFace, ShapeType.Edge);
+            anExp.Init(aFace, ShapeKind.Edge);
             int anEdgeCount = 0;
             for (; anExp.More(); anExp.Next())
             {
@@ -157,7 +157,7 @@ public class TopExpTests
         Shape aBox = MakeBox();
 
         var anEdgeFaceMap = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(aBox, ShapeType.Edge, ShapeType.Face, anEdgeFaceMap);
+        Exploration.MapShapesAndAncestors(aBox, ShapeKind.Edge, ShapeKind.Face, anEdgeFaceMap);
 
         Assert.Equal(12, anEdgeFaceMap.Count);
 
@@ -183,7 +183,7 @@ public class TopExpTests
         aBuilder.Add(aCompound, aFree);
 
         int aCount = 0;
-        for (var anExp = new Explorer(aCompound, ShapeType.Vertex, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aCompound, ShapeKind.Vertex, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             Assert.True(anExp.Current().IsSame(aFree));
             Assert.Equal(1, anExp.Depth());
@@ -192,23 +192,23 @@ public class TopExpTests
 
         Assert.Equal(1, aCount);
 
-        var anEdgeExp = new Explorer(aCompound, ShapeType.Edge);
+        var anEdgeExp = new Explorer(aCompound, ShapeKind.Edge);
         Assert.Equal(5, anEdgeExp.Depth()); // iterators on the compound, solid, shell, face and wire
-        Assert.True(anEdgeExp.ExploredShape().IsEqual(aCompound));
+        Assert.True(anEdgeExp.ExploredShape().IsSameAndOriented(aCompound));
 
         // a shape simpler than the type to find, and SHAPE, find nothing
-        Assert.False(new Explorer(aFree, ShapeType.Edge).More());
-        Assert.False(new Explorer(aCompound, ShapeType.Shape).More());
+        Assert.False(new Explorer(aFree, ShapeKind.Edge).More());
+        Assert.False(new Explorer(aCompound, ShapeKind.Shape).More());
         // the shape itself when it has the type to find
-        var aSelf = new Explorer(aFree, ShapeType.Vertex);
-        Assert.True(aSelf.More() && aSelf.Current().IsEqual(aFree) && aSelf.Depth() == 0);
+        var aSelf = new Explorer(aFree, ShapeKind.Vertex);
+        Assert.True(aSelf.More() && aSelf.Current().IsSameAndOriented(aFree) && aSelf.Depth() == 0);
     }
 
     [Fact]
     public void Vertices_of_wires()
     {
         Shape aBox = MakeBox();
-        var aWireExp = new Explorer(aBox, ShapeType.Wire);
+        var aWireExp = new Explorer(aBox, ShapeKind.Wire);
         Wire aClosed = ShapeCasts.Wire(aWireExp.Current());
         Exploration.Vertices(aClosed, out Vertex aV1, out Vertex aV2);
         Assert.True(aV1.IsSame(aV2));
@@ -235,7 +235,7 @@ public class TopExpTests
         for (var anIt = new Iterator(theShape); anIt.More(); anIt.Next())
         {
             Shape aChild = anIt.Value();
-            if (aChild.Type == ShapeType.Face)
+            if (aChild.Type == ShapeKind.Face)
             {
                 theFaces.Add(aChild);
             }
@@ -262,7 +262,7 @@ public class TopExpTests
         var anExpected = new List<Shape>();
         WalkFaces(aNested, anExpected);
         var aFound = new List<Shape>();
-        for (var anExp = new Explorer(aNested, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aNested, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFound.Add(anExp.Current());
         }
@@ -270,7 +270,7 @@ public class TopExpTests
         Assert.Equal(anExpected.Count, aFound.Count);
         for (int i = 0; i < aFound.Count; i++)
         {
-            Assert.True(anExpected[i].IsEqual(aFound[i]), $"face {i}");
+            Assert.True(anExpected[i].IsSameAndOriented(aFound[i]), $"face {i}");
         }
     }
 
@@ -278,7 +278,7 @@ public class TopExpTests
     public void Explorer_InitAgain_RestartsAtAnyDepth()
     {
         Shape aBox = MakeBox();
-        var anExp = new Explorer(aBox, ShapeType.Vertex);
+        var anExp = new Explorer(aBox, ShapeKind.Vertex);
         anExp.Next();
         Assert.True(anExp.Depth() > 0);
         anExp.ReInit();
@@ -297,9 +297,9 @@ public class TopExpTests
     public void Explorer_AShapeOfTheTypeToFind_IsItself()
     {
         Shape aBox = MakeBox();
-        var anExp = new Explorer(aBox, ShapeType.Solid);
+        var anExp = new Explorer(aBox, ShapeKind.Solid);
         Assert.True(anExp.More());
-        Assert.True(anExp.Current().IsEqual(aBox));
+        Assert.True(anExp.Current().IsSameAndOriented(aBox));
         anExp.Next();
         Assert.False(anExp.More());
     }
@@ -308,11 +308,11 @@ public class TopExpTests
     public void Explorer_AndIterator_AllocateNothing_OnAPlainShape()
     {
         Shape aBox = MakeBox();
-        var anUnused = new Explorer(aBox, ShapeType.Vertex);
+        var anUnused = new Explorer(aBox, ShapeKind.Vertex);
         anUnused.Next();
         long aBefore = GC.GetAllocatedBytesForCurrentThread();
         int aCount = 0;
-        for (var anExp = new Explorer(aBox, ShapeType.Vertex); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aBox, ShapeKind.Vertex); anExp.More(); anExp.Next())
         {
             aCount++;
         }

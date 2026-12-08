@@ -129,11 +129,11 @@ internal static class Helicoids
         }
 
         bool acrossU;
-        if (s.VDegree == 1 && s.VKnots.Count == 2 && s.Poles.ColumnCount == 2)
+        if (s.VDegree == 1 && s.VKnots.Count == 2 && s.ControlPoints.ColumnCount == 2)
         {
             acrossU = false;
         }
-        else if (s.UDegree == 1 && s.UKnots.Count == 2 && s.Poles.RowCount == 2)
+        else if (s.UDegree == 1 && s.UKnots.Count == 2 && s.ControlPoints.RowCount == 2)
         {
             acrossU = true;
         }
@@ -142,7 +142,7 @@ internal static class Helicoids
             return null;
         }
 
-        Transform3D t = placed.Transformation;
+        Transform3D t = placed.Transform;
         IReadOnlyList<double> knots = acrossU ? s.VKnots : s.UKnots;
         int degree = acrossU ? s.VDegree : s.UDegree;
         IReadOnlyList<double> across = acrossU ? s.UKnots : s.VKnots;
@@ -191,7 +191,7 @@ internal static class Helicoids
             return null;
         }
 
-        Transform3D t = placed.Transformation;
+        Transform3D t = placed.Transform;
         Func<double, Point3D> at = u => b.Value(u).Transformed(t);
         double a0 = b.Knots[0], a1 = b.Knots[^1];
         if ((given ?? Fit(at, a0, a1)) is not { } screw || Angles(screw, at, a0, a1) is not var (theta0, k) || k == 0)
@@ -285,7 +285,7 @@ internal static class Helicoids
         }
 
         var dir = own.A;
-        double angle = dir.Crossed(screw.A).Magnitude, sigma = dir.Dot(screw.A) >= 0 ? 1 : -1;
+        double angle = dir.Cross(screw.A).Magnitude, sigma = dir.Dot(screw.A) >= 0 ? 1 : -1;
         var off = new Vector3D(screw.O, own.O.Translated(own.A * strip.Z0));
         double height = off.Dot(screw.A), apart = (off - screw.A * height).Magnitude;
         double deviation = strip.Deviation + Math.Abs(own.C) * (strip.T1 - strip.T0) + apart + angle * (strip.R0 + Math.Abs(strip.Z0));
@@ -315,7 +315,7 @@ internal static class Helicoids
         Point3D p0 = curve.Value(curve.FirstParameter()), p1 = curve.Value(curve.LastParameter());
         var (r0, theta, z0) = screw.Of(p0);
         var q1 = new Vector3D(screw.O, p1);
-        Vector3D radial = screw.X * Math.Cos(theta) + screw.Y * Math.Sin(theta), normal = screw.A.Crossed(radial);
+        Vector3D radial = screw.X * Math.Cos(theta) + screw.Y * Math.Sin(theta), normal = screw.A.Cross(radial);
         double r1 = q1.Dot(radial), off = Math.Abs(q1.Dot(normal)), z1 = q1.Dot(screw.A);
         if (r0 <= 0 || r1 <= 0 || off > MostDeviation)
         {
@@ -371,7 +371,7 @@ internal static class Helicoids
 
             if (s is CylindricalSurface cs)
             {
-                Cylinder3D cy = cs.Cylinder.Transformed(l.Transformation);
+                Cylinder3D cy = cs.Cylinder.Transformed(l.Transform);
                 if (Coaxial(screw, cy.Axis, cy.XAxis.Direction, cy.Radius, vlo, vhi) is not var (sigma, beta, height, deviation))
                 {
                     continue;
@@ -651,7 +651,7 @@ internal static class Helicoids
         }
 
         var n = new Vector3D(plane.Axis.Direction);
-        double h0 = new Vector3D(plane.Location, screw.O).Dot(n), alpha = n.Dot(screw.X), beta = n.Dot(screw.Y), gamma = n.Dot(screw.A);
+        double h0 = new Vector3D(plane.Origin, screw.O).Dot(n), alpha = n.Dot(screw.X), beta = n.Dot(screw.Y), gamma = n.Dot(screw.A);
         double rho = Math.Sqrt(alpha * alpha + beta * beta), phi = Math.Atan2(beta, alpha);
         double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
         foreach (var (r, zeta) in new[] { (strip.R0, strip.Z0), (strip.R1, strip.Z1) })
@@ -705,14 +705,14 @@ internal static class Helicoids
         double most = 0;
         for (int k = 2; k < n; k++)
         {
-            Vector3D x = first.Crossed(Second(k));
+            Vector3D x = first.Cross(Second(k));
             if (x.Magnitude > most)
             {
                 (most, cross) = (x.Magnitude, x);
             }
         }
 
-        if (!(most > 1e-12 * first.SquareMagnitude) || first.Magnitude < 1e-14)
+        if (!(most > 1e-12 * first.MagnitudeSquared) || first.Magnitude < 1e-14)
         {
             return null;
         }
@@ -727,7 +727,7 @@ internal static class Helicoids
             return null;
         }
 
-        Vector3D e2 = a.Crossed(e1);
+        Vector3D e2 = a.Cross(e1);
         double bx = q1.Magnitude, cx = q2.Dot(e1), cy = q2.Dot(e2);
         double den = 2 * (bx * cy);
         if (Math.Abs(den) < 1e-300)
@@ -745,7 +745,7 @@ internal static class Helicoids
             return null;
         }
 
-        Vector3D x0 = radial.Normalized(), y0 = a.Crossed(x0);
+        Vector3D x0 = radial.Normalized(), y0 = a.Cross(x0);
         var provisional = new Screw(o, a, x0, y0, 0);
         if (Angles(provisional, curve, u0, u1) is not var (theta0, k1) || k1 == 0)
         {
@@ -838,8 +838,8 @@ internal static class Helicoids
     {
         var dir = new Vector3D(axis.Direction);
         double dot = dir.Dot(screw.A), sigma = dot >= 0 ? 1 : -1;
-        double angle = dir.Crossed(screw.A).Magnitude;
-        Point3D middle = axis.Location.Translated(dir * ((v0 + v1) / 2));
+        double angle = dir.Cross(screw.A).Magnitude;
+        Point3D middle = axis.Origin.Translated(dir * ((v0 + v1) / 2));
         var off = new Vector3D(screw.O, middle);
         double height = off.Dot(screw.A);
         double apart = (off - screw.A * height).Magnitude;
@@ -860,7 +860,7 @@ internal static class Helicoids
     private static (double Lo, double Hi)? Range(in Face face, Func<double, double, double> linear)
     {
         double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
-        foreach (Edge e in face.Explore<Edge>())
+        foreach (Edge e in face.SubShapes<Edge>())
         {
             if (Tool.CurveOnSurface(e, face, out double first, out double last) is not { } c)
             {
@@ -905,7 +905,7 @@ internal static class Helicoids
                     return null;
                 }
 
-                return [.. b.Poles.Select(p => (p.X, p.Y))];
+                return [.. b.ControlPoints.Select(p => (p.X, p.Y))];
             }
             default:
                 return null;

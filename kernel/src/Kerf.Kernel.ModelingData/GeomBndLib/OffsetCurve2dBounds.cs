@@ -42,14 +42,14 @@ internal sealed class OffsetCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
 
         Line2D basisLin = line.Line;
         Vector2D normal = new(basisLin.Direction.Y, -basisLin.Direction.X);
-        if (normal.SquareMagnitude <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (normal.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return new Box2d();
         }
 
         normal = normal.Normalized();
         normal *= off.Offset;
-        Point2D loc = basisLin.Location.Translated(normal);
+        Point2D loc = basisLin.Origin.Translated(normal);
         Box2d localBox = Line2dBounds.Box(new Line2D(loc, basisLin.Direction), u1, u2, 0.0);
         localBox.Enlarge(tol);
         return localBox;
@@ -66,20 +66,20 @@ internal sealed class OffsetCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
         Circle2D basisCirc = circle.Circle;
         double uMid = 0.5 * (u1 + u2);
         global::Kerf.Engine.Geometry.ElCLib.D1(uMid, basisCirc, out Point2D p, out Vector2D v1);
-        if (v1.SquareMagnitude <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (v1.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return new Box2d();
         }
 
         Vector2D normal = new(v1.Y, -v1.X);
-        if (normal.SquareMagnitude <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (normal.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return new Box2d();
         }
         normal = normal.Normalized();
 
-        Vector2D radial = new(basisCirc.Location, p);
-        if (radial.SquareMagnitude <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        Vector2D radial = new(basisCirc.Origin, p);
+        if (radial.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return new Box2d();
         }
@@ -101,7 +101,7 @@ internal sealed class OffsetCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
         }
         else if (Math.Abs(newRadius) <= global::Kerf.Engine.Foundation.Precision.Confusion())
         {
-            localBox.Add(basisCirc.Location);
+            localBox.Add(basisCirc.Origin);
         }
         else
         {

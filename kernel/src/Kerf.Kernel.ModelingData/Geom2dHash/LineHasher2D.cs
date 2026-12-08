@@ -19,8 +19,8 @@ internal readonly struct LineHasher2D(double theCompTolerance, double theHashTol
         var dirHasher = new DirectionHasher2D(CompTolerance, HashTolerance);
         ReadOnlySpan<ulong> hashes =
         [
-            pointHasher.Hash(line.Position.Location),
-            dirHasher.Hash(line.Position.Direction)
+            pointHasher.Hash(line.Axis.Origin),
+            dirHasher.Hash(line.Axis.Direction)
         ];
         return HashUtils.HashBytes(hashes);
     }
@@ -30,7 +30,7 @@ internal readonly struct LineHasher2D(double theCompTolerance, double theHashTol
     {
         var pointHasher = new PointHasher2D(CompTolerance, HashTolerance);
         var dirHasher = new DirectionHasher2D(CompTolerance, HashTolerance);
-        return pointHasher.IsEqual(line1.Position.Location, line2.Position.Location)
-               && dirHasher.IsEqual(line1.Position.Direction, line2.Position.Direction);
+        return pointHasher.IsEqual(line1.Axis.Origin, line2.Axis.Origin)
+               && dirHasher.IsEqual(line1.Axis.Direction, line2.Axis.Direction);
     }
 }

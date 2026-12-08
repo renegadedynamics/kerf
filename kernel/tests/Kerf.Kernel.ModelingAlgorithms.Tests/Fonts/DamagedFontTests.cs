@@ -21,20 +21,20 @@ public class DamagedFontTests
     public void A_truncated_font_is_malformed(int length)
     {
         byte[] bytes = TestFonts.Bytes("KerfTestGlyf.ttf")[..length];
-        Assert.Equal(Font.Malformed, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Error!.Code);
     }
 
     [Fact]
     public void Data_that_isnt_a_font_is_unsupported()
     {
-        Assert.Equal(Font.Unsupported, Read("Not a font at all, just text."u8.ToArray()).Error!.Code);
+        Assert.Equal(FontDiagnostics.Unsupported, Read("Not a font at all, just text."u8.ToArray()).Error!.Code);
         byte[] woff = TestFonts.Bytes("KerfTestGlyf.ttf");
         "wOFF"u8.CopyTo(woff);
         Result<Font> read = Read(woff);
-        Assert.Equal(Font.Unsupported, read.Error!.Code);
+        Assert.Equal(FontDiagnostics.Unsupported, read.Error!.Code);
         Assert.Contains("WOFF", read.Error.Message, StringComparison.Ordinal);
         "typ1"u8.CopyTo(woff);
-        Assert.Equal(Font.Unsupported, Read(woff).Error!.Code);
+        Assert.Equal(FontDiagnostics.Unsupported, Read(woff).Error!.Code);
     }
 
     [Fact]
@@ -42,9 +42,9 @@ public class DamagedFontTests
     {
         byte[] bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
         TestFonts.PutU32(bytes, 12 + 8, 0x7FFFFFF0); // the first table's offset
-        Assert.Equal(Font.Malformed, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Error!.Code);
         TestFonts.PutU32(bytes, 12 + 8, 0xFFFFFFF0); // past what an int holds
-        Assert.Equal(Font.Malformed, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Error!.Code);
     }
 
     [Fact]
@@ -52,23 +52,23 @@ public class DamagedFontTests
     {
         byte[] bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
         TestFonts.PutU16(bytes, 4, 0xFFFF); // tables
-        Assert.Equal(Font.LimitExceeded, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.LimitExceeded, Read(bytes).Error!.Code);
 
         byte[] collection = TestFonts.Collection(TestFonts.Bytes("KerfTestGlyf.ttf"));
         TestFonts.PutU32(collection, 8, 0xFFFFFFFF); // fonts in the collection
-        Assert.Equal(Font.LimitExceeded, Font.ReadCollection(new MemoryStream(collection)).Error!.Code);
+        Assert.Equal(FontDiagnostics.LimitExceeded, Font.ReadCollection(new MemoryStream(collection)).Error!.Code);
         TestFonts.PutU32(collection, 8, 0);
-        Assert.Equal(Font.Malformed, Font.ReadCollection(new MemoryStream(collection)).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Font.ReadCollection(new MemoryStream(collection)).Error!.Code);
 
         bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
         (int cmap, _) = TestFonts.Table(bytes, "cmap");
         TestFonts.PutU16(bytes, cmap + 2, 0xFFFF); // encoding records
-        Assert.Equal(Font.Malformed, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Error!.Code);
 
         bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
         (int hhea, _) = TestFonts.Table(bytes, "hhea");
         TestFonts.PutU16(bytes, hhea + 34, 0xFFFF); // horizontal metrics
-        Assert.Equal(Font.Malformed, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Error!.Code);
     }
 
     [Fact]
@@ -76,29 +76,29 @@ public class DamagedFontTests
     {
         byte[] bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
         Rename(bytes, "head", "hea_");
-        Assert.Equal(Font.Malformed, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Error!.Code);
 
         bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
         Rename(bytes, "glyf", "gly_");
         Result<Font> read = Read(bytes);
-        Assert.Equal(Font.Unsupported, read.Error!.Code);
+        Assert.Equal(FontDiagnostics.Unsupported, read.Error!.Code);
         Assert.Contains("no outlines", read.Error.Message, StringComparison.Ordinal);
 
         bytes = TestFonts.Bytes("KerfTestCff.otf");
         Rename(bytes, "CFF ", "CFF2");
-        Assert.Equal(Font.Unsupported, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Unsupported, Read(bytes).Error!.Code);
 
         bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
         Rename(bytes, "cmap", "cma_");
-        Assert.Equal(Font.Malformed, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Error!.Code);
 
         bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
         (int head, _) = TestFonts.Table(bytes, "head");
         TestFonts.PutU16(bytes, head + 18, 1); // units per em
-        Assert.Equal(Font.Malformed, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Error!.Code);
         TestFonts.PutU16(bytes, head + 18, 2048);
         TestFonts.PutU16(bytes, head + 50, 7); // loca's format
-        Assert.Equal(Font.Malformed, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Error!.Code);
     }
 
     [Fact]
@@ -106,24 +106,24 @@ public class DamagedFontTests
     {
         byte[] bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
         Font good = Font.Read(new MemoryStream(bytes)).Value;
-        int m = good.GlyphOf('M');
+        int m = good.GlyphIndex('M');
         TestFonts.PutU16(bytes, TestFonts.GlyphOffset(bytes, m) + 12, m); // its first component, M itself
         Font font = Read(bytes).Value;
         Result<GlyphOutline> outline = HangGuard.Within(TimeSpan.FromSeconds(10), () => font.Outline(m));
-        Assert.Equal(Font.LimitExceeded, outline.Error!.Code);
+        Assert.Equal(FontDiagnostics.LimitExceeded, outline.Error!.Code);
         Assert.Contains(nameof(FontReadLimits.MaxCompositeDepth), outline.Error.Message, StringComparison.Ordinal);
         // The font's other glyphs still read
-        Assert.True(font.Outline(font.GlyphOf('o')).IsSuccess);
+        Assert.True(font.Outline(font.GlyphIndex('o')).IsSuccess);
         // And the text fails with the font's diagnostic
-        Assert.Equal(Font.LimitExceeded, TextShapes.Make(font, "M", 10).Error!.Code);
+        Assert.Equal(FontDiagnostics.LimitExceeded, TextShapes.Make(font, "M", 10).Error!.Code);
     }
 
     [Fact]
     public void A_glyph_past_the_point_limit_fails()
     {
         Font font = Read(TestFonts.Bytes("KerfTestGlyf.ttf"), new FontReadLimits { MaxOutlinePoints = 20 }).Value;
-        Assert.True(font.Outline(font.GlyphOf('o')).IsSuccess);    // 16 points
-        Assert.Equal(Font.LimitExceeded, font.Outline(font.GlyphOf('M')).Error!.Code); // 50 points
+        Assert.True(font.Outline(font.GlyphIndex('o')).IsSuccess);    // 16 points
+        Assert.Equal(FontDiagnostics.LimitExceeded, font.Outline(font.GlyphIndex('M')).Error!.Code); // 50 points
     }
 
     [Fact]
@@ -131,41 +131,41 @@ public class DamagedFontTests
     {
         byte[] bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
         Font good = Read(bytes).Value;
-        int o = good.GlyphOf('o');
+        int o = good.GlyphIndex('o');
         int at = TestFonts.GlyphOffset(bytes, o);
         TestFonts.PutU16(bytes, at + 10, 40000); // its first contour's end, past its data
         Font font = Read(bytes).Value;
-        Assert.Equal(Font.Malformed, font.Outline(o).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, font.Outline(o).Error!.Code);
 
         bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
         TestFonts.PutU16(bytes, at + 12, 1); // its second contour ends before its first
-        Assert.Equal(Font.Malformed, Read(bytes).Value.Outline(o).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Value.Outline(o).Error!.Code);
 
         // A component's matched point past the points so far
         bytes = TestFonts.Bytes("KerfTestGlyf.ttf");
-        int q = good.GlyphOf('Q');
+        int q = good.GlyphIndex('Q');
         int qAt = TestFonts.GlyphOffset(bytes, q);
         int second = qAt + 10 + 4 + 2;            // o's component (flags, glyph, two byte arguments)
         bytes[second + 4] = 200;                   // the bar's first argument: point 200 of o, which has 16
-        Assert.Equal(Font.Malformed, Read(bytes).Value.Outline(q).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Value.Outline(q).Error!.Code);
     }
 
     [Fact]
     public void A_CFF_subroutine_that_calls_itself_fails_at_the_nesting_limit()
     {
         Font font = Read(TestFonts.Bytes("KerfTestCffLoop.otf")).Value;
-        Result<GlyphOutline> outline = HangGuard.Within(TimeSpan.FromSeconds(10), () => font.Outline(font.GlyphOf('A')));
-        Assert.Equal(Font.Malformed, outline.Error!.Code);
+        Result<GlyphOutline> outline = HangGuard.Within(TimeSpan.FromSeconds(10), () => font.Outline(font.GlyphIndex('A')));
+        Assert.Equal(FontDiagnostics.Malformed, outline.Error!.Code);
         Assert.Contains("deeper than 10", outline.Error.Message, StringComparison.Ordinal);
-        Assert.True(font.Outline(font.GlyphOf('B')).IsSuccess);
+        Assert.True(font.Outline(font.GlyphIndex('B')).IsSuccess);
     }
 
     [Fact]
     public void A_CFF_glyph_past_the_operation_limit_fails()
     {
         Font font = Read(TestFonts.Bytes("KerfTestCff.otf"), new FontReadLimits { MaxCharStringOperations = 10 }).Value;
-        Result<GlyphOutline> outline = font.Outline(font.GlyphOf('B'));
-        Assert.Equal(Font.LimitExceeded, outline.Error!.Code);
+        Result<GlyphOutline> outline = font.Outline(font.GlyphIndex('B'));
+        Assert.Equal(FontDiagnostics.LimitExceeded, outline.Error!.Code);
         Assert.Contains(nameof(FontReadLimits.MaxCharStringOperations), outline.Error.Message, StringComparison.Ordinal);
     }
 
@@ -175,12 +175,12 @@ public class DamagedFontTests
         byte[] bytes = TestFonts.Bytes("KerfTestCff.otf");
         (int cff, _) = TestFonts.Table(bytes, "CFF ");
         bytes[cff] = 2; // CFF2's version
-        Assert.Equal(Font.Unsupported, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Unsupported, Read(bytes).Error!.Code);
 
         bytes = TestFonts.Bytes("KerfTestCff.otf");
         int names = bytes[cff + 2];
         bytes[cff + names + 2] = 9; // the name INDEX's offset size
-        Assert.Equal(Font.Malformed, Read(bytes).Error!.Code);
+        Assert.Equal(FontDiagnostics.Malformed, Read(bytes).Error!.Code);
     }
 
     // A font's every structure, damaged at random: whatever reading it, its glyphs, its kerning or a text in it gives, it is
@@ -242,7 +242,7 @@ public class DamagedFontTests
 
         foreach (int c in "AVBo| Zxé")
         {
-            _ = font.GlyphOf(c);
+            _ = font.GlyphIndex(c);
         }
 
         Result<Shape> text = TextShapes.Make(font, "AVo", 10);

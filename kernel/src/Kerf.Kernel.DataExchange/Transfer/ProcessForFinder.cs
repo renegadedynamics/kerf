@@ -548,7 +548,7 @@ internal class ProcessForFinder : Transient
     /// Binds a starting object with a Transient Result. Uses a SimpleBinderOfTransient to work. If there is already
     /// one but with no Result set, sets its Result.
     /// </summary>
-    public void BindTransient(Finder? start, Transient? res)
+    public void BindTransient(Finder? start, ITransient? res)
     {
         if (res is null)
         {
@@ -580,7 +580,7 @@ internal class ProcessForFinder : Transient
     /// Returns the Result of the Transfer of an object <paramref name="start"/> as a Transient Result. Returns a Null
     /// Handle if there is no Transient Result. Supposes that Binding is done with a SimpleBinderOfTransient.
     /// </summary>
-    public Transient? FindTransient(Finder? start)
+    public ITransient? FindTransient(Finder? start)
     {
         SimpleBinderOfTransient? binder = Find(start) as SimpleBinderOfTransient;
         if (binder is null)
@@ -643,7 +643,7 @@ internal class ProcessForFinder : Transient
     /// transient result IsKind(atype). Returns True and fills <paramref name="val"/> if found. Else, returns False
     /// (<paramref name="val"/> is not touched, not even nullified).
     /// </summary>
-    public bool FindTypedTransient(Finder? start, Type? atype, ref Transient? val)
+    public bool FindTypedTransient(Finder? start, Type? atype, ref ITransient? val)
     {
         return GetTypedTransient(Find(start), atype, ref val);
     }
@@ -652,22 +652,22 @@ internal class ProcessForFinder : Transient
     /// Searches for a transient result recorded in a Binder, whatever this Binder is recorded or not in this process.
     /// Strictly equivalent to <see cref="SimpleBinderOfTransient.GetTypedResult"/>.
     /// </summary>
-    public bool GetTypedTransient(Binder? binder, Type? atype, ref Transient? val)
+    public bool GetTypedTransient(Binder? binder, Type? atype, ref ITransient? val)
     {
         return SimpleBinderOfTransient.GetTypedResult(binder, atype, ref val);
     }
 
     /// <summary>Safe variant for arbitrary type of argument (OCCT's template).</summary>
-    public bool FindTypedTransient<T>(Finder? start, Type? atype, ref T? val) where T : Transient
+    public bool FindTypedTransient<T>(Finder? start, Type? atype, ref T? val) where T : class, ITransient
     {
-        Transient? aVal = val;
+        ITransient? aVal = val;
         return FindTypedTransient(start, atype, ref aVal) && (val = aVal as T) is not null;
     }
 
     /// <summary>Safe variant for arbitrary type of argument (OCCT's template).</summary>
-    public bool GetTypedTransient<T>(Binder? start, Type? atype, ref T? val) where T : Transient
+    public bool GetTypedTransient<T>(Binder? start, Type? atype, ref T? val) where T : class, ITransient
     {
-        Transient? aVal = val;
+        ITransient? aVal = val;
         return GetTypedTransient(start, atype, ref aVal) && (val = aVal as T) is not null;
     }
 

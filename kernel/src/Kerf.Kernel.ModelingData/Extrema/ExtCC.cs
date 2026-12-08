@@ -198,7 +198,7 @@ internal class ExtCC
         }
         else
         {
-            _mydist11 = _p1f.SquareDistanceTo(_p2f);
+            _mydist11 = _p1f.DistanceSquaredTo(_p2f);
         }
         if (global::Kerf.Engine.Foundation.Precision.IsInfinite(u11) || global::Kerf.Engine.Foundation.Precision.IsInfinite(u22))
         {
@@ -206,7 +206,7 @@ internal class ExtCC
         }
         else
         {
-            _mydist12 = _p1f.SquareDistanceTo(_p2l);
+            _mydist12 = _p1f.DistanceSquaredTo(_p2l);
         }
         if (global::Kerf.Engine.Foundation.Precision.IsInfinite(u12) || global::Kerf.Engine.Foundation.Precision.IsInfinite(u21))
         {
@@ -214,7 +214,7 @@ internal class ExtCC
         }
         else
         {
-            _mydist21 = _p1l.SquareDistanceTo(_p2f);
+            _mydist21 = _p1l.DistanceSquaredTo(_p2f);
         }
         if (global::Kerf.Engine.Foundation.Precision.IsInfinite(u12) || global::Kerf.Engine.Foundation.Precision.IsInfinite(u22))
         {
@@ -222,7 +222,7 @@ internal class ExtCC
         }
         else
         {
-            _mydist22 = _p1l.SquareDistanceTo(_p2l);
+            _mydist22 = _p1l.DistanceSquaredTo(_p2l);
         }
 
         // Depending on the types of curves, the algorithm is chosen:

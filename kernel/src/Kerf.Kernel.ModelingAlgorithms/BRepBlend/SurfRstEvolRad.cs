@@ -183,12 +183,12 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         _surf.D2(x[1], x[2], out _pts, out d1u1, out d1v1, out Vector3D d2u1, out Vector3D d2v1, out Vector3D d2uv1);
         _cons.D2(x[3], out _ptrst, out _drst, out _d2rst);
 
-        Vector3D ns = d1u1.Crossed(d1v1);
+        Vector3D ns = d1u1.Cross(d1v1);
         _invnorm = ConstRad.InverseNorm(ns);
         _nn = _invnorm * ns;
         _center = _pts.Translated(-_ray * _nn);
-        _dnu = -ConstRad.UnitNormalD1(_nn, _invnorm, d2u1.Crossed(d1v1).Added(d1u1.Crossed(d2uv1)));
-        _dnv = -ConstRad.UnitNormalD1(_nn, _invnorm, d2uv1.Crossed(d1v1).Added(d1u1.Crossed(d2v1)));
+        _dnu = -ConstRad.UnitNormalD1(_nn, _invnorm, d2u1.Cross(d1v1).Added(d1u1.Cross(d2uv1)));
+        _dnv = -ConstRad.UnitNormalD1(_nn, _invnorm, d2uv1.Cross(d1v1).Added(d1u1.Cross(d2v1)));
 
         _invnormrst = ConstRad.InverseNorm(_drst);
         _trst = _invnormrst * _drst;
@@ -200,7 +200,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         Vector3D corde = new(_ptrst, _center);
         f[1] = (_nplan.XYZ().Dot(_pts.XYZ()) + _nplan.XYZ().Dot(_ptrst.XYZ())) / 2 + _d;
         f[2] = corde.Dot(_trst);
-        f[3] = corde.SquareMagnitude - _ray * _ray;
+        f[3] = corde.MagnitudeSquared - _ray * _ray;
     }
 
     private void BallDerivatives(Matrix d, in Vector3D d1u1, in Vector3D d1v1)
@@ -307,7 +307,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         _normtg = _d1gui.Magnitude;
         _nplan = _d1gui.Normalized();
         _d = -_nplan.XYZ().Dot(_ptgui.XYZ());
-        return Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+        return Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
     }
 
     // The derivative of the ball's centre along the walk at prm and x, with the walk's derivative of x, the function
@@ -327,9 +327,9 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         }
 
         resol.Solve(dx);
-        Vector3D tgs = Vector3D.LinearForm(dx[1], d1u1, dx[2], d1v1);
-        Vector3D dnw = Vector3D.LinearForm(dx[1], _dnu, dx[2], _dnv);
-        dc = Vector3D.LinearForm(_ray, dnw, _dray, -_nn, tgs);
+        Vector3D tgs = Vector3D.LinearCombination(dx[1], d1u1, dx[2], d1v1);
+        Vector3D dnw = Vector3D.LinearCombination(dx[1], _dnu, dx[2], _dnv);
+        dc = Vector3D.LinearCombination(_ray, dnw, _dray, -_nn, tgs);
         return true;
     }
 
@@ -367,10 +367,10 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         d2ray = _sg1 * d2ray;
 
         // The reversed unit normal's second derivatives, from those of d1u ^ d1v
-        Vector3D nu = d2u.Crossed(d1v).Added(d1u.Crossed(d2uv)), nv = d2uv.Crossed(d1v).Added(d1u.Crossed(d2v));
-        Vector3D nuu = d3u.Crossed(d1v) + 2 * d2u.Crossed(d2uv) + d1u.Crossed(d3uuv);
-        Vector3D nuv = d3uuv.Crossed(d1v) + d2u.Crossed(d2v) + d1u.Crossed(d3uvv);
-        Vector3D nvv = d3uvv.Crossed(d1v) + 2 * d2uv.Crossed(d2v) + d1u.Crossed(d3v);
+        Vector3D nu = d2u.Cross(d1v).Added(d1u.Cross(d2uv)), nv = d2uv.Cross(d1v).Added(d1u.Cross(d2v));
+        Vector3D nuu = d3u.Cross(d1v) + 2 * d2u.Cross(d2uv) + d1u.Cross(d3uuv);
+        Vector3D nuv = d3uuv.Cross(d1v) + d2u.Cross(d2v) + d1u.Cross(d3uvv);
+        Vector3D nvv = d3uvv.Cross(d1v) + 2 * d2uv.Cross(d2v) + d1u.Cross(d3v);
         Vector3D dnuu = -ConstRad.UnitNormalD2(_nn, _invnorm, nu, nu, nuu);
         Vector3D dnuv = -ConstRad.UnitNormalD2(_nn, _invnorm, nu, nv, nuv);
         Vector3D dnvv = -ConstRad.UnitNormalD2(_nn, _invnorm, nv, nv, nvv);
@@ -378,12 +378,12 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         Vector3D d2nplan = ConstRad.UnitNormalD2(_nplan, 1.0 / _normtg, _d2gui, _d2gui, d3gui);
 
         // Each quantity's derivative along the walk
-        Vector3D tgs = Vector3D.LinearForm(up, d1u, vp, d1v);
-        Vector3D wd1u = Vector3D.LinearForm(up, d2u, vp, d2uv), wd1v = Vector3D.LinearForm(up, d2uv, vp, d2v);
-        Vector3D dnw = Vector3D.LinearForm(up, _dnu, vp, _dnv);
-        Vector3D wdnu = Vector3D.LinearForm(up, dnuu, vp, dnuv), wdnv = Vector3D.LinearForm(up, dnuv, vp, dnvv);
+        Vector3D tgs = Vector3D.LinearCombination(up, d1u, vp, d1v);
+        Vector3D wd1u = Vector3D.LinearCombination(up, d2u, vp, d2uv), wd1v = Vector3D.LinearCombination(up, d2uv, vp, d2v);
+        Vector3D dnw = Vector3D.LinearCombination(up, _dnu, vp, _dnv);
+        Vector3D wdnu = Vector3D.LinearCombination(up, dnuu, vp, dnuv), wdnv = Vector3D.LinearCombination(up, dnuv, vp, dnvv);
         Vector3D wptrst = tp * _drst, wdrst = tp * _d2rst, wtrst = tp * _dtrst, wdtrst = tp * d2trst;
-        Vector3D dc = Vector3D.LinearForm(_ray, dnw, _dray, -_nn, tgs);
+        Vector3D dc = Vector3D.LinearCombination(_ray, dnw, _dray, -_nn, tgs);
         Vector3D corde = new(_ptrst, _center), wcorde = dc - wptrst;
         Vector3D dcu = d1u + _ray * _dnu, dcv = d1v + _ray * _dnv;
         Vector3D wdcu = wd1u + _dray * _dnu + _ray * wdnu, wdcv = wd1v + _dray * _dnv + _ray * wdnv;
@@ -590,7 +590,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
             _prmrst = sol[3];
             _pt2drst = _rst.Value(_prmrst);
             d1 = _drst;
-            dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+            dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
             GuideSecondMember(secmember, dnplan);
 
             // The ball's (decision 2158): the reversed unit normal, and the centre's chord to the restriction.
@@ -621,7 +621,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
 
             if (!_istangent)
             {
-                _tgs = Vector3D.LinearForm(secmember[1], d1u1, secmember[2], d1v1);
+                _tgs = Vector3D.LinearCombination(secmember[1], d1u1, secmember[2], d1v1);
                 _tgrst = secmember[3] * d1;
                 _tg2ds = _tg2ds.WithCoord(secmember[1], secmember[2]);
                 _surfrst.D1(_pt2drst.X, _pt2drst.Y, out bid, out d1urst, out d1vrst);
@@ -635,8 +635,8 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
             bool hasEnvelope = false;
             if (!_istangent)
             {
-                Vector3D dnw = Vector3D.LinearForm(secmember[1], _dnu, secmember[2], _dnv);
-                hasEnvelope = Envelope(Vector3D.LinearForm(_ray, dnw, _dray, ns, _tgs), out envelope);
+                Vector3D dnw = Vector3D.LinearCombination(secmember[1], _dnu, secmember[2], _dnv);
+                hasEnvelope = Envelope(Vector3D.LinearCombination(_ray, dnw, _dray, ns, _tgs), out envelope);
             }
 
             // update of maxang
@@ -647,7 +647,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
             ns2 = -resul.Normalized();
 
             cosa = ns.Dot(ns2);
-            sina = _nplan.Dot(ns.Crossed(ns2));
+            sina = _nplan.Dot(ns.Cross(ns2));
             if (_choix % 2 != 0)
             {
                 sina = -sina; // nplan is changed to -nplan
@@ -746,7 +746,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         double norm;
 
         _surf.D1(sol[1], sol[2], out bid, out d1u, out d1v);
-        ns = d1u.Crossed(d1v);
+        ns = d1u.Cross(d1v);
 
         // The ball's (decision 2158): the centre along the surface's own normal, the section in the plane square to
         // that normal and to the centre's chord to the restriction, the reference surface's normal projected into it.
@@ -757,7 +757,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         {
             nsInPlane = nsInPlane.Reversed();
         }
-        tgS = np.Crossed(new Vector3D(center, bid));
+        tgS = np.Cross(new Vector3D(center, bid));
         if (_choix % 2 == 1)
         {
             tgS = tgS.Reversed();
@@ -765,7 +765,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         double u, v;
         _rstref!.Value(sol[3]).Coord(out u, out v);
         _surfref!.D1(u, v, out bid, out d1u, out d1v);
-        nRst = d1u.Crossed(d1v);
+        nRst = d1u.Cross(d1v);
         nRstInPlane = nRst - np.Dot(nRst) * np;
         norm = nRstInPlane.Magnitude;
         if (norm < Eps)
@@ -778,7 +778,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         {
             nRstInPlane = nRstInPlane.Reversed();
         }
-        tgRst = np.Crossed(centptrst);
+        tgRst = np.Cross(centptrst);
         if (_choix % 2 == 1)
         {
             tgRst = tgRst.Reversed();
@@ -838,13 +838,13 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         {
             Vector3D plane = e.Plane;
             c = c.WithRadius(e.Radius);
-            c = c.WithPosition(new Frame3D(e.Centre, new Direction3D(plane), new Direction3D(e.N1)));
+            c = c.WithFrame(new Frame3D(e.Centre, new Direction3D(plane), new Direction3D(e.N1)));
             pdeb = 0;
             pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _ptrst);
             if (pfin > 1.5 * M_PI)
             {
                 plane = plane.Reversed();
-                c = c.WithPosition(new Frame3D(e.Centre, new Direction3D(plane), new Direction3D(e.N1)));
+                c = c.WithFrame(new Frame3D(e.Centre, new Direction3D(plane), new Direction3D(e.N1)));
                 pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _ptrst);
             }
             if (pfin < global::Kerf.Engine.Foundation.Precision.PConfusion())
@@ -862,7 +862,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         _ptrst = _cons.Value(w);
 
         // The ball's circle (decision 2158): the surface's own normal, the plane square to it and to the chord.
-        ns = d1u1.Crossed(d1v1);
+        ns = d1u1.Cross(d1v1);
         ns = -ConstRad.InverseNorm(ns) * ns;
         center = center.WithXYZ(_pts.XYZ() + _ray * ns.XYZ());
         np = ConstRad.SectionNormal(ns, new Vector3D(center, _ptrst), np);
@@ -878,7 +878,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
             np = np.Reversed();
         }
 
-        c = c.WithPosition(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
+        c = c.WithFrame(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
         pdeb = 0; // ElCLib::Parameter(C,pts);
         pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _ptrst);
 
@@ -886,7 +886,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         if (pfin > 1.5 * M_PI)
         {
             np = np.Reversed();
-            c = c.WithPosition(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
+            c = c.WithFrame(new Frame3D(center, new Direction3D(np), new Direction3D(ns)));
             pfin = global::Kerf.Engine.Geometry.ElCLib.Parameter(c, _ptrst);
         }
         if (pfin < global::Kerf.Engine.Foundation.Precision.PConfusion())
@@ -1042,7 +1042,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         }
 
         // The ball's circle (decision 2158): the surface's own normal, the plane square to it and to the chord.
-        ns = d1u1.Crossed(d1v1);
+        ns = d1u1.Cross(d1v1);
         ns = -ConstRad.InverseNorm(ns) * ns;
 
         center = center.WithXYZ(_pts.XYZ() + _ray * ns.XYZ());
@@ -1096,7 +1096,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         _dray = _sg1 * _dray;
         _normtg = _d1gui.Magnitude;
         _nplan = _d1gui.Normalized();
-        dnplan = Vector3D.LinearForm(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
+        dnplan = Vector3D.LinearCombination(1.0 / _normtg, _d2gui, -1.0 / _normtg * (_nplan.Dot(_d2gui)), _nplan);
 
         p.ParametersOnS(out sol[1], out sol[2]);
         sol[3] = _prmrst = p.ParameterOnC();
@@ -1137,15 +1137,15 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         ns2 = -resul.Normalized();
         if (!istgt)
         {
-            _tgs = Vector3D.LinearForm(secmember[1], d1u1, secmember[2], d1v1);
+            _tgs = Vector3D.LinearCombination(secmember[1], d1u1, secmember[2], d1v1);
             _tgrst = secmember[3] * d1;
 
             // The normal's derivative along the walk, then the unit chord's.
-            dnw = Vector3D.LinearForm(secmember[1], _dnu, secmember[2], _dnv);
-            dn2w = Vector3D.LinearForm(_ray, dnw, -1.0, _tgrst, _tgs);
-            dn2w = Vector3D.LinearForm(_dray, ns, dn2w);
+            dnw = Vector3D.LinearCombination(secmember[1], _dnu, secmember[2], _dnv);
+            dn2w = Vector3D.LinearCombination(_ray, dnw, -1.0, _tgrst, _tgs);
+            dn2w = Vector3D.LinearCombination(_dray, ns, dn2w);
             dn2w = ConstRad.InverseNorm(resul) * dn2w;
-            dn2w = Vector3D.LinearForm(ns2.Dot(dn2w), ns2, -1.0, dn2w);
+            dn2w = Vector3D.LinearCombination(ns2.Dot(dn2w), ns2, -1.0, dn2w);
         }
 
         // Tops 2D
@@ -1182,7 +1182,7 @@ internal class SurfRstEvolRad : SurfRstFunction, IEnvelopeSections
         if (!istgt && second)
         {
             Vector3D zero = new();
-            tgct = Vector3D.LinearForm(_ray, dnw, _dray, ns, _tgs);
+            tgct = Vector3D.LinearCombination(_ray, dnw, _dray, ns, _tgs);
             _tevol.D2(OnGuide(prm), out _, out _, out double d2ray);
             double f1 = _ray > 0.0 ? -1.0 : 1.0;
             _tilt.At(prm, out double tilt, out double dtilt, out _);

@@ -25,7 +25,7 @@ internal static class OffsetCurveUtils2D
     /// </summary>
     internal static bool CalculateD0(ref Point2D value, in Vector2D d1, double offset)
     {
-        if (d1.SquareMagnitude <= Constants.Resolution())
+        if (d1.MagnitudeSquared <= Constants.Resolution())
         {
             return false;
         }
@@ -293,7 +293,7 @@ internal static class OffsetCurveUtils2D
         do
         {
             v = curve.EvalDN(theU, ++index);
-        } while ((v.SquareMagnitude <= tol) && index < maxDerivOrder);
+        } while ((v.MagnitudeSquared <= tol) && index < maxDerivOrder);
 
         double u;
 
@@ -368,7 +368,7 @@ internal static class OffsetCurveUtils2D
         do
         {
             v = curve.EvalDN(theU, ++index);
-        } while ((v.SquareMagnitude <= tol) && index < maxDerivOrder);
+        } while ((v.MagnitudeSquared <= tol) && index < maxDerivOrder);
 
         double u;
 
@@ -443,7 +443,7 @@ internal static class OffsetCurveUtils2D
         Vector2D d3 = d3Result.D3;
 
         bool isDirectionChange = false;
-        if (d1.SquareMagnitude <= Constants.Resolution())
+        if (d1.MagnitudeSquared <= Constants.Resolution())
         {
             Vector2D dummyD4 = new Vector2D();
             if (!AdjustDerivative(basisCurve, 3, u, ref d1, ref d2, ref d3, ref dummyD4, out isDirectionChange))
@@ -472,7 +472,7 @@ internal static class OffsetCurveUtils2D
         Vector2D d4 = basisCurve.EvalDN(u, 4);
 
         bool isDirectionChange = false;
-        if (d1.SquareMagnitude <= Constants.Resolution())
+        if (d1.MagnitudeSquared <= Constants.Resolution())
         {
             if (!AdjustDerivative(basisCurve, 4, u, ref d1, ref d2, ref d3, ref d4, out isDirectionChange))
             {
@@ -546,7 +546,7 @@ internal static class OffsetCurveUtils2D
         Vector2D d3 = d3Result.D3;
 
         bool isDirectionChange = false;
-        if (d1.SquareMagnitude <= Constants.Resolution())
+        if (d1.MagnitudeSquared <= Constants.Resolution())
         {
             Vector2D dummyD4 = new Vector2D();
             if (!AdjustDerivative(basisCurve, 3, u, ref d1, ref d2, ref d3, ref dummyD4, out isDirectionChange))
@@ -575,7 +575,7 @@ internal static class OffsetCurveUtils2D
         Vector2D d4 = basisCurve.EvalDN(u, 4);
 
         bool isDirectionChange = false;
-        if (d1.SquareMagnitude <= Constants.Resolution())
+        if (d1.MagnitudeSquared <= Constants.Resolution())
         {
             if (!AdjustDerivative(basisCurve, 4, u, ref d1, ref d2, ref d3, ref d4, out isDirectionChange))
             {

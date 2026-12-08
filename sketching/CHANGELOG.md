@@ -6,6 +6,46 @@ may break the API.
 
 ## Unreleased
 
+### The public rename (unit R1)
+
+The public names follow one set of rules (the rename specification, `docs/name-map/`): American spelling, one name per
+concept, no OCCT protocol or abbreviation, `Minimum`/`Maximum` for a value's extremes, `…Kind` for classifying enums,
+participles for copies, and one holder per area for the diagnostic codes, each code's string its holder's prefix and its
+name in kebab case. **Nothing that is persisted changes:** no file format holds a Kerf name; Swarf's files hold its own keys.
+The full list, old to new, is `docs/name-map/renames/0.11.0.tsv` (parameters included); the table below has this package's
+types, members, enum members and codes. Every public name is in `docs/name-map/public.tsv`, with OCCT's and build123d's.
+
+What changes: `SketchCodes` is `SketchingDiagnostics`; `SketchSolution.Issues` is `Diagnostics` and `MaxResidual`
+`MaximumResidual`; an ellipse's `Major` is `MajorAxisEnd`; `WithDriven` is `AsDriven`. No code string changes.
+
+Migration, old to new:
+
+| Kind | Old | New |
+|---|---|---|
+| Type | `Kerf.Sketching.SketchCodes` | `Kerf.Sketching.SketchingDiagnostics` |
+| Member | `Kerf.Sketching.ConstrainedSketch.Sweep` | `SweepAngle` |
+| Member | `Kerf.Sketching.ConstrainedSketch.WithDriven` | `AsDriven` |
+| Member | `Kerf.Sketching.SketchConstraint.IsImage` | `IsCopy` |
+| Member | `Kerf.Sketching.SketchEllipse.Major` | `MajorAxisEnd` |
+| Member | `Kerf.Sketching.SketchEllipseArc.Major` | `MajorAxisEnd` |
+| Member | `Kerf.Sketching.SketchSolution.Issues` | `Diagnostics` |
+| Member | `Kerf.Sketching.SketchSolution.MaxResidual` | `MaximumResidual` |
+| Member | `Kerf.Sketching.SketchSolveOptions.Drag` | `Drags` |
+| Member | `Kerf.Sketching.SketchSolveOptions.OtherAnswerWithin` | `AlternativeSolutionDistance` |
+| Enum member | `Kerf.Sketching.SketchConstraintKind.Sweep` | `SweepAngle` |
+| Code property | `Kerf.Sketching.SketchCodes.Ambiguous` | `Kerf.Sketching.SketchingDiagnostics.Ambiguous` |
+| Code property | `Kerf.Sketching.SketchCodes.Conflicting` | `Kerf.Sketching.SketchingDiagnostics.Conflicting` |
+| Code property | `Kerf.Sketching.SketchCodes.Degenerate` | `Kerf.Sketching.SketchingDiagnostics.Degenerate` |
+| Code property | `Kerf.Sketching.SketchCodes.Flipped` | `Kerf.Sketching.SketchingDiagnostics.Flipped` |
+| Code property | `Kerf.Sketching.SketchCodes.LineShrunk` | `Kerf.Sketching.SketchingDiagnostics.LineShrunk` |
+| Code property | `Kerf.Sketching.SketchCodes.NotConverged` | `Kerf.Sketching.SketchingDiagnostics.NotConverged` |
+| Code property | `Kerf.Sketching.SketchCodes.OtherAnswerNear` | `Kerf.Sketching.SketchingDiagnostics.OtherAnswerNear` |
+| Code property | `Kerf.Sketching.SketchCodes.ProjectionDegenerate` | `Kerf.Sketching.SketchingDiagnostics.ProjectionDegenerate` |
+| Code property | `Kerf.Sketching.SketchCodes.Redundant` | `Kerf.Sketching.SketchingDiagnostics.Redundant` |
+| Code property | `Kerf.Sketching.SketchCodes.SideChosen` | `Kerf.Sketching.SketchingDiagnostics.SideChosen` |
+| Code property | `Kerf.Sketching.SketchCodes.SuspectedConflict` | `Kerf.Sketching.SketchingDiagnostics.SuspectedConflict` |
+| Code property | `Kerf.Sketching.SketchCodes.Unsatisfied` | `Kerf.Sketching.SketchingDiagnostics.Unsatisfied` |
+
 ## 0.10.0
 
 0.10.0 adds copies held in the solve and a check for another answer nearby, and makes a solve's findings Kerf's own

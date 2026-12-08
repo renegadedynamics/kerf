@@ -26,9 +26,9 @@ public class GeometryOperationTests
     {
         var arc = TrimmedCurve3D.ArcThrough(new(0, 0, 0), new(5, 0, 0), new(10, 0, 0));
         Assert.False(arc.IsSuccess);
-        Assert.Equal(GeometryOperations.ConstructionFailed, arc.Error!.Code);
+        Assert.Equal(GeometryDiagnostics.ConstructionFailed, arc.Error!.Code);
         Assert.Contains("collinear", arc.Error.Message, StringComparison.Ordinal);
-        Assert.Equal(GeometryOperations.ConstructionFailed, TrimmedCurve3D.Segment(Point3D.Origin, Point3D.Origin).Error!.Code);
+        Assert.Equal(GeometryDiagnostics.ConstructionFailed, TrimmedCurve3D.Segment(Point3D.Origin, Point3D.Origin).Error!.Code);
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public class GeometryOperationTests
         TrimmedCurve3D segment = TrimmedCurve3D.Segment(Point3D.Origin, new Point3D(3, 4, 0)).Value;
         Assert.Equal(CurveKind.Line, segment.Kind);
         Assert.Equal(5, segment.StartPoint.DistanceTo(segment.EndPoint), 12);
-        TrimmedCurve3D tangent = TrimmedCurve3D.ArcTangent(Point3D.Origin, new Vector3D(1, 0, 0), new Point3D(2, 2, 0)).Value;
+        TrimmedCurve3D tangent = TrimmedCurve3D.ArcFromTangent(Point3D.Origin, new Vector3D(1, 0, 0), new Point3D(2, 2, 0)).Value;
         Assert.Equal(2, ((CircleCurve3D)tangent.BasisCurve).Radius, 9);
     }
 
@@ -57,7 +57,7 @@ public class GeometryOperationTests
         }
 
         var withTangents = BSplineCurve3D.Interpolate(points, new InterpolationOptions { Tangents = [Vector3D.UnitX, Vector3D.UnitX] }).Value;
-        Vector3D start = withTangents.Derivatives(withTangents.Range.Min, 1).D1;
+        Vector3D start = withTangents.Derivatives(withTangents.Range.Minimum, 1).FirstDerivative;
         Assert.True(start.Y < 1e-9 && start.X > 0);
         KernelAssert.Throws<ArgumentException>(() => BSplineCurve3D.Interpolate([Point3D.Origin]));
         KernelAssert.Throws<ArgumentException>(() => BSplineCurve3D.Interpolate(points, new InterpolationOptions { Tangents = [Vector3D.UnitX] }));
@@ -68,7 +68,7 @@ public class GeometryOperationTests
     {
         var curve = BSplineCurve3D.Interpolate([new(0, 0, 0), new(0, 0, 0), new(1, 0, 0)]);
         Assert.False(curve.IsSuccess);
-        Assert.Equal(GeometryOperations.InterpolationFailed, curve.Error!.Code);
+        Assert.Equal(GeometryDiagnostics.InterpolationFailed, curve.Error!.Code);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class GeometryOperationTests
         BSplineCurve3D joined = BSplineCurve3D.Join([a, b]).Value;
         Assert.True(joined.EndPoint.IsEqual(new Point3D(1, 1, 0), 1e-9));
         var gap = BSplineCurve3D.Join([a, far]);
-        Assert.Equal(GeometryOperations.NotConnected, gap.Error!.Code);
+        Assert.Equal(GeometryDiagnostics.NotConnected, gap.Error!.Code);
         KernelAssert.Throws<ArgumentException>(() => BSplineCurve3D.Join([]));
     }
 
@@ -104,7 +104,7 @@ public class GeometryOperationTests
         BSplineCurve3D spline = circle.ToBSpline().Value;
         Assert.True(spline.Evaluate(spline.Range.Middle).DistanceTo(Point3D.Origin) - 1 < 1e-9);
         var line = new LineCurve3D(new Line3D(Point3D.Origin, Direction3D.UnitX));
-        Assert.Equal(GeometryOperations.ConversionFailed, line.ToBSpline().Error!.Code);
+        Assert.Equal(GeometryDiagnostics.ConversionFailed, line.ToBSpline().Error!.Code);
 
         Curve2D flat = circle.ToCurve2D(XY).Value;
         Curve3D back = flat.ToCurve3D(XY);
@@ -176,7 +176,7 @@ public class GeometryOperationTests
     [Fact]
     public void A_surface_says_whether_it_is_planar()
     {
-        Assert.True(new PlaneSurface(XY).TryGetPlane(Tolerances.Confusion, out Plane3D plane));
+        Assert.True(new PlaneSurface(XY).TryGetPlane(Tolerances.Linear, out Plane3D plane));
         Assert.True(plane.Axis.Direction.IsParallel(Direction3D.UnitZ, 1e-12));
         Assert.False(new SphericalSurface(new Sphere3D(CoordinateSystem.World, 2)).TryGetPlane(1e-3, out _));
     }
@@ -185,22 +185,22 @@ public class GeometryOperationTests
     public void The_splines_copies_are_indexed_from_zero()
     {
         var spline = new BSplineCurve3D([new(0, 0, 0), new(1, 1, 0), new(2, 0, 0)], [0, 1], [3, 3], 2);
-        BSplineCurve3D moved = spline.WithPole(1, new Point3D(1, 2, 0));
-        Assert.Equal(new Point3D(1, 2, 0), moved.Poles[1]);
-        Assert.Equal(new Point3D(1, 1, 0), spline.Poles[1]);
+        BSplineCurve3D moved = spline.WithControlPoint(1, new Point3D(1, 2, 0));
+        Assert.Equal(new Point3D(1, 2, 0), moved.ControlPoints[1]);
+        Assert.Equal(new Point3D(1, 1, 0), spline.ControlPoints[1]);
         BSplineCurve3D weighted = spline.WithWeight(0, 2);
         Assert.True(weighted.IsRational);
         Assert.Equal(2, weighted.Weights[0]);
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => spline.WithPole(3, Point3D.Origin));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => spline.WithControlPoint(3, Point3D.Origin));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => spline.WithWeight(0, 0));
         Assert.Equal(-1, spline.WithKnot(0, -1).Knots[0]);
         KernelAssert.Throws<ArgumentException>(() => spline.WithKnot(0, 2));
 
         var bezier = new BezierCurve2D([new(0, 0), new(1, 1), new(2, 0)]);
-        Assert.Equal(new Point2D(1, 3), bezier.WithPole(1, new Point2D(1, 3)).Poles[1]);
+        Assert.Equal(new Point2D(1, 3), bezier.WithControlPoint(1, new Point2D(1, 3)).ControlPoints[1]);
 
         var surface = new BezierSurface(new Grid<Point3D>(new Point3D[] { new(0, 0, 0), new(0, 1, 0), new(1, 0, 0), new(1, 1, 0) }, 2, 2));
-        Assert.Equal(new Point3D(1, 1, 5), surface.WithPole(1, 1, new Point3D(1, 1, 5)).Poles[1, 1]);
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => surface.WithPole(2, 0, Point3D.Origin));
+        Assert.Equal(new Point3D(1, 1, 5), surface.WithControlPoint(1, 1, new Point3D(1, 1, 5)).ControlPoints[1, 1]);
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => surface.WithControlPoint(2, 0, Point3D.Origin));
     }
 }

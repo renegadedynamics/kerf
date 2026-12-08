@@ -17,7 +17,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class BOPAlgo_BuildSolidTests
 {
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -33,7 +33,7 @@ public class BOPAlgo_BuildSolidTests
 
     private static Shape ShellOf(in Shape theSolid)
     {
-        Explorer anExp = new(theSolid, ShapeType.Shell);
+        Explorer anExp = new(theSolid, ShapeKind.Shell);
         return anExp.Current();
     }
 
@@ -84,8 +84,8 @@ public class BOPAlgo_BuildSolidTests
 
         Assert.True(aFuse.IsDone);
         Shape aResult = aFuse.Shape();
-        Assert.Equal(2, Count(aResult, ShapeType.Solid)); // the ball of radius 2 and the box
-        Assert.Equal(7, Count(aResult, ShapeType.Face)); // the outer sphere's one face and the box's six
+        Assert.Equal(2, Count(aResult, ShapeKind.Solid)); // the ball of radius 2 and the box
+        Assert.Equal(7, Count(aResult, ShapeKind.Face)); // the outer sphere's one face and the box's six
         Assert.Equal(4.0 / 3.0 * Math.PI * 8.0 + 1.0, Volume(aResult), 1e-3);
     }
 }

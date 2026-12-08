@@ -1391,7 +1391,7 @@ internal class BuildPlateSurface
                         nullExist = false;
                         for (i = 1; i <= vecs.Length(); i++)
                         {
-                            if (vecs.Value(i).SquareMagnitude == 0.0)
+                            if (vecs.Value(i).MagnitudeSquared == 0.0)
                             {
                                 nullExist = true;
                                 vecs.Remove(i);
@@ -2148,8 +2148,8 @@ internal class BuildPlateSurface
                                 derPlateU = new Vector3D(_prevPlate.EvaluateDerivative(p2d.XY(), 1, 0));
                                 derPlateV = new Vector3D(_prevPlate.EvaluateDerivative(p2d.XY(), 0, 1));
 
-                                du = Vector3D.LinearForm(-(v3 + derPlateU).Dot(normal), normal, derPlateU);
-                                dv = Vector3D.LinearForm(-(v4 + derPlateV).Dot(normal), normal, derPlateV);
+                                du = Vector3D.LinearCombination(-(v3 + derPlateU).Dot(normal), normal, derPlateU);
+                                dv = Vector3D.LinearCombination(-(v4 + derPlateV).Dot(normal), normal, derPlateV);
                                 PinpointConstraint pinU = new PinpointConstraint(p2d.XY(), du.XYZ(), 1, 0);
                                 PinpointConstraint pinV = new PinpointConstraint(p2d.XY(), dv.XYZ(), 0, 1);
                                 _plate.Load(pinU);

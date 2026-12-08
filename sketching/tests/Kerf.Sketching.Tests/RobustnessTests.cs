@@ -43,7 +43,7 @@ public class RobustnessTests
     public void A_redundant_sketch_drags()
     {
         var sketch = Rectangle().Parallel("p", "bottom", "top").Parallel("q", "left", "right").Equal("e", "bottom", "top");
-        var result = Solved(sketch).Sketch.Solve(new SketchSolveOptions { Drag = [new("top.start", new(50, 30))] });
+        var result = Solved(sketch).Sketch.Solve(new SketchSolveOptions { Drags = [new("top.start", new(50, 30))] });
         Assert.True(result.IsSuccess, result.IsSuccess ? "" : result.Error!.ToString());
         At(result.Value, "top.start", 50, 30, 1e-12);
         At(result.Value, "left.start", 0, 30, 1e-12);
@@ -79,10 +79,10 @@ public class RobustnessTests
             sketch = sketch.Point($"p{i}", new(i, 0));
         for (int i = 1; i < 30; i++)
             sketch = sketch.Distance($"d{i}", $"p{i - 1}", $"p{i}", 1);
-        var result = sketch.Solve(new SketchSolveOptions { Drag = [new("p29", new(29.5, 3))] });
+        var result = sketch.Solve(new SketchSolveOptions { Drags = [new("p29", new(29.5, 3))] });
         Assert.True(result.IsSuccess, result.IsSuccess ? "" : result.Error!.ToString());
         At(result.Value, "p29", 29.5, 3, 1e-12);
-        Assert.True(result.Value.MaxResidual <= ConstrainedSketch.Tolerance);
+        Assert.True(result.Value.MaximumResidual <= ConstrainedSketch.Tolerance);
 
         // No further from where it was, in the sum of squares, than the chain kept straight and moved to the target along
         // the line from the origin, which also meets the constraints

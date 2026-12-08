@@ -90,7 +90,7 @@ internal sealed class CurveAbscissaPoint
                 return Min(24, 2 * c.Bezier().Degree);
 
             case BSplineCurve:
-                return Min(24, 2 * c.BSpline().PoleCount - 1);
+                return Min(24, 2 * c.BSpline().ControlPointCount - 1);
 
             default:
                 return 10;

@@ -52,7 +52,7 @@ internal class LibraryCheckCurveOnSurface
         _adaptorCurveOnSurface2 = null;
         _firstResult = null;
 
-        if (edge.IsNull || face.IsNull)
+        if (edge.IsDefault || face.IsDefault)
         {
             return;
         }

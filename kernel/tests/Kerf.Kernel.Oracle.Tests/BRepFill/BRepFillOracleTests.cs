@@ -111,13 +111,13 @@ public sealed class BRepFillOracleTests(ITestOutputHelper output) : IDisposable
 
     private void CompareShapes(Tally theTally, string theWhat, N.TopoDS_Shape theNative, in Shape thePort)
     {
-        if (!thePort.IsNull && !thePort.TShape()!.IsFrozen)
+        if (!thePort.IsDefault && !thePort.TShape()!.IsFrozen)
         {
             theTally.Differences.Add($"{theWhat}: the port's result isn't frozen");
         }
-        if (theNative.IsNull() || thePort.IsNull)
+        if (theNative.IsNull() || thePort.IsDefault)
         {
-            if (theNative.IsNull() != thePort.IsNull)
+            if (theNative.IsNull() != thePort.IsDefault)
             {
                 theTally.Different++;
                 theTally.Differences.Add($"{theWhat}: null on one side only (native {theNative.IsNull()})");
@@ -434,8 +434,8 @@ public sealed class BRepFillOracleTests(ITestOutputHelper output) : IDisposable
         {
             double anA = 2 * Math.PI * (i + theO.Real(0, 0.6)) / theNb;
             double aRi = aR * theO.Real(0.6, 1.2);
-            aPnts[i] = new Point3D(anAx.Location.XYZ() + anAx.XDirection.XYZ() * (aRi * Math.Cos(anA))
-                                  + anAx.YDirection.XYZ() * (aRi * Math.Sin(anA)) + anAx.Direction.XYZ() * theO.Real(-2, 2));
+            aPnts[i] = new Point3D(anAx.Origin.XYZ() + anAx.XDirection.XYZ() * (aRi * Math.Cos(anA))
+                                  + anAx.YDirection.XYZ() * (aRi * Math.Sin(anA)) + anAx.ZDirection.XYZ() * theO.Real(-2, 2));
         }
         return aPnts;
     }
@@ -593,7 +593,7 @@ public sealed class BRepFillOracleTests(ITestOutputHelper output) : IDisposable
             for (int i = 0; i < aNb; i++)
             {
                 double anA = 2 * Math.PI * (i + anO.Real(0, 0.5)) / aNb;
-                aSpinePnts[i] = new Point3D(anAx.Location.XYZ() + anAx.XDirection.XYZ() * (aR * Math.Cos(anA))
+                aSpinePnts[i] = new Point3D(anAx.Origin.XYZ() + anAx.XDirection.XYZ() * (aR * Math.Cos(anA))
                                            + anAx.YDirection.XYZ() * (aR * Math.Sin(anA)));
                 aMP.Add(aSpinePnts[i]);
             }
@@ -625,7 +625,7 @@ public sealed class BRepFillOracleTests(ITestOutputHelper output) : IDisposable
                 aStart = new Point3D(a.XYZ() * (1 - t) + b.XYZ() * t);
                 if (aMode == 2)
                 {
-                    aStart = new Point3D(aStart.XYZ() + anAx.Direction.XYZ() * anO.Real(0.5, 5));
+                    aStart = new Point3D(aStart.XYZ() + anAx.ZDirection.XYZ() * anO.Real(0.5, 5));
                 }
             }
             var aPP = new MakePolygon();
@@ -680,8 +680,8 @@ public sealed class BRepFillOracleTests(ITestOutputHelper output) : IDisposable
             }
             using N.gp_Pnt aNL = aNAx.Location();
             using N.gp_Dir aND = aNAx.Direction(), aNX = aNAx.XDirection(), aNY = aNAx.YDirection();
-            Point3D aPL = aPAx.Location;
-            Direction3D aPD = aPAx.Direction, aPX = aPAx.XDirection, aPY = aPAx.YDirection;
+            Point3D aPL = aPAx.Origin;
+            Direction3D aPD = aPAx.ZDirection, aPX = aPAx.XDirection, aPY = aPAx.YDirection;
             CompareDouble(aTally, aWhat + " Loc.X", aNL.X(), aPL.X);
             CompareDouble(aTally, aWhat + " Loc.Y", aNL.Y(), aPL.Y);
             CompareDouble(aTally, aWhat + " Loc.Z", aNL.Z(), aPL.Z);
@@ -804,7 +804,7 @@ public sealed class BRepFillOracleTests(ITestOutputHelper output) : IDisposable
                 continue;
             }
             int aNbResult = 0;
-            for (var anExp = new Explorer(aPR!.Value, ShapeType.Edge); anExp.More(); anExp.Next())
+            for (var anExp = new Explorer(aPR!.Value, ShapeKind.Edge); anExp.More(); anExp.Next())
             {
                 aNbResult++;
             }

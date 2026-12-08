@@ -12,7 +12,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepAlgoAPI;
 
@@ -26,7 +26,7 @@ public class BRepAlgoAPI_ApiTests
     private static Shape Box(double x, double y = 0, double z = 0, double dx = 1, double dy = 1, double dz = 1) =>
         new MakeBox(new Point3D(x, y, z), dx, dy, dz).Shape();
 
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         IndexedSet<Shape> aMap = new(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -79,12 +79,12 @@ public class BRepAlgoAPI_ApiTests
         aFuse.SetNonDestructive(theNonDestructive);
         aFuse.Build();
         Assert.True(aFuse.IsDone);
-        Assert.Equal(14, Count(aFuse.InternalShape(), ShapeType.Face)); // the side faces split
+        Assert.Equal(14, Count(aFuse.InternalShape(), ShapeKind.Face)); // the side faces split
 
         aFuse.SimplifyResult();
         Shape aResult = aFuse.Shape();
-        Assert.Equal(6, Count(aResult, ShapeType.Face));
-        Assert.Equal(12, Count(aResult, ShapeType.Edge));
+        Assert.Equal(6, Count(aResult, ShapeKind.Face));
+        Assert.Equal(12, Count(aResult, ShapeKind.Edge));
         Assert.Equal(3.0, Volume(aResult), 1e-9);
         Assert.True(new Analyzer(aResult).IsValid());
         Assert.True(AllFrozen(aResult));
@@ -96,9 +96,9 @@ public class BRepAlgoAPI_ApiTests
         // the history answers for the arguments' faces through the simplification: each face of a is in the result,
         // as a merged face, or as itself (its left and right end faces)
         IndexedSet<Shape> aResultFaces = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aResult, ShapeType.Face, aResultFaces);
+        Exploration.MapShapes(aResult, ShapeKind.Face, aResultFaces);
         int aModified = 0;
-        for (Explorer anExp = new(a, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(a, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             Shape aF = anExp.Current();
             IReadOnlyList<Shape> aLM = aFuse.Modified(aF);
@@ -131,7 +131,7 @@ public class BRepAlgoAPI_ApiTests
         IReadOnlyList<Shape> aSE = aCut.SectionEdges();
         Assert.Equal(aBefore, aSE.Count);
         IndexedSet<Shape> anEdges = new(ShapeHasher.Instance);
-        Exploration.MapShapes(aCut.Shape(), ShapeType.Edge, anEdges);
+        Exploration.MapShapes(aCut.Shape(), ShapeKind.Edge, anEdges);
         Assert.All(aSE, e => Assert.True(anEdges.Contains(e)));
     }
 
@@ -152,7 +152,7 @@ public class BRepAlgoAPI_ApiTests
         aCut.Build();
         Assert.True(aCut.HasErrors);
         aCut.SimplifyResult();
-        Assert.True(aCut.InternalShape().IsNull);
+        Assert.True(aCut.InternalShape().IsDefault);
     }
 
     [Fact]
@@ -168,16 +168,16 @@ public class BRepAlgoAPI_ApiTests
 
         Assert.Equal(Text(anAlgo), Text(aTwin));
         Assert.True(AllFrozen(aTwin));
-        Assert.Equal(6, Count(aTwin, ShapeType.Face));
+        Assert.Equal(6, Count(aTwin, ShapeKind.Face));
         int aModified = 0;
-        for (Explorer anExp = new(b, ShapeType.Face); anExp.More(); anExp.Next())
+        for (Explorer anExp = new(b, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aModified += aHistory.Modified(anExp.Current()).Count > 0 ? 1 : 0;
         }
         Assert.InRange(aModified, 4, 5);
 
         // without Simplify the twin gives the unsimplified result
-        Assert.Equal(14, Count(Kerf.Engine.Booleans.Api.BRepAlgoApi.Fuse([a], [b], new AlgoApiOptions()), ShapeType.Face));
+        Assert.Equal(14, Count(Kerf.Engine.Booleans.Api.BRepAlgoApi.Fuse([a], [b], new AlgoApiOptions()), ShapeKind.Face));
     }
 
     // ------------------------------------------------------------------------------------------- progress
@@ -206,7 +206,7 @@ public class BRepAlgoAPI_ApiTests
         ProgressIndicator anIndicator = new(default, aRecorder);
         Shape aResult = Kerf.Engine.Booleans.Api.BRepAlgoApi.Cut([Box(0, 0, 0, 4, 4, 4)], [new ApiMakeCylinder(new Frame3D(new Point3D(2, 2, -1), new Direction3D(0, 0, 1)), 1, 6).Shape()],
                                                    new AlgoApiOptions { RunParallel = theParallel }, anIndicator.Start());
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         Assert.NotEmpty(aRecorder.Values);
         for (int i = 1; i < aRecorder.Values.Count; i++)
         {

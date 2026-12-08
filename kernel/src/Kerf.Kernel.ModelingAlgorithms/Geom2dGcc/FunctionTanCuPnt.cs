@@ -47,7 +47,7 @@ internal sealed class FunctionTanCuPnt : FunctionWithDerivative
         double   normeD1      = vect.Magnitude;
         Vector2D theDirection = new(_thePoint, point);
         double   normeDir     = theDirection.Magnitude;
-        fval                  = theDirection.Crossed(vect) / (normeD1 * normeDir);
+        fval                  = theDirection.Cross(vect) / (normeD1 * normeDir);
         return true;
     }
 
@@ -58,8 +58,8 @@ internal sealed class FunctionTanCuPnt : FunctionWithDerivative
         double   normeD1      = vec1.Magnitude;
         double   normeDir     = theDirection.Magnitude;
         deriv =
-          theDirection.Crossed(vec2) / (normeD1 * normeDir)
-          - (theDirection.Crossed(vec1) / (normeD1 * normeDir))
+          theDirection.Cross(vec2) / (normeD1 * normeDir)
+          - (theDirection.Cross(vec1) / (normeD1 * normeDir))
               * (vec1.Dot(vec2) / (normeD1 * normeD1) + vec1.Dot(theDirection) / (normeDir * normeDir));
         return true;
     }
@@ -70,10 +70,10 @@ internal sealed class FunctionTanCuPnt : FunctionWithDerivative
         Vector2D theDirection = new(new Point2D(_thePoint.XY()), new Point2D(point.XY()));
         double   normeD1      = vec1.Magnitude;
         double   normeDir     = theDirection.Magnitude;
-        fval                  = theDirection.Crossed(vec1) / (normeD1 * normeDir);
+        fval                  = theDirection.Cross(vec1) / (normeD1 * normeDir);
         deriv =
-          theDirection.Crossed(vec2) / (normeD1 * normeDir)
-          - (theDirection.Crossed(vec1) / (normeD1 * normeDir))
+          theDirection.Cross(vec2) / (normeD1 * normeDir)
+          - (theDirection.Cross(vec1) / (normeD1 * normeDir))
               * (vec1.Dot(vec2) / (normeD1 * normeD1) + vec1.Dot(theDirection) / (normeDir * normeDir));
         return true;
     }

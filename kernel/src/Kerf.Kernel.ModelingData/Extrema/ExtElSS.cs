@@ -44,7 +44,7 @@ internal class ExtElSS
             _isPar = true;
             _nbExt = 1;
             _sqDist = new NCollection_HArray1<double>(1, 1);
-            _sqDist.SetValue(1, s1.SquareDistanceTo(s2));
+            _sqDist.SetValue(1, s1.DistanceSquaredTo(s2));
         }
     }
 

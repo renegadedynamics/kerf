@@ -7,7 +7,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -88,7 +88,7 @@ public class BRepLibCheckTests
     public void CheckCurveOnSurface_SeamOfACylinder()
     {
         Face aF = TestShapes.Frozen(TestShapes.CylinderFace(2.0, 3.0));
-        for (var anExp = new Explorer(aF, ShapeType.Edge); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aF, ShapeKind.Edge); anExp.More(); anExp.Next())
         {
             var aCheck = new LibraryCheckCurveOnSurface(ShapeCasts.Edge(anExp.Current()), aF);
             aCheck.Perform();

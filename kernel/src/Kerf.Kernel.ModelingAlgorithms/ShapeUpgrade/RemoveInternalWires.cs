@@ -66,7 +66,7 @@ internal class RemoveInternalWires : UpgradeTool
     {
         _shape = shape;
         Context()!.InternalApply(shape);
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, _edgeFaces);
+        Exploration.MapShapesAndAncestors(_shape, ShapeKind.Edge, ShapeKind.Face, _edgeFaces);
         _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
         _minArea = 0.0;
         _removeFacesMode = true;
@@ -76,12 +76,12 @@ internal class RemoveInternalWires : UpgradeTool
     public bool Perform()
     {
         Clear();
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
             return false;
         }
-        var expF = new Explorer(_shape, ShapeType.Face);
+        var expF = new Explorer(_shape, ShapeKind.Face);
         for (; expF.More(); expF.Next())
         {
             Face f = ShapeCasts.Face(expF.Current());
@@ -102,7 +102,7 @@ internal class RemoveInternalWires : UpgradeTool
     /// </summary>
     public bool Perform(NCollection_Sequence<Shape> seqShapes)
     {
-        if (_shape.IsNull)
+        if (_shape.IsDefault)
         {
             _status |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.FAIL1);
             return false;
@@ -113,15 +113,15 @@ internal class RemoveInternalWires : UpgradeTool
         for (; i <= nb; i++)
         {
             Shape s = seqShapes.Value(i);
-            if (s.Type == ShapeType.Face)
+            if (s.Type == ShapeKind.Face)
             {
                 RemoveSmallWire(s, new Wire());
             }
-            else if (s.Type == ShapeType.Wire)
+            else if (s.Type == ShapeKind.Wire)
             {
                 if (wireFaces.Count == 0)
                 {
-                    Exploration.MapShapesAndAncestors(_shape, ShapeType.Wire, ShapeType.Face, wireFaces);
+                    Exploration.MapShapesAndAncestors(_shape, ShapeKind.Wire, ShapeKind.Face, wireFaces);
                 }
                 if (wireFaces.ContainsKey(s))
                 {
@@ -189,13 +189,13 @@ internal class RemoveInternalWires : UpgradeTool
         var it = new Iterator(f);
         for (; it.More(); it.Next())
         {
-            if (it.Value().Type != ShapeType.Wire || it.Value().IsSame(outW))
+            if (it.Value().Type != ShapeKind.Wire || it.Value().IsSame(outW))
             {
                 continue;
             }
             // occ::handle<ShapeExtend_WireData> asewd = new  ShapeExtend_WireData();
             Wire w = ShapeCasts.Wire(it.Value());
-            if (!wire.IsNull && !wire.IsSame(w))
+            if (!wire.IsDefault && !wire.IsSame(w))
             {
                 continue;
             }
@@ -254,7 +254,7 @@ internal class RemoveInternalWires : UpgradeTool
                 foreach (Shape face1 in lface1)
                 {
                     Shape f = Context()!.InternalApply(face1);
-                    if (f.IsNull)
+                    if (f.IsDefault)
                     {
                         continue;
                     }
@@ -308,7 +308,7 @@ internal class RemoveInternalWires : UpgradeTool
                         foreach (Shape face3 in lface3)
                         {
                             Shape f2 = Context()!.InternalApply(face3);
-                            if (f2.IsNull)
+                            if (f2.IsDefault)
                             {
                                 continue;
                             }

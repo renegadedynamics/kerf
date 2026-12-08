@@ -849,7 +849,7 @@ internal class SurfRstLineBuilder
         Point3D ps = _surf1.Value(_sol[1], _sol[2]);
         Point2D p2drst = _rst.Value(_sol[3]);
         Point3D prst = _surf2.Value(p2drst.X, p2drst.Y);
-        return ps.SquareDistanceTo(prst) <= _tolpoint3d * _tolpoint3d;
+        return ps.DistanceSquaredTo(prst) <= _tolpoint3d * _tolpoint3d;
     }
 
     // The section of no width as a point of the line, with no tangents: the equations' Jacobian is singular there, the
@@ -886,7 +886,7 @@ internal class SurfRstLineBuilder
         double v = _sol[2] + k * (_sol[2] - prev[2]);
         double t = _sol[3] + k * (_sol[3] - prev[3]);
         arc.D1(arcParam, out Point2D p2d, out Vector2D t2d);
-        if (t2d.SquareMagnitude > 0.0)
+        if (t2d.MagnitudeSquared > 0.0)
         {
             Vector2D d = new(u - p2d.X, v - p2d.Y);
             Vector2D along = t2d.Normalized();
@@ -1118,12 +1118,12 @@ internal class SurfRstLineBuilder
         if (finvP is SurfPointConstRadInv ballP)
         {
             // Kerf (decision 2158): the ball at the restriction's end is square to its tangent there.
-            ballP.SetTangent(Vector3D.LinearForm(d2drst.X, d1urst, d2drst.Y, d1vrst));
+            ballP.SetTangent(Vector3D.LinearCombination(d2drst.X, d1urst, d2drst.Y, d1vrst));
         }
         else if (finvP is SurfPointEvolRadInv ballE)
         {
             // Kerf (decision 2216): likewise for the evolving radius.
-            ballE.SetTangent(Vector3D.LinearForm(d2drst.X, d1urst, d2drst.Y, d1vrst));
+            ballE.SetTangent(Vector3D.LinearCombination(d2drst.X, d1urst, d2drst.Y, d1vrst));
         }
         math_Vector toler = new(1, 3), infb = new(1, 3), supb = new(1, 3);
         finvP.GetTolerance(toler, _tolpoint3d);
@@ -1229,8 +1229,8 @@ internal class SurfRstLineBuilder
             }
         }
 
-        tgrst = Vector3D.LinearForm(dp2d.X, d1u, dp2d.Y, d1v);
-        normale = d1u.Crossed(d1v);
+        tgrst = Vector3D.LinearCombination(dp2d.X, d1u, dp2d.Y, d1v);
+        normale = d1u.Cross(d1v);
 
         global::Kerf.Engine.Intersection.Walking.IntSurf.MakeTransition(tgline, tgrst, new Direction3D(normale), ref tLine, ref tArc);
     }
@@ -1321,10 +1321,10 @@ internal class SurfRstLineBuilder
         }
         double norme, prevNorme = 0.0;
         Vector3D corde = new(prevP, psurf);
-        norme = corde.SquareMagnitude;
+        norme = corde.MagnitudeSquared;
         if (!prevpointistangent)
         {
-            prevNorme = prevTg.SquareMagnitude;
+            prevNorme = prevTg.MagnitudeSquared;
         }
 
         double toler3d = 0.01 * _tolpoint3d;
@@ -1356,7 +1356,7 @@ internal class SurfRstLineBuilder
         {
             // Check if it is necessary to control the sign of prevtg*Tgsurf
             cosi = _sens * corde * tgsurf;
-            cosi2 = cosi * cosi / tgsurf.SquareMagnitude / norme;
+            cosi2 = cosi * cosi / tgsurf.MagnitudeSquared / norme;
             if (cosi2 < cosRef3D || cosi < 0.0)
             {
                 return BlendStatus.StepTooLarge;
@@ -1406,10 +1406,10 @@ internal class SurfRstLineBuilder
         }
         double norme, prevNorme = 0.0;
         Vector3D corde = new(prevP, psurf);
-        norme = corde.SquareMagnitude;
+        norme = corde.MagnitudeSquared;
         if (!prevpointistangent)
         {
-            prevNorme = prevTg.SquareMagnitude;
+            prevNorme = prevTg.MagnitudeSquared;
         }
 
         double toler3d = 0.01 * _tolpoint3d;
@@ -1441,7 +1441,7 @@ internal class SurfRstLineBuilder
         {
             // Check if it is necessary to control the sign of prevtg*Tgsurf
             cosi = _sens * corde * tgsurf;
-            cosi2 = cosi * cosi / tgsurf.SquareMagnitude / norme;
+            cosi2 = cosi * cosi / tgsurf.MagnitudeSquared / norme;
             if (cosi2 < cosRef3D || cosi < 0.0)
             {
                 return BlendStatus.StepTooLarge;
@@ -1533,7 +1533,7 @@ internal class SurfRstLineBuilder
                 Vector3D tgsecs, nors;
                 func.Decroch(_sol, out nors, out tgsecs);
                 nors = nors.Normalized();
-                double testra = tgsecs.Dot(nors.Crossed(tgs));
+                double testra = tgsecs.Dot(nors.Cross(tgs));
                 if (Math.Abs(testra) > _tolpoint3d)
                 {
                     if (testra < 0.0)

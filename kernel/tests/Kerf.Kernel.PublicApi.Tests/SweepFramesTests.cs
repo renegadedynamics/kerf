@@ -24,9 +24,9 @@ public class SweepFramesTests
     public void The_default_falls_back_on_another_frame_says_so_and_gives_a_valid_result()
     {
         var (section, spine) = Issue1630();
-        Result<Built<Shape>> swept = Sweeps.Sweep(section, spine);
+        Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(section, spine);
         Assert.True(swept.IsSuccess, swept.ToString());
-        Diagnostic warning = Assert.Single(swept.Diagnostics, d => d.Code == Sweeps.SweptWithFrenet);
+        Diagnostic warning = Assert.Single(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweptWithFrenet);
         Assert.False(warning.IsError);
         Assert.Contains("the Frenet frame", warning.Message);
         Assert.True(swept.Value.Shape.Validate().IsValid);
@@ -58,9 +58,9 @@ public class SweepFramesTests
     public void A_frame_asked_for_is_not_replaced_and_says_nothing()
     {
         var (section, spine) = Issue1630();
-        Result<Built<Shape>> plain = Sweeps.Sweep(section, spine, new SweepOptions { Frame = SweepFrame.Frenet });
+        Result<ShapeWithHistory<Shape>> plain = Sweeps.Sweep(section, spine, new SweepOptions { Frame = SweepFrame.Frenet });
         Assert.True(plain.IsSuccess);
-        Assert.DoesNotContain(plain.Diagnostics, d => d.Code == Sweeps.SweptWithFrenet || d.Code == Sweeps.SweptWithDiscrete);
+        Assert.DoesNotContain(plain.Diagnostics, d => d.Code == ConstructionDiagnostics.SweptWithFrenet || d.Code == ConstructionDiagnostics.SweptWithDiscrete);
     }
 
     [Fact]

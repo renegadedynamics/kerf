@@ -42,7 +42,7 @@ internal sealed partial class TaperOutline
     public (Deviation? Measured, string Why) Measure(int i, Shape loft, bool trimmed = false)
     {
         var o = _plane.Origin;
-        var (ax, ay, az) = (_plane.XDir, _plane.YDir, _plane.ZDir);
+        var (ax, ay, az) = (_plane.XDirection, _plane.YDirection, _plane.ZDirection);
         // The extrusion in the profile's plane's terms: the sections slide across the plane by its slant
         var (dx, dy, dz) = (Dot(_direction, ax), Dot(_direction, ay), Dot(_direction, az));
         var smooth = _mitred[i] is null && _corners[i] == 0;
@@ -108,22 +108,22 @@ internal sealed partial class TaperOutline
             var surface = face.ToSurface();
             var (u, v) = surface.Bounds;
             double Z(double a, double b) => Dot(surface.Evaluate(a, b) - o, az);
-            var (um, vm) = ((u.Min + u.Max) / 2, (v.Min + v.Max) / 2);
-            var (alongU, alongV) = (Math.Abs(Z(u.Max, vm) - Z(u.Min, vm)), Math.Abs(Z(um, v.Max) - Z(um, v.Min)));
+            var (um, vm) = ((u.Minimum + u.Maximum) / 2, (v.Minimum + v.Maximum) / 2);
+            var (alongU, alongV) = (Math.Abs(Z(u.Maximum, vm) - Z(u.Minimum, vm)), Math.Abs(Z(um, v.Maximum) - Z(um, v.Minimum)));
             // The caps, flat across the length
             if (Math.Max(alongU, alongV) <= 1e-9 * Math.Abs(dz))
                 continue;
             var heightIsV = alongV >= alongU;
-            sides.Add(heightIsV ? (surface, true, u.Min, u.Max, v.Min, v.Max) : (surface, false, v.Min, v.Max, u.Min, u.Max));
+            sides.Add(heightIsV ? (surface, true, u.Minimum, u.Maximum, v.Minimum, v.Maximum) : (surface, false, v.Minimum, v.Maximum, u.Minimum, u.Maximum));
             var climbing = new List<(Curve2D, double, double)>();
             if (trimmed)
                 foreach (var edge in face.Edges())
                     if (edge.TryGetCurveOnFace(face, out var pcurve, out var range) && pcurve is not null)
                     {
-                        var (p0, p1) = (pcurve.Evaluate(range.Min), pcurve.Evaluate(range.Max));
+                        var (p0, p1) = (pcurve.Evaluate(range.Minimum), pcurve.Evaluate(range.Maximum));
                         var (h0, h1) = heightIsV ? (p0.Y, p1.Y) : (p0.X, p1.X);
                         if (Math.Abs(h1 - h0) > 1e-9 * Math.Max(1, Math.Abs(h1) + Math.Abs(h0)))
-                            climbing.Add((pcurve, range.Min, range.Max));
+                            climbing.Add((pcurve, range.Minimum, range.Maximum));
                     }
             trims.Add(climbing);
         }
@@ -297,7 +297,7 @@ internal sealed partial class TaperOutline
         for (int step = 0; step < 30; step++)
         {
             var d = heightIsV ? surface.Derivatives(a, w, 1) : surface.Derivatives(w, a, 1);
-            var (dw, da) = heightIsV ? (d.DV, d.DU) : (d.DU, d.DV);
+            var (dw, da) = heightIsV ? (d.DerivativeV, d.DerivativeU) : (d.DerivativeU, d.DerivativeV);
             var miss = Dot(d.Point - origin, up) - height;
             var rate = Dot(dw, up);
             if (Math.Abs(miss) <= 1e-13 * Math.Max(1, Math.Abs(height)))
@@ -353,7 +353,7 @@ internal sealed partial class TaperOutline
         private readonly List<double> _gaps = [];
 
         public Reference(Wire wire)
-            : this(wire.Edges().Select(edge => edge.AsCurve()).Select(curve => ((Func<double, int, CurveDerivatives>)curve.Derivatives, curve.Range.Min, curve.Range.Max)))
+            : this(wire.Edges().Select(edge => edge.AsCurve()).Select(curve => ((Func<double, int, CurveDerivatives>)curve.Derivatives, curve.Range.Minimum, curve.Range.Maximum)))
         {
         }
 
@@ -386,8 +386,8 @@ internal sealed partial class TaperOutline
         {
             var (curve, t0, t1) = _edges[e];
             var d = curve((t0 + t1) / 2, 1);
-            var length = Math.Sqrt(Sq(d.D1.X, d.D1.Y));
-            return (d.Point.X, d.Point.Y, d.D1.Y / length, -d.D1.X / length);
+            var length = Math.Sqrt(Sq(d.FirstDerivative.X, d.FirstDerivative.Y));
+            return (d.Point.X, d.Point.Y, d.FirstDerivative.Y / length, -d.FirstDerivative.X / length);
         }
 
         /// <summary>
@@ -465,9 +465,9 @@ internal sealed partial class TaperOutline
                 var (ex, ey) = (d.Point.X - x, d.Point.Y - y);
                 if (Sq(ex, ey) < nearest)
                     (nearestT, nearest) = (t, Sq(ex, ey));
-                var slope = ex * d.D1.X + ey * d.D1.Y;
-                var speed = Sq(d.D1.X, d.D1.Y);
-                var curving = speed + ex * d.D2.X + ey * d.D2.Y;
+                var slope = ex * d.FirstDerivative.X + ey * d.FirstDerivative.Y;
+                var speed = Sq(d.FirstDerivative.X, d.FirstDerivative.Y);
+                var curving = speed + ex * d.SecondDerivative.X + ey * d.SecondDerivative.Y;
                 // Where the curve bends away faster than the point (curving ≤ 0), Gauss-Newton's step, which still descends
                 var next = Math.Clamp(t - slope / (curving > 0 ? curving : speed), t0, t1);
                 if (Math.Abs(next - t) <= 1e-15 * Math.Max(1, Math.Abs(t)))
@@ -477,8 +477,8 @@ internal sealed partial class TaperOutline
             if (Sq(curve(t, 0).Point.X - x, curve(t, 0).Point.Y - y) > nearest)
                 t = nearestT;
             d = curve(t, 1);
-            var length = Math.Sqrt(Sq(d.D1.X, d.D1.Y));
-            return (Math.Sqrt(Sq(d.Point.X - x, d.Point.Y - y)), e, t, d.Point.X, d.Point.Y, d.D1.Y / length, -d.D1.X / length);
+            var length = Math.Sqrt(Sq(d.FirstDerivative.X, d.FirstDerivative.Y));
+            return (Math.Sqrt(Sq(d.Point.X - x, d.Point.Y - y)), e, t, d.Point.X, d.Point.Y, d.FirstDerivative.Y / length, -d.FirstDerivative.X / length);
         }
     }
 }

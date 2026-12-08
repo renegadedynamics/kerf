@@ -245,7 +245,7 @@ internal sealed class FaceIntegrand
     public void Normal(double u, double v, out Point3D p, out Vector3D vNor)
     {
         _surface.D1(u, v, out p, out Vector3D d1U, out Vector3D d1V);
-        vNor = d1U.Crossed(d1V);
+        vNor = d1U.Cross(d1V);
         if (_sReverse)
         {
             vNor = vNor.Reversed();

@@ -77,14 +77,14 @@ public class GeomFill_GordonRecordingsTests(ITestOutputHelper output)
         theOut.Add("vp:" + (theSurface.IsVPeriodic ? "1" : "0"));
         theOut.Add("ur:" + (theSurface.IsURational ? "1" : "0"));
         theOut.Add("vr:" + (theSurface.IsVRational ? "1" : "0"));
-        theOut.Add("nu:" + theSurface.UPoleCount);
-        theOut.Add("nv:" + theSurface.VPoleCount);
+        theOut.Add("nu:" + theSurface.UControlPointCount);
+        theOut.Add("nv:" + theSurface.VControlPointCount);
         bool isRational = theSurface.IsURational || theSurface.IsVRational;
         ulong aHash = 14695981039346656037ul;
         int aCount = 0;
-        for (int i = 1; i <= theSurface.UPoleCount; ++i)
+        for (int i = 1; i <= theSurface.UControlPointCount; ++i)
         {
-            for (int j = 1; j <= theSurface.VPoleCount; ++j)
+            for (int j = 1; j <= theSurface.VControlPointCount; ++j)
             {
                 Point3D aP = theSurface.Pole(i, j);
                 double aW = isRational ? theSurface.Weight(i, j) : 1.0;

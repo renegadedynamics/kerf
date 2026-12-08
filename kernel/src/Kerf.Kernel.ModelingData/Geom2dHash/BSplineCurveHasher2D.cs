@@ -18,7 +18,7 @@ internal readonly struct BSplineCurveHasher2D(double theCompTolerance, double th
         ReadOnlySpan<ulong> hashes =
         [
             HashUtils.Hash(curve.Degree),
-            HashUtils.Hash(curve.PoleCount),
+            HashUtils.Hash(curve.ControlPointCount),
             HashUtils.Hash(curve.KnotCount),
             HashUtils.Hash(curve.IsRational ? 1 : 0)
         ];
@@ -62,7 +62,7 @@ internal readonly struct BSplineCurveHasher2D(double theCompTolerance, double th
         var pointHasher = new PointHasher2D(CompTolerance, HashTolerance);
 
         // Compare poles
-        for (int i = 1; i <= curve1.PoleCount; ++i)
+        for (int i = 1; i <= curve1.ControlPointCount; ++i)
         {
             if (!pointHasher.IsEqual(curve1.Pole(i), curve2.Pole(i)))
             {
@@ -73,7 +73,7 @@ internal readonly struct BSplineCurveHasher2D(double theCompTolerance, double th
         // Compare weights if rational
         if (curve1.IsRational)
         {
-            for (int i = 1; i <= curve1.PoleCount; ++i)
+            for (int i = 1; i <= curve1.ControlPointCount; ++i)
             {
                 if (Math.Abs(curve1.Weight(i) - curve2.Weight(i)) > CompTolerance)
                 {

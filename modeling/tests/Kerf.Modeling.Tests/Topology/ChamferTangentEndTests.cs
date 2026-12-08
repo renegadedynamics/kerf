@@ -37,7 +37,7 @@ public class ChamferTangentEndTests
         Assert.Equal("The chamfer on 4 edge(s) runs on, along the edges tangent to them, to where the faces beside it meet smoothly at (-13, -8, 5) and 3 more; "
                      + "a chamfer can't be ended at such a vertex, so another length is unlikely to help (one may build by chance). "
                      + "Chamfer those edges before filleting the edges they run into, or fillet them instead.", made.Error.Message);
-        Assert.Contains(made.Diagnostics, d => d.Code == FilletOperations.TangentEnd);
+        Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.TangentEnd);
         Assert.DoesNotContain("try a smaller", made.Error.Message, StringComparison.Ordinal);
     }
 

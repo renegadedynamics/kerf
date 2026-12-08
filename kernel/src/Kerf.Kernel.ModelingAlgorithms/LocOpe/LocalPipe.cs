@@ -59,7 +59,7 @@ internal sealed class LocalPipe
         // et on fusionne les plans si possible
 
         IndexedMap<Shape, NCollection_List<Shape>> theEFMap = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(profile, ShapeType.Edge, ShapeType.Face, theEFMap);
+        Exploration.MapShapesAndAncestors(profile, ShapeKind.Edge, ShapeKind.Face, theEFMap);
         Explorer exp = new();
         NCollection_List<Shape>.Iterator it = new();
 
@@ -77,11 +77,11 @@ internal sealed class LocalPipe
             {
                 // on mappe les plans generes par cet edge (in the order they are generated: see the remarks)
                 IndexedSet<Shape> mapFac = new(ShapeHasher.Instance);
-                for (exp.Init(spine, ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(spine, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge edgsp = ShapeCasts.Edge(exp.Current());
                     Face resfac = _pipe.InternalFace(edgsp, edgpr);
-                    if (!resfac.IsNull)
+                    if (!resfac.IsDefault)
                     {
                         Surface p0 = Tool.Surface(resfac)!;
                         if (p0.GetType() == typeof(TrimmedSurface))
@@ -134,7 +134,7 @@ internal sealed class LocalPipe
                         }
                         Plane3D pl0 = ((PlaneSurface)p).Plane;
                         if (pl0.Axis.IsParallel(plref.Axis, global::Kerf.Engine.Foundation.Precision.Angular())
-                            && plref.Contains(pl0.Location, global::Kerf.Engine.Foundation.Precision.Confusion()))
+                            && plref.Contains(pl0.Origin, global::Kerf.Engine.Foundation.Precision.Confusion()))
                         {
                             facFuse.Append(mapFac[itm - 1]);
                         }
@@ -155,7 +155,7 @@ internal sealed class LocalPipe
                         }
                         plref = ((PlaneSurface)p).Plane;
                         Direction3D dirref = plref.Axis.Direction;
-                        if ((plref.IsDirect && orref == Reversed) || (!plref.IsDirect && orref == Forward))
+                        if ((plref.IsRightHanded && orref == Reversed) || (!plref.IsRightHanded && orref == Forward))
                         {
                             dirref = dirref.Reversed();
                         }
@@ -163,7 +163,7 @@ internal sealed class LocalPipe
                         // OCCT iterates this map (keyed by the edges' addresses) to build the fused face's wire: the
                         // order of its edges depends on the run natively; the port keeps them in the order they come
                         IndexedSet<Shape> mapEd = new(ShapeHasher.Instance);
-                        for (exp.Init(faceRef.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+                        for (exp.Init(faceRef.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
                         {
                             mapEd.Add(exp.Current());
                         }
@@ -178,7 +178,7 @@ internal sealed class LocalPipe
                             moreFound = false;
                             for (it.Initialize(facFuse); it.More(); it.Next())
                             {
-                                for (exp.Init(it.Value(), ShapeType.Edge); exp.More(); exp.Next())
+                                for (exp.Init(it.Value(), ShapeKind.Edge); exp.More(); exp.Next())
                                 {
                                     if (mapEd.Contains(exp.Current()))
                                     {
@@ -204,7 +204,7 @@ internal sealed class LocalPipe
                                 Plane3D pl = ((PlaneSurface)otherP).Plane;
                                 Direction3D dirpl = pl.Axis.Direction;
                                 // OCCT: the second test reads the reference plane's Direct (occt-issues.md)
-                                if ((pl.IsDirect && orrelat == Reversed) || (!plref.IsDirect && orrelat == Forward))
+                                if ((pl.IsRightHanded && orrelat == Reversed) || (!plref.IsRightHanded && orrelat == Forward))
                                 {
                                     dirpl = dirpl.Reversed();
                                 }
@@ -216,7 +216,7 @@ internal sealed class LocalPipe
                                 {
                                     orrelat = Reversed;
                                 }
-                                for (exp.Init(fac.Oriented(orrelat), ShapeType.Edge); exp.More(); exp.Next())
+                                for (exp.Init(fac.Oriented(orrelat), ShapeKind.Edge); exp.More(); exp.Next())
                                 {
                                     if (mapEd.Contains(exp.Current()))
                                     {
@@ -243,7 +243,7 @@ internal sealed class LocalPipe
                             {
                                 b.Add(newWire, mapEd[itm2]);
                             }
-                            exp.Init(faceRef.Oriented(Forward), ShapeType.Wire);
+                            exp.Init(faceRef.Oriented(Forward), ShapeKind.Wire);
                             newWire.Orient(exp.Current().Orientation);
                             b.Add(newFace, newWire);
                             _map.GetValue(edgpr).Append(newFace);
@@ -260,11 +260,11 @@ internal sealed class LocalPipe
             }
         }
 
-        for (exp.Init(_pipe.InternalFirstShape(), ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_pipe.InternalFirstShape(), ShapeKind.Face); exp.More(); exp.Next())
         {
             goodfaces.Append(exp.Current());
         }
-        for (exp.Init(_pipe.InternalLastShape(), ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_pipe.InternalLastShape(), ShapeKind.Face); exp.More(); exp.Next())
         {
             goodfaces.Append(exp.Current());
         }
@@ -323,8 +323,8 @@ internal sealed class LocalPipe
     internal NCollection_List<Shape> InternalShapes(in Shape s0)
     {
         Shape s = s0;
-        ShapeType typS = s.Type;
-        if (typS != ShapeType.Edge && typS != ShapeType.Vertex)
+        ShapeKind typS = s.Type;
+        if (typS != ShapeKind.Edge && typS != ShapeKind.Vertex)
         {
             throw new DomainErrorException();
         }
@@ -342,14 +342,14 @@ internal sealed class LocalPipe
         }
 
         _gShap = new NCollection_List<Shape>(); // OCCT clears the list it returned before
-        if (typS == ShapeType.Vertex)
+        if (typS == ShapeKind.Vertex)
         {
             Vertex vProfile = ShapeCasts.Vertex(s);
-            for (exp.Init(_spine, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(_spine, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edsp = ShapeCasts.Edge(exp.Current());
                 Edge resed = _pipe.InternalEdge(edsp, vProfile);
-                if (!resed.IsNull)
+                if (!resed.IsDefault)
                 {
                     _gShap.Append(_work.Final(resed));
                 }
@@ -379,7 +379,7 @@ internal sealed class LocalPipe
             NCollection_Sequence<Curve3D> seq = new();
             Wire w = _pipe.InternalPipeLine(P1);
 
-            Explorer ex = new(w, ShapeType.Edge);
+            Explorer ex = new(w, ShapeKind.Edge);
             for (; ex.More(); ex.Next())
             {
                 Curve3D c1 = Tool.Curve(ShapeCasts.Edge(ex.Current()), out double p1, out double p2)!;
@@ -415,7 +415,7 @@ internal sealed class LocalPipe
             {
                 bsp = (BSplineCurve3D)seq[j];
                 bsp.IncreaseDegree(maxDeg);
-                nbp += bsp.PoleCount;
+                nbp += bsp.ControlPointCount;
                 nbkn += bsp.KnotCount;
             }
             nbp -= nbcurv - 1;
@@ -426,7 +426,7 @@ internal sealed class LocalPipe
             int ik = 0, ip = 0;
 
             bsp = (BSplineCurve3D)seq[1];
-            for (k = 1; k <= bsp.PoleCount; k++)
+            for (k = 1; k <= bsp.ControlPointCount; k++)
             {
                 ip++;
                 tpol[ip] = bsp.Pole(k);
@@ -442,7 +442,7 @@ internal sealed class LocalPipe
             for (j = 2; j <= nbcurv; j++)
             {
                 bsp = (BSplineCurve3D)seq[j];
-                for (k = 2; k <= bsp.PoleCount; k++)
+                for (k = 2; k <= bsp.ControlPointCount; k++)
                 {
                     ip++;
                     tpol[ip] = bsp.Pole(k);
@@ -499,7 +499,7 @@ internal sealed class LocalPipe
         NCollection_Sequence<Curve3D> seq = new();
         Wire w = _pipe.InternalPipeLine(P1);
 
-        Explorer ex = new(w, ShapeType.Edge);
+        Explorer ex = new(w, ShapeKind.Edge);
         for (; ex.More(); ex.Next())
         {
             Curve3D c1 = Tool.Curve(ShapeCasts.Edge(ex.Current()), out double p1, out double p2)!;
@@ -533,7 +533,7 @@ internal sealed class LocalPipe
         {
             bsp = (BSplineCurve3D)seq[j];
             bsp.IncreaseDegree(maxDeg);
-            nbp += bsp.PoleCount;
+            nbp += bsp.ControlPointCount;
             nbkn += bsp.KnotCount;
         }
         nbp -= nbcurv - 1;
@@ -544,7 +544,7 @@ internal sealed class LocalPipe
         int ik = 0, ip = 0;
 
         bsp = (BSplineCurve3D)seq[1];
-        for (k = 1; k <= bsp.PoleCount; k++)
+        for (k = 1; k <= bsp.ControlPointCount; k++)
         {
             ip++;
             tpol[ip] = bsp.Pole(k);
@@ -560,7 +560,7 @@ internal sealed class LocalPipe
         for (j = 2; j <= nbcurv; j++)
         {
             bsp = (BSplineCurve3D)seq[j];
-            for (k = 2; k <= bsp.PoleCount; k++)
+            for (k = 2; k <= bsp.ControlPointCount; k++)
             {
                 ip++;
                 tpol[ip] = bsp.Pole(k);

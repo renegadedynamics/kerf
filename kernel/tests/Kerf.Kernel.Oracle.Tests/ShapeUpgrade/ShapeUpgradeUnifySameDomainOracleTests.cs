@@ -146,7 +146,7 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
 
             // the edge or vertex to keep, by its index in both sides' maps
             int aKeepIndex = 0;
-            ShapeType aKeepType = anOptions.KeepAVertex ? ShapeType.Vertex : ShapeType.Edge;
+            ShapeKind aKeepType = anOptions.KeepAVertex ? ShapeKind.Vertex : ShapeKind.Edge;
             var aPMapIn = new IndexedSet<Shape>(ShapeHasher.Instance);
             Exploration.MapShapes(aPIn, aKeepType, aPMapIn);
             if ((anOptions.KeepAnEdge || anOptions.KeepAVertex) && aPMapIn.Count > 0)
@@ -174,7 +174,7 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
                 if (aKeepIndex > 0)
                 {
                     using var aNMap = new N.TopTools_IndexedMapOfShape();
-                    N.TopExp.MapShapes(aNIn, aKeepType == ShapeType.Vertex ? N.TopAbs_ShapeEnum.TopAbs_VERTEX : N.TopAbs_ShapeEnum.TopAbs_EDGE, aNMap);
+                    N.TopExp.MapShapes(aNIn, aKeepType == ShapeKind.Vertex ? N.TopAbs_ShapeEnum.TopAbs_VERTEX : N.TopAbs_ShapeEnum.TopAbs_EDGE, aNMap);
                     aNU.KeepShape(aNMap.FindKey(aKeepIndex));
                 }
                 aNU.Build();
@@ -522,7 +522,7 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
 
     private static void CountKept(Tally theTally, in Shape theInput, in Shape theResult)
     {
-        foreach ((ShapeType aType, bool isFace) in new[] { (ShapeType.Face, true), (ShapeType.Edge, false) })
+        foreach ((ShapeKind aType, bool isFace) in new[] { (ShapeKind.Face, true), (ShapeKind.Edge, false) })
         {
             var anInput = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
             foreach (Shape aS in CanonicalShapeComparer.SubShapes(theInput, aType))
@@ -557,17 +557,17 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
         }
         Direction3D aZ = theO.Dir();
         Direction3D aRef = theO.Dir();
-        Direction3D aX = aZ.Crossed(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
+        Direction3D aX = aZ.Cross(aRef.IsParallel(aZ, 0.1) ? (aZ.IsParallel(new Direction3D(1, 0, 0), 0.1) ? new Direction3D(0, 1, 0) : new Direction3D(1, 0, 0)) : aRef);
         return new Frame3D(theO.Pnt(), aZ, aX);
     }
 
     // The frame moved by (dx, dy, dz) in its own axes, and turned by an angle about its Z axis.
     private static Frame3D Moved(in Frame3D theA, double dx, double dy, double dz, double theAngle = 0)
     {
-        Point3D aP = theA.Location.Translated(new Vector3D(theA.XDirection) * dx + new Vector3D(theA.YDirection) * dy
-                                               + new Vector3D(theA.Direction) * dz);
-        Frame3D aMoved = new Frame3D(aP, theA.Direction, theA.XDirection);
-        return theAngle == 0 ? aMoved : aMoved.Rotated(new Axis3D(aP, theA.Direction), theAngle);
+        Point3D aP = theA.Origin.Translated(new Vector3D(theA.XDirection) * dx + new Vector3D(theA.YDirection) * dy
+                                               + new Vector3D(theA.ZDirection) * dz);
+        Frame3D aMoved = new Frame3D(aP, theA.ZDirection, theA.XDirection);
+        return theAngle == 0 ? aMoved : aMoved.Rotated(new Axis3D(aP, theA.ZDirection), theAngle);
     }
 
     private static N.TopoDS_Shape Box(in Frame3D theA, double dx, double dy, double dz)
@@ -760,7 +760,7 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
                 {
                     // random primitives at random placements
                     Frame3D aG = Frame(theO, false);
-                    aG = new Frame3D(aF.Location.Translated(new Vector3D(theO.Real(-3, 3), theO.Real(-3, 3), theO.Real(-3, 3))), aG.Direction, aG.XDirection);
+                    aG = new Frame3D(aF.Origin.Translated(new Vector3D(theO.Real(-3, 3), theO.Real(-3, 3), theO.Real(-3, 3))), aG.ZDirection, aG.XDirection);
                     aName = $"random {anOp}";
                     N.TopoDS_Shape First(int k, in Frame3D theA) => k switch
                     {

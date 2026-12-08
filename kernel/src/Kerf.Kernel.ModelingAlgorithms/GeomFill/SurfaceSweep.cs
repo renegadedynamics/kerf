@@ -378,7 +378,7 @@ internal sealed class SurfaceSweep
         // Get the first transformation
         loc.D0(first, ref m, ref vBegin);
 
-        gTfBegin = gTfBegin.WithVectorialPart(m);
+        gTfBegin = gTfBegin.WithLinearPart(m);
         gTfBegin = gTfBegin.WithTranslationPart(vBegin.XYZ());
 
         tfBegin = tfBegin.WithValues(gTfBegin[1, 1],
@@ -397,7 +397,7 @@ internal sealed class SurfaceSweep
         // Get the last transformation
         loc.D0(last, ref m, ref vEnd);
 
-        gTfEnd = gTfEnd.WithVectorialPart(m);
+        gTfEnd = gTfEnd.WithLinearPart(m);
         gTfEnd = gTfEnd.WithTranslationPart(vEnd.XYZ());
 
         tfEnd = tfEnd.WithValues(gTfEnd[1, 1],
@@ -431,7 +431,7 @@ internal sealed class SurfaceSweep
         l = l.Transformed(tfBegin);
 
         // Get and transform the last section
-        Curve3D lastSection = surf.VIso(vmax);
+        Curve3D lastSection = surf.VIsoCurve(vmax);
         double firstParameter = lastSection.FirstParameter;
         Point3D pntLastSec = lastSection.Value(firstParameter);
 
@@ -475,7 +475,7 @@ internal sealed class SurfaceSweep
             dp = dp.Normalized();
             GeneralTransform3D tf = new GeneralTransform3D();
             Transform3D tf2 = new Transform3D();
-            tf = tf.WithVectorialPart(m);
+            tf = tf.WithLinearPart(m);
             tf = tf.WithTranslationPart(v.XYZ());
             try
             { // Pas joli mais il n'y as pas d'autre moyens de tester SetValues
@@ -521,14 +521,14 @@ internal sealed class SurfaceSweep
                     //  Modified by skv - Thu Feb  5 11:39:08 2004 OCC5073 End
                     Line3D L = ac.Line();
                     L = L.Transformed(tf2);
-                    ds = ds.WithXYZ(L.Position.Direction.XYZ());
+                    ds = ds.WithXYZ(L.Axis.Direction.XYZ());
                     ds = ds.Normalized();
                     levier = Math.Abs(ds.Dot(dp));
                     _sError = error + levier * Math.Abs(_last - _first);
                     if (_sError <= tol)
                     {
                         ok = true;
-                        Frame3D axisOfPlane = new Frame3D(L.Location, new Direction3D(ds ^ dp), new Direction3D(ds));
+                        Frame3D axisOfPlane = new Frame3D(L.Origin, new Direction3D(ds ^ dp), new Direction3D(ds));
                         s = new PlaneSurface(new CoordinateSystem(axisOfPlane));
                     }
                     else
@@ -545,16 +545,16 @@ internal sealed class SurfaceSweep
                     Circle3D c = ac.Circle();
                     c = c.Transformed(tf2);
 
-                    ds = ds.WithXYZ(c.Position.Direction.XYZ());
+                    ds = ds.WithXYZ(c.Frame.ZDirection.XYZ());
                     ds = ds.Normalized();
                     levier = Math.Abs(ds.CrossMagnitude(dp)) * c.Radius;
                     _sError = levier * Math.Abs(_last - _first);
                     if (_sError <= tolProd)
                     {
                         ok = true;
-                        CoordinateSystem axe = new CoordinateSystem(c.Location, new Direction3D(dp), c.Position.XDirection);
+                        CoordinateSystem axe = new CoordinateSystem(c.Origin, new Direction3D(dp), c.Frame.XDirection);
                         s = new CylindricalSurface(axe, c.Radius);
-                        if (c.Position.Direction.IsOpposite(axe.Direction, 0.1))
+                        if (c.Frame.ZDirection.IsOpposite(axe.ZDirection, 0.1))
                         {
                             double f, l;
                             // L'orientation parametrique est inversee
@@ -602,7 +602,7 @@ internal sealed class SurfaceSweep
                 section.Translate(_last * dp);
                 ac.Load(section);
                 c = ac.Circle();
-                centre2 = c.Location;
+                centre2 = c.Origin;
                 ac.D1(0, out p2, out dsection);
                 r2 = c.Radius;
 
@@ -611,7 +611,7 @@ internal sealed class SurfaceSweep
                 section.Translate(_first * dp);
                 ac.Load(section);
                 c = ac.Circle();
-                centre1 = c.Location;
+                centre1 = c.Origin;
                 p1 = ac.Value(0);
                 r1 = c.Radius;
 
@@ -619,7 +619,7 @@ internal sealed class SurfaceSweep
                 section.Transform(tf2);
                 ac.Load(section);
                 c = ac.Circle();
-                centre0 = c.Location;
+                centre0 = c.Origin;
 
                 double angle;
                 Vector3D n = new Vector3D(centre1, p1);
@@ -647,7 +647,7 @@ internal sealed class SurfaceSweep
                     // Bornes en U
                     uFirst = ac.FirstParameter();
                     uLast = ac.LastParameter();
-                    s.VIso(vLast).D1(0, out _, out Vector3D diso);
+                    s.VIsoCurve(vLast).D1(0, out _, out Vector3D diso);
                     if (diso.Magnitude > 1.0e-9 && dsection.Magnitude > 1.0e-9)
                     {
                         _isUReversed = diso.IsOpposite(dsection, 0.1);
@@ -700,7 +700,7 @@ internal sealed class SurfaceSweep
 
                 GeneralTransform3D tf = new GeneralTransform3D();
                 Transform3D tf2 = new Transform3D();
-                tf = tf.WithVectorialPart(m);
+                tf = tf.WithLinearPart(m);
                 tf = tf.WithTranslationPart(v.XYZ());
                 // Exception handling is commented out here in OCCT, unlike the translation
                 // branch (~600-619). Restoring try/catch caused blend regressions. Needs
@@ -734,9 +734,9 @@ internal sealed class SurfaceSweep
                     c = c.Transformed(tf2);
                     Vector3D dc = new Vector3D();
                     // On calcul le centre eventuel
-                    dc = dc.WithXYZ(c.Location.XYZ() - centre.XYZ());
+                    dc = dc.WithXYZ(c.Origin.XYZ() - centre.XYZ());
                     centre = new Point3D(centre.XYZ() + ((dc.Dot(dn)) * dn.XYZ()));
-                    dc = dc.WithXYZ(c.Location.XYZ() - centre.XYZ());
+                    dc = dc.WithXYZ(c.Origin.XYZ() - centre.XYZ());
                     Radius = dc.Magnitude; // grand Rayon du tore
                     if ((Radius > tol) && (dc.Dot(ds) < 0))
                     {
@@ -749,7 +749,7 @@ internal sealed class SurfaceSweep
 
                     // On verifie d'abord que le plan de la section est // a
                     // l'axe de rotation
-                    Vector3D nc = new Vector3D().WithXYZ(c.Position.Direction.XYZ());
+                    Vector3D nc = new Vector3D().WithXYZ(c.Frame.ZDirection.XYZ());
                     nc = nc.Normalized();
                     error = Math.Abs(nc.Dot(dn));
                     // Puis on evalue l'erreur commise sur la section,
@@ -765,7 +765,7 @@ internal sealed class SurfaceSweep
                             // (2.1.a) Sphere
                             double f = uFirst, l = uLast, aRadius = 0.0;
                             _sError = error;
-                            centre = centre.BaryCentered(1.0, c.Location, 1.0);
+                            centre = centre.WeightedAverage(1.0, c.Origin, 1.0);
                             CoordinateSystem axisOfSphere = new CoordinateSystem(centre, new Direction3D(dn), new Direction3D(ds));
                             aRadius = c.Radius;
                             Sphere3D theSphere = new Sphere3D(axisOfSphere, aRadius);
@@ -827,11 +827,11 @@ internal sealed class SurfaceSweep
                             // V (donc U car  myExchUV = true)
                             // Il faut donc modifier UFirst, ULast...
                             CircleCurve3D? iso;
-                            iso = s.UIso(0.0) as CircleCurve3D;
+                            iso = s.UIsoCurve(0.0) as CircleCurve3D;
                             Frame3D axeiso;
-                            axeiso = iso!.Circle.Position;
+                            axeiso = iso!.Circle.Frame;
 
-                            if (c.Position.Direction.IsOpposite(axeiso.Direction, 0.1))
+                            if (c.Frame.ZDirection.IsOpposite(axeiso.ZDirection, 0.1))
                             {
                                 double f, l;
                                 // L'orientation parametrique est inversee
@@ -843,7 +843,7 @@ internal sealed class SurfaceSweep
                             }
                             // On calcul le "glissement" parametrique.
                             double rot;
-                            rot = c.Position.XDirection.AngleWithRef(axeiso.XDirection, axeiso.Direction);
+                            rot = c.Frame.XDirection.SignedAngleTo(axeiso.XDirection, axeiso.ZDirection);
                             uFirst -= rot;
                             uLast -= rot;
 
@@ -881,11 +881,11 @@ internal sealed class SurfaceSweep
 
                         // Calcul du centre du vecteur supportant la "XDirection"
                         Point3D centreOfSurf;
-                        Vector3D o1O2 = new Vector3D(centre, L.Location), trans;
+                        Vector3D o1O2 = new Vector3D(centre, L.Origin), trans;
                         trans = dn;
                         trans *= dn.Dot(o1O2);
                         centreOfSurf = centre.Translated(trans);
-                        ds = ds.WithXYZ(L.Location.XYZ() - centreOfSurf.XYZ());
+                        ds = ds.WithXYZ(L.Origin.XYZ() - centreOfSurf.XYZ());
 
                         error = _sError;
                         error += (dl.XYZ()).CrossMagnitude(dn.XYZ()) * levier;
@@ -896,7 +896,7 @@ internal sealed class SurfaceSweep
                             _sError = error;
                             //
                             CoordinateSystem axis = new CoordinateSystem(centreOfSurf, dir.Direction);
-                            if (ds.SquareMagnitude > Constants.Resolution())
+                            if (ds.MagnitudeSquared > Constants.Resolution())
                             {
                                 axis = axis.WithXDirection(new Direction3D(ds));
                             }
@@ -925,7 +925,7 @@ internal sealed class SurfaceSweep
                             {
                                 // (2.2.b) Cone
                                 // si les 2 droites ne sont pas orthogonales
-                                double radius = centreOfSurf.DistanceTo(L.Location);
+                                double radius = centreOfSurf.DistanceTo(L.Origin);
                                 CoordinateSystem axis = new CoordinateSystem(centreOfSurf, dir.Direction, new Direction3D(ds));
                                 s = new ConicalSurface(axis, angle, radius);
                                 _exchUV = true;

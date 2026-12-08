@@ -1,0 +1,270 @@
+kerf	occt	build123d	kind	note
+Kerf.Engine.Exchange.Step.Header	APIHeaderSection		package	2 files, 2 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step	DESTEP		package	1 files, 1 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange	DE		package	1 files, 1 ported; Kerf.Kernel.DataExchange
+Kerf.Exchange			package	Kerf's own code (no Port of: header); 7 files, 0 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Export.Geometry	GeomToStep		package	33 files, 33 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Header	HeaderSection		package	5 files, 5 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Framework.Graph	IFGraph		package	11 files, 11 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Framework.Selection	IFSelect		package	45 files, 45 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Framework	Interface		package	48 files, 48 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Framework	LibCtl		package	1 files, 1 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Framework.Monitoring	MoniTool		package	12 files, 12 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.ThreeMf			package	Kerf's own code (no Port of: header); 1 files, 0 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Gltf			package	Kerf's own code (no Port of: header); 4 files, 0 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Header	RWHeaderSection		package	6 files, 6 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Mesh			package	Kerf's own code (no Port of: header); 2 files, 0 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Obj			package	Kerf's own code (no Port of: header); 1 files, 0 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Ap203.ReadWrite	RWStepAP203		package	11 files, 11 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Ap214.ReadWrite	RWStepAP214		package	29 files, 29 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Ap242.ReadWrite	RWStepAP242		package	4 files, 4 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Basic.ReadWrite	RWStepBasic		package	123 files, 123 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Tolerances.ReadWrite	RWStepDimTol		package	49 files, 49 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Elements.ReadWrite	RWStepElement		package	15 files, 15 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.FiniteElements.ReadWrite	RWStepFEA		package	namespace rename proposed (N1/N2); 52 files, 52 ported; Kerf.Kernel.DataExchange; namespace now Kerf.Engine.Exchange.Step.Fea.ReadWrite
+Kerf.Engine.Exchange.Step.Geometry.ReadWrite	RWStepGeom		package	89 files, 89 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Kinematics.ReadWrite	RWStepKinematics		package	74 files, 74 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Representation.ReadWrite	RWStepRepr		package	70 files, 70 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Shapes.ReadWrite	RWStepShape		package	92 files, 92 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Visual.ReadWrite	RWStepVisual		package	102 files, 102 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Stl	RWStl		package	3 files, 2 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Foundation.Resources	Resource		package	3 files, 2 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Foundation			package	Kerf's own code (no Port of: header); 1 files, 0 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Documents	STEPCAFControl		package	6 files, 5 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Construct	STEPConstruct		package	11 files, 11 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step	STEPControl		package	8 files, 5 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Edit	STEPEdit		package	1 files, 1 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Selections	STEPSelections		package	1 files, 1 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Ap203	StepAP203		package	21 files, 21 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Ap214	StepAP214		package	46 files, 46 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Ap242	StepAP242		package	6 files, 6 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Basic	StepBasic		package	148 files, 148 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Data	StepData		package	36 files, 36 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Tolerances	StepDimTol		package	62 files, 62 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Elements	StepElement		package	37 files, 37 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.FiniteElements	StepFEA		package	namespace rename proposed (N1/N2); 67 files, 67 ported; Kerf.Kernel.DataExchange; namespace now Kerf.Engine.Exchange.Step.Fea
+Kerf.Engine.Exchange.Step.Parser	StepFile		package	5 files, 4 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Geometry	StepGeom		package	97 files, 97 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Kinematics	StepKinematics		package	86 files, 86 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Representation	StepRepr		package	85 files, 85 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Selections	StepSelect		package	3 files, 3 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Shapes	StepShape		package	105 files, 105 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Tidy			package	Kerf area folder; 4 files, 4 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Import.Geometry	StepToGeom		package	2 files, 1 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Import	StepToTopoDS		package	28 files, 28 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Visual	StepVisual		package	143 files, 143 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Stl.Api	StlAPI		package	3 files, 3 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Step.Export	TopoDSToStep		package	23 files, 23 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Framework.Transfer	TransferBRep		package	8 files, 8 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Framework.Transfer	Transfer		package	33 files, 33 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Framework	UnitsMethods		package	1 files, 1 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Framework	XSAlgo		package	3 files, 3 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Framework	XSControl		package	11 files, 11 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Messages	XSMessage		package	1 files, 1 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Exchange.Documents			package	Kerf's own code (no Port of: header); 13 files, 0 ported; Kerf.Kernel.DataExchange
+Kerf.Engine.Geometry.Splines	BSplCLib		package	11 files, 11 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Geometry.Splines	BSplSLib		package	3 files, 3 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Geometry.BoundingVolumes	BVH		package	namespace rename proposed (N1/N2); 32 files, 32 ported; Kerf.Kernel.Foundation; namespace now Kerf.Engine.Geometry.Bvh
+Kerf.Engine.Geometry.Bounds	Bnd		package	12 files, 11 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Geometry	CSLib		package	5 files, 5 ported; Kerf.Kernel.Foundation
+Kerf			package	Kerf's own code (no Port of: header); 1 files, 0 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Foundation			package	Kerf's own code (no Port of: header); 2 files, 0 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Geometry.Conversion	Convert		package	18 files, 18 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Geometry	ElCLib		package	1 files, 1 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Geometry	ElSLib		package	1 files, 1 ported; Kerf.Kernel.Foundation
+Kerf.Geometry	GeomAbs		package	6 files, 6 ported; Kerf.Kernel.Foundation
+Kerf.Geometry			package	Kerf's own code (no Port of: header); 7 files, 0 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Numerics.Integration	MathInteg		package	5 files, 5 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Numerics.Linear	MathLin		package	7 files, 7 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Numerics.Optimization	MathOpt		package	namespace rename proposed (N1/N2); 8 files, 8 ported; Kerf.Kernel.Foundation; namespace now Kerf.Engine.Numerics.Optimisation
+Kerf.Engine.Numerics.Polynomials	MathPoly		package	4 files, 4 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Numerics.Roots	MathRoot		package	8 files, 8 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Numerics.Systems	MathSys		package	6 files, 6 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Numerics.Utilities	MathUtils		package	14 files, 14 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Foundation	Message		package	24 files, 24 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Collections	NCollection		package	29 files, 22 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Foundation	OSD		package	1 files, 1 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Numerics.Polynomials	PLib		package	5 files, 5 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Meshing	Poly		package	18 files, 18 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Foundation	Precision		package	1 files, 1 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Foundation	Quantity		package	5 files, 5 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Foundation.Resources	Resource		package	3 files, 3 ported; Kerf.Kernel.Foundation
+Kerf			package	Kerf's own code (no Port of: header); 14 files, 0 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Foundation	Standard		package	16 files, 4 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Foundation	Storage		package	1 files, 1 ported; Kerf.Kernel.Foundation
+Kerf.Engine	TCollection		package	2 files, 2 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Topology	TopLoc		package	6 files, 5 ported; Kerf.Kernel.Foundation
+Kerf.Geometry	gp		package	47 files, 43 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Numerics	math		package	54 files, 53 ported; Kerf.Kernel.Foundation
+Kerf.Engine.Fillets.Blend	AppBlend		package	4 files, 3 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Approximation	ApproxInt		package	7 files, 7 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.HiddenLines.Presentation	Aspect		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Booleans	BOPAlgo		package	post-1.0 wave 2; 47 files, 47 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Booleans.Data	BOPDS		package	post-1.0 wave 2; 17 files, 16 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Booleans.Tools	BOPTools		package	post-1.0 wave 2; 12 files, 12 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Booleans.Api	BRepAlgoAPI		package	post-1.0 wave 2; 12 files, 10 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Booleans.Algorithms	BRepAlgo		package	namespace rename proposed (N1/N2); post-1.0 wave 2; 6 files, 6 ported; Kerf.Kernel.ModelingAlgorithms; namespace now Kerf.Engine.Booleans.Algo
+Kerf.Engine.Intersection.Approximation	BRepApprox		package	25 files, 25 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Fillets.Blend	BRepBlend		package	post-1.0 wave 1; 26 files, 26 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Measurement	BRepBndLib		package	2 files, 2 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Api	BRepBuilderAPI		package	25 files, 25 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing.Checks	BRepCheck		package	11 files, 10 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Classification	BRepClass3d		package	11 files, 7 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Classification	BRepClass		package	7 files, 7 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Measurement.Distance	BRepExtrema		package	24 files, 18 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Features	BRepFeat		package	16 files, 16 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Filling	BRepFill		package	post-1.0 wave 3; 34 files, 34 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Fillets.Api	BRepFilletAPI		package	post-1.0 wave 1; 6 files, 4 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Measurement	BRepGProp		package	15 files, 13 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.CurveSurface	BRepIntCurveSurface		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Library	BRepLib		package	20 files, 19 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Offsets.MedialAxis	BRepMAT2d		package	3 files, 3 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Meshing.Data	BRepMeshData		package	6 files, 6 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Meshing	BRepMesh		package	72 files, 63 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Api	BRepOffsetAPI		package	post-1.0 wave 3; 13 files, 13 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Offsets	BRepOffset		package	post-1.0 wave 3; 15 files, 15 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Preview	BRepPreviewAPI		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Api	BRepPrimAPI		package	12 files, 12 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Primitives	BRepPrim		package	11 files, 11 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Api	BRepProj		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Sweeping	BRepSweep		package	9 files, 9 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Topology.Adaptors	BRepTopAdaptor		package	4 files, 4 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Offsets.Blend	BiTgte		package	post-1.0 wave 3; 4 files, 4 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Offsets.Bisectors	Bisector		package	post-1.0 wave 3; 11 files, 11 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Fillets.BlendFunctions	BlendFunc		package	post-1.0 wave 1; 25 files, 22 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Fillets.Blend	Blend		package	post-1.0 wave 1; 13 files, 13 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Booleans			package	Kerf's own code (no Port of: header); 5 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Fillets.Planar	ChFi2d		package	post-1.0 wave 1; 8 files, 8 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Fillets	ChFi3d		package	post-1.0 wave 1; 31 files, 27 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Fillets.Data	ChFiDS		package	post-1.0 wave 1; 17 files, 17 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Fillets.Analytic	ChFiKPart		package	post-1.0 wave 1; 14 files, 14 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Construction			package	Kerf's own code (no Port of: header); 9 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.HiddenLines.Contours	Contap		package	17 files, 17 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Features.Draft	Draft		package	post-1.0 wave 3; 7 files, 7 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Drawing			package	Kerf's own code (no Port of: header); 13 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Fairing	FairCurve		package	12 files, 12 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Features			package	Kerf's own code (no Port of: header); 2 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Fillets.Surfaces	FilletSurf		package	post-1.0 wave 1; 5 files, 5 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Fillets			package	Kerf's own code (no Port of: header); 31 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Fonts			package	Kerf area folder; 19 files, 2 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Constraints.Analytic	GccAna		package	47 files, 46 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Constraints	GccEnt		package	5 files, 5 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Constraints	GccInt		package	8 files, 8 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Geometry.Api	Geom2dAPI		package	5 files, 5 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Constraints	Geom2dGcc		package	29 files, 29 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Classification.Hatching	Geom2dHatch		package	7 files, 7 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Planar	Geom2dInt		package	namespace rename proposed (N1/N2); 12 files, 12 ported; Kerf.Kernel.ModelingAlgorithms; namespace now Kerf.Engine.Intersection.TwoD
+Kerf.Engine.Geometry.Api	GeomAPI		package	11 files, 11 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Surfaces	GeomFill		package	63 files, 62 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Surfaces	GeomInt		package	29 files, 29 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Plate	GeomPlate		package	9 files, 9 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Geometry			package	Kerf's own code (no Port of: header); 6 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.HiddenLines.Algorithm	HLRAlgo		package	19 files, 19 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.HiddenLines	HLRAppli		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.HiddenLines	HLRBRep		package	55 files, 55 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.HiddenLines.Topology	HLRTopoBRep		package	6 files, 6 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Classification.Hatching	HatchGen		package	6 files, 6 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Classification.Hatching	Hatch		package	4 files, 4 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Healing			package	Kerf's own code (no Port of: header); 3 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Helix	HelixBRep		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Helix.Geometry	HelixGeom		package	6 files, 6 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Meshing.Model	IMeshData		package	13 files, 13 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Meshing.Tools	IMeshTools		package	12 files, 11 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.CurveSurface	IntCurveSurface		package	21 files, 20 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Curves	IntCurve		package	18 files, 16 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.CurveSurface	IntCurvesFace		package	2 files, 2 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Implicit	IntImpParGen		package	4 files, 4 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Implicit	IntImp		package	7 files, 7 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Patches	IntPatch		package	51 files, 48 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Polyhedra	IntPolyh		package	11 files, 10 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Planar	IntRes2d		package	namespace rename proposed (N1/N2); 8 files, 8 ported; Kerf.Kernel.ModelingAlgorithms; namespace now Kerf.Engine.Intersection.TwoD
+Kerf.Engine.Intersection.Walking	IntStart		package	3 files, 3 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Walking	IntSurf		package	13 files, 13 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Tools	IntTools		package	post-1.0 wave 2; 26 files, 25 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Walking	IntWalk		package	9 files, 6 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection.Polygons	Intf		package	10 files, 10 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Intersection	Intrv		package	3 files, 3 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Laws	Law		package	11 files, 11 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Features.Local	LocOpe		package	24 files, 23 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Measurement	LocalAnalysis		package	4 files, 4 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Offsets.MedialAxis	MAT2d		package	post-1.0 wave 3; 8 files, 7 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Offsets.MedialAxis	MAT		package	post-1.0 wave 3; 9 files, 9 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Measurement			package	Kerf's own code (no Port of: header); 5 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Meshing			package	Kerf's own code (no Port of: header); 2 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Meshing			package	Kerf's own code (no Port of: header); 8 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Plate	NLPlate		package	9 files, 9 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Offsets			package	Kerf's own code (no Port of: header); 6 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Plate	Plate		package	13 files, 13 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.HiddenLines.Presentation	Prs3d		package	2 files, 2 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Foundation			package	Kerf's own code (no Port of: header); 5 files, 0 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing.Messages	SHMessage		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing	ShapeAlgo		package	3 files, 3 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing.Analysis	ShapeAnalysis		package	20 files, 19 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing.Build	ShapeBuild		package	5 files, 4 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing.Construct	ShapeConstruct		package	4 files, 4 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing.Custom	ShapeCustom		package	12 files, 12 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing.Extend	ShapeExtend		package	9 files, 9 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing.Fixes	ShapeFix		package	28 files, 23 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing.Process	ShapeProcessAPI		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing.Process	ShapeProcess		package	6 files, 6 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Healing.Upgrade	ShapeUpgrade		package	31 files, 31 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.HiddenLines.Presentation	StdPrs		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Construction.Sweeping			package	Kerf area folder; 3 files, 3 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Booleans.Legacy	TopBas		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Classification.Topological	TopClass		package	2 files, 2 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Booleans.Legacy	TopCnx		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Booleans.Legacy.Build	TopOpeBRepBuild		package	16 files, 16 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Booleans.Legacy.Data	TopOpeBRepDS		package	32 files, 31 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Booleans.Legacy.Tools	TopOpeBRepTool		package	11 files, 11 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Booleans.Legacy	TopTrans		package	2 files, 2 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Meshing	XBRepMesh		package	1 files, 1 ported; Kerf.Kernel.ModelingAlgorithms
+Kerf.Engine.Geometry.Adaptors	Adaptor2d		package	3 files, 3 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Adaptors	Adaptor3d		package	8 files, 8 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Approximation.Advanced	AdvApp2Var		package	24 files, 23 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Approximation.Advanced	AdvApprox		package	7 files, 7 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Approximation	AppCont		package	8 files, 8 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Approximation	AppDef		package	30 files, 28 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Approximation	AppParCurves		package	15 files, 14 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Approximation	Approx		package	17 files, 16 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Topology.Adaptors	BRepAdaptor		package	4 files, 4 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Topology.Properties	BRepLProp		package	4 files, 4 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Topology.Tools	BRepTools		package	20 files, 15 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Topology.Brep	BRep		package	21 files, 21 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Exchange.Brep.Binary	BinTools		package	13 files, 13 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Bounds	BndLib		package	4 files, 4 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Measurement.Points	CPnts		package	5 files, 5 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Extrema.PointCurve	ExtremaPC		package	13 files, 13 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Extrema	Extrema		package	56 files, 56 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Approximation.FiniteElements	FEmTool		package	9 files, 9 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Measurement	GCPnts		package	10 files, 10 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Construction.Curves	GC		package	33 files, 33 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Measurement	GProp		package	11 files, 10 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Adaptors	Geom2dAdaptor		package	2 files, 2 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Conversion	Geom2dConvert		package	7 files, 7 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Evaluation	Geom2dEval		package	8 files, 8 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Evaluation.Grid	Geom2dGridEval		package	11 files, 11 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Hashing	Geom2dHash		package	13 files, 13 ported; Kerf.Kernel.ModelingData
+Kerf.Geometry	Geom2d		package	23 files, 23 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Adaptors	GeomAdaptor		package	7 files, 7 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Bounds.Computation	GeomBndLib		package	43 files, 36 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Conversion	GeomConvert		package	19 files, 16 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Evaluation	GeomEval		package	14 files, 14 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Evaluation.Grid	GeomGridEval		package	24 files, 23 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Hashing	GeomHash		package	31 files, 30 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Properties	GeomLProp		package	10 files, 9 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Library	GeomLib		package	13 files, 12 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Projection	GeomProjLib		package	1 files, 1 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Exchange.Brep	GeomTools		package	5 files, 5 ported; Kerf.Kernel.ModelingData
+Kerf.Geometry	Geom		package	47 files, 44 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Approximation	Hermit		package	1 files, 1 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Intersection.Planar	IntAna2d		package	namespace rename proposed (N1/N2); 4 files, 4 ported; Kerf.Kernel.ModelingData; namespace now Kerf.Engine.Intersection.TwoD
+Kerf.Engine.Intersection	IntAna		package	8 files, 8 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Properties	LProp		package	8 files, 8 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Geometry.Projection	ProjLib		package	15 files, 15 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Topology			package	Kerf's own code (no Port of: header); 2 files, 0 ported; Kerf.Kernel.ModelingData
+Kerf.Topology	TopAbs		package	4 files, 4 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Topology	TopExp		package	2 files, 2 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Exchange.Brep	TopTools		package	7 files, 6 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Topology	TopoDS		package	25 files, 25 ported; Kerf.Kernel.ModelingData
+Kerf.Topology			package	Kerf's own code (no Port of: header); 10 files, 0 ported; Kerf.Kernel.ModelingData
+Kerf.Engine.Construction.Values	gce		package	25 files, 25 ported; Kerf.Kernel.ModelingData

@@ -63,8 +63,8 @@ internal sealed class AnaFilletAlgo
         double l = ac.LastParameter();
         Point3D start = ac.Value(f);
         Point3D end = ac.Value(l);
-        Point3D center = ac.Circle().Location;
-        CoordinateSystem plane = new(ac.Circle().Position);
+        Point3D center = ac.Circle().Origin;
+        CoordinateSystem plane = new(ac.Circle().Frame);
 
         // Get point on circle at half angle, placed as the ends are (OCCT took it on the curve without the edge's
         // location: decision 1472)
@@ -72,12 +72,12 @@ internal sealed class AnaFilletAlgo
 
         // Compare angles between vectors to middle point and to the end point.
         Vector3D startv = new(center, start), endv = new(center, end), middlev = new(center, m);
-        double middlea = startv.AngleWithRef(middlev, new Vector3D(plane.Direction));
+        double middlea = startv.SignedAngleTo(middlev, new Vector3D(plane.ZDirection));
         for (int aStep = 0; middlea < 0.0; StepLimit.Next(ref aStep))
         {
             middlea += 2.0 * M_PI;
         }
-        double enda = startv.AngleWithRef(endv, new Vector3D(plane.Direction));
+        double enda = startv.SignedAngleTo(endv, new Vector3D(plane.ZDirection));
         for (int aStep = 0; enda < 0.0; StepLimit.Next(ref aStep))
         {
             enda += 2.0 * M_PI;
@@ -90,12 +90,12 @@ internal sealed class AnaFilletAlgo
     // Equality of points computed through square distance between the points.
     private static bool IsEqual(in Point3D p1, in Point3D p2)
     {
-        return p1.SquareDistanceTo(p2) < global::Kerf.Engine.Foundation.Precision.SquareConfusion();
+        return p1.DistanceSquaredTo(p2) < global::Kerf.Engine.Foundation.Precision.SquareConfusion();
     }
 
     private static bool IsEqual(in Point2D p1, in Point2D p2)
     {
-        return p1.SquareDistanceTo(p2) < global::Kerf.Engine.Foundation.Precision.SquareConfusion();
+        return p1.DistanceSquaredTo(p2) < global::Kerf.Engine.Foundation.Precision.SquareConfusion();
     }
 
     // An empty constructor.
@@ -151,16 +151,16 @@ internal sealed class AnaFilletAlgo
         var itr = new Iterator(wire);
         for (; itr.More(); itr.Next())
         {
-            if (_e1.IsNull)
+            if (_e1.IsDefault)
             {
                 _e1 = ShapeCasts.Edge(itr.Value());
             }
-            else if (_e2.IsNull)
+            else if (_e2.IsDefault)
             {
                 _e2 = ShapeCasts.Edge(itr.Value());
             }
         }
-        if (_e1.IsNull || _e2.IsNull)
+        if (_e1.IsDefault || _e2.IsDefault)
         {
             throw new TypeMismatchException("The algorithm expects a wire consisting of two linear or circular edges.");
         }
@@ -173,7 +173,7 @@ internal sealed class AnaFilletAlgo
         }
 
         Exploration.Vertices(_e1, out Vertex v1, out Vertex v2, true);
-        if (v1.IsNull || v2.IsNull)
+        if (v1.IsDefault || v2.IsDefault)
         {
             throw new FailureException("An infinite edge.");
         }
@@ -191,7 +191,7 @@ internal sealed class AnaFilletAlgo
             _segment1 = false;
             Circle3D c = ac1.Circle();
 
-            Point2D loc = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(plane, c.Location);
+            Point2D loc = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(plane, c.Origin);
             loc.Coord(out _xc1, out _yc1);
 
             _radius1 = c.Radius;
@@ -206,7 +206,7 @@ internal sealed class AnaFilletAlgo
         }
 
         Exploration.Vertices(_e2, out v1, out v2, true);
-        if (v1.IsNull || v2.IsNull)
+        if (v1.IsDefault || v2.IsDefault)
         {
             throw new FailureException("An infinite edge.");
         }
@@ -223,7 +223,7 @@ internal sealed class AnaFilletAlgo
             _segment2 = false;
             Circle3D c = ac2.Circle();
 
-            Point2D loc = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(plane, c.Location);
+            Point2D loc = global::Kerf.Engine.Geometry.Projection.ProjLib.Project(plane, c.Origin);
             loc.Coord(out _xc2, out _yc2);
 
             _radius2 = c.Radius;
@@ -240,7 +240,7 @@ internal sealed class AnaFilletAlgo
         // Get common point.
         Exploration.Vertices(edge1, out Vertex v11, out Vertex v12, true);
         Exploration.Vertices(edge2, out Vertex v21, out Vertex v22, true);
-        if (v11.IsNull || v12.IsNull || v21.IsNull || v22.IsNull)
+        if (v11.IsDefault || v12.IsDefault || v21.IsDefault || v22.IsDefault)
         {
             throw new FailureException("An infinite edge.");
         }
@@ -306,7 +306,7 @@ internal sealed class AnaFilletAlgo
     public bool Perform(double radius)
     {
         bool bRet = false;
-        if (_e1.IsNull || _e2.IsNull || radius < global::Kerf.Engine.Foundation.Precision.Confusion())
+        if (_e1.IsDefault || _e2.IsDefault || radius < global::Kerf.Engine.Foundation.Precision.Confusion())
         {
             return bRet;
         }
@@ -371,7 +371,7 @@ internal sealed class AnaFilletAlgo
         }
 
         // Invert the fillet for left-handed plane.
-        if (!_plane.Position.IsDirect)
+        if (!_plane.CoordinateSystem.IsRightHanded)
         {
             cw = !cw;
         }
@@ -379,7 +379,7 @@ internal sealed class AnaFilletAlgo
         // Construct a fillet.
         // Make circle.
         Point3D center = global::Kerf.Engine.Geometry.ElSLib.Value(xc, yc, _plane);
-        Direction3D normal = _plane.Position.Direction;
+        Direction3D normal = _plane.CoordinateSystem.ZDirection;
         var circ = new Circle3D(new Frame3D(center, cw ? -normal : normal), radius);
 
         // Fillet may only shrink a neighbour edge, it can't prolongate it.
@@ -413,14 +413,14 @@ internal sealed class AnaFilletAlgo
                 if (bRet)
                 {
                     // Invert the fillet for left-handed planes.
-                    if (!_plane.Position.IsDirect)
+                    if (!_plane.CoordinateSystem.IsRightHanded)
                     {
                         cw = !cw;
                     }
 
                     // Make the circle again.
                     center = global::Kerf.Engine.Geometry.ElSLib.Value(xc, yc, _plane);
-                    circ = circ.WithLocation(center);
+                    circ = circ.WithOrigin(center);
                     circ = circ.WithRadius(radius - little);
                 }
                 else
@@ -542,7 +542,7 @@ internal sealed class AnaFilletAlgo
                     }
                 }
 
-                bRet = !_shrinke1.IsNull && !_shrinke2.IsNull;
+                bRet = !_shrinke1.IsDefault && !_shrinke2.IsDefault;
             } // fillet edge is done
         } // shrinking is good
 
@@ -586,7 +586,7 @@ internal sealed class AnaFilletAlgo
         Vector2D bisec = 0.5 * (v1 + v2);
 
         // Check bisectrissa.
-        if (bisec.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (bisec.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             return false;
         }
@@ -632,7 +632,7 @@ internal sealed class AnaFilletAlgo
         var pc2 = new Point2D(_xc2, _yc2);
 
         // Check length of segment.
-        if (p11.SquareDistanceTo(p12) < Constants.Resolution())
+        if (p11.DistanceSquaredTo(p12) < Constants.Resolution())
         {
             return false;
         }
@@ -666,7 +666,7 @@ internal sealed class AnaFilletAlgo
 
         // If segment and arc look in opposite direction,
         // no fillet is possible.
-        if (bisec.SquareMagnitude < Constants.Resolution())
+        if (bisec.MagnitudeSquared < Constants.Resolution())
         {
             return false;
         }
@@ -720,7 +720,7 @@ internal sealed class AnaFilletAlgo
 
         // Shrink of segment.
         var pc = new Point2D(xc, yc);
-        double l2 = pc.SquareDistanceTo(p12);
+        double l2 = pc.DistanceSquaredTo(p12);
         double rf2 = radius * radius;
         start = Math.Sqrt(l2 - rf2);
 
@@ -730,9 +730,9 @@ internal sealed class AnaFilletAlgo
 
         // Duplicate the information on shrink the arc:
         // calculate a point on the arc coinciding with the end of fillet.
-        line = line.WithLocation(pc2);
+        line = line.WithOrigin(pc2);
         line = line.WithDirection(new Direction2D(pcc));
-        circ = circ.WithLocation(pc2);
+        circ = circ.WithOrigin(pc2);
         circ = circ.WithRadius(_radius2);
         intersector.Perform(line, circ);
         if (!intersector.IsDone || intersector.PointCount == 0)
@@ -747,7 +747,7 @@ internal sealed class AnaFilletAlgo
             IntPoint intp = intersector.Point(i);
             Point2D p = intp.Value();
 
-            double d2 = p.SquareDistanceTo(pc);
+            double d2 = p.DistanceSquaredTo(pc);
             if (Math.Abs(d2 - rf2) < global::Kerf.Engine.Foundation.Precision.Confusion())
             {
                 p.Coord(out xend, out yend);
@@ -780,7 +780,7 @@ internal sealed class AnaFilletAlgo
         var pc1 = new Point2D(_xc1, _yc1);
 
         // Check length of segment.
-        if (p12.SquareDistanceTo(p22) < Constants.Resolution())
+        if (p12.DistanceSquaredTo(p22) < Constants.Resolution())
         {
             return false;
         }
@@ -814,7 +814,7 @@ internal sealed class AnaFilletAlgo
 
         // If segment and arc look in opposite direction,
         // no fillet is possible.
-        if (bisec.SquareMagnitude < Constants.Resolution())
+        if (bisec.MagnitudeSquared < Constants.Resolution())
         {
             return false;
         }
@@ -868,7 +868,7 @@ internal sealed class AnaFilletAlgo
 
         // Shrink of segment.
         var pc = new Point2D(xc, yc);
-        double l2 = pc.SquareDistanceTo(p12);
+        double l2 = pc.DistanceSquaredTo(p12);
         double rf2 = radius * radius;
         end = Math.Sqrt(l2 - rf2);
 
@@ -878,9 +878,9 @@ internal sealed class AnaFilletAlgo
 
         // Duplicate the information on shrink the arc:
         // calculate a point on the arc coinciding with the start of fillet.
-        line = line.WithLocation(pc1);
+        line = line.WithOrigin(pc1);
         line = line.WithDirection(new Direction2D(pcc));
-        circ = circ.WithLocation(pc1);
+        circ = circ.WithOrigin(pc1);
         circ = circ.WithRadius(_radius1);
         intersector.Perform(line, circ);
         if (!intersector.IsDone || intersector.PointCount == 0)
@@ -895,7 +895,7 @@ internal sealed class AnaFilletAlgo
             IntPoint intp = intersector.Point(i);
             Point2D p = intp.Value();
 
-            double d2 = p.SquareDistanceTo(pc);
+            double d2 = p.DistanceSquaredTo(pc);
             if (Math.Abs(d2 - rf2) < global::Kerf.Engine.Foundation.Precision.SquareConfusion()) // OCCT: SegmentFilletArc compares with Confusion
             {
                 p.Coord(out xstart, out ystart);
@@ -948,7 +948,7 @@ internal sealed class AnaFilletAlgo
         v1 = v1.Normalized();
         v2 = v2.Normalized();
         Vector2D bisec = 0.5 * (v1 + v2);
-        if (bisec.SquareMagnitude < Constants.Resolution())
+        if (bisec.MagnitudeSquared < Constants.Resolution())
         {
             return false;
         }
@@ -967,7 +967,7 @@ internal sealed class AnaFilletAlgo
             c1 = c1.WithRadius(_radius1 - radius);
         }
         // Arc 2.
-        axes = axes.WithLocation(pc2);
+        axes = axes.WithOrigin(pc2);
         var c2 = new Circle2D(axes, _radius2 + radius);
         if (_radius2 > radius && c2.DistanceTo(checkp) > radius)
         {
@@ -990,7 +990,7 @@ internal sealed class AnaFilletAlgo
             IntPoint intp = intersector.Point(i);
             Point2D p = intp.Value();
 
-            double d = checkp.SquareDistanceTo(p);
+            double d = checkp.DistanceSquaredTo(p);
             if (d < minDist)
             {
                 minDist = d;

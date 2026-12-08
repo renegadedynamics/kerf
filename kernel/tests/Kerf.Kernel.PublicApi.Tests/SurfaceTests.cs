@@ -15,10 +15,10 @@ public class SurfaceTests
         Assert.Equal(SurfaceKind.Plane, plane.Kind);
         (Interval u, Interval v) = plane.Bounds;
         Assert.True(u.IsInfinite && v.IsInfinite);
-        Assert.Equal(5, plane.Plane.Location.Z);
+        Assert.Equal(5, plane.Plane.Origin.Z);
         SurfaceDerivatives d = plane.Derivatives(0, 0, 1);
-        Assert.Equal(new Vector3D(1, 0, 0), d.DU);
-        Assert.Equal(new Vector3D(0, 1, 0), d.DV);
+        Assert.Equal(new Vector3D(1, 0, 0), d.DerivativeU);
+        Assert.Equal(new Vector3D(0, 1, 0), d.DerivativeV);
     }
 
     [Fact]
@@ -34,9 +34,9 @@ public class SurfaceTests
         Assert.Equal(new Interval(0, 2 * Math.PI), cylinder.Bounds.U);
         Assert.Equal(2, cylinder.Cylinder.Radius);
         SurfaceDerivatives d = cylinder.Derivatives(0, 0, 2);
-        Assert.True(d.DUU.IsEqual(new Vector3D(-2, 0, 0), 1e-12, 1e-12));
-        Assert.True(cylinder.DerivativeN(0, 0, 0, 1).IsEqual(new Vector3D(0, 0, 1), 1e-12, 1e-12));
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => cylinder.DerivativeN(0, 0, 0, 0));
+        Assert.True(d.DerivativeUU.IsEqual(new Vector3D(-2, 0, 0), 1e-12, 1e-12));
+        Assert.True(cylinder.Derivative(0, 0, 0, 1).IsEqual(new Vector3D(0, 0, 1), 1e-12, 1e-12));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => cylinder.Derivative(0, 0, 0, 0));
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class SurfaceTests
         var surface = new BSplineSurface(poles, [0, 1], [0, 1], [2, 2], [2, 2], 1, 1);
         Assert.Equal(1, surface.UDegree);
         Assert.Equal(1, surface.VDegree);
-        Assert.Equal(new Point3D(1, 1, 1), surface.Poles[1, 1]);
+        Assert.Equal(new Point3D(1, 1, 1), surface.ControlPoints[1, 1]);
         Assert.Equal(1, surface.Weights[0, 0]);
         Assert.Equal(SurfaceKind.BSplineSurface, surface.Kind);
         Assert.True(surface.Evaluate(0.5, 0.5).IsEqual(new Point3D(0.5, 0.5, 0.25), 1e-12));
@@ -89,7 +89,7 @@ public class SurfaceTests
     {
         var plane = new Plane3D(new Point3D(0, 0, 1), Direction3D.UnitZ);
         Assert.Equal(2, plane.DistanceTo(new Point3D(5, 5, 3)));
-        Assert.Equal(new Point3D(0, 0, 1), plane.Location);
+        Assert.Equal(new Point3D(0, 0, 1), plane.Origin);
         var circle = new Circle3D(Frame3D.World, 2);
         Assert.Equal(4 * Math.PI, circle.Length, 12);
         Assert.Equal(4 * Math.PI, circle.Area, 12);
@@ -101,7 +101,7 @@ public class SurfaceTests
         Assert.Equal(1, torus.MinorRadius);
         var cone = new Cone3D(CoordinateSystem.World, Math.PI / 4, 1);
         Assert.Equal(Math.PI / 4, cone.SemiAngle, 12);
-        Assert.Equal(1, cone.RefRadius);
+        Assert.Equal(1, cone.ReferenceRadius);
     }
 
     private static Plane3D Plane3DAtOrigin() => new(Point3D.Origin, Direction3D.UnitZ);

@@ -68,7 +68,7 @@ internal sealed partial class PlanarBuilder
         Edge ee1 = new(), ee2 = new();
         // Not OCCT's, which goes on with null edges (#1431): a corner chamfered already no longer has these two edges
         _status = global::Kerf.Engine.Fillets.Planar.ChFi2d.FindConnectedEdges(_newFace, commonVertex, ref ee1, ref ee2);
-        if (ee1.IsNull || ee2.IsNull)
+        if (ee1.IsDefault || ee2.IsDefault)
         {
             _status = ConstructionError.ConnexionError;
             return chamfer;
@@ -483,8 +483,8 @@ internal sealed partial class PlanarBuilder
         // rebuild the newFace, wire by wire (decision 1474)
         Edge e1Copy = e1, e2Copy = e2, chamferCopy = chamfer, newEdge1Copy = newEdge1, newEdge2Copy = newEdge2;
         RebuildFace(null, theEdge => !theEdge.IsSame(e1Copy) && !theEdge.IsSame(e2Copy) && !theEdge.IsSame(chamferCopy) ? null
-                               : theEdge.IsEqual(e1Copy) ? [newEdge1Copy]
-                               : theEdge.IsEqual(e2Copy) ? [newEdge2Copy]
+                               : theEdge.IsSameAndOriented(e1Copy) ? [newEdge1Copy]
+                               : theEdge.IsSameAndOriented(e2Copy) ? [newEdge2Copy]
                                : []);
 
         UpDateHistory(basisEdge1, basisEdge2, newEdge1, newEdge2);

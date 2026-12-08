@@ -152,7 +152,7 @@ internal abstract class GenChamfer : BlendFunction
         Point3D pts2 = _surf2.Value(u2, v2);
         Direction3D dir = new Direction3D(new Vector3D(pts1, pts2));
 
-        c = c.WithLocation(pts1);
+        c = c.WithOrigin(pts1);
         c = c.WithDirection(dir);
 
         pdeb = 0.0;

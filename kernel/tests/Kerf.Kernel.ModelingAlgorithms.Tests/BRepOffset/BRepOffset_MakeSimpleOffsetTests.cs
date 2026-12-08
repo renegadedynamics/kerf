@@ -10,7 +10,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -21,7 +21,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class BRepOffset_MakeSimpleOffsetTests
 {
-    private static List<Shape> SubShapes(in Shape theShape, ShapeType theType)
+    private static List<Shape> SubShapes(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -55,28 +55,28 @@ public class BRepOffset_MakeSimpleOffsetTests
         Shape aResult = anAlgo.GetResultShape();
         Assert.True(AllFrozen(aResult));
         Assert.True(new Analyzer(aResult).IsValid());
-        Assert.Equal(6, SubShapes(aResult, ShapeType.Face).Count);
+        Assert.Equal(6, SubShapes(aResult, ShapeKind.Face).Count);
         // each face is on its plane moved out by 1 (the sharp edges get large tolerances, as in OCCT)
-        foreach (Shape anF in SubShapes(aBox, ShapeType.Face))
+        foreach (Shape anF in SubShapes(aBox, ShapeKind.Face))
         {
             Plane3D anIn = ((PlaneSurface)Tool.Surface(ShapeCasts.Face(anF))!).Plane;
             Plane3D anOut = ((PlaneSurface)Tool.Surface(ShapeCasts.Face(anAlgo.Generated(anF)))!).Plane;
             Assert.True(anIn.Axis.IsParallel(anOut.Axis, 1e-12));
-            Assert.Equal(1.0, anIn.DistanceTo(anOut.Location), 9);
+            Assert.Equal(1.0, anIn.DistanceTo(anOut.Origin), 9);
         }
-        Shape aFace = SubShapes(aBox, ShapeType.Face)[0];
+        Shape aFace = SubShapes(aBox, ShapeKind.Face)[0];
         Shape aGen = anAlgo.Generated(aFace);
-        Assert.False(aGen.IsNull);
+        Assert.False(aGen.IsDefault);
         Assert.True(aGen.TShape()!.IsFrozen);
-        Assert.Contains(SubShapes(aResult, ShapeType.Face), f => f.IsSame(aGen));
-        Assert.True(anAlgo.Modified(aFace).IsNull);
+        Assert.Contains(SubShapes(aResult, ShapeKind.Face), f => f.IsSame(aGen));
+        Assert.True(anAlgo.Modified(aFace).IsDefault);
     }
 
     [Fact]
     public void Solid_OfAFrozenFace_BuildsTheWalls_TheInputIsUnchanged()
     {
         Shape aBox = new MakeBox(new Point3D(0, 0, 0), new Point3D(10, 20, 30)).Shape();
-        Shape aFace = SubShapes(aBox, ShapeType.Face)[0];
+        Shape aFace = SubShapes(aBox, ShapeKind.Face)[0];
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
 
         var anAlgo = new MakeSimpleOffset(aFace, 2.0);
@@ -86,24 +86,24 @@ public class BRepOffset_MakeSimpleOffsetTests
         aSnap.AssertUnchanged(aBox);
         Assert.True(anAlgo.IsDone, anAlgo.GetErrorMessage());
         Shape aResult = anAlgo.GetResultShape();
-        Assert.Equal(ShapeType.Solid, aResult.Type);
+        Assert.Equal(ShapeKind.Solid, aResult.Type);
         Assert.True(AllFrozen(aResult));
         Assert.True(new Analyzer(aResult).IsValid());
-        Assert.Equal(6, SubShapes(aResult, ShapeType.Face).Count);
+        Assert.Equal(6, SubShapes(aResult, ShapeKind.Face).Count);
         var aProps = new Properties();
         MassPropertiesBuilder.VolumeProperties(aResult, aProps);
         Assert.Equal(2.0 * SurfaceArea(aFace), Math.Abs(aProps.Mass()), 6);
 
         Shape aGen = anAlgo.Generated(aFace);
-        Assert.False(aGen.IsNull);
-        Assert.Contains(SubShapes(aResult, ShapeType.Face), f => f.IsSame(aGen));
+        Assert.False(aGen.IsDefault);
+        Assert.Contains(SubShapes(aResult, ShapeKind.Face), f => f.IsSame(aGen));
     }
 
     [Fact]
     public void Solid_OfAFrozenCylinderSide_IsATube_TheInputIsUnchanged()
     {
         Shape aCyl = new ApiMakeCylinder(5.0, 10.0).Shape();
-        Shape aSide = SubShapes(aCyl, ShapeType.Face).First(f => Tool.Surface(ShapeCasts.Face(f)) is CylindricalSurface);
+        Shape aSide = SubShapes(aCyl, ShapeKind.Face).First(f => Tool.Surface(ShapeCasts.Face(f)) is CylindricalSurface);
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aCyl);
 
         var anAlgo = new MakeSimpleOffset(aSide, 1.0);

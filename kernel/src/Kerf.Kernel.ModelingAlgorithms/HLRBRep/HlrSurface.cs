@@ -174,7 +174,7 @@ internal sealed class HlrSurface
         {
             Plane3D pl = Plane();
             Axis3D a = pl.Axis;
-            pt = a.Location;
+            pt = a.Origin;
             d = new Vector3D(a.Direction);
             pt = pt.Transformed(Proj().Transformation());
             d = d.Transformed(Proj().Transformation());
@@ -397,7 +397,7 @@ internal sealed class HlrSurface
             case SurfaceKind.BezierSurface:
             {
                 D1(0.5, 0.5, out Point3D p, out Vector3D d1U, out Vector3D d1V);
-                return new Plane3D(p, new Direction3D(d1U.Crossed(d1V)));
+                return new Plane3D(p, new Direction3D(d1U.Cross(d1V)));
             }
 
             default:

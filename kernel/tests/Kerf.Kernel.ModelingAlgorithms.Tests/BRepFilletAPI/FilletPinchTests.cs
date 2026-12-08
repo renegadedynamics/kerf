@@ -54,7 +54,7 @@ public class FilletPinchTests
         // At 30 the fillet's line on the top just reaches the notch's deepest point, (0, -20, 50): the fillet runs on past the
         // notch to the far side, and its face is two faces that meet there, as the top's edge round the notch has gone to a point
         Shape notched = Notched();
-        Built<Shape> made = notched.Fillet([FrontTop(notched)], 30).Value;
+        ShapeWithHistory<Shape> made = notched.Fillet([FrontTop(notched)], 30).Value;
         Shape shape = made.Shape;
         Assert.True(shape.Validate().IsValid);
         Assert.Empty(EdgeCrossings.All(notched, shape));
@@ -66,7 +66,7 @@ public class FilletPinchTests
         Assert.Equal(43339.8, shape.IntegrateArea(Precise), 0.05);
 
         // Its history gives the edge both faces of the fillet
-        Assert.Equal(2, made.History.Generated(FrontTop(notched)).Count(s => s.Type == ShapeType.Face));
+        Assert.Equal(2, made.History.Generated(FrontTop(notched)).Count(s => s.Type == ShapeKind.Face));
     }
 
     [Theory]
@@ -127,9 +127,9 @@ public class FilletPinchTests
         // C2's faces are tangent at two points 0.7 apart near y = -125, convex between: the fillet there would change sides, which
         // ChFi3d can't do, so its two edges cross twice; that is no narrowing to a point, and the failure stands
         (Shape shape, Edge rim) = ConeOnPrism(125.0005);
-        Result<Built<Shape>> made = shape.Fillet([rim], 75);
+        Result<ShapeWithHistory<Shape>> made = shape.Fillet([rim], 75);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletOperations.SelfIntersecting, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.SelfIntersecting, made.Error!.Code);
         Assert.True(made.TryGetInvalid(out _));
     }
 }

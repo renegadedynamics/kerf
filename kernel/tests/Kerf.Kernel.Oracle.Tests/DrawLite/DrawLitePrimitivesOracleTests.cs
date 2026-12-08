@@ -72,8 +72,8 @@ public sealed class DrawLitePrimitivesOracleTests(ITestOutputHelper output) : ID
         using N.gp_Dir aD = theN.Direction();
         using N.gp_Dir aX = theN.XDirection();
         using N.gp_Dir aY = theN.YDirection();
-        return aL.X() == theP.Location.X && aL.Y() == theP.Location.Y && aL.Z() == theP.Location.Z
-               && Same(aD, theP.Direction) && Same(aX, theP.XDirection) && Same(aY, theP.YDirection);
+        return aL.X() == theP.Origin.X && aL.Y() == theP.Origin.Y && aL.Z() == theP.Origin.Z
+               && Same(aD, theP.ZDirection) && Same(aX, theP.XDirection) && Same(aY, theP.YDirection);
     }
 
     // A direction that native OCCT and the port normalise to the same numbers.
@@ -152,7 +152,7 @@ public sealed class DrawLitePrimitivesOracleTests(ITestOutputHelper output) : ID
             isPortDone = false;
         }
 
-        if (aNative is not null && aNative.IsNull() && isPortDone && theDI.GetShape("r").IsNull)
+        if (aNative is not null && aNative.IsNull() && isPortDone && theDI.GetShape("r").IsDefault)
         {
             // a null result on both sides (an edge on the axis of a revolution: done, and null)
             myNullBoth++;
@@ -631,7 +631,7 @@ public sealed class DrawLitePrimitivesOracleTests(ITestOutputHelper output) : ID
         using N.gp_Pln aNPln = aNPlane.Pln();
         using N.gp_Ax3 aNPos = aNPln.Position();
         theNative = aNPos.Ax2();
-        if (!Same(theNative, aPlane.Plane.Position.Frame))
+        if (!Same(theNative, aPlane.Plane.CoordinateSystem.Frame))
         {
             theNative.Dispose();
             theNative = null;

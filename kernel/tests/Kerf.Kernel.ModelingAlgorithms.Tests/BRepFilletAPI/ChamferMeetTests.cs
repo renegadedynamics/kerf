@@ -23,8 +23,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 public class ChamferMeetTests
 {
     // The tests of what the path builds run without the wall-clock limit, so a loaded machine (the gate's suites side by
-    // side) can't turn a build into fillet.time-limit; the limit's own tests set theirs
-    private static readonly ChamferOptions NoLimit = new() { TimeLimit = Timeout.InfiniteTimeSpan };
+    // side) can't turn a build into fillet.timed-out; the limit's own tests set theirs
+    private static readonly ChamferOptions NoLimit = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     private static Shape Read(string name)
     {
@@ -71,7 +71,7 @@ public class ChamferMeetTests
                                                                                        double d2, double? e2, double? a2)
     {
         (Shape shell, Edge along, Edge across, Face floor) = EightJ1();
-        ChamferSpec[] specs =
+        EdgeChamfer[] specs =
         [
             Spec(along, d1, e1, a1, floor),
             Spec(across, d2, e2, a2, floor),
@@ -84,12 +84,12 @@ public class ChamferMeetTests
         Assert.Equal(1, native.InternalBuilder().FaultyVertexCount);
 
         Shape made = shell.Chamfer(specs, NoLimit).Value.Shape;
-        Assert.Equal(ShapeType.Shell, made.Type);
+        Assert.Equal(ShapeKind.Shell, made.Type);
         Assert.True(made.Validate().IsValid, corpusCase);
         Assert.Equal(5, made.AllFaces().Length); // the three faces cut back, and the two chamfers
         // the proof, of the result alone: its free edges the input's or a chamfer's ends, the contacts at the specs
         Assert.True(ChamferMeet.Proved(shell, made, specs, [floor, floor], native, 1e-4), corpusCase);
-        Assert.Null(EdgeCrossings.Problem(shell, made, "The chamfer's result", FilletOperations.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(shell, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
     }
 
     // chamfer/equal_dist_sequence/B4, its third step: a chamfer of 0.2 whose end runs over the two chamfers of 0.05 made before
@@ -99,7 +99,7 @@ public class ChamferMeetTests
     {
         Shape shape = Read("chamfer-B4-step3");
         Edge edge = EdgeBetween(shape, new Point3D(-0.0210811, -0.603933, -1.23162), new Point3D(-0.0206116, -0.587177, -0.554159));
-        ChamferSpec[] specs = [new(edge, 0.2)];
+        EdgeChamfer[] specs = [new(edge, 0.2)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.False(native.IsDone);
@@ -124,19 +124,19 @@ public class ChamferMeetTests
         Shape shape = Read("chamfer-B5-step2");
         Edge edge = EdgeBetween(shape, new Point3D(-0.606778, 0.0116437, 0.226719), Corner);
         Face floor = shape.AllFaces().Single(f => f.AllVertices().Any(v => v.Point.DistanceTo(new Point3D(0.473048, 0.5374, 0.308257)) < 1e-5));
-        ChamferSpec[] specs = [new ChamferSpec(edge, distance, second, ReferenceFace: second is null ? null : floor)];
+        EdgeChamfer[] specs = [new EdgeChamfer(edge, distance, second, ReferenceFace: second is null ? null : floor)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.False(native.IsDone);
 
-        Result<Built<Shape>> made = shape.Chamfer(specs, NoLimit);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer(specs, NoLimit);
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Shape result = made.Value.Shape;
-        Assert.Equal(ShapeType.Shell, result.Type);
+        Assert.Equal(ShapeKind.Shell, result.Type);
         Assert.True(result.Validate().IsValid);
         Assert.Equal(5, result.AllFaces().Length); // the four faces, two of them carried on, and the chamfer
         Assert.True(ChamferMeet.Proved(shape, result, specs, [floor], native, 1e-4));
-        Assert.Null(EdgeCrossings.Problem(shape, result, "The chamfer's result", FilletOperations.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(shape, result, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
         AssertCarriedOn(shape, result, edge);
     }
 
@@ -151,18 +151,18 @@ public class ChamferMeetTests
         Shape shape = Read("chamfer-4_L1-step2");
         Edge edge = EdgeBetween(shape, new Point3D(3.33333, 5, 0.5), new Point3D(3.33333, 10, 1));
         Face floor = shape.AllFaces().Single(f => f.AllVertices().Any(v => v.Point.DistanceTo(new Point3D(10, 0, 0)) < 1e-5));
-        ChamferSpec[] specs = [new ChamferSpec(edge, distance, second, ReferenceFace: second is null ? null : floor)];
+        EdgeChamfer[] specs = [new EdgeChamfer(edge, distance, second, ReferenceFace: second is null ? null : floor)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.False(native.IsDone);
 
-        Result<Built<Shape>> made = shape.Chamfer(specs, NoLimit);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer(specs, NoLimit);
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Shape result = made.Value.Shape;
         Assert.True(result.Validate().IsValid);
         Assert.Equal(5, result.AllFaces().Length);
         Assert.True(ChamferMeet.Proved(shape, result, specs, [floor], native, 1e-4));
-        Assert.Null(EdgeCrossings.Problem(shape, result, "The chamfer's result", FilletOperations.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(shape, result, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
         AssertCarriedOn(shape, result, edge);
     }
 
@@ -197,19 +197,19 @@ public class ChamferMeetTests
         Edge edge = EdgeBetween(shape, new Point3D(0.365923, 0.301923, 0.365334), new Point3D(0.365923, 0.301923, -0.185155));
         Face[] two = [.. shape.AllFaces().Where(f => f.AllEdges().Any(e => e.IsSame(edge)))];
         Face reference = two.Single(f => f.AllVertices().Any(v => v.Point.Y > 0.32)); // the face the 0.03 is on
-        ChamferSpec[] specs = [new ChamferSpec(edge, 0.03, 0.06, ReferenceFace: reference)];
+        EdgeChamfer[] specs = [new EdgeChamfer(edge, 0.03, 0.06, ReferenceFace: reference)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.False(native.IsDone);
 
-        Result<Built<Shape>> made = shape.Chamfer(specs, NoLimit);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer(specs, NoLimit);
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Shape result = made.Value.Shape;
-        Assert.Equal(ShapeType.Solid, result.AllSolids().Single().Type);
+        Assert.Equal(ShapeKind.Solid, result.AllSolids().Single().Type);
         Assert.True(result.Validate().IsValid);
         Assert.Equal(39, result.AllFaces().Length); // the chamfer's face, and one of the input's gone under it
         Assert.True(ChamferMeet.Proved(shape, result, specs, [reference], native, 1e-4));
-        Assert.Null(EdgeCrossings.Problem(shape, result, "The chamfer's result", FilletOperations.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(shape, result, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
 
         // What's taken off is the prism of the two distances along the edge and the one that runs on from it to the foot,
         // 0.5805 long together (5.2244e-4), less what the earlier chamfer's material keeps of it over the last 0.069 at the foot
@@ -244,7 +244,7 @@ public class ChamferMeetTests
             (a1, b1, true, 0.01, 0.006, 30), (a1, c1, true, 0.008, 0.006, 30), (c1, d1, true, 0.01, 0.012, 60), (b1, d1, true, 0.015, 0.012, 60),
             (a0, b0, false, 0.01, 0.006, 30), (a0, c0, false, 0.008, 0.006, 30), (c0, d0, false, 0.01, 0.012, 60), (b0, d0, false, 0.008, 0.012, 60),
         ];
-        ChamferSpec[] specs = [.. asked.Select(x =>
+        EdgeChamfer[] specs = [.. asked.Select(x =>
         {
             Edge edge = EdgeBetween(shape, x.From, x.To);
             return Spec(edge, x.Distance, angles ? null : x.Second, angles ? x.Degrees : null, x.Top ? top : Side(edge));
@@ -254,17 +254,17 @@ public class ChamferMeetTests
         native.Build();
         Assert.False(native.IsDone);
 
-        Result<Built<Shape>> made = shape.Chamfer(specs, NoLimit);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer(specs, NoLimit);
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Shape result = made.Value.Shape;
-        Assert.Equal(ShapeType.Solid, result.AllSolids().Single().Type);
+        Assert.Equal(ShapeKind.Solid, result.AllSolids().Single().Type);
         Assert.True(result.Validate().IsValid);
         Assert.Equal(14, result.AllFaces().Length); // the six faces and the eight chamfers
         // each chamfer's contacts on both of its edge's faces, at the specs
         int[,] contacts = ChamferMeet.CheckedContacts(shape, result, specs, references, native, 1e-4)!;
         Assert.Equal(8, contacts.GetLength(0));
         Assert.All(contacts.Cast<int>(), static n => Assert.InRange(n, 15, 19));
-        Assert.Null(EdgeCrossings.Problem(shape, result, "The chamfer's result", FilletOperations.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(shape, result, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
         var exact = new MassOptions { Tolerance = 1e-8 };
         Assert.Equal(removed, MeasureOperations.IntegrateVolume(shape, exact) - MeasureOperations.IntegrateVolume(result, exact), 2e-9);
     }
@@ -278,7 +278,7 @@ public class ChamferMeetTests
         Shape shape = Read("chamfer-C1");
         Edge edge = EdgeBetween(shape, new Point3D(-0.118375, -0.14323, 0.127352), new Point3D(0.168673, 0, 0.127371));
         Face top = shape.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().Any(v => v.Point.DistanceTo(new Point3D(0.0750001, 0, 0.161)) < 1e-5));
-        ChamferSpec[] specs = [new ChamferSpec(edge, 0.01, 0.006, ReferenceFace: top)];
+        EdgeChamfer[] specs = [new EdgeChamfer(edge, 0.01, 0.006, ReferenceFace: top)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.True(native.IsDone);
@@ -286,7 +286,7 @@ public class ChamferMeetTests
         Assert.True(ChamferMeet.OffItsEdges(shape, native, specs, [top]));
         Assert.False(ChamferMeet.Proved(shape, native.Shape(), specs, [top], native, 1e-4)); // OCCT's own, off its distance
 
-        Result<Built<Shape>> made = shape.Chamfer(specs, NoLimit);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer(specs, NoLimit);
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Shape result = made.Value.Shape;
         Assert.True(result.Validate().IsValid);
@@ -304,15 +304,15 @@ public class ChamferMeetTests
         Shape shape = Read("chamfer-B8-step3");
         Edge edge = EdgeBetween(shape, new Point3D(-0.606778, 0.0116437, 0.226719), new Point3D(-0.271909, -0.02926, 0.288136));
         Face floor = shape.AllFaces().Single(f => f.AllVertices().Any(v => v.Point.DistanceTo(new Point3D(0.473048, 0.5374, 0.308257)) < 1e-5));
-        ChamferSpec[] specs = [new ChamferSpec(edge, 0.2, 0.2, ReferenceFace: floor)];
+        EdgeChamfer[] specs = [new EdgeChamfer(edge, 0.2, 0.2, ReferenceFace: floor)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.False(native.IsDone);
 
-        Result<Built<Shape>> made = shape.Chamfer(specs, NoLimit);
+        Result<ShapeWithHistory<Shape>> made = shape.Chamfer(specs, NoLimit);
         Assert.False(made.IsSuccess);
         Assert.False(made.TryGetInvalid(out _));
-        Assert.Equal(FilletOperations.Failed, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.Failed, made.Error!.Code);
         Assert.Contains("couldn't be built", made.Error.Message, StringComparison.Ordinal);
     }
 
@@ -325,7 +325,7 @@ public class ChamferMeetTests
     public void Planes_that_take_each_others_contacts_away_arent_built(double length)
     {
         Shape cube = new MakeBox(10, 10, 10).Shape();
-        ChamferSpec[] specs = [.. cube.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9)).Select(e => new ChamferSpec(e, length))];
+        EdgeChamfer[] specs = [.. cube.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9)).Select(e => new EdgeChamfer(e, length))];
         Assert.Equal(4, specs.Length);
         Assert.False(cube.Chamfer(specs, NoLimit).IsSuccess);
     }
@@ -338,9 +338,9 @@ public class ChamferMeetTests
     public void The_proof_refuses_a_chamfer_that_has_lost_one_whole_contact()
     {
         Shape cube = new MakeBox(10, 10, 10).Shape();
-        ChamferSpec[] Top(double length) =>
-            [.. cube.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9)).Select(e => new ChamferSpec(e, length))];
-        Face[] References(ChamferSpec[] specs) => [.. specs.Select(s => cube.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(s.Edge))))];
+        EdgeChamfer[] Top(double length) =>
+            [.. cube.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9)).Select(e => new EdgeChamfer(e, length))];
+        Face[] References(EdgeChamfer[] specs) => [.. specs.Select(s => cube.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(s.Edge))))];
 
         var pyramid = new ThruSections(true, true);
         pyramid.AddWire(new MakePolygon(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0), true).Wire());
@@ -350,10 +350,10 @@ public class ChamferMeetTests
         Shape lost = pyramid.Shape();
         Assert.True(lost.Validate().IsValid);
         Assert.Equal(400 + (500.0 / 3), MeasureOperations.IntegrateVolume(lost, new MassOptions { Tolerance = 1e-8 }), 1e-6);
-        ChamferSpec[] six = Top(6);
+        EdgeChamfer[] six = Top(6);
         Assert.False(ChamferMeet.Proved(cube, lost, six, References(six), Native(cube, six), 1e-4));
 
-        ChamferSpec[] two = Top(2);
+        EdgeChamfer[] two = Top(2);
         MakeChamfer native = Native(cube, two);
         native.Build();
         Assert.True(native.IsDone);
@@ -386,8 +386,8 @@ public class ChamferMeetTests
     public void Without_the_check_the_path_isnt_taken()
     {
         (Shape shell, Edge along, Edge across, Face floor) = EightJ1();
-        Result<Built<Shape>> made = shell.Chamfer([new ChamferSpec(along, 0.1, Angle: Math.PI / 3, ReferenceFace: floor),
-                                                   new ChamferSpec(across, 0.06, Angle: Math.PI / 3, ReferenceFace: floor)],
+        Result<ShapeWithHistory<Shape>> made = shell.Chamfer([new EdgeChamfer(along, 0.1, Angle: Math.PI / 3, ReferenceFace: floor),
+                                                   new EdgeChamfer(across, 0.06, Angle: Math.PI / 3, ReferenceFace: floor)],
                                                   new ChamferOptions { CheckResult = false });
         Assert.False(made.IsSuccess);
     }
@@ -404,20 +404,20 @@ public class ChamferMeetTests
         const double length = 0.2;
         Shape loft = Loft();
         Edge[] edges = [.. loft.AllEdges()];
-        ChamferSpec[] specs = [.. edges.Select(e => new ChamferSpec(e, length))];
+        EdgeChamfer[] specs = [.. edges.Select(e => new EdgeChamfer(e, length))];
         Face[] references = [.. edges.Select(e => loft.AllFaces().First(f => f.AllEdges().Any(x => x.IsSame(e))))];
         MakeChamfer native = Native(loft, specs);
         native.Build();
         Assert.True(!native.IsDone || !native.Shape().Validate().IsValid);
 
-        Result<Built<Shape>> chamfered = loft.Chamfer(edges, length, new ChamferOptions { TimeLimit = TimeSpan.FromMinutes(10) });
+        Result<ShapeWithHistory<Shape>> chamfered = loft.Chamfer(edges, length, new ChamferOptions { Timeout = TimeSpan.FromMinutes(10) });
         Assert.True(chamfered.IsSuccess, chamfered.Error?.ToString());
         Shape made = chamfered.Value.Shape;
-        Assert.Equal(ShapeType.Solid, made.Type);
+        Assert.Equal(ShapeKind.Solid, made.Type);
         Assert.True(made.Validate().IsValid);
         Assert.Equal(18, made.AllFaces().Length);
         Assert.True(ChamferMeet.Proved(loft, made, specs, references, native, 1e-4));
-        Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletOperations.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
     }
 
     // At 0.05 ChFi3d builds the loft's chamfer itself since its 2D intersections stopped skipping the crossings after a
@@ -431,18 +431,18 @@ public class ChamferMeetTests
         const double length = 0.05;
         Shape loft = Loft();
         Edge[] edges = [.. loft.AllEdges()];
-        MakeChamfer native = Native(loft, [.. edges.Select(e => new ChamferSpec(e, length))]);
+        MakeChamfer native = Native(loft, [.. edges.Select(e => new EdgeChamfer(e, length))]);
         native.Build();
         Assert.True(native.IsDone);
         Assert.True(native.Shape().Validate().IsValid);
 
-        Result<Built<Shape>> chamfered = loft.Chamfer(edges, length, new ChamferOptions { TimeLimit = TimeSpan.FromMinutes(10) });
+        Result<ShapeWithHistory<Shape>> chamfered = loft.Chamfer(edges, length, new ChamferOptions { Timeout = TimeSpan.FromMinutes(10) });
         Assert.True(chamfered.IsSuccess, chamfered.Error?.ToString());
         Shape made = chamfered.Value.Shape;
         Assert.Single(made.AllSolids()); // ChFi3d's compound of the one solid
         Assert.True(made.Validate().IsValid);
         Assert.Equal(29, made.AllFaces().Length);
-        Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletOperations.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
 
         // Each contact line (an edge of the result on the loft's faces, off its edges) lies at the length from the loft edge it
         // chamfers: sampled where that edge is nearer than any other by 0.02 or more and 0.3 or more from its ends, so away
@@ -455,7 +455,7 @@ public class ChamferMeetTests
             Assert.True(e.TryGetCurve(out Curve3D? c, out Interval r));
             for (int k = 1; k < 10; k++)
             {
-                Vertex v = new MakeVertex(c!.Value(r.Min + (r.Max - r.Min) * k / 10)).Vertex();
+                Vertex v = new MakeVertex(c!.Value(r.Minimum + (r.Maximum - r.Minimum) * k / 10)).Vertex();
                 if (new DistanceShapeShape(loft, v).Value() > 1e-6)
                 {
                     break; // not on the loft: a chamfer face's edge
@@ -487,21 +487,21 @@ public class ChamferMeetTests
     {
         Shape loft = Loft();
         Edge[] edges = [.. loft.AllEdges()];
-        ChamferSpec[] specs = [.. edges.Select(e => new ChamferSpec(e, length))];
+        EdgeChamfer[] specs = [.. edges.Select(e => new EdgeChamfer(e, length))];
         Face[] references = [.. edges.Select(e => loft.AllFaces().First(f => f.AllEdges().Any(x => x.IsSame(e))))];
         MakeChamfer native = Native(loft, specs);
         native.Build();
         Assert.True(!native.IsDone || !native.Shape().Validate().IsValid);
 
-        EngineOutcome? met = ChamferMeet.Build(loft, native, specs, references, new ChamferOptions { TimeLimit = Timeout.InfiniteTimeSpan }, out bool late, out _);
+        EngineOutcome? met = ChamferMeet.Build(loft, native, specs, references, new ChamferOptions { Timeout = Timeout.InfiniteTimeSpan }, out bool late, out _);
         Assert.False(late);
         Assert.NotNull(met);
         Shape made = met.Value.Shape();
-        Assert.Equal(ShapeType.Solid, made.Type);
+        Assert.Equal(ShapeKind.Solid, made.Type);
         Assert.True(made.Validate().IsValid);
         Assert.Equal(faces, made.AllFaces().Length);
         Assert.True(ChamferMeet.Proved(loft, made, specs, references, native, 1e-4));
-        Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletOperations.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
         Assert.Equal(volume, Kerf.Measurement.MeasureOperations.IntegrateVolume(made, new Kerf.Measurement.MassOptions { Tolerance = 1e-8 }), 1e-5);
     }
 
@@ -516,17 +516,17 @@ public class ChamferMeetTests
         Shape loft = Loft();
         Edge[] edges = [.. loft.AllEdges()];
         Face[] references = [.. edges.Select(e => loft.AllFaces().First(f => f.AllEdges().Any(x => x.IsSame(e))))];
-        ChamferSpec[] specs = [.. edges.Select((e, i) => new ChamferSpec(e, length, length, ReferenceFace: references[i]))];
+        EdgeChamfer[] specs = [.. edges.Select((e, i) => new EdgeChamfer(e, length, length, ReferenceFace: references[i]))];
         MakeChamfer native = Native(loft, specs);
         native.Build();
 
-        Result<Built<Shape>> chamfered = loft.Chamfer(specs, new ChamferOptions { TimeLimit = Timeout.InfiniteTimeSpan });
+        Result<ShapeWithHistory<Shape>> chamfered = loft.Chamfer(specs, new ChamferOptions { Timeout = Timeout.InfiniteTimeSpan });
         Assert.True(chamfered.IsSuccess, chamfered.Error?.ToString());
         Shape made = chamfered.Value.Shape;
-        Assert.Equal(ShapeType.Solid, made.Type);
+        Assert.Equal(ShapeKind.Solid, made.Type);
         Assert.True(made.Validate().IsValid);
         Assert.True(ChamferMeet.Proved(loft, made, specs, references, native, 1e-4));
-        Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletOperations.SelfIntersecting));
+        Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
         Assert.Equal(740.956950, Kerf.Measurement.MeasureOperations.IntegrateVolume(made, new Kerf.Measurement.MassOptions { Tolerance = 1e-8 }), 1e-5);
     }
 
@@ -538,7 +538,7 @@ public class ChamferMeetTests
     {
         Shape loft = Loft();
         Edge[] edges = [.. loft.AllEdges()];
-        ChamferSpec[] specs = [.. edges.Select(e => new ChamferSpec(e, 0.05))];
+        EdgeChamfer[] specs = [.. edges.Select(e => new EdgeChamfer(e, 0.05))];
         Face[] references = [.. edges.Select(e => loft.AllFaces().First(f => f.AllEdges().Any(x => x.IsSame(e))))];
         MakeChamfer native = Native(loft, specs);
         native.Build();
@@ -551,11 +551,11 @@ public class ChamferMeetTests
         Assert.InRange(refused.Allowed, 1e-4 * refused.Removed, ChamferMeet.ProvedShare * refused.Removed);
 
         Diagnostic failure = FilletOperations.UnprovedFailure(refused, specs);
-        Assert.Equal(FilletOperations.Failed, failure.Code);
+        Assert.Equal(FilletDiagnostics.Failed, failure.Code);
         Assert.Contains("more than a twentieth of the 0.117 the chamfer takes off", failure.Message, StringComparison.Ordinal);
     }
 
-    // A chamfer whose construction runs past the caller's limit stops there: the operation fails with fillet.time-limit, whose
+    // A chamfer whose construction runs past the caller's limit stops there: the operation fails with fillet.timed-out, whose
     // message names the limit and how to change it, and ChFi3d's own failure after it (decisions 2180, 2185). No chamfer
     // known takes the default 20 s any more (the loft's near 0.01 did, before unit 15Y), so the limit is set short here. The
     // limit is read on a clock that says it has passed at the construction's first look and whose timers never fire, as where
@@ -567,14 +567,14 @@ public class ChamferMeetTests
     {
         Shape loft = Loft();
         var clock = LimitClock.PastAtFirstLook();
-        Result<Built<Shape>> chamfered;
+        Result<ShapeWithHistory<Shape>> chamfered;
         using (ChamferMeet.ClockScope(clock))
         {
-            chamfered = loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
+            chamfered = loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { Timeout = TimeSpan.FromSeconds(1) });
         }
         Assert.False(chamfered.IsSuccess);
-        Assert.Equal(FilletOperations.TimeLimit, chamfered.Error!.Code);
-        Assert.Contains("limit of 1 s (ChamferOptions.TimeLimit; Timeout.InfiniteTimeSpan for none)", chamfered.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(FilletDiagnostics.TimedOut, chamfered.Error!.Code);
+        Assert.Contains("limit of 1 s (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none)", chamfered.Error.Message, StringComparison.Ordinal);
         Assert.True(chamfered.Diagnostics.Length > 1); // ChFi3d's own failure, or its invalid result's, after it
 
         // Read as the construction started and at its first look, where it stopped: it went no further
@@ -588,10 +588,10 @@ public class ChamferMeetTests
     {
         Shape loft = Loft();
         var clock = LimitClock.Still();
-        Result<Built<Shape>> chamfered;
+        Result<ShapeWithHistory<Shape>> chamfered;
         using (ChamferMeet.ClockScope(clock))
         {
-            chamfered = loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
+            chamfered = loft.Chamfer(loft.AllEdges(), 0.2, new ChamferOptions { Timeout = TimeSpan.FromSeconds(1) });
         }
         Assert.True(chamfered.IsSuccess, chamfered.Error?.ToString());
         Assert.True(clock.Readings > 2);
@@ -601,8 +601,8 @@ public class ChamferMeetTests
     [Fact]
     public void The_time_limit_is_20_s_by_default_and_named_in_its_failure()
     {
-        Assert.Equal(TimeSpan.FromSeconds(20), ChamferOptions.Default.TimeLimit);
-        Assert.Contains("limit of 20 s ", FilletOperations.LateFailure(ChamferOptions.Default.TimeLimit).Message, StringComparison.Ordinal);
+        Assert.Equal(TimeSpan.FromSeconds(20), ChamferOptions.Default.Timeout);
+        Assert.Contains("limit of 20 s ", FilletOperations.LateFailure(ChamferOptions.Default.Timeout).Message, StringComparison.Ordinal);
         Assert.Contains("limit of 0.25 s ", FilletOperations.LateFailure(TimeSpan.FromMilliseconds(250)).Message, StringComparison.Ordinal);
     }
 
@@ -622,7 +622,7 @@ public class ChamferMeetTests
     public void A_time_limit_that_isnt_positive_or_off_is_refused(TimeSpan limit)
     {
         Shape box = new MakeBox(10.0, 10.0, 10.0).Shape();
-        KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.Chamfer(box.AllEdges(), 1, new ChamferOptions { TimeLimit = limit }));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.Chamfer(box.AllEdges(), 1, new ChamferOptions { Timeout = limit }));
     }
 
     // The caller's own cancellation still stops the construction, and as a cancellation, not the limit. The caller cancels
@@ -690,13 +690,13 @@ public class ChamferMeetTests
     // runs on, tangent at its top, up the mitre between two fillets to where it meets the top, and there the vertex's other
     // edges are the fillets' tangent seams. ChFi3d's corner degenerates there, and so does native OCCT's at every length
     // tried but 0.5 and 0.6 (unit 16D)
-    private static (Shape Box, ChamferSpec[] Vertical) FilletedBox(double length)
+    private static (Shape Box, EdgeChamfer[] Vertical) FilletedBox(double length)
     {
         Shape box = new MakeBox(30, 20, 10).Shape();
         Shape filleted = box.Fillet(box.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9)), 2).Value.Shape;
-        ChamferSpec[] vertical = [.. filleted.AllEdges().Where(e => e.AllVertices() is [var a, var b] && Math.Abs(a.Point.X - b.Point.X) < 1e-9
+        EdgeChamfer[] vertical = [.. filleted.AllEdges().Where(e => e.AllVertices() is [var a, var b] && Math.Abs(a.Point.X - b.Point.X) < 1e-9
                                                                     && Math.Abs(a.Point.Y - b.Point.Y) < 1e-9)
-                                                       .Select(e => new ChamferSpec(e, length))];
+                                                       .Select(e => new EdgeChamfer(e, length))];
         Assert.Equal(4, vertical.Length);
         return (filleted, vertical);
     }
@@ -712,17 +712,17 @@ public class ChamferMeetTests
     [InlineData(1.0)]
     public void A_chamfer_that_runs_on_to_a_vertex_where_its_faces_meet_smoothly_fails_saying_so(double length)
     {
-        (Shape box, ChamferSpec[] vertical) = FilletedBox(length);
-        Result<Built<Shape>> made = box.Chamfer(vertical, NoLimit);
+        (Shape box, EdgeChamfer[] vertical) = FilletedBox(length);
+        Result<ShapeWithHistory<Shape>> made = box.Chamfer(vertical, NoLimit);
         Assert.False(made.IsSuccess);
         Assert.False(made.TryGetInvalid(out _));
-        Assert.Equal(FilletOperations.TangentEnd, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TangentEnd, made.Error!.Code);
         Assert.Equal("The chamfer on 4 edge(s) runs on, along the edges tangent to them, to where the faces beside it meet smoothly at (2, 2, 10) and 3 more; "
                      + "a chamfer can't be ended at such a vertex, so another length is unlikely to help (one may build by chance). "
                      + "Chamfer those edges before filleting the edges they run into, or fillet them instead.", made.Error.Message);
         Assert.Equal(4, made.Error.Shapes.Length);
         Assert.All(made.Error.Shapes, s => Assert.Contains(vertical, v => v.Edge.IsSame(s)));
-        Assert.Contains(made.Diagnostics, d => d.Code == FilletOperations.Failed); // ChFi3d's own failure after it
+        Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.Failed); // ChFi3d's own failure after it
 
         // Kerf's construction itself gives up rather than throwing
         MakeChamfer native = Native(box, vertical);
@@ -739,7 +739,7 @@ public class ChamferMeetTests
     [InlineData(0.6, 7.7565)]
     public void The_same_chamfer_at_the_lengths_that_build_is_unchanged(double length, double removed)
     {
-        (Shape box, ChamferSpec[] vertical) = FilletedBox(length);
+        (Shape box, EdgeChamfer[] vertical) = FilletedBox(length);
         Shape made = box.Chamfer(vertical, NoLimit).Value.Shape;
         Assert.True(made.Validate().IsValid);
         Assert.Equal(22, made.AllFaces().Length);
@@ -753,30 +753,30 @@ public class ChamferMeetTests
     [Fact]
     public void A_stripe_set_aside_and_in_no_chain_refuses_the_attempt()
     {
-        (Shape box, ChamferSpec[] vertical) = FilletedBox(0.2);
-        ChamferSpec[] bottom = [.. box.AllEdges().Where(e => e.AllVertices() is [_, _] && e.AllVertices().All(v => Math.Abs(v.Point.Z) < 1e-9))
-                                      .Select(e => new ChamferSpec(e, 0.2))];
+        (Shape box, EdgeChamfer[] vertical) = FilletedBox(0.2);
+        EdgeChamfer[] bottom = [.. box.AllEdges().Where(e => e.AllVertices() is [_, _] && e.AllVertices().All(v => Math.Abs(v.Point.Z) < 1e-9))
+                                      .Select(e => new EdgeChamfer(e, 0.2))];
         Assert.Equal(4, bottom.Length);
         long refused = ChamferMeet.s_unchainedRefused;
-        Result<Built<Shape>> made = box.Chamfer([.. vertical, .. bottom], NoLimit);
+        Result<ShapeWithHistory<Shape>> made = box.Chamfer([.. vertical, .. bottom], NoLimit);
         Assert.True(ChamferMeet.s_unchainedRefused > refused);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletOperations.TangentEnd, made.Error!.Code);
+        Assert.Equal(FilletDiagnostics.TangentEnd, made.Error!.Code);
     }
 
-    private static ChamferSpec Spec(Edge edge, double distance, double? second, double? degrees, Face reference) =>
+    private static EdgeChamfer Spec(Edge edge, double distance, double? second, double? degrees, Face reference) =>
         new(edge, distance, second, degrees is { } a ? a * Math.PI / 180 : null, second is null && degrees is null ? null : reference);
 
-    private static MakeChamfer Native(Shape shape, ChamferSpec[] specs)
+    private static MakeChamfer Native(Shape shape, EdgeChamfer[] specs)
     {
         var native = new MakeChamfer(shape);
-        foreach (ChamferSpec spec in specs)
+        foreach (EdgeChamfer spec in specs)
         {
             if (spec.Angle is { } angle)
             {
                 native.AddDA(spec.Distance, angle, spec.Edge, spec.ReferenceFace!.Value);
             }
-            else if (spec.Distance2 is { } second)
+            else if (spec.SecondDistance is { } second)
             {
                 native.Add(spec.Distance, second, spec.Edge, spec.ReferenceFace!.Value);
             }

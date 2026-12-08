@@ -107,7 +107,7 @@ internal sealed class Quadric
     public void SetQuadric(in Cone3D cone)
     {
         cone.Coefficients(out _cxx, out _cyy, out _czz, out _cxy, out _cxz, out _cyz, out _cx, out _cy, out _cz, out _cCte);
-        double vParam = -cone.RefRadius / Math.Sin(cone.SemiAngle);
+        double vParam = -cone.ReferenceRadius / Math.Sin(cone.SemiAngle);
         _specialPoints.Append(global::Kerf.Engine.Geometry.ElSLib.Value(0.0, vParam, cone));
     }
 
@@ -190,7 +190,7 @@ internal sealed class Quadric
 
         double cxx, cyy, czz, cxy, cxz, cyz, cx, cy, cz, ccte;
 
-        Transform3D trans = new Transform3D().WithTransformation(axis);
+        Transform3D trans = new Transform3D().WithChangeOfCoordinates(axis);
         trans = trans.Inverted();
         t11 = trans.Value(1, 1);
         t12 = trans.Value(1, 2);

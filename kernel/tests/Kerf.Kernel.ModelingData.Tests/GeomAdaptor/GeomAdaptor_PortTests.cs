@@ -77,7 +77,7 @@ public class GeomAdaptor_PortTests
         var aNormal = new global::Kerf.Engine.Geometry.Adaptors.CurveAdaptor(new LineCurve3D(new Axis3D(new Point3D(1, 0, 2), new Direction3D(1, 0, 0))), 0, 5);
         var aPln = new global::Kerf.Engine.Geometry.Adaptors.RevolutionSurfaceAdaptor(aNormal, ZAxis);
         Assert.Equal(SurfaceKind.Plane, aPln.GetType());
-        Assert.Equal(2.0, aPln.Plane().Location.Z, 12);
+        Assert.Equal(2.0, aPln.Plane().Origin.Z, 12);
 
         // a line crossing the axis: a cone
         var aSlant = new global::Kerf.Engine.Geometry.Adaptors.CurveAdaptor(new LineCurve3D(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 1))), 0.5, 3);
@@ -117,7 +117,7 @@ public class GeomAdaptor_PortTests
         var aCircle = new CircleCurve3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 2);
         var aCyl = new global::Kerf.Engine.Geometry.Adaptors.SurfaceOfLinearExtrusion(new global::Kerf.Engine.Geometry.Adaptors.CurveAdaptor(aCircle), new Direction3D(0, 0, -1));
         Assert.Equal(SurfaceKind.Cylinder, aCyl.GetType());
-        Assert.Equal(-1.0, aCyl.Cylinder().Position.Direction.Z, 12); // reversed to the direction
+        Assert.Equal(-1.0, aCyl.Cylinder().CoordinateSystem.ZDirection.Z, 12); // reversed to the direction
 
         var aLine = new LineCurve3D(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)));
         var aPln = new global::Kerf.Engine.Geometry.Adaptors.SurfaceOfLinearExtrusion(new global::Kerf.Engine.Geometry.Adaptors.CurveAdaptor(aLine), new Direction3D(0, 1, 0));

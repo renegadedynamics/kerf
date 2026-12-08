@@ -558,7 +558,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                 offsetData.Offset = offSurf.Offset;
                 offsetData.EvalRep = offSurf.EvalRepresentation();
                 // Check if equivalent canonical surface exists for faster evaluation
-                Surface? equivSurf = offSurf.Surface();
+                Surface? equivSurf = offSurf.EquivalentSurface();
                 if (equivSurf is not null)
                 {
                     offsetData.EquivalentAdaptor = new SurfaceAdaptor(equivSurf,
@@ -684,7 +684,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             case SurfaceKind.BSplineSurface:
             {
                 global::Kerf.Geometry.BSplineSurface bSpl = ((BSplineData)_surfaceData!).Surface;
-                CurveAdaptor myBasisCurve = new(bSpl.VIso(bSpl.VKnot(bSpl.FirstVKnotIndex())), _uFirst, _uLast);
+                CurveAdaptor myBasisCurve = new(bSpl.VIsoCurve(bSpl.VKnot(bSpl.FirstVKnotIndex())), _uFirst, _uLast);
                 return myBasisCurve.NbIntervals(s);
             }
             case SurfaceOfExtrusion:
@@ -741,7 +741,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             case SurfaceKind.BSplineSurface:
             {
                 global::Kerf.Geometry.BSplineSurface bSpl = ((BSplineData)_surfaceData!).Surface;
-                CurveAdaptor myBasisCurve = new(bSpl.UIso(bSpl.UKnot(bSpl.FirstUKnotIndex())), _vFirst, _vLast);
+                CurveAdaptor myBasisCurve = new(bSpl.UIsoCurve(bSpl.UKnot(bSpl.FirstUKnotIndex())), _vFirst, _vLast);
                 return myBasisCurve.NbIntervals(s);
             }
             case SurfaceOfRevolution:
@@ -798,7 +798,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             case SurfaceKind.BSplineSurface:
             {
                 global::Kerf.Geometry.BSplineSurface bSpl = ((BSplineData)_surfaceData!).Surface;
-                CurveAdaptor myBasisCurve = new(bSpl.VIso(bSpl.VKnot(bSpl.FirstVKnotIndex())), _uFirst, _uLast);
+                CurveAdaptor myBasisCurve = new(bSpl.VIsoCurve(bSpl.VKnot(bSpl.FirstVKnotIndex())), _uFirst, _uLast);
                 myBasisCurve.Intervals(t, s);
                 return;
             }
@@ -861,7 +861,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             case SurfaceKind.BSplineSurface:
             {
                 global::Kerf.Geometry.BSplineSurface bSpl = ((BSplineData)_surfaceData!).Surface;
-                CurveAdaptor myBasisCurve = new(bSpl.UIso(bSpl.UKnot(bSpl.FirstUKnotIndex())), _vFirst, _vLast);
+                CurveAdaptor myBasisCurve = new(bSpl.UIsoCurve(bSpl.UKnot(bSpl.FirstUKnotIndex())), _vFirst, _vLast);
                 myBasisCurve.Intervals(t, s);
                 return;
             }
@@ -1824,9 +1824,9 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                     return global::Kerf.Engine.Foundation.Precision.Parametric(r3d);
                 }
                 ConicalSurface s = (ConicalSurface)_surface!;
-                Curve3D c = s.VIso(_vLast);
+                Curve3D c = s.VIsoCurve(_vLast);
                 double rayon1 = ((CircleCurve3D)c).Radius;
-                c = s.VIso(_vFirst);
+                c = s.VIsoCurve(_vFirst);
                 double rayon2 = ((CircleCurve3D)c).Radius;
                 double r = (rayon1 > rayon2) ? rayon1 : rayon2;
                 return (r > global::Kerf.Engine.Foundation.Precision.Confusion() ? (r3d / r) : 0.0);
@@ -2003,11 +2003,11 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         {
             if (_surfaceType == SurfaceKind.BSplineSurface)
             {
-                return ((BSplineData)_surfaceData!).Surface.UPoleCount;
+                return ((BSplineData)_surfaceData!).Surface.UControlPointCount;
             }
             if (_surfaceType == SurfaceKind.BezierSurface)
             {
-                return ((global::Kerf.Geometry.BezierSurface)_surface!).UPoleCount;
+                return ((global::Kerf.Geometry.BezierSurface)_surface!).UControlPointCount;
             }
             if (_surfaceType == SurfaceOfExtrusion)
             {
@@ -2042,11 +2042,11 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         {
             if (_surfaceType == SurfaceKind.BSplineSurface)
             {
-                return ((BSplineData)_surfaceData!).Surface.VPoleCount;
+                return ((BSplineData)_surfaceData!).Surface.VControlPointCount;
             }
             if (_surfaceType == SurfaceKind.BezierSurface)
             {
-                return ((global::Kerf.Geometry.BezierSurface)_surface!).VPoleCount;
+                return ((global::Kerf.Geometry.BezierSurface)_surface!).VControlPointCount;
             }
             if (_surfaceType == SurfaceOfRevolution)
             {

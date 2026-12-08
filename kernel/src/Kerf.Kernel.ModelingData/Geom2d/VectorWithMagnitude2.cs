@@ -60,7 +60,7 @@ internal class VectorWithMagnitude2 : GeometryVector2D
 
     public override double Magnitude() => _gpVec2d.Magnitude;
 
-    public override double SquareMagnitude() => _gpVec2d.SquareMagnitude;
+    public override double SquareMagnitude() => _gpVec2d.MagnitudeSquared;
 
     internal void Add(GeometryVector2D other)
     {
@@ -80,7 +80,7 @@ internal class VectorWithMagnitude2 : GeometryVector2D
         left.Added(other);
 
     /// <summary>The cross product this ^ Other.</summary>
-    public override double Crossed(GeometryVector2D other) => _gpVec2d.Crossed(other.Vec2d());
+    public override double Crossed(GeometryVector2D other) => _gpVec2d.Cross(other.Vec2d());
 
     public static double operator ^(VectorWithMagnitude2 left, GeometryVector2D other) => left.Crossed(other);
 

@@ -58,10 +58,10 @@ public class ConstraintKindTests
     {
         var result = BaseLine().Point("p", new(14, 3)).On("on", "p", "base", withinEnds: true).Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.Unsatisfied, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Unsatisfied, result.Error!.Code);
         Assert.Contains("'on'", result.Error.Message);
         Assert.True(result.TryGetInvalid(out var invalid));
-        Assert.Equal(["on"], invalid.Issues.Single().Ids.AsEnumerable());
+        Assert.Equal(["on"], invalid.Diagnostics.Single().Ids.AsEnumerable());
         At(invalid, "p", 14, 0);
     }
 
@@ -70,7 +70,7 @@ public class ConstraintKindTests
     {
         var result = new ConstrainedSketch().Arc("a", new(0, 0), new(5, 0), new(0, 5)).Fix("fixed", "a")
                                             .Point("p", new(-4, -4)).On("on", "p", "a", withinEnds: true).Solve();
-        Assert.Equal(SketchCodes.Unsatisfied, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Unsatisfied, result.Error!.Code);
     }
 
     // ---- Horizontal, vertical ----
@@ -167,7 +167,7 @@ public class ConstraintKindTests
     {
         var s = Solved(new ConstrainedSketch().Arc("a1", new(0, 0), new(5, 0), new(0, 5)).Fix("fa", "a1")
                                               .Arc("a2", new(0.5, 8.2), new(0.3, 5.1), new(3.2, 8.4)).Coincident("j", "a2.start", "a1.end")
-                                              .Tangent("t", "a1.end", "a2.start").Radius("r", "a2", 3).Sweep("sw", "a2", 90));
+                                              .Tangent("t", "a1.end", "a2.start").Radius("r", "a2", 3).SweepAngle("sw", "a2", 90));
         At(s, "a2.center", 0, 8);
         At(s, "a2.start", 0, 5);
         At(s, "a2.end", 3, 8);
@@ -222,7 +222,7 @@ public class ConstraintKindTests
     {
         var result = new ConstrainedSketch().Arc("a", new(0, 0), new(5, 0), new(0, 5)).Fix("f", "a")
                                             .Point("p", new(-4, -4)).Midpoint("m", "p", "a").Solve();
-        Assert.Equal(SketchCodes.Unsatisfied, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Unsatisfied, result.Error!.Code);
     }
 
     [Fact]
@@ -341,7 +341,7 @@ public class ConstraintKindTests
     public void An_angle_met_the_opposite_way_round_fails()
     {
         var result = BaseLine().Line("l", new(0, 0), new(-8, -6)).Fix("f", "l.start").Length("len", "l", 10).Angle("a", "base", "l", 30).Solve();
-        Assert.Equal(SketchCodes.Unsatisfied, result.Error!.Code);
+        Assert.Equal(SketchingDiagnostics.Unsatisfied, result.Error!.Code);
         Assert.Contains("'a' measures -150°", result.Error.Message);
     }
 
@@ -352,7 +352,7 @@ public class ConstraintKindTests
     public void Sweep(double degrees, double drawnX, double drawnY, double x, double y)
     {
         var s = Solved(new ConstrainedSketch().Arc("a", new(0, 0), new(5, 0), new(drawnX, drawnY)).Fix("fc", "a.center").Fix("fs", "a.start")
-                                              .Sweep("sw", "a", degrees));
+                                              .SweepAngle("sw", "a", degrees));
         At(s, "a.end", x, y);
         Near(degrees, ((SketchArc)s.Entity("a")).SweepAngle);
     }
@@ -366,7 +366,7 @@ public class ConstraintKindTests
             .Circle("c", new(20, 10), 3).Arc("a", new(0, 30), new(5, 30), new(0, 35))
             .Length("top length", "top").Angle("corner", "bottom", "right").Distance("diagonal", "bottom.start", "top.start")
             .Distance("to top", "bottom.start", "top").Distance("between", "bottom", "top").HorizontalDistance("across", "left.start", "right.end")
-            .VerticalDistance("up", "bottom.end", "right.end").Radius("r", "c").Diameter("d", "c").Sweep("sw", "a");
+            .VerticalDistance("up", "bottom.end", "right.end").Radius("r", "c").Diameter("d", "c").SweepAngle("sw", "a");
         var s = Solved(sketch);
         Assert.Equal(["top length", "corner", "diagonal", "to top", "between", "across", "up", "r", "d", "sw"], s.DrivenValues.Select(d => d.Id));
         Near(40, s.Measure("top length"));
@@ -388,7 +388,7 @@ public class ConstraintKindTests
     {
         var sketch = ClassicSketches.RectangleSketch().WithValue("width", 50);
         At(Solved(sketch), "right.end", 50, 20);
-        var driven = sketch.WithDriven("width").Length("w2", "top", 30);
+        var driven = sketch.AsDriven("width").Length("w2", "top", 30);
         var s = Solved(driven);
         Near(30, s.DrivenValues.Single(d => d.Id == "width").Value);
         Assert.Null(driven.Constraint("width").Value);

@@ -10,7 +10,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Healing.Extend.ExtendStatus;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -145,17 +145,17 @@ public class ShapeAnalysisHealingTests
     {
         Shape aBox = Box();
         var aST = new ShapeToleranceAnalysis();
-        double aTol = Tool.Tolerance(ShapeCasts.Vertex(new Explorer(aBox, ShapeType.Vertex).Current()));
+        double aTol = Tool.Tolerance(ShapeCasts.Vertex(new Explorer(aBox, ShapeKind.Vertex).Current()));
         Assert.Equal(aTol, aST.Tolerance(aBox, 1));
         Assert.Equal(aTol, aST.Tolerance(aBox, 0));
         Assert.Equal(aTol, aST.Tolerance(aBox, -1));
-        Assert.Equal(aTol, aST.Tolerance(aBox, 1, ShapeType.Edge));
+        Assert.Equal(aTol, aST.Tolerance(aBox, 1, ShapeKind.Edge));
 
         // all 6 faces, 24 edges, 48 vertices (explored with repetition) over 1e-9
         Assert.Equal(6 + 24 + 48, aST.OverTolerance(aBox, 1e-9).Length());
         // over 0 is the range [0, 0]: faces and edges fail "tol <= 0", vertices pass OCCT's "tol >= 0"
         Assert.Equal(48, aST.OverTolerance(aBox, 0.0).Length());
-        Assert.Equal(6, aST.OverTolerance(aBox, 1e-9, ShapeType.Face).Length());
+        Assert.Equal(6, aST.OverTolerance(aBox, 1e-9, ShapeKind.Face).Length());
         Assert.Equal(0, aST.OverTolerance(aBox, 1e-3).Length());
     }
 
@@ -183,7 +183,7 @@ public class ShapeAnalysisHealingTests
 
         // OCCT's vertex test is "tol >= valmax" (occt-issues.md): a vertex within [1e-6, 1e-4] isn't found, one over
         // the upper bound is
-        NCollection_HSequence<Shape> aRes = aST.InTolerance(aComp, 1e-6, 1e-4, ShapeType.Vertex);
+        NCollection_HSequence<Shape> aRes = aST.InTolerance(aComp, 1e-6, 1e-4, ShapeKind.Vertex);
         Assert.Equal(1, aRes.Length());
         Assert.True(aRes.Value(1).IsSame(aV1));
     }
@@ -214,7 +214,7 @@ public class ShapeAnalysisHealingTests
         aLine[5] = new Point3D(1, 1, 1);
         var aKept = new Plane3D(new Point3D(5, 5, 5), new Direction3D(1, 0, 0));
         Assert.False(GeomAnalysis.NearestPlane(aLine, ref aKept, out _));
-        Assert.Equal(5.0, aKept.Location.X);
+        Assert.Equal(5.0, aKept.Origin.X);
     }
 
     [Fact]
@@ -382,8 +382,8 @@ public class ShapeAnalysisHealingTests
         Assert.False(aCSF.CheckSingleStrip(aStrip, ref aE1, ref aE2, 1e-4)); // four vertices
         Assert.True(aCSF.CheckStripFace(aStrip, ref aE1, ref aE2, 1e-4));
         Assert.True(aCSF.StatusStrip(ExtendStatus.DONE3));
-        Assert.False(aE1.IsNull);
-        Assert.False(aE2.IsNull);
+        Assert.False(aE1.IsDefault);
+        Assert.False(aE2.IsDefault);
         Assert.True(aCSF.CheckStripEdges(aE1, aE2, 1e-4, out double aDMax));
         Assert.Equal(1e-5, aDMax, 1e-12);
         Assert.False(aCSF.CheckStripEdges(aE1, aE2, 1e-6, out _));
@@ -519,11 +519,11 @@ public class ShapeAnalysisHealingTests
         {
             var aLin = new Line3D();
             Assert.True(aCR.IsLine(1e-7, ref aLin));
-            Assert.Equal(5.0, aLin.Location.Y, 1e-12);
+            Assert.Equal(5.0, aLin.Origin.Y, 1e-12);
             Assert.Equal(0.0, aCR.GetGap());
         }
         aSnap.AssertUnchanged(aMoved);
-        Assert.Equal(0.0, aLine.Line.Location.Y);
+        Assert.Equal(0.0, aLine.Line.Origin.Y);
 
         // a status other than 0 blocks the operations until ClearStatus
         var aBad = new CanonicalRecognitionAnalysis(Box());

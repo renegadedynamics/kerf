@@ -12,17 +12,17 @@ public class AxisFrameTransformTests
     public void Axes_and_frames_have_their_parts_as_properties()
     {
         var axis = new Axis3D(new Point3D(1, 2, 3), Direction3D.UnitZ);
-        Assert.Equal(new Point3D(1, 2, 3), axis.Location);
+        Assert.Equal(new Point3D(1, 2, 3), axis.Origin);
         Assert.Equal(Direction3D.UnitZ, axis.Direction);
 
         Frame3D world = Frame3D.World;
-        Assert.Equal(Point3D.Origin, world.Location);
-        Assert.Equal(Direction3D.UnitZ, world.Direction);
+        Assert.Equal(Point3D.Origin, world.Origin);
+        Assert.Equal(Direction3D.UnitZ, world.ZDirection);
         Assert.Equal(Direction3D.UnitX, world.XDirection);
         Assert.Equal(Direction3D.UnitY, world.YDirection);
         Assert.Equal(Axis3D.ZAxis, world.Axis);
-        Assert.Equal(Direction3D.UnitX, Frame3D.YZ.Direction);
-        Assert.Equal(Direction3D.UnitY, Frame3D.ZX.Direction);
+        Assert.Equal(Direction3D.UnitX, Frame3D.YZ.ZDirection);
+        Assert.Equal(Direction3D.UnitY, Frame3D.ZX.ZDirection);
     }
 
     [Fact]
@@ -30,10 +30,10 @@ public class AxisFrameTransformTests
     {
         Assert.Equal(Direction3D.UnitX, Axis3D.XAxis.Direction);
         Assert.Equal(Direction3D.UnitY, Axis3D.YAxis.Direction);
-        Assert.Equal(Point3D.Origin, Axis3D.XAxis.Location);
+        Assert.Equal(Point3D.Origin, Axis3D.XAxis.Origin);
         Assert.Equal(Direction2D.UnitX, Axis2D.XAxis.Direction);
         Assert.Equal(Direction2D.UnitY, Axis2D.YAxis.Direction);
-        Assert.Equal(Point2D.Origin, Frame2D.World.Location);
+        Assert.Equal(Point2D.Origin, Frame2D.World.Origin);
         Assert.Equal(Direction2D.UnitY, Frame2D.World.YDirection);
     }
 
@@ -41,8 +41,8 @@ public class AxisFrameTransformTests
     public void A_coordinate_system_knows_its_handedness()
     {
         CoordinateSystem world = CoordinateSystem.World;
-        Assert.True(world.IsDirect);
-        Assert.False(world.YReversed().IsDirect);
+        Assert.True(world.IsRightHanded);
+        Assert.False(world.YReversed().IsRightHanded);
         Assert.Equal(Frame3D.World, world.Frame);
         Assert.Equal(Direction3D.UnitX, world.XDirection);
     }
@@ -79,7 +79,7 @@ public class AxisFrameTransformTests
     public void Euler_angles_round_trip()
     {
         Transform3D t = Transform3D.Rotation(EulerSequence.YawPitchRoll, 0.3, 0.2, 0.1);
-        (double alpha, double beta, double gamma) = t.GetEulerAngles(EulerSequence.YawPitchRoll);
+        (double alpha, double beta, double gamma) = t.ToEulerAngles(EulerSequence.YawPitchRoll);
         Assert.Equal(0.3, alpha, 12);
         Assert.Equal(0.2, beta, 12);
         Assert.Equal(0.1, gamma, 12);

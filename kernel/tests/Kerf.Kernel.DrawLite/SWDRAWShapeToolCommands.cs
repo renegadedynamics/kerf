@@ -44,14 +44,14 @@ internal static class SWDRAWShapeToolCommands
         }
         string arg1 = argv[1];
         Shape Shape = theDI.GetShape(arg1);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append(arg1).Append(" inconnu\n");
             return 1 /* Error */;
         }
         int nbe = 0, nbf = 0;
 
-        for (var exp = new Explorer(Shape, ShapeType.Edge); exp.More(); exp.Next())
+        for (var exp = new Explorer(Shape, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge Edge = ShapeCasts.Edge(exp.Current());
             nbe++;
@@ -80,12 +80,12 @@ internal static class SWDRAWShapeToolCommands
         }
         string arg1 = argv[1];
         Shape Shape = theDI.GetShape(arg1);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append(arg1).Append(" inconnu\n");
             return 1 /* Error */;
         }
-        if (Shape.Type != ShapeType.Wire)
+        if (Shape.Type != ShapeKind.Wire)
         {
             di.Append("Pas un WIRE\n");
             return 1 /* Error */;
@@ -102,7 +102,7 @@ internal static class SWDRAWShapeToolCommands
         var map = new IndexedSet<Shape>(ShapeHasher.Instance);
         for (var ext = new Iterator(W); ext.More(); ext.Next())
         {
-            if (ext.Value().Type != ShapeType.Edge)
+            if (ext.Value().Type != ShapeKind.Edge)
             {
                 continue;
             }
@@ -115,14 +115,14 @@ internal static class SWDRAWShapeToolCommands
         di.Append("TopoDS_Iterator(EDGE)  donne ").Append(nbe).Append(" Edges dont ").Append(num).Append(" distinctes\n");
         nbe = num;
         nbw = 0;
-        for (var exe = new Explorer(W.Oriented(Orientation.Forward), ShapeType.Edge); exe.More(); exe.Next())
+        for (var exe = new Explorer(W.Oriented(Orientation.Forward), ShapeKind.Edge); exe.More(); exe.Next())
         {
             nbw++;
         }
         di.Append("TopExp_Explorer(EDGE)  donne ").Append(nbw).Append(" Edges\n");
         nbw = 0;
         var bwe = new WireExplorer();
-        if (F.IsNull)
+        if (F.IsDefault)
         {
             bwe.Init(W);
         }
@@ -168,18 +168,18 @@ internal static class SWDRAWShapeToolCommands
         }
         string arg1 = argv[1];
         Shape Shape = theDI.GetShape(arg1);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown : ").Append(arg1).Append("\n");
             return 1 /* Error */;
         }
-        ShapeType shen = Shape.Type;
-        if (shen == ShapeType.Solid)
+        ShapeKind shen = Shape.Type;
+        if (shen == ShapeKind.Solid)
         {
             di.Append(" Already a Solide ! nothing done\n");
             return 0;
         }
-        if (shen != ShapeType.Shell)
+        if (shen != ShapeKind.Shell)
         {
             di.Append(" Not a Shell\n");
             return 1 /* Error */;
@@ -222,7 +222,7 @@ internal static class SWDRAWShapeToolCommands
         if (argc == 2)
         {
             Shape Shape = theDI.GetShape(argv[1]);
-            if (Shape.IsNull)
+            if (Shape.IsDefault)
             {
                 // OCCT prints argv[2], past the words (a null pointer); Draw-lite prints nothing there
                 di.Append("Shape unknown: ").Append("\n");
@@ -232,7 +232,7 @@ internal static class SWDRAWShapeToolCommands
             // OCCT works on the shape itself: Draw-lite on an unfrozen copy, rebound afterwards
             SWDRAWShapeFixCommands.InPlace(theDI, Shape, aWork =>
             {
-                for (var exp = new Explorer(aWork, ShapeType.Edge); exp.More(); exp.Next())
+                for (var exp = new Explorer(aWork, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge edge = ShapeCasts.Edge(exp.Current());
                     BrepLibrary.SameRange(edge, global::Kerf.Engine.Foundation.Precision.PConfusion());
@@ -282,7 +282,7 @@ internal static class SWDRAWShapeToolCommands
         }
         string arg1 = argv[1];
         Shape Shape = theDI.GetShape(arg1);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown : ").Append(arg1).Append("\n");
             return 1 /* Error */;
@@ -294,7 +294,7 @@ internal static class SWDRAWShapeToolCommands
             for (int i = 0; i < 2; i++)
             {
                 bool viaCompound = i != 0;
-                ShapeType ts = sbx.ShapeType(Shape, viaCompound);
+                ShapeKind ts = sbx.ShapeType(Shape, viaCompound);
                 if (!viaCompound)
                 {
                     di.Append("   Type (True) : ");
@@ -305,31 +305,31 @@ internal static class SWDRAWShapeToolCommands
                 }
                 switch (ts)
                 {
-                    case ShapeType.Shape:
+                    case ShapeKind.Shape:
                         di.Append("SHAPE (empty)");
                         break;
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                         di.Append("VERTEX");
                         break;
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                         di.Append("EDGE");
                         break;
-                    case ShapeType.Wire:
+                    case ShapeKind.Wire:
                         di.Append("WIRE");
                         break;
-                    case ShapeType.Face:
+                    case ShapeKind.Face:
                         di.Append("FACE");
                         break;
-                    case ShapeType.Shell:
+                    case ShapeKind.Shell:
                         di.Append("SHELL");
                         break;
-                    case ShapeType.Solid:
+                    case ShapeKind.Solid:
                         di.Append("SOLID");
                         break;
-                    case ShapeType.CompSolid:
+                    case ShapeKind.CompositeSolid:
                         di.Append("COMPSOLID");
                         break;
-                    case ShapeType.Compound:
+                    case ShapeKind.Compound:
                         di.Append("COMPOUND");
                         if (i > 0)
                         {
@@ -342,25 +342,25 @@ internal static class SWDRAWShapeToolCommands
             return 0;
         }
 
-        ShapeType tse = ShapeType.Compound;
+        ShapeKind tse = ShapeKind.Compound;
         string aType = argv[3];
         char tsc = aType.Length > 0 ? aType[0] : '\0';
         switch (tsc)
         {
             case 'v':
-                tse = ShapeType.Vertex;
+                tse = ShapeKind.Vertex;
                 break;
             case 'e':
-                tse = ShapeType.Edge;
+                tse = ShapeKind.Edge;
                 break;
             case 'w':
-                tse = ShapeType.Wire;
+                tse = ShapeKind.Wire;
                 break;
             case 'f':
-                tse = ShapeType.Face;
+                tse = ShapeKind.Face;
                 break;
             case 's':
-                tse = aType.Length > 1 && aType[1] == 'o' ? ShapeType.Solid : ShapeType.Shell;
+                tse = aType.Length > 1 && aType[1] == 'o' ? ShapeKind.Solid : ShapeKind.Shell;
                 break;
         }
         bool modexp = false;
@@ -381,7 +381,7 @@ internal static class SWDRAWShapeToolCommands
             }
             var sbx = new ExtendExplorer();
             Shape = sbx.SortedCompound(Shape, tse, modexp, modcom);
-            if (Shape.IsNull)
+            if (Shape.IsDefault)
             {
                 di.Append("Empty result\n");
                 return 0;

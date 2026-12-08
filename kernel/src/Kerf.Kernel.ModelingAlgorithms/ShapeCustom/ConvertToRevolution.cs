@@ -82,22 +82,22 @@ internal class ConvertToRevolution : CustomModification
           }
         */
 
-        CoordinateSystem ax3 = es!.Position;
-        Point3D pos = ax3.Location;
-        Direction3D dir = ax3.Direction;
+        CoordinateSystem ax3 = es!.CoordinateSystem;
+        Point3D pos = ax3.Origin;
+        Direction3D dir = ax3.ZDirection;
         Direction3D x = ax3.XDirection;
 
         // create basis line to rotate
         Curve3D? basisCurve = null;
         if (es is SphericalSurface ss)
         {
-            Frame3D ax2 = new Frame3D(pos, x.Crossed(dir), x);
+            Frame3D ax2 = new Frame3D(pos, x.Cross(dir), x);
             CircleCurve3D circ = new CircleCurve3D(ax2, ss.Radius);
             basisCurve = new TrimmedCurve3D(circ, -M_PI / 2.0, M_PI / 2.0);
         }
         else if (es is ToroidalSurface ts)
         {
-            Frame3D ax2 = new Frame3D(new Point3D(pos.XYZ() + x.XYZ() * ts.MajorRadius), x.Crossed(dir), x);
+            Frame3D ax2 = new Frame3D(new Point3D(pos.XYZ() + x.XYZ() * ts.MajorRadius), x.Cross(dir), x);
             basisCurve = new CircleCurve3D(ax2, ts.MinorRadius);
         }
         else if (es is CylindricalSurface cs)
@@ -108,7 +108,7 @@ internal class ConvertToRevolution : CustomModification
         else if (es is ConicalSurface coS)
         {
             Direction3D n = new Direction3D(dir.XYZ() + x.XYZ() * Math.Tan(coS.SemiAngle));
-            Axis3D ax1 = new Axis3D(new Point3D(pos.XYZ() + x.XYZ() * coS.RefRadius), n);
+            Axis3D ax1 = new Axis3D(new Point3D(pos.XYZ() + x.XYZ() * coS.ReferenceRadius), n);
             basisCurve = new LineCurve3D(ax1);
         }
 
@@ -123,9 +123,9 @@ internal class ConvertToRevolution : CustomModification
           bool neg = t.IsNegative();
           bool det = ( m.Determinant() <0 ? true : false );
           bool isdir = Ax3.Direct();
-          if ( ( neg != det ) == isdir ) Axis.Reverse();
+          if ( ( neg != det ) == isdir ) Axis.Reversed();
         */
-        if (!ax3.IsDirect)
+        if (!ax3.IsRightHanded)
         {
             axis = axis.Reversed();
         }

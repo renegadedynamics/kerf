@@ -83,7 +83,7 @@ internal static class BOPTestCellsCommands
         aSession.SetBuilder(aCBuilder);
         //
         Shape aR = aCBuilder.GetAllParts();
-        if (aR.IsNull)
+        if (aR.IsDefault)
         {
             di.Append("no parts were built\n");
             return 0;
@@ -177,7 +177,7 @@ internal static class BOPTestCellsCommands
         for (i = 2; i < n1; i += 2)
         {
             Shape aS = theDI.GetShape(a[i]);
-            if (aS.IsNull)
+            if (aS.IsDefault)
             {
                 di.Append(a[i]).Append(" is a null shape\n");
                 continue;
@@ -226,7 +226,7 @@ internal static class BOPTestCellsCommands
         for (int i = 2; i < n; i += 2)
         {
             Shape aS = theDI.GetShape(a[i]);
-            if (aS.IsNull)
+            if (aS.IsDefault)
             {
                 di.Append(a[i]).Append(" is a null shape\n");
                 return 1;

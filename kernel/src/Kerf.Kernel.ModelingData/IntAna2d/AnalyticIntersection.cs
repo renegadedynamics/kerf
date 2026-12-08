@@ -231,19 +231,19 @@ internal class AnalyticIntersection
             double la, mu;
             if (Math.Abs(a1) >= Math.Abs(b1))
             {
-                la = (ys - l1.Location.Y) / a1;
+                la = (ys - l1.Origin.Y) / a1;
             }
             else
             {
-                la = (l1.Location.X - xs) / b1;
+                la = (l1.Origin.X - xs) / b1;
             }
             if (Math.Abs(a2) >= Math.Abs(b2))
             {
-                mu = (ys - l2.Location.Y) / a2;
+                mu = (ys - l2.Origin.Y) / a2;
             }
             else
             {
-                mu = (l2.Location.X - xs) / b2;
+                mu = (l2.Origin.X - xs) / b2;
             }
             _lpnt[0].SetValue(xs, ys, la, mu);
         }
@@ -255,13 +255,13 @@ internal class AnalyticIntersection
     // The parameter on a circle of the angle a in [0, 2PI[ measured counterclockwise from its X axis: -a on an indirect
     // circle, in [0, 2PI[ (decision 1464; OCCT kept a, wrong on an indirect circle).
     private static double CircleParameter(double a, in Circle2D c)
-        => c.IsDirect || a == 0.0 ? a : 2 * M_PI - a;
+        => c.IsCounterclockwise || a == 0.0 ? a : 2 * M_PI - a;
 
     /// <summary>Intersection between two circles.</summary>
     public void Perform(in Circle2D c1, in Circle2D c2)
     {
         _done = false;
-        double d = c1.Location.DistanceTo(c2.Location);
+        double d = c1.Origin.DistanceTo(c2.Origin);
         double r1 = c1.Radius;
         double r2 = c2.Radius;
         double sum = r1 + r2;
@@ -292,12 +292,12 @@ internal class AnalyticIntersection
             _para = false;
             _iden = false;
             _nbp = 1;
-            Vector2D ax = new(c1.Location, c2.Location);
+            Vector2D ax = new(c1.Origin, c2.Origin);
             Vector2D ox1 = new(c1.XAxis.Direction);
             Vector2D ox2 = new(c2.XAxis.Direction);
 
-            double xs = (c1.Location.X * r2 + c2.Location.X * r1) / sum;
-            double ys = (c1.Location.Y * r2 + c2.Location.Y * r1) / sum;
+            double xs = (c1.Origin.X * r2 + c2.Origin.X * r1) / sum;
+            double ys = (c1.Origin.Y * r2 + c2.Origin.Y * r1) / sum;
             double ang1 = ox1.AngleTo(ax); // Result between -PI and +PI
             double ang2 = ox2.AngleTo(ax) + M_PI;
             if (ang1 < 0)
@@ -315,7 +315,7 @@ internal class AnalyticIntersection
             _para = false;
             _iden = false;
             _nbp = 2;
-            Vector2D ax = new(c1.Location, c2.Location);
+            Vector2D ax = new(c1.Origin, c2.Origin);
             Vector2D ox1 = new(c1.XAxis.Direction);
             Vector2D ox2 = new(c2.XAxis.Direction);
             double ref1 = ox1.AngleTo(ax); // Result between -PI and +PI
@@ -328,11 +328,11 @@ internal class AnalyticIntersection
             }
             double h = Math.Sqrt(r1 * r1 - l1 * l1);
 
-            double xs1 = c1.Location.X + l1 * ax.X / d - h * ax.Y / d;
-            double ys1 = c1.Location.Y + l1 * ax.Y / d + h * ax.X / d;
+            double xs1 = c1.Origin.X + l1 * ax.X / d - h * ax.Y / d;
+            double ys1 = c1.Origin.Y + l1 * ax.Y / d + h * ax.X / d;
 
-            double xs2 = c1.Location.X + l1 * ax.X / d + h * ax.Y / d;
-            double ys2 = c1.Location.Y + l1 * ax.Y / d - h * ax.X / d;
+            double xs2 = c1.Origin.X + l1 * ax.X / d + h * ax.Y / d;
+            double ys2 = c1.Origin.Y + l1 * ax.Y / d - h * ax.X / d;
 
             double sint1 = h / r1;
             double cost1 = l1 / r1;
@@ -414,7 +414,7 @@ internal class AnalyticIntersection
             _para = false;
             _iden = false;
             _nbp = 1;
-            Vector2D ax = new(c1.Location, c2.Location);
+            Vector2D ax = new(c1.Origin, c2.Origin);
             if (c1.Radius < c2.Radius)
             {
                 ax = ax.Reversed();
@@ -432,8 +432,8 @@ internal class AnalyticIntersection
             {
                 ang2 = 2 * M_PI + ang2;
             } // Normalize to range [0, 2PI]
-            double xs = (c1.Location.X * r2 - c2.Location.X * r1) / (r2 - r1);
-            double ys = (c1.Location.Y * r2 - c2.Location.Y * r1) / (r2 - r1);
+            double xs = (c1.Origin.X * r2 - c2.Origin.X * r1) / (r2 - r1);
+            double ys = (c1.Origin.Y * r2 - c2.Origin.Y * r1) / (r2 - r1);
             _lpnt[0].SetValue(xs, ys, CircleParameter(ang1, c1), CircleParameter(ang2, c2));
         }
         else
@@ -460,7 +460,7 @@ internal class AnalyticIntersection
         Point2D p2D, p2D1, p2D2;
         //
         l.Coefficients(out a, out b, out c0);
-        d = a * c.Location.X + b * c.Location.Y + c0;
+        d = a * c.Origin.X + b * c.Origin.Y + c0;
 
         if (Math.Abs(d) - c.Radius > Epsilon(c.Radius))
         {
@@ -473,8 +473,8 @@ internal class AnalyticIntersection
                 double u, xs, ys, ang;
                 //
                 _nbp = 1;
-                xs = c.Location.X - d * a;
-                ys = c.Location.Y - d * b;
+                xs = c.Origin.X - d * a;
+                ys = c.Origin.Y - d * b;
                 //
                 p2D = new Point2D(xs, ys);
                 u = global::Kerf.Engine.Geometry.ElCLib.Parameter(l, p2D);
@@ -486,10 +486,10 @@ internal class AnalyticIntersection
                 double h, xs1, ys1, xs2, ys2, ang1, ang2, u1, u2;
                 _nbp = 2;
                 h = Math.Sqrt(c.Radius * c.Radius - d * d);
-                xs1 = c.Location.X - d * a - h * b;
-                ys1 = c.Location.Y - d * b + h * a;
-                xs2 = c.Location.X - d * a + h * b;
-                ys2 = c.Location.Y - d * b - h * a;
+                xs1 = c.Origin.X - d * a - h * b;
+                ys1 = c.Origin.Y - d * b + h * a;
+                xs2 = c.Origin.X - d * a + h * b;
+                ys2 = c.Origin.Y - d * b - h * a;
                 //
                 p2D1 = new Point2D(xs1, ys1);
                 p2D2 = new Point2D(xs2, ys2);
@@ -523,8 +523,8 @@ internal class AnalyticIntersection
 
         conic.Coefficients(out a, out b, out c, out d, out e, out f);
         l.Coefficients(out DR_A, out DR_B, out DR_C);
-        x0 = l.Location.X;
-        y0 = l.Location.Y;
+        x0 = l.Origin.X;
+        y0 = l.Origin.Y;
 
         // Parameter: L
         // X = Xo - L*DR_B  and  Y = Yo + L*DR_A
@@ -566,7 +566,7 @@ internal class AnalyticIntersection
     /// <summary>Intersection between a circle and another conic.</summary>
     public void Perform(in Circle2D circle, in Conic conic)
     {
-        bool cIsDirect = circle.IsDirect;
+        bool cIsDirect = circle.IsCounterclockwise;
         double a, b, c, d, e, f;
         double pcc, pss, p2sc, pc, ps, pcte;
         double radius = circle.Radius;
@@ -632,7 +632,7 @@ internal class AnalyticIntersection
     /// <summary>Intersection between an ellipse and another conic.</summary>
     public void Perform(in Ellipse2D elips, in Conic conic)
     {
-        bool eIsDirect = elips.IsDirect;
+        bool eIsDirect = elips.IsCounterclockwise;
         double a, b, c, d, e, f;
         double pcte, ps, pc, p2sc, pcc, pss;
         double minor_radius = elips.MinorRadius;
@@ -697,12 +697,12 @@ internal class AnalyticIntersection
     /// <summary>Intersection between a parabola and another conic.</summary>
     public void Perform(in Parabola2D p, in Conic conic)
     {
-        bool pIsDirect = p.IsDirect;
+        bool pIsDirect = p.IsCounterclockwise;
         double a, b, c, d, e, f;
         double px4, px3, px2, px1, px0;
         int i;
         double tx, ty, s;
-        double un_sur_2p = 0.5 / (p.Parameter);
+        double un_sur_2p = 0.5 / (p.SemiLatusRectum);
         Axis2D Axe_rep = p.MirrorAxis;
 
         _done = false;
@@ -773,7 +773,7 @@ internal class AnalyticIntersection
     /// <summary>Intersection between a hyperbola and another conic.</summary>
     public void Perform(in Hyperbola2D h, in Conic conic)
     {
-        bool hIsDirect = h.IsDirect;
+        bool hIsDirect = h.IsCounterclockwise;
         double a, b, c, d, e, f;
         double px0, px1, px2, px3, px4;
         double minor_radius = h.MinorRadius;

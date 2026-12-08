@@ -43,7 +43,7 @@ public readonly partial struct Axis2D : IEquatable<Axis2D>
     // Copies
 
     /// <summary>A copy through <paramref name="point"/>, with the same direction.</summary>
-    public readonly Axis2D WithLocation(in Point2D point) => new(point, _vdir);
+    public readonly Axis2D WithOrigin(in Point2D point) => new(point, _vdir);
 
     /// <summary>A copy with this direction, through the same point.</summary>
     public readonly Axis2D WithDirection(in Direction2D direction) => new(_loc, direction);
@@ -51,7 +51,7 @@ public readonly partial struct Axis2D : IEquatable<Axis2D>
     // Queries
 
     /// <summary>The point the axis passes through.</summary>
-    public readonly Point2D Location => _loc;
+    public readonly Point2D Origin => _loc;
 
     /// <summary>The unit direction.</summary>
     public readonly Direction2D Direction => _vdir;
@@ -128,12 +128,12 @@ public readonly partial struct Axis2D : IEquatable<Axis2D>
         return new Axis2D(loc, vdir);
     }
 
-    /// <summary>The location scaled about <paramref name="point"/> by <paramref name="factor"/>. The direction stays, unless a negative factor reverses it.</summary>
-    public readonly Axis2D Scaled(in Point2D point, double factor)
+    /// <summary>The location scaled about <paramref name="center"/> by <paramref name="factor"/>. The direction stays, unless a negative factor reverses it.</summary>
+    public readonly Axis2D Scaled(double factor, in Point2D center)
     {
         Point2D loc = _loc;
         Direction2D vdir = _vdir;
-        loc = loc.Scaled(point, factor);
+        loc = loc.Scaled(factor, center);
         if (factor < 0.0)
         {
             vdir = vdir.Reversed();

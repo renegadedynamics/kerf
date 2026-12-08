@@ -64,7 +64,7 @@ public class GeomLibStraightTests
             {
                 var (eu, ev) = Uv(theBound + (aFar - theBound) * m / 10.0);
                 Vector3D r = new(p, theExtended.Value(eu, ev));
-                anOff = Math.Max(anOff, r.Crossed(new Vector3D(tangent)).Magnitude);
+                anOff = Math.Max(anOff, r.Cross(new Vector3D(tangent)).Magnitude);
                 var (iu, iv) = Uv(theBound - (aFar - theBound) * m / 40.0);
                 anInside = Math.Max(anInside, theOriginal.Value(iu, iv).DistanceTo(theExtended.Value(iu, iv)));
             }
@@ -160,7 +160,7 @@ public class GeomLibStraightTests
             anOffset.D1(u, 0, out Point3D aP, out _, out Vector3D aDv);
             Point3D aFar = aTurn.Value(u, v1);
             Assert.Equal(1.0, aFar.DistanceTo(aP), 9);
-            Assert.True(new Vector3D(aP, aFar).Crossed(aDv).Magnitude / aDv.Magnitude < 1e-9);
+            Assert.True(new Vector3D(aP, aFar).Cross(aDv).Magnitude / aDv.Magnitude < 1e-9);
         }
     }
 

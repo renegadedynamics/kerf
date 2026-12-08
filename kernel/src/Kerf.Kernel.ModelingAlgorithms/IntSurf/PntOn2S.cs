@@ -165,7 +165,7 @@ internal partial struct PntOn2S : IEquatable<PntOn2S>
     /// </summary>
     public readonly bool IsSame(in PntOn2S otherPoint, double tol3D = 0.0, double tol2D = -1.0)
     {
-        if (_pt.SquareDistanceTo(otherPoint.Value()) > tol3D * tol3D)
+        if (_pt.DistanceSquaredTo(otherPoint.Value()) > tol3D * tol3D)
         {
             return false;
         }

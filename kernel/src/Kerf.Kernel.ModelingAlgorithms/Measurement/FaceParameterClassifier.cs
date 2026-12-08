@@ -8,7 +8,7 @@ namespace Kerf.Measurement;
 /// <summary>
 /// Classifies points of a face's surface, by their parameters (u, v), against the face: what
 /// <see cref="MeasureOperations.Classify(Face, Point2D, double)"/> gives each point, with the face's wires sampled once for all
-/// the points asked of it rather than once a point (decision 5002). Made by <c>face.ParameterClassifier(tolerance)</c>; it
+/// the points asked of it rather than once a point (decision 7802). Made by <c>face.ParameterClassifier(tolerance)</c>; it
 /// lives as long as its holder keeps it, and nothing else keeps it.
 /// </summary>
 /// <remarks>

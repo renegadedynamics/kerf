@@ -78,11 +78,11 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
     static Placement FromPlane(Plane plane)
     {
         var origin = plane.Origin;
-        var z = plane.ZDir.ToDirection();
-        var x = plane.XDir.ToDirection();
+        var z = plane.ZDirection.ToDirection();
+        var x = plane.XDirection.ToDirection();
         var cs = new CoordinateSystem(origin, z, x);
         var trsf = new Transform3D();
-        trsf = trsf.WithTransformation(cs);
+        trsf = trsf.WithChangeOfCoordinates(cs);
         trsf = trsf.Inverted();
         return new Placement(trsf);
     }
@@ -91,14 +91,14 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
     public Placement ToPlacement() => Wrapped;
 
     /// <summary>A new OCCT gp_Trsf for this location's transformation.</summary>
-    public Transform3D ToTransform3D() => Wrapped.Transformation;
+    public Transform3D ToTransform3D() => Wrapped.Transform;
 
     /// <summary>The position (translation) part.</summary>
-    public Point3D Position
+    public Point3D Origin
     {
         get
         {
-            return Wrapped.Transformation.TranslationPart.ToPoint();
+            return Wrapped.Transform.TranslationPart.ToPoint();
         }
     }
 
@@ -107,21 +107,21 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
     {
         get
         {
-            var (a, b, c) = Wrapped.Transformation.GetEulerAngles(EulerSequence.IntrinsicXYZ);
+            var (a, b, c) = Wrapped.Transform.ToEulerAngles(EulerSequence.IntrinsicXYZ);
             return new Vector3D(a * Constants.RadToDeg, b * Constants.RadToDeg, c * Constants.RadToDeg);
         }
     }
 
     /// <summary>Deconstructs into position and orientation (intrinsic XYZ Euler angles in degrees).</summary>
-    public void Deconstruct(out Point3D position, out Vector3D orientation) => (position, orientation) = (Position, Orientation);
+    public void Deconstruct(out Point3D origin, out Vector3D orientation) => (origin, orientation) = (Origin, Orientation);
 
     /// <summary>This location with a new position and the same orientation.</summary>
-    public Location WithPosition(Point3D position)
+    public Location WithOrigin(Point3D origin)
     {
         var trsfPosition = new Transform3D();
-        var v = position.ToVector();
+        var v = origin.ToVector();
         trsfPosition = trsfPosition.WithTranslationPart(v);
-        var trsfOrientation = Wrapped.Transformation.ToRotation();
+        var trsfOrientation = Wrapped.Transform.ToRotation();
         var combined = trsfPosition.Multiplied(trsfOrientation);
         return Own(new Placement(combined));
     }
@@ -130,7 +130,7 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
     public Location WithOrientation(Vector3D orientation)
     {
         var trsfPosition = new Transform3D();
-        var v = Wrapped.Transformation.TranslationPart;
+        var v = Wrapped.Transform.TranslationPart;
         trsfPosition = trsfPosition.WithTranslationPart(v);
         var trsfOrientation = Transform3D.Rotation(EulerSequence.IntrinsicXYZ, orientation.X * Constants.DegToRad,
                                                    orientation.Y * Constants.DegToRad, orientation.Z * Constants.DegToRad);
@@ -139,41 +139,41 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
     }
 
     /// <summary>The X axis of this location used as a plane.</summary>
-    public Axis XAxis { get { var p = new Plane(this); return new Axis(p.Origin, p.XDir); } }
+    public Axis XAxis { get { var p = new Plane(this); return new Axis(p.Origin, p.XDirection); } }
 
     /// <summary>The Y axis of this location used as a plane.</summary>
-    public Axis YAxis { get { var p = new Plane(this); return new Axis(p.Origin, p.YDir); } }
+    public Axis YAxis { get { var p = new Plane(this); return new Axis(p.Origin, p.YDirection); } }
 
     /// <summary>The Z axis of this location used as a plane.</summary>
-    public Axis ZAxis { get { var p = new Plane(this); return new Axis(p.Origin, p.ZDir); } }
+    public Axis ZAxis { get { var p = new Plane(this); return new Axis(p.Origin, p.ZDirection); } }
 
     /// <summary>The inverse location.</summary>
-    public Location Inverse() => Own(Wrapped.Inverted());
+    public Location Inverted() => Own(Wrapped.Inverted());
 
     /// <summary>This location applied <paramref name="exponent"/> times (negative for the inverse).</summary>
     /// <exception cref="ArgumentException">The location can't be held at this power: an item of it would be raised past
     /// the 2,147,483,647 either way that it holds, or <paramref name="exponent"/> is <see cref="int.MinValue"/> (but for
     /// the identity, which stays itself). It was wrapped to a wrong location before; the exception holds the kernel's
     /// overflow, so <see cref="Kerf.Diagnostic.IsKernelFailure"/> is true of it.</exception>
-    public Location Pow(int exponent) => Own(Wrapped.Powered(exponent));
+    public Location Power(int exponent) => Own(Wrapped.Power(exponent));
 
     /// <summary>The centre of a location is its position, which is useful for sorting.</summary>
-    public Point3D Center() => Position;
+    public Point3D Center() => Origin;
 
     /// <summary>
     /// This location mirrored across a plane. A true mirror image is left-handed, so the X and Z
     /// directions are mirrored and Y is recomputed as Z × X to keep the frame right-handed.
     /// </summary>
-    public Location Mirror(Plane mirrorPlane)
+    public Location Mirrored(Plane mirrorPlane)
     {
-        Vector3D MirrorDir(Vector3D v) => v - 2 * v.Dot(mirrorPlane.ZDir) * mirrorPlane.ZDir;
+        Vector3D MirrorDir(Vector3D v) => v - 2 * v.Dot(mirrorPlane.ZDirection) * mirrorPlane.ZDirection;
 
-        var toPlane = Position - mirrorPlane.Origin;
-        double distance = toPlane.Dot(mirrorPlane.ZDir);
-        var pos = Position - 2 * distance * mirrorPlane.ZDir;
+        var toPlane = Origin - mirrorPlane.Origin;
+        double distance = toPlane.Dot(mirrorPlane.ZDirection);
+        var pos = Origin - 2 * distance * mirrorPlane.ZDirection;
 
         var locPlane = new Plane(this);
-        return new Location(Plane.Create(pos, MirrorDir(locPlane.XDir), MirrorDir(locPlane.ZDir)));
+        return new Location(Plane.Create(pos, MirrorDir(locPlane.XDirection), MirrorDir(locPlane.ZDirection)));
     }
 
 #pragma warning disable CS1591 // Operators are self-describing
@@ -196,11 +196,11 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
 #pragma warning restore CS1591
 
     /// <summary>The point if it is this location's position, else null.</summary>
-    public Point3D? Intersect(Point3D point) => Position.IsNear(point) ? point : null;
+    public Point3D? Intersect(Point3D point) => Origin.IsNear(point) ? point : null;
 
     /// <summary>This location if the two are equal, the shared position if only that matches, else null.</summary>
     public IGeometry? Intersect(Location location) =>
-        this == location ? this : Position.IsNear(location.Position) ? location.Position : null;
+        this == location ? this : Origin.IsNear(location.Origin) ? location.Origin : null;
 
     /// <summary>The intersection with an axis (see <see cref="Axis.Intersect(Location)"/>).</summary>
     public IGeometry? Intersect(Axis axis) => axis.Intersect(this);
@@ -212,7 +212,7 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
     {
         get
         {
-            return (Position.Key, GeomKey.Quaternion(Wrapped.Transformation.GetQuaternion()));
+            return (Origin.Key, GeomKey.Quaternion(Wrapped.Transform.ToQuaternion()));
         }
     }
 
@@ -227,11 +227,11 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
 
     /// <summary>"Location: (position=(1, 2, 3), orientation=(10, 20, 30))".</summary>
     public override string ToString() =>
-        $"Location: (position={Position.Describe("G6")}, orientation={Orientation.Describe("G6")})";
+        $"Location: (position={Origin.Describe("G6")}, orientation={Orientation.Describe("G6")})";
 
     /// <summary>"(position, orientation)" with components formatted as <c>Describe(format)</c> does.</summary>
     public string ToString(string? format, IFormatProvider? formatProvider = null) =>
-        $"({Position.Describe(format)}, {Orientation.Describe(format)})";
+        $"({Origin.Describe(format)}, {Orientation.Describe(format)})";
 }
 
 /// <summary>A <see cref="Location"/> that only rotates, about the origin.</summary>
@@ -266,14 +266,14 @@ public class Rotation : Location
 }
 
 /// <summary>A <see cref="Location"/> that only translates.</summary>
-public class Pos : Location
+public class Translation : Location
 {
     /// <summary>A translation by (x, y, z).</summary>
-    public Pos(double x = 0, double y = 0, double z = 0) : base(new Point3D(x, y, z)) { }
+    public Translation(double x = 0, double y = 0, double z = 0) : base(new Point3D(x, y, z)) { }
 
     /// <summary>A translation by a vector.</summary>
-    public Pos(Vector3D v) : base(v) { }
+    public Translation(Vector3D v) : base(v) { }
 
     /// <summary>A translation to a point.</summary>
-    public Pos(Point3D p) : base(p) { }
+    public Translation(Point3D p) : base(p) { }
 }

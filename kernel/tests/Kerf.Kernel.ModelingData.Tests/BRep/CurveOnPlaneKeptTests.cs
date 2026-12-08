@@ -72,7 +72,7 @@ public class CurveOnPlaneKeptTests
         Assert.True(aRead.IsFrozen);
         Assert.Same(aRead, aReadAgain);
         Assert.Equal(RadiusOf(aCopy), RadiusOf(aRead));
-        Assert.Equal(Assert.IsType<CircleCurve2D>(aCopy).Location, Assert.IsType<CircleCurve2D>(aRead).Location);
+        Assert.Equal(Assert.IsType<CircleCurve2D>(aCopy).Origin, Assert.IsType<CircleCurve2D>(aRead).Origin);
         Assert.Equal((aF1, aL1), (aF2, aL2));
         // and those who may keep it still get their own
         Assert.NotSame(aRead, Tool.CurveOnSurface(anEdge, aFace, out _, out _));
@@ -106,8 +106,8 @@ public class CurveOnPlaneKeptTests
         var aCircle1 = Assert.IsType<CircleCurve2D>(Tool.CurveOnPlane(anEdge, aPlane, new Placement(), out _, out _));
         var aCircle2 = Assert.IsType<CircleCurve2D>(Tool.CurveOnPlane(anEdge, aPlane, new Placement(aMove), out _, out _));
 
-        Assert.Equal(1.0, aCircle1.Location.X, 12);
-        Assert.Equal(-9.0, aCircle2.Location.X, 12);
+        Assert.Equal(1.0, aCircle1.Origin.X, 12);
+        Assert.Equal(-9.0, aCircle2.Origin.X, 12);
     }
 
     [Fact]
@@ -124,8 +124,8 @@ public class CurveOnPlaneKeptTests
         var aCircle1 = Assert.IsType<CircleCurve2D>(Tool.CurveOnPlane(anEdge, aPlane1, new Placement(), out _, out _));
         var aCircle2 = Assert.IsType<CircleCurve2D>(Tool.CurveOnPlane(anEdge, aPlane2, new Placement(), out _, out _));
 
-        Assert.Equal(1.0, aCircle1.Location.X, 12);
-        Assert.Equal(-4.0, aCircle2.Location.X, 12);
+        Assert.Equal(1.0, aCircle1.Origin.X, 12);
+        Assert.Equal(-4.0, aCircle2.Origin.X, 12);
     }
 
     [Fact]
@@ -136,11 +136,11 @@ public class CurveOnPlaneKeptTests
         Edge anEdge = EdgeOn(aCurve);
 
         var aFirst = Assert.IsType<CircleCurve2D>(Tool.CurveOnPlane(anEdge, aPlane, new Placement(), out _, out _));
-        Assert.Equal(1.0, aFirst.Location.X, 12);
+        Assert.Equal(1.0, aFirst.Origin.X, 12);
 
         aPlane.SetPosition(new CoordinateSystem(new Point3D(5, 0, 0), new Direction3D(0, 0, 1)));
         var aSecond = Assert.IsType<CircleCurve2D>(Tool.CurveOnPlane(anEdge, aPlane, new Placement(), out _, out _));
-        Assert.Equal(-4.0, aSecond.Location.X, 12);
+        Assert.Equal(-4.0, aSecond.Origin.X, 12);
     }
 
     [Fact]

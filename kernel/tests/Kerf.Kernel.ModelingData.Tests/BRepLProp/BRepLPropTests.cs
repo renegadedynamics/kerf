@@ -8,7 +8,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Geometry.Continuity;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -99,7 +99,7 @@ public class BRepLPropTests
 
         // a corner of a box: C0
         Shape aBox = TestShapes.Frozen(TestShapes.Box(1, 1, 1));
-        Wire aW = ShapeCasts.Wire(new Explorer(aBox, ShapeType.Wire).Current());
+        Wire aW = ShapeCasts.Wire(new Explorer(aBox, ShapeKind.Wire).Current());
         var anExp = new WireExplorer(aW);
         Edge anE1 = anExp.Current();
         anExp.Next();

@@ -39,7 +39,7 @@ public class HealingInputsUnchangedTests
         return shape;
     }
 
-    private static List<Shape> SubShapes(in Shape shape, ShapeType type)
+    private static List<Shape> SubShapes(in Shape shape, ShapeKind type)
     {
         var map = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(shape, type, map);
@@ -52,7 +52,7 @@ public class HealingInputsUnchangedTests
     }
 
     // The number of the input's sub-shapes of the type whose TShapes are in the result
-    private static int Shared(in Shape result, in Shape input, ShapeType type)
+    private static int Shared(in Shape result, in Shape input, ShapeKind type)
     {
         var tShapes = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         foreach (Shape s in SubShapes(result, type))
@@ -66,28 +66,28 @@ public class HealingInputsUnchangedTests
     // changed every edge, as sewing, keeps the faces' surfaces and the edges' curves)
     private static bool SharesSome(in Shape result, in Shape input)
     {
-        if (Shared(result, input, ShapeType.Vertex) + Shared(result, input, ShapeType.Edge)
-            + Shared(result, input, ShapeType.Face) > 0)
+        if (Shared(result, input, ShapeKind.Vertex) + Shared(result, input, ShapeKind.Edge)
+            + Shared(result, input, ShapeKind.Face) > 0)
         {
             return true;
         }
         var geometry = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        foreach (Shape f in SubShapes(input, ShapeType.Face))
+        foreach (Shape f in SubShapes(input, ShapeKind.Face))
         {
             if (Tool.Surface(ShapeCasts.Face(f)) is { } surface)
             {
                 geometry.Add(surface);
             }
         }
-        foreach (Shape e in SubShapes(input, ShapeType.Edge))
+        foreach (Shape e in SubShapes(input, ShapeKind.Edge))
         {
             if (Tool.Curve(ShapeCasts.Edge(e), out _, out _) is { } curve)
             {
                 geometry.Add(curve);
             }
         }
-        return SubShapes(result, ShapeType.Face).Exists(f => Tool.Surface(ShapeCasts.Face(f)) is { } s && geometry.Contains(s))
-               || SubShapes(result, ShapeType.Edge).Exists(e => Tool.Curve(ShapeCasts.Edge(e), out _, out _) is { } c
+        return SubShapes(result, ShapeKind.Face).Exists(f => Tool.Surface(ShapeCasts.Face(f)) is { } s && geometry.Contains(s))
+               || SubShapes(result, ShapeKind.Edge).Exists(e => Tool.Curve(ShapeCasts.Edge(e), out _, out _) is { } c
                                                                  && geometry.Contains(c));
     }
 
@@ -98,7 +98,7 @@ public class HealingInputsUnchangedTests
         ShapeSnapshot snapshot = ShapeSnapshot.Of(input);
         Shape result = tool(input);
         snapshot.AssertUnchanged(input);
-        Assert.False(result.IsNull);
+        Assert.False(result.IsDefault);
         Assert.True(result.TShape()!.IsFrozen);
         if (isChanged)
         {
@@ -127,7 +127,7 @@ public class HealingInputsUnchangedTests
     public void The_shell_solid_face_wire_and_vertex_fixers_leave_their_inputs_untouched()
     {
         Shape shape = Read("aaa.rle");
-        foreach (Shape shell in SubShapes(shape, ShapeType.Shell))
+        foreach (Shape shell in SubShapes(shape, ShapeKind.Shell))
         {
             Check(shell, s =>
             {
@@ -136,7 +136,7 @@ public class HealingInputsUnchangedTests
                 return fixer.Shape();
             }, isChanged: false);
         }
-        foreach (Shape solid in SubShapes(shape, ShapeType.Solid))
+        foreach (Shape solid in SubShapes(shape, ShapeKind.Solid))
         {
             Check(solid, s =>
             {
@@ -146,7 +146,7 @@ public class HealingInputsUnchangedTests
             }, isChanged: false);
         }
         int changedFaces = 0, changedWires = 0;
-        foreach (Shape face in SubShapes(shape, ShapeType.Face))
+        foreach (Shape face in SubShapes(shape, ShapeKind.Face))
         {
             Shape fixedFace = Check(face, f =>
             {
@@ -156,7 +156,7 @@ public class HealingInputsUnchangedTests
             }, isChanged: false);
             changedFaces += ReferenceEquals(fixedFace.TShape(), face.TShape()) ? 0 : 1;
 
-            foreach (Shape wire in SubShapes(face, ShapeType.Wire))
+            foreach (Shape wire in SubShapes(face, ShapeKind.Wire))
             {
                 Shape fixedWire = Check(wire, w =>
                 {
@@ -211,7 +211,7 @@ public class HealingInputsUnchangedTests
         var b = new BrepBuilder();
         var compound = new Compound();
         b.MakeCompound(ref compound);
-        foreach (Shape face in SubShapes(box, ShapeType.Face))
+        foreach (Shape face in SubShapes(box, ShapeKind.Face))
         {
             b.Add(compound, new Copy(face, false).Shape());
         }
@@ -226,17 +226,17 @@ public class HealingInputsUnchangedTests
         Shape sewn = Check(faces, s =>
         {
             var sewing = new Sewing(1e-6);
-            foreach (Shape face in SubShapes(s, ShapeType.Face))
+            foreach (Shape face in SubShapes(s, ShapeKind.Face))
             {
                 sewing.Add(face);
             }
             sewing.Perform();
             return sewing.SewedShape();
         });
-        Assert.Equal(12, SubShapes(sewn, ShapeType.Edge).Count);
+        Assert.Equal(12, SubShapes(sewn, ShapeKind.Edge).Count);
         // the faces keep their surfaces
-        Assert.All(SubShapes(sewn, ShapeType.Face),
-                   f => Assert.Contains(SubShapes(faces, ShapeType.Face),
+        Assert.All(SubShapes(sewn, ShapeKind.Face),
+                   f => Assert.Contains(SubShapes(faces, ShapeKind.Face),
                                         g => ReferenceEquals(Tool.Surface(ShapeCasts.Face(f)), Tool.Surface(ShapeCasts.Face(g)))));
 
         Check(faces, s => new FreeBoundsFixer(s, 1e-6, 1e-6, true, true).GetShape(), isChanged: false);
@@ -298,10 +298,10 @@ public class HealingInputsUnchangedTests
             unify.Build();
             return unify.Shape();
         });
-        Assert.Equal(6, SubShapes(unified, ShapeType.Face).Count);
+        Assert.Equal(6, SubShapes(unified, ShapeKind.Face).Count);
         // the end faces keep their surfaces (the faces themselves are new: their edges gain the merged faces'
         // p-curves, so a face holding one changes)
-        int kept = SubShapes(unified, ShapeType.Face).Count(f => SubShapes(fused, ShapeType.Face).Exists(
+        int kept = SubShapes(unified, ShapeKind.Face).Count(f => SubShapes(fused, ShapeKind.Face).Exists(
             g => ReferenceEquals(Tool.Surface(ShapeCasts.Face(f)), Tool.Surface(ShapeCasts.Face(g)))));
         Assert.True(kept >= 2);
     }
@@ -331,7 +331,7 @@ public class HealingInputsUnchangedTests
         Check(shape, s => ShapeFixFixer.SameParametered(s, true, out _));
         Check(shape, s => ShapeFixFixer.RegularityEncoded(s), isChanged: false);
         Check(shape, s => new ShapeToleranceFixer().WithTolerance(s, 1e-3));
-        Edge edge = ShapeCasts.Edge(SubShapes(shape, ShapeType.Edge)[0]);
+        Edge edge = ShapeCasts.Edge(SubShapes(shape, ShapeKind.Edge)[0]);
         Check(edge, e => new BuildEdgeBuilder().WithRange3d(ShapeCasts.Edge(e), 0.1, 0.2), isChanged: false);
     }
 
@@ -352,7 +352,7 @@ public class HealingInputsUnchangedTests
             ShapeProcess.Perform(context, new ShapeProcess.OperationsFlags(operation));
             Shape result = context.Result();
             snapshot.AssertUnchanged(shape);
-            if (result.IsNull)
+            if (result.IsDefault)
             {
                 continue; // ToBezier with its default modes gives a null result, as natively
             }
@@ -370,7 +370,7 @@ public class HealingInputsUnchangedTests
     public void No_overlay_is_left_open()
     {
         Shape shape = Read("aaa.rle");
-        var fixer = new FaceFixer(ShapeCasts.Face(SubShapes(shape, ShapeType.Face)[0]));
+        var fixer = new FaceFixer(ShapeCasts.Face(SubShapes(shape, ShapeKind.Face)[0]));
         fixer.Perform(); // the tool's overlay is entered by each fix only
         Assert.Null(WorkingOverlay.Current);
         fixer.Face();

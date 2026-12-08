@@ -145,13 +145,13 @@ internal sealed class ShapeContentsAnalysis
         var mapsh = new HashSet<Shape>(ShapeHasher.Instance);
         //  On note pour les SOLIDES : ceux qui ont des trous (plus d un SHELL)
 
-        for (exp.Init(shape, ShapeType.Solid); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Solid); exp.More(); exp.Next())
         {
             Solid sol = ShapeCasts.Solid(exp.Current());
             sol.Location(new Placement());
             mapsh.Add(sol);
             int nbs = 0;
-            for (var shel = new Explorer(sol, ShapeType.Shell); shel.More(); shel.Next())
+            for (var shel = new Explorer(sol, ShapeKind.Shell); shel.More(); shel.Next())
             {
                 nbs++;
             }
@@ -167,13 +167,13 @@ internal sealed class ShapeContentsAnalysis
         //  Ensuite une soustraction, et on a les faces libres
         mapsh.Clear();
         int nbfaceshell = 0;
-        for (exp.Init(shape, ShapeType.Shell); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Shell); exp.More(); exp.Next())
         {
             _nbShells++;
             Shell she = ShapeCasts.Shell(exp.Current());
             she.Location(new Placement());
             mapsh.Add(she);
-            for (var shel = new Explorer(she, ShapeType.Face); shel.More(); shel.Next())
+            for (var shel = new Explorer(she, ShapeKind.Face); shel.More(); shel.Next())
             {
                 nbfaceshell++;
             }
@@ -188,7 +188,7 @@ internal sealed class ShapeContentsAnalysis
         //  * Edge : OffsetCurve
 
         mapsh.Clear();
-        for (exp.Init(shape, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Face); exp.More(); exp.Next())
         {
             Face face = ShapeCasts.Face(exp.Current());
             _nbFaces++;
@@ -210,7 +210,7 @@ internal sealed class ShapeContentsAnalysis
             if (surf is BSplineSurface bsps)
             {
                 _nbBSplibeSurf++;
-                if (bsps.UPoleCount * bsps.VPoleCount > 8192)
+                if (bsps.UControlPointCount * bsps.VControlPointCount > 8192)
                 {
                     _nbBigSplines++;
                     if (_bigSplineMode)
@@ -221,7 +221,7 @@ internal sealed class ShapeContentsAnalysis
             }
             if (surf is ElementarySurface els)
             {
-                if (!els.Position.IsDirect)
+                if (!els.CoordinateSystem.IsRightHanded)
                 {
                     _nbIndirectSurf++;
                     if (_indirectMode)
@@ -245,12 +245,12 @@ internal sealed class ShapeContentsAnalysis
             }
 
             int maxseam = 0, nbwires = 0;
-            for (var wires = new Explorer(face, ShapeType.Wire); wires.More(); wires.Next())
+            for (var wires = new Explorer(face, ShapeKind.Wire); wires.More(); wires.Next())
             {
                 Wire wire = ShapeCasts.Wire(wires.Current());
                 int nbseam = 0;
                 nbwires++;
-                for (var edg = new Explorer(wire, ShapeType.Edge); edg.More(); edg.Next())
+                for (var edg = new Explorer(wire, ShapeKind.Edge); edg.More(); edg.Next())
                 {
                     Edge edge = ShapeCasts.Edge(edg.Current());
                     if (Tool.IsClosed(edge, face))
@@ -312,7 +312,7 @@ internal sealed class ShapeContentsAnalysis
         _nbSharedFaces = mapsh.Count;
 
         mapsh.Clear();
-        for (exp.Init(shape, ShapeType.Wire); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Wire); exp.More(); exp.Next())
         {
             Wire wire = ShapeCasts.Wire(exp.Current());
             wire.Location(new Placement());
@@ -325,7 +325,7 @@ internal sealed class ShapeContentsAnalysis
         _nbFreeFaces = _nbFaces - nbfaceshell;
 
         mapsh.Clear();
-        for (exp.Init(shape, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edge = ShapeCasts.Edge(exp.Current());
             edge.Location(new Placement());
@@ -348,7 +348,7 @@ internal sealed class ShapeContentsAnalysis
         _nbSharedEdges = mapsh.Count;
 
         mapsh.Clear();
-        for (exp.Init(shape, ShapeType.Vertex); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             Vertex vert = ShapeCasts.Vertex(exp.Current());
             vert.Location(new Placement());
@@ -358,7 +358,7 @@ internal sealed class ShapeContentsAnalysis
         _nbSharedVertices = mapsh.Count;
 
         mapsh.Clear();
-        for (exp.Init(shape, ShapeType.Edge, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Edge, ShapeKind.Face); exp.More(); exp.Next())
         {
             Edge edge = ShapeCasts.Edge(exp.Current());
             edge.Location(new Placement());
@@ -368,7 +368,7 @@ internal sealed class ShapeContentsAnalysis
         _nbSharedFreeEdges = mapsh.Count;
 
         mapsh.Clear();
-        for (exp.Init(shape, ShapeType.Wire, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Wire, ShapeKind.Face); exp.More(); exp.Next())
         {
             Wire wire = ShapeCasts.Wire(exp.Current());
             wire.Location(new Placement());

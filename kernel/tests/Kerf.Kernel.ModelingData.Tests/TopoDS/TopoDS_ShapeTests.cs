@@ -8,7 +8,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingData.Tests;
 
@@ -24,14 +24,14 @@ public class TopoDS_ShapeTests
     public void A_new_shape_is_OCCTs_null_shape()
     {
         Shape aShape = new();
-        Assert.True(aShape.IsNull);
+        Assert.True(aShape.IsDefault);
         Assert.Equal(External, aShape.Orientation);
         Assert.True(aShape.Placement.IsIdentity);
         Assert.Equal(0, aShape.ChildCount);
         Assert.Equal(External, new Edge().Orientation);
         // default differs only in the orientation
         Assert.Equal(Forward, default(Shape).Orientation);
-        Assert.True(default(Face).IsNull);
+        Assert.True(default(Face).IsDefault);
         Assert.Equal("NULL", aShape.ToString());
 
         // queries that need the TShape throw on a null shape (OCCT: undefined behaviour)
@@ -48,7 +48,7 @@ public class TopoDS_ShapeTests
         aCopy.Move(theLoc);
         Assert.Equal(Forward, anEdge.Orientation);
         Assert.True(anEdge.Placement.IsIdentity);
-        Assert.True(aCopy.IsPartner(anEdge));
+        Assert.True(aCopy.SharesGeometryWith(anEdge));
         Assert.False(aCopy.IsSame(anEdge));
 
         // the -ed forms leave their shape unchanged
@@ -56,8 +56,8 @@ public class TopoDS_ShapeTests
         Assert.Equal(Reversed, aRev.Orientation);
         Assert.Equal(Forward, anEdge.Orientation);
         Assert.Equal(Internal, anEdge.Oriented(Internal).Orientation);
-        Assert.Equal(External, anEdge.Oriented(Internal).Complemented().Orientation);
-        Assert.Equal(Reversed, anEdge.Composed(Reversed).Orientation);
+        Assert.Equal(External, anEdge.Oriented(Internal).WithComplementedOrientation().Orientation);
+        Assert.Equal(Reversed, anEdge.WithComposedOrientation(Reversed).Orientation);
         Assert.Equal(theLoc, anEdge.Located(theLoc).Placement);
         Assert.Equal(theLoc * theLoc, anEdge.Moved(theLoc).Moved(theLoc).Placement);
         // a Moved shape's location is the new position times the old one
@@ -90,11 +90,11 @@ public class TopoDS_ShapeTests
         Shape aMoved = anEdge.Moved(theLoc);
         Edge anOther = TestShapes.Edge(new Point3D(), new Point3D(1, 0, 0));
 
-        Assert.True(aShape == anEdge && aShape.Equals(anEdge) && anEdge.Equals(aShape) && aShape.IsEqual(anEdge));
+        Assert.True(aShape == anEdge && aShape.Equals(anEdge) && anEdge.Equals(aShape) && aShape.IsSameAndOriented(anEdge));
         Assert.True(aShape != aReversed && aShape.IsSame(aReversed) && aShape.IsNotEqual(aReversed));
         Assert.False(aShape.IsSame(aMoved));
-        Assert.True(aShape.IsPartner(aMoved));
-        Assert.False(aShape.IsPartner(anOther)); // geometrically equal, but another TShape
+        Assert.True(aShape.SharesGeometryWith(aMoved));
+        Assert.False(aShape.SharesGeometryWith(anOther)); // geometrically equal, but another TShape
 
         // the hash ignores the orientation, so it agrees with IsSame and IsEqual
         Assert.Equal(aShape.GetHashCode(), aReversed.GetHashCode());
@@ -139,11 +139,11 @@ public class TopoDS_ShapeTests
     {
         Shape anEdge = TestShapes.Edge(new Point3D(), new Point3D(1, 0, 0));
         Edge aNarrowed = ShapeCasts.Edge(anEdge);
-        Assert.True(aNarrowed.IsEqual(anEdge));
+        Assert.True(aNarrowed.IsSameAndOriented(anEdge));
         EngineAssert.Throws<TypeMismatchException>(() => ShapeCasts.Face(anEdge));
         EngineAssert.Throws<TypeMismatchException>(() => ShapeCasts.Vertex(anEdge));
         // a null shape narrows to any type
-        Assert.True(ShapeCasts.Solid(new Shape()).IsNull);
+        Assert.True(ShapeCasts.Solid(new Shape()).IsDefault);
         Assert.Equal(External, ShapeCasts.Compound(new Shape()).Orientation);
     }
 
@@ -167,14 +167,14 @@ public class TopoDS_ShapeTests
         aBuilder.MakeShell(ref aSh);
         Solid aSo = new();
         aBuilder.MakeSolid(ref aSo);
-        CompSolid aCs = new();
+        CompositeSolid aCs = new();
         aBuilder.MakeCompSolid(ref aCs);
         Compound aC = new();
         aBuilder.MakeCompound(ref aC);
         Face aF = new();
         aBuilder.MakeFace(ref aF);
         Shape[] aShapes = [TestShapes.Vertex(new Point3D()), TestShapes.Edge(new Point3D(), new Point3D(1, 0, 0)), aW, aF, aSh, aSo, aCs, aC];
-        ShapeType[] aTypes = [ShapeType.Vertex, ShapeType.Edge, ShapeType.Wire, ShapeType.Face, ShapeType.Shell, ShapeType.Solid, ShapeType.CompSolid, ShapeType.Compound];
+        ShapeKind[] aTypes = [ShapeKind.Vertex, ShapeKind.Edge, ShapeKind.Wire, ShapeKind.Face, ShapeKind.Shell, ShapeKind.Solid, ShapeKind.CompositeSolid, ShapeKind.Compound];
         for (int i = 0; i < aShapes.Length; i++)
         {
             Assert.Equal(aTypes[i], aShapes[i].Type);
@@ -197,7 +197,7 @@ public class TopoDS_ShapeTests
         Assert.True(aH.Shape() == aV);
         aH.ChangeShape().Reverse();
         Assert.Equal(Reversed, aH.Shape().Orientation);
-        Assert.True(new TopoDS_HShape().Shape().IsNull);
+        Assert.True(new TopoDS_HShape().Shape().IsDefault);
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public class TopoDS_ShapeTests
         // casts only Shape has (TryAs, As); the vertex's, edge's, wire's and face's own data come beside them (unit 10L1)
         string[] aShapeMembers = [.. Members(typeof(Shape)).Where(m => !m.Contains(" TryAs(") && !m.Contains(" As(") && !m.Contains(" Reversed("))];
         foreach (Type aType in new[] { typeof(Vertex), typeof(Edge), typeof(Wire), typeof(Face),
-                                       typeof(Shell), typeof(Solid), typeof(CompSolid), typeof(Compound) })
+                                       typeof(Shell), typeof(Solid), typeof(CompositeSolid), typeof(Compound) })
         {
             Assert.Equal(aShapeMembers, Members(aType).Intersect(aShapeMembers));
         }

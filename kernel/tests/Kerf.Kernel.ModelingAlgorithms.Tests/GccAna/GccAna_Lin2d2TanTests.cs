@@ -23,14 +23,14 @@ public class GccAna_Lin2d2TanTests
 
     // The side of the line the point is on: the left (inside) is positive
     private static double Side(in Line2D theL, in Point2D theP) =>
-        new Vector2D(theL.Direction).Crossed(new Vector2D(theL.Location, theP));
+        new Vector2D(theL.Direction).Cross(new Vector2D(theL.Origin, theP));
 
     private static void CheckTangentToCircle(in Line2D theSol, in Circle2D theC, double theParSol, double theParArg,
                                              in Point2D thePnt)
     {
-        Assert.Equal(theC.Radius, theSol.DistanceTo(theC.Location), Tol);
+        Assert.Equal(theC.Radius, theSol.DistanceTo(theC.Origin), Tol);
         Assert.True(theSol.DistanceTo(thePnt) < Tol);
-        Assert.Equal(theC.Radius, thePnt.DistanceTo(theC.Location), Tol);
+        Assert.Equal(theC.Radius, thePnt.DistanceTo(theC.Origin), Tol);
         AssertNear(global::Kerf.Engine.Geometry.ElCLib.Value(theParSol, theSol), thePnt);
         AssertNear(global::Kerf.Engine.Geometry.ElCLib.Value(theParArg, theC), thePnt);
     }
@@ -97,7 +97,7 @@ public class GccAna_Lin2d2TanTests
             Assert.Equal(0.0, aPa2);
             // the side the circle is on (OCCT returned the unqualified given: decision 1544)
             anAlgo.WhichQualifier(i, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ1, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ2);
-            Assert.Equal(Side(aSol, aC.Location) > 0.0 ? global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing : global::Kerf.Engine.Construction.Constraints.Qualifier.Outside, aQ1);
+            Assert.Equal(Side(aSol, aC.Origin) > 0.0 ? global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing : global::Kerf.Engine.Construction.Constraints.Qualifier.Outside, aQ1);
             Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Noqualifier, aQ2);
         }
         Assert.False(anAlgo.ThisSolution(1).Direction.IsParallel(anAlgo.ThisSolution(2).Direction, 1.0e-6));
@@ -113,8 +113,8 @@ public class GccAna_Lin2d2TanTests
         Assert.Equal(1, anEnc.SolutionCount);
         Assert.Equal(1, anOut.SolutionCount);
         // The circle is on the left (inside) of an enclosing solution and on the right of an outside one
-        Assert.True(Side(anEnc.ThisSolution(1), aC.Location) > 0.0);
-        Assert.True(Side(anOut.ThisSolution(1), aC.Location) < 0.0);
+        Assert.True(Side(anEnc.ThisSolution(1), aC.Origin) > 0.0);
+        Assert.True(Side(anOut.ThisSolution(1), aC.Origin) < 0.0);
         anEnc.WhichQualifier(1, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ, out _);
         Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing, aQ);
         anOut.WhichQualifier(1, out aQ, out _);
@@ -172,7 +172,7 @@ public class GccAna_Lin2d2TanTests
         for (int i = 1; i <= 4; i++)
         {
             Line2D aSol = anAlgo.ThisSolution(i);
-            if (Side(aSol, aC1.Location) * Side(aSol, aC2.Location) < 0.0)
+            if (Side(aSol, aC1.Origin) * Side(aSol, aC2.Origin) < 0.0)
             {
                 anInternal++;
             }
@@ -195,8 +195,8 @@ public class GccAna_Lin2d2TanTests
         Assert.Equal(1, anAlgo.SolutionCount);
         CheckTwoCircles(anAlgo, aC1, aC2);
         Line2D aSol = anAlgo.ThisSolution(1);
-        Assert.Equal(theQ1 == global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing, Side(aSol, aC1.Location) > 0.0);
-        Assert.Equal(theQ2 == global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing, Side(aSol, aC2.Location) > 0.0);
+        Assert.Equal(theQ1 == global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing, Side(aSol, aC1.Origin) > 0.0);
+        Assert.Equal(theQ2 == global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing, Side(aSol, aC2.Origin) > 0.0);
         // each circle's own qualifier (OCCT gave the second the first's: decision 1544)
         anAlgo.WhichQualifier(1, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ1, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ2);
         Assert.Equal(theQ1, aQ1);
@@ -243,10 +243,10 @@ public class GccAna_Lin2d2TanTests
         for (int i = 1; i <= 2; i++)
         {
             Line2D aSol = anAlgo.ThisSolution(i);
-            Assert.True(Side(aSol, aC1.Location) > 0.0);
+            Assert.True(Side(aSol, aC1.Origin) > 0.0);
             anAlgo.WhichQualifier(i, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ1, out global::Kerf.Engine.Construction.Constraints.Qualifier aQ2);
             Assert.Equal(global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing, aQ1);
-            Assert.Equal(Side(aSol, aC2.Location) > 0.0 ? global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing : global::Kerf.Engine.Construction.Constraints.Qualifier.Outside, aQ2);
+            Assert.Equal(Side(aSol, aC2.Origin) > 0.0 ? global::Kerf.Engine.Construction.Constraints.Qualifier.Enclosing : global::Kerf.Engine.Construction.Constraints.Qualifier.Outside, aQ2);
         }
     }
 

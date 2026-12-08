@@ -24,10 +24,10 @@ namespace Kerf.Modeling;
 public class Text : BaseSketchObject
 {
     /// <summary>
-    /// Text of <paramref name="txt"/> at <paramref name="fontSize"/> (the em's height in model units), in the font named
+    /// Text of <paramref name="text"/> at <paramref name="fontSize"/> (the em's height in model units), in the font named
     /// <paramref name="font"/> or read from <paramref name="fontPath"/>.
     /// </summary>
-    /// <param name="txt">The text; line feeds break it into lines.</param>
+    /// <param name="text">The text; line feeds break it into lines.</param>
     /// <param name="fontSize">The font's size: an em, in model units.</param>
     /// <param name="font">The font's family; with <paramref name="fontPath"/>, which of the file's fonts, else its first.</param>
     /// <param name="fontPath">A font file (<c>.ttf</c>, <c>.otf</c>, <c>.ttc</c>) to read the font from.</param>
@@ -39,30 +39,30 @@ public class Text : BaseSketchObject
     /// <param name="positionOnPath">Where along <paramref name="path"/> the text starts, 0 to 1.</param>
     /// <param name="singleLineWidth">The width of a single-stroke font's strokes; 4% of the size by default.</param>
     /// <param name="rotation">An angle in degrees to rotate the text about Z.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="txt"/> or <paramref name="font"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="singleLineWidth"/> isn't positive, or an alignment is for the
     /// other direction.</exception>
     /// <exception cref="FileNotFoundException"><paramref name="fontPath"/> doesn't exist.</exception>
     /// <exception cref="ModelingException">
     /// The text can't be made: it is empty, a character has no glyph in the font (the message says which), the size isn't
     /// positive, the font file can't be read, or a glyph's face isn't valid. The codes are the kernel's
-    /// (<c>text.missing-glyph</c>, <c>font.malformed</c>…); <see cref="Operations.MakeText"/> gives the same as a result.
+    /// (<c>font.missing-glyph</c>, <c>font.malformed</c>…); <see cref="Operations.MakeText"/> gives the same as a result.
     /// </exception>
-    public Text(string txt, double fontSize, string font = "Arial", string? fontPath = null, FontStyle fontStyle = FontStyle.Regular,
+    public Text(string text, double fontSize, string font = "Arial", string? fontPath = null, FontStyle fontStyle = FontStyle.Regular,
         (TextAlign Horizontal, TextAlign Vertical)? textAlign = null, Alignment? align = null, IShape1D? path = null,
         double positionOnPath = 0.0, double? singleLineWidth = null, double rotation = 0.0)
-        : this(Make(txt, fontSize, font, fontPath, fontStyle, textAlign ?? (Kerf.Fonts.TextAlign.Center, Kerf.Fonts.TextAlign.Center), align, path,
-                    positionOnPath, singleLineWidth), rotation, txt, fontSize, fontStyle, textAlign, align, path, positionOnPath)
+        : this(Make(text, fontSize, font, fontPath, fontStyle, textAlign ?? (Kerf.Fonts.TextAlign.Center, Kerf.Fonts.TextAlign.Center), align, path,
+                    positionOnPath, singleLineWidth), rotation, text, fontSize, fontStyle, textAlign, align, path, positionOnPath)
     {
     }
 
-    private Text(Made made, double rotation, string txt, double fontSize, FontStyle fontStyle,
+    private Text(Made made, double rotation, string text, double fontSize, FontStyle fontStyle,
         (TextAlign, TextAlign)? textAlign, Alignment? align, IShape1D? path, double positionOnPath)
         : base(made.Shape, rotation)
     {
-        Txt = txt;
+        Content = text;
         FontSize = fontSize;
-        Font = made.Font;
+        FontName = made.Font;
         FontPath = made.FontPath;
         FontStyle = fontStyle;
         TextAlign = textAlign ?? (Kerf.Fonts.TextAlign.Center, Kerf.Fonts.TextAlign.Center);
@@ -73,13 +73,13 @@ public class Text : BaseSketchObject
     }
 
     /// <summary>The text.</summary>
-    public string Txt { get; }
+    public string Content { get; }
 
     /// <summary>The font's size.</summary>
     public double FontSize { get; }
 
     /// <summary>The font used: its family, which may not be the one asked for (build123d's resolved <c>font</c>).</summary>
-    public string Font { get; }
+    public string FontName { get; }
 
     /// <summary>The file of the font used, or null for Kerf's own Liberation Sans (build123d's resolved <c>font_path</c>).</summary>
     public string? FontPath { get; }
@@ -122,8 +122,8 @@ public class Text : BaseSketchObject
         bool singleStroke = IsSingleStroke(resolved);
         var options = new TextOptions
         {
-            Horizontal = textAlign.H,
-            Vertical = textAlign.V,
+            HorizontalAlignment = textAlign.H,
+            VerticalAlignment = textAlign.V,
             Slant = slanted ? 10.0 : 0.0,
             SingleStroke = singleStroke,
         };
@@ -131,7 +131,7 @@ public class Text : BaseSketchObject
 
         // Align the text from its bounding box, then place each character along the path
         if (align is { } a)
-            text = text.Moved(new Location(text.Bounds().ToAlignOffset(TwoAxes(a))).Wrapped);
+            text = text.Moved(new Location(text.BoxWithWarnings().AlignmentOffset(TwoAxes(a))).Wrapped);
         if (path is not null)
             text = TopoUtil.MakeCompoundOf([.. text.Children.Select(glyph => OnPath(glyph, path, positionOnPath))]);
         if (singleStroke)
@@ -182,8 +182,8 @@ public class Text : BaseSketchObject
     // turned to the path's tangent there
     private static Shape OnPath(Shape glyph, IShape1D path, double position)
     {
-        var box = glyph.Bounds();
-        double centre = (box.Min.X + box.Max.X) / 2;
+        var box = glyph.BoxWithWarnings();
+        double centre = (box.Minimum.X + box.Maximum.X) / 2;
         double along = position + centre / path.Length;
         var tangent = path.TangentAt(along);
         double angle = Math.Atan2(tangent.Y, tangent.X) * 180.0 / Math.PI;

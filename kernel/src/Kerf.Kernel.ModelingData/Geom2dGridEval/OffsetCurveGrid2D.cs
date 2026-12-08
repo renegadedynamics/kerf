@@ -133,7 +133,7 @@ internal sealed class OffsetCurveGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
 
             // Check for direction change at singular points
             bool isDirectionChange = false;
-            if (d1.SquareMagnitude <= Constants.Resolution())
+            if (d1.MagnitudeSquared <= Constants.Resolution())
             {
                 Vector2D dummyD4 = new();
                 if (!OffsetCurveUtils2D.AdjustDerivative(_basis,
@@ -194,7 +194,7 @@ internal sealed class OffsetCurveGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
 
             // Check for direction change at singular points
             bool isDirectionChange = false;
-            if (d1.SquareMagnitude <= Constants.Resolution())
+            if (d1.MagnitudeSquared <= Constants.Resolution())
             {
                 if (!OffsetCurveUtils2D.AdjustDerivative(_basis,
                                                               4,

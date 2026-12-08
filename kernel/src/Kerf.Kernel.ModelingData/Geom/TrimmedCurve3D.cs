@@ -30,16 +30,16 @@ public sealed class TrimmedCurve3D : BoundedCurve3D
     /// parameters into the first period (they may then differ from U1 and U2 by a period).
     /// </summary>
     /// <exception cref="ConstructionErrorException">U1 == U2, or C is not periodic and U1 or U2 is out of its bounds.</exception>
-    public TrimmedCurve3D(Curve3D curve, double u1, double u2, bool sense = true, bool adjustPeriodic = true)
+    public TrimmedCurve3D(Curve3D curve, double start, double end, bool keepDirection = true, bool adjustPeriodic = true)
     {
-        _uTrim1 = u1;
-        _uTrim2 = u2;
+        _uTrim1 = start;
+        _uTrim2 = end;
         // kill trimmed basis curves
         // Kerf: T's field, so that T's basis curve isn't frozen. A frozen basis can't change, so it's shared, not copied: the
         // mutators below copy it first, as they do one that BasisCurve has frozen
         Curve3D basis = curve is TrimmedCurve3D t ? t._basisCurve : curve;
         _basisCurve = basis.IsFrozen ? basis : (Curve3D)basis.Copy();
-        SetTrim(u1, u2, sense, adjustPeriodic);
+        SetTrim(start, end, keepDirection, adjustPeriodic);
     }
 
     /// <summary>A new, unfrozen trimmed curve equal to this one (on a copy of the basis curve, or on the same one if it's frozen).</summary>
@@ -79,7 +79,7 @@ public sealed class TrimmedCurve3D : BoundedCurve3D
     }
 
     /// <summary>The parameter on the reversed curve (the basis curve's).</summary>
-    public sealed override double ReversedParameter(double u) => _basisCurve.ReversedParameter(u);
+    public sealed override double ReversedParameter(double parameter) => _basisCurve.ReversedParameter(parameter);
 
     /// <summary>Changes the trim parameters (see the constructor).</summary>
     /// <exception cref="ConstructionErrorException">U1 == U2, or the basis is not periodic and U1 or U2 is out of its bounds.</exception>
@@ -159,7 +159,7 @@ public sealed class TrimmedCurve3D : BoundedCurve3D
                     return true;
                 }
             }
-            return StartPoint.SquareDistanceTo(EndPoint) <= global::Kerf.Engine.Foundation.Precision.Computational();
+            return StartPoint.DistanceSquaredTo(EndPoint) <= global::Kerf.Engine.Foundation.Precision.Computational();
         }
     }
 
@@ -248,10 +248,10 @@ public sealed class TrimmedCurve3D : BoundedCurve3D
     // Non-mutating twin of SetTrim (Kerf)
 
     /// <summary>A copy trimmed between U1 and U2 of the same basis curve (see the constructor).</summary>
-    public TrimmedCurve3D WithTrim(double u1, double u2, bool sense = true, bool adjustPeriodic = true)
+    public TrimmedCurve3D WithTrim(double start, double end, bool keepDirection = true, bool adjustPeriodic = true)
     {
         TrimmedCurve3D copy = (TrimmedCurve3D)Copy();
-        copy.SetTrim(u1, u2, sense, adjustPeriodic);
+        copy.SetTrim(start, end, keepDirection, adjustPeriodic);
         return copy;
     }
 }

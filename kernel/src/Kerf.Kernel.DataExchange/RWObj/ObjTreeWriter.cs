@@ -114,9 +114,9 @@ internal sealed class ObjTreeWriter
             {
                 continue;
             }
-            Transform3D trsf = item.Location.Transformation;
+            Transform3D trsf = item.Location.Transform;
             bool isIdentity = item.Location.IsIdentity;
-            bool isMirrored = trsf.VectorialPart.Determinant < 0.0;
+            bool isMirrored = trsf.LinearPart.Determinant < 0.0;
             anObj.Append("o ").Append(ObjName(item)).Append('\n');
             ColorWithAlpha? nodeColor = item.Style.SurfaceColor ?? item.Style.CurveColor;
             var vertexOf = new Dictionary<int, int>(); // a shared point's vertex, across the part's groups

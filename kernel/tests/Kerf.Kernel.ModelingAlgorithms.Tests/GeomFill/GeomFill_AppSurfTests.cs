@@ -64,7 +64,7 @@ public class GeomFill_AppSurfTests
         for (int c = 1; c <= aCurves.Count; c++)
         {
             BSplineCurve3D aU = (BSplineCurve3D)aP.Curve(c);
-            Assert.Equal(aP.NbPoles(), aU.PoleCount);
+            Assert.Equal(aP.NbPoles(), aU.ControlPointCount);
             for (int s = 0; s <= 10; s++)
             {
                 double t = s / 10.0;
@@ -126,13 +126,13 @@ public class GeomFill_AppSurfTests
         // handed out before Perform: frozen; Perform then changes copies (decision 844)
         Curve3D aBefore = aP.Curve(1);
         Assert.True(aBefore.IsFrozen);
-        int aNbPolesBefore = ((BSplineCurve3D)aBefore).PoleCount;
+        int aNbPolesBefore = ((BSplineCurve3D)aBefore).ControlPointCount;
         aP.Perform(global::Kerf.Engine.Foundation.Precision.PConfusion());
-        Assert.Equal(aNbPolesBefore, ((BSplineCurve3D)aBefore).PoleCount);
+        Assert.Equal(aNbPolesBefore, ((BSplineCurve3D)aBefore).ControlPointCount);
         Assert.NotSame(aBefore, aP.Curve(1));
         Assert.True(aP.Curve(1).IsFrozen);
         Assert.False(aP.InternalCurve(2).IsFrozen);
-        Assert.Equal(4, ((BSplineCurve3D)aCurves[3]).PoleCount);
+        Assert.Equal(4, ((BSplineCurve3D)aCurves[3]).ControlPointCount);
         Assert.NotSame(aCurves[0], aP.Curve(1));
     }
 
@@ -176,7 +176,7 @@ public class GeomFill_AppSurfTests
         for (int c = 1; c <= aLoops.Length; c++)
         {
             BSplineCurve3D aU = (BSplineCurve3D)aP.Curve(c);
-            Assert.Equal(aP.NbPoles(), aU.PoleCount);
+            Assert.Equal(aP.NbPoles(), aU.ControlPointCount);
             Assert.Equal(aP.Degree(), aU.Degree);
             Assert.Equal(aP.NbKnots(), aU.KnotCount);
             // the same closed curve, reparametrised linearly onto the profile's range
@@ -207,7 +207,7 @@ public class GeomFill_AppSurfTests
         Assert.Same(aS, aGen.Surface());
         Assert.Equal(3, aS.UDegree);
         Assert.Equal(1, aS.VDegree);
-        Assert.Equal(aCurves.Count, aS.VPoleCount);
+        Assert.Equal(aCurves.Count, aS.VControlPointCount);
         for (int j = 0; j < aCurves.Count; j++)
         {
             Assert.Equal(j, aS.VKnot(j + 1));
@@ -368,11 +368,11 @@ public class GeomFill_AppSurfTests
         anApp.CriteriumWeight(out double w1, out double w2, out double w3);
         Assert.Equal((0.1, 0.2, 0.7), (w1, w2, w3));
         anApp.SetContinuity(C1);
-        anApp.SetParType(global::Kerf.Geometry.ParametrizationType.Centripetal);
+        anApp.SetParType(global::Kerf.Geometry.ParametrizationKind.Centripetal);
         anApp.Init(3, 8, 1e-5, 1e-5, 0);
         // Init restores the defaults
         Assert.Equal(C2, anApp.Continuity());
-        Assert.Equal(global::Kerf.Geometry.ParametrizationType.ChordLength, anApp.ParType());
+        Assert.Equal(global::Kerf.Geometry.ParametrizationKind.ChordLength, anApp.ParType());
         anApp.CriteriumWeight(out w1, out w2, out w3);
         Assert.Equal((0.4, 0.2, 0.4), (w1, w2, w3));
 

@@ -33,7 +33,7 @@ internal sealed partial class AnalyticCirc2d2TanOn
         CircleContact a2 = new(qualified2);
         // OCCT's boundary cases: the centres on the line through C1's centre and the locus's (OCCT's retry used
         // the same point, and the boundary case never set the centre)
-        AddAlong(c1.Location, onCirc, a1, a2, tol);
+        AddAlong(c1.Origin, onCirc, a1, a2, tol);
         // The centres are where the locus meets the bisectors; each is kept with the radii that touch both
         // arguments as asked (Kerf decision 1541)
         CircLin2dBisec bis = new(c1, l2);

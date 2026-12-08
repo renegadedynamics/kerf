@@ -104,13 +104,13 @@ internal partial class PaveFiller
     /// <summary>The vertex/face interferences.</summary>
     protected virtual void PerformVF(ProgressRange range)
     {
-        _iterator!.Initialize(ShapeType.Vertex, ShapeType.Face);
+        _iterator!.Initialize(ShapeKind.Vertex, ShapeKind.Face);
         int iSize = _iterator.ExpectedLength();
         //
         int nV, nF;
         //
         using var psOuter = new ProgressScope(range, null, 10);
-        if (_glue == global::Kerf.Booleans.GlueMode.Full)
+        if (_glue == global::Kerf.Booleans.CoincidentFaces.Full)
         {
             // there is no need to intersect vertices with faces in this mode
             // just initialize FaceInfo for all faces
@@ -299,7 +299,7 @@ internal partial class PaveFiller
         for (nF = 0; nF < nbS; ++nF)
         {
             ShapeInfo si = _ds.ShapeInfo(nF);
-            if (si.ShapeType() == ShapeType.Face)
+            if (si.ShapeType() == ShapeKind.Face)
             {
                 lif.Append(nF);
             }

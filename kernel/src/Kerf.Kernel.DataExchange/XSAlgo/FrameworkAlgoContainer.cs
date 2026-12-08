@@ -45,9 +45,9 @@ internal class FrameworkAlgoContainer : Transient
     public virtual Shape ProcessShape(in Shape shape, double prec, double maxTol, string prscfile,
                                              string pseq, ref Transient? info, StaticSet statics,
                                              ProgressRange progress = default, bool nonManifold = false,
-                                             ShapeType detailingLevel = ShapeType.Vertex)
+                                             ShapeKind detailingLevel = ShapeKind.Vertex)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return shape;
         }
@@ -92,7 +92,7 @@ internal class FrameworkAlgoContainer : Transient
                     sfs.Perform(progress);
 
                     Shape aShape = sfs.Shape();
-                    if (!aShape.IsNull && aShape != shape)
+                    if (!aShape.IsDefault && aShape != shape)
                     {
                         context.RecordModification(sfs.Context(), msg);
                         context.SetResult(aShape);
@@ -155,7 +155,7 @@ internal class FrameworkAlgoContainer : Transient
         {
             Binder? bnd = tp.MapItem(i);
             ShapeBinder? sb = bnd as ShapeBinder;
-            if (sb is null || sb.Result().IsNull)
+            if (sb is null || sb.Result().IsDefault)
             {
                 continue;
             }
@@ -179,7 +179,7 @@ internal class FrameworkAlgoContainer : Transient
                 // Some of edges may be modified.
                 var reShape = new ReShape();
                 bool hasModifiedEdges = false;
-                var expSE = new Explorer(orig, ShapeType.Edge);
+                var expSE = new Explorer(orig, ShapeKind.Edge);
 
                 // Remember modifications.
                 for (; expSE.More(); expSE.Next())
@@ -254,7 +254,7 @@ internal class FrameworkAlgoContainer : Transient
                             continue;
                         }
 
-                        Transient? tr = fp.FindTransient(subMapper);
+                        Transient? tr = (Transient?)fp.FindTransient(subMapper);
                         if (tr is null)
                         {
                             continue;

@@ -47,7 +47,7 @@ internal sealed partial class AnalyticCirc2d2TanRad
         }
         for (int i = 1; i <= _nbrSol; i++)
         {
-            if (_cirsol[i].Location.DistanceTo(sol.Location) <= tolerance)
+            if (_cirsol[i].Origin.DistanceTo(sol.Origin) <= tolerance)
             {
                 return;
             }
@@ -105,8 +105,8 @@ internal sealed partial class AnalyticCirc2d2TanRad
         }
         Circle2D c1 = qualified1.Qualified();
         Circle2D c2 = qualified2.Qualified();
-        Point2D center1 = c1.Location;
-        Point2D center2 = c2.Location;
+        Point2D center1 = c1.Origin;
+        Point2D center2 = c2.Origin;
         _wellDone = true;
         if (center1.IsEqual(center2, global::Kerf.Engine.Foundation.Precision.Confusion()))
         {

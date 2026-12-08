@@ -11,7 +11,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -187,8 +187,8 @@ public class ShapeUpgrade_UnifySameDomainTest
         Edge anEdge25 = makeEdge(theBuilder, aNullSurface, aLocation, aVertex2, aVertex5, false);
         Edge anEdge56 = makeEdge(theBuilder, aNullSurface, aLocation, aVertex5, aVertex6, false);
         Edge anEdge63 = makeEdge(theBuilder, aNullSurface, aLocation, aVertex6, aVertex3, false);
-        if (anEdge12.IsNull || anEdge23.IsNull || anEdge34.IsNull || anEdge41.IsNull || anEdge25.IsNull
-            || anEdge56.IsNull || anEdge63.IsNull)
+        if (anEdge12.IsDefault || anEdge23.IsDefault || anEdge34.IsDefault || anEdge41.IsDefault || anEdge25.IsDefault
+            || anEdge56.IsDefault || anEdge63.IsDefault)
         {
             return false;
         }
@@ -230,7 +230,7 @@ public class ShapeUpgrade_UnifySameDomainTest
     private static int countFaces(in Shape theShape)
     {
         int aFaceCount = 0;
-        for (var anExp = new Explorer(theShape, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(theShape, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             ++aFaceCount;
         }
@@ -318,11 +318,11 @@ public class ShapeUpgrade_UnifySameDomainTest
 
         // Verify the result
         Shape aResult = aUnifier.Shape();
-        Assert.False(aResult.IsNull, "UnifySameDomain result should not be null");
+        Assert.False(aResult.IsDefault, "UnifySameDomain result should not be null");
 
         // Count faces in result - should have at least one face
         int aFaceCount = 0;
-        for (var anExp = new Explorer(aResult, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaceCount++;
         }
@@ -402,7 +402,7 @@ public class ShapeUpgrade_UnifySameDomainTest
         aSewer.Perform();
 
         Shape aSewedShape = aSewer.SewedShape();
-        Assert.False(aSewedShape.IsNull, "Sewing failed");
+        Assert.False(aSewedShape.IsDefault, "Sewing failed");
 
         // Run UnifySameDomain
         var aUnifier = new UnifySameDomain(aSewedShape);
@@ -413,11 +413,11 @@ public class ShapeUpgrade_UnifySameDomainTest
         aUnifier.Build();
 
         Shape aResult = aUnifier.Shape();
-        Assert.False(aResult.IsNull, "UnifySameDomain result should not be null");
+        Assert.False(aResult.IsDefault, "UnifySameDomain result should not be null");
 
         // After unification, we should have fewer faces (ideally 1 merged face)
         int aFaceCount = 0;
-        for (var anExp = new Explorer(aResult, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaceCount++;
         }
@@ -481,7 +481,7 @@ public class ShapeUpgrade_UnifySameDomainTest
         aUnifier.Build();
 
         Shape aResult = aUnifier.Shape();
-        Assert.False(aResult.IsNull, "UnifySameDomain result should not be null");
+        Assert.False(aResult.IsDefault, "UnifySameDomain result should not be null");
     }
 
     // Test basic UnifySameDomain functionality on a box (no internal edges).
@@ -501,11 +501,11 @@ public class ShapeUpgrade_UnifySameDomainTest
         aUnifier.Build();
 
         Shape aResult = aUnifier.Shape();
-        Assert.False(aResult.IsNull, "UnifySameDomain result should not be null");
+        Assert.False(aResult.IsDefault, "UnifySameDomain result should not be null");
 
         // A box should still have 6 faces after unification (no coplanar faces)
         int aFaceCount = 0;
-        for (var anExp = new Explorer(aResult, ShapeType.Face); anExp.More(); anExp.Next())
+        for (var anExp = new Explorer(aResult, ShapeKind.Face); anExp.More(); anExp.Next())
         {
             aFaceCount++;
         }
@@ -518,7 +518,7 @@ public class ShapeUpgrade_UnifySameDomainTest
     {
         var                aBuilder   = new BrepBuilder();
         MissingPCurveShape aTestShape = makeMissingPCurveShape(aBuilder);
-        Assert.False(aTestShape.Shell.IsNull);
+        Assert.False(aTestShape.Shell.IsDefault);
         Assert.True(addPlanarFacePair(aBuilder, aTestShape.Shell));
 
         Assert.Null(Tool.CurveOnSurface(aTestShape.MissingPCurveEdge, aTestShape.ReferenceFace, out _, out _));
@@ -529,7 +529,7 @@ public class ShapeUpgrade_UnifySameDomainTest
         aUnifier.Build();
 
         Shape aResult = aUnifier.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
 
         Assert.Equal(3, countFaces(aResult));
     }
@@ -540,7 +540,7 @@ public class ShapeUpgrade_UnifySameDomainTest
     {
         var                aBuilder   = new BrepBuilder();
         MissingPCurveShape aTestShape = makeMissingPCurveTransformationShape(aBuilder);
-        Assert.False(aTestShape.Shell.IsNull);
+        Assert.False(aTestShape.Shell.IsDefault);
 
         Assert.Null(Tool.CurveOnSurface(aTestShape.MissingPCurveEdge, aTestShape.ReferenceFace, out _, out _));
 
@@ -549,7 +549,7 @@ public class ShapeUpgrade_UnifySameDomainTest
         aUnifier.Build();
 
         Shape aResult = aUnifier.Shape();
-        Assert.False(aResult.IsNull);
+        Assert.False(aResult.IsDefault);
         Assert.Equal(2, countFaces(aResult));
     }
 }

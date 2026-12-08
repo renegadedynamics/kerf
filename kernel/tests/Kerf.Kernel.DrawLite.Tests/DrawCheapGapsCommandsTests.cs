@@ -129,14 +129,14 @@ public class DrawCheapGapsCommandsTests
     {
         DrawInterpreter i = New();
         i.Eval("circle c 1 2 0 10; to2d c2 c; to3d c3 c2");
-        Assert.Equal(new Point2D(1, 2), Geometry<CircleCurve2D>(i, "c2").Location);
-        Assert.Equal(new Point3D(1, 2, 0), Geometry<CircleCurve3D>(i, "c3").Location);
+        Assert.Equal(new Point2D(1, 2), Geometry<CircleCurve2D>(i, "c2").Origin);
+        Assert.Equal(new Point3D(1, 2, 0), Geometry<CircleCurve3D>(i, "c3").Origin);
         i.Eval("cylinder cy 10");
         Assert.Equal("", Error(i, "to2d x c cy"));
 
         // a circle on a cylinder projects on a line of the cylinder's parameters
         i.Eval("circle cc 0 0 3 10; project lp cc cy");
-        Assert.Equal(new Point2D(0, 3), Geometry<LineCurve2D>(i, "lp").Location);
+        Assert.Equal(new Point2D(0, 3), Geometry<LineCurve2D>(i, "lp").Origin);
         string aVerif = i.Eval("project lp cc cy -v 3");
         Assert.Equal(5, Regex.Matches(aVerif, @" Parameter = \S+\tDistance = 0\n").Count);
         Assert.EndsWith(" **** Distance Maximale : 0\n", aVerif, StringComparison.Ordinal);
@@ -156,7 +156,7 @@ public class DrawCheapGapsCommandsTests
         Assert.Equal("Nb points : 11\nMax defl: 0.009478998464963197 0 0.125 1\n", i.Eval("crvpoints r bs 0.01"));
         BSplineCurve3D aPolyline = Geometry<BSplineCurve3D>(i, "r");
         Assert.Equal(1, aPolyline.Degree);
-        Assert.Equal(11, aPolyline.PoleCount);
+        Assert.Equal(11, aPolyline.ControlPointCount);
         Assert.StartsWith("Nb points : 19\nMax defl: ", i.Eval("crvtpoints r bs 0.01 0.1"), StringComparison.Ordinal);
 
         i.Eval("polyline w 0 0 0 1 0 0 1 1 0");
@@ -215,7 +215,7 @@ public class DrawCheapGapsCommandsTests
         i.Eval("circle c 0 0 0 10; convert cc c");
         BSplineCurve3D aConverted = Geometry<BSplineCurve3D>(i, "cc");
         Assert.True(aConverted.IsPeriodic);
-        Assert.Equal(6, aConverted.PoleCount);
+        Assert.Equal(6, aConverted.ControlPointCount);
         i.Eval("convert cp c po");
         Assert.False(Geometry<BSplineCurve3D>(i, "cp").IsRational);
 

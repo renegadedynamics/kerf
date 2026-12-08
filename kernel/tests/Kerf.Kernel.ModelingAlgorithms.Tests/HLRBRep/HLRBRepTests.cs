@@ -14,7 +14,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Geometry.CurveKind;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -199,7 +199,7 @@ public class HLRBRepTests
     public void TopoData_InsertsVerticesByParameter()
     {
         TopologyData DS = new();
-        Edge E = ShapeCasts.Edge(new Explorer(new MakeBox(1.0, 1.0, 1.0).Shape(), ShapeType.Edge).Current());
+        Edge E = ShapeCasts.Edge(new Explorer(new MakeBox(1.0, 1.0, 1.0).Shape(), ShapeKind.Edge).Current());
         BrepBuilder B = new();
         double[] aPars = [0.5, 0.2, 0.8, 0.3];
         foreach (double p in aPars)
@@ -242,17 +242,17 @@ public class HLRBRepTests
         string aBefore = BRepText(aCyl);
         HiddenLineData DS = Load(aCyl, Axo, 3, out OutLiner S);
         Assert.Equal(aBefore, BRepText(aCyl));
-        Assert.True(S.OriginalShape().IsEqual(aCyl));
+        Assert.True(S.OriginalShape().IsSameAndOriented(aCyl));
         // the outlining split the circles at the silhouette's ends and added isolines; its data structure holds the
         // caller's own faces and edges (unit 10H6: it worked on them in a working overlay)
         TopologyData TopDS = S.DataStructure();
         int nbSplit = 0, nbIso = 0, nbIntL = 0;
-        for (Explorer ex = new(aCyl, ShapeType.Face); ex.More(); ex.Next())
+        for (Explorer ex = new(aCyl, ShapeKind.Face); ex.More(); ex.Next())
         {
             Face F = ShapeCasts.Face(ex.Current());
             nbIso += TopDS.FaceHasIsoL(F) ? TopDS.FaceIsoL(F).Extent() : 0;
             nbIntL += TopDS.FaceHasIntL(F) ? TopDS.FaceIntL(F).Extent() : 0;
-            for (Explorer exE = new(F, ShapeType.Edge); exE.More(); exE.Next())
+            for (Explorer exE = new(F, ShapeKind.Edge); exE.More(); exE.Next())
             {
                 nbSplit += TopDS.EdgeHasSplE(ShapeCasts.Edge(exE.Current())) ? 1 : 0;
             }

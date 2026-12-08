@@ -10,7 +10,7 @@ using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 using static Kerf.Topology.Containment;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -62,8 +62,8 @@ public class IntTools_ToolsTests
     [Fact]
     public void HasInternalEdge_MakeFaceFromWireAndFace_ClassifyPointByFace()
     {
-        Face aF = ShapeCasts.Face(new Explorer(new MakeBox(2, 2, 2).Shape(), ShapeType.Face).Current());
-        Wire aW = ShapeCasts.Wire(new Explorer(aF, ShapeType.Wire).Current());
+        Face aF = ShapeCasts.Face(new Explorer(new MakeBox(2, 2, 2).Shape(), ShapeKind.Face).Current());
+        Wire aW = ShapeCasts.Wire(new Explorer(aF, ShapeKind.Wire).Current());
         Assert.False(IntersectionTools.HasInternalEdge(aW));
         Wire aWI = new();
         BrepBuilder aBB = new();

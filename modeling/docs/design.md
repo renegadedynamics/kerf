@@ -66,7 +66,7 @@ through a generated C shim, or OCCT.NET through a generated forwarding layer (se
   - Anything OCCT computes non-trivially goes through short-lived OCCT objects, so the numbers and
     the exceptions match build123d. This covers angles, axis tests, rotation, and sRGB ↔ linear
     colour conversion.
-- **`Location`, `Plane` and `OrientedBoundBox` are immutable classes**, each
+- **`Location`, `Plane` and `OrientedBox` are immutable classes**, each
   holding one OCCT value (OCCT.NET's structs, immutable themselves).
   - A `Location` keeps its `TopLoc_Location` for life. OCCT compares shape locations by identity, so
     shapes placed with the same `Location` instance share their location, as in build123d.
@@ -83,7 +83,7 @@ through a generated C shim, or OCCT.NET through a generated forwarding layer (se
   decides by the kind of shape held (`Shape.Dispatch.cs`).
 - **Objects.** `ModelShape` ← `Part`, `Sketch`, `Curve`, `Assembly`. It holds a kernel shape, with the label, colour, construction flag and
   record, and converts implicitly to `Shape`.
-- **`Self` return types.** Operations that keep a shape's type (`Moved`, `Located`, `Rotate`, `Clean`, `Location * shape`, …) are C# 14
+- **`Self` return types.** Operations that keep a shape's type (`Moved`, `Located`, `Rotated`, `Clean`, `Location * shape`, …) are C# 14
   extension members generic in the type, twice: `ShapeOperations` on the structs (`edge.Moved(loc)` is an `Edge`) and `ModelShapeOperations` on
   objects (`box.Moved(loc)` is a `Box`). An object's copy is a `MemberwiseClone` around a new kernel shape, which carries a subclass's
   own fields (a Box's dimensions) as Python's `copy.copy` does.
@@ -166,7 +166,7 @@ change every shape sharing it, and race between threads. So:
 
 - **LINQ beside typed selections** (unit 10M2). `ShapeSelection`'s extension methods work on any sequence of shapes and
   return a `ShapeList<T>`, so they chain with LINQ's own: `part.Edges().Where(e => e.IsClosed).OrderBy(Axis.Z).Last()`.
-  - Filters: `Where(GeomType)`, `WhereNot(GeomType)`, `Where(Convexity)`, `ParallelTo(Axis | Plane)`,
+  - Filters: `Where(GeometryKind)`, `WhereNot(GeometryKind)`, `Where(Convexity)`, `ParallelTo(Axis | Plane)`,
     `NotParallelTo(…)`, `Between(axis, min, max)`, `WithValue(ShapeKey | measure, value)` and `WithoutValue(…)`.
   - Sorts: `OrderBy(Axis | ShapeKey | path)`, `OrderByDescending(…)`, `OrderByDistanceTo(shape | point)`; LINQ's
     `OrderBy(e => …)` for a delegate.
@@ -181,7 +181,7 @@ change every shape sharing it, and race between threads. So:
   its own names to these calls (unit 10N).
 - **`Selector`** is a selection as a value: faces, edges or vertices, then steps (`OfGeomType`, `ParallelTo`,
   `GroupByAxis(axis, index)`, `GroupByKey(key, index)`, a negative index counting from the end).
-  - It applies to any shape, prints as C# (`Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last()`) and compares by
+  - It applies to any shape, prints as C# (`Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z).Last()`) and compares by
     value. Python's text (`ToPython`) went.
 - **`Selector.For(shape, picked)`** finds selectors for a face, edge or vertex picked in a viewer, or a set of them
   of one kind (unit 16E).
@@ -200,13 +200,13 @@ change every shape sharing it, and race between threads. So:
 
 - **Objects hold shapes.** `Box` is a `Part`, `Circle` a `Sketch`, and `Line` and `Polyline` `Curve`s holding an `Edge` and a `Wire`, to which they
   convert. Each computes its shape in a static method and hands it to its base constructor
-  (`BasePartObject`, `BaseSketchObject`, `BaseEdgeObject`, `BaseLineObject`, `BaseCurveObject`), which
+  (`BasePartObject`, `BaseSketchObject`, `BaseEdgeObject`, `BaseWireObject`, `BaseCurveObject`), which
   aligns and rotates it. An object's parameters are read-only properties, and the self-typed operations
   keep the class, so `box.Moved(loc)` is still a `Box` with its `Length`.
 - **Defaults.** `align: null` means the object's own default (centred for most), and `Align.None` means
   none, so a caller can ask for either. Objects take no `Mode` (unit 10M2): algebra mode combines them with operators,
   and builders, if they come, will hold their own mode.
-- **Python's union arguments** become overloads: an arc's size is a `double` or a `CurveLimit` (a shape,
+- **Python's union arguments** become overloads: an arc's size is a `double` or a `CurveExtent` (a shape,
   axis, location, plane or point it's trimmed to). Constrained arcs and lines take `Tangent` targets.
 
 #### The kernel
@@ -258,19 +258,19 @@ with no native code, and calls its types directly (unit 10B).
 #### Import and export
 
 build123d's `importers.py` and `exporters3d.py` are `Importers` and `Exporters3D`: `ImportBrep`, `ImportStep`,
-`ImportStl` and `ExportBrep`, `ExportStep`, `ExportStl`, `ExportGltf`, with `Export3mf` for build123d's `Mesher` and
+`ImportStl` and `ExportBrep`, `ExportStep`, `ExportStl`, `ExportGltf`, with `ExportThreeMf` for build123d's `Mesher` and
 `ImportGltf`, which build123d doesn't have.
 
 - **Streams first.** Each function reads or writes a `Stream`; the file forms open the file and call it. Bento does its
   own file access and hands over bytes (bento-integration.md, section 7). An export is made in memory and written
   only when whole, so a failure leaves no partial file.
-- **Hostile input.** `ImportLimits` (bytes, STEP records, nesting depth, triangles, glTF nodes; generous defaults),
+- **Hostile input.** `ReadLimits` (bytes, STEP records, nesting depth, triangles, glTF nodes; generous defaults),
   in an `ImportOptions` with the cancellation token after it, is passed to the readers, which stop with an error
   rather than allocate past it. Each importer returns a `Result<ModelShape>` (unit 10M3; one type since 0.10): data past a limit, or that isn't the format, is a failure with the exchange's diagnostic
-  (`exchange.failed`, `exchange.malformed`, `exchange.limit-exceeded`, `exchange.external-references`). A missing file
+  (`exchange.failed`, `exchange.malformed`, `exchange.limit-exceeded`, `exchange.external-references-not-read`). A missing file
   still throws `FileNotFoundException`.
-- **Exports return results too** (unit 10P2), with an options record each (`StepExportOptions`, `StlExportOptions`,
-  `GltfExportOptions`, `ThreeMfExportOptions`): an empty shape is `exchange.nothing-done`, a file or stream that can't
+- **Exports return results too** (unit 10P2), with an options record each (`StepWriteOptions`, `StlWriteOptions`,
+  `GltfWriteOptions`, `ThreeMfWriteOptions`): an empty shape is `exchange.nothing-done`, a file or stream that can't
   be written `exchange.write-failed`, and a writer's or the mesher's failure its own diagnostics. A folder that doesn't
   exist still throws `DirectoryNotFoundException`.
 - **Cancellation.** Every function takes a `CancellationToken`. It becomes a `Message_ProgressIndicator`, which OCCT's
@@ -329,7 +329,7 @@ Unit 10M2 redesigned the layer's public API for .NET users (kernel decisions 157
 
 - **Selections** are LINQ-friendly typed methods (see "Selectors").
 - **Typed results.** A Part, Sketch or Curve combines into its own class: `Part + Shape` is a `Part`, with `Add`,
-  `Subtract` and `Common` methods beside `+`, `-` and `&`. `Mirror`, `Scale`, `Split` and `Offset` of a Part give a
+  `Subtract` and `Intersect` methods beside `+`, `-` and `&`. `Mirror`, `Scale`, `Split` and `Offset` of a Part give a
   Part (of a Sketch, a Sketch; of a Curve, a Curve); `Sweep` of a face or sketch gives a Part, of an edge or curve a
   Sketch. The kernel's shapes (Solid, Face, Edge…) keep `+ - &` returning `Shape`, the kernel's result: one solid or
   a compound of pieces, a wire or a compound of edges, as build123d returns them and the Python-reference tests pin
@@ -345,7 +345,7 @@ Unit 10M2 redesigned the layer's public API for .NET users (kernel decisions 157
   kernel's that led to it. They are every operation in `Operations` that can fail (`Fillet`, `Chamfer`, `Extrude`, `Loft`,
   `Revolve`, `Sweep`, `Offset`, `Hollow`, `Thicken`, `Draft`, `Split`, `Project`, `MakeFace`, `MakeHull`, `FullRound`,
   `Section`, `Trace`, the objects' `Make…` twins; the pure computations on a valid shape, `Mirror`, `Scale`,
-  `BoundingBox`, `ProjectPoints` and `ProjectWorkplane`, return the value), the algebra's `Add`, `Subtract` and `Common`, a `Selector`'s `Apply`, `MaxFillet` and `MaxChamfer`,
+  `BoundingBox`, `ProjectPoints` and `ProjectWorkplane`, return the value), the algebra's `Add`, `Subtract` and `Intersect`, a `Selector`'s `Apply`, `FindMaximumFilletRadius` and `FindMaximumChamferDistance`,
   `Measure`, and the importers. A chain of them reads as a
   LINQ query (`from … in … select …`) or with `Bind` and `Map`; `Match` turns the result into one value either way, as
   a cell needs. Misuse throws .NET's argument exceptions (a null operand: `ArgumentNullException`), and reading a
@@ -360,7 +360,7 @@ Unit 10M2 redesigned the layer's public API for .NET users (kernel decisions 157
   have no answer for a shape's kind is `T?` (an edge's `Radius`, `Center(CenterOf)`) and never throws (batch A1 of the
   0.10 API review, which settled this as design-rules section 5 states it).
 - **No `Mode`, no tuples.** Objects take no `Mode`; the tuple conversions (`(1, 2, 3)` to a point, a `Rotation`,
-  an `Alignment`, a `Tangent`) went, for constructors: `new Point3D(1, 2, 3)`, `new Alignment(Align.Min, Align.Max)`,
+  an `Alignment`, a `Tangent`) went, for constructors: `new Point3D(1, 2, 3)`, `new Alignment(Align.Minimum, Align.Maximum)`,
   `new Tangent(edge, Tangency.Enclosing)`. The implicit conversions that aren't tuples stay (an `Align` to an
   `Alignment`, an `Edge` to a `Tangent`, a `double` to a `CurvePosition`): they stand for build123d's union
   parameters as overloads would, and read naturally in C#.
@@ -394,7 +394,7 @@ string shown = tooLarge.Match(p => $"{p.Volume:F0} mm³", error => error.Message
 Sketch profile = new Circle(20) - new Rectangle(10, 10);
 Result<Part> pocketed =
     from disc in Extrude(profile, 5)
-    let top = disc.Faces().Where(GeomType.Plane).OrderBy(Axis.Z).Last()
+    let top = disc.Faces().Where(GeometryKind.Plane).OrderBy(Axis.Z).Last()
     from pocket in Extrude(new Plane(top) * (new Pos(12, 0) * new Circle(4)), -2)
     from cut in disc.Subtract(pocket)
     select cut;

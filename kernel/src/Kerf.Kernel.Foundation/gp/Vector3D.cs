@@ -28,50 +28,50 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
     // Copies
 
     /// <summary>The linear form of the arguments, as OCCT's <c>SetLinearForm</c> computes it.</summary>
-    public static Vector3D LinearForm(double a1, in Vector3D v1, double a2, in Vector3D v2, double a3, in Vector3D v3, in Vector3D v4)
+    public static Vector3D LinearCombination(double weight1, in Vector3D vector1, double weight2, in Vector3D vector2, double weight3, in Vector3D vector3, in Vector3D vector4)
     {
         Xyz coord = default;
-        coord.SetLinearForm(a1, v1._coord, a2, v2._coord, a3, v3._coord, v4._coord);
+        coord.SetLinearForm(weight1, vector1._coord, weight2, vector2._coord, weight3, vector3._coord, vector4._coord);
         return new Vector3D(coord);
     }
 
     /// <summary>The linear form of the arguments, as OCCT's <c>SetLinearForm</c> computes it.</summary>
-    public static Vector3D LinearForm(double a1, in Vector3D v1, double a2, in Vector3D v2, double a3, in Vector3D v3)
+    public static Vector3D LinearCombination(double weight1, in Vector3D vector1, double weight2, in Vector3D vector2, double weight3, in Vector3D vector3)
     {
         Xyz coord = default;
-        coord.SetLinearForm(a1, v1._coord, a2, v2._coord, a3, v3._coord);
+        coord.SetLinearForm(weight1, vector1._coord, weight2, vector2._coord, weight3, vector3._coord);
         return new Vector3D(coord);
     }
 
     /// <summary>The linear form of the arguments, as OCCT's <c>SetLinearForm</c> computes it.</summary>
-    public static Vector3D LinearForm(double a1, in Vector3D v1, double a2, in Vector3D v2, in Vector3D v3)
+    public static Vector3D LinearCombination(double weight1, in Vector3D vector1, double weight2, in Vector3D vector2, in Vector3D vector3)
     {
         Xyz coord = default;
-        coord.SetLinearForm(a1, v1._coord, a2, v2._coord, v3._coord);
+        coord.SetLinearForm(weight1, vector1._coord, weight2, vector2._coord, vector3._coord);
         return new Vector3D(coord);
     }
 
     /// <summary>The linear form of the arguments, as OCCT's <c>SetLinearForm</c> computes it.</summary>
-    public static Vector3D LinearForm(double a1, in Vector3D v1, double a2, in Vector3D v2)
+    public static Vector3D LinearCombination(double weight1, in Vector3D vector1, double weight2, in Vector3D vector2)
     {
         Xyz coord = default;
-        coord.SetLinearForm(a1, v1._coord, a2, v2._coord);
+        coord.SetLinearForm(weight1, vector1._coord, weight2, vector2._coord);
         return new Vector3D(coord);
     }
 
     /// <summary>The linear form of the arguments, as OCCT's <c>SetLinearForm</c> computes it.</summary>
-    public static Vector3D LinearForm(double a1, in Vector3D v1, in Vector3D v2)
+    public static Vector3D LinearCombination(double weight1, in Vector3D vector1, in Vector3D vector2)
     {
         Xyz coord = default;
-        coord.SetLinearForm(a1, v1._coord, v2._coord);
+        coord.SetLinearForm(weight1, vector1._coord, vector2._coord);
         return new Vector3D(coord);
     }
 
     /// <summary>The linear form of the arguments, as OCCT's <c>SetLinearForm</c> computes it.</summary>
-    public static Vector3D LinearForm(in Vector3D v1, in Vector3D v2)
+    public static Vector3D LinearCombination(in Vector3D vector1, in Vector3D vector2)
     {
         Xyz coord = default;
-        coord.SetLinearForm(v1._coord, v2._coord);
+        coord.SetLinearForm(vector1._coord, vector2._coord);
         return new Vector3D(coord);
     }
 
@@ -168,19 +168,19 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
 
     /// <summary>The angle to <paramref name="other"/>, in [-PI, PI] radians: positive when this cross <paramref name="other"/> points to the same side as <paramref name="reference"/>.</summary>
     /// <exception cref="InvalidOperationException">Any of the three vectors is shorter than the resolution.</exception>
-    public readonly double AngleWithRef(in Vector3D other, in Vector3D reference)
+    public readonly double SignedAngleTo(in Vector3D other, in Vector3D reference)
     {
         Refusal.StateIf(_coord.Modulus() <= Constants.Resolution()
                                             || reference._coord.Modulus() <= Constants.Resolution()
                                             || other._coord.Modulus() <= Constants.Resolution(), FailureKind.NullVector, " ");
-        return new Direction3D(_coord).AngleWithRef(new Direction3D(other._coord), new Direction3D(reference._coord));
+        return new Direction3D(_coord).SignedAngleTo(new Direction3D(other._coord), new Direction3D(reference._coord));
     }
 
     /// <summary>The length.</summary>
     public readonly double Magnitude => _coord.Modulus();
 
     /// <summary>The square of the length, without the square root: the cheaper one to compare.</summary>
-    public readonly double SquareMagnitude => _coord.SquareModulus();
+    public readonly double MagnitudeSquared => _coord.SquareModulus();
 
     /// <summary>The sum.</summary>
     public readonly Vector3D Added(in Vector3D other)
@@ -215,7 +215,7 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
     }
 
     /// <summary>The cross product: this cross <paramref name="right"/>.</summary>
-    public readonly Vector3D Crossed(in Vector3D right)
+    public readonly Vector3D Cross(in Vector3D right)
     {
         Xyz coord = _coord;
         coord.Cross(right._coord);
@@ -226,21 +226,21 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
     public readonly double CrossMagnitude(in Vector3D right) => _coord.CrossMagnitude(right._coord);
 
     /// <summary>The square of <see cref="CrossMagnitude"/>, without its square root.</summary>
-    public readonly double CrossSquareMagnitude(in Vector3D right) => _coord.CrossSquareMagnitude(right._coord);
+    public readonly double CrossMagnitudeSquared(in Vector3D right) => _coord.CrossSquareMagnitude(right._coord);
 
-    /// <summary>The triple product: this cross (<paramref name="v1"/> cross <paramref name="v2"/>).</summary>
-    public readonly Vector3D CrossCrossed(in Vector3D v1, in Vector3D v2)
+    /// <summary>The triple product: this cross (<paramref name="first"/> cross <paramref name="second"/>).</summary>
+    public readonly Vector3D CrossOfCross(in Vector3D first, in Vector3D second)
     {
         Xyz coord = _coord;
-        coord.CrossCross(v1._coord, v2._coord);
+        coord.CrossCross(first._coord, second._coord);
         return new Vector3D(coord);
     }
 
     /// <summary>The dot product.</summary>
     public readonly double Dot(in Vector3D other) => _coord.Dot(other._coord);
 
-    /// <summary>The scalar triple product: this dot (<paramref name="v1"/> cross <paramref name="v2"/>).</summary>
-    public readonly double DotCross(in Vector3D v1, in Vector3D v2) => _coord.DotCross(v1._coord, v2._coord);
+    /// <summary>The scalar triple product: this dot (<paramref name="first"/> cross <paramref name="second"/>).</summary>
+    public readonly double ScalarTripleProduct(in Vector3D first, in Vector3D second) => _coord.DotCross(first._coord, second._coord);
 
     /// <summary>The unit vector with this direction.</summary>
     /// <exception cref="InvalidOperationException">The vector is no longer than the resolution.</exception>
@@ -320,7 +320,7 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
     public readonly Vector3D Mirrored(in Frame3D frame)
     {
         Xyz coord = _coord;
-        Xyz zDir = frame.Direction.XYZ();
+        Xyz zDir = frame.ZDirection.XYZ();
         Xyz mirXYZ = zDir.Crossed(coord);
 
         if (mirXYZ.Modulus() <= Constants.Resolution())
@@ -341,7 +341,7 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
     {
         Xyz coord = _coord;
         Transform3D t = new Transform3D().WithRotation(axis, angle);
-        coord.Multiply(t.VectorialPart);
+        coord.Multiply(t.LinearPart);
         return new Vector3D(coord);
     }
 
@@ -370,7 +370,7 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
         }
         else
         {
-            coord.Multiply(transformation.VectorialPart);
+            coord.Multiply(transformation.LinearPart);
         }
         return new Vector3D(coord);
     }
@@ -388,7 +388,7 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
     public static double operator *(in Vector3D left, in Vector3D right) => left.Dot(right);
 
     /// <summary>The cross product, as OCCT's <c>operator^</c>.</summary>
-    public static Vector3D operator ^(in Vector3D left, in Vector3D right) => left.Crossed(right);
+    public static Vector3D operator ^(in Vector3D left, in Vector3D right) => left.Cross(right);
 
     /// <summary>Each component multiplied by the scalar.</summary>
     public static Vector3D operator *(in Vector3D v, double scalar) => v.Multiplied(scalar);

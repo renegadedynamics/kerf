@@ -79,8 +79,8 @@ internal static partial class WLineTool
                 // Point has to be added
 
                 Point3D p = wLine.Point(i).Value();
-                double sqDistPrev = pPrev.SquareDistanceTo(pOld);
-                double sqDist = pPrev.SquareDistanceTo(p);
+                double sqDistPrev = pPrev.DistanceSquaredTo(pOld);
+                double sqDist = pPrev.DistanceSquaredTo(p);
 
                 double ratio = (sqDistPrev < Constants.Resolution()) ? 0.0 : 9.0 * sqDist / sqDistPrev;
 
@@ -313,12 +313,12 @@ internal static partial class WLineTool
         Vector2D vec2d = new Vector2D(aBasePnt, aNextPnt);
 
         // d*d = (basevec^(nextpnt-basepnt))**2 / basevec**2
-        double sqMag = aBaseVec.SquareMagnitude;
+        double sqMag = aBaseVec.MagnitudeSquared;
         if (sqMag < global::Kerf.Engine.Foundation.Precision.SquareComputational())
         {
             return false;
         }
-        double cross = vec2d.Crossed(aBaseVec);
+        double cross = vec2d.Cross(aBaseVec);
         double squareDist = cross * cross / sqMag;
 
         return (squareDist <= aSquareMaxDist);
@@ -330,12 +330,12 @@ internal static partial class WLineTool
         Vector3D vec = new Vector3D(aBasePnt, aNextPnt);
 
         // d*d = (basevec^(nextpnt-basepnt))**2 / basevec**2
-        double sqMag = aBaseVec.SquareMagnitude;
+        double sqMag = aBaseVec.MagnitudeSquared;
         if (sqMag < global::Kerf.Engine.Foundation.Precision.SquareComputational())
         {
             return false;
         }
-        double squareDist = vec.CrossSquareMagnitude(aBaseVec) / sqMag;
+        double squareDist = vec.CrossMagnitudeSquared(aBaseVec) / sqMag;
 
         return (squareDist <= aSquareMaxDist);
     }
@@ -390,7 +390,7 @@ internal static partial class WLineTool
         Vector2D base2dVec2 = new Vector2D(uonS2[1] - uonS2[0], vonS2[1] - vonS2[0]);
         Point3D base3dPnt = wLine.Point(1).Value();
         Vector3D base3dVec = new Vector3D(wLine.Point(1).Value(), wLine.Point(2).Value());
-        double prevStep = base3dVec.SquareMagnitude;
+        double prevStep = base3dVec.MagnitudeSquared;
 
         // Choose base tolerance and scale it to pipe algorithm.
         double baseTolerance = global::Kerf.Engine.Foundation.Precision.Approximation();
@@ -443,7 +443,7 @@ internal static partial class WLineTool
                 if (Min(stepOnS1, stepOnS2) >= limitCoeff * Max(stepOnS1, stepOnS2))
                 {
                     // Set hash flag to "Delete" state.
-                    double currStep = base3dPnt.SquareDistanceTo(pnt3d);
+                    double currStep = base3dPnt.DistanceSquaredTo(pnt3d);
                     double sqrRatio = 0.0;
                     if (!isPlanePlane)
                     {
@@ -488,7 +488,7 @@ internal static partial class WLineTool
                 base3dPnt = wLine.Point(i - 1).Value();
                 base3dVec = new Vector3D(wLine.Point(i - 1).Value(), wLine.Point(i).Value());
 
-                prevStep = base3dVec.SquareMagnitude;
+                prevStep = base3dVec.MagnitudeSquared;
 
                 nbPnt++;
             }
@@ -812,9 +812,9 @@ internal static partial class WLineTool
         }
 
         Vector3D v13 = new Vector3D(p1, p3);
-        double sq13 = v13.SquareMagnitude;
+        double sq13 = v13.MagnitudeSquared;
 
-        return (v12f.CrossSquareMagnitude(v13) < 1.0e-4 * sq13 * sq13);
+        return (v12f.CrossMagnitudeSquared(v13) < 1.0e-4 * sq13 * sq13);
     }
 
     /// <summary>
@@ -897,8 +897,8 @@ internal static partial class WLineTool
                 PntOn2S pntFWL2 = wLine2.Point(1);
                 PntOn2S pntLWL2 = wLine2.Point(nbPntsWL2);
 
-                double sqDistF = pntFWL1.Value().SquareDistanceTo(pntFWL2.Value());
-                double sqDistL = pntFWL1.Value().SquareDistanceTo(pntLWL2.Value());
+                double sqDistF = pntFWL1.Value().DistanceSquaredTo(pntFWL2.Value());
+                double sqDistL = pntFWL1.Value().DistanceSquaredTo(pntLWL2.Value());
 
                 double sqMinFDist = Min(sqDistF, sqDistL);
                 if (sqMinFDist < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
@@ -912,8 +912,8 @@ internal static partial class WLineTool
                     }
                 }
 
-                sqDistF = pntLWL1.Value().SquareDistanceTo(pntFWL2.Value());
-                sqDistL = pntLWL1.Value().SquareDistanceTo(pntLWL2.Value());
+                sqDistF = pntLWL1.Value().DistanceSquaredTo(pntFWL2.Value());
+                sqDistL = pntLWL1.Value().DistanceSquaredTo(pntLWL2.Value());
 
                 double sqMinLDist = Min(sqDistF, sqDistL);
                 if (sqMinLDist < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
@@ -965,8 +965,8 @@ internal static partial class WLineTool
 
                 if (isFirstConnected)
                 {
-                    double sqDistF = pntFWL1.Value().SquareDistanceTo(pntFWL2.Value());
-                    double sqDistL = pntFWL1.Value().SquareDistanceTo(pntLWL2.Value());
+                    double sqDistF = pntFWL1.Value().DistanceSquaredTo(pntFWL2.Value());
+                    double sqDistL = pntFWL1.Value().DistanceSquaredTo(pntLWL2.Value());
                     bool isFM = (sqDistF < sqDistL);
 
                     PntOn2S pt1 = wLine1.Point(2);
@@ -1001,8 +1001,8 @@ internal static partial class WLineTool
                 }
                 else // if (isLastConnected)
                 {
-                    double sqDistF = pntLWL1.Value().SquareDistanceTo(pntFWL2.Value());
-                    double sqDistL = pntLWL1.Value().SquareDistanceTo(pntLWL2.Value());
+                    double sqDistF = pntLWL1.Value().DistanceSquaredTo(pntFWL2.Value());
+                    double sqDistL = pntLWL1.Value().DistanceSquaredTo(pntLWL2.Value());
 
                     bool isFM = (sqDistF < sqDistL);
                     PntOn2S pt1 = wLine1.Point(nbPntsWL1 - 1);

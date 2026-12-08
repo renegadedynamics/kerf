@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepExtrema;
 
 /// <summary>
-/// Decision 5001: an edge's proved gap on a plane, whose pcurve is projected for each call and not stored, is kept with the
+/// Decision 7801: an edge's proved gap on a plane, whose pcurve is projected for each call and not stored, is kept with the
 /// edge by everything the projection and the proof read (the curve, its placement and range, the plane and its placement).
 /// The kept figure is the one proved afresh, bit for bit, on one thread or several; another placement has its own; and the
 /// cache keeps nothing alive.
@@ -27,7 +27,7 @@ public class PlaneGapsTests
     {
         double a = Math.Asin(0.75);
         Point3D right = new(20 * Math.Cos(a), -15, 0), left = new(-20 * Math.Cos(a), -15, 0);
-        Face d = Face.FromWire(Wire.FromEdges([Edge.Arc(CircleAt(0, 0, 20), -a, Math.PI + a).Value, Edge.Line(left, right).Value]).Value, onlyPlane: true).Value;
+        Face d = Face.FromWire(Wire.FromEdges([Edge.Arc(CircleAt(0, 0, 20), -a, Math.PI + a).Value, Edge.Line(left, right).Value]).Value, planarOnly: true).Value;
         return d.Extrude(new Vector3D(0, 0, 10)).Value.Shape;
     }
 
@@ -37,10 +37,10 @@ public class PlaneGapsTests
     private static List<(Kerf.Topology.Edge Edge, Kerf.Topology.Face Face)> Projected(Shape shape)
     {
         var pairs = new List<(Kerf.Topology.Edge, Kerf.Topology.Face)>();
-        for (var faces = new Explorer(shape, ShapeType.Face); faces.More(); faces.Next())
+        for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             Kerf.Topology.Face face = ShapeCasts.Face(faces.Current());
-            for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+            for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 Kerf.Topology.Edge edge = ShapeCasts.Edge(edges.Current());
                 if (Tool.CurveOnSurface(edge, face, out _, out _, out bool stored) is not null && !stored)
@@ -52,7 +52,7 @@ public class PlaneGapsTests
         return pairs;
     }
 
-    // The gap proved afresh, as the code did before decision 5001 (the edges here aren't closed on their faces)
+    // The gap proved afresh, as the code did before decision 7801 (the edges here aren't closed on their faces)
     private static double Afresh(in Kerf.Topology.Edge edge, in Kerf.Topology.Face face)
     {
         Assert.False(Tool.IsClosed(edge, face));
@@ -91,8 +91,8 @@ public class PlaneGapsTests
         [
             .. points.Select(p =>
             {
-                DistanceResult d = Vertex.At(p).Distance(shape).Value;
-                return (d.Value, d.Allowance);
+                DistanceResult d = Vertex.VertexAt(p).Distance(shape).Value;
+                return (d.Value, d.Uncertainty);
             }),
         ];
         Shape part = Part();

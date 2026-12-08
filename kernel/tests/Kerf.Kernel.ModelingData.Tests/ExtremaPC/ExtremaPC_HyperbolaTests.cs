@@ -85,7 +85,7 @@ public class ExtremaPC_HyperbolaTest
         // Verify the point is on the hyperbola
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnHyper = global::Kerf.Engine.Geometry.ElCLib.Value(aResult[aMinIdx].Parameter, aHyperbola);
-        double aExpectedSq = aPoint.SquareDistanceTo(aPtOnHyper);
+        double aExpectedSq = aPoint.DistanceSquaredTo(aPtOnHyper);
         Assert.Equal(aExpectedSq, aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
@@ -105,7 +105,7 @@ public class ExtremaPC_HyperbolaTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnHyper = global::Kerf.Engine.Geometry.ElCLib.Value(aResult[aMinIdx].Parameter, aHyperbola);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnHyper), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnHyper), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnHyper), aResult[aMinIdx].SquareDistance, THE_TOL);
 
         // For negative Y, parameter should be negative
         Assert.True(aResult[aMinIdx].Parameter < 0.0);
@@ -254,7 +254,7 @@ public class ExtremaPC_HyperbolaTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnHyper = global::Kerf.Engine.Geometry.ElCLib.Value(aResult[aMinIdx].Parameter, aHyperbola);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnHyper), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnHyper), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnHyper), aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public class ExtremaPC_HyperbolaTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnHyper = global::Kerf.Engine.Geometry.ElCLib.Value(aResult[aMinIdx].Parameter, aHyperbola);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnHyper), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnHyper), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnHyper), aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
     //==================================================================================================
@@ -379,7 +379,7 @@ public class ExtremaPC_HyperbolaTest
         int aMinIdx = aResult.MinIndex();
         Point3D aPtOnHyper = global::Kerf.Engine.Geometry.ElCLib.Value(aResult[aMinIdx].Parameter, aHyperbola);
         Assert.Equal(0.0, aResult[aMinIdx].Point.DistanceTo(aPtOnHyper), THE_TOL);
-        Assert.Equal(aPoint.SquareDistanceTo(aPtOnHyper), aResult[aMinIdx].SquareDistance, THE_TOL);
+        Assert.Equal(aPoint.DistanceSquaredTo(aPtOnHyper), aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 
     //==================================================================================================
@@ -466,7 +466,7 @@ public class ExtremaPC_HyperbolaTest
 
         // Verify distance matches point distance
         int aMinIdx = aResult.MinIndex();
-        double aComputedSq = aPoint.SquareDistanceTo(aResult[aMinIdx].Point);
+        double aComputedSq = aPoint.DistanceSquaredTo(aResult[aMinIdx].Point);
         Assert.Equal(aComputedSq, aResult[aMinIdx].SquareDistance, THE_TOL);
     }
 }

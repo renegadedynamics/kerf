@@ -63,7 +63,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
 
             // Through the operation, which skips, against no clean and then the clean
             Part made = Extrude(profile, depth).Value;
-            Part unclean = Extrude(profile, depth, new ExtrudeOptions { Clean = false }).Value;
+            Part unclean = Extrude(profile, depth, new ModelExtrudeOptions { Clean = false }).Value;
             var byHand = unclean.Solids().Select(s => (Shape)s.Clean()).ToList();
             Assert.True(Text(made.Solids().Select(s => (Shape)s)) == Text(byHand), $"{what}, depth {depth}: not the same shape");
 
@@ -125,7 +125,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             yield return ($"mixed {i}", mixed);
             yield return ($"mixed {i}, placed", (Face)mixed.Moved(new Location(new Plane(new Point3D(random.NextDouble() * 500, -300, 40), new Vector3D(random.NextDouble() - 0.5, 1, 0), new Vector3D(0.1, 0.2, 1)))));
             if (i % 5 == 0)
-                yield return ($"mixed {i}, mirrored", mixed.Mirror(Plane.YZ));
+                yield return ($"mixed {i}, mirrored", mixed.Mirrored(Plane.YZ));
         }
 
         // Neighbours nearly on one line, from plainly not to within rounding, and the point of the margin between
@@ -232,9 +232,9 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             ("hexagon", new RegularPolygon(10, 6)),
             ("rectangle less circle", new Rectangle(40, 30) - new Circle(5)),
             ("circle less rectangle", new Circle(60) - new Rectangle(40, 30)),
-            ("two squares fused, in line", new Rectangle(10, 10) + new Pos(10, 0.0) * new Rectangle(10, 10)),
-            ("square fused off line", new Rectangle(10, 10) + new Pos(10, 3.0) * new Rectangle(10, 10)),
-            ("half circle", new Circle(9) - new Pos(0, -10.0) * new Rectangle(30, 20)),
+            ("two squares fused, in line", new Rectangle(10, 10) + new Translation(10, 0.0) * new Rectangle(10, 10)),
+            ("square fused off line", new Rectangle(10, 10) + new Translation(10, 3.0) * new Rectangle(10, 10)),
+            ("half circle", new Circle(9) - new Translation(0, -10.0) * new Rectangle(30, 20)),
             ("ellipse less circle", new Ellipse(20, 10) - new Circle(2)),
         })
         {
@@ -299,15 +299,15 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
     {
         Face rectangle = new Rectangle(20, 10).Faces()[0];
         Face split = FaceOf(Arc(5, 0, 0, 5, -5, 0), Arc(-5, 0, 0, -5, 5, 0));
-        Shape target = new Pos(0.0, 0.0, 30.0) * new Box(100, 100, 5);
+        Shape target = new Translation(0.0, 0.0, 30.0) * new Box(100, 100, 5);
         foreach (Face face in new[] { rectangle, split })
         {
-            foreach (var (name, options) in new (string, ExtrudeOptions)[]
+            foreach (var (name, options) in new (string, ModelExtrudeOptions)[]
             {
-                ("both", new ExtrudeOptions { Both = true }),
-                ("taper", new ExtrudeOptions { Taper = 5 }),
-                ("skew", new ExtrudeOptions { Direction = new Vector3D(1, 0, 3) }),
-                ("skew both", new ExtrudeOptions { Direction = new Vector3D(1, 0, 3), Both = true }),
+                ("both", new ModelExtrudeOptions { BothDirections = true }),
+                ("taper", new ModelExtrudeOptions { Taper = 5 }),
+                ("skew", new ModelExtrudeOptions { Direction = new Vector3D(1, 0, 3) }),
+                ("skew both", new ModelExtrudeOptions { Direction = new Vector3D(1, 0, 3), BothDirections = true }),
             })
             {
                 Part made = Extrude(face, 10, options).Value;
@@ -318,7 +318,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             foreach (Until until in new[] { Until.Next, Until.Last })
             {
                 Part made = Extrude(face, until, target).Value;
-                Part unclean = Extrude(face, until, target, new ExtrudeOptions { Clean = false }).Value;
+                Part unclean = Extrude(face, until, target, new ModelExtrudeOptions { Clean = false }).Value;
                 Assert.True(Text(made.Solids().Select(s => (Shape)s)) == Text(unclean.Solids().Select(s => (Shape)s.Clean())), until.ToString());
             }
         }

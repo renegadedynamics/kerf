@@ -52,13 +52,13 @@ public class GC_ConstructionsTests
         // three points on x^2 + y^2 = 25 at height 4
         CircleCurve3D aThree = new MakeCircle(new Point3D(5, 0, 4), new Point3D(3, 4, 4), new Point3D(-5, 0, 4)).Value();
         Near(5, aThree.Radius);
-        Near(new Point3D(0, 0, 4), aThree.Circle.Location);
+        Near(new Point3D(0, 0, 4), aThree.Circle.Origin);
         Assert.Equal(ColinearPoints, new MakeCircle(new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0)).Status());
 
         // a centre and a normal; a centre and a point on the axis: both planes z = 3 about (1, 1, 3)
         Point3D aCentre = new(1, 1, 3);
         CircleCurve3D aNormal = new MakeCircle(aCentre, Z, 2).Value();
-        Near(aCentre, aNormal.Circle.Location);
+        Near(aCentre, aNormal.Circle.Origin);
         Near(2, aNormal.Radius);
         Assert.True(aNormal.Circle.Axis.Direction.IsParallel(Z, 1e-12));
         CircleCurve3D anAxis = new MakeCircle(aCentre, new Point3D(1, 1, 8), 2).Value();
@@ -341,12 +341,12 @@ public class GC_ConstructionsTests
 
         // a directrix and a focus: the focal length is half their distance, the apex midway
         ParabolaCurve2D aDirectrix = new MakeParabola2d(new Axis2D(new Point2D(-2, 0), new Direction2D(0, 1)), new Point2D(2, 0)).Value();
-        Near(2, aDirectrix.Focal);
+        Near(2, aDirectrix.FocalLength);
         Near(O2, aDirectrix.Value(0));
 
         // a focus and an apex
         ParabolaCurve2D aFocus = new MakeParabola2d(new Point2D(2, 0), O2).Value();
-        Near(2, aFocus.Focal);
+        Near(2, aFocus.FocalLength);
         Near(O2, aFocus.Value(0));
 
         Assert.Equal(NullFocusLength, new MakeParabola2d(XY2, -2).Status());
@@ -416,17 +416,17 @@ public class GC_ConstructionsTests
     {
         // ax + by + cz + d = 0: z = 3
         PlaneSurface anEquation = new MakePlane(0, 0, 1, -3).Value();
-        Near(3, anEquation.Plane.Location.Z);
+        Near(3, anEquation.Plane.Origin.Z);
         Assert.True(anEquation.Plane.Axis.Direction.IsParallel(Z, 1e-12));
 
         Plane3D aPlane = new(new CoordinateSystem(XY));
-        Near(0, ((PlaneSurface)new MakePlane(aPlane)).Plane.Location.Z);
+        Near(0, ((PlaneSurface)new MakePlane(aPlane)).Plane.Origin.Z);
         Near(2, new MakePlane(aPlane, new Point3D(5, 5, 2)).Value().Plane.DistanceTo(O));
         // a signed distance along the plane's normal
-        Near(new Point3D(0, 0, 4).Z, new MakePlane(aPlane, 4).Value().Plane.Location.Z);
-        Near(-4, new MakePlane(aPlane, -4).Value().Plane.Location.Z);
-        Near(new Point3D(1, 2, 3), new MakePlane(new Point3D(1, 2, 3), Z).Value().Plane.Location);
-        Near(new Point3D(0, 0, 0), new MakePlane(ZAxis).Value().Plane.Location);
+        Near(new Point3D(0, 0, 4).Z, new MakePlane(aPlane, 4).Value().Plane.Origin.Z);
+        Near(-4, new MakePlane(aPlane, -4).Value().Plane.Origin.Z);
+        Near(new Point3D(1, 2, 3), new MakePlane(new Point3D(1, 2, 3), Z).Value().Plane.Origin);
+        Near(new Point3D(0, 0, 0), new MakePlane(ZAxis).Value().Plane.Origin);
 
         // three points of z = 7, anticlockwise from above
         Plane3D aThree = new MakePlane(new Point3D(0, 0, 7), new Point3D(1, 0, 7), new Point3D(0, 1, 7)).Value().Plane;
@@ -458,12 +458,12 @@ public class GC_ConstructionsTests
 
         // radius 3 at P1 to radius 1 at P2, 4 along: the semi-angle closes towards P2
         ConicalSurface aRadii = new MakeConicalSurface(O, new Point3D(0, 0, 4), 3, 1).Value();
-        Near(3, aRadii.RefRadius);
+        Near(3, aRadii.ReferenceRadius);
         Near(Math.Atan(-2.0 / 4.0), aRadii.SemiAngle);
 
         // the same cone by the points at those radii
         ConicalSurface aPoints = new MakeConicalSurface(O, new Point3D(0, 0, 4), new Point3D(3, 0, 0), new Point3D(0, 1, 4)).Value();
-        Near(3, aPoints.RefRadius);
+        Near(3, aPoints.ReferenceRadius);
         Near(Math.Abs(Math.Atan(-2.0 / 4.0)), Math.Abs(aPoints.SemiAngle));
         Near(1, aPoints.Value(0, Math.Sqrt(20)).DistanceTo(new Point3D(0, 0, 4)));
 

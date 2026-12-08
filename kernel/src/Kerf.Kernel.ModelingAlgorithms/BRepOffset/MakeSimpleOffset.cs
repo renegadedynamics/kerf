@@ -234,7 +234,7 @@ internal sealed class MakeSimpleOffset
     /// <summary>The maximal offset value that keeps the result's tolerance below <paramref name="expectedToler"/>.</summary>
     public double GetSafeOffset(double expectedToler)
     {
-        if (_inputShape.IsNull)
+        if (_inputShape.IsDefault)
         {
             return 0.0; // Input shape is null.
         }
@@ -246,7 +246,7 @@ internal sealed class MakeSimpleOffset
         }
 
         double maxTol = 0.0;
-        maxTol = Tool.MaxTolerance(_inputShape, ShapeType.Vertex);
+        maxTol = Tool.MaxTolerance(_inputShape, ShapeKind.Vertex);
 
         // OCCT: a shape without sharp junctions has myMaxAngle 0 (recomputed on every call): the division gives an
         // infinite (or NaN) offset
@@ -264,7 +264,7 @@ internal sealed class MakeSimpleOffset
         Clear();
 
         // Check shape existence.
-        if (_inputShape.IsNull)
+        if (_inputShape.IsDefault)
         {
             _error = SimpleOffsetStatus.NullInputShape;
             return;
@@ -309,7 +309,7 @@ internal sealed class MakeSimpleOffset
 
         // Fix degeneracy. Degenerated edge should be mapped to the degenerated.
         var bb = new BrepBuilder();
-        var expSE = new Explorer(_shape, ShapeType.Edge);
+        var expSE = new Explorer(_shape, ShapeKind.Edge);
         for (; expSE.More(); expSE.Next())
         {
             Edge currEdge = ShapeCasts.Edge(expSE.Current());
@@ -415,7 +415,7 @@ internal sealed class MakeSimpleOffset
             // take derivatives of surfaces at the same u, and compute normals
             c2d1.D0(u, out p);
             hs1.D1(p.X, p.Y, out pp1, out du1, out dv1);
-            d1 = (du1.Crossed(dv1));
+            d1 = (du1.Cross(dv1));
             norm = d1.Magnitude;
             if (norm > 1.0e-12)
             {
@@ -432,7 +432,7 @@ internal sealed class MakeSimpleOffset
 
             c2d2.D0(u, out p);
             hs2.D1(p.X, p.Y, out pp2, out du2, out dv2);
-            d2 = (du2.Crossed(dv2));
+            d2 = (du2.Cross(dv2));
             norm = d2.Magnitude;
             if (norm > 1.0e-12)
             {
@@ -462,7 +462,7 @@ internal sealed class MakeSimpleOffset
     private static void ComputeMaxAngleOnShape(in Shape s, ref double resAngle)
     {
         var m = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(s, ShapeType.Edge, ShapeType.Face, m);
+        Exploration.MapShapesAndAncestors(s, ShapeKind.Edge, ShapeKind.Face, m);
         var it = new NCollection_List<Shape>.Iterator();
         var ex = new Explorer();
         Face f1 = new(), f2 = new();
@@ -475,7 +475,7 @@ internal sealed class MakeSimpleOffset
             f1.Nullify();
             for (it.Initialize(m.ValueAt(i)); it.More() && !found; it.Next())
             {
-                if (f1.IsNull)
+                if (f1.IsDefault)
                 {
                     f1 = ShapeCasts.Face(it.Value());
                 }
@@ -488,11 +488,11 @@ internal sealed class MakeSimpleOffset
                     }
                 }
             }
-            if (!found && !f1.IsNull)
+            if (!found && !f1.IsDefault)
             { // is it a sewing edge?
                 Orientation orE = e.Orientation;
                 Edge curE;
-                for (ex.Init(f1, ShapeType.Edge); ex.More() && !found; ex.Next())
+                for (ex.Init(f1, ShapeKind.Edge); ex.More() && !found; ex.Next())
                 {
                     curE = ShapeCasts.Edge(ex.Current());
                     if (e.IsSame(curE) && orE != curE.Orientation)
@@ -544,20 +544,20 @@ internal sealed class MakeSimpleOffset
         Compound freeWires = fb.InternalGetClosedWires();
 
         // Build linear faces on each edge and its image.
-        var expCW = new Explorer(freeWires, ShapeType.Wire);
+        var expCW = new Explorer(freeWires, ShapeKind.Wire);
         for (; expCW.More(); expCW.Next())
         {
             Wire curWire = ShapeCasts.Wire(expCW.Current());
 
             // Iterate over outer edges in outer wires.
-            var expWE = new Explorer(curWire, ShapeType.Edge);
+            var expWE = new Explorer(curWire, ShapeKind.Edge);
             for (; expWE.More(); expWE.Next())
             {
                 Edge curEdge = ShapeCasts.Edge(expWE.Current());
 
                 Face newFace = BuildWallFace(curEdge);
 
-                if (newFace.IsNull)
+                if (newFace.IsDefault)
                 {
                     _error = SimpleOffsetStatus.ErrorWallFaceComputation;
                     return false;
@@ -570,7 +570,7 @@ internal sealed class MakeSimpleOffset
         // Update edges from wall faces.
         var sfe = new EdgeFixer();
         sfe.SetContext(_reShape);
-        var expCE = new Explorer(newFaces, ShapeType.Edge);
+        var expCE = new Explorer(newFaces, ShapeKind.Edge);
         for (; expCE.More(); expCE.Next())
         {
             // Fix same parameter and same range flags.
@@ -583,21 +583,21 @@ internal sealed class MakeSimpleOffset
         bb.MakeCompound(ref resCompound);
 
         // Add old faces the result.
-        var expSF = new Explorer(_shape, ShapeType.Face);
+        var expSF = new Explorer(_shape, ShapeKind.Face);
         for (; expSF.More(); expSF.Next())
         {
             bb.Add(resCompound, expSF.Current());
         }
 
         // Add new faces the result.
-        expSF.Init(_resShape, ShapeType.Face);
+        expSF.Init(_resShape, ShapeKind.Face);
         for (; expSF.More(); expSF.Next())
         {
             bb.Add(resCompound, expSF.Current());
         }
 
         // Add wall faces to the result.
-        var expCF = new Explorer(newFaces, ShapeType.Face);
+        var expCF = new Explorer(newFaces, ShapeKind.Face);
         for (; expCF.More(); expCF.Next())
         {
             Face f = ShapeCasts.Face(expCF.Current());
@@ -612,11 +612,11 @@ internal sealed class MakeSimpleOffset
         quilt.Add(resCompound);
         Shape shells = quilt.InternalShells();
 
-        var expSSh = new Explorer(shells, ShapeType.Shell);
+        var expSSh = new Explorer(shells, ShapeKind.Shell);
         Shell resShell = new();
         for (; expSSh.More(); expSSh.Next())
         {
-            if (!resShell.IsNull)
+            if (!resShell.IsDefault)
             {
                 // Shell is not null -> explorer contains two or more shells.
                 _error = SimpleOffsetStatus.ErrorInvalidNbShells;
@@ -738,7 +738,7 @@ internal sealed class MakeSimpleOffset
         {
         }
 
-        if (f.IsNull) // Exception in face maker or result is not computed.
+        if (f.IsDefault) // Exception in face maker or result is not computed.
         {
             // Build using thrusections.
             bool toReverse = false;
@@ -768,7 +768,7 @@ internal sealed class MakeSimpleOffset
             if (wall1.IsSame(wall2))
             {
                 bb.UpdateEdge(wall1, line2d, line2d2, theSurf, loc, global::Kerf.Engine.Foundation.Precision.Confusion());
-                Curve3D bSplC34 = theSurf.UIso(uf);
+                Curve3D bSplC34 = theSurf.UIsoCurve(uf);
                 bb.UpdateEdge(wall1, bSplC34, global::Kerf.Engine.Foundation.Precision.Confusion());
                 bb.Range(wall1, vf, vl);
             }
@@ -782,10 +782,10 @@ internal sealed class MakeSimpleOffset
                 bb.Range(wall1, theSurf, loc, vf, vl);
                 bb.UpdateEdge(wall2, line2d2, theSurf, loc, global::Kerf.Engine.Foundation.Precision.Confusion());
                 bb.Range(wall2, theSurf, loc, vf, vl);
-                Curve3D bSplC3 = theSurf.UIso(uonV2);
+                Curve3D bSplC3 = theSurf.UIsoCurve(uonV2);
                 bb.UpdateEdge(wall1, bSplC3, global::Kerf.Engine.Foundation.Precision.Confusion());
                 bb.Range(wall1, vf, vl, true); // only for 3d curve
-                Curve3D bSplC4 = theSurf.UIso(uonV1);
+                Curve3D bSplC4 = theSurf.UIsoCurve(uonV1);
                 bb.UpdateEdge(wall2, bSplC4, global::Kerf.Engine.Foundation.Precision.Confusion());
                 bb.Range(wall2, vf, vl, true); // only for 3d curve
             }
@@ -820,7 +820,7 @@ internal sealed class MakeSimpleOffset
             res = _overlay.Final(res);
         }
 
-        if (res.IsNull)
+        if (res.IsDefault)
         {
             return res;
         }

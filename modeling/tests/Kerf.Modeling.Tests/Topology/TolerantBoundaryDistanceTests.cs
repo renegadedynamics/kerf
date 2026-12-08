@@ -126,8 +126,8 @@ public class TolerantBoundaryDistanceTests
         Result<DistanceResult> measured = MeasureOperations.Distance(flank, (Shape)face);
         Assert.True(measured.IsSuccess);
         DistanceResult d = measured.Value;
-        Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Allowance <= truth + 1e-9,
-                    $"ε {eps}, tilt {tilt}: {d.Value:E3} with an allowance of {d.Allowance:E3}, unwarned, where the truth is at most {truth:E3}");
+        Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Uncertainty <= truth + 1e-9,
+                    $"ε {eps}, tilt {tilt}: {d.Value:E3} with an allowance of {d.Uncertainty:E3}, unwarned, where the truth is at most {truth:E3}");
     }
 
     // A rectangle w by h on the plane through o along x and y, bounded by its pcurves; each side's curve is its pcurve's
@@ -137,7 +137,7 @@ public class TolerantBoundaryDistanceTests
     private static Face Rectangle(Point3D o, Vector3D x, Vector3D y, double w, double h, double[] inward, double? stated = null)
     {
         var builder = new BrepBuilder();
-        var plane = new PlaneSurface(new CoordinateSystem(o, new Direction3D(x.Crossed(y)), new Direction3D(x)));
+        var plane = new PlaneSurface(new CoordinateSystem(o, new Direction3D(x.Cross(y)), new Direction3D(x)));
         var face = new Face();
         builder.MakeFace(ref face, plane, 1e-7);
         double Tol(double gap) => stated ?? Math.Max(1e-7, 1.5 * gap);
@@ -229,8 +229,8 @@ public class TolerantBoundaryDistanceTests
             // The curves lie inside the region, so a pair found is never nearer than the truth; and the proof never
             // claims more than the truth unless the result says so
             Assert.True(d.Value >= apart - 1e-12, $"{kind}: {d.Value} is nearer than the truth");
-            Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Allowance <= apart + 1e-12,
-                        $"{kind}, gap {gap}: {d.Value:E6} with an allowance of {d.Allowance:E3}, unwarned, where the truth is {apart}");
+            Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Uncertainty <= apart + 1e-12,
+                        $"{kind}, gap {gap}: {d.Value:E6} with an allowance of {d.Uncertainty:E3}, unwarned, where the truth is {apart}");
         }
     }
 
@@ -244,7 +244,7 @@ public class TolerantBoundaryDistanceTests
         Result<DistanceResult> measured = MeasureOperations.Distance((Shape)plate, wall);
         Assert.Empty(measured.Diagnostics);
         Assert.Equal(0.002, measured.Value.Value, 12);
-        Assert.InRange(measured.Value.Allowance, 0, 1e-6);
+        Assert.InRange(measured.Value.Uncertainty, 0, 1e-6);
     }
 
     [Fact]
@@ -262,7 +262,7 @@ public class TolerantBoundaryDistanceTests
         Result<DistanceResult> measured = MeasureOperations.Distance(near, far);
         Assert.Empty(measured.Diagnostics);
         Assert.Equal(0.0015, measured.Value.Value, 12);
-        Assert.InRange(measured.Value.Allowance, 0, 1e-6);
+        Assert.InRange(measured.Value.Uncertainty, 0, 1e-6);
     }
 
     // The gap between an edge's curve and its pcurve's points on the face, sampled densely (a measurement, not a proof)
@@ -276,7 +276,7 @@ public class TolerantBoundaryDistanceTests
         {
             double t = f + (l - f) * k / 20000.0;
             Point2D uv = pc.Value(t);
-            most = Math.Max(most, c3.Value(t).Transformed(cl.Transformation).DistanceTo(s.Value(uv.X, uv.Y).Transformed(sl.Transformation)));
+            most = Math.Max(most, c3.Value(t).Transformed(cl.Transform).DistanceTo(s.Value(uv.X, uv.Y).Transformed(sl.Transform)));
         }
 
         return most;
@@ -367,8 +367,8 @@ public class TolerantBoundaryDistanceTests
             {
                 Result<DistanceResult> measured = MeasureOperations.Distance(x, y);
                 DistanceResult d = measured.Value;
-                Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Allowance <= below + 1e-12,
-                            $"{d.Value:E4} with an allowance of {d.Allowance:E3}, unwarned, where the truth is at most {below}");
+                Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Uncertainty <= below + 1e-12,
+                            $"{d.Value:E4} with an allowance of {d.Uncertainty:E3}, unwarned, where the truth is at most {below}");
             }
         }
     }
@@ -423,8 +423,8 @@ public class TolerantBoundaryDistanceTests
         {
             Result<DistanceResult> measured = MeasureOperations.Distance(p, q);
             DistanceResult d = measured.Value;
-            Assert.True(d.IsInnerSolution || measured.Diagnostics.Length > 0 || d.Value - d.Allowance <= 1e-12,
-                        $"{d.Value:E3} with an allowance of {d.Allowance:E3}, unwarned, where the truth is 0");
+            Assert.True(d.IsInside || measured.Diagnostics.Length > 0 || d.Value - d.Uncertainty <= 1e-12,
+                        $"{d.Value:E3} with an allowance of {d.Uncertainty:E3}, unwarned, where the truth is 0");
         }
     }
 
@@ -443,8 +443,8 @@ public class TolerantBoundaryDistanceTests
         {
             Result<DistanceResult> measured = MeasureOperations.Distance(x, y);
             DistanceResult d = measured.Value;
-            Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Allowance <= 0.002 + 1e-12,
-                        $"{d.Value:E6} with an allowance of {d.Allowance:E3}, unwarned, where the truth is 0.002");
+            Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Uncertainty <= 0.002 + 1e-12,
+                        $"{d.Value:E6} with an allowance of {d.Uncertainty:E3}, unwarned, where the truth is 0.002");
         }
     }
 
@@ -539,8 +539,8 @@ public class TolerantBoundaryDistanceTests
         {
             Result<DistanceResult> measured = MeasureOperations.Distance(x, y);
             DistanceResult d = measured.Value;
-            Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Allowance <= truth + 1e-12,
-                        $"{d.Value:E6} with an allowance of {d.Allowance:E3}, unwarned, where the truth is at most {truth}");
+            Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Uncertainty <= truth + 1e-12,
+                        $"{d.Value:E6} with an allowance of {d.Uncertainty:E3}, unwarned, where the truth is at most {truth}");
         }
     }
 

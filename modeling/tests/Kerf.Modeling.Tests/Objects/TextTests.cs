@@ -44,21 +44,21 @@ public sealed class TextTests : IDisposable
     private static void AssertBox(ModelShape shape, double xMin, double yMin, double xMax, double yMax)
     {
         var box = shape.Bounds();
-        Assert.Equal(xMin, box.Min.X, 1e-9);
-        Assert.Equal(yMin, box.Min.Y, 1e-9);
-        Assert.Equal(xMax, box.Max.X, 1e-9);
-        Assert.Equal(yMax, box.Max.Y, 1e-9);
+        Assert.Equal(xMin, box.Minimum.X, 1e-9);
+        Assert.Equal(yMin, box.Minimum.Y, 1e-9);
+        Assert.Equal(xMax, box.Maximum.X, 1e-9);
+        Assert.Equal(yMax, box.Maximum.Y, 1e-9);
     }
 
     [Fact]
     public void Text()
     {
         var t = new Text("test", 2);
-        Assert.Equal("test", t.Txt);
+        Assert.Equal("test", t.Content);
         Assert.Equal(2, t.FontSize);
         // Arial where it is installed, else Liberation Sans, with Arial's widths
         bool arial = FontLibrary.System.HasFamily("Arial");
-        Assert.Equal(arial ? "Arial" : "Liberation Sans", t.Font);
+        Assert.Equal(arial ? "Arial" : "Liberation Sans", t.FontName);
         Assert.Equal(arial, t.FontPath is not null);
         Assert.Equal(FontStyle.Regular, t.FontStyle);
         Assert.Equal((TextAlign.Center, TextAlign.Center), t.TextAlign);
@@ -75,13 +75,13 @@ public sealed class TextTests : IDisposable
     {
         using var warnings = Warnings.Capture();
         var text = new Text("test", 2, font: "__missing_build123d_font__");
-        Assert.Equal("Liberation Sans", text.Font);
+        Assert.Equal("Liberation Sans", text.FontName);
         Assert.Null(text.FontPath);
         Assert.Contains("'__missing_build123d_font__' (regular) isn't installed: Liberation Sans", Assert.Single(warnings.Messages), StringComparison.Ordinal);
 
         var made = MakeText("test", 2, font: "__missing_build123d_font__");
         Assert.True(made.IsSuccess);
-        Assert.Equal(FontLibrary.Substituted, Assert.Single(made.Diagnostics).Code);
+        Assert.Equal(FontDiagnostics.Substituted, Assert.Single(made.Diagnostics).Code);
         // The result's warning is its caller's only copy: the scope still holds the constructor's alone (row 3 of the API review)
         Assert.Single(warnings.Messages);
     }
@@ -102,7 +102,7 @@ public sealed class TextTests : IDisposable
     {
         var arc = Edge.MakeThreePointArc(new Point3D(-50, 0, 0), new Point3D(0, 20, 0), new Point3D(50, 0, 0));
         Assert.Equal(4, new Text("test", 10, path: arc).Faces().Count);
-        Assert.Equal(4, new Text("test", 10, align: new Alignment(Align.Max, Align.Max), path: arc).Faces().Count);
+        Assert.Equal(4, new Text("test", 10, align: new Alignment(Align.Maximum, Align.Maximum), path: arc).Faces().Count);
     }
 
     [Fact]
@@ -118,9 +118,9 @@ public sealed class TextTests : IDisposable
         Assert.Equal(186.85000936190286, lines.Faces().Sum(f => f.Area), 1e-9);
         AssertBox(lines, -50.3125001, -0.09765635, -0.439453025, 30.244140625);
 
-        var aligned = new Text("Aligned", 10, fontPath: Liberation, align: new Alignment(Align.Min, Align.Min));
+        var aligned = new Text("Aligned", 10, fontPath: Liberation, align: new Alignment(Align.Minimum, Align.Minimum));
         AssertBox(aligned, 0, 0, 32.6953127, 9.3212892625);
-        Assert.Equal(new Alignment(Align.Min, Align.Min), aligned.Align);
+        Assert.Equal(new Alignment(Align.Minimum, Align.Minimum), aligned.Align);
 
         var turned = new Text("Turned 30", 10, fontPath: Liberation, rotation: 30);
         Assert.Equal(90.36050041516623, turned.Faces().Sum(f => f.Area), 1e-9);
@@ -155,8 +155,8 @@ public sealed class TextTests : IDisposable
         Assert.Equal(11, text.Faces().Count);
         Assert.Equal(42.36591259638468, text.Faces().Sum(f => f.Area), 1e-9);
         var box = text.Bounds();
-        Assert.Equal(15.78193213263008, box.Max.X, 1e-9);
-        Assert.Equal(20.05693017714964, box.Max.Y, 1e-6);   // build123d's 19.856, its dots turned apart
+        Assert.Equal(15.78193213263008, box.Maximum.X, 1e-9);
+        Assert.Equal(20.05693017714964, box.Maximum.Y, 1e-6);   // build123d's 19.856, its dots turned apart
     }
 
     [Fact]
@@ -185,11 +185,11 @@ public sealed class TextTests : IDisposable
         using var warnings = Warnings.Capture();
         var italic = new Text("o", 10, "Kerf Test Glyf", glyf, FontStyle.Italic);
         Assert.Equal(upright.Faces().Sum(f => f.Area), italic.Faces().Sum(f => f.Area), 1e-9); // a shear: OCCT's is 3% smaller
-        Assert.True(italic.Bounds().Max.X > upright.Bounds().Max.X);
+        Assert.True(italic.Bounds().Maximum.X > upright.Bounds().Maximum.X);
         Assert.Contains("no italic style", Assert.Single(warnings.Messages), StringComparison.Ordinal);
         Assert.Equal(FontStyle.Italic, italic.FontStyle);
         // A family the file hasn't is its first font, as build123d chooses
-        Assert.Equal("Kerf Test Glyf", new Text("o", 10, "Another", glyf).Font);
+        Assert.Equal("Kerf Test Glyf", new Text("o", 10, "Another", glyf).FontName);
     }
 
     [Fact]
@@ -197,16 +197,16 @@ public sealed class TextTests : IDisposable
     {
         // build123d draws the font's missing-glyph box, draws nothing for an empty text, and crashes at size 0
         var missing = MakeText("Rate 中", 10, fontPath: Liberation);
-        Assert.Equal(TextShapes.MissingGlyph, missing.Error!.Code);
+        Assert.Equal(FontDiagnostics.MissingGlyph, missing.Error!.Code);
         Assert.Contains("'中' (U+4E2D)", missing.Error.Message, StringComparison.Ordinal);
         var thrown = Assert.Throws<ModelingException>(() => new Text("Rate 中", 10, fontPath: Liberation));
         Assert.Contains("U+4E2D", thrown.Message, StringComparison.Ordinal);
 
-        Assert.Equal(TextShapes.Empty, MakeText("", 10).Error!.Code);
+        Assert.Equal(FontDiagnostics.TextEmpty, MakeText("", 10).Error!.Code);
         Assert.Equal(DiagnosticCode.InvalidInput, MakeText("x", 0).Error!.Code);
 
         File.WriteAllText(Path.Combine(_folder, "broken.ttf"), "This is not a font file, only text.");
-        Assert.Equal(Font.Unsupported, MakeText("x", 10, fontPath: Path.Combine(_folder, "broken.ttf")).Error!.Code);
+        Assert.Equal(FontDiagnostics.Unsupported, MakeText("x", 10, fontPath: Path.Combine(_folder, "broken.ttf")).Error!.Code);
     }
 
     [Fact]

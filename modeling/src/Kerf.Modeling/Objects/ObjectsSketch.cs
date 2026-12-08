@@ -7,11 +7,11 @@ namespace Kerf.Modeling;
 public abstract class BaseSketchObject : Sketch
 {
     /// <summary>A sketch object from a face or compound of faces.</summary>
-    /// <param name="obj">The faces.</param>
+    /// <param name="shape">The faces.</param>
     /// <param name="rotation">An angle in degrees to rotate them about Z.</param>
     /// <param name="align">How to align their bounding box in X and Y; null for no alignment.</param>
-    protected BaseSketchObject(Shape obj, double rotation = 0, Alignment? align = null)
-        : base(Prepare(obj, rotation, align).Select(f => (Shape)f))
+    protected BaseSketchObject(Shape shape, double rotation = 0, Alignment? align = null)
+        : base(Prepare(shape, rotation, align).Select(f => (Shape)f))
     {
         Rotation = rotation;
         MadeFromNothing();
@@ -19,10 +19,10 @@ public abstract class BaseSketchObject : Sketch
 
     private static ShapeList<Face> Prepare(Shape obj, double rotation, Alignment? align)
     {
-        var bounds = obj.Bounds();
+        var bounds = obj.BoxWithWarnings();
         RefuseNoArea(obj, bounds);
         if (align is { } a)
-            obj = obj.Moved(new Location(bounds.ToAlignOffset(TwoAxes(a))));
+            obj = obj.Moved(new Location(bounds.AlignmentOffset(TwoAxes(a))));
         return rotation != 0 ? obj.Moved(new Rotation(0, 0, rotation)).Faces() : obj.Faces();
     }
 
@@ -46,9 +46,9 @@ public abstract class BaseSketchObject : Sketch
         {
             double perimeter = face.Edges().Sum(e => e.Length);
             double width = perimeter > 0 ? 2 * face.Area / perimeter : 0;
-            if (width < Tolerances.Confusion)
-                throw Failures.Wrong(face, Diagnostic.Error(ModelingDiagnostics.ObjectFailed,
-                    $"The face is {Formatting.Number(width)} wide on average (twice its area over its perimeter), under the tolerance of {Formatting.Number(Tolerances.Confusion)}: its sides coincide and it has no area."));
+            if (width < Tolerances.Linear)
+                throw Failures.Wrong(face, Diagnostic.Error(ModelingDiagnostics.ConstructionFailed,
+                    $"The face is {Formatting.Number(width)} wide on average (twice its area over its perimeter), under the tolerance of {Formatting.Number(Tolerances.Linear)}: its sides coincide and it has no area."));
         }
     }
 
@@ -147,7 +147,7 @@ public class Rectangle : BaseSketchObject
     private static Face Make(double width, double height) =>
         width > 0 && height > 0
             ? Face.MakeRect(width, height)
-            : throw Failures.Expected(ModelingDiagnostics.KernelInvalidArgument,
+            : throw Failures.Expected(DiagnosticCode.InvalidArgument,
                                       $"rectangle {Formatting.Number(width)} × {Formatting.Number(height)} failed: The value must be a positive number.");
 
     /// <summary>The size along X.</summary>
@@ -210,10 +210,10 @@ public class RegularPolygon : BaseSketchObject
 {
     /// <summary>A regular polygon, its first vertex at <paramref name="rotation"/> degrees.</summary>
     /// <exception cref="ArgumentException">Fewer than three sides.</exception>
-    public RegularPolygon(double radius, int sideCount, bool majorRadius = true, double rotation = 0, Alignment? align = null)
-        : base(Make(radius, sideCount, majorRadius, rotation, TwoAxes(align ?? Centered)), 0, null)
+    public RegularPolygon(double radius, int sideCount, bool radiusToCorners = true, double rotation = 0, Alignment? align = null)
+        : base(Make(radius, sideCount, radiusToCorners, rotation, TwoAxes(align ?? Centered)), 0, null)
     {
-        Radius = majorRadius ? radius : radius / Math.Cos(Math.PI / sideCount);
+        Radius = radiusToCorners ? radius : radius / Math.Cos(Math.PI / sideCount);
         Apothem = Radius * Math.Cos(Math.PI / sideCount);
         SideCount = sideCount;
         Align = TwoAxes(align ?? Centered);
@@ -374,10 +374,10 @@ public class Superellipse : BaseSketchObject
 {
     /// <summary>A superellipse; above order 2 each quadrant is a spline through <paramref name="pointCount"/> points.</summary>
     /// <exception cref="ArgumentException">The order isn't positive.</exception>
-    public Superellipse(double width, double height, double order = 4, int pointCount = 16, double rotation = 0, Alignment? align = null)
-        : base(Make(width, height, order, pointCount), rotation, align ?? Centered)
+    public Superellipse(double width, double height, double exponent = 4, int pointCount = 16, double rotation = 0, Alignment? align = null)
+        : base(Make(width, height, exponent, pointCount), rotation, align ?? Centered)
     {
-        (Width, Height, SuperOrder, PointCount, Align) = (width, height, order, pointCount, TwoAxes(align ?? Centered));
+        (Width, Height, Exponent, PointCount, Align) = (width, height, exponent, pointCount, TwoAxes(align ?? Centered));
     }
 
     private static Face Make(double width, double height, double order, int pointCount)
@@ -408,8 +408,8 @@ public class Superellipse : BaseSketchObject
             points.Add(new Point3D(0.0, height / 2, 0));
             topRight = Edge.MakeSpline(points);
         }
-        var topLeft = topRight.Mirror(Plane.YZ).Reversed();
-        return Face.Make(Wire.Make([topRight, topLeft, topLeft.Mirror(Plane.XZ).Reversed(), topRight.Mirror(Plane.XZ).Reversed()]));
+        var topLeft = topRight.Mirrored(Plane.YZ).Reversed();
+        return Face.Make(Wire.Make([topRight, topLeft, topLeft.Mirrored(Plane.XZ).Reversed(), topRight.Mirrored(Plane.XZ).Reversed()]));
     }
 
     /// <summary>The width.</summary>
@@ -419,7 +419,7 @@ public class Superellipse : BaseSketchObject
     public double Height { get; }
 
     /// <summary>The order (build123d's <c>order</c>).</summary>
-    public double SuperOrder { get; }
+    public double Exponent { get; }
 
     /// <summary>The number of points per quadrant.</summary>
     public int PointCount { get; }
@@ -538,10 +538,10 @@ public class Triangle : BaseSketchObject
 
     private static Face Make((double a, double b, double c, double angleA, double angleB, double angleC) t)
     {
-        var triangle = Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(t.a, 0, 0), new Vector3D(t.c, 0, 0).Rotate(Axis.Z, t.angleB * Constants.RadToDeg).ToPoint()]));
+        var triangle = Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(t.a, 0, 0), new Vector3D(t.c, 0, 0).Rotated(Axis.Z, t.angleB * Constants.RadToDeg).ToPoint()]));
         // A side under the tolerance joins its corners, and the face has two edges (decision 2029)
         if (triangle.Edges().Count != 3)
-            throw Failures.Expected(ModelingDiagnostics.ObjectFailed, $"A side is too short to make: the triangle has {triangle.Edges().Count} edges, not 3.");
+            throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, $"A side is too short to make: the triangle has {triangle.Edges().Count} edges, not 3.");
         var center = triangle.Vertices().Aggregate(Vector3D.Zero, (sum, v) => sum + v.Point.ToVector()) * (1.0 / 3);
         return triangle.Moved(new Location(-center));
     }

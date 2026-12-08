@@ -1,5 +1,6 @@
 // Unit 11I's slice of 11J: the members of Kerf.Modeling that docs/public-members.md listed as uncalled, each called here
 // directly and its result checked against a worked value.
+using Kerf.Exchange;
 using Kerf.Geometry;
 using static Kerf.Modeling.Operations;
 
@@ -21,7 +22,7 @@ public class PublicMemberCheckedTests
         Assert.Equal(new Rotation(0, 0, 90), box.Rotation);
         Assert.Equal(6.0, box.Volume, 9);
 
-        Alignment min = new(Align.Min, Align.Min);
+        Alignment min = new(Align.Minimum, Align.Minimum);
         var sector = new Circle(2, 90, min);
         Assert.Equal((2.0, 90.0), (sector.Radius, sector.ArcSize));
         Assert.Equal(min, sector.Align);
@@ -37,11 +38,11 @@ public class PublicMemberCheckedTests
     public void Box_corners_become_a_bounding_box()
     {
         BoundingBox box = new BoxCorners(new Point3D(1, 2, 3), new Point3D(4, 6, 8)).ToBoundingBox();
-        Check.Near(new Point3D(1, 2, 3), box.Min);
-        Check.Near(new Point3D(4, 6, 8), box.Max);
+        Check.Near(new Point3D(1, 2, 3), box.Minimum);
+        Check.Near(new Point3D(4, 6, 8), box.Maximum);
         // and a reversed pair still fits round both
         BoundingBox reversed = new BoxCorners(new Point3D(4, 6, 8), new Point3D(1, 2, 3)).ToBoundingBox();
-        Check.Near(new Point3D(1, 2, 3), reversed.Min);
+        Check.Near(new Point3D(1, 2, 3), reversed.Minimum);
     }
 
     [Fact]
@@ -63,7 +64,7 @@ public class PublicMemberCheckedTests
         var vertex = box.Vertices()[0];
         var compound = Compound.Make([box.AsShape()]);
 
-        CurveLimit fromShape = box.AsShape(), fromVertex = vertex, fromFace = face, fromShell = shell, fromSolid = box, fromCompound = compound;
+        CurveExtent fromShape = box.AsShape(), fromVertex = vertex, fromFace = face, fromShell = shell, fromSolid = box, fromCompound = compound;
 
         Assert.True(((Shape)fromSolid.Target).IsSame(box.AsShape()));
         Assert.True(((Shape)fromShape.Target).IsSame(box.AsShape()));
@@ -84,16 +85,16 @@ public class PublicMemberCheckedTests
             return stream.Length;
         }
 
-        long fineStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlExportOptions { Tolerance = 1e-3, Angle = 0.1 }));
-        long coarseStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlExportOptions { Tolerance = 1, Angle = 1 }));
+        long fineStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlWriteOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1 }));
+        long coarseStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlWriteOptions { LinearDeflection = 1, AngularDeflection = 1 }));
         Assert.True(coarseStl < fineStl, $"{coarseStl} against {fineStl}");
 
-        long fineGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfExportOptions { Tolerance = 1e-3, Angle = 0.1, Unit = Unit.Millimeter }));
-        long coarseGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfExportOptions { Tolerance = 1, Angle = 1, Unit = Unit.Millimeter }));
+        long fineGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfWriteOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1, Unit = LengthUnit.Millimeter }));
+        long coarseGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfWriteOptions { LinearDeflection = 1, AngularDeflection = 1, Unit = LengthUnit.Millimeter }));
         Assert.True(coarseGltf < fineGltf, $"{coarseGltf} against {fineGltf}");
 
-        long fine3mf = Size(s => Exporters3D.Export3mf(new Sphere(5), s, new ThreeMfExportOptions { Tolerance = 1e-3, Angle = 0.1, Unit = Unit.Millimeter }));
-        long coarse3mf = Size(s => Exporters3D.Export3mf(new Sphere(5), s, new ThreeMfExportOptions { Tolerance = 1, Angle = 1, Unit = Unit.Millimeter }));
+        long fine3mf = Size(s => Exporters3D.ExportThreeMf(new Sphere(5), s, new ThreeMfWriteOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1, Unit = LengthUnit.Millimeter }));
+        long coarse3mf = Size(s => Exporters3D.ExportThreeMf(new Sphere(5), s, new ThreeMfWriteOptions { LinearDeflection = 1, AngularDeflection = 1, Unit = LengthUnit.Millimeter }));
         Assert.True(coarse3mf < fine3mf, $"{coarse3mf} against {fine3mf}");
     }
 
@@ -103,7 +104,7 @@ public class PublicMemberCheckedTests
         static (long Size, double Volume) Write(bool theClean)
         {
             using var stream = new MemoryStream();
-            Assert.True(Exporters3D.ExportStep(new Box(1, 2, 3), stream, new StepExportOptions { CleanDuplicates = theClean }).IsSuccess);
+            Assert.True(Exporters3D.ExportStep(new Box(1, 2, 3), stream, new StepWriteOptions { CleanDuplicates = theClean }).IsSuccess);
             long size = stream.Length;
             stream.Position = 0;
             return (size, Importers.ImportStep(stream).Value.Volume);
@@ -144,7 +145,7 @@ public class PublicMemberCheckedTests
     {
         ModelShape box = new Box(2, 2, 2);
 
-        ModelShape moved = box.Translate(new Vector3D(1, 2, 3));
+        ModelShape moved = box.Translated(new Vector3D(1, 2, 3));
         Check.Near(new Point3D(1, 2, 3), moved.Center());
         Assert.Equal(8.0, moved.Volume, 9);
 
@@ -162,19 +163,19 @@ public class PublicMemberCheckedTests
         GeneralTransform3D along = new GeneralTransform3D().WithValue(1, 4, 5);
         ModelShape alongX = box.TransformShape(along);
         Check.Near(new Point3D(5, 0, 0), alongX.Center());
-        Assert.All(alongX.Faces(), f => Assert.Equal(GeomType.Plane, f.GeomType));
+        Assert.All(alongX.Faces(), f => Assert.Equal(GeometryKind.Plane, f.GeomType));
         Assert.Throws<InvalidOperationException>(() => box.TransformShape(doubled));
 
         // ShapeCustom_RestrictionParameters's defaults: an extrusion becomes a spline; planes and spheres stay what they are
         ModelShape extruded = Face.Extrude(Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)]), new Vector3D(0, 0, 3));
-        Assert.Equal(GeomType.Extrusion, extruded.Faces()[0].GeomType);
+        Assert.Equal(GeometryKind.Extrusion, extruded.Faces()[0].GeomType);
         ModelShape splines = extruded.ToSplines(degree: 5, tolerance: 1e-4);
-        Assert.Equal(GeomType.BSpline, splines.Faces()[0].GeomType);
+        Assert.Equal(GeometryKind.BSpline, splines.Faces()[0].GeomType);
         Assert.Equal(extruded.Area, splines.Area, 3);
-        Assert.All(box.ToSplines().Faces(), f => Assert.Equal(GeomType.Plane, f.GeomType));
+        Assert.All(box.ToSplines().Faces(), f => Assert.Equal(GeometryKind.Plane, f.GeomType));
         // A sphere stays one, and its edges are made to fit it (decision 1817; native's aren't, and it's invalid)
         ModelShape approximated = new Sphere(2).ToSplines();
-        Assert.All(approximated.Faces(), f => Assert.Equal(GeomType.Sphere, f.GeomType));
+        Assert.All(approximated.Faces(), f => Assert.Equal(GeometryKind.Sphere, f.GeomType));
         Assert.Equal(new Sphere(2).Volume, ((Part)approximated).Volume, 1);
     }
 
@@ -193,7 +194,7 @@ public class PublicMemberCheckedTests
     [Fact]
     public void Mirror_and_split_of_a_list()
     {
-        Part box = new Box(2, 2, 2, align: new Alignment(Align.Min, Align.Min, Align.Min));
+        Part box = new Box(2, 2, 2, align: new Alignment(Align.Minimum, Align.Minimum, Align.Minimum));
         ModelShape mirrored = Mirror(new[] { box }, Plane.YZ);
         Check.Near(new Point3D(-1, 1, 1), mirrored.Center());
         Assert.Equal(8.0, mirrored.Volume, 6);
@@ -237,15 +238,15 @@ public class PublicMemberCheckedTests
     public void A_part_and_a_sketch_with_lists()
     {
         Part base_ = new Box(2, 2, 2);
-        Part cut = base_.Subtract(new[] { new Part(new Box(4, 4, 2, align: new Alignment(Align.Center, Align.Center, Align.Min)).Shape) }).Value;
+        Part cut = base_.Subtract(new[] { new Part(new Box(4, 4, 2, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Shape) }).Value;
         Assert.Equal(4.0, cut.Volume, 6);
 
-        Part far = new(new Box(2, 2, 2).Translate(new Vector3D(10, 0, 0)).Shape);
+        Part far = new(new Box(2, 2, 2).Translated(new Vector3D(10, 0, 0)).Shape);
         Part both = base_ + new ModelShape[] { far };
         Assert.Equal(16.0, both.Volume, 6);
 
         Sketch one = new Circle(1);
-        Sketch two = one + new ModelShape[] { new Circle(1).Translate(new Vector3D(5, 0, 0)) };
+        Sketch two = one + new ModelShape[] { new Circle(1).Translated(new Vector3D(5, 0, 0)) };
         Assert.Equal(2 * Math.PI, two.Area, 6);
     }
 
@@ -253,9 +254,9 @@ public class PublicMemberCheckedTests
     public void Points_and_directions_read_and_round()
     {
         Assert.Equal("Direction: (X=1, Y=0, Z=0)", new Direction3D(1, 0, 0).Describe());
-        Point3D rounded = new Point3D(1.2345, 2.3456, 3.4567).Round(2);
+        Point3D rounded = new Point3D(1.2345, 2.3456, 3.4567).Rounded(2);
         Assert.Equal((1.23, 2.35, 3.46), (rounded.X, rounded.Y, rounded.Z));
-        Check.Near(new Point3D(1, 2, 3), new Pos(new Vector3D(1, 2, 3)).Position);
+        Check.Near(new Point3D(1, 2, 3), new Translation(new Vector3D(1, 2, 3)).Origin);
     }
 
     [Fact]
@@ -270,7 +271,7 @@ public class PublicMemberCheckedTests
     public void Shape_copies_with_a_changed_position_or_for_construction()
     {
         Solid box = Solid.MakeBox(1, 1, 1);
-        Check.Near(new Point3D(5, 6, 7), new Location(box.WithPosition(new Point3D(5, 6, 7)).Placement).Position);
+        Check.Near(new Point3D(5, 6, 7), new Location(box.WithPosition(new Point3D(5, 6, 7)).Placement).Origin);
         Assert.True(box.WithForConstruction().ForConstruction);
         Assert.False(box.WithForConstruction(false).ForConstruction);
     }
@@ -300,7 +301,7 @@ public class PublicMemberCheckedTests
     public void A_sheets_fold_lines_and_rims()
     {
         // two coplanar squares side by side: one edge is shared, and all the others are free
-        Face a = Face.MakeRect(2, 2), b = Face.MakeRect(2, 2).Translate(new Vector3D(2, 0, 0));
+        Face a = Face.MakeRect(2, 2), b = Face.MakeRect(2, 2).Translated(new Vector3D(2, 0, 0));
         Shell sheet = Shell.Make([a, b]);
         Assert.Single(sheet.FoldLines());
         Assert.Equal(6, sheet.Rims().Count());

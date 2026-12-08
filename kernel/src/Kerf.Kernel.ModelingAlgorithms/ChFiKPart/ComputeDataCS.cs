@@ -19,7 +19,7 @@ internal static class ComputeDataCS
                                                ref Cylinder3D cyl, ref Circle3D circ, out double first,
                                                out double last)
     {
-        CoordinateSystem ax = s1.Plane().Position;
+        CoordinateSystem ax = s1.Plane().CoordinateSystem;
         Vector3D v1 = new(ax.XDirection);
         Vector3D v2 = new(ax.YDirection);
         s2.D1(p1S2.X, p1S2.Y, out Point3D p, out Vector3D du, out Vector3D dv);
@@ -49,9 +49,9 @@ internal static class ComputeDataCS
         }
         first = 0.0;
         last = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(circax2, p2);
-        circ = circ.WithPosition(circax2);
+        circ = circ.WithFrame(circax2);
         circ = circ.WithRadius(r);
-        cyl = cyl.WithPosition(cylax3);
+        cyl = cyl.WithCoordinateSystem(cylax3);
         cyl = cyl.WithRadius(r);
     }
 }

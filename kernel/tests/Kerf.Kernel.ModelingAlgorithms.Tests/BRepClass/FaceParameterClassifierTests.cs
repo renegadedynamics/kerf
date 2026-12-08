@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass;
 
 /// <summary>
-/// Decision 5002: <c>face.ParameterClassifier(tolerance)</c> classifies many points of a face with its wires sampled once, each
+/// Decision 7802: <c>face.ParameterClassifier(tolerance)</c> classifies many points of a face with its wires sampled once, each
 /// point as <c>Face.Classify(Point2D)</c> and a new <see cref="FaceClassifier2D"/> give it, in any order and on several threads;
 /// it is kept only by its holder (nothing keeps it with the face).
 /// </summary>
@@ -46,7 +46,7 @@ public class FaceParameterClassifierTests
         return points;
     }
 
-    private static Containment Fresh(in Face face, in Point2D uv, double tolerance = Tolerances.Confusion) =>
+    private static Containment Fresh(in Face face, in Point2D uv, double tolerance = Tolerances.Linear) =>
         new FaceClassifier2D(face, tolerance).Perform(uv);
 
     [Fact]
@@ -58,7 +58,7 @@ public class FaceParameterClassifierTests
         {
             foreach (Face f in new[] { face, (Face)((Shape)face).Reversed() })
             {
-                foreach (double tolerance in new[] { Tolerances.Confusion, 1e-3 })
+                foreach (double tolerance in new[] { Tolerances.Linear, 1e-3 })
                 {
                     List<Point2D> grid = Grid(f);
                     FaceParameterClassifier classifier = f.ParameterClassifier(tolerance);

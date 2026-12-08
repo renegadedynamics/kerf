@@ -34,7 +34,7 @@ internal sealed class LineGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
 
         // Extract line data
         Line2D lin = _geom.Line;
-        Point2D loc = lin.Location;
+        Point2D loc = lin.Origin;
         Direction2D dir = lin.Direction;
 
         // Pre-extract coordinates for vectorization potential
@@ -62,7 +62,7 @@ internal sealed class LineGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD1> result = new(1, theParams.Length());
 
         Line2D lin = _geom.Line;
-        Point2D loc = lin.Location;
+        Point2D loc = lin.Origin;
         Direction2D dir = lin.Direction;
 
         double locX = loc.X;
@@ -96,7 +96,7 @@ internal sealed class LineGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD2> result = new(1, theParams.Length());
 
         Line2D lin = _geom.Line;
-        Point2D loc = lin.Location;
+        Point2D loc = lin.Origin;
         Direction2D dir = lin.Direction;
 
         double locX = loc.X;
@@ -131,7 +131,7 @@ internal sealed class LineGrid2D : Geom2dGridEvalGrid2D.ICurveEvaluator
         NCollection_Array1<Curve2D.ResD3> result = new(1, theParams.Length());
 
         Line2D lin = _geom.Line;
-        Point2D loc = lin.Location;
+        Point2D loc = lin.Origin;
         Direction2D dir = lin.Direction;
 
         double locX = loc.X;

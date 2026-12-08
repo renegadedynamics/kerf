@@ -9,7 +9,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -83,7 +83,7 @@ public class ShapeFix_SplitToolTests
         Assert.True(new SplitToolFixer().SplitEdge(anE, 2.0, aV1, 6.0, aV2, aF, aSeq, ref aNum, aContext, 1e-7, 1e-9));
         Assert.Equal(3, aSeq.Length());
         Assert.Equal(2, aNum);
-        Assert.Equal(ShapeType.Wire, aContext.InternalValue(anE).Type);
+        Assert.Equal(ShapeKind.Wire, aContext.InternalValue(anE).Type);
         Tool.Range(ShapeCasts.Edge(aSeq.Value(2)), out double f, out double l);
         Assert.Equal(2.0, f, 1e-9);
         Assert.Equal(6.0, l, 1e-9);

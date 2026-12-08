@@ -8,14 +8,14 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>Unit tests of ShapeFix_FaceConnect (unit 6H3) on frozen shells.</summary>
 public class ShapeFix_FaceConnectTests
 {
-    private static int Count(in Shape theShape, ShapeType theType)
+    private static int Count(in Shape theShape, ShapeKind theType)
     {
         var aMap = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(theShape, theType, aMap);
@@ -55,7 +55,7 @@ public class ShapeFix_FaceConnectTests
     {
         Shell aShell = TwoSquares(1e-7, out Face aF1, out Face aF2);
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aShell);
-        Assert.Equal(8, Count(aShell, ShapeType.Edge));
+        Assert.Equal(8, Count(aShell, ShapeKind.Edge));
 
         var aFC = new FaceConnectFixer();
         Assert.True(aFC.Add(aF1, aF2));
@@ -63,8 +63,8 @@ public class ShapeFix_FaceConnectTests
 
         aSnap.AssertUnchanged(aShell);
         Assert.True(aResult.TShape()!.IsFrozen);
-        Assert.Equal(2, Count(aResult, ShapeType.Face));
-        Assert.Equal(7, Count(aResult, ShapeType.Edge)); // the edges at x = 1 sewn into one
-        Assert.Equal(6, Count(aResult, ShapeType.Vertex));
+        Assert.Equal(2, Count(aResult, ShapeKind.Face));
+        Assert.Equal(7, Count(aResult, ShapeKind.Edge)); // the edges at x = 1 sewn into one
+        Assert.Equal(6, Count(aResult, ShapeKind.Vertex));
     }
 }

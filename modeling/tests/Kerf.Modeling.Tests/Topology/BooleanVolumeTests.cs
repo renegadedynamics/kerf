@@ -51,8 +51,8 @@ public class BooleanVolumeTests
         // 2944, as its tolerance hid every point; it then couldn't be shown right, and since kernel decision 2822 it is proved
         // wrong, a cut that removed nothing saying the inputs don't overlap, its points inside the tool asked by the inputs'
         // tolerance; the layer's rule of decision 2277 is the second guard
-        Assert.NotNull(BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], made, 0));
-        Assert.Contains("is wrong", BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], cleaned, 0)?.Message, StringComparison.Ordinal);
+        Assert.NotNull(BooleanVolumes.Check(global::Kerf.Booleans.BooleanKind.Cut, [cylinder], [tool], made, 0));
+        Assert.Contains("is wrong", BooleanVolumes.Check(global::Kerf.Booleans.BooleanKind.Cut, [cylinder], [tool], cleaned, 0)?.Message, StringComparison.Ordinal);
         Assert.True(cleaned.Validate().IsValid);
 
         // The result is wrong whichever is asked, and the Boolean is made again for it
@@ -70,7 +70,7 @@ public class BooleanVolumeTests
         (Shape cylinder, Shape tool) = Crossed();
         Shape made = BooleanOperations.Cut([cylinder], [tool]).Value.Shape, cleaned = WithVertexTolerance(cylinder, 5);
         // Passed by the check until kernel decision 2944, as its tolerance hid every point; either way it's left out
-        Assert.NotNull(BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], cleaned, 0));
+        Assert.NotNull(BooleanVolumes.Check(global::Kerf.Booleans.BooleanKind.Cut, [cylinder], [tool], cleaned, 0));
 
         var history = new ModelHistory([cylinder], [tool]);
         using var warnings = Warnings.Capture();
@@ -90,7 +90,7 @@ public class BooleanVolumeTests
         using var warnings = Warnings.Capture();
         Shape cut = part.Cut(tool);
         Assert.Equal(ThreadCut, Assert.Single(cut.Solids()).Volume, 3);
-        Assert.NotNull(Raised(warnings, BooleanOperations.BuiltWithFuzzyValue));
+        Assert.NotNull(Raised(warnings, BooleanDiagnostics.RetriedWithFuzzyTolerance));
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class BooleanVolumeTests
         (Shape part, Shape tool) = Thread();
         using var warnings = Warnings.Capture();
         Assert.Equal(ThreadCommon, part.Intersect(tool).Sum(s => s.Volume), 3);
-        Assert.NotNull(Raised(warnings, BooleanOperations.BuiltWithFuzzyValue));
+        Assert.NotNull(Raised(warnings, BooleanDiagnostics.RetriedWithFuzzyTolerance));
     }
 
     [Fact]
@@ -111,11 +111,11 @@ public class BooleanVolumeTests
         Assert.Equal(ThreadCommon, (block & tool).Volume, 3);
 
         // The Results carry the warning in their Diagnostics
-        Result<Part> subtracted = block.Subtract(tool), common = block.Common(tool);
+        Result<Part> subtracted = block.Subtract(tool), common = block.Intersect(tool);
         Assert.Equal(ThreadCut, subtracted.Value.Volume, 3);
         Assert.Equal(ThreadCommon, common.Value.Volume, 3);
-        Assert.Contains(subtracted.Diagnostics, d => d.Code == BooleanOperations.BuiltWithFuzzyValue);
-        Assert.Contains(common.Diagnostics, d => d.Code == BooleanOperations.BuiltWithFuzzyValue);
+        Assert.Contains(subtracted.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
+        Assert.Contains(common.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class BooleanVolumeTests
         using var warnings = Warnings.Capture();
         Shape common = ShapeExtensions.BoolOp([body], [lip], BooleanKind.Common);
         Assert.True(common.Volume > 0.5 * Math.Min(body.Volume, lip.Volume));
-        Assert.NotNull(Raised(warnings, BooleanOperations.BuiltOtherWayRound));
+        Assert.NotNull(Raised(warnings, BooleanDiagnostics.RetriedWithInputsSwapped));
     }
 
     [Fact]
@@ -168,15 +168,15 @@ public class BooleanVolumeTests
     public void Near_coincident_spheres_subtract_and_keep_their_common_right(double d)
     {
         var a = new Part(new Sphere(100));
-        var b = new Part(new Pos(d, 0, 0) * new Sphere(100));
+        var b = new Part(new Translation(d, 0, 0) * new Sphere(100));
         double cut = Math.PI * 1e4 * d - Math.PI * d * d * d / 12, whole = 4.0 / 3 * Math.PI * 1e6;
 
         Result<Part> subtracted = a.Subtract(b);
         Assert.True(subtracted.IsSuccess, subtracted.Error?.Message);
         Assert.Equal(cut, subtracted.Value.Volume, 1e-5 * cut);
-        Assert.Contains(subtracted.Diagnostics, w => w.Code == BooleanOperations.BuiltWithSpheresTurned && !w.IsError);
+        Assert.Contains(subtracted.Diagnostics, w => w.Code == BooleanDiagnostics.RetriedWithSpheresTurned && !w.IsError);
 
-        Result<Part> common = a.Common(b);
+        Result<Part> common = a.Intersect(b);
         Assert.True(common.IsSuccess, common.Error?.Message);
         Assert.Equal(whole - cut, common.Value.Volume, 1e-5 * cut);
         Result<Part> added = a.Add(b);
@@ -185,9 +185,9 @@ public class BooleanVolumeTests
         // Their tolerance no longer grows 5000 times, and nothing says it did (kernel decision 2955)
         foreach (Result<Part> made in new[] { subtracted, common, added })
         {
-            Assert.DoesNotContain(made.Diagnostics, w => w.Code == BooleanOperations.ToleranceGrown);
+            Assert.DoesNotContain(made.Diagnostics, w => w.Code == BooleanDiagnostics.ToleranceGrown);
         }
-        Assert.DoesNotContain(a.Subtract(new Part(new Pos(50, 0, 0) * new Sphere(10))).Diagnostics, w => w.Code == BooleanOperations.BuiltWithSpheresTurned);
+        Assert.DoesNotContain(a.Subtract(new Part(new Translation(50, 0, 0) * new Sphere(10))).Diagnostics, w => w.Code == BooleanDiagnostics.RetriedWithSpheresTurned);
     }
 
     private static Part Issue(string name)
@@ -220,7 +220,7 @@ public class BooleanVolumeTests
 
         const double meshVolume = 162176.659, area = 22975.3, deflection = 0.001;
         Assert.InRange(result.Volume, meshVolume - (area * deflection), meshVolume + (area * deflection));
-        Result<Part> common = jacket.Common(core);
+        Result<Part> common = jacket.Intersect(core);
         Assert.True(common.IsSuccess, common.Error?.Message);
         Assert.Equal(jacket.Volume - common.Value.Volume, result.Volume, 1e-6 * result.Volume);
     }

@@ -35,7 +35,7 @@ internal static partial class ControlledLoft
         var vertices = new Vertex[rows.Length, count];
         for (int r = 0; r < rows.Length; r++)
             for (int j = 0; j < count; j++)
-                vertices[r, j] = Vertex.At(points[rows[r].Section, j]);
+                vertices[r, j] = Vertex.VertexAt(points[rows[r].Section, j]);
         Curve2D Across(double at) => new LineCurve2D(new Point2D(0, at), new Direction2D(1, 0));
         Curve2D Along(double at) => new LineCurve2D(new Point2D(at, 0), new Direction2D(0, 1));
 

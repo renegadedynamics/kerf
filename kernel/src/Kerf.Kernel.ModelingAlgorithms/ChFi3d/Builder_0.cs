@@ -201,7 +201,7 @@ internal static partial class Builder_0
         if (ind > 0)
         {
             Face f = ShapeCasts.Face(dStr.Shape(ind));
-            if (f.IsNull)
+            if (f.IsDefault)
             {
                 return null;
             }
@@ -274,7 +274,7 @@ internal static partial class Builder_0
         foreach (Shape it in lf)
         {
             Face f = ShapeCasts.Face(it);
-            if (!f.IsNull)
+            if (!f.IsDefault)
             {
                 bc.Initialize(e, f);
                 box.Add(bc.Value(w));
@@ -378,7 +378,7 @@ internal static partial class Builder_0
         f2 = new Face();
         foreach (Shape it in efMap[e])
         {
-            if (f1.IsNull)
+            if (f1.IsDefault)
             {
                 f1 = ShapeCasts.Face(it);
             }
@@ -413,7 +413,7 @@ internal static partial class Builder_0
         ChFi3d_conexfaces(e[2], out Face f5, out Face f6, efMap);
 
         // if(F[0].IsNull() || F[1].IsNull() || F[2].IsNull()) sst = ChFiDS_FreeBoundary;
-        if (f2.IsNull || f4.IsNull || f6.IsNull)
+        if (f2.IsDefault || f4.IsDefault || f6.IsDefault)
         {
             sst = State.FreeBoundary;
         }
@@ -729,12 +729,12 @@ internal static partial class Builder_0
             Vector3D vvfin = new(cenfin, pfin);
             Direction3D dddeb = new(vvdeb);
             Direction3D ddfin = new(vvfin);
-            if (vdeb.Crossed(vvdeb).Dot(vfin.Crossed(vvfin)) > 0.0)
+            if (vdeb.Cross(vvdeb).Dot(vfin.Cross(vvfin)) > 0.0)
             {
                 return null;
             }
             Frame3D circax2 = new(cendeb, dddeb ^ ddfin, dddeb);
-            ccc = ccc.WithPosition(circax2);
+            ccc = ccc.WithFrame(circax2);
             ccc = ccc.WithRadius(rad);
             wFirst = 0.0;
             wLast = dddeb.AngleTo(ddfin);
@@ -800,7 +800,7 @@ internal static partial class Builder_0
             jf1 = 1;
             jf2 = 1;
             face = ShapeCasts.Face(dStr.Shape(fd1.Index(jf1)));
-            if (face.IsNull)
+            if (face.IsDefault)
             {
                 throw new NullObjectException("ChFi3d_IsInFront : Trying to check orientation of NULL face");
             }
@@ -808,7 +808,7 @@ internal static partial class Builder_0
             or = orFace1 = face.Orientation;
             orSave2 = cd2.Orientation(jf2);
             Shape shape2 = dStr.Shape(fd2.Index(jf2));
-            if (shape2.IsNull)
+            if (shape2.IsDefault)
             {
                 throw new NullObjectException("ChFi3d_IsInFront : Trying to check orientation of NULL shape");
             }
@@ -857,7 +857,7 @@ internal static partial class Builder_0
             jf1 = s1;
             jf2 = s2;
             face = ShapeCasts.Face(dStr.Shape(fd1.Index(jf1)));
-            if (face.IsNull)
+            if (face.IsDefault)
             {
                 throw new NullObjectException("ChFi3d_IsInFront : Trying to check orientation of NULL face");
             }
@@ -865,7 +865,7 @@ internal static partial class Builder_0
             or = orFace1 = face.Orientation;
             orSave2 = cd2.Orientation(jf2);
             Shape shape2 = dStr.Shape(fd2.Index(jf2));
-            if (shape2.IsNull)
+            if (shape2.IsDefault)
             {
                 throw new NullObjectException("ChFi3d_IsInFront : Trying to check orientation of NULL shape");
             }
@@ -934,9 +934,9 @@ internal static partial class Builder_0
     /// </summary>
     internal static void ChFi3d_Coefficient(in Vector3D v3d, in Vector3D d1u, in Vector3D d1v, out double du, out double dv)
     {
-        double aa = d1u.SquareMagnitude;
+        double aa = d1u.MagnitudeSquared;
         double bb = d1u.Dot(d1v);
-        double cc = d1v.SquareMagnitude;
+        double cc = d1v.MagnitudeSquared;
         double dd = d1u.Dot(v3d);
         double ee = d1v.Dot(v3d);
         double delta = aa * cc - bb * bb;

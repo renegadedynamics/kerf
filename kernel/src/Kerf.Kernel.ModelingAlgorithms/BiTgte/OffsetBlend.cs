@@ -105,7 +105,7 @@ internal sealed class OffsetBlend
         // tubes than to miss intersections.
         // double Tol = 100 * BRep_Tool::Tolerance(V);
         double tol = Tool.Tolerance(v);
-        Explorer exp = new(F, ShapeType.Edge);
+        Explorer exp = new(F, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             e = ShapeCasts.Edge(exp.Current());
@@ -132,18 +132,18 @@ internal sealed class OffsetBlend
                             Analyse analyse,
                             bool warningSurBordLibre)
     {
-        ShapeType type = s.Type;
+        ShapeKind type = s.Type;
 
-        if (type == global::Kerf.Topology.ShapeType.Face)
+        if (type == global::Kerf.Topology.ShapeKind.Face)
         {
-            Explorer exp = new(s, ShapeType.Edge);
+            Explorer exp = new(s, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge oriE = ShapeCasts.Edge(exp.Current());
                 Shape localShape = of.InternalGenerated(oriE);
                 Edge ie = ShapeCasts.Edge(localShape);
                 //      const TopoDS_Edge& IE   = TopoDS::Edge(OF.Generated(OriE));
-                if (e.IsEqual(ie))
+                if (e.IsSameAndOriented(ie))
                 {
                     if (warningSurBordLibre)
                     {
@@ -159,15 +159,15 @@ internal sealed class OffsetBlend
                 }
             }
         }
-        else if (type == ShapeType.Edge)
+        else if (type == ShapeKind.Edge)
         {
-            Explorer exp = new(s, ShapeType.Vertex);
+            Explorer exp = new(s, ShapeKind.Vertex);
             for (; exp.More(); exp.Next())
             {
                 Shape localShape = of.InternalGenerated(exp.Current());
                 Edge ie = ShapeCasts.Edge(localShape);
                 //      const TopoDS_Edge& IE = TopoDS::Edge(OF.Generated(exp.Current()));
-                if (e.IsEqual(ie))
+                if (e.IsSameAndOriented(ie))
                 {
                     NCollection_List<Shape> l = analyse.Ancestors(exp.Current());
                     NCollection_List<Shape>.Iterator it = new(l);
@@ -185,7 +185,7 @@ internal sealed class OffsetBlend
 
     private static bool IsInFace(in Edge e, in Face f)
     {
-        Explorer exp = new(f, ShapeType.Edge);
+        Explorer exp = new(f, ShapeKind.Edge);
         for (; exp.More(); exp.Next())
         {
             if (e.IsSame(exp.Current()))
@@ -222,7 +222,7 @@ internal sealed class OffsetBlend
                 { // Iso V.
                     if (sTy == SurfaceKind.Sphere)
                     {
-                        Point2D p = c.Line().Location;
+                        Point2D p = c.Line().Origin;
                         if (Math.Abs(Math.Abs(p.Y) - M_PI / 2.0) < global::Kerf.Engine.Foundation.Precision.PConfusion())
                         {
                             theBuilder.Degenerated(edge, true);
@@ -230,10 +230,10 @@ internal sealed class OffsetBlend
                         else
                         {
                             Sphere3D sph = s.Sphere();
-                            CoordinateSystem axis = sph.Position;
+                            CoordinateSystem axis = sph.CoordinateSystem;
                             Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.SphereVIso(axis, sph.Radius, p.Y);
-                            Direction3D dRev = axis.XDirection.Crossed(axis.YDirection);
-                            Axis3D axeRev = new(axis.Location, dRev);
+                            Direction3D dRev = axis.XDirection.Cross(axis.YDirection);
+                            Axis3D axeRev = new(axis.Origin, dRev);
                             ci = ci.Rotated(axeRev, p.X);
                             CircleCurve3D circle = new(ci);
                             if (d.IsOpposite(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -246,11 +246,11 @@ internal sealed class OffsetBlend
                     else if (sTy == SurfaceKind.Cylinder)
                     {
                         Cylinder3D cyl = s.Cylinder();
-                        Point2D p = c.Line().Location;
-                        CoordinateSystem axis = cyl.Position;
+                        Point2D p = c.Line().Origin;
+                        CoordinateSystem axis = cyl.CoordinateSystem;
                         Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.CylinderVIso(axis, cyl.Radius, p.Y);
-                        Direction3D dRev = axis.XDirection.Crossed(axis.YDirection);
-                        Axis3D axeRev = new(axis.Location, dRev);
+                        Direction3D dRev = axis.XDirection.Cross(axis.YDirection);
+                        Axis3D axeRev = new(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.X);
                         CircleCurve3D circle = new(ci);
                         if (d.IsOpposite(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -262,11 +262,11 @@ internal sealed class OffsetBlend
                     else if (sTy == SurfaceKind.Cone)
                     {
                         Cone3D cone = s.Cone();
-                        Point2D p = c.Line().Location;
-                        CoordinateSystem axis = cone.Position;
-                        Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(axis, cone.RefRadius, cone.SemiAngle, p.Y);
-                        Direction3D dRev = axis.XDirection.Crossed(axis.YDirection);
-                        Axis3D axeRev = new(axis.Location, dRev);
+                        Point2D p = c.Line().Origin;
+                        CoordinateSystem axis = cone.CoordinateSystem;
+                        Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(axis, cone.ReferenceRadius, cone.SemiAngle, p.Y);
+                        Direction3D dRev = axis.XDirection.Cross(axis.YDirection);
+                        Axis3D axeRev = new(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.X);
                         CircleCurve3D circle = new(ci);
                         if (d.IsOpposite(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -278,11 +278,11 @@ internal sealed class OffsetBlend
                     else if (sTy == SurfaceKind.Torus)
                     {
                         Torus3D tore = s.Torus();
-                        Point2D p = c.Line().Location;
-                        CoordinateSystem axis = tore.Position;
+                        Point2D p = c.Line().Origin;
+                        CoordinateSystem axis = tore.CoordinateSystem;
                         Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.TorusVIso(axis, tore.MajorRadius, tore.MinorRadius, p.Y);
-                        Direction3D dRev = axis.XDirection.Crossed(axis.YDirection);
-                        Axis3D axeRev = new(axis.Location, dRev);
+                        Direction3D dRev = axis.XDirection.Cross(axis.YDirection);
+                        Axis3D axeRev = new(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.X);
                         CircleCurve3D circle = new(ci);
                         if (d.IsOpposite(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
@@ -297,19 +297,19 @@ internal sealed class OffsetBlend
                     if (sTy == SurfaceKind.Sphere)
                     {
                         Sphere3D sph = s.Sphere();
-                        Point2D p = c.Line().Location;
-                        CoordinateSystem axis = sph.Position;
+                        Point2D p = c.Line().Origin;
+                        CoordinateSystem axis = sph.CoordinateSystem;
                         // calculate iso 0.
                         Circle3D ci = global::Kerf.Engine.Geometry.ElSLib.SphereUIso(axis, sph.Radius, 0.0);
 
                         // set to sameparameter (rotation of the circle - offset from Y)
-                        Direction3D dRev = axis.XDirection.Crossed(axis.Direction);
-                        Axis3D axeRev = new(axis.Location, dRev);
+                        Direction3D dRev = axis.XDirection.Cross(axis.ZDirection);
+                        Axis3D axeRev = new(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.Y);
 
                         // transformation by iso U ( = P.X())
-                        dRev = axis.XDirection.Crossed(axis.YDirection);
-                        axeRev = new Axis3D(axis.Location, dRev);
+                        dRev = axis.XDirection.Cross(axis.YDirection);
+                        axeRev = new Axis3D(axis.Origin, dRev);
                         ci = ci.Rotated(axeRev, p.X);
                         CircleCurve3D circle = new(ci);
 
@@ -322,8 +322,8 @@ internal sealed class OffsetBlend
                     else if (sTy == SurfaceKind.Cylinder)
                     {
                         Cylinder3D cyl = s.Cylinder();
-                        Point2D p = c.Line().Location;
-                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.CylinderUIso(cyl.Position, cyl.Radius, p.X);
+                        Point2D p = c.Line().Origin;
+                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.CylinderUIso(cyl.CoordinateSystem, cyl.Radius, p.X);
                         Vector3D tr = new(l.Direction);
                         tr = tr.Multiplied(p.Y);
                         l = l.Translated(tr);
@@ -337,8 +337,8 @@ internal sealed class OffsetBlend
                     else if (sTy == SurfaceKind.Cone)
                     {
                         Cone3D cone = s.Cone();
-                        Point2D p = c.Line().Location;
-                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.ConeUIso(cone.Position, cone.RefRadius, cone.SemiAngle, p.X);
+                        Point2D p = c.Line().Origin;
+                        Line3D l = global::Kerf.Engine.Geometry.ElSLib.ConeUIso(cone.CoordinateSystem, cone.ReferenceRadius, cone.SemiAngle, p.X);
                         Vector3D tr = new(l.Direction);
                         tr = tr.Multiplied(p.Y);
                         l = l.Translated(tr);
@@ -455,7 +455,7 @@ internal sealed class OffsetBlend
         foreach (Shape key in map)
         {
             Edge e = ShapeCasts.Edge(key);
-            if (!e.IsNull)
+            if (!e.IsDefault)
             {
                 Exploration.Vertices(e, out vv[0], out vv[1]);
 
@@ -465,7 +465,7 @@ internal sealed class OffsetBlend
                     tol2 = Tool.Tolerance(vv[i]);
                     tol2 *= tol2;
                     Point3D p1 = Tool.Pnt(vv[i]);
-                    dist = p.SquareDistanceTo(p1);
+                    dist = p.DistanceSquaredTo(p1);
                     if (dist <= tol2)
                     {
                         return vv[i];
@@ -503,7 +503,7 @@ internal sealed class OffsetBlend
         }
 
         Vertex v1 = new(), v2;
-        if (vfOnE.IsNull)
+        if (vfOnE.IsDefault)
         {
             Point3D p = c.Value(c.FirstParameter);
             b.MakeVertex(ref v1, p, tol);
@@ -744,27 +744,27 @@ internal sealed class OffsetBlend
         // that are not actually free.
         Sewing sew = new(_tol);
         BrepLibrary.BuildCurves3d(_shape);
-        Explorer expf = new(_shape, global::Kerf.Topology.ShapeType.Face);
+        Explorer expf = new(_shape, global::Kerf.Topology.ShapeKind.Face);
         for (; expf.More(); expf.Next())
         {
             sew.Add(expf.Current());
         }
         sew.Perform();
         Shape sewedShape = sew.InternalSewedShape();
-        if (sewedShape.IsNull)
+        if (sewedShape.IsDefault)
         {
             throw new FailureException("Sewing aux fraises");
         }
 
         // Check if the sewing modified the orientation.
-        expf.Init(_shape, global::Kerf.Topology.ShapeType.Face);
+        expf.Init(_shape, global::Kerf.Topology.ShapeKind.Face);
         Face faceRef = ShapeCasts.Face(expf.Current());
         Orientation oriRef = faceRef.Orientation;
         if (sew.IsModified(faceRef))
         {
             faceRef = ShapeCasts.Face(sew.InternalModified(faceRef));
         }
-        expf.Init(sewedShape, global::Kerf.Topology.ShapeType.Face);
+        expf.Init(sewedShape, global::Kerf.Topology.ShapeKind.Face);
         for (; expf.More(); expf.Next())
         {
             Face ff = ShapeCasts.Face(expf.Current());
@@ -777,17 +777,17 @@ internal sealed class OffsetBlend
 
         // Make SameParameter if Sew does not do it (Detect that edges
         // are not sameparameter but it does nothing.)
-        expf.Init(sewedShape, ShapeType.Edge);
+        expf.Init(sewedShape, ShapeKind.Edge);
         for (; expf.More(); expf.Next())
         {
             Edge sec = ShapeCasts.Edge(expf.Current());
             BrepLibrary.SameParameter(sec, Tool.Tolerance(sec));
         }
 
-        Exploration.MapShapesAndAncestors(sewedShape, ShapeType.Edge, global::Kerf.Topology.ShapeType.Face, _ancestors);
+        Exploration.MapShapesAndAncestors(sewedShape, ShapeKind.Edge, global::Kerf.Topology.ShapeKind.Face, _ancestors);
 
         // Extend myFaces with the faces of the sewed shape.
-        expf.Init(_shape, global::Kerf.Topology.ShapeType.Face);
+        expf.Init(_shape, global::Kerf.Topology.ShapeKind.Face);
         for (; expf.More(); expf.Next())
         {
             Shape f = expf.Current();
@@ -804,7 +804,7 @@ internal sealed class OffsetBlend
         // ----------------------------------------------------------------
         // place faces with the proper orientation in the initial shape
         // ----------------------------------------------------------------
-        Explorer exp = new(_shape, global::Kerf.Topology.ShapeType.Face);
+        Explorer exp = new(_shape, global::Kerf.Topology.ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             Shape f = exp.Current();
@@ -934,12 +934,12 @@ internal sealed class OffsetBlend
         Shape s1 = SupportShape1(index);
         Shape s2 = SupportShape2(index);
 
-        ShapeType type1 = s1.Type;
-        ShapeType type2 = s2.Type;
+        ShapeKind type1 = s1.Type;
+        ShapeKind type2 = s2.Type;
 
         if (type2 < type1)
         {
-            ShapeType dummy = type1;
+            ShapeKind dummy = type1;
             type1 = type2;
             type2 = dummy;
         }
@@ -947,16 +947,16 @@ internal sealed class OffsetBlend
 
         switch (type1)
         {
-            case ShapeType.Vertex:
+            case ShapeKind.Vertex:
                 switch (type2)
                 {
-                    case ShapeType.Vertex:
+                    case ShapeKind.Vertex:
                         type = global::Kerf.Engine.Offsets.Blend.ContactType.VertexVertex;
                         break;
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                         type = global::Kerf.Engine.Offsets.Blend.ContactType.EdgeVertex;
                         break;
-                    case global::Kerf.Topology.ShapeType.Face:
+                    case global::Kerf.Topology.ShapeKind.Face:
                         type = global::Kerf.Engine.Offsets.Blend.ContactType.FaceVertex;
                         break;
                     default:
@@ -964,13 +964,13 @@ internal sealed class OffsetBlend
                 }
                 break;
 
-            case ShapeType.Edge:
+            case ShapeKind.Edge:
                 switch (type2)
                 {
-                    case ShapeType.Edge:
+                    case ShapeKind.Edge:
                         type = global::Kerf.Engine.Offsets.Blend.ContactType.EdgeEdge;
                         break;
-                    case global::Kerf.Topology.ShapeType.Face:
+                    case global::Kerf.Topology.ShapeKind.Face:
                         type = global::Kerf.Engine.Offsets.Blend.ContactType.FaceEdge;
                         break;
                     default:
@@ -978,10 +978,10 @@ internal sealed class OffsetBlend
                 }
                 break;
 
-            case global::Kerf.Topology.ShapeType.Face:
+            case global::Kerf.Topology.ShapeKind.Face:
                 switch (type2)
                 {
-                    case global::Kerf.Topology.ShapeType.Face:
+                    case global::Kerf.Topology.ShapeKind.Face:
                         type = global::Kerf.Engine.Offsets.Blend.ContactType.FaceEdge; // OCCT: FaceFace is never returned
                         break;
                     default:
@@ -1057,7 +1057,7 @@ internal sealed class OffsetBlend
         // somewhat brutal method based ONLY on the construction of the fillet:
         // the first edge of the tube is exactly the edge on Shape1.
 
-        Explorer exp = new(F, ShapeType.Edge);
+        Explorer exp = new(F, ShapeKind.Edge);
         Edge e = ShapeCasts.Edge(exp.Current());
         Curve3D? c = null;
         if (!Tool.Degenerated(e))
@@ -1079,7 +1079,7 @@ internal sealed class OffsetBlend
         // somewhat brutal method based ONLY on the construction of the fillet:
         // the first edge of the tube is exactly the edge on Shape2.
 
-        Explorer exp = new(F, ShapeType.Edge);
+        Explorer exp = new(F, ShapeKind.Edge);
         exp.Next();
         Edge e = ShapeCasts.Edge(exp.Current());
         Curve3D? c = null;
@@ -1140,7 +1140,7 @@ internal sealed class OffsetBlend
         _nbBranches = 0;
         IndexedSet<Shape> tmpMap = new(ShapeHasher.Instance);
 
-        Explorer exp = new(shells, ShapeType.Shell);
+        Explorer exp = new(shells, ShapeKind.Shell);
         for (; exp.More(); exp.Next())
         {
             _nbBranches++;
@@ -1152,13 +1152,13 @@ internal sealed class OffsetBlend
         int count = 0;
         int index = 2;
 
-        exp.Init(shells, ShapeType.Shell);
+        exp.Init(shells, ShapeKind.Shell);
         for (; exp.More(); exp.Next())
         {
             // CurS = the current Shell.
             Shape curS = exp.Current();
 
-            Explorer exp2 = new(curS, global::Kerf.Topology.ShapeType.Face);
+            Explorer exp2 = new(curS, global::Kerf.Topology.ShapeKind.Face);
             for (; exp2.More(); exp2.Next())
             {
                 // CurF = the current face of the current Shell.
@@ -1169,7 +1169,7 @@ internal sealed class OffsetBlend
                     Shape center = _centers[i - 1];
                     Shape rakk = _mapSF.GetValue(center).InternalFace();
                     // Rakk = the ith generated connection face
-                    if (curF.IsEqual(rakk))
+                    if (curF.IsSameAndOriented(rakk))
                     {
                         tmpMap.Add(center);
                         count++;
@@ -1313,7 +1313,7 @@ internal sealed class OffsetBlend
                     Offset of1 = new();
                     Face bigF = new();
 
-                    if (AS.Type == global::Kerf.Topology.ShapeType.Face)
+                    if (AS.Type == global::Kerf.Topology.ShapeKind.Face)
                     {
                         Face f = ShapeCasts.Face(_faces[i - 1]);
                         if (touchedByCork.Contains(f))
@@ -1335,7 +1335,7 @@ internal sealed class OffsetBlend
                     // Increment the map of created tangents
                     // ------------------------------------
                     NCollection_List<Shape> Let = new();
-                    if (AS.Type == global::Kerf.Topology.ShapeType.Face)
+                    if (AS.Type == global::Kerf.Topology.ShapeKind.Face)
                     {
                         _analyse.Edges(ShapeCasts.Face(AS), TypeOfConcavity.Tangential, Let);
                     }
@@ -1396,7 +1396,7 @@ internal sealed class OffsetBlend
                     // ---------------------------------------------
                     fini = !Intersect(AS, f1, mapSBox, of1, inter);
 
-                    if (AS.Type == global::Kerf.Topology.ShapeType.Face)
+                    if (AS.Type == global::Kerf.Topology.ShapeKind.Face)
                     {
                         b.Add(co, AS);
                     }
@@ -1419,10 +1419,10 @@ internal sealed class OffsetBlend
 
             IndexedMap<Shape, NCollection_List<Shape>> map =
                 new(ShapeHasher.Instance);
-            Exploration.MapShapesAndAncestors(co, ShapeType.Edge, global::Kerf.Topology.ShapeType.Face, map);
-            Exploration.MapShapesAndAncestors(co, ShapeType.Vertex, ShapeType.Edge, map);
+            Exploration.MapShapesAndAncestors(co, ShapeKind.Edge, global::Kerf.Topology.ShapeKind.Face, map);
+            Exploration.MapShapesAndAncestors(co, ShapeKind.Vertex, ShapeKind.Edge, map);
 
-            Explorer exp = new(co, ShapeType.Edge);
+            Explorer exp = new(co, ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
@@ -1536,10 +1536,10 @@ internal sealed class OffsetBlend
             Face curOF = _mapSF.GetValue(curS).InternalFace();
             lof.Append(curOF);
 
-            if (curS.Type == global::Kerf.Topology.ShapeType.Face)
+            if (curS.Type == global::Kerf.Topology.ShapeKind.Face)
             {
                 Face curF = ShapeCasts.Face(curS);
-                Explorer expe = new(curF.Oriented(Forward), ShapeType.Edge);
+                Explorer expe = new(curF.Oriented(Forward), ShapeKind.Edge);
                 for (; expe.More(); expe.Next())
                 {
                     // --------------------------------------------------------------
@@ -1586,7 +1586,7 @@ internal sealed class OffsetBlend
         foreach (KeyValuePair<Shape, Offset> entry in _mapSF)
         {
             Shape curS = entry.Key;
-            if (curS.Type == global::Kerf.Topology.ShapeType.Face)
+            if (curS.Type == global::Kerf.Topology.ShapeKind.Face)
             {
                 continue;
             }
@@ -1604,7 +1604,7 @@ internal sealed class OffsetBlend
             // --------------------------------------------------------------
             // set in myAsDes the edge restrictions of the square
             // --------------------------------------------------------------
-            Explorer expe = new(curOF.Oriented(Forward), ShapeType.Edge);
+            Explorer expe = new(curOF.Oriented(Forward), ShapeKind.Edge);
             for (; expe.More(); expe.Next())
             {
                 Edge curOE = ShapeCasts.Edge(expe.Current());
@@ -1746,14 +1746,14 @@ internal sealed class OffsetBlend
 
             bool of1isEdge = false;
 
-            if (or1.Type == ShapeType.Edge)
+            if (or1.Type == ShapeKind.Edge)
             {
                 of1isEdge = true;
                 oe1 = ShapeCasts.Edge(or1);
                 gc1 = Tool.Curve(oe1, out loc, out f1, out l1);
-                gc1 = (Curve3D)gc1!.Transformed(loc.Transformation);
+                gc1 = (Curve3D)gc1!.Transformed(loc.Transform);
             }
-            else if (or1.Type == global::Kerf.Topology.ShapeType.Face)
+            else if (or1.Type == global::Kerf.Topology.ShapeKind.Face)
             {
                 of1 = ShapeCasts.Face(or1);
                 gs1 = Tool.Surface(of1);
@@ -1763,21 +1763,21 @@ internal sealed class OffsetBlend
             // If a vertex is used in contact, currently nothing is done
             // and the vertexes are not managed (Intersections with sphere);
             // ----------------------------------------------------------------
-            if (of1.IsNull && oe1.IsNull)
+            if (of1.IsDefault && oe1.IsDefault)
             {
                 continue;
             }
 
             bool of2isEdge = false;
 
-            if (or2.Type == ShapeType.Edge)
+            if (or2.Type == ShapeKind.Edge)
             {
                 of2isEdge = true;
                 oe2 = ShapeCasts.Edge(or2);
                 gc2 = Tool.Curve(oe2, out loc, out f2, out l2);
-                gc2 = (Curve3D)gc2!.Transformed(loc.Transformation);
+                gc2 = (Curve3D)gc2!.Transformed(loc.Transform);
             }
-            else if (or2.Type == global::Kerf.Topology.ShapeType.Face)
+            else if (or2.Type == global::Kerf.Topology.ShapeKind.Face)
             {
                 of2 = ShapeCasts.Face(or2);
                 gs2 = Tool.Surface(of2);
@@ -1786,7 +1786,7 @@ internal sealed class OffsetBlend
             // If a vertex is used in contact, currently nothing is done
             // and the vertexes are not managed (Intersections with sphere);
             // ----------------------------------------------------------------
-            if (of2.IsNull && oe2.IsNull)
+            if (of2.IsDefault && oe2.IsDefault)
             {
                 continue;
             }
@@ -1845,16 +1845,16 @@ internal sealed class OffsetBlend
                     Point3D p1 = c.Value(c.FirstParameter);
                     Point3D p2 = c.Value(c.LastParameter);
                     vfOnE1 = FindVertex(p1, mapOnV1f, _tol);
-                    if (vfOnE1.IsNull)
+                    if (vfOnE1.IsDefault)
                     {
                         vfOnE1 = FindVertex(p1, mapOnV1l, _tol);
                     }
                     vlOnE1 = FindVertex(p2, mapOnV1l, _tol);
-                    if (vlOnE1.IsNull)
+                    if (vlOnE1.IsDefault)
                     {
                         vlOnE1 = FindVertex(p2, mapOnV1f, _tol);
                     }
-                    if (p1.SquareDistanceTo(p2) < _tol * _tol)
+                    if (p1.DistanceSquaredTo(p2) < _tol * _tol)
                     {
                         // BRepOffset_Offset manages degenerated KPart
                         // It is REQUIRED that C should be a circle with ZERO radius
@@ -1895,16 +1895,16 @@ internal sealed class OffsetBlend
                     Point3D p1 = c.Value(c.FirstParameter);
                     Point3D p2 = c.Value(c.LastParameter);
                     vfOnE2 = FindVertex(p1, mapOnV1f, _tol);
-                    if (vfOnE2.IsNull)
+                    if (vfOnE2.IsDefault)
                     {
                         vfOnE2 = FindVertex(p1, mapOnV1l, _tol);
                     }
                     vlOnE2 = FindVertex(p2, mapOnV1l, _tol);
-                    if (vlOnE2.IsNull)
+                    if (vlOnE2.IsDefault)
                     {
                         vlOnE2 = FindVertex(p2, mapOnV1f, _tol);
                     }
-                    if (p1.SquareDistanceTo(p2) < _tol * _tol)
+                    if (p1.DistanceSquaredTo(p2) < _tol * _tol)
                     {
                         // BRepOffset_Offset manages degenerated KParts
                         // It is REQUIRED that C should be a circle with ZERO radius
@@ -1955,13 +1955,13 @@ internal sealed class OffsetBlend
                 // of intersection that add noise.)
                 // ----------------------------------------------------------
                 Vertex vertex1, vertex2;
-                if (e1f.IsNull && !vfOnE1.IsNull && !vfOnE2.IsNull)
+                if (e1f.IsDefault && !vfOnE1.IsDefault && !vfOnE2.IsDefault)
                 {
                     // OCCT iterates the map by the edges' addresses; the port in insertion order.
                     foreach (Shape key in mapOnV1f)
                     {
                         Edge e = ShapeCasts.Edge(key);
-                        if (!e.IsNull)
+                        if (!e.IsDefault)
                         {
                             Exploration.Vertices(e, out vertex1, out vertex2);
                             if ((vertex1.IsSame(vfOnE1) && vertex2.IsSame(vfOnE2))
@@ -1973,12 +1973,12 @@ internal sealed class OffsetBlend
                         }
                     }
                 }
-                if (e1l.IsNull && !vlOnE1.IsNull && !vlOnE2.IsNull)
+                if (e1l.IsDefault && !vlOnE1.IsDefault && !vlOnE2.IsDefault)
                 {
                     foreach (Shape key in mapOnV1l)
                     {
                         Edge e = ShapeCasts.Edge(key);
-                        if (!e.IsNull)
+                        if (!e.IsDefault)
                         {
                             Exploration.Vertices(e, out vertex1, out vertex2);
                             if ((vertex1.IsSame(vlOnE1) && vertex2.IsSame(vlOnE2))
@@ -2008,7 +2008,7 @@ internal sealed class OffsetBlend
                     // method based ONLY on the construction of fillet:
                     // the first edge of the tube is exactly on Shape1.
                     ProjectPointOnCurve projector = new();
-                    Explorer exp = new(tuyo, ShapeType.Edge);
+                    Explorer exp = new(tuyo, ShapeKind.Edge);
                     Vertex v1, v2;
                     if (of1isEdge)
                     { // Update CutEdges.
@@ -2080,7 +2080,7 @@ internal sealed class OffsetBlend
         // if enough tubes arrive at the vertex
         // ---------------------------------------------------
         IndexedMap<Shape, NCollection_List<Shape>> map = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(co, ShapeType.Vertex, ShapeType.Edge, map);
+        Exploration.MapShapesAndAncestors(co, ShapeKind.Vertex, ShapeKind.Edge, map);
 
         for (int j = 0; j < map.Count; j++)
         {
@@ -2131,7 +2131,7 @@ internal sealed class OffsetBlend
         // Maj of the Map of created.
         // Update edges that do not change in the resulting shape
         // i.e. invariant edges in the unwinding.
-        Explorer exp = new(_shape, global::Kerf.Topology.ShapeType.Face);
+        Explorer exp = new(_shape, global::Kerf.Topology.ShapeKind.Face);
         // int nbe = 1;
         for (; exp.More(); exp.Next())
         {
@@ -2156,7 +2156,7 @@ internal sealed class OffsetBlend
                 continue;
             }
 
-            Explorer exp2 = new(curF, ShapeType.Edge);
+            Explorer exp2 = new(curF, ShapeKind.Edge);
             for (; exp2.More(); exp2.Next())
             {
                 Edge curE = ShapeCasts.Edge(exp2.Current());
@@ -2184,7 +2184,7 @@ internal sealed class OffsetBlend
         // So it is necessary to add faces:
         //    - non-touched (so not in myFaces)
         //    - issuing from the unwinding (non degenerated, non inverted, non disappeared)
-        exp.Init(_shape, global::Kerf.Topology.ShapeType.Face);
+        exp.Init(_shape, global::Kerf.Topology.ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             Face curF = ShapeCasts.Face(exp.Current());
@@ -2230,7 +2230,7 @@ internal sealed class OffsetBlend
                     Face face = ShapeCasts.Face(localShape);
                     //	const TopoDS_Face& Face =
                     //	  TopoDS::Face(DeboucFace.Oriented(TopAbs_FORWARD));
-                    Explorer exp2 = new(face, ShapeType.Edge);
+                    Explorer exp2 = new(face, ShapeKind.Edge);
                     for (; exp2.More(); exp2.Next())
                     {
                         Edge e = ShapeCasts.Edge(exp2.Current());
@@ -2263,11 +2263,11 @@ internal sealed class OffsetBlend
                         }
                     }
 
-                    Explorer expw = new(face, ShapeType.Wire);
+                    Explorer expw = new(face, ShapeKind.Wire);
                     for (; expw.More(); expw.Next())
                     {
                         Wire w = ShapeCasts.Wire(expw.Current());
-                        Explorer expe = new(w.Oriented(Forward), ShapeType.Edge);
+                        Explorer expe = new(w.Oriented(Forward), ShapeKind.Edge);
                         Wire ow = new();
                         b.MakeWire(ref ow);
 
@@ -2319,7 +2319,7 @@ internal sealed class OffsetBlend
                                         b.MakeVertex(ref ov1);
                                         Point2D p2d = c2d!.Value(Tool.Parameter(v1, e, face));
                                         s.D0(p2d.X, p2d.Y, out Point3D p);
-                                        p = p.Transformed(L.Transformation);
+                                        p = p.Transformed(L.Transform);
                                         b.UpdateVertex(ov1, p, Tool.Tolerance(v1));
                                         BindCreated(v1);
                                         BindCreated(v1, curF);
@@ -2334,7 +2334,7 @@ internal sealed class OffsetBlend
                                         b.MakeVertex(ref ov2);
                                         Point2D p2d = c2d!.Value(Tool.Parameter(v2, e, face));
                                         s.D0(p2d.X, p2d.Y, out Point3D p);
-                                        p = p.Transformed(L.Transformation);
+                                        p = p.Transformed(L.Transform);
                                         b.UpdateVertex(ov2, p, Tool.Tolerance(v2));
                                         BindCreated(v2);
                                         BindCreated(v2, curF);
@@ -2366,7 +2366,7 @@ internal sealed class OffsetBlend
 
         BrepLibrary.BuildCurves3d(_result);
 
-        exp.Init(_result, global::Kerf.Topology.ShapeType.Face);
+        exp.Init(_result, global::Kerf.Topology.ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             sew.Add(exp.Current());
@@ -2378,9 +2378,9 @@ internal sealed class OffsetBlend
         // are not sameparameter but does nothing.)
 
         Shape sewedShape = sew.InternalSewedShape();
-        if (!sewedShape.IsNull)
+        if (!sewedShape.IsDefault)
         {
-            exp.Init(sew.InternalSewedShape(), ShapeType.Edge);
+            exp.Init(sew.InternalSewedShape(), ShapeKind.Edge);
             for (; exp.More(); exp.Next())
             {
                 Edge sec = ShapeCasts.Edge(exp.Current());
@@ -2406,7 +2406,7 @@ internal sealed class OffsetBlend
         // intersection with all already created faces.
         // -----------------------------------------------
         Shape initShape1 = of1.InitialShape();
-        bool f1surBordLibre = initShape1.Type == ShapeType.Edge && _stopFaces.Contains(initShape1);
+        bool f1surBordLibre = initShape1.Type == ShapeKind.Edge && _stopFaces.Contains(initShape1);
 
         HashSet<Shape> done = new(ShapeHasher.Instance);
         // OCCT iterates myMapSF by the shapes' addresses; the port in insertion order.
@@ -2427,7 +2427,7 @@ internal sealed class OffsetBlend
 
             // 2 tubes created on free border are not intersected.
             Shape initShape2 = of2.InitialShape();
-            bool f2surBordLibre = initShape2.Type == ShapeType.Edge && _stopFaces.Contains(initShape2);
+            bool f2surBordLibre = initShape2.Type == ShapeKind.Edge && _stopFaces.Contains(initShape2);
 
             if (f1surBordLibre && f2surBordLibre)
             {
@@ -2439,9 +2439,9 @@ internal sealed class OffsetBlend
             // -------------------------------------------------------
             Shape itKey = it.Key;
 
-            if (init.Type == ShapeType.Edge)
+            if (init.Type == ShapeKind.Edge)
             {
-                if (itKey.Type == global::Kerf.Topology.ShapeType.Face && IsInFace(ShapeCasts.Edge(init), ShapeCasts.Face(itKey)))
+                if (itKey.Type == global::Kerf.Topology.ShapeKind.Face && IsInFace(ShapeCasts.Edge(init), ShapeCasts.Face(itKey)))
                 {
                     continue;
                 }

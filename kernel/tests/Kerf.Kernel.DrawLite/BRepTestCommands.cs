@@ -12,7 +12,7 @@ using Kerf.Topology;
 using System.Globalization;
 using System.Text;
 using Kerf.Engine;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.DrawLite;
 
@@ -97,12 +97,12 @@ internal static class BRepTestCommands
                     }
 
                     Shape SL = theDI.GetShape(a[n - 1]);
-                    if (SL.IsNull)
+                    if (SL.IsDefault)
                     {
                         return 0;
                     }
 
-                    T = SL.Placement.Transformation;
+                    T = SL.Placement.Transform;
                     last = n - 1;
                     isBasic = true;
                     break;
@@ -155,7 +155,7 @@ internal static class BRepTestCommands
             for (int i = 1; i < last; i++)
             {
                 Shape S = theDI.GetShape(a[i]);
-                if (S.IsNull)
+                if (S.IsDefault)
                 {
                     theDI.Output.WriteLine($"Error: {a[i]} is not a valid shape");
                     return 1;
@@ -189,7 +189,7 @@ internal static class BRepTestCommands
             for (int i = 1; i < last; i++)
             {
                 Shape S = theDI.GetShape(a[i]);
-                if (S.IsNull)
+                if (S.IsDefault)
                 {
                     theDI.Output.WriteLine($"Error: {a[i]} is not a valid shape");
                     return 1;
@@ -270,7 +270,7 @@ internal static class BRepTestCommands
         }
 
         Shape TheShape = theDI.GetShape(a[1]);
-        if (TheShape.IsNull)
+        if (TheShape.IsDefault)
         {
             return 1;
         }
@@ -279,7 +279,7 @@ internal static class BRepTestCommands
         TMF = TME = TMV = -double.MaxValue;
         TmF = TmE = TmV = double.MaxValue;
         var mapS = new HashSet<Shape>(ShapeHasher.Instance);
-        for (var ex = new Explorer(TheShape, ShapeType.Face); ex.More(); ex.Next())
+        for (var ex = new Explorer(TheShape, ShapeKind.Face); ex.More(); ex.Next())
         {
             double T = Tool.Tolerance(ShapeCasts.Face(ex.Current()));
             TMF = Math.Max(TMF, T);
@@ -289,7 +289,7 @@ internal static class BRepTestCommands
 
         int nbF = mapS.Count;
         mapS.Clear();
-        for (var ex = new Explorer(TheShape, ShapeType.Edge); ex.More(); ex.Next())
+        for (var ex = new Explorer(TheShape, ShapeKind.Edge); ex.More(); ex.Next())
         {
             double T = Tool.Tolerance(ShapeCasts.Edge(ex.Current()));
             TME = Math.Max(TME, T);
@@ -299,7 +299,7 @@ internal static class BRepTestCommands
 
         int nbE = mapS.Count;
         mapS.Clear();
-        for (var ex = new Explorer(TheShape, ShapeType.Vertex); ex.More(); ex.Next())
+        for (var ex = new Explorer(TheShape, ShapeKind.Vertex); ex.More(); ex.Next())
         {
             double T = Tool.Tolerance(ShapeCasts.Vertex(ex.Current()));
             TMV = Math.Max(TMV, T);
@@ -334,7 +334,7 @@ internal static class BRepTestCommands
     private static int PurgeLoc(DrawInterpreter theDI, DrawResult di, IReadOnlyList<string> a)
     {
         Shape aShapeBase = theDI.GetShape(a.Count > 2 ? a[2] : "");
-        if (aShapeBase.IsNull)
+        if (aShapeBase.IsDefault)
         {
             return 1;
         }
@@ -351,7 +351,7 @@ internal static class BRepTestCommands
     private static int CheckLoc(DrawInterpreter theDI, DrawResult di, IReadOnlyList<string> a)
     {
         Shape aShapeBase = theDI.GetShape(a.Count > 1 ? a[1] : "");
-        if (aShapeBase.IsNull)
+        if (aShapeBase.IsDefault)
         {
             return 1;
         }
@@ -421,7 +421,7 @@ internal static class BRepTestCommands
         }
 
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 0;
         }
@@ -574,7 +574,7 @@ internal static class BRepTestCommands
         }
 
         Shape S = theDI.GetShape(a[1]);
-        if (S.IsNull)
+        if (S.IsDefault)
         {
             return 0;
         }
@@ -664,7 +664,7 @@ internal static class BRepTestCommands
         }
 
         Shape Shape = theDI.GetShape(argv[1]);
-        if (Shape.IsNull)
+        if (Shape.IsDefault)
         {
             di.Append("Shape unknown : ").Append(argv[1]).Append("\n");
             return 1;
@@ -673,7 +673,7 @@ internal static class BRepTestCommands
         var sat = new ShapeToleranceAnalysis();
         if (argc == 2)
         {
-            void Line(string theLabel, ShapeType theType)
+            void Line(string theLabel, ShapeKind theType)
             {
                 sat.InitTolerance();
                 sat.AddTolerance(Shape, theType);
@@ -681,17 +681,17 @@ internal static class BRepTestCommands
                   .Append(" MIN=").Append(sat.GlobalTolerance(-1)).Append("\n");
             }
 
-            Line("Tolerance ", global::Kerf.Topology.ShapeType.Shape);
-            Line("FACE    : ", ShapeType.Face);
-            Line("EDGE    : ", ShapeType.Edge);
-            Line("VERTEX  : ", ShapeType.Vertex);
+            Line("Tolerance ", global::Kerf.Topology.ShapeKind.Shape);
+            Line("FACE    : ", ShapeKind.Face);
+            Line("EDGE    : ", ShapeKind.Edge);
+            Line("VERTEX  : ", ShapeKind.Vertex);
             return 0;
         }
 
         // a closer analysis
         int nextarg = 2;
         char opt = argv[2].Length > 0 ? argv[2][0] : '\0';
-        ShapeType type = global::Kerf.Topology.ShapeType.Shape;
+        ShapeKind type = global::Kerf.Topology.ShapeKind.Shape;
         switch (opt)
         {
             case 'a':
@@ -699,19 +699,19 @@ internal static class BRepTestCommands
                 break;
             case 'c':
                 nextarg = 3;
-                type = ShapeType.Shell;
+                type = ShapeKind.Shell;
                 break;
             case 'e':
                 nextarg = 3;
-                type = ShapeType.Edge;
+                type = ShapeKind.Edge;
                 break;
             case 'f':
                 nextarg = 3;
-                type = ShapeType.Face;
+                type = ShapeKind.Face;
                 break;
             case 'v':
                 nextarg = 3;
-                type = ShapeType.Vertex;
+                type = ShapeKind.Vertex;
                 break;
         }
 
@@ -730,10 +730,10 @@ internal static class BRepTestCommands
         int nb = list.Length();
         di.Append(type switch
         {
-            ShapeType.Vertex => "Analysing Vertices gives ",
-            ShapeType.Edge => "Analysing Edges gives ",
-            ShapeType.Face => "Analysing Faces gives ",
-            ShapeType.Shell => "Analysing Shells,Faces+content gives ",
+            ShapeKind.Vertex => "Analysing Vertices gives ",
+            ShapeKind.Edge => "Analysing Edges gives ",
+            ShapeKind.Face => "Analysing Faces gives ",
+            ShapeKind.Shell => "Analysing Shells,Faces+content gives ",
             _ => "Analysing all sub-shapes gives ",
         });
         if (tol1 == 0)

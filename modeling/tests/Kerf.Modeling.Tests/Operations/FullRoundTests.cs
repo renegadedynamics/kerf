@@ -14,11 +14,11 @@ public class FullRoundTests(ITestOutputHelper output)
 {
     private static Point3D P(double x, double y) => new(x, y, 0);
 
-    private static Edge RoundOf(Sketch rounded) => rounded.Edges().Where(GeomType.Circle).Single();
+    private static Edge RoundOf(Sketch rounded) => rounded.Edges().Where(GeometryKind.Circle).Single();
 
     // The round among arcs: the one not centred where the face's own arcs are
     private static Edge NewArc(Sketch rounded, params Point3D[] oldCentres) =>
-        rounded.Edges().Where(GeomType.Circle).Where(e => oldCentres.All(c => e.ArcCenter!.Value.DistanceTo(c) > 1e-6)).Single();
+        rounded.Edges().Where(GeometryKind.Circle).Where(e => oldCentres.All(c => e.ArcCenter!.Value.DistanceTo(c) > 1e-6)).Single();
 
     private static void AssertCircle(Sketch rounded, double x, double y, double r, double size, params Point3D[] oldCentres)
     {
@@ -94,7 +94,7 @@ public class FullRoundTests(ITestOutputHelper output)
         foreach (var (width, height, angle, _) in Trapezoids())
         {
             var exact = Independent.FullRound(width, 0, height, angle);
-            Sketch trapezoid = new Trapezoid(width, height, angle, align: new Alignment(Align.Center, Align.Min));
+            Sketch trapezoid = new Trapezoid(width, height, angle, align: new Alignment(Align.Center, Align.Minimum));
             if (Math.Abs(exact.Tangent) < 1e-9 * height)
                 continue;   // touching at the bottom corners: on the edge of taking a round
             if (exact.Tangent <= 0)
@@ -128,7 +128,7 @@ public class FullRoundTests(ITestOutputHelper output)
                     const double width = 2;
                     if (Math.Abs(left + right - 180) < 1e-9)
                         continue;   // parallel sides, a parallelogram: Parallel_neighbours_take_a_semicircle
-                    var made = MakeTrapezoid(width, height, left, right, align: new Alignment(Align.Center, Align.Min));
+                    var made = MakeTrapezoid(width, height, left, right, align: new Alignment(Align.Center, Align.Minimum));
                     if (made.IsFailure)
                         continue;
                     Sketch trapezoid = made.Value;
@@ -167,7 +167,7 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void The_125_high_fin_is_rounded_by_the_touching_circle()
     {
-        Sketch fin = new Trapezoid(2.5, 125, 89.5, align: new Alignment(Align.Center, Align.Min));
+        Sketch fin = new Trapezoid(2.5, 125, 89.5, align: new Alignment(Align.Center, Align.Minimum));
         var rounded = FullRound(fin.Edges().OrderBy(ShapeKey.Length)[0], fin).Value;
         var exact = Independent.FullRound(2.5, 0, 125, 89.5);
         Assert.Equal(0.1605, exact.Radius, 1e-4);
@@ -209,7 +209,7 @@ public class FullRoundTests(ITestOutputHelper output)
     public void A_rounded_trapezoids_area_is_exact()
     {
         const double width = 0.5, height = 1, angle = 82;
-        Sketch trapezoid = new Trapezoid(width, height, angle, align: new Alignment(Align.Center, Align.Min));
+        Sketch trapezoid = new Trapezoid(width, height, angle, align: new Alignment(Align.Center, Align.Minimum));
         var exact = Independent.FullRound(width, 0, height, angle);
         double cot = 1 / Math.Tan(angle * Math.PI / 180), halfAtTangent = width / 2 - exact.Tangent * cot;
         double polygon = (width / 2 + halfAtTangent) * exact.Tangent;
@@ -240,7 +240,7 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void A_round_on_another_plane_is_the_same_circle()
     {
-        Sketch trapezoid = new Trapezoid(2.5, 4, 84, align: new Alignment(Align.Center, Align.Min));
+        Sketch trapezoid = new Trapezoid(2.5, 4, 84, align: new Alignment(Align.Center, Align.Minimum));
         var exact = Independent.FullRound(2.5, 0, 4, 84);
         foreach (var plane in new[] { Plane.XZ, Plane.YZ, new Plane(new Point3D(1, 2, 3), new Vector3D(1, 1, 0), new Vector3D(1, -1, 1)) })
         {
@@ -248,7 +248,7 @@ public class FullRoundTests(ITestOutputHelper output)
             var rounded = FullRound(moved.Edges().OrderBy(ShapeKey.Length)[0], moved).Value;
             var round = RoundOf(rounded);
             Assert.Equal(exact.Radius, round.Radius!.Value, 1e-12 * 4);
-            Assert.True(round.ArcCenter!.Value.DistanceTo(plane.FromLocalCoords(new Point3D(0, exact.Centre, 0))) <= 1e-12 * 4);
+            Assert.True(round.ArcCenter!.Value.DistanceTo(plane.FromLocalCoordinates(new Point3D(0, exact.Centre, 0))) <= 1e-12 * 4);
         }
     }
 
@@ -267,7 +267,7 @@ public class FullRoundTests(ITestOutputHelper output)
         double ox = concave ? x0 + reach : x0 - reach, apex = concave ? ox - rho : ox + rho;
         var arc = Edge.MakeThreePointArc(P(x0, -half), P(apex, 0), P(x0, half));
         var face = MakeFace([arc, Edge.MakeLine(P(x0, half), P(0, half)), Edge.MakeLine(P(0, half), P(0, -half)), Edge.MakeLine(P(0, -half), P(x0, -half))]).Value;
-        var rounded = FullRound(face.Edges().Where(GeomType.Circle)[0], face).Value;
+        var rounded = FullRound(face.Edges().Where(GeometryKind.Circle)[0], face).Value;
         AssertCircle(rounded, apex - half, 0, half, 10);
     }
 
@@ -307,7 +307,7 @@ public class FullRoundTests(ITestOutputHelper output)
         var right = Edge.MakeThreePointArc(P(xt, yt), P(-d2 + r2, 0), P(xr, -k));
         var bottom = Edge.MakeLine(P(xr, -k), P(xl, -k));
         face = MakeFace([left, right, bottom]).Value;
-        return face.Edges().Where(GeomType.Line)[0];
+        return face.Edges().Where(GeometryKind.Line)[0];
     }
 
     // An elliptical end between parallel sides, which takes Newton's method: the circle of half the width touching the
@@ -320,7 +320,7 @@ public class FullRoundTests(ITestOutputHelper output)
         var end = Edge.MakeEllipse(a, b, plane, -30, 30);
         var (p1, p2) = (end.PositionAt(0), end.PositionAt(1));
         var face = MakeFace([end, Edge.MakeLine(p2, P(0, p2.Y)), Edge.MakeLine(P(0, p2.Y), P(0, p1.Y)), Edge.MakeLine(P(0, p1.Y), p1)]).Value;
-        var rounded = FullRound(face.Edges().Where(GeomType.Ellipse)[0], face).Value;
+        var rounded = FullRound(face.Edges().Where(GeometryKind.Ellipse)[0], face).Value;
         var round = RoundOf(rounded);
         Assert.Equal(1, round.Radius!.Value, 1e-9);
         Assert.Equal(x0 + a - 1, round.ArcCenter!.Value.X, 1e-9);
@@ -442,7 +442,7 @@ public class FullRoundTests(ITestOutputHelper output)
     {
         var spline = Edge.MakeSpline([P(4, 0), P(4, 1), P(4, 2), P(3, 3)]);
         var face = MakeFace([Edge.MakeLine(P(0, 0), P(4, 0)), spline, Edge.MakeLine(P(3, 3), P(0, 3)), Edge.MakeLine(P(0, 3), P(0, 0))]).Value;
-        var bottom = face.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12);
+        var bottom = face.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12);
         var result = FullRound(bottom, face);
         Assert.Equal(ModelingDiagnostics.NoSolution, result.Error!.Code);
         Assert.Contains("beyond its end", result.Error.Message);
@@ -456,7 +456,7 @@ public class FullRoundTests(ITestOutputHelper output)
     {
         var outer = Wire.MakePolygon([P(-17, -5), P(17, -5), P(17, 5), P(-17, 5)], close: true);
         Sketch With(Point3D centre, double radius) => new([Face.Make(outer, [Wire.MakeCircle(radius, new Plane(centre)).Reversed()])]);
-        Edge End(Sketch f) => f.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().X + 17) < 1e-9);
+        Edge End(Sketch f) => f.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().X + 17) < 1e-9);
 
         var corner = With(new Point3D(-16.5, 4.5, 0), 0.2);
         var cut = FullRound(End(corner), corner);
@@ -485,7 +485,7 @@ public class FullRoundTests(ITestOutputHelper output)
         const double sag = 1.5;
         var arc = Edge.MakeThreePointArc(P(1, 3), P(1 + sag, 1.5), P(1, 0));
         var face = MakeFace([Edge.MakeLine(P(-1, 0), P(1, 0)), arc, Edge.MakeLine(P(1, 3), P(-1, 3)), Edge.MakeLine(P(-1, 3), P(-1, 0))]).Value;
-        var bottom = face.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12);
+        var bottom = face.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12);
         var result = FullRound(bottom, face);
         output.WriteLine(result.IsFailure ? result.Error!.Message : $"rounded, radius {NewArc(result.Value, P(1 + sag - (sag * sag + 2.25) / (2 * sag), 1.5)).Radius}");
         if (result.IsFailure)
@@ -500,7 +500,7 @@ public class FullRoundTests(ITestOutputHelper output)
         double h = 3, half = 2 - h / Math.Tan(70 * Math.PI / 180);
         var top = Edge.MakeThreePointArc(P(half, h), P(0, h + 1), P(-half, h));
         var face = MakeFace([Edge.MakeLine(P(-2, 0), P(2, 0)), Edge.MakeLine(P(2, 0), P(half, h)), top, Edge.MakeLine(P(-half, h), P(-2, 0))]).Value;
-        var result = FullRound(face.Edges().Where(GeomType.Circle).Single(), face);
+        var result = FullRound(face.Edges().Where(GeometryKind.Circle).Single(), face);
         Assert.Equal(ModelingDiagnostics.NoSolution, result.Error!.Code);
         output.WriteLine(result.Error.Message);
         // The circle of radius 0.777 touching the top at its crown, past the sides' tops; not the larger one, of radius
@@ -546,7 +546,7 @@ public class FullRoundTests(ITestOutputHelper output)
     {
         var outer = Wire.MakePolygon([P(-10, -10), P(10, -10), P(10, 10), P(-10, 10)], close: true);
         var holeWire = Wire.MakePolygon([P(-4, -4), P(-1, -4), P(-1, 0), P(1, 0), P(1, -4), P(4, -4), P(4, 4), P(-4, 4)], close: true).Reversed();
-        Edge Tip(Sketch f) => f.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12 && Math.Abs(e.Center().X) < 1e-12);
+        Edge Tip(Sketch f) => f.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12 && Math.Abs(e.Center().X) < 1e-12);
         var f = new Sketch([Face.Make(outer, [holeWire])]);
         var rounded = FullRound(Tip(f), f).Value;
         AssertCircle(rounded, 0, -1, 1, 20);
@@ -564,8 +564,8 @@ public class FullRoundTests(ITestOutputHelper output)
     [Fact]
     public void An_edge_at_a_corner_another_face_shares()
     {
-        Sketch d = new Pos(-5, -5) * new Rectangle(10, 10) + new Pos(5, 5) * new Rectangle(10, 10);
-        var topOfLower = d.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().Y) < 1e-9 && e.Center().X < 0);
+        Sketch d = new Translation(-5, -5) * new Rectangle(10, 10) + new Translation(5, 5) * new Rectangle(10, 10);
+        var topOfLower = d.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().Y) < 1e-9 && e.Center().X < 0);
         var rounded = FullRound(topOfLower, d).Value;
         Assert.Equal(2, rounded.Faces().Count);
         Assert.Equal(50 + 25 * Math.PI / 2 + 100, rounded.Area, 1e-9);
@@ -586,7 +586,7 @@ public class FullRoundTests(ITestOutputHelper output)
             var (rb, rt) = (right.PositionAt(0), right.PositionAt(1));
             var (lt, lb) = (left.PositionAt(0), left.PositionAt(1));
             var face = MakeFace([Edge.MakeLine(lb, rb), right, Edge.MakeLine(rt, lt), left]).Value;
-            var top = face.Edges().Where(GeomType.Line).OrderBy(Axis.Y)[^1];
+            var top = face.Edges().Where(GeometryKind.Line).OrderBy(Axis.Y)[^1];
             var rounded = FullRound(top, face);
             string what = $"{name}, delta {delta}";
             if (delta > Constants.Tolerance)
@@ -607,13 +607,13 @@ public class FullRoundTests(ITestOutputHelper output)
             var result = rounded.Value;
             Assert.True(result.SingleFace().IsValid, what);
             Assert.Equal(Math.Abs(delta) <= Constants.Tolerance ? 2 : 4, result.Edges().Count);
-            var arc = result.Edges().Where(GeomType.Circle).Single(e => Math.Abs(e.Radius!.Value - radius) < 0.5 * radius);
+            var arc = result.Edges().Where(GeometryKind.Circle).Single(e => Math.Abs(e.Radius!.Value - radius) < 0.5 * radius);
             Assert.Equal(radius, arc.Radius!.Value, Constants.Tolerance);
             // The arc leaves each end along the side it touches there
             foreach (var end in new[] { arc.PositionAt(0), arc.PositionAt(1) })
             {
                 var side = right.DistanceTo(end) < left.DistanceTo(end) ? right : left;
-                double angle = arc.TangentAt(end).Crossed(side.TangentAt(end)).Magnitude;
+                double angle = arc.TangentAt(end).Cross(side.TangentAt(end)).Magnitude;
                 Assert.True(angle <= 2 * Constants.Tolerance / radius + 1e-12, $"{what}: the arc meets a side {angle:G3} radians off its tangent");
             }
             if (Math.Abs(delta) <= Constants.Tolerance) vertex++; else cut++;
@@ -715,7 +715,7 @@ public class FullRoundTests(ITestOutputHelper output)
                 var (rb, rt) = (right.PositionAt(0), right.PositionAt(1));
                 var (lt, lb) = (left.PositionAt(0), left.PositionAt(1));
                 var face = MakeFace([Edge.MakeLine(lb, rb), right, Edge.MakeLine(rt, lt), left]).Value;
-                var top = face.Edges().Where(GeomType.Line).OrderBy(Axis.Y)[^1];
+                var top = face.Edges().Where(GeometryKind.Line).OrderBy(Axis.Y)[^1];
                 var rounded = FullRound(top, face);
                 string what = $"radius {rho}, piece spanning {span}";
                 if (span < Tolerances.Parametric)
@@ -736,7 +736,7 @@ public class FullRoundTests(ITestOutputHelper output)
                 var result = rounded.Value.SingleFace();
                 Assert.True(result.IsValid, what);
                 Assert.Equal(4, result.Edges().Count);
-                var stubs = result.Edges().Where(GeomType.Circle).Where(e => e.Radius!.Value > 10).ToList();
+                var stubs = result.Edges().Where(GeometryKind.Circle).Where(e => e.Radius!.Value > 10).ToList();
                 Assert.Equal(2, stubs.Count);
                 foreach (var stub in stubs)
                     Assert.True(Math.Abs(stub.Length - span * rho) <= 1e-3 * span * rho, $"{what}: a stub {stub.Length} long");
@@ -780,7 +780,7 @@ public class FullRoundTests(ITestOutputHelper output)
             var right = Edge.MakeBSpline([P(5, yb), P(5, 2.5)], [0, 0, 1e-5, 1e-5], 1);
             var left = Edge.MakeBSpline([P(-5, 2.5), P(-5, yb)], [0, 0, 1e-5, 1e-5], 1);
             var face = MakeFace([Edge.MakeLine(P(-5, yb), P(5, yb)), right, Edge.MakeLine(P(5, 2.5), P(-5, 2.5)), left]).Value;
-            var top = face.Edges().Where(GeomType.Line).OrderBy(Axis.Y)[^1];
+            var top = face.Edges().Where(GeometryKind.Line).OrderBy(Axis.Y)[^1];
             var rounded = FullRound(top, face);
             output.WriteLine($"delta {delta}: {(rounded.IsSuccess ? "built" : rounded.Error!.Message)}");
             if (delta > -9e-4)

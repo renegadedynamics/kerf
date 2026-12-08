@@ -36,7 +36,7 @@ public class TriangleMeshWritersTests
             "stl of a model" => Stl.Write(node, stream),
             "3mf" => ThreeMf.Write(node, stream),
             "obj" => Obj.Write(node, stream),
-            _ => Gltf.Write(node, stream, new GltfWriteOptions { Binary = true, Unit = LengthUnit.Metre }),
+            _ => Gltf.Write(node, stream, new GltfWriteOptions { Binary = true, Unit = LengthUnit.Meter }),
         };
         Assert.True(written.IsSuccess, string.Join("; ", written.Diagnostics));
         return stream.ToArray();
@@ -113,7 +113,7 @@ public class TriangleMeshWritersTests
     {
         TriangleMesh read = Stl.Read(new MemoryStream(Written("stl"))).Value;
         // The unused point isn't in an STL; the others come back in the order first met, the triangles in order
-        Assert.Equal(Corners.Select(Single), read.Corners.ToArray().Select(i => ((float)read.Positions.Span[3 * i], (float)read.Positions.Span[3 * i + 1], (float)read.Positions.Span[3 * i + 2])));
+        Assert.Equal(Corners.Select(Single), read.Triangles.ToArray().Select(i => ((float)read.PointPositions.Span[3 * i], (float)read.PointPositions.Span[3 * i + 1], (float)read.PointPositions.Span[3 * i + 2])));
         Assert.Equal(4, read.PointCount);
     }
 
@@ -122,7 +122,7 @@ public class TriangleMeshWritersTests
     {
         // A mirror through the origin, then a move
         var mirror = new Kerf.Topology.Placement(Kerf.Geometry.Transform3D.Translation(new Vector3D(0, 0, 7)) * Kerf.Geometry.Transform3D.Mirror(new Point3D(0, 0, 0)));
-        Assert.True(mirror.Transformation.IsNegative);
+        Assert.True(mirror.Transform.IsNegative);
         var stream = new MemoryStream();
         Assert.True(Stl.Write(ModelNode.Assembly([ModelNode.Part(Mesh())], placement: mirror), stream).IsSuccess);
         MeshFileReading.Mesh file = MeshFileReading.BinaryStl(stream.ToArray()).Joined();
@@ -139,7 +139,7 @@ public class TriangleMeshWritersTests
     {
         var box = new Box(10, 20, 30);
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(box, stream, new StepExportOptions { Unit = Unit.Inch, Timestamp = "2026-11-24T00:00:00" }).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(box, stream, new StepWriteOptions { FileUnit = LengthUnit.Inch, Timestamp = "2026-11-24T00:00:00" }).IsSuccess);
         Result<ModelShape> read = Importers.ImportStep(new MemoryStream(stream.ToArray()));
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(new[] { "INCH" }, read.Value.FileUnits.Select(u => u.ToUpperInvariant()));
@@ -149,12 +149,12 @@ public class TriangleMeshWritersTests
         Assert.Equal(read.Value.FileUnits, read.Value.Moved(new Location(new Point3D(5, 0, 0))).FileUnits);
         Assert.Empty(new Box(1, 1, 1).FileUnits);
         // A mirror builds a mirrored copy of the geometry, so its lengths are said to be no file's, as a scale's
-        Assert.Empty(read.Value.Mirror(Plane.YZ).FileUnits);
-        Assert.Empty(read.Value.Scale(2).FileUnits);
+        Assert.Empty(read.Value.Mirrored(Plane.YZ).FileUnits);
+        Assert.Empty(read.Value.Scaled(2).FileUnits);
 
         // In millimetres, the unit is named too
         var mm = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(box, mm, new StepExportOptions { Timestamp = "2026-11-24T00:00:00" }).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(box, mm, new StepWriteOptions { Timestamp = "2026-11-24T00:00:00" }).IsSuccess);
         Assert.Contains("metre", Assert.Single(Importers.ImportStep(new MemoryStream(mm.ToArray())).Value.FileUnits), StringComparison.OrdinalIgnoreCase);
     }
 
@@ -162,7 +162,7 @@ public class TriangleMeshWritersTests
     public void ImportStep_passes_on_the_warning_of_a_part_with_no_unit()
     {
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(new Box(10, 20, 30), stream, new StepExportOptions { Timestamp = "2026-11-24T00:00:00" }).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(new Box(10, 20, 30), stream, new StepWriteOptions { Timestamp = "2026-11-24T00:00:00" }).IsSuccess);
         string text = Encoding.ASCII.GetString(stream.ToArray());
         var list = System.Text.RegularExpressions.Regex.Match(text, @"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)");
         var length = System.Text.RegularExpressions.Regex.Match(text, @"#(\d+)\s*=\s*\(\s*LENGTH_UNIT\s*\(\s*\)");

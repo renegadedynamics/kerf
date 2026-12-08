@@ -21,7 +21,7 @@ public class ClosedLoftTests
     {
         var left = new Circle3D(new Frame3D(new Point3D(x, 0, 0), Direction3D.UnitZ, Direction3D.UnitX), 5);
         var right = new Circle3D(new Frame3D(new Point3D(x + 10, 0, 0), Direction3D.UnitZ, Direction3D.UnitX), 5);
-        return ShapeFactory.Connect([
+        return ShapeFactory.FromEdgesInAnyOrder([
             ShapeFactory.Arc(left, 0.5 * Math.PI, 1.5 * Math.PI).Value,
             ShapeFactory.Line(new Point3D(x, -5, 0), new Point3D(x + 10, -5, 0)).Value,
             ShapeFactory.Arc(right, 1.5 * Math.PI, 2.5 * Math.PI).Value,
@@ -41,17 +41,17 @@ public class ClosedLoftTests
     public void Upstreams_capsule_ring_builds_valid_with_the_history_of_its_first_section()
     {
         Wire first = Capsule(0);
-        Result<Built<Shape>> loft = Sweeps.Loft([first, UprightCircle(), Capsule(90), first], new LoftOptions { MaxDegree = 5 });
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft([first, UprightCircle(), Capsule(90), first], new LoftOptions { MaxDegree = 5 });
 
         Assert.True(loft.IsSuccess, loft.Error?.Message);
         Shape made = loft.Value.Shape;
         Assert.True(made.Validate().IsValid);
         // Every edge of the first section generates faces (upstream's gtest)
-        foreach (Edge edge in first.Explore<Edge>())
+        foreach (Edge edge in first.SubShapes<Edge>())
         {
             IReadOnlyList<Shape> generated = loft.Value.History.Generated(edge);
             Assert.NotEmpty(generated);
-            Assert.All(generated, face => Assert.Equal(ShapeType.Face, face.Type));
+            Assert.All(generated, face => Assert.Equal(ShapeKind.Face, face.Type));
         }
         double volume = made.IntegrateVolume();
         Assert.True(volume > 0);
@@ -63,7 +63,7 @@ public class ClosedLoftTests
     public void Without_a_maximum_degree_the_capsule_ring_is_the_same()
     {
         Wire first = Capsule(0);
-        Result<Built<Shape>> loft = Sweeps.Loft([first, UprightCircle(), Capsule(90), first]);
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft([first, UprightCircle(), Capsule(90), first]);
 
         Assert.True(loft.IsSuccess, loft.Error?.Message);
         Assert.True(loft.Value.Shape.Validate().IsValid);
@@ -75,7 +75,7 @@ public class ClosedLoftTests
     [Fact]
     public void Ending_on_a_copy_of_the_first_section_crosses_itself_and_says_so()
     {
-        Result<Built<Shape>> loft = Sweeps.Loft([Capsule(0), UprightCircle(), Capsule(90), Capsule(0)], new LoftOptions { MaxDegree = 5 });
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft([Capsule(0), UprightCircle(), Capsule(90), Capsule(0)], new LoftOptions { MaxDegree = 5 });
 
         Assert.True(loft.IsFailure);
         Assert.Equal("construction.loft-folds", loft.Error!.Code.Value);
@@ -105,7 +105,7 @@ public class ClosedLoftTests
         }
         sections.Add(sections[0]);
 
-        Result<Built<Shape>> loft = Sweeps.Loft(sections, new LoftOptions { Ruled = true });
+        Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft(sections, new LoftOptions { Ruled = true });
 
         Assert.True(loft.IsSuccess, loft.Error?.Message);
         Assert.True(loft.Value.Shape.Validate().IsValid);

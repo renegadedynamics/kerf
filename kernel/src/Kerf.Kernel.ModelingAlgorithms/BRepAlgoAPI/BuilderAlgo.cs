@@ -38,7 +38,7 @@ internal class BuilderAlgo : Algo
 
     // Options
     protected bool _nonDestructive;  //!< Non-destructive mode management
-    protected global::Kerf.Booleans.GlueMode _glue; //!< Gluing mode management
+    protected global::Kerf.Booleans.CoincidentFaces _glue; //!< Gluing mode management
     protected bool _checkInverted;   //!< Check for inverted solids management
     protected bool _fillHistory;     //!< Controls the history collection
 
@@ -53,7 +53,7 @@ internal class BuilderAlgo : Algo
     public BuilderAlgo()
     {
         _nonDestructive = false;
-        _glue = global::Kerf.Booleans.GlueMode.Off;
+        _glue = global::Kerf.Booleans.CoincidentFaces.None;
         _checkInverted = true;
         _fillHistory = true;
         _isIntersectionNeeded = true;
@@ -65,7 +65,7 @@ internal class BuilderAlgo : Algo
     public BuilderAlgo(PaveFiller aPF)
     {
         _nonDestructive = false;
-        _glue = global::Kerf.Booleans.GlueMode.Off;
+        _glue = global::Kerf.Booleans.CoincidentFaces.None;
         _checkInverted = true;
         _fillHistory = true;
         _isIntersectionNeeded = false;
@@ -88,9 +88,9 @@ internal class BuilderAlgo : Algo
     public bool NonDestructive() => _nonDestructive;
 
     /// <summary>Sets the glue option, which speeds up the intersection of arguments that only touch.</summary>
-    public void SetGlue(global::Kerf.Booleans.GlueMode glue) => _glue = glue;
+    public void SetGlue(global::Kerf.Booleans.CoincidentFaces glue) => _glue = glue;
 
-    public global::Kerf.Booleans.GlueMode Glue() => _glue;
+    public global::Kerf.Booleans.CoincidentFaces Glue() => _glue;
 
     /// <summary>Kerf (decisions 2276 and 2286): the pave filler's <see cref="PaveFiller.SetCrossingsApart"/>; 0, the default,
     /// is OCCT's behaviour.</summary>

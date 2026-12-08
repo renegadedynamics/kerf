@@ -59,7 +59,7 @@ internal sealed class Circ2dBisec
             _circle1 = circ1;
             _circle2 = circ2;
         }
-        double dist = _circle2.Location.DistanceTo(_circle1.Location);
+        double dist = _circle2.Origin.DistanceTo(_circle1.Origin);
         if (r1 - dist - r2 > tol)
         {
             _intersection = 0;
@@ -149,11 +149,11 @@ internal sealed class Circ2dBisec
         }
         else
         {
-            double xcencir1 = _circle1.Location.X;
-            double ycencir1 = _circle1.Location.Y;
-            double xcencir2 = _circle2.Location.X;
-            double ycencir2 = _circle2.Location.Y;
-            double dist = _circle1.Location.DistanceTo(_circle2.Location);
+            double xcencir1 = _circle1.Origin.X;
+            double ycencir1 = _circle1.Origin.Y;
+            double xcencir2 = _circle2.Origin.X;
+            double ycencir2 = _circle2.Origin.Y;
+            double dist = _circle1.Origin.DistanceTo(_circle2.Origin);
 
             Point2D pcen = new((xcencir1 + xcencir2) / 2.0, (ycencir1 + ycencir2) / 2.0);
             Direction2D dircen = new(), medcen = new();
@@ -194,7 +194,7 @@ internal sealed class Circ2dBisec
                 }
                 else if (index == 2)
                 {
-                    Line2D l = new(_circle1.Location, dircen);
+                    Line2D l = new(_circle1.Origin, dircen);
                     bissol = new BLine(l);
                 }
             }

@@ -36,7 +36,7 @@ internal static class CompoundObjects
     /// <summary>GridLocations(10, 10, 2, 2) * Circle(1) added to an empty Sketch.</summary>
     public static Shape GridOfCircles()
     {
-        Location[] grid = [new Pos(-5, -5), new Pos(-5, 5), new Pos(5, -5), new Pos(5, 5)];
+        Location[] grid = [new Translation(-5, -5), new Translation(-5, 5), new Translation(5, -5), new Translation(5, 5)];
         return new Sketch() + grid.Select(l => (Shape)(l * Circle(1)));
     }
 }
@@ -48,7 +48,7 @@ public class CompoundTests
     {
         var box1 = Solid.MakeBox(1, 1, 1);
         var box2 = Solid.MakeBox(1, 1, 1, new Plane(new Point3D(1, 0, 0)));
-        var combined = Compound.Make([box1]).Fuse(new Shape[] { box2 }, glue: true);
+        var combined = Compound.Make([box1]).Fuse(new Shape[] { box2 }, coincidentFaces: true);
         Assert.True(combined.IsValid);
         Check.AlmostEqual(2, combined.Volume, 5);
         var fuzzy = Compound.Make([box1]).Fuse(new Shape[] { box2 }, tolerance: 1e-6);
@@ -91,7 +91,7 @@ public class CompoundTests
         var bb = CompoundObjects.Box(1, 1, 1);
         Check.AlmostEqual(1, bb.Volume, 5);
 
-        var c = new Assembly([e, f, b, bb, b.Translate(new Vector3D(0, 5, 0))]);
+        var c = new Assembly([e, f, b, bb, b.Translated(new Vector3D(0, 5, 0))]);
         Check.AlmostEqual(3, c.Volume, 5);
         // N.B. b and bb overlap but still add to Compound volume
     }
@@ -120,7 +120,7 @@ public class CompoundTests
                 Check.AlmostEqual(6, nested.Volume, 9);
         }
 
-        Shape mixed = Compound.Create([Compound.Create([Compound.Create([box, box.Translate(new Vector3D(5, 0, 0))])]), box.Translate(new Vector3D(0, 5, 0))]);
+        Shape mixed = Compound.Create([Compound.Create([Compound.Create([box, box.Translated(new Vector3D(5, 0, 0))])]), box.Translated(new Vector3D(0, 5, 0))]);
         Check.AlmostEqual(18, mixed.Volume, 9);
     }
 
@@ -172,13 +172,13 @@ public class CompoundTests
             return new Location(new Point3D(x, y, 0), new Vector3D(0, 0, angle));
         });
         var baseShapes = new Assembly(locations.Select(l => (ModelShape)(l * CompoundObjects.Box(4, 4, 4))));
-        var fls = baseShapes.GetTopLevelShapes();
+        var fls = baseShapes.TopLevelShapes();
         Assert.IsType<ShapeList<Shape>>(fls);
         Assert.Equal(20, fls.Count);
         Assert.All(fls, s => Check.Is<Solid>(s));
 
         var b1 = CompoundObjects.Box(1, 1, 1).SingleSolid();
-        Assert.True(b1.GetTopLevelShapes()[0] == b1);
+        Assert.True(b1.TopLevelShapes()[0] == b1);
     }
 }
 
@@ -253,7 +253,7 @@ public class DoChildrenIntersectTests
     {
         var overlapping = new Assembly(
             [Solid.MakeBox(1, 1, 1), Solid.MakeBox(1, 1, 1, new Plane(new Point3D(0.5, 0, 0)))], label: "asm");
-        var (intersects, _, volume) = overlapping.DoChildrenIntersect();
+        var (intersects, _, volume) = overlapping.FindIntersectingChildren();
         Assert.True(intersects);
         Assert.True(volume > 0);
     }
@@ -263,7 +263,7 @@ public class DoChildrenIntersectTests
     {
         var apart = new Assembly(
             [Solid.MakeBox(1, 1, 1), Solid.MakeBox(1, 1, 1, new Plane(new Point3D(5, 0, 0)))], label: "asm");
-        Assert.False(apart.DoChildrenIntersect().Intersect);
+        Assert.False(apart.FindIntersectingChildren().Intersect);
     }
 
     /// <summary>Three children: the first pair is clear, the second is not.</summary>
@@ -276,7 +276,7 @@ public class DoChildrenIntersectTests
             Solid.MakeBox(1, 1, 1, new Plane(new Point3D(5, 0, 0))),
             Solid.MakeBox(1, 1, 1, new Plane(new Point3D(5.5, 0, 0))),
         ], label: "asm");
-        var (intersects, pair, _) = assembly.DoChildrenIntersect();
+        var (intersects, pair, _) = assembly.FindIntersectingChildren();
         Assert.True(intersects);
         Assert.False(pair.A == assembly || pair.B == assembly);
     }
@@ -290,9 +290,9 @@ public class DoChildrenIntersectTests
     {
         var assembly = new Assembly(
             [Solid.MakeBox(1, 1, 1), Solid.MakeBox(1, 1, 1, new Plane(new Point3D(5, 0, 0)))], label: "asm");
-        Assert.False(assembly.DoChildrenIntersect().Intersect);
+        Assert.False(assembly.FindIntersectingChildren().Intersect);
 
-        var (intersects, pair, _) = assembly.DoChildrenIntersect(includeParent: true);
+        var (intersects, pair, _) = assembly.FindIntersectingChildren(includeParent: true);
         Assert.True(intersects);
         Assert.True(pair.A == assembly || pair.B == assembly);
     }
@@ -306,7 +306,7 @@ public class DoChildrenIntersectTests
             new Assembly([Solid.MakeBox(1, 1, 1)], label: "a"),
             new Assembly([Solid.MakeBox(1, 1, 1, new Plane(new Point3D(5, 0, 0)))], label: "b"),
         ], label: "asm");
-        Assert.False(assembly.DoChildrenIntersect().Intersect);
+        Assert.False(assembly.FindIntersectingChildren().Intersect);
     }
 
     /// <summary>Parts are compared where their sub-assemblies place them.</summary>
@@ -318,7 +318,7 @@ public class DoChildrenIntersectTests
         var subAssembly = new Assembly([partB], label: "b").WithLocation(new Location(new Point3D(-4.5, 0, 0)));
         var assembly = new Assembly([new Assembly([partA], label: "a"), subAssembly], label: "asm");
 
-        var (intersects, pair, volume) = assembly.DoChildrenIntersect();
+        var (intersects, pair, volume) = assembly.FindIntersectingChildren();
         Assert.True(intersects);
         Assert.True((pair.A == partA && pair.B == partB) || (pair.A == partB && pair.B == partA));
         Check.AlmostEqual(0.5, volume, 5);
@@ -332,7 +332,7 @@ public class DoChildrenIntersectTests
             .WithLocation(new Location(new Point3D(5, 0, 0)));
         var assembly = new Assembly(
             [new Assembly([Solid.MakeBox(1, 1, 1)], label: "a"), subAssembly], label: "asm");
-        Assert.False(assembly.DoChildrenIntersect().Intersect);
+        Assert.False(assembly.FindIntersectingChildren().Intersect);
     }
 }
 
@@ -347,13 +347,13 @@ public class CurveOperatorsTests
     {
         var location = _curve.LocationAt(0.5);
         Assert.IsAssignableFrom<Location>(location);
-        Check.AlmostEqual(new Point3D(5, 0, 0), location.Position, 5);
+        Check.AlmostEqual(new Point3D(5, 0, 0), location.Origin, 5);
     }
 
     [Fact]
     public void MatchesPositionAndTangent()
     {
-        Check.AlmostEqual(_curve.PositionAt(0.5), (_curve.LocationAt(0.5)).Position, 5);
+        Check.AlmostEqual(_curve.PositionAt(0.5), (_curve.LocationAt(0.5)).Origin, 5);
         Check.AlmostEqual(_curve.TangentAt(0.5), (_curve.LocationAt(0.5)).ZAxis.Direction, 5);
     }
 }
@@ -366,7 +366,7 @@ public class CompoundTreeLocationTests
     /// <summary>An assembly at x=10 turned by 90°, with a marker child at x=4 in it.</summary>
     static (Assembly Assembly, Part Marker) MovedAssembly()
     {
-        var marker = new Pos(4, 0, 0) * CompoundObjects.Box(1, 1, 1);
+        var marker = new Translation(4, 0, 0) * CompoundObjects.Box(1, 1, 1);
         var assembly = new Assembly([CompoundObjects.Box(1, 1, 1), marker]).WithLocation(Placed);
         return (assembly, marker);
     }
@@ -375,8 +375,8 @@ public class CompoundTreeLocationTests
     {
         Assert.Equal(Placed, Check.LocationOf(assembly));
         Assert.Contains(assembly.Children, c => ReferenceEquals(c, marker));
-        Check.AlmostEqual(new Point3D(10, 4, 0), (Check.LocationOf(assembly) * Check.LocationOf(marker)).Position, 5);
-        Check.AlmostEqual(4.5, assembly.Bounds().Max.Y, 5);
+        Check.AlmostEqual(new Point3D(10, 4, 0), (Check.LocationOf(assembly) * Check.LocationOf(marker)).Origin, 5);
+        Check.AlmostEqual(4.5, assembly.Bounds().Maximum.Y, 5);
     }
 
     [Fact]

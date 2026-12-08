@@ -273,7 +273,7 @@ internal static class ToolWLineTool
             for (int pIt = -1; pIt <= 1; pIt++)
             {
                 pTest = pTest.WithX(originalPoint.X + period * pIt);
-                double dd = ap1.SquareDistanceTo(pTest);
+                double dd = ap1.DistanceSquaredTo(pTest);
 
                 if (dd < sqDistMin)
                 {
@@ -291,7 +291,7 @@ internal static class ToolWLineTool
             for (int pIt = -1; pIt <= 1; pIt++)
             {
                 pTest = pTest.WithY(originalPoint.Y + period * pIt);
-                double dd = ap1.SquareDistanceTo(pTest);
+                double dd = ap1.DistanceSquaredTo(pTest);
 
                 if (dd < sqDistMin)
                 {
@@ -754,7 +754,7 @@ internal static class ToolWLineTool
                                 bCheckAngle1 = true;
                                 newVec = new Vector2D(new Point2D(nU1, nV1), new Point2D(anewU, anewV));
 
-                                if (newVec.SquareMagnitude < Constants.Resolution())
+                                if (newVec.MagnitudeSquared < Constants.Resolution())
                                 {
                                     newP.SetValue((surfit == 0), anewU, anewV);
                                     bCheckAngle1 = false;
@@ -765,7 +765,7 @@ internal static class ToolWLineTool
                                 bCheckAngle2 = true;
                                 newVec = new Vector2D(new Point2D(nU1, nV1), new Point2D(u, v));
 
-                                if (newVec.SquareMagnitude < Constants.Resolution())
+                                if (newVec.MagnitudeSquared < Constants.Resolution())
                                 {
                                     bCheckAngle2 = false;
                                 }
@@ -792,7 +792,7 @@ internal static class ToolWLineTool
                                     }
                                     Vector2D vecOld = new(new Point2D(nU2, nV2), new Point2D(nU1, nV1));
 
-                                    if (vecOld.SquareMagnitude <= Constants.Resolution())
+                                    if (vecOld.MagnitudeSquared <= Constants.Resolution())
                                     {
                                         continue;
                                     }
@@ -923,7 +923,7 @@ internal static class ToolWLineTool
                                 ap2 = ap2.WithX(nU2);
                                 ap2 = ap2.WithY(nV2);
 
-                                if (ap1.SquareDistanceTo(ap2) > Constants.Resolution())
+                                if (ap1.DistanceSquaredTo(ap2) > Constants.Resolution())
                                 {
                                     break;
                                 }

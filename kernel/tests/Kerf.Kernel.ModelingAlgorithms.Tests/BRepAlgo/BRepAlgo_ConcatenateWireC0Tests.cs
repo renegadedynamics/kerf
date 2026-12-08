@@ -46,10 +46,10 @@ public class BRepAlgo_ConcatenateWireC0Tests(ITestOutputHelper output)
         {
             Wire aWire = ShapeCasts.Wire(anIt.Value());
             Edge anEdge = global::Kerf.Engine.Booleans.Algo.BRepAlgo.ConcatenateWireC0(aWire);
-            Assert.False(anEdge.IsNull);
+            Assert.False(anEdge.IsDefault);
             // checknbshapes r -vertex 2 -edge 1
             var aVertices = new IndexedSet<Shape>(ShapeHasher.Instance);
-            Exploration.MapShapes(anEdge, ShapeType.Vertex, aVertices);
+            Exploration.MapShapes(anEdge, ShapeKind.Vertex, aVertices);
             Assert.Equal(2, aVertices.Count);
             // the same path: its length, and its ends at the wire's ends
             Assert.Equal(Length(aWire), Length(anEdge), Length(aWire) * 1e-6);

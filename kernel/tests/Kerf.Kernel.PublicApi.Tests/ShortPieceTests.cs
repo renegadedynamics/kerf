@@ -27,13 +27,13 @@ public class ShortPieceTests
     private static double SpanOf(Edge edge)
     {
         Assert.True(edge.TryGetCurve(out _, out var range));
-        return range.Max - range.Min;
+        return range.Maximum - range.Minimum;
     }
 
     private static void AssertTooShort<T>(Result<T> result, string what)
     {
         Assert.False(result.IsSuccess, $"{what}: a piece below the kernel's resolution was built");
-        Assert.Equal(ShapeFactory.PieceTooShort, result.Error!.Code);
+        Assert.Equal(ConstructionDiagnostics.PieceTooShort, result.Error!.Code);
     }
 
     [Fact]

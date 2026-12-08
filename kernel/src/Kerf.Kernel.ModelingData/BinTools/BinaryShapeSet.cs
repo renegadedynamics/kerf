@@ -76,7 +76,7 @@ internal class BinaryShapeSet : ShapeSetBase
     /// </summary>
     public int Add(in Shape shape)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return 0;
         }
@@ -140,7 +140,7 @@ internal class BinaryShapeSet : ShapeSetBase
     public virtual void AddShape(in Shape s)
     {
         // Add the geometry
-        if (s.Type == ShapeType.Vertex)
+        if (s.Type == ShapeKind.Vertex)
         {
             BrepTVertex tv = (BrepTVertex)s.TShape()!;
             foreach (PointRepresentation pr in tv.Points())
@@ -162,7 +162,7 @@ internal class BinaryShapeSet : ShapeSetBase
                 ChangeLocations().Add(pr.Location());
             }
         }
-        else if (s.Type == ShapeType.Edge)
+        else if (s.Type == ShapeKind.Edge)
         {
             // Add the curve geometry
             BrepTEdge te = (BrepTEdge)s.TShape()!;
@@ -243,7 +243,7 @@ internal class BinaryShapeSet : ShapeSetBase
                 }
             }
         }
-        else if (s.Type == ShapeType.Face)
+        else if (s.Type == ShapeKind.Face)
         {
             // Add the surface geometry
             bool needNormals = IsWithNormals;
@@ -497,7 +497,7 @@ internal class BinaryShapeSet : ShapeSetBase
         for (int i = 1; i <= nbShapes && pSinner.More(); i++, pSinner.Next())
         {
             Shape s = new();
-            ShapeType t = (ShapeType)global::Kerf.Engine.Exchange.Brep.Binary.BinTools.Get(IS);
+            ShapeKind t = (ShapeKind)global::Kerf.Engine.Exchange.Brep.Binary.BinTools.Get(IS);
             ReadShape(t, IS, ref s);
             ReadFlagsAndSubs(ref s, t, IS, nbShapes);
             _shapes.Add(s);
@@ -528,7 +528,7 @@ internal class BinaryShapeSet : ShapeSetBase
     /// <summary>Writes a reference to the shape: its orientation, the index of its TShape and of its location.</summary>
     public override void Write(in Shape s, Stream os)
     {
-        if (s.IsNull)
+        if (s.IsDefault)
         {
             os.WriteByte((byte)'*');
         }
@@ -542,7 +542,7 @@ internal class BinaryShapeSet : ShapeSetBase
     }
 
     // Reads the flags and the sub-shapes of a shape just created by ReadShape
-    internal virtual void ReadFlagsAndSubs(ref Shape s, ShapeType t, Stream IS, int nbShapes)
+    internal virtual void ReadFlagsAndSubs(ref Shape s, ShapeKind t, Stream IS, int nbShapes)
     {
         // Set the flags
         global::Kerf.Engine.Exchange.Brep.Binary.BinTools.GetBool(IS, out bool free);
@@ -558,14 +558,14 @@ internal class BinaryShapeSet : ShapeSetBase
         do
         {
             ReadSubs(ref ss, IS, nbShapes);
-            if (!ss.IsNull)
+            if (!ss.IsDefault)
             {
                 // Kerf: in a read through Kerf.Exchange, counted before it is added, the cancellation heard within an
                 // entry (decisions 2687, 2689)
                 _budget?.ChargeSubShape();
                 AddShapes(ref s, ss);
             }
-        } while (!ss.IsNull);
+        } while (!ss.IsDefault);
 
         s.Free(free);
         s.Modified(mod);
@@ -583,7 +583,7 @@ internal class BinaryShapeSet : ShapeSetBase
         // check
         if (FormatNb() == (int)BinaryFormatVersion.FormatVersion_VERSION_1)
         {
-            if (t == ShapeType.Face)
+            if (t == ShapeKind.Face)
             {
                 Face f = ShapeCasts.Face(s);
                 // Kerf: in a read through Kerf.Exchange, counted first and heard by the cancellation (decisions 2694, 2696)
@@ -676,7 +676,7 @@ internal class BinaryShapeSet : ShapeSetBase
         // Write the geometry
         try
         {
-            if (s.Type == ShapeType.Vertex)
+            if (s.Type == ShapeKind.Vertex)
             {
                 // Write the point geometry
                 Vertex v = ShapeCasts.Vertex(s);
@@ -715,7 +715,7 @@ internal class BinaryShapeSet : ShapeSetBase
 
                 os.WriteByte(0);
             }
-            else if (s.Type == ShapeType.Edge)
+            else if (s.Type == ShapeKind.Edge)
             {
                 // Write the curve geometry
                 BrepTEdge te = (BrepTEdge)s.TShape()!;
@@ -847,7 +847,7 @@ internal class BinaryShapeSet : ShapeSetBase
 
                 os.WriteByte(0); // end of the list of representations
             }
-            else if (s.Type == ShapeType.Face)
+            else if (s.Type == ShapeKind.Face)
             {
                 BrepTFace tf = (BrepTFace)s.TShape()!;
                 Face f = ShapeCasts.Face(s);
@@ -885,7 +885,7 @@ internal class BinaryShapeSet : ShapeSetBase
     }
 
     // Reads the geometry of a shape of type T into a new shape S (not frozen: the set freezes it after reading)
-    internal virtual void ReadShape(ShapeType T, Stream IS, ref Shape S)
+    internal virtual void ReadShape(ShapeKind T, Stream IS, ref Shape S)
     {
         // Read the geometry
         int val, c, pc, pc2 = 0, s, s2, l, l2, t, pt, pt2 = 0;
@@ -901,7 +901,7 @@ internal class BinaryShapeSet : ShapeSetBase
                 //---------
                 // vertex
                 //---------
-                case ShapeType.Vertex:
+                case ShapeKind.Vertex:
                 {
                     Vertex v = new();
                     // Read the point geometry
@@ -1032,7 +1032,7 @@ internal class BinaryShapeSet : ShapeSetBase
                 //---------
                 // edge
                 //---------
-                case ShapeType.Edge:
+                case ShapeKind.Edge:
                 {
                     // Create an edge
                     Edge e = new();
@@ -1285,7 +1285,7 @@ internal class BinaryShapeSet : ShapeSetBase
                 //---------
                 // wire
                 //---------
-                case ShapeType.Wire:
+                case ShapeKind.Wire:
                 {
                     Wire w = new();
                     _builder.MakeWire(ref w);
@@ -1296,7 +1296,7 @@ internal class BinaryShapeSet : ShapeSetBase
                 //---------
                 // face
                 //---------
-                case ShapeType.Face:
+                case ShapeKind.Face:
                 {
                     // create a face :
                     Face f = new();
@@ -1331,7 +1331,7 @@ internal class BinaryShapeSet : ShapeSetBase
                 //---------
                 // shell
                 //---------
-                case ShapeType.Shell:
+                case ShapeKind.Shell:
                 {
                     Shell sh = new();
                     _builder.MakeShell(ref sh);
@@ -1342,7 +1342,7 @@ internal class BinaryShapeSet : ShapeSetBase
                 //---------
                 // solid
                 //---------
-                case ShapeType.Solid:
+                case ShapeKind.Solid:
                 {
                     Solid so = new();
                     _builder.MakeSolid(ref so);
@@ -1353,9 +1353,9 @@ internal class BinaryShapeSet : ShapeSetBase
                 //---------
                 // compsolid
                 //---------
-                case ShapeType.CompSolid:
+                case ShapeKind.CompositeSolid:
                 {
-                    CompSolid cs = new();
+                    CompositeSolid cs = new();
                     _builder.MakeCompSolid(ref cs);
                     S = cs;
                 }
@@ -1364,7 +1364,7 @@ internal class BinaryShapeSet : ShapeSetBase
                 //---------
                 // compound
                 //---------
-                case ShapeType.Compound:
+                case ShapeKind.Compound:
                 {
                     Compound co = new();
                     _builder.MakeCompound(ref co);

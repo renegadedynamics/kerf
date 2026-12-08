@@ -74,7 +74,7 @@ internal static class Tangence
         //
         for (i = 0; i < 4; ++i)
         {
-            normDuv[i] = dPuv[i].SquareMagnitude;
+            normDuv[i] = dPuv[i].MagnitudeSquared;
             if (normDuv[i] <= tol2)
             {
                 return true;
@@ -83,9 +83,9 @@ internal static class Tangence
         //
         //-------------------------------------------------
         Vector3D n1 = dPuv[0];
-        n1 = n1.Crossed(dPuv[1]);
+        n1 = n1.Cross(dPuv[1]);
         //
-        m2 = n1.SquareMagnitude;
+        m2 = n1.MagnitudeSquared;
         if (m2 < tol2)
         {
             return true;
@@ -93,8 +93,8 @@ internal static class Tangence
         n1 = n1.Normalized();
         //-------------------------------------------------
         Vector3D n2 = dPuv[2];
-        n2 = n2.Crossed(dPuv[3]);
-        m2 = n2.SquareMagnitude;
+        n2 = n2.Cross(dPuv[3]);
+        m2 = n2.MagnitudeSquared;
         if (m2 < tol2)
         {
             return true;

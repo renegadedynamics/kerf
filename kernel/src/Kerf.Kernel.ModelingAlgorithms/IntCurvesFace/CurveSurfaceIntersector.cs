@@ -286,7 +286,7 @@ internal class CurveSurfaceIntersector : Transient
             {
                 double mintol3d = Tool.Tolerance(_face);
                 double maxtol3d0 = mintol3d;
-                for (var edges = new Explorer(_face, ShapeType.Edge); edges.More(); edges.Next())
+                for (var edges = new Explorer(_face, ShapeKind.Edge); edges.More(); edges.Next())
                 {
                     double curtol = Tool.Tolerance(ShapeCasts.Edge(edges.Current()));
                     mintol3d = Min(mintol3d, curtol);
@@ -320,7 +320,7 @@ internal class CurveSurfaceIntersector : Transient
                     {
                         currentstate = global::Kerf.Topology.Containment.Out;
                         // Find out nearest edge and it's tolerance
-                        for (var exp = new Explorer(_face, ShapeType.Edge); exp.More(); exp.Next())
+                        for (var exp = new Explorer(_face, ShapeKind.Edge); exp.More(); exp.Next())
                         {
                             Edge e = ShapeCasts.Edge(exp.Current());
                             // OCCT: an edge without a 3D curve (a degenerated edge) gives a null curve to the projection, which
@@ -700,7 +700,7 @@ internal class CurveSurfaceIntersector : Transient
         }
 
         box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
-        Point3D o = l.Location;
+        Point3D o = l.Origin;
         Direction3D d = l.Direction;
         double from = parMin, to = parMax;
         return !Slab(o.X, d.X, x0, x1, ref from, ref to) || !Slab(o.Y, d.Y, y0, y1, ref from, ref to) || !Slab(o.Z, d.Z, z0, z1, ref from, ref to);
@@ -726,7 +726,7 @@ internal class CurveSurfaceIntersector : Transient
             if (!box.IsVoid && !box.IsOpen)
             {
                 double tol3d = Tool.Tolerance(_face);
-                for (var exp = new Explorer(_face, ShapeType.Edge); exp.More(); exp.Next())
+                for (var exp = new Explorer(_face, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     tol3d = Max(tol3d, Tool.Tolerance(ShapeCasts.Edge(exp.Current())));
                 }
@@ -842,7 +842,7 @@ internal class CurveSurfaceIntersector : Transient
             return false;
         }
 
-        Point3D o = l.Location;
+        Point3D o = l.Origin;
         Direction3D d = l.Direction;
         double from = double.NegativeInfinity, to = double.PositiveInfinity;
         return !Slab(o.X, d.X, _hullXmin, _hullXmax, ref from, ref to) || !Slab(o.Y, d.Y, _hullYmin, _hullYmax, ref from, ref to)
@@ -864,7 +864,7 @@ internal class CurveSurfaceIntersector : Transient
             return false;
         }
 
-        Transform3D trsf = location.Transformation;
+        Transform3D trsf = location.Transform;
         double xmin = double.PositiveInfinity, ymin = double.PositiveInfinity, zmin = double.PositiveInfinity;
         double xmax = double.NegativeInfinity, ymax = double.NegativeInfinity, zmax = double.NegativeInfinity;
         void Add(in Point3D p)

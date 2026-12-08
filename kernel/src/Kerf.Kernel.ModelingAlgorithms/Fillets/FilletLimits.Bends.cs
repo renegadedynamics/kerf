@@ -40,9 +40,9 @@ internal static partial class FilletLimits
 
     /// <summary>The bends in the contours <paramref name="chamfer"/> has found for these specs, edges it carries on to along a tangent
     /// chain included; empty where the mode isn't classic, as a throat isn't measured along the face.</summary>
-    public static IReadOnlyList<Bend> Bends(Shape shape, MakeChamfer chamfer, ChamferSpec[] specs, Face[] referenceFaces, ChamferOptions options)
+    public static IReadOnlyList<Bend> Bends(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options)
     {
-        if (options.Mode != ChamferMode.Classic)
+        if (options.Mode != ChamferMode.ByDistances)
         {
             return [];
         }
@@ -57,7 +57,7 @@ internal static partial class FilletLimits
         }
     }
 
-    private static List<Bend> FindBends(Shape shape, MakeChamfer chamfer, ChamferSpec[] specs, Face[] referenceFaces)
+    private static List<Bend> FindBends(Shape shape, MakeChamfer chamfer, EdgeChamfer[] specs, Face[] referenceFaces)
     {
         var bends = new List<Bend>();
         Neighbours? neighbours = null;
@@ -100,7 +100,7 @@ internal static partial class FilletLimits
             Edge[] edges = chains[ic];
             int count = edges.Length;
             neighbours ??= new Neighbours(shape);
-            ChamferSpec spec = specs[first];
+            EdgeChamfer spec = specs[first];
             int start = Array.FindIndex(edges, e => e.IsSame(spec.Edge));
             IReadOnlyList<Face> faces = neighbours.Faces(spec.Edge);
             if (start < 0 || faces.Count != 2)
@@ -160,7 +160,7 @@ internal static partial class FilletLimits
 
     // The length measured on the face: the one length, either of two, or for a length and an angle, the length on its face, and on
     // the other where the faces are square, as a cylinder about the plane's normal is, where it's the length times the angle's tangent
-    private static double? LengthOn(Neighbours neighbours, in ChamferSpec spec, Face face, Face beside, bool isReference)
+    private static double? LengthOn(Neighbours neighbours, in EdgeChamfer spec, Face face, Face beside, bool isReference)
     {
         if (spec.Angle is { } angle)
         {
@@ -174,13 +174,13 @@ internal static partial class FilletLimits
             }
             return null;
         }
-        return isReference ? spec.Distance : spec.Distance2 ?? spec.Distance;
+        return isReference ? spec.Distance : spec.SecondDistance ?? spec.Distance;
     }
 
     private static bool IsSquareCylinder(Face face, Direction3D normal)
     {
         var surface = new FaceSurfaceAdaptor(face);
-        return surface.GetType() == SurfaceKind.Cylinder && Math.Abs(surface.Cylinder().Position.Direction.Dot(normal)) >= 1 - 1e-9;
+        return surface.GetType() == SurfaceKind.Cylinder && Math.Abs(surface.Cylinder().CoordinateSystem.ZDirection.Dot(normal)) >= 1 - 1e-9;
     }
 
     // The edge's tightest radius of curvature in the plane, if it's a circle or an ellipse in it with the face on the inside
@@ -199,12 +199,12 @@ internal static partial class FilletLimits
         if (kind == CurveKind.Circle)
         {
             Circle3D circle = curve.Circle();
-            (centre, axis, radius) = (circle.Location, circle.Axis.Direction, circle.Radius);
+            (centre, axis, radius) = (circle.Origin, circle.Axis.Direction, circle.Radius);
         }
         else if (kind == CurveKind.Ellipse)
         {
             Ellipse3D ellipse = curve.Ellipse();
-            (centre, axis) = (ellipse.Location, ellipse.Axis.Direction);
+            (centre, axis) = (ellipse.Origin, ellipse.Axis.Direction);
             radius = Tightest(ellipse.MajorRadius, ellipse.MinorRadius, first, last);
         }
         else
@@ -218,7 +218,7 @@ internal static partial class FilletLimits
 
         // The face lies to the left of its oriented edge, seen from outside: is that the centre's side?
         curve.D1((first + last) / 2, out Point3D at, out Vector3D d1);
-        if (d1.Magnitude <= Tolerances.Confusion)
+        if (d1.Magnitude <= Tolerances.Linear)
         {
             return null;
         }
@@ -227,7 +227,7 @@ internal static partial class FilletLimits
         {
             tangent = tangent.Reversed();
         }
-        Direction3D inward = normal.Crossed(tangent);
+        Direction3D inward = normal.Cross(tangent);
         if (new Vector3D(inward).Dot(new Vector3D(at, centre)) <= 0)
         {
             return null;
@@ -259,7 +259,7 @@ internal static partial class FilletLimits
     /// <summary>The error for a chamfer too long for a bend beside its edges, or null if none is past one. Where it's past a face's
     /// width too (<paramref name="width"/>), and that is less than the bend's radius, it's the width's error, so that the most it says
     /// fits is the real limit, not one that fails again with a smaller one (decision 2524): a 4 mm wall beside a rim of 5.</summary>
-    public static Diagnostic? TooTight(IReadOnlyList<Bend> bends, ChamferSpec[] specs, Fit? width)
+    public static Diagnostic? TooTight(IReadOnlyList<Bend> bends, EdgeChamfer[] specs, Fit? width)
     {
         List<Bend> above = [.. bends.Where(static b => b.Above)];
         if (above.Count == 0)
@@ -280,10 +280,10 @@ internal static partial class FilletLimits
     /// A fillet's radius is taken as its limit so (decision 1898), and a chamfer now is too (decision 2523): before, ChFi3d was given
     /// the length as asked, and built a rim's cone at 5 but failed at 5 + 1e-9.
     /// </summary>
-    public static double? AtLimit(Fit? width, IReadOnlyList<Bend> bends, ChamferSpec[] specs)
+    public static double? AtLimit(Fit? width, IReadOnlyList<Bend> bends, EdgeChamfer[] specs)
     {
         if (width is { Above: true } || bends.Any(static b => b.Above)
-            || specs.Any(s => s.Angle is not null || (s.Distance2 is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance))
+            || specs.Any(s => s.Angle is not null || (s.SecondDistance is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance))
         {
             return null;
         }
@@ -300,10 +300,10 @@ internal static partial class FilletLimits
     }
 
     /// <summary>The error for a chamfer that closes its edge on a face to a point at a bend, where ChFi3d hasn't built it, or null.</summary>
-    public static Diagnostic? AtBend(IReadOnlyList<Bend> bends, ChamferSpec[] specs) =>
+    public static Diagnostic? AtBend(IReadOnlyList<Bend> bends, EdgeChamfer[] specs) =>
         BendMessage(bends.Where(static b => b.AtLimit).ToList(), specs, atLimit: true);
 
-    private static Diagnostic? BendMessage(List<Bend> bends, ChamferSpec[] specs, bool atLimit)
+    private static Diagnostic? BendMessage(List<Bend> bends, EdgeChamfer[] specs, bool atLimit)
     {
         if (bends.Count == 0)
         {
@@ -316,7 +316,7 @@ internal static partial class FilletLimits
         Shape[] shapes = [.. bends.Select(static b => b.Edge).DistinctBy(static e => e, ShapeHasher.Instance).Select(static e => (Shape)e)];
         if (atLimit)
         {
-            return Diagnostic.Error(FilletOperations.TooLarge,
+            return Diagnostic.Error(FilletDiagnostics.TooLarge,
                 $"The chamfer with a length of {tightest.Asked.ToString("G6", CultureInfo.CurrentCulture)} brings its edge on a face beside {Edges(named)} to a point, as that's {what}, and this case can't be built yet: try a slightly smaller length.")
                 .WithShapes(shapes)
                 .WithValue(DiagnosticValue.Limit, Math.Round(tightest.Radius, 9));
@@ -327,9 +327,9 @@ internal static partial class FilletLimits
         string most = limit.ToString("G12", CultureInfo.CurrentCulture);
         string asked = tightest.Asked.ToString("G6", CultureInfo.CurrentCulture);
         asked = asked == limit.ToString("G6", CultureInfo.CurrentCulture) ? tightest.Asked.ToString("G15", CultureInfo.CurrentCulture) : asked;
-        bool oneLength = specs.All(s => s.Angle is null && (s.Distance2 is null || s.Distance2 == s.Distance)) && specs.All(s => s.Distance == specs[0].Distance);
+        bool oneLength = specs.All(s => s.Angle is null && (s.SecondDistance is null || s.SecondDistance == s.Distance)) && specs.All(s => s.Distance == specs[0].Distance);
         string length = oneLength ? $"with a length of {asked}" : $"with a length of {asked} on a face beside {them}";
-        return Diagnostic.Error(FilletOperations.TooLarge,
+        return Diagnostic.Error(FilletDiagnostics.TooLarge,
             $"The chamfer {length} is too large for {Edges(named)}: the most that fits is {most}, {what}, where its edge on that face {(tightest.IsCircle ? "closes to a point" : "comes to a cusp")}.")
             .WithShapes(shapes)
             .WithValue(DiagnosticValue.Limit, limit);

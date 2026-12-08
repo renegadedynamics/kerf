@@ -114,7 +114,7 @@ public class Geom_OffsetSurface_EquivalentSurface
         OffsetSurface anOffsetSurf = new(aPlane, anOffset);
 
         // Get equivalent surface.
-        Surface? anEquiv = anOffsetSurf.Surface();
+        Surface? anEquiv = anOffsetSurf.EquivalentSurface();
         Assert.NotNull(anEquiv);
 
         // Should be a plane.
@@ -122,8 +122,8 @@ public class Geom_OffsetSurface_EquivalentSurface
         Assert.NotNull(anEquivPlane);
 
         // Verify the plane is translated by offset along normal.
-        Point3D anOrigLoc = aPlane.Location;
-        Point3D anEquivLoc = anEquivPlane.Location;
+        Point3D anOrigLoc = aPlane.Origin;
+        Point3D anEquivLoc = anEquivPlane.Origin;
         Assert.Equal(anOffset, anEquivLoc.Z - anOrigLoc.Z, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(anOrigLoc.X, anEquivLoc.X, global::Kerf.Engine.Foundation.Precision.Confusion());
         Assert.Equal(anOrigLoc.Y, anEquivLoc.Y, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -137,7 +137,7 @@ public class Geom_OffsetSurface_EquivalentSurface
 
         OffsetSurface anOffsetSurf = new(aCyl, 3.0);
 
-        CylindricalSurface? anEquivCyl = anOffsetSurf.Surface() as CylindricalSurface;
+        CylindricalSurface? anEquivCyl = anOffsetSurf.EquivalentSurface() as CylindricalSurface;
         Assert.NotNull(anEquivCyl);
 
         // Radius should increase by offset.
@@ -151,7 +151,7 @@ public class Geom_OffsetSurface_EquivalentSurface
 
         OffsetSurface anOffsetSurf = new(aCyl, -3.0);
 
-        CylindricalSurface? anEquivCyl = anOffsetSurf.Surface() as CylindricalSurface;
+        CylindricalSurface? anEquivCyl = anOffsetSurf.EquivalentSurface() as CylindricalSurface;
         Assert.NotNull(anEquivCyl);
 
         Assert.Equal(7.0, anEquivCyl.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -165,7 +165,7 @@ public class Geom_OffsetSurface_EquivalentSurface
 
         OffsetSurface anOffsetSurf = new(aCyl, -8.0); // Results in radius = -3
 
-        CylindricalSurface? anEquivCyl = anOffsetSurf.Surface() as CylindricalSurface;
+        CylindricalSurface? anEquivCyl = anOffsetSurf.EquivalentSurface() as CylindricalSurface;
         Assert.NotNull(anEquivCyl);
 
         // Radius should be absolute value.
@@ -179,12 +179,12 @@ public class Geom_OffsetSurface_EquivalentSurface
 
         OffsetSurface anOffsetSurf = new(aSphere, 5.0);
 
-        SphericalSurface? anEquivSphere = anOffsetSurf.Surface() as SphericalSurface;
+        SphericalSurface? anEquivSphere = anOffsetSurf.EquivalentSurface() as SphericalSurface;
         Assert.NotNull(anEquivSphere);
 
         Assert.Equal(15.0, anEquivSphere.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());
         // Center should remain the same.
-        Assert.True(anEquivSphere.Location.IsEqual(aSphere.Location, global::Kerf.Engine.Foundation.Precision.Confusion()));
+        Assert.True(anEquivSphere.Origin.IsEqual(aSphere.Origin, global::Kerf.Engine.Foundation.Precision.Confusion()));
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public class Geom_OffsetSurface_EquivalentSurface
 
         OffsetSurface anOffsetSurf = new(aSphere, -8.0); // Results in radius = -3
 
-        SphericalSurface? anEquivSphere = anOffsetSurf.Surface() as SphericalSurface;
+        SphericalSurface? anEquivSphere = anOffsetSurf.EquivalentSurface() as SphericalSurface;
         Assert.NotNull(anEquivSphere);
 
         Assert.Equal(3.0, anEquivSphere.Radius, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -210,7 +210,7 @@ public class Geom_OffsetSurface_EquivalentSurface
         double anOffset = 2.0;
         OffsetSurface anOffsetSurf = new(aCone, anOffset);
 
-        ConicalSurface? anEquivCone = anOffsetSurf.Surface() as ConicalSurface;
+        ConicalSurface? anEquivCone = anOffsetSurf.EquivalentSurface() as ConicalSurface;
         Assert.NotNull(anEquivCone);
 
         // Semi-angle should remain the same.
@@ -218,7 +218,7 @@ public class Geom_OffsetSurface_EquivalentSurface
 
         // Reference radius should change by offset * cos(alpha).
         double anExpectedRadius = aRefRadius + anOffset * Math.Cos(aSemiAngle);
-        Assert.Equal(anExpectedRadius, anEquivCone.RefRadius, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Assert.Equal(anExpectedRadius, anEquivCone.ReferenceRadius, global::Kerf.Engine.Foundation.Precision.Confusion());
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public class Geom_OffsetSurface_EquivalentSurface
         double anOffset = 2.0;
         OffsetSurface anOffsetSurf = new(aTorus, anOffset);
 
-        ToroidalSurface? anEquivTorus = anOffsetSurf.Surface() as ToroidalSurface;
+        ToroidalSurface? anEquivTorus = anOffsetSurf.EquivalentSurface() as ToroidalSurface;
         Assert.NotNull(anEquivTorus);
 
         // Major radius should remain the same.
@@ -249,7 +249,7 @@ public class Geom_OffsetSurface_EquivalentSurface
 
         OffsetSurface anOffsetSurf = new(aTorus, -2.0);
 
-        ToroidalSurface? anEquivTorus = anOffsetSurf.Surface() as ToroidalSurface;
+        ToroidalSurface? anEquivTorus = anOffsetSurf.EquivalentSurface() as ToroidalSurface;
         Assert.NotNull(anEquivTorus);
 
         Assert.Equal(aMajorRadius, anEquivTorus.MajorRadius, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -265,7 +265,7 @@ public class Geom_OffsetSurface_EquivalentSurface
 
         OffsetSurface anOffsetSurf = new(aTorus, -5.0); // Results in minor radius = -2
 
-        ToroidalSurface? anEquivTorus = anOffsetSurf.Surface() as ToroidalSurface;
+        ToroidalSurface? anEquivTorus = anOffsetSurf.EquivalentSurface() as ToroidalSurface;
         Assert.NotNull(anEquivTorus);
 
         Assert.Equal(aMajorRadius, anEquivTorus.MajorRadius, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -279,7 +279,7 @@ public class Geom_OffsetSurface_EquivalentSurface
 
         OffsetSurface anOffsetSurf = new(aCyl, 0.0);
 
-        Surface? anEquiv = anOffsetSurf.Surface();
+        Surface? anEquiv = anOffsetSurf.EquivalentSurface();
         Assert.NotNull(anEquiv);
 
         // Should return the internal basis surface (which is a copy of the original).
@@ -302,7 +302,7 @@ public class Geom_OffsetSurface_EquivalentSurface
         OffsetSurface anOffsetSurf = new(aTrimmed, 3.0);
 
         // Should be a trimmed surface.
-        TrimmedSurface? anEquivTrimmed = anOffsetSurf.Surface() as TrimmedSurface;
+        TrimmedSurface? anEquivTrimmed = anOffsetSurf.EquivalentSurface() as TrimmedSurface;
         Assert.NotNull(anEquivTrimmed);
 
         // Verify bounds are preserved.
@@ -324,7 +324,7 @@ public class Geom_OffsetSurface_EquivalentSurface
         OffsetSurface anOffsetSurf = new(aCyl, anOffset);
 
         // Degenerate surface should return null.
-        Assert.Null(anOffsetSurf.Surface());
+        Assert.Null(anOffsetSurf.EquivalentSurface());
     }
 
     [Fact]
@@ -335,7 +335,7 @@ public class Geom_OffsetSurface_EquivalentSurface
 
         OffsetSurface anOffsetSurf = new(aCyl, 3.0);
 
-        Surface? anEquiv = anOffsetSurf.Surface();
+        Surface? anEquiv = anOffsetSurf.EquivalentSurface();
         Assert.NotNull(anEquiv);
 
         // Test evaluation at several points.
@@ -361,7 +361,7 @@ internal static class OffsetSurfaceTestUtils
     public static (SurfaceAdaptor Offset, SurfaceAdaptor Equiv) Adaptors(OffsetSurface theSurf)
     {
         SurfaceAdaptor anOffsetAdaptor = new(theSurf);
-        Surface? anEquiv = theSurf.Surface();
+        Surface? anEquiv = theSurf.EquivalentSurface();
         Assert.NotNull(anEquiv);
         return (anOffsetAdaptor, new SurfaceAdaptor(anEquiv));
     }
@@ -715,15 +715,15 @@ public class Geom_OffsetSurface_ThreeWay
     public void Plane_Indirect_IsOnTheSideOfTheNormal()
     {
         PlaneSurface aPlane = new(IndirectFrame());
-        Assert.False(aPlane.Position.IsDirect);
+        Assert.False(aPlane.CoordinateSystem.IsRightHanded);
         OffsetSurface anOffset = new(aPlane, 2.0);
-        Assert.NotNull(anOffset.Surface());
+        Assert.NotNull(anOffset.EquivalentSurface());
         foreach ((double u, double v) in new[] { (0.0, 0.0), (1.5, -2.0), (-3.0, 4.0) })
         {
             aPlane.D1(u, v, out Point3D aP, out Vector3D aDU, out Vector3D aDV);
-            Point3D anExpected = aP.Translated(aDU.Crossed(aDV).Normalized() * 2.0);
+            Point3D anExpected = aP.Translated(aDU.Cross(aDV).Normalized() * 2.0);
             Assert.True(anExpected.DistanceTo(anOffset.Value(u, v)) < 1.0e-12);
-            Assert.True(anExpected.DistanceTo(anOffset.Surface()!.Value(u, v)) < 1.0e-12);
+            Assert.True(anExpected.DistanceTo(anOffset.EquivalentSurface()!.Value(u, v)) < 1.0e-12);
             new SurfaceAdaptor(anOffset).D0(u, v, out Point3D anAdapted);
             Assert.True(anExpected.DistanceTo(anAdapted) < 1.0e-12);
         }
@@ -737,10 +737,10 @@ public class Geom_OffsetSurface_ThreeWay
         OffsetSurface anOffset = new(new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 2.0);
         var aReversed = (OffsetSurface)anOffset.UReversed();
         var aCopy = new OffsetSurface(aReversed);
-        Assert.False(((PlaneSurface)aCopy.BasisSurface).Position.IsDirect);
+        Assert.False(((PlaneSurface)aCopy.BasisSurface).CoordinateSystem.IsRightHanded);
         Assert.Equal(2.0, aReversed.Value(0.5, 0.5).Z, 12);
         Assert.Equal(2.0, aCopy.Value(0.5, 0.5).Z, 12);
-        Assert.Equal(2.0, aCopy.Surface()!.Value(0.5, 0.5).Z, 12);
+        Assert.Equal(2.0, aCopy.EquivalentSurface()!.Value(0.5, 0.5).Z, 12);
     }
 
     // A mirror of the surface is the surface of the mirror, copied or not.

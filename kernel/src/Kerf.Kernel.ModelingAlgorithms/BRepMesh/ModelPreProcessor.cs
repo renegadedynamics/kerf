@@ -122,7 +122,7 @@ internal class ModelPreProcessor : ModelAlgo
         public void Process(int faceIndex)
         {
             FaceModel dFace = _model.GetFace(faceIndex);
-            if (dFace.IsSet(StatusModel.Outdated) || dFace.GetFace().IsNull)
+            if (dFace.IsSet(StatusModel.Outdated) || dFace.GetFace().IsDefault)
             {
                 return;
             }

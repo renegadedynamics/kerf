@@ -80,7 +80,7 @@ internal sealed class LocalGluer
     /// <summary>Binds the face <paramref name="fnew"/> of the new shape to the face <paramref name="fbase"/> of the basis shape it lies on.</summary>
     public void Bind(in Face fnew, in Face fbase)
     {
-        Explorer exp = new(_sn, ShapeType.Face);
+        Explorer exp = new(_sn, ShapeKind.Face);
 
         for (; exp.More(); exp.Next())
         {
@@ -97,7 +97,7 @@ internal sealed class LocalGluer
         Shape localFace = fnew.Oriented(exp.Current().Orientation);
         Face fnor = ShapeCasts.Face(localFace);
 
-        for (exp.Init(_sb, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_sb, ShapeKind.Face); exp.More(); exp.Next())
         {
             if (exp.Current().IsSame(fbase))
             {
@@ -131,7 +131,7 @@ internal sealed class LocalGluer
             _ope = FeatureOperation.Invalid;
         }
 
-        for (exp.Init(fnor, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(fnor, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edg = ShapeCasts.Edge(exp.Current());
             if (!_mapEF.ContainsKey(edg))
@@ -166,7 +166,7 @@ internal sealed class LocalGluer
         {
             return;
         }
-        if (_sb.IsNull || _sn.IsNull || _mapEF.Count == 0 || _ope == FeatureOperation.Invalid)
+        if (_sb.IsDefault || _sn.IsDefault || _mapEF.Count == 0 || _ope == FeatureOperation.Invalid)
         {
             throw new ConstructionErrorException();
         }
@@ -186,10 +186,10 @@ internal sealed class LocalGluer
         for (ind = 1; ind <= lmap; ind++)
         {
             Shape s = _mapEF.KeyAt(ind - 1);
-            if (s.Type == ShapeType.Edge)
+            if (s.Type == ShapeKind.Edge)
             {
                 Shape s2 = _mapEF.ValueAt(ind - 1);
-                if (!s2.IsNull)
+                if (!s2.IsDefault)
                 {
                     theWOnS.Bind(ShapeCasts.Edge(s), ShapeCasts.Face(s2));
                 }
@@ -219,13 +219,13 @@ internal sealed class LocalGluer
             return;
         }
         // Mise a jour des descendants
-        Explorer exp = new(sb, ShapeType.Face);
+        Explorer exp = new(sb, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             _descF[exp.Current()] = new NCollection_List<Shape>(theSplit.InternalDescendantShapes(exp.Current()));
         }
 
-        for (exp.Init(sn, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(sn, ShapeKind.Face); exp.More(); exp.Next())
         {
             NCollection_List<Shape> thelist = new();
             _descF[exp.Current()] = thelist;
@@ -256,7 +256,7 @@ internal sealed class LocalGluer
                     for (; itl2.More(); itl2.Next())
                     {
                         Face descface = ShapeCasts.Face(itl2.Value());
-                        if (!descface.IsNull)
+                        if (!descface.IsDefault)
                         { // sinon la face a disparu
                             newDesc.Append(descface);
                         }
@@ -269,8 +269,8 @@ internal sealed class LocalGluer
         // recodage des regularites
         IndexedMap<Shape, NCollection_List<Shape>> theMapEF1 = new(ShapeHasher.Instance),
                                                                                    theMapEF2 = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(sn, ShapeType.Edge, ShapeType.Face, theMapEF1);
-        Exploration.MapShapesAndAncestors(_res, ShapeType.Edge, ShapeType.Face, theMapEF2);
+        Exploration.MapShapesAndAncestors(sn, ShapeKind.Edge, ShapeKind.Face, theMapEF1);
+        Exploration.MapShapesAndAncestors(_res, ShapeKind.Edge, ShapeKind.Face, theMapEF2);
 
         for (ind = 1; ind <= theMapEF1.Count; ind++)
         {
@@ -444,7 +444,7 @@ internal sealed class LocalGluer
                            tolV);
         extPS.SetFlag(ExtFlag_MIN);
 
-        for (exp.Init(fn, ShapeType.Edge); exp.More(); exp.Next())
+        for (exp.Init(fn, ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge edg = ShapeCasts.Edge(exp.Current());
             Curve2D c2d = Tool.CurveOnSurface(edg, fn, out double f, out double l)!;
@@ -466,7 +466,7 @@ internal sealed class LocalGluer
             {
                 c2d.D0(f + (i - 1) * deltau, out Point2D ptvtx);
                 sn.D1(ptvtx.X, ptvtx.Y, out Point3D pvt, out Vector3D d1u, out Vector3D d1v);
-                n1 = d1u.Crossed(d1v);
+                n1 = d1u.Cross(d1v);
                 if (n1.Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     n1 = n1.Normalized();
@@ -493,7 +493,7 @@ internal sealed class LocalGluer
                         {
                             extPS.Point(jmin).Parameter(out double uu, out double vv);
                             sb.D1(uu, vv, out pvt, out d1u, out d1v);
-                            n2 = d1u.Crossed(d1v);
+                            n2 = d1u.Cross(d1v);
                             if (n2.Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion())
                             {
                                 n2 = n2.Normalized();
@@ -533,7 +533,7 @@ internal sealed class LocalGluer
     private void AddEdges(in Shape sn)
     {
         Explorer exp = new(), expsb = new();
-        exp.Init(sn, ShapeType.Edge);
+        exp.Init(sn, ShapeKind.Edge);
 
         IndexedSet<Shape> mapV = new(ShapeHasher.Instance),
                                              mapFPrism = new(ShapeHasher.Instance),
@@ -541,16 +541,16 @@ internal sealed class LocalGluer
         Explorer vexp = new();
         int flag, i;
 
-        Exploration.MapShapes(sn, ShapeType.Face, mapFPrism);
+        Exploration.MapShapes(sn, ShapeKind.Face, mapFPrism);
 
-        for (expsb.Init(_res, ShapeType.Face); expsb.More(); expsb.Next())
+        for (expsb.Init(_res, ShapeKind.Face); expsb.More(); expsb.Next())
         {
             if (!mapFPrism.Contains(expsb.Current()))
             {
                 mapV.Clear();
-                Exploration.MapShapes(expsb.Current(), ShapeType.Vertex, mapV);
-                Exploration.MapShapes(expsb.Current(), ShapeType.Edge, mapE);
-                for (exp.Init(sn, ShapeType.Edge); exp.More(); exp.Next())
+                Exploration.MapShapes(expsb.Current(), ShapeKind.Vertex, mapV);
+                Exploration.MapShapes(expsb.Current(), ShapeKind.Edge, mapE);
+                for (exp.Init(sn, ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     Edge e = ShapeCasts.Edge(exp.Current());
                     if (mapE.Contains(e))
@@ -558,7 +558,7 @@ internal sealed class LocalGluer
                         continue;
                     }
                     flag = 0;
-                    vexp.Init(e, ShapeType.Vertex);
+                    vexp.Init(e, ShapeKind.Vertex);
                     for (; vexp.More(); vexp.Next())
                     {
                         Vertex v = ShapeCasts.Vertex(vexp.Current());
@@ -569,7 +569,7 @@ internal sealed class LocalGluer
                     }
                     if (flag == 1)
                     {
-                        vexp.Init(e, ShapeType.Vertex);
+                        vexp.Init(e, ShapeKind.Vertex);
                         ExtPF ext = new();
                         ext.Initialize(ShapeCasts.Face(expsb.Current()));
                         flag = 0;

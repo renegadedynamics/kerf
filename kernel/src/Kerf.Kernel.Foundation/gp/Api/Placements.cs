@@ -65,14 +65,14 @@ public readonly partial struct Transform3D
         => Rotation(Kerf.Engine.Geometry.Quaternion3.FromEulerAngles(sequence, alpha, beta, gamma));
 
     /// <summary>The rotation part's Euler angles, in radians, in the order <paramref name="sequence"/> names.</summary>
-    public (double Alpha, double Beta, double Gamma) GetEulerAngles(EulerSequence sequence)
+    public (double Alpha, double Beta, double Gamma) ToEulerAngles(EulerSequence sequence)
     {
         GetRotation().GetEulerAngles(sequence, out double alpha, out double beta, out double gamma);
         return (alpha, beta, gamma);
     }
 
     /// <summary>The rotation part as a unit quaternion (OCCT's <c>gp_Quaternion</c> of the matrix).</summary>
-    public (double X, double Y, double Z, double W) GetQuaternion()
+    public (double X, double Y, double Z, double W) ToQuaternion()
     {
         Kerf.Engine.Geometry.Quaternion3 q = GetRotation();
         return (q.X(), q.Y(), q.Z(), q.W());

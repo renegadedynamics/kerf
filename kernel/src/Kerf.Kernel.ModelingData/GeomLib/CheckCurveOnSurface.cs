@@ -246,7 +246,7 @@ internal sealed class CheckCurveOnSurface
                     return false;
                 }
 
-                fVal = -1.0 * residual.SquareMagnitude;
+                fVal = -1.0 * residual.MagnitudeSquared;
             }
             catch (Exception caught) when (Refusal.IsFailure(caught))
             {
@@ -305,7 +305,7 @@ internal sealed class CheckCurveOnSurface
                 if (withDeriv2)
                 {
                     Vector3D vec3 = dcc2 - dcc1;
-                    deriv2 = -2.0 * (vec2.SquareMagnitude + vec1.Dot(vec3));
+                    deriv2 = -2.0 * (vec2.MagnitudeSquared + vec1.Dot(vec3));
                 }
             }
             catch (Exception caught) when (Refusal.IsFailure(caught))
@@ -370,7 +370,7 @@ internal sealed class CheckCurveOnSurface
                 Circle3D circle = curve.Circle();
                 return new Coefficients
                 {
-                    Origin = circle.Location.XYZ(),
+                    Origin = circle.Origin.XYZ(),
                     Cos = circle.XAxis.Direction.XYZ() * circle.Radius,
                     Sin = circle.YAxis.Direction.XYZ() * circle.Radius,
                 };
@@ -379,7 +379,7 @@ internal sealed class CheckCurveOnSurface
             Ellipse3D ellipse = curve.Ellipse();
             return new Coefficients
             {
-                Origin = ellipse.Location.XYZ(),
+                Origin = ellipse.Origin.XYZ(),
                 Cos = ellipse.XAxis.Direction.XYZ() * ellipse.MajorRadius,
                 Sin = ellipse.YAxis.Direction.XYZ() * ellipse.MinorRadius,
             };

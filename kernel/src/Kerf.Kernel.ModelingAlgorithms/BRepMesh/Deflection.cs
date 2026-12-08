@@ -26,7 +26,7 @@ internal static class Deflection
                                                    double relativeDeflection,
                                                    double maxShapeSize)
     {
-        if (shape.IsNull)
+        if (shape.IsDefault)
         {
             return relativeDeflection;
         }
@@ -76,11 +76,11 @@ internal static class Deflection
 
         if (ShapeTool.Range(edge, out Curve3D? curve, out double firstParam, out double lastParam))
         {
-            double distF = firstVertex.IsNull
+            double distF = firstVertex.IsDefault
                                 ? -1.0
                                 : Tool.Pnt(firstVertex).DistanceTo(curve!.Value(firstParam));
             double distL =
-                lastVertex.IsNull ? -1.0 : Tool.Pnt(lastVertex).DistanceTo(curve!.Value(lastParam));
+                lastVertex.IsDefault ? -1.0 : Tool.Pnt(lastVertex).DistanceTo(curve!.Value(lastParam));
 
             double vertexAdjustDistance = Max(distF, distL);
 

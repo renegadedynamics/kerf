@@ -252,17 +252,17 @@ internal static partial class Builder_0
             pc2.Value(t).Coord(out u, out v);
             Point3D pS2 = s2.Value(u, v);
             Point3D pC = c.Value(t);
-            double d = pS1.SquareDistanceTo(pC);
+            double d = pS1.DistanceSquaredTo(pC);
             if (d > distmax)
             {
                 distmax = d;
             }
-            d = pS2.SquareDistanceTo(pC);
+            d = pS2.DistanceSquaredTo(pC);
             if (d > distmax)
             {
                 distmax = d;
             }
-            d = pS1.SquareDistanceTo(pS2);
+            d = pS1.DistanceSquaredTo(pS2);
             if (d > distmax)
             {
                 distmax = d;

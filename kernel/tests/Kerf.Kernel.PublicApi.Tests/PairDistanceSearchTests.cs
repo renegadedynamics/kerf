@@ -75,7 +75,7 @@ public class PairDistanceSearchTests
     {
         face.TryGetSurface(out Surface? surface);
         SurfaceDerivatives d = surface!.Derivatives(u, v, 1);
-        Vector3D n = d.DU.Crossed(d.DV);
+        Vector3D n = d.DerivativeU.Cross(d.DerivativeV);
         n /= n.Magnitude;
         if (solid.Classify(d.Point.Translated(n * 0.002)) == Containment.In)
         {
@@ -103,7 +103,7 @@ public class PairDistanceSearchTests
             Assert.Empty(result.Diagnostics);
             Assert.True(Math.Abs(result.Value.Value - expected) < 1e-7, $"{result.Value.Value} isn't {expected}");
             DistanceSolution s = result.Value.Solutions[0];
-            Assert.Equal(result.Value.Value, s.OnA.DistanceTo(s.OnB), 9);
+            Assert.Equal(result.Value.Value, s.PointOnA.DistanceTo(s.PointOnB), 9);
         }
     }
 
@@ -137,6 +137,6 @@ public class PairDistanceSearchTests
         DistanceResult result = a.Distance(b).Value;
         Assert.Equal(distance, result.Value, 9);
         // Twice the classifier's margin, as two solids were classified against each other (the boxes' 1e-7)
-        Assert.Equal(2e-7, result.Allowance, 15);
+        Assert.Equal(2e-7, result.Uncertainty, 15);
     }
 }

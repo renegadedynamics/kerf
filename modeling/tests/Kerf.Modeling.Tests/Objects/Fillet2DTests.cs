@@ -70,13 +70,13 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void FilletNonPlaneXY()
     {
-        var wireLoc = (Plane.XZ * new Pos(1, 2) * new Rectangle(2, 2)).SingleWire();
+        var wireLoc = (Plane.XZ * new Translation(1, 2) * new Rectangle(2, 2)).SingleWire();
         var filletedLoc = wireLoc.Fillet2D(0.2, wireLoc.Vertices());
-        Assert.Equal(4, filletedLoc.Edges().Where(GeomType.Circle).Count);
+        Assert.Equal(4, filletedLoc.Edges().Where(GeometryKind.Circle).Count);
 
         var wireFace = Face.MakeRect(2, 2, Plane.XZ).SingleWire();
         var filletedFace = wireFace.Fillet2D(0.2, wireFace.Vertices());
-        Assert.Equal(4, filletedFace.Edges().Where(GeomType.Circle).Count);
+        Assert.Equal(4, filletedFace.Edges().Where(GeometryKind.Circle).Count);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void WireFilletCornerIsNotTangentContinuousOnRoundedCutTips()
     {
         Shape sketch = new RectangleRounded(20, 10, 2);
-        sketch -= sketch.Edges().Where(GeomType.Circle).Select(e => (Shape)(new Location(e.ArcCenter!.Value) * new Circle(2)));
+        sketch -= sketch.Edges().Where(GeometryKind.Circle).Select(e => (Shape)(new Location(e.ArcCenter!.Value) * new Circle(2)));
         var wire = sketch.SingleWire();
         foreach (Point3D point in new Point3D[] { new Point3D(-10, -3, 0), new Point3D(-10, 3, 0), new Point3D(-8, 5, 0) })
         {
@@ -133,7 +133,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         var filleted = sketch.Faces()[0].Fillet2D(1.0, [vertex]);
         Assert.True(filleted.IsValid);
         Assert.True(filleted.Area > 0);
-        Assert.True(filleted.Edges().Where(GeomType.Circle).Count >= 1);
+        Assert.True(filleted.Edges().Where(GeometryKind.Circle).Count >= 1);
     }
 
     [Fact]
@@ -144,14 +144,14 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         var filleted = sketch.Faces()[0].Fillet2D(1.0, [vertex]);
         Assert.True(filleted.IsValid);
         Assert.True(filleted.Area > 0);
-        Assert.True(filleted.Edges().Where(GeomType.Circle).Count >= 1);
+        Assert.True(filleted.Edges().Where(GeometryKind.Circle).Count >= 1);
     }
 
     [Fact]
     public void Fillet2DHolesRegression()
     {
         // Ellipse(x_radius=74 / 2, y_radius=54 / 2) with GridLocations(49, 32, 2, 2) of Circle(12 / 2) subtracted
-        Location[] grid = [new Pos(-24.5, -16), new Pos(-24.5, 16), new Pos(24.5, -16), new Pos(24.5, 16)];
+        Location[] grid = [new Translation(-24.5, -16), new Translation(-24.5, 16), new Translation(24.5, -16), new Translation(24.5, 16)];
         var sketch = new Ellipse(74 / 2.0, 54 / 2.0) - grid.Select(l => (Shape)(l * new Circle(12 / 2.0)));
         var vertex = sketch.Vertices().OrderByDistanceTo(new Point3D(30, 20, 0))[0];
         var original = sketch.SingleFace();
@@ -164,9 +164,9 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void FilletGeom2dGccCirc2d2TanRadAlgorithm()
     {
-        var r = new Rectangle(6, 6) - new Pos(1, 1) * new Circle(2) - new Pos(3, 3) * new Rectangle(4, 4);
+        var r = new Rectangle(6, 6) - new Translation(1, 1) * new Circle(2) - new Translation(3, 3) * new Rectangle(4, 4);
         var filleted = r.SingleFace().Fillet2D(0.2, r.Vertices());
-        Assert.Equal(6, filleted.Edges().Where(GeomType.Circle).Count);
+        Assert.Equal(6, filleted.Edges().Where(GeometryKind.Circle).Count);
     }
 
     [Fact]
@@ -212,11 +212,11 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         var corner = baseWire.Vertices().GroupBy(Axis.Y)[0].OrderBy(Axis.X)[^1];
         baseWire = baseWire.Fillet2D(0.4, [corner]);
         Assert.Equal(3, baseWire.Edges().Count);
-        Assert.Single(baseWire.Edges().Where(GeomType.Circle));
+        Assert.Single(baseWire.Edges().Where(GeometryKind.Circle));
         var offsetWire = (Wire)baseWire.Offset2D(0.1, side: Side.Left);
         Assert.True(offsetWire.IsClosed);
-        Assert.Equal(6, offsetWire.Edges().Where(GeomType.Line).Count);
-        Assert.Equal(2, offsetWire.Edges().Where(GeomType.Circle).Count);
+        Assert.Equal(6, offsetWire.Edges().Where(GeometryKind.Line).Count);
+        Assert.Equal(2, offsetWire.Edges().Where(GeometryKind.Circle).Count);
     }
 
     [Fact]
@@ -227,7 +227,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         var inner = new ShapeList<Vertex>(cross.Vertices()).OrderByDistanceTo(new Point3D(0, 0, 0)).Take(4);
         var recess = cross.Fillet2D(5.3 / 3, inner);
         Assert.True(recess.IsValid);
-        Assert.Equal(4, recess.Edges().Where(GeomType.Circle).Count);
+        Assert.Equal(4, recess.Edges().Where(GeometryKind.Circle).Count);
     }
 
     // ---- test_fillet_2d_regressions.py ----
@@ -236,10 +236,10 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     private const double EdgeRadius = 5.001;   // arc/spline/ellipse 'radius'
 
     /// <summary>The two-arc profile of the regression tests, with the top edge made by <paramref name="top"/>.</summary>
-    private static Face Profile(Func<JernArc, JernArc, Edge> top)
+    private static Face Profile(Func<TangentRadiusArc, TangentRadiusArc, Edge> top)
     {
-        var ln1 = new JernArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, 90);
-        var ln2 = new JernArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, 90);
+        var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, 90);
+        var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, 90);
         return MakeFace(ln1, ln2, top(ln1, ln2), new Line(ln1.PositionAt(0), ln2.PositionAt(0)));
     }
 
@@ -263,7 +263,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         // All the edges of the sketch consumed ("Face can only be created with closed wires")
         var cr1 = new CenterArc(new Point3D(14.142135623730951, 14.999999999999996, 0.0), Radius, 0, 360);
         var cn1 = new ConstrainedLines(cr1.SingleEdge(), new Point3D(0, 20, 0), selector: lines => [lines[1]]).SingleEdge();
-        var cut = new Plane(cn1.PositionAt(0), xDir: cn1.TangentAt(1)) * new Rectangle(20, 20, align: new Alignment(Align.Center, Align.Min));
+        var cut = new Plane(cn1.PositionAt(0), xDirection: cn1.TangentAt(1)) * new Rectangle(20, 20, align: new Alignment(Align.Center, Align.Minimum));
         var sk = LineProfile() - cut;
         Assert.Single(Fillet(sk, sk.Vertices(), Radius).Edges());
     }
@@ -273,8 +273,8 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         foreach (var allVerts in new[] { false, true })
         {
-            var ln1 = new JernArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, 90);
-            var ln2 = new JernArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, 90);
+            var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, 90);
+            var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, 90);
             var ln3 = new RadiusArc(ln1.PositionAt(1), ln2.PositionAt(1), EdgeRadius);
             var profile = MakeFace(ln1, ln2, ln3, new Line(ln1.PositionAt(0), ln2.PositionAt(0)));
             var arc3tan = new ConstrainedArcs(ln1, ln2, ln3, sagitta: Sagitta.Both, selector: arcs => [arcs.OrderBy(Axis.Y)[0]]);
@@ -301,7 +301,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void FilletEllipseCutout()
     {
         // An ellipse cutout once left a short dangling edge and an open wire
-        var sk = LineProfile() - new Pos(15, 20) * new Ellipse(10, 5);
+        var sk = LineProfile() - new Translation(15, 20) * new Ellipse(10, 5);
         var vrts = sk.Vertices().OrderBy(Axis.Y).TakeLast(2);
         Assert.Equal(4, Fillet(sk, vrts, Radius).Edges().Count);
     }
@@ -331,8 +331,8 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("001 001 001 001 001 100 100 100 100 100 new 11111111110101010101", Record(w, w.Fillet2D(0.7, w.Vertices())));
 
         // A whole edge consumed: it is removed
-        var ln1 = new JernArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, 90);
-        var ln2 = new JernArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, 90);
+        var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, 90);
+        var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, 90);
         var w2 = Wire.Combine([ln1, ln2, new Line(ln1.PositionAt(1), ln2.PositionAt(1)), new Line(ln1.PositionAt(0), ln2.PositionAt(0))])[0];
         Assert.Equal("100 001 001 100 100 001 100 100 new 0111001100", Record(w2, w2.Fillet2D(5, w2.Vertices().OrderBy(Axis.Y).TakeLast(2))));
 
@@ -415,7 +415,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         var filleted = Operations.Fillet(sketch, sketch.Vertices(), 1);
         Assert.True(filleted.IsSuccess, filleted.IsSuccess ? "" : filleted.Error!.Message);
         var face = Assert.Single(filleted.Value.Faces());
-        var arcs = face.Edges().Where(GeomType.Circle).ToList();
+        var arcs = face.Edges().Where(GeometryKind.Circle).ToList();
         Assert.Equal(4, arcs.Count(e => Math.Abs(e.Radius!.Value - 1) < 1e-9));
         var hole = Assert.Single(arcs, e => Math.Abs(e.Radius!.Value - 3) < 1e-9);
         Check.AlmostEqual(2 * Math.PI * 3, hole.Length, 9);
@@ -436,7 +436,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void ARadiusTooSmallSaysWhatWasShownToBuild()
     {
-        // It failed with construction.disconnected-wire, "wire failed: An edge isn't connected to the rest of the wire",
+        // It failed with construction.wire-not-connected, "wire failed: An edge isn't connected to the rest of the wire",
         // blaming the wire. On a square's corner 1e-6 doesn't build and 2e-6 does
         var square = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], close: true).SingleWire();
         var corner = square.Vertices().OrderByDistanceTo(new Point3D(10, 0, 0))[0];
@@ -660,7 +660,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         // Kernel decision 2884, round 8: a fault (a bug in the port) in a kernel step of the wire fillet is said to be one,
         // and its own diagnostic follows the plain one in what a Result caller (Operations.Fillet, Swarf) gets; an OCCT
         // failure is said plainly, without its words, and nothing more
-        var fault = Diagnostic.Error(new DiagnosticCode("engine.fault"), "System.NullReferenceException: Object reference not set to an instance of an object.");
+        var fault = Diagnostic.Error(new DiagnosticCode("kerf.engine-fault"), "System.NullReferenceException: Object reference not set to an instance of an object.");
         var faulted = WireFillet.KernelStepFailed("The corner at (10, 0, 0) can't be filleted with a radius of 1", Failures.Failed([fault]));
         var result = Failures.Try<int>(() => throw faulted);
         Assert.True(result.IsFailure);
@@ -682,7 +682,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         // Kernel decision 2884, round 9: the asked radius's own failure first, then the notice of what was being tried and
         // where, then the fault's own entries
-        var fault = Diagnostic.Error(new DiagnosticCode("engine.fault"), "System.NullReferenceException: a bug planted by the test");
+        var fault = Diagnostic.Error(new DiagnosticCode("kerf.engine-fault"), "System.NullReferenceException: a bug planted by the test");
         var failed = WireFillet.Composed("The corner at (10, 0, 0) can't be filleted with a radius of 1E-06: its ends fall within the tolerance of 1E-06 "
                                          + "of another vertex, so its pieces don't join.", "trying a larger radius (2E-06)", "(10, 0, 0)", [fault], null);
         var result = Failures.Try<int>(() => throw failed);
@@ -694,12 +694,12 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(fault.Message, result.Diagnostics[2].Message);
         // The notice has its own code, so a caller counting faults counts this one once (round 10)
         Assert.Equal(ModelingDiagnostics.FilletInterrupted, result.Diagnostics[1].Code);
-        Assert.Single(result.Diagnostics, d => d.Code.Value == "engine.fault");
+        Assert.Single(result.Diagnostics, d => d.Code.Value == "kerf.engine-fault");
         // An exception of a bug's kind is a bug too, by the kernel's one list, an argument out of range among them (round
         // 2's crash in Splice threw one), and becomes a fault diagnostic
         Assert.True(WireFillet.IsPortBug(new NullReferenceException()));
         Assert.True(WireFillet.IsPortBug(new ArgumentOutOfRangeException("index")));
         Assert.False(WireFillet.IsOcctFailure(new NullReferenceException()));
-        Assert.Equal("engine.fault", Diagnostic.FromException(new ArgumentOutOfRangeException("index")).Code.Value);
+        Assert.Equal("kerf.engine-fault", Diagnostic.FromException(new ArgumentOutOfRangeException("index")).Code.Value);
     }
 }

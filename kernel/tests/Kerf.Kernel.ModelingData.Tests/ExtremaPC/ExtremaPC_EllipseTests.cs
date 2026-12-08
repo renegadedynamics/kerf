@@ -523,7 +523,7 @@ public class ExtremaPC_EllipseTest
         {
             Point3D aPtOnEllipse = global::Kerf.Engine.Geometry.ElCLib.Value(aResult[i].Parameter, anEllipse);
             Assert.Equal(0.0, aPtOnEllipse.DistanceTo(aResult[i].Point), THE_TOL);
-            double aExpectedSqDist = aPoint.SquareDistanceTo(aPtOnEllipse);
+            double aExpectedSqDist = aPoint.DistanceSquaredTo(aPtOnEllipse);
             Assert.Equal(aExpectedSqDist, aResult[i].SquareDistance, THE_TOL);
         }
     }

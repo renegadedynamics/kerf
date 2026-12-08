@@ -43,7 +43,7 @@ internal static partial class Builder_0
                 trouve = true;
             }
         }
-        if (f.IsNull)
+        if (f.IsDefault)
         {
             throw new ConstructionErrorException("Failed to find face");
         }
@@ -66,14 +66,14 @@ internal static partial class Builder_0
         bool trouve = false;
         Edge ecur;
         IndexedSet<Shape> mapE = new(ShapeHasher.Instance);
-        Exploration.MapShapes(f1, ShapeType.Edge, mapE);
+        Exploration.MapShapes(f1, ShapeKind.Edge, mapE);
         for (ie = 1; ie <= mapE.Count && !trouve; ie++)
         {
             ecur = ShapeCasts.Edge(mapE[ie - 1]);
             if (!ecur.IsSame(e1))
             {
                 IndexedSet<Shape> mapV = new(ShapeHasher.Instance);
-                Exploration.MapShapes(ecur, ShapeType.Vertex, mapV);
+                Exploration.MapShapes(ecur, ShapeKind.Vertex, mapV);
                 if (mapV.Count == 2)
                 {
                     v1 = ShapeCasts.Vertex(mapV[0]);
@@ -93,7 +93,7 @@ internal static partial class Builder_0
                 }
             }
         }
-        if (e.IsNull)
+        if (e.IsDefault)
         {
             throw new ConstructionErrorException("Failed to find element");
         }
@@ -117,7 +117,7 @@ internal static partial class Builder_0
         Edge ecur;
         bool same;
         IndexedSet<Shape> mapE = new(ShapeHasher.Instance);
-        Exploration.MapShapes(f1, ShapeType.Edge, mapE);
+        Exploration.MapShapes(f1, ShapeKind.Edge, mapE);
         for (ie = 1; ie <= mapE.Count && !trouve; ie++)
         {
             ecur = ShapeCasts.Edge(mapE[ie - 1]);
@@ -132,7 +132,7 @@ internal static partial class Builder_0
             if (!same)
             {
                 IndexedSet<Shape> mapV = new(ShapeHasher.Instance);
-                Exploration.MapShapes(ecur, ShapeType.Vertex, mapV);
+                Exploration.MapShapes(ecur, ShapeKind.Vertex, mapV);
                 if (mapV.Count == 2)
                 {
                     v1 = ShapeCasts.Vertex(mapV[0]);
@@ -152,7 +152,7 @@ internal static partial class Builder_0
                 }
             }
         }
-        if (e.IsNull)
+        if (e.IsDefault)
         {
             throw new ConstructionErrorException("Failed to find edge");
         }
@@ -368,7 +368,7 @@ internal static partial class Builder_0
             else
             {
                 ChFi3d_conexfaces(cur, out Face f1, out Face f2, efMap);
-                if (!f2.IsNull && global::Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(cur, f1, f2, G2))
+                if (!f2.IsDefault && global::Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(cur, f1, f2, G2))
                 {
                     nba--;
                 }
@@ -439,8 +439,8 @@ internal static partial class Builder_0
         trouve = false;
         IndexedSet<Shape> mapV1 = new(ShapeHasher.Instance),
                                              mapV2 = new(ShapeHasher.Instance);
-        Exploration.MapShapes(e1, ShapeType.Vertex, mapV1);
-        Exploration.MapShapes(e2, ShapeType.Vertex, mapV2);
+        Exploration.MapShapes(e1, ShapeKind.Vertex, mapV1);
+        Exploration.MapShapes(e2, ShapeKind.Vertex, mapV2);
         for (i = 1; i <= mapV1.Count && !trouve; i++)
         {
             Shape alocalshape = mapV1[i - 1];
@@ -471,7 +471,7 @@ internal static partial class Builder_0
         Edge ecur;
         couture = false;
         IndexedSet<Shape> mapE1 = new(ShapeHasher.Instance);
-        Exploration.MapShapes(f, ShapeType.Edge, mapE1);
+        Exploration.MapShapes(f, ShapeKind.Edge, mapE1);
         Surface? surf = Tool.Surface(f, out Placement loc);
         for (int i = 1; i <= mapE1.Count && !couture; i++)
         {
@@ -495,7 +495,7 @@ internal static partial class Builder_0
         Edge ecur;
         couture = false;
         IndexedSet<Shape> mapE1 = new(ShapeHasher.Instance);
-        Exploration.MapShapes(f, ShapeType.Edge, mapE1);
+        Exploration.MapShapes(f, ShapeKind.Edge, mapE1);
         Surface? surf = Tool.Surface(f, out Placement loc);
         for (int i = 0; i < mapE1.Count; i++)
         {
@@ -528,7 +528,7 @@ internal static partial class Builder_0
 
         bool neighborSeamFound = false;
         Exploration.Vertices(e, out Vertex vf, out Vertex vl);
-        Explorer explo = new(f, ShapeType.Edge);
+        Explorer explo = new(f, ShapeKind.Edge);
         for (; explo.More(); explo.Next())
         {
             Edge ecur = ShapeCasts.Edge(explo.Current());

@@ -264,7 +264,7 @@ internal class ALineToWLine
             {
                 Cone3D cone = quad.Cone();
                 Point3D apex = cone.Apex;
-                if (apex.SquareDistanceTo(pntOn2S.Value()) > sqTol)
+                if (apex.DistanceSquaredTo(pntOn2S.Value()) > sqTol)
                 {
                     continue;
                 }
@@ -320,8 +320,8 @@ internal class ALineToWLine
             else if (quad.TypeQuadric() == SurfaceKind.Sphere)
             {
                 Sphere3D sphere = quad.Sphere();
-                Xyz rVec = pnt3d.XYZ() - sphere.Location.XYZ();
-                Xyz dir = sphere.Position.Direction.XYZ();
+                Xyz rVec = pnt3d.XYZ() - sphere.Origin.XYZ();
+                Xyz dir = sphere.CoordinateSystem.ZDirection.XYZ();
                 double r = sphere.Radius;
                 double d = rVec.Dot(dir);
                 double delta = r * r - d * d;
@@ -541,7 +541,7 @@ internal class ALineToWLine
                             if ((param - prevParam) < prmTol)
                             {
                                 Point3D pnt3dV = aLine.Value(param);
-                                if (pOn2S.Value().SquareDistanceTo(pnt3dV) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                                if (pOn2S.Value().DistanceSquaredTo(pnt3dV) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                                 {
                                     // i-th vertex is the same as a Pole/Apex.
                                     // So, it should be ignored.
@@ -594,8 +594,8 @@ internal class ALineToWLine
                         PntOn2S pOn2SNext = new();
                         pOn2SNext.SetValue(pnt3dNext, anU1, aV1, anU2, aV2);
 
-                        if (pOn2SNext.ValueOnSurface(false).SquareDistanceTo(rpt.ValueOnSurface(false)) > M_PI * M_PI
-                            || pOn2SNext.ValueOnSurface(true).SquareDistanceTo(rpt.ValueOnSurface(true)) > M_PI * M_PI)
+                        if (pOn2SNext.ValueOnSurface(false).DistanceSquaredTo(rpt.ValueOnSurface(false)) > M_PI * M_PI
+                            || pOn2SNext.ValueOnSurface(true).DistanceSquaredTo(rpt.ValueOnSurface(true)) > M_PI * M_PI)
                         {
                             prevLPoint = rpt;
                             prevParam = parameter;
@@ -767,7 +767,7 @@ internal class ALineToWLine
 
                         Point3D p2 = aLine.Value(vertexParams[i]);
 
-                        if (p1.SquareDistanceTo(p2) < sqTol)
+                        if (p1.DistanceSquaredTo(p2) < sqTol)
                         {
                             PatchPoint lVtx = aLine.Vertex(i);
                             lVtx.SetValue(vertP2S);
@@ -879,7 +879,7 @@ internal class ALineToWLine
                 Vector3D tgvalid = new(pp0, pp1);
                 Vector3D nq1 = _quad1.Normale(pp0), nq2 = _quad2.Normale(pp0);
 
-                double dotcross = tgvalid.DotCross(nq2, nq1);
+                double dotcross = tgvalid.ScalarTripleProduct(nq2, nq1);
 
                 WalkingTypeTrans trans1 = WalkingTypeTrans.Undecided, trans2 = WalkingTypeTrans.Undecided;
 

@@ -5,7 +5,7 @@
 namespace Kerf.Fillets;
 
 /// <summary>The shape of a fillet's sections: rational (exact circular arcs), quasi-angular or polynomial.</summary>
-public enum FilletShape
+public enum FilletSurfaceForm
 {
     /// <summary>The standard rational form of a circle: exact sections, and the default.</summary>
     Rational,

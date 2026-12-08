@@ -223,7 +223,7 @@ internal static class Geom2dOracle
         theOracle.Same(theNative.Degree(), thePort.Degree, $"{theWhat} Degree");
         theOracle.Same(theNative.IsPeriodic(), thePort.IsPeriodic, $"{theWhat} IsPeriodic");
         theOracle.Same(theNative.IsRational(), thePort.IsRational, $"{theWhat} IsRational");
-        theOracle.Same(theNative.NbPoles(), thePort.PoleCount, $"{theWhat} NbPoles");
+        theOracle.Same(theNative.NbPoles(), thePort.ControlPointCount, $"{theWhat} NbPoles");
         theOracle.Same(theNative.NbKnots(), thePort.KnotCount, $"{theWhat} NbKnots");
         theOracle.Same((int)theNative.KnotDistribution(), (int)thePort.KnotDistribution, $"{theWhat} KnotDistribution");
         theOracle.Same((int)theNative.Continuity(), (int)thePort.Continuity, $"{theWhat} Continuity");
@@ -231,13 +231,13 @@ internal static class Geom2dOracle
         using (var aNPoles = theNative.Poles())
         using (var aNWeights = theNative.WeightsArray())
         {
-            IReadOnlyList<Point2D> aPoles = thePort.Poles;
+            IReadOnlyList<Point2D> aPoles = thePort.ControlPoints;
             IReadOnlyList<double> aWeights = thePort.Weights;
             if (thePolesFromNative)
             {
-                var aNativePoles = new NCollection_Array1<Point2D>(1, thePort.PoleCount);
-                var aNativeWeights = new NCollection_Array1<double>(1, thePort.PoleCount);
-                for (int i = 1; i <= thePort.PoleCount; i++)
+                var aNativePoles = new NCollection_Array1<Point2D>(1, thePort.ControlPointCount);
+                var aNativeWeights = new NCollection_Array1<double>(1, thePort.ControlPointCount);
+                for (int i = 1; i <= thePort.ControlPointCount; i++)
                 {
                     using var aNP = aNPoles.Value(i);
                     aNativePoles[i] = Oracle.FromNative(aNP);

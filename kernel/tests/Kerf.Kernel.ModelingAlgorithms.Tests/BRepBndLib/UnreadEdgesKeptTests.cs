@@ -10,7 +10,7 @@ using static Kerf.Kernel.ModelingAlgorithms.Tests.MissingPcurveBoxTests;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 5003: whether a face has an edge it can't read (<c>BrepTools.HasUnreadEdge</c>, decision 2748) is kept with a frozen
+/// Decision 7803: whether a face has an edge it can't read (<c>BrepTools.HasUnreadEdge</c>, decision 2748) is kept with a frozen
 /// face, at its placement and orientation: the kept answer is the one worked out afresh, on one thread or several; nothing is
 /// kept inside a working overlay or for a face that isn't frozen; another placement or orientation has its own.
 /// </summary>
@@ -91,7 +91,7 @@ public class UnreadEdgesKeptTests
         Face loose = ArchedFace(surface, Rectangle(Kind.Sphere), Side.UHigh, 0.3, damaged: true);
         Face copy = ShapeCasts.Face(((Shape)loose).EmptyCopied());
         var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
-        for (var wires = new Kerf.Engine.Topology.Explorer(loose, ShapeType.Wire); wires.More(); wires.Next())
+        for (var wires = new Kerf.Engine.Topology.Explorer(loose, ShapeKind.Wire); wires.More(); wires.Next())
         {
             builder.Add(copy, wires.Current());
         }

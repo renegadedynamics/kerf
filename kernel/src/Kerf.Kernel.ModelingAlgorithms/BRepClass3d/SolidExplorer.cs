@@ -109,7 +109,7 @@ internal class SolidExplorer
         Vector2D t;
         Point2D p;
 
-        for (var faceexplorer = new Explorer(face, ShapeType.Edge); faceexplorer.More(); faceexplorer.Next())
+        for (var faceexplorer = new Explorer(face, ShapeKind.Edge); faceexplorer.More(); faceexplorer.Next())
         {
             Edge edge = ShapeCasts.Edge(faceexplorer.Current());
             var c = new EdgeCurve2DAdaptor(edge, face);
@@ -143,7 +143,7 @@ internal class SolidExplorer
 
             var otherfaceexplorer = new Explorer();
             int nbEdges = 0;
-            for (otherfaceexplorer.Init(face, global::Kerf.Topology.ShapeType.Edge); otherfaceexplorer.More();
+            for (otherfaceexplorer.Init(face, global::Kerf.Topology.ShapeKind.Edge); otherfaceexplorer.More();
                  otherfaceexplorer.Next(), ++nbEdges)
             {
                 Edge otherEdge = ShapeCasts.Edge(otherfaceexplorer.Current());
@@ -312,7 +312,7 @@ internal class SolidExplorer
                 if (isInside && (ClassifyUVPoint(theIntersector, surf, new Point2D(u_, v_)) == In))
                 {
                     surf.D1(u_, v_, out Point3D pnt, out vecD1U, out vecD1V);
-                    if (pnt.SquareDistanceTo(APoint_) < global::Kerf.Engine.Foundation.Precision.Confusion() * global::Kerf.Engine.Foundation.Precision.Confusion())
+                    if (pnt.DistanceSquaredTo(APoint_) < global::Kerf.Engine.Foundation.Precision.Confusion() * global::Kerf.Engine.Foundation.Precision.Confusion())
                     {
                         return true;
                     }
@@ -547,7 +547,7 @@ internal class SolidExplorer
         for (;;)
         {
             _firstFace++;
-            faceexplorer.Init(_shape, ShapeType.Face);
+            faceexplorer.Init(_shape, ShapeKind.Face);
             // look for point on face starting from myFirstFace
             //  Modified by skv - Thu Sep  4 14:31:12 2003 OCC578 Begin
             //     while (faceexplorer.More()) {
@@ -708,7 +708,7 @@ internal class SolidExplorer
                         if (par > Constants.Resolution() && vecD1U.Magnitude > Constants.Resolution()
                             && vecD1V.Magnitude > Constants.Resolution())
                         {
-                            Vector3D norm = vecD1U.Crossed(vecD1V);
+                            Vector3D norm = vecD1U.Cross(vecD1V);
                             double tt = norm.Magnitude;
                             if (tt > Constants.Resolution())
                             {
@@ -942,7 +942,7 @@ internal class SolidExplorer
         _reject = true; //-- case of infinite solid (without any face)
 
         var expl = new Explorer();
-        for (expl.Init(s, ShapeType.Face); expl.More(); expl.Next())
+        for (expl.Init(s, ShapeKind.Face); expl.More(); expl.Next())
         {
             Face face = ShapeCasts.Face(expl.Current());
             var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
@@ -963,7 +963,7 @@ internal class SolidExplorer
 
         // since the internal/external parts should be avoided in tree filler,
         // there is no need to add these parts in the EV map as well
-        var expF = new Explorer(_shape, ShapeType.Face);
+        var expF = new Explorer(_shape, ShapeKind.Face);
         for (; expF.More(); expF.Next())
         {
             Shape f = expF.Current();
@@ -975,7 +975,7 @@ internal class SolidExplorer
             }
 
             //
-            var expE = new Explorer(f, ShapeType.Edge);
+            var expE = new Explorer(f, ShapeKind.Edge);
             for (; expE.More(); expE.Next())
             {
                 Shape e = expE.Current();
@@ -1025,7 +1025,7 @@ internal class SolidExplorer
     public virtual bool Reject(in Point3D p) => (_reject); // case of solid without face
 
     /// <summary>Starts an exploration of the shells.</summary>
-    public void InitShell() => _shellExplorer.Init(_shape, ShapeType.Shell);
+    public void InitShell() => _shellExplorer.Init(_shape, ShapeKind.Shell);
 
     /// <summary>True if there is a current shell.</summary>
     public bool MoreShell() => (_shellExplorer.More());
@@ -1040,7 +1040,7 @@ internal class SolidExplorer
     public virtual bool RejectShell(in Line3D l) => (false);
 
     /// <summary>Starts an exploration of the faces of the current shell.</summary>
-    public void InitFace() => _faceExplorer.Init(ShapeCasts.Shell(_shellExplorer.Current()), ShapeType.Face);
+    public void InitFace() => _faceExplorer.Init(ShapeCasts.Shell(_shellExplorer.Current()), ShapeKind.Face);
 
     /// <summary>True if there is a current face in the current shell.</summary>
     public bool MoreFace() => (_faceExplorer.More());
@@ -1287,7 +1287,7 @@ internal class SolidExplorer
         if (!_unscaledAsked)
         {
             _unscaledAsked = true;
-            if (placement.Transformation.ScaleFactor != 1.0)
+            if (placement.Transform.ScaleFactor != 1.0)
             {
                 Shape inner = _shape.Located(new Placement());
                 if (!IsScaled(inner))
@@ -1303,9 +1303,9 @@ internal class SolidExplorer
     // Whether a face of the shape is placed with a scale
     private static bool IsScaled(in Shape shape)
     {
-        for (var exp = new Explorer(shape, ShapeType.Face); exp.More(); exp.Next())
+        for (var exp = new Explorer(shape, ShapeKind.Face); exp.More(); exp.Next())
         {
-            if (exp.Current().Placement.Transformation.ScaleFactor != 1.0)
+            if (exp.Current().Placement.Transform.ScaleFactor != 1.0)
             {
                 return true;
             }
@@ -1382,7 +1382,7 @@ internal class SolidExplorer
     private static bool IsClosedUnscaled(in Shape shape)
     {
         bool hasShell = false;
-        for (var exp = new Explorer(shape, ShapeType.Shell); exp.More(); exp.Next())
+        for (var exp = new Explorer(shape, ShapeKind.Shell); exp.More(); exp.Next())
         {
             hasShell = true;
             if (!Tool.IsClosed(exp.Current()))
@@ -1425,7 +1425,7 @@ internal class SolidExplorer
         }
 
         var mapEF = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(_shape, ShapeType.Edge, ShapeType.Face, mapEF);
+        Exploration.MapShapesAndAncestors(_shape, ShapeKind.Edge, ShapeKind.Face, mapEF);
         if (keep)
         {
             Volatile.Write(ref _mapEF, mapEF);

@@ -41,7 +41,7 @@ public class AssemblyTests
             "├── box    Part     at 0x7fced102d3a0, Location((0, 0, 0), (45, 45, 0))",
             "└── sphere Part     at 0x7fced0fd1f10, Location((1, 2, 3), (0, 0, 0))",
         ];
-        AssertTopoEqual(assembly.ShowTopology(ShapeType.Solid), expected);
+        AssertTopoEqual(assembly.ShowTopology(ShapeKind.Solid), expected);
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class AssemblyTests
             "└── Shell    at 0x7f3754501a70, Position(1, 2, 3)",
             "    └── Face at 0x7f3754501030, Position(1, 2, 3)",
         ];
-        AssertTopoEqual(assembly.Children[1].ShowTopology(ShapeType.Face, showCenter: false), expected);
+        AssertTopoEqual(assembly.Children[1].ShowTopology(ShapeKind.Face, showCenter: false), expected);
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class AssemblyTests
             "└── Shell    at 0x7f62790438f0, Center(1, 2, 3)",
             "    └── Face at 0x7f62790439f0, Center(1, 2, 3)",
         ];
-        AssertTopoEqual(assembly.Children[1].ShowTopology(ShapeType.Face), expected);
+        AssertTopoEqual(assembly.Children[1].ShowTopology(ShapeKind.Face), expected);
     }
 
     [Fact]
@@ -95,12 +95,12 @@ public class AssemblyTests
     [Fact]
     public void DoChildrenIntersect()
     {
-        var (overlap, _, _) = CreateTestAssembly().DoChildrenIntersect();
+        var (overlap, _, _) = CreateTestAssembly().FindIntersectingChildren();
         Assert.False(overlap);
         var box = Solid.MakeBox(1, 1, 1).WithOrientation(new Vector3D(45, 45, 0)).WithLabel("box");
         var sphere = Solid.MakeSphere(1).WithLabel("sphere").WithPosition(new Point3D(0, 0, 0));
         var assembly = new Assembly([box, sphere], label: "assembly");
-        (overlap, _, _) = assembly.DoChildrenIntersect();
+        (overlap, _, _) = assembly.FindIntersectingChildren();
         Assert.True(overlap);
     }
 }

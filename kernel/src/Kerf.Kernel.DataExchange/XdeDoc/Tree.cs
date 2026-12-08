@@ -239,7 +239,7 @@ internal sealed class Tree
                 }
                 ps.Next();
                 Shape meshed = IncrementalMesh.Meshed(part.Shape, parameters, out History history);
-                if (meshed.IsEqual(part.Shape))
+                if (meshed.IsSameAndOriented(part.Shape))
                 {
                     map[part] = part;
                     continue;

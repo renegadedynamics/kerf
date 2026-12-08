@@ -113,7 +113,7 @@ internal static class OffsetReach
         {
             return unverified is null
                 ? null
-                : Diagnostic.Warning(OffsetOperations.Unverified, $"{what} wasn't checked for a face whose offset was left out: {unverified}.");
+                : Diagnostic.Warning(OffsetDiagnostics.Unverified, $"{what} wasn't checked for a face whose offset was left out: {unverified}.");
         }
         string asked = Number(Math.Abs(distance));
         Finding first = missed[0];
@@ -121,7 +121,7 @@ internal static class OffsetReach
         var shapes = new Shape[missed.Count];
         for (int i = 0; i < missed.Count; i++)
         {
-            edges |= missed[i].Shape.Type == ShapeType.Edge;
+            edges |= missed[i].Shape.Type == ShapeKind.Edge;
             shapes[i] = missed[i].Shape;
         }
         string which = missed.Count == 1
@@ -142,8 +142,8 @@ internal static class OffsetReach
         string left = first.Fault == Fault.Missing
             ? "so material an offset keeps is missing"
             : missed.Count > 1 ? "so their offsets were left out"
-            : first.Shape.Type == ShapeType.Edge ? "so that edge's offset was left out" : "so that face's offset was left out";
-        return Diagnostic.Error(OffsetOperations.FaceLeftOut, $"{what} is wrong: {why}, {left}.").WithShapes(new ReadOnlySpan<Shape>(shapes));
+            : first.Shape.Type == ShapeKind.Edge ? "so that edge's offset was left out" : "so that face's offset was left out";
+        return Diagnostic.Error(OffsetDiagnostics.FaceLeftOut, $"{what} is wrong: {why}, {left}.").WithShapes(new ReadOnlySpan<Shape>(shapes));
     }
 
     /// <summary>The faces (and edges) of <paramref name="input"/> at which <paramref name="result"/> was found wrong, or none;
@@ -181,7 +181,7 @@ internal static class OffsetReach
         foreach (Face opening in openings)
         {
             open.Add(opening);
-            if (kind == Kind.Wall && distance > 0 && opening.BoundingBox() is { IsEmpty: false } box)
+            if (kind == Kind.Wall && distance > 0 && opening.Bounds(optimal: false) is { IsEmpty: false } box)
             {
                 openingBoxes.Add(box.Enlarged(asked + tolerance));
             }
@@ -199,7 +199,7 @@ internal static class OffsetReach
             {
                 continue;
             }
-            Axis3D? axis = apexes.FirstOrDefault(a => a.Face.IsSame(face)) is { Face.IsNull: false } apex ? apex.Cone.Axis : null;
+            Axis3D? axis = apexes.FirstOrDefault(a => a.Face.IsSame(face)) is { Face.IsDefault: false } apex ? apex.Cone.Axis : null;
             switch (TryFace(face, judge, openingBoxes, axis, out double depth, out Fault fault))
             {
                 case Verdict.Wrong:
@@ -286,7 +286,7 @@ internal static class OffsetReach
             foreach (Edge edge in face.AllEdges())
             {
                 // A seam or a degenerate edge has no second face
-                if (edge.IsDegenerated || !seen.Add(edge) || Tool.IsClosed(edge, face))
+                if (edge.IsDegenerate || !seen.Add(edge) || Tool.IsClosed(edge, face))
                 {
                     continue;
                 }
@@ -305,7 +305,7 @@ internal static class OffsetReach
                 {
                     Point2D uv = curve.Value(first + (last - first) * (k + 0.5) / EdgePoints);
                     surface.D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
-                    Vector3D normal = du.Crossed(dv);
+                    Vector3D normal = du.Cross(dv);
                     entry.Sum[k] = normal.Magnitude > 1e-12 ? entry.Sum[k] + normal * (sign / normal.Magnitude) : entry.Sum[k];
                 }
                 if (entry.Faces == 0)
@@ -375,7 +375,7 @@ internal static class OffsetReach
         {
             return Verdict.Unjudged;
         }
-        double faceTolerance = Math.Max(Tolerances.Confusion, Tool.Tolerance(face));
+        double faceTolerance = Math.Max(Tolerances.Linear, Tool.Tolerance(face));
         // One classifier of the face's parameters for all its points: it samples the wires once, where a classifier per point
         // walked every edge of every wire each time (a plate's face with 64 holes)
         FClass2d? inFace = null;
@@ -393,7 +393,7 @@ internal static class OffsetReach
                     continue;
                 }
                 surface.D1(u, v, out Point3D point, out Vector3D du, out Vector3D dv);
-                Vector3D normal = du.Crossed(dv);
+                Vector3D normal = du.Cross(dv);
                 if (normal.Magnitude <= 1e-12)
                 {
                     continue;
@@ -432,7 +432,7 @@ internal static class OffsetReach
     // How far along the line from the point the way given it meets the axis, or null where it doesn't, or meets it behind
     private static double? ToAxis(Point3D point, Direction3D way, Axis3D axis, double tolerance)
     {
-        Vector3D d = new(way), a = new(axis.Direction), w = new(point, axis.Location);
+        Vector3D d = new(way), a = new(axis.Direction), w = new(point, axis.Origin);
         double cos = d.Dot(a), sin2 = 1 - cos * cos;
         if (sin2 <= 1e-12)
         {
@@ -480,7 +480,7 @@ internal static class OffsetReach
             (_kind, _distance, _start, _length, _margin, _tolerance, _result, _input) = (kind, distance, start, length, margin, tolerance, result, input);
             _keptAt = Math.Abs(distance) + 2 * margin;
             _resultFaces = new Crossings(result, tolerance);
-            BoundingBox box = result.BoundingBox();
+            BoundingBox box = result.Bounds(optimal: false);
             _resultBox = box.IsEmpty ? box : box.Enlarged(10 * tolerance);
             _reach = keeps ? FaceReach.Of(input, tolerance) : null;
         }
@@ -507,7 +507,7 @@ internal static class OffsetReach
             // The start is outside the result if it's outside the result's box. Otherwise its side is that of the nearest crossing
             // of the result past it (going in, it's outside): the segment is carried on by the distance again, where a right
             // result's face is met, and only if nothing is met that far on to the box's edge
-            Point3D from = line.Location.Translated(new Vector3D(line.Direction) * -start);
+            Point3D from = line.Origin.Translated(new Vector3D(line.Direction) * -start);
             bool startOutside = !Holds(_resultBox, from);
             double to = startOutside ? reach : _keptAt;
             if (!_resultFaces.Along(line, -start, to))
@@ -561,12 +561,12 @@ internal static class OffsetReach
             };
             // Behind the face: outside a solid moved inwards, a wall or a thickening, inside a solid moved outwards
             Side expected = _kind == Kind.Offset && _distance > 0 ? Side.In : Side.Out;
-            if (atStart != Side.Unknown && atStart != expected && Confirmed(line.Location.Translated(new Vector3D(line.Direction) * -start), atStart))
+            if (atStart != Side.Unknown && atStart != expected && Confirmed(line.Origin.Translated(new Vector3D(line.Direction) * -start), atStart))
             {
                 fault = Fault.WrongSide;
                 return Verdict.Wrong;
             }
-            if (atKept == Side.Out && Confirmed(line.Location.Translated(new Vector3D(line.Direction) * _keptAt), Side.Out))
+            if (atKept == Side.Out && Confirmed(line.Origin.Translated(new Vector3D(line.Direction) * _keptAt), Side.Out))
             {
                 depth = _keptAt;
                 fault = Fault.Missing;
@@ -585,12 +585,12 @@ internal static class OffsetReach
             global::Kerf.Engine.Classification.KeptClassifiers.Decided(_result, point, _tolerance) == (side == Side.In ? Containment.In : Containment.Out);
 
         private static bool Holds(in BoundingBox box, in Point3D p) =>
-            !box.IsEmpty && p.X >= box.Min.X && p.X <= box.Max.X && p.Y >= box.Min.Y && p.Y <= box.Max.Y && p.Z >= box.Min.Z && p.Z <= box.Max.Z;
+            !box.IsEmpty && p.X >= box.Minimum.X && p.X <= box.Maximum.X && p.Y >= box.Minimum.Y && p.Y <= box.Maximum.Y && p.Z >= box.Minimum.Z && p.Z <= box.Maximum.Z;
 
         // How far from a point in the result's box, along a direction, the ray leaves it
         private double Exit(in Point3D p, in Direction3D d) =>
-            Math.Min(Leaves(p.X, d.X, _resultBox.Min.X, _resultBox.Max.X),
-                     Math.Min(Leaves(p.Y, d.Y, _resultBox.Min.Y, _resultBox.Max.Y), Leaves(p.Z, d.Z, _resultBox.Min.Z, _resultBox.Max.Z)));
+            Math.Min(Leaves(p.X, d.X, _resultBox.Minimum.X, _resultBox.Maximum.X),
+                     Math.Min(Leaves(p.Y, d.Y, _resultBox.Minimum.Y, _resultBox.Maximum.Y), Leaves(p.Z, d.Z, _resultBox.Minimum.Z, _resultBox.Maximum.Z)));
 
         private static double Leaves(double o, double d, double min, double max) =>
             d > 1e-15 ? (max - o) / d : d < -1e-15 ? (min - o) / d : double.PositiveInfinity;
@@ -618,7 +618,7 @@ internal static class OffsetReach
         // and in any offset inwards
         private bool FarFromEveryFace(in Line3D line, in Face face)
         {
-            Point3D kept = line.Location.Translated(new Vector3D(line.Direction) * _keptAt);
+            Point3D kept = line.Origin.Translated(new Vector3D(line.Direction) * _keptAt);
             double need = Math.Abs(_distance) + _margin;
             foreach (var reach in _reach!)
             {
@@ -686,16 +686,16 @@ internal static class OffsetReach
                     SurfaceKind.Cylinder => From(box, SurfaceKind.Cylinder, surface.Cylinder().Axis, surface.Cylinder().Radius, 0),
                     SurfaceKind.Cone => From(box, SurfaceKind.Cone, new Axis3D(surface.Cone().Apex, surface.Cone().Axis.Direction),
                                              Math.Abs(surface.Cone().SemiAngle), 0),
-                    SurfaceKind.Sphere => From(box, SurfaceKind.Sphere, surface.Sphere().Position.Axis, surface.Sphere().Radius, 0),
+                    SurfaceKind.Sphere => From(box, SurfaceKind.Sphere, surface.Sphere().CoordinateSystem.Axis, surface.Sphere().Radius, 0),
                     SurfaceKind.Torus => From(box, SurfaceKind.Torus, surface.Torus().Axis, surface.Torus().MajorRadius, surface.Torus().MinorRadius),
-                    _ => new FaceReach(box, SurfaceKind.OtherSurface, box.Min, new Vector3D(0, 0, 0), 0, 0),
+                    _ => new FaceReach(box, SurfaceKind.OtherSurface, box.Minimum, new Vector3D(0, 0, 0), 0, 0),
                 };
             }
             return reach;
         }
 
         private static FaceReach From(BoundingBox box, SurfaceKind kind, in Axis3D axis, double a, double b) =>
-            new(box, kind, axis.Location, new Vector3D(axis.Direction), a, b);
+            new(box, kind, axis.Origin, new Vector3D(axis.Direction), a, b);
 
         // At least how far the face is from the point
         public double AtLeast(in Point3D p)
@@ -704,12 +704,12 @@ internal static class OffsetReach
             {
                 return 0;
             }
-            double dx = Math.Max(0, Math.Max(_box.Min.X - p.X, p.X - _box.Max.X));
-            double dy = Math.Max(0, Math.Max(_box.Min.Y - p.Y, p.Y - _box.Max.Y));
-            double dz = Math.Max(0, Math.Max(_box.Min.Z - p.Z, p.Z - _box.Max.Z));
+            double dx = Math.Max(0, Math.Max(_box.Minimum.X - p.X, p.X - _box.Maximum.X));
+            double dy = Math.Max(0, Math.Max(_box.Minimum.Y - p.Y, p.Y - _box.Maximum.Y));
+            double dz = Math.Max(0, Math.Max(_box.Minimum.Z - p.Z, p.Z - _box.Maximum.Z));
             double boxed = Math.Sqrt(dx * dx + dy * dy + dz * dz);
             var r = new Vector3D(_origin, p);
-            double h = r.Dot(_axis), radial = Math.Sqrt(Math.Max(0, r.SquareMagnitude - h * h));
+            double h = r.Dot(_axis), radial = Math.Sqrt(Math.Max(0, r.MagnitudeSquared - h * h));
             double surface = _kind switch
             {
                 SurfaceKind.Plane => Math.Abs(h),
@@ -757,19 +757,19 @@ internal static class OffsetReach
         // A box sure to hold the face: a torus's whole ring, as a face's own box can fall short of a torus's
         public static BoundingBox BoxOf(Face face, FaceSurfaceAdaptor surface, double tolerance)
         {
-            BoundingBox box = face.BoundingBox();
+            BoundingBox box = face.Bounds(optimal: false);
             if (surface.GetType() == SurfaceKind.Torus)
             {
                 Torus3D torus = surface.Torus();
                 double r = torus.MajorRadius + torus.MinorRadius;
-                Point3D c = torus.Location;
+                Point3D c = torus.Origin;
                 box = new BoundingBox(new Point3D(c.X - r, c.Y - r, c.Z - r), new Point3D(c.X + r, c.Y + r, c.Z + r));
             }
             if (box.IsEmpty)
             {
                 return box;
             }
-            return box.Enlarged(10 * tolerance + 1e-3 * box.Min.DistanceTo(box.Max));
+            return box.Enlarged(10 * tolerance + 1e-3 * box.Minimum.DistanceTo(box.Maximum));
         }
 
         // Where the line meets the faces between from and to, in Hits, but for the face it starts from if one is given (which it
@@ -777,7 +777,7 @@ internal static class OffsetReach
         public bool Along(in Line3D line, double from, double to, Face? except = null)
         {
             Hits.Clear();
-            Point3D a = line.Location.Translated(new Vector3D(line.Direction) * from), b = line.Location.Translated(new Vector3D(line.Direction) * to);
+            Point3D a = line.Origin.Translated(new Vector3D(line.Direction) * from), b = line.Origin.Translated(new Vector3D(line.Direction) * to);
             var segment = BoundingBox.Of(a, b);
             for (int i = 0; i < _faces.Length; i++)
             {
@@ -789,9 +789,9 @@ internal static class OffsetReach
                 // plane at is in it is the most of the work
                 if (_faces[i].Plane is { } plane)
                 {
-                    var normal = new Vector3D(plane.Position.Direction);
+                    var normal = new Vector3D(plane.CoordinateSystem.ZDirection);
                     double along = new Vector3D(line.Direction).Dot(normal);
-                    double height = new Vector3D(plane.Location, line.Location).Dot(normal);
+                    double height = new Vector3D(plane.Origin, line.Origin).Dot(normal);
                     double slack = 10 * _tolerance;
                     if (Math.Abs(along) < 1e-12 ? Math.Abs(height) > slack
                                                 : -height / along is var w && (w < from - (slack / Math.Abs(along)) || w > to + (slack / Math.Abs(along))))
@@ -824,7 +824,7 @@ internal static class OffsetReach
     // A face in words, by its surface, or an edge
     private static string Describe(Shape shape)
     {
-        if (shape.Type != ShapeType.Face)
+        if (shape.Type != ShapeKind.Face)
         {
             return "an edge";
         }
@@ -844,7 +844,7 @@ internal static class OffsetReach
     // The largest tolerance of a shape's faces
     private static double FaceTolerance(Shape shape)
     {
-        double most = Tolerances.Confusion;
+        double most = Tolerances.Linear;
         foreach (Face f in shape.AllFaces())
         {
             most = Math.Max(most, Tool.Tolerance(f));

@@ -14,7 +14,7 @@ using Kerf.Modeling;
 
 public class FilletFailuresTests
 {
-    const string Advice = " failed; try a smaller radius, or MaxFillet to find the largest that works.";
+    const string Advice = " failed; try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";
 
     const string UsesUp = ", where it uses up the whole width of a face beside the edge.";
 
@@ -76,9 +76,9 @@ public class FilletFailuresTests
         var topEdges = rounded.Edges().GroupBy(Axis.Z)[^1];
         (ShapeList<Edge> Selection, string Details)[] cases =
         [
-            (topEdges.Where(GeomType.Line)[..1],
+            (topEdges.Where(GeometryKind.Line)[..1],
              "The fillet with a radius of 3 is too large for the edge at (-10, 0, 2): the most that fits is 2" + UsesUp),
-            (topEdges.Where(GeomType.Circle)[..1],
+            (topEdges.Where(GeometryKind.Circle)[..1],
              "The fillet with a radius of 3 on 1 of 1 edges (no starting solution: [0] at (-9.12132, -4.12132, 2), 7 additional tangent edges)" + Advice),
             (topEdges[..7],
              "The fillet with a radius of 3 is too large for these 7 edges: the most that fits is 2" + UsesUp
@@ -99,7 +99,7 @@ public class FilletFailuresTests
         // Failures not traced to a selected contour keep the plain message
         var cube = Box(10, 10, 10);
         // The only faulty stripe here lies past NbContours() and has no spine
-        var notched = (IShape3D)(Box(20, 20, 12) - new Pos(7, 7, 4) * Box(12, 12, 12));
+        var notched = (IShape3D)(Box(20, 20, 12) - new Translation(7, 7, 4) * Box(12, 12, 12));
         var (shape, radius, edges, text) = notchedCase
             ? (notched, 0.5, notched.Edges().Where((_, i) => i % 2 == 0).ToList(), "0.5")
             : ((IShape3D)cube, 6.0, cube.Edges().ToList(), "6");
@@ -124,7 +124,7 @@ public class FilletFailuresTests
         var edges = plate.Edges();
         var reversedEdge = ((Edge)(edges[1].Reversed()));
         Assert.True(edges[1].IsSame(reversedEdge));
-        Assert.False(edges[1].IsEqual(reversedEdge));
+        Assert.False(edges[1].IsSameAndOriented(reversedEdge));
         var selection = new[] { edges[3], edges[0], reversedEdge, edges[1] }.Select(e => e);
         var failed = Failures.Try(() => plate.Fillet(3, selection));
         Assert.Equal(
@@ -195,14 +195,14 @@ public class Shape3DTests
     public void MaxFilletObjectInstance()
     {
         var box = Box(1, 1, 1);
-        var maxRadius = box.MaxFillet(box.Edges().OrderBy(Axis.Z)[^1..]).Value;
+        var maxRadius = box.FindMaximumFilletRadius(box.Edges().OrderBy(Axis.Z)[^1..]).Value;
         Assert.True(maxRadius > 0);
     }
 
     [Fact]
     public void Make3DResultCompound()
     {
-        var compound = Compound.Make([Solid.MakeBox(1, 1, 1), Solid.MakeBox(1, 1, 1).Translate(new Vector3D(2, 0, 0))]);
+        var compound = Compound.Make([Solid.MakeBox(1, 1, 1), Solid.MakeBox(1, 1, 1).Translated(new Vector3D(2, 0, 0))]);
         var result = Shape3DExtensions.Make3DResult(compound);
         Check.Is<Compound>(result);
         Assert.Equal(2, result.Solids().Count);
@@ -232,13 +232,13 @@ public class Shape3DTests
         Check.AlmostEqual(1 - Math.Pow(0.8, 3), shellBox.Volume, 5);
 
         var box = Solid.MakeBox(1, 1, 1);
-        shellBox = box.Hollow(box.Faces().ParallelTo(Axis.Z), thickness: 0.1, kind: Kind.Intersection);
+        shellBox = box.Hollow(box.Faces().ParallelTo(Axis.Z), thickness: 0.1, kind: JoinKind.Intersection);
         Check.AlmostEqual(1 * Math.Pow(1.2, 2) - 1, shellBox.Volume, 5);
 
-        shellBox = Solid.MakeBox(1, 1, 1).Hollow([], thickness: 0.1, kind: Kind.Intersection);
+        shellBox = Solid.MakeBox(1, 1, 1).Hollow([], thickness: 0.1, kind: JoinKind.Intersection);
         Check.AlmostEqual(Math.Pow(1.2, 3) - 1, shellBox.Volume, 5);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.MakeBox(1, 1, 1).Hollow([], thickness: 0.1, kind: (Kind)2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.MakeBox(1, 1, 1).Hollow([], thickness: 0.1, kind: JoinKind.Tangent));
     }
 
     [Fact]
@@ -256,13 +256,13 @@ public class Shape3DTests
         Check.AlmostEqual(1 - Math.Pow(0.5, 2), d.Volume, 5);
 
         // Face with depth
-        d = Block().DraftPrism(null, [f], depth: 0.5, thruAll: false, additive: false);
+        d = Block().DraftPrism(null, [f], depth: 0.5, throughAll: false, additive: false);
         Assert.True(d.IsValid);
         Check.AlmostEqual(1 - Math.Pow(0.5, 3), d.Volume, 5);
 
         // Face until
         var limit = Face.MakeRect(1, 1, new Plane(new Point3D(0, 0, 0.5)));
-        d = Block().DraftPrism(null, [f], upToFace: limit, thruAll: false, additive: false);
+        d = Block().DraftPrism(null, [f], upToFace: limit, throughAll: false, additive: false);
         Assert.True(d.IsValid);
         Check.AlmostEqual(1 - Math.Pow(0.5, 3), d.Volume, 5);
 

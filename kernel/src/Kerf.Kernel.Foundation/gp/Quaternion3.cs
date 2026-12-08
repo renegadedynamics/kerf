@@ -50,7 +50,7 @@ internal partial struct Quaternion3 : IEquatable<Quaternion3>
 
     internal void SetRotation(in Vector3D vecFrom, in Vector3D vecTo)
     {
-        Vector3D vecCross = vecFrom.Crossed(vecTo);
+        Vector3D vecCross = vecFrom.Cross(vecTo);
         Set(vecCross.X, vecCross.Y, vecCross.Z, vecFrom.Dot(vecTo));
         Normalize(); // if "from" or "to" not unit, normalize quat
         _w += 1.0; // reducing angle to halfangle
@@ -71,13 +71,13 @@ internal partial struct Quaternion3 : IEquatable<Quaternion3>
 
     internal void SetRotation(in Vector3D vecFrom, in Vector3D vecTo, in Vector3D helpCrossVec)
     {
-        Vector3D vecCross = vecFrom.Crossed(vecTo);
+        Vector3D vecCross = vecFrom.Cross(vecTo);
         Set(vecCross.X, vecCross.Y, vecCross.Z, vecFrom.Dot(vecTo));
         Normalize(); // if "from" or "to" not unit, normalize quat
         _w += 1.0; // reducing angle to halfangle
         if (_w <= Constants.Resolution()) // angle close to PI
         {
-            Vector3D theAxis = vecFrom.Crossed(helpCrossVec);
+            Vector3D theAxis = vecFrom.Cross(helpCrossVec);
             Set(theAxis.X, theAxis.Y, theAxis.Z, _w);
         }
 

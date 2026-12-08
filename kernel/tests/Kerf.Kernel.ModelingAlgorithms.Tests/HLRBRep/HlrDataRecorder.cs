@@ -12,7 +12,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using System.Globalization;
 using System.Text;
-using static Kerf.Topology.ShapeType;
+using static Kerf.Topology.ShapeKind;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
@@ -80,7 +80,7 @@ internal sealed class HlrDataRecorder
 
     private void VertexRec(Vertex V)
     {
-        if (V.IsNull)
+        if (V.IsDefault)
         {
             Tag(" null");
             return;
@@ -100,11 +100,11 @@ internal sealed class HlrDataRecorder
         Tool.Range(E, out double f, out double l);
         Hex(f);
         Hex(l);
-        if (!V1.IsNull)
+        if (!V1.IsDefault)
         {
             Hex(Tool.Parameter(V1, E));
         }
-        if (!V2.IsNull)
+        if (!V2.IsDefault)
         {
             Hex(Tool.Parameter(V2, E));
         }
@@ -130,7 +130,7 @@ internal sealed class HlrDataRecorder
         TopologyData DS = S.DataStructure();
         HashSet<Shape> aFaces = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
         int i = 0;
-        for (global::Kerf.Engine.Topology.Explorer ex = new(theWorking, ShapeType.Face); ex.More(); ex.Next())
+        for (global::Kerf.Engine.Topology.Explorer ex = new(theWorking, ShapeKind.Face); ex.More(); ex.Next())
         {
             if (!aFaces.Add(ex.Current()))
             {
@@ -165,7 +165,7 @@ internal sealed class HlrDataRecorder
                     EdgeRec("isol", global::Kerf.Engine.Topology.ShapeCasts.Edge(it.Value()), F);
                 }
             }
-            for (global::Kerf.Engine.Topology.Explorer exE = new(F, ShapeType.Edge); exE.More(); exE.Next())
+            for (global::Kerf.Engine.Topology.Explorer exE = new(F, ShapeKind.Edge); exE.More(); exE.Next())
             {
                 Edge E = global::Kerf.Engine.Topology.ShapeCasts.Edge(exE.Current());
                 if (DS.EdgeHasSplE(E))

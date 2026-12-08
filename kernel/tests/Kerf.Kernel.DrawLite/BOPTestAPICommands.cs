@@ -93,7 +93,7 @@ internal static class BOPTestAPICommands
             return 0;
         }
         Shape aR = pBuilder.Shape();
-        if (aR.IsNull)
+        if (aR.IsDefault)
         {
             di.Append("Result is a null shape\n");
             return 0;
@@ -136,7 +136,7 @@ internal static class BOPTestAPICommands
             return 0;
         }
         Shape aR = aBuilder.Shape();
-        if (aR.IsNull)
+        if (aR.IsDefault)
         {
             di.Append("Result is a null shape\n");
             return 0;
@@ -175,7 +175,7 @@ internal static class BOPTestAPICommands
             return 0;
         }
         Shape aR = aSplitter.Shape();
-        if (aR.IsNull)
+        if (aR.IsDefault)
         {
             di.Append("Result is a null shape\n");
             return 0;

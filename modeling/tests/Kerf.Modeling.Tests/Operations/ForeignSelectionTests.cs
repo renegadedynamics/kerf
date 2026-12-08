@@ -72,10 +72,10 @@ public class ForeignSelectionTests
     public void An_offset_with_another_copys_opening_fails()
     {
         // It gave the closed hollow box, 512, as if no face had been given
-        Foreign(Offset(s_box, -1, new OffsetOptions { Openings = [s_copy.Faces()[0]] }),
+        Foreign(Offset(s_box, -1, new ModelOffsetOptions { Openings = [s_copy.Faces()[0]] }),
                 "The face to leave open isn't the shape's own: it was taken from another shape, or from another copy of this one. Select it from the shape itself.",
                 1);
-        Assert.Equal(424, Offset(s_box, -1, new OffsetOptions { Openings = [s_box.Faces()[0]] }).Value.Volume, 6);
+        Assert.Equal(424, Offset(s_box, -1, new ModelOffsetOptions { Openings = [s_box.Faces()[0]] }).Value.Volume, 6);
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public class ForeignSelectionTests
         // Threw ArgumentException "A sheet's fillet vertices must be on the free boundary of one face."
         var sheet = new Sketch((Shape)Shell.Make([Face.MakeRect(10, 10)]));
         var copy = new Sketch((Shape)Shell.Make([Face.MakeRect(10, 10)]));
-        Assert.True(sheet.AsShape().IsShell());
+        Assert.True(sheet.Shape.IsShell());
         Foreign(Fillet(sheet, copy.Vertices(), 1),
                 "The 4 vertices to fillet aren't the shape's own: they were taken from another shape, or from another copy of this one. Select them from the shape itself.",
                 4);
@@ -145,16 +145,16 @@ public class ForeignSelectionTests
         Assert.Equal(ModelingDiagnostics.ForeignSelection, hollow.Error.Code);
         Assert.Equal("The face to leave open isn't the shape's own: it was taken from another shape, or from another copy of this one. Select it from the shape itself.",
                      hollow.Error.Message);
-        var fillet = solid.MaxFillet(s_copy.Edges());
+        var fillet = solid.FindMaximumFilletRadius(s_copy.Edges());
         Assert.Equal(ModelingDiagnostics.ForeignSelection, fillet.Error!.Code);
         Assert.Equal(12, fillet.Error.Shapes.Length);
-        var chamfer = solid.MaxChamfer([s_copy.Edges()[0]]);
+        var chamfer = solid.FindMaximumChamferDistance([s_copy.Edges()[0]]);
         Assert.Equal(ModelingDiagnostics.ForeignSelection, chamfer.Error!.Code);
         Assert.StartsWith("The edge to chamfer isn't the shape's own", chamfer.Error.Message, StringComparison.Ordinal);
 
         // Their own, as before
         Assert.Equal(1000 - 512, solid.Hollow([], -1).Volume, 6);
-        Assert.Equal(10, solid.MaxFillet([solid.Edges()[0]]).Value, 6);
+        Assert.Equal(10, solid.FindMaximumFilletRadius([solid.Edges()[0]]).Value, 6);
     }
 
     // A polyline of three edges, two inner corners
@@ -185,7 +185,7 @@ public class ForeignSelectionTests
         // Moved, its vertices are the moved ones: those are its own, and its corners are filleted where it is. The sketch before it
         // was moved has the same vertices in another place, which aren't, either way round
         Sketch rect = new Rectangle(10, 10);
-        Sketch located = new Pos(20, 0) * rect;
+        Sketch located = new Translation(20, 0) * rect;
         var filleted = Fillet(located, located.Vertices(), 1).Value;
         Assert.Equal(100 - (4 - Math.PI), filleted.Area, 6);
         Assert.Equal(20, filleted.Center().X, 6);
@@ -200,14 +200,14 @@ public class ForeignSelectionTests
         // A part moved by Pos: its solid carries the move, so the part's edges and faces are the solid's own, and MaxFillet and
         // Hollow take them, rightly, and work where it is. The unmoved box's are another copy's
         Part box = new Box(10, 10, 10);
-        Part moved = new Pos(20, 0, 0) * box;
+        Part moved = new Translation(20, 0, 0) * box;
         var solid = moved.SingleSolid();
-        Assert.Equal(5, solid.MaxFillet(moved.Edges()).Value, 6);
-        Assert.Equal(10, solid.MaxFillet([moved.Edges()[0]]).Value, 6);
+        Assert.Equal(5, solid.FindMaximumFilletRadius(moved.Edges()).Value, 6);
+        Assert.Equal(10, solid.FindMaximumFilletRadius([moved.Edges()[0]]).Value, 6);
         var hollow = solid.Hollow([moved.Faces().OrderBy(Axis.Z).Last()], -1);
         Assert.Equal(1000 - 8 * 8 * 9, hollow.Volume, 6);
         Assert.Equal(20, hollow.Center().X, 6);
-        Assert.Equal(ModelingDiagnostics.ForeignSelection, solid.MaxFillet(box.Edges()).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, solid.FindMaximumFilletRadius(box.Edges()).Error!.Code);
         Assert.Equal(ModelingDiagnostics.ForeignSelection,
                      Assert.Throws<ModelingException>(() => solid.Hollow([box.Faces().OrderBy(Axis.Z).Last()], -1)).Error.Code);
     }

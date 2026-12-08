@@ -149,7 +149,7 @@ internal sealed partial class MakeOffset
     {
         Orientation or = External;
 
-        Explorer explo = new(face, ShapeType.Edge);
+        Explorer explo = new(face, ShapeKind.Edge);
         for (; explo.More(); explo.Next())
         {
             Shape anEdge = explo.Current();
@@ -189,7 +189,7 @@ internal sealed partial class MakeOffset
             Shape vcur = itv.Value();
             if (v.IsSame(vcur))
             {
-                if (vf.IsNull)
+                if (vf.IsDefault)
                 {
                     vf = vcur;
                 }
@@ -205,7 +205,7 @@ internal sealed partial class MakeOffset
             itv.Next();
         }
 
-        if (!vf.IsNull)
+        if (!vf.IsDefault)
         {
             orient = vf.Orientation;
         }
@@ -231,7 +231,7 @@ internal sealed partial class MakeOffset
         else
         {
             Curve3D? c = Tool.Curve(e, out Placement L, out f, out l);
-            L = L.Predivided(v.Placement);
+            L = L.LeftDivided(v.Placement);
             if (c is not null || Tool.Degenerated(e))
             {
                 NCollection_List<PointRepresentation>.Iterator itpr = new(((BrepTVertex)v.TShape()!).Points());
@@ -258,8 +258,8 @@ internal sealed partial class MakeOffset
                                 u = pr.Parameter();
                                 return true;
                             }
-                            Point3D pf = c.Value(f).Transformed(L.Transformation);
-                            Point3D pl = c.Value(l).Transformed(L.Transformation);
+                            Point3D pf = c.Value(f).Transformed(L.Transform);
+                            Point3D pl = c.Value(l).Transformed(L.Transform);
                             double tol = Tool.Tolerance(v);
                             if (pf.DistanceTo(pl) < tol)
                             {
@@ -288,7 +288,7 @@ internal sealed partial class MakeOffset
                 // no 3d curve !!
                 // let us try with the first pcurve
                 Tool.CurveOnSurface(e, out Curve2D? pc, out Surface? s, out L, out f, out l);
-                L = L.Predivided(v.Placement);
+                L = L.LeftDivided(v.Placement);
                 NCollection_List<PointRepresentation>.Iterator itpr = new(((BrepTVertex)v.TShape()!).Points());
 
                 while (itpr.More())
@@ -360,7 +360,7 @@ internal sealed partial class MakeOffset
     {
         NCollection_List<Shape> edges = new();
 
-        Explorer explo = new(aShape, ShapeType.Face);
+        Explorer explo = new(aShape, ShapeKind.Face);
         WireExplorer wexp = new();
 
         for (; explo.More(); explo.Next())
@@ -537,7 +537,7 @@ internal sealed partial class MakeOffset
         // Construction of a shape without caps.
         // and Orientation of caps as in shape S.
         //-----------------------------------------------------
-        Explorer exp = new(s, ShapeType.Face);
+        Explorer exp = new(s, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             Shape cork = exp.Current();
@@ -562,7 +562,7 @@ internal sealed partial class MakeOffset
         glue.Add(s);
 
         Shape ss = glue.InternalShells();
-        Explorer explo = new(ss, ShapeType.Shell);
+        Explorer explo = new(ss, ShapeKind.Shell);
         explo.Next();
         return !explo.More();
     }
@@ -595,7 +595,7 @@ internal sealed partial class MakeOffset
     private static void EvalMax(in Shape s, ref double tol)
     {
         Explorer exp = new();
-        for (exp.Init(s, ShapeType.Vertex); exp.More(); exp.Next())
+        for (exp.Init(s, ShapeKind.Vertex); exp.More(); exp.Next())
         {
             Vertex v = ShapeCasts.Vertex(exp.Current());
             double tolV = Tool.Tolerance(v);
@@ -711,7 +711,7 @@ internal sealed partial class MakeOffset
     // The caller's sub-shape a shape of the run stands for (the inverse of InternalCopied).
     private Shape InternalOriginal(in Shape s)
     {
-        if (_originals is null || s.IsNull || !_originals.TryGetValue(s.TShape()!, out TShape? original))
+        if (_originals is null || s.IsDefault || !_originals.TryGetValue(s.TShape()!, out TShape? original))
         {
             return s;
         }
@@ -723,7 +723,7 @@ internal sealed partial class MakeOffset
     /// <summary>What stands in the result for a shape of the run (see <see cref="WorkingOverlay.Final"/>).</summary>
     internal Shape InternalFinal(in Shape s)
     {
-        return _overlay is null || !_overlay.IsFinished || s.IsNull ? s : _overlay.Final(s);
+        return _overlay is null || !_overlay.IsFinished || s.IsDefault ? s : _overlay.Final(s);
     }
 
     //=================================================================================================
@@ -792,7 +792,7 @@ internal sealed partial class MakeOffset
             _analyse.SetFaceOffsetMap(_faceOffset);
         }
         _analyse.Perform(_faceComp, tolAngle, ps.Next(steps[PIOperation_Analyse]));
-        Explorer eExp = new(_faceComp, ShapeType.Edge);
+        Explorer eExp = new(_faceComp, ShapeKind.Edge);
         for (; eExp.More(); eExp.Next())
         {
             Edge e = ShapeCasts.Edge(eExp.Current());
@@ -906,7 +906,7 @@ internal sealed partial class MakeOffset
         {
             return;
         }
-        if (_offsetShape.IsNull)
+        if (_offsetShape.IsDefault)
         {
             // not done
             _done = false;
@@ -946,7 +946,7 @@ internal sealed partial class MakeOffset
         //-----------------------------
         // MAJ Tolerance edge and Vertex
         // ----------------------------
-        if (!_offsetShape.IsNull)
+        if (!_offsetShape.IsDefault)
         {
             if (_thickening)
             {
@@ -1029,15 +1029,15 @@ internal sealed partial class MakeOffset
             b.MakeSolid(ref res);
 
             Quilt glue = new();
-            for (exp.Init(_shape, ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(_shape, ShapeKind.Face); exp.More(); exp.Next())
             {
                 nbF++;
                 glue.Add(exp.Current());
             }
             bool yaResult = false;
-            if (!_offsetShape.IsNull)
+            if (!_offsetShape.IsDefault)
             {
-                for (exp.Init(_offsetShape, ShapeType.Face); exp.More(); exp.Next())
+                for (exp.Init(_offsetShape, ShapeKind.Face); exp.More(); exp.Next())
                 {
                     yaResult = true;
                     glue.Add(exp.Current().Reversed());
@@ -1054,7 +1054,7 @@ internal sealed partial class MakeOffset
             }
 
             _offsetShape = glue.InternalShells();
-            for (exp.Init(_offsetShape, ShapeType.Shell); exp.More(); exp.Next())
+            for (exp.Init(_offsetShape, ShapeKind.Shell); exp.More(); exp.Next())
             {
                 // Kerf: upstream's 88cc61507b (#1616): a shell the glue left open isn't the wall of a solid; 8.0.1 put it
                 // in the solid and marked it closed (decision 2969). Kerf keeps the shell's free edges, to say where
@@ -1073,7 +1073,7 @@ internal sealed partial class MakeOffset
             // Test of Validity of the result of thick Solid
             // more face than the initial solid.
             int nbOF = 0;
-            for (exp.Init(_offsetShape, ShapeType.Face); exp.More(); exp.Next())
+            for (exp.Init(_offsetShape, ShapeKind.Face); exp.More(); exp.Next())
             {
                 nbOF++;
             }
@@ -1113,7 +1113,7 @@ internal sealed partial class MakeOffset
     private static List<Edge> FreeEdges(in Shape shell)
     {
         var count = new Dictionary<Shape, (int Count, Edge Edge)>(ShapeHasher.Instance);
-        for (Explorer exp = new(shell.Oriented(Orientation.Forward), ShapeType.Edge); exp.More(); exp.Next())
+        for (Explorer exp = new(shell.Oriented(Orientation.Forward), ShapeKind.Edge); exp.More(); exp.Next())
         {
             Edge e = ShapeCasts.Edge(exp.Current());
             if (Tool.Degenerated(e) || e.Orientation is Orientation.Internal or Orientation.External)
@@ -1326,7 +1326,7 @@ internal sealed partial class MakeOffset
         }
 
         NCollection_List<Shape> lFaces = new();
-        for (exp.Init(_faceComp, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(_faceComp, ShapeKind.Face); exp.More(); exp.Next())
         {
             lFaces.Append(exp.Current());
         }
@@ -1468,7 +1468,7 @@ internal sealed partial class MakeOffset
                         Shape ofe = itLF.Value();
                         _imageOffset.SetRoot(ofe);
                         HashSet<Shape> view = new(ShapeHasher.Instance);
-                        for (exp2.Init(ofe.Oriented(Forward), ShapeType.Edge); exp2.More(); exp2.Next())
+                        for (exp2.Init(ofe.Oriented(Forward), ShapeKind.Edge); exp2.More(); exp2.Next())
                         {
                             Edge coe = ShapeCasts.Edge(exp2.Current());
 
@@ -1478,11 +1478,11 @@ internal sealed partial class MakeOffset
                                 if (!_asDes.HasDescendant(coe))
                                 {
                                     Exploration.Vertices(coe, out Vertex cv1, out Vertex cv2);
-                                    if (!cv1.IsNull)
+                                    if (!cv1.IsDefault)
                                     {
                                         _asDes.Add(coe, cv1.Oriented(Forward));
                                     }
-                                    if (!cv2.IsNull)
+                                    if (!cv2.IsDefault)
                                     {
                                         _asDes.Add(coe, cv2.Oriented(global::Kerf.Topology.Orientation.Reversed));
                                     }
@@ -1519,11 +1519,11 @@ internal sealed partial class MakeOffset
                                 if (!_asDes.HasDescendant(coe))
                                 {
                                     Exploration.Vertices(coe, out Vertex cv1, out Vertex cv2);
-                                    if (!cv1.IsNull)
+                                    if (!cv1.IsDefault)
                                     {
                                         _asDes.Add(coe, cv1.Oriented(Forward));
                                     }
-                                    if (!cv2.IsNull)
+                                    if (!cv2.IsDefault)
                                     {
                                         _asDes.Add(coe, cv2.Oriented(global::Kerf.Topology.Orientation.Reversed));
                                     }
@@ -1545,7 +1545,7 @@ internal sealed partial class MakeOffset
                 _initOffsetFace.Bind(fi, of);
                 _imageOffset.SetRoot(of);
                 HashSet<Shape> view = new(ShapeHasher.Instance);
-                for (exp2.Init(of.Oriented(Forward), ShapeType.Edge); exp2.More(); exp2.Next())
+                for (exp2.Init(of.Oriented(Forward), ShapeKind.Edge); exp2.More(); exp2.Next())
                 {
 
                     Edge coe = ShapeCasts.Edge(exp2.Current());
@@ -1556,11 +1556,11 @@ internal sealed partial class MakeOffset
                         if (!_asDes.HasDescendant(coe))
                         {
                             Exploration.Vertices(coe, out Vertex cv1, out Vertex cv2);
-                            if (!cv1.IsNull)
+                            if (!cv1.IsDefault)
                             {
                                 _asDes.Add(coe, cv1.Oriented(Forward));
                             }
-                            if (!cv2.IsNull)
+                            if (!cv2.IsDefault)
                             {
                                 _asDes.Add(coe, cv2.Oriented(global::Kerf.Topology.Orientation.Reversed));
                             }
@@ -1576,7 +1576,7 @@ internal sealed partial class MakeOffset
         for (NCollection_List<Shape>.Iterator it = new(lFaces); it.More(); it.Next())
         {
             Shape faceRef = it.Value();
-            exp2.Init(faceRef.Oriented(Forward), ShapeType.Edge);
+            exp2.Init(faceRef.Oriented(Forward), ShapeKind.Edge);
 
             for (; exp2.More(); exp2.Next())
             {
@@ -1589,7 +1589,7 @@ internal sealed partial class MakeOffset
                     {
                         Shape newShape = build.GetValue(edgeRef);
 
-                        if (newShape.Type == ShapeType.Edge)
+                        if (newShape.Type == ShapeKind.Edge)
                         {
                             if (imoe.HasImage(newShape))
                             {
@@ -1606,7 +1606,7 @@ internal sealed partial class MakeOffset
                         { // aNewShape != TopAbs_EDGE
                             NCollection_List<Shape> listNewEdge = new();
 
-                            for (expC.Init(newShape, ShapeType.Edge); expC.More(); expC.Next())
+                            for (expC.Init(newShape, ShapeKind.Edge); expC.More(); expC.Next())
                             {
                                 Shape resEdge = expC.Current();
 
@@ -1684,11 +1684,11 @@ internal sealed partial class MakeOffset
                         if (!_asDes.HasDescendant(coe))
                         {
                             Exploration.Vertices(coe, out Vertex cv1, out Vertex cv2);
-                            if (!cv1.IsNull)
+                            if (!cv1.IsDefault)
                             {
                                 _asDes.Add(coe, cv1.Oriented(Forward));
                             }
-                            if (!cv2.IsNull)
+                            if (!cv2.IsDefault)
                             {
                                 _asDes.Add(coe, cv2.Oriented(global::Kerf.Topology.Orientation.Reversed));
                             }
@@ -1715,10 +1715,10 @@ internal sealed partial class MakeOffset
     {
         // Replace the artificial faces and edges in InitOffset maps with the original ones.
         HashSet<Shape> view = new(ShapeHasher.Instance);
-        for (Explorer expF = new(_faceComp, ShapeType.Edge); expF.More(); expF.Next())
+        for (Explorer expF = new(_faceComp, ShapeKind.Edge); expF.More(); expF.Next())
         {
             Shape f = expF.Current();
-            for (Explorer expE = new(f, ShapeType.Edge); expE.More(); expE.Next())
+            for (Explorer expE = new(f, ShapeKind.Edge); expE.More(); expE.Next())
             {
                 Shape e = expE.Current();
                 if (!view.Add(e))
@@ -1727,7 +1727,7 @@ internal sealed partial class MakeOffset
                 }
 
                 Shape fGen = _analyse.Generated(e);
-                if (fGen.IsNull)
+                if (fGen.IsDefault)
                 {
                     continue;
                 }
@@ -1743,7 +1743,7 @@ internal sealed partial class MakeOffset
                     }
 
                     Shape eGen = _analyse.Generated(v);
-                    if (eGen.IsNull)
+                    if (eGen.IsDefault)
                     {
                         continue;
                     }
@@ -1763,7 +1763,7 @@ internal sealed partial class MakeOffset
     {
         BrepBuilder bb = new();
         bb.MakeCompound(ref _faceComp);
-        Explorer explo = new(_shape, ShapeType.Face);
+        Explorer explo = new(_shape, ShapeKind.Face);
         for (; explo.More(); explo.Next())
         {
             Shape face = explo.Current();
@@ -1805,7 +1805,7 @@ internal sealed partial class MakeOffset
         }
 
         using ProgressScope ps1 = new(psOuter.Next(4), "Constructing tubes on edges", 1, true);
-        for (exp.Init(_faceComp, ShapeType.Edge); exp.More(); exp.Next(), ps1.Next())
+        for (exp.Init(_faceComp, ShapeKind.Edge); exp.More(); exp.Next(), ps1.Next())
         {
             if (!ps1.More())
             {
@@ -1889,7 +1889,7 @@ internal sealed partial class MakeOffset
         done.Clear();
         NCollection_List<Shape>.Iterator it = new();
         using ProgressScope ps2 = new(psOuter.Next(4), "Constructing spheres on vertices", 1, true);
-        for (exp.Init(_faceComp, ShapeType.Vertex); exp.More(); exp.Next(), ps2.Next())
+        for (exp.Init(_faceComp, ShapeKind.Vertex); exp.More(); exp.Next(), ps2.Next())
         {
             if (!ps2.More())
             {
@@ -2005,9 +2005,9 @@ internal sealed partial class MakeOffset
             _initOffsetFace.SetRoot(si); // Initial<-> Offset
             _imageOffset.SetRoot(of);    // FaceOffset root of images
 
-            if (si.Type == ShapeType.Face)
+            if (si.Type == ShapeKind.Face)
             {
-                for (exp.Init(si.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(si.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     //--------------------------------------------------------------------
                     // To each face are associatedthe edges that restrict that
@@ -2028,7 +2028,7 @@ internal sealed partial class MakeOffset
             }
             else
             {
-                for (exp.Init(of.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(of.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     _asDes.Add(of, exp.Current());
                 }
@@ -2064,7 +2064,7 @@ internal sealed partial class MakeOffset
         for (j = 1; j <= _faces.Count; j++)
         {
             Face cf = ShapeCasts.Face(_faces[j - 1]);
-            for (exp.Init(cf.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(cf.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
                 if (_analyse.HasAncestor(e))
@@ -2122,9 +2122,9 @@ internal sealed partial class MakeOffset
             _initOffsetFace.SetRoot(s); // Initial<-> Offset
             _imageOffset.SetRoot(nf);
 
-            if (s.Type == ShapeType.Face)
+            if (s.Type == ShapeKind.Face)
             {
-                for (exp.Init(s.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(s.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
                 {
 
                     Edge e = ShapeCasts.Edge(exp.Current());
@@ -2159,7 +2159,7 @@ internal sealed partial class MakeOffset
                 //------------------
                 // Tube
                 //---------------------
-                for (exp.Init(nf.Oriented(Forward), ShapeType.Edge); exp.More(); exp.Next())
+                for (exp.Init(nf.Oriented(Forward), ShapeKind.Edge); exp.More(); exp.Next())
                 {
                     _asDes.Add(nf, exp.Current());
                 }
@@ -2229,7 +2229,7 @@ internal sealed partial class MakeOffset
                 _analyse.AddFaces(f, co, dummy, TypeOfConcavity.Tangential);
             }
 
-            Explorer exp = new(co, ShapeType.Face);
+            Explorer exp = new(co, ShapeKind.Face);
             for (; exp.More(); exp.Next())
             {
                 Face ff = ShapeCasts.Face(exp.Current());
@@ -2250,7 +2250,7 @@ internal sealed partial class MakeOffset
 
     private void CorrectConicalFaces()
     {
-        if (_offsetShape.IsNull)
+        if (_offsetShape.IsDefault)
         {
             return;
         }
@@ -2264,7 +2264,7 @@ internal sealed partial class MakeOffset
 
         Dictionary<Shape, NCollection_List<Shape>> facesOfCone = new(ShapeHasher.Instance);
         // NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> DegEdges;
-        Explorer explo = new(_offsetShape, ShapeType.Face);
+        Explorer explo = new(_offsetShape, ShapeKind.Face);
         if (_join == Arc)
         {
             for (; explo.More(); explo.Next())
@@ -2275,7 +2275,7 @@ internal sealed partial class MakeOffset
                 // aSurf = (occ::down_cast<Geom_OffsetSurface>(aSurf))->BasisSurface(); //???
 
                 IndexedSet<Shape> emap = new(ShapeHasher.Instance);
-                Exploration.MapShapes(face, ShapeType.Edge, emap);
+                Exploration.MapShapes(face, ShapeKind.Edge, emap);
                 for (i = 1; i <= emap.Count; i++)
                 {
                     Edge edge = ShapeCasts.Edge(emap[i - 1]);
@@ -2341,7 +2341,7 @@ internal sealed partial class MakeOffset
             {
                 Face face = ShapeCasts.Face(itFaces.Value()); // TopoDS::Face(Faces.First());
                 Edge degEdge = new();                         // = TopoDS::Edge(DegEdges(aFace));
-                for (explo.Init(face, ShapeType.Edge); explo.More(); explo.Next())
+                for (explo.Init(face, ShapeKind.Edge); explo.More(); explo.Next())
                 {
                     degEdge = ShapeCasts.Edge(explo.Current());
                     if (Tool.Degenerated(degEdge))
@@ -2378,7 +2378,7 @@ internal sealed partial class MakeOffset
                         vec1 = new Vector3D(fPnt, EdgePoint(curEdge, face, 1.0 / 3));
                         vec2 = new Vector3D(fPnt, EdgePoint(curEdge, face, 2.0 / 3));
                     }
-                    Vector3D norm = vec1.Crossed(vec2);
+                    Vector3D norm = vec1.Cross(vec2);
                     Point3D theApex = Tool.Pnt(apex);
                     Vector3D apexToFpnt = new(theApex, fPnt);
                     Vector3D ydir = norm ^ apexToFpnt;
@@ -2388,7 +2388,7 @@ internal sealed partial class MakeOffset
                     // Its size: a face's offset away from its axis keeps the apex's circle whichever way the shape is offset
                     // (decision 2819), so a negative offset makes one too (OCCT's offset was positive wherever it did)
                     theSphere = theSphere.WithRadius(Math.Abs(_offset));
-                    theSphere = theSphere.WithPosition(new CoordinateSystem(ax2) /*gp_Ax3(theApex, gp_Dir(aNorm))*/);
+                    theSphere = theSphere.WithCoordinateSystem(new CoordinateSystem(ax2) /*gp_Ax3(theApex, gp_Dir(aNorm))*/);
                     sphSurf = new SphericalSurface(theSphere);
                     firstPoint = fPnt;
                     theFirstVertex = new LibraryMakeVertex(fPnt).InternalVertex();
@@ -2424,7 +2424,7 @@ internal sealed partial class MakeOffset
                 {
                     ul = 2.0 * M_PI;
                 }
-                Curve3D curv = sphSurf!.VIso(vf);
+                Curve3D curv = sphSurf!.VIsoCurve(vf);
                 // OCCT has a commented-out rotation of the circle for the faces after the first.
                 TrimmedCurve3D trimCurv = new(curv, uf, ul);
                 bb.UpdateEdge(curEdge, trimCurv, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -2441,7 +2441,7 @@ internal sealed partial class MakeOffset
                 fPnt2d = bAc2d.Value(bAc2d.FirstParameter());
                 lPnt2d = bAc2d.Value(bAc2d.LastParameter());
                 IndexedSet<Shape> emap = new(ShapeHasher.Instance);
-                Exploration.MapShapes(face, ShapeType.Edge, emap);
+                Exploration.MapShapes(face, ShapeKind.Edge, emap);
                 Edge[] ee = [new(), new()];
                 int j = 0, k;
                 for (k = 1; k <= emap.Count; k++)
@@ -2560,7 +2560,7 @@ internal sealed partial class MakeOffset
             Face newSphericalFace =
                 new LibraryMakeFace(sphSurf!, ufirst, ulast, vfirst, vlast, global::Kerf.Engine.Foundation.Precision.Confusion()).InternalFace();
             Edge oldEdge = new(), degEdge2 = new();
-            for (explo.Init(newSphericalFace, ShapeType.Edge); explo.More(); explo.Next())
+            for (explo.Init(newSphericalFace, ShapeKind.Edge); explo.More(); explo.Next())
             {
                 degEdge2 = ShapeCasts.Edge(explo.Current());
                 if (Tool.Degenerated(degEdge2))
@@ -2569,7 +2569,7 @@ internal sealed partial class MakeOffset
                 }
             }
             Vertex degVertex = Exploration.FirstVertex(degEdge2);
-            for (explo.Init(newSphericalFace, ShapeType.Edge); explo.More(); explo.Next())
+            for (explo.Init(newSphericalFace, ShapeKind.Edge); explo.More(); explo.Next())
             {
                 oldEdge = ShapeCasts.Edge(explo.Current());
                 Exploration.Vertices(oldEdge, out Vertex V1_, out Vertex V2_);
@@ -2600,7 +2600,7 @@ internal sealed partial class MakeOffset
             // sphere. Now that a face's offset keeps the apex's circle wherever it moves away from the axis (decision 2819), the
             // apex can be a pointed hole's, whose material is outside it: the sphere is turned to agree with the cone's offset
             // across their circle, which a shell's two faces run along opposite ways
-            for (explo.Init(newSphericalFace, ShapeType.Edge); explo.More(); explo.Next())
+            for (explo.Init(newSphericalFace, ShapeKind.Edge); explo.More(); explo.Next())
             {
                 if (explo.Current().IsSame(firstCircle))
                 {
@@ -2613,7 +2613,7 @@ internal sealed partial class MakeOffset
             }
 
             // Adding NewSphericalFace to the shell
-            explo.Init(_offsetShape, ShapeType.Shell);
+            explo.Init(_offsetShape, ShapeKind.Shell);
             Shape theShell = explo.Current();
             theShell.Free(true);
             bb.Add(theShell, newSphericalFace);
@@ -2632,7 +2632,7 @@ internal sealed partial class MakeOffset
             return;
         }
         //
-        if (_shape.Type == ShapeType.Solid || _thickening)
+        if (_shape.Type == ShapeKind.Solid || _thickening)
         {
             // Explo.Init( myOffsetShape, TopAbs_SHELL );
 
@@ -2649,7 +2649,7 @@ internal sealed partial class MakeOffset
             Solid sol = new();
             bb.MakeSolid(ref sol);
             sol.Closed(true);
-            for (explo.Init(_offsetShape, ShapeType.Shell); explo.More(); explo.Next())
+            for (explo.Init(_offsetShape, ShapeKind.Shell); explo.More(); explo.Next())
             {
                 Shell sh = ShapeCasts.Shell(explo.Current());
                 // if (myThickening && myOffset > 0.)
@@ -2915,7 +2915,7 @@ internal sealed partial class MakeOffset
     // purpose  : Update and cleaning of myInitOffset
     //=======================================================================
     private static void UpdateInitOffset(ShapeImage myInitOffset, ShapeImage myImageOffset,
-                                         in Shape myOffsetShape, ShapeType shapeType) // skv
+                                         in Shape myOffsetShape, ShapeKind shapeType) // skv
     {
         ShapeImage niof = new();
         NCollection_List<Shape> roots = myInitOffset.Roots();
@@ -2994,7 +2994,7 @@ internal sealed partial class MakeOffset
                 Exploration.Vertices(oe, out Vertex v4, out Vertex v3);
                 Exploration.Vertices(edge, out Vertex v1, out Vertex v2);
                 Curve3D? c = Tool.Curve(edge, out double aF, out double aL);
-                if (v3.IsNull && v4.IsNull)
+                if (v3.IsDefault && v4.IsDefault)
                 {
                     // Initially offset edge is created without vertices.
                     // Then edge is trimmed by intersection line between
@@ -3027,7 +3027,7 @@ internal sealed partial class MakeOffset
                 {
                     Point3D pntF = Tool.Pnt(v1);
                     Point3D pntL = Tool.Pnt(v2);
-                    double distE = pntF.SquareDistanceTo(pntL);
+                    double distE = pntF.DistanceSquaredTo(pntL);
                     if (distE < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                     {
                         // Bad case: non closed, but vertexes mapped to same 3d point.
@@ -3040,7 +3040,7 @@ internal sealed partial class MakeOffset
                         // Potential problems not detected via checkshape.
                         Point3D pntOF = Tool.Pnt(v4);
                         Point3D pntOL = Tool.Pnt(v3);
-                        if (pntOF.SquareDistanceTo(pntOL) > Constants.Resolution())
+                        if (pntOF.DistanceSquaredTo(pntOL) > Constants.Resolution())
                         {
                             // To avoid computation of complex analytical continuation of Sin / ArcSin.
                             double sinValue = Math.Min(2 * edgeTol0 / pntOF.DistanceTo(pntOL), 1.0);
@@ -3142,13 +3142,13 @@ internal sealed partial class MakeOffset
                     Line3D axisLine = new(circ.Axis);
                     Direction3D circAxisDir = circ.Axis.Direction;
                     if (circ.Axis.IsParallel(circOE.Axis, global::Kerf.Engine.Foundation.Precision.Confusion())
-                        && axisLine.Contains(circOE.Location, global::Kerf.Engine.Foundation.Precision.Confusion()))
+                        && axisLine.Contains(circOE.Origin, global::Kerf.Engine.Foundation.Precision.Confusion()))
                     { // cylinder, plane or cone
                         if (Math.Abs(circ.Radius - circOE.Radius) <= global::Kerf.Engine.Foundation.Precision.Confusion())
                         { // case of cylinder
                             theSurf = new MakeCylindricalSurface(circ).Value();
                         }
-                        else if (circ.Location.DistanceTo(circOE.Location) <= global::Kerf.Engine.Foundation.Precision.Confusion())
+                        else if (circ.Origin.DistanceTo(circOE.Origin) <= global::Kerf.Engine.Foundation.Precision.Confusion())
                         { // case of plane
                             isPlanar = true;
                             //
@@ -3177,7 +3177,7 @@ internal sealed partial class MakeOffset
                                 bb.MakeWire(ref w2);
                                 bb.Add(w2, e2);
                                 //
-                                pl = new PlaneSurface(circ.Location, circAxisDir);
+                                pl = new PlaneSurface(circ.Origin, circAxisDir);
                                 for (int i = 0; i < 2; ++i)
                                 {
                                     ref Wire w = ref (i == 0) ? ref w1 : ref w2;
@@ -3204,14 +3204,14 @@ internal sealed partial class MakeOffset
                         else // case of cone
                         {
                             Cone3D theCone =
-                                new MakeCone(circ.Location, circOE.Location, circ.Radius, circOE.Radius).Value();
-                            CoordinateSystem theAx3 = new(circ.Position);
+                                new MakeCone(circ.Origin, circOE.Origin, circ.Radius, circOE.Radius).Value();
+                            CoordinateSystem theAx3 = new(circ.Frame);
                             if (circAxisDir * theCone.Axis.Direction < 0.0)
                             {
                                 theAx3 = theAx3.ZReversed();
                                 circAxisDir = circAxisDir.Reversed();
                             }
-                            theCone = theCone.WithPosition(theAx3);
+                            theCone = theCone.WithCoordinateSystem(theAx3);
                             theSurf = new ConicalSurface(theCone);
                         }
                         if (!isPlanar)
@@ -3257,7 +3257,7 @@ internal sealed partial class MakeOffset
                         }
                     } // cylinder or cone
                 } // if both edges are arcs of circles
-                if (newFace.IsNull)
+                if (newFace.IsDefault)
                 {
                     double edgeTol = Tool.Tolerance(edge);
                     // Tolerances of input shape should not be increased by BRepLib_MakeFace
@@ -3315,7 +3315,7 @@ internal sealed partial class MakeOffset
                         if (E3.IsSame(E4))
                         {
                             bb.UpdateEdge(E3, line2d, line2d2, theSurf, loc, global::Kerf.Engine.Foundation.Precision.Confusion());
-                            Curve3D bSplC34 = theSurf.UIso(uf);
+                            Curve3D bSplC34 = theSurf.UIsoCurve(uf);
                             bb.UpdateEdge(E3, bSplC34, global::Kerf.Engine.Foundation.Precision.Confusion());
                             bb.Range(E3, vf, vl);
                         }
@@ -3329,10 +3329,10 @@ internal sealed partial class MakeOffset
                             bb.Range(E3, theSurf, loc, vf, vl);
                             bb.UpdateEdge(E4, line2d2, theSurf, loc, global::Kerf.Engine.Foundation.Precision.Confusion());
                             bb.Range(E4, theSurf, loc, vf, vl);
-                            Curve3D bSplC3 = theSurf.UIso(uonV2);
+                            Curve3D bSplC3 = theSurf.UIsoCurve(uonV2);
                             bb.UpdateEdge(E3, bSplC3, global::Kerf.Engine.Foundation.Precision.Confusion());
                             bb.Range(E3, vf, vl, true); // only for 3d curve
-                            Curve3D bSplC4 = theSurf.UIso(uonV1);
+                            Curve3D bSplC4 = theSurf.UIsoCurve(uonV1);
                             bb.UpdateEdge(E4, bSplC4, global::Kerf.Engine.Foundation.Precision.Confusion());
                             bb.Range(E4, vf, vl, true); // only for 3d curve
                         }
@@ -3506,7 +3506,7 @@ internal sealed partial class MakeOffset
         //
         if (_thickening)
         {
-            Explorer explo0 = new(_shape, ShapeType.Face);
+            Explorer explo0 = new(_shape, ShapeKind.Face);
             for (; explo0.More(); explo0.Next())
             {
                 Shape f = explo0.Current();
@@ -3551,7 +3551,7 @@ internal sealed partial class MakeOffset
         }
         //
         // Set correct value for closed flag
-        Explorer explo = new(_offsetShape, ShapeType.Shell);
+        Explorer explo = new(_offsetShape, ShapeKind.Shell);
         for (; explo.More(); explo.Next())
         {
             Shape s = explo.Current();
@@ -3641,11 +3641,11 @@ internal sealed partial class MakeOffset
         sew.Add(_offsetShape);
         sew.Perform();
         Shape sewn = sew.InternalSewedShape();
-        if (sewn.IsNull)
+        if (sewn.IsDefault)
         {
             return;
         }
-        foreach (ShapeType type in (ReadOnlySpan<ShapeType>)[ShapeType.Face, ShapeType.Edge])
+        foreach (ShapeKind type in (ReadOnlySpan<ShapeKind>)[ShapeKind.Face, ShapeKind.Edge])
         {
             HashSet<Shape> seen = new(ShapeHasher.Instance);
             for (Explorer exp = new(_offsetShape, type); exp.More(); exp.Next())
@@ -3656,7 +3656,7 @@ internal sealed partial class MakeOffset
                     continue;
                 }
                 Shape modified = sew.InternalModifiedSubShape(s);
-                if (!modified.IsNull && !modified.IsSame(s))
+                if (!modified.IsDefault && !modified.IsSame(s))
                 {
                     _imageOffset.Bind(s, modified);
                 }
@@ -3664,7 +3664,7 @@ internal sealed partial class MakeOffset
         }
         _offsetShape = sewn;
         // Set correct value for closed flag, as MakeShells does
-        for (Explorer explo = new(_offsetShape, ShapeType.Shell); explo.More(); explo.Next())
+        for (Explorer explo = new(_offsetShape, ShapeKind.Shell); explo.More(); explo.Next())
         {
             Shape s = explo.Current();
             if (!s.ClosedFlag && Tool.IsClosed(s))
@@ -3678,15 +3678,15 @@ internal sealed partial class MakeOffset
 
     private void MakeSolid(ProgressRange range)
     {
-        if (_offsetShape.IsNull)
+        if (_offsetShape.IsDefault)
         {
             return;
         }
 
         //  Modified by skv - Mon Apr  4 18:17:27 2005 Begin
         //  Supporting history.
-        UpdateInitOffset(_initOffsetFace, _imageOffset, _offsetShape, ShapeType.Face);
-        UpdateInitOffset(_initOffsetEdge, _imageOffset, _offsetShape, ShapeType.Edge);
+        UpdateInitOffset(_initOffsetFace, _imageOffset, _offsetShape, ShapeKind.Face);
+        UpdateInitOffset(_initOffsetEdge, _imageOffset, _offsetShape, ShapeKind.Edge);
         //  Modified by skv - Mon Apr  4 18:17:27 2005 End
         Explorer exp = new();
         BrepBuilder b = new();
@@ -3700,8 +3700,8 @@ internal sealed partial class MakeOffset
         Solid sol = new();
         b.MakeSolid(ref sol);
         sol.Closed(true);
-        bool makeSolid = (_shape.Type == ShapeType.Solid) || _thickening;
-        for (exp.Init(_offsetShape, ShapeType.Shell); exp.More(); exp.Next())
+        bool makeSolid = (_shape.Type == ShapeKind.Solid) || _thickening;
+        for (exp.Init(_offsetShape, ShapeKind.Shell); exp.More(); exp.Next())
         {
             if (!ps.More())
             {
@@ -3781,7 +3781,7 @@ internal sealed partial class MakeOffset
     private void SelectShells()
     {
         HashSet<Shape> freeEdges = new(ShapeHasher.Instance);
-        Explorer exp = new(_faceComp, ShapeType.Edge);
+        Explorer exp = new(_faceComp, ShapeKind.Edge);
         //-------------------------------------------------------------
         // FreeEdges all edges that can have free border in the
         // parallel shell
@@ -3907,12 +3907,12 @@ internal sealed partial class MakeOffset
     {
         // OCCT_DEBUG: the chronometer is left out.
 
-        if (_offsetShape.IsNull)
+        if (_offsetShape.IsDefault)
         {
             return;
         }
         // find edges G1 in the result
-        Explorer exp = new(_offsetShape, ShapeType.Edge);
+        Explorer exp = new(_offsetShape, ShapeKind.Edge);
 
         BrepBuilder b = new();
         HashSet<Shape> ms = new(ShapeHasher.Instance);
@@ -3944,7 +3944,7 @@ internal sealed partial class MakeOffset
             Face f1 = ShapeCasts.Face(lofOF.First());
             Face f2 = ShapeCasts.Face(lofOF.Last());
 
-            if (f1.IsNull || f2.IsNull)
+            if (f1.IsDefault || f2.IsDefault)
             {
                 continue;
             }
@@ -3952,8 +3952,8 @@ internal sealed partial class MakeOffset
             Shape root1 = _initOffsetFace.Root(f1);
             Shape root2 = _initOffsetFace.Root(f2);
 
-            ShapeType type1 = root1.Type;
-            ShapeType type2 = root2.Type;
+            ShapeKind type1 = root1.Type;
+            ShapeKind type2 = root2.Type;
 
             if (f1.IsSame(f2))
             {
@@ -3981,7 +3981,7 @@ internal sealed partial class MakeOffset
                     }
                     else if (_initOffsetEdge.IsImage(roe))
                     {
-                        if (type1 == ShapeType.Face && type2 == ShapeType.Face)
+                        if (type1 == ShapeKind.Face && type2 == ShapeKind.Face)
                         {
                             Face fRoot = ShapeCasts.Face(root1);
                             Edge ei = ShapeCasts.Edge(_initOffsetEdge.ImageFrom(roe));
@@ -4009,7 +4009,7 @@ internal sealed partial class MakeOffset
             //                        the initial shape, they will be tangent in the offset shape
             //    - tube and tube  : if 2 edges generating tubes are
             //                        tangents, the 2 will be tangent either.
-            if (type1 == ShapeType.Edge && type2 == ShapeType.Vertex)
+            if (type1 == ShapeKind.Edge && type2 == ShapeKind.Vertex)
             {
                 Exploration.Vertices(ShapeCasts.Edge(root1), out Vertex v1, out Vertex v2);
                 if (v1.IsSame(root2) || v2.IsSame(root2))
@@ -4017,7 +4017,7 @@ internal sealed partial class MakeOffset
                     b.Continuity(oe, f1, f2, G1);
                 }
             }
-            else if (type1 == ShapeType.Vertex && type2 == ShapeType.Edge)
+            else if (type1 == ShapeKind.Vertex && type2 == ShapeKind.Edge)
             {
                 Exploration.Vertices(ShapeCasts.Edge(root2), out Vertex v1, out Vertex v2);
                 if (v1.IsSame(root1) || v2.IsSame(root1))
@@ -4025,9 +4025,9 @@ internal sealed partial class MakeOffset
                     b.Continuity(oe, f1, f2, G1);
                 }
             }
-            else if (type1 == ShapeType.Face && type2 == ShapeType.Edge)
+            else if (type1 == ShapeKind.Face && type2 == ShapeKind.Edge)
             {
-                Explorer exp2 = new(root1, ShapeType.Edge);
+                Explorer exp2 = new(root1, ShapeKind.Edge);
                 for (; exp2.More(); exp2.Next())
                 {
                     if (exp2.Current().IsSame(root2))
@@ -4037,9 +4037,9 @@ internal sealed partial class MakeOffset
                     }
                 }
             }
-            else if (type1 == ShapeType.Edge && type2 == ShapeType.Face)
+            else if (type1 == ShapeKind.Edge && type2 == ShapeKind.Face)
             {
-                Explorer exp2 = new(root2, ShapeType.Edge);
+                Explorer exp2 = new(root2, ShapeKind.Edge);
                 for (; exp2.More(); exp2.Next())
                 {
                     if (exp2.Current().IsSame(root1))
@@ -4049,12 +4049,12 @@ internal sealed partial class MakeOffset
                     }
                 }
             }
-            else if (type1 == ShapeType.Face && type2 == ShapeType.Face)
+            else if (type1 == ShapeKind.Face && type2 == ShapeKind.Face)
             {
                 //  if two root faces are tangent in
                 //  the initial shape, they will be tangent in the offset shape
                 NCollection_List<Shape> le = new();
-                OffsetTool.FindCommonShapes(root1, root2, ShapeType.Edge, le);
+                OffsetTool.FindCommonShapes(root1, root2, ShapeKind.Edge, le);
                 if (le.Extent() == 1)
                 {
                     Edge ed = ShapeCasts.Edge(le.First());
@@ -4068,10 +4068,10 @@ internal sealed partial class MakeOffset
                     }
                 }
             }
-            else if (type1 == ShapeType.Edge && type2 == ShapeType.Edge)
+            else if (type1 == ShapeKind.Edge && type2 == ShapeKind.Edge)
             {
                 NCollection_List<Shape> lv = new();
-                OffsetTool.FindCommonShapes(root1, root2, ShapeType.Vertex, lv);
+                OffsetTool.FindCommonShapes(root1, root2, ShapeKind.Vertex, lv);
                 if (lv.Extent() == 1)
                 {
                     NCollection_List<Shape> lEdTg = new();
@@ -4108,7 +4108,7 @@ internal sealed partial class MakeOffset
             {
                 return global::Kerf.Engine.Foundation.Precision.Infinite();
             }
-            dist2 = plane.SquareDistanceTo(p);
+            dist2 = plane.DistanceSquaredTo(p);
             if (dist2 > maxDist)
             {
                 maxDist = dist2;
@@ -4134,7 +4134,7 @@ internal sealed partial class MakeOffset
         {
             Shape f = faces[j - 1];
             Explorer exp = new();
-            for (exp.Init(f, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(f, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 view.Add(exp.Current());
             }
@@ -4142,14 +4142,14 @@ internal sealed partial class MakeOffset
 
         // The edges of initial shape are  not modified
         HashSet<Shape> mapInitF = new(ShapeHasher.Instance);
-        if (!initShape.IsNull)
+        if (!initShape.IsDefault)
         {
-            Explorer expF0 = new(initShape, ShapeType.Face);
+            Explorer expF0 = new(initShape, ShapeKind.Face);
             for (; expF0.More(); expF0.Next())
             {
                 mapInitF.Add(expF0.Current());
                 Explorer expE = new();
-                for (expE.Init(expF0.Current(), ShapeType.Edge); expE.More(); expE.Next())
+                for (expE.Init(expF0.Current(), ShapeKind.Edge); expE.More(); expE.Next())
                 {
                     view.Add(expE.Current());
                     Iterator itV = new(expE.Current());
@@ -4162,7 +4162,7 @@ internal sealed partial class MakeOffset
         }
 
         double tol;
-        Explorer expF = new(s, ShapeType.Face);
+        Explorer expF = new(s, ShapeKind.Face);
         for (; expF.More(); expF.Next())
         {
             Shape f = expF.Current();
@@ -4172,7 +4172,7 @@ internal sealed partial class MakeOffset
             }
             FaceSurfaceAdaptor bas = new(ShapeCasts.Face(f), false);
             Explorer exp = new();
-            for (exp.Init(f, ShapeType.Edge); exp.More(); exp.Next())
+            for (exp.Init(f, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge e = ShapeCasts.Edge(exp.Current());
                 bool isUpdated = false;
@@ -4274,7 +4274,7 @@ internal sealed partial class MakeOffset
             }
             else
             {
-                Explorer vExp = new(sh, ShapeType.Vertex);
+                Explorer vExp = new(sh, ShapeKind.Vertex);
                 Vertex v = ShapeCasts.Vertex(vExp.Current());
                 Point3D p = Tool.Pnt(v);
                 solClass.Perform(p, Tool.Tolerance(v));
@@ -4350,7 +4350,7 @@ internal sealed partial class MakeOffset
 
         // Normals check and continuity check.
         const int pntPerDim = 20; // 21 points on each dimension.
-        Explorer expSF = new(_faceComp, ShapeType.Face);
+        Explorer expSF = new(_faceComp, ShapeKind.Face);
         HashSet<TShape> presenceMap = new(ReferenceEqualityComparer.Instance);
         Point2D pnt2d;
         for (; expSF.More(); expSF.Next())
@@ -4385,7 +4385,7 @@ internal sealed partial class MakeOffset
 
             // Get degenerated points, to avoid check them.
             List<Point3D> bad3dPnts = new();
-            Explorer expFE = new(f, ShapeType.Edge);
+            Explorer expFE = new(f, ShapeKind.Edge);
             for (; expFE.More(); expFE.Next())
             {
                 Edge e = ShapeCasts.Edge(expFE.Current());
@@ -4412,7 +4412,7 @@ internal sealed partial class MakeOffset
             }
 
             // Vertex list check.
-            Explorer expFV = new(f, ShapeType.Vertex);
+            Explorer expFV = new(f, ShapeKind.Vertex);
             for (; expFV.More(); expFV.Next())
             {
                 Vertex v = ShapeCasts.Vertex(expFV.Current());
@@ -4450,16 +4450,16 @@ internal sealed partial class MakeOffset
         Explorer expF = new(), expW = new(), expE = new();
         IndexedMap<Shape, NCollection_List<Shape>> dmelf = new(ShapeHasher.Instance);
         //
-        Exploration.MapShapesAndAncestors(_offsetShape, ShapeType.Edge, ShapeType.Face, dmelf);
+        Exploration.MapShapesAndAncestors(_offsetShape, ShapeKind.Edge, ShapeKind.Face, dmelf);
         //
-        expF.Init(_offsetShape, ShapeType.Face);
+        expF.Init(_offsetShape, ShapeKind.Face);
         for (; expF.More(); expF.Next())
         {
             Shape f = expF.Current();
             //
             NCollection_List<Shape> liw = new();
             //
-            expW.Init(f, ShapeType.Wire);
+            expW.Init(f, ShapeKind.Wire);
             for (; expW.More(); expW.Next())
             {
                 Shape w = expW.Current();
@@ -4467,7 +4467,7 @@ internal sealed partial class MakeOffset
                 bRemoveWire = true;
                 NCollection_List<Shape> lie = new();
                 //
-                expE.Init(w, ShapeType.Edge);
+                expE.Init(w, ShapeKind.Edge);
                 for (; expE.More(); expE.Next())
                 {
                     Shape e = expE.Current();
@@ -4519,12 +4519,12 @@ internal sealed partial class MakeOffset
     {
         surf.D1(uParam, vParam, out Point3D pnt, out Vector3D d1U, out Vector3D d1V);
 
-        if (d1U.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.SquareConfusion() || d1V.SquareMagnitude < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+        if (d1U.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion() || d1V.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
             bool isKnownBadPnt = false;
             for (int idx = 0; idx <= (badPoints.Count - 1); ++idx)
             {
-                if (pnt.SquareDistanceTo(badPoints[idx]) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+                if (pnt.DistanceSquaredTo(badPoints[idx]) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                 {
                     isKnownBadPnt = true;
                     break;
@@ -4666,7 +4666,7 @@ internal sealed partial class MakeOffset
         Face nf;
 
         NCollection_List<Shape> lFaces = new();
-        for (exp.Init(shape, ShapeType.Face); exp.More(); exp.Next())
+        for (exp.Init(shape, ShapeKind.Face); exp.More(); exp.Next())
         {
             lFaces.Append(exp.Current());
         }
@@ -4678,7 +4678,7 @@ internal sealed partial class MakeOffset
             Shape fg = it.Value();
             lFaces.Append(fg);
             mfGenerated.Add(fg);
-            Exploration.MapShapesAndUniqueAncestors(fg, ShapeType.Edge, ShapeType.Face, dmef);
+            Exploration.MapShapesAndUniqueAncestors(fg, ShapeKind.Edge, ShapeKind.Face, dmef);
         }
 
         for (NCollection_List<Shape>.Iterator it = new(lFaces); it.More(); it.Next())
@@ -4694,8 +4694,8 @@ internal sealed partial class MakeOffset
             IndexedSet<Shape> vEmap = new(ShapeHasher.Instance);
             int i, nb;
             //
-            Exploration.MapShapes(fi.Oriented(Forward), ShapeType.Edge, vEmap);
-            Exploration.MapShapes(fi.Oriented(Forward), ShapeType.Vertex, vEmap);
+            Exploration.MapShapes(fi.Oriented(Forward), ShapeKind.Edge, vEmap);
+            Exploration.MapShapes(fi.Oriented(Forward), ShapeKind.Vertex, vEmap);
             //
             nb = vEmap.Count;
             for (i = 1; i <= nb; ++i)
@@ -4710,7 +4710,7 @@ internal sealed partial class MakeOffset
                 {
                     NE = build.GetValue(s);
                     // keep connection to original edges
-                    expC.Init(NE, ShapeType.Edge);
+                    expC.Init(NE, ShapeKind.Edge);
                     for (; expC.More(); expC.Next())
                     {
                         Edge nec = ShapeCasts.Edge(expC.Current());
@@ -4721,7 +4721,7 @@ internal sealed partial class MakeOffset
                         AppendToList(edgesOrigins.GetValue(nec), s);
                     }
                     // trim edges
-                    if (NE.Type == ShapeType.Edge)
+                    if (NE.Type == ShapeKind.Edge)
                     {
                         if (AddNew(newEdges, NE))
                         {
@@ -4739,7 +4739,7 @@ internal sealed partial class MakeOffset
                         // The pieces without intersections with neighbors
                         // are removed from AsDes.
                         //------------------------------------------------------------
-                        for (expC.Init(NE, ShapeType.Edge); expC.More(); expC.Next())
+                        for (expC.Init(NE, ShapeKind.Edge); expC.More(); expC.Next())
                         {
                             Edge nec = ShapeCasts.Edge(expC.Current());
                             if (AddNew(newEdges, nec))
@@ -4764,7 +4764,7 @@ internal sealed partial class MakeOffset
                 }
                 else
                 {
-                    if (s.Type != ShapeType.Edge)
+                    if (s.Type != ShapeKind.Edge)
                     {
                         continue;
                     }
@@ -4879,7 +4879,7 @@ internal sealed partial class MakeOffset
                 }
             }
             //
-            if (v1.IsNull || v2.IsNull)
+            if (v1.IsDefault || v2.IsDefault)
             {
                 return false;
             }
@@ -4974,10 +4974,10 @@ internal sealed partial class MakeOffset
         UpdateHistory(lf, mv1, image);
         //
         Shape result1 = mv1.InternalShape();
-        if (result1.Type == ShapeType.Solid)
+        if (result1.Type == ShapeKind.Solid)
         {
             // result is the alone solid, nothing to do
-            return GetSubShapes(result1, ShapeType.Shell, ref shells);
+            return GetSubShapes(result1, ShapeKind.Shell, ref shells);
         }
 
         // OCCT's incremental allocators are left out.
@@ -5013,7 +5013,7 @@ internal sealed partial class MakeOffset
         // It is necessary to rebuild the solids, avoiding internal faces
         // Map faces to solids
         IndexedMap<Shape, NCollection_List<Shape>> dmfs = new(ShapeHasher.Instance);
-        Exploration.MapShapesAndAncestors(result1, ShapeType.Face, ShapeType.Solid, dmfs);
+        Exploration.MapShapesAndAncestors(result1, ShapeKind.Face, ShapeKind.Solid, dmfs);
         //
         int i, nb = dmfs.Count;
         bDone = (nb > 0);
@@ -5049,12 +5049,12 @@ internal sealed partial class MakeOffset
         }
         //
         Shape result2 = mv2.InternalShape();
-        if (result2.Type == ShapeType.Solid)
+        if (result2.Type == ShapeKind.Solid)
         {
-            return GetSubShapes(result2, ShapeType.Shell, ref shells);
+            return GetSubShapes(result2, ShapeKind.Shell, ref shells);
         }
         //
-        Explorer exp = new(result2, ShapeType.Face);
+        Explorer exp = new(result2, ShapeKind.Face);
         bDone = exp.More();
         if (!bDone)
         {
@@ -5100,7 +5100,7 @@ internal sealed partial class MakeOffset
         }
         //
         Shape result3 = mv3.InternalShape();
-        return GetSubShapes(result3, ShapeType.Shell, ref shells);
+        return GetSubShapes(result3, ShapeKind.Shell, ref shells);
     }
 
     //=================================================================================================
@@ -5139,9 +5139,9 @@ internal sealed partial class MakeOffset
     {
         Shape theS = InternalCopied(s0);
         _generated.Clear();
-        ShapeType type = theS.Type;
+        ShapeKind type = theS.Type;
         // OCCT's switch falls through from VERTEX to EDGE to FACE.
-        if (type == ShapeType.Vertex)
+        if (type == ShapeKind.Vertex)
         {
             if (_analyse.HasAncestor(theS))
             {
@@ -5173,14 +5173,14 @@ internal sealed partial class MakeOffset
                 }
             }
         }
-        if (type == ShapeType.Vertex || type == ShapeType.Edge)
+        if (type == ShapeKind.Vertex || type == ShapeKind.Edge)
         {
             if (_initOffsetEdge.HasImage(theS))
             {
                 _initOffsetEdge.LastImage(theS, _generated);
             }
         }
-        if (type == ShapeType.Vertex || type == ShapeType.Edge || type == ShapeType.Face)
+        if (type == ShapeKind.Vertex || type == ShapeKind.Edge || type == ShapeKind.Face)
         {
             Shape s = theS;
             if (_facePlanfaceMap.TryGetValue(s, out Shape planface))
@@ -5204,7 +5204,7 @@ internal sealed partial class MakeOffset
                 }
             }
         }
-        else if (type == ShapeType.Solid)
+        else if (type == ShapeKind.Solid)
         {
             if (theS.IsSame(_shape))
             {
@@ -5249,7 +5249,7 @@ internal sealed partial class MakeOffset
         Shape theShape = InternalCopied(shape0);
         _generated.Clear();
 
-        if (theShape.Type == ShapeType.Face)
+        if (theShape.Type == ShapeKind.Face)
         {
             Shape s = theShape;
             if (_facePlanfaceMap.TryGetValue(s, out Shape planface))
@@ -5293,7 +5293,7 @@ internal sealed partial class MakeOffset
     /// </summary>
     internal void InternalAppendKept(in Shape s0, NCollection_List<Shape> list)
     {
-        if (s0.IsNull || !global::Kerf.Engine.Topology.History.IsSupportedType(s0))
+        if (s0.IsDefault || !global::Kerf.Engine.Topology.History.IsSupportedType(s0))
         {
             return;
         }
@@ -5314,7 +5314,7 @@ internal sealed partial class MakeOffset
         // An edge between two openings is cut where the walls meet it (MakeLoops.BuildOnContext, the "connection between 2
         // caps"), and its pieces kept under the walls are its image. OCCT names them nowhere and calls the edge removed, so a
         // record would call the solid's own edge, in pieces, new (decision 2763)
-        if (copied.Type == ShapeType.Edge && _imageOffset.HasImage(copied))
+        if (copied.Type == ShapeKind.Edge && _imageOffset.HasImage(copied))
         {
             NCollection_List<Shape> pieces = new();
             _imageOffset.LastImage(copied, pieces);
@@ -5363,7 +5363,7 @@ internal sealed partial class MakeOffset
 
     //=================================================================================================
 
-    private static bool GetSubShapes(in Shape shape, ShapeType ssType, ref Shape result)
+    private static bool GetSubShapes(in Shape shape, ShapeKind ssType, ref Shape result)
     {
         Explorer exp = new(shape, ssType);
         if (!exp.More())
@@ -5426,7 +5426,7 @@ internal sealed partial class MakeOffset
         bool isNonPlanarFound = false;
         BrepBuilder bb = new();
 
-        Explorer exp = new(_shape, ShapeType.Face);
+        Explorer exp = new(_shape, ShapeKind.Face);
         for (; exp.More(); exp.Next())
         {
             Face f = ShapeCasts.Face(exp.Current());
@@ -5485,12 +5485,12 @@ internal sealed partial class MakeOffset
                         vm = 0.0;
                     }
                     bas.D1(um, vm, out Point3D p, out Vector3D d1, out Vector3D d2);
-                    Vector3D norm = d1.Crossed(d2);
-                    Direction3D plnNorm = pln.Position.Direction;
+                    Vector3D norm = d1.Cross(d2);
+                    Direction3D plnNorm = pln.CoordinateSystem.ZDirection;
                     if (norm.Dot(new Vector3D(plnNorm)) < 0.0)
                     {
                         plnNorm = plnNorm.Reversed();
-                        Axis3D ax = new(pln.Position.Location, plnNorm);
+                        Axis3D ax = new(pln.CoordinateSystem.Origin, plnNorm);
                         pln = pln.WithAxis(ax);
                     }
                     PlaneSurface plane = new(pln);
@@ -5537,7 +5537,7 @@ internal sealed partial class MakeOffset
 
         bool isDegOrSeamFound = false;
         NCollection_Sequence<Shape> eseq = new();
-        Explorer explo = new(aFace, ShapeType.Edge);
+        Explorer explo = new(aFace, ShapeKind.Edge);
         for (; explo.More(); explo.Next())
         {
             Edge edge = ShapeCasts.Edge(explo.Current());
@@ -5611,7 +5611,7 @@ internal sealed partial class MakeOffset
 
     private static bool IsSolid(in Shape s)
     {
-        Explorer exp = new(s, ShapeType.Solid);
+        Explorer exp = new(s, ShapeKind.Solid);
         return exp.More();
     }
 
