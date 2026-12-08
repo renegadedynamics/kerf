@@ -215,9 +215,10 @@ public static partial class ShapeExtensions
         // ---- Bounding boxes ----
 
         /// <summary>
-        /// A box aligned with the axes containing this shape: tight unless <paramref name="optimal"/> is false, falling back
-        /// on a mesh for a shape with no geometry to bound, and empty for an empty shape. The kernel's <c>BoundingBox()</c>
-        /// is the fast, loose one, and doesn't fall back. Where a face's surface couldn't be evaluated where the box reads
+        /// The modelling layer's form of the kernel's <c>MeasureOperations.Bounds</c>: the same box, tight unless
+        /// <paramref name="optimal"/> is false, plus the measured fallback and the warnings below; a mesh is bounded only
+        /// for a shape with no geometry to bound, and an empty shape gives the empty box. (One method for both layers
+        /// waits on shapes carrying their own warnings, the unit after R1 that does so.) Where a face's surface couldn't be evaluated where the box reads
         /// it, the box is measured from a fine mesh of that face (the kernel's decision 2798), a size to within a tolerance,
         /// and the kernel's note <c>measurement.box-measured</c> is raised (<see cref="Warnings"/>), each time it is asked;
         /// where it can't be measured (the mesh fails, or can't keep to its deflection) it holds that face by a coarser

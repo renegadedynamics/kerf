@@ -404,7 +404,7 @@ public partial class ExchangeTests
     {
         var box = new Box(10, 20, 30);
         var inches = new MemoryStream();
-        Exporters3D.ExportStep(box, inches, new StepWriteOptions { Unit = LengthUnit.Inch, WriteParametricCurves = false, Uncertainty = StepUncertainty.Greatest });
+        Exporters3D.ExportStep(box, inches, new StepWriteOptions { FileUnit = LengthUnit.Inch, WriteParametricCurves = false, Uncertainty = StepUncertainty.Greatest });
         var text = Encoding.Latin1.GetString(inches.ToArray());
         Assert.Contains("'INCH'", text);
         Assert.DoesNotContain("PCURVE", text);

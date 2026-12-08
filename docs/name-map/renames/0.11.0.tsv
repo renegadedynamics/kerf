@@ -1333,7 +1333,6 @@ enum-member	Kerf.Modeling.Transition.Round	RoundCorner	[N4] R1: B.5, merged into
 member	Kerf.Modeling.MeshTolerances.Linear	LinearDeflection	[V2] R1: B.5, merged into MeshOptions
 member	Kerf.Modeling.MeshTolerances.Angular	AngularDeflection	[V2] R1: B.5, merged into MeshOptions
 member	Kerf.Modeling.MeshTolerances.Relative	IsRelative	[V2] R1: B.5, merged into MeshOptions
-remove	Kerf.Modeling.ShapeExtensions.Bounds	Kerf.Measurement.MeasureOperations.Bounds (was BoundingBox), tight by default	[N4] R1, owner ruling 2: one method; its default becomes optimal: true; kernel callers relying on the loose box pass optimal: false
 type	Kerf.Exchange.BrepCount	Kerf.Exchange.BrepCountKind	[V10] R1, owner ruling 8
 parameter	Kerf.Booleans.BooleanOperations.Retry(rule)	kind	[N8] R1, owner ruling 8: follows BooleanKind
 parameter	Kerf.Booleans.BooleanOperations.Turned(rule)	kind	[N8] R1, owner ruling 8

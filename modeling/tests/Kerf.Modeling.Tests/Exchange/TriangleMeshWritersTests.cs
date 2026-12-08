@@ -139,7 +139,7 @@ public class TriangleMeshWritersTests
     {
         var box = new Box(10, 20, 30);
         var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(box, stream, new StepWriteOptions { Unit = LengthUnit.Inch, Timestamp = "2026-11-24T00:00:00" }).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(box, stream, new StepWriteOptions { FileUnit = LengthUnit.Inch, Timestamp = "2026-11-24T00:00:00" }).IsSuccess);
         Result<ModelShape> read = Importers.ImportStep(new MemoryStream(stream.ToArray()));
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(new[] { "INCH" }, read.Value.FileUnits.Select(u => u.ToUpperInvariant()));

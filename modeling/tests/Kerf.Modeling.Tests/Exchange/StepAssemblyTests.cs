@@ -203,7 +203,7 @@ public class StepAssemblyTests
     public void AnAssemblyIsWrittenInOtherUnits()
     {
         var stream = new MemoryStream();
-        Exporters3D.ExportStep(Fixture(), stream, new StepWriteOptions { Unit = LengthUnit.Inch });
+        Exporters3D.ExportStep(Fixture(), stream, new StepWriteOptions { FileUnit = LengthUnit.Inch });
         Assert.Contains("INCH", Encoding.Latin1.GetString(stream.ToArray()));
         stream.Position = 0;
         var read = Assert.IsType<Assembly>(Importers.ImportStep(stream).Value);
