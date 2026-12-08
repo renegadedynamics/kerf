@@ -351,8 +351,36 @@ public class FeatureVolumeCheckTests
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
         Face disc = at > 0 ? Disc(0, -10.400000079999998, 3.0000001, r, up) : Disc(7.80000006, -6.500000049999999, -6.000000099999999, r, up);
         var made = torus.ExtrudeUntil(disc, new Face(), taper * Deg, new ExtrudeUntilOptions { Until = until, AddMaterial = false, Height = 4 });
+        if (at < 0 && until != ExtrudeExtent.Height)
+        {
+            // Below the inner side through all and to the end, Kerf's Boolean of the prism is right (887.90, as a cone primitive's
+            // cut), but the common part it is held to is empty, so it isn't taken: loud, as no Boolean with this prism can be
+            // trusted there; right, should the Booleans be made right
+            if (!made.IsSuccess)
+            {
+                Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
+                return;
+            }
+        }
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(right, Volume(made.Value.Shape), 1e-6 * 888);
+    }
+
+    [Fact]
+    public void A_tapered_boss_whose_fuse_dropped_the_prism_is_not_taken_from_Kerfs_Boolean()
+    {
+        // A boss 4 down from the halved torus's top, tapered 12 degrees: the engine's fuse is refused (920.19, its edges'
+        // tolerance half its size), and Kerf's own fuse of the same prism came back the torus alone (888.26), passing its own
+        // check, where the Boolean with a cone primitive adds 2.39 (890.65). Held to the common part, it isn't taken: loud
+        Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
+        var made = torus.ExtrudeUntil(Disc(0, -10.400000079999998, 3.0000001, 2, false), new Face(), 12 * Deg,
+                                      new ExtrudeUntilOptions { Until = ExtrudeExtent.Height, Height = 4 });
+        if (made.IsSuccess)
+        {
+            Assert.Equal(890.6502, Volume(made.Value.Shape), 1e-6 * 888);
+            return;
+        }
+        Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
     }
 
     // ---------------- the split's check (decision 43002) ----------------

@@ -126,6 +126,33 @@ internal static class FeatureVolumes
         return Diagnostic.Error(DiagnosticCode.InvalidResult, $"The feature's result isn't {what}, as it should be: {problem.Message}");
     }
 
+    /// <summary>
+    /// Whether <paramref name="made"/>, Kerf's own Boolean (<paramref name="kind"/>) of <paramref name="shape"/> and the prism
+    /// <paramref name="tool"/> where the engine's was wrong, holds what their common part says it must: the shape less the
+    /// common for a cut, the shape and the prism less the common for a fuse, within the volumes' margin. False if the common
+    /// can't be made or measured. A Boolean that passes its own check can still be wrong with the evolved prism: a fuse of a
+    /// halved torus and a prism tapered 12 degrees came back the torus alone, which this refuses (decision 43002).
+    /// </summary>
+    internal static bool AgreesWithCommon(Shape shape, Shape tool, Shape made, BooleanKind kind)
+    {
+        Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect([shape], [tool]);
+        if (!common.TryGetValue(out ShapeWithHistory<Shape>? both))
+        {
+            return false;
+        }
+        try
+        {
+            double body = BooleanVolumes.VolumeOf(shape), part = both.Shape.AllSolids().Length == 0 ? 0 : BooleanVolumes.VolumeOf(both.Shape);
+            double expected = kind == BooleanKind.Cut ? body - part : body + BooleanVolumes.VolumeOf(tool) - part;
+            double got = made.AllSolids().Length == 0 ? 0 : BooleanVolumes.VolumeOf(made);
+            return Math.Abs(got - expected) <= ResultVolumes.Margin * Math.Max(Math.Abs(body), Math.Abs(got));
+        }
+        catch (ArithmeticException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>A failure if splitting faces changed the volume of <paramref name="shape"/>'s solids, or, with none, the area of its
     /// faces; null if not, or if a figure couldn't be confirmed.</summary>
     internal static Diagnostic? SplitProblem(Shape shape, Shape made, string what)

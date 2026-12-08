@@ -227,6 +227,7 @@ public static class FeatureOperations
                     ? BooleanOperations.Cut([s], [prismShape])
                     : BooleanOperations.Fuse([s], [prismShape]);
                 return again.TryGetValue(out ShapeWithHistory<Shape>? remade) && FeatureVolumes.ExtrusionProblem(s, remade.Shape, profile, taper, height) is null
+                       && FeatureVolumes.AgreesWithCommon(s, prismShape, remade.Shape, kind)
                     ? (again, kind)
                     : (made, kind);
             }
