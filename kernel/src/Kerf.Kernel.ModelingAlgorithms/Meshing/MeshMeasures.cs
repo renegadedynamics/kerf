@@ -7,7 +7,7 @@ using Kerf.Measurement;
 namespace Kerf.Meshing;
 
 /// <summary>
-/// A mesh's area, volume, centre and inertia, exact for its triangles in closed form (decision 3805): each triangle's
+/// A mesh's area, volume, centre and inertia, exact for its triangles in closed form (decision 2807): each triangle's
 /// moments, or each tetrahedron's from a point to it (divergence theorem), summed with compensation about the centre of
 /// the triangles' box, so a part far from the origin isn't measured as differences of large numbers. What isn't exact is
 /// the arithmetic, and <see cref="MassProperties.Error"/> bounds the mass's: each term's rounding (at most a few units
@@ -133,7 +133,7 @@ internal static class MeshMeasures
 
 public sealed partial class TriangleMesh
 {
-    /// <summary>The triangles' area, exact for them to the arithmetic's rounding (decision 3805), whatever else is true of the mesh.</summary>
+    /// <summary>The triangles' area, exact for them to the arithmetic's rounding (decision 2807), whatever else is true of the mesh.</summary>
     public double Area => MeshMeasures.Of(_positions, _corners, Dimension.Area).Mass;
 
     /// <summary>The box round the points the triangles use, exactly: their least and greatest coordinates, nothing added.</summary>
@@ -157,7 +157,7 @@ public sealed partial class TriangleMesh
     }
 
     /// <summary>
-    /// The triangles' area, or the volume they enclose, with its centre and inertia, in closed form (decision 3805):
+    /// The triangles' area, or the volume they enclose, with its centre and inertia, in closed form (decision 2807):
     /// exact for the triangles, its <see cref="MassProperties.Error"/> a bound on the arithmetic's rounding.
     /// </summary>
     /// <param name="dimension"><see cref="Dimension.Area"/> or <see cref="Dimension.Volume"/>.</param>

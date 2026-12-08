@@ -133,7 +133,7 @@ public class SolidTests
         // wire is ruled and the hole's cut from the outer one's: against its volume worked out here, the rectangle drawn in
         // less the disc widened, clipped to it, integrated along the length. Past where they meet the solid isn't one
         // outline's taper, and it says so: a warning, its bound where the disc of radius 3 + d meets the side 6 − d, d = 1.5
-        // (decision 3217, amended)
+        // (decision 2937, amended)
         var rectHole = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(3)]);
         using var warnings = Warnings.Capture();
         var taperSolid = Solid.ExtrudeTaper(rectHole, new Vector3D(0, 0, 5), 20);
@@ -327,12 +327,12 @@ public class SolidTests
         var path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(0, 0, -1));
         var binormal = Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(10, 1, 0));
         var swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, binormal: binormal);
-        // 23.782 before kernel decision 11801's third round, when a guided sweep blended its sections by the parameter
+        // 23.782 before kernel decision 2917's third round, when a guided sweep blended its sections by the parameter
         Check.AlmostEqual(23.862, swept.Volume, 2);
 
         path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(1, 0, 0));
         swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, binormal: new Vector3D(5, 0, 1));
-        // 20.75 before kernel decision 11801, which blends the sections by length along the path, not by its parameter
+        // 20.75 before kernel decision 2917, which blends the sections by length along the path, not by its parameter
         Check.AlmostEqual(19.830, swept.Volume, 2);
     }
 

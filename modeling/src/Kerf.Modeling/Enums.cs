@@ -324,7 +324,7 @@ public enum TightCorners
 
 /// <summary>
 /// How a tapered extrusion makes the corners of its profile's outline as the taper moves it (a Kerf addition, decision
-/// 3216 and the rounded corners' decision).
+/// 2936 and the rounded corners' decision).
 /// </summary>
 public enum TaperCorners
 {

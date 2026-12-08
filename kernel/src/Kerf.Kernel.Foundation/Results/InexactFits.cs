@@ -4,7 +4,7 @@ namespace Kerf;
 
 /// <summary>
 /// The approximations kept further from what they stand for than their tolerance, deep in the engine, for the operation
-/// running them to warn of (decision 11303). Several of OCCT's routines keep an approximation that missed its tolerance
+/// running them to warn of (decision 2793). Several of OCCT's routines keep an approximation that missed its tolerance
 /// where there is no exact form to fall back on (an offset curve's B-spline); the routine can't fail without failing a
 /// result OCCT gives, and has no way to warn, so it reports here, and the public operation around it
 /// (<c>EngineOperation.Run</c>) turns what was reported into the warning <c>geometry.conversion-inexact</c>.
@@ -13,10 +13,10 @@ namespace Kerf;
 /// A scope of an ambient setting, as <see cref="Cancellation"/> is (decision 2076): it flows into the parallel loops and
 /// tasks started inside it, and a report reaches every scope open on the flow, so an operation run inside another warns,
 /// and so does the outer one. Every public operation that returns a <see cref="Result{T}"/> opens one where it turns the
-/// engine's failures into its result (<see cref="Watched{T}"/>, decision 11306), so a report always has a scope to reach;
+/// engine's failures into its result (<see cref="Watched{T}"/>, decision 2797), so a report always has a scope to reach;
 /// one made outside every scope is a public entry point left unwatched, and refuses the fit with
 /// <c>geometry.conversion-inexact</c> as an error (<see cref="Kerf.Engine.Foundation.UnwatchedFitException"/>, an
-/// <see cref="ArithmeticException"/>, decision 5002), never a failure an operation could catch and carry on from.
+/// <see cref="ArithmeticException"/>, decision 2990), never a failure an operation could catch and carry on from.
 /// </remarks>
 internal static class InexactFits
 {
@@ -42,7 +42,7 @@ internal static class InexactFits
         public string What { get; private set; } = "";
 
         /// <summary>
-        /// The warning (<c>geometry.conversion-inexact</c>, decision 11303) for the approximations kept further off than
+        /// The warning (<c>geometry.conversion-inexact</c>, decision 2793) for the approximations kept further off than
         /// their tolerance, the worst's figures as the values <c>largest</c> and <c>tolerance</c>; null for none.
         /// </summary>
         public Diagnostic? Warning()
@@ -96,8 +96,8 @@ internal static class InexactFits
     /// this flow.
     /// </summary>
     /// <exception cref="Kerf.Engine.Foundation.UnwatchedFitException">No scope is open: the public operation running this
-    /// didn't open one (decision 11306). The fit can't be warned of, so it is refused with <c>geometry.conversion-inexact</c>
-    /// as an error, as an <see cref="ArithmeticException"/> (decision 5002), not a programming error.</exception>
+    /// didn't open one (decision 2797). The fit can't be warned of, so it is refused with <c>geometry.conversion-inexact</c>
+    /// as an error, as an <see cref="ArithmeticException"/> (decision 2990), not a programming error.</exception>
     public static void Report(double largest, double tolerance, string what)
     {
         var innermost = AmbientScope<Recorder>.Live(Innermost.Value);
@@ -122,7 +122,7 @@ internal static class InexactFits
 
     /// <summary>
     /// Runs <paramref name="operation"/> inside a scope, its result given the warning for what was reported in it
-    /// (<see cref="Recorder.Warning"/>): what every public operation's boundary wraps its work in (decision 11306).
+    /// (<see cref="Recorder.Warning"/>): what every public operation's boundary wraps its work in (decision 2797).
     /// </summary>
     public static Result<T> Watched<T>(Func<Result<T>> operation)
     {

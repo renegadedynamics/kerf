@@ -119,7 +119,7 @@ internal sealed class Polyhedron : IPolyhedron
 
         // Use grid evaluator for batch point evaluation
         SurfaceGrid eval = new(surface);
-        // Kerf (decision 5053): an empty grid, where a point can't be evaluated, is an undefined value, not an index past it
+        // Kerf (decision 2681): an empty grid, where a point can't be evaluated, is an undefined value, not an index past it
         NCollection_Array2<Point3D> gridPnts = GridEvaluated.Checked(eval.EvaluateGrid(uParams, vParams));
 
         // Copy to internal arrays and build bounding box

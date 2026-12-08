@@ -61,7 +61,7 @@ internal static partial class Bounds
             {
                 if (gs is not null)
                 {
-                    // Kerf (decision 12701): each face is bounded alone, then joined. A face whose surface can't be evaluated
+                    // Kerf (decision 2977): each face is bounded alone, then joined. A face whose surface can't be evaluated
                     // where its box reads it (a grid of points an offset curve's normal breaks, a kind the bounds can only
                     // sample) has no finite box that is proved: its box is the whole space, said (BoxFallbacks), so the shape's
                     // box holds it, coarser, never short: classifiers and searches read boxes with no scope to say it to. Only
@@ -74,13 +74,13 @@ internal static partial class Bounds
                         bs.Initialize(f, false);
                         if (bs.GetType() != Plane && BrepTools.HasUnreadEdge(f))
                         {
-                            // Kerf (decision 12602): an edge with no pcurve bounds the face by its 3D curve alone
+                            // Kerf (decision 2748): an edge with no pcurve bounds the face by its 3D curve alone
                             bc ??= new EdgeCurveAdaptor();
                             AddUnreadFace(f, bs, bc, ref fb);
                         }
                         else if (bs.GetType() == SurfaceKind.Sphere && PastThePoles(f, out double reachV1, out double reachV2))
                         {
-                            // Kerf (decisions 12505 and 12601): a face whose pcurves run past a pole (|v| > π/2) is there the
+                            // Kerf (decisions 2747 and 2950): a face whose pcurves run past a pole (|v| > π/2) is there the
                             // sphere on the far side of the pole, which the face's range, clipped to the poles, leaves out; the
                             // sphere's box over the range they reach holds it (SpherePatches). An offset sphere's face reaches
                             // the same rule through its equivalent sphere (FaceBoundaryBoxTests' OffsetSpherePastPole)
@@ -89,7 +89,7 @@ internal static partial class Bounds
                         }
                         else if (bs.GetType() != Plane)
                         {
-                            // Kerf (decisions 12501 and 12701): over the range the face's pcurves reach, which past the surface's
+                            // Kerf (decisions 2683 and 2977): over the range the face's pcurves reach, which past the surface's
                             // bounds is the surface evaluated there (a spline continued past its knots, a trim's basis, a swept
                             // curve's continuation), whatever the kind; the adaptor's range clips a pcurve straddling a bound back
                             // to it, as OCCT's does, which fell short of the face (by up to 0.72 on an extrusion of a trimmed
@@ -261,7 +261,7 @@ internal static partial class Bounds
 
     /// <summary>
     /// As <see cref="AddOptimal(in Shape, ref Box, bool, bool)"/>, saying how many faces' boxes AdjustFaceBox cut back to
-    /// their edges: for tests, which hold its known gap (decision 12403, left to K-40b) apart from other shortfalls by the
+    /// their edges: for tests, which hold its known gap (decision 2848, left to K-40b) apart from other shortfalls by the
     /// path that made a box, not by the box's shape.
     /// </summary>
     internal static void AddOptimal(in Shape s, ref Box b, bool useTriangulation, bool useShapeTolerance, out int cuts)
@@ -308,7 +308,7 @@ internal static partial class Bounds
                         }
                         else
                         {
-                            // Kerf (decision 12505): the face's boundary read both ways, an edge left out only where the
+                            // Kerf (decision 2747): the face's boundary read both ways, an edge left out only where the
                             // box so far is proved to hold it
                             try
                             {
@@ -437,13 +437,13 @@ internal static partial class Bounds
     /// <summary>
     /// A face whose box doesn't come from its edges: the optimal box of its surface over its parameters, cut back to the
     /// edges' box on any side where the surface's extreme lies outside the face, then joined with the face's boundary
-    /// (decision 12505). The surface's part is skipped as soon as it can't enlarge <paramref name="b"/>: the surface's box
+    /// (decision 2747). The surface's part is skipped as soon as it can't enlarge <paramref name="b"/>: the surface's box
     /// contains the face's, and a B-spline's poles contain the surface; the boundary's edges each where they are proved
     /// not to.
     /// </summary>
     private static bool AddCurvedFaceOptimal(Face f, FaceSurfaceAdaptor bs, EdgeCurveAdaptor bc, ref Box b, bool useShapeTolerance)
     {
-        // Kerf (decision 12701): an offset of a turned line or a cone whose apex isn't proved off the face can't be evaluated
+        // Kerf (decision 2977): an offset of a turned line or a cone whose apex isn't proved off the face can't be evaluated
         // there, its normal undefined, and an offset cone's far nappe is read two ways (ApexOf): decided before any search
         // (which ran seconds into the apex before failing), the face takes its loose box, said
         if (ApexMayBeIn(f))
@@ -454,7 +454,7 @@ internal static partial class Bounds
         bool cut = false;
         bs.Initialize(f, false);
         double tol = useShapeTolerance ? Tool.Tolerance(f) : 0.0;
-        // Kerf (decision 12602): a face with an edge it can't read is taken over the range that holds it (BrepTools.UnreadUVBounds),
+        // Kerf (decision 2748): a face with an edge it can't read is taken over the range that holds it (BrepTools.UnreadUVBounds),
         // or where that is unknown (a projection on a continued spline that doesn't verify) bounded by the whole space; and its
         // sides aren't cut back: AdjustFaceBox's classifier is left half built by the missing pcurve (as OCCT's FClass2d is)
         bool unread = BrepTools.HasUnreadEdge(f);
@@ -480,7 +480,7 @@ internal static partial class Bounds
             AddSurface.Add(bs, umin, umax, vmin, vmax, 2.0 * Max(tol, global::Kerf.Engine.Foundation.Precision.Confusion()), ref hull);
             if (hull.IsWhole)
             {
-                // Kerf (decision 12501): a continuation through a zero of its weight is bounded by nothing finite, so the
+                // Kerf (decision 2683): a continuation through a zero of its weight is bounded by nothing finite, so the
                 // optimal box is the whole space too, where a search of samples would give a finite box short of it. The
                 // hull's opening was said where it was made (BoxOpening), so it is joined, not opened again
                 b.Add(hull);
@@ -509,7 +509,7 @@ internal static partial class Bounds
             Join(locBox, ref b);
         }
 
-        // Kerf (decision 12505): every face's box ends with its boundary joined, read both ways, whatever path bounded its
+        // Kerf (decision 2747): every face's box ends with its boundary joined, read both ways, whatever path bounded its
         // surface: the surface's range is clamped to its bounds where it isn't continued (a sphere's pole), a side cut back
         // or a natural restriction reads no pcurve, and a 3D curve may stray from the surface by its tolerance
         if (boundary.IsVoid)
@@ -520,7 +520,7 @@ internal static partial class Bounds
         return cut;
     }
 
-    // Kerf (decision 12701): a box query returns a box. Where a face's surface can't be evaluated at a point the search or a
+    // Kerf (decision 2977): a box query returns a box. Where a face's surface can't be evaluated at a point the search or a
     // boundary reading asks (an offset where its normal isn't defined: a turned line's apex, a section's cusp), this face's
     // optimal box is its loose box, which reads the surface's kind and not its points (an offset's basis grown by the
     // distance), so holds it; and where that can't be had either, the whole space. Either is said (BoxFallbacks)
@@ -552,7 +552,7 @@ internal static partial class Bounds
         }
     }
 
-    // Kerf (decision 12505): a face's boundary, each edge read both ways: its 3D curve and its pcurve on the face's surface,
+    // Kerf (decision 2747): a face's boundary, each edge read both ways: its 3D curve and its pcurve on the face's surface,
     // which part by up to the edge's tolerance (further on a damaged shape). The face is its surface over the region its
     // pcurves bound; OCCT read the 3D curves alone wherever it took a face's box from its edges, so a side taken from them
     // fell short of the face wherever a pcurve reaches further (NIST CTC-02's face 368, 2.3e-5 in y at a tolerance of
@@ -604,7 +604,7 @@ internal static partial class Bounds
     // image, or a 3D curve joined after a curved face's surface, where OCCT read none) adds the points its search found,
     // grown by the tolerance asked for alone: a widening of 1e-7 on every curved face's box moved build123d's figures
     // where the boundary only agrees with the surface, so a boundary that agrees leaves OCCT's box as it was, to the bit,
-    // and one that reaches further is held as far as its search finds it (decision 12406), not by a widening beyond: so
+    // and one that reaches further is held as far as its search finds it (decision 2851), not by a widening beyond: so
     // up to the search's refinement threshold, Confusion, short (it skips refining where its sampled deflection is within
     // that), and only as far as the deflection estimate is right
     private static void AddReading(in Box reading, bool occtsOwn, double tol, ref Box b)
@@ -648,8 +648,8 @@ internal static partial class Bounds
 
     /// <summary>
     /// A proved bound of the pcurve's image on the surface, or null where none is to hand: the surface's loose box over the
-    /// pcurve's own (each proved for these kinds, the pcurve's widened by its rounding allowance, decision 12504), a
-    /// spline's continued past its bounds. Decision 12601 made the torus's and the sphere's proved: a torus's loose box
+    /// pcurve's own (each proved for these kinds, the pcurve's widened by its rounding allowance, decision 2686), a
+    /// spline's continued past its bounds. Decision 2950 made the torus's and the sphere's proved: a torus's loose box
     /// encloses the tube's arc by a circumscribed polygon (OCCT's took it at eight points on it), and a sphere's past a
     /// pole is the sphere the range covers (OCCT's read the wrong parallel there).
     /// </summary>
@@ -677,11 +677,11 @@ internal static partial class Bounds
         SurfaceKind kind = bs.GetType();
         if (kind is SurfaceKind.BSplineSurface or SurfaceKind.BezierSurface)
         {
-            // Continued past the knots by the hull of the continuation's poles (decision 12501)
+            // Continued past the knots by the hull of the continuation's poles (decision 2683)
         }
         else if (kind is Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus)
         {
-            // Unbounded or periodic, or a sphere, whose box past a pole is the sphere the range covers (decision 12601)
+            // Unbounded or periodic, or a sphere, whose box past a pole is the sphere the range covers (decision 2950)
         }
         else
         {
@@ -693,7 +693,7 @@ internal static partial class Bounds
         {
             return null;
         }
-        // Kerf (decision 12601): grown by a few units in the last place of its size besides the tolerance, as the box's
+        // Kerf (decision 2950): grown by a few units in the last place of its size besides the tolerance, as the box's
         // points are found to rounding and its sides touch the surface where they are tight (4e-15 of the size seen short)
         loose.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
         double size = Max(Max(Max(Math.Abs(x0), Math.Abs(x1)), Max(Math.Abs(y0), Math.Abs(y1))), Max(Math.Abs(z0), Math.Abs(z1)));
@@ -701,8 +701,8 @@ internal static partial class Bounds
         return loose;
     }
 
-    // The loose box of a face over the range its pcurves reach, past its surface's bounds too (decisions 12501 and 12701).
-    // Kerf (decision 12503): where the pcurves reach further than OCCT reads them only through their own ranges' rounding
+    // The loose box of a face over the range its pcurves reach, past its surface's bounds too (decisions 2683 and 2977).
+    // Kerf (decision 2685): where the pcurves reach further than OCCT reads them only through their own ranges' rounding
     // past their knots, and the surface over that sliver is proved within half the growth of the box over the range OCCT
     // reads, the face is bounded over OCCT's range, its box bit for bit OCCT's; the surface's own box takes the other half
     private static void AddReachedFace(in Face f, FaceSurfaceAdaptor bs, double tol, ref Box b)
@@ -728,7 +728,7 @@ internal static partial class Bounds
         AddSurface.Add(bs, u1, u2, v1, v2, tol, ref b);
     }
 
-    // Kerf (decision 12602): the loose box of a face with an edge it can't read (BrepTools.HasUnreadEdge, a damaged shape's).
+    // Kerf (decision 2748): the loose box of a face with an edge it can't read (BrepTools.HasUnreadEdge, a damaged shape's).
     // Its region is bounded in part by that edge's 3D curve alone, so the range its other pcurves reach can fall short of it
     // (a sphere's face 2.6 short, a spline's 19). A damaged shape's 3D curves are trusted to lie within their tolerance of
     // the face's true boundary, as everywhere the boxes read them: one further off (a cylinder's arch drawn at radius 9 on
@@ -776,7 +776,7 @@ internal static partial class Bounds
 
     // Whether a sphere's face has a pcurve reaching past a pole by more than the parametric tolerance (its loose 2D box,
     // which for a line, conic or spline holds it), and the range of v its pcurves reach: the face's range is clipped to
-    // the poles, so the sphere's box (decision 12601) is given the range they reach. A pcurve whose box isn't proved
+    // the poles, so the sphere's box (decision 2950) is given the range they reach. A pcurve whose box isn't proved
     // counts as past both poles, its reach unknown; an edge with no pcurve says nothing of the face's reach
     internal static bool PastThePoles(in Face f, out double v1, out double v2)
     {
@@ -793,7 +793,7 @@ internal static partial class Bounds
             Add2dCurve.Add(c, t1, t2, 0.0, ref uv, out bool proved);
             if (!proved)
             {
-                // Kerf (decision 12601): a pcurve whose box is sampled may reach past a pole unseen; the sphere's box is
+                // Kerf (decision 2950): a pcurve whose box is sampled may reach past a pole unseen; the sphere's box is
                 // then the whole sphere's (SpherePatches gives it for a range past a half turn)
                 (v1, v2) = (double.NegativeInfinity, double.PositiveInfinity);
                 return true;
@@ -812,7 +812,7 @@ internal static partial class Bounds
     // Whether every pcurve of the face lies within its surface's bounds in each direction that isn't periodic, by its
     // loose 2D box within the parametric tolerance. Proved only where every edge has a pcurve whose box is proved (a line,
     // conic, Bézier or B-spline curve, an offset line or circle: Add2dCurve's proved flag) and not void: anything else is
-    // no proof, and the face is read the normal way (decision 12601)
+    // no proof, and the face is read the normal way (decision 2950)
     internal static bool PcurvesWithinBounds(in Face f, FaceSurfaceAdaptor bas)
     {
         double u1 = bas.FirstUParameter(), u2 = bas.LastUParameter(), v1 = bas.FirstVParameter(), v2 = bas.LastVParameter();
@@ -839,7 +839,7 @@ internal static partial class Bounds
         return true;
     }
 
-    // Whether a face's range reaches past its surface's bounds, where the surface is evaluated on (decisions 12501 and 12701)
+    // Whether a face's range reaches past its surface's bounds, where the surface is evaluated on (decisions 2683 and 2977)
     private static bool PastBounds(in Face f, double umin, double umax, double vmin, double vmax)
     {
         Surface? s = Tool.Surface(f, out _);
@@ -867,7 +867,7 @@ internal static partial class Bounds
     /// <summary>
     /// Whether the face's box can be found from its boundary alone: its surface is ruled by straight lines along one parameter
     /// over the face, so a coordinate is monotone along each ruling and its extreme over the face lies on the face's boundary
-    /// (decision 12701). OCCT's <c>CanUseEdges</c>, made exact: planes, cylinders, cones, extrusions, turned lines and ruled
+    /// (decision 2977). OCCT's <c>CanUseEdges</c>, made exact: planes, cylinders, cones, extrusions, turned lines and ruled
     /// splines; an offset only where each ruling stays a whole straight line, which needs its basis developable (its normal
     /// constant along each ruling).
     /// </summary>
@@ -984,7 +984,7 @@ internal static partial class Bounds
         Skew,
     }
 
-    // Where a turned line's apex lies against the face (decision 12701). The offset of a turned line meeting its axis (an
+    // Where a turned line's apex lies against the face (decision 2977). The offset of a turned line meeting its axis (an
     // offset cone, evaluated so whether or not it has an equivalent cone) is two pieces moved opposite ways across the apex,
     // its normal undefined there: ruled only where the face's pcurves are proved to stay off the apex's parameter, by a
     // margin, and evaluable there too. A line parallel to the axis turns into a cylinder; one skew to it into a hyperboloid,
@@ -1082,9 +1082,9 @@ internal static partial class Bounds
         var ex = new Explorer(f, ShapeType.Edge);
         //
         // Check Natural restriction
-        // Kerf (decision 12601): the flag is trusted only where every pcurve lies within its surface's bounds. A face
+        // Kerf (decision 2950): the flag is trusted only where every pcurve lies within its surface's bounds. A face
         // flagged so whose pcurve leaves them (past a spline's knots, where the face is the surface continued, decision
-        // 12501) was bounded over the bounds and its boundary alone, short of the surface past them by 2.5e-5
+        // 2683) was bounded over the bounds and its boundary alone, short of the surface past them by 2.5e-5
         var bas = new FaceSurfaceAdaptor(f, false);
         isNaturalRestriction = Tool.NaturalRestriction(f) && PcurvesWithinBounds(f, bas);
         if (!isNaturalRestriction)
@@ -1144,7 +1144,7 @@ internal static partial class Bounds
                 if (Math.Abs(u - umin) <= tolU || Math.Abs(u - umax) <= tolU)
                 {
                     double d = dv * aV;
-                    // Kerf (decision 12505): and the whole pcurve proved on that bound, not only its middle and its
+                    // Kerf (decision 2747): and the whole pcurve proved on that bound, not only its middle and its
                     // tangent there: a pcurve bulging out and back (an S) through the bound at its middle passed
                     if (1.0 - Math.Abs(d) <= global::Kerf.Engine.Foundation.Precision.PConfusion()
                         && OnBound(c2D, t1, t2, true, Math.Abs(u - umin) <= tolU ? umin : umax, tolU))
@@ -1231,7 +1231,7 @@ internal static partial class Bounds
         //
         Surface s = Tool.Surface(ff, out Placement _)!;
         s.ParameterBounds(out double aUmin, out double aUmax, out double aVmin, out double aVmax);
-        // Kerf (decisions 12501 and 12701): a surface's range past its bounds is the surface evaluated there (a spline
+        // Kerf (decisions 2683 and 2977): a surface's range past its bounds is the surface evaluated there (a spline
         // continued past its knots, a trim's basis), which the face's pcurves may reach and its boxes bound; OCCT clamps it
         // to the bounds, so the search, the pole hull's test and AdjustFaceBox never saw that part of the face. Only the
         // pcurves' own reach is kept past the bounds, never the growth by tolUV above, so a face whose pcurves stay inside
@@ -1296,7 +1296,7 @@ internal static partial class Bounds
         return inU ? u1 >= bound - tol && u2 <= bound + tol : v1 >= bound - tol && v2 <= bound + tol;
     }
 
-    // Whether the face's box was cut back towards its boundary's box (or taken from it). Kerf (decision 12701): a side is cut
+    // Whether the face's box was cut back towards its boundary's box (or taken from it). Kerf (decision 2977): a side is cut
     // back only where it is proved that the face's extreme that way lies on its boundary: that no interior critical point of
     // the coordinate (nor a crease) over the range that holds the face lies beyond the boundary's box (CutProved). OCCT cut a
     // side wherever a sampled search between the side's plane and the surface (ExtSS) found no extremum, or found the
@@ -1383,7 +1383,7 @@ internal static partial class Bounds
 
     // For each side asked (`bounds`: the least x, y, z, then the greatest, NaN where not asked), whether no interior critical
     // point (nor crease) of that coordinate of the face's surface over the range lies beyond the side's bound, so that the
-    // face's extreme that way is on its boundary (decision 12701): proved by the proved core's pieces for a B-spline or Bézier
+    // face's extreme that way is on its boundary (decision 2977): proved by the proved core's pieces for a B-spline or Bézier
     // surface or an offset of one, in closed form for a sphere or a ring torus or an offset of one; any other surface isn't
     // proved, and its sides aren't cut
     internal static bool[] CutProved(in Face face, (double U1, double U2, double V1, double V2) r, double[] bounds)

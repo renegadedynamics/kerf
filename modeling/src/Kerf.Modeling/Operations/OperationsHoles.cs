@@ -6,7 +6,7 @@ namespace Kerf.Modeling;
 // than asked (starting inside the part or in the air, pointing into it, removing nothing, its head with nothing to sit
 // on) is a failure, and one that takes away or splits a solid says so, not a part returned as if it had been drilled.
 //
-// What a hole is (decision 9901): its location gives a start plane, through the location's origin and normal to its Z,
+// What a hole is (decision 2946): its location gives a start plane, through the location's origin and normal to its Z,
 // and an axis down its -Z. Ahead of that plane the hole removes everything inside its outline, to its depth or through
 // the part. Behind it, it removes only what lies between the plane and the surface of the face it starts on, on the
 // material side of that surface, inside the outline: the wedge of a tilted or curved start face. That is decided by the

@@ -23,7 +23,7 @@ internal abstract class TrihedronWithGuide : TrihedronLaw
     public Point3D CurrentPointOnGuide() => _curPointOnGuide;
 
     /// <summary>
-    /// Kerf (decision 12201, round 3): the guide's parameter of <see cref="CurrentPointOnGuide"/> where the search for it
+    /// Kerf (decision 2913, round 3): the guide's parameter of <see cref="CurrentPointOnGuide"/> where the search for it
     /// may run past the guide's ends (by the plane normal to the path), NaN where it can't.
     /// </summary>
     public double CurrentParameterOnGuide() => _curParamOnGuide;

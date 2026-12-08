@@ -51,7 +51,7 @@ internal static class MeshExtraction
     /// The buffers, as the other form, with each face's triangulation (null for a face without one) and the placement
     /// it is in: what the public <c>ShapeMesh</c> keeps for the double-precision nodes and the mesh writers (unit 10L3).
     /// Every node is a point placed by its face's placement and then by <paramref name="last"/> (the meshed shape's own
-    /// placement, applied once after meshing: decision 4701), the points shared by topology (<see cref="SharedPoints"/>).
+    /// placement, applied once after meshing: decision 2704), the points shared by topology (<see cref="SharedPoints"/>).
     /// </summary>
     internal static global::Kerf.Engine.Meshing.MeshBuffers Extract(in Shape root, IReadOnlyList<Shape> faces,
                                       IReadOnlyList<Shape> edges, double deflection, double angle,

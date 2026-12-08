@@ -25,7 +25,7 @@ public static class ModelingDiagnostics
     /// <summary>
     /// In a 2D fillet's failure, the notice that a kernel step after the radius asked (a larger radius tried) met a fault:
     /// <c>modeling.fillet-interrupted</c>, saying what was being tried and where; the fault's own <c>engine.fault</c>
-    /// entries follow it (kernel decision 12304, round 10).
+    /// entries follow it (kernel decision 2884, round 10).
     /// </summary>
     public static DiagnosticCode FilletInterrupted { get; } = new("modeling.fillet-interrupted");
 
@@ -38,15 +38,15 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to
     /// the whole space where no finite bound could be proved, which <c>Bounds()</c> warns of with the kernel's
-    /// <c>measurement.box-fallback</c> (kernel decision 12701), and it couldn't be measured from a mesh either (kernel
-    /// decision 5501). The shape is the diagnostic's: <c>modeling.box-not-finite</c>.
+    /// <c>measurement.box-fallback</c> (kernel decision 2977), and it couldn't be measured from a mesh either (kernel
+    /// decision 2798). The shape is the diagnostic's: <c>modeling.box-not-finite</c>.
     /// </summary>
     public static DiagnosticCode BoxNotFinite { get; } = new("modeling.box-not-finite");
 
     /// <summary>
     /// A shape's box is only an enclosure, larger than the shape by an amount not known, so no box can be built of it
-    /// (<c>Operations.BoundingBox</c>): a face's box fell back to a coarser enclosure (kernel decision 12701), and it couldn't
-    /// be measured from a mesh either (kernel decision 5501): the mesh failed, missed its deflection, or couldn't be kept to a
+    /// (<c>Operations.BoundingBox</c>): a face's box fell back to a coarser enclosure (kernel decision 2977), and it couldn't
+    /// be measured from a mesh either (kernel decision 2798): the mesh failed, missed its deflection, or couldn't be kept to a
     /// hundredth of the face's size (its edges' tolerances raise the deflection the mesher keeps it to), as a box looser than
     /// that is no usable size. The shape is the diagnostic's: <c>modeling.box-not-known</c>.
     /// </summary>
@@ -406,7 +406,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A tapered extrusion couldn't be confirmed as the taper: <c>modeling.taper-inexact</c>. Kerf measures a lofted taper
-    /// (free-form sides, or lines and arcs whose draft failed) on its sides against the taper's (decision 3206), and
+    /// (free-form sides, or lines and arcs whose draft failed) on its sides against the taper's (decision 2934), and
     /// refuses it where they stray further than <see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>, where its volume
     /// is more than 0.1% from the taper's, where they couldn't be measured (the kernel couldn't offset the outline where
     /// they're measured), or where its volume is further off than the distances measured allow. The message gives the
@@ -416,9 +416,9 @@ public static class ModelingDiagnostics
     /// holes'), its message naming the loft refused. Where <c>volume</c> and <c>expected</c> are that loft's own rather
     /// than the whole solid's (a hole reaching through the outer wall, or the whole solid not made, when the loft is
     /// carried alone), the error carries <c>wire</c> too, the loft's wire (0 the outer outline, then the holes), and the
-    /// message says so; why the whole couldn't be made follows, with its own code (decision 3207). From
+    /// message says so; why the whole couldn't be made follows, with its own code (decision 2935). From
     /// <see cref="Operations.Extrude(IShape, double, Operations.ExtrudeOptions?)"/>, it carries <c>face</c> too: the 0-based
-    /// index of the face it concerns among those extruded, in the order given (decision 3215), so a caller extruding several
+    /// index of the face it concerns among those extruded, in the order given (decision 2933), so a caller extruding several
     /// faces knows whose it is without extruding each alone.
     /// </summary>
     public static DiagnosticCode TaperInexact { get; } = new("modeling.taper-inexact");
@@ -426,20 +426,20 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A warning: a tapered extrusion was built, but its sides stray from the taper's by more than Kerf.Modeling's
     /// tolerance, within <see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>: <c>modeling.taper-approximate</c>
-    /// (decision 3206, for the owner to confirm). Kerf lofts a profile with free-form sides (and lines and arcs whose draft
+    /// (decision 2934, for the owner to confirm). Kerf lofts a profile with free-form sides (and lines and arcs whose draft
     /// failed) to its outline offset at the far end, and measures the loft's sides against the taper's; how far a maker
     /// accepts within the limit is theirs to decide, so the solid is built and this says how far. Its values:
     /// <c>largest</c>, the largest distance found, in millimetres; <c>mean</c>, that loft's mean; <c>tolerance</c>, the
     /// tolerance it's judged by; <c>limit</c>, the limit it was built within; <c>volume-error</c>, that loft's volume's
     /// relative error against its taper's; <c>wire</c>, the wire whose loft strays furthest (0 the outer outline, then the
     /// holes); and, from <see cref="Operations.Extrude(IShape, double, Operations.ExtrudeOptions?)"/>, <c>face</c>, the
-    /// 0-based index of the face it concerns among those extruded, in the order given (decision 3215), within which
+    /// 0-based index of the face it concerns among those extruded, in the order given (decision 2933), within which
     /// <c>wire</c> names the loop. The words give the figures too.
     /// </summary>
     public static DiagnosticCode TaperApproximate { get; } = new("modeling.taper-approximate");
 
     /// <summary>
-    /// Whether a point is inside a solid couldn't be decided: <c>modeling.classification-unknown</c> (kernel decision 9501).
+    /// Whether a point is inside a solid couldn't be decided: <c>modeling.classification-unknown</c> (kernel decision 2941).
     /// The kernel's classifier proves its ray's crossings with each B-spline or Bézier face, and where every line it tries
     /// touches such a face so that they can't be proved, it says the point's containment is unknown rather than guess. Said
     /// by <see cref="Shape3DExtensions.IsInside"/>, a face's <c>IsInside</c> and the hole operations, which throw it. The

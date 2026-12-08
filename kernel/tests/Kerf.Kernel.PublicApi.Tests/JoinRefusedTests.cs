@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// The tangent join is refused by every offset that takes a join (decision 3205; the owner's ruling of 24 November 2026 on
+/// The tangent join is refused by every offset that takes a join (decision 2789; the owner's ruling of 24 November 2026 on
 /// decision 1960): OCCT names it but never built it, so in 2D it gave mitres or nothing, and in 3D neither join step ran.
 /// </summary>
 public class JoinRefusedTests

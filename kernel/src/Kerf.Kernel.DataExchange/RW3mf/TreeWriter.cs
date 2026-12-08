@@ -207,7 +207,7 @@ internal sealed class TreeWriter
             unitName = "millimeter";
             outputUnit = 0.001;
         }
-        // The model's numbers in the file's unit (decision 4704)
+        // The model's numbers in the file's unit (decision 2707)
         double scale = outputUnit == inputUnit ? 1.0 : inputUnit / outputUnit;
 
         var materials = new List<ColorWithAlpha>();
@@ -438,7 +438,7 @@ internal sealed class TreeWriter
                 }
                 nbVertices++;
                 // Single precision, as every 3MF reader keeps a vertex (and an STL holds it): the shortest number that
-                // reads back as the same single (decision 4703)
+                // reads back as the same single (decision 2706)
                 w.WriteStartElement("vertex", CoreNamespace);
                 w.WriteAttributeString("x", Number((float)(aGroup.Positions[3 * i] * scale)));
                 w.WriteAttributeString("y", Number((float)(aGroup.Positions[3 * i + 1] * scale)));
@@ -504,7 +504,7 @@ internal sealed class TreeWriter
     }
 
     /// <summary>
-    /// A number as 3MF writes it (decision 4703): the shortest digits that read back as the same double, with a point, in
+    /// A number as 3MF writes it (decision 2706): the shortest digits that read back as the same double, with a point, in
     /// any culture, and never with an exponent, which the specification allows but some readers don't take.
     /// </summary>
     internal static string Number(double value) => Plain(value.ToString("R", CultureInfo.InvariantCulture));

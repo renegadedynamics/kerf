@@ -126,7 +126,7 @@ internal static class GeomTools
     }
 
     /// <summary>
-    /// The longest word <see cref="GetReal"/> reads as a number (decision 5704): a double has at most 767 significant
+    /// The longest word <see cref="GetReal"/> reads as a number (decision 2959): a double has at most 767 significant
     /// digits, and no writer pads one to this length; a longer word is refused rather than read into memory whole.
     /// </summary>
     public const int MaxRealLength = 4096;
@@ -155,7 +155,7 @@ internal static class GeomTools
             return;
         }
 
-        // Kerf: at most MaxRealLength characters and one more read, so that a longer word is refused unread (decision 5704)
+        // Kerf: at most MaxRealLength characters and one more read, so that a longer word is refused unread (decision 2959)
         string buffer = StreamUtilities.ReadWord(IS, MaxRealLength + 2) ?? "";
         string shown = buffer.Length > 40 ? buffer[..40] + "..." : buffer;
         if (buffer.Length > MaxRealLength)
@@ -163,7 +163,7 @@ internal static class GeomTools
             throw new StreamFormatErrorException(FormattableString.Invariant($"A number in the file is longer than {MaxRealLength} characters: {shown}"));
         }
         value = StreamUtilities.Strtod(buffer, out int end);
-        // Kerf: a word that isn't wholly a number is no real (decision 5704)
+        // Kerf: a word that isn't wholly a number is no real (decision 2959)
         if (end != buffer.Length)
         {
             throw new StreamFormatErrorException($"A number in the file isn't one: {shown}");

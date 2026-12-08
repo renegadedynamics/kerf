@@ -127,7 +127,7 @@ public static class OffsetOperations
     /// The join given isn't one an offset builds: <c>offset.join-refused</c>. Offsets join with <see cref="JoinKind.Arc"/> or
     /// <see cref="JoinKind.Intersection"/>; <see cref="JoinKind.Tangent"/>, which OCCT names but never built, is refused by
     /// every offset, thick or hollow solid, thickening and offset in the plane, and by <see cref="OffsetVolumes"/>' checks,
-    /// before anything is made (decision 3205).
+    /// before anything is made (decision 2789).
     /// </summary>
     public static DiagnosticCode JoinRefused { get; } = new("offset.join-refused");
 
@@ -137,24 +137,24 @@ public static class OffsetOperations
     /// names the conical face whose axis the result ran along, says where its apex is, and always carries what was made. With
     /// mitred joins OCCT's offset can't close a whole turn of a cone at its own tip (it left the offset cone open past it,
     /// reaching the whole space), but builds each half, so the thickening is built in halves and their history carried back;
-    /// this is the failure where that too comes out wrong (decision 6801; Swarf's request 68). It is also the failure of a
+    /// this is the failure where that too comes out wrong (decision 2709; Swarf's request 68). It is also the failure of a
     /// cone's side that comes to its apex thickened towards its axis, built only in halves, where they failed or came out
-    /// wrong (decision 6804): that one names the face and carries nothing, as nothing right was made. And, from <c>Offset</c>,
+    /// wrong (decision 2818): that one names the face and carries nothing, as nothing right was made. And, from <c>Offset</c>,
     /// <c>ThickSolid</c> and <c>Hollow</c> too, a face that comes to a point other than a cone's apex (a surface of revolution's
     /// pole, a loft to a point) where the way its offset goes there can't be read soundly: the face turns over within the
-    /// offset's reach of the point, leaves it along its axis, or has no single normal there (decision 6805). It names the face and
+    /// offset's reach of the point, leaves it along its axis, or has no single normal there (decision 2819). It names the face and
     /// where its point is, and carries nothing: refused before anything is made, rather than guessed. Likewise where the way is
     /// read but the point isn't round enough for an offset across it: its offset there isn't proved a circle about an axis
     /// through the point (the face isn't a cone, a surface of revolution about such an axis, or a B-spline or Bezier surface
     /// whose normals round the point all make one angle with it), or, the offset going away from that axis, the face bends
-    /// somewhere across it more tightly than the offset (decision 6805, review 4).
+    /// somewhere across it more tightly than the offset (decision 2819, review 4).
     /// </summary>
     public static DiagnosticCode ConeApex { get; } = new("offset.cone-apex");
 
     /// <summary>
     /// A mitred offset, wall or thickening whose straight mitre can't be built exactly: <c>offset.mitre-not-straight</c>. A
     /// mitred join carries each face on along its tangent past its edge until it meets its neighbour's offset, as flat faces
-    /// are mitred (decision 5303; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
+    /// are mitred (decision 2895; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
     /// does that past the bounds of a face's parameters; where a face curved across an edge it must be carried on past
     /// doesn't run to such a bound there along a square iso (a sphere cut by an oblique plane, a freeform face cut by a
     /// Boolean), it is refused before anything is made, naming the face and the edge. Round joins build such shapes.
@@ -164,7 +164,7 @@ public static class OffsetOperations
     /// <summary>
     /// A thick solid or hollow solid whose offset walls and kept faces were glued into a shell that isn't closed:
     /// <c>offset.shell-open</c>, naming how many free edges it has and where one is (its value <c>edges</c>). OCCT made a
-    /// solid of it marked closed; upstream's 88cc61507b refuses it (decision 6008).
+    /// solid of it marked closed; upstream's 88cc61507b refuses it (decision 2969).
     /// </summary>
     public static DiagnosticCode ShellOpen { get; } = new("offset.shell-open");
 
@@ -387,7 +387,7 @@ public static class OffsetOperations
         {
             return made;
         }
-        // Decision 5308: the checks after the build (the crossing check's walks above all) hear the operation's Cancel too
+        // Decision 2900: the checks after the build (the crossing check's walks above all) hear the operation's Cancel too
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
@@ -467,11 +467,11 @@ public static class OffsetOperations
 
     // A face or shell thickened, as Thicken: one face is refused at or past a centre it curves about, before OCCT turns its
     // offset inside out (decision 2578); but a cone's side that comes to its apex, thickened towards its axis, is built in two
-    // halves as it is outwards, checked as any thickening is, and refused only where that fails or comes out wrong (decision 6804)
+    // halves as it is outwards, checked as any thickening is, and refused only where that fails or comes out wrong (decision 2818)
     private static Result<Built<Solid>> Thickening(Shape s, double thickness, OffsetOptions options, IProgress<double>? progress,
                                                    CancellationToken cancellationToken)
     {
-        // Decision 5308: the thickening's own checks after its build (Remains, the reach, Crossing's walks) hear its Cancel
+        // Decision 2900: the thickening's own checks after its build (Remains, the reach, Crossing's walks) hear its Cancel
         // too (review 2's SHOULD 4)
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
@@ -493,7 +493,7 @@ public static class OffsetOperations
             }
             // At the wide end's limit itself the rim's offset closes to a point on the axis, which the halves can't make (review
             // 2: 11.1803398875 failed where a billionth either side built); a tenth of the face's tolerance under it they do, the
-            // same solid to within that tolerance, which is what a thickness within it of the limit asks (decision 6804)
+            // same solid to within that tolerance, which is what a thickness within it of the limit asks (decision 2818)
             if (OffsetLimits.PointedAtItsWideEnd(faces[0], thickness) is { } underIt
                 && SplitAtApexes(s, underIt, options, cancellationToken) is { } atLimit)
             {
@@ -506,7 +506,7 @@ public static class OffsetOperations
 
     // The thickening as OCCT builds it, checked. One that isn't valid, or reaches too far, where a face comes to a cone's apex
     // is built again with each such cone split in two along a meridian, where splitAtApexes, as OCCT can't close a whole turn
-    // of a cone at its own tip with mitred joins but builds each half (decision 6801). Internal for the tests, which turn the
+    // of a cone at its own tip with mitred joins but builds each half (decision 2709). Internal for the tests, which turn the
     // split off to reach offset.cone-apex
     internal static Result<Built<Solid>> Thickened(Shape s, double thickness, OffsetOptions options, IProgress<double>? progress,
                                                  CancellationToken cancellationToken, bool splitAtApexes)
@@ -536,7 +536,7 @@ public static class OffsetOperations
             return new EngineOutcome(true, offset.Shape, MakerOutcome.HistoryOf(new OffsetHistory(offset), [s]));
         }, Failure, progress, cancellationToken, options.CheckResult ? "The thickened solid" : null);
         // A shell of several faces can lose one that closes up, but not keep it; nothing may reach further than the thickness
-        // can, given the joins and the shape's angles (decision 6801); and no face may be left out short of the thickness
+        // can, given the joins and the shape's angles (decision 2709); and no face may be left out short of the thickness
         if (!options.CheckResult)
         {
             return made;
@@ -572,7 +572,7 @@ public static class OffsetOperations
             return Result<Built<Solid>>.Invalid(built, reachCheck, made.Diagnostics);
         }
         // A thickening is an offset too, and across a cone's apex its faces can cross as an offset's can (a rounded taper's
-        // shell thickened 0.3, mitred: 148.82 for 145.95), the halves included (decision 6803)
+        // shell thickened 0.3, mitred: 148.82 for 145.95), the halves included (decision 2817)
         if (Crossing(s, thickness, options.Join, [], built.Shape, built.History, what) is { } crossing)
         {
             return Result<Built<Solid>>.Invalid(built, crossing, made.Diagnostics);
@@ -695,7 +695,7 @@ public static class OffsetOperations
             return Made(thick, s, () => OpenShell(thick.MakeOffset(), what) ?? StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
 
-    // Decision 6008: a thick solid whose walls and kept faces were glued into a shell that isn't closed, said with its free
+    // Decision 2969: a thick solid whose walls and kept faces were glued into a shell that isn't closed, said with its free
     // edges, where OCCT's status says only an unknown error
     private static Diagnostic? OpenShell(MakeOffset offset, string what)
     {
@@ -714,7 +714,7 @@ public static class OffsetOperations
             .WithValue("edges", open.Count);
     }
 
-    // Decision 5306: a mitred offset whose face couldn't be carried on straight exactly (GeomLib's StraightNotExactException,
+    // Decision 2898: a mitred offset whose face couldn't be carried on straight exactly (GeomLib's StraightNotExactException,
     // past the checks NotStraight makes beforehand) is refused as NotStraight refuses, never built on an approximation
     private static Diagnostic? Straightened(Action build, string what)
     {
@@ -751,7 +751,7 @@ public static class OffsetOperations
     // The operation run on s or, where a face of s is placed by a reflection (a placement that mirrors, which Moved and Located
     // allow unless told to throw), on s mirrored as Mirrored mirrors it: OCCT's offset read such a face's normals against its
     // material the wrong way round and gave valid solids inside out or of the wrong size, and Kerf measures such a solid's volume
-    // as negative (decision 6803). The shape's own placement, and that of each part of a compound, is applied to its geometry
+    // as negative (decision 2817). The shape's own placement, and that of each part of a compound, is applied to its geometry
     // (Transformed with copyGeometry, which mirrors faces' normals with them); a reflection deeper in (a face's own, in a shell
     // or solid) is refused, as applying it there would part the face from its neighbours. The operation is given the shape it
     // runs on and what each of s's faces is in it; its history and the shapes its diagnostics name are carried back to s's own
@@ -899,7 +899,7 @@ public static class OffsetOperations
     // The error if the result's faces cross, or null. Across a cone's apex OCCT's offset can run the offset cone on past a face
     // it should meet, to its own tip: a valid solid whose faces cross, of a size the other checks pass (a rounded taper offset
     // 0.3 whole, mitred: 741.07 for 738.19). So where the input has such an apex, the result is checked for faces that cross
-    // (OCCT's self-interference check, decision 6803): only the faces the apex's faces became and those whose boxes meet
+    // (OCCT's self-interference check, decision 2817): only the faces the apex's faces became and those whose boxes meet
     // theirs, as the check costs about as much as a Boolean of the whole result (twice the offset itself, for a plate of 232
     // faces with one drill-pointed hole), and only a crossing with an offset cone is looked for
     private static Diagnostic? Crossing(Shape input, double distance, JoinKind join, IReadOnlyCollection<Face> openings, Shape result,

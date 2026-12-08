@@ -1,4 +1,4 @@
-// Kernel decisions 10701 to 10705: the distance between two faces, or an edge and a face, searched over both shapes'
+// Kernel decisions 2719 to 2723: the distance between two faces, or an edge and a face, searched over both shapes'
 // parameters where OCCT's extrema are sampled. A ball touching an ordinary revolved spline was measured 0.12 apart, and a
 // gap of 0.05 as 0.17, with no warning; the fit checks Swarf makes (pegs, slots, trays, balls in cups, a spline peg in its
 // offset hole) are unchanged or now right.
@@ -86,7 +86,7 @@ public class PairDistanceTests
         AssertDistance(cup, Solid.MakeSphere(4.9).Moved(new Location(new Point3D(0.05, 0, 0))), 0.05);
     }
 
-    // Kernel decisions 10708 to 10711: analytic pairs whose extrema OCCT samples (a tube against a torus, nearly parallel
+    // Kernel decisions 2726 to 2729: analytic pairs whose extrema OCCT samples (a tube against a torus, nearly parallel
     // cylinders, a ball in a race), in closed form or searched along a core; a race's ball measured 0.010 for 0.050, and
     // touches read 2.4e-5, with no warning
     private static Solid Cylinder(double r, double h, Point3D mid, Vector3D dir, Vector3D x) =>
@@ -154,7 +154,7 @@ public class PairDistanceTests
     [InlineData(2.5)]
     public void A_ball_touching_a_fillet_is_no_distance_away(double phi)
     {
-        // Decision 10708: a boss on a plate, its base filleted r2 (a concave quarter torus); a ball touching the fillet
+        // Decision 2726: a boss on a plate, its base filleted r2 (a concave quarter torus); a ball touching the fillet
         // inside it measured 0.000119, its touching foot passed over, with no warning
         Shape body = Solid.MakeCylinder(30, 2, new Plane(new Point3D(0, 0, -2))) + Solid.MakeCylinder(5, 10);
         Edge baseEdge = body.Edges().First(e =>
@@ -171,7 +171,7 @@ public class PairDistanceTests
     }
 
     [Theory]
-    // Decision 10715: a point on an edge near its end measured the vertex's distance. OCCT took a spline's foot within
+    // Decision 2733: a point on an edge near its end measured the vertex's distance. OCCT took a spline's foot within
     // its parameter tolerance of the end to be the end, and lost a line's foot 1e-7 along to the vertex by a comparison
     [InlineData(false, 1e-7)]
     [InlineData(false, 5e-8)]
@@ -190,7 +190,7 @@ public class PairDistanceTests
     [Fact]
     public void A_point_past_an_edge_s_end_is_its_distance_from_the_end()
     {
-        // Decision 10715: within the vertex's tolerance too, the distance is the geometry's (it was 0, past a line's end)
+        // Decision 2733: within the vertex's tolerance too, the distance is the geometry's (it was 0, past a line's end)
         Edge edge = Edge.MakeLine(new Point3D(0, 5e-8, 0), new Point3D(0, 10, 0));
         Assert.Equal(5e-8, edge.DistanceTo(new Point3D(0, 0, 0)), 15);
     }

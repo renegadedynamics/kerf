@@ -70,8 +70,8 @@ public class LoftCheckedTests
     public void A_closed_loft_of_five_hexagons_that_crosses_itself_fails(bool ruled)
     {
         // Smooth it was valid at a volume of -2,670, ruled at 1,853, where straight segments hold about 12,243: inside out where
-        // it crosses itself, and crossing itself without folding (decision 10207). Ruled, it was still valid on Windows, where the
-        // crossing test's samples met only at their edges: the sections are matched mirror-wise (decision 5001)
+        // it crosses itself, and crossing itself without folding (decision 2866). Ruled, it was still valid on Windows, where the
+        // crossing test's samples met only at their edges: the sections are matched mirror-wise (decision 2989)
         var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(Ring(Hexagon, 0, 72, 144, 216, 288), ruled));
         Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
     }
@@ -93,7 +93,7 @@ public class LoftCheckedTests
     {
         // The loft matches each section to the next one turned over (BRepFill_CompatibleWires' choice), so between them the
         // surface turns inside out and crosses itself: the hexagons ruled were valid at 1,853 on Windows, where the crossing
-        // check's samples happened to touch only at their edges (decision 5001). The ring closes on its first wire itself.
+        // check's samples happened to touch only at their edges (decision 2989). The ring closes on its first wire itself.
         // Which check names the fold first may differ by platform (the sampled ones run first); the code may not
         List<Shape> sections = [.. Enumerable.Range(0, count).Select(k => (Shape)RegularPolygon(RingPlane(360.0 * k / count), sides, turned))];
         sections.Add(sections[0]);
@@ -111,7 +111,7 @@ public class LoftCheckedTests
     public void Sections_in_one_plane_enclose_no_volume_whichever_way_they_are_matched(int sides, bool ruled, bool closed)
     {
         // Two sections half a ring apart lie in one plane (or a closed ring of two): the loft encloses nothing, and says so,
-        // as before decision 5001's check of the sections' matching, which runs after the loft's other checks so that their
+        // as before decision 2989's check of the sections' matching, which runs after the loft's other checks so that their
         // reason stands (review 1 of fix/windows-drift, S1)
         List<Shape> sections = [RegularPolygon(RingPlane(0), sides, 0), RegularPolygon(RingPlane(180), sides, 0)];
         if (closed)
@@ -232,7 +232,7 @@ public class LoftCheckedTests
         Assert.Equal(volume, loft.Volume, 0.01);
     }
 
-    // OCCT #1783 (kernel decision 5601): a loft whose last section is its first, the same object, through sections of
+    // OCCT #1783 (kernel decision 2951): a loft whose last section is its first, the same object, through sections of
     // different edge counts (a slot of four edges, a circle of one) overflowed the stack and killed the process. It builds:
     // valid, closed on itself, its volume measured two ways
     [Fact]

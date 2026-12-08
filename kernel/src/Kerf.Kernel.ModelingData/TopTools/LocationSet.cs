@@ -274,7 +274,7 @@ internal class LocationSet
         global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(IS, out v2);
 
         // Kerf: in a read through Kerf.Exchange, a placement that isn't rigid is refused, not squared up, and a turn written
-        // short read as the turn (decision 5105)
+        // short read as the turn (decision 2698)
         if (budget is not null)
         {
             double size = BrepReadBudget.CheckRigid(index, [v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2]);
@@ -298,7 +298,7 @@ internal class LocationSet
     /// <summary>
     /// Clears the set and reads one written by <see cref="Write"/>. Writes "Not a location table" to the console, as
     /// OCCT does, if the text doesn't start with "Locations".
-    /// (In a read through <c>Kerf.Exchange.Brep.Read</c>, the line is kept for the read's failure instead, decision 6204.)
+    /// (In a read through <c>Kerf.Exchange.Brep.Read</c>, the line is kept for the read's failure instead, decision 2690.)
     /// </summary>
     /// <exception cref="StreamFormatErrorException">The input can't be read safely (docs/phase3-design.md, section
     /// 7).</exception>
@@ -326,7 +326,7 @@ internal class LocationSet
 
         Placement l = new();
         Transform3D t = new();
-        // Kerf: in a read through Kerf.Exchange, the items the table makes are counted before each is made (decision 5100)
+        // Kerf: in a read through Kerf.Exchange, the items the table makes are counted before each is made (decision 2693)
         BrepReadBudget? budget = BrepReadBudget.Current;
 
         // OCC19559
@@ -367,7 +367,7 @@ internal class LocationSet
 
             if (!l.IsIdentity)
             {
-                // Kerf: its numbering's hash reads every item (decision 5100)
+                // Kerf: its numbering's hash reads every item (decision 2693)
                 if (budget is not null)
                 {
                     budget.ChargePlacementItems(NbItems(l));
@@ -380,8 +380,8 @@ internal class LocationSet
 
     // L1.Powered(p) * L, with the number of items bounded: Powered of a location of several items recurses once per
     // power, and the product once per item of its right operand
-    // Kerf: in a read through Kerf.Exchange, the read's budget charged first with the items the product makes (decision 5100),
-    // each item made weighed by its power's bits, and an item to a power past what an item holds refused (decision 5106);
+    // Kerf: in a read through Kerf.Exchange, the read's budget charged first with the items the product makes (decision 2693),
+    // each item made weighed by its power's bits, and an item to a power past what an item holds refused (decision 2699);
     // index is the placement's number in the table, factor L1's
     internal static Placement PoweredTimes(in Placement l1, int p, in Placement l, BrepReadBudget? budget = null, int index = 0, int factor = 0)
     {

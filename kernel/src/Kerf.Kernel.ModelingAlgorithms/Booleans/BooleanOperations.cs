@@ -88,14 +88,14 @@ public static class BooleanOperations
     /// vertex of its own, where OCCT grows the one over them: <c>boolean.crossings-apart</c>.</summary>
     public static DiagnosticCode BuiltWithCrossingsApart { get; } = new("boolean.crossings-apart");
 
-    /// <summary>A warning: the result's edges' tolerance grew far past its inputs' (decision 5605), so its faces meet, and its volume
+    /// <summary>A warning: the result's edges' tolerance grew far past its inputs' (decision 2955), so its faces meet, and its volume
     /// and area are sure, only to within that tolerance; the message names both: <c>boolean.tolerance-grown</c>. Inputs nearly
     /// coincident, as spheres 1e-3 apart (OCCT #1766), make such results.</summary>
     public static DiagnosticCode ToleranceGrown { get; } = new("boolean.tolerance-grown");
 
     /// <summary>
     /// The warning <see cref="ToleranceGrown"/> if <paramref name="result"/>, a Boolean of <paramref name="arguments"/> and
-    /// <paramref name="tools"/>, has a tolerance grown far past theirs (decision 5605); null otherwise. The kernel's checked
+    /// <paramref name="tools"/>, has a tolerance grown far past theirs (decision 2955); null otherwise. The kernel's checked
     /// Booleans attach it themselves; this is for a caller that makes its own result of them, as Kerf.Modeling does.
     /// </summary>
     public static Diagnostic? ToleranceGrowth(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
@@ -106,11 +106,11 @@ public static class BooleanOperations
     }
 
     /// <summary>A warning: the result wasn't simplified, as merging its faces would have moved its boundary; it is the result as
-    /// made, which the check judged (decision 5904): <c>boolean.not-simplified</c>.</summary>
+    /// made, which the check judged (decision 2823): <c>boolean.not-simplified</c>.</summary>
     public static DiagnosticCode NotSimplified { get; } = new("boolean.not-simplified");
 
     /// <summary>A warning: this result was made with the inputs' spheres turned, their poles and seams away from where the inputs
-    /// cross, the same solids, as the first attempt was wrong or its tolerance grew over a pole (decision 5901). The result's
+    /// cross, the same solids, as the first attempt was wrong or its tolerance grew over a pole (decision 2820). The result's
     /// spherical faces have new seams and poles, so its edges and vertices on them differ from the inputs': an edge a caller
     /// chose may come back split where a new seam crosses it, and the old seams and poles are gone (removed in the history):
     /// <c>boolean.spheres-turned</c>.</summary>
@@ -123,7 +123,7 @@ public static class BooleanOperations
     /// within ten times their tolerances, the Boolean made again with those spheres turned so that their poles and
     /// seams lie away from where the inputs cross, with the warning <see cref="BuiltWithSpheresTurned"/>, if that passes the check
     /// of volumes and is valid with no edge's tolerance grown so, and no vertex's past twice the given result's; null otherwise
-    /// (decision 5901). Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
+    /// (decision 2820). Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
     /// edge may come back split where a new seam crosses it. The kernel's checked Booleans do this themselves; this is for a
     /// caller that makes its own result of them, as Kerf.Modeling does.
     /// </summary>
@@ -142,7 +142,7 @@ public static class BooleanOperations
         return made.IsFailure ? (Result<Built<Shape>>?)null : made;
     }
 
-    // Whether a result that passed the check is made again with the spheres turned (decision 5901), where an input's sphere has a
+    // Whether a result that passed the check is made again with the spheres turned (decision 2820), where an input's sphere has a
     // pole: true where its tolerance grew past the margin of tolerance, which a crossing over the pole makes, any edge's or
     // vertex's, approximated edges' too, over ten times the inputs' (spheres 1e-3 apart along (1, 1, 0) kept their edges at 1e-7,
     // grew a vertex to 1.2e-3, and their common was the whole first sphere); null otherwise. A result the check passed with its
@@ -159,7 +159,7 @@ public static class BooleanOperations
     }
 
     // Whether an exact edge or a vertex of a result has a tolerance past ten times its inputs' largest, or an approximated edge past
-    // three hundred times (decision 5901); a vertex may reach
+    // three hundred times (decision 2820); a vertex may reach
     // twice the largest a first attempt's had (vertices), as a clean may in Kerf.Modeling (decision 2277), the growth of the inputs' own crossings, not the turning's: a sphere cut by a
     // plane and moved 1e-5 along x grows a vertex to 8.75e-4 where the two planes' circles cross nearly tangentially, made as given
     // or turned, while turned its edges stay at 1e-7
@@ -189,7 +189,7 @@ public static class BooleanOperations
     }
 
     // How far an approximated edge's tolerance, its fit's error, may reach in a result made with its spheres turned, in its inputs'
-    // tolerance: decision 5605's 300, past which no Boolean of OCCT's corpus grew. A ball inscribed in a torus's tube, turned off
+    // tolerance: decision 2955's 300, past which no Boolean of OCCT's corpus grew. A ball inscribed in a torus's tube, turned off
     // the circle it touches, has its B-spline sections at 30 times; OCCT #245's sphere, turned, had one at 17,500 times
     private const double Approximated = 300;
 
@@ -304,7 +304,7 @@ public static class BooleanOperations
     }
 
     /// <summary>
-    /// The operands with every mesh in them made the solid it bounds (Swarf's request 38, decision 3806), at any depth, its
+    /// The operands with every mesh in them made the solid it bounds (Swarf's request 38, decision 2808), at any depth, its
     /// warnings added to <paramref name="warnings"/>; or the failure where one bounds none, with the mesh's own code.
     /// </summary>
     private static Result<Built<Shape>>? MeshesAsSolids(ref IReadOnlyList<Shape> arguments, ref IReadOnlyList<Shape> tools, List<Diagnostic> warnings)
@@ -503,9 +503,9 @@ public static class BooleanOperations
             return refused;
         }
 
-        // The volumes' check and the closing of gaps run after the Boolean's own scope: watched too (decision 5002)
+        // The volumes' check and the closing of gaps run after the Boolean's own scope: watched too (decision 2990)
         Result<Built<Shape>> made = InexactFits.Watched(() => RunSolids(operation, arguments, tools, options, progress, cancellationToken));
-        // A checked Boolean says where its result's tolerance grew far past its inputs' (decision 5605)
+        // A checked Boolean says where its result's tolerance grew far past its inputs' (decision 2955)
         if (options is not { CheckResult: false } && RuleOf(operation) is not null && made.TryGetValue(out Built<Shape>? built)
             && BooleanVolumes.ToleranceGrowth(arguments, tools, built.Shape) is { } grown)
         {
@@ -551,7 +551,7 @@ public static class BooleanOperations
             return ClosedAtTheSource(unmade, arguments, tools, options, mended, cancellationToken);
         }
         // A result right only to a tolerance grown over a sphere's pole, or saying an input with a pole on the other lies inside it,
-        // is made again with the spheres turned (decision 5901)
+        // is made again with the spheres turned (decision 2820)
         if (options is not { CheckResult: false } && RuleOf(operation) is { } overPole && result.TryGetValue(out built)
             && OverAPole(arguments, tools, built.Shape) is { } why
             && WithSpheresTurned(overPole, arguments, tools, options, cancellationToken, why ? built.Shape : null, built.Shape) is { } turned)
@@ -561,7 +561,7 @@ public static class BooleanOperations
         return RuleOf(operation) is { } made ? ClosedAtTheSource(made, arguments, tools, options, result, cancellationToken) : result;
     }
 
-    // Kerf (decision 9502): a Boolean that failed as a point couldn't be decided says which of its inputs isn't valid, if one
+    // Kerf (decision 2942): a Boolean that failed as a point couldn't be decided says which of its inputs isn't valid, if one
     // isn't, with the first of its problems: an invalid input (a face reaching far beyond the rest) is the usual cause, and
     // validating inputs before every Boolean would cost every Boolean, so they are validated only on this failure
     private static Result<Built<Shape>> NamingInvalidInputs(Result<Built<Shape>> failed, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools)
@@ -603,7 +603,7 @@ public static class BooleanOperations
     private static Result<Built<Shape>> ClosedAtTheSource(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
                                                           BooleanOptions? options, Result<Built<Shape>> first, CancellationToken cancellationToken)
     {
-        // One made with its spheres turned was closed so on the inputs turned, as its intersections are theirs (decision 5901)
+        // One made with its spheres turned was closed so on the inputs turned, as its intersections are theirs (decision 2820)
         if (!first.TryGetValue(out Built<Shape>? built) || built is null || first.Diagnostics.Any(static d => d.Code == BuiltWithSpheresTurned))
         {
             return first;
@@ -725,7 +725,7 @@ public static class BooleanOperations
         ?? WithCrossingsApart(rule, arguments, tools, options, cancellationToken);
 
     // A Boolean made with the inputs' spheres turned, where a pole of one lies on the other inputs within ten times their
-    // tolerances (decision 5901), kept if it's valid, passes the same check against the inputs as given, no edge's or vertex's
+    // tolerances (decision 2820), kept if it's valid, passes the same check against the inputs as given, no edge's or vertex's
     // tolerance, approximated edges' too, grew past the margin of tolerance (OCCT #245's sphere, its seam in a flat face, cut right
     // so had a section approximated to 1.75e-3, where the fuzzy way keeps 5e-6), and, standing in for a result right only to its grown tolerance, its
     // volume is that one's to within what that tolerance over its faces holds; its history from the inputs as given, through the
@@ -763,7 +763,7 @@ public static class BooleanOperations
 
     // Whether a result made with the spheres turned agrees with another Boolean of the same turned inputs, by their volumes (a
     // union and a difference from the common, a common from the difference), to a tenth of what the inputs' tolerance over
-    // their faces holds (decision 5901): the two share their intersections, and right they agree far closer (spheres 1e-5 apart
+    // their faces holds (decision 2820): the two share their intersections, and right they agree far closer (spheres 1e-5 apart
     // to 1e-11). A ball in a torus's tube 1e-5 off its circle, turned, was cut right and fused 60% of the difference out. One
     // more Boolean, only where a turned result is about to be kept; one of several on a side isn't asked
     private static bool Consistent(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result,
@@ -790,7 +790,7 @@ public static class BooleanOperations
     }
 
     // Whether a result's volume is a first one's to within what the first's largest tolerance over its faces holds: the band a
-    // result right only to that tolerance may be off by (decision 5602's 63 for the spheres 1e-3 apart), and the precision the
+    // result right only to that tolerance may be off by (decision 2952's 63 for the spheres 1e-3 apart), and the precision the
     // volumes are measured to. NaN, unconfirmed, fails
     private static bool WithinTolerance(Shape first, Shape result)
     {
@@ -952,7 +952,7 @@ public static class BooleanOperations
             // more than it over the faces of the one inside: that is what one as large as near-coincident inputs' offset makes of
             // them (a cut sphere's right common 1e-3 along z, 30 from the object's volume, is more than 1e-4 over its faces), which the check's points, a grid on each face, can miss where the
             // difference is a thin sliver of one face (a ball 0.01 along a torus's tube it fills; a filleted box 1e-5 along its
-            // diagonal; decision 5903)
+            // diagonal; decision 2822)
             // Nor may its edges grow past ten times it: the check can't see past such a tolerance, and a fuzzy value of 1e-4 cut a
             // torus by a ball in its tube, 1e-4 along it, with edges of 0.157 and the ball's sliver past the tube lost. Its vertices
             // may: OCCT #245's right cut, made with 1e-4, has its edges at 5e-6 and a vertex of 1.11
@@ -1004,7 +1004,7 @@ public static class BooleanOperations
                 // as made is returned, and it's that one the check judges. Where either isn't valid, the simplified one is judged,
                 // as before: a ball cut by a torus, the ball moved 0.01 along the tube, was 36% out as made and invalid simplified,
                 // and a sphere with a hole cut by its copy 1e-3 along (1, 1, 1) was invalid as made and right simplified
-                // (decision 5904)
+                // (decision 2823)
                 Shape made = operation.InternalShape();
                 History? madeHistory = operation.InternalHistory() is { } history ? new History(history) : null;
                 try
@@ -1015,7 +1015,7 @@ public static class BooleanOperations
                 {
                     // A simplification that fails leaves the result as made, which is what's judged: a sphere cut by a plane
                     // and moved 1e-3 along y, made with its sphere turned, failed in the union of two edges' curves on a face
-                    // (decision 5904)
+                    // (decision 2823)
                     unsimplified = true;
                     made.TShape()?.FreezeGraph();
                     return new EngineOutcome(done, () => made, madeHistory, operation.GetReport());

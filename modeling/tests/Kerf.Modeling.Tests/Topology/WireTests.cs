@@ -40,7 +40,7 @@ public class WireTests
     }
 
     // Stitch adds the other wire's edges in its order, each meeting the wire so far: one whose first edge is away from this
-    // wire fails, naming that edge, where its edge was left out and the rest stitched on (decision 13401)
+    // wire fails, naming that edge, where its edge was left out and the rest stitched on (decision 3000)
     [Fact]
     public void StitchFailsOnAnEdgeThatDoesNotMeet()
     {

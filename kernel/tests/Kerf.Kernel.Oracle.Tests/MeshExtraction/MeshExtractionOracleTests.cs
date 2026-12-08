@@ -139,7 +139,7 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
     /// </summary>
     /// <remarks>
     /// The deflection is handed to the native calls the tape recorded, which native OCCT made with the deflection from its
-    /// own box. Kerf's loose box holds a face whose pcurves reach past its surface's knots (decisions 12501 and 12504) and so
+    /// own box. Kerf's loose box holds a face whose pcurves reach past its surface's knots (decisions 2683 and 2686) and so
     /// can be larger than OCCT's (hammer.brep's pcurves pass v = 0 by 1.15e-4, its box by a unit in the last place), which
     /// would hand the tape a deflection it never saw. OCCT's input is computed here OCCT's way, on every platform, rather
     /// than recorded.
@@ -154,11 +154,11 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
     /// <summary>
     /// The loose box of a shape with OCCT's range, for the oracle comparisons only: BRepBndLib::Add as OCCT has it, each
     /// face other than a plane bounded over its UV bounds (OCCT's range, its pcurves clipped to the surface's knots), where
-    /// Kerf bounds it over the range its pcurves reach (decision 12501's Bounds.AddContinuedFace). Inside that range the
+    /// Kerf bounds it over the range its pcurves reach (decision 2683's Bounds.AddContinuedFace). Inside that range the
     /// surface is bounded by Kerf's own GeomBndLib, which for a range inside the knots is OCCT's pole hull (where OCCT
-    /// sampled a range across a periodic seam or a part of a Bézier, Kerf's hull of poles stands instead, decisions 12401
-    /// and 12402).
-    /// A torus face is bounded as OCCT bounds it (<see cref="OcctBoxes"/>, decision 12601).
+    /// sampled a range across a periodic seam or a part of a Bézier, Kerf's hull of poles stands instead, decisions 2846
+    /// and 2847).
+    /// A torus face is bounded as OCCT bounds it (<see cref="OcctBoxes"/>, decision 2950).
     /// Planes, triangulations, free edges and free vertices are bounded as Kerf bounds them, which is OCCT's way already.
     /// </summary>
     private static Box OcctLooseBox(in Shape theShape)
@@ -180,7 +180,7 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
             if (aCurved)
             {
                 // OCCT's: the surface over the face's UV bounds, the adaptor's restriction; a torus as OCCT bounds it
-                // (decision 12601, OcctBoxes)
+                // (decision 2950, OcctBoxes)
                 anAdaptor.Initialize(aFace);
                 if (anAdaptor.GetType() == SurfaceKind.Torus)
                 {

@@ -143,9 +143,9 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
         return box;
     }
 
-    // Kerf (decision 12602): a trimmed curve is evaluated on past its trim, and a face's section may run past it: a valid face's
+    // Kerf (decision 2748): a trimmed curve is evaluated on past its trim, and a face's section may run past it: a valid face's
     // pcurves often overshoot a trimmed curve in a STEP file, and a face with an edge it can't read is taken over its
-    // surface's whole range. So the box reads the curve beneath the trim, never clamped to any range (decision 12701): a trimmed
+    // surface's whole range. So the box reads the curve beneath the trim, never clamped to any range (decision 2977): a trimmed
     // curve's parameters are its basis's, so a range within the trim is boxed as before, and one past it isn't cut short
     private static Curve3D Untrimmed(Curve3D curve)
     {
@@ -175,7 +175,7 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
 
             double curveU1 = uMin;
             double curveU2 = uMax;
-            // Kerf (decision 12701): never clamped to the curve's range, as OCCT does: every curve is evaluated on past it
+            // Kerf (decision 2977): never clamped to the curve's range, as OCCT does: every curve is evaluated on past it
 
             CurveBounds curveEval = new(basisCurve);
             Box curveBox = curveEval.Box(curveU1, curveU2, 0.0);
@@ -216,7 +216,7 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
 
             double curveU1 = uMin;
             double curveU2 = uMax;
-            // Kerf (decision 12701): never clamped to the curve's range, as OCCT does: every curve is evaluated on past it
+            // Kerf (decision 2977): never clamped to the curve's range, as OCCT does: every curve is evaluated on past it
 
             CurveBounds curveEval = new(basisCurve);
             Box curveBox = curveEval.BoxOptimal(curveU1, curveU2, 0.0);

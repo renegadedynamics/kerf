@@ -245,7 +245,7 @@ internal class GenExtCS
         // Use batch grid evaluation for optimized surface point computation
         SurfaceGrid evaluator = new(_s);
 
-        // Kerf (decision 5053): an empty grid, where a point can't be evaluated, is an undefined value, not an index past it
+        // Kerf (decision 2681): an empty grid, where a point can't be evaluated, is an undefined value, not an index past it
         NCollection_Array2<Point3D> grid = GridEvaluated.Checked(evaluator.EvaluateGrid(uParams, vParams));
 
         // aGrid is 1-based, mySurfPnts is 0-based - adjust indexing

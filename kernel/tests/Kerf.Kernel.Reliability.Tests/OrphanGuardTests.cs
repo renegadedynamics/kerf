@@ -7,7 +7,7 @@ using Kerf.Kernel.Tests;
 namespace Kerf.Kernel.Reliability.Tests;
 
 /// <summary>
-/// A scenario's process ends when the process that started it goes (decision 11304), so a case that spins isn't left
+/// A scenario's process ends when the process that started it goes (decision 2794), so a case that spins isn't left
 /// running with nothing to keep its limit when a test run is killed.
 /// </summary>
 public class OrphanGuardTests

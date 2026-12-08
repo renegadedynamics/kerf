@@ -29,199 +29,199 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class ShapeProcessNativeTests(ITestOutputHelper output)
 {
     // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
-    // decision 5006), with its cause
+    // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         // AIX.brep: native 'OP:SetTolerance 1 2748d8840a99a4d7 6 27 26 0 9e8df08afb3eb522 0 cbf29ce484222325 cbf29ce484222325'
         // port 'OP:SetTolerance 1 745f3a82daada1d2 6 27 26 0 9e8df08afb3eb522 0 cbf29ce484222325 cbf29ce484222325'
-        ["7ABC41DF6FAC5206"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): AIX.brep:",
+        ["7ABC41DF6FAC5206"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): AIX.brep:",
         // BUC60035-bspl-361.rle: native 'OP:SetTolerance 1 7ba73be37eb729a3 1 22 22 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 5e6c87ee1704aa91 1 22 22 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["6BF2FADE3E293486"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-bspl-361.rle:",
+        ["6BF2FADE3E293486"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-bspl-361.rle:",
         // BUC60035-revol-105-cut.rle: native 'ToV4 1 224ae080fd69a9f5 1 9 9 1 09058207b59eeacd 2 aaaa3e1e121d65da
         // cbf29ce484222325' port 'ToV4 1 d0c72946858a58b8 1 9 9 1 09058207b59eeacd 2 aaaa3e1e121d65da cbf29ce484222325'
-        ["00640B1AC2BDDB23"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-105-cut.rle:",
+        ["00640B1AC2BDDB23"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-105-cut.rle:",
         // BUC60035-revol-105-cut.rle: native 'OP:SetTolerance 1 802f24cb77f172de 1 9 9 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 11e5b12307cd1b42 1 9 9 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["80AD69B35F7370C9"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-105-cut.rle:",
+        ["80AD69B35F7370C9"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-105-cut.rle:",
         // BUC60035-revol-105-cut.rle: native 'OP:BSplineRestriction 1 ef8b7cba5cd19012 1 9 9 1 09058207b59eeacd 1
         // d0b6ac94a1ec2b16 cbf29ce484222325' port 'OP:BSplineRestriction 1 5d09af0bbe421daa 1 9 9 1 09058207b59eeacd 0
         // cbf29ce484222325 cbf29ce484222325'
-        ["235906E74159E15D"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-105-cut.rle:",
+        ["235906E74159E15D"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-105-cut.rle:",
         // BUC60035-revol-143.rle: native 'ToV4 1 f2c2bfb096a57b8c 1 25 25 1 09058207b59eeacd 2 aaaa3e1e121d65da
         // cbf29ce484222325' port 'ToV4 1 38c7b70467106b82 1 25 25 1 09058207b59eeacd 2 aaaa3e1e121d65da cbf29ce484222325'
-        ["095DDA392978AAE7"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-143.rle:",
+        ["095DDA392978AAE7"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-143.rle:",
         // BUC60035-revol-143.rle: native 'OP:BSplineRestriction 1 cc18fa290700a332 1 25 25 1 09058207b59eeacd 1
         // d0b6ac94a1ec2b16 cbf29ce484222325' port 'OP:BSplineRestriction 1 550652413fb2e34e 1 25 25 1 09058207b59eeacd 0
         // cbf29ce484222325 cbf29ce484222325'
-        ["DA20BA513E5A76EC"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-143.rle:",
+        ["DA20BA513E5A76EC"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-143.rle:",
         // BUC60035-revol-220.rle: native 'ToV4 1 6e2ef3f721a095c9 1 8 8 1 09058207b59eeacd 2 aaaa3e1e121d65da
         // cbf29ce484222325' port 'ToV4 1 ab3143dd65cee5fa 1 8 8 1 09058207b59eeacd 2 aaaa3e1e121d65da cbf29ce484222325'
-        ["3B56A18166789E7F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-220.rle:",
+        ["3B56A18166789E7F"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-220.rle:",
         // BUC60035-revol-220.rle: native 'OP:BSplineRestriction 1 15e7fc5d7ada90cb 1 9 9 1 09058207b59eeacd 1 d0b6ac94a1ec2b16
         // cbf29ce484222325' port 'OP:BSplineRestriction 1 ff9d3f01280bf1c3 1 9 9 1 09058207b59eeacd 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["5844C6CBDC0790F3"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-220.rle:",
+        ["5844C6CBDC0790F3"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-220.rle:",
         // BUC60035-ruled-2388.rle: native 'OP:SetTolerance 1 315299d7543b47e3 1 27 27 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 52ceb9d26e941e1d 1 27 27 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["FD2B88643302B2CC"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-ruled-2388.rle:",
+        ["FD2B88643302B2CC"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-ruled-2388.rle:",
         // BUC60035-ruled-351.rle: native 'OP:SetTolerance 1 15970a74ad163642 1 26 26 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 388526b54d4dbf60 1 26 26 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["AB8F225DE3ABF5A2"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-ruled-351.rle:",
+        ["AB8F225DE3ABF5A2"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-ruled-351.rle:",
         // BUC60277.rle: native 'ToV4 1 b464d7b7cada3125 2 7 4 1 08d93d07b5793aa3 1 14f03c5f9693ec13 cbf29ce484222325' port
         // 'ToV4 1 6d8307ae8d1a2d59 2 7 4 1 08d93d07b5793aa3 1 14f03c5f9693ec13 cbf29ce484222325'
-        ["832D9438A77A0CAD"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60277.rle:",
+        ["832D9438A77A0CAD"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60277.rle:",
         // BUG-CAPAR.brep: native 'ToV4 1 8ae3ef9d5122c4de 1 5 5 1 09058207b59eeacd 1 d0b6ac94a1ec2b16 cbf29ce484222325' port
         // 'ToV4 1 d3093de4616d2fce 1 5 5 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
-        ["DB56CC89701B8027"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUG-CAPAR.brep:",
+        ["DB56CC89701B8027"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUG-CAPAR.brep:",
         // BUG-CAPAR.brep: native 'OP:SetTolerance 1 133b3cb65f736d64 1 5 5 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 d04be2554a551580 1 5 5 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["636DC51415D260C4"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUG-CAPAR.brep:",
+        ["636DC51415D260C4"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUG-CAPAR.brep:",
         // BUG-CAPAR.brep: native 'OP:BSplineRestriction 1 8d9b2081681482d1 1 5 5 1 09058207b59eeacd 1 d0b6ac94a1ec2b16
         // cbf29ce484222325' port 'OP:BSplineRestriction 1 f52d49a16dfe44d8 1 5 5 1 09058207b59eeacd 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["C3A0255C826C20AD"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUG-CAPAR.brep:",
+        ["C3A0255C826C20AD"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): BUG-CAPAR.brep:",
         // CCH_conge1.rle: native 'OP:SetTolerance 1 6557dad21b1a6e85 9 26 13 0 1f6f128004982cde 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 947da4eedef06002 9 26 13 0 1f6f128004982cde 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["BCB8291C6650EF23"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CCH_conge1.rle:",
+        ["BCB8291C6650EF23"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CCH_conge1.rle:",
         // CFI_g1234fio.rle: native 'OP:SetTolerance 1 0241ae3ed30cb776 7 12 8 0 161b7687a68ec487 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 a451af6a9df17c5e 7 12 8 0 161b7687a68ec487 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["4DF93555832DB4DF"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CFI_g1234fio.rle:",
+        ["4DF93555832DB4DF"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CFI_g1234fio.rle:",
         // CFI_g5678fip.rle: native 'OP:SetTolerance 1 f8a155fc0cd74266 7 12 8 0 161b7687a68ec487 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 dfbca170f6bfa65a 7 12 8 0 161b7687a68ec487 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["7D2138D3FADA1461"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CFI_g5678fip.rle:",
+        ["7D2138D3FADA1461"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CFI_g5678fip.rle:",
         // CIN001_a49.rle: native 'ToV4 1 e6b47bc850a6eaa7 1 11 11 1 09058207b59eeacd 4 663d72723bce2759 cbf29ce484222325' port
         // 'ToV4 1 df5d63e10220b896 1 11 11 1 09058207b59eeacd 3 6b7d9d0fd1758334 cbf29ce484222325'
-        ["BFFB3C0A9318E36B"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CIN001_a49.rle:",
+        ["BFFB3C0A9318E36B"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CIN001_a49.rle:",
         // CIN001_b51.rle: native 'OP:SetTolerance 1 fcef0bf911ed9899 1 4 4 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 0ceeecd1181bd05e 1 4 4 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["1292BE36AB25C3A8"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CIN001_b51.rle:",
+        ["1292BE36AB25C3A8"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CIN001_b51.rle:",
         // CTO900_buc60219a.rle: native 'OP:SetTolerance 1 a5fb886b5073b68a 19 51 34 0 2cbe26de9134110b 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 e068865622d8440d 19 51 34 0 2cbe26de9134110b 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["2463B9CEC1323AE7"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_buc60219a.rle:",
+        ["2463B9CEC1323AE7"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_buc60219a.rle:",
         // CTO900_fra60656-part.rle: native 'OP:SetTolerance 1 7de2fa309099f8fd 10 24 16 0 d3f330c406206d0c 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 4eebb065a23c0e88 10 24 16 0 d3f330c406206d0c 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["F3965EDBF4D54E81"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_fra60656-part.rle:",
+        ["F3965EDBF4D54E81"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_fra60656-part.rle:",
         // CTO900_ger60039a.rle: native 'OP:SetTolerance 1 52bc45cf1b1f7c8e 11 24 15 0 46a8fe1669196f13 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 0f0d8a0635bb29e7 11 24 15 0 46a8fe1669196f13 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["CFF21F68008E2776"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_ger60039a.rle:",
+        ["CFF21F68008E2776"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_ger60039a.rle:",
         // CTO900_ger60041a.rle: native 'OP:SetTolerance 1 454108ba0b9b69ad 11 24 15 0 46a8fe1669196f13 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 b144b4d9ae40b984 11 24 15 0 46a8fe1669196f13 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["A19B857C4619A23E"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_ger60041a.rle:",
+        ["A19B857C4619A23E"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_ger60041a.rle:",
         // CTO900_pro12953-part.rle: native 'OP:SetTolerance 1 a1f8c96a44e722a8 6 13 8 0 3d6d868841b4fff0 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 976bd46caf1ae674 6 13 8 0 3d6d868841b4fff0 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["194E5A5FF9946C97"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_pro12953-part.rle:",
+        ["194E5A5FF9946C97"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_pro12953-part.rle:",
         // CTO901_cts20138_outil.rle: native 'OP:SetTolerance 1 1db22f299d3d6288 14 28 16 0 969833fb4132fc35 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 830b5faa5b2215c8 14 28 16 0 969833fb4132fc35 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["3E82F6E0C3A44796"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO901_cts20138_outil.rle:",
+        ["3E82F6E0C3A44796"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO901_cts20138_outil.rle:",
         // CTO907_topo002-o1.brep: native 'OP:SetTolerance 1 0c1a791b4a51faa2 7 27 19 0 161b7687a68ec487 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 c6376271aca825b4 7 27 19 0 161b7687a68ec487 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["CF8FEF5B4E0F838E"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO907_topo002-o1.brep:",
+        ["CF8FEF5B4E0F838E"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO907_topo002-o1.brep:",
         // CTO907_topo002-o2.brep: native 'OP:SetTolerance 1 099ab7cfa4850c66 6 27 20 0 3d6d868841b4fff0 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 e6d1bc299fb4251b 6 27 20 0 3d6d868841b4fff0 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["82C0F8A0672C7364"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO907_topo002-o2.brep:",
+        ["82C0F8A0672C7364"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO907_topo002-o2.brep:",
         // CTO907_topo002.brep: native 'OP:SetTolerance 1 66c845e869975bb3 13 54 39 0 969833fb4132fc35 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 07d04012fde6493c 13 54 39 0 969833fb4132fc35 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["238BF101BA8EC16F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO907_topo002.brep:",
+        ["238BF101BA8EC16F"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO907_topo002.brep:",
         // CTO908_topo105-b.brep: native 'OP:SetTolerance 1 5efcda7f49b2eb46 9 43 35 0 01e96287ce9460e9 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 f6041df33a62a9d8 9 43 35 0 01e96287ce9460e9 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["15A6C104B8A5ADFC"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo105-b.brep:",
+        ["15A6C104B8A5ADFC"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo105-b.brep:",
         // CTO908_topo105-e1.brep: native 'OP:SetTolerance 1 5ddf72d424ee5906 9 52 44 0 01e96287ce9460e9 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 08336a2113662735 9 52 44 0 01e96287ce9460e9 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["A82CE7774E7DE279"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo105-e1.brep:",
+        ["A82CE7774E7DE279"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo105-e1.brep:",
         // CTO908_topo105-e2.brep: native 'OP:SetTolerance 1 e8df365576bf5a31 9 37 29 0 01e96287ce9460e9 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 b07cd258d1a1b0ec 9 37 29 0 01e96287ce9460e9 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["DB71826294559251"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo105-e2.brep:",
+        ["DB71826294559251"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo105-e2.brep:",
         // CTO908_topo106-n.brep: native 'OP:SetTolerance 1 a349625eb3fe96ad 3 14 12 0 6b56f1a48339d17b 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 b81877fa594ed399 3 14 12 0 6b56f1a48339d17b 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["2EF9EE235C7E0348"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo106-n.brep:",
+        ["2EF9EE235C7E0348"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo106-n.brep:",
         // CTO909_IR2_TuyoPipe20.brep: native 'ToV4 1 3cfa296d90e1c920 4 6 4 4 fd474ba930136191 4 655ddef787e63364
         // cbf29ce484222325' port 'ToV4 1 231ccc1d88ec9759 4 6 4 4 fd474ba930136191 4 655ddef787e63364 cbf29ce484222325'
-        ["B13E3FDF4996B7C6"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO909_IR2_TuyoPipe20.brep:",
+        ["B13E3FDF4996B7C6"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO909_IR2_TuyoPipe20.brep:",
         // CTS22022-2.rle: native 'OP:SetTolerance 1 06bfc76858de22e5 4 6 4 0 9e8df08afb3eb522 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 7989653aa4fc6071 4 6 4 0 9e8df08afb3eb522 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["CF61A44E2AEF1FED"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTS22022-2.rle:",
+        ["CF61A44E2AEF1FED"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): CTS22022-2.rle:",
         // SIL.brep: native 'OP:SetTolerance 1 ecc42fd9072c6e94 6 24 24 0 9e8df08afb3eb522 0 cbf29ce484222325 cbf29ce484222325'
         // port 'OP:SetTolerance 1 1c006d02731daf09 6 24 24 0 9e8df08afb3eb522 0 cbf29ce484222325 cbf29ce484222325'
-        ["FE54A8AD24D617FA"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): SIL.brep:",
+        ["FE54A8AD24D617FA"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): SIL.brep:",
         // arx.rle: native 'ToV4 1 4e37f1abf1cc6113 5 15 11 1 08d93d07b5793aa3 1 14f03c5f9693ec13 cbf29ce484222325' port 'ToV4
         // 1 d253997fd399c071 5 15 11 1 08d93d07b5793aa3 1 14f03c5f9693ec13 cbf29ce484222325'
-        ["BBF132D3DE62F8D4"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): arx.rle:",
+        ["BBF132D3DE62F8D4"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): arx.rle:",
         // arx.rle: native 'OP:SetTolerance 1 7294f99c8b747fa8 1 4 4 0 07d01707b497e58f 0 cbf29ce484222325 cbf29ce484222325'
         // port 'OP:SetTolerance 1 d620733a9e730e75 1 4 4 0 07d01707b497e58f 0 cbf29ce484222325 cbf29ce484222325'
-        ["C2960C09CB1CACB4"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): arx.rle:",
+        ["C2960C09CB1CACB4"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): arx.rle:",
         // arx.rle: native 'OP:BSplineRestriction 1 92b6cae0cad26614 1 4 4 1 09058207b59eeacd 1 d0b6ac94a1ec2b16
         // cbf29ce484222325' port 'OP:BSplineRestriction 1 9aad7efebae29e14 1 4 4 1 09058207b59eeacd 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["60A55735940DECFF"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): arx.rle:",
+        ["60A55735940DECFF"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): arx.rle:",
         // cts17785-part.rle: native 'OP:SetTolerance 1 dbac56e763f4fb10 3 5 3 0 6b56f1a48339d17b 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 9404bbe3d5dada44 3 5 3 0 6b56f1a48339d17b 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["CB500E9BFBED4367"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): cts17785-part.rle:",
+        ["CB500E9BFBED4367"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): cts17785-part.rle:",
         // cts20960b.rle: native 'OP:SetTolerance 1 440c4c80ce575be9 7 14 9 0 161b7687a68ec487 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 877efdb59312ab09 7 14 9 0 161b7687a68ec487 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["ADDF3001283D532D"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): cts20960b.rle:",
+        ["ADDF3001283D532D"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): cts20960b.rle:",
         // cts40185_ailette.rle: native 'OP:SetTolerance 1 b1ecf7a700e6c475 10 20 12 0 d3f330c406206d0c 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 a76fd948c602da79 10 20 12 0 d3f330c406206d0c 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["AA700FDEA057C0E3"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): cts40185_ailette.rle:",
+        ["AA700FDEA057C0E3"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): cts40185_ailette.rle:",
         // err_f_2.rle: native 'OP:SetTolerance 1 9a4a64be6cc11627 1 12 12 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 c90f233a0b106b8d 1 12 12 0 07d01707b497e58f 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["F805DDC126BF5572"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): err_f_2.rle:",
+        ["F805DDC126BF5572"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): err_f_2.rle:",
         // ger60039a.brep: native 'OP:SetTolerance 1 7ec72b6389491a21 11 24 15 0 46a8fe1669196f13 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 7e9ec30b40972288 11 24 15 0 46a8fe1669196f13 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["401F29DB269AD89A"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): ger60039a.brep:",
+        ["401F29DB269AD89A"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): ger60039a.brep:",
         // ger60041a.rle: native 'OP:SetTolerance 1 ee6aaca4cdfda192 11 24 15 0 46a8fe1669196f13 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 dfba55d12c69dfff 11 24 15 0 46a8fe1669196f13 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["870BAD4D23545C92"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): ger60041a.rle:",
+        ["870BAD4D23545C92"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): ger60041a.rle:",
         // heal-Face1.rle: native 'ToV4 1 822e59bfe169a0dc 2 6 2 1 08d93d07b5793aa3 1 14f03c5f9693ec13 cbf29ce484222325' port
         // 'ToV4 1 1376f40f5c55f4eb 2 6 2 1 08d93d07b5793aa3 1 14f03c5f9693ec13 cbf29ce484222325'
-        ["A7A7C67CAAB9C512"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): heal-Face1.rle:",
+        ["A7A7C67CAAB9C512"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): heal-Face1.rle:",
         // ma-test2.rle: native 'ToV4 1 04cac4f6ca556598 2 6 2 1 08d93d07b5793aa3 1 14f03c5f9693ec13 cbf29ce484222325' port
         // 'ToV4 1 38a61297efca0a59 2 6 2 1 08d93d07b5793aa3 1 14f03c5f9693ec13 cbf29ce484222325'
-        ["88A7846961BE2BA5"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): ma-test2.rle:",
+        ["88A7846961BE2BA5"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): ma-test2.rle:",
         // pro12903a.rle: native 'OP:SetTolerance 1 b03a487f94ddbf04 1 6 6 0 29339f8e6836abd1 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 e203e80cef9b0cc1 1 6 6 0 29339f8e6836abd1 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["5C29B4ADEE0108D0"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pro12903a.rle:",
+        ["5C29B4ADEE0108D0"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): pro12903a.rle:",
         // pro14621_b.rle: native 'OP:SetTolerance 1 3a11a87f80eddb39 7 15 10 0 161b7687a68ec487 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 c2d26c27a7ad3486 7 15 10 0 161b7687a68ec487 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["8FA521554E655B62"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pro14621_b.rle:",
+        ["8FA521554E655B62"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): pro14621_b.rle:",
         // pro15042.rle: native 'OP:SetTolerance 1 f714b2bc2dfeb4b4 10 32 24 0 d3f330c406206d0c 0 cbf29ce484222325
         // cbf29ce484222325' port 'OP:SetTolerance 1 cd5db50929ae4c16 10 32 24 0 d3f330c406206d0c 0 cbf29ce484222325
         // cbf29ce484222325'
-        ["31D7AEA940F99181"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pro15042.rle:",
+        ["31D7AEA940F99181"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): pro15042.rle:",
         // sphereETR.rle: native 'ToV4 1 dc602c52770556d8 2 6 2 3 985b5b2468e78999 2 7f63ad0fcf747b0a cbf29ce484222325' port
         // 'ToV4 1 e366b5dd9939ac41 2 6 2 3 985b5b2468e78999 2 7f63ad0fcf747b0a cbf29ce484222325'
-        ["93F81952BE441F24"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sphereETR.rle:",
+        ["93F81952BE441F24"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): sphereETR.rle:",
     };
 
     private static string Metadata(string theKey) =>
@@ -495,7 +495,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
     public void Sequences_and_operators_AsNativeOCCT()
     {
         // The engine's routines called as native OCCT's are, from no public operation: the test is their boundary, and
-        // watches for a fit kept past its tolerance, which native keeps without a word (decisions 11306, 5002)
+        // watches for a fit kept past its tolerance, which native keeps without a word (decisions 2797, 2990)
         using InexactFits.Scope fits = InexactFits.Watch();
         global::Kerf.Engine.Healing.Process.OperLibrary.Init();
         var aByName = new Dictionary<string, string>(StringComparer.Ordinal);

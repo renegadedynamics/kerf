@@ -75,7 +75,7 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
     // Mutators (internal: see docs/translation-rules.md)
 
     /// <summary>
-    /// Opens the sides asked, saying why: the one way a box is opened (<see cref="BoxOpening"/>, decision 12701). A fallback
+    /// Opens the sides asked, saying why: the one way a box is opened (<see cref="BoxOpening"/>, decision 2977). A fallback
     /// is reported as it is made, so a box that is the whole space, or open on a side, where its thing is finite is never silent.
     /// </summary>
     internal void Open(BoxSides sides, BoxOpening because)

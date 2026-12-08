@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Decision 12304, round 6: how much of an arc edge a 2D fillet or chamfer leaves, or how far past it it runs, is
+/// Decision 2884, round 6: how much of an arc edge a 2D fillet or chamfer leaves, or how far past it it runs, is
 /// measured along the arc. Round 5 measured the straight line from the corner, which on a semicircle chamfered from both
 /// ends all but to its middle said 1.57 of its 15.7 was left. Each case's true gap is worked out here apart from the code
 /// under test: a chamfer's distances are along the arc, so it leaves the arc's length less the two; a fillet's tangent

@@ -281,10 +281,10 @@ public class Geom2dAPIOracleTests(ITestOutputHelper output)
         }
     }
 
-    // Decision 6003 (upstream 3270746444): the intersection's error flag says whether the last solve failed, where native's
+    // Decision 2964 (upstream 3270746444): the intersection's error flag says whether the last solve failed, where native's
     // stayed set after one failure and every later section point was skipped
     private const string CrossingsAfterAFailedSolve =
-        "decision 6003 (upstream 3270746444): a failed solve no longer skips the section points after it, so the port finds crossings native's sticky error flag skipped";
+        "decision 2964 (upstream 3270746444): a failed solve no longer skips the section points after it, so the port finds crossings native's sticky error flag skipped";
 
     // The known items and where the recording's item ends (KERF_TAPE_POINTS, from the base f96dabdeb)
     private static readonly (string Item, Tape.TapePoint End)[] s_twoCurvesKnown =
@@ -299,7 +299,7 @@ public class Geom2dAPIOracleTests(ITestOutputHelper output)
     public void Geom2dAPI_InterCurveCurve_TwoCurves()
     {
         var anOracle = new Oracle(output, 20261031);
-        // Known items (decision 5006): each runs in port-only mode, its comparisons made with its snapshot
+        // Known items (decision 2994): each runs in port-only mode, its comparisons made with its snapshot
         foreach ((string anItem, Tape.TapePoint anEnd) in s_twoCurvesKnown)
         {
             Tape.KnownItem(anItem, anEnd, CrossingsAfterAFailedSolve);
@@ -308,7 +308,7 @@ public class Geom2dAPIOracleTests(ITestOutputHelper output)
         var aKinds = new Dictionary<string, int>();
         for (int c = 0; c < Pairs; c++)
         {
-            // An item each (decision 5006), so a pair a decision moved is listed as known
+            // An item each (decision 2994), so a pair a decision moved is listed as known
             Tape.Item($"#{c}", () =>
             {
                 CurveSpec aS1 = RandomCurve(anOracle, 10);

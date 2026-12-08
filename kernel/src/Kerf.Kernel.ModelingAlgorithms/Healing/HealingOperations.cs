@@ -181,7 +181,7 @@ public static class HealingOperations
 
                 unify.Build();
                 // Only tidying: a unification that moved the shape's boundary, which merging faces can where their curves on the
-                // surface are fitted, fails, carrying what it made (decision 5904)
+                // surface are fitted, fails, carrying what it made (decision 2823)
                 if (!Kerf.Booleans.Unified.Kept(input, unify.Shape(), () => Validity.LargestTolerance(input) + options.LinearTolerance))
                 {
                     moved = unify.Shape();
@@ -463,7 +463,7 @@ public static class HealingOperations
                 continue;
             }
 
-            // A point the solid check couldn't decide: its own code and the point (decision 9502)
+            // A point the solid check couldn't decide: its own code and the point (decision 2942)
             (DiagnosticCode code, string message) = status == StatusCheck.UndecidedPoint && check is SolidCheck { Undecided: { } undecided }
                 ? (undecided.Code, undecided.Message)
                 : Describe(status);

@@ -234,7 +234,7 @@ public static class ShapeFactory
                 {
                     wire.Add(list[i]);
                     // OCCT's builder leaves out an edge that doesn't meet the wire and is done again once a later one does:
-                    // the wire would come back without it (decision 13401)
+                    // the wire would come back without it (decision 3000)
                     if (wire.Error() == WireError.DisconnectedWire)
                     {
                         return Result<Wire>.Failure(NotConnected(list, i));
@@ -317,7 +317,7 @@ public static class ShapeFactory
     /// <summary>A piece of a periodic curve or surface spanning less of its parameter than the kernel resolves
     /// (<see cref="Tolerances.Parametric"/>, 1e-9, for curves and surfaces in space): <c>construction.piece-too-short</c>.
     /// OCCT takes a piece that short for the whole curve (a whole circle for 5e-10 of one); the kernel refuses it
-    /// (decision 12001). A range that is empty, or a whole number of periods, within rounding is still the whole curve.</summary>
+    /// (decision 2859). A range that is empty, or a whole number of periods, within rounding is still the whole curve.</summary>
     public static DiagnosticCode PieceTooShort { get; } = new("construction.piece-too-short");
 
     /// <summary>Some edges' 3D curves couldn't be computed from their curves on faces: <c>construction.curves-3d-incomplete</c>.</summary>
@@ -707,7 +707,7 @@ public static class ShapeFactory
         return gaps.Length > 0 && double.IsFinite(gaps.Min()) ? diagnostic.WithValue("gap", gaps.Min()) : diagnostic;
     }
 
-    // The engine's failures as a failed result, and approximations kept past their tolerance as a warning (decision 11306)
+    // The engine's failures as a failed result, and approximations kept past their tolerance as a warning (decision 2797)
     private static Result<T> Guarded<T>(Func<Result<T>> run)
     {
         try

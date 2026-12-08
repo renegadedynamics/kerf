@@ -1,4 +1,4 @@
-// The records of the four operations that kept none (Swarf's request 27(a), the rest; decision 32710): a shell, a
+// The records of the four operations that kept none (Swarf's request 27(a), the rest; decision 2763): a shell, a
 // thickening, a sweep and a tapered extrusion. Each count below is worked out by hand from the shape, then asked of
 // Select.New, Select.Last and "made by", alone and in a chain.
 using Kerf.Geometry;
@@ -57,7 +57,7 @@ public class HistoryRecordsTests
         var shell = Ops.Offset(box, 2, new Ops.OffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
         // The box's five faces kept inside, five offset outside, the rim, and a round at each of the 8 edges and 4 corners
         // that the five faces outside meet at below the rim. The rim lies beside the opening, not on it, so it is new too
-        // (the owner's ruling, decision 32715)
+        // (the owner's ruling, decision 2758)
         Assert.Equal(23, shell.Faces().Count);
         Assert.Equal(5 + 8 + 4 + 1, shell.Faces(Select.New).Value.Count);
         Assert.DoesNotContain(shell.Faces(Select.New).Value, f => Inner(f) && f.GeomType == GeomType.Plane && !Near(f.Center().Z, 10));
@@ -104,7 +104,7 @@ public class HistoryRecordsTests
         // Outwards, the box's five faces are kept inside and the shell's walls are offset from them outside: the shell's
         // (rule B), with the rounds at the 8 edges and 4 corners below the rim. The rim lies wholly beside the opening, and
         // the owner ruled it the shell's, derived from the opening, an exception to rule B keyed on the shell growing
-        // outwards (decision 32715): 18, as Select.Last says
+        // outwards (decision 2758): 18, as Select.Last says
         var box = new Box(20, 20, 20);
         var top = box.Faces().Single(f => Near(f.Center().Z, 10));
         var shell = Ops.Offset(box, 2, new Ops.OffsetOptions { Openings = [top] }).Value;

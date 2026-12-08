@@ -6,7 +6,7 @@ using Kerf.Modeling;
 using OffsetOperations = Kerf.Offsets.OffsetOperations;
 
 /// <summary>
-/// Offsets that left a face's offset out and returned a valid solid, quietly wrong (decision 7601): each now fails with
+/// Offsets that left a face's offset out and returned a valid solid, quietly wrong (decision 2901): each now fails with
 /// <c>offset.face-left-out</c>, naming what was left out, or with <c>offset.faces-meet</c> ahead of it where two flat faces
 /// have met; and offsets where a face rightly goes still build.
 /// </summary>

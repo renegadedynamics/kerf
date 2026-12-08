@@ -8,7 +8,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// <c>Edge.FromCurves</c>: one edge carrying its curve on two surfaces, which faces built on them share with no sewing
-/// (decision 3208), and <c>construction.curves-apart</c> where a curve on a surface isn't the edge's.
+/// (decision 2927), and <c>construction.curves-apart</c> where a curve on a surface isn't the edge's.
 /// </summary>
 public class EdgeFromCurvesTests
 {

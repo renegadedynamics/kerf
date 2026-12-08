@@ -15,7 +15,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// Decision 6301 (perf finding 10): <c>SolidExplorer.OtherSegment</c> keeps each face's point-surface extrema, whose sample
+/// Decision 2745 (perf finding 10): <c>SolidExplorer.OtherSegment</c> keeps each face's point-surface extrema, whose sample
 /// grid of the whole surface depends on the face alone, for the face's next point, where it made a new one for every face and
 /// point. Every point of the classifier's sweep is classified the same both ways, by the same route, and the extrema kept give
 /// the same solutions, bit for bit, as new ones.
@@ -174,7 +174,7 @@ public class KeptExtremaTests(ITestOutputHelper output)
 
     /// <summary>
     /// BRepExtrema's distance from a C0 edge to a face asks the face's extrema at each end of the edge's C1 intervals: one
-    /// ExtPF initialised with the face and performed for each end gives each what a new one does, bit for bit (decision 6301).
+    /// ExtPF initialised with the face and performed for each end gives each what a new one does, bit for bit (decision 2745).
     /// </summary>
     [Fact]
     public void A_kept_face_extrema_gives_each_vertex_what_a_new_one_does()

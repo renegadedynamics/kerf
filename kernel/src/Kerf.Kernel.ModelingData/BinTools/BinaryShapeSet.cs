@@ -36,7 +36,7 @@ internal class BinaryShapeSet : ShapeSetBase
     private readonly IndexedSet<Shape> _shapes = new(ShapeHasher.Instance);
     private readonly BinaryLocationSet _locations = new();
     private readonly BrepBuilder _builder = new();
-    // Kerf: the budget of a read through Kerf.Exchange, or null (decisions 5101 and 5103)
+    // Kerf: the budget of a read through Kerf.Exchange, or null (decisions 2694 and 2696)
     private BrepReadBudget? _budget;
     private readonly BinarySurfaceSet _surfaces = new();
     private readonly BinaryCurveSet _curves = new();
@@ -383,7 +383,7 @@ internal class BinaryShapeSet : ShapeSetBase
     /// <summary>
     /// Clears the set and reads one written by <see cref="Write(Stream, ProgressRange)"/>. The shapes are frozen.
     /// If the stream has no header line of a known version, writes a message to the console and returns, as OCCT does.
-    /// (In a read through <c>Kerf.Exchange.Brep.Read</c>, the line is kept for the read's failure instead, decision 6204.)
+    /// (In a read through <c>Kerf.Exchange.Brep.Read</c>, the line is kept for the read's failure instead, decision 2690.)
     /// </summary>
     /// <exception cref="FailureException">The stream isn't a binary shape set OCCT can read; for input that can't be
     /// read safely, a <see cref="StreamFormatErrorException"/>.</exception>
@@ -503,7 +503,7 @@ internal class BinaryShapeSet : ShapeSetBase
             _shapes.Add(s);
 
             // Kerf: untrusted input: cap the nesting, which recursive writers and explorers follow; in a read through
-            // Kerf.Exchange, the walk of a list of millions hears the cancellation (decision 6203)
+            // Kerf.Exchange, the walk of a list of millions hears the cancellation (decision 2689)
             int depth = 1, listed = 0;
             for (var its = new Iterator(s, false, false); its.More(); its.Next())
             {
@@ -561,7 +561,7 @@ internal class BinaryShapeSet : ShapeSetBase
             if (!ss.IsNull)
             {
                 // Kerf: in a read through Kerf.Exchange, counted before it is added, the cancellation heard within an
-                // entry (decisions 6201, 6203)
+                // entry (decisions 2687, 2689)
                 _budget?.ChargeSubShape();
                 AddShapes(ref s, ss);
             }
@@ -586,7 +586,7 @@ internal class BinaryShapeSet : ShapeSetBase
             if (t == ShapeType.Face)
             {
                 Face f = ShapeCasts.Face(s);
-                // Kerf: in a read through Kerf.Exchange, counted first and heard by the cancellation (decisions 5101, 5103)
+                // Kerf: in a read through Kerf.Exchange, counted first and heard by the cancellation (decisions 2694, 2696)
                 if (_budget is not null)
                 {
                     _budget.ChargeFaceFinishing(f);
@@ -1136,7 +1136,7 @@ internal class BinaryShapeSet : ShapeSetBase
                                     break;
                                 }
 
-                                // Kerf: the update, the continuity and the range each walk the edge's curves (decision 5101)
+                                // Kerf: the update, the continuity and the range each walk the edge's curves (decision 2694)
                                 _budget?.ChargeEdgeCurves(e, Locations().Location(l));
                                 if (closed)
                                 {

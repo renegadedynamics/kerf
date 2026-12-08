@@ -10,9 +10,9 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 5051: a shape's box as far as it is known (<see cref="ShapeBox"/>, the shapes' <c>CheckedBoundingBox</c>):
+/// Decision 2679: a shape's box as far as it is known (<see cref="ShapeBox"/>, the shapes' <c>CheckedBoundingBox</c>):
 /// known, only an enclosure, or unknown, with the reason; its size throws where it isn't known; worked out once and kept
-/// with a frozen shape's geometry; and reading it reports nothing to any scope open. Decision 5052: Kerf's default mesh
+/// with a frozen shape's geometry; and reading it reports nothing to any scope open. Decision 2680: Kerf's default mesh
 /// options cope with a box that isn't known. Every kind of fallback the kernel has is tried: a face that can't be evaluated
 /// where its tight box reads it (an offset across an apex, a cusp's grid), a face with no finite box at all (a surface that
 /// can't be evaluated over a hole in its range), and a face on a whole plane, which is unbounded by what it is.
@@ -202,7 +202,7 @@ public class ShapeBoxTests
         }
     }
 
-    // Decision 5052: Kerf's defaults, where the box isn't known
+    // Decision 2680: Kerf's defaults, where the box isn't known
     [Fact]
     public void The_default_mesh_options_are_todays_where_the_box_is_known()
     {
@@ -273,7 +273,7 @@ public class ShapeBoxTests
     [Fact]
     public void A_picture_with_an_estimated_deflection_carries_the_warning()
     {
-        // The holed face meshes to no triangles (its surface can't be evaluated over the hole), said since decision 5201;
+        // The holed face meshes to no triangles (its surface can't be evaluated over the hole), said since decision 2742;
         // beside a sphere, the picture is of the sphere, with both warnings
         Shape both = Compound.Create([Holed(), Sphere()]).AsShape();
         Result<RgbaImage> picture = both.Render(Camera.Isometric);
@@ -285,7 +285,7 @@ public class ShapeBoxTests
     [Fact]
     public void A_picture_of_a_face_that_meshes_to_nothing_fails()
     {
-        // An empty picture, as a success with only the estimate's warning, before decision 5201
+        // An empty picture, as a success with only the estimate's warning, before decision 2742
         Result<RgbaImage> picture = Holed().Render(Camera.Isometric);
         Assert.True(picture.IsFailure);
         Assert.Equal(Mesher.MeshFailed, picture.Error!.Code);

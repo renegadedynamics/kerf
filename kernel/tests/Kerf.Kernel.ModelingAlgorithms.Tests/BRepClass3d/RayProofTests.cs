@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// Swarf's request 43 (decision 9501): the classifier's ray grazed a thread's flank, its face's intersector missed the
+/// Swarf's request 43 (decision 2941): the classifier's ray grazed a thread's flank, its face's intersector missed the
 /// crossing, and a point a hundredth into the groove read IN. The crossings of the ray with each B-spline or Bézier face
 /// nearer than the one that decided are now proved (<see cref="RayProof"/>).
 /// </summary>

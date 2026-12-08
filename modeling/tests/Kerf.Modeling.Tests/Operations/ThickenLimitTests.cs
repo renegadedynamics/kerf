@@ -76,8 +76,8 @@ public class ThickenLimitTests
     [Fact]
     public void A_pointed_cone_inwards_up_to_its_wide_end()
     {
-        // Refused outright by decision 2582; built in halves as outwards (decision 6804), this centred cone (so moved: decision
-        // 6803) among them, up to where its rim's normal meets the axis, 5 / cos(α) from it
+        // Refused outright by decision 2582; built in halves as outwards (decision 2818), this centred cone (so moved: decision
+        // 2817) among them, up to where its rim's normal meets the axis, 5 / cos(α) from it
         var side = FacesOf(new Cone(5, 0, 10), GeomType.Cone);
         double limit = 5 / Math.Cos(Math.Atan(0.5));
         foreach (var under in new[] { 0.1, 2, 5, limit - 1e-6 })
@@ -180,7 +180,7 @@ public class ThickenLimitTests
     [Fact]
     public void A_pointed_cones_side_outwards_across_its_tip()
     {
-        // Swarf's request 68 (decision 6801): a success reaching the whole space, with a volume of 3.7e102; now the thick cone
+        // Swarf's request 68 (decision 2709): a success reaching the whole space, with a volume of 3.7e102; now the thick cone
         // with its sharp tip, the cone built in two halves where OCCT can't close it whole
         var side = Solid.MakeCone(10, 0, 20).Faces().Single(f => f.GeomType == GeomType.Cone);
         var thick = Thicken(side, 2).Value;
@@ -188,7 +188,7 @@ public class ThickenLimitTests
         Assert.Equal(1671.27663, thick.Volume, 4);
         Assert.Equal(20 + 2 / Math.Sin(Math.Atan(0.5)), thick.Bounds().Max.Z, 1e-5);
         Assert.Equal(SharpTip(10, 20, 0.1), Thicken([side], 0.1).Value.Volume, 6);
-        // Inwards too, built in halves (decision 6804): the cone carried down its axis
+        // Inwards too, built in halves (decision 2818): the cone carried down its axis
         Assert.Equal(SharpTip(10, 20, -2), Thicken(side, -2).Value.Volume, 6);
         Assert.Equal(1168.6218053, Thicken(side, -2).Value.Volume, 6);
         // Its tip down; and one made by turning a line that meets the axis, whose normal faces the axis, so outwards is negative
@@ -247,7 +247,7 @@ public class ThickenLimitTests
         for (int i = 0; i < p.Length; i++)
             moment += (p[i].R * p[(i + 1) % 4].Z - p[(i + 1) % 4].R * p[i].Z) * (p[i].R + p[(i + 1) % 4].R) / 6;
         Assert.Equal(Math.PI / 2 * Math.Abs(moment), Thicken(round, 1).Value.Volume, 6);
-        // Inwards, built in halves split through its middle (kernel decision 6804, which refused it as half a cone was): the
+        // Inwards, built in halves split through its middle (kernel decision 2818, which refused it as half a cone was): the
         // cone carried up its axis 1 / sin(10°), the quarter of its section turned
         (double R, double Z)[] q = [(0, 0), (rim, 10), (rim - c, 10 + s), (0, 1 / s)];
         double inwards = 0;

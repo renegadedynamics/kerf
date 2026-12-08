@@ -58,7 +58,7 @@ internal sealed class TreeReader
     public string? Error { get; private set; }
 
     /// <summary>
-    /// The last reading's warnings, what was skipped (Kerf, decision 4805: a code each, and the mesh and primitive, from 0,
+    /// The last reading's warnings, what was skipped (Kerf, decision 2816: a code each, and the mesh and primitive, from 0,
     /// or -1 where none applies).
     /// </summary>
     public IReadOnlyList<(string Code, string Message, int Mesh, int Primitive)> Warnings => _warnings;

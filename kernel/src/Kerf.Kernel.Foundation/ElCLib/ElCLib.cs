@@ -117,7 +117,7 @@ internal static class ElCLib
 
     /// <summary>
     /// Kerf: whether the piece from U1 to U2 of a periodic range [UFirst, ULast] is one the parameters resolve, judged
-    /// on the span asked for, U2 − U1, before any reduction into the period (decision 12001). <see cref="AdjustPeriodic"/>
+    /// on the span asked for, U2 − U1, before any reduction into the period (decision 2859). <see cref="AdjustPeriodic"/>
     /// widens a piece shorter than Preci to the whole period. That is right for the same parameter twice (U2 = U1
     /// exactly: the whole curve, as OCCT's callers give a closed edge's vertex twice; two different parameters, even
     /// one unit in the last place apart, are a piece, as a band of nothing taken from the period, 2 units in its last
@@ -143,7 +143,7 @@ internal static class ElCLib
         }
         double span = u2 - u1;
         // The kernel's own callers, logged over its tests, give no positive span under 1e-6 but their tests' short
-        // pieces: none relies on two parameters a little apart meaning the whole curve (decision 12001, round 3)
+        // pieces: none relies on two parameters a little apart meaning the whole curve (decision 2859, round 3)
         return span <= 0 || span >= preci;
     }
 
@@ -151,7 +151,7 @@ internal static class ElCLib
     /// Kerf: <see cref="AdjustPeriodic"/> for a trimmed curve or surface, keeping the span asked for where it is shorter
     /// than the period. Reducing large parameters into the period costs their rounding, which can take a short span
     /// below Preci, where AdjustPeriodic widens it to the whole period: a piece of 3.5e-10 at 1e5·2π became the whole
-    /// circle with nothing said. The span kept, the edge builder judges it (decision 12001).
+    /// circle with nothing said. The span kept, the edge builder judges it (decision 2859).
     /// </summary>
     public static void AdjustPeriodicKeepingSpan(double uFirst, double uLast, double preci, ref double u1, ref double u2)
     {

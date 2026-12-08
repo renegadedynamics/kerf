@@ -241,9 +241,9 @@ public class MadeByTests
     [Fact]
     public void AShellsRecordKeepsWhatCameThroughItItsMakers()
     {
-        // The kernel's shell names the faces it doesn't open as kept (decision 32710), so made-by answers through it: the walls
+        // The kernel's shell names the faces it doesn't open as kept (decision 2763), so made-by answers through it: the walls
         // kept and the rim are the box's, and the walls offset inside from them the shell's, as their sources are still there
-        // (rule B, decision 32715)
+        // (rule B, decision 2758)
         var box = new Box(20, 20, 20);
         var top = box.Faces().Single(f => Near(f.Center().Z, 10));
         var shell = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [top] }).Value;

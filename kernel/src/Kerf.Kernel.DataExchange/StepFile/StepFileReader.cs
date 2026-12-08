@@ -122,7 +122,7 @@ internal static class StepFileReader
         {
             if ((nr & 0xFFF) == 0)
             {
-                Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 7006)
+                Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 2890)
             }
             fileDataModel.GetRecordDescription(out string ident, out string typrec, out int nbarg);
             undirec.SetRecord(nr, ident, typrec, nbarg);

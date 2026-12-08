@@ -65,11 +65,11 @@ public static class Sweeps
     /// A sweep through several sections that passes further from one of them than its tolerance, a warning on the sweep it
     /// keeps: <c>construction.sweep-misses-section</c>, its values <c>largest</c> (the furthest a sample of a section is from
     /// the sweep), <c>tolerance</c> and <c>section</c> (that section's place among them, from 1). Each section is sampled
-    /// and measured after the sweep is built (decision 11801); a sweep that couldn't be measured says so with this code,
+    /// and measured after the sweep is built (decision 2917); a sweep that couldn't be measured says so with this code,
     /// without <c>largest</c>. Each sample's figure is at least its true distance, so a sample within the tolerance is proved
     /// within it, and <c>largest</c> may overstate; but the samples are evidence, not proof, between them: a sweep that
     /// strays from a section only there isn't seen, so no warning doesn't prove the sweep passes through every section
-    /// (decision 12202).
+    /// (decision 2914).
     /// </summary>
     public static DiagnosticCode SweepMissesSection { get; } = new("construction.sweep-misses-section");
 
@@ -80,7 +80,7 @@ public static class Sweeps
     /// area, so it holds at any size, and a sliver at 1e-6 of a right angle still passes.
     /// </summary>
     /// <remarks>Kerf: given <paramref name="inverted"/>, a volume that comes out less than nothing is that problem too: a loft or
-    /// a sweep that turns inside out where it crosses itself (decision 10207), as a closed ring of five hexagons lofted to
+    /// a sweep that turns inside out where it crosses itself (decision 2866), as a closed ring of five hexagons lofted to
     /// -2,670.</remarks>
     private static Diagnostic? EnclosesNothing(in Shape shape, string what, DiagnosticCode? inverted = null)
     {
@@ -214,7 +214,7 @@ public static class Sweeps
             throw new KernelArgumentOutOfRangeException(nameof(options), endRadius, "The end radius must be zero or more.");
         }
         MakerOutcome.Positive(options.Tolerance, nameof(options));
-        // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+        // Kerf (decision 2797): watched for approximations kept past their tolerance, as every public boundary is
         CoordinateSystem axes = new(frame);
         return InexactFits.Watched(() => Helix(axes, radius, endRadius, pitch, height, options));
     }
@@ -332,15 +332,15 @@ public static class Sweeps
                 return MakerOutcome.Done(pipe, inputs, () => StatusDiagnostics.ToDiagnostic(pipe.GetStatus()));
             }
             // The swept surface is OCCT's approximation, kept whatever its error, which widens the edges' tolerances to
-            // match: honest, but silent, so an error past the tolerance asked is said (decision 11303)
+            // match: honest, but silent, so an error past the tolerance asked is said (decision 2793)
             if (pipe.ErrorOnSurface() > options.Tolerance)
             {
                 InexactFits.Report(pipe.ErrorOnSurface(), options.Tolerance, "the swept surface");
             }
             // A sweep through several sections is measured against each, as nothing in OCCT's algorithm makes sure it passes
-            // through them (decision 11801); a single section is where the sweep starts, so it does
+            // through them (decision 2917); a single section is where the sweep starts, so it does
             Diagnostic? misses = sections.Length > 1 ? MissedSection(pipe, options.Tolerance) : null;
-            // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 10207)
+            // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 2866)
             EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs),
                                         Warnings: misses is null ? default : [misses]);
             return options.CheckResult ? outcome with { Valid = true } : outcome;
@@ -365,7 +365,7 @@ public static class Sweeps
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // The sweep is built; that it couldn't be measured is said, and it is kept, as an approximation that couldn't
-            // be proved is (decision 11303). No figure: a diagnostic's values are finite
+            // be proved is (decision 2793). No figure: a diagnostic's values are finite
             return Diagnostic.Warning(SweepMissesSection, FormattableString.Invariant(
                     $"The sweep couldn't be measured against its sections, so it may not pass through them: {e.Message}"))
                 .WithValue("tolerance", tolerance);
@@ -380,7 +380,7 @@ public static class Sweeps
     }
 
     // The solid's caps, the faces bounded by the sweep's first and last sections alone: a section at an end lies in its cap,
-    // so measured against it the sweep's own end would never be seen to stray (decision 11801)
+    // so measured against it the sweep's own end would never be seen to stray (decision 2917)
     private static HashSet<Shape> Caps(MakePipeShell pipe, in Shape swept)
     {
         var ends = new HashSet<Shape>(ShapeHasher.Instance);
@@ -481,7 +481,7 @@ public static class Sweeps
         {
             throw new KernelArgumentException("A loft needs at least two sections.", nameof(sections));
         }
-        // The sections as the loft matched them, for the check of its result (decision 5001)
+        // The sections as the loft matched them, for the check of its result (decision 2989)
         IReadOnlyList<Shape>? matched = null;
         return EngineOperation.Run<Shape>(range =>
         {
@@ -510,7 +510,7 @@ public static class Sweeps
            made => SurfaceFolds.Problem(made, LoftFolds, "loft", LoftAdvice, meshed: options.Ruled)
                    ?? Validity.Problem(made, "The loft's result")
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", LoftFolds) : null)
-                   // last, so that a loft refused above keeps the reason given there (decision 5001)
+                   // last, so that a loft refused above keeps the reason given there (decision 2989)
                    ?? SurfaceFolds.MirroredProblem(made, matched, LoftFolds, "loft", LoftAdvice));
     }
 
@@ -577,7 +577,7 @@ public static class Sweeps
     /// A sweep's history: OCCT's, plus where the first and last sections are in the result. The sweep places a copy of each
     /// profile on the spine (decision 926), so the first profile's edges and vertices at the start of the result are copies
     /// OCCT's history names nowhere, and a record would call them new: each is modified into its copy at the start, and
-    /// the last profile's generates its copy at the end (Swarf's request 27; decision 32710). A copy is found through what
+    /// the last profile's generates its copy at the end (Swarf's request 27; decision 2763). A copy is found through what
     /// OCCT does name: the edge of the first section that bounds a face the profile's edge generated, the vertex of it
     /// that ends an edge the profile's vertex generated. Where that isn't exactly one, nothing is added, and the record
     /// leaves the profile's edge unnamed, as before.

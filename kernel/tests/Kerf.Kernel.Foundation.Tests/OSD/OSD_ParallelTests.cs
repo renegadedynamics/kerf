@@ -294,7 +294,7 @@ public class OSD_ParallelAdditionsTest
 
     private static readonly AsyncLocal<object?> Held = new();
 
-    // A finished loop keeps nothing of the flow that started it (decision 11406's round 3). A request for a helper that no
+    // A finished loop keeps nothing of the flow that started it (decision 2755's round 3). A request for a helper that no
     // pool thread took before the loop ended stays queued, holding the loop; the loop held the caller's execution context,
     // and with it every AsyncLocal of that flow: an operation's history log, and through it its operands and their sources'
     // lineages, kept alive by a ticket left in the pool's queue. Here the finished loop is held as such a ticket holds it,

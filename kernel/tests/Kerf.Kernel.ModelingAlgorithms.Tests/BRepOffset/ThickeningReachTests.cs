@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// How far a thickening may reach, from the shape's own geometry (decision 6801; Swarf's request 68): the thickness with round
+/// How far a thickening may reach, from the shape's own geometry (decision 2709; Swarf's request 68): the thickness with round
 /// joins; with mitred ones the thickness times the sharpest of a cone's tip, a mitre between two faces and a corner of three.
 /// A result past it is wrong, said at a cone's apex only where the face that passed it comes to one.
 /// </summary>

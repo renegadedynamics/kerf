@@ -6,7 +6,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The checks a mesh's solid passes before it is returned (decision 3801) are live: a solid made wrong on purpose, its
+/// The checks a mesh's solid passes before it is returned (decision 2803) are live: a solid made wrong on purpose, its
 /// tolerances not carrying a merged face's deviation, fails Kerf's validity check, and a solid that isn't the mesh's
 /// fails the volume check.
 /// </summary>

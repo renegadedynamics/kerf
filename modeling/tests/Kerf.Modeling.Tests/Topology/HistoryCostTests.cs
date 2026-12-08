@@ -1,4 +1,4 @@
-// What a part keeps for its history (decision 32713): who made each sub-shape is shared between the sub-shapes credited
+// What a part keeps for its history (decision 2756): who made each sub-shape is shared between the sub-shapes credited
 // alike, and where a sub-shape came from is held weakly, so a part doesn't keep the geometry its steps rebuilt, while
 // Trace, asked with a maker that holds it, answers as before.
 using System.Runtime.CompilerServices;
@@ -105,7 +105,7 @@ public class HistoryCostTests
     [Fact]
     public void AQueryCostsALookupASubShapeNotAnIndexOfTheWholePart()
     {
-        // The review's case (decision 32713): each query had indexed every sub-shape of the part again, about seven times
+        // The review's case (decision 2756): each query had indexed every sub-shape of the part again, about seven times
         // what it cost when the lineage held a dictionary. Now each kind is indexed once, kept weakly, and made-by makes
         // nothing a sub-shape whose maker is known. The bounds are about twice what the base allocated
         var (plate, rounded) = Holed();

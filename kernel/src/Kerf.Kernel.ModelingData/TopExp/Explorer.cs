@@ -55,7 +55,7 @@ internal struct Explorer
     private ShapeType _toFind;
     private ShapeType _toAvoid;
     private bool _hasMore;
-    // Kerf: whether the walk hears the cancellation in force, and the levels entered since (decision 7006)
+    // Kerf: whether the walk hears the cancellation in force, and the levels entered since (decision 2890)
     private bool _hearCancel;
     private int _entered;
 
@@ -83,7 +83,7 @@ internal struct Explorer
 
     /// <summary>
     /// Kerf: an explorer as <see cref="Explorer(in Shape, ShapeType, ShapeType)"/> that, with <paramref name="hearCancel"/>,
-    /// hears the cancellation in force every 256 shapes it enters or passes over (decisions 7006 and 5103): a walk that
+    /// hears the cancellation in force every 256 shapes it enters or passes over (decisions 2890 and 2696): a walk that
     /// finds little, such as one for the vertices outside every edge, or one for solids among a million faces, otherwise
     /// passes every place of a large shape with nothing to check between.
     /// </summary>
@@ -190,7 +190,7 @@ internal struct Explorer
                 }
                 else
                 {
-                    // Kerf: a child passed over is composed with its parent's placement too (decision 5103)
+                    // Kerf: a child passed over is composed with its parent's placement too (decision 2696)
                     if (_hearCancel && (++_entered & 0xFF) == 0)
                     {
                         Cancellation.ThrowIfRequested();

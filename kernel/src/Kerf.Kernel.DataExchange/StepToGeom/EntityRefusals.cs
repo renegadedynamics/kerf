@@ -1,4 +1,4 @@
-// New in Kerf (lane U2, decisions 5701 and 5702): the entities a STEP read's translation refused, with why, for the read
+// New in Kerf (lane U2, decisions 2956 and 2957): the entities a STEP read's translation refused, with why, for the read
 // to name. Not a port.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
@@ -8,7 +8,7 @@ namespace Kerf.Engine.Exchange.Step;
 
 /// <summary>
 /// The entities of the STEP data that the translation refused to make, each with why: a B-spline whose data can't be a
-/// spline's (decision 5701), and an element of a geometric set that made nothing (decision 5702). OCCT returns no curve
+/// spline's (decision 2956), and an element of a geometric set that made nothing (decision 2957). OCCT returns no curve
 /// or surface for these and, outside a solid, leaves only a warning in the transient process, which no read reports, so
 /// a free curve went missing without a word. In force for one read (<see cref="Enter"/>), on the flow of execution that
 /// reads, as <see cref="ReadBudget"/> is; outside a read a refusal is noted nowhere and the translation is as before.

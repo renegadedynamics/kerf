@@ -29,13 +29,13 @@ namespace Kerf.Kernel.Oracle.Tests;
 public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposable
 {
     // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
-    // decision 5006), with its cause
+    // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         // scene 9 (common): ExtendFace of face 1: the port's result differs from native OCCT's
-        ["AA66F46048590E15"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): scene 9 (common): ExtendFace of face 1: the port's result differs from native OCCT's",
+        ["AA66F46048590E15"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): scene 9 (common): ExtendFace of face 1: the port's result differs from native OCCT's",
         // scene 9 (common): ExtendFace of face 2: the port's result differs from native OCCT's
-        ["EF569ED0ADD4529E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): scene 9 (common): ExtendFace of face 2: the port's result differs from native OCCT's",
+        ["EF569ED0ADD4529E"] = "decision 2950, analytic loose boxes enclose their arcs (41aa2c690): scene 9 (common): ExtendFace of face 2: the port's result differs from native OCCT's",
     };
 
     private const int Scenes = 96;

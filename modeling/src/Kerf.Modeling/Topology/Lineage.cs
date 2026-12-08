@@ -26,7 +26,7 @@ internal sealed class HistoryStep
     // never both
     private object? _more;
 
-    /// <summary>A move step's step and what the object moved was made through: its keys are the step's, refined by its mark (decision 32716).</summary>
+    /// <summary>A move step's step and what the object moved was made through: its keys are the step's, refined by its mark (decision 2759).</summary>
     // Its mark is the move step itself, with no index (Mark), made when read, so the record holds no copy of it
     internal sealed record Move(HistoryStep Of, ImmutableArray<HistoryStep> Ancestors);
 
@@ -54,7 +54,7 @@ internal sealed class HistoryStep
 
     /// <summary>
     /// Which step this is in the order they were made, across threads: a step made after another can't have been among what
-    /// that one was made through (decision 32716).
+    /// that one was made through (decision 2759).
     /// </summary>
     public long Serial { get; }
 
@@ -196,7 +196,7 @@ internal class HeldOrigins
     public static HeldOrigins Of(ImmutableArray<Shape> origins) =>
         origins.IsEmpty ? None : new([.. origins.Select(o => new WeakShape(o))]);
 
-    /// <summary>How the sub-shape was derived, where it was (decision 32716): kept here so the pair is one object.</summary>
+    /// <summary>How the sub-shape was derived, where it was (decision 2759): kept here so the pair is one object.</summary>
     public virtual Derivation? Derived => null;
 
     /// <summary>These origins, for a sub-shape derived as <paramref name="derived"/>: the weak references shared.</summary>
@@ -237,8 +237,8 @@ internal class HeldOrigins
 /// </para>
 /// <para>
 /// Made as it is read and while an operation works out its lineage, not kept: a lineage keeps each sub-shape's
-/// <see cref="CreditSet"/>, shared, and its origins only where they aren't the sub-shape itself (decision 32713), and its
-/// derivation where it has one (decision 32716).
+/// <see cref="CreditSet"/>, shared, and its origins only where they aren't the sub-shape itself (decision 2756), and its
+/// derivation where it has one (decision 2759).
 /// </para>
 /// </remarks>
 internal sealed class Credit
@@ -289,11 +289,11 @@ internal sealed class Credit
     /// <summary>What a lineage kept beside its set, as read (its origins, its derivation, or both): carried on as it is where unchanged.</summary>
     internal object? Tail { get; }
 
-    /// <summary>How it was derived, if it was (decision 32716): read from a lineage, or worked out by the step that made it.</summary>
+    /// <summary>How it was derived, if it was (decision 2759): read from a lineage, or worked out by the step that made it.</summary>
     internal Derivation? Derived { get; }
 
     /// <summary>
-    /// Where it was first, as keys (decision 32716): one, or several where it was merged from several. Read only by a reader
+    /// Where it was first, as keys (decision 2759): one, or several where it was merged from several. Read only by a reader
     /// asked for keys (<see cref="Lineage.Reader(bool, bool)"/>); default otherwise, and empty for a sub-shape whose identity starts
     /// at the step reading it (one that came from a shape with no record).
     /// </summary>
@@ -301,7 +301,7 @@ internal sealed class Credit
 
     /// <summary>
     /// Whether its key was shared, where it stood, by another sub-shape of the same object: the same object given twice, so
-    /// which of them it is can't be told (decision 32716, round 4).
+    /// which of them it is can't be told (decision 2759, round 4).
     /// </summary>
     internal bool Shared { get; }
 
@@ -460,11 +460,11 @@ internal enum CreditRule
 /// its sub-shapes back, as <see cref="ModelShape.History"/>'s readers do.
 /// </para>
 /// <para>
-/// What it keeps costs little (decision 32713): a credit per sub-shape is a reference to a shared <see cref="CreditSet"/>
+/// What it keeps costs little (decision 2756): a credit per sub-shape is a reference to a shared <see cref="CreditSet"/>
 /// and, where it didn't come from itself or was derived, to its origins and its <see cref="Derivation"/>, in an array in
 /// the order of the result's tracked sub-shapes (<see cref="ModelHistory.TrackedSubshapes"/>), which a reader indexes when
 /// it starts. Where a carried sub-shape was first (its <see cref="SubKey"/>) is a number a sub-shape beside that, its step
-/// read from its credit set (decision 32716).
+/// read from its credit set (decision 2759).
 /// </para>
 /// </remarks>
 internal sealed class Lineage
@@ -473,7 +473,7 @@ internal sealed class Lineage
     // Every sub-shape a copy, by Step, of the same sub-shape of another lineage (a pattern's copy, that lineage the source
     // placed where the copy is), where it is one
     private Lineage? CopiedFrom => (_rare as Rare)?.Copied;
-    // What few lineages have, kept apart so the many don't pay a field for each (decision 32718): the credit of all of it
+    // What few lineages have, kept apart so the many don't pay a field for each (decision 2761): the credit of all of it
     // where the step recorded nothing, what every sub-shape keeps beside its credit where they all keep the same (an
     // extrusion of a shape with no record), and the lineage a pattern's copy copies, with the move that placed it
     private sealed record Rare(Credit? Unrecorded, object? EveryTail, HistoryStep? BornAs, Lineage? Copied, CopyPath? CopiedAt = null);
@@ -501,7 +501,7 @@ internal sealed class Lineage
     // (kept with the entries: a lineage with none counts them, Counted)
     // For each kind, its sub-shapes in the result and where each is among them: made when first read, for that kind only,
     // and kept only until the collector wants the memory. A query then costs a lookup a sub-shape, as when the lineage
-    // held a dictionary for good, while what a part keeps for good stays the array (decision 32713)
+    // held a dictionary for good, while what a part keeps for good stays the array (decision 2756)
     // For a lineage with entries, each kind's index, kept weakly; for one without, where each kind starts (Counted): one
     // field, as a lineage never needs both
     private object? _cache;
@@ -563,7 +563,7 @@ internal sealed class Lineage
     // origins where they aren't the sub-shape itself, its derivation, or both: see Split)
     private readonly record struct Entry(CreditSet? Set, object? Tail);
 
-    // A lineage's entries, kept small (decision 32718): a sub-shape's credit set as its place in a table of the lineage's
+    // A lineage's entries, kept small (decision 2761): a sub-shape's credit set as its place in a table of the lineage's
     // distinct sets (a byte each where there are fewer than 255, two bytes else), and what it keeps beside that in an array
     // only where some sub-shape keeps something
     private sealed class Entries
@@ -727,7 +727,7 @@ internal sealed class Lineage
     /// <summary>
     /// This lineage for its object moved, where every sub-shape is its step's own and derived from nothing (a primitive's):
     /// the same credits, keyed by a move step of the step, so the copy is told from the original as cheaply as any key is
-    /// kept (decision 32716, round 4); null for any other, whose moves refine its keys by a path instead.
+    /// kept (decision 2759, round 4); null for any other, whose moves refine its keys by a path instead.
     /// </summary>
     internal Lineage? MovedAsItsOwn()
     {
@@ -870,7 +870,7 @@ internal sealed class Lineage
     /// own. An input sub-shape with no credit is unknown from this step on.
     /// </summary>
     /// <remarks>
-    /// How each sub-shape was derived (decision 32716): one kept or rebuilt keeps its derivation; one that is new links to
+    /// How each sub-shape was derived (decision 2759): one kept or rebuilt keeps its derivation; one that is new links to
     /// every input sub-shape the record says it was generated from, or was rebuilt from where the step consumed it (an
     /// extrusion's caps, a cut's hole walls), each by its key and how; one the record names nowhere is unrecorded where the
     /// step was given anything, and derived from nothing where it wasn't.
@@ -885,7 +885,7 @@ internal sealed class Lineage
     /// <param name="given">Whether the step was given anything with a lineage, so what it names nowhere is unrecorded.</param>
     /// <param name="bornAs">The step a sub-shape whose identity starts here is keyed by, if not <paramref name="step"/>.</param>
     /// <param name="madeFromGone">Input sub-shapes whose images of their own kind are the step's though the sub-shapes are gone
-    /// from the result (an outward shell's openings: the owner's exception to rule B, decision 32715).</param>
+    /// from the result (an outward shell's openings: the owner's exception to rule B, decision 2758).</param>
     public static Lineage Of(HistoryStep step, ImmutableArray<HistoryStep> ancestors, ModelHistory record, Shape result,
                              Func<Shape, Credit?> creditOf, CreditRule rule, ImmutableArray<HistoryStep> gaps, bool given = true,
                              HistoryStep? bornAs = null, IEnumerable<Shape>? madeFromGone = null)
@@ -1040,7 +1040,7 @@ internal sealed class Lineage
         // An edge the step made and named nowhere, where it bounds exactly two faces, one the step made from what the record
         // names (a fillet's round, a chamfer's face) and one it kept or rebuilt: that is where the two meet, so it is derived
         // from both, between them (DerivationKind.Between). Found from the faces it bounds, not the geometry (decision
-        // 32717); an edge bounding one face twice (a seam), more than two, two new ones, or one the record names nowhere,
+        // 2760); an edge bounding one face twice (a seam), more than two, two new ones, or one the record names nowhere,
         // stays unrecorded
         if (rule == CreditRule.Carry && unrecorded is not null)
         {
@@ -1154,7 +1154,7 @@ internal sealed class Lineage
         bool StillThere(Shape sub) => present.Contains(sub) || record.Modified(sub).Any(present.Contains);
 
         // Where a result sub-shape was first: the keys of what it is the same sub-shape as, or of the credit it carries
-        // A source split into several pieces here refines each piece's keys by a mark of its own (decision 32716, round 4), so
+        // A source split into several pieces here refines each piece's keys by a mark of its own (decision 2759, round 4), so
         // the pieces are told apart from here on, through every step that keeps them
         ImmutableArray<SubKey> BornKeys(Named? named, Credit? carriedFrom, int at)
         {
@@ -1264,7 +1264,7 @@ internal sealed class Lineage
     private readonly record struct Source(Shape Sub, Credit Credit, bool Same, int Operand, bool Unknown);
 
     // The input sub-shapes that named a result sub-shape: nearly always one, held inline, so a step's lineage builds no list
-    // for each of its sub-shapes (decision 32718)
+    // for each of its sub-shapes (decision 2761)
     private struct Named(Source first)
     {
         public readonly Source First = first;
@@ -1311,9 +1311,9 @@ internal sealed class Lineage
 
     // Where each sub-shape was first, packed into as few bits an entry as this lineage's keys need: the place of the key's
     // step among the ancestors and its index, as one number, with the two sentinels below them. A part's history keeps one
-    // of these a step, so an int an entry was most of what derivation cost (decision 32718)
+    // of these a step, so an int an entry was most of what derivation cost (decision 2761)
     // Packs a key as one number against a lineage's ancestors (its step's place among them, its index) and a table of the
-    // paths its keys are refined by (moves, splits: decision 32716, round 4), the path's place in the table times the number
+    // paths its keys are refined by (moves, splits: decision 2759, round 4), the path's place in the table times the number
     // of ancestors added to the step's: BornElse where it doesn't fit
     private sealed class KeyPacker(ImmutableArray<HistoryStep> ancestors)
     {
@@ -1354,7 +1354,7 @@ internal sealed class Lineage
     }
 
     // The keys of the few sub-shapes whose keys can't be kept as one number (merged from several, or first had by a step not
-    // among the ancestors), each set named by its place among them, which the sub-shape's born bits hold (decision 32718).
+    // among the ancestors), each set named by its place among them, which the sub-shape's born bits hold (decision 2761).
     // Each key is packed as a lone one is wherever it can be, a number each, in one array with where each set starts, and a
     // set is kept whole only where one of its keys can't be packed: a merged sub-shape's keys are carried into every copy of
     // it (the image rule), so whole keys, three words each and an array a set, cost more than the copies' keys had
@@ -1507,7 +1507,7 @@ internal sealed class Lineage
     /// <param name="back">Maps a sub-shape of <paramref name="before"/> to where this lineage recorded it.</param>
     /// <param name="result">The shape after it.</param>
     /// <param name="path">The refinement of every sub-shape's key the object had, and, for a transformation that makes a copy
-    /// to be used beside the original (a mirror, a scale, a turn), a move's mark after it (decision 32716, round 4).</param>
+    /// to be used beside the original (a mirror, a scale, a turn), a move's mark after it (decision 2759, round 4).</param>
     public Lineage Through(ModelHistory record, Shape before, Func<Shape, Shape> back, Shape result, CopyPath? path = null)
     {
         // What it makes is keyed apart from what the step's first result had, by a step of its own

@@ -215,7 +215,7 @@ public partial class ExchangeTests
     {
         // A box's STEP data with one vertex's point changed to an identifier the data doesn't have (the kernel's
         // decision 2308): the import said nothing, and gave whatever the kernel made of it; then an empty model with the
-        // warning; now a failure saying why, with the warning (the kernel's decision 13501)
+        // warning; now a failure saying why, with the warning (the kernel's decision 3001)
         var stream = new MemoryStream();
         Assert.True(Exporters3D.ExportStep(new Box(10, 10, 10), stream).IsSuccess);
         string step = Encoding.ASCII.GetString(stream.ToArray());
@@ -258,7 +258,7 @@ public partial class ExchangeTests
     [Fact]
     public void StepOfNoProductFailsSayingSo()
     {
-        // Data that parses but holds nothing to read was an empty assembly, a success (the kernel's decision 13501)
+        // Data that parses but holds nothing to read was an empty assembly, a success (the kernel's decision 3001)
         const string step = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\n"
                             + "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 3 1 1 1 }'));\nENDSEC;\nDATA;\n"
                             + "#1=CARTESIAN_POINT('',(0.,0.,0.));\n#2=KERF_UNHEARD_OF('');\nENDSEC;\nEND-ISO-10303-21;\n";
@@ -333,7 +333,7 @@ public partial class ExchangeTests
     [Fact]
     public void StepPastTheNodeLimitIsRefusedBeforeItsModelIsBuilt()
     {
-        // Each placing of a shared part is a node, counted before any is built (the kernel's decision 7004)
+        // Each placing of a shared part is a node, counted before any is built (the kernel's decision 2888)
         var part = Kerf.Exchange.ModelNode.Part(Block().AsShape(), "block");
         var model = Kerf.Exchange.ModelNode.Assembly([.. Enumerable.Range(0, 5).Select(i =>
             Kerf.Exchange.ModelNode.Assembly([part], $"at {i}", new Kerf.Topology.Placement(Kerf.Geometry.Transform3D.Translation(new Kerf.Geometry.Vector3D(20 * i, 0, 0)))))]);
@@ -383,7 +383,7 @@ public partial class ExchangeTests
     [Fact]
     public void BrepPastTheWalkLimitIsRefusedNamingTheImportLimit()
     {
-        // Each listing of the shell is walked again (the kernel's decision 5101): 1,000 listings pass a limit of 10,000 steps
+        // Each listing of the shell is walked again (the kernel's decision 2694): 1,000 listings pass a limit of 10,000 steps
         var data = BrepListingTheShell(1_000);
 
         var read = Importers.ImportBrep(new MemoryStream(data));
@@ -398,7 +398,7 @@ public partial class ExchangeTests
     [Fact]
     public void BrepPastTheSubShapesLimitIsRefusedNamingTheImportLimit()
     {
-        // The solid lists its shell 1,000 times: 1,000 names in one entry, each built as it is read (the kernel's decision 6201)
+        // The solid lists its shell 1,000 times: 1,000 names in one entry, each built as it is read (the kernel's decision 2687)
         var data = BrepListingTheShell(1_000);
 
         var refused = Importers.ImportBrep(new MemoryStream(data), new ImportOptions { Limits = new ImportLimits(MaxSubShapes: 500) });
@@ -418,7 +418,7 @@ public partial class ExchangeTests
         Assert.Contains("'INCH'", text);
         Assert.DoesNotContain("PCURVE", text);
         inches.Position = 0;
-        // The model's millimetres are converted to inches (the kernel's decision 4704: they were labelled as inches, and read
+        // The model's millimetres are converted to inches (the kernel's decision 2707: they were labelled as inches, and read
         // back 25.4 times larger): read back in millimetres, the box is the box
         Check.AlmostEqual(10 * 20 * 30, Importers.ImportStep(inches).Value.Volume, 3);
     }
@@ -433,7 +433,7 @@ public partial class ExchangeTests
         stream.Position = 0;
         Assert.ThrowsAny<OperationCanceledException>(() => Importers.ImportStep(stream, cancellationToken: cancelled.Token));
         Assert.ThrowsAny<OperationCanceledException>(() => Exporters3D.ExportStep(Block(), new MemoryStream(), cancellationToken: cancelled.Token));
-        // The BREP importer gives the kernel's read its token, which it ignored before (the kernel's decision 5103)
+        // The BREP importer gives the kernel's read its token, which it ignored before (the kernel's decision 2696)
         Assert.ThrowsAny<OperationCanceledException>(() => Importers.ImportBrep(new MemoryStream(WrittenBrep(new Box(1, 1, 1))), cancellationToken: cancelled.Token));
     }
 
@@ -442,7 +442,7 @@ public partial class ExchangeTests
     {
         // 200,000 listings of the shell: about 26 million steps of the kernel's check of the placements, a second or so,
         // with the limit raised past them. Cancelled part-way through, the read stops soon after: the importer gives the
-        // kernel its token, which it didn't before (the kernel's decision 5103)
+        // kernel its token, which it didn't before (the kernel's decision 2696)
         var data = BrepListingTheShell(200_000);
         var options = new ImportOptions { Limits = new ImportLimits(MaxWalkSteps: 1_000_000_000) };
         using var cancel = new CancellationTokenSource();
@@ -534,7 +534,7 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStl(new Sphere(5), stream);
         stream.Position = 0;
-        // Past a limit is said as one, as the importers' documentation has it (the kernel's decision 4805)
+        // Past a limit is said as one, as the importers' documentation has it (the kernel's decision 2816)
         Assert.Equal("exchange.limit-exceeded", Importers.ImportStl(stream, options: new ImportOptions { Limits = new ImportLimits(MaxTriangles: 10) }).Error!.Code.Value);
         Assert.Equal("exchange.malformed", Importers.ImportStl(new MemoryStream("solid x\nfacet garbage"u8.ToArray())).Error!.Code.Value);
     }

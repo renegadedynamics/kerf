@@ -28,7 +28,7 @@ public static class Step
     public static DiagnosticCode EntitySkipped => ExchangeTree.EntitySkipped;
 
     /// <summary>
-    /// The error of a read of data that parsed but gave no shape, <c>exchange.nothing-done</c> (decision 13501): the data
+    /// The error of a read of data that parsed but gave no shape, <c>exchange.nothing-done</c> (decision 3001): the data
     /// holds no entities, or none of a type the reader supports, or no product or shape representation, or every root it
     /// holds gave nothing. The message says which, with how many roots and of what kinds where it holds any (the values
     /// <c>entities</c> and <c>roots</c>), and the warnings of what was left out come with it. A read that gives some shapes
@@ -45,20 +45,20 @@ public static class Step
 
     /// <summary>
     /// The warning of a read some of whose parts declare no length unit, so their lengths are read as millimetres:
-    /// <c>exchange.unit-missing</c> (decision 4704), naming them. Such a part may be 25.4 times too small, if it was drawn
+    /// <c>exchange.unit-missing</c> (decision 2707), naming them. Such a part may be 25.4 times too small, if it was drawn
     /// in inches. Every representation holding geometry is looked at, not only the roots'.
     /// </summary>
     public static DiagnosticCode UnitMissing { get; } = new("exchange.unit-missing");
 
     /// <summary>
     /// The warning of a read whose data declares more than one length unit, each part converted from its own:
-    /// <c>exchange.units-mixed</c> (decision 4704). <see cref="ModelNode.FileUnits"/> names them.
+    /// <c>exchange.units-mixed</c> (decision 2707). <see cref="ModelNode.FileUnits"/> names them.
     /// </summary>
     public static DiagnosticCode UnitsMixed { get; } = new("exchange.units-mixed");
 
     /// <summary>
     /// The warning of a read some of whose parts declare a length unit converted from another but given no name (a
-    /// <c>CONVERSION_BASED_UNIT('', …)</c>): <c>exchange.unit-unnamed</c> (decision 4804), one for each size of such
+    /// <c>CONVERSION_BASED_UNIT('', …)</c>): <c>exchange.unit-unnamed</c> (decision 2815), one for each size of such
     /// a unit, naming its parts, its <c>millimetres</c> value that size. Their lengths are converted by its factor, rightly;
     /// <see cref="ModelNode.FileUnits"/> holds it as the empty name. It isn't <see cref="UnitMissing"/>: the file says the
     /// unit, only not its name.
@@ -75,10 +75,10 @@ public static class Step
     /// <see cref="ReadLimits.MaxNodes"/> or <see cref="ReadLimits.MaxExpandedShapes"/>, counted before the work they bound);
     /// <c>exchange.external-references</c>; the reader's status (<c>exchange.invalid-data</c>…);
     /// <see cref="NothingDone"/> for data that parsed but gave no shape (no product or shape representation, every entity
-    /// of a type the reader doesn't support, or every root giving nothing: the message says which, decision 13501), with the
+    /// of a type the reader doesn't support, or every root giving nothing: the message says which, decision 3001), with the
     /// warnings of what was left out; or <c>engine.fault</c> where the reader met a fault of its
-    /// own, which is a bug in Kerf (decision 7005). A model that places a shared assembly or part in several places holds
-    /// one node for it, in each (decision 7004). The model's lengths are millimetres, converted from the
+    /// own, which is a bug in Kerf (decision 2889). A model that places a shared assembly or part in several places holds
+    /// one node for it, in each (decision 2888). The model's lengths are millimetres, converted from the
     /// units the data declares, which its root's <see cref="ModelNode.FileUnits"/> names. A model may come with warnings:
     /// <see cref="EntitySkipped"/> for entities left out, <see cref="InvalidFace"/> for faces the read's check found
     /// invalid, <see cref="UnitMissing"/> for data declaring no length unit, <see cref="UnitUnnamed"/> for one without a
@@ -201,7 +201,7 @@ public static class Step
         cancellationToken.ThrowIfCancellationRequested();
 
         // STEP holds solids and surfaces, not triangles: a mesh is written as the solid it bounds, its warnings with the
-        // result, or the write fails with the mesh's own code (Swarf's request 38, decision 3807). It wrote an empty
+        // result, or the write fails with the mesh's own code (Swarf's request 38, decision 2809). It wrote an empty
         // part before
         var meshWarnings = new List<Diagnostic>();
         Result<ModelNode> solids = MeshesAsSolids(model, meshWarnings);
@@ -269,7 +269,7 @@ public static class Step
     private static Result WriteSolids(ModelNode model, Stream stream, StepWriteOptions options, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         // The shapes' unit is the document's (XCAF's length unit, in metres); the file's is the writer's, which converts
-        // every length from the one to the other (decision 4704: the file was the shapes' numbers labelled in its unit)
+        // every length from the one to the other (decision 2707: the file was the shapes' numbers labelled in its unit)
         double millimetres = options.Unit.Millimetres();
         var shapesUnit = Units.GetLengthUnitByFactorValue(millimetres);
         var unit = Units.GetLengthUnitByFactorValue((options.FileUnit ?? options.Unit).Millimetres());
@@ -295,7 +295,7 @@ public static class Step
             _ => throw new KernelArgumentOutOfRangeException(nameof(options), options.Schema, "An unknown STEP schema."),
         };
         bool done;
-        // An approximation the translation keeps past its tolerance is said (decision 11303)
+        // An approximation the translation keeps past its tolerance is said (decision 2793)
         using InexactFits.Scope fits = InexactFits.Watch();
         try
         {
@@ -328,9 +328,9 @@ public static class Step
     /// The warning for entities the reader couldn't load or translate, so that what refers to them is missing from the
     /// model (decision 2308): those whose data failed its checks as the file was loaded, a reference to an entity that
     /// isn't in the file among them, those whose translation recorded a failure, and those the translation refused
-    /// (<paramref name="refused"/>: a B-spline whose data can't be a spline's, decision 5701, and an element of a
-    /// geometric set that made nothing, decision 5702). Where nothing is left of the model (<paramref name="empty"/>, the
-    /// read then failing, decision 13501), the warning says so (decision 2315). Null where there are none.
+    /// (<paramref name="refused"/>: a B-spline whose data can't be a spline's, decision 2956, and an element of a
+    /// geometric set that made nothing, decision 2957). Where nothing is left of the model (<paramref name="empty"/>, the
+    /// read then failing, decision 3001), the warning says so (decision 2315). Null where there are none.
     /// </summary>
     private static Diagnostic? SkippedEntities(CafReader reader, bool empty, EntityRefusals refused)
     {
@@ -358,7 +358,7 @@ public static class Step
         }
 
         // The entities the translation refused first, as each says why, where the failures of what refers to them say
-        // only that it wasn't made (decision 5701); an external file's are of its own data, not this file's numbers
+        // only that it wasn't made (decision 2956); an external file's are of its own data, not this file's numbers
         bool anyRefused = false;
         foreach ((Kerf.Engine.Foundation.Transient entity, string refusal) in refused.Refused)
         {
@@ -385,7 +385,7 @@ public static class Step
                 }
             }
         }
-        // The attribute records the reader passed over (decision 7005): an external file's by its own number and its name,
+        // The attribute records the reader passed over (decision 2889): an external file's by its own number and its name,
         // after the file's own, as the file read numbers none of them (review 1, S4)
         var external = new SortedSet<(string File, int Number)>(Comparer<(string File, int Number)>.Create(
             (x, y) => string.CompareOrdinal(x.File, y.File) is var byFile and not 0 ? byFile : x.Number.CompareTo(y.Number)));
@@ -414,7 +414,7 @@ public static class Step
     }
 
     /// <summary>
-    /// The warning for the external references whose stated format is none of STEP's (decision 5703): read as STEP, as
+    /// The warning for the external references whose stated format is none of STEP's (decision 2958): read as STEP, as
     /// the file's content decides (the owner's ruling E1), and said as information; or, were the reader to pass them over
     /// (<c>CafReader.ReadsExternFormat</c>), passed over with their parts empty. Null where there are none.
     /// </summary>
@@ -447,7 +447,7 @@ public static class Step
     }
 
     /// <summary>
-    /// The warning for the external references whose file gave no shape (decision 5705): a file that isn't STEP data, a
+    /// The warning for the external references whose file gave no shape (decision 2960): a file that isn't STEP data, a
     /// STEP file of no shape, a reference that names no file, or no part, or the file read itself, a ring of files, the
     /// budget of external files spent. Their parts are empty in the model, where OCCT leaves them so without a word. Null
     /// where there are none.
@@ -469,9 +469,9 @@ public static class Step
     }
 
     /// <summary>
-    /// Whether a part of the model holds a face, an edge or a vertex (decision 13501), where only a vertex was looked for
+    /// Whether a part of the model holds a face, an edge or a vertex (decision 3001), where only a vertex was looked for
     /// before, so a model of tessellated faces, which have none, was called empty: each node once, however often it is
-    /// placed (a model read shares them, decision 7004), where its compound of placed parts
+    /// placed (a model read shares them, decision 2888), where its compound of placed parts
     /// (<see cref="ModelNode.ToShape"/>) was explored before. A model of empty compounds, shells or solids holds nothing.
     /// </summary>
     private static bool HoldsShape(ModelNode model)
@@ -506,7 +506,7 @@ public static class Step
     }
 
     /// <summary>
-    /// The error of a read of data that parsed but gave no shape (<see cref="NothingDone"/>, decision 13501), saying why as
+    /// The error of a read of data that parsed but gave no shape (<see cref="NothingDone"/>, decision 3001), saying why as
     /// far as the data shows it: it holds no entities; every entity is of a type the reader doesn't support; it holds no
     /// product or shape representation to transfer; or its roots, how many and of what kinds, gave nothing, and how many
     /// of them failed, with the first failure's text. With the values <c>entities</c> and <c>roots</c>.
@@ -599,7 +599,7 @@ public static class Step
 
     /// <summary>
     /// The warning of data some of whose parts declare no length unit, read as millimetres (<see cref="UnitMissing"/>),
-    /// naming them, the first eight; null where every part declares one (decision 4704).
+    /// naming them, the first eight; null where every part declares one (decision 2707).
     /// </summary>
     private static Diagnostic? UnitMissingWarning(List<(string Part, string? Unit, double Millimetres)> declared)
     {
@@ -619,7 +619,7 @@ public static class Step
     /// <summary>
     /// The warnings of data some of whose parts declare a length unit without a name (<see cref="UnitUnnamed"/>): one for
     /// each size of such a unit, naming its parts (the first eight) with the size as <c>millimetres</c>, in the order the
-    /// sizes are first met; none where no part has one (decision 4804). Two unnamed units of different sizes are two
+    /// sizes are first met; none where no part has one (decision 2815). Two unnamed units of different sizes are two
     /// units, and each part is converted from its own.
     /// </summary>
     private static IEnumerable<Diagnostic> UnitUnnamedWarnings(List<(string Part, string? Unit, double Millimetres)> declared)
@@ -639,14 +639,14 @@ public static class Step
 
     /// <summary>
     /// The warning of data that declares more than one length unit, each part converted from its own
-    /// (<see cref="UnitsMixed"/>); null for one or none (decision 4704).
+    /// (<see cref="UnitsMixed"/>); null for one or none (decision 2707).
     /// </summary>
     private static Diagnostic? UnitsMixedWarning(ImmutableArray<string> units) => units.Length > 1
         ? Diagnostic.Warning(UnitsMixed, $"The STEP data uses more than one length unit ({string.Join(", ", units.Select(u => u.Length == 0 ? "one without a name" : u))}); each part is converted from its own.")
         : null;
 
     /// <summary>
-    /// The warning for edges on a periodic curve too short for the kernel to resolve (decision 12001): how many, and the
+    /// The warning for edges on a periodic curve too short for the kernel to resolve (decision 2859): how many, and the
     /// STEP identifiers of the first eight. Null where there are none.
     /// </summary>
     private static Diagnostic? ShortPieces(CafReader reader)
@@ -731,11 +731,11 @@ public static class Step
         }
 
         var indicator = new ProgressIndicator(cancellationToken, progress);
-        // What the read may expand one place at a time where the data shares a shape (decision 7003)
+        // What the read may expand one place at a time where the data shares a shape (decision 2887)
         using OperationContext.Scope budget = ReadBudget.Enter(limits.MaxExpandedShapes);
-        // The engine's own guards on a shape refuse the read, not an entity (decision 7008)
+        // The engine's own guards on a shape refuse the read, not an entity (decision 2892)
         using OperationContext.Scope inRead = ReadLimitExceededException.EnterRead();
-        // The entities the translation refuses, each with why, for the warning to name (decisions 5701 and 5702)
+        // The entities the translation refuses, each with why, for the warning to name (decisions 2956 and 2957)
         using OperationContext.Scope refusing = EntityRefusals.Enter();
         EntityRefusals refused = EntityRefusals.Current!;
         try
@@ -770,13 +770,13 @@ public static class Step
             }
 
             var document = new ExchangeDocument();
-            // An approximation the translation or its healing keeps past its tolerance is said (decision 11306)
+            // An approximation the translation or its healing keeps past its tolerance is said (decision 2797)
             using InexactFits.Scope fits = InexactFits.Watch();
             reader.Transfer(document, new ProgressIndicator(cancellationToken).Start());
             cancellationToken.ThrowIfCancellationRequested();
             Tree tree = document.ToTree();
             // The model's nodes counted before any is built, each shared one at every place it is placed: the same walk over
-            // the same tree as the build's, memoised (Swarf's request 70, decision 7004)
+            // the same tree as the build's, memoised (Swarf's request 70, decision 2888)
             (long nodes, int nesting) = ExchangeTree.Measure(tree);
             if (nesting > ModelNode.MaxNesting)
             {
@@ -791,10 +791,10 @@ public static class Step
 
             ModelNode? read = ExchangeTree.FromTree(tree, options.ProductNames, meshes: false, share: true);
             // A read that gives no shape fails, saying why, with the warnings of what was left out: an empty success looks to
-            // a caller like a valid model of nothing (the owner's ruling of 7 December 2026, decision 13501)
+            // a caller like a valid model of nothing (the owner's ruling of 7 December 2026, decision 3001)
             bool empty = read is null || !HoldsShape(read);
             // The length units the file declares, which every length read was converted from: every representation's that
-            // holds geometry, as a part in another unit, or in none, may sit under a root in millimetres (decision 4704)
+            // holds geometry, as a part in another unit, or in none, may sit under a root in millimetres (decision 2707)
             List<(string Part, string? Unit, double Millimetres)> declared = reader.Reader().GeometryLengthUnits();
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             ImmutableArray<Diagnostic> warnings =
@@ -821,7 +821,7 @@ public static class Step
         catch (Exception e) when (Diagnostic.IsKernelBug(e))
         {
             // A fault of the reader's own, met on data that is likely damaged: said with the fault's code, never thrown
-            // (Swarf's request 70, decision 7005)
+            // (Swarf's request 70, decision 2889)
             cancellationToken.ThrowIfCancellationRequested();
             return Result<ModelNode>.Failure(ExchangeTree.ReaderFault(e, "STEP"));
         }

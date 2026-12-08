@@ -43,6 +43,6 @@ internal class ImportRoot
            // Kerf: data nested too deep fails the read: caught here, its entity would just be missing (decision 1859)
            and not InsufficientExecutionStackException
            // Kerf: nor a read past its limits, its own or a guard of the engine's on a shape, which fails the read (Swarf's
-           // request 70, decisions 7003 and 7008)
+           // request 70, decisions 2887 and 2892)
            and not ReadLimitExceededException;
 }

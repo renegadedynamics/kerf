@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Measurement.Distance;
 
 /// <summary>
-/// Kerf (decision 11401): shapes that a screw motion carries into themselves, and the proved least distance between two of
+/// Kerf (decision 2750): shapes that a screw motion carries into themselves, and the proved least distance between two of
 /// them. A thread's flanks, crests and roots are ruled helicoids (a straight profile in a meridian, turned about an axis
 /// and risen a pitch a turn), built as B-splines ruled between two one-turn helices; its corners are helices. Each such
 /// shape, and anything on one (an edge on a flank), is a <see cref="Strip"/> of a <see cref="Screw"/>: a profile segment

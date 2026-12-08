@@ -8,7 +8,7 @@ using static Kerf.Geometry.Continuity;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// The approximators' deviation is proved, not sampled (decision 11306): a bound no less than the distance anywhere, so
+/// The approximators' deviation is proved, not sampled (decision 2797): a bound no less than the distance anywhere, so
 /// a fit is within only where it is, past where a point was found past, and otherwise unconfirmed. The review of
 /// 00656e80d's bump, a tenth high and 0.002 wide on a curve 10 long, of 40 simple spans, at degrees whose knots the
 /// sampled measure's breaks at C3 missed, and rational and surface bumps.

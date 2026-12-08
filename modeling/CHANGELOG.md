@@ -5,6 +5,1284 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 
 ## Unreleased
 
+## 0.10.0
+
+0.10.0 makes Kerf.Modeling fail one way and say more. An operation whose failure a caller should expect returns a
+`Result` with a code, its shapes and its numbers; exceptions are for misuse and cancellation; a query with no answer
+for a shape's kind is null. Many results that were wrong without a word are now right or fail, and each step can now
+say what it made. The kernel's changes reach this package too: see the kernel's CHANGELOG. Each entry under "In
+detail" names its decision.
+
+### New
+
+- **What each step made:** `FacesMadeBy`, `EdgesMadeBy` and `VerticesMadeBy` (with `MadeByIncluding`), `Trace`, and
+  `FacesDerivedFrom`, `EdgesDerivedFrom`, `VerticesDerivedFrom` and `ParentsOf` (with `DerivationKind`), through any
+  number of later steps (Swarf's request 27). `Select.New` and `Select.Last` now answer through shells, `Thicken`,
+  sweeps of a face, tapered extrusions, lofts, holes and 2D fillets.
+- **Holes into a part:** `Operations.CutHole`, `CutCounterBoreHole` and `CutCounterSinkHole`, at a location on the
+  part, to a depth or through.
+- **A controlled loft:** `Operations.ControlledLoft` with `LoftOptions` (connectors, seams, pairing, end conditions),
+  returning a `LoftedPart` with its `LoftReport`; its sections kept exactly, proved not to fold.
+- **Tapers:** a tapered `Extrude` has its sides ruled exactly and is shelled exactly; rounded corners
+  (`ExtrudeOptions.TaperCorners = TaperCorners.Rounded`); `ExtrudeOptions.TaperDeviationLimit` for lofted sides.
+- **Meshes as solids:** an STL's faces take part in `Subtract`, `Add`, `Common`, `Split`, the measures and `Distance`
+  as the solid they bound; `Operations.MeshToSolid` and `MakeMeshSolids` keep it.
+- **More:** `CheckedBounds()`; `ModelShape.Measure(Dimension?)`; `Operations.Hollow`; `Part.FilletSizeLimit` and
+  `ChamferSizeLimit`; `ImportOptions`; `ModelShape.FileUnits`; `edge.MeetsSmoothly(other)`;
+  `WarningScope.Diagnostics`; `Shell.SweepMulti`; `Selector.Step`s for every selection that takes plain values
+  (`NotOfGeomType`, `OfConvexity`, `Between`, `OrderByDistanceTo`, `GroupByConvexity` and others).
+- **Failures with their numbers and shapes:** `fillet.too-large` carries the most that fits as its `limit`;
+  `modeling.fillet-failed` names the edges at fault; `offset.faces-meet` names the two faces and the most that fits.
+  New codes include `modeling.taper-changes-shape`, `taper-not-offset`, `taper-inexact`, `taper-approximate`,
+  `taper-corner-unmet`, `hole-failed`, `hole-changed-solids`, `loop-not-closed`, `not-planar`, `not-split`,
+  `nothing-projected`, `box-not-known`, `box-not-finite`, `classification-unknown`, `selector-not-applicable`,
+  `not-measurable`, `foreign-selection`, `made-by-unknown`, `not-in-history`, `derivation-unrecorded` and
+  `derivation-ambiguous`.
+- **For hosts:** set `<TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>` in your program
+  until .NET fixes its JIT (the kernel's decision 2844).
+
+### Fixed: wrong results that are now right or fail
+
+Each of these was a success with no diagnostic.
+
+- A tapered `Extrude` past where its outline changes shape gave a solid crossing itself (a 20 × 10 profile, 149.56);
+  its lofted sides could be off their taper.
+- `Operations.Thicken` of a pointed cone's side outward gave a volume of 3.7e102; `Offset` of a box with a hole,
+  shrunk past the hole, kept no hole; a rounded taper offset whole was 0.4% too big; an offset of a part with a
+  drill-pointed hole was wrong at the cone's tip.
+- A loft that folds back on itself came back valid with a third of its volume, and a ring of sections matched
+  mirror-wise with a fifth; a sweep folding through its own axis was valid; a multi-section sweep along a spline missed
+  its middle sections.
+- `Operations.FullRound` rounded with a circle only near the touching one (109% off at 89.5°).
+- `Fillet` past a convex arc in a face beside its edges was up to 1,363 mm³ low, and `MaxFillet` overstated it;
+  corners shallower than 0.1 rad were left sharp; `Face.Chamfer2D` and `Wire.Chamfer2D` longer than their edge kept
+  the wrong shape; a 2D fillet or chamfer of another copy's vertices left the corners as they were.
+- `ExportStep` and `Export3mf` in inches wrote the millimeters labeled as inches, a part 25.4 times too large.
+- `ImportStl` read text with a bad vertex line as the triangles before it; exported meshes of a placed part were open
+  along its edges.
+- `Edges()`, `Faces()` and the other listings lost a sub-shape about once in 2³¹ pairs (an imported plate listed 18 of
+  19 edges); `ConnectedEdges(…, ContinuityLevel.C1)` missed smooth edges that both end at a vertex.
+- `IsInside` was true for a point in a cut thread's groove; `Subtract` and `Common` of spheres crossing near their
+  poles cut to nothing or gave the whole first sphere; a cut of a thread with its core could keep a column of
+  material.
+- `Distance`, `DistanceTo` and `ClosestPoints` near spline faces (0.12 for touching), and `Volume`, `Area` and lengths
+  on splines with short spans or extreme weights (up to 79% off).
+- `Bounds()` fell short of faces past their spline's knots, across a seam or with edges it can't read.
+- `Edge.Trim` of a piece of a circle shorter than 1e-9 of its parameter gave the whole circle; `Edge.TrimToLength`
+  past the end ran on or stopped short; `Wire.Trim` dropped a short piece of a long edge.
+- `Wire.Stitch` left out an edge of the other wire that didn't meet the wire so far; `ImportStep` of STEP data that
+  gave no shape returned an empty `Assembly` as a success.
+- `Faces(Select.Last)` asked from several threads at once could throw `NullReferenceException`.
+
+### Breaking changes
+
+These no longer compile or link; each says what to do instead.
+
+- `Faces(Select)`, `Edges(Select)`, `Vertices(Select)`, `Wires(Select)`, `Shells(Select)` and `Solids(Select)` return
+  a `Result<ShapeList<T>>`, failing with `modeling.no-history` on an object with no record; `Select.All` is gone and
+  `default(Select)` throws. Add `.Value` where the object has a record, or read `Error`; call `Faces()` for all.
+- The importers take an `ImportOptions? options` and the token last, and all return `Result<ModelShape>`:
+  `ImportBrep` gives a `Part`, `Sketch` or `Curve`, and `ImportStl` a `Sketch` of one face. Pass
+  `new ImportOptions { Limits = …, Name = … }`; take `read.Value.Shape`, or an STL's face as
+  `read.Value.SingleFace()`.
+- `ImportLimits`' constructor gains `MaxExpandedShapes`, `MaxPlacementItems`, `MaxWalkSteps` and `MaxSubShapes`, with
+  defaults: recompile, and add them to a deconstruction.
+- `Operations.MakeFace`, `MakeHull`, `FullRound`, `Section` and `Trace` return `Result<Sketch>`; `Split` and `Project`
+  return results; `Operations.BoundingBox` returns `Result<ModelShape>`; `MaxFillet` and `MaxChamfer` return
+  `Result<double>`; `Selector.Apply` returns `Result<ShapeList<Shape>>`. Read the result, or `.Value` where it can't
+  fail.
+- The forms of `Fillet`, `Chamfer` and `Draft` without a target are gone, and the target is an `IShape`: pass the part
+  first, `Fillet(part, part.Edges()…, r)`.
+- `Extrude`, `Revolve` and `Thicken` take an `IShape`, `Loft` an `IEnumerable<IShape>`, and `Add`, `Subtract` and
+  `Common` of a `Part`, `Sketch` or `Curve` `params IEnumerable<IShape>`, with operators of their own. One object or
+  shape needs no change; pass an `IEnumerable<Shape>` to the generic `Add<T>` or `Loft<T>`.
+- `Offset3D` is gone: `Operations.Offset(part, t, new OffsetOptions { Openings = [..faces] })`, or `Operations.Hollow`.
+- `SkipClean` is gone: set `Clean = false` in the operation's options.
+- `ModelingDiagnostics.TryGetInvalid(Exception, out Shape)` is gone:
+  `catch (ModelingException e) when (e.TryGetInvalid(out var invalid))`.
+- Queries with no answer are null where they threw: an edge's or wire's `Radius` (`double?`), `Center(CenterOf)`
+  (`Point3D?`), `Edge.ArcCenter` (`Point3D?`), `ConvexityOf(edge)` (`Convexity?`) and a curve's `Normal()`
+  (`Vector3D?`); a cylindrical face's `Length` and `Width` are null. Test for null.
+- `StlExportOptions`, `ThreeMfExportOptions` and `GltfExportOptions` lose `LinearDeflection` and `AngularDeflection`
+  (relative to each edge) for `Tolerance` in millimeters and `Angle` in radians (0.01 mm and 0.1 by default): write
+  `new StlExportOptions { Tolerance = 0.02 }`, or multiply a relative figure by the part's size.
+- `Hole`, `CounterBoreHole` and `CounterSinkHole` (and `MakeHole` and its kin) take a depth, which they always needed:
+  for a hole through a part, call `CutHole(part, [location], radius)` with no depth.
+- `Selector.ParallelTo` gains `Tolerance`, and `GroupByAxis` and `GroupByKey` `Digits` (optional); `Solid.ExtrudeTaper`
+  gains optional `deviationLimit`, `corners` and `roundedAt`: recompile.
+- `Location.Pow` throws `ArgumentException` for a power the location can't hold, where it wrapped to a wrong one.
+
+These compile but behave differently; each says what to do.
+
+- **Warnings:** a warning an operation's result carries no longer reaches the `Warnings.Capture()` scopes: read it from
+  the result. `Operations.Extrude` carries its steps' warnings on its result.
+- **Failures in place of .NET's exceptions:** many throws are now failed results or `ModelingException`s with codes
+  (`modeling.not-planar`, `face-failed`, `extrude-failed`, `limit-not-reached`, `path-not-joined`, `draft-failed`,
+  `fillet-failed`, `foreign-selection`, `not-measurable`, `selector-not-applicable`, and the kernel's
+  `construction.loft-sections-differ`). Catch `ModelingException`, or read the result.
+- **Undecided points:** `IsInside` throws `ModelingException` with `modeling.classification-unknown` where the kernel
+  can't decide, and the hole operations fail with it. Catch it where a point may lie on a curved face.
+- **Lofts and sweeps:** `Solid.MakeLoft`, `Shell.MakeLoft` and `Operations.Loft` fail `construction.loft-folds` where
+  the loft folds or its sections are matched mirror-wise, `modeling.not-planar` for a warped end section and
+  `result.invalid` for an invalid loft; sweeps fail `construction.sweep-folds`; `Solid.SweepMulti` with
+  `makeSolid: false` throws: call `Shell.SweepMulti`. Multi-section sweeps along splines change shape, passing through
+  their sections, and warn `modeling.sweep-warning` where they still miss one.
+- **Tapers:** a tapered `Extrude` fails `modeling.taper-changes-shape` (with the length that builds as its `bound`),
+  `taper-not-offset`, `taper-inexact` or `taper-corner-unmet` where it gave a wrong solid or threw
+  `InvalidOperationException`, and builds lofted sides within `TaperDeviationLimit` with `modeling.taper-approximate`.
+  Read the codes in place of catching.
+- **Fillets and chamfers:** a fillet past a convex arc fails, and `MaxFillet` is smaller; an edge a fillet or chamfer
+  would leave as it is fails, naming it; `Wire.Fillet2D` at an open wire's end fails `modeling.fillet-failed`, where it
+  threw `ArgumentException`. `FullRound` rounds exactly or fails `modeling.no-solution`; its geometry moves by the old
+  error.
+- **Offsets and shells:** results that were wrong fail with the kernel's `offset.face-left-out`, `offset.faces-meet`,
+  `offset.cone-apex` or `offset.mitre-not-straight` (a mitred `Kind.Intersection` offset of a curved face: use
+  `Kind.Arc`), or `modeling.offset-failed` from the shell check; a pointed part that isn't round at its point is
+  refused: make the thick part as one part less another, or round the point. `Offset2D` warns `offset.approximate`.
+- **Meshes:** `meshing.deflection-exceeded` comes on faces of any kind; `Triangulate()` of a part none of whose faces
+  meshes throws `ModelingException` (`meshing.failed`), and the exports refuse it. An STL's `Volume` is the volume its
+  triangles enclose (it was 0), and throws `ModelingException` (`mesh.open`) where they enclose none; an STL's sketch
+  refuses its own algebra: use `Operations.MeshToSolid`.
+- **Files:** `ExportStep` and `Export3mf` in another unit convert the lengths. `ImportStep` refuses a model of more
+  than 1,000,000 nodes (raise `ImportLimits.MaxNodes`), skips damaged colors and names with `exchange.entity-skipped`,
+  and warns of missing or mixed units. `ImportStl` refuses malformed text and coordinates that aren't finite or lie past
+  1e9 mm. `ImportBrep` refuses data past its new limits or with placements that aren't rigid. `ImportGltf` gives a face
+  of triangles for each part.
+- **Empty STEP imports:** `Importers.ImportStep` and `ImportStepAsync` fail with `exchange.nothing-done` where the data
+  gives no shape, saying why, where they returned an empty `Assembly`. Handle it as any failed import.
+- **Wires:** `Wire.Stitch` throws `ModelingException` with `construction.disconnected-wire`, naming the edge, where it
+  built a wire missing an edge. Use `Wire.Make(edges)`, which takes the edges in any order.
+- **Boxes:** `Bounds()` gives a box measured from a mesh where a face's box falls back, with
+  `measurement.box-measured` (or `measurement.box-fallback` where it can't be measured); its first read can take time
+  and be cancelled. `Operations.BoundingBox` fails `modeling.box-not-known` or `modeling.box-not-finite` where it
+  built a box of no known size.
+- **Distances:** a point or shape within 0.001 inside a solid is 0 away.
+- **History:** a pattern's copies are the pattern's; a copy is derived from what it copies placed again; a shell's
+  walls are its own; `ToSplines` drops the record; `Loft` and 2D `Fillet` and `Chamfer` keep records, and `MakeFace`
+  and `MakeRegions` a lineage, so `Select.New` and `FacesMadeBy` answer differently there.
+- **Smaller ones:** `Edge.Trim` refuses a piece of a periodic curve shorter than 1e-9 of its parameter
+  (`construction.piece-too-short`); `Edge.TrimToLength` past the end fails `measurement.length-past-end`; `Split` that
+  doesn't divide warns or fails `modeling.not-split`; `Project` fails `modeling.nothing-projected` where nothing
+  projects; `Hollow` of a part holding loose faces or curves fails `modeling.mixed-dimensions`; Booleans of spheres
+  crossing near their poles have new seams, so a selector counting circles there may see more.
+
+### Performance
+
+- **Quicker or leaner:** a part's history keeps 64% to 70% less (57% to 61% with every step's result held), with the
+  same answers; a ruled taper allocates 11% less than its loft did; a `Subtract` of a polyhedral solid of 100,000 faces
+  takes about 22 s, where it took 345 s (the kernel's classifier and check).
+- **Slower, for right answers:** a taper's checks 17% to 38% more bytes (lofted ones 41%); a taper's exact shell 1.6 to
+  11 times the bytes of the kernel's; the shell check (a box 4.8 to 7.4 MB, a filleted box 17 to 44 MB); `Solid.MakeLoft`
+  1.1 to 1.75 times; `ControlledLoft` a third to 1.5 times `Loft`'s bytes; meshing 5% to 10%; the first `Bounds()` of a
+  shape whose box falls back (0.13 to 0.26 s for a thickened cone's tip).
+- **Slower than 0.9.0 on whole models, with the same results:** `Hollow`, and `Offset` with `Openings`, check every shell
+  against its input, and the check re-measures planar faces' edge gaps each time: Bento's bottle example recalculates in
+  261 ms, where it took 68 (3.8 times). Fixes that keep every result the same are planned for 0.11.0. A part made of many
+  Booleans with several tools each takes 25% to 40% longer (the shaft gauge 40%, the enclosure 25%), and small parts
+  allocate 10% to 30% more, from history recorded through the chain.
+
+### In detail
+
+- **`CheckedBounds()`: a shape's box as far as it is known** (the kernel's decision 2679). On every shape and object, the
+  `Bounds()` twin, tight by default: a `ShapeBox` whose `Kind` is `Known`, `Enclosure` (a finite box that holds the shape
+  but may be larger) or `Unknown` (no finite box is known to hold it: a damaged face, a spline continued through a zero
+  of its weight, a face on a whole plane), with the reason. Its `Box` throws `measurement.box-unknown` where it isn't
+  known: an unknown box is never a figure. It is worked out once for the shape's geometry at its placement and kept, and
+  raises nothing into `Warnings`, so a cached box's warning can't land on whichever reader asked first; the reason is in
+  the value. `Bounds()` gives the same figures as before and raises the kernel's `measurement.box-fallback` each time it
+  is asked, now from the box kept, so asking it again costs nothing.
+- **`MeshTolerances.For` and `Triangulate()` with no tolerances cope with a box that isn't known** (the kernel's decision
+  2680; Swarf's request 66). Where the box is known the tolerance is today's to the bit. Where it is only an enclosure it
+  is 0.1% of that, and where no finite box is known 0.1% of the extent of the shape's edges (each by its tight box; an
+  edge with no finite box is left out, and counted), each raising the kernel's `meshing.deflection-estimated` saying the
+  figure and why; where no edge has a finite box either, `MeshTolerances.For` throws `meshing.deflection-unknown`: give
+  tolerances. They took 0.1% of the whole space before (3.46e97 for Swarf's damaged bowl, six triangles), without a
+  word. **Meshes that move:** only those of a shape whose box isn't known.
+- **Breaking: `Triangulate()` and `MeshTolerances.For` no longer raise `measurement.box-fallback`** where the shape's
+  box is only an enclosure or isn't known: they read the box through `CheckedBounds()`, which raises nothing. They raise
+  `meshing.deflection-estimated` instead, whose text ends with the box's reason and whose value `faces` is the reason's
+  count of faces fallen back. **What a caller does:** one that looked for `measurement.box-fallback` in `Warnings` after
+  `Triangulate()` looks for `meshing.deflection-estimated`, or asks `CheckedBounds()`. `Bounds()` still raises it.
+- **3MF and glTF exports write a part whose box isn't known when its mesh fits, and say so** (the kernel's decision
+  2682); they refused it as reaching infinity. The result carries the box's reason (`measurement.box-fallback`), and,
+  as STL's does, `meshing.faces-not-meshed` where the mesher reports a face of a part (any part) it couldn't mesh, which
+  3MF and glTF never said (a face it left without triangles without reporting it is said since the kernel's decision
+  2742).
+- **`BoundingBox()` holds a face whose range reaches past its spline surface's knots** (kernel decisions 2683 to
+  2685). Faces read from files often have pcurves a rounding or 1e-8 past their B-spline surface's knots; their loose
+  and optimal boxes, and so a whole part's, could fall short of the face there (the loose box by 0.063 on a NASA CRM-HL
+  fuselage face). They now hold it; a face inside its surface's knots is bounded as before, to rounding.
+- **`ImportBrep` bounds the sub-shapes a BREP file's table lists** (the kernel's decision 2687). **New:
+  `ImportLimits.MaxSubShapes`**, 10,000,000 by default: every shape each entry of the table lists as part of it, in
+  every entry, counted as the table is read, before each is built; past it, `exchange.limit-exceeded` naming
+  `ImportLimits.MaxSubShapes`. A shell naming one face 20,000,000 times, a few hundred kilobytes zipped, held 4 GB.
+  Cancel is heard within one entry of the table. A root placed with a scale is read with the kernel's warning
+  `exchange.root-scaled`, giving the `scale` (decision 2691), and nothing is written to the console (decision 2690).
+  **Breaking:** `ImportLimits`' constructor gains a parameter, `MaxSubShapes`, with its default: source that calls it
+  compiles unchanged, and a program built against the old constructor is built again (binary); a deconstruction of
+  `ImportLimits` gains it too (source). BREP data listing more than 10,000,000 sub-shapes, which was read, is refused.
+- **`ImportBrep` is bounded by what the data makes it do, and hears Cancel throughout** (the kernel's decisions 2693 to
+  2699, Swarf's request 70). It passed neither its limits (but the bytes) nor its token to the kernel's read, which
+  ignored Cancel; it passes both now. **New: `ImportLimits.MaxPlacementItems`**, 2,000,000 by default, the items a BREP
+  file's table of placements makes, and **`ImportLimits.MaxWalkSteps`**, 200,000,000, the steps of the read's walks
+  where the file lists shapes, curves or faces many times over; `ImportLimits.MaxExpandedShapes` now also bounds the
+  copy of a BREP shape whose root placement has a scale. Past any of them, `exchange.limit-exceeded`, naming the limit
+  as `ImportLimits` has it. A BREP placement that isn't rigid (a shear, a scale that differs along its axes) is refused
+  with `exchange.malformed` rather than squared up, as is one holding an item to a power past the 2,147,483,647 an
+  item holds (each item is counted by its power's bits, so any power an item holds is read), and a root scaled past what
+  the geometry holds is a failure, not an exception. **Breaking:** `ImportLimits`' constructor gains two
+  parameters, `MaxPlacementItems` and `MaxWalkSteps`, with their defaults: source that calls it compiles unchanged, and
+  a program built against the old constructor is built again (binary); a deconstruction of `ImportLimits` gains the two
+  too (source). BREP data past the new limits, or holding a placement that isn't rigid, which was read, is refused.
+  **Breaking:** `Location.Pow` refuses a power whose location can't be held, rather than wrap it to a wrong location:
+  where an item of the location would be raised past the 2,147,483,647 either way that it holds
+  (`loc.Pow(65536).Pow(65536)` gave the identity), or the exponent is `int.MinValue` on any location but the identity
+  (which threw `OverflowException`, or overflowed the stack), it throws `ArgumentException` holding the kernel's
+  overflow (`Diagnostic.IsKernelFailure` is true of it). A caller keeps the composed power within that range, or builds
+  the location it wants directly rather than by so large a power, and catches `ArgumentException` where the power comes
+  from data.
+- **Replacing offset curves with B-splines fails with the kernel's `geometry.conversion-inexact`** where the
+  approximation can't reach the tolerance, rather than a plain `InvalidOperationException` (`Offset2D` with `asBSpline`,
+  the 2D offset operations, a taper's loft).
+- **Exported meshes are closed wherever a part is placed** (the kernel's decision 2704, Swarf's request 47): a Join of
+  parts moved before it, then turned, exported to STL, 3MF and glTF open along the edges where its faces' placements
+  met. Every part is meshed as drawn and placed last, its faces sharing their edges' points.
+- **The mesh exports' tolerance is a distance in millimetres** (the kernel's decision 2705, Swarf's request 16).
+  **Breaking:** `StlExportOptions`, `ThreeMfExportOptions` and `GltfExportOptions` lose `LinearDeflection` and
+  `AngularDeflection`, which were relative to each edge's size as build123d's, for `Tolerance`, the most a facet may
+  stand off the surface in millimetres, and `Angle`, in radians; the defaults are 0.01 mm and 0.1 rad, where they were
+  0.001 of each edge and 0.1. A caller writes `new StlExportOptions { Tolerance = 0.02 }`; one that passed a relative
+  number multiplies it by the part's size, or keeps the default. Each takes a `Producer`, "Kerf.Modeling" by default,
+  null for none, written as the file's mark (decision 2706): printable ASCII of at most 80 characters (an STL's not
+  beginning "solid"), refused with `ArgumentException` as it is set. `ExportStl` of an assembly writes each part placed.
+- **`ExportStep` and `Export3mf` in another unit write it** (the kernel's decision 2707, Swarf's request 40).
+  **Breaking:** `StepExportOptions.Unit` and `ThreeMfExportOptions.Unit` are the unit the file is written in, the
+  model's millimetres converted (a 10 mm box in inches holds 0.3937); they wrote the millimetres labelled as inches, a
+  part 25.4 times too large. A caller who relied on the label moves nothing: the file is now what it says. An imported
+  STEP file declaring no unit, or several, warns (`exchange.unit-missing`, `exchange.units-mixed`).
+- **`ImportStl` reads a binary STL by its length, and refuses a corner that isn't finite** (the kernel's decision 2708,
+  Swarf's request 39): `exchange.not-finite`, where a NaN was read, and `exchange.out-of-range` past 1e9 mm, where it
+  threw. A STEP file whose parts declare no unit, or several, warns, naming them.
+- **Fixed: a pointed cone's side thickened outwards was a success reaching the whole space** (kernel decision 2709;
+  Swarf's request 68). `Operations.Thicken` of the side of `Solid.MakeCone(10, 0, 20)` by 2 gave a part with a volume of
+  3.7e102 and a box of ±1e100, with nothing said. It now gives the thick cone with its sharp tip, 1671.27663, as it does
+  with the tip down, for a cone made by turning a line, and for a cone's shell. A thickening the kernel finds reaching
+  too far fails, with `result.invalid`, or across a cone's apex with the kernel's `offset.cone-apex`, saying where the
+  apex is. **What a caller does:** nothing.
+- **`Operations.ControlledLoft`: a loft whose sections' points are joined as asked and whose ends leave as asked**
+  (kernel decisions 2711 to 2717), beside `Loft`, which stays the default. `LoftOptions` takes `Connectors`
+  (`LoftConnector(section, from, to)`, each end a `SectionPoint.Vertex(i)` or `SectionPoint.Near(point)`), `Seams`,
+  `Pairing` (`LoftPairing.ArcLength` or `Parameter`), `Closed`, and `Start` and `End` (`LoftEnd.Free`,
+  `LoftEnd.Normal(weight)`, `LoftEnd.Tangent(faces, weight)`, G1). It returns `Result<LoftedPart>`: the part and a
+  `LoftReport` of the seams and connectors joined (chosen or given), each pair's twist, how far the pairing strays from
+  the rule within a face, and how each end was met.
+  - The sections are kept exactly: lines, arcs of circles and ellipses and B-splines are each face's curves as they are,
+    so the loft's end edges are the sections' (within 1e-11 mm on the cases tested), and the faces share their edges as
+    built, with no sewing. Connectors land exactly; today's loft missed the same connectors by up to 20 mm.
+  - Normal ends are exact (within 1e-14°); tangent ends follow their faces within 1e-7 rad (the handle on two cone bosses
+    within 2.2e-13°, where `Loft` arrives 15° off), along the line both faces share at a section's corner.
+  - It proves from its surfaces' poles that it doesn't fold, pinch or run into itself, and fails with
+    `construction.loft-folds` where it does, or `modeling.loft-not-proved` where it can't tell (a twist within about a
+    degree of half a turn); where end weights carry it too far, the values `largest-start-weight` and
+    `largest-end-weight` give the largest that build, each end's with the other as asked.
+  - Within a face the sections' exact curves are paired by their own parameters; where that strays more than a
+    thousandth of the face from equal arc length (ellipses, B-splines) it warns with `modeling.loft-pairing-approximate`,
+    and the report's `PairingDeparture` gives the figure (two 12 × 4 ellipses a quarter turn apart: 28.7%).
+  - New codes: `modeling.loft-connectors-cross`, `loft-no-such-vertex`, `loft-no-such-section`, `loft-point-off-section`,
+    `loft-ring-twisted`, `loft-section-side-on`, `loft-face-off-section`, `loft-face-in-section`, `loft-inexact`, `loft-not-proved` and the warning `loft-pairing-approximate`, each
+    with values; and `modeling.not-planar`, `modeling.loop-not-closed` where they apply.
+  - Its record says which section edges generated each face, which vertices each edge along the loft, and what the end
+    sections became, so `Select.New` and "made by" answer for it.
+  - It allocates between a third of and 1.5 times what `Loft` does on the same sections.
+  - Not yet: conditions on middle sections, G2 ends, open sections, vertices as sections, faces with holes.
+- **A behaviour change: every kind of copy answers "derived from" alike, as what it copies placed again** (the owner's
+  image rule, 28 November 2026; decision 2759). A move or transformation (`Pos * a`, `Moved`, `Located`,
+  `part.Mirror(plane)`, `part.Scale`, `Rotate(…, transform: true)`), `Ops.Mirror` and a pattern (`locations * part`)
+  now follow one rule. `Ops.Scale` doesn't: it keeps no record, so every answer about what it made is loud
+  (`modeling.made-by-unknown`, `modeling.derivation-unrecorded`), as before. Asked of an earlier object, a copy stands for its original: a round on a copy's edge is derived from
+  the original's edge, in one generation, and `ParentsOf` gives the original's edge. Asked of an object that holds the
+  copy (a join of a box and its copy), the copy's sub-shapes are its own: a round on the copy's edge is the copy's edge's,
+  not the original's. What changes for a pattern's and `Ops.Mirror`'s copies, which were derived from what they copy:
+  `FacesDerivedFrom`, `EdgesDerivedFrom` and `VerticesDerivedFrom` asked of the source no longer find the copies' own
+  faces, edges and vertices, and `ParentsOf` gives none for them; asked of a join holding the source and its copy, a
+  round on the copy is no longer the source edge's; `ParentsOf` of a round on a copy, asked of the source, gives the
+  source's edge, where it gave none; a copy of an extrusion's side is derived from the sketch's edge directly, not from
+  the extrusion's side. A caller who found copies by "derived from" finds them by who made them:
+  `FacesMadeBy(source, MadeByIncluding.Copies)`, unchanged. Where copies are joined over each other, so that one
+  sub-shape is the image of several originals, the answer names them all, or is `modeling.derivation-ambiguous` where
+  which came with which isn't kept. No public signature changes; a copy now keeps nothing on its step.
+- **`Distance`, `DistanceTo` and `ClosestPoints` between shapes are right where a spline face is near another shape**
+  (kernel decisions 2719 to 2734): a ball touching a revolved spline was 0.12 apart, a gap of 0.05 0.17. A distance the
+  kernel can't prove to a thousandth raises `measurement.distance-unproven`.
+  Analytic fits OCCT sampled are right too: a ball in a toroidal race was 0.010 for 0.050, a pin on a torus and nearly
+  parallel cylinders read touches of 2.4e-5. A distance is proved to the deflection or a thousandth of it, whichever is
+  more: compare clearances with that (the kernel's `DistanceResult.Allowance`).
+- **`DistanceTo` from a point on an edge by its end is 0** (kernel decision 2733): it gave the vertex's distance, up to
+  1e-7. A point past an edge's end is its distance from the end, within the vertex's tolerance too.
+- **`Distance`, `DistanceTo`, `ClosestPoints`, `DistanceToWithClosestPoints` and `Distances` give a point's nearest on a
+  face whose extrema OCCT samples** (kernel decisions 2735 to 2739): the reviewer's rational B-spline revolved about
+  the axis it touches said 2.1429 to the face for a point 0.00046 from it. Where the kernel can't prove a distance the
+  least, they raise its warning `measurement.distance-unproven` (`Warnings`), with the least it may be as `lower`.
+- **Breaking (behaviour): `Triangulate()` of a part none of whose faces meshes throws** (the kernel's decision 2742),
+  `ModelingException` with `meshing.failed`, where it returned an empty mesh without a word (the revolved offset of a
+  cusp). A face that meshes to no triangles, or to triangles of no area though it is wider than the deflection (absolute
+  or relative), beside others is said, `meshing.faces-not-meshed` raised into `Warnings`, naming it; `ExportStl`,
+  `Export3mf` and `ExportGltf` say it too, and refuse a part none of whose faces meshes with `meshing.failed`.
+  **What a caller does:** catch the exception where it triangulates parts that may be damaged, or give tolerances
+  that mesh the face. **Meshes that move:** none.
+- **An export of a part with no faces says nothing of it is written** (the kernel's decision 2743):
+  `exchange.part-not-written` on `ExportStl`, `Export3mf` and `ExportGltf` of a wire or an edge.
+- **Breaking: `Operations.FullRound` rounds with the circle that touches the edge and both its neighbours, exactly, or
+  fails** (kernel decision 2749). It found the circle from a Voronoi diagram of points sampled on the edges, as
+  build123d does, so the circle was only near the touching one and nothing said so: 9e-6 of the radius on the buffer
+  stand's trapezoid (2.5 × 4, sides at 84 degrees), 5.7e-4 on a trapezoid ten times as high as it is wide at 88 degrees,
+  and 109% on one fifty times as high at 89.5 degrees, an arc that touched nothing in a face that was valid. Now the
+  circle comes in closed form for lines and circular arcs (for three lines, the incentre or an excentre of the triangle
+  they make), and by Newton's method from the Voronoi estimate for other curves, and is checked against the edges before
+  it is used. Where no circle touches all three within their extents from inside the face (a neighbour too short,
+  neighbours opening away from a short edge, a reflex corner, another edge in the arc's way), the round fails with
+  `modeling.no-solution` saying why, carrying the edge to blame. **What a caller sees:** every full round's geometry
+  changes by the old error: on the buffer stand the volume falls by 3.2e-6 of it; a 34 × 10 rectangle's end rounded has
+  the area 290 + 12.5π, where it was 5.7e-4 more, and hollowed 290 − 12.5π, where it was 0.63 more; the buffer stand has
+  26 faces and 64 edges, where it had 28 and 72. `voronoiPointCount` only seeds Newton's method for curves that aren't
+  lines or arcs; the circle doesn't depend on it. The public API is unchanged.
+  A neighbour touched within the modelling tolerance of its far end is replaced by the arc whole; a curve's end the
+  circle passes through at an angle isn't touched; a hole the round would cut away is refused; the face made is checked
+  (valid, within the original, outside the circle when hollowed) and no kernel exception escapes the result; the
+  parent's other faces are kept.
+  A hollow that clears the face's far side by more than the tolerance is made at any size; a curved neighbour's touch is
+  found as the foot of the normal on its curve and measured off the edge as a line's is; a round
+  on a hole's wire refuses a hole it would cut away; an edge at a corner another face shares is rounded, and one two
+  faces share is refused.
+  Where the circle touches a neighbour is decided by the one modelling tolerance as a distance, for lines and curves
+  alike: further than that from the far end, the neighbour is cut back, or, where the piece left spans less of its
+  curve's parameter than the kernel resolves, the round is refused saying the piece is too short; the face made is
+  checked for the arc touching every neighbour it meets, dropped ones included.
+- Tests only: a bolt in its tapped hole built as Swarf builds them (`ThreadFit`), with a reference least distance worked
+  out from the thread form alone, and `ThreadFitDistanceTests`, which prove its distance to the model's tolerance (kernel
+  decision 2750): four fits always, 54 with `KERF_THREAD_SWEEP=1`.
+- **A part's history costs about a third of what it did** (K7c; decision 2756). Who made each face, edge and vertex
+  (what `FacesMadeBy`, `EdgesMadeBy`, `VerticesMadeBy` and `Trace` read) is now kept as one shared credit for every
+  sub-shape credited alike, and where a sub-shape came from is held without keeping the geometry of every face the steps
+  since rebuilt. On long chains of holes, fillets, Booleans, patterns, shells and tapers, what the final part keeps for
+  this falls by 64% to 70%, and with every step's result held, by 57% to 61%. Every answer is the same, compared answer
+  by answer before and after; time is unchanged.
+- **`Trace` finds what a step made in that step's object after `part.Mirror(plane)`, `Scale`, `Rotate(…, transform: true)`
+  or `Clean()`** (decision 2757). It answered none there, though `FacesMadeBy` said the object made those faces; asked of
+  the object before the transformation, it still finds them as they were.
+- **A behaviour change: a shell's walls offset from the walls it keeps are its own** (the owner's rule B; decision
+  2758). A face, edge or vertex made from one of its own kind belongs to the step that made it wherever the one it was
+  made from is still in the result, and stands for it, keeping its maker, where that is gone. So `FacesMadeBy(shell)` on
+  a box shelled inwards with its top open gives the 5 inner walls and floor, where it gave none, matching `Select.Last`;
+  the box keeps its 6 faces (the walls kept and the rim), 11 with `MadeByIncluding.Generated`; and the inner edges and
+  corners are the shell's. Outwards, the shell makes its outer walls, the rounds between them, and the rim round each
+  opening, which lies beside the opening and is derived from it (the owner's exception to rule B for outward shells),
+  so `Select.New` counts the rim too. A solid's `Offset` is unchanged.
+- **What each new face, edge and vertex was derived from: `FacesDerivedFrom`, `EdgesDerivedFrom`,
+  `VerticesDerivedFrom` and `ParentsOf`** (the owner's K-26; decision 2759). New public API on every object
+  (`ModelShape`), and the new `DerivationKind` (`OfItsKind`, `OfAnotherKind`, `Intersection`, `Between`). Each new sub-shape keeps,
+  as keys holding no geometry, the sub-shapes its operation made it from, so `part.FacesDerivedFrom([arc], sketch)`
+  finds the face an extrusion made from a sketch's arc through any number of later steps, and still finds it after the
+  sketch is edited and the part rebuilt. A sub-shape a later step keeps or trims is the same sub-shape, not one derived
+  from it. Where an operation didn't say what it made something from, the answer is the new failure
+  `modeling.derivation-unrecorded` (`ModelingDiagnostics.DerivationUnrecorded`) carrying it, never a guess: a fillet's,
+  chamfer's, offset's, shell's or draft's new vertices and the edges between two of its new faces, a 2D fillet's arcs.
+  A moved copy's sub-shapes and the pieces of a split edge are sub-shapes of their own: asked of an object that holds the
+  copy they are the copy's, and asked of one made before the copy they are the original's moved, as a pattern's copies
+  are. An answer is
+  given only where the history proves it; where a sub-shape asked about might be a parent but isn't proved to be (a piece
+  of a face split after something was made from the whole, the same object given twice), the answer is the new failure
+  `modeling.derivation-ambiguous` (`ModelingDiagnostics.DerivationAmbiguous`), never one of them chosen.
+- **Breaking: `Extrude(Shape, …)`, `Revolve(Shape, …)` and `Thicken(Shape, …)` take an `IShape`, and
+  `Loft(IEnumerable<Shape>, …)` takes an `IEnumerable<IShape>`** (decisions 2759 and 2762), so an object given brings
+  its record and its result knows what each face came from; `Revolve` and `Sweep` of objects bring theirs too, and a loft
+  through objects of different kinds (`Loft([rectangle, circle])`) brings each. A list of kernel shapes goes to the
+  generic `Loft<T>`, unchanged; `Loft([])` is still refused. A caller passing an object or a kernel shape needs no change;
+  a null object is now refused as `ArgumentNullException` naming the parameter (`toExtrude`, `toThicken`, `profile`),
+  where the conversion to a shape named `model`.
+  New: `ControlledLoft<T>(IEnumerable<T>, LoftOptions?)`, which brings the objects given.
+- **A behaviour change: an extrusion, revolution, loft, sweep or thickening of an object is known to have been made
+  through it**, so `FacesMadeBy(sketch)` asked of it answers none (it made everything), where it failed with
+  `modeling.not-in-history`.
+- **A behaviour change: `Loft` keeps a record** (decision 2762): `Faces(Select.New)` gives its sides, and `Edges(Select.New)`
+  its edges along, where both gave everything; each side is derived from one edge of each section and each edge along from
+  a corner of each, and its caps are its end faces. A loft of faces with holes, or one recovered, keeps the record from
+  nothing it had.
+- **A behaviour change: `MakeFace` and `MakeRegions` give their sketch a lineage** (decision 2762): `FacesMadeBy`,
+  `EdgesMadeBy` and `VerticesMadeBy` answer for it (all of it is the step's own, derived from nothing) where they failed
+  with `modeling.no-history`, and "derived from" can be asked about its edges of whatever is made from it.
+  `Select.New` still fails, as they keep no record.
+- **A fillet's, chamfer's, draft's, offset's and shell's new edges where a new face meets one it kept are derived from both
+  faces** (decision 2760), `DerivationKind.Between`; edges between two new faces and their new vertices stay unrecorded.
+- **A shell, `Thicken`, `Sweep` of a face and a tapered `Extrude` now keep a record, so `Faces(Select.New)`,
+  `Select.Last` and "made by" answer through them** (Swarf's request 27(a), the rest; decision 2763). Each failed
+  with `modeling.no-history`, and "made by" through a shell (`Offset` with `Openings`) with `modeling.made-by-unknown`,
+  because the kernel kept what it was given as copies it named nowhere. Now a shell's new faces are its inner walls
+  and floor, a thickening's or a sweep's or a taper's all but the face it started from (the far face and the walls),
+  as an extrusion's always were; through a shell, a face is its maker's (the walls it keeps, and those offset from them,
+  as for a solid's `Offset`). A record that doesn't say where every vertex, edge and face of what the operation keeps
+  went is dropped rather than kept, so the answer is still `modeling.no-history` where that happens: a face thickened
+  both ways, a taper made by the loft it falls back on, a multi-section sweep or a sweep of curves.
+- **`Selector.Step` has a step for each selection that takes plain values** (API review row 28; decision 2764): new
+  `NotOfGeomType`, `OfConvexity`, `NotOfConvexity`, `NotParallelTo`, `ParallelToPlane`, `NotParallelToPlane`, `Between`,
+  `WithValue`, `WithoutValue`, `OrderByAxis`, `OrderByKey`, `OrderByDistanceTo` and `GroupByConvexity`, so a selection
+  such as `Edges().Where(Convexity.Concave).Between(Axis.Z, 0, 5)` can be kept as a value and applied again. Each writes
+  itself as the C# of its call. New public API.
+- **Breaking (small): `Selector.ParallelTo` gains `Tolerance`, and `Selector.GroupByAxis` and `Selector.GroupByKey`
+  `Digits`**, each an optional last parameter defaulting to the selection's own default, so `new
+  Selector.ParallelTo(Axis.Z)` and its text are unchanged; a caller that deconstructs one gets the extra value. An axis
+  other than `Axis.X`, `Y` or `Z` is now written as C# (`new Axis(new Point3D(…), new Vector3D(…))`), where it was
+  written as the axis's description.
+- **A shell open on two faces side by side names the pieces of the edge between them** (decision 2765). The box's
+  edge between a shell's two adjacent openings is left in pieces under the walls that cross it; they are now the
+  box's edge, modified, where the record called them new and the shell's. A record of a shell, `Thicken`, `Sweep` or
+  tapered `Extrude` that leaves any piece of what the operation was given unnamed is dropped, so the answer is
+  `modeling.no-history` rather than a wrong list.
+- **A group step past the groups selects nothing, where its text run as C# throws** (decision 2765): the one
+  difference between a `Selector.Step` and its text, now said in `Selector.Step`'s remarks and the guide.
+- **What a step made, asked of an object made from it through any number of later steps: `FacesMadeBy`, `EdgesMadeBy`
+  and `VerticesMadeBy`** (Swarf's request 27; decisions 2766 to 2771). New public API on every object
+  (`ModelShape`), naming the step by the object it made, or several for a feature made by several operations:
+  `rounded.FacesMadeBy([boss, joined])`. Each object now knows who made each of its faces, edges and vertices, worked
+  out as its operation ran, so the answer needs none of the objects in between. The owner's rulings decide who made
+  what: a face is credited to the step that made it, not to a Boolean that combined it; a join or an intersection makes
+  only what it truly creates, whichever operand is which; a cut makes what its tool leaves (a pocket's walls and floor);
+  an extrusion, revolution, loft, sweep or thickening makes all of its result; a mirror's or a pattern's copies are its
+  own, each remembering what it copies. `MadeByIncluding` (flags) adds faces merged from two steps (`Shared`), faces a
+  later step generated from what the step made (`Generated`, a fillet's rounds) and copies (`Copies`). A merged face
+  left out is said, as the new warning `modeling.made-by-shared` (`ModelingDiagnostics.MadeByShared`) carrying it. An
+  answer that can't be given is a failure, never an empty list: `modeling.no-history` where an object has no record,
+  the new `modeling.made-by-unknown` (`MadeByUnknown`) where the way from the step passes an operation that recorded
+  nothing or an object given as a kernel shape, carrying the sub-shapes that might be the step's, and the new
+  `modeling.not-in-history` (`NotInHistory`) where the object isn't known to have been made through the step.
+- **`ModelShape.Trace(subShape, maker)`: the sub-shape of an earlier object that a vertex, edge or face came from**
+  (Swarf's requests 22 and 27). Through every step since, however the part has been moved or turned; tracing an edge's
+  vertices says which end is which. A vertex, edge or face: a solid, shell, wire or compound throws
+  `ArgumentException`. New public API.
+- **`edge.MeetsSmoothly(other)`: whether two edges share an end and run on into each other without a corner, whichever
+  way each runs** (Swarf's request 20; decision 2772). New public API. **A fix:** `ConnectedEdges(parent,
+  ContinuityLevel.C1)` (and `C2`) graded continuity only of edges running one into the next, so two smooth edges that
+  both ended at their vertex read as a corner and were quietly left out; it now finds them.
+- **Breaking: `Faces(Select.New)`, `Edges(Select.Last)` and their kin return a `Result<ShapeList<T>>`, and an object
+  with no record fails with `modeling.no-history`** (API review row 29, decided by the owner; decision 2770). It
+  selected nothing and raised a warning into any open scope, so "unknown" read as "none". A caller adds `.Value` where
+  the object is known to have a record (an object, a Boolean, an extrusion), or reads the result's `Error`.
+  `Select.All` is gone: all of an object's faces are `Faces()`, with no argument. `Wires(Select)` on `ModelShape` and
+  `Curve` follows suit.
+- **Breaking: `Part.Add`, `Subtract` and `Common` (and `Sketch`'s and `Curve`'s) take `params IEnumerable<IShape>`,
+  and `Part + Part`, `Part - Part` and `Part & Part` (and `Sketch`'s and `Curve`'s) have their own operators**
+  (decision 2769). So an object given keeps who made its faces; a kernel shape still can be given, and brings no
+  record. A caller passing a single object or shape needs no change; one passing an `IEnumerable<Shape>` to the
+  `params` form calls the generic `Add<T>` instead, unchanged. A caller who wrote `part + (Shape)other` to reach the old
+  operator gets the same shape, with what came from `other` unknown to `FacesMadeBy`.
+- **Breaking, a behaviour change: `IEnumerable<Location> * part` (and `IEnumerable<Plane> * part`) make copies by one
+  pattern step** (decision 2768): `FacesMadeBy` credits their faces to the pattern, each remembering what it copies,
+  where they were the original's. The shapes are unchanged. `location * part` still moves it.
+- **Breaking: `Fillet`, `Chamfer` and `Draft` take their explicit target as an `IShape`** (decision 2769), so a `Part`
+  given keeps who made its faces whatever list of edges or faces is given with it. A caller passing a `Part` or a
+  kernel shape needs no change.
+- **`Part & IEnumerable<ModelShape>` (and Sketch's and Curve's), and `Curve & IEnumerable<Shape>`**: the forms `+` and
+  `-` had. New public API.
+- **Breaking: `default(Select)` throws `ArgumentOutOfRangeException`**, and **a behaviour change: `ToSplines` on an
+  object drops its record** (decision 2770): it kept a record naming sub-shapes the new geometry doesn't have, so
+  `Select.New` called everything new; it now fails with `modeling.no-history`, as for any new geometry.
+- **A behaviour change: a sketch's or sheet's 2D `Fillet` and `Chamfer` record the face they edit** (decision 2774):
+  `Select.New` on a filleted square gives its four arcs, where it gave all eight edges, and `FacesMadeBy` credits the
+  trimmed sides and the face to the rectangle. An operation whose record doesn't account for all it was given is
+  unknown to `FacesMadeBy`, never credited with the rest.
+- **A tapered `Extrude` is right or fails with a code; it is never a valid solid of the wrong shape** (kernel decisions
+  2785 to 2788; Swarf's requests 31 and 32). Past the length at which the profile's outline, moved in or out by the
+  taper, changes shape (a side shrinks away, a slot closes, the outline splits or closes up), Kerf returned the sides
+  carried straight on, a solid crossing itself, as valid: a 20 × 10 rectangle with its top corners cut off to leave a 2 mm
+  top, tapered 45° over 2, gave 149.5634. A draft or loft that came out wrong was returned too: the upper half of a disc of
+  radius 10 widening 60° over 5.5 held 2752.842 where its taper holds 2781.635, a Bézier arch closed by a line 20° over 4
+  held 1421.579 where 1422.513 is right, and Liberation Sans's D at 1° over 1 was a thousandth out. Each now fails, saying
+  why. A side split in two (two edges on one line to the tolerance, 10⁻⁶, as an imported drawing's
+  nearly straight corners are) is drafted as one, the profile made again of the merged sides, where its shorter piece shrank away on its own:
+  a 20 × 10 rectangle so split, 45° over 3, gave 359.57 and now 366. Other tapers the checks pass are unchanged, to the
+  bit.
+- **Breaking: a tapered `Extrude` fails with three new codes where it returned a wrong solid or threw** (decisions 2785
+  to 2788). New: `ModelingDiagnostics.TaperChangesShape` (`modeling.taper-changes-shape`), carrying how far along the
+  extrusion the outline first changes shape as its `bound` (`DiagnosticValue.Bound`), the profile as its shape;
+  `ModelingDiagnostics.TaperNotOffset` (`modeling.taper-not-offset`), where the kernel can't offset the outline as far as
+  the taper needs (as for Liberation Sans's A, whose counter's offset fails at every distance), the kernel's `modeling.offset-failed` after it;
+  and `ModelingDiagnostics.TaperInexact` (`modeling.taper-inexact`), where the solid built doesn't hold the taper's volume,
+  giving both, carrying the solid as its shape and as the result's invalid value (`TryGetInvalid`), to look at, not to
+  build on. `Operations.Extrude` returns them as a failed `Result`; it threw `InvalidOperationException` ("could not be
+  built. The taper may collapse the profile"), which it no longer does. `Solid.ExtrudeTaper` throws them as a
+  `ModelingException`, where it threw a plain `InvalidOperationException` for the offset or loft failing, or returned the
+  wrong solid. **What a caller does:** read the failed result's code in place of catching `InvalidOperationException`
+  around a tapered `Extrude`; where it is `modeling.taper-changes-shape`, a taper shorter than its `bound` (at the same
+  angle) may be built; at the bound itself, and past it, it fails; `modeling.taper-not-offset` and `modeling.taper-inexact` are Kerf's limits
+  (free-form sides are lofted, and a loft is exact only where each point keeps to its offset), for which a straight
+  extrusion builds. A caller that checked a taper's volume itself may lean on these checks: Kerf measures a lofted taper's
+  sides against the taper's and says how far they stray (decision 2934), which a volume can't. A taper of lines and
+  arcs is checked by arithmetic and its far end, with no offset and no volume (17% to 38% more bytes, the time within
+  noise); a lofted one by the area of its far end's offset and its volume (an ellipse, 41%); see decision 2788.
+- **A shape's sub-shapes are listed by identity, so none goes missing** (kernel decision 2790): `Edges()`, `Faces()`,
+  `Vertices()`, `Wires()`, `Shells()`, `Solids()` and `Entities` listed each sub-shape once by its hash alone, and a
+  TShape's hash is 31 bits drawn at random, so two different sub-shapes shared one about once in 2³¹ pairs and one of them
+  was quietly left out: a different count from run to run (an imported plate once listed 18 of its 19 edges), and a
+  selection, fillet or chamfer that missed an edge. They are now listed once each by `IsSame` (the same TShape at the same
+  location), in the same order and with the same orientation as before; a compound of 150,000 edges lists all 150,000.
+  Nothing a model is made of follows the hashes either: its faces, edges and vertices come out the same, in the same
+  order, whatever hashes are drawn.
+- **A mesh's warning says whether the mesh is off or only may be** (kernel decision 2791): `meshing.deflection-exceeded`,
+  passed on by the exports, `Tessellate`, `Triangulate` and `TriangulateTree`, has the value `proven`, 1 where a point is
+  proven further from the surface than the tolerance and 0 where only the bound couldn't confirm it within.
+- **Breaking: a point or shape just inside a solid is no distance from it** (kernel decision 2792): `DistanceTo` and
+  the kernel's `Distance` gave a vertex up to 0.001 inside a solid its distance to the boundary (up to 0.00099); it is 0
+  now, and shapes overlapping by that little are inner. A distance whose vertex near a solid's boundary couldn't be
+  classified raises `measurement.distance-unproven` to `Warnings`.
+- **An approximation kept further off than its tolerance is said** (kernel decision 2793): the kernel's operations
+  succeed with `geometry.conversion-inexact` (values `largest` and `tolerance`) where the engine keeps an approximation
+  past its tolerance with no exact form, and Kerf.Modeling passes it on where it passes on the kernel's warnings. The
+  kernel now proves an approximation's distance rather than sampling it (kernel decision 2797): `largest` is a bound
+  the result may be off by, and where none can be proved (a projected curve) the warning says so and has no `largest`.
+- **A distance in closed form is proved to the model's tolerance** (kernel decision 2795): the kernel's
+  `DistanceResult.Allowance`, which `Distance` documents, is 2e-7 for a pin in a hole or two boxes, 1e-7 for a line over
+  a plane, and keeps a thousandth of the value only where a search or an iteration proves only that (spline and
+  free-form faces, most pairs with a cone, skew circles).
+- **A box that falls back is measured from a fine mesh** (the kernel's decision 2798; the owner's ruling of 6 December
+  2026). `CheckedBounds()` gives a `ShapeBox` of the new kind `Measured` where the box asked fell back and a fine mesh of
+  the faces that fell back keeps to its deflection: a size to within its `Tolerance`, with the note
+  `measurement.box-measured` as its `Reason`. Known boxes don't change.
+- **Breaking (behaviour): `Bounds()` gives a measured box**, a size to within its tolerance, and raises
+  `measurement.box-measured` each time it is asked, where it gave the enclosure or the whole space (±1e100) and raised
+  `measurement.box-fallback`; it still does where the box can't be measured. **What a caller does:** one that looked for
+  `measurement.box-fallback` after `Bounds()` looks for `measurement.box-measured` too, or asks `CheckedBounds()`.
+- **Breaking (behaviour): `Operations.BoundingBox` builds a box only of a size** (the kernel's decision 2800): a known box,
+  or a measured one, with `measurement.box-measured` on the result. It refuses a box that is only an enclosure with the
+  new failure `modeling.box-not-known` (`ModelingDiagnostics.BoxNotKnown`) where it couldn't be measured: the mesh failed,
+  missed its deflection, or couldn't be kept to a hundredth of the face's size (the owner's ruling: a box looser than that
+  is no usable size to set a part on the bed or space a pattern by, so "size unknown" is said instead), where it built the enclosure, larger than the
+  part by an amount nobody knows (the boxes review's offset across an apex: 2.7 by 2.4 by 2.7); a box not finite is
+  refused as before (`modeling.box-not-finite`). **What a caller does:** handle the failure as `modeling.box-not-finite`
+  is handled, or give the part a box of its own.
+- **`Bounds()` and `CheckedBounds()` can take time, and be cancelled, where a box falls back:** the first read of such a
+  shape meshes the faces that fell back (about 0.13 to 0.26 s for a thickened cone's tip; up to seconds for a face whose mesh
+  is then refused), kept with the shape so later reads cost nothing; under an ambient cancellation they now throw
+  `OperationCanceledException`, which a box read never did. A known box costs what it did.
+- **`Operations.BoundingBox` of an object whose box is empty** (it has nothing to bound, as the corpus's
+  `bug27063_emptyedge.brep`) throws `ArgumentException`, "… has nothing to bound: its box is empty", the documented misuse,
+  where reading the empty box's corner threw `InvalidOperationException`. Each `measurement.box-measured` note on its result
+  names its object (`Shapes`).
+- `MeshTolerances.For` (and so `Triangulate()` with no tolerances) takes 0.1% of a measured box's diagonal, raising
+  `meshing.deflection-estimated` saying it was measured, as it does for an enclosure.
+- **An STL is cut, joined and measured as a solid is** (Swarf's request 38; the kernel's decisions 2802 to 2807). A
+  shape of mesh-only faces (what `ImportStl` gives) takes part in `Cut`, `Fuse`, `Intersect` and the algebra's
+  `Add`, `Subtract` and `Common` (and their operators) as the solid its triangles bound, made by the kernel's
+  `TriangleMesh.ToSolid` with its flat triangles merged; one that bounds none fails the operation with the kernel's
+  code (`mesh.open`, `mesh.non-manifold`, `mesh.non-orientable`, `mesh.degenerate`, `mesh.self-intersecting`,
+  `mesh.limit-exceeded`), and triangles turned round to face out are warned of (`mesh.flipped`, `mesh.inside-out`) in
+  the operation's `Result`. New: `Operations.MeshToSolid(IShape, MeshSolidOptions?)`, the solid as a `Part`, to keep.
+  **A behaviour change:** a mesh's `Volume` is the volume its triangles enclose (a 10 × 20 × 30 box's STL: 6000), and
+  `Center()` its centre, where they were 0 and the face's; a mesh that doesn't close has no volume, and `Volume` throws
+  `ModelingException` with `mesh.open` rather than give 0. `Area` is the triangles' whether it closes or not. A compound holding an STL beside parts counts its volume (an open
+  one fails). An STL's sketch refuses its own algebra (`Subtract` and the rest throw `ArgumentException` pointing to
+  `Operations.MeshToSolid`), as its result would be a sketch holding a solid; the shape's `Cut`, `Fuse` and `Intersect`
+  and a part's algebra take it.
+- **A mesh anywhere in a shape** (beside a part in a compound, deeper, or split over several faces) counts in `Volume`,
+  `Center()` (each kind), `Area` and `Bounds()`, and takes part in every Boolean, the algebra and `Split` as its solid,
+  or fails with its own code naming `Operations.MeshToSolid` (the kernel's decision 2808).
+- **Two closed STLs side by side act as two solids**, and a mesh's `Distance` and the shape queries take it as its solid
+  (the kernel's decision 2809). `ExportStep` of an STL writes its solid, or fails with the mesh's code; `MeshToSolid` of
+  several closed meshes gives a compound of their solids.
+- **Separate closed outward meshes are separate solids and their volumes sum, overlapping, apart or one inside another,
+  as solids in a compound do; inward pieces are cavities of what surrounds or touches them** (the kernel's decisions 2809 and 2810). New: `Operations.MakeMeshSolids`, each mesh's solid with what merging
+  did (the kernel's `MeshSolid`), so the figures under the warning's threshold are reachable from here; `MeshToSolid`
+  is built on it.
+- **An STL's pieces nest as a solid's shells do** (the kernel's decision 2811): within one STL they are one object's
+  (overlapping pieces are refused, a piece inside another facing the same way is `mesh.nested`); separate STLs' outward
+  pieces are separate solids whose volumes sum; an inward piece is a cavity of the smallest piece holding it.
+- **`ImportStep` names the file's units** (Swarf's request 49; the kernel's decisions 2707 and 2815). New:
+  `ModelShape.FileUnits`, the length units the STEP file declares, by its names (`""` for one it converts without
+  naming), on the root `ImportStep` returns; kept as the object is moved, labelled or coloured, empty on what an
+  operation that changes its geometry makes of it, and empty for an object not read from STEP. The reader's unit
+  warnings came with the model already (`exchange.unit-missing`, `exchange.units-mixed`), and now
+  `exchange.unit-unnamed`.
+- **`ImportStl` refuses text it can't read, naming the line, and says the triangles it leaves out** (the kernel's
+  decisions 2813 and 2814, Swarf's request 50). **Breaking:** text STL with a vertex line that isn't three numbers (a
+  word, `1,5`, a line cut short), or a facet without its lines, fails with `exchange.malformed` and the `line`, where it
+  was imported as the triangles before it; warnings: `exchange.triangles-dropped` and `exchange.unterminated`. The face
+  is the kernel's `TriangleMesh.ToFace()` of what `Stl.Read` gives, the same face as before.
+- **`ImportGltf` gives each part a face of its triangles** (the kernel's decision 2812), where it gave a compound of a
+  face per primitive.
+- **`ModelShape.FileUnits` is cleared by a mirror**, as by every operation that builds new geometry; moves, turns and
+  locations keep it. `ImportStl` past the limits fails with `exchange.limit-exceeded`, as documented (was
+  `exchange.malformed`).
+- **Fixed, a behaviour change: `Offset` and `Thicken` of a `Cone`, `Sphere` or hemisphere build where they failed** (kernel
+  decisions 2817 and 2818). `Cone`, `Sphere` and the like are centred, so moved, and the kernel's offset refused a moved
+  pointed cone or sphere (`offset.bad-normals`); `Cone(5, 0, 5)` offset by ±0.3 now gives the exact solid with either join
+  (192.6410664 round, 196.4208556 mitred outwards; 81.8580216 inwards), and a pointed cone's side thickened inwards is
+  built (its sharp inner tip, 1168.6218053 for `Solid.MakeCone(10, 0, 20)`'s side by −2) up to where its wide end's rim
+  reaches the axis, past which it is refused saying the most that fits; part of a cone's side (half, a quarter, a
+  rounded taper's corner) is built inwards too, its part of the whole. A part placed by a mirroring placement is offset
+  as its mirror image. **What a caller does:** nothing; results that failed now succeed.
+- **Fixed: a rounded taper offset whole with the intersection join was a valid solid of the wrong volume** (kernel decision
+  2817, amending 2925). The kernel's offset left each round's offset cone running on past the floor, faces crossing,
+  a solid 0.4% too big (741.08 for 738.19, a 10 × 10 square widening 10° over 5,
+  rounded, offset by 0.3), with nothing said. The kernel now checks such a result for crossing faces, so `Offset` fails with
+  `modeling.offset-failed`, saying the solid has rounded corners the kernel's offset can't move. **What a caller does:**
+  offset a taper with sharp corners, or shell it with a cap open, which is built exactly.
+- **Fixed: an offset of a part with a drill-pointed hole, or of a shell turned round, came out wrong at a cone's apex**
+  (kernel decision 2819): the kernel's offset took every cone's face as offset away from its axis, whatever the face's
+  normal. Each face is now offset the way its normal points; where that can't be built (a pointed hole grown) the
+  offset fails rather than giving the wrong solid. **What a caller does:** nothing.
+- **Fixed: a revolved or lofted part coming to a point on its axis (not a cone) was offset the wrong way at its point**
+  (kernel decision 2819): a crater whose profile rises from its point and then falls, offset outwards with round joins,
+  came out slightly too small, nothing said. It is now read at the point itself; where the kernel's offset can't be built
+  there, or the way there can't be told for sure, the offset fails rather than giving the wrong solid. **What a caller
+  does:** nothing.
+- **Changed: a pointed part that isn't round at its point is refused by `Offset` and `Thicken`** (kernel decision 2819):
+  a loft of a point and an ellipse (an elliptic cone), a loft of a point and a circle off its axis, a revolved profile
+  with a near-corner or a tip bending more tightly than the offset came out a valid solid of the wrong size, nothing said.
+  The kernel's offset now builds across such a point only where it can be made right (an S-shaped dimple in the profile
+  narrower than the kernel's 64 samples across it can still be missed, as before), and otherwise fails, saying
+  the point isn't round enough for an offset across it (the kernel's `offset.cone-apex`, naming the face); a cone, a revolved part and a loft of coaxial circles build as before. **What a
+  caller does:** make the thick part as one part less another, or round or cut off the point first.
+- **`Subtract`, `Common` and `Add` of spheres crossing near their poles are right** (kernel decision 2820; OCCT #1766):
+  spheres of radius 100, 1e-3 apart, subtracted to a failure, and their common and union were right only to a tolerance
+  grown 5000 times, with `boolean.tolerance-grown`. Each is now made with the spheres turned, their poles away from the
+  crossing, right to the crescent's closed form, with the warning `boolean.spheres-turned` in the `Result`'s `Warnings`.
+  The result's spherical faces have new seams and poles: `Edges()` on them can differ from the inputs' (a hole's circles
+  through such a lens came back as half-circles), so a selector counting circles there may see more. A clean that would
+  move the boundary of faces on turned or near-coincident spheres is left out, with the note `modeling.not-cleaned`, as the kernel's `Unify`
+  now refuses it (kernel decision 2823); other cleans are as before. A result claiming an input lay inside the other, or
+  that the inputs barely overlapped, on the strength of a tolerance larger than the inputs' where it's tested, fails
+  instead (2822), as does one whose edges' tolerance the Boolean grew past a tenth of its size (2821). Ordinary results are
+  unchanged: a part fused with a feature it holds, a ball inscribed in a box, keep their edges and vertices.
+- **`Offset` and `Hollow` shell a solid turned from a spline, where they refused it** (kernel decision 2826).
+  build123d's tea cup's bowl (a revolved spline, open at its planar top and bottom) shelled 3 inwards failed with
+  `result.invalid`, "the thick solid is wrong: it reaches 63.51 past its input's box and more", though the kernel's shell
+  was right: the size check read the inner wall's loose box, which reaches twice its radius out on one side. It builds
+  now, its volume within 2.4e-8 of Pappus on the wall's section worked out apart from Kerf (the kernel fits the arc
+  join's torus as a B-spline, 2e-6 off), and the whole tea cup (its base, every edge rounded and the swept handle) builds
+  as one valid solid. Other revolved spline bowls shelled open at the top or at both ends build too; two too thick for
+  their bowls are still refused.
+- **One way to fail** (batch A1 of the 0.10 API review; kernel decisions 2827 to 2838). An operation whose failure a
+  caller should expect returns a `Result<T>` with a code, the shapes concerned and numbers as values; exceptions are for
+  misuse (a null, a NaN, a value out of range, the wrong kind of input) and cancellation; a member that can't return a
+  `Result` (a constructor, an operator, a property) is a documented shorthand of one that does and throws only
+  `ModelingException`, with that result's diagnostics; a query a shape's kind may have no answer to is null. The breaks
+  below each say what a caller does.
+- **Breaking: `Selector.Apply(Shape)` returns `Result<ShapeList<Shape>>`,** a failure with
+  `modeling.selector-not-applicable` (the step as its `step` value, the shapes it couldn't measure) where it threw that as
+  a `ModelingException` (decision 2827). Inside, a step's measure throws the layer's own failure, which is caught by its
+  type, where five of .NET's exception types were caught to find out. **What a caller does:** read the result
+  (`TryGetValue`, `IsFailure`, `Error`) in place of catching; `.Value` throws as any failed result's does.
+- **Breaking: queries with no answer for a shape's kind are null, never a throw** (decision 2828). An edge's or wire's
+  `Radius` is `double?`, null where the curve isn't a circle (it threw `InvalidOperationException` "Shape could not be
+  reduced to a circle"), as a face's already was. `Center(CenterOf)` is `Point3D?`: null for a solid's or a compound's
+  `CenterOf.Geometry` (it threw `ArgumentException`) and a shell's but by its `BoundingBox` (it threw
+  `NotSupportedException`); a vertex's is its point, whichever is asked (it threw). A face's `Length` and `Width` are
+  null for a cylindrical face (they threw `NotImplementedException`), as for other faces that aren't planes. **What a
+  caller does:** test for null (`edge.Radius is { } r`), or `.Value` where the kind is known; drop the catches.
+- **The centre of mass of a compound of vertices is their mean point** (decision 2828), where `Center()` threw
+  `NotSupportedException`.
+- **Breaking: sorting or grouping by a measure a shape hasn't throws `ModelingException` with the new
+  `modeling.not-measurable`** (`ModelingDiagnostics.NotMeasurable`), naming the shape (decision 2828): `GroupBy`,
+  `OrderBy`, `OrderByDescending` by `ShapeKey.Radius` over straight edges, by `ShapeKey.Length` over vertices. They threw
+  a plain `InvalidOperationException` "a vertex has no length". **What a caller does:** catch `ModelingException`, or
+  filter first (`Where(GeomType.Circle)`).
+- **New: `ModelShape.Measure(Dimension?)`, the mass properties as a `Result`** (decision 2828): a part's volume, centre
+  and moments, a sketch's area's, a curve's length's, to the precision `Volume` and `Area` use, failing with the
+  kernel's `measurement.unconfirmed` where they throw it. `Volume`, `Area` and `Center()` are its shorthands.
+- **Breaking: a warning an operation's result carries no longer reaches the `Warnings.Capture()` scopes too** (decision
+  2829; Swarf's request 14 follow-up, the review's row 3(a)). A scope collects what no result carries: the shorthands'
+  warnings, `Tessellate`'s, and those of an operation that then failed. So a caller reading both the
+  result and the scope sees each warning once, where it saw it twice. An operation inside another (a hole's Boolean)
+  hands its warnings to the outer result. **What a caller does:** read an operation's warnings from its result; drop
+  any de-duplication of the scope against it.
+- **Breaking: `ModelingDiagnostics.TryGetInvalid(Exception, out Shape)` is removed** (decision 2830). **What a caller
+  does:** `catch (ModelingException e) when (e.TryGetInvalid(out var invalid))`, which is the same.
+- **Breaking: `Operations.MakeFace`, `MakeHull`, `FullRound`, `Section` and `Trace` return `Result<Sketch>`** (decision
+  2831), so every operation in `Operations` that can fail returns a result (the pure computations `Mirror`, `Scale`,
+  `BoundingBox`, `ProjectPoints` and `ProjectWorkplane` return the value). `MakeFace` of curves that don't close fails with the new
+  `modeling.loop-not-closed` (`ModelingDiagnostics.LoopNotClosed`), saying where the loop is open and carrying the
+  curves, where it threw `ArgumentException` "Face can only be created with closed wires"; `modeling.curves-left-out`
+  and `modeling.loop-touches-itself` are failures, where they were thrown. `FullRound` where the geometry takes no full
+  round (an edge without a neighbour at each end, an arc that can't end on one) fails with `modeling.no-solution`, where
+  it threw `ArgumentException`. A null argument throws `ArgumentNullException` (it was `ArgumentException`). **What a
+  caller does:** read the result; `MakeFace(curves).Value` where the curves are known to close.
+- **New: `Operations.Hollow(Part, double, OffsetOptions?)`, a hollow part as a `Result`** (decision 2832), the faces in
+  `Openings` left open, with no openings a closed hollow solid. `shape.Hollow(…)` is its shorthand, and throws only
+  `ModelingException`: where the kernel made no shape it threw a plain `InvalidOperationException` "hollow Error", and
+  now `modeling.offset-failed`.
+- **Breaking: `Offset3D` leaves the public API** (decision 2832): it is `Operations.Offset` of a part with
+  `OffsetOptions.Openings`. **What a caller does:** `Offset(part, thickness, new OffsetOptions { Openings = [..faces] })`.
+- **Breaking: `MaxFillet` and `MaxChamfer` return `Result<double>`** (decision 2833): a failure with
+  `modeling.fillet-failed` or `modeling.chamfer-failed` where no size that builds was found within the halvings (they
+  threw `InvalidOperationException` "Failed to find the max value…"), and with `modeling.foreign-selection` where an edge
+  isn't the shape's own (they threw it as a `ModelingException`). New: `Part.FilletSizeLimit(edges)` and
+  `Part.ChamferSizeLimit(edges)`, the kernel's limit from the geometry without trying, on a part. **What a caller
+  does:** `.Value`, or read the result.
+- **Breaking: the importers take an `ImportOptions` and the cancellation token last, and all return
+  `Result<ModelShape>`** (decision 2834). New: `ImportOptions` (`Limits`, and `Name`, what STEP's messages call the
+  data). `ImportStep(Stream, ImportLimits?, CancellationToken, string name)`, whose token came before the name while
+  `ImportStepAsync`'s came after, is `ImportStep(Stream, ImportOptions?, CancellationToken)`; every importer's
+  `ImportLimits? limits` is `ImportOptions? options`. `ImportBrep` returns a `Part`, `Sketch` or `Curve` by what was read
+  (it returned a `Shape`), and `ImportStl` a `Sketch` of the one face holding the triangles (it returned the `Face`).
+  **What a caller does:** pass `new ImportOptions { Limits = …, Name = … }`; take the shape as `read.Value.Shape`, an
+  STL's face as `read.Value.SingleFace()`.
+- **Breaking: the forms of `Fillet`, `Chamfer` and `Draft` without a target are removed** (decision 2835):
+  `Fillet(IEnumerable<Edge>, double)`, `Fillet(IEnumerable<Vertex>, double)`, `Chamfer(IEnumerable<Edge>, …)`,
+  `Chamfer(IEnumerable<Vertex>, …)` and `Draft(IEnumerable<Face>, Plane, double)` found the target from where the
+  selection was made, which any LINQ step lost, and then threw `ArgumentException`. **What a caller does:** pass the
+  part first: `Fillet(part, part.Edges()…, r)`.
+- **Breaking: `SkipClean` is removed** (decision 2836), an ambient switch beside each operation's `Clean`. A Boolean
+  always cleans (a clean that would spoil or change its result is still left out, with `modeling.not-cleaned`).
+  **What a caller does:** where an operation offers it, `Clean = false` in its options.
+- **`Face.IsInside` reads the kernel's `IsOnFace` result** (decision 2837): it throws `ModelingException` with
+  `modeling.classification-unknown` where the point can't be decided, as before, without catching the kernel's
+  `ArithmeticException`.
+- **The shorthands' failures are `ModelingException`:** `Triangulate`'s was already (the guide said
+  `InvalidOperationException`); `Offset3D`'s and `Hollow`'s "made no shape" were plain `InvalidOperationException`s
+  (decision 2832). `MakeHull` of edges along one line (one, or several whose hull runs there and back) fails with
+  `modeling.hull-failed`, where it threw `ArgumentException` "Face can only be created with closed wires" or succeeded
+  with a face of no area; of edges of next to no size, with `modeling.hull-failed` where it failed with the kernel's
+  `engine.null-object`.
+- **Breaking: more failures that threw .NET's exceptions are coded** (decisions 2831 and 2839). New:
+  `modeling.not-planar`, `modeling.face-failed`, `modeling.extrude-failed`, `modeling.path-not-joined`
+  (`ModelingDiagnostics.NotPlanar`, `FaceFailed`, `ExtrudeFailed`, `PathNotJoined`).
+  - `MakeFace` of a closed loop that isn't planar fails with `modeling.not-planar`; `Face.Make` throws it as a
+    `ModelingException` (it threw `ArgumentException` "wires not planar"), and `modeling.face-failed` where the wires
+    bound no single face or don't lie on the surface (it threw `ArgumentException` or `InvalidOperationException`).
+    `Face.MakeSurface`, `MakeSurfacePatch`, `MakeHoles` and `SewFaces` throw `modeling.face-failed` too, and
+    `MakeSurfacePatch` given no constraints throws `ArgumentException` (misuse; it threw `InvalidOperationException`).
+  - `Extrude(…, Until, target)` fails with `modeling.limit-not-reached` where the extrusion misses the target or the
+    surface it reaches doesn't cut it (it threw `ArgumentException`), and `modeling.extrude-failed` where it made nothing.
+  - `Sweep` along edges that don't join end to end fails with `modeling.path-not-joined` (it threw `ArgumentException`).
+  - `Solid.Draft` of a face that isn't a plane, cylinder or cone throws `modeling.draft-failed` as a `ModelingException`.
+  - An edge's or face's parameter search that doesn't converge (`ParamAtPoint`, the projection) throws the kernel's
+    `numerics.not-converged` as a `ModelingException`; a polyline whose segments don't make one wire,
+    `modeling.object-failed`; `ConstrainedLines`' no-solution, `modeling.no-solution`; a 2D offset that collapses,
+    `modeling.offset-failed`.
+  **What a caller does:** read the result, or catch `ModelingException`.
+- **Breaking: more queries with no answer are null** (decision 2839): `Edge.ArcCenter` is `Point3D?` (null for an edge
+  that isn't on a circle or ellipse; it threw), a non-planar face's `AxesOfSymmetry` is empty (it threw),
+  `ConvexityOf(Edge)` is `Convexity?` (null for an edge on one face only or on more than two; it threw), and a curve's
+  `Normal()` is `Vector3D?` (null for a curve not in a plane, a helix; it threw). An empty edge's or wire's `Radius` is
+  misuse, `InvalidOperationException`, as its `Center` is. **What a caller does:** test for null.
+- **`Vertex & Vertex` is defined** (decision 2839): the vertex where they meet, or nothing; it threw
+  `NotSupportedException`.
+- **Misuse throws before an operation runs** (decision 2839): `Hollow` (both forms) of a thickness that is zero or not a
+  number throws `ArgumentOutOfRangeException`, and of an empty part `InvalidOperationException` (they failed with
+  `kernel.invalid-argument` or `modeling.offset-failed`); `Trace` of a width that isn't positive throws
+  `ArgumentOutOfRangeException` (zero threw `ArgumentException`, a negative width succeeded). `Part.FilletSizeLimit` and
+  `ChamferSizeLimit` of another copy's edges throw `ModelingException` with `modeling.foreign-selection`, as `Fillet`
+  fails, rather than the kernel's argument error.
+- **Breaking: edges that don't join fail once, in `Wire.Make`, with `modeling.path-not-joined`** (decision 2840), where
+  it threw `ArgumentException` "Edges are disconnected": every `Sweep` form and `Offset` of a curve fail with it.
+  **What a caller does:** read the result, or catch `ModelingException`.
+- **Breaking: `Split` and `Project` return results** (decision 2840). `Split` by a face or shell that doesn't divide an object
+  keeps it, or leaves it out, by the side of the face's surface where it lies wholly on one side, as before, with the new
+  warning `modeling.not-split` (it was quiet); where the face's surface meets or passes through it (a face too small, or
+  beside it on its mid-plane), it fails with `modeling.not-split` (Top gave nothing, Bottom and All the whole object,
+  silently). Each solid of a part is judged alone, as a list of them is, and a curved splitter that doesn't divide a solid
+  fails, as its surface's sides can't be told reliably (decision 2842). A splitter that divides a solid but leaves every
+  piece on one side (a closed one, a sphere's face) fails with `modeling.not-split` too, where `Keep.Bottom` gave nothing
+  (older than this branch), and the words name which solid of a part by where it is, "the solid at (30, 0, 0)" (decision 2843).
+- **`Hollow` of a part holding loose faces, shells or curves beside its solids fails with `modeling.mixed-dimensions`**,
+  and an opening that is no solid's face with `modeling.foreign-selection` (decision 2843), where both were dropped
+  without a word. `Project` projects a sketch's or curve's faces and
+  edges (it passed over them) and fails with the new `modeling.nothing-projected` where nothing projects from what was
+  given (a part's solids, or edges alone), where it gave an empty assembly or curve. **What a caller does:** `.Value`, or
+  read the result; project a part's faces.
+- **`MaxFillet`/`MaxChamfer` of no edges throw `ArgumentException`** (it was the kernel's internal argument exception),
+  **a closed `Hollow` of a part (an object holding one solid) is built** (it failed with `result.invalid` "from a solid it
+  made a Shell", where the bare solid worked; older than this branch), **`Hollow` too thick for a convex round face fails with the kernel's `offset.too-large`**, naming the face, its radius
+  (the most that fits) as its `limit` value (it said the kernel made no shape, or only that it couldn't be built), and **`Thicken` of zero or not a number throws `ArgumentOutOfRangeException`**
+  (it failed with `kernel.invalid-argument`) (decision 2840).
+- **`Selector.For` passes over a selector it found that then doesn't apply** (decision 2827), where it threw: it gives
+  the others.
+- **The API record prints generic constraints, tuple element names and a type parameter's `?` exactly** (decision 2838):
+  `Result<T>.Value` is `T`, not `T?`; `IsInside<TSelf>(…) where TSelf : IShape3D`; `(double Major, double Minor)? Radii`.
+  No API changed with it.
+- **Set `TieredCompilationQuickJitForLoops` to false in your own program until .NET fixes its JIT** (the kernel's
+  decision 2844): .NET 10.0.11's on-stack replacement on arm64 can quietly miscompile a method part way through a long
+  loop. A library can't set it for its callers; the kernel's CHANGELOG and README say why, what it costs and how to
+  reproduce the fault (`kernel/tools/jit-osr-repro`). Kerf.Modeling's tests now set it.
+- **`Faces(Select.Last)` and the other `Select.Last` and `Select.New` selections, asked of one object from several threads
+  at once, no longer throw a `NullReferenceException` now and then** (Swarf's report of 4 December 2026; decision 2858).
+  A record worked out what it needed when first asked and kept it in a way another thread could read half written. Now
+  each thread gets the answer it would get alone. Nothing else changes.
+- **Breaking: `Edge.Trim` refuses a piece of a periodic curve too short to resolve** (kernel decision 2859). A piece of
+  a circle, ellipse or periodic spline spanning less than 1e-9 of its parameter came back as the whole curve (span 6.28
+  for 5e-10 of a circle, at any radius), and `Trim(0.3, 0.3)` was the whole circle too. Both now fail with
+  `construction.piece-too-short`, saying how much the piece spans; `Edge.MakeCircle` with angles that close does too. A
+  piece just short of the whole turn is that piece, as before.
+- **`Wire.Trim` keeps a short piece of a long edge** (decision 2859): it left out a piece shorter than 1e-6 of the edge's
+  length, so on a wire of two lines 1e5 long a trim ending 1e-3 into the second ended 1e-3 short. It now leaves out only
+  a piece shorter than the tolerance, 1e-6.
+- **`Operations.FullRound` keeps a leftover piece down to the kernel's own limit** (decisions 2749 and 2859): it refused
+  a neighbour's piece beyond the round spanning less than 2e-9 of its curve's parameter, and now refuses only one spanning
+  less than 1e-9, the edge builder's limit, so a stub 1.1e-6 long on sides of radius 1e3 is kept, where it was refused.
+  Its check that the arc meets each neighbour with one tangent now also checks the way the arc leaves it, which a cusp
+  passed. Its check that the round stays within the face is made on the face's boundary, not by a boolean, which at
+  sides of radius 1e5 and 1e6 took a sound round for one reaching outside; and the limit applies to periodic neighbours
+  only, as the kernel's does.
+- **Breaking: a loft is checked, and one that's wrong fails** (kernel decisions 2862 and 2863). `Solid.MakeLoft`,
+  `Shell.MakeLoft` and `Operations.Loft` passed the kernel `CheckResult = false`, so a closed loft of three squares that
+  folded back on itself came back valid with a third of its volume, and a loft from a square with two corners raised
+  1 mm came back invalid, without a word. Now a loft that folds fails with `construction.loft-folds`, carrying it; a
+  solid whose first or last section doesn't lie in one plane fails with `modeling.not-planar`, naming the section, as
+  `Face.Make` refuses such a wire (a shell from it is built: it has no caps); and `Solid.MakeLoft` or `Shell.MakeLoft`
+  of a loft that isn't valid otherwise fails with `result.invalid`, carrying it, where it returned it. `Operations.Loft`
+  still recovers an invalid loft by capping it from the sections, and checks what it makes. **What a caller does:** catch
+  `ModelingException` (or read the failed `Result`) and its code, where it took the solid; a section that isn't planar
+  belongs between two that are, or in a shell. Ordinary lofts are the same; `Solid.MakeLoft` takes 1.1 to 1.75 times as
+  long. A tapered `Extrude` whose loft folds is refused with `modeling.taper-inexact`, as one too far from its taper is,
+  saying it folds (decision 2865).
+- **Breaking: an offset in the plane that is near its distance, not exact, warns** (kernel decision 2861): `Offset2D` raises the
+  kernel's `offset.approximate` to `Warnings`, and `Operations.Offset` carries it in its result, where a polyline stood in
+  for an edge bending tighter than the distance (text offset outwards, an ellipse inwards), with the furthest the offset
+  is from its distance as the value `largest`. A tapered `Extrude` checked against such offsets of its outline says so,
+  once, with the same code.
+- **Breaking: a mesh off its surface by more than its tolerance warns, whatever the surface** (kernel decisions 2860, 2868, 2869): the exports,
+  `Tessellate`, `Triangulate` and `TriangulateTree` pass on `meshing.deflection-exceeded` for any face, where only spheres'
+  and tori's were measured, with `largest`, `measured` and `tolerance` as its values. A caller that showed no warning
+  from these meets it now, on faces of any kind. A B-spline extrusion meshed at 0.001 mm is
+  0.0107 mm off and now says so.
+- **Breaking: sweeps are checked, a shell's too** (kernel decision 2866): `Solid.Sweep` (solid or not), `Shell.Sweep`
+  and `Operations.Sweep` fail with `construction.sweep-folds` where the sweep folds or crosses itself (a circle of radius
+  4.5 round a bend of radius 3), where a shell sweep wasn't checked at all and a solid's fold passed as valid.
+- **Breaking: `Solid.SweepMulti` with `makeSolid: false` throws `ArgumentException`, and the new `Shell.SweepMulti` makes
+  that shell** (it threw `InvalidCastException`, casting the shell to a solid). **What a caller does:** call
+  `Shell.SweepMulti(profiles, path, isFrenet, binormal)`.
+- **Breaking: `Face.Chamfer2D` and `Wire.Chamfer2D` refuse a chamfer longer than its edge** with `fillet.too-large` (kernel
+  decision 2867), where a valid face of the wrong shape came back.
+- **`Operations.Offset` of a face whose outline's offset comes out open fails with `modeling.offset-failed`**, where it
+  threw `ArgumentException` out of an operation that returns a result (Liberation Sans's S offset by 0.7).
+- **A loft whose end section is warped by less than its edges' tolerance (1e-7 to 5e-7) fails with `modeling.not-planar`**,
+  where it failed with `result.invalid`.
+- **Fixed: a 2D fillet's failure named the corner "VERTEX REVERSED"** (kernel decision 2881). `Operations.Fillet` with
+  vertices, `Face.Fillet2D` and `Wire.Fillet2D` wrote a vertex into their messages as its own text, OCCT's shape type and
+  orientation ("The corner at VERTEX REVERSED can't be filleted with a radius of 6."). They now name it by its point, in
+  the object's own place, and say why: "The corner at (5, -5, 0) can't be filleted with a radius of 6: no arc of that
+  radius touches both of its edges within their lengths, so the radius is too large for them…". The messages of a wire
+  that isn't planar, a vertex not on the wire, `Plane.ShiftOrigin(Vertex)` off the plane and `new Axis(Edge)` of a
+  degenerate edge, which did the same, are reworded too.
+- **Breaking: `Wire.Fillet2D` at an open wire's end fails with `modeling.fillet-failed`** (kernel decision 2881), saying
+  it is an end and not a corner, where it threw `ArgumentException` ("Vertex must connect exactly two edges"); so does a
+  vertex the wire runs through more than once. `Operations.Fillet` skips an open wire's ends, as before.
+  **What a caller does:** catch `ModelingException`, not `ArgumentException`, if it fillets an open wire's ends itself.
+- **Fixed: a 2D fillet given a closed edge's seam failed** (kernel decision 2884). A circle's, a whole ellipse's or a
+  closed spline's one vertex was refused (an `ArgumentException`, "Vertex must connect exactly two edges"), so `Operations.Fillet` of a sketch with a round hole, given all its vertices, failed as a
+  whole. A seam the edge runs smoothly through is no corner and is left as it is; the sketch has its corners rounded and
+  the hole unchanged. A closed edge that turns a corner at its seam fails with `modeling.fillet-failed`, saying the
+  fillet needs two edges there.
+- **A 2D fillet's radius too small to build says what builds** (kernel decision 2884): it failed with
+  `construction.disconnected-wire`, blaming the wire. It now fails with `modeling.fillet-failed`, saying why and naming a
+  radius shown to build at that corner ("A radius of 2E-06 was shown to build there."), or that no larger radius tried
+  built. The message of a fillet that would leave a closed wire open no longer says a smaller radius may build: at every
+  corner of a 10 square 4.9999999 and 5.0000001 both give it, and 5 builds; it now names a larger radius shown to build
+  there where one is found.
+- **A 2D fillet that all but uses an edge up says so** (kernel decision 2884, round 4): 9.9999995 at a 10 square's corner
+  built a wire with two edges 5e-7 long, under the tolerance; a 10 by 2 rectangle's right corners at 0.9999999 were
+  said to be "so small". Each edge the fillet trims is now measured, and a radius that would leave a piece shorter than
+  the tolerance, or bring an end of its arc within it of another vertex, fails with `modeling.fillet-failed` naming the
+  edge; a radius is called too small only where a larger one was shown to build.
+- **A 2D fillet past an edge's end says it overruns it** (kernel decision 2884, round 5): 10.0000001 at a 10 square's
+  corner was said to fall "1E-07 from the vertex … all but used up"; it now says its arc would end past the edge's far
+  end, by how much. The amounts in these messages are printed to six figures.
+- **A 2D fillet's overrun of a curved edge is measured along it** (kernel decision 2884, round 6), with the kernel's
+  `Edge.LengthAlong`, not the straight line, which on an arc falls short and past half a turn isn't monotone.
+- **A 2D fillet whose kernel step fails says so plainly** (kernel decision 2884, round 7): `modeling.fillet-failed`,
+  naming the corner, in place of the kernel engine's own words.
+- **A fault in a kernel step of a 2D fillet reaches the caller** (kernel decision 2884, round 8): the fault's diagnostics
+  follow `modeling.fillet-failed` in the failure, which says it was a fault in the kernel, where they were only the
+  inner exception.
+- **A fault met while a 2D fillet tries a larger radius is reported as that** (kernel decision 2884, round 9): the asked
+  radius's own failure first, then a notice of the radius being tried, then the fault's details.
+- **The notice of a fault met while a 2D fillet tries a larger radius has its own code, `modeling.fillet-interrupted`**
+  (`ModelingDiagnostics.FilletInterrupted`, kernel decision 2884, round 10); a bug is classified by the kernel's one list,
+  which takes an argument out of range as one too.
+- **`ImportStep` is bounded by what the data makes it do, and hears Cancel throughout** (the kernel's decisions 2885 to
+  2892, Swarf's request 70): `ImportLimits.MaxNodes` now bounds a STEP file's nodes (each shared assembly or part
+  counted at every place it is placed, before any is built), and the new `ImportLimits.MaxExpandedShapes`, 2,000,000 by
+  default, the sub-shapes copied to give a mapped item a scale; past either, `exchange.limit-exceeded`. A file of a few
+  kilobytes that places a shared assembly in a shared assembly many deep is refused in a quarter of a second, where it
+  took seconds to minutes and gigabytes, and one past the kernel's own guards on a shape is refused whole, where it
+  gave "Nothing was read or written" or a near-empty model. A file past a limit is said to be past the import's limits,
+  naming the limit as `ImportLimits` has it ("Could not import STEP data: it is past the import's limits. … more than
+  the limit of 1000000 (ImportLimits.MaxNodes)…"), where it said "it isn't readable STEP data" and named the kernel's
+  `ReadLimits`. **Breaking:** `ImportLimits`' constructor gains a sixth parameter, `MaxExpandedShapes`, with its
+  default: source that calls it compiles unchanged and gets the default, and a program built against the old
+  constructor is built again (binary); a deconstruction of `ImportLimits` (`var (bytes, entities, depth, triangles,
+  nodes) = limits`) no longer compiles, as `Deconstruct` gains the sixth too: add it (source).
+  `ImportLimits.MaxNodes` now refuses a STEP file of more than a million nodes, which was read: a caller reading larger
+  assemblies raises it. Damaged STEP data no longer throws from `ImportStep`: a damaged colour, name or property is
+  left out and named in `exchange.entity-skipped`.
+- **An `Offset` or shell that left out a face's offset fails, where it was a quiet success** (the kernel's new
+  `offset.face-left-out`; decision 2901). **Behaviour changes:** `Offset(new Box(40, 30, 20) - new Pos(0, 0, -4) *
+  new Rotation(0, 90, 0) * new Cylinder(1.5, 60), -9)` gave a 22 × 12 × 2 box of 528, the hole left out, where nothing is
+  left past about −7.88; it now fails with `offset.face-left-out`, naming the hole's face. The same at −7.9 and −8, and
+  with `Kind.Intersection` at −8 and −9 (5460.69 and 7091.93, a repair of an invalid result, which is now checked too:
+  a repair that is valid but left a face out fails with this first, where it failed with the unrepaired result's
+  `result.invalid`). A plate 100 × 20 × 5 with 50 fins 1 thick shrunk by 2.6 (48 slivers, 88.3), a box with a pocket
+  shrunk by 9 (the bare shrunk box, 528) and a box with a boss shrunk by 5.1 (a lens of 32.86 where about 1.7 is right)
+  now fail too, `offset.faces-meet` first where two flat faces have met. `Hollow` throws the failure as a
+  `ModelingException`, as for `offset.faces-meet`. A plate 60 × 40 × 5 with four holes of 3.2 near its corners, offset
+  by −2 with `Kind.Intersection`, gave one corner sliver of 0.44 where 1866.1 in five solids is right, and now fails the
+  same way. Results the check passes are unchanged. Where nothing could be checked (a distance no more than about 120
+  times the faces' tolerance) an `Offset`, shell or thickening succeeds with the kernel's warning `offset.unverified`,
+  raised in the warnings scope; `Solid.Thicken` (and so `Operations.Thicken`) now raises the kernel's warnings too.
+- **`offset.faces-meet` names the pair that leaves nothing once it has met** (decision 2902): the L of an arm 2 high and
+  a block 20 high, offset by −11, names the block's faces with a `bound` of 10, where it named the arm's.
+- **`WarningScope.Diagnostics`: the warnings a `Warnings.Capture()` scope collects, as diagnostics with their codes and
+  shapes** (Swarf's request 14; decision 2906). New public API, beside `Messages`, which keeps the words. Every
+  warning now has a code: the new `modeling.not-cleaned` (`ModelingDiagnostics.NotCleaned`) for a result kept
+  uncleaned, which had none, and the kernel's `construction.non-manifold-wire` for a wire that branches. Which
+  warnings an operation's result carries is unchanged, but **a behaviour change:** those it carries now keep their
+  shapes, which they lost. Such a warning reaches the scopes open round the operation too, so a caller reading both
+  sees it twice: read the result's for the operation's own, the scope's for those no result carries.
+- **Failures say their numbers and shapes, not only in words** (decisions 2905 and 2907). The kernel's
+  `fillet.too-large` after `modeling.fillet-failed` carries the most that fits as its `limit` value
+  (`DiagnosticValue.Limit`): `Fillet(box, box.Edges(), 20)` on a box 40 × 30 × 20 gives 10. **A behaviour change:**
+  `modeling.fillet-failed` itself now names the edges at fault in its `Shapes` (the faulty contours' edges the kernel
+  names), where it named none. Where the kernel names none, `Shapes` stays empty, which means not known which, not
+  "none at fault": `Shapes` holds only what Kerf named, never every edge given in its place.
+- **A shell too thick for the solid fails with the kernel's new `offset.faces-meet`** (decision 2908). **A behaviour
+  change:** `Offset` by −16 of a box 20 tall with its top open failed with `result.invalid`, "its volume is 24000 from
+  24000. The offset failed; another kind of join may work."; it now fails with `offset.faces-meet`, naming the two
+  sides 30 apart and carrying 15 as its `bound` (no more can fit; less may still fail, as 14.99 does). Closed, it
+  failed with `modeling.offset-failed` ("it made no shape"), and now fails with `offset.faces-meet` too, the top and
+  bottom meeting at 10, carried as its `limit` (9.999 builds). `Hollow` throws it as a
+  `ModelingException`, where it threw one with `result.invalid` (openings) or a plain `InvalidOperationException`
+  (none).
+- **Throws that are now failed results** (decisions 2909 and 2910). **Behaviour changes:** `Draft` of a face that
+  isn't a plane, cylinder or cone threw `ArgumentException` "Draft not supported on face(s) with geometry: SPHERE"; it
+  now fails with `modeling.draft-failed`, "The face to draft is a Sphere: a draft takes planes, cylinders and cones
+  only.", naming the faces. `Loft` through sections with different numbers of holes threw `ArgumentException` "All
+  sections must have the same number of inner wires"; it now fails with `construction.loft-sections-differ`
+  (`Kerf.Construction.Sweeps.LoftSectionsDiffer`), saying how many holes each section has and carrying their faces.
+- **A `Selector` step that doesn't suit its shapes throws `ModelingException` with the new
+  `modeling.selector-not-applicable` (`ModelingDiagnostics.SelectorNotApplicable`)** (decision 2911). **A behaviour
+  change:** `Selector.Apply` with `GroupBy(ShapeKey.Radius)` over straight edges threw a plain
+  `InvalidOperationException` "Shape could not be reduced to a circle"; it now throws `ModelingException` (still an
+  `InvalidOperationException`) whose error names the step, in words and as its `step` value (`DiagnosticValue.Step`,
+  a whole number from 0), and carries the shapes it couldn't measure each alone; where it fails only on them
+  together, it says so and names none.
+- **Vertices from another copy of a sketch or curve, and `Hollow`'s, `MaxFillet`'s and `MaxChamfer`'s selections from
+  another copy, fail with `modeling.foreign-selection`** (decision 2912). **Behaviour changes:** a 2D fillet or
+  chamfer of another copy's vertices was a success that left the corners unchanged without a word; it now fails. A 1D
+  fillet found corners by position, so one of an equal copy's vertices worked and now fails; a moved copy's threw
+  `ArgumentException`, and a 1D chamfer `InvalidOperationException` "Sequence contains no elements", and both now
+  fail. A sheet's fillet or chamfer threw `ArgumentException`, and now fails. `Hollow`, `MaxFillet` and `MaxChamfer`
+  threw the kernel's `ArgumentException`, and now throw `ModelingException`.
+- **Breaking: a multi-section sweep passes through each of its sections, and doesn't depend on how its path is
+  parametrised** (kernel decision 2917). `Sweep` with `SweepOptions.Multisection` (and `Solid.SweepMulti`,
+  `Shell.SweepMulti`) along a spline or any path whose parameter isn't proportional to its length missed the sections
+  between the first and the last, with no warning: build123d's handle by 2.2e-3, 22 times the sweep's tolerance. It now
+  blends between the sections by length along the path and passes within the tolerance of each; its geometry and
+  volume change, two-section sweeps along such paths too (the handle's from 94.7809 to 94.9431). Guided sweeps (a
+  `SweepOptions.Binormal` edge or wire) change too. Sweeps along lines and arcs, and single-section sweeps, are unchanged. A multi-section sweep that still passes further from a section than
+  its tolerance, or that couldn't be measured against them, warns `modeling.sweep-warning`, carrying the kernel's
+  `construction.sweep-misses-section` message and its values `largest`, `tolerance` and `section`.
+- **A tapered extrusion is shelled exactly, with no 3D offset** (kernel decisions 2918 to 2920). `Operations.Offset`
+  with `Openings` and `Operations.Hollow` (and `Hollow` on a shape) recognise a solid that is a taper along its profile's
+  normal, from its geometry alone, wherever it has been moved: two parallel planar caps, every other face a side of the
+  one slope, and the taper rebuilt from its near cap lying on its faces within 1e-7 mm, face for face. Its shell's other
+  side is the taper's own sides moved by the thickness, which are the taper itself carried on past its ends and moved
+  along the extrusion by t / sin α, so the walls are built exactly as the taper's sides are (planes and cones exactly, a
+  free-form side ruled to its offset within 1e-7 mm), the floor and roof are planes, and nothing is fitted that the taper
+  doesn't fit. Both joins inwards, and the intersection join outwards; the caps may be left open, one or both. The arc
+  join rounds a corner concave for the solid with a cylinder of the shell's thickness about the taper's corner edge (the
+  exact offset of that edge), where two lines meet there. **Behaviour changes:** decision 2932's two exceptions now
+  build: the Bézier arch (0, 0), (10, 20), (30, 20), (40, 0) tapered 20° over 4 and shelled inwards with the
+  intersection join (`modeling.offset-failed` before), and the line meeting an arc at 1e-3 rad shelled 0.5 inwards at
+  ±5° with either join (`result.invalid` before at 5° with the arc join and at −5° with both), each holding its
+  hand-worked volume within 1e-9; the intersection join at 5°, which the kernel built, held 180.59408 where the shell
+  holds 180.59661. A solid that is a taper made otherwise is recognised too: the loft of two circles in build123d's
+  `test_offset_failure` (a cone's frustum), whose shell the kernel failed and the ported test expected to fail, is
+  shelled, within 1e-6 of the exact frustum less its inside. Any other solid, a taper slanted, a side face left open,
+  an outward shell with the arc join, or a concave corner the arc join would round about a curved edge, is shelled by
+  the kernel's offset as before. **Cost:** more bytes than the kernel's shell (1.6 to 11 times, decision 2921), and
+  from a twentieth of the time on free-form sides to some tens of milliseconds more on planar ones.
+- **A shell whose other side would cross itself is refused as the taper is**: `modeling.taper-changes-shape` or
+  `modeling.taper-corner-unmet`, its words the shell's, with the most thickness that keeps its shape as its
+  `DiagnosticValue.Limit` (a hole whose wall, moved by the thickness, meets the outline's is such a change). A shell too
+  thick for the taper (its floor and roof meeting, or its walls filling it) fails with the kernel's `offset.too-large`,
+  its `bound` the thickness no shell reaches where that is known.
+- **A taper whose hole meets its outer outline, or another hole, part way along is warned** (kernel decision 2937,
+  amended). It is built as before, as the outer outline's taper less the holes', and now carries the warning
+  `modeling.taper-changes-shape` (a warning, not an error), its `bound` the length at which they meet and its words which
+  hole meets what. **Behaviour changes:** such a taper was silent; Liberation Sans's O and D taper about 12% and 6% more
+  bytes, as their holes' sides are intersected with their outlines'.
+- **Every shell the kernel's 3D offset makes is checked** (kernel decision 2922): `Operations.Hollow`, `Hollow` and
+  `Operations.Offset` with `Openings` refuse a shell that comes out in more pieces than its input, or whose new faces
+  stray from the thickness by more than the tolerance at points inside them (measured by Kerf's proved distances), with
+  `modeling.offset-failed` and the values `largest` and `thickness`. The check samples, so a shell it passes isn't proved
+  right. **Behaviour changes:** shells the kernel built wrong are now refused: of the 109 kernel-built shells of the K3f sweep, Liberation Sans's h with the arc join (two solids). **Cost:** an ordinary shell
+  allocates more: a box 4.8 → 7.4 MB, a filleted box 17 → 44 MB, a cylinder 1.0 → 3.3 MB. With the intersection join a
+  point by a corner counts only nearer than the thickness, as the faces' offsets carried on to meet lie further.
+- **A tapered extrusion's exact shell keeps its record** (kernel decision 2918, amended): `Select.New` gives the inside's
+  walls and floor, `FacesMadeBy` the taper's kept walls and caps; the rim is the opening's own inwards and the shell's
+  outwards. `Operations.Hollow` keeps one too where its shell is exact. A taper so slight that its shell would carry it on
+  past ten thousand times its size is shelled by the kernel's offset, as a prism.
+- **New: rounded corners for tapers, `TaperCorners.Rounded`** (`ExtrudeOptions.TaperCorners`, with
+  `ExtrudeOptions.RoundedCorners` to name the vertices to round; `corners:` and `roundedAt:` on `Solid.ExtrudeTaper`;
+  kernel decision 2923). The section is then the outline's true offset: each corner the taper opens out (a convex corner
+  widening, a concave one narrowing) is rounded about the face's vertex at the distance moved, its round a cone from the
+  vertex at the taper's angle, tangent to both its sides whatever their curves; a corner the taper closes stays sharp.
+  No side is carried on past its end at a rounded corner, so such a corner never fails `modeling.taper-corner-unmet`:
+  Liberation Sans's y and 4 at 0.5° to 2°, the p at 0.5°, the B drawn in, the & widened and a spike's tip widened, all
+  refused with sharp corners, are built rounded, their sides within 1e-7 mm of the true offset and their volumes within
+  1e-8 of Green's theorem on it. The p at 1° and 2° is refused `modeling.taper-changes-shape` where a tight curve of it
+  folds (0.618 along at 1°). Each round is made from its vertex, in the record. A rounded taper is never drafted or
+  lofted: where its sides can't be ruled, it fails with `modeling.taper-not-offset`. A corner is kept sharp only where
+  its sharp corner lies within 1e-7 mm of its round at the far end; past that it is rounded, and where the round would be
+  too small to be an edge (a spike's tip widened by a few millionths of a degree) the taper fails `taper-not-offset`,
+  saying so. A rounded taper is followed in closed form where its wires are of lines and arcs, and shelled exactly, as any
+  taper is, with a cap left open; offset whole, or shelled outwards with the arc join, it is the kernel's offset's, which
+  can't move a cone at its apex.
+  Sharp corners stay the default, and a taper that doesn't ask for rounded corners is built exactly as before.
+- **`modeling.taper-corner-unmet`'s words suggest rounded corners** ("with rounded corners
+  (ExtrudeOptions.TaperCorners = TaperCorners.Rounded), the true offset, the corner is rounded about its vertex as it
+  opens and may be tapered"), where they said "drawn with the corner rounded".
+- **Breaking: `Solid.ExtrudeTaper` takes two more optional parameters, `corners` and `roundedAt`.** Source that calls it
+  builds as before; a caller compiled against the old signature is rebuilt.
+- **An offset of a whole solid with a cone's apex among its points is checked, and its failure says why** (kernel decision
+  2925, amended): the kernel's 3D offset can't move a cone at its apex with either join (a `MakeCone(5, 0, 5)`, or a
+  rounded taper's rounds), and where it fails `Offset` and `Hollow` now say so rather than that another join may work;
+  where it builds, its faces are checked at the thickness as a shell's are (decision 2922), and refused
+  `modeling.offset-failed` where they aren't. **Behaviour change:** such an offset that was returned unchecked may now be
+  refused; no other solid's offset changes.
+- **A tapered `Extrude` that isn't drafted has its sides ruled exactly, each edge's to its own offset at the far end,
+  where it lofted them** (kernel decisions 2927 to 2930). A line's side is a plane, an arc's a cone (along a slanted
+  extrusion an oblique cone), a free-form edge's a ruled surface to its offset approximated within 1e-7 mm; corners are
+  trimmed where the offsets cross at each height, and the faces share their edges, with no sewing. Of the K3c review's
+  sweep of 431 tapers, the 129 built with `modeling.taper-approximate` and the 23 refused as `modeling.taper-inexact`
+  (Liberation Sans's t, f and P, the half disc widening 60° over 5 to 6, the P and D widening) are now built clean,
+  within 7e-8 mm of the taper's sides; the drafted tapers and the refusals before any side is built are unchanged.
+  - A free-form edge makes one side face, whatever its spans.
+  - The loft is kept as the fallback where a wire can't be ruled: its warning or refusal says why ("its sides couldn't
+    be ruled exactly, as a free-form side would have to be carried on past its end at a corner …"). A free-form side
+    isn't carried on past its end (decision 2928).
+  - The record is kept: `Select.New`, `Select.Last` and "made by" answer for a ruled taper as for a drafted one, each
+    side generated by its profile edge, each corner's edge by its vertex, the far cap by the profile (decision 2930). A
+    taper with any wire lofted keeps none, as before.
+  - A wire with no corners has its volume and far end by Steiner's formula wherever its offset doesn't fold (decision
+    2929), not the kernel's offset, which can be 2e-6 of the area off.
+  - The words name a ruled solid as such, not a loft; "a loft only approaches the taper's sides" is said only of one.
+
+  **Behaviour changes, each an approximate or refused taper that is now right:** the volumes of the tapers above are the
+  taper's (the Bézier arch at 20° over 4 1422.513 where its loft held 1421.579; the half disc 2781.636 where its loft held
+  2752.842 and was refused). Over the sweep they allocate 11% less than their lofts did; the half disc, refused before, costs 82% more bytes and about 3.4 times the time (about 50 ms). **What a caller does:**
+  nothing; `modeling.taper-approximate` and `modeling.taper-inexact` remain for the loft's fallback and the caller's
+  `TaperDeviationLimit`.
+- **A ruled taper shells, fillets, cuts and exports where its loft did** (kernel decision 2932, from the K3d review): a
+  wire of one closed edge is ruled in two halves, so no face meets itself at a seam the kernel's offset can't shell, and
+  an arc's oblique cone is smooth as a B-spline. A wire whose loft fallback fails too says why it was lofted before the
+  loft's own failure. The referee works out a section with corners on its own (decision 2931), so a right ruled taper is
+  no longer refused where the kernel's offset misplaces a corner (a crescent's horn, slanted).
+- **New: the value `face` on `modeling.taper-approximate` and `modeling.taper-inexact` from `Extrude`**: the 0-based
+  index of the face concerned among those extruded, in order, beside `wire` (kernel decision 2933). A caller tapering
+  several faces at once knows whose a warning or refusal is without tapering each alone.
+- **A tapered `Extrude` with lofted sides is judged by its sides, not its volume: built within the tolerance, built with a
+  warning within a limit, refused past it** (kernel decision 2934; the default limit and the volume's bound are for the
+  owner's ruling). The check added with `modeling.taper-inexact` compared each lofted wire's volume with its taper's. It
+  refused tapers that were right (Liberation Sans's O, o and 0 at 1° over 1; a smooth closed spline at 5° and ±10° over
+  4), and a volume can't see a loft whose errors either side of the taper cancel (Liberation Sans's c strays 1e-4 with
+  its volume right). Each loft's sides are now measured against the taper's:
+  - within Kerf.Modeling's tolerance (10⁻⁶ mm), it is built;
+  - past it, within the new `ExtrudeOptions.TaperDeviationLimit` (`DefaultTaperDeviationLimit`, 0.05 mm), it is built
+    with the warning `modeling.taper-approximate`, whose values `largest`, `mean`, `tolerance`, `limit`, `volume-error`
+    and `wire` say how far it strays, and in which loft (the O 2.2e-5 mm, the D 2.1e-3, a Bézier arch at 20° over 4
+    0.02);
+  - past the limit, with its volume more than 0.1% off, or where it can't be measured, it fails with
+    `modeling.taper-inexact`, now carrying `largest` and `mean` too (Liberation Sans's t, f and P, about 0.5 mm off; the
+    half disc of radius 10 widening 60° over 5.5, 0.43 mm off and 1% short).
+
+  The words give the distance in millimetres and against the tolerance, the volume's error, and why the profile was
+  lofted, with advice that holds for the case. `Solid.ExtrudeTaper` takes the limit as `deviationLimit`.
+  **Breaking: what a caller does:**
+  - Tapers it saw refused as inexact (the D, the arch, the stretched spline) are now built with the warning: read
+    `Result.Diagnostics` for `modeling.taper-approximate`, and set `TaperDeviationLimit` to the most it accepts.
+  - `Operations.Extrude` now carries the warnings of the steps it took on its result, where they went to the open
+    `Warnings.Capture` scopes.
+  - `Solid.ExtrudeTaper` has a new optional parameter, so a caller compiled against it is rebuilt.
+- **A tapered profile with holes that fails as `modeling.taper-inexact` carries the whole solid tried, not a hole's loft**
+  (kernel decision 2935). The failure's shape and invalid value (`TryGetInvalid`) is the outer outline's loft cut by its
+  holes'. Its message gives the profile's volumes where they are the whole solid's, then names the loft refused with that
+  loft's own figures. Where they aren't (a hole reaching through the wall), or the whole can't be made (then that loft is
+  carried alone), the figures are the loft's, and the error's value `wire` says which. The error carries its figures as
+  `volume` and `expected`. Why the whole couldn't be made follows as its own diagnostics, with their codes.
+  **What a caller does:** read the carried solid as the profile's, and the figures as the loft's where `wire` is present.
+- **A tapered `Extrude` no longer needs the kernel's offset of the outline, so the tapers it refused as
+  `modeling.taper-not-offset` are built right or refused truly** (kernel decisions 2936 and 2937). The outline of a wire
+  with free-form sides is now followed exactly from the profile to the far end: where it changes shape, its area at each
+  distance, the taper's volume and its far end are all worked out from each edge's exact offset and each corner's exact
+  crossing. And a side that a sharp corner needs carried on past its end is carried on along its end's osculating circle
+  (rule C): a line along itself, an arc round its circle, a free-form curve round its circle of curvature there, so a
+  circle stored as a rational or a cubic Bézier tapers as the exact circle does (the cubic within its own fit) and a
+  nearly tangent corner's run-on shrinks to nothing with its angle. A free-form side carried on wasn't ruled before, and
+  the loft it fell back on needed the kernel's offset, which failed at every distance on most letters. Of the K3c
+  review's sweep, the 163 such refusals are now built clean (142: Liberation Sans's A, B, S, a, e, s, 2, 3, 8 and most
+  other letters at 1° over 1, their sides within 1e-7 mm of the taper's), refused as `modeling.taper-changes-shape` with
+  a true bound (10), or refused as the new `modeling.taper-corner-unmet` (11: the p, y and 4, below). Seven random
+  straight polygons the K3 review found refused at 30° are built to the review's own volumes. A rational free-form side
+  is ruled within 1e-7 mm of its taper (a quarter disc stored as a rational Bézier drawn in 20° over 4 was lofted 0.19%
+  short and refused `modeling.taper-inexact`). `modeling.taper-not-offset` now means only that Kerf couldn't follow the
+  outline, or that a wire it couldn't rule has a loft fallback whose far wire the kernel couldn't offset.
+- **A free-form side's offset folds where a convex stretch is drawn in past its radius of curvature, and is said there;
+  one moved out doesn't fold** (decision 2938). The fold guard had the sign the other way round, so the blob slanted
+  (−2, 3, 4) widening 15° was lofted and warned 7.9e-3 mm off for a fold it hasn't. **Behaviour changes:** that blob, and
+  it widening 17° to 30°, are ruled clean; the blob narrowing 15° over 6 fails `modeling.taper-changes-shape` 4.50492
+  along, where its tightest convex stretch folds; Liberation Sans's t and f widening fail where their concave stretches
+  fold (0.3268 and 0.3500 out). Bounds the kernel's offset found by their corners are the same, now said as the fold
+  they are (the P's hole, 1.00754 drawn in). **What a caller does:** nothing new; a taper it saw refused may now be
+  built, or refused with a bound.
+- **The referee measuring a taper's sides finds each point's nearest edge more surely** (decision 2937): a point beside
+  a corner where short edges meet was measured to the wrong edge (Liberation Sans's b, read 0.029 mm off where it is
+  2e-8), and one beside a free-form edge's end, where a second difference across the end misled the search, 0.08 mm off.
+- **New: `ModelingDiagnostics.TaperCornerUnmet`, `modeling.taper-corner-unmet`** (decision 2936): a corner the taper
+  opens out, whose two sides, carried on past their ends along their circles of curvature, curve away from each other
+  and stop meeting, so the taper has no sharp corner there. Its words name the corner (its point on the profile) and the
+  face, with the value `face` from an `Extrude`; its `bound` is the length along at which they part. **Behaviour
+  changes:** Liberation Sans's p, y and 4 at 0.5° to 2° over 1, refused `taper-not-offset` before, are refused so (each
+  at one sharp corner where a line meets a Bézier whose end curves tightly away: the 4 at 1° over 1 0.0586 along, moved
+  1 micron); the y at 0.5° over 1 is still built, as its corner parts past the far end. Where Kerf's outline of lines
+  and arcs said such a corner "loses a corner" as `taper-changes-shape`, it now says this (request 32's peanut drawn in
+  45° over 1.5, 0.5 along). **What a caller does:** treat it as a refusal with a bound, as for `taper-changes-shape`: a
+  shorter extrusion or a smaller taper, or the corner drawn rounded.
+- **`IsInside` is right near threads and other B-spline faces, and the Booleans' checks no longer refuse a right result
+  of a tapped part and its bolt** (kernel decisions 2941 and 2942; Swarf's request 43). The kernel's classifier missed a
+  crossing where its line grazed a thin B-spline face, so `IsInside` of a point 0.01 into a cut thread's groove was
+  true, and `Common` and `Subtract` of a plate tapped M5 and a bolt through it with a 0.1 gap failed, saying their
+  results were wrong; `IsInside` is now false there, and both succeed.
+- **Breaking: `IsInside` (of a solid or of a face) throws, and the hole operations fail, where the kernel can't decide
+  whether a point is inside or on it** (kernel decision 2942). New: `ModelingDiagnostics.ClassificationUnknown`
+  (`modeling.classification-unknown`). Where no line the kernel's classifier tries can be proved to cross the shape's
+  curved faces where it does, `IsInside` throws `ModelingException` with it, naming the point, where a solid's returned
+  false and a face's threw .NET's `ArithmeticException`; `CutHole`, `CutCounterBoreHole` and `CutCounterSinkHole` fail
+  with it in their result. Other operations may fail with the kernel's `measurement.classification-unknown` for the same
+  reason. `IsValid` never throws for it: such a shape isn't valid, as its check can't vouch for it. **What a caller
+  does:** where a point may lie on or very near a curved face, or the shape may be invalid, catch `ModelingException`
+  around `IsInside`. Nothing in Kerf's tests reaches it.
+- **A thread cut from a part in one `Subtract`, with its lead-in cone in the same cut, no longer fails** (kernel
+  decision 2943; Swarf's request 44 and fault U2). A part less a screw whose faces are ruled between one-turn helices,
+  with its core, bore and cone, failed "The cut's result isn't valid: Unorientable shape" at some sizes, depths and
+  hands (M5 through 10 mm with no allowance; left-hand blind holes at M3, M6 and M10; every right-hand through hole
+  three or four diameters deep with the cone), and a caller had to make the screw again another way or cut the cone by a
+  second `Subtract`. Each now cuts first time. **What a caller does:** nothing; a retry or a second cut kept for this can go.
+- **A Boolean whose clean was proved wrong no longer returns its result as made unless that is valid** (kernel decision
+  2944). A sphere of radius 25, 1e-5 off a box over half of it, was cut into an invalid whole sphere (a vertex of 49.9);
+  its clean was valid and proved wrong, and the result as made, which no point of the check could see past, was returned
+  as a success. It is now made again, and right. **What a caller does:** nothing.
+- **A cut that left a piece of its object inside one of its tools, as a solid of its own, no longer succeeds** (kernel
+  decision 2945). A 20 × 20 × 8 box less an M3 screw and its core, moved 1e-6 or 2e-6 along their axis, kept a column
+  of the box inside the core, 3158.163 for 3147.060, valid and with no diagnostic. It is now made again and right, with
+  the warning `boolean.fuzzy-value`. **What a caller does:** nothing.
+- **Holes into a part: `Operations.CutHole`, `CutCounterBoreHole` and `CutCounterSinkHole`** (decisions 2946, 2947 and
+  2948).
+  New public API: `CutHole(part, at, radius, depth = null)`, `CutCounterBoreHole(part, at, radius, counterBoreRadius,
+  counterBoreDepth, depth = null)` and `CutCounterSinkHole(part, at, radius, counterSinkRadius, counterSinkAngle, depth
+  = null)`, each returning the drilled part as a `Result<Part>`; the depth comes last, and the countersink's angle has
+  no default. Each location (on the part's surface, its Z out of the part, as `face.LocationAt(point)` gives) is the
+  hole's start plane, square to its Z, and its axis, down its −Z; depths are measured from the start plane. The hole's
+  start face is the face whose surface passes through the start and which its outline meets there, so in the mouth of an
+  existing hole it is the face round the mouth. Ahead of the start plane a hole removes everything inside its outline,
+  to its depth, or with none through all of the part along its axis, on past any gap or cavity. Behind it, it removes
+  only what lies between the plane and the start face's surface, on its material side (the wedge of a tilted or curved
+  start face, at any angle on flat, cylindrical and spherical faces, on a fillet narrower than the hole where only it
+  and the faces it runs smoothly into stand behind the plane, and on a cone where nothing else stands there), so a
+  hole at any angle short of along the face comes out whole, and nothing that stands proud of the face: not the far arm
+  across a slot, not a boss or a riser beside the hole, even inside its mouth. On a torus or a free-form face, what
+  behind the plane doesn't meet the face (a far arm) is left alone. A start on a convex edge or corner cuts
+  what lies under all its faces (square to the top, the half or quarter that is there); a start in the mouth of an
+  existing hole, tilted or not, enlarges or counterbores it. A counterbore needs a floor (a flat face facing the start
+  within its ring) and a countersink some of its cone with the hole carrying on below it. A hole that can't be cut as
+  asked fails with the new `modeling.hole-failed` (`ModelingDiagnostics.HoleFailed`), saying which hole and what to
+  change: it starts inside the part, on no face's surface (saying how far off it is; so too a start level with a face
+  but over a pocket wider than the hole), or in a concave corner; its Z points into the part or lies along the face; it
+  would remove nothing; its head has no seat (saying how thick the material is, or that a hole as wide as the head is
+  already there); its mouth runs off a curved face narrower than it (something else stands behind the start plane, or
+  a face beside it rises beyond its surface), never leaving material in the mouth; it starts on a torus or a free-form
+  face with some of the part behind its start plane meeting the face; it would remove all of the part; or a size is
+  wrong. A hole that takes away a
+  whole solid of the part, or splits one, succeeds with the new warning `modeling.hole-changed-solids`
+  (`ModelingDiagnostics.HoleChangedSolids`) in its result. The result records what it made as a cut does: `Select.Last`
+  gives the holes' walls and floors, `Select.New` their rims. A null location is an `ArgumentNullException` naming
+  which.
+- **Breaking: `Hole`, `CounterBoreHole` and `CounterSinkHole` (and `MakeHole`, `MakeCounterBoreHole`,
+  `MakeCounterSinkHole`) take a depth, `double` where it was `double?` defaulting to null** (decision 2946). Given no
+  depth, they always threw `ArgumentException` "No depth provided", their `Make…` twins too, though documented as going
+  through "the builder's part", which Kerf doesn't have. **What to do:** code that gave a depth is unchanged; for a hole
+  through a part, call `CutHole(part, [location], radius)` (or the counterbored or countersunk one) with no depth, in
+  place of `part - location * new Hole(radius, depth)`. A hole cut by hand to a depth of the bounding box's diagonal
+  goes on through material behind its start, as the object cuts as far above its origin as below: drilled into one arm
+  of a U channel, it went through both, and a counterbore bored the far arm out at its radius.
+- Tests only: `TolerantBoundaryDistanceTests` (kernel decision 2949), distances to faces built with edges whose curves
+  lie off their pcurves by a known gap, against references from the pcurves' region alone: the K-30 review's flank and
+  sector, square to the axis and tilted, and face–face, face–edge, vertex–face, shell–solid, compound–solid and two
+  tolerant faces; and two whose tolerant edge is away from the nearest pair, which keep their allowance.
+- **`Loft` of sections whose last is the first (a ring) builds where it killed the process** (kernel decision 2951; OCCT
+  #1783): `Loft([slot, circle, slot, slot])`, the last the first's own object, overflowed the stack.
+- **`Subtract`, `Common` and `Fuse` of nearly coincident solids are right or fail** (kernel decision 2952; OCCT #1766):
+  spheres of radius 100 1e-3 apart subtracted to nothing, a success, and their common was the whole first sphere. The
+  subtraction now fails with `result.invalid`, saying why; the common is the lens.
+- **A Boolean whose result's tolerance grew far past its inputs' says so** (kernel decision 2955): the warning
+  `boolean.tolerance-grown` in the `Result`'s `Diagnostics` of `Add`, `Subtract` and `Common` (and raised to `Warnings`
+  from the others), naming both tolerances: two spheres of radius 100 1e-3 apart have a common right only to 5e-4.
+- **Breaking: `Edge.TrimToLength` past the edge's end fails** (kernel decision 2970) with `measurement.length-past-end`,
+  naming the length asked and the edge's: a spline gave its whole rest, shorter than asked, without a word, and a line
+  or an arc ran on past the edge. Up to the end, and back to the start with a negative length, it trims as before; a
+  closed circle or periodic spline may wrap round its seam, up to its whole length. `Edge.PositionAt` past 1 still gives
+  the end of a spline (the full round reads it so).
+- **A shell whose kernel offset comes out open says where** (kernel decision 2969): `Offset` with openings fails with
+  `modeling.offset-failed` saying the shell its walls were glued into is open along so many edges and near where, with the
+  kernel's `offset.shell-open`, where it said the result came out in 2 solids. The loft's chamfer by 0.05 is now ChFi3d's
+  own, 740.85236, on Windows as it was on Linux and macOS (kernel decision 2964).
+- **From the kernel** (decisions 2962 to 2967): meshes of bent polyline edges within their deflection, NaN and infinite
+  weights refused, every crossing found by `FindIntersections` after a failed solve, cones with leaning seams meshed.
+- **Breaking (loud): `Fillet` past a convex arc in a face beside its edges fails, and `MaxFillet` no longer overstates**
+  (kernel decision 2974). Where an edge's loop runs round a convex arc in a flat face (a slab with rounded lobes, a box
+  whose upright edges are rounded), a radius past the arc's own came back valid and wrong: upstream's trefoil slab,
+  lobes of radius 10, filleted 10 to 17.75 round its top, was 68 to 1,363 mm³ low, and `MaxFillet` gave 17.75. It now
+  fails with `modeling.fillet-failed` and the kernel's `fillet.too-large`, saying the most that fits, and `MaxFillet`
+  gives 9.999999645, which builds right. Each run of edges is judged by its own radius, so a second radius elsewhere in
+  the same call no longer hides it.
+- **`Fillet` and `Chamfer` round a corner shallower than 0.1 radians** (kernel decision 2973): asked with other edges,
+  such an edge was left sharp without a word; asked alone, it failed with "there are no suitable edges". A corner so
+  shallow that its fillet would differ from it by under 1e-7 is still left as it is.
+- **Breaking (loud): an edge `Fillet` or `Chamfer` would leave as it is fails it** (kernel decision 2972), its message
+  naming it, with the kernel's `fillet.not-rounded`: an edge bounding one face only. A smooth edge (a
+  rounded edge, a seam) among those asked is still left out without a word.
+- **`Bounds()` says when a box falls back** (kernel decision 2977). A face whose box couldn't be had exactly (a spline
+  continued past its knots through a zero of its weight, whose box is the whole space; a surface that can't be evaluated
+  where its box is read) raises the warning `measurement.box-fallback`, the box a coarser enclosure that still holds it.
+- **Breaking: `Operations.BoundingBox` returns `Result<ModelShape>`,** a failure with the new
+  `modeling.box-not-finite` (`ModelingDiagnostics.BoxNotFinite`), naming the shape, where a shape's box fell back to the
+  whole space (kernel decision 2977; decisions 2831 and 2840 made the operations that can fail return results, and a
+  valid part can now give one). It built a solid of the box whatever it was, 2e100 across for one that is the whole
+  space. A shape whose geometry is unbounded (a face on a whole plane) still throws `ArgumentException`, as misuse.
+  **What a caller does:** read the result (`.Value` where the shapes are known to be bounded, or `TryGetValue`).
+- **Breaking: `Solid.MakeLoft`, `Shell.MakeLoft` and `Operations.Loft` of a ring whose sections the loft matches
+  mirror-wise fail with `construction.loft-folds` on every platform** (kernel decision 2989), where on Windows a ruled
+  ring of five hexagons came back valid with a fifth of its volume. A loft refused before is refused as before, with
+  the same code: sections in one plane still fail `construction.no-volume`. **What a caller does:** as for any folded
+  loft.
+- **An approximation kept past its tolerance where the kernel had no operation watching fails with
+  `geometry.conversion-inexact`** (kernel decision 2990), a `ModelingException`, where an `InvalidOperationException` from
+  the kernel could have escaped.
+- **Breaking: `Wire.Stitch` fails where an edge doesn't meet the wire so far, where it left the edge out** (kernel
+  decision 3000). It adds this wire's edges, then the other's, one by one through the kernel's `Wire.FromEdges`, which
+  left out an edge that didn't meet the wire built so far and went on, so a wire whose first edge lay away from this one
+  was stitched on without it. It now throws `ModelingException` carrying the kernel's `construction.disconnected-wire`,
+  which names the edge by its index among the two wires' edges and says how far its ends are from the wire's open ends.
+  A face's and a loft's wires that Kerf.Modeling builds the same way (a controlled loft's faces and caps, a ruled taper's
+  caps and sides) fail the same way rather than come out with an edge missing; their edges meet in order, so they are
+  unchanged. **What a caller does:** nothing, if each edge meets the wire before it; otherwise use `Wire.Make` with the edges,
+  which takes them in any order.
+- **Breaking: `Importers.ImportStep` and `ImportStepAsync` fail where nothing is read** (the kernel's decision 3001;
+  the owner's ruling of 7 December 2026). STEP data that parses but gives no shape (no product or shape representation,
+  every entity of a type Kerf doesn't support, or every part lost to entities that couldn't be read) fails with
+  `exchange.nothing-done` (the kernel's `Step.NothingDone`), "Could not import <name>: Nothing was read: " and why, with
+  the reader's warnings beside it, where it was an empty `Assembly`, a success. An import that gives some shapes and
+  leaves others out still succeeds with `exchange.entity-skipped`.
+
 ## 0.9.0
 
 - **Wrong results fixed:** a `Cut` of a long threaded part could keep material as a success (OCCT #1671); `Thicken`

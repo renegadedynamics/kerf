@@ -7,7 +7,7 @@ namespace Kerf.Kernel.Oracle.Tests;
 public class SnapshotFilesTests
 {
     /// <summary>
-    /// Every snapshot of known items embedded from Recorded/Snapshots (decision 5006) is named after a test of this project
+    /// Every snapshot of known items embedded from Recorded/Snapshots (decision 2994) is named after a test of this project
     /// (its class and method, and a row's name after it), so a snapshot left behind by a test renamed or removed fails
     /// instead of lying unread. A snapshot of a test that runs but lists no known items fails in that test (the tape's
     /// end), and one holding an item no longer known fails there too.

@@ -40,7 +40,7 @@ internal class SClassifier
     // be proved (RayProof)
     private bool _unproved;
 
-    // Kerf (decision 9501): the point last classified, and the patches its lines' proofs may still look at, all lines
+    // Kerf (decision 2941): the point last classified, and the patches its lines' proofs may still look at, all lines
     // together; past them the point is UNKNOWN, and why
     private Point3D _point;
     private int _budget;
@@ -63,7 +63,7 @@ internal class SClassifier
     internal static bool s_withoutProof;
 
     /// <summary>
-    /// For the tests that compare two ways of classifying (decision kidx-1): where set on this thread, each classification's
+    /// For the tests that compare two ways of classifying (decision 2701): where set on this thread, each classification's
     /// route is written to it, line by line: the face each line aimed at, the explorer's flag, the line, and where it ended
     /// (faulty, the state and nearest crossing so far, the proof's outcome, the fallback), so that two classifiers that
     /// agree on a point by different routes are told apart.
@@ -156,7 +156,7 @@ internal class SClassifier
 
                 var lin = new Line3D(point, -dn);
                 double parmin = RealLast();
-                // Kerf (decision kidx-2): only the faces the line can reach, in the walk's order. Each face is asked over
+                // Kerf (decision 2702): only the faces the line can reach, in the walk's order. Each face is asked over
                 // [-RealLast, parmin], inside the whole line the index is asked for, and a face it leaves out is one whose own
                 // first test says that line misses it: its Perform would find nothing, and changes nothing here
                 if (aSE.IndexForALine() is { } index)
@@ -234,7 +234,7 @@ internal class SClassifier
         }
     }
 
-    // Kerf (decision kidx-2): the faces a line asks, by their number in the walk; one list, kept, for every line
+    // Kerf (decision 2702): the faces a line asks, by their number in the walk; one list, kept, for every line
     private readonly List<int> _candidates = [];
 
     /// <summary>Classifies the point <paramref name="p"/> with the tolerance <paramref name="tol"/> in the solid of <paramref name="solidExplorer"/>.</summary>
@@ -271,7 +271,7 @@ internal class SClassifier
     {
         // Kerf (unit 15C2): what the last point left in the explorer, its choice of face, where on an edge to aim, the faces'
         // intersectors it made unrestricted, set back to a new explorer's (each intersector's flag of a line found parallel is
-        // its last call's alone, decision kidx-1), so every point is classified as by a new classifier. OCCT carries them over, and a stale flag can call a point ON
+        // its last call's alone, decision 2701), so every point is classified as by a new classifier. OCCT carries them over, and a stale flag can call a point ON
         // (occt-issues.md, "Found by unit 15C").
         solidExplorer.ForANewPoint();
         _unproved = false;
@@ -349,7 +349,7 @@ internal class SClassifier
             else
             {
                 // Kerf (Swarf's request 43): unknown, not OUT, where a line was given up on as unproved
-                // Kerf (decision 11307): every line from the faces failed (a point on a cone's axis below its apex, whose
+                // Kerf (decision 2796): every line from the faces failed (a point on a cone's axis below its apex, whose
                 // lines all run through the apex's vertex): lines in fixed directions are tried, and with none clean the
                 // point is undecided, not OUT, which OCCT reads a faulty line as
                 _state = _unproved ? 5 : FallbackLines(solidExplorer, p, tol);
@@ -437,7 +437,7 @@ internal class SClassifier
                 }
             }
 
-            // Kerf (decision kidx-2): only the faces the line can reach, in the walk's order. A face the index leaves out is one whose
+            // Kerf (decision 2702): only the faces the line can reach, in the walk's order. A face the index leaves out is one whose
             // own first test (MissesFace, over [-AddW, Min(10 par, par + AddW)], which is what a face with no polyhedron is
             // asked; MissesHullBox, for the whole line, for a spline face) says the line misses it: its Perform would find
             // nothing, and it would add nothing to the walk. Not where a line before this one left the point ON (a faulty line
@@ -666,7 +666,7 @@ internal class SClassifier
         List<RayProof.Crossing>? found = null;
         RayProof.Crossing? nearest = null;
         Face nearestFace = new();
-        // Kerf (decision kidx-2): with an index, only its B-spline and Bézier faces, in the walk's order: MayCross is false
+        // Kerf (decision 2702): with an index, only its B-spline and Bézier faces, in the walk's order: MayCross is false
         // for every other face (RayProof.IsSpline)
         if (solidExplorer.IndexForALine() is { } index)
         {
@@ -755,7 +755,7 @@ internal class SClassifier
     }
 
     /// <summary>
-    /// Kerf (decision 9501): the error of a point that couldn't be decided, <c>measurement.classification-unknown</c>, naming
+    /// Kerf (decision 2941): the error of a point that couldn't be decided, <c>measurement.classification-unknown</c>, naming
     /// it and why.
     /// </summary>
     internal global::Kerf.Engine.Foundation.UndecidedPointException Undecided() => new(Diagnostic.Error(global::Kerf.Measurement.MeasureOperations.ClassificationUnknown,
@@ -763,7 +763,7 @@ internal class SClassifier
             $"Whether the point ({_point.X:G9}, {_point.Y:G9}, {_point.Z:G9}) is inside the solid couldn't be decided: {(_exhausted ? $"proving where its lines cross the solid's B-spline and Bézier faces took more than {PointBudget:N0} patches" : _why ?? "no line the classifier tried from it could be proved to cross the solid's B-spline and Bézier faces where it does")}. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close).")));
 
     /// <summary>
-    /// Kerf (decision 9501): the result as <see cref="State"/> gives it, but <see cref="Containment.Unknown"/> where the point
+    /// Kerf (decision 2941): the result as <see cref="State"/> gives it, but <see cref="Containment.Unknown"/> where the point
     /// couldn't be decided, for the public classification and the callers that handle it.
     /// </summary>
     internal Containment StateOrUnknown() => _state == 5 ? global::Kerf.Topology.Containment.Unknown : State();
@@ -771,7 +771,7 @@ internal class SClassifier
     /// <summary>
     /// The result of the classification (OUT also when the algorithm failed).
     /// </summary>
-    /// <exception cref="global::Kerf.Engine.Foundation.UndecidedPointException">Kerf (decision 9501): the point couldn't be
+    /// <exception cref="global::Kerf.Engine.Foundation.UndecidedPointException">Kerf (decision 2941): the point couldn't be
     /// decided, as no line's crossings could be proved or the proof's work for it ran out; <see cref="StateOrUnknown"/>
     /// gives <see cref="Containment.Unknown"/> there instead.</exception>
     public Containment State()
@@ -790,7 +790,7 @@ internal class SClassifier
         }
         else if (_state == 5)
         {
-            // Kerf (decision 9501): never read as OUT by a caller that doesn't ask for UNKNOWN
+            // Kerf (decision 2941): never read as OUT by a caller that doesn't ask for UNKNOWN
             throw Undecided();
         }
 
@@ -966,7 +966,7 @@ internal class SClassifier
         return 1;
     }
 
-    // Kerf (decision 11307): directions spread over the sphere, none along an axis or a diagonal, where lines from a point
+    // Kerf (decision 2796): directions spread over the sphere, none along an axis or a diagonal, where lines from a point
     // on a solid's axis of symmetry would run through its vertices and edges: eight fixed, then 32 more on a golden
     // spiral turned off the axes, for points whose eight lines all pass an edge (on a cylinder's seam, at a pyramid's apex)
     private static readonly Vector3D[] FallbackDirections = [.. FixedDirections(), .. SpiralDirections(32)];
@@ -993,10 +993,10 @@ internal class SClassifier
         return directions;
     }
 
-    // Kerf (decision 11307): why a point was left undecided, where that wasn't a line's proof, for its error
+    // Kerf (decision 2796): why a point was left undecided, where that wasn't a line's proof, for its error
     private string? _why;
 
-    // Kerf (decision 11307): where every line the explorer offered failed, a line through the point in each fallback
+    // Kerf (decision 2796): where every line the explorer offered failed, a line through the point in each fallback
     // direction in turn, both ways from it, decides it where it crosses only faces, inside them, before any vertex or edge
     // it passes through (no crossing on a face's boundary, none tangent), the nearest crossing taken as the explorer's
     // lines take it: IN or OUT by its transition and side. A solid all of whose faces are analytic has its crossings found
@@ -1211,7 +1211,7 @@ internal class SClassifier
     // The triangles a mesh may have for the winding number, and what its up-front estimate may come to
     internal const int WindingBudget = 20_000;
 
-    // Kerf (decision 11307): the generalised winding number of the solid's mesh about the point, where no line could be
+    // Kerf (decision 2796): the generalised winding number of the solid's mesh about the point, where no line could be
     // read: the sum of the solid angles its triangles, wound outwards, subtend at the point, over 4π, is 1 inside and 0
     // outside a closed boundary. The mesh is made with a deflection of a quarter of the point's proved distance from the
     // boundary, so that its triangles can't pass the point, and only a mesh that says it keeps to it is read; a number not
@@ -1281,7 +1281,7 @@ internal class SClassifier
         return state;
     }
 
-    // A proved lower bound on the point's distance from the solid's faces (decisions 11305, 11601): each face's distance less
+    // A proved lower bound on the point's distance from the solid's faces (decisions 2795, 2949): each face's distance less
     // what its search left unproved; 0 where the point is on the boundary, NaN where a face's couldn't be found
     private static double ProvedDistance(in Shape solid, in Point3D p)
     {
@@ -1294,7 +1294,7 @@ internal class SClassifier
             {
                 return double.NaN;
             }
-            // Kerf (decision 11601): less what the face's own boundary may be nearer than its edges' curves
+            // Kerf (decision 2949): less what the face's own boundary may be nearer than its edges' curves
             least = Math.Min(least, Math.Min(distance.Value(), Math.Min(distance.ProvedFloor, distance.UnprovenBelow)) - distance.BoundaryGap);
         }
         return least;

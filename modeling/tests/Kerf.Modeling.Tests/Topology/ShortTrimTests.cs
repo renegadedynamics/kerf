@@ -5,7 +5,7 @@ namespace Kerf.Modeling.Tests.Topology;
 using Kerf.Modeling;
 
 /// <summary>
-/// <c>Edge.Trim</c> to a piece too short for the kernel to resolve (decision 12001): a piece of a periodic curve spanning
+/// <c>Edge.Trim</c> to a piece too short for the kernel to resolve (decision 2859): a piece of a periodic curve spanning
 /// less than <see cref="Tolerances.Parametric"/> of its parameter came back as the whole curve (span 6.28 for 5e-10 of a
 /// circle). It is refused with <c>construction.piece-too-short</c>; a piece just longer, or just short of the whole turn,
 /// is the piece asked for.

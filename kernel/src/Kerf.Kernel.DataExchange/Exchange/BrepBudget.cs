@@ -1,4 +1,4 @@
-// New in Kerf (Swarf's FreeCAD requests; decision 6202): what several BREP reads may make and walk together. Not a port.
+// New in Kerf (Swarf's FreeCAD requests; decision 2688): what several BREP reads may make and walk together. Not a port.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
@@ -12,7 +12,7 @@ namespace Kerf.Exchange;
 /// sub-shapes their tables of shapes list (<see cref="ReadLimits.MaxSubShapes"/>). A caller reading many shapes into one
 /// document passes the same budget to each read: each read is bounded by what is left of it as well as by its own
 /// limits, and charges it what it counted, so the document is bounded as a whole, by Kerf's own counts, in one read of
-/// each shape (decision 6202).
+/// each shape (decision 2688).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,7 +20,7 @@ namespace Kerf.Exchange;
 /// charges the budget what it counted of the work it did: the <c>…Used</c> properties grow by it and what is left
 /// shrinks by it, to zero at least. A charge refused past a limit isn't kept, as its work is never done, so a read
 /// refused by its own limit charges the budget at most what that limit allowed, and only the work before the refusal
-/// (decision 6202). A read refused past what was left of the budget, rather than past its own limit, says so in its words
+/// (decision 2688). A read refused past what was left of the budget, rather than past its own limit, says so in its words
 /// ("… left of the budget the read shares with others (BrepBudget.SubShapes)"), its <c>limit</c> is what was left, and
 /// <see cref="Exceeded"/> names the allowance.
 /// </para>

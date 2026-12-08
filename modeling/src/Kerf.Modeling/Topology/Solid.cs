@@ -287,7 +287,7 @@ public static partial class SolidExtensions
         /// <summary>
         /// A face extruded with a taper (degrees; positive narrows away from the profile). Along the profile's normal with
         /// planar, cylindrical or conical sides the sides are drafted, which keeps them planes and cones; otherwise each edge's
-        /// side is ruled exactly to its own offset at the far end (decision 3208), or, where a wire's can't be, the wire is
+        /// side is ruled exactly to its own offset at the far end (decision 2927), or, where a wire's can't be, the wire is
         /// lofted to its offset, saying why. <paramref name="flipInner"/> tapers holes the opposite way, for mould release.
         /// <paramref name="deviationLimit"/> is how far a taper's sides that aren't drafted may stray from the taper's and still be built,
         /// with the warning <see cref="ModelingDiagnostics.TaperApproximate"/> (<see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>).
@@ -417,7 +417,7 @@ public static partial class SolidExtensions
 
     /// <summary>
     /// <see cref="ExtrudeTaper"/> of the face at <paramref name="index"/> among those an <c>Extrude</c> was given, its
-    /// taper diagnostics carrying that index as their value <c>face</c> (decision 3215).
+    /// taper diagnostics carrying that index as their value <c>face</c> (decision 2933).
     /// </summary>
     internal static Solid ExtrudeTaperOf(Face profile, Vector3D direction, double taper, double deviationLimit, int index, TaperOutline.Rounding? rounding = null) =>
         Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, true, deviationLimit, index, rounding: rounding));
@@ -447,7 +447,7 @@ public static partial class SolidExtensions
     }
 
     /// <summary>
-    /// <see cref="ExtrudeTaper"/> built only exactly, for a shell's inner wall (decision 3220): drafted, or every wire's sides
+    /// <see cref="ExtrudeTaper"/> built only exactly, for a shell's inner wall (decision 2940): drafted, or every wire's sides
     /// ruled, with no loft and nothing warned. Where its outline changes shape it throws <see cref="TaperHollow.PieceChanges"/>,
     /// saying what changed; where it can't be built exactly, <see cref="TaperHollow.NotExact"/>; its warnings, if any, are
     /// the caller's to collect.
@@ -532,7 +532,7 @@ public static partial class SolidExtensions
         Solid? result = null;
         string? draftWrong = null;
         // Built only exactly, a profile with holes is ruled, each wire's solid its own, so where its wires meet is found
-        // (nor where a corner is rounded, which the draft would keep sharp: decision 3226)
+        // (nor where a corner is rounded, which the draft would keep sharp: decision 2923)
         if (alongNormal && sideFaces.All(s => s.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone) && !(exactOnly && profileWires.Count > 1)
             && !outline.Rounded)
         {
@@ -559,7 +559,7 @@ public static partial class SolidExtensions
             if (result is { } madeBy)
             {
                 // The draft rebuilds the profile's edges and vertices, on its sides' new surfaces, and names them nowhere: each
-                // is where the profile's face, rebuilt, meets the side its edge made (decision 32710)
+                // is where the profile's face, rebuilt, meets the side its edge made (decision 2763)
                 var rebuilt = ProfileRebuilt(profile, prism, prismBuilt.History, draft!.History, madeBy);
                 var record = ModelHistory.FromAlgorithm(s => prismBuilt.History.Modified(s), s => prismBuilt.History.Generated(s), [(Shape)profile], prism)
                     .Merge(ModelHistory.FromAlgorithm(s => rebuilt.TryGetValue(s, out var image) ? [.. draft!.History.Modified(s), image] : draft!.History.Modified(s),
@@ -569,9 +569,9 @@ public static partial class SolidExtensions
         }
         if (result is null)
         {
-            // Each wire's sides ruled exactly, each edge's to its own offset at the far end (decision 3208), the holes'
+            // Each wire's sides ruled exactly, each edge's to its own offset at the far end (decision 2927), the holes'
             // solids then cut from the outer one's. A wire whose sides can't be ruled is lofted to its offset instead, and
-            // the words say why. Each solid is measured on its sides against the taper's (decision 3206): its volume can't
+            // the words say why. Each solid is measured on its sides against the taper's (decision 2934): its volume can't
             // decide, as a loft's errors either side of the true surface cancel in it
             var lofts = new List<Solid>();
             var figures = new List<(double Made, double Expected, double Tolerance)>();
@@ -595,10 +595,10 @@ public static partial class SolidExtensions
                     }
                     catch (TaperOutline.RuledFailure why)
                     {
-                        // Built only exactly, a wire that would be lofted is refused (a shell's inner wall: decision 3220)
+                        // Built only exactly, a wire that would be lofted is refused (a shell's inner wall: decision 2940)
                         if (exactOnly)
                             throw new TaperHollow.NotExact($"its sides couldn't be ruled exactly, as {why.Message}");
-                        // A rounded wire isn't lofted: the loft's far end is the kernel's offset, with sharp corners (decision 3226)
+                        // A rounded wire isn't lofted: the loft's far end is the kernel's offset, with sharp corners (decision 2923)
                         if (outline.RoundedWire(i))
                             throw outline.Unroundable(i, why.Message);
                         // The loft, only as the fallback: why the sides weren't ruled is said wherever its figures are
@@ -609,7 +609,7 @@ public static partial class SolidExtensions
                             loft = Solid.MakeLoft([profileWires[i], outline.FarWire(i)]);
                         }
                         // A loft that folds back on itself is refused below as the taper's, with its figures and the whole
-                        // solid carried, as one too far from the taper is (decision 10206): it's the taper that came out wrong
+                        // solid carried, as one too far from the taper is (decision 2865): it's the taper that came out wrong
                         catch (ModelingException e) when (e.Error.Code == Sweeps.LoftFolds && e.TryGetInvalid(out var folded) && folded.TryAs(out Solid foldedSolid))
                         {
                             loft = foldedSolid;
@@ -635,7 +635,7 @@ public static partial class SolidExtensions
                     if (unconfirmed is not null)
                         continue;
                     // (a rounded wire of lines and arcs, its sides planes and cones in closed form, by its far end, as a draft is:
-                    // decision 3229)
+                    // decision 2926)
                     var (measured, why2) = ruled[i] is { } pieces2 && outline.RoundedFarEnd(i, pieces2) is { } exactly
                         ? (exactly, "")
                         : outline.Measure(i, loft, trimmed: ruled[i] is not null);
@@ -651,7 +651,7 @@ public static partial class SolidExtensions
                     else if (measured is not { } deviation)
                         unconfirmed = (i, $"couldn't be measured against the taper: {why2}", false, null, false);
                     // Further than the limit, it is refused: Kerf can't build this outline nearer the taper than that, and
-                    // the limit is the caller's (decision 3206)
+                    // the limit is the caller's (decision 2934)
                     else if (deviation.Largest > deviationLimit)
                         // A larger limit accepts it only where its volume is within the bound too; otherwise the volume's
                         // rule refuses it at any limit, and the words say so rather than offer a limit that can't help
@@ -690,7 +690,7 @@ public static partial class SolidExtensions
                 throw SolidExtensions.TaperLoftUnconfirmed(outline, profileWires, lofts, figures, u, unmade, draftWrong, How(u.Wire),
                                                            ruled[u.Wire] is not null, freeForm && ruled[u.Wire] is null);
             // Each ruled wire's record, where every wire was ruled: what each of the profile's edges and vertices became or
-            // made, and the profile the caps (decision 3211); a loft names none of it, so then the taper keeps none
+            // made, and the profile the caps (decision 2930); a loft names none of it, so then the taper keeps none
             if (HistoryLog.Current is not null && ruled.All(r => r is not null))
                 for (int i = 0; i < lofts.Count; i++)
                     if (outline.RuledRecord(i, ruled[i]!, profileWires[i], profile) is { } record)
@@ -698,17 +698,17 @@ public static partial class SolidExtensions
             result = lofts.Count > 1 ? ((Solid)lofts[0].Cut(lofts.Skip(1))).AfterSteps([.. lofts.Select(l => (Shape)l)]) : lofts[0];
             // A hole that meets the outer outline or another hole changes the outline's shape: each wire is right alone, but
             // cut from the outer one they no longer take away their own volumes, and the solid isn't the taper of the profile
-            // (decision 3217, amended: a plate whose hole widens through its wall was built so, silently)
+            // (decision 2937, amended: a plate whose hole widens through its wall was built so, silently)
             if (lofts.Count > 1 && TaperHollow.WiresMeet(outline, lofts, figures.Select(f => f.Expected).ToList(), result.Value, direction) is { } meeting)
             {
                 // Built for a shell's wall it is refused; asked for, it is built as the wires' tapers cut, which is what
-                // the profile's wires tapered each alone make, and warned (decision 3217, amended)
+                // the profile's wires tapered each alone make, and warned (decision 2937, amended)
                 if (exactOnly)
                     throw new TaperHollow.PieceChanges(meeting) { Meeting = true };
                 Warnings.Warn(outline.MeetingWarning(meeting));
             }
             // Beyond the tolerance, within the limit, it is built and said to be approximate, with how far it strays: how
-            // much a maker accepts within the limit is theirs to decide (decision 3206). Built only exactly, it isn't built
+            // much a maker accepts within the limit is theirs to decide (decision 2934). Built only exactly, it isn't built
             if (exactOnly && furthest is { } off && off.Measured.Largest > Constants.Tolerance)
                 throw new TaperHollow.NotExact($"its sides stray from the taper's by {outline.Distance(off.Measured)}");
             if (furthest is { } f && f.Measured.Largest > Constants.Tolerance)
@@ -722,13 +722,13 @@ public static partial class SolidExtensions
         return result.Value;
     }
 
-    // The most a lofted taper's volume may differ from its taper's, relatively, and still be built (decision 3206: the
+    // The most a lofted taper's volume may differ from its taper's, relatively, and still be built (decision 2934: the
     // half disc of the review, 1% short, its sides about 0.4 mm off)
     private const double MostVolumeError = 1e-3;
 
     /// <summary>
     /// How wire <paramref name="wire"/> of a tapered profile was built, in words that start a sentence's clause: its sides
-    /// ruled exactly (decision 3208), or lofted to its outline offset at the far end, saying why they couldn't be ruled
+    /// ruled exactly (decision 2927), or lofted to its outline offset at the far end, saying why they couldn't be ruled
     /// (<paramref name="why"/>) and, for a profile of lines and arcs, why the draft wasn't used.
     /// </summary>
     internal static string TaperHow(TaperOutline outline, int wire, bool ruled, string? why, bool freeForm, bool alongNormal)
@@ -749,7 +749,7 @@ public static partial class SolidExtensions
     /// outer wire's cut by the holes', with the profile's figures where they're the whole solid's. Where they aren't (a
     /// hole reaching through the outer wall, which the cut clips) the figures are the wire's own, and where the whole can't
     /// be made (a later wire's or the cut failed) the wire's solid is carried alone; either way the error's <c>wire</c>
-    /// value says whose the figures are, and the message names it (decision 3207): a hole's must never read as the
+    /// value says whose the figures are, and the message names it (decision 2935): a hole's must never read as the
     /// profile's solid. <paramref name="how"/> says how that wire was built; <paramref name="drawnAsLines"/> offers
     /// drawing its free-form sides as lines and arcs, which the draft builds exactly.
     /// </summary>
@@ -814,7 +814,7 @@ public static partial class SolidExtensions
     /// </summary>
     /// <summary>
     /// <paramref name="record"/>, a drafted taper's, with what each of the profile's edges and vertices made named too
-    /// (decision 32716): the draft generates each side afresh from the prism's and rebuilds every edge and vertex on the new
+    /// (decision 2759): the draft generates each side afresh from the prism's and rebuilds every edge and vertex on the new
     /// surfaces, so the record names neither the sides, the far edges, the edges along the taper nor the far corners as
     /// coming from the profile. Each is found where the faces the record does name meet: an edge's side is the drafted
     /// form of the prism's side it generated; its far edge, the one edge that side shares with the far cap; a vertex's edge
@@ -1006,7 +1006,7 @@ public static partial class SolidExtensions
                                    SweepMode? mode, Transition transition, Face? profile = null) =>
         Failures.Doing(() => "sweep", () => SolidExtensions.SweepShapes(outerWire, innerWires, path, makeSolid, isFrenet, mode, transition, profile));
 
-    // A swept face's record (decision 32710): the kernel's names where each edge and vertex of its wire went, the copy at the start
+    // A swept face's record (decision 2763): the kernel's names where each edge and vertex of its wire went, the copy at the start
     // modified from it and the one at the end generated; the face itself is the cap at the start, which those copies bound, and
     // generates the cap at the end. A cap that isn't one face holding them all is left unnamed, so the record is dropped later
     private static Shape SweptFrom(Built<Shape> swept, Wire wire, Face? profile, bool outer)
@@ -1050,7 +1050,7 @@ public static partial class SolidExtensions
         foreach (var wire in innerWires.Prepend(outerWire))
         {
             // Checked, a shell too: a sweep that folds over itself or crosses itself fails with the kernel's own code
-            // (construction.sweep-folds), valid or not, where a shell was returned unchecked (decision 10207)
+            // (construction.sweep-folds), valid or not, where a shell was returned unchecked (decision 2866)
             var swept = Sweeps.Sweep(wire, pathWire, options);
             if (swept.TryGetInvalid(out var edgeOn) && swept.Error?.Code == Sweeps.NoVolume)
                 SolidExtensions.EnclosingSomething(edgeOn.Shape, mode);
@@ -1115,7 +1115,7 @@ public static partial class SolidExtensions
     {
         var pathWire = TopoUtil.AsWire(path);
         var options = SolidExtensions.SweepFrameOf(path, binormal, isFrenet) with { MakeSolid = makeSolid };
-        // Checked, a shell too (decision 10207)
+        // Checked, a shell too (decision 2866)
         var made = Sweeps.Sweep([.. profiles.Select(p => p)], pathWire, options);
         if (made.Error?.Code == Sweeps.SweepFolds)
             Failures.Get(made, () => "sweep");
@@ -1127,7 +1127,7 @@ public static partial class SolidExtensions
     }
 
     // The kernel's failed thickening as the layer's: a thickness past a centre the face curves about says the most that fits
-    // (decision 2582); one built wrong across a cone's apex says where the apex is and why (decision 6801), so no advice is
+    // (decision 2582); one built wrong across a cone's apex says where the apex is and why (decision 2709), so no advice is
     // added to it
     internal static ModelingException ThickenFailure(Result<Built<Kerf.Topology.Solid>> thickened) =>
         Failures.Expected(ModelingDiagnostics.ThickenFailed,
@@ -1161,7 +1161,7 @@ public static partial class SolidExtensions
         foreach (var warning in thickened.Diagnostics)
             if (!warning.IsError)
                 Warnings.Warn(warning);
-        // The kernel's record names the side it keeps, a copy, as modified into it (decision 32710)
+        // The kernel's record names the side it keeps, a copy, as modified into it (decision 2763)
         return solid.Shape.MadeFrom(solid.History, [surface.AsShape()]);
     }
 }

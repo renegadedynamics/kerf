@@ -50,14 +50,14 @@ internal static partial class BrepTools
     }
 
     /// <summary>
-    /// The UV bounds of the face as its pcurves reach, for the boxes (decision 12501): as <see cref="UVBounds(in Face, out
+    /// The UV bounds of the face as its pcurves reach, for the boxes (decision 2683): as <see cref="UVBounds(in Face, out
     /// double, out double, out double, out double)"/>, but on a B-spline or Bézier surface a pcurve reaching past the knots
     /// isn't clipped back to them, as the face there is the surface continued, which the boxes bound. With
     /// <paramref name="roundingOnKnot"/>, a pcurve whose own range passes its knots by no more than its parameter's
     /// rounding (<see cref="Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.RoundingUlps"/>) is read over the part
     /// inside them, as OCCT reads it: what a range written to a file reaches, for a caller that proves the sliver so left
-    /// out within its box's growth (decision 12503). On a face with an edge it can't read (<see cref="HasUnreadEdge"/>),
-    /// as <see cref="UnreadUVBounds"/> gives it (decision 12602).
+    /// out within its box's growth (decision 2685). On a face with an edge it can't read (<see cref="HasUnreadEdge"/>),
+    /// as <see cref="UnreadUVBounds"/> gives it (decision 2748).
     /// </summary>
     internal static void ReachedUVBounds(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax,
                                          bool roundingOnKnot = false)
@@ -99,7 +99,7 @@ internal static partial class BrepTools
     }
 
     /// <summary>
-    /// Whether the face lies on a surface other than a plane and has an edge it can't read (decision 12602): one with no
+    /// Whether the face lies on a surface other than a plane and has an edge it can't read (decision 2748): one with no
     /// pcurve on it, or a seam with one pcurve where it needs two (an edge met both ways round on a periodic surface, not
     /// closed on it, whose one pcurve runs along the period's bound and serves for both sides). A damaged shape's, which the shape check reports
     /// (<c>NoCurveOnSurface</c>). The face's region is then bounded in part by a 3D curve alone, so its parameters' range
@@ -177,7 +177,7 @@ internal static partial class BrepTools
     }
 
     // Whether a pcurve is an iso-line of a periodic direction (both its ends at one value of it, to the seam's tolerance), and
-    // of which (alongV: v is constant) and at what value. Kerf (decision 12701): to the seam's tolerance (SeamTolerance), as
+    // of which (alongV: v is constant) and at what value. Kerf (decision 2977): to the seam's tolerance (SeamTolerance), as
     // STEP files' seams carry noise of 1e-7 where PConfusion (1e-9) was asked
     private static bool IsoLine(Curve2D pcurve, double t1, double t2, Surface s, Func<double> tolU, Func<double> tolV, out bool alongV, out double at)
     {
@@ -191,7 +191,7 @@ internal static partial class BrepTools
         return s.IsVPeriodic && Math.Abs(a.Y - b.Y) <= tolV();
     }
 
-    // The one tolerance of a seam in a periodic direction (decision 12701): the larger of the face's edges' tolerances as a
+    // The one tolerance of a seam in a periodic direction (decision 2977): the larger of the face's edges' tolerances as a
     // parameter (the surface's resolution), a millionth of the period, and PConfusion. Both the iso-line's test and the
     // span's ends read it, so they can't disagree
     private static double SeamTolerance(in Face f, Surface s, bool alongV)
@@ -209,7 +209,7 @@ internal static partial class BrepTools
 
     // Whether the face's pcurves span a period in the iso-line's periodic direction, to the seam's tolerance, and the
     // iso-line lies at either end of that span, to it too, where a seam lies; a slit lies inside the span. Kerf (decision
-    // 12701): the span may fall short of the period by the seam's noise (neighbouring arcs' pcurves ending at 2π − 1e-7) or
+    // 2977): the span may fall short of the period by the seam's noise (neighbouring arcs' pcurves ending at 2π − 1e-7) or
     // overshoot it by as much, but no more: a face reaching further than a period by more (2π + 1) has no seam there, and a
     // slit inside it stays a slit. OCCT's exact |high − low − period| missed a seam whose arcs carried STEP's noise, so its
     // face was read
@@ -229,13 +229,13 @@ internal static partial class BrepTools
     }
 
     /// <summary>
-    /// The range of parameters that holds a face with an edge it can't read (<see cref="HasUnreadEdge"/>; decision 12602):
+    /// The range of parameters that holds a face with an edge it can't read (<see cref="HasUnreadEdge"/>; decision 2748):
     /// the range its pcurves reach (past a spline's knots too), and its surface's whole range, read through any trim to the
     /// surface beneath (a trimmed surface, or a revolution's or extrusion's trimmed curve, is evaluated on past its trim). On
-    /// a surface continued past its knots (a B-spline or Bézier patch, or an offset of one, decision 12501), which no range
+    /// a surface continued past its knots (a B-spline or Bézier patch, or an offset of one, decision 2683), which no range
     /// bounds, each unread edge's 3D curve is projected on the surface at 129 points, each verified to lie within the edge's
     /// tolerance (and Confusion) of its point, and the range they reach, widened by the largest step between neighbours, is
-    /// joined: a sampled reading, as a curve's optimal box is (decision 12505). False where a projection fails or doesn't
+    /// joined: a sampled reading, as a curve's optimal box is (decision 2747). False where a projection fails or doesn't
     /// verify: the face's reach is then unknown, and the range given is the rest alone.
     /// </summary>
     internal static bool UnreadUVBounds(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax)
@@ -274,7 +274,7 @@ internal static partial class BrepTools
         return true;
     }
 
-    // Kerf (decision 12602): what lies beneath every trim of a face's surface, as it is evaluated: a trimmed surface's basis,
+    // Kerf (decision 2748): what lies beneath every trim of a face's surface, as it is evaluated: a trimmed surface's basis,
     // an offset's basis, and a revolution's or extrusion's curve beneath its trims and offsets (an offset curve's parameters
     // are its basis's). Gives that surface's whole range of parameters, the curve's own range along it for a swept surface,
     // and whether a face of it may reach past that range, so the two answers come from one reading and can't disagree. The
@@ -284,7 +284,7 @@ internal static partial class BrepTools
     // nesting, and any kind added later, is taken to continue, so its unread edges are projected, which verifies or gives
     // the whole space: safe and loud. A list of the ones that continue missed a wrapper three times (a swept surface's
     // trimmed curve, then an offset curve), each leaving a face's box short without a word. A valid face reads no list at
-    // all: its range is its pcurves' reach, whatever the kind (decision 12701)
+    // all: its range is its pcurves' reach, whatever the kind (decision 2977)
     private static bool Beneath(Surface s, out double u1, out double u2, out double v1, out double v2)
     {
         while (true)
@@ -463,7 +463,7 @@ internal static partial class BrepTools
     private static double[]? PcurveReach(Curve2D c, double t1, double t2, double scale)
     {
         // Refined to a few units in the last place of the surface's parameters, not the default ε (Confusion), so a pcurve
-        // that touches a bound isn't read past it by the search's slack (decision 12503)
+        // that touches a bound isn't read past it by the search's slack (decision 2685)
         var budget = new global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBudget(Epsilon: 4 * (Math.BitIncrement(scale) - scale));
         while (c is TrimmedCurve2D trimmed)
         {
@@ -587,7 +587,7 @@ internal static partial class BrepTools
             (t1, t2) = global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.RoundedOntoKnots(c2D, t1, t2);
         }
 
-        // Kerf (decision 12504): the face's reach for a proof reads the pcurve's box that holds it past its knots by any
+        // Kerf (decision 2686): the face's reach for a proof reads the pcurve's box that holds it past its knots by any
         // overhang; OCCT's range, and every other reader, the loose box, which takes a rounding overhang as on the knot
         if (reached && !roundingOnKnot)
         {
@@ -612,7 +612,7 @@ internal static partial class BrepTools
             s = st.BasisSurface;
         }
 
-        // Kerf (decisions 12501 and 12701): for the boxes, a surface's range past its bounds is the surface evaluated
+        // Kerf (decisions 2683 and 2977): for the boxes, a surface's range past its bounds is the surface evaluated
         // there (a spline continued past its knots, a trimmed surface or curve as its basis, an offset as its basis's
         // offset), so a pcurve that reaches past them is kept as it reaches, whatever the kind: no surface stops at its
         // bounds, so there is no list of those that continue, which missed a wrapper four times. Its box above is its
@@ -622,7 +622,7 @@ internal static partial class BrepTools
         double[]? reach = null;
         double[] Reach() => reach ??= PcurveReach(c2D, t1, t2, Math.Max(Math.Max(Math.Abs(umin), Math.Abs(umax)), Math.Max(Math.Abs(vmin), Math.Abs(vmax)))) ?? [xmin, ymin, xmax, ymax, 0];
         // Past a bound only where the reach passes it by more than the proof's own rounding allowance: a pcurve that only
-        // touches a bound is clipped to it as before, not read past it by its proof's growth (decision 12503)
+        // touches a bound is clipped to it as before, not read past it by its proof's growth (decision 2685)
         bool Below(int side, double bound) => continued && Reach()[side] + Reach()[4] < bound;
         bool Above(int side, double bound) => continued && Reach()[side] - Reach()[4] > bound;
 
@@ -822,7 +822,7 @@ internal static partial class BrepTools
 
     /// <summary>
     /// <see cref="Update(in Face)"/>, hearing the cancellation every 4,096 edge uses and curves compared if
-    /// <paramref name="hearCancel"/> (Kerf, decision 5103: a read's face, which is dropped if the read is cancelled).
+    /// <paramref name="hearCancel"/> (Kerf, decision 2696: a read's face, which is dropped if the read is cancelled).
     /// </summary>
     internal static void Update(in Face f, bool hearCancel)
     {
@@ -932,7 +932,7 @@ internal static partial class BrepTools
     /// </summary>
     internal static void UpdateFaceUVPoints(in Face f) => UpdateFaceUVPoints(f, hearCancel: false);
 
-    // As above, hearing the cancellation if asked (decision 5103)
+    // As above, hearing the cancellation if asked (decision 2696)
     private static void UpdateFaceUVPoints(in Face f, bool hearCancel)
     {
         // For each edge of the face <F> reset the UV points to the bounding
@@ -965,7 +965,7 @@ internal static partial class BrepTools
             var itLCR = new NCollection_List<CurveRepresentation>.Iterator(lcr);
             for (; itLCR.More(); itLCR.Next())
             {
-                // Kerf: an edge use and a curve compared count alike (decision 5103)
+                // Kerf: an edge use and a curve compared count alike (decision 2696)
                 if (hearCancel && (++walked & 0xFFF) == 0)
                 {
                     Cancellation.ThrowIfRequested();

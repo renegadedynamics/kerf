@@ -15,7 +15,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// Decision kidx-2: the solid classifier's lines ask only the faces they can reach (<c>FaceIndex</c>), and every point is
+/// Decision 2702: the solid classifier's lines ask only the faces they can reach (<c>FaceIndex</c>), and every point is
 /// classified as by the walk of every face: the same state, deciding face, undecided message and route, line by line.
 /// </summary>
 public sealed class FaceIndexTests : IDisposable
@@ -103,7 +103,7 @@ public sealed class FaceIndexTests : IDisposable
         new[] { "generated:plate", "generated:mesh-sphere-cut", "generated:cavity", "generated:cylinder" }.Select(n => new object[] { n });
 
     /// <summary>
-    /// A face whose box can't be had is the whole space (decision 12701): every line asks it. Every third face is made one,
+    /// A face whose box can't be had is the whole space (decision 2977): every line asks it. Every third face is made one,
     /// and the points are still classified as by the walk.
     /// </summary>
     [Theory]
@@ -297,7 +297,7 @@ public sealed class FaceIndexTests : IDisposable
     }
 
     /// <summary>
-    /// The index can't outlive the intersectors it holds (decision kidx-2): giving a face any other intersector drops it,
+    /// The index can't outlive the intersectors it holds (decision 2702): giving a face any other intersector drops it,
     /// and putting back the one it holds keeps it.
     /// </summary>
     [Fact]

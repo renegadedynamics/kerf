@@ -148,7 +148,7 @@ internal abstract class FileReaderTool
         {
             if ((num & 0xFFF) == 0)
             {
-                Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 7006)
+                Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 2890)
             }
             Transient newent = null;
             FrameworkCheck ach = new FrameworkCheck();
@@ -323,7 +323,7 @@ internal abstract class FileReaderTool
                     num0 = num;
                     if ((num & 0xFFF) == 0)
                     {
-                        Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 7006)
+                        Cancellation.ThrowIfRequested(); // Kerf: a long load hears the cancellation (Swarf's request 70, decision 2890)
                     }
 
                     //    Reading under crash protection

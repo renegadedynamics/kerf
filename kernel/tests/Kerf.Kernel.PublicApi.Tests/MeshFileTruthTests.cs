@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Swarf's requests 39 and 40 (decisions 4704 and 4705): a binary STL is read as binary whatever its first bytes, a
+/// Swarf's requests 39 and 40 (decisions 2707 and 2708): a binary STL is read as binary whatever its first bytes, a
 /// number that isn't finite is refused with a code, and a STEP file written in inches holds inches, and says so when read.
 /// </summary>
 public class MeshFileTruthTests
@@ -256,7 +256,7 @@ public class MeshFileTruthTests
     {
         Result<TriangleMesh> read = Stl.Read(new MemoryStream(RightTriangle(s)), new StlReadOptions { Unit = unit });
         Assert.True(read.IsSuccess, read.Error?.Message);
-        // The mesh's face, meshed: its normals worked out from its triangles (decision 4705)
+        // The mesh's face, meshed: its normals worked out from its triangles (decision 2708)
         ReadOnlySpan<float> n = Mesher.Mesh(read.Value.ToFace()).Value.Normals.Span;
         for (int i = 0; i < 3; i++)
         {

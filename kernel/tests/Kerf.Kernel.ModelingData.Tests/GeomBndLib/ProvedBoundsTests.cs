@@ -569,7 +569,7 @@ public class ProvedBoundsTests(ITestOutputHelper output)
         }
     }
 
-    // The core against today's numerical search on the decision 12406 surface: the review's probe at seed 5, whose optimal
+    // The core against today's numerical search on the decision 2851 surface: the review's probe at seed 5, whose optimal
     // box fell 1.78 short. The proved box holds it
     [Fact]
     public void The_12406_probe_is_held()
@@ -597,8 +597,8 @@ public class ProvedBoundsTests(ITestOutputHelper output)
         Box searched = new BSplineSurfaceBounds(s).BoxOptimal(u1, u2, v1, v2, 0);
         searched.Get(out double xmin, out double ymin, out _, out double xmax, out double ymax, out _);
         double searchedShort = Math.Max(Math.Max(xmin - samples.Lo[0], ymin - samples.Lo[1]), Math.Max(samples.Hi[0] - xmax, samples.Hi[1] - ymax));
-        Reached(box, (u, v) => s.Value(u, v), "12406");
-        HoldsDropsOff(box, b => ProvedBounds.Surface(s, u1, u2, v1, v2, budget: b), "12406");
+        Reached(box, (u, v) => s.Value(u, v), "2851");
+        HoldsDropsOff(box, b => ProvedBounds.Surface(s, u1, u2, v1, v2, budget: b), "2851");
         output.WriteLine($"proved: short {shortBy:G3}, past {past:G3}, {box.Pieces} pieces, tight {box.IsTight}; today's search short {searchedShort:G3}");
         Assert.True(shortBy <= 1e-12);
         Assert.True(box.IsTight);
@@ -690,7 +690,7 @@ public class ProvedBoundsTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Decision 12701's query: no interior critical point (nor crease) of a coordinate beyond a bound. Proved true only where
+    /// Decision 2977's query: no interior critical point (nor crease) of a coordinate beyond a bound. Proved true only where
     /// none is: every interior local extreme of a dense grid lies within the bound wherever the query says so (open and
     /// periodic, plain and rational, with a crease, an offset both ways), and false just inside a peak, true just past it, on a
     /// Bézier bump whose peak is known.

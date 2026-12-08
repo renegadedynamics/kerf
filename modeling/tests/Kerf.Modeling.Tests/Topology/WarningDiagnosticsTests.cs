@@ -16,7 +16,7 @@ public class WarningDiagnosticsTests
         using var warnings = Warnings.Capture();
         var offset = Operations.Offset(squares, -1.5);
         Assert.True(offset.IsSuccess);
-        // The result carries it, once: the scope doesn't (decision 4103)
+        // The result carries it, once: the scope doesn't (decision 2829)
         var warning = Assert.Single(offset.Diagnostics);
         Assert.Empty(warnings.Diagnostics);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, warning.Code);

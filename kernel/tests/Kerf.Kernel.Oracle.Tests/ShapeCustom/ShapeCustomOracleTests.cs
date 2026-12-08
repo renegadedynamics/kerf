@@ -24,7 +24,7 @@ namespace Kerf.Kernel.Oracle.Tests;
 public class ShapeCustomOracleTests(ITestOutputHelper output)
 {
     // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
-    // decision 5006), with its cause
+    // decision 2994), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         // generated: cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 31 11
@@ -72,7 +72,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [F62C2EEB83B56542D70B395FCB4AA79F]: 0 native, 1 port volume: native 715.0983714869362, port 715.1920925133406 area:
         // native 511.65148047959315, port 511.71806438239804 centroid: native (-18.557533069532496 -6.931657906395507
         // 15.467478305219268), port (-18.55693342021666 -6.933811951096406 15.466068249971677), distance 0.0026434340689178207
-        ["D31D4A84E470EBD4"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 31 11  2.2551807494937788 7.2164496600635175e-16  2.2483",
+        ["D31D4A84E470EBD4"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 31 11  2.2551807494937788 7.2164496600635175e-16  2.2483",
         // generated: cone of negative semi-angle 3 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3
         // 49 17 8.2819153313906515 -3.1086244689504383e-15 8.2568321405205403 0.9897730665033716 8.0485280710600637
         // 2.0742882602490527 7.6402353393726319 3.0941704688961567 7.2339403616073676 4.1161517149925508 6.6295394904674234
@@ -132,7 +132,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [C147AB153CD7787E54DCEB57200DA98C]: 0 native, 1 port volume: native 452.99474780559166, port 453.0591488204123 area:
         // native 485.1933900716701, port 485.2665071095308 centroid: native (5.12412099833401 -16.04130161437273
         // 7.459651807196966), port (5.1225030719562845 -16.043636732383607 7.458031990840782), distance 0.0032702090019170243
-        ["4AAC4E6705312FD1"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: cone of negative semi-angle 3 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  8.2819153313906515 -3.1086",
+        ["4AAC4E6705312FD1"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: cone of negative semi-angle 3 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  8.2819153313906515 -3.1086",
         // generated: cylinder 1 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 25 9
         // 1.5988963402802567 0 1.5920162730516685 0.38504398748909163 1.4298684205898629 0.82923380631158894
         // 1.1324907981086678 1.1327785371471311 0.83887386617341897 1.441880811885818 0.41999703927689935 1.6142900298575658
@@ -177,7 +177,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [944A6DCE5B6C1E6BC07F688302649C7E]: 0 native, 1 port volume: native 80.15553441300916, port 80.16340186847673 area:
         // native 116.33005960448011, port 116.33478906481034 centroid: native (13.51884718872616 -6.857603716902516
         // 16.226440920128894), port (13.518679338642592 -6.857515311920925 16.22689158796333), distance 0.0004889689032224626
-        ["F2F39DA1C091305E"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: cylinder 1 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.5988963402802567 0  1.5920162730516685 0.385",
+        ["F2F39DA1C091305E"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: cylinder 1 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.5988963402802567 0  1.5920162730516685 0.385",
         // generated: mirrored cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 31 11
         // 2.2551807494937797 -1.1102230246251565e-15 2.248350550569655 0.26951702313177639 2.1916289700304366
         // 0.56483250144856456 2.0804501096079258 0.84254829926340935 1.969815241246097 1.1208356688293155 1.8052357744160239
@@ -223,7 +223,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [E50662EF20685A4B027CA31A321D32FC]: 0 native, 1 port volume: native 715.098371486936, port 715.1920925133412 area:
         // native 511.65148047959286, port 511.7180643823982 centroid: native (-18.50609347014157 -10.2898186306446
         // 17.418056831156644), port (-18.5055246072228 -10.289962829415268 17.415479362365197), distance 0.0026434340689141128
-        ["EF11D0DA05277CEE"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: mirrored cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 31 11  2.2551807494937797 -1.1102230246251565e-",
+        ["EF11D0DA05277CEE"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: mirrored cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 31 11  2.2551807494937797 -1.1102230246251565e-",
         // generated: torus 5 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native "7 0 0 3 49 17
         // 14.66907541705096 10.25841716133716 8.2059406707511577 15.691065417938917 11.050516181257956 8.6223878412230626
         // 16.721953936843057 11.922202221407021 9.3102695464193488 17.586945456369111 12.746363416795139 10.229175366816193
@@ -287,7 +287,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [E3A069E446092AEF1B56D7F231B1CD17]: 1 native, 0 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [C949A5E20E49D7AC285A8655907DEB88]: 1 native, 0 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [E4B9C50FEA348930A030C5D87E42CBF4]: 0 native, 1 port
-        ["AC8B37906A9F3421"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: torus 5 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 49 17  14.66907541705096 10.25841716133716 8.205940670",
+        ["AC8B37906A9F3421"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: torus 5 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 49 17  14.66907541705096 10.25841716133716 8.205940670",
         // heal groups, restriction: BUC60035-revol-105-cut.rle [bsplres]: BRep texts differ at line 46: native "9 0 0 1 0 8 5
         // 15 14 3 4 -2497.4899999999989 -1168.6537540008217 345.12400214700807 -2497.9100000000008 -1167.9634059332302
         // 345.53371978828352 -2498.6649999999936 -1167.1166514607037 346.02634120809643 -2499.4100000000026
@@ -302,7 +302,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [81D7ABB4EDB0BB8D33BF0761F0030035]: 1 native, 0 port volume: native 5.195134017948976, port 5.345513543314519 area:
         // native 66.25071698947083, port 64.24675401983292 centroid: native (-2498.1965221481523 -1156.0392811176773
         // 330.2794619495341), port (-2498.1454669898235 -1156.0879461334741 330.22921680080196), distance 0.08659958386505481
-        ["01734F41006B8939"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): heal groups, restriction: BUC60035-revol-105-cut.rle [bsplres]: BRep texts differ at line 46: native \"9 0 0 1 0 8 5 15 14 3 4 -2497.4899999999989 -116",
+        ["01734F41006B8939"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): heal groups, restriction: BUC60035-revol-105-cut.rle [bsplres]: BRep texts differ at line 46: native \"9 0 0 1 0 8 5 15 14 3 4 -2497.4899999999989 -116",
         // heal groups, restriction: BUC60035-tab-1093.rle [ToSplines(3, 0.001, False)]: BRep texts differ at line 99: native
         // "7 0 0 3 4 2 -2645.6399999999999 -1086.6900000000003 332.75 -2646.0639682539686 -1081.2257936507933
         // 332.75151587301593 -2646.3400793650785 -1075.7513492063497 332.75379365079351 -2646.5700000000002
@@ -329,7 +329,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [B362AAFA17DD67B81BDF9A9A3B18FDD4]: 0 native, 1 port unmatched TopAbs_FACE face BSplineSurface, 44 edges
         // [A6E30C0047E2524B33ACE18304DCB79C]: 0 native, 1 port unmatched TopAbs_FACE face BSplineSurface, 44 edges
         // [D18AC234988786D7FCB6355EC3C84B6C]: 1 native, 0 port
-        ["6956F4EFD7C4222F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): heal groups, restriction: BUC60035-tab-1093.rle [ToSplines(3, 0.001, False)]: BRep texts differ at line 99: native \"7 0 0  3 4 2  -2645.6399999999999 ",
+        ["6956F4EFD7C4222F"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): heal groups, restriction: BUC60035-tab-1093.rle [ToSplines(3, 0.001, False)]: BRep texts differ at line 99: native \"7 0 0  3 4 2  -2645.6399999999999 ",
         // heal groups, restriction: MODERN_Cooker_1_opened.brep [ToSplines(3, 0.001, False)]: BRep texts differ at line 77:
         // native "7 0 0 3 31 11 2.5000000000000022 -1.4432899320127035e-15 2.4924283242865828 0.29877541211749237
         // 2.4295491287365674 0.62614992343224918 2.3063008475871891 0.93401415768174667 2.1836556135115344 1.2425120127077491
@@ -378,7 +378,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // 8315.18516968285 area: native 8868.287889046414, port 8868.302070752701 centroid: native (116.78752288717202
         // 213.07585303088825 41.214919330571924), port (116.78752984489452 213.07584978509817 41.21493522470912), distance
         // 1.7651307402725437E-05
-        ["511E85C8A5E12597"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): heal groups, restriction: MODERN_Cooker_1_opened.brep [ToSplines(3, 0.001, False)]: BRep texts differ at line 77: native \"7 0 0  3 31 11  2.5000000000",
+        ["511E85C8A5E12597"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): heal groups, restriction: MODERN_Cooker_1_opened.brep [ToSplines(3, 0.001, False)]: BRep texts differ at line 77: native \"7 0 0  3 31 11  2.5000000000",
         // primitives: cone 14 [ToSplines(2, 0.0001, False)]: BRep texts differ at line 8: native "7 0 0 2 65 33
         // 0.54741174028673467 -1.3877787807814457e-17 0.546185313614441 0.049378902780566586 0.53571360473980223
         // 0.10152105457462884 0.52518638497344394 0.15361210771728803 0.5049984642409896 0.20451612620360576
@@ -455,7 +455,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [809F4D4BD490589E3E76454C3FD010F4]: 0 native, 1 port volume: native 104.19765568637852, port 104.21360963945033
         // area: native 228.06883544893867, port 228.10523320204152 centroid: native (1.1744946276272932 19.208999237169838
         // -9.41283258154218), port (1.1732113569994238 19.21108023449445 -9.412253387572273), distance 0.002512528412609417
-        ["2F79ED14ECA941F3"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 14 [ToSplines(2, 0.0001, False)]: BRep texts differ at line 8: native \"7 0 0  2 65 33  0.54741174028673467 -1.3877787807814457e-17  0",
+        ["2F79ED14ECA941F3"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 14 [ToSplines(2, 0.0001, False)]: BRep texts differ at line 8: native \"7 0 0  2 65 33  0.54741174028673467 -1.3877787807814457e-17  0",
         // primitives: cone 14 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 25 9
         // 0.54741174028673467 0 0.54505622199576709 0.13182693209579907 0.48954190511121193 0.2839035336950323
         // 0.38772917482737829 0.38782768761011799 0.28720398652145379 0.493654569490174 0.143793755976416 0.55268205468339604
@@ -500,7 +500,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [87502936393B2AC75C37EF550BF1C3E3]: 0 native, 1 port volume: native 104.20339948689968, port 104.21794177467618
         // area: native 228.08193950110058, port 228.11511664520134 centroid: native (1.1744989918314872 19.208976451192207
         // -9.412858239192984), port (1.1732122497885928 19.2110674378761 -9.41227090384465), distance 0.0025244589932440307
-        ["6918737947D40BEE"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 14 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  0.54741174028673467 0  0.54505622199576709 0.131",
+        ["6918737947D40BEE"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 14 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  0.54741174028673467 0  0.54505622199576709 0.131",
         // primitives: cone 2 [ToSplines(2, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 2 37 19
         // 1.1275425916714186 7.7715611723760958e-16 1.1250164341070077 0.10170921066824018 1.1034471163617321
         // 0.20911008032881023 1.0817634589154435 0.3164056984911135 1.040180973944979 0.42125629760411043 0.95588061192152662
@@ -553,7 +553,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [DD3D05088CD835886857632E07129A1E]: 0 native, 1 port volume: native 11.83698174682172, port 11.838421716583959 area:
         // native 38.32592570167567, port 38.33279367008422 centroid: native (-10.153226213428635 -12.067850491485318
         // -8.577308866087087), port (-10.152954737281318 -12.06820163654074 -8.577812724739246), distance 0.000671472776711878
-        ["9C005E538702BF05"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 2 [ToSplines(2, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  2 37 19  1.1275425916714186 7.7715611723760958e-16  1.125",
+        ["9C005E538702BF05"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 2 [ToSplines(2, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  2 37 19  1.1275425916714186 7.7715611723760958e-16  1.125",
         // primitives: cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 25 9
         // 1.1275425916714186 7.7715611723760958e-16 1.1226907644213564 0.27153323490930581 1.008344008354173
         // 0.58477614309019921 0.7986331429839022 0.79883605671444202 0.59157431868585431 1.0168151534014085
@@ -599,7 +599,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // native 38.32946834463951, port 38.33640649435623 centroid: native (-10.1532515111093 -12.067846129444186
         // -8.577318638863316), port (-10.152961952023558 -12.068190998856908 -8.577796722608914), distance
         // 0.0006567674198463603
-        ["B0EBBDDAB3E1F4F3"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.1275425916714186 7.7715611723760958e-16  1.1226",
+        ["B0EBBDDAB3E1F4F3"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.1275425916714186 7.7715611723760958e-16  1.1226",
         // primitives: cone 8 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 37 13
         // 5.6473324135883747 1.3322676295501878e-15 5.6302285057157491 0.67491362769374008 5.4881886180477633
         // 1.4144307033459338 5.2097790128261883 2.1098753709706326 4.9327316505191607 2.8067513454549662 4.5205984067207652
@@ -655,7 +655,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [ED2B2080495236D8AC37A5D44BAE3260]: 1 native, 0 port volume: native 531.8824529805153, port 531.9426878007114 area:
         // native 639.9566166941052, port 640.0863239125279 centroid: native (-18.948525888569982 15.006604935401493
         // 8.428794959360104), port (-18.946259026347267 15.00499288984151 8.428591564065913), distance 0.0027890365486902833
-        ["3230782191839E64"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 8 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 37 13  5.6473324135883747 1.3322676295501878e-15  5.630",
+        ["3230782191839E64"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 8 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 37 13  5.6473324135883747 1.3322676295501878e-15  5.630",
         // primitives: cone 8 [ToSplines(8, 0.001, True)]: BRep texts differ at line 8: native "7 0 0 6 7 2 5.6473324135883747
         // 1.320771981830969e-15 5.5036346099638322 5.393111235656157 -0.78340328579575458 14.32004913281385
         // -20.740048487891187 1.4210854715202001e-14 -0.7834032857957105 -14.320049132813921 5.5036346099638509
@@ -687,7 +687,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [638CDEA214C8430CB81AD5DBF1F5860B]: 0 native, 1 port volume: native 531.8857239073113, port 531.9392225914365 area:
         // native 639.9636601751838, port 640.0788620714384 centroid: native (-18.948546396618333 15.006626450527905
         // 8.428796604447417), port (-18.94626300623621 15.004993557355627 8.428591982011529), distance 0.002814619350908163
-        ["8A5E62DA1F9D8D42"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 8 [ToSplines(8, 0.001, True)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  5.6473324135883747 1.320771981830969e-15  5.5036346",
+        ["8A5E62DA1F9D8D42"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 8 [ToSplines(8, 0.001, True)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  5.6473324135883747 1.320771981830969e-15  5.5036346",
         // primitives: cone of negative semi-angle 15 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0
         // 3 25 9 2.0468797534922518 -1.5543122344752192e-15 2.038072009076255 0.49292672848147029 1.8304931011039312
         // 1.0615709388345902 1.4497953539993702 1.4501637125960352 1.0739119786234339 1.8458711590275638 0.53767302767850955
@@ -732,7 +732,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // native 90.20712486729664, port 90.2118236640393 centroid: native (-1.73669779346219 10.485805655527614
         // -11.773091670086592), port (-1.7371151586467546 10.48536669966407 -11.773280306079927), distance
         // 0.0006343969462472499
-        ["640A19A3BA3E1CCE"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 15 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  2.0468797534922518 -1.554",
+        ["640A19A3BA3E1CCE"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 15 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  2.0468797534922518 -1.554",
         // primitives: cone of negative semi-angle 15 [ToSplines(8, 0.0001, True)]: BRep texts differ at line 8: native "7 0 0
         // 6 7 2 2.0468797534922518 -1.629854869673945e-15 1.9947963797293298 1.9547371020757451 -0.28394509249292776
         // 5.1903122558259591 -7.5172457059840951 4.4408920985006254e-15 -0.28394509249291222 -5.1903122558259858
@@ -765,7 +765,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // native 90.20593325923686, port 90.21053466749295 centroid: native (-1.7366906337731836 10.485780779431597
         // -11.773077329679849), port (-1.7371060708247636 10.485341651822724 -11.773264340484268), distance
         // 0.0006327669726443081
-        ["35304F0395AEE172"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 15 [ToSplines(8, 0.0001, True)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  2.0468797534922518 -1.6298",
+        ["35304F0395AEE172"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 15 [ToSplines(8, 0.0001, True)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  2.0468797534922518 -1.6298",
         // primitives: cone of negative semi-angle 3 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3
         // 49 17 8.8425899710704599 -4.4408920985006262e-16 8.8158086815793943 1.0567793851170391 8.5934027039955758
         // 2.2147148133314181 8.1574690980583071 3.3036416894217777 7.7236684913235214 4.3948097050016468 7.0783504860317503
@@ -827,7 +827,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // area: native 843.9769626066424, port 844.098893905198 centroid: native (-13.452695548629999 -16.051101327755607
         // 14.232297638936695), port (-13.453601466598732 -16.052589113701412 14.234041324518385), distance
         // 0.002464677219111013
-        ["2B5E3B44BE80C480"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 3 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  8.8425899710704599 -4.440",
+        ["2B5E3B44BE80C480"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 3 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  8.8425899710704599 -4.440",
         // primitives: cone of negative semi-angle 3 [ToSplines(5, 0.0001, False)]: BRep texts differ at line 8: native "7 0 0
         // 5 21 5 8.8425899710704599 0 8.7758691141256424 2.5333591773630739 7.8022764302090684 5.5854618390609652
         // 5.5757645633825073 7.845889757832758 2.7850416664884494 8.922195441321696 -0.0043209615984709515 8.8809167646223983
@@ -872,7 +872,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [DF2EA090850632B6BF6D4A8D5BC3F496]: 1 native, 0 port volume: native 1750.9954846395117, port 1751.1689177692701
         // area: native 843.9857514010446, port 844.0930321324491 centroid: native (-13.452688680075157 -16.051078042561556
         // 14.2322717949342), port (-13.453601331892177 -16.052587386497827 14.234039481661478), distance 0.0024971521425138535
-        ["27B52ECDE5449E78"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 3 [ToSplines(5, 0.0001, False)]: BRep texts differ at line 8: native \"7 0 0  5 21 5  8.8425899710704599 0  8.7",
+        ["27B52ECDE5449E78"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 3 [ToSplines(5, 0.0001, False)]: BRep texts differ at line 8: native \"7 0 0  5 21 5  8.8425899710704599 0  8.7",
         // primitives: cone of negative semi-angle 9 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3
         // 49 17 6.3427555902594523 0 6.3235454748758873 0.75802376617612188 6.1640145272415356 1.5886063708761735
         // 5.851321037541501 2.369689408006951 5.5401575399206875 3.1523800058266431 5.077273430293249 3.8860609593346291
@@ -932,7 +932,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [C89309769B73CA4D63D5247FE5650ACA]: 0 native, 1 port volume: native 393.5137572109853, port 393.55991048772574 area:
         // native 345.0150818827101, port 345.0767558267768 centroid: native (18.652589706221928 3.656886516333388
         // -14.874125407959763), port (18.65140331753114 3.655573893451883 -14.874160610624077), distance 0.001769671207386327
-        ["5BE9654EC4705189"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 9 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  6.3427555902594523 0  6.3",
+        ["5BE9654EC4705189"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 9 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  6.3427555902594523 0  6.3",
         // primitives: cone of negative semi-angle 9 [ToSplines(8, 0.01, False)]: BRep texts differ at line 8: native "7 0 0 6
         // 7 2 6.3427555902594532 9.6954133372424717e-17 6.1813625677671844 6.0572291364576332 -0.87987304562639357
         // 16.083447022066061 -23.29401721993483 3.5527136788005001e-15 -0.8798730456263566 -16.083447022066125
@@ -963,7 +963,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [73831EA2EC17D25D56CA6E84BD8A90E2]: 1 native, 0 port volume: native 393.51596522103983, port 393.5481472849696 area:
         // native 345.018032414031, port 345.0610368321553 centroid: native (18.652607739317958 3.656894318329859
         // -14.8741218524068), port (18.651414295352986 3.655514389275072 -14.874142472576606), distance 0.001824537718211459
-        ["8C437CE47E1E6E63"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 9 [ToSplines(8, 0.01, False)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  6.3427555902594532 9.6954133",
+        ["8C437CE47E1E6E63"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 9 [ToSplines(8, 0.01, False)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  6.3427555902594532 9.6954133",
         // primitives: cylinder 1 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 49 17
         // 9.8735325582667794 -2.2204460492503131e-15 9.8436288835959562 1.1799875036606586 9.5952929697956701
         // 2.4729246621458283 9.1085346031241521 3.6888076783011439 8.6241579184192663 4.9071931246030278 7.9036033799266461
@@ -1024,7 +1024,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [63338E5CF56E4C5A200DFF46A693919B]: 0 native, 1 port volume: native 1868.756860175759, port 1868.9631962744138 area:
         // native 990.9133160244795, port 991.1161886348515 centroid: native (-4.602504737510684 -17.968264570152495
         // 6.038247033210202), port (-4.60425419661606 -17.96757407351936 6.040552655436843), distance 0.002975447296414523
-        ["A6751F3507E9B51F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 1 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  9.8735325582667794 -2.2204460492503131e-15  ",
+        ["A6751F3507E9B51F"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 1 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  9.8735325582667794 -2.2204460492503131e-15  ",
         // primitives: cylinder 1 [ToSplines(3, 0.01, False)]: BRep texts differ at line 8: native "7 0 0 3 25 9
         // 9.8735325582667777 -1.3322676295501878e-15 9.8310466471584856 2.3777303450278899 8.8297484014860608
         // 5.1206990589507786 6.9933769221734075 6.9951537733006335 5.1802285246900919 8.903927529660475 2.593573039856512
@@ -1067,7 +1067,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [E394EC1CEDBFFA3D6123523E6A025D46]: 0 native, 1 port volume: native 1868.8184516480737, port 1869.0018806034504
         // area: native 990.9738736430766, port 991.1542236217655 centroid: native (-4.602436776375545 -17.968291393834658
         // 6.038157466838945), port (-4.604212130639103 -17.967590676602782 6.040497216443636), distance 0.0030194892966904667
-        ["923C3E63D5E8BEB7"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 1 [ToSplines(3, 0.01, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  9.8735325582667777 -1.3322676295501878e-15  9.",
+        ["923C3E63D5E8BEB7"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 1 [ToSplines(3, 0.01, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  9.8735325582667777 -1.3322676295501878e-15  9.",
         // primitives: cylinder 13 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 49 17
         // 6.0082955211439604 -6.2172489379008766e-15 5.9900983750333685 0.71805238818138595 5.8389796594348509
         // 1.5048375122090445 5.5427748211874501 2.2447332321137132 5.24801929695289 2.9861517443678145 4.809543545663618
@@ -1129,7 +1129,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // native 331.383688183609, port 331.45881255709696 centroid: native (11.704295943143787 -7.190467053067117
         // -18.029970665521187), port (11.704117116923353 -7.189605079288144 -18.028388444738326), distance
         // 0.0018106353079704622
-        ["5299A5304BEAF216"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 13 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  6.0082955211439604 -6.2172489379008766e-15 ",
+        ["5299A5304BEAF216"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 13 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  6.0082955211439604 -6.2172489379008766e-15 ",
         // primitives: cylinder 13 [ToSplines(3, 0.001, True)]: BRep texts differ at line 8: native "7 0 0 3 49 17
         // 6.0082955211439604 -6.2172489379008766e-15 5.9900983750333685 0.71805238818138595 5.8389796594348509
         // 1.5048375122090445 5.5427748211874501 2.2447332321137132 5.24801929695289 2.9861517443678145 4.809543545663618
@@ -1191,7 +1191,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // native 331.383688183609, port 331.45881255709696 centroid: native (11.704295943143787 -7.190467053067117
         // -18.029970665521187), port (11.704117116923353 -7.189605079288144 -18.028388444738326), distance
         // 0.0018106353079704622
-        ["92B3985D2F9881A1"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 13 [ToSplines(3, 0.001, True)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  6.0082955211439604 -6.2172489379008766e-15  ",
+        ["92B3985D2F9881A1"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 13 [ToSplines(3, 0.001, True)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  6.0082955211439604 -6.2172489379008766e-15  ",
         // primitives: cylinder 7 [ToSplines(1, 0.01, False)]: BRep texts differ at line 8: native "7 0 0 1 33 33
         // 1.0485396348166005 5.5511151231257827e-17 1.026132444996392 0.19445847002499334 0.96729913940251455
         // 0.39174034552366166 0.87195876708021947 0.57817055656298733 0.74267571822316103 0.74286441449990548
@@ -1243,7 +1243,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [DDB756C727291F7BA89ECC23B3E22137]: 0 native, 1 port volume: native 6.286638950371016, port 6.289956495649335 area:
         // native 18.908787294202856, port 18.919735571028493 centroid: native (19.167183055537627 -13.294367013289596
         // 18.03111293920297), port (19.167084444569227 -13.294218902056807 18.03125259309768), distance 0.00022619520480098287
-        ["EBC28027BC67486A"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 7 [ToSplines(1, 0.01, False)]: BRep texts differ at line 8: native \"7 0 0  1 33 33  1.0485396348166005 5.5511151231257827e-17  1.",
+        ["EBC28027BC67486A"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 7 [ToSplines(1, 0.01, False)]: BRep texts differ at line 8: native \"7 0 0  1 33 33  1.0485396348166005 5.5511151231257827e-17  1.",
         // primitives: cylinder 7 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 25 9
         // 1.0485396348166005 5.5511151231257827e-17 1.044027758094116 0.25250785298524908 0.93769287838778137
         // 0.54380292864709845 0.74267571822316103 0.74286441449990548 0.55012477990942821 0.9455704799967295
@@ -1288,7 +1288,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [870C970D50D049C4FFEC258C0E461B10]: 0 native, 1 port volume: native 6.279296388211538, port 6.279912716017989 area:
         // native 18.884556003779554, port 18.886589955654898 centroid: native (19.167386364729936 -13.294672378662215
         // 18.03082501057802), port (19.167246571025608 -13.294462411979811 18.03102298789821), distance 0.000320660734732534
-        ["6BEF3134257A9842"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 7 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.0485396348166005 5.5511151231257827e-17  1.",
+        ["6BEF3134257A9842"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 7 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.0485396348166005 5.5511151231257827e-17  1.",
         // primitives: mirrored cone 14 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 25 9
         // 0.54741174028673356 0 0.54505622199576587 0.13182693209579879 0.48954190511121076 0.28390353369503174
         // 0.38772917482737734 0.38782768761011721 0.28720398652145329 0.49365456949017311 0.14379375597641564
@@ -1333,7 +1333,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [F870452C7C49B3D13E55677BC67D99D8]: 0 native, 1 port volume: native 104.20339948689968, port 104.21794177467618
         // area: native 228.08193950110052, port 228.11511664520134 centroid: native (27.591847234093045 16.494527834471086
         // 17.884678854929493), port (27.591421473910362 16.49653035311504 17.886155858841487), distance 0.0025244589932482803
-        ["6E721C4CB057270F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 14 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  0.54741174028673356 0  0.54505622199576",
+        ["6E721C4CB057270F"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 14 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  0.54741174028673356 0  0.54505622199576",
         // primitives: mirrored cone 14 [ToSplines(3, 0.01, True)]: BRep texts differ at line 16: native "7 0 0 3 25 9
         // 5.8595208552943205 -2.6645352591003757e-15 5.8343072774055429 1.4110816430429431 5.2400794346082993
         // 3.038916694966082 4.1502712106924395 4.1513256961235925 3.0742448962907418 5.2841015863559635 1.5391750852175305
@@ -1371,7 +1371,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [B916CF0E6A38283163910EFBA863F4BC]: 1 native, 0 port volume: native 104.20514943057115, port 104.21907006147782
         // area: native 228.08593186696822, port 228.11769074732206 centroid: native (27.591887463515178 16.494494415141318
         // 17.884676616228205), port (27.591460960446437 16.496499876135484 17.886155710973703), distance 0.002528141596692685
-        ["F97F95A82F9A038C"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 14 [ToSplines(3, 0.01, True)]: BRep texts differ at line 16: native \"7 0 0  3 25 9  5.8595208552943205 -2.6645352591003757e-",
+        ["F97F95A82F9A038C"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 14 [ToSplines(3, 0.01, True)]: BRep texts differ at line 16: native \"7 0 0  3 25 9  5.8595208552943205 -2.6645352591003757e-",
         // primitives: mirrored cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 25 9
         // 1.1275425916714181 -5.5511151231257827e-16 1.122690764421356 0.27153323490930459 1.008344008354173
         // 0.58477614309019821 0.79863314298390164 0.79883605671444147 0.59157431868585442 1.0168151534014092
@@ -1417,7 +1417,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // native 38.32946834463962, port 38.336406494356254 centroid: native (15.303207725642794 10.34645807268807
         // -4.158232573345518), port (15.303604838711115 10.346207904100044 -4.158691986375715), distance 0.0006567674198533213
         // met twice: this case's second, random ToSplines drew build123d.NET's defaults too, so it is the same comparison again
-        ["E659AC08C5E23219*2"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.1275425916714181 -5.5511151231257827e-",
+        ["E659AC08C5E23219*2"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.1275425916714181 -5.5511151231257827e-",
         // primitives: mirrored cone 8 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 37 13
         // 5.6473324135883702 1.3322676295501878e-15 5.6302285057157428 0.67491362769374064 5.4881886180477615
         // 1.4144307033459305 5.2097790128261829 2.1098753709706326 4.9327316505191572 2.8067513454549626 4.5205984067207616
@@ -1475,7 +1475,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // native 639.9566166941045, port 640.0863239125276 centroid: native (-20.102840079463185 -35.79217939486424
         // -11.537074418179353), port (-20.100508668075822 -35.79095077614077 -11.536161323526466), distance
         // 0.002789036548689756
-        ["4A3F8C7B8C229CB3"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 8 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 37 13  5.6473324135883702 1.3322676295501878e-",
+        ["4A3F8C7B8C229CB3"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 8 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 37 13  5.6473324135883702 1.3322676295501878e-",
         // primitives: mirrored cone 8 [ToSplines(8, 0.0001, False)]: BRep texts differ at line 8: native "7 0 0 6 7 2
         // 5.6473324135883702 1.3088108875270054e-15 5.5036346099638296 5.3931112356561526 -0.78340328579576124
         // 14.320049132813846 -20.740048487891158 7.1054273576010003e-15 -0.78340328579572249 -14.320049132813908
@@ -1510,7 +1510,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // native 639.9636601751806, port 640.078615854097 centroid: native (-20.10286144118952 -35.79219544819491
         // -11.537087538935696), port (-20.10051263797413 -35.79095132012724 -11.536161343658147), distance
         // 0.0028147058257556403
-        ["1011FDBF37A68028"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 8 [ToSplines(8, 0.0001, False)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  5.6473324135883702 1.3088108875270054e-1",
+        ["1011FDBF37A68028"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 8 [ToSplines(8, 0.0001, False)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  5.6473324135883702 1.3088108875270054e-1",
         // primitives: mirrored sphere 10 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native "7 0 0 3 25 9
         // 14.387548194228348 -18.531820386525546 9.6980814451734361 15.264058858146159 -19.439945847506628 10.04527999166187
         // 16.201749454475504 -20.382234194272712 10.145355105506578 17.131720140800493 -21.28890712130719 9.9859334265100888
@@ -1549,7 +1549,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [8EF72ADD314EDE330B70F99BD991FCAA]: 0 native, 1 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [5EB7042849C15451F46B8DB96069E366]: 1 native, 0 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [83DE488673228C6C0064AF73E223021F]: 0 native, 1 port
-        ["B8D5E7EA8B4A715C"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored sphere 10 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 25 9  14.387548194228348 -18.5318203865255",
+        ["B8D5E7EA8B4A715C"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored sphere 10 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 25 9  14.387548194228348 -18.5318203865255",
         // primitives: sphere 10 [ToSplines(2, 0.001, True)]: BRep texts differ at line 15: native "7 0 0 2 33 17
         // 15.358668022287137 -12.83417780909773 9.9006065073204823 16.20404640134791 -12.427301545492261 10.19995315779942
         // 17.086792999583718 -12.00661749433468 10.313059318524012 17.969656479462419 -11.585890463495824 10.425572978883887
@@ -1596,7 +1596,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [DE246DBFE03EE952FAA9E9F1B3018586]: 0 native, 1 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [42A27596BB1F3BC9E9F71A7E11ED9C28]: 0 native, 1 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [7A39A46FF04ADF212073794FEBBEF690]: 1 native, 0 port
-        ["4F405987DC62F825"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: sphere 10 [ToSplines(2, 0.001, True)]: BRep texts differ at line 15: native \"7 0 0  2 33 17  15.358668022287137 -12.83417780909773 9.90060",
+        ["4F405987DC62F825"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: sphere 10 [ToSplines(2, 0.001, True)]: BRep texts differ at line 15: native \"7 0 0  2 33 17  15.358668022287137 -12.83417780909773 9.90060",
         // primitives: sphere 10 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native "7 0 0 3 25 9
         // 15.358668022287141 -12.83417780909773 9.9006065073204823 16.482125564765418 -12.293444942820145 10.299305322346786
         // 17.677522231544383 -11.723749868971284 10.453124512283315 18.856902562661755 -11.16711520992671 10.345716706706165
@@ -1635,7 +1635,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [9CD64A306B5B7C4A56878E487961EB25]: 1 native, 0 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [28A6AEAA9EB002378147BE70236173A9]: 0 native, 1 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [35E96964EAA36DFF38748A29B8F5655E]: 1 native, 0 port
-        ["AF4C703F86AC242F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: sphere 10 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 25 9  15.358668022287141 -12.83417780909773 9.90060",
+        ["AF4C703F86AC242F"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: sphere 10 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 25 9  15.358668022287141 -12.83417780909773 9.90060",
         // primitives: sphere 16 [ToSplines(8, 0.0001, True)]: BRep texts differ at line 15: native "7 0 0 6 7 2
         // -5.1371932411655425 12.973956107241175 -16.125738602008798 -7.1353106681031715 12.441948756152311
         // -20.218809070013872 -10.798266492879728 9.9030510428163545 -23.232711272868308 -15.325921794552229
@@ -1658,7 +1658,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [7B1F4FE8134418B2F70F8DAFA807B0D6]: 0 native, 1 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [8C6A6C5D81A2FF1E03EE814248D0E48A]: 1 native, 0 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [F95959C91AA138A60D6408ABBA8768B7]: 0 native, 1 port
-        ["9BB21920BF195FF8"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: sphere 16 [ToSplines(8, 0.0001, True)]: BRep texts differ at line 15: native \"7 0 0  6 7 2  -5.1371932411655425 12.973956107241175 -16.125",
+        ["9BB21920BF195FF8"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: sphere 16 [ToSplines(8, 0.0001, True)]: BRep texts differ at line 15: native \"7 0 0  6 7 2  -5.1371932411655425 12.973956107241175 -16.125",
         // primitives: torus 11 [ToSplines(1, 0.001, True)]: BRep texts differ at line 15: native "7 0 0 1 513 513
         // -4.0457983185391058 17.495123951803606 29.251656586568252 -3.9140897403762018 17.402565069947194 29.34607699828813
         // -3.7813403380596782 17.30810981373439 29.439531371441433 -3.6475965263019101 17.211779091870024 29.531969221455654
@@ -2195,7 +2195,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [F94C5D2FC8B2AE37635ED4A51F057822]: 1 native, 0 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [07854FA17C6683A94A23161595181782]: 0 native, 1 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [195F791C2A9322AE828AED3013D8DCD0]: 1 native, 0 port
-        ["A270E7483478FD61"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 11 [ToSplines(1, 0.001, True)]: BRep texts differ at line 15: native \"7 0 0  1 513 513  -4.0457983185391058 17.495123951803606 29.25",
+        ["A270E7483478FD61"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 11 [ToSplines(1, 0.001, True)]: BRep texts differ at line 15: native \"7 0 0  1 513 513  -4.0457983185391058 17.495123951803606 29.25",
         // primitives: torus 11 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native "7 0 0 3 49 17
         // -4.0457983185391067 17.495123951803606 29.251656586568256 -2.6453313264600604 16.518583806657695 30.266872619081909
         // -1.0665919650216449 15.211526488513337 31.10823874526049 0.47000208157547574 13.703920216398194 31.581096176471156
@@ -2260,7 +2260,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [DE2E835B8A1AE042DEE8196CDD897E06]: 1 native, 0 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [2BD5EBC11A027E874D2C621CC28E01A7]: 1 native, 0 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [2EA9C0ED244E8A83175F82C369227DC5]: 0 native, 1 port
-        ["E04B8897F11B831A"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 11 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 49 17  -4.0457983185391067 17.495123951803606 29.251",
+        ["E04B8897F11B831A"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 11 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 49 17  -4.0457983185391067 17.495123951803606 29.251",
         // primitives: torus 5 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native "7 0 0 3 49 17
         // -4.7155380777129619 23.443652193893698 11.017398624780546 -4.7002792883899813 24.671602384564419 9.9021800896298604
         // -4.7960261093703762 25.834505941745334 8.4662121190402502 -5.0181768888775906 26.713625923601839 6.8644446218488993
@@ -2327,7 +2327,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [E1EDA736384B86063B8BC9D2AD266217]: 0 native, 1 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [026251A1BF1FA95AB6448964E422E724]: 1 native, 0 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [C0AA3384B90B5F36A5060B1533C7D466]: 0 native, 1 port
-        ["FB080FB118257B12"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 5 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 49 17  -4.7155380777129619 23.443652193893698 11.0173",
+        ["FB080FB118257B12"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 5 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 49 17  -4.7155380777129619 23.443652193893698 11.0173",
         // primitives: torus 5 [ToSplines(8, 0.0001, False)]: BRep texts differ at line 15: native "7 0 0 6 7 2
         // -4.7155380777129619 23.443652193893698 11.017398624780546 -4.6000144246672301 33.245576426473029 2.0937011878583407
         // -9.9265175036240869 40.512246123984617 -23.176301171609065 -28.784620558624358 -15.632172660857226
@@ -2355,7 +2355,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [62581D3662536723D80C96A82D4C2D4D]: 1 native, 0 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [06957EB800C0248F35DEC018F451783B]: 1 native, 0 port unmatched TopAbs_SOLID TopAbs_SOLID of 1 children
         // [648A784474E3E80E3152B6A1E4B11DF3]: 0 native, 1 port
-        ["B7EC15347AEE5504"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 5 [ToSplines(8, 0.0001, False)]: BRep texts differ at line 15: native \"7 0 0  6 7 2  -4.7155380777129619 23.443652193893698 11.01739",
+        ["B7EC15347AEE5504"] = "decision 2793, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 5 [ToSplines(8, 0.0001, False)]: BRep texts differ at line 15: native \"7 0 0  6 7 2  -4.7155380777129619 23.443652193893698 11.01739",
     };
 
     /// <summary>One operation, on both sides.</summary>

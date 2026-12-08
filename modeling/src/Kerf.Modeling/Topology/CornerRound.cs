@@ -4,7 +4,7 @@ namespace Kerf.Modeling;
 /// A sharp corner rounded at a constant radius from a line, exactly: the round is a cylinder about the line (a radius that
 /// stays the same) or a cone (a radius growing along it), tangent to the two sides that meet at the corner. Shared by a
 /// tapered extrusion's shell, whose arc join rounds a concave corner with a cylinder of the shell's thickness about the
-/// taper's corner edge (decision 3220), and by a taper's own rounded corners, the true offset of a sharp corner, which
+/// taper's corner edge (decision 2940), and by a taper's own rounded corners, the true offset of a sharp corner, which
 /// round it with a cone about the vertical through the profile's vertex whose radius is the distance the taper has moved
 /// the outline.
 /// </summary>

@@ -50,7 +50,7 @@ internal sealed class SplinePatches
     {
         Surface? surface = Tool.Surface(face, out Placement location);
         Surface? basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
-        // Kerf (decision 12602): nor where an edge has no pcurve, whose part of the face no range read from the others need
+        // Kerf (decision 2748): nor where an edge has no pcurve, whose part of the face no range read from the others need
         // hold, and whose face no classifier reads rightly: no proof
         if (basis is not (BSplineSurface or BezierSurface) || BrepTools.HasUnreadEdge(face))
         {
@@ -216,7 +216,7 @@ internal static class RayProof
     internal static bool s_proveNothing;
 
     /// <summary>
-    /// Kerf (decision kidx-2): true if the face's surface is a B-spline or Bézier surface (trimmed or not), the only faces
+    /// Kerf (decision 2702): true if the face's surface is a B-spline or Bézier surface (trimmed or not), the only faces
     /// <see cref="MayCross"/> can be true for: the face index lists them for the classifier's proof.
     /// </summary>
     public static bool IsSpline(in Face face) => SplineSurface(face, out _) is BSplineSurface or BezierSurface;

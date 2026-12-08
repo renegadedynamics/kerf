@@ -45,7 +45,7 @@ public sealed partial class Build123dPhase7OracleTests
             aTally.Differences.Add($"{aWhat}: the port's result isn't frozen");
         }
         CheckBlendTranscription(theCall, aN, aWhat);
-        // in a known item, the port's outcome is compared with its snapshot of it (decision 5006)
+        // in a known item, the port's outcome is compared with its snapshot of it (decision 2994)
         string aPRecord = $"{aP.Error ?? "no error"}; {aP.Status}; "
                           + (aP.Result is Shape aPShape && !aPShape.IsNull ? Tape.TextOf(Text(aPShape) + aP.History) : "no result");
         if (Tape.PortOnly(aWhat + " result", aPRecord, $"{aN.Error ?? "no error"}; {aN.Status}", aN.Error == aP.Error && aN.Status == aP.Status))

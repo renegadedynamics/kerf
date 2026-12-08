@@ -1,4 +1,4 @@
-// Kerf: a box measured from a fine mesh where the box asked falls back (not a port of an OCCT file; decision 5501).
+// Kerf: a box measured from a fine mesh where the box asked falls back (not a port of an OCCT file; decision 2798).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
@@ -18,7 +18,7 @@ namespace Kerf.Measurement;
 /// <remarks>
 /// <para>
 /// <b>Why the mesh, grown, holds the face.</b> The mesher bounds each face's triangles against its surface at
-/// corresponding points (decisions 10209 and 10210: a triangle's point at a share of its corners' parameters against the
+/// corresponding points (decisions 2868 and 2869: a triangle's point at a share of its corners' parameters against the
 /// surface at that share; on a sphere, cylinder or cone, along the line from the centre or axis), so every point of the
 /// surface over the triangles is within the deflection the face is kept to of the mesh, and so within the box of the
 /// mesh's points grown by it. The strips of the face between an edge and its polygon are held by the edges' own proven boxes,
@@ -34,7 +34,7 @@ namespace Kerf.Measurement;
 /// whose box isn't finite though no face fell back (a whole plane, a line), or one with another part whose box isn't known.
 /// </para>
 /// <para>
-/// Where the mesh's bound is sampled rather than proven (an offset, a periodic B-spline: decision 10210), the box is measured
+/// Where the mesh's bound is sampled rather than proven (an offset, a periodic B-spline: decision 2869), the box is measured
 /// all the same, as the mesher passes such a mesh in silence, and its note says the bound is sampled (its value
 /// <c>proven</c> 0).
 /// </para>

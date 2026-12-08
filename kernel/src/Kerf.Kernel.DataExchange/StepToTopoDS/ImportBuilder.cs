@@ -653,7 +653,7 @@ internal sealed class ImportBuilder : ImportRoot
             ProgressRange range = ps.Next();
             StepGeometricSetSelect gss = gcs.ElementsValue(i);
             Transient ent = gss?.Value();
-            string unmade = null; // Kerf: why the element made nothing, where known (decision 5702)
+            string unmade = null; // Kerf: why the element made nothing, where known (decision 2957)
 
             Shape res = global::Kerf.Engine.Exchange.Framework.Transfer.TransferBRep.ShapeResult(tp, ent);
             if (!res.IsNull)
@@ -734,7 +734,7 @@ internal sealed class ImportBuilder : ImportRoot
                 StepCartesianPoint pnt = ent as StepCartesianPoint;
                 CartesianPoint thePnt = global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.MakeCartesianPoint(pnt, localFactors);
                 // Kerf: a point that isn't finite, by the limit a pole's coordinates have (StepToGeom.IsValidReal), is no
-                // vertex (decision 5702); OCCT made one at infinity without a word
+                // vertex (decision 2957); OCCT made one at infinity without a word
                 if (thePnt is not null && !(global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.IsValidReal(thePnt.Pnt().X)
                                             && global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.IsValidReal(thePnt.Pnt().Y)
                                             && global::Kerf.Engine.Exchange.Step.Import.Geometry.StepToGeom.IsValidReal(thePnt.Pnt().Z)))
@@ -831,8 +831,8 @@ internal sealed class ImportBuilder : ImportRoot
             else
             {
                 tp.AddWarning(ent, " Entity not mapped to TopoDS");
-                // Kerf: said by the read, not left as a warning no read reports (decision 5702); a B-spline refused for
-                // its data was noted with why as it was refused (decision 5701), which is kept
+                // Kerf: said by the read, not left as a warning no read reports (decision 2957); a B-spline refused for
+                // its data was noted with why as it was refused (decision 2956), which is kept
                 global::Kerf.Engine.Exchange.Step.EntityRefusals.Note(ent, unmade ?? "An element of a geometric set made nothing: its curve, point or surface couldn't be made");
             }
         }

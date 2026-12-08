@@ -160,7 +160,7 @@ public class DrawStepCorpusTests(ITestOutputHelper output) : ICorpusTest
     // the corpus's counts after unit 8F (with unit 8G1's documents and unit 8G2's ReadStep and WriteStep; the de
     // group's STEP cases, which read with ReadStep, are DrawStepCafCorpusTests'): 305 gained, OK 54; with unit 8W's
     // commands (exec, ReadFile, WriteFile, xnorm) and Tcl's encodings 318, OK 65, BAD 5, SKIPPED 248, no failure; OK 64
-    // since decision 12601 (bugs/step/bug32239, below)
+    // since decision 2950 (bugs/step/bug32239, below)
     private const int GainedCount = 318;
     private const int OkCount = 64;
 
@@ -171,7 +171,7 @@ public class DrawStepCorpusTests(ITestOutputHelper output) : ICorpusTest
         // parameters Draw-lite's session doesn't load (resource files: decision 1181)
         "bugs/modalg_7/bug30273",
         "bugs/xde/bug6283",
-        // Checks the shape's loose box against OCCT's own to 1e-5. Decision 12601 gave the torus its own loose box (the
+        // Checks the shape's loose box against OCCT's own to 1e-5. Decision 2950 gave the torus its own loose box (the
         // tube's arc enclosed by a circumscribed polygon, where OCCT took it at eight points on it): the box is 0.077
         // tighter in x (43.1806, the shape's optimal box 43.1800, where OCCT's reached 43.2576) and 0.054 looser in y
         // (-51.5076, set by a tilted torus face's polygon; OCCT's -51.4537, the optimal box -51.4532). Both hold the shape

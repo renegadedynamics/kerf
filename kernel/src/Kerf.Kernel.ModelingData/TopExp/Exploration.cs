@@ -23,7 +23,7 @@ internal static class Exploration
     /// <param name="t">The type of the sub-shapes.</param>
     /// <param name="m">The map to fill.</param>
     /// <param name="hearCancel">Kerf: hear the cancellation in force every <see cref="CancelStride"/> sub-shapes met,
-    /// for a walk of a shape that may be large (decision 7006).</param>
+    /// for a walk of a shape that may be large (decision 2890).</param>
     /// <exception cref="OperationCanceledException">With <paramref name="hearCancel"/>, the cancellation in force was asked.</exception>
     public static void MapShapes(in Shape s, ShapeType t, IndexedSet<Shape> m, bool hearCancel = false)
     {
@@ -42,7 +42,7 @@ internal static class Exploration
     }
 
     /// <summary>
-    /// Kerf: how many sub-shapes a walk that hears the cancellation meets between two checks (decision 7006): an
+    /// Kerf: how many sub-shapes a walk that hears the cancellation meets between two checks (decision 2890): an
     /// async-local read each 4,096, a few tens of microseconds of walking.
     /// </summary>
     internal const int CancelStride = 4096;
@@ -91,7 +91,7 @@ internal static class Exploration
     /// <param name="ta">The type of their ancestors.</param>
     /// <param name="m">The map to fill.</param>
     /// <param name="hearCancel">Kerf: hear the cancellation in force every <see cref="CancelStride"/> sub-shapes met,
-    /// for a walk of a shape that may be large (decision 7006).</param>
+    /// for a walk of a shape that may be large (decision 2890).</param>
     /// <exception cref="OperationCanceledException">With <paramref name="hearCancel"/>, the cancellation in force was asked.</exception>
     public static void MapShapesAndAncestors(in Shape s,
                                              ShapeType ts,
@@ -129,7 +129,7 @@ internal static class Exploration
         }
 
         // visit shapes not under ancestors: a walk of every place above the ancestors that may find nothing, so the
-        // explorer itself hears the cancellation (Kerf, decision 7006)
+        // explorer itself hears the cancellation (Kerf, decision 2890)
         var ex = new Explorer(s, ts, ta, hearCancel);
         while (ex.More())
         {

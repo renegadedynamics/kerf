@@ -61,7 +61,7 @@ internal class FixSmallBezierCurves : FixSmallCurves
             try
             {
                 var aproxCurve = new ApproxCurve(trc, Precision(), cont, 1, 9);
-                // Kerf (decision 11306): only within its tolerance, measured; the curve is left as it is otherwise
+                // Kerf (decision 2797): only within its tolerance, measured; the curve is left as it is otherwise
                 if (aproxCurve.IsWithin)
                 {
                     Curve3D? newCurve = aproxCurve.InternalCurve();
@@ -106,7 +106,7 @@ internal class FixSmallBezierCurves : FixSmallCurves
             try
             {
                 var aproxCurve2d = new ApproxCurve2D(trc2d, prec, cont, 1, 9);
-                // Kerf (decision 11306): only within its tolerance, measured; the pcurve is left as it is otherwise
+                // Kerf (decision 2797): only within its tolerance, measured; the pcurve is left as it is otherwise
                 if (aproxCurve2d.IsWithin)
                 {
                     Curve2D? newCurve = aproxCurve2d.InternalCurve();
@@ -151,7 +151,7 @@ internal class FixSmallBezierCurves : FixSmallCurves
                 var aproxCurve2d = new ApproxCurve2D(trc2d, prec, cont, 1, 9);
                 try
                 {
-                    // Kerf (decision 11306): only within its tolerance, measured
+                    // Kerf (decision 2797): only within its tolerance, measured
                     if (aproxCurve2d.IsWithin)
                     {
                         Curve2D? newCurve = aproxCurve2d.InternalCurve();

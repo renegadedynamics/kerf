@@ -488,7 +488,7 @@ internal partial class FilletBuilderBase
         //   if (Du1.Dot(Du2)>0) Data->ChangeOrientation() = TopAbs_FORWARD;
         //   else Data->ChangeOrientation() = TopAbs_REVERSED;
 
-        // Upstream 3f3d32d9f3: the probe halves towards VFirst, where 8.0.1 stepped VFirst + Δ/2, Δ/3, Δ/4, ... (decision 5801)
+        // Upstream 3f3d32d9f3: the probe halves towards VFirst, where 8.0.1 stepped VFirst + Δ/2, Δ/3, Δ/4, ... (decision 2971)
         double deltav = (vLast - vFirst) / 2.0;
 
         for (;;)

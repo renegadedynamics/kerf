@@ -70,7 +70,7 @@ internal static partial class ShapeConstruct
             {
                 ApproxCurve approx = new(tcurve, tol3d, continuity, maxSegments, maxDeg);
                 // Kerf: an approximation is kept only within its tolerance (occt-issues.md). A conic converts exactly
-                // otherwise (decision 3212), and so does a Bezier or a line, trimmed (decision 11303); an offset curve has
+                // otherwise (decision 2700), and so does a Bezier or a line, trimmed (decision 2793); an offset curve has
                 // no exact form, so it's approximated piece by piece as ToBSpline does, and only where that misses too is
                 // OCCT's approximation kept, said by the operation running this (geometry.conversion-inexact)
                 if (approx.IsWithin)
@@ -98,11 +98,11 @@ internal static partial class ShapeConstruct
         return bSpline;
     }
 
-    // Kerf (decision 11303): whether the curve is an offset curve, or one trimmed from one, which has no exact B-spline
+    // Kerf (decision 2793): whether the curve is an offset curve, or one trimmed from one, which has no exact B-spline
     private static bool IsOffset(Curve3D curve) => (curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve) is OffsetCurve3D;
 
-    // Kerf (decision 11303): an offset curve's approximation OCCT's missed: piece by piece, its deviation proved, as ToBSpline does
-    // (decision 3212); where that misses too, OCCT's approximation, reported with how far it strays; with none, as OCCT does
+    // Kerf (decision 2793): an offset curve's approximation OCCT's missed: piece by piece, its deviation proved, as ToBSpline does
+    // (decision 2700); where that misses too, OCCT's approximation, reported with how far it strays; with none, as OCCT does
     // without one
     private static BSplineCurve3D? OffsetToBSpline(Curve3D trimmed, ApproxCurve approx, double tol3d, Continuity continuity,
                                                    int maxSegments, int maxDegree)
@@ -120,7 +120,7 @@ internal static partial class ShapeConstruct
 
         // OCCT's approximation, or with none its conversion, itself an approximation of an offset curve (to 1e-4)
         BSplineCurve3D kept = approx.HasResult ? approx.InternalCurve()! : global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(trimmed, QuasiAngular);
-        // Its deviation proved, as the approximation's own is (decision 11306)
+        // Its deviation proved, as the approximation's own is (decision 2797)
         double strays = approx.HasResult ? approx.Deviation : global::Kerf.Geometry.CheckedApproximation.Strays(trimmed, kept, tol3d);
         if (strays > tol3d)
         {
@@ -274,7 +274,7 @@ internal static partial class ShapeConstruct
             {
                 Continuity cont = (Continuity)cnt;
                 ApproxSurface approx = new(surface, tol3d / 2, cont, cont, maxDegree, maxDegree, maxSegments, 0);
-                // Kerf (decision 11306): its measured deviation, not AdvApp2Var's "done" and underestimate
+                // Kerf (decision 2797): its measured deviation, not AdvApp2Var's "done" and underestimate
                 if (approx.HasResult && approx.Deviation <= tol3d)
                 {
                     return approx.Surface();
@@ -283,7 +283,7 @@ internal static partial class ShapeConstruct
                 {
                     if (approx.HasResult)
                     {
-                        // Kerf (decision 11303): kept past its tolerance, as OCCT does, the surface having no exact form here
+                        // Kerf (decision 2793): kept past its tolerance, as OCCT does, the surface having no exact form here
                         // (an offset or another surface approximated); the operation running this says so, and only once
                         // it has is the surface kept (the review of 00656e80d: kept first, a report that threw left it
                         // to be returned by the retries' catch, with nothing said)

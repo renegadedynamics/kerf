@@ -1,6 +1,6 @@
-// Kernel decision 11401 as the review of it amended: a plane square to a thread's axis was measured by its edges alone, on
+// Kernel decision 2750 as the review of it amended: a plane square to a thread's axis was measured by its edges alone, on
 // the argument that a whole helicoid's distance has no least inside it; where the helicoid crosses the plane inside it
-// without meeting its edges, the edges gave a positive bound that was false. And decision 11403's credit to a search beside
+// without meeting its edges, the edges gave a positive bound that was false. And decision 2752's credit to a search beside
 // a thread, and Outcome.Floor, which it reads, checked against known distances.
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -87,7 +87,7 @@ public class HelicoidPairTests
     [Fact]
     public void A_plane_beside_a_thread_is_credited_only_with_what_it_proves()
     {
-        // Decision 11403: a plane along the axis 10 from it, its nearest point to the flank the flank's outermost (radius 4,
+        // Decision 2752: a plane along the axis 10 from it, its nearest point to the flank the flank's outermost (radius 4,
         // at angle 0, which it faces): 6
         var side = new Plane(new Point3D(10, 0, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
         Shape wall = Face.MakeRect(20, 20, side);
@@ -105,7 +105,7 @@ public class HelicoidPairTests
         // Outcome.Floor: a face no screw carries, ruled between curves at z 0 and 1, and a plane at z 5, 4 from it at its
         // upper curve (a boundary). Searched up to limits within that, what its bounds proved is at least the limit less the
         // share (it found nothing nearer). It bounds the pairs inside both that could be the nearest, whatever the limit
-        // (decision 11901), so here, where the nearest is on the boundary, it may be further than 4
+        // (decision 2852), so here, where the nearest is on the boundary, it may be further than 4
         Edge a = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, -1, 0)]);
         Edge b = Edge.MakeSpline([new Point3D(0, 0, 1), new Point3D(2, -1, 1), new Point3D(4, 1, 1)]);
         Shape ruled = Face.MakeSurfaceFromCurves(a, b);

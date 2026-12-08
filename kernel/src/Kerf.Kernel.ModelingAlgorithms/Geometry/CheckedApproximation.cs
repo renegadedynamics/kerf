@@ -8,7 +8,7 @@ using Kerf.Engine.Geometry.Conversion;
 namespace Kerf.Geometry;
 
 /// <summary>
-/// A curve approximated with a B-spline (OCCT's <c>GeomConvert_ApproxCurve</c>), its deviation proved (decision 11306), piece
+/// A curve approximated with a B-spline (OCCT's <c>GeomConvert_ApproxCurve</c>), its deviation proved (decision 2797), piece
 /// by piece where the whole won't come within the tolerance: what <see cref="GeometryOperations.ToBSpline(Curve3D, ConversionOptions?)"/>
 /// returns, so an approximation further off than asked is a failure, never a result.
 /// </summary>
@@ -89,7 +89,7 @@ internal static class CheckedApproximation
 
     /// <summary>
     /// A proved bound on the distance between <paramref name="curve"/> and <paramref name="fit"/> at the same parameter
-    /// (decision 11303: for a routine that keeps one past its tolerance, to say how far), infinite where none could be proved.
+    /// (decision 2793: for a routine that keeps one past its tolerance, to say how far), infinite where none could be proved.
     /// </summary>
     internal static double Strays(Curve3D curve, BSplineCurve3D fit, double tolerance) => Deviation(curve, fit, tolerance);
 
@@ -121,7 +121,7 @@ internal static class CheckedApproximation
     }
 
     // A proved bound on the distance between the curve and its approximation at the same parameter (FitDeviation,
-    // decision 11306), infinite where none could be proved: what decides whether a fit is kept
+    // decision 2797), infinite where none could be proved: what decides whether a fit is kept
     private static double Deviation(Curve3D curve, BSplineCurve3D fit, double tolerance) =>
         FitDeviation.Of(new CurveAdaptor(curve, fit.Range.Min, fit.Range.Max), fit, tolerance).Upper;
 

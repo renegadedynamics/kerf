@@ -19,7 +19,7 @@
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <!-- Loops optimised from the first call: .NET 10.0.11's on-stack replacement miscompiles on arm64 (decision 10101) -->
+    <!-- Loops optimised from the first call: .NET 10.0.11's on-stack replacement miscompiles on arm64 (decision 2844) -->
     <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
     <!-- JSExport's generated marshalling needs unsafe code (as Bento.Web). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

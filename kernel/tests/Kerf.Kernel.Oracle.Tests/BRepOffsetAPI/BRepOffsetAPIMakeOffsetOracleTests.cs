@@ -215,7 +215,7 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
             bool isRefused = isDone && !aP.IsDone;
             if (isDone != aP.IsDone && !isRefused)
             {
-                // In a known item (decision 5006) the port's outcome is pinned by its snapshot
+                // In a known item (decision 2994) the port's outcome is pinned by its snapshot
                 if (Tape.PortOnly(aWhat + " done", aP.IsDone, isDone))
                 {
                     continue;
@@ -526,12 +526,12 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
         Assert.Equal(0, aDiff);
     }
 
-    // Decision 6006's causes: the side of one circle or arc's offset (#1760, upstream da3425a05d), and a wire's on a plane
+    // Decision 2967's causes: the side of one circle or arc's offset (#1760, upstream da3425a05d), and a wire's on a plane
     // face with no wire of its own, which kept no sign in native OCCT
     private const string SideOfOneCircle =
-        "decision 6006 (#1760, upstream da3425a05d): one circle or arc is offset to the side asked, where native 8.0.1 flipped an arc's sign again and read no circle's sense";
+        "decision 2967 (#1760, upstream da3425a05d): one circle or arc is offset to the side asked, where native 8.0.1 flipped an arc's sign again and read no circle's sense";
     private const string SideOnAPlane =
-        "decision 6006: a wire offset with an open result on a plane face with no wire of its own goes to the side asked, where native made one domain for both signs";
+        "decision 2967: a wire offset with an open result on a plane face with no wire of its own goes to the side asked, where native made one domain for both signs";
 
     // The known items and where the recording's item ends (KERF_TAPE_POINTS, from the base f96dabdeb)
     // Every open single arc: the even items (the odd ones are closed around, whose side 8.0.1 had right)
@@ -655,7 +655,7 @@ public sealed class BRepOffsetAPIMakeOffsetOracleTests(ITestOutputHelper output)
     public void Single_arcs_closed_around_and_open()
     {
         var anOracle = new Oracle(output, 1);
-        // Known items (decision 5006): each runs in port-only mode, its comparisons made with its snapshot
+        // Known items (decision 2994): each runs in port-only mode, its comparisons made with its snapshot
         foreach ((string anItem, Tape.TapePoint anEnd) in s_singleArcsKnown)
         {
             Tape.KnownItem(anItem, anEnd, SideOfOneCircle);

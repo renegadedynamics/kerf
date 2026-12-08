@@ -50,7 +50,7 @@ internal static class PolyhedronUtils
         }
 
         // Evaluate grid
-        // Kerf (decision 5053): an empty grid, where a point can't be evaluated, is an undefined value, never points
+        // Kerf (decision 2681): an empty grid, where a point can't be evaluated, is an undefined value, never points
         NCollection_Array2<Point3D> grid = GridEvaluated.Checked(eval.EvaluateGrid(uParams, vParams));
 
         // Copy results to output arrays (convert from 2D grid to 1D linear indexing)
@@ -77,7 +77,7 @@ internal static class PolyhedronUtils
                                       ref Box bnd)
     {
         // Evaluate grid using provided parameters
-        // Kerf (decision 5053): as in Init
+        // Kerf (decision 2681): as in Init
         NCollection_Array2<Point3D> grid = GridEvaluated.Checked(eval.EvaluateGrid(upars, vpars));
 
         int i0 = upars.Lower();
@@ -134,7 +134,7 @@ internal static class PolyhedronUtils
         }
 
         // Evaluate grid: 1xN or Nx1 depending on isoline direction
-        // Kerf (decision 5053): as in Init
+        // Kerf (decision 2681): as in Init
         NCollection_Array2<Point3D> grid = GridEvaluated.Checked(isUIso ? eval.EvaluateGrid(fixedParams, varyingParams)
                                                                         : eval.EvaluateGrid(varyingParams, fixedParams));
 

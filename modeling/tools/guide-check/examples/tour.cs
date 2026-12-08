@@ -57,7 +57,7 @@ var mesh = rounded.Value.Triangulate(0.05);
 Console.WriteLine($"10 mesh {mesh.TriangleCount} triangles, {mesh.Faces.Count} faces");
 
 // 11. Export
-Console.WriteLine($"11 step {Exporters3D.ExportStep(rounded.Value, "rounded.step")}, stl {Exporters3D.ExportStl(rounded.Value, "rounded.stl", new StlExportOptions { LinearDeflection = 0.01 })}");
+Console.WriteLine($"11 step {Exporters3D.ExportStep(rounded.Value, "rounded.step")}, stl {Exporters3D.ExportStl(rounded.Value, "rounded.stl", new StlExportOptions { Tolerance = 0.01 })}");
 
 // 12. Import, and check
 Result<ModelShape> back = Importers.ImportStep("rounded.step");

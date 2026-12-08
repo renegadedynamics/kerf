@@ -18,7 +18,7 @@ using static Kerf.Kernel.ModelingAlgorithms.Tests.FaceBoundaryBoxTests;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 12602: an edge with no pcurve on a face that isn't a plane (a damaged shape's) bounds the face by its 3D curve
+/// Decision 2748: an edge with no pcurve on a face that isn't a plane (a damaged shape's) bounds the face by its 3D curve
 /// alone, and the face's range read from its other pcurves fell short of it, so its boxes did, without a word: the loose box
 /// by up to 19 on a spline, 2.6 on a sphere, 4.5 on a cone; the optimal box by up to 0.17 (a revolution) and 0.094 (a
 /// sphere). Each case is a face over a rectangle of its surface's parameters, one side arched out of it by a share of the
@@ -232,7 +232,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
 
     /// <summary>
     /// The offset size check takes a face's box as proved. A spline face with an edge that has no pcurve may reach the
-    /// surface continued past its knots where that edge bounds it (decision 12501), which nothing holds without the pcurve,
+    /// surface continued past its knots where that edge bounds it (decision 2683), which nothing holds without the pcurve,
     /// so the check refuses it outright, even against a limit outside its own loose box; its valid twin passes such a limit.
     /// Here the arch runs past the knots, where the optimal box of the damaged face was seen 1.9e-7 short of the face.
     /// </summary>
@@ -260,7 +260,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Assert.Null(SplinePatches.Of(ArchedFace(surface, r, Side.VLow, 0.3, damaged: true)));
     }
 
-    // The review's spline (decision 12602): degree 2 by 2, polynomial, on [0, 1]², its poles (0.5 i, 0.5 j, g_i h_j), g the
+    // The review's spline (decision 2748): degree 2 by 2, polynomial, on [0, 1]², its poles (0.5 i, 0.5 j, g_i h_j), g the
     // Bernstein form of 1 − 10 (u − 1.15)², whose peak lies past the knots, h's poles (0.9, 1, 0.9): its greatest z is 0.95,
     // at (1.15, 0.5), on the surface continued
     internal static BSplineSurface PeakPastTheKnots()
@@ -443,7 +443,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     /// <summary>
     /// A valid face whose pcurves overshoot its surface's trimmed meridian, as STEP files' often do: the revolution of a circle
     /// trimmed to [0.3, 1], its face out to v = 0.25. A revolution's box clamped its range to the trim, as OCCT's does, and
-    /// fell short of the face there; it now boxes the curve beneath the trim (decision 12602).
+    /// fell short of the face there; it now boxes the curve beneath the trim (decision 2748).
     /// </summary>
     [Fact]
     public void A_valid_face_past_its_meridians_trim_is_bounded_there()
@@ -480,7 +480,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// A damaged shape's 3D curves are trusted to lie within their tolerance of the face's true boundary (decision 12602), as
+    /// A damaged shape's 3D curves are trusted to lie within their tolerance of the face's true boundary (decision 2748), as
     /// the boxes read them everywhere: a cylinder face (radius 10) whose arch's 3D curve is drawn at radius 9 with a tolerance
     /// of 1e-7 has boxes that hold that curve and fall short of the face its pcurve would bound. This pins that trust, so a
     /// change to it is seen.
@@ -506,7 +506,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     /// A seam stored with one pcurve where it needs two (met both ways round on a closed surface, not closed on it) is an edge
     /// the face can't read; with its two it is read. The band starts at u = 0, 1 or √2, its seam there (a seam is at an end
     /// of the period-wide span the face's pcurves reach, wherever it starts); its circles are whole, or cut into 20 arcs.
-    /// Decision 12701: the arcs' pcurves may carry STEP's noise, the last ending 1e-7 short of the period or past it (by 1e-7
+    /// Decision 2977: the arcs' pcurves may carry STEP's noise, the last ending 1e-7 short of the period or past it (by 1e-7
     /// or 1e-4), and the seam's own pcurve 1e-7 off an iso-line; the seam was missed by OCCT's exact test of the span against
     /// the period (to 1e-9 of it), so a face with one pcurve on its seam was read. The noise is found as far as the edges'
     /// tolerance admits it, and here it does: a file whose edges claim less than their noise is read as a slit, a limit the
@@ -582,7 +582,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     /// A slit (an edge met both ways round with its one pcurve, away from the period's bound) is valid, and is read: a cylinder
     /// face over u in [0.5, 2.5] cut by a slit along u = 1.5 from its bottom halfway up; and one reaching further than a period,
     /// over u in [0, 2π + 1], cut by a slit along u = 0.5, which lies within a period of the span's end but whose span isn't a
-    /// period, so it has no seam there (decision 12701's one seam tolerance).
+    /// period, so it has no seam there (decision 2977's one seam tolerance).
     /// </summary>
     [Theory]
     [InlineData(0.5, 1.5, 2.5)]
@@ -635,14 +635,14 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// A face bounded by its edges (<c>Bounds.EdgesBound</c>, OCCT's <c>CanUseEdges</c> made exact, decision 12701) is so
+    /// A face bounded by its edges (<c>Bounds.EdgesBound</c>, OCCT's <c>CanUseEdges</c> made exact, decision 2977) is so
     /// bounded because its surface is ruled by straight lines along one of its parameters: a coordinate is then monotone along
     /// each ruling (affine in the position along it, its parameter's map to that position monotone, a rational ruled
     /// spline's too), so its extreme over any region lies on the region's boundary, which the edges are. Every kind of
     /// surface is tried, cones and a turned line across their apex among them, and wherever the predicate takes one (for any
     /// face of it), its points three apart along one direction must be in line everywhere: so a kind taken without being
     /// ruled fails here. Offsets of those are tried too: an offset cone, a turned line meeting its axis, is taken only for a
-    /// face proved off its apex (decision 12701), so not here, where no face is given; an offset of a turned line meeting its axis is two pieces moved opposite ways across the apex, breaking its
+    /// face proved off its apex (decision 2977), so not here, where no face is given; an offset of a turned line meeting its axis is two pieces moved opposite ways across the apex, breaking its
     /// rulings, and an offset of a turned skew line (a hyperboloid) isn't ruled at all: neither is taken, and each is shown
     /// not ruled. An offset of an extrusion whose section has a cusp or runs along the extrusion is torn across its rulings,
     /// each still a whole line: it is taken, and shown ruled and torn.

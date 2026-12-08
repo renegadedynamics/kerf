@@ -1,4 +1,4 @@
-// The controlled loft (decisions 11201 to 11207): the spike's fourteen cases and nine refusals (spike/loft-control), each
+// The controlled loft (decisions 2711 to 2717): the spike's fourteen cases and nine refusals (spike/loft-control), each
 // built by Operations.ControlledLoft and measured by the spike's referee (LoftReferee.cs), which knows nothing of how the
 // solid was made; the adversarial cases tried before hand-back; the record; and its cost against today's Solid.MakeLoft.
 // The volumes are the controlled loft's own at 1f2cd1ea2 plus this branch, kept to catch a change.
@@ -167,7 +167,7 @@ public class ControlledLoftTests
     [InlineData("duct, connectors, by parameter", 5721.736509054348, 5, 0.0, false)]
     [InlineData("duct, quadrants to corners", 5159.183886262558, 4, 45.0, false)]
     // The handle and the ring at the figures every precision gives since the integration breaks where a boundary crosses the
-    // surface's knots: 4931.015011241718 and 15406.985779733835 before, the default's alone (decision 5401)
+    // surface's knots: 4931.015011241718 and 15406.985779733835 before, the default's alone (decision 2978)
     [InlineData("handle, tangent both ends", 4931.0084026063305, 2, 0.0, true)]
     [InlineData("handle, free", 6434.393090935633, 2, 0.0, true)]
     [InlineData("twisted rectangles, connectors", 4000.0, 4, 90.0, false)]
@@ -572,7 +572,7 @@ public class ControlledLoftTests
             Seams = [Near(ring[0].Edges()[0].PositionAt(0)), new SectionPoint.Vertex(0), Near(ring[2].Edges()[0].PositionAt(0)), new SectionPoint.Vertex(0)],
         }));
         Assert.Equal(new double[] { 45, -45, 45, -45 }, made.Report.Twists.Select(t => Math.Round(t, 6)));
-        // 14238.214818869064 before decision 5401, the default's alone: every precision gives this now
+        // 14238.214818869064 before decision 2978, the default's alone: every precision gives this now
         Assert.Equal(14238.215445182888, made.Part.Solids().Single().Volume, 1e-6);
     }
 

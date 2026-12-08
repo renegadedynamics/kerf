@@ -12,7 +12,7 @@ namespace Kerf.Construction;
 
 /// <summary>
 /// Kerf: whether a loft's or a sweep's surface folds back on itself or crosses itself, which the validity check doesn't look
-/// for (decisions 1742, 10203 and 10207): such a solid crosses itself and holds the wrong volume, yet every edge lies on its
+/// for (decisions 1742, 2862 and 2866): such a solid crosses itself and holds the wrong volume, yet every edge lies on its
 /// faces. On each face whose parameter box is the face (a loft's and a sweep's sides), and each plane's face of straight
 /// sides that is convex (a ruled loft's between parallel sides):
 /// <list type="bullet">
@@ -32,7 +32,7 @@ namespace Kerf.Construction;
 /// <item>For a ruled loft, whose planes and ruled patches mesh cheaply, a coarse mesh of it (2% of its size, an angle of 1)
 /// tested for triangles that cross and share no point: a ruled ring of five hexagons crossed itself where no grid saw.</item>
 /// <item>After these and the loft's other checks, for a loft they all pass, its sections as it matched them
-/// (<see cref="MirroredProblem"/>, decision 5001): two consecutive ones matched mirror-wise turn the surface between them
+/// (<see cref="MirroredProblem"/>, decision 2989): two consecutive ones matched mirror-wise turn the surface between them
 /// inside out. The tests above sample the result, and the ring of hexagons' crossing fell exactly on their samples'
 /// edges, seen on one platform and not on another; this one samples nothing of the result. It comes last so that a loft
 /// the others refuse keeps the reason they give (sections in one plane enclose no volume, say).</item>
@@ -208,7 +208,7 @@ internal static class SurfaceFolds
 
     /// <summary>
     /// The error for a loft whose sections, as it matched them (<paramref name="matched"/>), turn it inside out
-    /// (<see cref="Mirrored"/>, decision 5001), with <paramref name="code"/>, or null. It reads no sample of the result, so no
+    /// (<see cref="Mirrored"/>, decision 2989), with <paramref name="code"/>, or null. It reads no sample of the result, so no
     /// rounding can make it pass; the loft runs it after its other checks, so one they refuse keeps their reason.
     /// </summary>
     public static Diagnostic? MirroredProblem(in Shape shape, IReadOnlyList<Shape>? matched, DiagnosticCode code, string what, string advice)
@@ -231,7 +231,7 @@ internal static class SurfaceFolds
 
     /// <summary>
     /// The first two consecutive sections, as the loft matched them, between which the loft turns inside out, or null
-    /// (decision 5001). The loft joins each point of a section to the point in the same place on the next one; where the
+    /// (decision 2989). The loft joins each point of a section to the point in the same place on the next one; where the
     /// sections are matched mirror-wise (a ring's section matched to the next one turned over, which
     /// BRepFill_CompatibleWires can choose), the sections in between, formed point by point, face one way at the first
     /// section and the other way at the next, so between them they pass through nothing and the surface passes through

@@ -1,4 +1,4 @@
-// K-19: a taper's rounded corners (decision 3226), the true offset of its outline: each corner the taper opens out rounded
+// K-19: a taper's rounded corners (decision 2923), the true offset of its outline: each corner the taper opens out rounded
 // about the profile's vertex, a cone from the vertex tangent to both its sides. Each volume here is checked against a
 // reference worked out apart from Kerf's taper: for a convex profile widening, Steiner's A + P·d + π·d²; for a polygon,
 // Steiner's formula with each corner's term (tan of half its turn where it stays sharp, half its turn where it rounds); for
@@ -425,7 +425,7 @@ public class TaperRoundedTests
 
     // ---- Letters, against Green's theorem on the true offset ----
 
-    // K3e's never-meet list (decision 3216): each refused taper-corner-unmet with sharp corners, at a corner whose sides,
+    // K3e's never-meet list (decision 2936): each refused taper-corner-unmet with sharp corners, at a corner whose sides,
     // carried on past their ends, curve away from each other. With rounded corners no side is carried on there
     [Theory]
     [InlineData("y", 1, 1)]
@@ -462,7 +462,7 @@ public class TaperRoundedTests
     {
         // Liberation Sans's B narrowing 20° over 1: with sharp corners a concave corner's sides part 0.042 along; rounded,
         // it is built, and its holes, widening, meet its outline part way, which is warned as with any taper (decision
-        // 3217, amended)
+        // 2937, amended)
         var b = Letter("B");
         Assert.Equal(ModelingDiagnostics.TaperCornerUnmet, Tapered(b, 1, 20, TaperCorners.Sharp).Error!.Code);
         var made = Tapered(b, 1, 20);
@@ -496,7 +496,7 @@ public class TaperRoundedTests
     public void A_p_whose_curve_folds_is_refused_where_it_folds_and_built_just_short()
     {
         // Liberation Sans's p drawn in 1°: rounded, its corner no longer parts (0.1708 along with sharp corners), but a Bézier's
-        // end curving at radius 0.0108 folds once drawn in by that, 0.6178 along (decision 3218): the true offset gains a cusp
+        // end curving at radius 0.0108 folds once drawn in by that, 0.6178 along (decision 2938): the true offset gains a cusp
         // there, a change of shape. 0.99 of the bound builds, 1.01 is refused at the same bound
         var p = Letter("p");
         var refused = Tapered(p, 1, 1);
@@ -586,7 +586,7 @@ public class TaperRoundedTests
     {
         // A square widened by s: its sharp corner lies s·(sec 45° − 1) from its round, which is the edges' tolerance, 1e-7,
         // at s = 2.41421e-7 (a taper of 1.38324e-5° over 1). Just short of it the corners are kept sharp, within the
-        // tolerance of the true offset; just past it they are rounded, on it (decision 3227)
+        // tolerance of the true offset; just past it they are rounded, on it (decision 2924)
         var square = Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)]));
         var limit = 1e-7 / (Math.Sqrt(2) - 1);
         var far = times * limit;
@@ -655,7 +655,7 @@ public class TaperRoundedTests
     public void A_rounded_taper_offset_whole_is_checked_and_where_it_fails_says_the_kernel_cant_move_a_cone_at_its_apex(double thickness, Kind kind)
     {
         // Offset whole, a rounded taper is the kernel's offset's, which mostly fails at each round's apex with either join,
-        // as at a cone's, and sometimes builds (decision 3228): what it builds is checked as a shell is (decision 3225),
+        // as at a cone's, and sometimes builds (decision 2925): what it builds is checked as a shell is (decision 2922),
         // and a failure says why, not that another join may work. The review's square at (0, 0) to (10, 10), and centred
         foreach (var square in new[] { Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)])), Face.MakeRect(10, 10) })
         {
@@ -674,7 +674,7 @@ public class TaperRoundedTests
     {
         // The kernel's offset ran each round's offset cone on past the floor to its own tip, a shell it called wrong, and its
         // repair was a valid solid 0.4% too big (741.08, the square centred; 741.07 at (0, 0) to (10, 10)) which every check
-        // passed (decision 6803). The right solid: the section Sq ⊕ B(z tan α + t / cos α) from z = −t to 5 + t, mitred at
+        // passed (decision 2817). The right solid: the section Sq ⊕ B(z tan α + t / cos α) from z = −t to 5 + t, mitred at
         // the caps, integrated exactly (its area is a quadratic in z, so Simpson's rule is exact)
         double tan = Math.Tan(10 * Math.PI / 180), t = 0.3, grown = t / Math.Cos(10 * Math.PI / 180);
         double Section(double z) => 100 + 40 * (z * tan + grown) + Math.PI * Math.Pow(z * tan + grown, 2);
@@ -719,7 +719,7 @@ public class TaperRoundedTests
     {
         // Liberation Sans's y narrowing 1° over 1, rounded, shelled 0.1 inwards open at its top: with the arc join it is the
         // kernel's offset's (a concave corner kept sharp within the tolerance, its edge curved), which can't move a round's
-        // apex; with the intersection join it is built exactly, and the arc join's failure says so (decision 3228)
+        // apex; with the intersection join it is built exactly, and the arc join's failure says so (decision 2925)
         var y = Letter("y");
         var part = Built(y, 1, 1);
         var top = part.Faces().Where(f => f.GeomType == GeomType.Plane).MaxBy(f => f.Center().Z);
@@ -735,7 +735,7 @@ public class TaperRoundedTests
     public void A_cone_offset_whole_is_built_exactly()
     {
         // A cone from its apex, no taper, centred so moved: refused by OCCT's check of its input, which read the surface
-        // unplaced, and with the arc join its tip's sphere was built about rounding's axis (decision 6803). Now exact: with the
+        // unplaced, and with the arc join its tip's sphere was built about rounding's axis (decision 2817). Now exact: with the
         // arc join by Steiner's formula (its volume, area, integral of mean curvature over the side and the rim, a whole
         // sphere); mitred, the cone grown to its base's plane moved; inwards, either join, the cone shrunk
         var cone = MakeCone(5, 0, 5).Value;

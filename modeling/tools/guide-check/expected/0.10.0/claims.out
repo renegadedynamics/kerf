@@ -1,0 +1,12 @@
+TrySubtract True 8214.602
+circles 2, longest 31.416, between 6
+linq 10
+tolerances MeshTolerances { Linear = 0.04358898943540674, Angular = 0.2, Relative = False }
+capped False error meshing.too-large: The mesh would have more than 10000 triangles: the deflection is too fine for this shape, or the limit, MeshOptions.MaxTriangles, too low.
+b123d 8900.059
+glb Success 3mf Success brep Success
+brep True True
+fillet part first True
+taper 835.228
+Value throws IOE
+exit 0

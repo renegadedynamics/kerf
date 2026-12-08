@@ -8,7 +8,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.ChFi2d;
 
-/// <summary>Which failures of a 2D fillet or chamfer may be taken as a size too small (decision 12304, round 4).</summary>
+/// <summary>Which failures of a 2D fillet or chamfer may be taken as a size too small (decision 2884, round 4).</summary>
 public class Planar2DTooSmallTests
 {
     [Fact]

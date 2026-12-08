@@ -8,8 +8,8 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Lane U3's geometry: the tangential deflection's line test (upstream 4dbfdcc448, decision 6001) and the one test of a
-/// rational weight, NaN and infinity refused (decision 6002, after 2436).
+/// Lane U3's geometry: the tangential deflection's line test (upstream 4dbfdcc448, decision 2962) and the one test of a
+/// rational weight, NaN and infinity refused (decision 2963, after 2436).
 /// </summary>
 public class UpstreamU3Tests
 {

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 // A Kerf addition, not a port: the points of a mesh shared by its faces through the shape's topology (decisions 2191 and
-// 4701), for the public mesh (MeshExtraction) and the mesh writers (ProductMesh) alike.
+// 2704), for the public mesh (MeshExtraction) and the mesh writers (ProductMesh) alike.
 
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
@@ -167,7 +167,7 @@ internal sealed class SharedPoints(Transform3D? last, int capacity = 16)
 
     /// <summary>
     /// The edges whose points couldn't be shared between the faces meeting them, so the mesh may be open along them
-    /// (decision 4701, made loud on review): an edge without a polygon on a face while another face meets it, and an edge
+    /// (decision 2704, made loud on review): an edge without a polygon on a face while another face meets it, and an edge
     /// whose polygon has another number of nodes on a later face than on the first. In the order met; empty for a mesh the
     /// mesher made whole, where neither has been seen.
     /// </summary>

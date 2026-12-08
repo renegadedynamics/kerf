@@ -1,4 +1,4 @@
-// The reviewer's repro (kernel decision 10601): a closed wire of a rational B-spline and a line down the axis, revolved a
+// The reviewer's repro (kernel decision 2735): a closed wire of a rational B-spline and a line down the axis, revolved a
 // whole turn about Z. OCCT's sampled extrema stepped over the basin nearest a point and DistanceTo said 2.1429 to the face
 // and to the shape, where the point is 0.00046 from the surface; the kernel now searches such a face to the end.
 namespace Kerf.Modeling.Tests.Topology;

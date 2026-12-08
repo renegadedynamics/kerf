@@ -123,7 +123,7 @@ internal class BinaryLocationSet
         global::Kerf.Engine.Exchange.Brep.Binary.BinTools.GetReal(IS, out double v2);
 
         // Kerf: in a read through Kerf.Exchange, a placement that isn't rigid is refused, not squared up, and a turn written
-        // short read as the turn (decision 5105)
+        // short read as the turn (decision 2698)
         if (budget is not null)
         {
             double size = BrepReadBudget.CheckRigid(index, [v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2]);
@@ -214,7 +214,7 @@ internal class BinaryLocationSet
         Placement l = new();
         Transform3D t = new();
         // Kerf: in a read through Kerf.Exchange, the items the table makes are counted before each is made, and the
-        // cancellation heard once a placement (decisions 5100 and 5103)
+        // cancellation heard once a placement (decisions 2693 and 2696)
         BrepReadBudget? budget = BrepReadBudget.Current;
 
         try
@@ -249,7 +249,7 @@ internal class BinaryLocationSet
 
                 if (!l.IsIdentity)
                 {
-                    // Kerf: its numbering's hash reads every item (decision 5100)
+                    // Kerf: its numbering's hash reads every item (decision 2693)
                     budget?.ChargePlacementItems(global::Kerf.Engine.Exchange.Brep.Binary.BinTools.NbItems(l));
                     _map.Add(l);
                 }

@@ -11,7 +11,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// A closed loft, its last section the first's own wire, where the sections have different numbers of edges (decision
-/// 5601; OCCT #1783, upstream's f24a3e5ecc). 8.0.1 matched the sections into a cycle of edge history and recursed for
+/// 2951; OCCT #1783, upstream's f24a3e5ecc). 8.0.1 matched the sections into a cycle of edge history and recursed for
 /// ever: a stack overflow, which kills the process and can't be caught. Each loft is built, valid, and measured two ways.
 /// </summary>
 public class ClosedLoftTests

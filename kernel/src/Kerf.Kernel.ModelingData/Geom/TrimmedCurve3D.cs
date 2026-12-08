@@ -107,7 +107,7 @@ public sealed class TrimmedCurve3D : BoundedCurve3D
             _uTrim2 = u2;
             if (adjustPeriodic)
             {
-                // Kerf: the span asked for kept where it is shorter than the period (decision 12001)
+                // Kerf: the span asked for kept where it is shorter than the period (decision 2859)
                 global::Kerf.Engine.Geometry.ElCLib.AdjustPeriodicKeepingSpan(udeb,
                                       ufin,
                                       Min(Math.Abs(_uTrim2 - _uTrim1) / 2, global::Kerf.Engine.Foundation.Precision.PConfusion()),

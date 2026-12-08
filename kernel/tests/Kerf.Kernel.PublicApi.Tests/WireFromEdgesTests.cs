@@ -9,7 +9,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// <c>Wire.FromEdges</c> takes the edges in the order given, each meeting the wire so far, and fails on one that doesn't,
-/// naming it; it never leaves an edge out (decision 13401). <c>Wire.Connect</c> takes them in any order.
+/// naming it; it never leaves an edge out (decision 3000). <c>Wire.Connect</c> takes them in any order.
 /// </summary>
 public class WireFromEdgesTests
 {

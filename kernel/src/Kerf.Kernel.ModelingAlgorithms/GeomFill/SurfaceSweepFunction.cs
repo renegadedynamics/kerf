@@ -25,7 +25,7 @@ internal class SurfaceSweepFunction : SweepFunction
     private readonly double _myf;
     private readonly double _myfOnS;
     private readonly double _ratio;
-    // Kerf: the path's length from FirstParameter, when the section law is run through by length (decision 11801)
+    // Kerf: the path's length from FirstParameter, when the section law is run through by length (decision 2917)
     private readonly PathLength? _length;
     private Matrix3x3 _m = new Matrix3x3();
     private Matrix3x3 _dm = new Matrix3x3();
@@ -53,7 +53,7 @@ internal class SurfaceSweepFunction : SweepFunction
 
     /// <summary>
     /// Kerf: the sweep of Section along Location with the section law run through by the path's length, not its parameter
-    /// (decision 11801): evaluated at FirstParameterOnS + length(v) * RatioParameterOnS, the length measured along the
+    /// (decision 2917): evaluated at FirstParameterOnS + length(v) * RatioParameterOnS, the length measured along the
     /// location law's curve from FirstParameter. So a path's parametrisation doesn't change the sweep, and a section placed
     /// at its arc length, as OCCT places them, is the one shown there.
     /// </summary>
@@ -202,7 +202,7 @@ internal class SurfaceSweepFunction : SweepFunction
         {
             Xyz pSecn = d2Poles[ii].XYZ();
             Xyz pPrim = dPoles[ii].XYZ();
-            // The chain rule: by length the section parameter's second derivative isn't nothing (Kerf, decision 11801)
+            // The chain rule: by length the section parameter's second derivative isn't nothing (Kerf, decision 2917)
             pSecn *= squareratio;
             pSecn += rateRate * pPrim;
             d2Weigths[ii] = d2Weigths[ii] * squareratio + dWeigths[ii] * rateRate;
@@ -327,7 +327,7 @@ internal class SurfaceSweepFunction : SweepFunction
         double uf, ul;
         _loc.SetInterval(first, last);
         // OCCT measures from FirstParameter where it means FirstParameterOnS; kept, but by length the section law's own
-        // parameters are given (Kerf, decision 11801)
+        // parameters are given (Kerf, decision 2917)
         uf = _length is null ? _myf + (first - _myf) * _ratio : SectionParameter(first);
         ul = _length is null ? _myf + (last - _myf) * _ratio : SectionParameter(last);
         _sec.SetInterval(uf, ul);

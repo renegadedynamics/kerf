@@ -102,7 +102,7 @@ public class ConcurrentQueriesTests
     /// <remarks>
     /// What this doesn't see: a field whose type is a generic parameter (its value's shape isn't known until used), a
     /// struct of one field wrapping a multi-field value, an array's elements, and a collection filled lazily (a
-    /// <c>Dictionary</c> or <c>List</c> added to when first read). Those were looked for by reading the code (decision 32801).
+    /// <c>Dictionary</c> or <c>List</c> added to when first read). Those were looked for by reading the code (decision 2858).
     /// </remarks>
     private static readonly Dictionary<string, string> WrittenBeforeShared = Accept(
         ("Set as the object is made, or on a copy (MemberwiseClone) before the copy is returned.",

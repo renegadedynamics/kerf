@@ -4,7 +4,7 @@ namespace Kerf.Meshing;
 
 /// <summary>
 /// Whether a mesh's triangles cross or touch each other anywhere but where they share a corner or an edge (decision
-/// 3803): a bounding-volume tree over the triangles' boxes finds the pairs whose boxes meet, and each pair is decided by
+/// 2805): a bounding-volume tree over the triangles' boxes finds the pairs whose boxes meet, and each pair is decided by
 /// the exact orientation tests, so touching counts as touching however close. Pairs sharing a corner are crossing only
 /// where they meet beyond it; pairs sharing an edge only where they fold onto each other in one plane.
 /// </summary>

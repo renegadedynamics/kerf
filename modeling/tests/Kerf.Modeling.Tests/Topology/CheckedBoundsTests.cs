@@ -4,7 +4,7 @@ using Kerf.Construction;
 using Kerf.Modeling;
 
 /// <summary>
-/// The kernel's decisions 5051 to 5054 at the modelling layer: <c>CheckedBounds</c> gives a part's box as far as it is
+/// The kernel's decisions 2679 to 2682 at the modelling layer: <c>CheckedBounds</c> gives a part's box as far as it is
 /// known, kept with its geometry and raising nothing into <see cref="Warnings"/>; Kerf's meshing defaults
 /// (<see cref="MeshTolerances.For"/>, <c>Triangulate()</c>) cope with a box that isn't known, saying so; and a mesh export
 /// judges such a part by its mesh, not by a box of the whole space. Swarf's request 66 (its second half) and the box seam
@@ -169,7 +169,7 @@ public class CheckedBoundsTests
         Assert.Throws<ModelingException>(() => WholePlane().Triangulate());
     }
 
-    // Decision 5054: 3MF and glTF judged a part by its box, and refused the bowl as reaching infinity; STL judged it by its
+    // Decision 2682: 3MF and glTF judged a part by its box, and refused the bowl as reaching infinity; STL judged it by its
     // mesh and wrote it. Now all three judge an unknown box's part by its mesh, and all three say its damaged face has no
     // triangles (review 1: 3MF and glTF wrote it without a word); the two that read its box say why it isn't known
     [Fact]

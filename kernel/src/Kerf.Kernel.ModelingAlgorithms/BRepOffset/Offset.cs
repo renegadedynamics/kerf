@@ -29,7 +29,7 @@ using static Kerf.Topology.Orientation;
 namespace Kerf.Engine.Offsets;
 
 /// <summary>
-/// Kerf (decision 6805): which way a face's offset goes at a point the face comes to, an apex or a pole
+/// Kerf (decision 2819): which way a face's offset goes at a point the face comes to, an apex or a pole
 /// (<see cref="Offset.WayAtItsPoint"/>).
 /// </summary>
 internal enum PointWay
@@ -497,7 +497,7 @@ internal sealed class Offset
         double minReach = 0, maxReach = 0;
         // An apex found above is on the unplaced surface, where the other points made into vertices below are placed by L. OCCT
         // put the apex's vertex unplaced, at the cone's apex as if it weren't moved, so a moved cone's offset came out a valid
-        // solid with the wrong volume (decision 6803)
+        // solid with the wrong volume (decision 2817)
         Point3D Placed(Point3D apex) => !L.IsIdentity && !isTransformed ? apex.Transformed(L.Transformation) : apex;
         bool hasSingularity = false;
         double fpar, lpar;
@@ -602,7 +602,7 @@ internal sealed class Offset
                 }
                 else // TheSurf->DynamicType() == STANDARD_TYPE(Geom_OffsetSurface)
                 {
-                    // Kerf (decision 5305): the offset's basis, read before a pole changes the surface: OCCT casts the
+                    // Kerf (decision 2897): the offset's basis, read before a pole changes the surface: OCCT casts the
                     // surface to Geom_OffsetSurface at each pole, and after the first pole's cut or extension it is a
                     // trimmed surface or a B-spline, so a face with two poles (a lemon) failed with an invalid cast
                     Surface offsetBasis = ((global::Kerf.Geometry.OffsetSurface)theSurf).BasisSurface;
@@ -627,7 +627,7 @@ internal sealed class Offset
                             double length = pfirst.DistanceTo(pint1);
                             if (offsetOutside)
                             {
-                                // Kerf (decision 5301): only for mitred joins (offsetOutside with arc joins doesn't come
+                                // Kerf (decision 2893): only for mitred joins (offsetOutside with arc joins doesn't come
                                 // here), carried on to the axis straight, along its tangent at the point (the owner's
                                 // decision 9), where OCCT's ExtendSurfByLength bends it on with the face's curvature
                                 Surface surf = new TrimmedSurface(theSurf, uf1, uf2, vf1, vf2);
@@ -1038,7 +1038,7 @@ internal sealed class Offset
         BrepTools.Update(_face);
     }
 
-    // Kerf (decision 6805): how far onto the face's side of the axis the cut at the axis lands, so that rounding never leaves
+    // Kerf (decision 2819): how far onto the face's side of the axis the cut at the axis lands, so that rounding never leaves
     // the offset folded over the axis by a hair (OCCT's check of faces crossing found one so at a crater lofted to a point): a
     // tenth of the face's tolerance, and never under a part in 1e12 of the pole's coordinates and the offset, which the
     // rounding of the iso's points grows with. OCCT's check of the cut face for crossing itself still turns on rounding at the
@@ -1053,7 +1053,7 @@ internal sealed class Offset
         return Math.Max(tolerance / 10, 1e-12 * size);
     }
 
-    // Kerf (decision 6805): the parameter across, from the pole at `from` towards `to`, where the offset surface (its pole across
+    // Kerf (decision 2819): the parameter across, from the pole at `from` towards `to`, where the offset surface (its pole across
     // the axis through `apex` along `axis` from the face, the face running round it over [roundFrom, roundTo]) meets the axis,
     // OCCT's own `guess` refined; `reach`, how far the offset's iso there reaches from its point there. OCCT cuts the offset
     // where the tangent at the pole meets the axis, projected back on one iso across: right for a cone, whose iso is that
@@ -1145,7 +1145,7 @@ internal sealed class Offset
     }
 
     /// <summary>
-    /// Kerf (decision 6805): which way <paramref name="face"/>'s offset by <paramref name="offset"/> (along its normal, with its
+    /// Kerf (decision 2819): which way <paramref name="face"/>'s offset by <paramref name="offset"/> (along its normal, with its
     /// orientation) goes at a point the face comes to (a cone's apex, a surface's pole), which
     /// <see cref="Init(in Face, double, Dictionary{Shape, Shape}, bool, JoinKind)"/> reads as offsetOutside: away from the axis
     /// the face closes about there, or towards it. OCCT's BRepOffset_MakeOffset passes the sign of the shape's offset for every
@@ -1251,7 +1251,7 @@ internal sealed class Offset
         return way;
     }
 
-    // Kerf (decision 5302): whether the offset surface is whole at the pole: its points on the pole and a millionth of the face
+    // Kerf (decision 2894): whether the offset surface is whole at the pole: its points on the pole and a millionth of the face
     // across from it agree, within a thousandth of the offset (and the face's tolerance). A face whose pole is a hair off its
     // axis (review 5's ogive with its meridian 1e-9 or 1e-8 from the axis, closed by tolerance) has a ring there a nanometre
     // across, and the offset surface's normal on it turns sideways: its offset there was a ring 0.61 across where just inside
@@ -1490,7 +1490,7 @@ internal sealed class Offset
         // (a radius of curvature within |offset|), or can't be read for it. It is read at 64 points evenly across and, for a
         // spline (a B-spline or Bezier surface, or a surface of revolution or offset of one whose meridian is one), at more of
         // Chebyshev's points on each knot span of the curve across than the degree of its bend's polynomial there (decision
-        // 5304: a spline's curvature changes sharply only across its knots, so a dimple between knots a 640th apart, review 5's,
+        // 2896: a spline's curvature changes sharply only across its knots, so a dimple between knots a 640th apart, review 5's,
         // is read on its own spans); and between two neighbouring points where its tangent turns by more than a fiftieth of a
         // radian, at the middle, halving so to a part in 1e13 of the face's range (review 4's rational ogive with its pole's
         // weight 1e-6 has a near-corner at (6, 6), 7.2 from its point, where OCCT's offset came out 1.06e-5 too big). Within a
@@ -1573,7 +1573,7 @@ internal sealed class Offset
         }
     }
 
-    // Kerf (decision 5304): the knots, degree and rationality of a surface's curve across in u (inU) or v, where it is a spline
+    // Kerf (decision 2896): the knots, degree and rationality of a surface's curve across in u (inU) or v, where it is a spline
     // there: a B-spline or Bezier surface, a surface of revolution whose meridian is one (across in v), or an offset of one
     private static (IReadOnlyList<double> Knots, int Degree, bool Rational)? SplineAcross(Surface s, bool inU)
     {
@@ -1602,7 +1602,7 @@ internal sealed class Offset
         };
     }
 
-    // Kerf (decision 6805, review 4): whether a pole's offset is proved a circle about an axis through the pole, from the
+    // Kerf (decision 2819, review 4): whether a pole's offset is proved a circle about an axis through the pole, from the
     // surface's own definition: OCCT caps such a point with a sphere cut at a circle through three points of the pole's offset,
     // and cuts it at the axis or carries it on to it as if it were one. The pole's offset is the pole moved |offset| along the
     // limit of the normal at each point round it, so it is a circle about the axis exactly where those limits all make one
@@ -2212,7 +2212,7 @@ internal sealed class Offset
         if (polynomial)
         {
             var approx = new ApproxSurface(s, tolApp, conti, conti, 10, 10, 10, 1);
-            // Kerf (decision 11306): only within its tolerance, measured; the sphere itself otherwise, which is exact
+            // Kerf (decision 2797): only within its tolerance, measured; the sphere itself otherwise, which is exact
             if (approx.IsWithin)
             {
                 ss = approx.Surface()!;

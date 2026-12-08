@@ -16,7 +16,7 @@ namespace Kerf.Kernel.Oracle.Tests;
 /// A shape's loose box as OCCT 8.0.1 makes it, for the oracle tests that give native an argument a box sets (a mesh's
 /// deflection from the shape's size, sample points about it): the recordings were made with OCCT's box, so native's
 /// arguments must be OCCT's for the recorded results to answer them. Kerf's box differs from OCCT's on purpose for a
-/// torus (decision 12601: OCCT took the tube's cross-section at its eight 45° points, on the circle, and fell short of a
+/// torus (decision 2950: OCCT took the tube's cross-section at its eight 45° points, on the circle, and fell short of a
 /// tilted torus; Kerf encloses the tube's arc by a circumscribed polygon), so a torus face is bounded here as OCCT bounds
 /// it, and every other face, edge and vertex as Kerf bounds them, which is OCCT's way. Where a torus face is met, Kerf's own
 /// box of it is checked to hold the face (its optimal box), so the case still fails if Kerf's box goes wrong.

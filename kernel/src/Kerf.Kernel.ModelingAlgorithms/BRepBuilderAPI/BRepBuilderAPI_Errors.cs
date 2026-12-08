@@ -34,7 +34,7 @@ internal enum EdgeError
     LineThroughIdenticPoints,
 
     /// <summary>Kerf: a piece of a periodic curve shorter than its parameters resolve, which OCCT took for the whole curve
-    /// (decision 12001).</summary>
+    /// (decision 2859).</summary>
     PieceTooShort,
 }
 
@@ -57,7 +57,7 @@ internal enum FaceError
     ParametersOutOfRange,
 
     /// <summary>Kerf: bounds on a periodic surface closer than its parameters resolve, which OCCT took for the whole period
-    /// (decision 12001).</summary>
+    /// (decision 2859).</summary>
     ParametersTooClose,
 }
 

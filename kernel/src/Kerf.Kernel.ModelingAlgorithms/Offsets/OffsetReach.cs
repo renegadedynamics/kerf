@@ -100,7 +100,7 @@ internal static class OffsetReach
         }
         catch (Kerf.Engine.Foundation.UndecidedPointException e)
         {
-            // A point the check must classify that the classifier couldn't decide: it can't vouch for the result (decision 9501)
+            // A point the check must classify that the classifier couldn't decide: it can't vouch for the result (decision 2941)
             return e.Diagnostic;
         }
     }
@@ -187,7 +187,7 @@ internal static class OffsetReach
             }
         }
         // A thickening is the solid bounded by the faces, their offsets and strips joining their edges, not every point the faces'
-        // normals sweep (the owner's ruling, decision 6804): towards a cone's axis the normals from near its apex cross the axis
+        // normals sweep (the owner's ruling, decision 2818): towards a cone's axis the normals from near its apex cross the axis
         // short of the thickness, and past it a part of a turn (half a cone) rightly holds nothing, so there they are tried
         // only up to the axis
         var apexes = kind == Kind.Thickening ? OffsetLimits.Apexes(input).ToList() : [];
@@ -580,7 +580,7 @@ internal static class OffsetReach
 
         // Whether the solid classifier agrees a point is on that side, not on the result's boundary, before the result is
         // called wrong: the rays above can miss where faces don't quite meet. A point it can't decide fails the offset with
-        // its code (decision 9501): it can neither confirm the fault nor clear it
+        // its code (decision 2941): it can neither confirm the fault nor clear it
         private bool Confirmed(in Point3D point, Side side) =>
             global::Kerf.Engine.Classification.KeptClassifiers.Decided(_result, point, _tolerance) == (side == Side.In ? Containment.In : Containment.Out);
 
@@ -806,7 +806,7 @@ internal static class OffsetReach
                     Hits.Clear();
                     return false;
                 }
-                // The flag is this Perform's alone (decision kidx-1): a line in a planar face's plane before this one no longer
+                // The flag is this Perform's alone (decision 2701): a line in a planar face's plane before this one no longer
                 // leaves this line's crossings of that face unclear
                 bool parallel = intersector.IsParallel;
                 for (int k = 1; k <= intersector.PntCount; k++)

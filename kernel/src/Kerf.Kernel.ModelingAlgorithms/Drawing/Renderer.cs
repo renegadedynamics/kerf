@@ -72,7 +72,7 @@ public static class Renderer
 
     /// <summary>
     /// The mesh options for rendering a shape: a linear deflection of a thousandth of its size, an angle of 0.3 radians.
-    /// Where its size isn't known (its loose box is only an enclosure, or no finite box is known to hold it: decision 5052),
+    /// Where its size isn't known (its loose box is only an enclosure, or no finite box is known to hold it: decision 2680),
     /// a thousandth of the enclosure, or of its edges' extent, with the warning <see cref="Mesher.DeflectionEstimated"/>;
     /// where neither has a size, a failure with <see cref="Mesher.DeflectionUnknown"/> (<see cref="Mesher.EstimatedDeflection"/>).
     /// </summary>

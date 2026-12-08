@@ -596,7 +596,7 @@ public class FaceTests
         Assert.True(surface.IsValid);
         Assert.Equal(GeomType.BSpline, surface.GeomType);
         var bbox = surface.Bounds();
-        // Kerf (decision 12701): build123d's −5.11339 is the face's lowest point; the filling surface's own lowest point, at
+        // Kerf (decision 2977): build123d's −5.11339 is the face's lowest point; the filling surface's own lowest point, at
         // −5.12766, lies inside the hole. A side of the optimal box is cut back towards the face's edges only where it is
         // proved that no critical point beyond them lies inside the face's range, which this one does (in the hole), so the
         // box is the surface's over that range until the face oracle (the next lane) proves the hole out of the face: then
@@ -605,7 +605,7 @@ public class FaceTests
         Assert.Equal(-24.5, bbox.Min.Y, 5);
         Assert.InRange(bbox.Min.Z, -5.12767, -5.12765);
         Assert.True(bbox.Min.Z <= -5.113393280136395, "the box doesn't hold the face's lowest point");
-        // Kerf (decision 12505): the face is its filling surface as its pcurves trim it, which the approximation leaves up
+        // Kerf (decision 2747): the face is its filling surface as its pcurves trim it, which the approximation leaves up
         // to 3.5e-4 above the wire (and 6e-6 past it in x), within the edges' tolerance (3.9e-4); build123d's box reads
         // the wire's 3D curves alone, (50.5, 24.5, 0), and below, (-50.5, -24.5, -3) with no surface point. The corners on
         // the boundary are checked against the boundary itself, the surface sampled along the pcurves and the 3D curves

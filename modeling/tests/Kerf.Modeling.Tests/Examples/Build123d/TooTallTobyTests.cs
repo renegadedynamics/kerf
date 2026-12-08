@@ -431,7 +431,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         Check("23-T-24", CurvedSupport(), Independent.CurvedSupport(), Steel, 1294, 18, 47, (-27.5, -27.5, 0), (27.5, 140, 60));
 
     // In inches, scaled to millimetres; the answer is in pounds. Its full rounds are the circles touching the trapezoids'
-    // sides and tops (decision 11701), so the part is checked against the independent figure for them. Kerf's volume is
+    // sides and tops (decision 2749), so the part is checked against the independent figure for them. Kerf's volume is
     // 1.0e-7 of it small, all of it where the end's R3.25 cylinder meets the profile's round, a cylinder across it: the
     // kernel makes that intersection a B-spline (a quartic in truth), which lies a little inside it; the same body with a
     // flat end in place of the cylinder is within 7e-11 of its figure. So the check allows 1.5e-7. With FullRound's arc
@@ -444,7 +444,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
               (-69.85, -31.75, 0), (69.85, 31.75, 101.6), relative: 1.5e-7, tolerance: 0.001);
     }
 
-    // FullRound's circle touches the edges it rounds (decision 11701). It used to be found from a Voronoi diagram of
+    // FullRound's circle touches the edges it rounds (decision 2749). It used to be found from a Voronoi diagram of
     // points sampled on the edges, as build123d finds it, and was near the touching circle, not on it: on the buffer
     // stand's trapezoid 8e-6 too large (9e-6 of it), on its rib 3e-6 (2.4e-5 of it), its arc meeting the sides at a slight
     // angle and the solid 3.2e-6 of its volume too large, with no warning

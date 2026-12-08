@@ -3,7 +3,7 @@
 namespace Kerf;
 
 /// <summary>
-/// The faces whose boxes fell back from the box asked, for the operation reading the box to warn of (decision 12701):
+/// The faces whose boxes fell back from the box asked, for the operation reading the box to warn of (decision 2977):
 /// <c>measurement.box-fallback</c>, the faces counted and the first's reason named. A face's box falls back to a coarser
 /// enclosure that still holds it: the whole space, where no finite bound is proved (a continuation through a zero of its
 /// weight, a surface that can't be evaluated where its box reads it), or, for an optimal box, its loose box. Never a box
@@ -87,7 +87,7 @@ internal static class BoxFallbacks
 
     /// <summary>
     /// Opens a scope that records what's reported inside it, and passes none of it to the scopes open round it, until it is
-    /// disposed: for a box worked out once and kept with its shape (<see cref="Kerf.Geometry.ShapeBox"/>, decision 5051),
+    /// disposed: for a box worked out once and kept with its shape (<see cref="Kerf.Geometry.ShapeBox"/>, decision 2679),
     /// whose reason goes with the value to every reader, never as a report to whichever reader asked first. No face is
     /// being bounded inside it; the flow's own scope and face come back when it is disposed.
     /// </summary>

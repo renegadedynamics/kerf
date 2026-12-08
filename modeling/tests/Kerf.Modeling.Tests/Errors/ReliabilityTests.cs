@@ -44,7 +44,7 @@ public class ReliabilityTests
     // reliability.md's island 3: a loft from a square to a circle, every edge chamfered by 0.05. ChFi3d failed at its top
     // corners on Windows, where the side faces turn tangent, and Kerf's own construction built it (740.8526; kernel decision
     // 2179); a 2D intersection there lost its crossings after one failed solve (upstream 3270746444), most likely a solve
-    // that failed on Windows' arithmetic alone. Since kernel decision 6003 ChFi3d builds it itself on all three, valid, its contacts at the length:
+    // that failed on Windows' arithmetic alone. Since kernel decision 2964 ChFi3d builds it itself on all three, valid, its contacts at the length:
     // 740.85236, the figure Linux and macOS gave. The limit is raised as the construction may still run on a loaded machine
     // (kernel decision 2185)
     [Fact]

@@ -5,7 +5,7 @@ using Kerf.Geometry;
 namespace Kerf.Engine.Measurement;
 
 /// <summary>
-/// Where the adaptive integrations of a face or an edge break their intervals (decision 5401): at every distinct knot of the
+/// Where the adaptive integrations of a face or an edge break their intervals (decision 2978): at every distinct knot of the
 /// B-spline that parametrises the direction, whatever its continuity there, and, in a rational span whose weights differ by a
 /// large ratio, at points graded geometrically towards the span's ends.
 /// </summary>
@@ -39,7 +39,7 @@ internal static class IntegrationSpans
     }
 
     /// <summary>
-    /// The breaks of the curve an adaptor stands for over its range (decision 5409): of its 3D curve, an edge's included, or
+    /// The breaks of the curve an adaptor stands for over its range (decision 2986): of its 3D curve, an edge's included, or
     /// its intervals of CN where it has none (an edge known only by its pcurve), merged with those intervals either way.
     /// </summary>
     public static double[] Of(Kerf.Engine.Geometry.Adaptors.CurveAdaptorBase c)
@@ -84,7 +84,7 @@ internal static class IntegrationSpans
     }
 
     /// <summary>
-    /// The degrees in U and V of a swept or offset surface's parametrisation, from its basis (decision 5402): an extrusion's
+    /// The degrees in U and V of a swept or offset surface's parametrisation, from its basis (decision 2979): an extrusion's
     /// curve's in U and 1 in V, a revolution's 2 (its circle) in U and its curve's in V, an offset's or a trimmed surface's
     /// basis's; null for any other surface, whose order OCCT chooses.
     /// </summary>
@@ -270,7 +270,7 @@ internal static class IntegrationSpans
         }
     }
 
-    // At h 10^-k from each end of [a, b], k = 1 to log10(ratio x degree) + 1 (decision 5401): a rational span's change is
+    // At h 10^-k from each end of [a, b], k = 1 to log10(ratio x degree) + 1 (decision 2978): a rational span's change is
     // within about 1 / (ratio x degree) of an end
     private static void AddGraded(double a, double b, double ratio, int degree, double first, double last, List<double> breaks)
     {

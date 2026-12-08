@@ -421,7 +421,7 @@ public class ChamferMeetTests
     }
 
     // At 0.05 ChFi3d builds the loft's chamfer itself since its 2D intersections stopped skipping the crossings after a
-    // failed solve (upstream 3270746444, decision 6003): before, a crossing it needed at a stripe's end went missing and it
+    // failed solve (upstream 3270746444, decision 2964): before, a crossing it needed at a stripe's end went missing and it
     // failed, so Kerf's bands built it (740.8525, 18 faces). ChFi3d's is valid, of 29 faces (its corner patches, which
     // ChamferMeet.Proved doesn't read), 740.8524, and each of its contact lines lies within 1.2e-5 of the length from the
     // edge it chamfers (the bands' within 3.7e-5); the public chamfer returns it

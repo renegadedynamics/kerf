@@ -91,7 +91,7 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
     /// <summary>
     /// Compares one fix: the results (null if the side threw), the exceptions, the statuses (as text), and the port's
     /// input (its text before the fix given). In a replay's known item each comparison with native is made with the
-    /// item's snapshot of the port's own (<see cref="Tape.PortOnly(string, string, string, bool)"/>, decision 5006).
+    /// item's snapshot of the port's own (<see cref="Tape.PortOnly(string, string, string, bool)"/>, decision 2994).
     /// </summary>
     public void Check(string theWhat, N.TopoDS_Shape? theNative, string? theNativeError, string theNativeStatus,
                       Shape? thePort, string? thePortError, string thePortStatus,

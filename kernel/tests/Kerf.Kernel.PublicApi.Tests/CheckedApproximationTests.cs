@@ -93,7 +93,7 @@ public class CheckedApproximationTests
         Assert.True(fit.Knots.Count < 40);
     }
 
-    // Decision 11306 (the review's B2): with the default options, which convert exactly where OCCT can, an offset curve went
+    // Decision 2797 (the review's B2): with the default options, which convert exactly where OCCT can, an offset curve went
     // to GeomConvert, which approximates an offset within a fixed 1e-4 and keeps it: the bumped circle's offset came back
     // 6.4e-5 off for 1e-7, silently. An offset curve is approximated within the tolerance asked, or the conversion fails
     [Theory]

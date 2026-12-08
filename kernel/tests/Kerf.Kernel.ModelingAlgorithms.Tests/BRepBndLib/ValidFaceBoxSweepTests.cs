@@ -19,7 +19,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// K-40b: every kind of surface a valid face may lie on, with every wrapper, against the face sampled. A list of the kinds
-/// that continue past their bounds missed a wrapper four times (decisions 12501, 12602, and this lane's), each leaving a
+/// that continue past their bounds missed a wrapper four times (decisions 2683, 2748, and this lane's), each leaving a
 /// box short without a word; a sweep over every kind and wrapper finds such a gap where a probe of one case doesn't.
 /// </summary>
 /// <remarks>
@@ -34,7 +34,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </para>
 /// <para>
 /// Both boxes (<c>Bounds.Box</c>, the loose, and <c>Bounds.BoxOptimal</c>) must hold the face's sampled points, within 1e-9
-/// of its size (at least 1), and its edges' 3D curves (the loose box within each edge's tolerance of them, as decision 12505
+/// of its size (at least 1), and its edges' 3D curves (the loose box within each edge's tolerance of them, as decision 2747
 /// has it); and a box query must return a box: a throw is a failure. The sampled points are real points of the face (up to
 /// its evaluation's rounding, far below that), found in its region as the case builds it, not by the classifier under test,
 /// so a box short of them is short of the face: the comparison can't fail a box that holds. What the sampling may miss, so
@@ -62,7 +62,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
                                      Placement? Move = null);
 
     /// <summary>
-    /// Cases short or throwing today, by name and box: each fix takes its own off (decision 12701), so a case closed or a new
+    /// Cases short or throwing today, by name and box: each fix takes its own off (decision 2977), so a case closed or a new
     /// one short fails.
     /// </summary>
     internal static readonly HashSet<string> KnownShort = new(StringComparer.Ordinal)
@@ -71,7 +71,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         // u = 0 and the offset's normal there is read from higher derivatives (CSLib), whose sign doesn't follow the side.
         // The surface lies at x = 14.7 on both sides (at u = -1e-7, 0 and 1e-4), but at u = 1e-7 it is evaluated at 14.3,
         // on the other sheet, 0.4 off it; the truth samples that point, which the box (14.61, the face's least x elsewhere)
-        // rightly doesn't hold. The evaluation is the kernel's to mend, a lane of its own (decision 12701). Its trim alike
+        // rightly doesn't hold. The evaluation is the kernel's to mend, a lane of its own (decision 2977). Its trim alike
         "offset extrusion of offset hyperbola, inside, offset negated: optimal",
         "offset extrusion of trimmed offset hyperbola, inside, offset negated: optimal",
     };
@@ -109,7 +109,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         ("bezier curve", () => new BezierCurve3D([new Point3D(6.775, 0, 0), new Point3D(18.275, 0, 2), new Point3D(19.775, 0, 4), new Point3D(12, 0, 7)])),
     ];
 
-    // The meridian of decision 12602's review: x = 20 - 10 (v - 1.15)², greatest past its knots
+    // The meridian of decision 2748's review: x = 20 - 10 (v - 1.15)², greatest past its knots
     internal static BSplineCurve3D PeakedMeridian() =>
         new([new Point3D(6.775, 0, 0), new Point3D(18.275, 0, 2), new Point3D(19.775, 0, 4)], [0, 1], [3, 3], 2);
 
@@ -273,7 +273,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         yield return new SweepCase("item 1: offset bspline cut", () => new OffsetSurface(KnotOverhangBoxTests.Make(KnotOverhangBoxTests.Kind.Open), 0.5),
                                    (0.6, 2.2, 0.6, 2.2), 2, 0.3);
         // The review's offsets of a sphere and a torus reversed in u, whose frames are indirect so their offset radius is
-        // R − d: a closed form reading R + d cut the sphere's x 1.47 short and the torus's 0.49 (decision 12701)
+        // R − d: a closed form reading R + d cut the sphere's x 1.47 short and the torus's 0.49 (decision 2977)
         var axisFrame = new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0));
         yield return new SweepCase("offset 2 of a sphere of radius 10, u reversed", () => new OffsetSurface(new SphericalSurface(axisFrame, 10), 2).UReversed(),
                                    (Math.PI - 0.5, Math.PI + 0.5, -0.5, 0.5), -1, 0);
@@ -447,7 +447,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
     /// <summary>
     /// The face's points, refined, as six signed extremes (−x, −y, −z, x, y, z): the surface's (along each pcurve and over the
     /// inside), and the edges' 3D curves', as they are and less each edge's tolerance (a loose box holds a curved face's 3D
-    /// curves only within their tolerance, decision 12505); and the sampling's error bound (the most it may miss by, as
+    /// curves only within their tolerance, decision 2747); and the sampling's error bound (the most it may miss by, as
     /// worked in the remarks above), for the edges and for the inside apart.
     /// </summary>
     internal static (double[] Reach, double[] Curves, double[] CurvesWithin, double EdgeBound, double InsideBound) Truth(Face face, Func<double, double, bool> region)
@@ -854,7 +854,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
 
     /// <summary>
     /// The cases run by default: one face of each family of surfaces, each in a frame's variant in turn, past an end as well
-    /// as inside, and the special cases (decision 12701's review: under 20 s). KERF_BOX_SWEEP=4 runs every fourth case of
+    /// as inside, and the special cases (decision 2977's review: under 20 s). KERF_BOX_SWEEP=4 runs every fourth case of
     /// them all, KERF_BOX_SWEEP=1 every one.
     /// </summary>
     internal static readonly string[] Smoke =
@@ -1060,8 +1060,8 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
             if (box.IsWhole)
             {
                 // Only where no finite enclosure is proved, and listed so with why (KnownWhole); and never in silence: the
-                // box a caller asks for says so (measurement.box-fallback, decision 12701), or is measured from a mesh and
-                // says that, with the fallback's reason (measurement.box-measured, decision 5501)
+                // box a caller asks for says so (measurement.box-fallback, decision 2977), or is measured from a mesh and
+                // says that, with the fallback's reason (measurement.box-measured, decision 2798)
                 j.Whole.Add(key);
                 ShapeBox said = face.CheckedBoundingBox(optimal);
                 if (said.IsKnown || said.Reason?.Code != (said.Kind == ShapeBoxKind.Measured ? MeasureOperations.BoxMeasured : MeasureOperations.BoxFallback))
@@ -1153,7 +1153,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         }
     }
 
-    // Decision 12602's valid twins, whose boxes the dump keeps too
+    // Decision 2748's valid twins, whose boxes the dump keeps too
     private static IEnumerable<(string, Face)> Twins()
     {
         foreach (object[] row in MissingPcurveBoxTests.Cases())

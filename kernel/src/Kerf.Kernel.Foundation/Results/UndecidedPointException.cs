@@ -3,7 +3,7 @@
 namespace Kerf.Engine.Foundation;
 
 /// <summary>
-/// A point the solid classifier couldn't decide is inside, outside or on a solid (decision 9501): every line it tried
+/// A point the solid classifier couldn't decide is inside, outside or on a solid (decision 2941): every line it tried
 /// touched a B-spline or Bézier face too closely to prove where it crosses, or the proof's work for the point ran out.
 /// Thrown by the classifier to the kernel's own callers, so none can read it as outside; a caller sees an
 /// <see cref="ArithmeticException"/> whose message is the diagnostic's (<c>measurement.classification-unknown</c>), turned

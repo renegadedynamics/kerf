@@ -20,9 +20,9 @@ public static class Importers
     /// The model of BREP data (OCCT's text format): a part, sketch or curve by its dimension, else an assembly leaf. Data
     /// that makes the read do more than <see cref="ImportLimits.MaxPlacementItems"/>, <see cref="ImportLimits.MaxWalkSteps"/>,
     /// <see cref="ImportLimits.MaxSubShapes"/> or <see cref="ImportLimits.MaxExpandedShapes"/> allow is refused with
-    /// <c>exchange.limit-exceeded</c>, before the work (the kernel's decisions 5100 to 5102, 6201), and the token is heard
+    /// <c>exchange.limit-exceeded</c>, before the work (the kernel's decisions 2693 to 2695, 2687), and the token is heard
     /// throughout. A root placed with a scale is made part of the geometry, with the kernel's warning
-    /// <c>exchange.root-scaled</c> (decision 6205).
+    /// <c>exchange.root-scaled</c> (decision 2691).
     /// </summary>
     public static Result<ModelShape> ImportBrep(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -83,7 +83,7 @@ public static class Importers
     /// as millimetres), <c>exchange.unit-unnamed</c> for a unit without a name and <c>exchange.units-mixed</c> for several.
     /// Data that parses but gives no shape (no product or shape representation, every entity of a type the reader doesn't
     /// support, or every root giving nothing) fails with <c>exchange.nothing-done</c> (the kernel's <c>Step.NothingDone</c>),
-    /// its message saying which, with the warnings of what was left out (the kernel's decision 13501); data that gives some
+    /// its message saying which, with the warnings of what was left out (the kernel's decision 3001); data that gives some
     /// shapes and leaves others out succeeds, with those warnings (<c>exchange.entity-skipped</c>).
     /// </summary>
     public static Result<ModelShape> ImportStep(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
@@ -157,7 +157,7 @@ public static class Importers
             if (error.Code == LimitExceeded)
                 return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: it is past the import's limits. {AsImportLimits(error.Message)}" });
             // Data that parsed but gave no shape says why, with the warnings of what was left out (the kernel's decision
-            // 13501): an empty model would look like a valid model of nothing
+            // 3001): an empty model would look like a valid model of nothing
             if (error.Code == Step.NothingDone)
                 return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: {error.Message}" }, [.. read.Diagnostics.Where(d => !d.IsError)]);
             return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: it isn't readable STEP data. {error.Message}" });

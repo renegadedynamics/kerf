@@ -26,7 +26,7 @@ public static class Mesher
 
     /// <summary>
     /// A warning that some edges' points couldn't be shared between the faces meeting them, so the mesh may be open along
-    /// them: <c>meshing.points-unshared</c> (decision 4701), naming the edges (<c>Shapes</c>). An edge without a polygon on
+    /// them: <c>meshing.points-unshared</c> (decision 2704), naming the edges (<c>Shapes</c>). An edge without a polygon on
     /// one of its faces, or with polygons of different numbers of nodes; not met in a mesh the mesher made whole.
     /// </summary>
     public static DiagnosticCode PointsUnshared { get; } = new("meshing.points-unshared");
@@ -48,7 +48,7 @@ public static class Mesher
     /// <c>tolerance</c> (the deflection that face was kept to) and <c>proven</c> (1 where a point is proven further than the
     /// deflection, so the mesh is off; 0 where only the bound couldn't confirm it within, so it may be). Every face's mesh is bounded once made: a plane's, a cylinder's and a sphere's triangles exactly, a cone's
     /// by a bound in closed form, any other surface's by its points' distances on a grid over each triangle plus the
-    /// interpolation's error from the surface's second derivatives (decision 10209). Each sphere and torus is also measured as
+    /// interpolation's error from the surface's second derivatives (decision 2868). Each sphere and torus is also measured as
     /// it's meshed and refined until it keeps to the deflection; a face that still misses it stays as it is, and the mesh
     /// says so. A B-spline extrusion meshed at 0.001 was 0.0107 from its surface.
     /// </summary>
@@ -56,8 +56,8 @@ public static class Mesher
 
     /// <summary>
     /// A default deflection estimated where the shape's size isn't known: <c>meshing.deflection-estimated</c> (decision
-    /// 5052), a warning giving the deflection (its value <c>deflection</c>), what it was taken from (its box measured from a
-    /// mesh, to within its tolerance, decision 5501; a box larger than the shape, so the mesh may be coarser than the
+    /// 2680), a warning giving the deflection (its value <c>deflection</c>), what it was taken from (its box measured from a
+    /// mesh, to within its tolerance, decision 2798; a box larger than the shape, so the mesh may be coarser than the
     /// defaults mean; or the extent of its edges, so it may be finer or coarser, as
     /// the shape's size isn't known; its value <c>unbounded-edges</c> counting any edges left out as they have no finite box)
     /// and why the box isn't known (the box's reason, whose value <c>faces</c> it carries). Kerf's defaults
@@ -66,7 +66,7 @@ public static class Mesher
     public static DiagnosticCode DeflectionEstimated { get; } = new("meshing.deflection-estimated");
 
     /// <summary>
-    /// No default deflection can be had: <c>meshing.deflection-unknown</c> (decision 5052), an error where no finite box is
+    /// No default deflection can be had: <c>meshing.deflection-unknown</c> (decision 2680), an error where no finite box is
     /// known to hold the shape and no edge of it has a finite box with an extent either, saying why: a deflection must be
     /// given.
     /// </summary>
@@ -74,7 +74,7 @@ public static class Mesher
 
     /// <summary>
     /// A default deflection, <paramref name="fraction"/> of the shape's size, for a shape whose box may not be known
-    /// (decision 5052): of the box's diagonal where it is known, with no warning; where it was measured (decision 5501) or
+    /// (decision 2680): of the box's diagonal where it is known, with no warning; where it was measured (decision 2798) or
     /// only an enclosure is known, of its diagonal, with the warning <see cref="DeflectionEstimated"/> saying which; where no finite box is known, of the diagonal of its
     /// edges' extent, each edge by its tight box (their 3D curves bound where its faces meet, not how far a face bulges
     /// between them; a rational edge's loose box is its control polygon's, which may be far larger), with that warning, which
@@ -103,7 +103,7 @@ public static class Mesher
         if (box.TryGetEnclosure(out BoundingBox enclosure) && Diagonal(enclosure) is > 0 and var size)
         {
             double deflection = size * fraction;
-            // A measured box is a size to within its tolerance (decision 5501): the figure is the default's for that size,
+            // A measured box is a size to within its tolerance (decision 2798): the figure is the default's for that size,
             // said as taken from a measured box
             string from = box.Kind == ShapeBoxKind.Measured
                 ? string.Create(culture, $"is taken from its box measured from a mesh, to within {box.Tolerance:G6} on each side, as the box asked fell back.")
@@ -192,7 +192,7 @@ public static class Mesher
                 throw new KernelArgumentException("The shape is null.", nameof(shape));
             }
 
-            // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+            // Kerf (decision 2797): watched for approximations kept past their tolerance, as every public boundary is
             return InexactFits.Watched(() => MeshOf(input, options ?? MeshOptions.Default, progress, cancellationToken));
         }
     }
@@ -208,7 +208,7 @@ public static class Mesher
         ImmutableArray<ExceededFace> exceeded;
         ImmutableArray<UnmeshedFace> unmeshed;
         ToolParameters parameters = options.ToEngine();
-        // A rigid placement of the shape's own is applied last, once, to the as-drawn mesh (decision 4701): so the
+        // A rigid placement of the shape's own is applied last, once, to the as-drawn mesh (decision 2704): so the
         // shape moved or turned meshes as it does where drawn, and a point isn't worked out through two compositions
         Placement own = input.Placement;
         Transform3D? last = own.IsIdentity || Math.Abs(own.Transformation.ScaleFactor) != 1.0 ? null : own.Transformation;
@@ -265,7 +265,7 @@ public static class Mesher
         if ((status & (int)Engine.Meshing.Model.StatusModel.Failure) != 0)
         {
             // A face left without a triangle of any area counts as not meshed, whether or not a step of the mesher said so
-            // (decision 5201): a revolved offset of a cusp meshed to no triangles in silence. The shape fails where no face
+            // (decision 2742): a revolved offset of a cusp meshed to no triangles in silence. The shape fails where no face
             // holds a triangle of any area; faces a step failed that keep triangles with area are said, as before
             if (mesh.TriangleCount == 0 || unmeshed.Count(f => f.Empty) >= mesh.Faces.Count)
             {
@@ -284,7 +284,7 @@ public static class Mesher
 
     /// <summary>
     /// The warning (<see cref="DeflectionExceeded"/>) for faces whose meshes are, or may be, further from the surface than
-    /// the deflection, naming them, of the part named <paramref name="part"/> if given (decisions 2071, 10209, 10210).
+    /// the deflection, naming them, of the part named <paramref name="part"/> if given (decisions 2071, 2868, 2869).
     /// </summary>
     internal static Diagnostic DeflectionWarning(ImmutableArray<ExceededFace> faces, bool relative, string? part)
     {
@@ -308,9 +308,9 @@ public static class Mesher
         string of = part is null ? "" : $" of {part}";
         string deflection = string.Create(CultureInfo.InvariantCulture, $"{worst.Limit:G4}{(relative ? " (relative mode's for that face)" : "")}");
         // Past the deflection at a point measured, or only by the bound: a mesh the bound can't confirm within it says so in
-        // those words, as it may be within (decision 10209). A point's distance is said as it is: in closed form; at least,
+        // those words, as it may be within (decision 2868). A point's distance is said as it is: in closed form; at least,
         // where its nearest was searched for from the poles; or from its foot, nearest only about it. A point whose foot
-        // wasn't found is said as at most, and a bound sampled, not proven, says so (decision 10210)
+        // wasn't found is said as at most, and a bound sampled, not proven, says so (decision 2869)
         bool past = Past(worst);
         string bound = string.Create(CultureInfo.InvariantCulture, $"{worst.Deviation:G4}")
                        + (worst.Proven ? "" : ", a bound from the surface's curvature sampled, not proven, on this kind of surface");
@@ -343,7 +343,7 @@ public static class Mesher
 
     /// <summary>
     /// The warning (<see cref="FacesNotMeshed"/>) for faces not meshed, naming them (their places among the shape's faces,
-    /// and <c>Shapes</c>), of the part named <paramref name="part"/> if given, which a file then lacks (decision 5201); saying
+    /// and <c>Shapes</c>), of the part named <paramref name="part"/> if given, which a file then lacks (decision 2742); saying
     /// they have no triangle of any area only where none has.
     /// </summary>
     internal static Diagnostic NotMeshedWarning(ImmutableArray<UnmeshedFace> faces, string? part)

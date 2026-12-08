@@ -139,7 +139,7 @@ public class ExchangeTests
     /// OCCT's issue 1578 (decision 2308): a reference to an entity that isn't in the file was bound to whatever the file
     /// has at the record of that number, here another point, and the model read as if nothing were wrong. It is unresolved:
     /// what refers to it is left out, and the read says which entities. Nothing is left of this file, so the read fails
-    /// (decision 13501), where it was an empty model with the warning.
+    /// (decision 3001), where it was an empty model with the warning.
     /// </summary>
     [Fact]
     public void STEP_reference_to_an_entity_that_isnt_there_is_not_bound_to_another_and_is_reported()
@@ -161,7 +161,7 @@ public class ExchangeTests
     }
 
     /// <summary>
-    /// The owner's ruling of 7 December 2026 (decision 13501): STEP data that parses but holds no product or shape
+    /// The owner's ruling of 7 December 2026 (decision 3001): STEP data that parses but holds no product or shape
     /// representation was read as a model of nothing, a success; it fails, saying why.
     /// </summary>
     [Fact]
@@ -185,7 +185,7 @@ public class ExchangeTests
     }
 
     /// <summary>
-    /// STEP data whose every entity is of a type the reader doesn't support fails, naming the types (decision 13501);
+    /// STEP data whose every entity is of a type the reader doesn't support fails, naming the types (decision 3001);
     /// with one it supports beside them, it says how many it doesn't.
     /// </summary>
     [Fact]
@@ -207,7 +207,7 @@ public class ExchangeTests
     }
 
     /// <summary>
-    /// A STEP read that gives some shapes and leaves others out stays a success with its warning (decision 13501): the
+    /// A STEP read that gives some shapes and leaves others out stays a success with its warning (decision 3001): the
     /// strip with a second shell whose face isn't in the file reads as the strip.
     /// </summary>
     [Fact]

@@ -302,7 +302,7 @@ internal static class ChFi3d
     /// Whether ChFi3d takes <paramref name="edge"/> between <paramref name="face1"/> and <paramref name="face2"/> as smooth,
     /// so that it rounds nothing there and makes no contour of it: its stored continuity is G1 or more, or its faces are
     /// tangent within <see cref="SmoothAngle"/> all along it (upstream 3f3d32d9f3's <c>isRegularEdge</c>, with Kerf's angle;
-    /// decision 5803).
+    /// decision 2973).
     /// </summary>
     /// <remarks>
     /// The test that chooses the edges to round, and the one that says an edge asked for was rightly left out. OCCT 8.0.1
@@ -315,7 +315,7 @@ internal static class ChFi3d
     /// <summary>
     /// The angle within which faces stored C0 are smooth for <see cref="IsRegularEdge"/>: 1e-6 radians, where upstream takes
     /// <c>Precision::Angular</c>, 1e-12. Faces made tangent by an intersection (a Boolean's, or Kerf's own fillet tools') meet
-    /// within some 1e-7 radians, not 1e-12, and taking them as corners sent ChFi3d along them, where it failed (decision 5803).
+    /// within some 1e-7 radians, not 1e-12, and taking them as corners sent ChFi3d along them, where it failed (decision 2973).
     /// Left as it is, a corner of less than this differs from its fillet of radius r by r·θ²/8, under r·1.3e-13, and from its
     /// chamfer of length d by d·θ/2, under d·5e-7.
     /// </summary>
@@ -325,7 +325,7 @@ internal static class ChFi3d
     /// Whether the faces are tangent (G1, their oriented normals within <paramref name="angularTolerance"/>) all along
     /// <paramref name="edge"/>, sampled as the surfaces' complexity asks and in every interval of the pcurves' and surfaces'
     /// continuity: upstream 3f3d32d9f3's five-argument <c>ChFi3d::IsTangentFaces</c> for G1, which ignores the stored
-    /// continuity. Its G2 form needs upstream's rewrite of <c>LocalAnalysis_SurfaceContinuity</c>, not ported (decision 5803).
+    /// continuity. Its G2 form needs upstream's rewrite of <c>LocalAnalysis_SurfaceContinuity</c>, not ported (decision 2973).
     /// </summary>
     public static bool IsTangentFacesWithin(in Edge edge, in Face face1, in Face face2, double angularTolerance)
     {

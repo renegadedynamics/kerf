@@ -123,7 +123,7 @@ public static partial class Operations
             return Result<Sketch>.Failure(joined.Diagnostics);
 
         var faces = Ordered(unified.Shape.AllFaces(), surface);
-        // A step of its own, so what is made from the faces and their edges can be asked about (decision 32719)
+        // A step of its own, so what is made from the faces and their edges can be asked about (decision 2762)
         var sketch = (Sketch)new Sketch(faces).MadeFromCurves("MakeRegions");
         var report = Compound.Create(faces.Select(f => (Shape)f)).Validate();
         return report.IsValid

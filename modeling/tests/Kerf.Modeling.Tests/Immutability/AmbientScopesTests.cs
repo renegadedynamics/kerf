@@ -11,7 +11,7 @@ using Kerf.Modeling;
 public class AmbientScopesTests
 {
     // A Boolean the clean changes: two boxes side by side fused, 6 faces cleaned, 10 not; it always cleans now that the
-    // switch that skipped the clean is gone (decision 4110)
+    // switch that skipped the clean is gone (decision 2836)
     private static int FusedFaces() => (new Box(10, 10, 10) + new Pos(10, 0, 0) * new Box(10, 10, 10)).Faces().Count;
 
     private static void Warn(string message) => Warnings.Note(new DiagnosticCode("test.warning"), message);

@@ -792,7 +792,7 @@ internal partial class UnifySameDomain : Transient
                             int           prec  = 1;
                             var approximator = new ApproxSurface(baseSurface, tol, uCont, vCont, degU, degV, nmax, prec);
                             bSplineSurface = approximator.Surface()!;
-                            // Kerf (decision 11306): kept whatever its error, as OCCT does, there being no exact B-spline of
+                            // Kerf (decision 2797): kept whatever its error, as OCCT does, there being no exact B-spline of
                             // the surface to make periodic; past its tolerance, measured, the operation says so
                             if (!approximator.IsWithin)
                             {

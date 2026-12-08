@@ -584,8 +584,8 @@ internal static class BinTools
     /// The location <c>theLocation.Powered(thePower) * theRight</c>, checked first: a location read from a stream can
     /// make Powered recurse once per power (when it isn't a single datum) and the product recurse once per item.
     /// </summary>
-    // Kerf: in a read through Kerf.Exchange, the read's budget charged first with the items the product makes (decision 5100),
-    // each item made weighed by its power's bits, and an item to a power past what an item holds refused (decision 5106);
+    // Kerf: in a read through Kerf.Exchange, the read's budget charged first with the items the product makes (decision 2693),
+    // each item made weighed by its power's bits, and an item to a power past what an item holds refused (decision 2699);
     // index is the placement's number in the table, factor location's
     internal static Placement PoweredTimes(in Placement location, int power, in Placement right, BrepReadBudget? budget = null, int index = 0, int factor = 0)
     {

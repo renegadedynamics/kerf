@@ -1,4 +1,4 @@
-// How a lineage keeps where each sub-shape was first (decision 32718): a key as one number where it fits, and the keys of a
+// How a lineage keeps where each sub-shape was first (decision 2761): a key as one number where it fits, and the keys of a
 // sub-shape kept apart packed a number each, falling back to the whole keys where one doesn't fit. Every key must come back
 // exactly as it went in, whichever way it was kept. The packers are private to Lineage, so they are reached by reflection.
 using System.Collections.Immutable;

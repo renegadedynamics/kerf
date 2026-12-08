@@ -45,12 +45,12 @@ public static class Gltf   // and ThreeMf.Write, Obj.Read: the same shape
 public static class Brep
 {
     public static Result<Shape> Read(Stream stream, ReadLimits? limits = null, CancellationToken cancellationToken = default);
-    public static Result<Shape> Read(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default);   // decision 6202
+    public static Result<Shape> Read(Stream stream, ReadLimits? limits, BrepBudget? budget, CancellationToken cancellationToken = default);   // decision 2688
     public static Result Write(Shape shape, Stream stream, BrepWriteOptions? options = null);   // text or binary, with or without triangles
-    public static DiagnosticCode RootScaled { get; }           // exchange.root-scaled: a root's scale made part of the geometry (warning, decision 6205)
+    public static DiagnosticCode RootScaled { get; }           // exchange.root-scaled: a root's scale made part of the geometry (warning, decision 2691)
 }
 
-public sealed class BrepBudget                                  // what several BREP reads may make and walk together (decision 6202)
+public sealed class BrepBudget                                  // what several BREP reads may make and walk together (decision 2688)
 {
     public BrepBudget(long placementItems, long walkSteps, long subShapes);
     public long PlacementItems { get; }  public long WalkSteps { get; }  public long SubShapes { get; }   // left
@@ -66,7 +66,7 @@ public sealed record ModelNode
     public ColorRgba? Color { get; init; }                     // null: inherit the parent's
     public Transform3D Placement { get; init; } = Transform3D.Identity;   // relative to the parent
     public Shape? Shape { get; init; }                         // a part; null for an assembly or a mesh
-    public TriangleMesh? Mesh { get; init; }                   // a part of triangles (decision 4801); null for an assembly or a shape
+    public TriangleMesh? Mesh { get; init; }                   // a part of triangles (decision 2812); null for an assembly or a shape
     public ImmutableArray<ModelNode> Children { get; init; } = [];
     public static ModelNode Part(Shape shape, string? name = null, ColorRgba? color = null);
     public static ModelNode Part(TriangleMesh mesh, string? name = null, ColorRgba? color = null);
@@ -86,10 +86,10 @@ public sealed record ReadLimits                                 // hostile input
     public long MaxBytes { get; init; } = 1L << 30;
     public int MaxEntities { get; init; } = 20_000_000;   public int MaxDepth { get; init; } = 1_000;
     public long MaxTriangles { get; init; } = 50_000_000; public int MaxNodes { get; init; } = 1_000_000;
-    public long MaxExpandedShapes { get; init; } = 2_000_000;   // STEP, and BREP's scaled root: sub-shapes copied for a scale (decisions 7003, 5102)
-    public long MaxPlacementItems { get; init; } = 2_000_000;   // BREP: items its table of placements makes (decision 5100)
-    public long MaxWalkSteps { get; init; } = 200_000_000;      // BREP: steps of walks its listings make long (decision 5101)
-    public long MaxSubShapes { get; init; } = 10_000_000;       // BREP: sub-shapes its table of shapes lists (decision 6201)
+    public long MaxExpandedShapes { get; init; } = 2_000_000;   // STEP, and BREP's scaled root: sub-shapes copied for a scale (decisions 2887, 2695)
+    public long MaxPlacementItems { get; init; } = 2_000_000;   // BREP: items its table of placements makes (decision 2693)
+    public long MaxWalkSteps { get; init; } = 200_000_000;      // BREP: steps of walks its listings make long (decision 2694)
+    public long MaxSubShapes { get; init; } = 10_000_000;       // BREP: sub-shapes its table of shapes lists (decision 2687)
 }
 
 public sealed record StepReadOptions { public ReadLimits Limits { get; init; } = ReadLimits.Default; public bool Heal { get; init; } = true;
@@ -112,25 +112,25 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   else was read, that the model is empty, decision 2315). A STEP read that gives no shape at all, no face, edge or
   vertex, from data that parsed fails with `exchange.nothing-done` (`Step.NothingDone`), saying why: no product or shape
   representation, every entity of a type the reader doesn't support, or every root giving nothing, how many and of what
-  kinds; the warnings come with it (decision 13501). A read that gives some shapes succeeds with its warnings. Faces the STEP reader may have read wrongly are checked
+  kinds; the warnings come with it (decision 3001). A read that gives some shapes succeeds with its warnings. Faces the STEP reader may have read wrongly are checked
   (decision 2314): those the healing reported on, those with a vertex off its edge's curve by more than the file's
   uncertainty and those bounded by two edges or fewer, slivers (decision 2427), as `Validate` checks a face; an invalid one is a warning (`exchange.invalid-face`) with how many faces and
   the STEP ids of the faces they were read from, on a read that still succeeds. `Step.InvalidFace` and
   `Step.EntitySkipped` are the two warnings' codes. Assemblies nest at most `ModelNode.MaxNesting`, 64 levels, in a file or in code (decision 1854).
   A STEP read is bounded by what the data makes it do, not only by its size (Swarf's request 70): its model's nodes,
   each shared assembly or part counted at every place it is placed, are counted before any is built and refused past
-  `MaxNodes` (decision 7004), and the sub-shapes it copies to give a mapped item or a placement a scale are counted
-  before each copy and refused past `MaxExpandedShapes` (decision 7003), each with the `count` and the `limit`; so data
+  `MaxNodes` (decision 2888), and the sub-shapes it copies to give a mapped item or a placement a scale are counted
+  before each copy and refused past `MaxExpandedShapes` (decision 2887), each with the `count` and the `limit`; so data
   of a few kilobytes that places a shared assembly in a shared assembly many deep is refused in a fraction of a second.
   Data that passes Kerf's own guards on a shape during the read (a compound whose walk would visit more than 100,000,000
   shapes, compounds nested more than 64 deep) is refused whole the same way, with what was counted and the limit, which
-  no option raises (decision 7008); never read in part.
+  no option raises (decision 2892); never read in part.
   A model read holds one node for a shared assembly or part, in every place it is placed, and roots given one shared
-  representation read it once (decision 7007). Cancel is heard throughout the read: within 25 ms at nearly
-  every point measured, 0.21 s at worst (decision 7006). An attribute record of damaged data (a colour, a name, a validation
+  representation read it once (decision 2891). Cancel is heard throughout the read: within 25 ms at nearly
+  every point measured, 0.21 s at worst (decision 2890). An attribute record of damaged data (a colour, a name, a validation
   property, a layer) whose references are missing or of the wrong kind is passed over and named in
-  `exchange.entity-skipped`; a fault of the reader's own is `engine.fault`, never an exception (decision 7005).
-  A BREP read is bounded the same way (Swarf's request 70, decisions 5100 to 5106): the items its table of placements
+  `exchange.entity-skipped`; a fault of the reader's own is `engine.fault`, never an exception (decision 2889).
+  A BREP read is bounded the same way (Swarf's request 70, decisions 2693 to 2699): the items its table of placements
   makes, past `MaxPlacementItems`; the steps of its walks that the data's listings make long (the check of every
   sub-shape's placement for a scale, each curve of an edge compared as another is added, the finishing of every
   version-1 face), past `MaxWalkSteps`; and the copy that makes a scaled root's scale part of the geometry, past
@@ -143,43 +143,43 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   counted by its power's bits, as composing it works out its transformation to its power a round for each bit, so
   `MaxWalkSteps` bounds the time alike whatever the powers; an item's power past the 2,147,483,647 either way it holds,
   which OCCT wraps without a word, is `exchange.malformed` with `power` (and `placement` where the table makes it)
-  (decision 5106). A root scaled past what the geometry holds is `exchange.malformed`, never an exception.
+  (decision 2699). A root scaled past what the geometry holds is `exchange.malformed`, never an exception.
   The sub-shapes its table of shapes lists, each built as it is read, are counted as they are read, in every entry,
-  used or not, and refused past `MaxSubShapes` (decision 6201); Cancel is heard within one entry of the table (decision
-  6203). Reads sharing a `BrepBudget` are bounded together by what is left of its placement items, walk steps and
+  used or not, and refused past `MaxSubShapes` (decision 2687); Cancel is heard within one entry of the table (decision
+  2689). Reads sharing a `BrepBudget` are bounded together by what is left of its placement items, walk steps and
   sub-shapes, each charged what it counted, which the budget reports; a read refused by the budget rather than its own
-  limits says so, with what was left as its `limit`, and the budget's `Exceeded` names the allowance (decision 6202). A
+  limits says so, with what was left as its `limit`, and the budget's `Exceeded` names the allowance (decision 2688). A
   root placed with a scale is made part of the geometry with the warning `exchange.root-scaled` and its `scale`, which
-  the refusal of its copy past `MaxExpandedShapes` gives too (decision 6205). Nothing is written to the console: a line
-  OCCT's reader prints ("Not a TShape table") is given in the failure (decision 6204).
+  the refusal of its copy past `MaxExpandedShapes` gives too (decision 2691). Nothing is written to the console: a line
+  OCCT's reader prints ("Not a TShape table") is given in the failure (decision 2690).
 - **Writers take the mesh or tree they write.** Each mesh writer (STL, 3MF, OBJ, glTF) takes a `TriangleMesh`
-  (meshing.md, decision 4801), as a part of a `ModelNode` (or, for STL, alone), and writes it as it is: its triangles in
+  (meshing.md, decision 2812), as a part of a `ModelNode` (or, for STL, alone), and writes it as it is: its triangles in
   its order on its points in its order, each to the format's precision, so the bytes written are the mesh a caller
   checked, and an imported mesh is written exactly, without meshing a face of it. A shape's mesh is written as
   `ShapeMesh.ToTriangleMesh()` gives it, its triangles on its shared points. A part given as a shape is meshed to `Tolerance`, the most a facet may stand off the surface, a
-  distance in the shapes' unit, and `Angle`, in radians: one meaning (decision 4702; before 0.10 the options held a
+  distance in the shapes' unit, and `Angle`, in radians: one meaning (decision 2705; before 0.10 the options held a
   `MeshOptions`, which could be relative to each edge's size). A shape is meshed as drawn and placed last (decision
-  4701). A closed solid's mesh is written closed: every point the same numbers in every face meeting it, and 3MF and OBJ
+  2704). A closed solid's mesh is written closed: every point the same numbers in every face meeting it, and 3MF and OBJ
   write a vertex per point of the part, so they are closed by their indices too; glTF keeps a face's normals apart from
   its neighbours' and gives a point's copies one position; STL writes each point's numbers. `Stl.Write` is Kerf's own
-  (decision 4701): binary, or ASCII with LF line ends, each number in single precision. glTF writes a mesh part as one
+  (decision 2704): binary, or ASCII with LF line ends, each number in single precision. glTF writes a mesh part as one
   primitive on its points, so its normals are shared where its triangles share a point (a shape's faces keep theirs
   apart: give the writer the shape).
-- **The writer's mark** (decision 4703): `Producer`, "Kerf" by default, null for none, is the binary STL's header
+- **The writer's mark** (decision 2706): `Producer`, "Kerf" by default, null for none, is the binary STL's header
   (never beginning "solid") or the name after `solid`, 3MF's `Application` metadata, glTF's `asset.generator` and OBJ's
   first comment. A 3MF of several bodies is `ThreeMf.Write(items)`, each node a build item and an object named by its
   name; a mesh's object is at no transform. 3MF numbers are written in single precision (as every reader keeps them),
   the shortest that reads back the same, and never with an exponent.
 - **Units** in the API are explicit (`LengthUnit`): shapes are in millimetres unless a reader's options say otherwise.
   A writer's `Unit` is the shapes'; STEP's and 3MF's `FileUnit` is the unit the file is written in, the numbers
-  converted to it (decision 4704). A model read from STEP names the units its parts' geometry declares
+  converted to it (decision 2707). A model read from STEP names the units its parts' geometry declares
   (`ModelNode.FileUnits`), and warns of a part with none (`exchange.unit-missing`, naming it, read as millimetres) or of
   several units (`exchange.units-mixed`).
-- **STL is binary by its length** (decision 4705): data of 84 bytes and 50 for each triangle its header counts is read
+- **STL is binary by its length** (decision 2708): data of 84 bytes and 50 for each triangle its header counts is read
   as binary, whatever its first bytes; otherwise its first bytes decide, as OCCT's. A corner that isn't a finite number
   is refused, `exchange.not-finite`, and one past 1e9 is `exchange.out-of-range`, each with its `triangle` value, the
   first such triangle from 1.
-- **STL that can't be read is refused, never read in part** (decision 4802). OCCT's reader stopped at a line of text it
+- **STL that can't be read is refused, never read in part** (decision 2813). OCCT's reader stopped at a line of text it
   couldn't read, or at binary data ending before its count, and kept the triangles before it as a success. Kerf's fails
   with `exchange.malformed` and the `line` (text, from 1, as an editor counts lines, CR LF or LF) or the first missing
   `triangle` (binary): a vertex line must be `vertex` and three numbers, each followed by white space, so a word, a
@@ -187,28 +187,28 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   `endloop` and `endfacet` (a fourth vertex, a polygon, fails rather than losing a corner); text ending inside a facet
   fails. Blank lines between facets are passed over. Text ending without `endsolid` after a whole facet is read, with
   the warning `exchange.unterminated` and its last `line`, as it may have been cut short there.
-- **A triangle left out is said** (decision 4803). The reader joins corners whose numbers are equal into one point, so
+- **A triangle left out is said** (decision 2814). The reader joins corners whose numbers are equal into one point, so
   a triangle with two corners at one point has no area; it is left out, as OCCT did, but with the warning
   `exchange.triangles-dropped` (its first `triangle`, from 1 in the data's order, and the `count`; the message names
   the first ten). A triangle with three corners in a line is kept: it holds the mesh closed through those points. glTF's
   reader says the same of a triangle with two corners at one node.
-- **No writer writes what Kerf wouldn't read back** (decision 4805): a coordinate further than `Stl.MaxCoordinate` (1e9)
+- **No writer writes what Kerf wouldn't read back** (decision 2816): a coordinate further than `Stl.MaxCoordinate` (1e9)
   from the origin, in the file's unit, fails the write with `exchange.out-of-range`, its `point` and `limit`. A part
   whose box isn't known (a damaged face, whose box is the whole space) is judged by its mesh, as STL judges every part
-  (decision 5054), and written where it fits, with the box's reason (`measurement.box-fallback`, naming the part); a part
+  (decision 2682), and written where it fits, with the box's reason (`measurement.box-fallback`, naming the part); a part
   that can't be meshed fails with its meshing's error. Every mesh writer says a part's faces not meshed
-  (`meshing.faces-not-meshed`, naming the faces), whether or not a step of the mesher said so (decision 5201), so
+  (`meshing.faces-not-meshed`, naming the faces), whether or not a step of the mesher said so (decision 2742), so
   a file missing a face is never written in silence; a part none of whose faces is meshed fails the write with
   `meshing.failed`, as `Mesh` does, rather than being written as nothing. A part with no faces (a line, an edge, a wire)
   puts nothing in a mesh file, as Kerf's mesh writers write only faces' triangles (glTF and OBJ could hold lines), and is
-  said with the warning `exchange.part-not-written`, naming it (decision 5202); STL, with nothing at all to write, still
+  said with the warning `exchange.part-not-written`, naming it (decision 2743); STL, with nothing at all to write, still
   refuses (`exchange.write-failed`). A writer that stops at a part keeps the warnings it had already collected for the
-  parts before it (decision 5203).
-- **What the readers pass over is said** (decision 4805): bytes after a binary STL's counted triangles that aren't
+  parts before it (decision 2744).
+- **What the readers pass over is said** (decision 2816): bytes after a binary STL's counted triangles that aren't
   another binary file (`exchange.trailing-data`, its `bytes`; a count one short leaves 50), a glTF primitive of points
   or lines (`exchange.primitive-skipped`, its `mesh` and `primitive`), a glTF extension of the looks only
   (`exchange.extension-ignored`). `-0` and `0` are one point; a Ctrl-Z after `endsolid` ends the text.
-- **A unit without a name** (decision 4804): a STEP length unit converted from another but named `''` is a unit, its
+- **A unit without a name** (decision 2815): a STEP length unit converted from another but named `''` is a unit, its
   lengths converted by its factor, rightly: `FileUnits` holds it as `""`, and the read warns `exchange.unit-unnamed`
   (`Step.UnitUnnamed`), one for each size of such a unit, naming its parts, with the size as `millimetres`, not
   `exchange.unit-missing`.

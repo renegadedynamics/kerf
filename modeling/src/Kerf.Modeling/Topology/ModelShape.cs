@@ -29,7 +29,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // Who made each sub-shape, keyed where the history is (_historyAt): worked out as the operation ran (Lineage)
     private Lineage? _lineage;
     // The refinement of every sub-shape's key by the moves made of this object since its lineage was worked out (decision
-    // 32716, round 4): a move makes a copy that may be used beside the original, so its sub-shapes are told apart from the
+    // 2759, round 4): a move makes a copy that may be used beside the original, so its sub-shapes are told apart from the
     // original's. One small chain for the object, not one a sub-shape
     private CopyPath? _path;
 
@@ -102,10 +102,10 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <summary>
     /// The length units the STEP file this object was read from declares, by the names it gives them ("INCH",
     /// "millimetre"; "" for a unit it converts without naming), each once, in the order met: its lengths were converted
-    /// from them to millimetres (the kernel's decisions 4704 and 4804). Set on the root of what <c>ImportStep</c> returns
+    /// from them to millimetres (the kernel's decisions 2707 and 2815). Set on the root of what <c>ImportStep</c> returns
     /// and kept as it is moved, turned, located, labelled or coloured, which share its geometry; empty otherwise, and on
     /// every object an operation makes from it with new geometry: a scale and a Boolean, and a mirror too, which builds a
-    /// mirrored copy of the geometry though it changes no length (decision 4805: one rule, by what is built, not by
+    /// mirrored copy of the geometry though it changes no length (decision 2816: one rule, by what is built, not by
     /// which transformations happen to keep lengths).
     /// </summary>
     public System.Collections.Immutable.ImmutableArray<string> FileUnits { get; private set; } = [];
@@ -175,7 +175,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     /// <summary>
     /// A copy of this object as faces made from curves by the step <paramref name="name"/> (<c>MakeFace</c>,
-    /// <c>MakeRegions</c>): all of it the step's own, as a primitive's, derived from nothing (decision 32719: a sketch's face
+    /// <c>MakeRegions</c>): all of it the step's own, as a primitive's, derived from nothing (decision 2762: a sketch's face
     /// isn't made from its edges in a maker's sense). It keeps no record: what it was given are curves, so
     /// <see cref="Select.New"/> is unanswered as before.
     /// </summary>
@@ -198,7 +198,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <param name="rule">How the operation's inputs are credited.</param>
     /// <param name="name">The operation, for messages: "Join", "Fillet".</param>
     /// <param name="madeFromGone">Input sub-shapes whose own kind the step generated, and whose images are its own though
-    /// they are gone from the result: an outward shell's openings (the owner's exception to rule B, decision 32715).</param>
+    /// they are gone from the result: an outward shell's openings (the owner's exception to rule B, decision 2758).</param>
     internal ModelShape MadeBy(ModelHistory? history, CreditRule rule, string name, IEnumerable<Shape>? madeFromGone = null)
     {
         var copy = WithRecord(history);
@@ -240,7 +240,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var inputs = HistoryLog.Current?.Inputs ?? [];
         // A copying step's copy (Ops.Mirror's) is what it copies placed again, as a move places it, so each input is read as
         // a moved copy of itself, with a move's mark of its own: one rule for every kind of copy (the owner's image rule, 28
-        // November 2026; decision 32716). Its shape is the same, so the record still names its sub-shapes
+        // November 2026; decision 2759). Its shape is the same, so the record still names its sub-shapes
         if (rule == CreditRule.CopyAll)
             inputs = [.. inputs.Select(i => i.AsMovedCopy())];
         var ancestors = ImmutableArray<HistoryStep>.Empty;
@@ -252,7 +252,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 gaps = CreditSet.Union(gaps, lineage.Gaps);
             }
         // Everything consumed is the step's own, whatever the record says or doesn't. What each sub-shape was derived from
-        // is the record's to say (decision 32716): with no record, or nothing given that has a lineage, nothing it made can
+        // is the record's to say (decision 2759): with no record, or nothing given that has a lineage, nothing it made can
         // be told to come from anything asked about, and with a record, from what it names
         if (rule == CreditRule.ConsumeAll && inputs.All(i => i._lineage is null))
             return Lineage.Uniform(step, made._shape, ancestors);
@@ -275,7 +275,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             var subs = ModelHistory.TrackedSubshapes([input._shape]);
             var read1 = new Credit[subs.Length];
             // A key two of the input's sub-shapes share: the same object given twice (a move or a split makes keys of their
-            // own, decision 32716), so a link to either is marked as not telling which
+            // own, decision 2759), so a link to either is marked as not telling which
             HashSet<SubKey>? seen = null, twice = null;
             for (int i = 0; i < subs.Length; i++)
             {
@@ -339,7 +339,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <summary>
     /// This object moved as the caller moves it (<c>Pos * a</c>, <c>Moved</c>, <c>Located</c>), or copied by a pattern or
     /// <c>Ops.Mirror</c>: its sub-shapes refined by a move's mark of its own, so the copy, used beside the original, is told
-    /// apart from it, and asked of the original, is its image (decision 32716).
+    /// apart from it, and asked of the original, is its image (decision 2759).
     /// </summary>
     internal ModelShape AsMovedCopy()
     {
@@ -650,7 +650,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// Derivation is for sub-shapes that are new. One a later step kept, trimmed or split is the same sub-shape, not one
     /// derived from it, so it is never among the answer for itself; and it stays derived from what it was derived from, so
     /// a selection "the face swept from this arc" finds the face however the part was changed since, and however the sketch
-    /// was edited, as long as the arc is still there to select (decision 32716).
+    /// was edited, as long as the arc is still there to select (decision 2759).
     /// </para>
     /// <para>
     /// Nothing is guessed from the geometry: where an operation didn't say what it made a face from (a sweep of curves, a
@@ -662,7 +662,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// 2026). A piece of a split sub-shape is part of the whole. A face is derived
     /// from a parent only where that is proved: where a parent asked about might be the one it was made from but isn't
     /// proved to be (it was split after, and the face was made from the whole; or the same object was given twice), the
-    /// answer is <see cref="ModelingDiagnostics.DerivationAmbiguous"/>, never one chosen (decision 32716).
+    /// answer is <see cref="ModelingDiagnostics.DerivationAmbiguous"/>, never one chosen (decision 2759).
     /// </para>
     /// </remarks>
     /// <param name="parents">Vertices, edges or faces of <paramref name="source"/>.</param>
@@ -741,7 +741,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var ambiguous = new List<Shape>();
         foreach (var parent in derived.Parents.Where(p => kind is null || p.Kind == kind))
         {
-            // The parent is the source's sub-shape only where it is provably the one (decision 32716, round 5): the only
+            // The parent is the source's sub-shape only where it is provably the one (decision 2759, round 5): the only
             // candidate, the same sub-shape or the whole it was a piece of, by a link that didn't name one of two the same, and
             // made from what this sub-shape was made from by the same moves. Otherwise, where any might be it, loud
             // Merged from sub-shapes moved differently, which parent came with which isn't kept: one only where it is so
@@ -765,7 +765,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     // The moves a sub-shape was moved by since the step that made it, oldest first, one list for each place it was made at
     // (more than one only where it was merged from sub-shapes of different copies): its parents were moved with it, so the
-    // link's parent is the one it named moved so too (decision 32716, round 5)
+    // link's parent is the one it named moved so too (decision 2759, round 5)
     private static List<CopyPath?> MovesSinceMade(Credit credit)
     {
         var moves = new List<CopyPath?>();
@@ -791,7 +791,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     }
 
     // A sub-shape of the source as its keys read: the moves and the pieces since the step that made it, apart, as each is
-    // compared on its own (decision 32716, round 5)
+    // compared on its own (decision 2759, round 5)
     private sealed record SourceSub(Shape Shape, Mark[] Moves, Mark[] Pieces);
 
     // A source's sub-shape that a link's parent might be: Proved, where the parent is it, a piece of it, or it moved on the way
@@ -804,7 +804,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
         /// <summary>
         /// The source's sub-shapes the parent a link names might be, the sub-shape derived from it having been moved by
-        /// <paramref name="since"/> since it was made (decision 32716, round 6), compared by their paths alone. The parent's
+        /// <paramref name="since"/> since it was made (decision 2759, round 6), compared by their paths alone. The parent's
         /// path is the link's with every move since: a move takes the whole object, so a parent still there was moved with
         /// what was derived from it. Moves and pieces are compared apart, the history fixing how they interleave:
         /// <list type="bullet">
@@ -945,7 +945,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return Result<ShapeList<T>>.Failure(Unrecorded(unknown, hiding, $"which of these {unknown.Count} {kind} were derived from what was asked about"));
         return Result<ShapeList<T>>.Success(new ShapeList<T>(selected, this));
 
-        // Whether a parent is one asked about, the sub-shape derived from it moved since by those moves (decision 32716,
+        // Whether a parent is one asked about, the sub-shape derived from it moved since by those moves (decision 2759,
         // round 5): derived only where provably, every one of the source's sub-shapes it might be being asked about and each
         // the parent or the whole it is a piece of, by a link that didn't name one of two the same. Where one asked about
         // might be it but that isn't proved, ambiguous

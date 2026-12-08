@@ -313,7 +313,7 @@ internal partial class WireFixer
                         bsp = global::Kerf.Engine.Geometry.Conversion.GeomConvert.SplitBSplineCurve(bsp, fbsp, lbsp, Kerf.Engine.Foundation.Precision.Confusion());
                     }
                 }
-                // Kerf (decision 11303): a conic's approximation only within its tolerance; otherwise it converts exactly,
+                // Kerf (decision 2793): a conic's approximation only within its tolerance; otherwise it converts exactly,
                 // as other curves do below
                 else if (c is ConicCurve3D
                          && new Curve3d(new CurveAdaptor(c, first, last),
@@ -790,7 +790,7 @@ internal partial class WireFixer
         return (done1 || done2);
     }
 
-    // Kerf (decision 11303): a conic pcurve approximated within the analyzer's precision, or null where the approximation
+    // Kerf (decision 2793): a conic pcurve approximated within the analyzer's precision, or null where the approximation
     // isn't within it, for the exact conversion to take it
     private BSplineCurve2D? ConicApproximation(Curve2D pc, double first, double last)
     {
@@ -1025,7 +1025,7 @@ internal partial class WireFixer
                         bsp = Geom2dConvert2D.SplitBSplineCurve(bsp, fbsp, lbsp, Kerf.Engine.Foundation.Precision.PConfusion());
                     }
                 }
-                // Kerf (decision 11303): a conic's approximation only within its tolerance; otherwise it converts exactly,
+                // Kerf (decision 2793): a conic's approximation only within its tolerance; otherwise it converts exactly,
                 // as other curves do below
                 else if (pc is ConicCurve2D && ConicApproximation(pc, first, last) is { } approximated)
                 {
