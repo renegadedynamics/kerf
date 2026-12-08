@@ -36,6 +36,16 @@
   - **The case:** a ruled draft lofted through a collinear section at 9.7, so its wall is one surface stored as two faces. Round 2 said 0.333 and refused 1 and 1.5, which the base builds right (ball 2e-6, 5e-6).
   - **Now:** 1.764854341, the unsplit wall's, with 1 and 1.5 built right (ball ≤ 4.1e-6).
   - The half bead still fails there (its arc meets the cylinder below at a kink) and says 0.99999 against a true 1.
+- **The section walks into the face, as the face actually is.**
+  - **The problem:** round 2 walked the wall's parameter line from the edge towards the far side of the face's parameter box. Once spheres went to the judge (below), the full run caught `FilletReseamTests`' hollow sphere with a window through it refused at 0.
+  - **Why:** the box lay on both sides of the window's edges, so the walk went into the window. At the window's corners the section runs along the face's own boundary. And an edge on the sphere's seam had its face across the seam (u past 2π).
+  - **The walk now:**
+    - goes the way from the edge where a point is on the face, by the face classifier;
+    - stops where a trimmed face ends, before its box does, found by bisection on the classifier;
+    - wraps a periodic parameter, either way round, for up to a whole turn;
+    - judges the edge's ends a millionth of its range in.
+  - **Cost:** a face whose edges all run along its parameter box (a loft's, an extrusion's) is taken as the box, with no classifying, so ordinary walls pay nothing more.
+  - **Result:** the hollow sphere's window rims are judged at 3.499965, where the contact closes (the sphere cut 3 off its centre), and its side cuts at 4.882, where the walk reaches the window first. The reseam test builds again.
 - **A wall of revolution about the normal (review 2's second blocker).** A torus, a revolved curve, or a sphere (about the line through its centre square to the plane) has its contact the same all round. So the contact measured, closing to the axis, is exact there and the r·k half of the guard isn't applied. Its refusal is a proof: "where its contact … closes to the centre of the rim".
   - **The spool** (a torus waist, meridian arc through (10, 0), (8, 5), (10, 10), centre (15.25, 5), radius 7.25): 8.367263265, against 205/24.5 = 8.367 by hand. Round 2 said 4.2857 and refused the 4.5 to 6 that build right. It is now right to 1.9e-5 at the limit.
   - **The vase** (a spline meridian overhanging at the rim, k 2.615): 6.120602946, where round 2 said 2.8676. Past it, the ball touches the side only below where the side meets the base at a sharp edge, and ChFi3d builds a valid solid 0.2 off. The refusal says it can't confirm.
