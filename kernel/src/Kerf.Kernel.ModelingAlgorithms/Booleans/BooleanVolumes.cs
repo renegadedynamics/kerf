@@ -2384,13 +2384,13 @@ public static class BooleanVolumes
     private static readonly Vector3D[] Beside =
         [new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1)];
 
+    // Each shell's distance read where a scope keeps them (decision 58001, placeholder), searched for otherwise
     private static bool Deep(in Point3D point, Shape shape, double depth)
     {
         s_pointsAsked++;
-        Vertex vertex = Vertex.VertexAt(point);
         foreach (Shell shell in shape.SubShapes<Shell>())
         {
-            if (!shell.Distance(vertex).TryGetValue(out DistanceResult? distance) || distance.Value < depth)
+            if (KeptDistances.From(point, shell) is not { } distance || distance < depth)
             {
                 return false;
             }
