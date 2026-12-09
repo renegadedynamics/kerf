@@ -156,7 +156,9 @@ public static class BooleanVolumes
             // A result that passes every other proof can still hold a shell that bounds nothing (decision 2944), asked last so
             // what the others say of a result is as it was; and after it, one whose tolerance the Boolean grew to a part of its
             // size, which nothing of can be shown (decision 2821)
-            return Judged(rule, arguments, tools, result, fuzzyValue, remade) ?? Afterwards(rule, arguments, tools, result);
+            // (asked once: where a distance was unsure they were asked inside, before the second reading, decision 63001)
+            return Judged(rule, arguments, tools, result, fuzzyValue, remade, out bool askedAfter)
+                ?? (askedAfter ? null : Afterwards(rule, arguments, tools, result));
         }
         catch (UnconfirmedMeasureException e)
         {
@@ -174,25 +176,20 @@ public static class BooleanVolumes
     private static Diagnostic? Afterwards(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result) =>
         Membrane(rule, arguments, tools, result) ?? (AllSolids(arguments) && AllSolids(tools) && AllSolids([result]) ? Loose(arguments, tools, result) : null);
 
+    // Whether the proofs after the points' were asked already, and passed (decision 63001, placeholder)
     private static Diagnostic? Judged(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
-                                      bool remade)
+                                      bool remade, out bool askedAfter)
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
         // Look at what the shapes are before measuring anything: a Boolean of faces costs nothing here
         if (!AllSolids(arguments) || !AllSolids(tools) || !AllSolids([result]) || !HasSolid(arguments) || !HasSolid(tools))
         {
-            try
-            {
-                var reading = new Reading();
-                return Read(rule, reading, FacesAgainstSolids(rule, arguments, tools, result, fuzzyValue, reading),
-                            () => Afterwards(rule, arguments, tools, result), () => FacesAgainstSolids(rule, arguments, tools, result, fuzzyValue, reading));
-            }
-            catch (Exception e) when (Refusal.IsFailure(e))
-            {
-                // A point that can't be judged proves nothing, and the Boolean itself worked
-                return null;
-            }
+            var reading = new Reading();
+            Diagnostic? faces = Read(rule, reading, Faces(rule, arguments, tools, result, fuzzyValue, reading),
+                                     () => Afterwards(rule, arguments, tools, result), () => Faces(rule, arguments, tools, result, fuzzyValue, reading));
+            askedAfter = reading.AskedAfter;
+            return faces;
         }
         var outcome = new Measure();
         outcome.Add(result);
@@ -204,7 +201,23 @@ public static class BooleanVolumes
                                    () => Afterwards(rule, arguments, tools, result),
                                    () => Judging(rule, arguments, tools, result, fuzzyValue, outcome, shared));
         shared.Done();
+        askedAfter = shared.Reading.AskedAfter;
         return verdict;
+    }
+
+    // Faces or shells against solids, in one reading
+    private static Diagnostic? Faces(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
+                                     Reading reading)
+    {
+        try
+        {
+            return FacesAgainstSolids(rule, arguments, tools, result, fuzzyValue, reading);
+        }
+        catch (Exception e) when (Refusal.IsFailure(e))
+        {
+            // A point that can't be judged proves nothing, and the Boolean itself worked
+            return null;
+        }
     }
 
     // Kerf (decision 63001, placeholder): a distance a check reads is the value its search found, which the truth may be below
@@ -231,6 +244,7 @@ public static class BooleanVolumes
         {
             return refused;
         }
+        reading.AskedAfter = true;
         reading.AtFound = true;
         if (again() is not { } atFound)
         {
@@ -242,7 +256,7 @@ public static class BooleanVolumes
             : said.StartsWith(unshown, StringComparison.Ordinal) ? said[unshown.Length..]
             : char.ToLowerInvariant(said[0]) + said[1..];
         return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-            $"The {Name(rule)}'s result can't be shown right: how far its points lie from the shapes' boundaries isn't proved closely enough to tell, and with each distance taken as its search found it, {said}"));
+            $"The {Name(rule)}'s result can't be shown right: how far its points lie from the shapes' boundaries isn't proved closely enough to tell, and with each such distance read the way that counts most against the result, {said}"));
     }
 
     // How a check reads a distance whose search found more than it proved (decision 63001, placeholder): first so that a refusal
@@ -251,6 +265,9 @@ public static class BooleanVolumes
     {
         // The second reading: an unsure distance counts as deep for a point against the result, and as shallow for one excused
         public bool AtFound { get; set; }
+
+        // The proofs after the points' were asked before the second reading, and passed: they aren't asked again
+        public bool AskedAfter { get; set; }
 
         // The distances read whose found value reaches the depth asked and whose proved bound doesn't (counted atomically, though
         // only the check's own thread measures distances: its parallel proof classifies)
@@ -2236,12 +2253,29 @@ public static class BooleanVolumes
             foreach ((Shape shape, double tolerance, BoundingBox near) in _raised)
             {
                 if (tolerance > largest && near.Contains(point)
-                    && (shape.Type == ShapeKind.Vertex || !shape.Distance(Vertex.VertexAt(point)).TryGetValue(out DistanceResult? gap) || gap.Value <= MarginOfTolerance * tolerance))
+                    && (shape.Type == ShapeKind.Vertex || Near(KeptDistances.Reach.Of(shape.Distance(Vertex.VertexAt(point))), MarginOfTolerance * tolerance)))
                 {
                     largest = tolerance;
                 }
             }
             return largest;
+        }
+
+        // Within the margin of an edge, so under its tolerance: the larger tolerance excuses, so where only the least the distance
+        // is proved to be is within it, the first reading takes it (decision 63001, placeholder) and the second, the most
+        // against the result, takes the value found, as the check did; no distance, within it, as before
+        private bool Near(KeptDistances.Reach? distance, double margin)
+        {
+            if (distance is not { } reach || reach.Found <= margin)
+            {
+                return true;
+            }
+            if (reach.Least > margin)
+            {
+                return false;
+            }
+            Reading.Doubt();
+            return !Reading.AtFound;
         }
 
         private List<(Shape Shape, double Tolerance, BoundingBox Near)>? _raised;
@@ -2476,7 +2510,18 @@ public static class BooleanVolumes
     // A distance, or none, at least the depth as the reading reads it
     internal static bool Deep(KeptDistances.Reach? distance, double depth, Reading reading, bool excusing)
     {
-        if (distance is not { } reach || reach.Found < depth)
+        // No distance (its search failed): a point against the result isn't proved deep, and one excused may be, so it is
+        // unsure there as an unsure figure is (review 1 of lane DEEP, finding 5)
+        if (distance is not { } reach)
+        {
+            if (!excusing)
+            {
+                return false;
+            }
+            reading.Doubt();
+            return !reading.AtFound;
+        }
+        if (reach.Found < depth)
         {
             return false;
         }

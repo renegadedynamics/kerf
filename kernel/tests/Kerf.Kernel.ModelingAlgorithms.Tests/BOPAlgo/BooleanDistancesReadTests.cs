@@ -55,8 +55,23 @@ public class BooleanDistancesReadTests
         var sure = new BooleanVolumes.Reading();
         Assert.True(BooleanVolumes.Deep(reach, reach.Least, sure, excusing: false));
         Assert.False(BooleanVolumes.Deep(reach, Math.BitIncrement(reach.Found), sure, excusing: true));
-        Assert.False(BooleanVolumes.Deep(null, 0, sure, excusing: true));
+        Assert.False(BooleanVolumes.Deep(null, 0, sure, excusing: false));
         Assert.Equal(0, sure.Unsure);
+    }
+
+    [Fact]
+    public void A_point_with_no_distance_is_excused_only_in_the_first_reading()
+    {
+        // A search that failed proves nothing: never deep against the result, and unsure where deep would excuse, so the
+        // first reading lets the point off and the second, the most against the result, doesn't (review 1, finding 5)
+        var reading = new BooleanVolumes.Reading();
+        Assert.False(BooleanVolumes.Deep(null, 1, reading, excusing: false));
+        Assert.Equal(0, reading.Unsure);
+        Assert.True(BooleanVolumes.Deep(null, 1, reading, excusing: true));
+        Assert.Equal(1, reading.Unsure);
+        reading.AtFound = true;
+        Assert.False(BooleanVolumes.Deep(null, 1, reading, excusing: true));
+        Assert.False(BooleanVolumes.Deep(null, 1, reading, excusing: false));
     }
 
     [Fact]
@@ -124,8 +139,8 @@ public class BooleanDistancesReadTests
         Assert.Equal(DiagnosticCode.InvalidResult, said.Code);
         Assert.True(said.IsError);
         Assert.Equal("The cut's result can't be shown right: how far its points lie from the shapes' boundaries isn't proved closely "
-                     + "enough to tell, and with each distance taken as its search found it, it removed nothing, but the point (1, 2, 3) "
-                     + "and others are inside the tool and still in the result.", said.Message);
+                     + "enough to tell, and with each such distance read the way that counts most against the result, it removed nothing, "
+                     + "but the point (1, 2, 3) and others are inside the tool and still in the result.", said.Message);
 
         // A second reading that can't show the result right says why once
         var hidden = new BooleanVolumes.Reading();
@@ -133,8 +148,8 @@ public class BooleanDistancesReadTests
         Diagnostic? unshown = BooleanVolumes.Read(BooleanKind.Cut, hidden, null, () => null, () => Diagnostic.Error(DiagnosticCode.InvalidResult,
             "The cut's result can't be shown right: the point (1, 2, 3) and others are inside the tool, and its tolerance, 5, is too large to tell."));
         Assert.Equal("The cut's result can't be shown right: how far its points lie from the shapes' boundaries isn't proved closely enough to "
-                     + "tell, and with each distance taken as its search found it, the point (1, 2, 3) and others are inside the tool, and its "
-                     + "tolerance, 5, is too large to tell.", unshown!.Message);
+                     + "tell, and with each such distance read the way that counts most against the result, the point (1, 2, 3) and others "
+                     + "are inside the tool, and its tolerance, 5, is too large to tell.", unshown!.Message);
 
         // Passed both ways: no reading of the unsure figures refuses it
         var both = new BooleanVolumes.Reading();
