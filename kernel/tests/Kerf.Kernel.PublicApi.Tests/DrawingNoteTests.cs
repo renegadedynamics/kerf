@@ -56,7 +56,7 @@ public class DrawingNoteTests
 
         // Outer contours counter-clockwise, holes clockwise: the signed areas sum to the faces' area
         double area = note.Contours.Sum(c => SignedArea(c));
-        Assert.Equal(faces.IntegrateArea(), area, 1e-4 * area);
+        Assert.Equal(faces.IntegrateArea().Value, area, 1e-4 * area);
         Assert.Contains(note.Contours, c => SignedArea(c) < 0); // the holes of e, 0 and the stop's none
         // At its position: left aligned on it, the baseline through it ("0" and "e" overshoot it a little)
         Assert.InRange(note.Bounds.Min.X, 10, 11);

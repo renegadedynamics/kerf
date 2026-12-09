@@ -30,16 +30,16 @@ public class FeatureVolumeCheckTests
 
     private static SurfaceKind Kind(Face face) => face.TryGetSurface(out Surface? s) ? s!.Kind : SurfaceKind.OtherSurface;
 
-    private static Face[] Faces(Shape shape, Func<Face, BoundingBox, bool> pick) => [.. shape.AllFaces().Where(f => pick(f, f.Bounds()))];
+    private static Face[] Faces(Shape shape, Func<Face, BoundingBox, bool> pick) => [.. shape.AllFaces().Where(f => pick(f, f.Bounds().Value))];
 
     private static Face Disc(double x, double y, double z, double r, bool up) =>
         ShapeFactory.FromWire(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(x, y, z),
             up ? Direction3D.UnitZ : new Direction3D(0, 0, -1)), r)).Value]).Value).Value;
 
     private static Face Top(Shape shape, double z) =>
-        shape.AllFaces().First(f => Kind(f) == SurfaceKind.Plane && Math.Abs(f.Bounds().Minimum.Z - z) < 1e-6 && f.Bounds().Size.Z < 1e-6);
+        shape.AllFaces().First(f => Kind(f) == SurfaceKind.Plane && Math.Abs(f.Bounds().Value.Minimum.Z - z) < 1e-6 && f.Bounds().Value.Size.Z < 1e-6);
 
-    private static double Volume(Shape shape) => shape.IntegrateVolume();
+    private static double Volume(Shape shape) => shape.IntegrateVolume().Value;
 
     // The box less a rod of radius 2 through it upright at (5, 5)
     private static readonly double Holed = 1000 - Math.PI * 4 * 10;
@@ -70,7 +70,7 @@ public class FeatureVolumeCheckTests
     {
         // From 14 it stopped at 4 (924.60), from 25 it cut nothing (1000)
         Shape box = Box();
-        Face bottom = box.AllFaces().First(f => f.Bounds().Maximum.Z < 1e-6);
+        Face bottom = box.AllFaces().First(f => f.Bounds().Value.Maximum.Z < 1e-6);
         var made = box.ExtrudeUntil(Disc(5, 5, z, 2, false), new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.Face, Face = bottom, AddMaterial = false });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(Holed, Volume(made.Value.Shape), 1e-6 * 1000);
@@ -105,7 +105,7 @@ public class FeatureVolumeCheckTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         double r1 = 2 + 10 * Math.Tan(taper * Deg);
         Assert.Equal(1000 - Math.PI * 10 / 3 * (4 + 2 * r1 + r1 * r1), Volume(made.Value.Shape), 1e-6 * 1000);
-        Assert.DoesNotContain(made.Value.Shape.AllFaces(), f => Kind(f) == SurfaceKind.Plane && f.Bounds().Size.Z < 1e-6 && f.Bounds().Minimum.Z is > 1e-6 and < 9.99);
+        Assert.DoesNotContain(made.Value.Shape.AllFaces(), f => Kind(f) == SurfaceKind.Plane && f.Bounds().Value.Size.Z < 1e-6 && f.Bounds().Value.Minimum.Z is > 1e-6 and < 9.99);
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class FeatureVolumeCheckTests
     private static Shape Rounded(double a)
     {
         Shape box = Primitives.Box(a, a, 10).Value.Shape;
-        return box.Fillet(box.AllEdges().Where(e => e.Bounds().Size.Z > 9).ToArray(), 2).Value.Shape;
+        return box.Fillet(box.AllEdges().Where(e => e.Bounds().Value.Size.Z > 9).ToArray(), 2).Value.Shape;
     }
 
     // Its section offset inwards by d (a rounded square of side a − 2d, corners 2 − d), integrated over the height for a draft
@@ -448,12 +448,12 @@ public class FeatureVolumeCheckTests
                     Direction3D.UnitZ), i == 0 ? 10 : 7 + 3 * Math.Abs(Math.Sin(i * 0.9)))).Value]).Value);
             }
             Shape loft = Sweeps.Loft(rings).Value.Shape;
-            Face cap = loft.AllFaces().First(f => f.Bounds().Size.Z < 1e-6 && f.Bounds().Maximum.Z < 1e-6);
+            Face cap = loft.AllFaces().First(f => f.Bounds().Value.Size.Z < 1e-6 && f.Bounds().Value.Maximum.Z < 1e-6);
             var capSplit = loft.SplitFaces([(cap, (Shape)ShapeFactory.Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0)).Value)]);
             Assert.True(capSplit.IsSuccess, capSplit.Error?.Message);
-            Face sideFace = loft.AllFaces().First(f => f.Bounds().Size.Z > 1);
+            Face sideFace = loft.AllFaces().First(f => f.Bounds().Value.Size.Z > 1);
             sideFace.TryGetSurface(out Surface? surface);
-            (Interval u, Interval v) = sideFace.UVBounds;
+            (Interval u, Interval v) = sideFace.UVBounds().Value;
             var sideSplit = loft.SplitFaces([(sideFace, (Shape)ShapeFactory.FromCurve(surface!.VIsoCurve(v.Middle), u).Value)]);
             Assert.True(sideSplit.IsSuccess, sideSplit.Error?.Message);
             Assert.Equal(Volume(loft), Volume(sideSplit.Value.Shape), 1e-6 * Volume(loft));
@@ -470,9 +470,9 @@ public class FeatureVolumeCheckTests
                     Direction3D.UnitZ), i == 0 ? 10 : 7 + 3 * Math.Abs(Math.Sin(i * 0.9)))).Value]).Value);
             }
             Shape loft = Sweeps.Loft(rings).Value.Shape;
-            Face cap = loft.AllFaces().First(f => f.Bounds().Size.Z < 1e-6 && f.Bounds().Maximum.Z < 1e-6);
+            Face cap = loft.AllFaces().First(f => f.Bounds().Value.Size.Z < 1e-6 && f.Bounds().Value.Maximum.Z < 1e-6);
             Shape halves = loft.SplitFaces([(cap, (Shape)ShapeFactory.Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0)).Value)]).Value.Shape;
-            Shape[] pieces = [.. halves.AllFaces().Where(f => f.Bounds().Size.Z < 1e-6 && f.Bounds().Maximum.Z < 1e-6).Select(f => (Shape)f)];
+            Shape[] pieces = [.. halves.AllFaces().Where(f => f.Bounds().Value.Size.Z < 1e-6 && f.Bounds().Value.Maximum.Z < 1e-6).Select(f => (Shape)f)];
             Assert.Equal(2, pieces.Length);
             // As the solid holds them, their orientation composed
             Shape Held(Shape s, Shape f) => s.AllSolids()[0].SubShapes<Face>().First(g => g.IsSame(f));

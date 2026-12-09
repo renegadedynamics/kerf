@@ -489,7 +489,7 @@ public class ProjectionTests
         var whole = plate.Fuse(bosses);
         Near(12250 + 80 * Math.PI, whole.Volume, 1e-6);
         Assert.Single(whole.Solids());
-        Near(15, whole.Bounds().Maximum.Z, 1e-9);
+        Near(15, whole.Bounds().Value.Maximum.Z, 1e-9);
     }
 
     private static bool Close2D(Point2D p, Point3D q) => Math.Abs(p.X - q.X) < 1e-9 && Math.Abs(p.Y - q.Y) < 1e-9;

@@ -1890,3 +1890,30 @@ parameter	Kerf.Modeling.Operations.MakeTorus(rotation)	placement	[ruling 10: a f
 parameter	Kerf.Modeling.Wedge.Wedge(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
 parameter	Kerf.Modeling.Operations.MakeWedge(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
 parameter	Kerf.Modeling.AxisExtensions.IsSkew(tolerance)	angularTolerance, linearTolerance	[V4: one number was degrees and a distance; split (coordinator)] R2
+note	[A1b-K] The rows below are unit A1b-K's (decisions 42001 to 42003): signatures, not names. kerf-rename lists them as hand work; kernel/tools/kerf-rename/a1bk-lane.py brings call sites up to them, where the build flags them.
+returns	Kerf.Measurement.MeasureOperations.IntegrateVolume	Result<double>	[A1b-K] decision 42001: .Value for the number; a failure (measurement.accuracy-unconfirmed) was an ArithmeticException
+returns	Kerf.Measurement.MeasureOperations.IntegrateArea	Result<double>	[A1b-K] as IntegrateVolume
+returns	Kerf.Measurement.MeasureOperations.IntegrateLength	Result<double>	[A1b-K] as IntegrateVolume
+returns	Kerf.Measurement.MeasureOperations.CenterOfArea	Result<Point3D>	[A1b-K] as IntegrateVolume
+returns	Kerf.Measurement.MeasureOperations.Bounds	Result<BoundingBox>	[A1b-K] a fit kept past its tolerance is its warning, where it threw
+returns	Kerf.Measurement.MeasureOperations.OrientedBounds	Result<OrientedBox>	[A1b-K] as Bounds
+returns	Kerf.Measurement.MeasureOperations.Intersect	Result<ImmutableArray<LineHit>>	[A1b-K] a mesh that bounds no solid fails (mesh.open, …), where it threw
+returns	Kerf.Measurement.MeasureOperations.Classify	Result<Containment>	[A1b-K] both forms (a face's parameters, a solid's point)
+returns	Kerf.Measurement.MeasureOperations.ClassifyPoint	Result<Containment>	[A1b-K] as Intersect
+returns	Kerf.Measurement.FaceParameterClassifier.Classify	Result<Containment>	[A1b-K] as Bounds
+returns	Kerf.Geometry.Curve3D.ParameterAtLength	Result<double>	[A1b-K] measurement.length-past-end fails, where it threw InvalidOperationException
+returns	Kerf.Topology.EdgeCurve.ParameterAtLength	Result<double>	[A1b-K] as Curve3D.ParameterAtLength
+returns	Kerf.Topology.WireCurve.ParameterAtLength	Result<double>	[A1b-K] as Curve3D.ParameterAtLength
+returns	Kerf.Topology.Face.ToSurface	Result<FaceSurface>	[A1b-K] as Bounds
+returns	Kerf.Topology.Wire.OrderedEdges	Result<ImmutableArray<Edge>>	[A1b-K] as Bounds
+returns	Kerf.Topology.Wire.ToCurve	Result<WireCurve>	[A1b-K] as Bounds
+returns	Kerf.Topology.Face.OuterWire	Kerf.Topology.Face.OuterWire(): Result<Wire>	[A1b-K] decision 42002: a property became a method returning a result; face.OuterWire is face.OuterWire().Value
+returns	Kerf.Topology.Face.UVBounds	Kerf.Topology.Face.UVBounds(): Result<(Interval U, Interval V)>	[A1b-K] as OuterWire
+returns	Kerf.Topology.Edge.TryGetCurveOnFace	Kerf.Topology.Edge.CurveOnFace(face): Result<(Curve2D Curve, Interval Range)?>	[A1b-K] decision 42002: null where the edge has no curve there; a test `TryGetCurveOnFace(f, out c, out r)` becomes `CurveOnFace(f).Value is var (c, r)`, false where null
+returns	Kerf.Topology.Edge.TryGetCurveOnPlane	Kerf.Topology.Edge.CurveOnPlane(plane): Result<(Curve2D Curve, Interval Range)?>	[A1b-K] as TryGetCurveOnFace
+returns	Kerf.Fillets.FilletOperations.FilletRadiusBound	Result<SizeBound?>	[A1b-K] FilletRadiusBound(…)?.Value is FilletRadiusBound(…).Value?.Value
+returns	Kerf.Fillets.FilletOperations.ChamferDistanceBound	Result<SizeBound?>	[A1b-K] as FilletRadiusBound
+returns	Kerf.Healing.HealingOperations.OpenBoundaries	Result<ImmutableArray<Wire>>	[A1b-K] as Bounds
+returns	Kerf.Healing.HealingOperations.ConnectEdges	Result<ImmutableArray<Wire>>	[A1b-K] as Bounds
+returns	Kerf.Exchange.ModelNode.ToShape	Result<Shape>	[A1b-K] as Bounds
+remove	Kerf.Modeling.FaceExtensions.OuterWire	Kerf.Topology.Face.OuterWire().Value	[A1b-K] decision 42002: the kernel's method of the name hides it; one name per concept

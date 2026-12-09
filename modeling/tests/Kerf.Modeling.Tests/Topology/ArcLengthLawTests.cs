@@ -57,7 +57,7 @@ public class ArcLengthLawTests
         double whole = curve.Length;
         foreach (double fraction in new[] { 0.1, 0.25, 0.5, 0.9 })
         {
-            double u = curve.ParameterAtLength(whole * fraction, curve.Range.Minimum);
+            double u = curve.ParameterAtLength(whole * fraction, curve.Range.Minimum).Value;
             Assert.Equal(whole * fraction, Chords(curve, curve.Range.Minimum, u), 5);
             Assert.Equal(whole * fraction, curve.LengthBetween(curve.Range.Minimum, u), 6);
         }

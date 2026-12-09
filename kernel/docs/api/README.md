@@ -532,7 +532,8 @@ records with `Default`, `Result`s for expected failures, `ArgumentException` for
 Where the implementation departs from measurement.md, healing.md, meshing.md and exchange.md (decisions 1533 to 1537):
 - `Length` counts an edge once per face it bounds, as OCCT; `MassOptions.CountSharedSubShapesOnce` counts it once.
 - `FixOptions`' modes are `bool?` (null: OCCT decides, its -1), and its tolerances default to OCCT's (all 1e-7).
-- `ConnectEdges` and `OpenBoundaries` return wires, not results: they can't fail.
+- `ConnectEdges` and `OpenBoundaries` return a result of wires (decision 42001): before 0.11 they returned wires, as they
+  can't fail as OCCT has them, but a fit kept past its tolerance on the way threw; it is the result's warning now.
 - `ShapeMesh.Triangles` index each face's own nodes (one buffer, no copy); `FaceMesh.FirstNode` offsets them. No
   `Triangle` record (the engine has the name; the buffers are int triples). Double nodes are computed on demand.
 - **Faces hold no meshes in the public API** (question 59): no `Face.FromMesh` or `Face.TryGetMesh`. A mesh read from

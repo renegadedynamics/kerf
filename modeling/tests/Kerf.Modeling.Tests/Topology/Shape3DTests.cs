@@ -267,7 +267,7 @@ public class Shape3DTests
         Check.AlmostEqual(1 - Math.Pow(0.5, 3), d.Volume, 5);
 
         // Wire
-        var w = Face.MakeRect(0.5, 0.5).OuterWire();
+        var w = Face.MakeRect(0.5, 0.5).OuterWire().Value;
         d = Block().DraftPrism(null, [w], additive: false);
         Assert.True(d.IsValid);
         Check.AlmostEqual(1 - Math.Pow(0.5, 2), d.Volume, 5);

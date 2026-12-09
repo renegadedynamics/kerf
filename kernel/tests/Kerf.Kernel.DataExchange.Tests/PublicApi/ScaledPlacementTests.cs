@@ -25,16 +25,16 @@ public class ScaledPlacementTests
     {
         Assert.True(shape.Validate().IsValid);
         Assert.All(shape.AllFaces(), f => Assert.Equal(1.0, f.Placement.Transform.ScaleFactor));
-        Assert.Equal(60 * 1.7 * 1.7 * 1.7, shape.IntegrateVolume(), 6);
-        Assert.Equal(Containment.In, shape.ClassifyPoint(Scale * new Point3D(2.9, 3.9, 4.9)));
-        Assert.Equal(Containment.Out, shape.ClassifyPoint(Scale * new Point3D(3.1, 3.9, 4.9)));
+        Assert.Equal(60 * 1.7 * 1.7 * 1.7, shape.IntegrateVolume().Value, 6);
+        Assert.Equal(Containment.In, shape.ClassifyPoint(Scale * new Point3D(2.9, 3.9, 4.9)).Value);
+        Assert.Equal(Containment.Out, shape.ClassifyPoint(Scale * new Point3D(3.1, 3.9, 4.9)).Value);
     }
 
     [Fact]
     public void An_assembly_placed_with_a_scale_gives_its_parts_the_scale_in_their_geometry()
     {
         ModelNode model = ModelNode.Assembly([ModelNode.Part(Box(), "box")], "scaled", new Placement(Scale));
-        AssertScaledBox(model.ToShape());
+        AssertScaledBox(model.ToShape().Value);
     }
 
     [Fact]

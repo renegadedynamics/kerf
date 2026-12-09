@@ -81,7 +81,8 @@ public static class BooleanOperations
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
-        return BooleanVolumes.ToleranceGrowth(arguments, tools, result);
+        // An expected failure on the way is the verdict, an error (decision 42001)
+        return ExpectedFailures.Verdict((arguments, tools, result), static a => BooleanVolumes.ToleranceGrowth(a.arguments, a.tools, a.result));
     }
 
     /// <summary>
@@ -91,7 +92,9 @@ public static class BooleanOperations
     /// within ten times their tolerances, the Boolean made again with those spheres turned so that their poles and
     /// seams lie away from where the inputs cross, with the warning <see cref="BooleanDiagnostics.RetriedWithSpheresTurned"/>, if that passes the check
     /// of volumes and is valid with no edge's tolerance grown so, and no vertex's past twice the given result's; null otherwise
-    /// (decision 2820). Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
+    /// (decision 2820). Where a fit was kept past its tolerance on the way (deciding whether to make it again bounds the
+    /// faces again) and no retried result is given, a failure carrying that warning
+    /// (<see cref="Kerf.Geometry.GeometryDiagnostics.ConversionInexact"/>) instead of null, so the warning is never dropped. Its spherical faces have new seams and poles, so edges and vertices on them differ from the inputs': an
     /// edge may come back split where a new seam crosses it. The kernel's checked Booleans do this themselves; this is for a
     /// caller that makes its own result of them, as Kerf.Modeling does.
     /// </summary>
@@ -100,15 +103,30 @@ public static class BooleanOperations
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
+        // Whether to make it again bounds the inputs' and the result's faces, which can make a curve on a face on the fly: inside
+        // a scope, as every public boundary is (A1b-K reviews 1 and 2, decision 42003). A fit kept past its tolerance there is
+        // carried on what this returns: the retried result's warning, or, where none is given, a failure carrying it
+        using InexactFits.Scope fits = InexactFits.Watch();
         if (OverAPole(arguments, tools, result) is not { } why)
         {
-            return null;
+            return NoneMade(fits, null);
         }
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
-        return made.IsFailure ? (Result<ShapeWithHistory<Shape>>?)null : made;
+        if (made.IsFailure)
+        {
+            return NoneMade(fits, made.Error);
+        }
+        return fits.Recorded.Warning() is { } inexact ? made.WithWarning(inexact) : made;
     }
+
+    // No retried result: null, or, where a fit was kept past its tolerance on the way, a failure carrying it as a warning
+    private static Result<ShapeWithHistory<Shape>>? NoneMade(in InexactFits.Scope fits, Diagnostic? error) =>
+        fits.Recorded.Warning() is { } inexact
+            ? Result<ShapeWithHistory<Shape>>.Failure(error ?? Diagnostic.Error(BooleanDiagnostics.Failed,
+                  "The Boolean wasn't made again with its spheres turned."), [inexact])
+            : (Result<ShapeWithHistory<Shape>>?)null;
 
     // Whether a result that passed the check is made again with the spheres turned (decision 2820), where an input's sphere has a
     // pole: true where its tolerance grew past the margin of tolerance, which a crossing over the pole makes, any edge's or
@@ -152,7 +170,7 @@ public static class BooleanOperations
         {
             return false;
         }
-        Kerf.Geometry.BoundingBox box = result.Bounds(optimal: false);
+        Kerf.Geometry.BoundingBox box = result.BoundsOrThrow(optimal: false);
         return largest > Math.Max(band, Math.Min(2 * vertices, box.IsEmpty ? 0 : SizeOfVertex * box.Minimum.DistanceTo(box.Maximum)));
     }
 
@@ -394,6 +412,12 @@ public static class BooleanOperations
     /// <summary>All of <paramref name="shapes"/> split by each other (OCCT's General Fuse): every piece, shared where
     /// they meet. Never simplified, whatever <see cref="BooleanOptions.Simplify"/> says: unifying would join the pieces again.</summary>
     public static Result<ShapeWithHistory<Shape>> Partition(IReadOnlyList<Shape> shapes, BooleanOptions? options = null,
+                                                 IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // failure and a fit kept past its tolerance its warning, never a throw
+        InexactFits.Watched(() => PartitionWatched(shapes, options, progress, cancellationToken));
+
+    private static Result<ShapeWithHistory<Shape>> PartitionWatched(IReadOnlyList<Shape> shapes, BooleanOptions? options = null,
                                                  IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         options = Unsimplified(options);
@@ -417,7 +441,7 @@ public static class BooleanOperations
         options ??= BooleanOptions.Default;
         var analysis = new ShapeToleranceAnalysis();
         double tolerance = shapes.Max(s => analysis.Tolerance(s, 1));
-        double size = shapes.Max(static s => s.Bounds(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
+        double size = shapes.Max(static s => s.BoundsOrThrow(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
         foreach (double times in FuzzyOfTolerance)
         {
             double fuzzy = times * tolerance;
@@ -471,14 +495,19 @@ public static class BooleanOperations
             return refused;
         }
 
-        // The volumes' check and the closing of gaps run after the Boolean's own scope: watched too (decision 2990)
-        Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => RunSolids(operation, arguments, tools, options, progress, cancellationToken));
-        // A checked Boolean says where its result's tolerance grew far past its inputs' (decision 2955)
-        if (options is not { CheckResult: false } && RuleOf(operation) is not null && made.TryGetValue(out ShapeWithHistory<Shape>? built)
-            && BooleanVolumes.ToleranceGrowth(arguments, tools, built.Shape) is { } grown)
+        // The volumes' check and the closing of gaps run inside the Boolean's scope: watched too (decision 2990); so does the
+        // check of the tolerance's growth, which bounds the result's faces (A1b-K review 1, decision 42003)
+        Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() =>
         {
-            warnings.Add(grown);
-        }
+            Result<ShapeWithHistory<Shape>> solids = RunSolids(operation, arguments, tools, options, progress, cancellationToken);
+            // A checked Boolean says where its result's tolerance grew far past its inputs' (decision 2955)
+            if (options is not { CheckResult: false } && RuleOf(operation) is not null && solids.TryGetValue(out ShapeWithHistory<Shape>? built)
+                && BooleanVolumes.ToleranceGrowth(arguments, tools, built.Shape) is { } grown)
+            {
+                warnings.Add(grown);
+            }
+            return solids;
+        });
         return WithWarnings(made, warnings);
     }
 
@@ -919,7 +948,7 @@ public static class BooleanOperations
             {
                 if (size < 0)
                 {
-                    size = arguments.Concat(tools).Max(static s => s.Bounds(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
+                    size = arguments.Concat(tools).Max(static s => s.BoundsOrThrow(optimal: false) is { IsEmpty: false } box ? box.Minimum.DistanceTo(box.Maximum) : 0);
                 }
                 if (!(fuzzy <= FuzzyOfSize * size))
                 {

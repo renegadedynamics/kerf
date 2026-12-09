@@ -35,7 +35,7 @@ public class DrawMassConfirmTests(ITestOutputHelper output)
     public void A_swept_face_s_area_is_right_to_its_tolerance(string id, double area)
     {
         Shape result = Result(id);
-        double measured = result.IntegrateArea(), reference = result.IntegrateArea(Reference);
+        double measured = result.IntegrateArea().Value, reference = result.IntegrateArea(Reference).Value;
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{id}: {measured:R} at 1e-6, {reference:R} at 1e-10"));
         Assert.Equal(reference, measured, 1e-6 * reference);
         Assert.Equal(area, measured, 1e-6 * area);
@@ -47,7 +47,7 @@ public class DrawMassConfirmTests(ITestOutputHelper output)
     public void An_offset_s_volume_is_right_to_its_tolerance(string id)
     {
         Shape result = Result(id);
-        double measured = result.IntegrateVolume(), reference = result.IntegrateVolume(Reference);
+        double measured = result.IntegrateVolume().Value, reference = result.IntegrateVolume(Reference).Value;
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{id}: {measured:R} at 1e-6, {reference:R} at 1e-10"));
         Assert.Equal(reference, measured, 1e-6 * Math.Abs(reference));
     }

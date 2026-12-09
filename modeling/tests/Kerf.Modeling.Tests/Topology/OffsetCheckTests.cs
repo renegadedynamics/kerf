@@ -31,7 +31,7 @@ public class OffsetCheckTests
 
         Assert.Equal(volume, 100 * Math.PI * Math.Pow(1 + 0.3 * distance, 3), 0.001);
         Assert.Single(offset.Solids());
-        Assert.Equal(volume, offset.AsShape().IntegrateVolume(Measured), 0.001);
+        Assert.Equal(volume, offset.AsShape().IntegrateVolume(Measured).Value, 0.001);
         Assert.Contains(warnings.Messages, m => m.StartsWith("Made with mitred joins", StringComparison.Ordinal));
     }
 
@@ -42,7 +42,7 @@ public class OffsetCheckTests
         var offset = Operations.Offset((Shape)Solid.MakeCone(5, 0, 12), -1);
 
         Assert.True(offset.IsSuccess, offset.ToString());
-        Assert.Equal(107.7566, offset.Value.Shape.IntegrateVolume(Measured), 0.001);
+        Assert.Equal(107.7566, offset.Value.Shape.IntegrateVolume(Measured).Value, 0.001);
         var warning = Assert.Single(offset.Diagnostics);
         Assert.Equal(OffsetDiagnostics.JoinChanged, warning.Code);
     }
@@ -60,7 +60,7 @@ public class OffsetCheckTests
 
         foreach (var made in new[] { cone.Hollow(cone.Faces().Where(GeometryKind.Plane), thickness),
                                      cone.Offset3D(cone.Faces().Where(GeometryKind.Plane), thickness) })
-            Assert.Equal(volume, made.AsShape().IntegrateVolume(Measured), 0.001);
+            Assert.Equal(volume, made.AsShape().IntegrateVolume(Measured).Value, 0.001);
     }
 
     // The inverted cone (its reference radius at its apex) inwards with either join: before, a shape of no volume, or one of
@@ -77,8 +77,8 @@ public class OffsetCheckTests
         var top = cone.Faces().Where(GeometryKind.Plane);
         static double Cone(double h) => Math.PI * 25.0 / 144 * h * h * h / 3;
 
-        Assert.Equal(Cone(12 + 3.6 * distance), cone.Offset3D(null, distance, kind: kind).AsShape().IntegrateVolume(Measured), 1e-6);
-        Assert.Equal(Cone(12) - Cone(12 + 2.6 * distance), cone.Hollow(top, distance, kind: kind).AsShape().IntegrateVolume(Measured), 1e-6);
+        Assert.Equal(Cone(12 + 3.6 * distance), cone.Offset3D(null, distance, kind: kind).AsShape().IntegrateVolume(Measured).Value, 1e-6);
+        Assert.Equal(Cone(12) - Cone(12 + 2.6 * distance), cone.Hollow(top, distance, kind: kind).AsShape().IntegrateVolume(Measured).Value, 1e-6);
     }
 
     // Hollowed outwards with mitres, the inverted cone's thick solid wasn't valid, and ShapeFix made it the cone itself, 314.159,
@@ -94,8 +94,8 @@ public class OffsetCheckTests
         static double Cone(double h) => Math.PI * 25.0 / 144 * h * h * h / 3;
         double wall = Cone(12 + 2.6 * thickness) - Cone(12);
 
-        Assert.Equal(wall, cone.Hollow(top, thickness, kind: JoinKind.Intersection).AsShape().IntegrateVolume(Measured), 1e-6);
-        Assert.Equal(wall, cone.Offset3D(top, thickness, kind: JoinKind.Intersection).AsShape().IntegrateVolume(Measured), 1e-6);
+        Assert.Equal(wall, cone.Hollow(top, thickness, kind: JoinKind.Intersection).AsShape().IntegrateVolume(Measured).Value, 1e-6);
+        Assert.Equal(wall, cone.Offset3D(top, thickness, kind: JoinKind.Intersection).AsShape().IntegrateVolume(Measured).Value, 1e-6);
     }
 
     // Outwards, round joins are right as they are, by Steiner's formula, for both cones and both ways of asking: no warning
@@ -110,8 +110,8 @@ public class OffsetCheckTests
             using var warnings = Warnings.Capture();
             var offset = cone.Offset3D(null, distance);
 
-            Assert.Equal(volume, offset.AsShape().IntegrateVolume(Measured), 0.01);
-            Assert.Equal(volume - 100 * Math.PI, cone.Hollow([], distance).AsShape().IntegrateVolume(Measured), 0.01);
+            Assert.Equal(volume, offset.AsShape().IntegrateVolume(Measured).Value, 0.01);
+            Assert.Equal(volume - 100 * Math.PI, cone.Hollow([], distance).AsShape().IntegrateVolume(Measured).Value, 0.01);
             Assert.Empty(warnings.Messages);
         }
     }

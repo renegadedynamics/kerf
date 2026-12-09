@@ -77,7 +77,7 @@ public class PairDistanceSearchTests
         SurfaceDerivatives d = surface!.Derivatives(u, v, 1);
         Vector3D n = d.DerivativeU.Cross(d.DerivativeV);
         n /= n.Magnitude;
-        if (solid.Classify(d.Point.Translated(n * 0.002)) == Containment.In)
+        if (solid.Classify(d.Point.Translated(n * 0.002)).Value == Containment.In)
         {
             n = -n;
         }

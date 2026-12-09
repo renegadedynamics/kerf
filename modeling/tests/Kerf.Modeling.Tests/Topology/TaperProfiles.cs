@@ -44,7 +44,7 @@ internal static class TaperProfiles
     }
 
     /// <summary>A plate 30 × 20 with a D-shaft's section as its hole.</summary>
-    public static Face PlateWithDHole() => Face.MakeRect(30, 20).MakeHoles([DShaft().OuterWire()]);
+    public static Face PlateWithDHole() => Face.MakeRect(30, 20).MakeHoles([DShaft().OuterWire().Value]);
 
     /// <summary>A 20 × 10 rectangle whose bottom is two edges on one line, split 2 from a corner.</summary>
     public static Face SplitRectangle() =>
@@ -83,7 +83,7 @@ internal static class TaperProfiles
     /// </summary>
     public static Face WithSeamAt(Face face, double fraction)
     {
-        var edge = face.OuterWire().Edges().Single();
+        var edge = face.OuterWire().Value.Edges().Single();
         edge.TryGetCurve(out var basis, out var range);
         var spline = (BSplineCurve3D)basis!;
         var cut = range.Minimum + (range.Maximum - range.Minimum) * fraction;
@@ -112,7 +112,7 @@ internal static class TaperProfiles
     /// <summary>The parameter fraction of <paramref name="face"/>'s one outline curve nearest <paramref name="point"/>.</summary>
     public static double FractionAt(Face face, Point3D point)
     {
-        var edge = face.OuterWire().Edges().Single();
+        var edge = face.OuterWire().Value.Edges().Single();
         edge.TryGetCurve(out var basis, out var range);
         var nearest = basis!.Project(point).OrderBy(p => p.Distance).First();
         return (nearest.Parameter - range.Minimum) / (range.Maximum - range.Minimum);

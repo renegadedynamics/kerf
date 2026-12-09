@@ -183,7 +183,7 @@ public static partial class Bumper
         return f;
     }
 
-    public static Wire OringCentreline() => Off(MouthFace(), P.SEAL_LAND + P.GROOVE_W / 2).Faces()[0].OuterWire();
+    public static Wire OringCentreline() => Off(MouthFace(), P.SEAL_LAND + P.GROOVE_W / 2).Faces()[0].OuterWire().Value;
 
     static Sketch GrooveFace() => Off(MouthFace(), P.SEAL_LAND + P.GROOVE_W) - Off(MouthFace(), P.SEAL_LAND);
 
@@ -548,7 +548,7 @@ public static partial class Bumper
     {
         var pts = new List<(double Y, double Z)>();
         double Dist((double Y, double Z) a, (double Y, double Z) b) => Math.Max(Math.Abs(a.Y - b.Y), Math.Abs(a.Z - b.Z));
-        foreach (var e in s.Faces()[0].OuterWire().Edges())
+        foreach (var e in s.Faces()[0].OuterWire().Value.Edges())
         {
             int n = e.GeomType == GeometryKind.Line ? 1 : Math.Max(4, (int)Math.Ceiling(e.Length / 0.25));
             var along = Enumerable.Range(0, n + 1).Select(i => e.PositionAt(i / (double)n)).Select(p => (p.X, p.Y)).ToList();

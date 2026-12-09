@@ -46,7 +46,7 @@ public class FilletTests
     {
         Solid box = Solid.Box(10, 10, 10).Value;
         Edge edge = box.AllEdges()[0];
-        Assert.Equal(10, box.FilletRadiusBound([edge])?.Value);
+        Assert.Equal(10, box.FilletRadiusBound([edge]).Value?.Value);
         ShapeWithHistory<Shape> rounded = box.Fillet([edge], 10).Value;
         Assert.Equal(5, rounded.Shape.AllFaces().Length);
         Assert.Single(rounded.History.Generated(edge));
@@ -64,9 +64,9 @@ public class FilletTests
     public void A_fillet_limit_on_a_rim_is_what_its_faces_allow_and_on_other_curves_nothing()
     {
         Solid cylinder = Solid.Cylinder(5, 20).Value;
-        Assert.Equal(5, cylinder.FilletRadiusBound(cylinder.AllEdges().Where(e => e.AllVertices().Length == 1))!.Value.Value, 1e-9);
+        Assert.Equal(5, cylinder.FilletRadiusBound(cylinder.AllEdges().Where(e => e.AllVertices().Length == 1)).Value!.Value.Value, 1e-9);
         Solid sphere = Solid.Sphere(5).Value;
-        Assert.Null(sphere.FilletRadiusBound(sphere.AllEdges())?.Value);
+        Assert.Null(sphere.FilletRadiusBound(sphere.AllEdges()).Value?.Value);
     }
 
 
@@ -142,8 +142,8 @@ public class FilletTests
         Wire outline = Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 10, 0), new(0, 10, 0)], closed: true).Value;
         Face face = Face.FromWire(outline).Value;
         Edge[] edges = [.. face.AllEdges()];
-        Edge bottom = edges.First(static e => e.Bounds(optimal: false).Maximum.Y < 1e-3), right = edges.First(static e => e.Bounds(optimal: false).Minimum.X > 9.99);
-        Assert.Equal(100 - 0.5, face.Chamfer2D([(bottom, right)], 1).Value.Shape.IntegrateArea(), 1e-9);
+        Edge bottom = edges.First(static e => e.Bounds(optimal: false).Value.Maximum.Y < 1e-3), right = edges.First(static e => e.Bounds(optimal: false).Value.Minimum.X > 9.99);
+        Assert.Equal(100 - 0.5, face.Chamfer2D([(bottom, right)], 1).Value.Shape.IntegrateArea().Value, 1e-9);
         Result<ShapeWithHistory<Face>> twice = face.Chamfer2D([(bottom, right), (bottom, right)], 1);
         Assert.True(twice.IsFailure);
         Assert.Equal(new DiagnosticCode("fillet.connection-error"), twice.Error!.Code);

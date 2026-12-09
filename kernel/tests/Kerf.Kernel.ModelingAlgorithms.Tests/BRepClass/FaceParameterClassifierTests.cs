@@ -66,9 +66,9 @@ public class FaceParameterClassifierTests
                     // Forwards, then backwards, on the one classifier
                     foreach (Point2D uv in grid.Concat(Enumerable.Reverse(grid)))
                     {
-                        Containment state = classifier.Classify(uv);
+                        Containment state = classifier.Classify(uv).Value;
                         Assert.Equal(Fresh(f, uv, tolerance), state);
-                        Assert.Equal(f.Classify(uv, tolerance), state);
+                        Assert.Equal(f.Classify(uv, tolerance).Value, state);
                         inside += state == Containment.In ? 1 : 0;
                         outside += state == Containment.Out ? 1 : 0;
                     }
@@ -88,7 +88,7 @@ public class FaceParameterClassifierTests
             Containment[] expected = [.. grid.Select(uv => Fresh(face, uv))];
             FaceParameterClassifier classifier = face.ParameterClassifier();
             var states = new Containment[grid.Count * 4];
-            Parallel.For(0, states.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => states[i] = classifier.Classify(grid[i % grid.Count]));
+            Parallel.For(0, states.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => states[i] = classifier.Classify(grid[i % grid.Count]).Value);
             for (int i = 0; i < states.Length; i++)
             {
                 Assert.Equal(expected[i % grid.Count], states[i]);

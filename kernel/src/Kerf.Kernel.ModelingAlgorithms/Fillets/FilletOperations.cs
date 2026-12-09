@@ -477,7 +477,12 @@ public static class FilletOperations
         /// may not be built. Its <see cref="SizeBound.Value"/> is the bound (before 0.11, <c>FilletLimit</c>), with the band within
         /// which a radius is taken as it. Null if the edges say nothing.
         /// </summary>
-        public SizeBound? FilletRadiusBound(IEnumerable<Edge> edges)
+        /// <returns>The bound, or null; an approximation kept past its tolerance on the way is the result's warning (decision
+        /// 2797). Before 0.11 such an approximation threw (decision 42001).</returns>
+        public Result<SizeBound?> FilletRadiusBound(IEnumerable<Edge> edges) =>
+            ExpectedFailures.Run((shape, edges), static a => a.shape.FilletRadiusBoundOrThrow(a.edges));
+
+        private SizeBound? FilletRadiusBoundOrThrow(IEnumerable<Edge> edges)
         {
             KernelArgumentNullException.ThrowIfNull(edges);
             Shape solid = shape.AsShape();
@@ -515,7 +520,12 @@ public static class FilletOperations
         /// <see cref="FilletRadiusBound"/> for a fillet: its <see cref="SizeBound.Value"/> is the bound (before 0.11,
         /// <c>ChamferLimit</c>), with the band within which a length is taken as it. Null if the edges say nothing.
         /// </summary>
-        public SizeBound? ChamferDistanceBound(IEnumerable<Edge> edges)
+        /// <returns>The bound, or null; an approximation kept past its tolerance on the way is the result's warning (decision
+        /// 2797). Before 0.11 such an approximation threw (decision 42001).</returns>
+        public Result<SizeBound?> ChamferDistanceBound(IEnumerable<Edge> edges) =>
+            ExpectedFailures.Run((shape, edges), static a => a.shape.ChamferDistanceBoundOrThrow(a.edges));
+
+        private SizeBound? ChamferDistanceBoundOrThrow(IEnumerable<Edge> edges)
         {
             KernelArgumentNullException.ThrowIfNull(edges);
             Shape solid = shape.AsShape();
@@ -865,7 +875,12 @@ public static class FilletOperations
     {
         /// <summary>The planar face with its corners at <paramref name="vertices"/> rounded to <paramref name="radius"/>
         /// (OCCT's <c>BRepFilletAPI_MakeFillet2d</c>); its history maps each vertex to its new edge.</summary>
-        public Result<ShapeWithHistory<Face>> Fillet2D(IEnumerable<Vertex> vertices, double radius, bool checkResult = true)
+        public Result<ShapeWithHistory<Face>> Fillet2D(IEnumerable<Vertex> vertices, double radius, bool checkResult = true) =>
+            // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+            // failure and a fit kept past its tolerance its warning, never a throw
+            InexactFits.Watched(() => face.Fillet2DWatched(vertices, radius, checkResult));
+
+        private Result<ShapeWithHistory<Face>> Fillet2DWatched(IEnumerable<Vertex> vertices, double radius, bool checkResult = true)
         {
             KernelArgumentNullException.ThrowIfNull(vertices);
             MakerOutcome.Positive(radius, nameof(radius));
@@ -880,7 +895,12 @@ public static class FilletOperations
 
         /// <summary>The planar face with its corners at <paramref name="vertices"/> chamfered by <paramref name="distance"/>
         /// along both edges, or <paramref name="secondDistance"/> along the second.</summary>
-        public Result<ShapeWithHistory<Face>> Chamfer2D(IEnumerable<Vertex> vertices, double distance, double? secondDistance = null, bool checkResult = true)
+        public Result<ShapeWithHistory<Face>> Chamfer2D(IEnumerable<Vertex> vertices, double distance, double? secondDistance = null, bool checkResult = true) =>
+            // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+            // failure and a fit kept past its tolerance its warning, never a throw
+            InexactFits.Watched(() => face.Chamfer2DWatched(vertices, distance, secondDistance, checkResult));
+
+        private Result<ShapeWithHistory<Face>> Chamfer2DWatched(IEnumerable<Vertex> vertices, double distance, double? secondDistance = null, bool checkResult = true)
         {
             KernelArgumentNullException.ThrowIfNull(vertices);
             MakerOutcome.Positive(distance, nameof(distance));
@@ -911,7 +931,12 @@ public static class FilletOperations
         /// </summary>
         /// <exception cref="ArgumentException">The face is null, or a pair's edges don't meet at a vertex.</exception>
         /// <exception cref="ArgumentOutOfRangeException">A distance isn't more than zero.</exception>
-        public Result<ShapeWithHistory<Face>> Chamfer2D(IEnumerable<(Edge First, Edge Second)> corners, double distance, double? secondDistance = null, bool checkResult = true)
+        public Result<ShapeWithHistory<Face>> Chamfer2D(IEnumerable<(Edge First, Edge Second)> corners, double distance, double? secondDistance = null, bool checkResult = true) =>
+            // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+            // failure and a fit kept past its tolerance its warning, never a throw
+            InexactFits.Watched(() => face.Chamfer2DWatched(corners, distance, secondDistance, checkResult));
+
+        private Result<ShapeWithHistory<Face>> Chamfer2DWatched(IEnumerable<(Edge First, Edge Second)> corners, double distance, double? secondDistance = null, bool checkResult = true)
         {
             KernelArgumentNullException.ThrowIfNull(corners);
             MakerOutcome.Positive(distance, nameof(distance));
@@ -966,7 +991,7 @@ public static class FilletOperations
         var found = new List<Diagnostic>();
         foreach ((Edge edge, double along, int count) in Taken(pairs, size.Size, size.Second))
         {
-            double excess = along - Measurement.MeasureOperations.IntegrateLength(edge);
+            double excess = along - Measurement.MeasureOperations.IntegrateLengthOrThrow(edge);
             // Using it up exactly isn't refused here: the face OCCT makes then has two vertices at one point unjoined,
             // which the check of the result refuses, saying so, and which a caller not checking may heal (the modelling
             // layer's chamfer of a 10 by 2 rectangle's short side's corners by 1, healed into a valid face of area 19)
@@ -992,7 +1017,7 @@ public static class FilletOperations
     {
         foreach ((Edge edge, double along, int count) in Taken(pairs, first, second))
         {
-            double length = Measurement.MeasureOperations.IntegrateLength(edge);
+            double length = Measurement.MeasureOperations.IntegrateLengthOrThrow(edge);
             if (along > length + Precision.Confusion())
             {
                 string message = string.Create(CultureInfo.InvariantCulture,
@@ -1206,7 +1231,7 @@ public static class FilletOperations
     // diagnostic: OCCT's failures get their engine.* code, anything else kerf.engine-fault
     internal static bool IsOcctFailure(Exception e) => Refusal.IsFailure(e);
 
-    internal static bool IsPortBug(Exception e) => Diagnostic.IsKernelBug(e);
+    internal static bool IsPortBug(Exception e) => Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e);
 
     /// <summary>
     /// The one composer of a 2D fillet's or chamfer's failure (decision 2884, rounds 9 and 10): the asked size's own
@@ -1357,7 +1382,7 @@ public static class FilletOperations
             any = true;
             reach += a;
         }
-        return any ? reach - Measurement.MeasureOperations.IntegrateLength(edge) : null;
+        return any ? reach - Measurement.MeasureOperations.IntegrateLengthOrThrow(edge) : null;
     }
 
     // How far along an edge from its corner a fillet's arc touches it: the foot on the edge's curve from the arc's centre
@@ -1521,7 +1546,7 @@ public static class FilletOperations
                 {
                     Edge cut = maker.DescendantEdge(e);
                     history.AddModified(e, cut);
-                    double left = Measurement.MeasureOperations.IntegrateLength(cut);
+                    double left = Measurement.MeasureOperations.IntegrateLengthOrThrow(cut);
                     if (left < tolerance)
                     {
                         // What's left of an edge, not the fillet, is under the tolerance: the size all but uses the edge up
@@ -1538,7 +1563,7 @@ public static class FilletOperations
     // An edge shorter than the tolerance, said as the reason a size is too small; null where it isn't
     private static Diagnostic? Short(Edge edge, double tolerance, Vertex corner, string which)
     {
-        double length = Measurement.MeasureOperations.IntegrateLength(edge);
+        double length = Measurement.MeasureOperations.IntegrateLengthOrThrow(edge);
         if (length >= tolerance)
         {
             return null;

@@ -91,7 +91,7 @@ public class ChamferApexTests
         Part hex = Extrude(new RegularPolygon(5, 6), 8).Value;
         ShapeList<Edge> top = TopLoop(hex);
         double apothem = 2.5 * Math.Sqrt(3), area = 37.5 * Math.Sqrt(3);
-        Assert.Equal(4.330127019, hex.Shape.ChamferDistanceBound(top)?.Value);
+        Assert.Equal(4.330127019, hex.Shape.ChamferDistanceBound(top).Value?.Value);
         AtAndAbout(hex, top, 4.330127019, area * (8 - apothem) + area * apothem / 3, 13);
         Assert.Equal("The chamfer with a length of 6 is too large for these 6 edges: the most that fits is 4.330127019, where its edge on a face beside "
                      + "them closes to a point.", Chamfer(hex, top, 6).Error!.Message);

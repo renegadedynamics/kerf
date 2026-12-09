@@ -129,7 +129,7 @@ public class DrawingSightLineTests
                                     + new Vector3D(f.YDirection.X, f.YDirection.Y, f.YDirection.Z) * middle.Y;
             for (int k = 1; k <= 3; k++)
             {
-                Assert.Equal(Containment.In, part.ClassifyPoint(at + z * (far + (near - far) * k / 4)));
+                Assert.Equal(Containment.In, part.ClassifyPoint(at + z * (far + (near - far) * k / 4)).Value);
             }
         }
     }
@@ -193,7 +193,7 @@ public class DrawingSightLineTests
                 Point2D p = e.Curve.Evaluate((e.Curve.FirstParameter + e.Curve.LastParameter) / 2);
                 Point3D at = f.Origin + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * p.X
                                         + new Vector3D(f.YDirection.X, f.YDirection.Y, f.YDirection.Z) * p.Y;
-                ImmutableArray<LineHit> hits = part.Intersect(new Line3D(at - z * 100, f.ZDirection));
+                ImmutableArray<LineHit> hits = part.Intersect(new Line3D(at - z * 100, f.ZDirection)).Value;
                 Assert.Contains(hits, h => Math.Abs(new Vector3D(h.Point.X, h.Point.Y, h.Point.Z).Dot(z) - near) < 1e-6);
             }
         }

@@ -118,7 +118,7 @@ internal sealed class MitredOutline
     // start of each; null if it isn't of lines and arcs, isn't closed, or has a spike
     private static (Side[] Sides, double[] Turns, bool Merged)? Sides(Wire wire)
     {
-        var edges = wire.OrderedEdges().ToList();
+        var edges = wire.OrderedEdges().ValueOrFailure().ToList();
         if (edges.Count == 0 || edges.Any(e => e.GeomType is not (GeometryKind.Line or GeometryKind.Circle)))
             return null;
         var sides = new List<Side>();

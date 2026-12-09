@@ -183,7 +183,7 @@ public class OneSetOfShapesTests
         Assert.Equal(6, box.Volume, 6);
         Assert.Equal(22, box.Area, 6);
         Assert.Equal(Math.PI * 2, Edge.MakeCircle(1).Length, 6);
-        Assert.Equal(6, box.IntegrateVolume(), 6);
+        Assert.Equal(6, box.IntegrateVolume().Value, 6);
     }
 
     [Fact]
@@ -192,12 +192,12 @@ public class OneSetOfShapesTests
         // A face has no volume; integrating gives what its surface bounds
         Face sphereFace = Solid.MakeSphere(1).Faces()[0];
         Assert.Equal(0, sphereFace.Volume);
-        Assert.Equal(4 * Math.PI / 3, sphereFace.IntegrateVolume(), 6);
+        Assert.Equal(4 * Math.PI / 3, sphereFace.IntegrateVolume().Value, 6);
 
         // A compound's counts the solids in it, and its loose faces not at all
         Compound mixed = Compound.Make([Solid.MakeBox(1, 1, 1), sphereFace]);
         Assert.Equal(1, mixed.Volume, 6);
-        Assert.Equal(1 + 4 * Math.PI / 3, mixed.IntegrateVolume(), 6);
+        Assert.Equal(1 + 4 * Math.PI / 3, mixed.IntegrateVolume().Value, 6);
 
         // The other two differ only on nothing: zero, where the kernel refuses
         Assert.Equal(0, default(Face).Area);
@@ -205,7 +205,7 @@ public class OneSetOfShapesTests
         KernelAssert.Throws<ArgumentException>(() => default(Face).IntegrateArea());
         KernelAssert.Throws<ArgumentException>(() => default(Edge).IntegrateLength());
         Assert.Equal(4 * Math.PI, sphereFace.Area, 6);
-        Assert.Equal(sphereFace.Area, sphereFace.IntegrateArea(), 12);
+        Assert.Equal(sphereFace.Area, sphereFace.IntegrateArea().Value, 12);
     }
 
     [Fact]

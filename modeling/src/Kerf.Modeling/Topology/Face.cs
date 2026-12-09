@@ -95,12 +95,12 @@ public static partial class FaceExtensions
                 }
                 else
                 {
-                    var outer = self.OuterWire();
+                    var outer = self.OuterWire().ValueOrFailure();
                     var shapeEdges = outer.Edges();
                     IEnumerable<Edge> edges = shapeEdges;
                     if (shapeEdges.Any(e => e.GeomType != GeometryKind.Line))
                     {
-                        var corners = (self.IsEmpty ? OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self, optimal: false)).DistinctCorners;
+                        var corners = (self.IsEmpty ? OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self, optimal: false).ValueOrFailure()).DistinctCorners;
                         edges = edges.Concat(Enumerable.Range(0, 4).Select(i => Edge.MakeLine(corners[i], corners[(i + 1) % 4])));
                     }
                     crossDirs = [.. edges.SelectMany(e => new[] { 0.0, 0.5, 1.0 }.Select(p => (e.PositionAt(p) - cog).Normalized()))];
@@ -191,8 +191,8 @@ public static partial class FaceExtensions
             {
                 if (self.IsEmpty)
                     throw new InvalidOperationException("an empty face has no convexity");
-                var surface = self.ToSurface();
-                var (uMin, uMax, vMin, vMax) = self.UVBounds();
+                var surface = self.ToSurface().ValueOrFailure();
+                var (uMin, uMax, vMin, vMax) = self.ParameterRange();
                 double[] fractions = [0.15, 0.5, 0.85];
                 var kinds = new HashSet<Convexity>();
                 foreach (var uf in fractions)
@@ -314,7 +314,7 @@ public static partial class FaceExtensions
             {
                 if (self.GeomType != GeometryKind.Torus)
                     return null;
-                self.ToSurface().TryGetTorus(out var torus);
+                self.ToSurface().ValueOrFailure().TryGetTorus(out var torus);
                 return (torus.MajorRadius, torus.MinorRadius);
             }
         }
@@ -326,7 +326,7 @@ public static partial class FaceExtensions
             {
                 if (self.IsEmpty)
                     return null;
-                var adaptor = self.ToSurface();
+                var adaptor = self.ToSurface().ValueOrFailure();
                 switch (self.GeomType)
                 {
                     case GeometryKind.Cylinder:
@@ -361,7 +361,7 @@ public static partial class FaceExtensions
             {
                 if (self.GeomType != GeometryKind.Cone)
                     return null;
-                self.ToSurface().TryGetCone(out var cone);
+                self.ToSurface().ValueOrFailure().TryGetCone(out var cone);
                 return cone.SemiAngle;
             }
         }
@@ -376,10 +376,10 @@ public static partial class FaceExtensions
             return surface!;
         }
 
-        internal (double UMin, double UMax, double VMin, double VMax) UVBounds()
+        internal (double UMin, double UMax, double VMin, double VMax) ParameterRange()
         {
             self.NeedsGeometry("surface");
-            var (u, v) = self.UVBounds;
+            var (u, v) = self.UVBounds().ValueOrFailure();
             return (u.Minimum, u.Maximum, v.Minimum, v.Maximum);
         }
 
@@ -404,7 +404,7 @@ public static partial class FaceExtensions
         public Vector3D NormalAt(double u, double v)
         {
             self.NeedsGeometry("normal");
-            var (u0, u1, v0, v1) = self.UVBounds();
+            var (u0, u1, v0, v1) = self.ParameterRange();
             return self.NormalAtParameters(u0 + u * (u1 - u0), v0 + v * (v1 - v0));
         }
 
@@ -443,12 +443,12 @@ public static partial class FaceExtensions
             double scale = 1.0;
             if (normalize)
             {
-                var (uMin, uMax, vMin, vMax) = self.UVBounds();
+                var (uMin, uMax, vMin, vMax) = self.ParameterRange();
                 u = uMin + u * (uMax - uMin);
                 v = vMin + v * (vMax - vMin);
                 scale = Math.Pow(uMax - uMin, uOrder) * Math.Pow(vMax - vMin, vOrder);
             }
-            var d = self.ToSurface().Derivative(u, v, uOrder, vOrder);
+            var d = self.ToSurface().ValueOrFailure().Derivative(u, v, uOrder, vOrder);
             return d * scale;
         }
 
@@ -467,7 +467,7 @@ public static partial class FaceExtensions
             if (separation > Constants.Tolerance)
                 throw new ArgumentException($"point ({point.Describe()}) is {separation} from the face's surface");
             double u = uv.X, v = uv.Y;
-            var (uMin, uMax, vMin, vMax) = self.UVBounds();
+            var (uMin, uMax, vMin, vMax) = self.ParameterRange();
             if (surface.IsUPeriodic)
             {
                 var period = surface.UPeriod;
@@ -493,7 +493,7 @@ public static partial class FaceExtensions
         public Placement PlacementAt(double u, double v, Vector3D? xDirection = null)
         {
             self.NeedsGeometry("placement");
-            var (uMin, uMax, vMin, vMax) = self.UVBounds();
+            var (uMin, uMax, vMin, vMax) = self.ParameterRange();
             return self.PlacementAtParameters(uMin + u * (uMax - uMin), vMin + v * (vMax - vMin), xDirection);
         }
 
@@ -522,27 +522,24 @@ public static partial class FaceExtensions
 
         // ---- Wires ----
 
-        /// <summary>The perimeter wire.</summary>
-        public Wire OuterWire()
-        {
-            self.NeedsGeometry("outer wire");
-            return (Wire)self.OuterWire;
-        }
+        // The perimeter wire is the kernel's Face.OuterWire(), a result since 0.11 (kernel decision 42002): this layer's
+        // extension of the same name, which the kernel's method now hides, is gone (one name per concept)
 
         /// <summary>The hole wires.</summary>
         public ShapeList<Wire> InnerWires()
         {
             if (self.IsEmpty)
                 return [];
-            var outer = self.OuterWire();
+            self.NeedsGeometry("outer wire");
+            var outer = self.OuterWire().ValueOrFailure();
             return new ShapeList<Wire>(self.Wires().Where(w => !w.IsSame(outer)));
         }
 
         /// <summary>Whether this planar face lies in <paramref name="frame"/>.</summary>
         public bool IsCoplanar(Frame3D frame)
         {
-            var (u0, _, v0, _) = self.UVBounds();
-            var pnt = self.ToSurface().Evaluate(u0, v0);
+            var (u0, _, v0, _) = self.ParameterRange();
+            var pnt = self.ToSurface().ValueOrFailure().Evaluate(u0, v0);
             var normal = TopoUtil.FaceNormalVector(self, u0, v0);
             return frame.Contains(pnt) && 1 - Math.Abs(frame.ZDirection.Dot(normal)) < Constants.Tolerance;
         }
@@ -625,7 +622,7 @@ public static partial class FaceExtensions
             var wires = new List<Wire>();
             // The face is what the edit started from: a record from nothing would call its trimmed sides new
             var record = new ModelHistory([self]);
-            foreach (var wire in new[] { self.OuterWire() }.Concat(self.InnerWires()))
+            foreach (var wire in new[] { self.OuterWire().ValueOrFailure() }.Concat(self.InnerWires()))
             {
                 var wireVertices = wire.Vertices();
                 var inWire = list.Where(v => wireVertices.Any(wv => wv.IsSame(v))).ToList();

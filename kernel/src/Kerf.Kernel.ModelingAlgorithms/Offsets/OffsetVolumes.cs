@@ -50,19 +50,11 @@ public static class OffsetVolumes
         {
             return refused;
         }
-        try
-        {
-            return Checked(input, distance, join, result, operationName, isWall);
-        }
-        catch (Kerf.Engine.Foundation.UnconfirmedMeasureException e)
-        {
-            return e.Diagnostic;
-        }
-        catch (Kerf.Engine.Foundation.UndecidedPointException e)
-        {
-            // A point the check needs that the classifier couldn't decide: it can't vouch for the result (decision 2941)
-            return e.Diagnostic;
-        }
+        // A volume or centre it needs that couldn't be confirmed, a point it needs that the classifier couldn't decide (decision
+        // 2941), or a fit kept past its tolerance where nothing watches (decision 42001): it can't vouch for the result, so that
+        // is its verdict
+        return ExpectedFailures.Verdict((input, distance, join, result, operationName, isWall),
+            static a => Checked(a.input, a.distance, a.join, a.result, a.operationName, a.isWall));
     }
 
     /// <summary>
@@ -117,8 +109,10 @@ public static class OffsetVolumes
         {
             return refused;
         }
-        return OffsetReach.Check(input, distance, join, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, operationName,
-                                 cancellationToken);
+        // An expected failure on the way is the verdict, an error (decision 42001)
+        return ExpectedFailures.Verdict((input, distance, join, result, openings, operationName, cancellationToken), static a =>
+            OffsetReach.Check(a.input, a.distance, a.join, a.result, a.openings, a.openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
+                              a.operationName, a.cancellationToken));
     }
 
     private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall)
@@ -133,13 +127,13 @@ public static class OffsetVolumes
             return Wrong(what, FormattableString.Invariant($"from a solid it made a {result.Type}, with no solid in it"));
         }
 
-        BoundingBox inputBox = input.Bounds(optimal: false), resultBox = result.Bounds(optimal: false);
+        BoundingBox inputBox = input.BoundsOrThrow(optimal: false), resultBox = result.BoundsOrThrow(optimal: false);
         if (inputBox.IsEmpty || resultBox.IsEmpty)
         {
             return null;
         }
 
-        double before = input.IntegrateVolume(Measured), after = result.IntegrateVolume(Measured);
+        double before = input.IntegrateVolumeOrThrow(Measured), after = result.IntegrateVolumeOrThrow(Measured);
         if (!double.IsFinite(before) || before <= 0)
         {
             return null;
@@ -182,7 +176,7 @@ public static class OffsetVolumes
     /// having no volume to compare, gets alone, its reach worked out from its geometry (decision 2709).</summary>
     internal static Diagnostic? ThickeningReaches(Shape input, double reach, Shape result, string what)
     {
-        BoundingBox inputBox = input.Bounds(optimal: false), resultBox = result.Bounds(optimal: false);
+        BoundingBox inputBox = input.BoundsOrThrow(optimal: false), resultBox = result.BoundsOrThrow(optimal: false);
         if (inputBox.IsEmpty || resultBox.IsEmpty)
         {
             return null;
@@ -203,7 +197,7 @@ public static class OffsetVolumes
             // encloses the result; the input's tight box is sampled, so may fall short of the input, which can only refuse a
             // result that is right, loudly, never pass one that is wrong. With no tight box of the input, the loose refusal
             // stands
-            BoundingBox tightIn = input.Bounds(optimal: true);
+            BoundingBox tightIn = input.BoundsOrThrow(optimal: true);
             if (tightIn.IsEmpty)
             {
                 return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches past its input's box grown by {reach:G4}"));

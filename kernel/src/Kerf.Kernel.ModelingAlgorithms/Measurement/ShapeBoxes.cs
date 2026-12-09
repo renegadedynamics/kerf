@@ -101,7 +101,14 @@ internal static class ShapeBoxes
     /// <summary>The box asked, as far as it is proven: known, an enclosure or unknown, with what fell back.</summary>
     internal static ShapeBox Asked(Shape shape, bool optimal, bool useTriangulation)
     {
-        (BoundingBox box, Diagnostic? fellBack) = Watched(shape, optimal, useTriangulation);
+        (BoundingBox box, Diagnostic? fellBack, Diagnostic? inexact) = Watched(shape, optimal, useTriangulation);
+        if (inexact is not null)
+        {
+            // Kerf (decision 42001): a fit kept past its tolerance on the way, which threw before 0.11, leaves the box unproven
+            // (a curve on a face approximated off it bounds the face's parameters off): unknown, saying so, never a figure
+            return ShapeBox.Unknown(inexact);
+        }
+
         if (ShapeBox.IsFinite(box))
         {
             return fellBack is null ? ShapeBox.Known(box) : box.IsEmpty ? ShapeBox.Unknown(fellBack) : ShapeBox.Of(box, fellBack);
@@ -111,8 +118,8 @@ internal static class ShapeBoxes
         if (optimal)
         {
             // The tight box isn't finite: the loose one, where that is, holds the shape all the same
-            (BoundingBox loose, _) = Watched(shape, optimal: false, useTriangulation);
-            if (!loose.IsEmpty && ShapeBox.IsFinite(loose))
+            (BoundingBox loose, _, Diagnostic? looseInexact) = Watched(shape, optimal: false, useTriangulation);
+            if (looseInexact is null && !loose.IsEmpty && ShapeBox.IsFinite(loose))
             {
                 return ShapeBox.Of(loose, reason);
             }
@@ -121,12 +128,14 @@ internal static class ShapeBoxes
         return ShapeBox.Unknown(reason);
     }
 
-    // The plain box, and the kernel's warning where a face fell back, heard alone
-    private static (BoundingBox Box, Diagnostic? FellBack) Watched(Shape shape, bool optimal, bool useTriangulation)
+    // The plain box, the kernel's warning where a face fell back, heard alone, and the warning of a fit kept past its
+    // tolerance on the way (decision 2793), watched for here as at every public boundary (decision 42001)
+    private static (BoundingBox Box, Diagnostic? FellBack, Diagnostic? Inexact) Watched(Shape shape, bool optimal, bool useTriangulation)
     {
         using BoxFallbacks.AloneScope watched = BoxFallbacks.WatchAlone();
-        BoundingBox box = MeasureOperations.Bounds(shape, optimal, useTriangulation);
-        return (box, watched.Recorded.Warning());
+        using InexactFits.Scope fits = InexactFits.Watch();
+        BoundingBox box = MeasureOperations.BoundsOrThrow(shape, optimal, useTriangulation);
+        return (box, watched.Recorded.Warning(), fits.Recorded.Warning());
     }
 
     /// <summary>

@@ -78,7 +78,7 @@ public class TopologyDirectTests
         Assert.True(s.Equals(s));
         Assert.True(s.SharesGeometryWith(s.Located(Away)));
         Assert.True(s.Located(Away).Placement == Away);
-        Assert.Equal(8, s.Located(Away).IntegrateVolume(), 7);
+        Assert.Equal(8, s.Located(Away).IntegrateVolume().Value, 7);
         Assert.False(s != Same(s));
 
         Assert.NotEqual(face.Orientation, face.WithComplementedOrientation().Orientation);
@@ -112,7 +112,7 @@ public class TopologyDirectTests
         Assert.True(cs.SharesGeometryWith(cs.Located(Away)));
         Assert.Equal(Orientation.Internal, cs.Oriented(Orientation.Internal).Orientation);
         Assert.True(cs.Located(Away).Placement == Away);
-        Assert.Equal(16, cs.Moved(Away).IntegrateVolume(), 7);
+        Assert.Equal(16, cs.Moved(Away).IntegrateVolume().Value, 7);
         Assert.False(cs != Same(cs));
     }
 
@@ -178,7 +178,7 @@ public class TopologyDirectTests
     public void A_face_s_surface_says_what_it_is_and_its_curvature()
     {
         Solid sphere = Solid.Sphere(2).Value;
-        var onSphere = sphere.AllFaces()[0].ToSurface();
+        var onSphere = sphere.AllFaces()[0].ToSurface().Value;
         Assert.Equal(sphere.AllFaces()[0], onSphere.Face);
         Assert.True(onSphere.TryGetSphere(out Sphere3D gotSphere));
         Assert.Equal(2, gotSphere.Radius, 12);
@@ -190,19 +190,19 @@ public class TopologyDirectTests
         Assert.Equal(1, curvature.Normal.ToVector().Magnitude, 9);
 
         Solid cone = Solid.Cone(2, 1, 3).Value;
-        Face side = cone.AllFaces().First(f => f.ToSurface().TryGetCone(out _));
-        Assert.True(side.ToSurface().TryGetCone(out Cone3D gotCone));
+        Face side = cone.AllFaces().First(f => f.ToSurface().Value.TryGetCone(out _));
+        Assert.True(side.ToSurface().Value.TryGetCone(out Cone3D gotCone));
         Assert.Equal(2, gotCone.ReferenceRadius, 9);
 
         Solid torus = Solid.Torus(5, 1).Value;
-        Assert.True(torus.AllFaces()[0].ToSurface().TryGetTorus(out Torus3D gotTorus));
+        Assert.True(torus.AllFaces()[0].ToSurface().Value.TryGetTorus(out Torus3D gotTorus));
         Assert.Equal(5, gotTorus.MajorRadius, 12);
         Assert.Equal(1, gotTorus.MinorRadius, 12);
 
         // a cylinder bends one way only, by one over its radius
         Solid cylinder = Solid.Cylinder(2, 3).Value;
-        Face round = cylinder.AllFaces().First(f => f.ToSurface().TryGetCylinder(out _));
-        Assert.True(round.ToSurface().TryGetCurvature(1, 1, 1e-7, out SurfaceCurvature bent));
+        Face round = cylinder.AllFaces().First(f => f.ToSurface().Value.TryGetCylinder(out _));
+        Assert.True(round.ToSurface().Value.TryGetCurvature(1, 1, 1e-7, out SurfaceCurvature bent));
         Assert.Equal(0, Math.Min(Math.Abs(bent.Minimum), Math.Abs(bent.Maximum)), 7);
         Assert.Equal(0.5, Math.Max(Math.Abs(bent.Minimum), Math.Abs(bent.Maximum)), 7);
     }
@@ -214,7 +214,7 @@ public class TopologyDirectTests
     {
         Wire outline = Wire.FromEdges([Edge.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 10, 1))).Value]).Value;
         Face floor = Face.FromWire(outline).Value;
-        Assert.Equal(Math.PI * 10, floor.IntegrateArea(), 5);
+        Assert.Equal(Math.PI * 10, floor.IntegrateArea().Value, 5);
         // the true perimeter, by a fine polygon, is the edge's length
         const int pieces = 200_000;
         double perimeter = 0;
@@ -223,7 +223,7 @@ public class TopologyDirectTests
             double t = (i + 0.5) / pieces * 2 * Math.PI;
             perimeter += Math.Sqrt(100 * Math.Sin(t) * Math.Sin(t) + Math.Cos(t) * Math.Cos(t)) * 2 * Math.PI / pieces;
         }
-        Assert.Equal(perimeter, outline.IntegrateLength(), 6);
+        Assert.Equal(perimeter, outline.IntegrateLength().Value, 6);
     }
 
     // ---- Meshes ----
@@ -292,11 +292,11 @@ public class TopologyDirectTests
     {
         Solid box = Solid.Box(4, 4, 4).Value;
         var sharp = new OffsetOptions { Join = JoinKind.Intersection };
-        Assert.Equal(6 * 6 * 6, box.Offset(1, sharp).Value.Shape.IntegrateVolume(), 5);
-        Assert.Equal(2 * 2 * 2, box.Offset(-1, sharp).Value.Shape.IntegrateVolume(), 5);
+        Assert.Equal(6 * 6 * 6, box.Offset(1, sharp).Value.Shape.IntegrateVolume().Value, 5);
+        Assert.Equal(2 * 2 * 2, box.Offset(-1, sharp).Value.Shape.IntegrateVolume().Value, 5);
         // rounded corners: the box, slabs, quarter cylinders and an eighth of a sphere at each corner
         double rounded = 64 + 6 * 16 + 12 * 4 * Math.PI / 4 + 4.0 / 3 * Math.PI;
-        Assert.Equal(rounded, box.Offset(1).Value.Shape.IntegrateVolume(), 3);
+        Assert.Equal(rounded, box.Offset(1).Value.Shape.IntegrateVolume().Value, 3);
     }
 
     // ---- Fill ----
@@ -336,6 +336,6 @@ public class TopologyDirectTests
         // from z = 10 through z = 5 to z = 0: twice the size
         var projected = ShapeProjections.Project(square, floor, new Point3D(0, 0, 10)).Value;
         Assert.NotEmpty(projected);
-        Assert.Equal(4 * 4, projected.Sum(w => w.IntegrateLength()), 6);
+        Assert.Equal(4 * 4, projected.Sum(w => w.IntegrateLength().Value), 6);
     }
 }

@@ -100,7 +100,7 @@ public class FilletReseamTests
         Shape input = Tube(0);
         Shape remade = FilletLimits.ReseamedForTests(input, [.. Window(input).Select(e => new EdgeFillet(e, 1))])!.Value;
         Assert.True(remade.Validate().IsValid);
-        Assert.Equal(input.IntegrateVolume(Precise), remade.IntegrateVolume(Precise), 1e-9);
+        Assert.Equal(input.IntegrateVolume(Precise).Value, remade.IntegrateVolume(Precise).Value, 1e-9);
         Assert.Equal(input.AllFaces().Length, remade.AllFaces().Length);
         foreach (Face face in remade.AllFaces().Where(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Cylinder))
         {
@@ -206,7 +206,7 @@ public class FilletReseamTests
         // The same solid, remade
         Shape remade = FilletLimits.ReseamedForTests(input, [.. edges.Select(e => new EdgeFillet(e, radius))])!.Value;
         Assert.True(remade.Validate().IsValid);
-        Assert.Equal(input.IntegrateVolume(Precise), remade.IntegrateVolume(Precise), 1e-9);
+        Assert.Equal(input.IntegrateVolume(Precise).Value, remade.IntegrateVolume(Precise).Value, 1e-9);
         Assert.Equal(input.AllFaces().Length, remade.AllFaces().Length);
 
         // ChFi3d alone fails here
@@ -252,8 +252,8 @@ public class FilletReseamTests
         }
         reference.Build();
         Assert.True(reference.IsDone);
-        double area = blends.Sum(f => ((Shape)f).IntegrateArea(Precise));
-        Assert.Equal(reference.Shape().IntegrateVolume(Precise), shape.IntegrateVolume(Precise), 0.1 * Approximation * area);
+        double area = blends.Sum(f => ((Shape)f).IntegrateArea(Precise).Value);
+        Assert.Equal(reference.Shape().IntegrateVolume(Precise).Value, shape.IntegrateVolume(Precise).Value, 0.1 * Approximation * area);
         foreach (Edge edge in edges)
         {
             Assert.True(made.History.IsRemoved(edge));
@@ -275,7 +275,7 @@ public class FilletReseamTests
         Assert.Empty(EdgeCrossings.All(input, made.Value.Shape));
 
         Shape clear = Other("ends", 3 * Math.PI / 4);
-        Assert.Equal(clear.Fillet(Asked("ends", clear), 1).Value.Shape.IntegrateVolume(Precise), made.Value.Shape.IntegrateVolume(Precise), 1e-6);
+        Assert.Equal(clear.Fillet(Asked("ends", clear), 1).Value.Shape.IntegrateVolume(Precise).Value, made.Value.Shape.IntegrateVolume(Precise).Value, 1e-6);
     }
 
     private static void Proved(Shape input, Edge[] edges, double radius)
@@ -327,11 +327,11 @@ public class FilletReseamTests
         }
         reference.Build();
         Assert.True(reference.IsDone);
-        double area = blends.Sum(f => ((Shape)f).IntegrateArea(Precise));
-        Assert.Equal(reference.Shape().IntegrateVolume(Precise), shape.IntegrateVolume(Precise), Approximation * area);
+        double area = blends.Sum(f => ((Shape)f).IntegrateArea(Precise).Value);
+        Assert.Equal(reference.Shape().IntegrateVolume(Precise).Value, shape.IntegrateVolume(Precise).Value, Approximation * area);
 
         // And the convention's own volume, which owes nothing to ChFi3d (unit 15T4): to a tenth of that
-        Assert.Equal(Expected(radius), shape.IntegrateVolume(Precise), 0.1 * Approximation * area);
+        Assert.Equal(Expected(radius), shape.IntegrateVolume(Precise).Value, 0.1 * Approximation * area);
         foreach (Edge edge in edges)
         {
             Assert.True(made.History.IsRemoved(edge));

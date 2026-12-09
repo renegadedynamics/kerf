@@ -62,7 +62,7 @@ public class GalleryTests(ITestOutputHelper output)
         grill -= Placement.Translation(0, 3) * new GridPlacements(0, 0.8, 1, 4) * new SlotOverall(10, 0.5);
         body += Extrude(Frame3D.XZ.Offset(-front - 0.5) * grill, 2).Value;
         Face grillFace = body.Faces().OrderBy(Axis3D.YAxis)[^1];
-        body = Fillet(body, grillFace.OuterWire().Edges(), 0.2).Value;
+        body = Fillet(body, grillFace.OuterWire().Value.Edges(), 0.2).Value;
 
         // The bumper: an elliptical arc thickened to 2 and extruded 1 each way, every edge rounded
         Point3D frontCentre = body.Edges().GroupBy(Axis3D.ZAxis)[0].OrderBy(Axis3D.YAxis)[^1].PositionAt(0.5) - new Vector3D(0, 3, 0);
@@ -135,7 +135,7 @@ public class GalleryTests(ITestOutputHelper output)
         cap = Fillet(cap, cap.Edges().Between(Axis3D.ZAxis, 0, 30, includeMinimum: false), 1).Value;
         cap -= Scale(cap, new Vector3D(0.925, 0.925, 0.85));
         Face section = Section(cap, Frame3D.XY.Offset(4)).Value.Faces()[0];
-        Vector3D inside = section.InnerWires()[0].Bounds().Size;
+        Vector3D inside = section.InnerWires()[0].Bounds().Value.Size;
         Sketch ribs = new Rectangle(inside.X, 0.5) + new Rectangle(0.5, inside.Y) + new Circle(5.51 / 2);
         cap += Extrude(Placement.Translation(0, 0, 4) * ribs, Until.Next, cap).Value;
         Sketch socket = new Circle(5.5 / 2) - new Rectangle(4.1, 1.17) - new Rectangle(1.17, 4.1);
@@ -521,7 +521,7 @@ public class GalleryTests(ITestOutputHelper output)
         Part port = Extrude(widened, 7, new ModelExtrudeOptions { Direction = new Vector3D(0, 0.15, 1) }).Value;
         var portTop = port.Edges().GroupBy(Axis3D.ZAxis)[^1].GroupBy(Axis3D.XAxis).Skip(1).SelectMany(g => g).ToList();
         // The guard's figure at corners of 1.2 (the truth, 1.1736, is the ellipse's 1.2/1.0225)
-        Assert.InRange(port.Shape.FilletRadiusBound(portTop)!.Value.Value, 1.0334, 1.0335);
+        Assert.InRange(port.Shape.FilletRadiusBound(portTop).Value!.Value.Value, 1.0334, 1.0335);
         Assert.True(Fillet(port, portTop, 1).IsSuccess);
     }
 

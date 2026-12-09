@@ -156,7 +156,7 @@ public class TopologyReferenceTests
         // Boxes come from the same OCCT algorithms, so they agree closely; areas and volumes to the precision asked for, as build123d integrates by the fixed default
         Close(expected.GetProperty("volume").GetDouble(), shape.Volume, "volume", 1e-6);
         Close(expected.GetProperty("area").GetDouble(), shape.Area, "area", 1e-6);
-        var box = shape.Bounds();
+        var box = shape.Bounds().Value;
         if (LooserUntilProved.TryGetValue(name, out var looser))
         {
             // Kerf (decision 2977): a box larger than build123d's where the cut of a side back to the face's edges isn't

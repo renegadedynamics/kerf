@@ -52,7 +52,7 @@ public class ShapeBoxTests
 
                 Assert.Equal(ShapeBoxKind.Known, box.Kind);
                 Assert.Null(box.Reason);
-                Assert.Equal(shape.Bounds(optimal), box.Box);
+                Assert.Equal(shape.Bounds(optimal).Value, box.Box);
                 Assert.Equal(box.Box, box.Enclosure);
                 Assert.True(box.TryGetBox(out BoundingBox got) && got == box.Box);
             }
@@ -83,7 +83,7 @@ public class ShapeBoxTests
         Assert.False(box.IsKnown);
         Assert.Equal(MeasurementDiagnostics.BoxFallback, box.Reason!.Code);
         Assert.True(box.Reason.TryGetValue("faces", out double faces) && faces == 1);
-        Assert.Equal(face.Bounds(optimal: false), box.Enclosure);
+        Assert.Equal(face.Bounds(optimal: false).Value, box.Enclosure);
         Assert.True(box.TryGetEnclosure(out BoundingBox enclosure) && enclosure == box.Enclosure);
         Assert.False(box.TryGetBox(out _));
         AssertUnknownThrown(() => box.Box);
@@ -143,14 +143,14 @@ public class ShapeBoxTests
         Face face = Sphere();
         var moved = face.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(100, 0, 0))));
         ShapeBox here = face.CheckedBounds(optimal: true), there = moved.CheckedBounds(optimal: true);
-        Assert.Equal(face.Bounds(optimal: true), here.Box);
-        Assert.Equal(moved.Bounds(optimal: true), there.Box);
+        Assert.Equal(face.Bounds(optimal: true).Value, here.Box);
+        Assert.Equal(moved.Bounds(optimal: true).Value, there.Box);
         Assert.NotEqual(here.Box, there.Box);
         // Asked again, each is its own still, past the four placements a shape keeps
         for (int k = 0; k < 8; k++)
         {
             var at = face.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(10 * k, 0, 0))));
-            Assert.Equal(at.Bounds(optimal: true), at.CheckedBounds(optimal: true).Box);
+            Assert.Equal(at.Bounds(optimal: true).Value, at.CheckedBounds(optimal: true).Box);
         }
 
         Assert.Equal(here, face.CheckedBounds(optimal: true));
@@ -166,21 +166,21 @@ public class ShapeBoxTests
         Face face = Sphere();
         Assert.True(face.TShape()!.IsFrozen);
         var steady = face.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, 7))));
-        Assert.Equal(steady.Bounds(optimal: true), steady.CheckedBounds(optimal: true).Box);
+        Assert.Equal(steady.Bounds(optimal: true).Value, steady.CheckedBounds(optimal: true).Box);
         var moves = new List<Shape>();
         for (int k = 0; k < 12; k++)
         {
             // A new Placement each time, as a caller rebuilding a node makes
             var moved = face.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(10 * k, 0, 0))));
             moves.Add(moved);
-            Assert.Equal(moved.Bounds(optimal: true), moved.CheckedBounds(optimal: true).Box);
+            Assert.Equal(moved.Bounds(optimal: true).Value, moved.CheckedBounds(optimal: true).Box);
             Assert.True(ShapeBoxes.IsKept(moved, optimal: true, useTriangulation: false), $"move {k}");
             Assert.True(ShapeBoxes.IsKept(steady, optimal: true, useTriangulation: false), $"steady after move {k}");
-            Assert.Equal(steady.Bounds(optimal: true), steady.CheckedBounds(optimal: true).Box);
+            Assert.Equal(steady.Bounds(optimal: true).Value, steady.CheckedBounds(optimal: true).Box);
         }
 
         Assert.False(ShapeBoxes.IsKept(moves[0], optimal: true, useTriangulation: false));
-        Assert.Equal(moves[0].Bounds(optimal: true), moves[0].CheckedBounds(optimal: true).Box);
+        Assert.Equal(moves[0].Bounds(optimal: true).Value, moves[0].CheckedBounds(optimal: true).Box);
     }
 
     // Many threads asking the box of a shape no one has asked yet all get the box worked out alone
@@ -209,7 +209,7 @@ public class ShapeBoxTests
         Face face = Sphere();
         Result<MeshOptions> options = Renderer.DefaultMeshOptions(face);
         Assert.Empty(options.Diagnostics);
-        BoundingBox loose = face.Bounds(optimal: false);
+        BoundingBox loose = face.Bounds(optimal: false).Value;
         double d = Math.Sqrt((loose.Maximum.X - loose.Minimum.X) * (loose.Maximum.X - loose.Minimum.X) + (loose.Maximum.Y - loose.Minimum.Y) * (loose.Maximum.Y - loose.Minimum.Y)
                              + (loose.Maximum.Z - loose.Minimum.Z) * (loose.Maximum.Z - loose.Minimum.Z));
         Assert.Equal(d / 1000, options.Value.LinearDeflection);
@@ -250,7 +250,7 @@ public class ShapeBoxTests
         BoundingBox edges = BoundingBox.Empty;
         foreach (Shape edge in face.SubShapes<Edge>())
         {
-            edges = edges.Union(edge.Bounds(optimal: true));
+            edges = edges.Union(edge.Bounds(optimal: true).Value);
         }
 
         Vector3D size = edges.Size;

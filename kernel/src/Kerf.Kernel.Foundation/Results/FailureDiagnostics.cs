@@ -34,6 +34,14 @@ internal static partial class FailureDiagnostics
         ["BRepAlgoAPI_Failure"] = "boolean.failed",
     };
 
+    /// <summary>
+    /// Whether an exception is a bug in the port: of the kinds the engine catches as OCCT catches signals
+    /// (<see cref="Refusal.IsBugKind"/>) but not one of the engine's failures or refusals. The kernel's own readers use this;
+    /// <c>Diagnostic.IsKernelBug</c>, for the layers over the kernel until it leaves the public API, gives the same
+    /// (unit A1b-K: nothing in the kernel needs the public helpers).
+    /// </summary>
+    public static bool IsBug(Exception exception) => !Refusal.IsFailure(exception) && Refusal.IsBugKind(exception);
+
     /// <summary>The code for an exception of type <paramref name="exceptionType"/>.</summary>
     public static DiagnosticCode CodeOf(Type exceptionType)
     {

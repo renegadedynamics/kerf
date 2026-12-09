@@ -185,8 +185,8 @@ public class ShapeMeshTests
         Part cylinder = new Cylinder(8, 6);
         Part disc = Ops.Fillet(cylinder, cylinder.Edges(), radius: 1).Value;
         Shape shape = filleted + Placement.Translation(0, 0, 7) * disc;
-        var whole = shape.Bounds();
-        var faces = shape.Faces().Select(f => f.Bounds()).Aggregate((a, b) => a.Union(b));
+        var whole = shape.Bounds().Value;
+        var faces = shape.Faces().Select(f => f.Bounds().Value).Aggregate((a, b) => a.Union(b));
         Assert.Equal(faces.Minimum.X, whole.Minimum.X, 1e-12);
         Assert.Equal(faces.Minimum.Y, whole.Minimum.Y, 1e-12);
         Assert.Equal(faces.Minimum.Z, whole.Minimum.Z, 1e-12);

@@ -51,7 +51,7 @@ public readonly struct Edge
     public bool IsDegenerated { get; }  public bool IsClosed { get; }  public bool IsSeam(Face face);
     public Vertex FirstVertex { get; }  public Vertex LastVertex { get; }      // orientation-aware: TopExp.FirstVertex(E, true)
     public bool TryGetCurve(out Curve3D curve, out Interval range);           // placed: BRep_Tool.Curve
-    public bool TryGetCurveOnFace(Face face, out Curve2D curve, out Interval range);  // BRep_Tool.CurveOnSurface
+    public Result<(Curve2D Curve, Interval Range)?> CurveOnFace(Face face);   // BRep_Tool.CurveOnSurface; null: none there
     public double ParameterOf(Vertex vertex);
     public EdgeCurve ToCurve();                                               // the evaluator below
 }
@@ -60,13 +60,17 @@ public readonly struct Face
 {
     public double Tolerance { get; }
     public bool TryGetSurface(out Surface surface);            // false for a face that is only a mesh (STL)
-    public Wire OuterWire { get; }                              // BRepTools.OuterWire
-    public (Interval U, Interval V) UVBounds { get; }           // BRepTools.UVBounds
+    public Result<Wire> OuterWire();                            // BRepTools.OuterWire
+    public Result<(Interval U, Interval V)> UVBounds();         // BRepTools.UVBounds
     public bool TryGetMesh(out FaceMesh mesh);                  // a stored triangulation (STL, a BREP with triangles)
-    public FaceSurface ToSurface();
+    public Result<FaceSurface> ToSurface();
 }
 
-public readonly struct Wire { public ImmutableArray<Edge> OrderedEdges(); public WireCurve ToCurve(); }
+public readonly struct Wire { public Result<ImmutableArray<Edge>> OrderedEdges(); public Result<WireCurve> ToCurve(); }
+// Each Result here fails where OCCT's routine would have thrown a failure a caller should expect (decision 42001); one
+// that must make a curve on a face on the fly (a planar face without stored ones) is watched for a fit kept past its
+// tolerance, the result's warning geometry.conversion-inexact (decision 2797). Before 0.11 they threw, and OuterWire and
+// UVBounds were properties (decision 42002).
 ```
 
 **Evaluators** (from BRepAdaptor; sealed classes, made once and queried many times, in world coordinates):
@@ -82,7 +86,7 @@ public sealed class EdgeCurve
     public bool TryGetLine(out Line3D line);  public bool TryGetCircle(out Circle3D circle);   // and Ellipse, Hyperbola, Parabola
     public bool TryGetBSpline(out BSplineCurve3D curve);  public bool TryGetBezier(out BezierCurve3D curve);
     public double IntegrateLength();                                   // Measurement area, GCPnts_AbscissaPoint
-    public double ParameterAtLength(double length, double fromParameter);
+    public Result<double> ParameterAtLength(double length, double fromParameter);   // fails measurement.length-past-end
     public ImmutableArray<CurvePoint> Discretize(DiscretizeOptions options);   // GCPnts_(Quasi)UniformDeflection
 }
 
@@ -167,8 +171,8 @@ switch (shape.Type)
 | `TopTools_IndexedMapOfShape`, `…DataMapOfShapeShape`, `…ListOfShape` | `ShapeGraph`; `Dictionary<Shape, T>(ShapeComparer.Same)`; `ImmutableArray<Shape>` |
 | `TopTools_ShapeMapHasher` | `ShapeComparer.Same`, `ShapeComparer.Equal` |
 | `BRep_Tool.Pnt/Tolerance/Range/Curve/CurveOnSurface/Surface/Degenerated/IsClosed/Parameter/Triangulation` | `Vertex.Point`, `Tolerance`, `Edge.Range`, `TryGetCurve`, `TryGetCurveOnFace`, `Face.TryGetSurface`, `IsDegenerate`, `IsClosed`, `ParameterOf`, `Face.TryGetMesh` |
-| `BRepTools.UVBounds`, `OuterWire`; `BRepTools_WireExplorer` | `Face.UVBounds`, `Face.OuterWire`; `Wire.OrderedEdges()` |
-| `BRepAdaptor_Curve`, `_Surface`, `_CompCurve`, `_Curve2d` | `EdgeCurve`, `FaceSurface`, `WireCurve`, `Edge.TryGetCurveOnFace` |
+| `BRepTools.UVBounds`, `OuterWire`; `BRepTools_WireExplorer` | `Face.UVBounds()`, `Face.OuterWire()`; `Wire.OrderedEdges()` |
+| `BRepAdaptor_Curve`, `_Surface`, `_CompCurve`, `_Curve2d` | `EdgeCurve`, `FaceSurface`, `WireCurve`, `Edge.CurveOnFace` |
 | `BRepLProp_SLProps`, `BRepLProp.Continuity` | `FaceSurface.Curvature`, `Normal`; `EdgeCurve` continuity |
 | `BRepTools_History` | `ShapeHistory` |
 | `TopoDS_Builder` (`MakeCompound`, `Add`, `Remove`), `BRep_Builder` | `Compound.Create`, `Wire.Create`…, `WithChildren`, `WithoutChild` |

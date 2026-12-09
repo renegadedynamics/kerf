@@ -57,7 +57,7 @@ public class SolidSmokeTests
     public void BoundingBoxesAndCenters()
     {
         var box = Solid.MakeBox(1, 2, 3);
-        var bb = box.Bounds();
+        var bb = box.Bounds().Value;
         Check.AlmostEqual(new Point3D(0, 0, 0), bb.Minimum, 5);
         Check.AlmostEqual(new Point3D(1, 2, 3), bb.Maximum, 5);
         Check.AlmostEqual(new Point3D(0.5, 1, 1.5), box.Center());

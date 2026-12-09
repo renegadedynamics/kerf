@@ -287,11 +287,11 @@ internal static partial class TopoUtil
     }
 
     /// <summary>The surface area of a shape's faces.</summary>
-    internal static double Area(Shape shape) => Measuring("area", () => shape.IntegrateArea(Measured));
+    internal static double Area(Shape shape) => Measuring("area", () => shape.IntegrateArea(Measured).ValueOrFailure());
 
     /// <summary>
     /// A measure, or where the kernel couldn't confirm it to its precision a <see cref="ModelingException"/> with
-    /// <c>measurement.accuracy-unconfirmed</c>, naming the face and why, rather than its <see cref="ArithmeticException"/> (decision 2460).
+    /// <c>measurement.accuracy-unconfirmed</c>, naming the face and why, as the kernel's failed result said it (decisions 2460, kernel 42001).
     /// </summary>
     internal static T Measuring<T>(string what, Func<T> measure) => Failures.Doing(() => what, measure);
 
@@ -306,9 +306,9 @@ internal static partial class TopoUtil
             return 0.0;
         return Measuring("volume", () => ShapeTypeOf(self.AsShape()) switch
         {
-            ShapeKind.Edge or ShapeKind.Wire => self.AsShape().IntegrateLength(),
-            ShapeKind.Face or ShapeKind.Shell => self.AsShape().IntegrateArea(Measured),
-            _ => self.AsShape().IntegrateVolume(Measured),
+            ShapeKind.Edge or ShapeKind.Wire => self.AsShape().IntegrateLength().ValueOrFailure(),
+            ShapeKind.Face or ShapeKind.Shell => self.AsShape().IntegrateArea(Measured).ValueOrFailure(),
+            _ => self.AsShape().IntegrateVolume(Measured).ValueOrFailure(),
         });
     }
 
@@ -406,7 +406,7 @@ internal static partial class TopoUtil
     /// </summary>
     internal static Vector3D FaceNormalVector(Face face, double u, double v)
     {
-        var d = face.ToSurface().Derivatives(u, v, 1);
+        var d = face.ToSurface().ValueOrFailure().Derivatives(u, v, 1);
         var normal = d.DerivativeU.Cross(d.DerivativeV);
         if (face.Orientation == Orientation.Reversed)
             normal = normal.Reversed();

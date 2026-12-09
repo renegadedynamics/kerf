@@ -46,7 +46,7 @@ public class ControlledLoftTests
     private static Face ConeFace(double x)
     {
         var cone = Solid.MakeCone(ConeBottom, ConeTop, 10, At(P(x, 0, -10), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1)));
-        return cone.Faces().First(f => f.ToSurface().TryGetCone(out _));
+        return cone.Faces().First(f => f.ToSurface().Value.TryGetCone(out _));
     }
 
     private static List<Wire> Handle() =>
@@ -144,10 +144,10 @@ public class ControlledLoftTests
         double worst = 0;
         foreach (var face in solid.Faces())
         {
-            var surface = face.ToSurface();
+            var surface = face.ToSurface().Value;
             if (surface.TryGetPlane(out _))
                 continue;
-            var (u, v) = face.UVBounds;
+            var (u, v) = face.UVBounds().Value;
             foreach (var at in new[] { v.Minimum, v.Maximum })
                 for (int i = 0; i <= 50; i++)
                 {
@@ -623,7 +623,7 @@ public class ControlledLoftTests
         var made = Built(c);
         var history = made.Part.History!;
         var solid = made.Part.Solids().Single();
-        var lateral = solid.Faces().Where(f => !f.ToSurface().TryGetPlane(out _)).ToList();
+        var lateral = solid.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
         Assert.Equal(5, lateral.Count);
         // The circle (one edge) generated every face, each of the square's edges the face or two on it
         var circle = c.Sections[0].Edges().Single();

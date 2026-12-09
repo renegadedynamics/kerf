@@ -97,7 +97,7 @@ public class ConstructionTests
         Assert.Equal(12, shell.AllEdges().Length);
         Assert.Equal(8, shell.AllVertices().Length);
         Solid solid = Solid.FromShells([shell]).Value;
-        Assert.Equal(1, solid.IntegrateVolume(), 12);
+        Assert.Equal(1, solid.IntegrateVolume().Value, 12);
 
         // Each face is as given: its normal the plane's, nothing turned round
         Assert.All(shell.AllFaces(), f => Assert.Equal(Orientation.Forward, f.Orientation));
@@ -289,7 +289,7 @@ public class ConstructionTests
         Wire profile = Wire.FromEdges([Edge.Circle(new Circle3D(frame, 7.275)).Value]).Value;
         ShapeWithHistory<Shape> tube = Sweeps.Sweep(profile, spine).Value;
         Assert.Equal(ShapeKind.Solid, tube.Shape.Type);
-        double volume = Kerf.Measurement.MeasureOperations.IntegrateVolume(tube.Shape);
+        double volume = Kerf.Measurement.MeasureOperations.IntegrateVolume(tube.Shape).Value;
         Assert.True(volume > 0.99 * Math.PI * 7.275 * 7.275 * 211.5, $"volume {volume}");
 
         // the profile as FreeCAD wrote it: the same circle, its vertex's tolerance 198472167.324529
@@ -402,7 +402,7 @@ public class ConstructionTests
         {
             Assert.True(made.IsFailure);
             Assert.True(made.TryGetInvalid(out ShapeWithHistory<Shape>? shape));
-            Assert.Equal(0, shape.Shape.IntegrateVolume(), 1e-6);
+            Assert.Equal(0, shape.Shape.IntegrateVolume().Value, 1e-6);
         }
 
         // The direction in the profile's plane
@@ -418,11 +418,11 @@ public class ConstructionTests
         Empty(Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true, Frame = SweepFrame.Fixed, FixedFrame = Frame3D.XY, TryOtherFrames = false }));
 
         // What's left is its volume, however thin: base times height
-        Assert.Equal(100 * 1e-6, face.Extrude(new Vector3D(1, 0, 1e-6)).Value.Shape.IntegrateVolume(), 1e-9);
-        Assert.Equal(300, face.Extrude(new Vector3D(0, 0, 3)).Value.Shape.IntegrateVolume(), 1e-9);
+        Assert.Equal(100 * 1e-6, face.Extrude(new Vector3D(1, 0, 1e-6)).Value.Shape.IntegrateVolume().Value, 1e-9);
+        Assert.Equal(300, face.Extrude(new Vector3D(0, 0, 3)).Value.Shape.IntegrateVolume().Value, 1e-9);
         // Asked not to check, it comes back as it was
         Assert.True(face.Extrude(new Vector3D(1, 0, 0), new ExtrudeOptions { CheckResult = false }).IsSuccess);
         // The profile turned to the path has its volume: area times length
-        Assert.Equal(100 * 20, Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true, TurnProfileNormalToPath = true, TryOtherFrames = false }).Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(100 * 20, Sweeps.Sweep(square, path, new SweepOptions { MakeSolid = true, TurnProfileNormalToPath = true, TryOtherFrames = false }).Value.Shape.IntegrateVolume().Value, 1e-6);
     }
 }

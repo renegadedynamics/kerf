@@ -24,7 +24,7 @@ public class NearCoincidentBooleanTests
 
     private static double Lens(double r, double d) => 2 * r > d ? 2 * r * r * Math.Acos(d / (2 * r)) - d / 2 * Math.Sqrt(4 * r * r - d * d) : 0;
 
-    private static double Volume(Result<ShapeWithHistory<Shape>> made) => made.Value.Shape.Children.Any() ? made.Value.Shape.IntegrateVolume() : 0;
+    private static double Volume(Result<ShapeWithHistory<Shape>> made) => made.Value.Shape.Children.Any() ? made.Value.Shape.IntegrateVolume().Value : 0;
 
     private static double LargestEdgeTolerance(Shape shape) => shape.SubShapes<Edge>().Max(static e => e.Tolerance);
 
@@ -246,7 +246,7 @@ public class NearCoincidentBooleanTests
         foreach ((Result<ShapeWithHistory<Shape>> made, double exact) in new[] { (BooleanOperations.Cut([a], [b]), whole - common), (BooleanOperations.Intersect([a], [b]), common),
                                                                        (BooleanOperations.Fuse([a], [b]), 2 * whole - common) })
         {
-            double volume = made.IsSuccess && made.Value.Shape.Children.Any() ? made.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-11 }) : 0;
+            double volume = made.IsSuccess && made.Value.Shape.Children.Any() ? made.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-11 }).Value : 0;
             Assert.True(!made.IsSuccess || Math.Abs(volume - exact) <= 1e-3 * (whole - common), $"{volume} for {exact}");
         }
     }
@@ -271,7 +271,7 @@ public class NearCoincidentBooleanTests
             using var written = new MemoryStream();
             Assert.True(Kerf.Exchange.Step.Write(lens.Value.Shape, written).IsSuccess);
             written.Position = 0;
-            copy = Kerf.Exchange.Step.Read(written).Value.ToShape();
+            copy = Kerf.Exchange.Step.Read(written).Value.ToShape().Value;
             shift = new Vector3D(0, 0, 0);
         }
         else
@@ -280,7 +280,7 @@ public class NearCoincidentBooleanTests
         }
         Result<ShapeWithHistory<Shape>> less = BooleanOperations.Cut([copy], [Sphere(r, shift + new Vector3D(0, 0, d))]);
         double exact = Math.PI * d * r * r / Math.Sqrt(2);
-        double volume = less.IsSuccess && less.Value.Shape.Children.Any() ? less.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-11 }) : 0;
+        double volume = less.IsSuccess && less.Value.Shape.Children.Any() ? less.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-11 }).Value : 0;
         Assert.True(!less.IsSuccess || Math.Abs(volume - exact) <= 1e-3 * exact, $"{volume} for {exact}");
     }
 
@@ -315,7 +315,7 @@ public class NearCoincidentBooleanTests
         Shape b = a.Transformed(Transform3D.Translation(new Vector3D(s, s, s))).Value.Shape;
         double difference = 1e-5 * (36 * Math.Sqrt(3) + 2 * 36 * Math.Sqrt(2.0 / 3) + 4 * Math.PI);
         Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect([a], [b]);
-        Assert.True(!common.IsSuccess || Math.Abs(Volume(common) - (a.IntegrateVolume() - difference)) <= 0.05 * difference, common.IsSuccess ? $"{Volume(common)}" : "");
+        Assert.True(!common.IsSuccess || Math.Abs(Volume(common) - (a.IntegrateVolume().Value - difference)) <= 0.05 * difference, common.IsSuccess ? $"{Volume(common)}" : "");
     }
 
     // A ball of radius 2 on a box's corner patch, every edge filleted at 2, moved 1e-5 out along the diagonal: its cut by the box
@@ -333,8 +333,8 @@ public class NearCoincidentBooleanTests
         Assert.True(!cut.IsSuccess || Math.Abs(Volume(cut) - bulge) <= 0.05 * bulge, cut.IsSuccess ? $"{Volume(cut)}" : "");
         Result<ShapeWithHistory<Shape>> fuse = BooleanOperations.Fuse([a], [ball]);
         var precise = new MassOptions { Tolerance = 1e-11 };
-        Assert.True(!fuse.IsSuccess || Math.Abs(fuse.Value.Shape.IntegrateVolume(precise) - (a.IntegrateVolume(precise) + bulge)) <= 0.05 * bulge,
-                    fuse.IsSuccess ? $"{fuse.Value.Shape.IntegrateVolume(precise) - a.IntegrateVolume(precise)}" : "");
+        Assert.True(!fuse.IsSuccess || Math.Abs(fuse.Value.Shape.IntegrateVolume(precise).Value - (a.IntegrateVolume(precise).Value + bulge)) <= 0.05 * bulge,
+                    fuse.IsSuccess ? $"{fuse.Value.Shape.IntegrateVolume(precise).Value - a.IntegrateVolume(precise).Value}" : "");
     }
 
     // Ordinary Booleans of one input inside another, right as made, are returned as made, whatever they say of the inputs: made
@@ -381,7 +381,7 @@ public class NearCoincidentBooleanTests
         Shape shape = made.Value.Shape;
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.RetriedWithSpheresTurned || d.Code == BooleanDiagnostics.NotSimplified);
         Assert.Equal((vertices, edges, faces), (shape.SubShapes<Vertex>().Count(), shape.SubShapes<Edge>().Count(), shape.SubShapes<Face>().Count()));
-        Assert.Equal(volume, shape.IntegrateVolume());
+        Assert.Equal(volume, shape.IntegrateVolume().Value);
     }
 
     // A sphere of radius 100 less its copy moved d along x fused with a cap (z < -90) cut from the first: the tool has a face on
@@ -398,7 +398,7 @@ public class NearCoincidentBooleanTests
         Shape tool = BooleanOperations.Fuse([Sphere(r, new Vector3D(d, 0, 0))], [cap]).Value.Shape;
         double exact = Integrate(z => Math.PI * (r * r - z * z) - Lens(Math.Sqrt(r * r - z * z), d), -90, r);
         Result<ShapeWithHistory<Shape>> cut = BooleanOperations.Cut([a], [tool]);
-        double volume = cut.IsSuccess && cut.Value.Shape.Children.Any() ? cut.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-11 }) : 0;
+        double volume = cut.IsSuccess && cut.Value.Shape.Children.Any() ? cut.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-11 }).Value : 0;
         Assert.True(!cut.IsSuccess || Math.Abs(volume - exact) <= 1e-3 * exact, $"{volume} for {exact}");
     }
 
@@ -420,7 +420,7 @@ public class NearCoincidentBooleanTests
         Shape b = Solid.Sphere(r, new Frame3D(new Point3D(d, 0, 0), Direction3D.UnitY, new Direction3D(0, 0, seam))).Value.Shape;
         Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect([a], [b]);
         double whole = 4.0 / 3 * Math.PI * r * r * r, exact = whole - SphereCut(r, d);
-        double volume = common.IsSuccess && common.Value.Shape.Children.Any() ? common.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-12 }) : 0;
+        double volume = common.IsSuccess && common.Value.Shape.Children.Any() ? common.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-12 }).Value : 0;
         Assert.True(!common.IsSuccess || Math.Abs(volume - exact) <= 0.05 * SphereCut(r, d), $"{volume} for {exact}");
     }
 
@@ -438,8 +438,8 @@ public class NearCoincidentBooleanTests
         Shape moved = hemisphere.Transformed(Transform3D.Translation(new Vector3D(s, s, s))).Value.Shape;
         Result<ShapeWithHistory<Shape>> fuse = BooleanOperations.Fuse([hemisphere], [moved]);
         double half = 2.0 / 3 * Math.PI * r * r * r;
-        Assert.True(!fuse.IsSuccess || (Math.Abs(fuse.Value.Shape.IntegrateVolume() - half) <= 1e-3 * half && fuse.Value.Shape.SubShapes<Edge>().Max(e => e.Tolerance) < 1),
-                    fuse.IsSuccess ? $"{fuse.Value.Shape.IntegrateVolume()}" : "");
+        Assert.True(!fuse.IsSuccess || (Math.Abs(fuse.Value.Shape.IntegrateVolume().Value - half) <= 1e-3 * half && fuse.Value.Shape.SubShapes<Edge>().Max(e => e.Tolerance) < 1),
+                    fuse.IsSuccess ? $"{fuse.Value.Shape.IntegrateVolume().Value}" : "");
     }
 
     // A ball of radius 25, 5e-6 or 2e-5 off a box's face, cut by the box: the first result was right by volume, with edges at
@@ -459,7 +459,7 @@ public class NearCoincidentBooleanTests
         double halfVolume = 4.0 / 3 * Math.PI * r * r * r - Math.PI * (r + y) * (r + y) * (3 * r - (r + y)) / 3;
         var precise = new MassOptions { Tolerance = 1e-11 };
         // Made again with a tolerance of 1e-5 to 4e-5, it's right to that over its faces, 4e-7 of it
-        Assert.Equal(1, half.Value.Shape.IntegrateVolume(precise) / halfVolume, 1e-6);
+        Assert.Equal(1, half.Value.Shape.IntegrateVolume(precise).Value / halfVolume, 1e-6);
 
         // A hole of radius 2 along x through (y, z) = (-10, 0): the chord 2 sqrt(r^2 - y^2 - z^2) over its disc
         double[] x = [-0.9061798459386640, -0.5384693101056831, 0, 0.5384693101056831, 0.9061798459386640];
@@ -484,8 +484,8 @@ public class NearCoincidentBooleanTests
         }
         hole *= 2.0 / panels / 2 * (2 * Math.PI / panels) / 2;
         Result<ShapeWithHistory<Shape>> holed = BooleanOperations.Cut([half.Value.Shape], [Solid.Cylinder(2, 100, new Frame3D(new Point3D(-50, -10, 0), Direction3D.UnitX)).Value.Shape]);
-        Assert.True(!holed.IsSuccess || Math.Abs(holed.Value.Shape.IntegrateVolume(precise) - (halfVolume - hole)) <= 1e-3 * hole,
-                    holed.IsSuccess ? $"{holed.Value.Shape.IntegrateVolume(precise)} for {halfVolume - hole}" : "");
+        Assert.True(!holed.IsSuccess || Math.Abs(holed.Value.Shape.IntegrateVolume(precise).Value - (halfVolume - hole)) <= 1e-3 * hole,
+                    holed.IsSuccess ? $"{holed.Value.Shape.IntegrateVolume(precise).Value} for {halfVolume - hole}" : "");
 
         // A block 10 by 10 across, y from -30 to -20, fused to its bottom: the ball's disc in each slice against the square
         static double DiscInSquare(double rho, double a)
@@ -503,8 +503,8 @@ public class NearCoincidentBooleanTests
         double overlap = Integrate(yy => DiscInSquare(Math.Sqrt(Math.Max(0, r * r - (yy - y) * (yy - y))), 5), -r + y, -20);
         Result<ShapeWithHistory<Shape>> fused = BooleanOperations.Fuse([half.Value.Shape], [Solid.Box(new Point3D(-5, -30, -5), new Point3D(5, -20, 5)).Value.Shape]);
         double exact = halfVolume + 1000 - overlap;
-        Assert.True(!fused.IsSuccess || Math.Abs(fused.Value.Shape.IntegrateVolume(precise) - exact) <= 2e-6 * exact,
-                    fused.IsSuccess ? $"{fused.Value.Shape.IntegrateVolume(precise)} for {exact}" : "");
+        Assert.True(!fused.IsSuccess || Math.Abs(fused.Value.Shape.IntegrateVolume(precise).Value - exact) <= 2e-6 * exact,
+                    fused.IsSuccess ? $"{fused.Value.Shape.IntegrateVolume(precise).Value} for {exact}" : "");
     }
 
     // Spheres whose poles lie away from the other input, or which only touch it, are made as given: a block cut by a ball at its

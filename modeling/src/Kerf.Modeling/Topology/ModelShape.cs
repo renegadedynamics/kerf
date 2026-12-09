@@ -1315,7 +1315,7 @@ public partial class Part : ModelShape
     /// <exception cref="ModelingException">An edge isn't the part's own (<see cref="ModelingDiagnostics.ForeignSelection"/>,
     /// as <c>Fillet</c> fails), carrying it.</exception>
     public global::Kerf.Fillets.SizeBound? FilletRadiusBound(IEnumerable<Edge> edges) =>
-        global::Kerf.Fillets.FilletOperations.FilletRadiusBound(Shape, OwnEdges(edges, "to fillet"));
+        global::Kerf.Fillets.FilletOperations.FilletRadiusBound(Shape, OwnEdges(edges, "to fillet")).ValueOrFailure();
 
     // The edges, checked as Fillet checks them: another copy's are the selection's failure, not the kernel's argument error
     private List<Edge> OwnEdges(IEnumerable<Edge> edges, string purpose)
@@ -1341,7 +1341,7 @@ public partial class Part : ModelShape
     /// <exception cref="ModelingException">An edge isn't the part's own (<see cref="ModelingDiagnostics.ForeignSelection"/>),
     /// carrying it.</exception>
     public global::Kerf.Fillets.SizeBound? ChamferDistanceBound(IEnumerable<Edge> edges) =>
-        global::Kerf.Fillets.FilletOperations.ChamferDistanceBound(Shape, OwnEdges(edges, "to chamfer"));
+        global::Kerf.Fillets.FilletOperations.ChamferDistanceBound(Shape, OwnEdges(edges, "to chamfer")).ValueOrFailure();
 }
 
 /// <summary>

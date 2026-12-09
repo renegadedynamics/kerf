@@ -333,7 +333,7 @@ public class ShapeListTests
     [Fact]
     public void TopologicalDistanceEdges()
     {
-        var wire = Face.MakeRect(2, 1).OuterWire();
+        var wire = Face.MakeRect(2, 1).OuterWire().Value;
         var edges = wire.Edges();
         var topEdge = edges.OrderBy(Axis3D.YAxis)[^1];
         var bottomEdge = edges.OrderBy(Axis3D.YAxis)[0];

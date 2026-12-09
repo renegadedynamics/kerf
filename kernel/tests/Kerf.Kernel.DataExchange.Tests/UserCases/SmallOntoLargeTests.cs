@@ -35,7 +35,7 @@ public class SmallOntoLargeTests(ITestOutputHelper output)
         Shape large = Read(door), small = Read(part);
         Result<ShapeWithHistory<Shape>> fused = large.Fuse(small, new BooleanOptions { CheckResult = false });
         Assert.True(fused.IsSuccess);
-        Assert.Equal(volume, fused.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-6 }), 1e-3);
+        Assert.Equal(volume, fused.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-6 }).Value, 1e-3);
 
         BooleanVolumes.s_pointsAsked = 0;
         Assert.Null(BooleanVolumes.Check(BooleanKind.Fuse, [large], [small], fused.Value.Shape));

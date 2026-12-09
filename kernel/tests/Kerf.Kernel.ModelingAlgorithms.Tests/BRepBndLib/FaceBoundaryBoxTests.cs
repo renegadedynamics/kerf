@@ -336,11 +336,11 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         Kerf.Topology.Shape whole = Compound.Create([face, TestShapes.Vertex(new Point3D(100, 100, 100))]);
         Box cutBox = new();
         Kerf.Engine.Measurement.Bounds.AddOptimal(face, ref cutBox, false, false, out int cuts);
-        BoundingBox optimal = face.Bounds(optimal: true);
+        BoundingBox optimal = face.Bounds(optimal: true).Value;
         foreach (var (name, box) in new[]
                  {
-                     ("optimal", optimal), ("whole shape's optimal", whole.Bounds(optimal: true)),
-                     ("loose", face.Bounds(optimal: false)), ("whole shape's loose", whole.Bounds(optimal: false)),
+                     ("optimal", optimal), ("whole shape's optimal", whole.Bounds(optimal: true).Value),
+                     ("loose", face.Bounds(optimal: false).Value), ("whole shape's loose", whole.Bounds(optimal: false).Value),
                  })
         {
             double trimShort = Short(box, trim), curvesShort = Short(box, curves);
@@ -471,7 +471,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         foreach (var (name, face) in faces)
         {
             var (trim, _, _) = Reference(face);
-            foreach (var (which, box) in new[] { ("optimal", face.Bounds(optimal: true)), ("loose", face.Bounds(optimal: false)) })
+            foreach (var (which, box) in new[] { ("optimal", face.Bounds(optimal: true).Value), ("loose", face.Bounds(optimal: false).Value) })
             {
                 double shortBy = Short(box, trim);
                 output.WriteLine($"{name}: {which} box short of the face by {shortBy:G3}");
@@ -495,7 +495,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         var lowerHalf = (a1, a2, b1, (b1 + b2) / 2);
         Face flagged = BulgedFace(spline, lowerHalf, Side.VLow, Shape.Arch, 0, out _, natural: true, withoutPcurve: Side.VHigh);
         Face plain = BulgedFace(spline, lowerHalf, Side.VLow, Shape.Arch, 0, out _, natural: false, withoutPcurve: Side.VHigh);
-        BoundingBox flaggedBox = flagged.Bounds(optimal: true), plainBox = plain.Bounds(optimal: true);
+        BoundingBox flaggedBox = flagged.Bounds(optimal: true).Value, plainBox = plain.Bounds(optimal: true).Value;
         output.WriteLine($"no pcurve: flagged {flaggedBox.Minimum} .. {flaggedBox.Maximum}, unflagged {plainBox.Minimum} .. {plainBox.Maximum}");
         Assert.True(flaggedBox.Minimum.DistanceTo(plainBox.Minimum) <= 1e-12 && flaggedBox.Maximum.DistanceTo(plainBox.Maximum) <= 1e-12,
                     "a face flagged natural with an edge lacking its pcurve was taken for its surface's whole range");
@@ -514,7 +514,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
                      "an offset pcurve's sampled box was taken as proof that it lies within the bounds");
         Face outside = BulgedFace(spline, (a1, a2, b1, b2), Side.UHigh, Shape.Arch, 1e-2, out _, natural: true, recast: Offset);
         var (trim, _, _) = Reference(outside);
-        double shortBy = Short(outside.Bounds(optimal: true), trim);
+        double shortBy = Short(outside.Bounds(optimal: true).Value, trim);
         output.WriteLine($"offset pcurve past the bounds, flagged: optimal box short of the face by {shortBy:G3}");
         Assert.True(shortBy <= Rounding, $"the flagged face with an offset pcurve past the bounds is short by {shortBy:G4}");
 

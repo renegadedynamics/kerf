@@ -147,7 +147,7 @@ public class BooleanClosedTests
         Assert.Equal(0, Gaps(merged));
         Assert.True(merged.Validate().IsValid);
         Assert.True(merged.AllVertices().Max(static v => v.Tolerance) <= made.AllVertices().Max(static v => v.Tolerance));
-        double read = made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 });
+        double read = made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value;
         Assert.Equal(read, AsOcct(merged), 1e-9 * read);
 
         Shape modelled = common ? cylinder & tool : cylinder - tool;

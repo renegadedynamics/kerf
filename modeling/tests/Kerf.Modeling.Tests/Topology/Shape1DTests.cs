@@ -404,7 +404,7 @@ public class Shape1DTests
         var windowEdges = phoneCase.Faces().OrderBy(Axis3D.ZAxis)[^1].InnerWires()[0].Edges();
         var phoneCaseF = Ops.Fillet(phoneCase, windowEdges, 1).Value;
         Assert.True(phoneCaseF.Volume < phoneCase.Volume);
-        var perimeter = phoneCaseF.Faces().OrderBy(Axis3D.ZAxis)[^1].OuterWire().Edges();
+        var perimeter = phoneCaseF.Faces().OrderBy(Axis3D.ZAxis)[^1].OuterWire().Value.Edges();
         var phoneCaseFF = Ops.Fillet(phoneCaseF, perimeter, 1).Value;
         Assert.True(phoneCaseFF.Volume < phoneCaseF.Volume);
     }
@@ -565,7 +565,7 @@ public class Shape1DTests
     public void IsClosed()
     {
         Assert.True(Edge.MakeCircle(1).IsClosed);
-        Assert.True(Face.MakeRect(1, 1).OuterWire().IsClosed);
+        Assert.True(Face.MakeRect(1, 1).OuterWire().Value.IsClosed);
         Assert.False(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).IsClosed);
         var e = default(Edge);
         Assert.Throws<InvalidOperationException>(() => e.IsClosed);

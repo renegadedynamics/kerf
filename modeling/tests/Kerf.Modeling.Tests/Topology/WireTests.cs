@@ -363,7 +363,7 @@ public class WireTests
             ["single edge"] = Flipped(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(4, 0, 0))])),
             ["mirrored rectangle"] = new Sketch([Face.MakeRect(2, 2)]).Mirrored().SingleWire(),
             ["mirrored rounded rectangle"] = new RectangleRounded(4, 3, 0.5).Mirrored(Frame3D.YZ).SingleWire(),
-            ["outer wire of a flipped face"] = ((Face)(-Face.MakeRect(2, 2))).OuterWire(),
+            ["outer wire of a flipped face"] = ((Face)(-Face.MakeRect(2, 2))).OuterWire().Value,
         };
         Assert.DoesNotContain(wires.Values, w => w.IsForward);
         return wires;

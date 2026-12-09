@@ -22,7 +22,7 @@ public class TopologyDirectTests
     {
         Frame3D plane = Frame3D.XY.Offset(5);
         Solid moved = Cube().Moved(plane);
-        Assert.Equal(5, moved.Bounds().Minimum.Z, 7);
+        Assert.Equal(5, moved.Bounds().Value.Minimum.Z, 7);
         Assert.Equal(8, moved.Volume, 7);
         Part part = new Box(2, 2, 2);
         Part movedPart = part.Moved(plane);
@@ -35,8 +35,8 @@ public class TopologyDirectTests
     {
         Solid moved = ((Solid)Cube().Moved(Placement.At(new Point3D(9, 9, 9))));
         Solid placed = (Solid)moved.Located(Placement.At(new Point3D(1, 0, 0)));
-        Check.Near(new Point3D(1, 0, 0), placed.Bounds().Minimum);
-        Check.Near(new Point3D(9, 9, 9), moved.Bounds().Minimum);
+        Check.Near(new Point3D(1, 0, 0), placed.Bounds().Value.Minimum);
+        Check.Near(new Point3D(9, 9, 9), moved.Bounds().Value.Minimum);
     }
 
     [Fact]

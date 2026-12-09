@@ -262,9 +262,10 @@ public sealed record Diagnostic
     /// <remarks>The operations turn the engine's failures into results; the values and evaluators refuse misuse (a
     /// direction of zero length) with .NET's exceptions, and a caller that catches one can report it the same way. For layers
     /// built over the kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with it); an application
-    /// never needs it, as every failure it meets is a result or the modelling layer's <c>ModelingException</c>. It leaves the
-    /// public API once the kernel's members that throw give <see cref="Result{T}"/> twins and the modelling layer checks its
-    /// own arguments (decision 2830).</remarks>
+    /// never needs it, as every failure it meets is a result or the modelling layer's <c>ModelingException</c>. Since 0.11 no
+    /// public member of the kernel throws an expected failure (they return <see cref="Result{T}"/>, decisions 42001 and 42003),
+    /// and nothing in the kernel uses it; it leaves the public API once the modelling layer checks its own arguments (decision
+    /// 2830, batch A1b's second half).</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="exception"/> is null.</exception>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static Diagnostic FromException(Exception exception) => Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(exception);
@@ -276,10 +277,11 @@ public sealed record Diagnostic
     /// to be taken as OCCT's failure to do what it was asked.
     /// </summary>
     /// <remarks>For layers built over the kernel, so that their classification of a bug is the kernel's own, from one list
-    /// (Kerf.Modeling's 2D fillet uses it; decision 2884, round 10).</remarks>
+    /// (Kerf.Modeling's 2D fillet uses it; decision 2884, round 10). The kernel's own readers use the same list internally
+    /// since 0.11 (unit A1b-K); it leaves the public API with the other helpers (decision 2830).</remarks>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static bool IsKernelBug(Exception exception) =>
-        !Kerf.Engine.Foundation.Refusal.IsFailure(exception) && Kerf.Engine.Foundation.Refusal.IsBugKind(exception);
+        Kerf.Engine.Foundation.FailureDiagnostics.IsBug(exception);
 
     /// <summary>
     /// Whether an exception is a refusal of the kernel's: the .NET exception a value or evaluator throws on misuse, as
@@ -292,8 +294,9 @@ public sealed record Diagnostic
     /// </summary>
     /// <remarks>For layers built over the kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with
     /// it); an application never needs it, as every failure it meets is a result or the modelling layer's
-    /// <c>ModelingException</c>. It leaves the public API once the kernel's members that throw give <see cref="Result{T}"/>
-    /// twins and the modelling layer checks its own arguments (decision 2830).</remarks>
+    /// <c>ModelingException</c>. Since 0.11 no public member of the kernel throws an expected failure
+    /// (they return <see cref="Result{T}"/>, decisions 42001 and 42003), and nothing in the kernel uses it; it leaves the public
+    /// API once the modelling layer checks its own arguments (decision 2830, batch A1b's second half).</remarks>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static bool IsKernelFailure(Exception exception) =>
         Kerf.Engine.Foundation.Refusal.IsFailure(exception) || exception is Kerf.Engine.Foundation.UnconfirmedMeasureException
@@ -310,8 +313,9 @@ public sealed record Diagnostic
     /// the JIT has inlined into the caller's method throws the same exception (decision 2028). For layers built over the
     /// kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with it); an application never needs
     /// it, as every failure it meets is a result or the modelling layer's
-    /// <c>ModelingException</c>. It leaves the public API once the kernel's members that throw give <see cref="Result{T}"/>
-    /// twins and the modelling layer checks its own arguments (decision 2830).</remarks>
+    /// <c>ModelingException</c>. Since 0.11 no public member of the kernel throws an expected failure
+    /// (they return <see cref="Result{T}"/>, decisions 42001 and 42003), and nothing in the kernel uses it; it leaves the public
+    /// API once the modelling layer checks its own arguments (decision 2830, batch A1b's second half).</remarks>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static bool IsKernelArgumentError(Exception exception) =>
         exception is Kerf.Engine.Foundation.IKernelArgumentError;

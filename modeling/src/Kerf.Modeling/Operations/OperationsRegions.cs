@@ -225,7 +225,7 @@ public static partial class Operations
     // A rectangle on the plane, wider than the curves by their size on every side, and its edges
     private static (Face Sheet, HashSet<Shape> Border) RegionSheet(Plane3D plane, IEnumerable<Edge> edges)
     {
-        var box = Kerf.Measurement.MeasureOperations.Bounds(Compound.Create(edges.Select(e => (Shape)e)), optimal: false);
+        var box = Kerf.Measurement.MeasureOperations.Bounds(Compound.Create(edges.Select(e => (Shape)e)), optimal: false).ValueOrFailure();
         var origin = plane.Origin;
         Direction3D x = plane.XAxis.Direction, y = plane.YAxis.Direction;
         double uMin = double.MaxValue, uMax = double.MinValue, vMin = double.MaxValue, vMax = double.MinValue;

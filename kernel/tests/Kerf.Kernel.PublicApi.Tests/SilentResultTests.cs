@@ -27,7 +27,7 @@ public class SilentResultTests
         Result<ShapeWithHistory<Shape>> offset = Solid.Cone(radius1, radius2, 12).Value.Shape.Offset(distance);
 
         Assert.True(offset.IsSuccess, offset.Error?.Message);
-        Assert.Equal(volume, offset.Value.Shape.IntegrateVolume(Measured), 0.001);
+        Assert.Equal(volume, offset.Value.Shape.IntegrateVolume(Measured).Value, 0.001);
         Assert.Equal(volume, 100 * Math.PI * Math.Pow(1 + 0.3 * distance, 3), 0.001);
         Assert.Contains(offset.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged && d.Severity == Severity.Warning);
     }
@@ -47,7 +47,7 @@ public class SilentResultTests
             Result<ShapeWithHistory<Shape>> offset = cone.Offset(distance);
 
             Assert.True(offset.IsSuccess, offset.Error?.Message);
-            Assert.Equal(steiner, offset.Value.Shape.IntegrateVolume(Measured), 0.01);
+            Assert.Equal(steiner, offset.Value.Shape.IntegrateVolume(Measured).Value, 0.01);
             Assert.Equal(volume, steiner, 0.01);
             Assert.DoesNotContain(offset.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
         }
@@ -68,7 +68,7 @@ public class SilentResultTests
 
         Assert.True(offset.IsSuccess, offset.Error?.Message);
         double h = 12 + 3.6 * distance, r = 5 * h / 12;
-        Assert.Equal(Math.PI * r * r * h / 3, offset.Value.Shape.IntegrateVolume(Measured), 1e-6);
+        Assert.Equal(Math.PI * r * r * h / 3, offset.Value.Shape.IntegrateVolume(Measured).Value, 1e-6);
     }
 
     // Hollowed through its base, inwards by t, the cone's cavity is a cone with its apex lowered by t / sin(half-angle) =
@@ -86,7 +86,7 @@ public class SilentResultTests
         double h = 12 + 13 * thickness / 5;
         Assert.True(hollow.IsSuccess, hollow.Error?.Message);
         Assert.Equal(volume, 100 * Math.PI - Math.PI * 25.0 / 144 * h * h * h / 3, 0.001);
-        Assert.Equal(volume, hollow.Value.Shape.AsShape().IntegrateVolume(Measured), 0.001);
+        Assert.Equal(volume, hollow.Value.Shape.AsShape().IntegrateVolume(Measured).Value, 0.001);
         Assert.Contains(hollow.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
     }
 
@@ -102,7 +102,7 @@ public class SilentResultTests
         Result<ShapeWithHistory<Solid>> hollow = cone.Hollow([top], -1, new OffsetOptions { Join = JoinKind.Intersection });
 
         Assert.True(hollow.IsSuccess, hollow.Error?.Message);
-        Assert.Equal(100 * Math.PI - Math.PI * 25.0 / 144 * 9.4 * 9.4 * 9.4 / 3, hollow.Value.Shape.AsShape().IntegrateVolume(Measured), 1e-6);
+        Assert.Equal(100 * Math.PI - Math.PI * 25.0 / 144 * 9.4 * 9.4 * 9.4 / 3, hollow.Value.Shape.AsShape().IntegrateVolume(Measured).Value, 1e-6);
     }
 
     // ThickSolid, which Kerf.Modeling's Offset3D and Hollow call, had neither check nor retry: with no openings, the cone inwards
@@ -115,7 +115,7 @@ public class SilentResultTests
         Result<ShapeWithHistory<Shape>> thick = Solid.Cone(5, 0, 12).Value.Shape.ThickSolid([], thickness);
 
         Assert.True(thick.IsSuccess, thick.Error?.Message);
-        Assert.Equal(volume, thick.Value.Shape.IntegrateVolume(Measured), 0.001);
+        Assert.Equal(volume, thick.Value.Shape.IntegrateVolume(Measured).Value, 0.001);
         Assert.Contains(thick.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
     }
 
@@ -126,7 +126,7 @@ public class SilentResultTests
         Result<ShapeWithHistory<Shape>> thick = Solid.Cone(5, 0, 12).Value.Shape.ThickSolid([], 1);
 
         Assert.True(thick.IsSuccess, thick.Error?.Message);
-        Assert.Equal(-669.666, thick.Value.Shape.IntegrateVolume(Measured), 0.01);
+        Assert.Equal(-669.666, thick.Value.Shape.IntegrateVolume(Measured).Value, 0.01);
         Assert.DoesNotContain(thick.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
     }
 
@@ -141,8 +141,8 @@ public class SilentResultTests
         Result<ShapeWithHistory<Shape>> closed = cone.ThickSolid([], -1), open = cone.ThickSolid([top], -1);
         Assert.True(closed.IsSuccess, closed.Error?.Message);
         Assert.True(open.IsSuccess, open.Error?.Message);
-        Assert.Equal(Math.PI * 3.5 * 3.5 * 8.4 / 3, closed.Value.Shape.IntegrateVolume(Measured), 1e-6);
-        Assert.Equal(100 * Math.PI - Math.PI * 25.0 / 144 * 9.4 * 9.4 * 9.4 / 3, open.Value.Shape.IntegrateVolume(Measured), 1e-6);
+        Assert.Equal(Math.PI * 3.5 * 3.5 * 8.4 / 3, closed.Value.Shape.IntegrateVolume(Measured).Value, 1e-6);
+        Assert.Equal(100 * Math.PI - Math.PI * 25.0 / 144 * 9.4 * 9.4 * 9.4 / 3, open.Value.Shape.IntegrateVolume(Measured).Value, 1e-6);
     }
 
     // A wall made outwards lies outside its input: one that holds the input's centre is wrong, as the inverted cone's hollow
@@ -165,7 +165,7 @@ public class SilentResultTests
     {
         Shape result = Solid.Cone(5, 0, 12).Value.Shape.Offset(distance, new OffsetOptions { Join = JoinKind.Intersection }).Value.Shape;
 
-        Assert.Equal(volume, result.IntegrateVolume(Measured), 2);
+        Assert.Equal(volume, result.IntegrateVolume(Measured).Value, 2);
     }
 
     [Theory]
@@ -187,7 +187,7 @@ public class SilentResultTests
         {
             Result<ShapeWithHistory<Shape>> offset = shape.Offset(distance);
             Assert.True(offset.IsSuccess, offset.Error?.Message);
-            double before = shape.IntegrateVolume(Measured), after = offset.Value.Shape.IntegrateVolume(Measured);
+            double before = shape.IntegrateVolume(Measured).Value, after = offset.Value.Shape.IntegrateVolume(Measured).Value;
             Assert.True(distance < 0 ? after < before : after > before);
         }
     }

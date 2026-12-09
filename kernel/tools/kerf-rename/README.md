@@ -171,6 +171,42 @@ rm -r $t
 Then build with warnings as errors and do the hand work `wrap-report.txt` lists. Bento and Swarf run the `wrap-angles`
 step alone, with their own solution and no `--internal-callers`; Kerf's members are metadata there, so only their call
 sites change.
+## Results: `a1bk-lane.py` (unit A1b-K, members that return a `Result` since 0.11)
+
+Unit A1b-K changed signatures, not names (decisions 42001 to 42003; its rows in `0.11.0.tsv` are kind `returns`, which
+`apply-tsv` lists as hand work): 31 members that threw an expected failure return a `Result` of what they returned, and
+`Face.OuterWire`, `Face.UVBounds`, `Edge.TryGetCurveOnFace` and `TryGetCurveOnPlane` became `OuterWire()`, `UVBounds()`,
+`CurveOnFace` and `CurveOnPlane`. After merging it, build, and let the recipe add the reads the build asks for:
+
+```sh
+A1BK_BEFORE_BUILD='source …/offline/win/slot.sh && slot' python kernel/tools/kerf-rename/a1bk-lane.py Kerf.slnx
+python kernel/tools/kerf-rename/a1bk-lane.py modeling/src/Kerf.Modeling/Kerf.Modeling.csproj --read ".ValueOrFailure()"
+```
+
+Round after round it builds, and on each line the build flags appends `.Value` to a call of those members whose value is
+used as before (or, through a variable, on the line that declared it), until the build is clean or a round changes
+nothing; what's left is printed. Kerf.Modeling's own code reads with `.ValueOrFailure()` instead (internal), which throws
+the failure as the kernel's exception was, so that the operation round it says it in its context as before. Then read
+what it did, as the build can't judge three things: a `.Value` on a member of the same name that isn't the kernel's (one
+of the layer's own `Bounds()`, which doesn't compile: take it off); a catch of `ArithmeticException` or
+`InvalidOperationException` round a measure, which `.Value` turns into a different exception (read the `Result` instead:
+`Shape.Booleans`' `Unconfirmed`); and `Try…` calls of the curves on faces, which it leaves for hand work.
+
+**Then run the analyzer.** The recipe sees only what doesn't compile, and a `Result` compiles wherever an object does:
+`Assert.IsType<BoundingBox>(v.Bounds())` fails at run time, and `Assert.Equal(Containment.In, s.Classify(p))` compares two
+`Result`s (the value made one), passing until either carries a warning. `resultscan/` is a Roslyn analyzer, a tool that
+no product project references, which lists each `Kerf.Result` boxed to `object` or an interface, made from a value for a
+generic method, interpolated, compared or formatted (`Equals`, `ToString`, an operator), used as an `Assert` or LINQ type
+argument, or discarded (A1b-K review 1):
+
+```sh
+kernel/tools/kerf-rename/resultscan/scan.sh Kerf.slnx resultscan.txt
+```
+
+It builds the solution once more with the analyzer added (warning `RSCAN1`, never an error) and writes one line a
+finding. Read each: most at the A1b-K commit were results already (a sketch's `Solve()` in an `Assert.Throws`, an export
+discarded in a size test); those on the converted members were `Assert.Equal` of a value and a result, now `.Value`, and
+the forms test's, which writes the result itself.
 
 ## Twins: `rewrite-twins` (unit R2)
 

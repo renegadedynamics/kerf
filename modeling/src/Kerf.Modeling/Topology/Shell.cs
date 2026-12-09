@@ -20,7 +20,7 @@ public static partial class ShellExtensions
                 if (!self.IsManifold)
                     return 0.0;
                 var solid = Failures.Get(self.MakeSolid(), () => "solid from shell").Shape;
-                return TopoUtil.Measuring("volume", () => solid.IntegrateVolume(TopoUtil.Measured));
+                return TopoUtil.Measuring("volume", () => solid.IntegrateVolume(TopoUtil.Measured).ValueOrFailure());
             }
         }
 
@@ -244,7 +244,7 @@ internal static class TwoD
             return [wires];
         // This may make a compound of faces
         var faces = Face.Make(wires[0], wires.Skip(1));
-        return [.. faces.Faces().Select(f => (IReadOnlyList<Wire>)[f.OuterWire(), .. f.InnerWires()])];
+        return [.. faces.Faces().Select(f => (IReadOnlyList<Wire>)[f.OuterWire().ValueOrFailure(), .. f.InnerWires()])];
     }
 
     /// <summary>The pieces of an edge split at a vertex (<c>BOPAlgo_Splitter</c>).</summary>

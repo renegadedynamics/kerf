@@ -61,13 +61,13 @@ public class TaperRoundedTests
     internal static double TrueArea(Face face, double d)
     {
         var boundary = Compound.Make(face.Wires().Select(w => (Shape)w));
-        var size = Math.Max(1, face.Bounds().Diagonal);
+        var size = Math.Max(1, face.Bounds().Value.Diagonal);
         var gap = Math.Abs(d);
         double total = 0;
         foreach (var wire in face.Wires())
         {
             var pieces = new List<(Curve3D Curve, double T0, double T1, int Run)>();
-            foreach (var edge in wire.OrderedEdges())
+            foreach (var edge in wire.OrderedEdges().Value)
             {
                 Assert.True(edge.TryGetCurve(out var curve, out var range));
                 var mid = (range.Minimum + range.Maximum) / 2;
@@ -204,7 +204,7 @@ public class TaperRoundedTests
     {
         var boundary = Compound.Make(profile.Wires().Select(w => (Shape)w));
         var up = profile.NormalAt().Normalized();
-        var origin = profile.OuterWire().Edges()[0].PositionAt(0);
+        var origin = profile.OuterWire().Value.Edges()[0].PositionAt(0);
         var height = direction.Dot(up);
         var far = direction.Magnitude * Math.Tan(taper * Math.PI / 180);
         double most = 0;
@@ -389,7 +389,7 @@ public class TaperRoundedTests
         };
         var part = Built(face, length, taper);
         Assert.Equal(2, Rounds(part).Count);
-        var (area, perimeter) = (face.Area, face.OuterWire().Length);
+        var (area, perimeter) = (face.Area, face.OuterWire().Value.Length);
         var expected = Volume(d => area + perimeter * d + Math.PI * d * d, length, -length * Math.Tan(taper * Math.PI / 180));
         Assert.Equal(expected, part.Volume, 1e-8 * expected);
         var direction = face.NormalAt().Normalized() * length;
@@ -703,15 +703,15 @@ public class TaperRoundedTests
         foreach (var square in new[] { Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)])), Face.MakeRect(10, 10) })
         {
             Kerf.Topology.Shape part = Built(square, 5, -10);
-            double exact = offsetExact - Kerf.Measurement.MeasureOperations.IntegrateVolume(part);
+            double exact = offsetExact - Kerf.Measurement.MeasureOperations.IntegrateVolume(part).Value;
             Assert.Equal(145.9521020, exact, 6);
             var thick = Kerf.Offsets.OffsetOperations.Thicken(part.AllShells().Single(), t, mitred);
-            Assert.False(thick.IsSuccess, thick.IsSuccess ? $"built {Kerf.Measurement.MeasureOperations.IntegrateVolume(thick.Value.Shape)} where {exact} is exact: pin the new outcome" : "");
+            Assert.False(thick.IsSuccess, thick.IsSuccess ? $"built {Kerf.Measurement.MeasureOperations.IntegrateVolume(thick.Value.Shape).Value} where {exact} is exact: pin the new outcome" : "");
             Assert.Equal(Kerf.DiagnosticCode.InvalidResult, thick.Error!.Code);
             Assert.Contains("its faces cross each other where an offset cone runs on towards its apex", thick.Error.Message);
             // What was made is carried, and is the wrong solid
             Assert.True(thick.TryGetInvalid(out var made));
-            Assert.InRange(Kerf.Measurement.MeasureOperations.IntegrateVolume(made.Shape), 148.82, 148.84);
+            Assert.InRange(Kerf.Measurement.MeasureOperations.IntegrateVolume(made.Shape).Value, 148.82, 148.84);
         }
     }
 
