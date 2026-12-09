@@ -886,8 +886,16 @@ internal partial class ImpPrmIntersection
         return result;
     }
 
+    /// <remarks>
+    /// Kerf: the end point's U on the quadric is taken from its neighbour's only where that leaves the point where it is, within
+    /// <paramref name="tol3D"/>: at the cone's apex or the sphere's pole, where U is undetermined (decision 51001, placeholder).
+    /// OCCT moves it wherever U jumps more than π/32 (a sphere's π/16) to the next point and the point isn't on the seam, so
+    /// a line round a slender cone, its points that far apart in U, got its first point's U from the second's: a disc of 0.5
+    /// drafted 4° against a halved torus gave the line round the cone a point 0.035 off in its curves, and the fuse took the
+    /// two as apart (889.98 for 889.77).
+    /// </remarks>
     private static void ToSmooth(LineOn2S line, bool isReversed, in SurfaceQuadric quad, bool isFirst,
-                                 ref double d3D)
+                                 ref double d3D, double tol3D)
     {
         if (line.PointCount <= 10)
         {
@@ -997,6 +1005,11 @@ internal partial class ImpPrmIntersection
         {
             double dU = Math.Min((ddu / 10.0), 5.0e-8);
             double u = (u2 > u3) ? (u2 + dU) : (u2 - dU);
+            // Kerf: only where U is undetermined, the point staying where it is (decision 51001, placeholder)
+            if (quad.Value(u, v1).DistanceTo(line.Value(index1).Value()) > tol3D)
+            {
+                return;
+            }
             if (isReversed)
             {
                 line.SetUV(index1, false, u, v1);
@@ -1938,16 +1951,16 @@ internal partial class ImpPrmIntersection
             bool hasInternals = HasInternals(sline, vLine);
 
             double d3F = 0.0, d3L = 0.0;
-            ToSmooth(sline, isReversed, quad, true, ref d3F);
-            ToSmooth(sline, isReversed, quad, false, ref d3L);
+            ToSmooth(sline, isReversed, quad, true, ref d3F, arcTol);
+            ToSmooth(sline, isReversed, quad, false, ref d3L, arcTol);
 
             if (addVF || addVL)
             {
                 bool isAdded = AddVertices(sline, vf, addVF, vl, addVL, d3F, d3L);
                 if (isAdded)
                 {
-                    ToSmooth(sline, isReversed, quad, true, ref d3F);
-                    ToSmooth(sline, isReversed, quad, false, ref d3L);
+                    ToSmooth(sline, isReversed, quad, true, ref d3F, arcTol);
+                    ToSmooth(sline, isReversed, quad, false, ref d3L, arcTol);
                 }
             }
 

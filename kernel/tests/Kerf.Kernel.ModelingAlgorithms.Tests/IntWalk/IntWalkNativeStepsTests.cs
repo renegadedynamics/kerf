@@ -204,13 +204,45 @@ public class IntWalkNativeStepsTests
         return aReader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Kerf (decision 51001, placeholder): the lines of a case where native's <c>ToSmooth</c> gave a line's end point the U on
+    /// the cone of its neighbour, off the seam and far from the apex, and the port keeps the point's own. On them only that
+    /// field differs; the port's U puts the point where it is on the cone, and native's 0.25 away (the line's first point,
+    /// (−0.58, −1.06, 0.04), given 3.816 for its own 4.042).
+    /// </summary>
+    private static readonly Dictionary<string, (int Line, int At, Func<double, double, Point3D> OnQuadric)[]> KeptOwnParameter = new()
+    {
+        // The line's first point (its X the third field), and the same point as the line's first vertex (its X the sixth)
+        ["cone-bspline"] = [(53, 2, ConeBSplineCone), (87, 5, ConeBSplineCone)],
+    };
+
+    private static Point3D ConeBSplineCone(double u, double v) =>
+        new ConicalSurface(new CoordinateSystem(new Point3D(0.1, -0.2, -1.0), new Direction3D(0, 0, 1)), Angle.FromRadians(M_PI / 6), 0.5).Evaluate(u, v);
+
+    private static double FromHex(string theHex) =>
+        BitConverter.UInt64BitsToDouble(ulong.Parse(theHex, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+
     /// <summary>The first line that differs, with its number, for a readable failure.</summary>
-    private static void AssertSameSteps(string theExpected, string theActual)
+    private static void AssertSameSteps(string theExpected, string theActual, string theCase = "")
     {
         string[] anExp = theExpected.Split('\n');
         string[] anAct = theActual.Split('\n');
+        (int Line, int At, Func<double, double, Point3D> OnQuadric)[] aKept = KeptOwnParameter.GetValueOrDefault(theCase, []);
         for (int i = 0; i < Math.Min(anExp.Length, anAct.Length); i++)
         {
+            if (aKept.FirstOrDefault(k => k.Line == i + 1) is { OnQuadric: { } anOnQuadric, At: int at })
+            {
+                string[] aNative = anExp[i].Split(' '), aPort = anAct[i].Split(' ');
+                Assert.Equal(aNative.Length, aPort.Length);
+                for (int f = 0; f < aNative.Length; f++)
+                {
+                    Assert.True(f == at + 3 || aNative[f] == aPort[f], $"line {i + 1}, field {f}, differs where only the U on the quadric may");
+                }
+                var aPoint = new Point3D(FromHex(aPort[at]), FromHex(aPort[at + 1]), FromHex(aPort[at + 2]));
+                Assert.True(anOnQuadric(FromHex(aPort[at + 3]), FromHex(aPort[at + 4])).DistanceTo(aPoint) < 1e-9, $"line {i + 1}: the port's U isn't the point's own");
+                Assert.True(anOnQuadric(FromHex(aNative[at + 3]), FromHex(aNative[at + 4])).DistanceTo(aPoint) > 1e-3, $"line {i + 1}: native's U is the point's own");
+                continue;
+            }
             Assert.True(anExp[i] == anAct[i], $"line {i + 1} differs:\n native: {anExp[i]}\n port:   {anAct[i]}");
         }
         Assert.Equal(anExp.Length, anAct.Length);
@@ -230,7 +262,7 @@ public class IntWalkNativeStepsTests
     {
         string anExpected = Recording(theCase);
         Assert.Contains("\nS ", "\n" + anExpected, StringComparison.Ordinal);
-        AssertSameSteps(anExpected, Run(theCase));
+        AssertSameSteps(anExpected, Run(theCase), theCase);
     }
 
     [Theory]
