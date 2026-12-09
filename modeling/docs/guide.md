@@ -883,19 +883,22 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
   `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from the others, as the retries' warnings are.
 - **A Boolean that had to be made again to close its faces says so** with the warning `boolean.made-again-closed`
-  (kernel decision 7703): its first result's faces had gaps in their boundaries inside a vertex's tolerance that its
-  inputs' hadn't, so the kernel made it again with its crossings held apart, up to four ways, each checked and measured,
+  (kernel decision 7703): its first result's faces had more gaps in their boundaries inside a vertex's tolerance than
+  its inputs' had, so the kernel made it again with its crossings held apart, up to four ways, each checked and measured,
   which can take a minute on smooth parts. The message counts the gaps and says whether that closed them. A face crossed
   almost tangentially, as a thin band grazing a curved face, is the usual cause; moving it clear, or overlapping it
   decisively, avoids it. It's in `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from the
   others. Its value `exact` says without the words whether the result can be trusted as fully as a Boolean that was
   never made again (kernel decision 64001): 1 where one of those ways is the result and its faces have no gap at all,
-  0 where the first result stands or gaps remain. It also carries `gaps` (the first result's), `input-gaps` and
-  `gaps-left` (the result's):
+  0 where the first result stands or gaps remain. The value describes the Boolean as the kernel made it, from the
+  inputs as given (or with their spheres turned, where `boolean.retried-with-spheres-turned` says so). Where the part
+  is made again after it (with its spheres turned, or because its own check found it wrong), it can carry more than
+  one of these warnings, so trust `exact` 1 only where none of them says 0. It also carries `gaps` (the first
+  result's), `input-gaps` and `gaps-left` (the result's):
 
   ```csharp
-  bool exact = diagnostic.Code == BooleanDiagnostics.MadeAgainClosed
-      && diagnostic.TryGetValue("exact", out double e) && e == 1;
+  bool doubtful = result.Diagnostics.Any(d => d.Code == BooleanDiagnostics.MadeAgainClosed
+      && !(d.TryGetValue("exact", out double exact) && exact == 1));
   ```
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
   faces then bound no definite solid, and its volume depends on where it's measured from. It's made again first, as
