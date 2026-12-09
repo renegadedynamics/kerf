@@ -11,5 +11,6 @@
   to 75× as long for later Booleans on the result (decisions 62103 and 62104).
 - **By arc length throughout, `modeling.loft-pairing-approximate` fires past 1e-5, only where the tolerance couldn't be
   met**: a curve approximated as made (an offset, a rational B-spline), a composed degree past 25, or a reparametrized
-  loft that couldn't be proved free of folds, which is then built with its curves as made and warned.
+  loft that was refused (most often as not proved free of folds), which is then built with its curves as made, exactly
+  as by arc length, and warned once, saying why (its value `fell-back` 1; decision 62105).
   `LoftReport.PairingDeviation` reports the departure as built, and `LoftReport.Pairing` the pairing asked.

@@ -65,21 +65,35 @@ internal static partial class ControlledLoft
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
             return Build(given, options, false, ref evened);
         // By arc length throughout, paired evenly where the sections' curves don't run evenly together (decision 62001).
-        // Where that loft can't be shown free of folds and crossings, the loft as its curves were made is built instead,
-        // warned of as uneven: a reparametrized section's weights, against its neighbors', can bend the surface between
-        // them more sharply
+        // Where that loft is refused for any reason, most often that it can't be shown free of folds and crossings (a
+        // reparametrized section's weights, against its neighbors', can bend the surface between them more sharply), the
+        // loft as its curves were made is built instead, warned of as uneven and why, so a loft that builds by arc length
+        // builds by arc length throughout (decisions 62004 and 62105). The first try's warnings stand only if it succeeds
+        LoftedPart? built = null;
+        ModelingException? refused = null;
+        var first = Warnings.CaptureForResult();
         try
         {
-            return Build(given, options, true, ref evened);
+            built = Build(given, options, true, ref evened);
         }
-        catch (ModelingException e) when (evened && (e.Error.Code == ModelingDiagnostics.LoftNotProved || e.Error.Code == ConstructionDiagnostics.LoftFolds))
+        catch (ModelingException e) when (evened)
         {
-            var unused = false;
-            return Build(given, options, false, ref unused);
+            refused = e;
         }
+        finally
+        {
+            first.Dispose();
+        }
+        if (built is not null)
+        {
+            Warnings.Replay(first);
+            return built;
+        }
+        var unused = false;
+        return Build(given, options, false, ref unused, refused!.Error.Code);
     }
 
-    private static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool even, ref bool evened)
+    private static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool even, ref bool evened, DiagnosticCode? fellBack = null)
     {
         var k = given.Count;
         var closed = options.Closed;
@@ -199,9 +213,17 @@ internal static partial class ControlledLoft
                 $"In face {departure.Face + 1}, sections {departure.Section + 1} and {(departure.Section + 1) % k + 1} are paired up to {departure.Largest:P1} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}: their exact curves don't run evenly together there. Connectors place points exactly where they matter."))
                 .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section));
         if (throughout && departure.Largest > PairingTolerance)
-            Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
-                $"In face {departure.Face + 1}, sections {departure.Section + 1} and {(departure.Section + 1) % k + 1} are paired up to {departure.Largest:P3} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}, past {PairingTolerance:G1}: their exact curves couldn't be made to run evenly together there. Connectors place points exactly where they matter."))
-                .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section));
+        {
+            // Why: where the loft paired evenly was refused and this one built in its place, that refusal (decision 62105)
+            var why = fellBack is null ? "their exact curves couldn't be made to run evenly together there"
+                : fellBack == ModelingDiagnostics.LoftNotProved || fellBack == ConstructionDiagnostics.LoftFolds
+                    ? "the loft with their curves made to run evenly together couldn't be proved free of folds and crossings, so it is built with its curves as made"
+                    : $"the loft with their curves made to run evenly together was refused ({fellBack}), so it is built with its curves as made";
+            var warning = Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
+                $"In face {departure.Face + 1}, sections {departure.Section + 1} and {(departure.Section + 1) % k + 1} are paired up to {departure.Largest:P3} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}, past {PairingTolerance:G1}: {why}. Connectors place points exactly where they matter."))
+                .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section);
+            Warnings.Warn(fellBack is null ? warning : warning.WithValue("fell-back", 1));
+        }
 
         // The derivatives the ends ask, at the breakpoints made once, then across each column
         var faces = new FaceCache();

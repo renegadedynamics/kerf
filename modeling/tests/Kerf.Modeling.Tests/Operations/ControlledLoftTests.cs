@@ -569,6 +569,99 @@ public class ControlledLoftTests
         }
     }
 
+    // Five ellipses turning a third of a turn: their loft paired evenly can't be proved free of folds; a line and a
+    // rational Bézier (a D, its end weights 1 and 2 or 3) between ellipses: the D's curve is reparametrized by a Möbius map
+    // to unit end weights, so its face can't be evened and warns in the first try too
+    private static List<Wire> FiveEllipses() => [E(0, 0, 12, 4), E(10, 30, 10, 5), E(20, 60, 9, 6), E(30, 90, 12, 4), E(40, 120, 8, 3)];
+
+    private static Wire D(double z, double endWeight)
+    {
+        var arc = new Bezier([P(10, -4, z), P(14, 8, z), P(-14, 8, z), P(-10, -4, z)], [1, 1.5, 1, endWeight]).Edge;
+        return ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(-10, -4, z), P(10, -4, z)).Value, arc]).Value;
+    }
+
+    [Theory]
+    // sections, the volume by arc length (and so as built when the loft paired evenly is refused)
+    [InlineData("five ellipses", 6034.316275585365)]
+    [InlineData("D, ellipse, D, ellipses", 5741.758898471836)]
+    public void Where_the_loft_paired_evenly_is_refused_the_loft_as_made_is_built_and_warned_of_once_with_why(string name, double volume)
+    {
+        List<Wire> sections = name == "five ellipses" ? FiveEllipses() : [D(0, 2), E(10, 30, 10, 5), D(20, 3), E(30, 90, 12, 4), E(40, 120, 8, 3)];
+        var byLength = ControlledLoft(sections.Select(w => (Shape)w));
+        var result = ControlledLoft(sections.Select(w => (Shape)w), Throughout);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(volume, byLength.Value.Part.Solids().Single().Volume, volume * 1e-12);
+        // The loft as made, to the bit (decision 62105)
+        Assert.Equal(byLength.Value.Part.Solids().Single().Volume, result.Value.Part.Solids().Single().Volume);
+        Assert.Equal(PolesHash(byLength.Value.Part.Solids().Single()), PolesHash(result.Value.Part.Solids().Single()));
+        Assert.Equal(LoftPairing.ArcLengthThroughout, result.Value.Report.Pairing);
+        // Warned of once, the first try's warnings dropped: the figure the report's, and why it was built as made
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
+        Assert.Equal(result.Value.Report.PairingDeviation, warning.Values.Single(x => x.Name == "largest").Value);
+        Assert.Equal(1, warning.Values.Single(x => x.Name == "fell-back").Value);
+        Assert.Contains("couldn't be proved free of folds and crossings, so it is built with its curves as made", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Where_the_loft_paired_evenly_builds_its_warnings_stand()
+    {
+        // The same five ellipses square to their ends build paired evenly, unwarned; a D among ellipses not refused
+        // warns once, as its first try did, without fell-back
+        var square = ControlledLoft(FiveEllipses().Select(w => (Shape)w), Throughout with { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() });
+        Assert.True(square.IsSuccess, square.Error?.Message);
+        Assert.InRange(square.Value.Report.PairingDeviation, 0, 1e-5);
+        Assert.DoesNotContain(square.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
+        var d = ControlledLoft([D(0, 2), E(20, 30, 10, 5)], Throughout);
+        Assert.True(d.IsSuccess, d.Error?.Message);
+        var warning = Assert.Single(d.Diagnostics, x => x.Code == ModelingDiagnostics.LoftPairingApproximate);
+        Assert.Equal(d.Value.Report.PairingDeviation, warning.Values.Single(x => x.Name == "largest").Value);
+        Assert.DoesNotContain(warning.Values, x => x.Name == "fell-back");
+    }
+
+    // A hash of every B-spline face's poles, weights and knots, in the solid's face order: the faces to the bit
+    private static string PolesHash(Solid solid)
+    {
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        void Add(double d) => sha.AppendData(BitConverter.GetBytes(d));
+        foreach (var face in solid.Faces())
+            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
+            {
+                var (poles, weights) = (b.ControlPoints, b.Weights);
+                for (int i = 0; i < poles.RowCount; i++)
+                    for (int j = 0; j < poles.ColumnCount; j++)
+                    {
+                        var p = poles[i, j];
+                        Add(p.X);
+                        Add(p.Y);
+                        Add(p.Z);
+                        Add(weights[i, j]);
+                    }
+                foreach (var k in b.UKnotSequence)
+                    Add(k);
+                foreach (var k in b.VKnotSequence)
+                    Add(k);
+            }
+        return Convert.ToHexString(sha.GetHashAndReset())[..16];
+    }
+
+    [Theory]
+    // The default, by arc length, to the bit as at 6f16d17d7 (decision 62104): its faces' poles, weights and knots, its
+    // volume and its warning, as 6f16d17d7 built them
+    [InlineData(false, "0609615DC29745F0", 3635.0311327227473)]
+    [InlineData(true, "EDAC00082BB9B162", 3485.2424800473473)]
+    public void By_arc_length_the_turned_ellipses_are_as_they_were_to_the_bit(bool normalEnds, string hash, double volume)
+    {
+        var options = normalEnds ? new ModelLoftOptions { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() } : new ModelLoftOptions();
+        var result = ControlledLoft([E(0, 0), E(20, 90)], options);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var solid = result.Value.Part.Solids().Single();
+        Assert.Equal(hash, PolesHash(solid));
+        Assert.Equal(volume, solid.Volume);
+        Assert.Equal(0.2869258027382369, result.Value.Report.PairingDeviation);
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
+        Assert.Equal("In face 1, sections 1 and 2 are paired up to 28.7 % of the face's width from equal arc length: their exact curves don't run evenly together there. Connectors place points exactly where they matter.", warning.Message);
+    }
+
     [Theory]
     [InlineData(1e-3)]
     [InlineData(1e3)]

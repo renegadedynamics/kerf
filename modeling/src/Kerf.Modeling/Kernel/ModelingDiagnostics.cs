@@ -124,7 +124,9 @@ public static class ModelingDiagnostics
     /// pairing strays from equal arc length (or parameter) by more than a thousandth of the face's width (by
     /// <see cref="LoftPairing.ArcLengthThroughout"/>, more than 1e-5, where the curves couldn't be reparametrized):
     /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> and
-    /// <c>section</c> (the pair's first, from 0). The joined points (vertices, connectors, seams) are exact.
+    /// <c>section</c> (the pair's first, from 0), and by arc length throughout <c>fell-back</c>, 1 where the loft with its
+    /// curves made to run evenly was refused and the loft as made built in its place. The joined points (vertices,
+    /// connectors, seams) are exact.
     /// </summary>
     public static DiagnosticCode LoftPairingApproximate { get; } = new("modeling.loft-pairing-approximate");
 

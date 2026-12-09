@@ -266,8 +266,10 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The binomial coefficients up to 64 (a fold proof's numerator reaches twice the kernel's highest degree, 25), each
-    /// worked out by the loop that made them where they were used, so the same values to the bit.
+    /// The binomial coefficients up to 64 (a fold proof's numerator reaches twice the kernel's highest degree, 25: 50), each
+    /// worked out by the loop that made them where they were used, so the same values to the bit. They are exact up to
+    /// n = 51, where every step of the loop is a whole number under 2^53; past that the loop rounds (C(55, 26) is the first
+    /// it gets wrong), as it did where it was used.
     /// </summary>
     private static class Binomials
     {

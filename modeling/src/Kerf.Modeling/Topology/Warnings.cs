@@ -81,6 +81,16 @@ public static class Warnings
                 return;
     }
 
+    /// <summary>
+    /// The warnings <paramref name="scope"/> (ended) took, raised again to the scopes open now, each as it was raised: for a
+    /// try whose warnings stand only if it succeeds.
+    /// </summary>
+    internal static void Replay(WarningScope scope)
+    {
+        foreach (var (warning, forResults) in scope.RaisedWithKind)
+            Raise(Current.Value, warning, forResults);
+    }
+
     /// <summary>Whether a scope still open from <paramref name="scope"/> out is an operation's (one that returns a result).</summary>
     internal static bool InOperation(WarningScope? scope)
     {
