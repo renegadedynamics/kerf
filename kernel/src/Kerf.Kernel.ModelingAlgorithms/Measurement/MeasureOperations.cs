@@ -76,7 +76,7 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<Point3D> CenterOfArea(MassOptions? options = null) =>
             Warned(ExpectedFailures.Run((shape, options), static a =>
-                (a.shape.CenterOfAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area))));
+                (a.shape.CenterOfAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area, "center of area"))));
 
         // The throwing form, for the engine's own callers (decision 42001)
         internal Point3D CenterOfAreaOrThrow(MassOptions? options = null)
@@ -279,7 +279,7 @@ public static class MeasureOperations
     // face measured so isn't a plane, cylinder, cone, sphere or torus, or is bounded by a spline, the figure, the same to the
     // bit, carries this warning. Worked out after the measure, inside the public member's boundary (reading a face's arcs can
     // meet what the measure did); null where there's nothing to warn of
-    private static Diagnostic? UncheckedWarning(in Shape shape, MassOptions? options, Dimension dimension)
+    private static Diagnostic? UncheckedWarning(in Shape shape, MassOptions? options, Dimension dimension, string? figure = null)
     {
         if (options is not { Tolerance: 0 } || dimension == Dimension.Length)
         {
@@ -299,7 +299,7 @@ public static class MeasureOperations
             ? $"face {index} (a {surface!.Kind}) is bounded by a B-spline or Bézier edge"
             : $"face {index} (a {(surface is null ? "face" : surface.Kind.ToString())}) isn't a plane, cylinder, cone, sphere or torus";
         string others = faces.Count == 1 ? "" : string.Create(culture, $" ({faces.Count} faces in all are so)");
-        string what = dimension == Dimension.Area ? "area" : "volume";
+        string what = figure ?? (dimension == Dimension.Area ? "area" : "volume");
         return Diagnostic.Warning(MeasurementDiagnostics.AccuracyUnchecked, string.Create(culture,
                 $"The {what} is OCCT's fixed Gauss points (a tolerance of 0), unchecked, and {which}{others}: such a figure can be several per cent out (more than 20% where a spline has a short span). Give a tolerance above 0 for a figure confirmed to it."))
             .WithValue("faces", faces.Count).WithValue("tolerance", 0.0).WithShapes(faces.Select(static f => (Shape)f.Face));

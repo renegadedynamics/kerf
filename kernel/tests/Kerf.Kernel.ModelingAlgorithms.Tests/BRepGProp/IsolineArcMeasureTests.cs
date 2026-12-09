@@ -19,6 +19,9 @@ public class IsolineArcMeasureTests
 {
     private static readonly MassOptions Unkept = new() { Tolerance = 1e-6, ParallelVolumes = false };
 
+    // The counters are kept only while this is set; set once, for every test that reads them (they're the thread's own)
+    static IsolineArcMeasureTests() => MeasurementGauss.s_counting = true;
+
     private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
 
     private static Shape Ring(double r, double z) =>
@@ -86,5 +89,26 @@ public class IsolineArcMeasureTests
                     $"{which}'s {surface?.Kind} raised {MeasurementGauss.s_seeds}");
             }
         }
+    }
+
+    [Theory]
+    [InlineData(1e-4, 38.42664784530496)]
+    [InlineData(1e-6, 38.42651065994532)]
+    [InlineData(1e-9, 38.42650891461649)]
+    public void A_fixed_figure_the_face_does_not_bear_out_leaves_the_face_unseeded(double tolerance, double baseArea)
+    {
+        // Review 1, R1-1: a B-spline face whose weight passes through nought (Kerf.Modeling's fixture). OCCT's fixed points
+        // give it 1252475.98, 32,600 times its area; seeded with that, its arcs stopped far short and every area from 1e-4
+        // down failed unconfirmed. The figure found doesn't bear the seed out, so the face is integrated again unseeded:
+        // base's figure, to the bit, confirmed
+        using Stream stream = typeof(IsolineArcMeasureTests).Assembly.GetManifestResourceStream("BRepGProp.Issues.past-a-zero-weight.brep")
+                              ?? throw new InvalidOperationException("past-a-zero-weight.brep");
+        Kerf.Engine.Topology.Tools.BrepTools.Read(out Shape shape, new StreamReader(stream));
+        Face face = shape.AllFaces()[0];
+        MeasurementGauss.s_unseeded = 0;
+        Result<double> area = face.IntegrateArea(new MassOptions { Tolerance = tolerance, ParallelVolumes = false });
+        Assert.True(area.IsSuccess, area.Error?.Message);
+        Assert.Equal(BitConverter.DoubleToInt64Bits(baseArea), BitConverter.DoubleToInt64Bits(area.Value));
+        Assert.True(MeasurementGauss.s_unseeded >= 1, "not integrated again");
     }
 }

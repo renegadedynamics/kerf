@@ -65,7 +65,10 @@ public class FixedPointsWarningTests
         Assert.True(Warned(loft.IntegrateArea(Fixed)));
         Assert.True(Warned(loft.Measure(Dimension.Area, Fixed)));
         Assert.True(Warned(loft.Measure(Dimension.Volume, Fixed)));
-        Assert.True(Warned(loft.CenterOfArea(Fixed)));
+        Result<Point3D> center = loft.CenterOfArea(Fixed);
+        Assert.True(Warned(center));
+        // Review 1, R1-5: the centre's warning names the centre
+        Assert.StartsWith("The center of area is OCCT's fixed Gauss points", center.Diagnostics.Single(d => d.Code == MeasurementDiagnostics.AccuracyUnchecked).Message);
     }
 
     [Fact]

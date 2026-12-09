@@ -72,10 +72,16 @@ internal sealed class MeasurementGauss
     private const int SUBS_POWER = 32;
     private static readonly int Sm = SUBS_POWER * Gpm + 1;
 
-    // For the tests (decision 61003), on this thread: the faces whose target the face's own size raised, and the
-    // boundary intervals integrated in all
+    // For the tests (decision 61003), on this thread, counted only while s_counting is set (a static read, nothing else, in
+    // production): the passes whose target the face's own size raised and kept, the passes integrated again unseeded, and
+    // the boundary intervals integrated in all
+    internal static bool s_counting;
+
     [ThreadStatic]
     internal static int s_seeds;
+
+    [ThreadStatic]
+    internal static int s_unseeded;
 
     [ThreadStatic]
     internal static long s_arcIntervals;
@@ -640,7 +646,7 @@ internal sealed class MeasurementGauss
         GaussWork work = GaussWork.Rent();
         try
         {
-            return ComputeWith(work, surface, domain, location, eps, coeff, isByPoint, ref outMass, ref outGravityCenter, ref outInertia);
+            return ComputeWith(work, surface, domain, location, eps, coeff, isByPoint, seedable: true, ref outMass, ref outGravityCenter, ref outInertia);
         }
         finally
         {
@@ -655,6 +661,7 @@ internal sealed class MeasurementGauss
                                double eps,
                                ReadOnlySpan<double> coeff,
                                bool isByPoint,
+                               bool seedable,
                                ref double outMass,
                                ref Point3D outGravityCenter,
                                ref Matrix3x3 outInertia)
@@ -733,8 +740,10 @@ internal sealed class MeasurementGauss
 
         Span<Inertia> local = stackalloc Inertia[2];
 
-        // Kerf (decision 61003): whether the face's own size has been taken as the least error target of its arcs
-        bool seeded = false;
+        // Kerf (decision 61003): whether the face's own size has been worked out for the least error target of its arcs, and
+        // the fixed figure that raised the target (0 where it didn't)
+        bool seeded = !seedable;
+        double raisedBy = 0.0;
 
         while (isNaturalRestriction || domain.More())
         {
@@ -1201,10 +1210,11 @@ internal sealed class MeasurementGauss
                     if (jl == iLSubEnd && !seeded && isVerifyComputation && !isNaturalRestriction && errorL - epsL > 0.0)
                     {
                         seeded = true;
-                        double seed = Math.Abs(FixedFigure(surface, domain, location, coeff, isByPoint)) * epsilon;
+                        double fixedFigure = Math.Abs(FixedFigure(surface, domain, location, coeff, isByPoint));
+                        double seed = fixedFigure * epsilon;
                         if (seed > Eps)
                         {
-                            s_seeds++;
+                            raisedBy = fixedFigure;
                             Eps = seed;
                             epsL = 0.9 * Eps;
                         }
@@ -1216,7 +1226,10 @@ internal sealed class MeasurementGauss
                     AddAndRestoreInertia(inertiaL.Value(i), ref inertia);
                 }
 
-                s_arcIntervals += jl;
+                if (s_counting)
+                {
+                    s_arcIntervals += jl;
+                }
 
                 errorLMax = Max(errorLMax, errorL);
             }
@@ -1236,6 +1249,29 @@ internal sealed class MeasurementGauss
         else
         {
             global::Kerf.Engine.Measurement.MeasurementGauss.Convert(inertia, ref outGravityCenter, ref outInertia, ref outMass);
+        }
+
+        // Kerf (decision 61003, review 1, R1-1): the seed is kept only where the face's figure bears out the fixed figure it
+        // came from. Fixed points can be orders of magnitude out (a face whose weight passes through nought: 32,600 times),
+        // and a target raised by such a figure stops the arcs far short; where the fixed figure is more than twice the
+        // figure found, the face is integrated again unseeded, OCCT's integration as before, to the bit
+        if (raisedBy > 0.0)
+        {
+            if (!(raisedBy <= 2.0 * Math.Abs(outMass)))
+            {
+                if (s_counting)
+                {
+                    s_unseeded++;
+                }
+
+                domain.Init();
+                return ComputeWith(work, surface, domain, location, eps, coeff, isByPoint, seedable: false, ref outMass, ref outGravityCenter, ref outInertia);
+            }
+
+            if (s_counting)
+            {
+                s_seeds++;
+            }
         }
 
         if (iGLEnd == 2)
