@@ -20,23 +20,33 @@ internal static partial class ControlledLoft
         public int DepthV { get; init; }
 
         // Worked out once each: a patch is boxed and halved for every other patch it is kept apart from, and the halves
-        // are the same each time, so they are kept (a high-degree face's patches meet hundreds of others; decision 62101)
-        private (Point3D Min, Point3D Max)? _box;
-        private (Patch Low, Patch High)? _halves;
+        // are the same each time, so they are kept (a high-degree face's patches meet hundreds of others; decision 62102).
+        // Each is one object, published by one reference write, so no reader could see one half written
+        private sealed record PoleBounds(Point3D Min, Point3D Max);
+        private sealed record Halved(Patch Low, Patch High);
+        private PoleBounds? _box;
+        private Halved? _halves;
 
         // The box of the patch's poles: its points are weighted means of them, with positive weights
-        public (Point3D Min, Point3D Max) Box() => _box ??= PoleBox();
+        public (Point3D Min, Point3D Max) Box()
+        {
+            var box = _box ??= PoleBox();
+            return (box.Min, box.Max);
+        }
 
         /// <summary>The patch halved across its longer side (the larger first derivative at its middle), made once.</summary>
         public (Patch Low, Patch High) Halves()
         {
-            if (_halves is { } made)
-                return made;
-            var (_, su, sv) = Derivatives(0.5, 0.5);
-            return (_halves = Split(su.Magnitude >= sv.Magnitude)).Value;
+            if (_halves is not { } made)
+            {
+                var (_, su, sv) = Derivatives(0.5, 0.5);
+                var (low, high) = Split(su.Magnitude >= sv.Magnitude);
+                _halves = made = new Halved(low, high);
+            }
+            return (made.Low, made.High);
         }
 
-        private (Point3D Min, Point3D Max) PoleBox()
+        private PoleBounds PoleBox()
         {
             double x0 = double.MaxValue, y0 = double.MaxValue, z0 = double.MaxValue;
             double x1 = double.MinValue, y1 = double.MinValue, z1 = double.MinValue;
@@ -46,7 +56,7 @@ internal static partial class ControlledLoft
                 (x0, y0, z0) = (Math.Min(x0, p.X), Math.Min(y0, p.Y), Math.Min(z0, p.Z));
                 (x1, y1, z1) = (Math.Max(x1, p.X), Math.Max(y1, p.Y), Math.Max(z1, p.Z));
             }
-            return (new Point3D(x0, y0, z0), new Point3D(x1, y1, z1));
+            return new PoleBounds(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1));
         }
 
         public (Patch Low, Patch High) Split(bool inU)
