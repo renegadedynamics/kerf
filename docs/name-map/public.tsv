@@ -273,7 +273,7 @@ Kerf.Diagnostic.ToString			member	to fill
 Kerf.Diagnostic.TryGetValue			member	
 Kerf.Diagnostic.Values			member	
 Kerf.Diagnostic.Warning			member	
-Kerf.Diagnostic.Whose			member	to fill
+Kerf.Diagnostic.Whose			member	ERR: new (decision 60005)
 Kerf.Diagnostic.WithIds			member	
 Kerf.Diagnostic.WithValue			member	
 Kerf.DiagnosticCode			type	
@@ -4588,9 +4588,9 @@ Kerf.Result.ToString			member	to fill
 Kerf.Result.TryGetInvalid			member	to fill
 Kerf.Result.TryGetValue			member	to fill
 Kerf.Result.Value			member	to fill
-Kerf.ResultFailureException			type	to fill
-Kerf.ResultFailureException.Diagnostics			member	to fill
-Kerf.ResultFailureException.Error			member	to fill
+Kerf.ResultFailureException			type	ERR: new (decision 60005)
+Kerf.ResultFailureException.Diagnostics			member	ERR: new (decision 60005)
+Kerf.ResultFailureException.Error			member	ERR: new (decision 60005)
 Kerf.Severity			enum	
 Kerf.Severity.Error			enum-member	
 Kerf.Severity.Warning			enum-member	
@@ -5226,7 +5226,7 @@ Kerf.Topology.WireCurve.ParameterAtLength			member
 Kerf.Topology.WireCurve.Project			member	
 Kerf.Topology.WireCurve.Range			member	
 Kerf.Topology.WireCurve.Wire			member	
-Kerf.Whose			enum	to fill
-Kerf.Whose.Bug			enum-member	to fill
-Kerf.Whose.NotKerfs			enum-member	to fill
-Kerf.Whose.Refusal			enum-member	to fill
+Kerf.Whose			enum	ERR: new (decision 60005)
+Kerf.Whose.Bug			enum-member	ERR: new (decision 60005)
+Kerf.Whose.NotKerfs			enum-member	ERR: new (decision 60005)
+Kerf.Whose.Refusal			enum-member	ERR: new (decision 60005)
