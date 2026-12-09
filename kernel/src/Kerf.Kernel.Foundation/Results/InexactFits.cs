@@ -24,7 +24,8 @@ internal static class InexactFits
 
     // A scope's recorder and the use of it the scope holds: a recorder is reused by later scopes (Watch), each use a new
     // generation, and a report carrying an old one is dropped, as it would have reached a scope that had ended
-    internal readonly record struct Ticket(Recorder Recorder, int Generation);
+    // An isolating scope (WatchIsolated) keeps what's reported in it from the scopes round it
+    internal readonly record struct Ticket(Recorder Recorder, int Generation, bool Isolates = false);
 
     // Recorders kept for reuse on this thread, so that a scope allocates none of its own (unit A1b-K: a public member's scope
     // on every call). A recorder is in at most one scope at a time: taken out by Watch, put back, its generation moved on,
@@ -130,11 +131,21 @@ internal static class InexactFits
     }
 
     /// <summary>Opens a scope that records what's reported inside it until it is disposed.</summary>
-    public static Scope Watch()
+    public static Scope Watch() => Open(isolates: false);
+
+    /// <summary>
+    /// Opens a scope that records what's reported inside it until it is disposed, and keeps it from the scopes round it:
+    /// for a figure worked out on the side of an operation, whose fits are that figure's to judge, not the operation's
+    /// result's to warn of (the mesh's volume check, decision 54001). The isolation is the scope's and ends with it: once
+    /// it is disposed, a report made on the flow (one from work that outlived it) reaches the scopes round it as any does.
+    /// </summary>
+    public static Scope WatchIsolated() => Open(isolates: true);
+
+    private static Scope Open(bool isolates)
     {
         Recorder recorder = s_pooled > 0 ? s_pool![--s_pooled]! : new Recorder();
         int generation = recorder.Generation;
-        return new Scope(AmbientScope<Ticket>.Open(Innermost, new Ticket(recorder, generation)), recorder, generation);
+        return new Scope(AmbientScope<Ticket>.Open(Innermost, new Ticket(recorder, generation, isolates)), recorder, generation);
     }
 
     // A recorder its scope has ended, back for reuse on this thread
@@ -150,7 +161,7 @@ internal static class InexactFits
     /// <summary>
     /// Reports an approximation of <paramref name="what"/> kept up to <paramref name="largest"/> from it (a proved bound;
     /// infinite where none could be proved) where it was asked for <paramref name="tolerance"/>, to every scope open on
-    /// this flow.
+    /// this flow, out to the first that isolates (<see cref="WatchIsolated"/>).
     /// </summary>
     /// <exception cref="Kerf.Engine.Foundation.UnwatchedFitException">No scope is open: the public operation running this
     /// didn't open one (decision 2797). The fit can't be warned of, so it is refused with <c>geometry.conversion-inexact</c>
@@ -174,6 +185,10 @@ internal static class InexactFits
         for (var scope = innermost; scope is not null; scope = AmbientScope<Ticket>.Live(scope.Parent))
         {
             scope.Value.Recorder.Add(scope.Value.Generation, largest, tolerance, what);
+            if (scope.Value.Isolates)
+            {
+                break;
+            }
         }
     }
 

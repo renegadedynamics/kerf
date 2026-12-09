@@ -47,7 +47,10 @@ internal sealed class FaceIntegrand
     /// </summary>
     public FaceIntegrand(bool isUseSpan = false)
     {
+        // Kerf (decision 46001): the integration walks each Gauss point's line across every knot span, so the surface's span
+        // caches are kept for the integrand's life
         _surface = new FaceSurfaceAdaptor();
+        _surface.AdaptorSurfaceOriginal().KeepsSpans = true;
         _curve = new CurveAdaptor2D();
         _faceLocation = new Placement();
         _isFaceContextReady = false;

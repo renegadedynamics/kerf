@@ -59,6 +59,16 @@ internal class SurfaceCache : Transient
         return _paramsU.IsCacheValid(parameterU) && _paramsV.IsCacheValid(parameterV);
     }
 
+    /// <summary>Kerf: the knot spans this cache was built for (decision 46001).</summary>
+    internal (int U, int V) Spans => (_paramsU.SpanIndex, _paramsV.SpanIndex);
+
+    /// <summary>
+    /// Kerf: the knot spans <see cref="BuildCache"/> would build this cache for at (<paramref name="parameterU"/>,
+    /// <paramref name="parameterV"/>), without building it (decision 46001).
+    /// </summary>
+    internal (int U, int V) SpansOf(double parameterU, double parameterV, NCollection_Array1<double> flatKnotsU, NCollection_Array1<double> flatKnotsV)
+        => (_paramsU.SpanIndexOf(parameterU, flatKnotsU), _paramsV.SpanIndexOf(parameterV, flatKnotsV));
+
     /// <summary>
     /// Recomputes the cache for the span of (<paramref name="parameterU"/>, <paramref name="parameterV"/>),
     /// without checking whether it is valid.

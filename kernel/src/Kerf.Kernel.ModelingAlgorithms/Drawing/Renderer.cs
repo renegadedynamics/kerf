@@ -62,6 +62,7 @@ public static class Renderer
             }
 
             Result<MeshOptions> meshing = meshOptions ?? DefaultMeshOptions(s);
+            // Checked as ToScene's is (decision 54001, review 1's F4): a part the mesh visibly thins isn't drawn in silence
             return meshing.Bind(o => Mesher.Mesh(s, o, null, cancellationToken))
                           .Bind(mesh => Renderer.Render(new Scene(new SceneItem(mesh, color)), camera, options, cancellationToken));
         }

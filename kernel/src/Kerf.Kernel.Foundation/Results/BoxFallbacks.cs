@@ -16,14 +16,20 @@ namespace Kerf;
 /// boxes are read throughout the engine, by classifiers and searches as much as by public operations, and a box is a value,
 /// not an operation; the public ones that give a box (<c>CheckedBounds</c>, modeling's <c>Bounds()</c>) and every
 /// engine operation (<c>EngineOperation.Run</c>) open a scope. A face's box is bounded inside <see cref="About"/> that face,
-/// so the reports made for one face, at whatever depth, count it once.
+/// so the reports made for one face, at whatever depth, count it once; the face being bounded is the thread's (decision
+/// 46006), as a face is bounded on one thread from end to end.
 /// </remarks>
 internal static class BoxFallbacks
 {
     private static readonly AsyncLocal<AmbientScope<Recorder>?> Innermost = new();
 
-    // The face being bounded, which reports are counted against
-    private static readonly AsyncLocal<object?> Subject = new();
+    // The face being bounded on this thread, which reports are counted against. Kerf (decision 46006): a thread's, not the
+    // flow's: a face is bounded on one thread from end to end (the bounding starts no parallel loop or task, and nothing in
+    // it waits to resume elsewhere), so the face a report finds is the one the flow's value held, and setting it costs a
+    // field's write where an AsyncLocal's copied the execution context twice a face, about 12% of a Boolean check's
+    // samples. A report on a thread bounding no face finds none, as a flow outside every face's bounding did
+    [ThreadStatic]
+    private static object? s_subject;
 
     /// <summary>The fallbacks reported in a scope.</summary>
     internal sealed class Recorder
@@ -95,9 +101,9 @@ internal static class BoxFallbacks
     {
         var recorder = new Recorder();
         var scope = new AmbientScope<Recorder>(recorder, null);
-        var outer = (Innermost.Value, Subject.Value);
+        var outer = (Innermost.Value, s_subject);
         Innermost.Value = scope;
-        Subject.Value = null;
+        s_subject = null;
         return new AloneScope(scope, recorder, outer.Item1, outer.Item2);
     }
 
@@ -106,8 +112,8 @@ internal static class BoxFallbacks
     /// </summary>
     public static SubjectScope About(object face)
     {
-        object? outer = Subject.Value;
-        Subject.Value = face;
+        object? outer = s_subject;
+        s_subject = face;
         return new SubjectScope(outer);
     }
 
@@ -118,7 +124,7 @@ internal static class BoxFallbacks
     public static void Report(string why)
     {
         // Outside any face's bounding, each report is a face of its own
-        object subject = Subject.Value ?? new object();
+        object subject = s_subject ?? new object();
         for (var scope = AmbientScope<Recorder>.Live(Innermost.Value); scope is not null; scope = AmbientScope<Recorder>.Live(scope.Parent))
         {
             scope.Value.Add(subject, why);
@@ -172,7 +178,7 @@ internal static class BoxFallbacks
             if (here)
             {
                 Innermost.Value = _outer;
-                Subject.Value = _subject;
+                s_subject = _subject;
             }
         }
     }
@@ -181,6 +187,6 @@ internal static class BoxFallbacks
     public readonly struct SubjectScope(object? outer) : IDisposable
     {
         /// <summary>Goes back to the face bounded before.</summary>
-        public void Dispose() => Subject.Value = outer;
+        public void Dispose() => s_subject = outer;
     }
 }
