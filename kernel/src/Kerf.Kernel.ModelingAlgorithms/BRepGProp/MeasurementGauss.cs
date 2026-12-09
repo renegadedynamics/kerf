@@ -72,6 +72,14 @@ internal sealed class MeasurementGauss
     private const int SUBS_POWER = 32;
     private static readonly int Sm = SUBS_POWER * Gpm + 1;
 
+    // For the tests (decision 61003), on this thread: the faces whose target the face's own size raised, and the
+    // boundary intervals integrated in all
+    [ThreadStatic]
+    internal static int s_seeds;
+
+    [ThreadStatic]
+    internal static long s_arcIntervals;
+
     private readonly BRepGProp_GaussType _type; //!< Type of geometric object
     private bool _isInf;                        //!< add and mult are AddInf and MultInf
 
@@ -725,6 +733,9 @@ internal sealed class MeasurementGauss
 
         Span<Inertia> local = stackalloc Inertia[2];
 
+        // Kerf (decision 61003): whether the face's own size has been taken as the least error target of its arcs
+        bool seeded = false;
+
         while (isNaturalRestriction || domain.More())
         {
             if (isNaturalRestriction)
@@ -1181,12 +1192,31 @@ internal sealed class MeasurementGauss
                     {
                         errorL = errL.Value(MaxOfWritten(errL, writtenL, upperL));
                     }
+
+                    // Kerf (decision 61003): before an arc is first split, it is held to no less than the face's own
+                    // size at the precision asked. OCCT holds each arc to the largest arc met so far, from nought, so an
+                    // arc met first whose part is near nought (a pcurve along an isoline, its v' noise) was split to the
+                    // limit for a part of 1e-10. Worked out only here, where an arc would be split: a face none of whose
+                    // arcs is split is integrated as before, to the bit
+                    if (jl == iLSubEnd && !seeded && isVerifyComputation && !isNaturalRestriction && errorL - epsL > 0.0)
+                    {
+                        seeded = true;
+                        double seed = Math.Abs(FixedFigure(surface, domain, location, coeff, isByPoint)) * epsilon;
+                        if (seed > Eps)
+                        {
+                            s_seeds++;
+                            Eps = seed;
+                            epsL = 0.9 * Eps;
+                        }
+                    }
                 } while ((errorL - epsL > 0.0 && isVerifyComputation) || kLEnd == 1);
 
                 for (i = 1; i <= jl; i++)
                 {
                     AddAndRestoreInertia(inertiaL.Value(i), ref inertia);
                 }
+
+                s_arcIntervals += jl;
 
                 errorLMax = Max(errorLMax, errorL);
             }
@@ -1225,6 +1255,30 @@ internal sealed class MeasurementGauss
         }
 
         return Eps;
+    }
+
+    /// <summary>
+    /// Kerf (decision 61003): the face's figure (an area, or a volume about the point or plane) by OCCT's fixed Gauss points,
+    /// for its size, worked out over a domain of its own; the arc being integrated is loaded again afterwards. Nought where
+    /// an edge has no pcurve, which seeds nothing.
+    /// </summary>
+    private double FixedFigure(FaceIntegrand surface, Domain domain, in Point3D location, ReadOnlySpan<double> coeff, bool isByPoint)
+    {
+        Domain whole = domain.Restarted(surface.GetFace());
+        double mass = 0.0;
+        Point3D centre = default;
+        Matrix3x3 inertia = default;
+        if (_type == BRepGProp_GaussType.Vinert)
+        {
+            Compute(surface, whole, location, coeff, isByPoint, ref mass, ref centre, ref inertia);
+        }
+        else
+        {
+            Compute(surface, whole, location, ref mass, ref centre, ref inertia);
+        }
+
+        surface.Load(domain.Value());
+        return double.IsFinite(mass) ? mass : 0.0;
     }
 
     /// <summary>The global properties of the bounded face, by adaptive Gauss integration (see the general form).</summary>
