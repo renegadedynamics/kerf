@@ -233,7 +233,6 @@ Kerf.Engine.Topology.Brep	BRep		package	21 files, 21 ported; Kerf.Kernel.Modelin
 Kerf.Engine.Exchange.Brep.Binary	BinTools		package	13 files, 13 ported; Kerf.Kernel.ModelingData
 Kerf.Engine.Geometry.Bounds	BndLib		package	4 files, 4 ported; Kerf.Kernel.ModelingData
 Kerf.Engine.Measurement.Points	CPnts		package	5 files, 5 ported; Kerf.Kernel.ModelingData
-Kerf.Engine.Extrema.PointCurve	ExtremaPC		package	13 files, 13 ported; Kerf.Kernel.ModelingData
 Kerf.Engine.Extrema	Extrema		package	56 files, 56 ported; Kerf.Kernel.ModelingData
 Kerf.Engine.Approximation.FiniteElements	FEmTool		package	9 files, 9 ported; Kerf.Kernel.ModelingData
 Kerf.Engine.Measurement	GCPnts		package	10 files, 10 ported; Kerf.Kernel.ModelingData

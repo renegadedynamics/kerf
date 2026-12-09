@@ -74,7 +74,7 @@ broken down by package.
 | ModelingData | TKBRep | 171 / 277 | 34,057 / 90,279 | 37.7 |
 | ModelingData | TKG2d | 102 / 102 | 23,488 / 23,488 | 100.0 |
 | ModelingData | TKG3d | 237 / 237 | 70,301 / 70,301 | 100.0 |
-| ModelingData | TKGeomBase | 719 / 720 | 317,319 / 317,408 | 100.0 |
+| ModelingData | TKGeomBase | 701 / 720 | 313,329 / 317,408 | 98.7 |
 | Visualization | TKD3DHost | 0 / 8 | 0 / 1,375 | 0.0 |
 | Visualization | TKIVtk | 0 / 39 | 0 / 5,038 | 0.0 |
 | Visualization | TKMeshVS | 0 / 54 | 0 / 10,653 | 0.0 |
@@ -82,7 +82,7 @@ broken down by package.
 | Visualization | TKOpenGles | 0 | 0 / 0 |  |
 | Visualization | TKService | 1 / 380 | 28 / 69,480 | 0.0 |
 | Visualization | TKV3d | 5 / 493 | 2,282 / 112,071 | 2.0 |
-| **All** |  | 8430 | 1,798,547 / 2,897,781 | 62.1 |
+| **All** |  | 8412 | 1,794,557 / 2,897,781 | 61.9 |
 
 ## TKDE
 
@@ -431,7 +431,7 @@ broken down by package.
 | BndLib | 8 / 8 | 2,537 / 2,537 | 100.0 |
 | CPnts | 13 / 13 | 1,665 / 1,665 | 100.0 |
 | Extrema | 104 / 104 | 22,613 / 22,613 | 100.0 |
-| ExtremaPC | 18 / 18 | 3,990 / 3,990 | 100.0 |
+| ExtremaPC | 0 / 18 | 0 / 3,990 | 0.0 |
 | FEmTool | 18 / 18 | 3,115 / 3,115 | 100.0 |
 | GC | 65 / 65 | 5,462 / 5,462 | 100.0 |
 | GCE2d | 15 / 15 | 432 / 432 | 100.0 |

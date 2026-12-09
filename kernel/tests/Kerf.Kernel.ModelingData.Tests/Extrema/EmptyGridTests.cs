@@ -80,7 +80,7 @@ public class EmptyGridTests
     }
 
     [Fact]
-    public void A_curves_grid_of_derivatives_is_checked_too()
+    public void A_curves_grid_of_derivatives_is_empty_where_the_curve_cant_be_evaluated()
     {
         var curve = new OffsetCurve3D(Still(), 0.1, new Direction3D(0, 1, 0));
         var grid = new CurveGrid(curve);
@@ -90,7 +90,7 @@ public class EmptyGridTests
             parameters[i] = 0.2 * i;
         }
 
+        // Its reader, the point-curve extrema's GridEvaluator.BuildGrid, went with ExtremaPC (decision 59003)
         Assert.True(grid.EvaluateGridD1(parameters.Array1()).IsEmpty(), "the offset of a curve standing still evaluates");
-        AssertUndefined(() => new Kerf.Engine.Extrema.PointCurve.GridEvaluator().BuildGrid(grid, parameters));
     }
 }
