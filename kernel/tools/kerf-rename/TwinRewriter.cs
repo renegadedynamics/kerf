@@ -276,6 +276,10 @@ internal static class TwinRewriter
                         break;
                     }
 
+                    case InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "nameof" } } nameOf
+                        when nameOf.ArgumentList.Arguments.Any(a => a.Expression.DescendantNodesAndSelf().Any(n => model.GetSymbolInfo(n, ct).Symbol is INamedTypeSymbol t && IsTwin(t))):
+                        Notice(nameOf, "nameof a merged type: the name written changes");
+                        break;
                     case InvocationExpressionSyntax call when model.GetSymbolInfo(call, ct).Symbol is IMethodSymbol called:
                     {
                         ITypeSymbol? receiverType = call.Expression is MemberAccessExpressionSyntax ma ? model.GetTypeInfo(ma.Expression, ct).Type : null;
@@ -283,12 +287,6 @@ internal static class TwinRewriter
                             && (called.TypeArguments.Any(IsTwin) || call.ArgumentList.Arguments.Any(a => a.Expression is TypeOfExpressionSyntax to && IsTwin(model.GetTypeInfo(to.Type, ct).Type))))
                         {
                             Notice(call, "Enum's members on a merged enum: EulerSequence has 24 members, in another order");
-                            break;
-                        }
-
-                        if (call.Expression is IdentifierNameSyntax { Identifier.Text: "nameof" } && call.ArgumentList.Arguments.Any(a => a.Expression.DescendantNodesAndSelf().Any(n => model.GetSymbolInfo(n, ct).Symbol is INamedTypeSymbol t && IsTwin(t))))
-                        {
-                            Notice(call, "nameof a merged type: the name written changes");
                             break;
                         }
 
@@ -546,7 +544,8 @@ internal static class TwinRewriter
         ExpressionSyntax parsed = SyntaxFactory.ParseExpression(text);
         return parsed is IdentifierNameSyntax or GenericNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax or ParenthesizedExpressionSyntax
             or ElementAccessExpressionSyntax or ThisExpressionSyntax or LiteralExpressionSyntax or QualifiedNameSyntax or AliasQualifiedNameSyntax
-            && !text.StartsWith("new ", StringComparison.Ordinal) && !parsed.ContainsDiagnostics
+            or BaseObjectCreationExpressionSyntax
+            && !parsed.ContainsDiagnostics
             ? text : $"({text})";
     }
 

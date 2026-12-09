@@ -11,6 +11,7 @@ type	Kerf.Modeling.Axis	Kerf.Geometry.Axis3D
 type	Kerf.Modeling.RotationOrder	Kerf.Geometry.EulerSequence	
 type	Kerf.Modeling.Intrinsic	Kerf.Geometry.EulerSequence	
 type	Kerf.Modeling.Extrinsic	Kerf.Geometry.EulerSequence	
+type	Kerf.Modeling.Locations	Kerf.Modeling.PlacementList	its constructor is PlacementList's in R2 (here, not with the rename rows: before R2's merge PlacementList hasn't it)
 member	Kerf.Modeling.Location.Location()	Placement.Identity	
 member	Kerf.Modeling.Location.Location(Location)	{p:location}	
 member	Kerf.Modeling.Location.Location(Placement)	{p:location}	
@@ -208,3 +209,4 @@ member	Kerf.Modeling.ModelShapeOperations.WithLocation(Location)	{this}.Located(
 member	Kerf.Modeling.ModelShapeOperations.Transformed(Vector3D?,Vector3D?)	HAND	R2: the kernel's Transformed(in Transform3D, copyGeometry) with (Placement.Translation(offset) * Placement.Rotation(…)).Transform
 member	Kerf.Modeling.ShapeExtensions.OrientationAngles	HAND	R2: shape.Placement.ToEulerAngles() gives three Angles
 member	Kerf.Modeling.BasePartObject.Rotation	{this}.Placement	R2: the object's own placement (ruling 10)
+member	Kerf.Modeling.Locations.Locations(params IEnumerable<object>)	KEEP	the type's name is written as PlacementList

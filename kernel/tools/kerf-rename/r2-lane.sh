@@ -7,13 +7,13 @@
 #
 # SOLUTION names another solution (Swarf's, Bento's) than Kerf.slnx; SLOT (default the machine's slot.sh, when it exists) is
 # sourced and its `slot` run before each dotnet command, with DOTNET_GCHeapHardLimit set, as the machine's rule says.
-# 1. apply-tsv with R2's rename rows (the 0.11.0.tsv rows marked R2: the "Location" word, Locations into PlacementList,
-#    plane -> frame, location -> placement, the part objects' rotation -> placement), first, while the tree compiles: they
-#    bind on its old declarations, which R2 removes.
+# 1. apply-tsv with R2's rename rows (the 0.11.0.tsv rows marked R2: the "Location" word, plane -> frame, location ->
+#    placement, the part objects' rotation -> placement), first, while the tree compiles: they bind on its old
+#    declarations, which R2 removes. The tree still compiles after it.
 # 2. rewrite-twins with R2's table (docs/name-map/renames/0.11.0-twins.tsv), bound on the renamed tree: the twins'
 #    constructors, presets, enum members and removed members written as the survivors' (degrees as Angle.FromDegrees),
-#    every reference to a twin type as the survivor, WithOrientation and WithLocation, and a kernel shape's Moved/Located
-#    cast back to its type. The tree doesn't compile after it (R2's merge brings the survivors' members).
+#    every reference to a twin type (and Locations) as the survivor, WithOrientation and WithLocation, and a kernel
+#    shape's Moved/Located cast back to its type. The tree doesn't compile after it (R2's merge brings the survivors').
 # Then merge R2 as the README's "A lane, Swarf or Bento before R2" says: three ways, against the merge-base rewritten by this
 # same script, leaving out what R2 deleted; build with warnings as errors; and do the hand work both reports list, above all
 # every equality on the merged types (rounded before, exact after: IsNear or PlacementComparer.Near keeps the rounding).
@@ -41,11 +41,12 @@ export DOTNET_GCHeapHardLimit=${DOTNET_GCHeapHardLimit:-0x180000000}
 run() { slot || { echo "No slot free: stopping"; exit 1; }; "$@"; }
 
 git show "$r2:docs/name-map/renames/0.11.0-twins.tsv" > "$out/twins.tsv"
-# R2's rename rows: types, members and parameters, and the Locations merge; not the twins' own merges (rewrite-twins does
-# them), the removals, IsSkew's split or WithOrientation (the twins' table writes them)
+# R2's rename rows: types, members and parameters. Not the merges: rewrite-twins does them, Locations into PlacementList
+# among them (PlacementList has Locations' constructor only after R2's merge, so renaming it now would break the build
+# rewrite-twins binds on). Not the removals, IsSkew's split or WithOrientation: the twins' table writes them
 { printf 'kind\told\tnew\tnote\n'
   git show "$r2:docs/name-map/renames/0.11.0.tsv" | awk -F'\t' '$4 ~ / R2$/ && $3 != "(remove)" && $2 !~ /IsSkew|WithOrientation/ &&
-    ($1=="type" || $1=="member" || $1=="parameter" || ($1=="merge-type" && $2=="Kerf.Modeling.Locations"))'; } > "$out/r2-renames.tsv"
+    ($1=="type" || $1=="member" || $1=="parameter")'; } > "$out/r2-renames.tsv"
 echo "R2's rename rows: $(($(wc -l < "$out/r2-renames.tsv") - 1))"
 
 # The tool from R2's branch (it has rewrite-twins), with the props it builds by
