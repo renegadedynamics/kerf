@@ -1161,10 +1161,15 @@ internal class ConstrainedFilling
         var surface = new global::Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor(_surf!);
         double worst = 0, tolerance = 0, ratio = 0;
         bool measured = true;
+        // Kerf (decision 46003): one projector for every foot, its sample grid of the surface built once, as a new one for
+        // each point would build it again: the grid is the surface's alone, and each point's search starts from it afresh
+        var ext = new global::Kerf.Engine.Extrema.ExtPS();
+        ext.SetFlag(global::Kerf.Engine.Extrema.ExtFlag.ExtFlag_MIN);
+        ext.Initialize(surface, surface.FirstUParameter(), surface.LastUParameter(), surface.FirstVParameter(), surface.LastVParameter(),
+                       global::Kerf.Engine.Foundation.Precision.PConfusion(), global::Kerf.Engine.Foundation.Precision.PConfusion());
         (double U, double V)? Foot(Point3D p)
         {
-            var ext = new global::Kerf.Engine.Extrema.ExtPS(p, surface, global::Kerf.Engine.Foundation.Precision.PConfusion(),
-                                                           global::Kerf.Engine.Foundation.Precision.PConfusion(), global::Kerf.Engine.Extrema.ExtFlag.ExtFlag_MIN);
+            ext.Perform(p);
             if (!ext.IsDone || ext.ExtCount == 0)
             {
                 return null;

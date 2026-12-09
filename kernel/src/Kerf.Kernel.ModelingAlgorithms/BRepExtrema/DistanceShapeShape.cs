@@ -309,6 +309,44 @@ internal sealed class DistanceShapeShape
         public double Eps;
         public double StartDist;
 
+        // Kerf (decision 46004): what this computation's pairs share, dropped with the functor
+        public readonly DistanceWork Work = new();
+
+        // Kerf (decision 46004, review 1's F1): the face of a vertex–face pair, whose extremas the pairs share; null otherwise
+        private Face? PairFace(in BRepExtrema_CheckPair pair)
+        {
+            Shape a = Map1![pair.Index1 - 1], b = Map2![pair.Index2 - 1];
+            return a.Type == ShapeKind.Vertex && b.Type == ShapeKind.Face ? ShapeCasts.Face(b)
+                : a.Type == ShapeKind.Face && b.Type == ShapeKind.Vertex ? ShapeCasts.Face(a) : null;
+        }
+
+        // Counts every vertex–face pair's face before the pairs run, so a face's shared extremas go once its last pair is done
+        public void ExpectPairs()
+        {
+            for (int index = 0; index < ArrayOfArrays.Length(); index++)
+            {
+                for (int i = 0; i < ArrayOfArrays.Value(index).Length(); i++)
+                {
+                    if (PairFace(ArrayOfArrays.Value(index).Value(i)) is { } face)
+                    {
+                        Work.Expect(face);
+                    }
+                }
+            }
+        }
+
+        // The pairs from i on in this band that won't run: done for the faces' counts
+        private void Skip(int index, int i)
+        {
+            for (; i < ArrayOfArrays.Value(index).Length(); i++)
+            {
+                if (PairFace(ArrayOfArrays.Value(index).Value(i)) is { } face)
+                {
+                    Work.Done(face);
+                }
+            }
+        }
+
         public DistanceFunctor(NCollection_Array1<NCollection_Array1<BRepExtrema_CheckPair>> arrayOfArrays,
                                ProgressRange range)
         {
@@ -332,19 +370,25 @@ internal sealed class DistanceShapeShape
             {
                 if (!scope.More())
                 {
+                    Skip(index, i);
                     return;
                 }
                 scope.Next();
                 BRepExtrema_CheckPair pair = ArrayOfArrays.Value(index).Value(i);
                 if (pair.Distance > Solution.Dist[index] + Eps)
                 {
+                    Skip(index, i);
                     break; // early search termination
                 }
                 Box box1 = LBox1!.Value(pair.Index1);
                 Box box2 = LBox2!.Value(pair.Index2);
                 Shape shape1 = Map1![pair.Index1 - 1];
                 Shape shape2 = Map2![pair.Index2 - 1];
-                var distTool = new DistanceSS(shape1, shape2, box1, box2, Solution.Dist[index], Eps);
+                var distTool = new DistanceSS(shape1, shape2, box1, box2, Solution.Dist[index], Eps, work: Work);
+                if (PairFace(pair) is { } pairFace)
+                {
+                    Work.Done(pairFace);
+                }
                 if (distTool.UnprovenBelow < double.PositiveInfinity)
                 {
                     Solution.Open[index].Add((shape1, shape2, distTool.UnprovenBelow));
@@ -586,6 +630,7 @@ internal sealed class DistanceShapeShape
         functor.LBox2 = lBox2;
         functor.Eps = _eps;
         functor.StartDist = _distRef;
+        functor.ExpectPairs();
 
         OsdParallel.For(0, nbTasks, functor.Invoke, !_isMultiThread);
         functor.Scope.Close();

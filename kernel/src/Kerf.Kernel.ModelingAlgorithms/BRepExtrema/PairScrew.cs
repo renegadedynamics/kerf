@@ -212,16 +212,23 @@ internal static partial class PairNearest
     /// A bound below a point's distance from an edge where the edge is a helix or lies on a helicoid face (decision 2750),
     /// for pairs no further than <paramref name="limit"/>; null where it isn't.
     /// </summary>
-    public static double? ScrewFloor(in Point3D point, in Edge edge, double limit)
+    public static double? ScrewFloor(in Point3D point, in Edge edge, double limit, DistanceWork? work = null)
     {
-        if ((HelixOf(edge, null)?.Screw ?? SheetUnder(edge)) is not { } screw || EdgeStrip(edge, screw) is not { } strip)
+        // Kerf (decision 46004): the edge's screw and strip, made once for a computation's pairs where it shares them
+        if ((work is null ? EdgeScrew(edge) : work.ScrewOf(edge, EdgeScrew)) is not { } found)
         {
             return null;
         }
 
+        var (screw, strip) = found;
+
         Strip at = PointOf(point, screw);
         return Helicoids.Nearest(at, strip, screw.C, limit + strip.Deviation) is var (low, _, _, _, _) ? Math.Max(0, low - strip.Deviation) : null;
     }
+
+    // The edge's screw (its own as a helix, or a helicoid face's it lies on) and its strip of it; null where it has none
+    private static (Screw Screw, Strip Strip)? EdgeScrew(Edge edge) =>
+        (HelixOf(edge, null)?.Screw ?? SheetUnder(edge)) is { } screw && EdgeStrip(edge, screw) is { } strip ? (screw, strip) : null;
 
     // The screw of a helicoid face an edge has a pcurve on
     internal static Screw? SheetUnder(in Edge e)

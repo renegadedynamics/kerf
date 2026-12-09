@@ -59,6 +59,31 @@ public class BoxFallbackTests
     }
 
     [Fact]
+    public void Faces_bounded_on_several_threads_in_one_scope_are_each_counted_once()
+    {
+        // Decision 46006: the face being bounded is the thread's. Sixteen faces that fall back, each bounded twice, on the
+        // pool's threads inside one scope that flows to them: sixteen faces, as when the face was the flow's; and a report
+        // made on a thread bounding no face, while others are, counts on its own
+        Face[] faces = [.. Enumerable.Range(0, 16).Select(_ => AcrossTheApex())];
+        using BoxFallbacks.Scope watch = BoxFallbacks.Watch();
+        Parallel.ForEach(faces, new ParallelOptions { MaxDegreeOfParallelism = 8 }, face =>
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                var box = new Box();
+                Kerf.Engine.Measurement.Bounds.AddOptimal(face, ref box, true, true, out _);
+            }
+        });
+        Assert.Equal(16, watch.Recorded.Count);
+        Parallel.Invoke(() => BoxFallbacks.Report("alone"), () =>
+        {
+            var box = new Box();
+            Kerf.Engine.Measurement.Bounds.AddOptimal(AcrossTheApex(), ref box, true, true, out _);
+        });
+        Assert.Equal(18, watch.Recorded.Count);
+    }
+
+    [Fact]
     public void A_face_that_can_be_evaluated_gives_no_warning()
     {
         Face face = ValidFaceBoxSweepTests.Make(new SphericalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5),
