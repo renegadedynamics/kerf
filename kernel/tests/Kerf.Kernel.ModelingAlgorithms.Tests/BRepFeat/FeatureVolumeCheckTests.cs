@@ -8,6 +8,7 @@ using Kerf.Engine.Topology;
 using Kerf.Features;
 using Kerf.Fillets;
 using Kerf.Geometry;
+using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Topology;
 
@@ -343,47 +344,77 @@ public class FeatureVolumeCheckTests
     [InlineData(-6.0, 0.5, true, 4.0, ExtrudeExtent.ThroughAll, 887.9003)]
     [InlineData(-6.0, 0.5, true, 4.0, ExtrudeExtent.End, 887.9003)]
     [InlineData(-6.0, 0.5, true, 4.0, ExtrudeExtent.Height, 888.0604)]
-    public void A_tapered_pocket_whose_cut_took_nothing_from_a_torus_is_made_right_by_Kerfs_Boolean(double at, double r, bool up, double taper, ExtrudeExtent until, double right)
+    public void A_tapered_pocket_whose_cut_took_nothing_from_a_torus_is_made_right(double at, double r, bool up, double taper, ExtrudeExtent until, double right)
     {
         // A torus (10, 3) cut in half; a disc at its top tangent plane (at 10.4 out, z = 3) or below its inner side (at (7.8,
-        // −6.5, −6)), tapered: the prism's cut took nothing (888.26), with OCCT's height as with the reach, valid, but the first
-        // (right with OCCT's height). The Boolean's check refuses it, and Kerf's own Boolean of the same prism is the figure given
-        // (lane volchk's p5 and p6)
+        // −6.5, −6)), tapered: the prism's cut took nothing (888.26), with OCCT's height as with the reach, valid. The Boolean's
+        // check refuses it, and Kerf's own Boolean of the same prism is the figure given (lane volchk's p5 and p6), saying its
+        // history lacks the profile's generated faces (review 1, F5). At the top tapered −4° and below the inner side the engine's
+        // own cut is right now (decision 51001, placeholder: the line round the slender cone keeps its first point's parameter);
+        // below the inner side through all and to the end were refused, as the prism was read half written (decision 51002,
+        // placeholder), and are right
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
         Face disc = at > 0 ? Disc(0, -10.400000079999998, 3.0000001, r, up) : Disc(7.80000006, -6.500000049999999, -6.000000099999999, r, up);
         var made = torus.ExtrudeUntil(disc, new Face(), Angle.FromDegrees(taper), new ExtrudeUntilOptions { Until = until, AddMaterial = false, Height = 4 });
-        if (at < 0 && until != ExtrudeExtent.Height)
-        {
-            // Below the inner side through all and to the end, Kerf's Boolean of the prism is right (887.90, as a cone primitive's
-            // cut), but the common part it is held to is empty, so it isn't taken: loud, as no Boolean with this prism can be
-            // trusted there; right, should the Booleans be made right
-            if (!made.IsSuccess)
-            {
-                Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
-                return;
-            }
-        }
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(right, Volume(made.Value.Shape), 1e-6 * 888);
-        // Made by Kerf's Boolean, it says its history lacks the profile's generated faces (review 1, F5)
-        Assert.Contains(made.Diagnostics, d => d.Code == FeatureDiagnostics.HistoryIncomplete && !d.IsError);
+        if (at > 0 && taper > 0)
+        {
+            Assert.Contains(made.Diagnostics, d => d.Code == FeatureDiagnostics.HistoryIncomplete && !d.IsError);
+        }
+    }
+
+    [Theory]
+    [InlineData(3.2)]
+    [InlineData(3.5)]
+    [InlineData(4.0)]
+    [InlineData(4.5)]
+    [InlineData(5.0)]
+    [InlineData(6.0)]
+    public void The_tapered_boss_on_the_halved_torus_overlaps_it_at_every_height(double height)
+    {
+        // The silent family (decision 43002's follow-up, review 1's F2): a disc of 0.5 at (7.8, −6.5, −6) under the halved
+        // torus, extruded up 4 degrees to any height past the torus's underside, came back as the torus and the whole prism
+        // (889.82 to 890.13), valid, every Boolean with the prism agreeing. The line round the cone, its first point's
+        // parameter taken from its second (OCCT's ToSmooth), was approximated 0.035 off, and the fuse took the two as apart
+        // (decision 51001, placeholder). Right is the Boolean with a cone primitive of the same shape, 889.7722 at every
+        // height (the frustum's common part with the torus integrated apart: 889.7721 to 889.7726), made by the engine itself
+        Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
+        var center = new Point3D(7.80000006, -6.500000049999999, -6.000000099999999);
+        var made = torus.ExtrudeUntil(Disc(center.X, center.Y, center.Z, 0.5, true), new Face(), Angle.FromDegrees(4),
+                                      new ExtrudeUntilOptions { Until = ExtrudeExtent.Height, Height = height });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == FeatureDiagnostics.HistoryIncomplete);
+        Shape cone = Primitives.Cone(0.5, 0.5 - (height * Math.Tan(4 * Deg)), height, new Frame3D(center, Direction3D.UnitZ)).Value.Shape;
+        double right = Volume(BooleanOperations.Fuse([torus], [cone]).Value.Shape);
+        Assert.Equal(889.7722, right, 1e-4);
+        Assert.Equal(right, Volume(made.Value.Shape), 1e-6 * 888);
     }
 
     [Fact]
-    public void An_empty_common_where_the_boxes_meet_doesnt_vouch_for_a_fuse()
+    public void The_prism_handed_out_is_the_closed_solid_the_feature_used()
     {
-        // The torus's silent boss (decision 43002's follow-up): the evolved prism at (7.8, −6.5, −6), tapered 4 degrees, 4 up,
-        // overlaps the halved torus, but their common comes back empty, so a disjoint sum would agree with it; where the boxes
-        // meet, an empty common isn't taken (review 1, F3)
+        // The feature's Boolean writes into the prism in its working overlay; read as it stood after, its shell was open (not
+        // closed, unorientable), so Kerf's own Boolean with it took the torus and the prism as apart (888.26, the torus alone,
+        // passing its check) and their common part came back empty, and the feature's fallback and check, which run those, refused
+        // the right cuts through all and to the end at (7.8, −6.5, −6) (decision 51002, placeholder). Assembled out of the overlay,
+        // it is the solid valid, its common part with the torus the cone primitive's
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
-        var prism = new Kerf.Engine.Features.MakeDraftPrism(torus, Disc(7.80000006, -6.500000049999999, -6.000000099999999, 0.5, true), new Face(), 4 * Deg, 1, false)
+        var center = new Point3D(7.80000006, -6.500000049999999, -6.000000099999999);
+        var prism = new Kerf.Engine.Features.MakeDraftPrism(torus, Disc(center.X, center.Y, center.Z, 0.5, true), new Face(), 4 * Deg, 1, false)
         {
             ReachPastShape = true,
         };
         prism.Perform(4);
         Shape tool = prism.Prism;
-        Shape sum = Builder.MakeCompound(torus, tool);
-        Assert.False(FeatureVolumes.AgreesWithCommon(torus, tool, sum, BooleanKind.Fuse));
+        Assert.True(tool.Validate().IsValid);
+        Shape cone = Primitives.Cone(0.5, 0.5 - (4 * Math.Tan(4 * Deg)), 4, new Frame3D(center, Direction3D.UnitZ)).Value.Shape;
+        Assert.Equal(Volume(cone), Volume(tool), 1e-9);
+        double common = Volume(BooleanOperations.Intersect([torus], [tool]).Value.Shape);
+        Assert.Equal(Volume(BooleanOperations.Intersect([torus], [cone]).Value.Shape), common, 1e-6);
+        Assert.Equal(889.7722, Volume(BooleanOperations.Fuse([torus], [tool]).Value.Shape), 1e-4);
+        // A disjoint sum still doesn't agree with it (review 1, F3)
+        Assert.False(FeatureVolumes.AgreesWithCommon(torus, tool, Builder.MakeCompound(torus, tool), BooleanKind.Fuse));
     }
 
     [Fact]

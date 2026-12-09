@@ -141,6 +141,13 @@ internal abstract class Form : MakeShape
     }
 
     /// <summary>
+    /// Kerf: true where the feature hands out its generated shape (<c>_gShape</c>), which <see cref="FinishWorkingShapes"/>
+    /// then assembles with the result (decision 51002, placeholder): the Boolean the feature runs on it writes into it in the
+    /// working overlay, and unassembled it is read outside the overlay half written, an open shell.
+    /// </summary>
+    private protected virtual bool HandsOutGenerated => false;
+
+    /// <summary>
     /// Kerf: ends the working overlay (decision 1052, unit 10H5): the result and the lists get new TShapes for the
     /// caller's sub-shapes the feature changed; the history is keyed by the caller's shapes. Once per construction;
     /// called by every accessor of the result and the history.
@@ -160,10 +167,20 @@ internal abstract class Form : MakeShape
         }
         shapes.AddRange(_newEdges);
         shapes.AddRange(_tgtEdges);
+        // Kerf: the generated shape too, where the feature hands it out (decision 51002, placeholder)
+        bool withGenerated = HandsOutGenerated && !_gShape.IsDefault;
+        if (withGenerated)
+        {
+            shapes.Add(_gShape);
+        }
         work.Finish(shapes);
         if (!work.IsWritten)
         {
             return;
+        }
+        if (withGenerated)
+        {
+            _gShape = work.Final(_gShape);
         }
         _shape = work.Final(_shape);
         foreach (Shape key in _map.Keys.ToList())

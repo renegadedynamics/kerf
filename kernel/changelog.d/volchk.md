@@ -16,11 +16,8 @@
   face glued), it is checked as that Boolean's result is, and where it is wrong, Kerf's own Boolean of the same prism is
   the result (with the warning `feature.history-incomplete`, as its history lacks the profile's generated faces), or the
   prism is run a little further past the shape. Cuts through the hollow sphere and a halved torus at some places took
-  nothing, valid (most so with OCCT's height too): of the twelve known, nine are now right and three fail. A result
-  made right so costs far more than one the engine gets right (0.3 to 2.7 s where about 30 ms is usual), and one that
-  fails after every try about 1.9 s.
+  nothing, valid (most so with OCCT's height too): of the twelve known, eleven are now right (two since decision
+  51002) and one fails. A result made right so costs far more than one the engine gets right (0.3 to 2.7 s where about
+  30 ms is usual), and one that fails after every try about 1.9 s.
 - **A taper within 0.06 degrees of a right angle is refused** (`ArgumentOutOfRangeException`, decision 43001): it fell
   back to the shape's height and an unchecked short cut.
-- **Known issue** (decision 43002): a tapered boss fused with a halved torus at some places comes back as the torus and
-  the whole prism, as if apart, valid and unrefused (Kerf's Booleans with the evolved prism there; a Booleans
-  follow-up).

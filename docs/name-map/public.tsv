@@ -1908,6 +1908,7 @@ Kerf.Geometry.GeometryDiagnostics.InterpolationFailed			diagnostic	code geometry
 Kerf.Geometry.GeometryDiagnostics.IntersectionFailed			diagnostic	code geometry.intersection-failed; was Kerf.Geometry.GeometryOperations.IntersectionFailed
 Kerf.Geometry.GeometryDiagnostics.NotConnected			diagnostic	code geometry.not-connected; was Kerf.Geometry.GeometryOperations.NotConnected
 Kerf.Geometry.GeometryDiagnostics.TangentsFailed			diagnostic	code geometry.tangents-failed; was Kerf.Geometry.Tangents2D.TangentsFailed
+Kerf.Geometry.GeometryDiagnostics.WalkAtBound			diagnostic	code geometry.walk-at-bound; new (decision 51003)
 Kerf.Geometry.GeometryOperations			type	
 Kerf.Geometry.GeometryOperations.Approximate			member	
 Kerf.Geometry.GeometryOperations.Arc			member	
@@ -4966,6 +4967,8 @@ Kerf.Topology.Containment.Unknown			enum-member
 Kerf.Topology.Edge	TopoDS_Edge		type	
 Kerf.Topology.Edge.AsShape			member	
 Kerf.Topology.Edge.ChildCount	TopoDS_Edge::NbChildren		member	
+Kerf.Topology.Edge.CurveOnFace	BRep_Tool::CurveOnSurface		member	was TryGetCurveOnFace (decision 42002)
+Kerf.Topology.Edge.CurveOnPlane	BRep_Tool::CurveOnPlane		member	was TryGetCurveOnPlane (decision 42002)
 Kerf.Topology.Edge.Equals			member	to fill
 Kerf.Topology.Edge.FirstVertex			member	
 Kerf.Topology.Edge.GetHashCode			member	to fill
@@ -4989,8 +4992,6 @@ Kerf.Topology.Edge.ToCurve			member
 Kerf.Topology.Edge.ToString			member	to fill
 Kerf.Topology.Edge.Tolerance			member	
 Kerf.Topology.Edge.TryGetCurve			member	
-Kerf.Topology.Edge.CurveOnFace	BRep_Tool::CurveOnSurface		member	was TryGetCurveOnFace (decision 42002)
-Kerf.Topology.Edge.CurveOnPlane	BRep_Tool::CurveOnPlane		member	was TryGetCurveOnPlane (decision 42002)
 Kerf.Topology.Edge.TryGetLocalCurve			member	
 Kerf.Topology.Edge.Type	TopoDS_Edge::ShapeType		member	
 Kerf.Topology.Edge.WithComplementedOrientation			member	was Kerf.Topology.Edge.Complemented
