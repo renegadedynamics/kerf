@@ -69,7 +69,8 @@ public sealed class Selector : IEquatable<Selector>
         {
             try
             {
-                step.Apply(new ShapeList<Shape>([s]));
+                // The list's origin kept: a convexity step measures against it
+                step.Apply(new ShapeList<Shape>([s], given.Origin));
                 return false;
             }
             catch (Exception e) when (Failures.IsKernelFailure(e))

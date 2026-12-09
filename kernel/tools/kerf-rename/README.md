@@ -239,7 +239,8 @@ own type), so `face.Moved(at)` is written `(Face)face.Moved(at)` where the resul
 It never guesses. The report lists every row's sites, and as hand work: members with no survivor (`Location.Orientation`,
 the unary minus, the twins' formatted `ToString`), every `?.` use, and **every equality on the merged types** (`==`,
 `Equals`, `Assert.Equal`, hash sets): the twins' equality was rounded to five places, the kernel's is exact, so each is
-judged, and `IsNear` (or `PlacementComparer.Near`) keeps the rounding where it was meant. That change shows at run time,
+judged: `IsNear` is the tolerant test (a distance and an angle) where a tolerance was meant, and
+`PlacementComparer.Rounded` keeps the rounding for a set. That change shows at run time,
 not in the build.
 
 ### A lane, Swarf or Bento before R2
@@ -290,8 +291,9 @@ rm -r $t
 ```
 
 Build with warnings as errors, and do the hand work both reports list: above all every equality on the merged types
-(rounded before, exact after; `IsNear` or `PlacementComparer.Near` keeps the rounding). Swarf and Bento run `r2-lane.sh`
-with `SOLUTION` set, before taking 0.11.0; Kerf's members are metadata there, so only their call sites change.
+(rounded before, exact after; `IsNear` is the tolerant test, `PlacementComparer.Rounded` keeps the rounding for a set).
+Swarf and Bento run `r2-lane.sh` with `SOLUTION` set, before taking 0.11.0; Kerf's members are metadata there, so only
+their call sites change.
 
 ## The map
 

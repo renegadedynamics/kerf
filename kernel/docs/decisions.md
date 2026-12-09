@@ -16329,7 +16329,7 @@ Draw-lite's XSDRAWDE commands over a stand-in for TKDE's framework, XSControl's 
        `Direction3D.Crossed` normalises and refuses parallels. `modeling/docs/one-set-of-shapes.md` has the reasoning.
 1629. **Two additions to the kernel's values.** `Direction3D` converts implicitly to `Vector3D`, and `direction * scalar` is a `Vector3D`. Nothing is lost, so one parameter takes
        both, and no kernel overload changes: an exact match still wins.
-1630. **Tolerance is named, not assumed.** The kernel's `==` is unchanged and exact. The old equality (components rounded to five places) is `IsNear`, and `PointComparer.Near` for
+1630. **Tolerance is named, not assumed.** The kernel's `==` is unchanged and exact. The old equality (components rounded to five places) is `IsNear`, and `PointComparer.Near` for Since 0.11 `IsNear` is a distance and an angle, and the comparer `PointComparer.Rounded` (decisions 53001, 53002).
        sets. Every `==`, `!=` and `/` on the old type was listed by marking them obsolete and building, as the compiler can't see the ones that still compile. Every
        `/` by other than a power of two is written `* (1.0 / n)`, which is what the old one did.
 1631. **`Intersect` stays an `IGeometry?`.** Its result can be a point, axis, plane or location. The marker moved to `Kerf.Geometry`, and `Point3D` implements it, so

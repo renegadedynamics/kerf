@@ -155,4 +155,23 @@ public class NearTests
         Assert.True(PlacementComparer.Rounded.Equals(Placement.Translation(1, 0, 0), c));
         Assert.Equal(PlacementComparer.Rounded.GetHashCode(Placement.Translation(1, 0, 0)), PlacementComparer.Rounded.GetHashCode(c));
     }
+
+    [Fact]
+    public void Placements_compare_scale()
+    {
+        var doubled = Placement.FromTransform(Transform3D.Scale(new Point3D(0, 0, 0), 2));
+        Assert.False(doubled.IsNear(Placement.Identity));
+        Assert.True(doubled.IsNear(Placement.FromTransform(Transform3D.Scale(new Point3D(0, 0, 0), 2 + 0.9e-5))));
+        Assert.False(doubled.IsNear(Placement.FromTransform(Transform3D.Scale(new Point3D(0, 0, 0), 2 + 1.1e-5))));
+    }
+
+    [Fact]
+    public void The_placement_comparer_tells_a_mirror()
+    {
+        // A point mirror's quaternion is the identity's; the scale's sign tells them apart
+        var mirror = Placement.FromTransform(Transform3D.Mirror(new Point3D(0, 0, 0)));
+        Assert.False(PlacementComparer.Rounded.Equals(Placement.Identity, mirror));
+        Assert.Equal(2, new HashSet<Placement>(PlacementComparer.Rounded) { Placement.Identity, mirror }.Count);
+        Assert.True(PlacementComparer.Rounded.Equals(mirror, Placement.FromTransform(Transform3D.Mirror(new Point3D(0, 0, 0)))));
+    }
 }

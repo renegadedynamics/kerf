@@ -97,4 +97,60 @@ public class ParallelToPlaneTests
         Assert.NotEqual(new Selector.ParallelToPlane(Frame3D.XY), new Selector.ParallelToPlane(Frame3D.XY, Angle.FromDegrees(1e-5), 0.5));
         Assert.Single(new Selector(ShapeKind.Edge, [step]).Apply(WobblingSpline).Value);
     }
+
+    // A spline from (0,0,0) to (9,1,0) with its second point lifted out of XY
+    private static Edge Lifted(double z) => Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(3, 1, z), new Point3D(6, 0, 0), new Point3D(9, 1, 0)]);
+
+    [Theory]
+    [InlineData(5e-7, 1e-6, 1)]     // within the default distance of XY itself
+    [InlineData(9e-7, 1e-6, 0)]     // a spline is judged by its poles, which stand further out than the curve passes
+    [InlineData(9e-7, 2e-6, 1)]
+    [InlineData(5e-7, 1e-3, 1)]
+    [InlineData(1e-4, 1e-6, 0)]     // out of the plane by more than the distance
+    [InlineData(1e-4, 1e-3, 1)]     // a looser distance takes it in at the default angle
+    public void The_planar_tolerance_takes_in_a_lift(double lift, double planarTolerance, int expected)
+    {
+        Assert.Equal(expected, Count(Lifted(lift), planarTolerance: planarTolerance));
+        // The same against a frame turned off XY, the lifted spline turned with it
+        var frame = Frame3D.At(new Point3D(4, -2, 7), new Vector3D(1, 2, -1), new Vector3D(0.3, -0.5, 0.8));
+        var placed = (Edge)(Placement.FromFrame(frame) * (Shape)Lifted(lift));
+        Assert.Equal(expected, new ShapeList<Edge>([placed]).ParallelTo(frame, planarTolerance: planarTolerance).Count);
+    }
+
+    [Theory]
+    [InlineData(100, 1e-3)]
+    [InlineData(1000, 0.01)]
+    [InlineData(1000, 1e-4)]
+    [InlineData(1, 1)]
+    public void A_short_arc_in_a_tilted_plane_is_parallel_to_it(double radius, double length)
+    {
+        var frame = Frame3D.At(new Point3D(13, -7, 2), new Vector3D(1, 2, -1), new Vector3D(0.3, -0.5, 0.8));
+        var arc = Edge.MakeCircle(radius, frame, Angle.Zero, Angle.FromRadians(length / radius));
+        Assert.Single(new ShapeList<Edge>([arc]).ParallelTo(frame));
+        var off = frame.Rotated(Angle.FromDegrees(0.01), Angle.Zero, Angle.Zero);
+        Assert.Empty(new ShapeList<Edge>([arc]).ParallelTo(off));
+        Assert.Single(new ShapeList<Edge>([arc]).ParallelTo(off, Angle.FromDegrees(0.011)));
+    }
+
+    [Fact]
+    public void A_negative_angle_is_refused()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Count(FlatSpline, Angle.FromDegrees(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ShapeList<Edge>([TiltedLine]).ParallelTo(Axis3D.XAxis, Angle.FromDegrees(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ShapeList<Edge>([TiltedLine]).NotParallelTo(Axis3D.XAxis, Angle.FromDegrees(-1)));
+    }
+
+    [Fact]
+    public void A_step_that_cant_measure_a_shape_fails_without_throwing()
+    {
+        // Each shape is tried alone, with the list's origin, to name those the step can't measure: without it a
+        // convexity step threw that the list wasn't selected from a shape
+        var box = new Box(10, 10, 10);
+        var filleted = Operations.Fillet(box, box.Edges(), 1).Value;
+        foreach (var convexity in Enum.GetValues<Convexity>())
+        {
+            var result = new Selector(ShapeKind.Vertex, [new Selector.OfConvexity(convexity)]).Apply(filleted.Shape);
+            Assert.True(result.IsSuccess || result.Error!.Code == ModelingDiagnostics.SelectorNotApplicable, result.Error?.ToString());
+        }
+    }
 }

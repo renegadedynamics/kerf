@@ -33,21 +33,25 @@ public static class PlacementExtensions
         /// 1e-5, by default) and the placements turn each of the X, Y and Z directions to within
         /// <paramref name="angularTolerance"/> of each other (null, the default, for
         /// <see cref="Constants.NearAngularTolerance"/>, 1e-5 radians), as <c>Point3D.IsNear</c> and
-        /// <c>Direction3D.IsNear</c>: a mirrored placement isn't near its unmirrored twin. A scale isn't compared (a
-        /// placement is rigid). <c>==</c> is exact. A tolerance test, not an equality: don't key a set by it.
+        /// <c>Direction3D.IsNear</c>: a mirrored placement isn't near its unmirrored twin. A scale, which a placement may
+        /// carry (<c>Placement.FromTransform</c>), is compared too: the sizes of the two scales within the linear
+        /// tolerance, as far as each moves the tip of a unit vector. <c>==</c> is exact. A tolerance test, not an equality:
+        /// don't key a set by it.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">A tolerance is negative, or NaN.</exception>
         public bool IsNear(Placement other, double linearTolerance = Constants.NearTolerance, Angle? angularTolerance = null)
         {
             Transform3D mine = placement.Transform, theirs = other.Transform;
-            bool near = placement.Origin.IsNear(other.Origin, linearTolerance);
+            bool near = placement.Origin.IsNear(other.Origin, linearTolerance)
+                        & Math.Abs(Math.Abs(mine.ScaleFactor) - Math.Abs(theirs.ScaleFactor)) <= linearTolerance;
             foreach (var d in (ReadOnlySpan<Direction3D>)[Direction3D.UnitX, Direction3D.UnitY, Direction3D.UnitZ])
                 near &= d.Transformed(mine).IsNear(d.Transformed(theirs), angularTolerance);
             return near;
         }
 
-        internal ((double, double, double), (double, double, double, double)) Key
-            => (placement.Origin.Key, GeomKey.Quaternion(placement.Transform.ToQuaternion()));
+        // The scale's sign too: a mirror's quaternion may be another placement's (a point mirror's is the identity's)
+        internal ((double, double, double), (double, double, double, double), int) Key
+            => (placement.Origin.Key, GeomKey.Quaternion(placement.Transform.ToQuaternion()), Math.Sign(placement.Transform.ScaleFactor));
 
         /// <summary>
         /// A placement at <paramref name="origin"/>, turned by <paramref name="angle"/> about <paramref name="axis"/> through
@@ -64,8 +68,8 @@ public static class PlacementExtensions
 }
 
 /// <summary>
-/// Placements compared for sets and keys, by their origin and their rotation's quaternion rounded to five decimal places:
-/// an equality, with a hash that agrees. It isn't <c>IsNear</c>, a tolerance test that can't key a set (decision 53002):
+/// Placements compared for sets and keys, by their origin and their rotation's quaternion rounded to five decimal places,
+/// and whether they mirror (the sign of the scale): an equality, with a hash that agrees. It isn't <c>IsNear</c>, a tolerance test that can't key a set (decision 53002):
 /// two placements a hair apart either side of a rounding boundary are different here, though near. The kernel's own
 /// equality is exact.
 /// </summary>
