@@ -146,7 +146,11 @@ poles that it doesn't fold or pinch and that its parts that don't meet lie apart
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
 (a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. Where an ellipse's or a B-spline's
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
-`modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Connectors that cross fail with `modeling.loft-connectors-cross`, a
+`modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
+`LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
+reparametrized (the same curves, of degree 9 or 12 across a conic), at roughly 4 to 36 times the loft's time and memory and up
+to 75 times as long for later Booleans on it; where that can't be done, the faces are as by arc length and past 1e-5 the
+result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
 vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
 `modeling.loft-ring-twisted`.
 

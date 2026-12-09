@@ -34,6 +34,10 @@ internal static partial class ControlledLoft
     private const double AngularTolerance = 1e-7;
     // The pairing departure past which the loft warns (modeling.loft-pairing-approximate), as a share of a face's width
     private const double PairingWarning = 1e-3;
+    // The pairing's tolerance by arc length throughout, as a share of a face's width (decisions 62001 and 62104): a face
+    // whose sections' exact curves pair further apart is reparametrized until they don't, and the loft warns only where
+    // that can't be done
+    private const double PairingTolerance = 1e-5;
     // How many times a tangent end's direction may be refined before the loft is refused
     private const int MostRefinements = 6;
 
@@ -47,15 +51,56 @@ internal static partial class ControlledLoft
         public HCurve[] Curves { get; set; } = [];
         // Each section's derivative poles along the loft (homogeneous), where it has a condition
         public H4[]?[] Derivatives { get; set; } = [];
+        // For each section reparametrized to pair evenly, its own parameter at u (a start that Newton's method settles);
+        // null where its curve is as made, whose parameter runs with u
+        public Func<double, double>?[] Guess { get; set; } = [];
         public LoftBasis Basis => Curves[0].Basis;
         public H4[,] Grid { get; set; } = new H4[0, 0];
     }
 
     internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options)
     {
+        var evened = false;
+        // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 62104)
+        if (options.Pairing != LoftPairing.ArcLengthThroughout)
+            return Build(given, options, false, ref evened);
+        // By arc length throughout, paired evenly where the sections' curves don't run evenly together (decision 62001).
+        // Where that loft is refused for any reason, most often that it can't be shown free of folds and crossings (a
+        // reparametrized section's weights, against its neighbors', can bend the surface between them more sharply), the
+        // loft as its curves were made is built instead, warned of as uneven and why, so a loft that builds by arc length
+        // builds by arc length throughout (decisions 62004 and 62105). The first try's warnings stand only if it succeeds
+        LoftedPart? built = null;
+        ModelingException? refused = null;
+        var first = Warnings.CaptureForResult();
+        try
+        {
+            built = Build(given, options, true, ref evened);
+        }
+        catch (ModelingException e) when (evened)
+        {
+            refused = e;
+        }
+        finally
+        {
+            first.Dispose();
+        }
+        if (built is not null)
+        {
+            Warnings.Replay(first);
+            return built;
+        }
+        var unused = false;
+        return Build(given, options, false, ref unused, refused!.Error.Code);
+    }
+
+    private static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool even, ref bool evened, DiagnosticCode? fellBack = null)
+    {
         var k = given.Count;
         var closed = options.Closed;
-        var pairing = options.Pairing;
+        // By arc length throughout is by arc length between the joined points; within the faces it differs only in what
+        // the curves are made to (decision 62104)
+        var throughout = options.Pairing == LoftPairing.ArcLengthThroughout;
+        var pairing = Between(options.Pairing);
         var sections = given.Select(ReadSection).ToList();
 
         // Each section turned so the loft runs anticlockwise round it about the loft's way there
@@ -132,8 +177,14 @@ internal static partial class ControlledLoft
         foreach (var column in columns)
         {
             var curves = new HCurve[k];
+            var approximated = new bool[k];
             for (int s = 0; s < k; s++)
-                curves[s] = Exact(sections[s], column.Piece[s], column.TA[s], column.TB[s]);
+                curves[s] = Exact(sections[s], column.Piece[s], column.TA[s], column.TB[s], out approximated[s]);
+            column.Curves = curves;
+            column.Guess = new Func<double, double>?[k];
+            // Where the curves as made pair further apart than the tolerance, some are reparametrized (decision 62001)
+            if (even)
+                evened |= Evened(sections, column, pairing, closed, approximated);
             // A tangent end's direction is blended to the corners' by cubics: at degree 3 or more a face whose sections
             // are lines takes that blend exactly, where a degree-1 face would be refined many times to follow it
             Compatible(curves, ends.Any(e => e.End is LoftEnd.Tangent) ? 3 : 1);
@@ -154,12 +205,25 @@ internal static partial class ControlledLoft
                         [("largest", fit), ("tolerance", EdgeTolerance)], sections[s].Given);
             }
 
-        // How far the pairing within each face strays from the rule, said where it is more than a thousandth of a face
+        // How far the pairing within each face strays from the rule, said where it is more than a thousandth of a face; by
+        // arc length throughout, where it is past the tolerance: where the sections' curves couldn't be reparametrized
         var departure = PairingDeparture(sections, columns, pairing, closed);
-        if (departure.Largest > PairingWarning)
+        if (!throughout && departure.Largest > PairingWarning)
             Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
                 $"In face {departure.Face + 1}, sections {departure.Section + 1} and {(departure.Section + 1) % k + 1} are paired up to {departure.Largest:P1} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}: their exact curves don't run evenly together there. Connectors place points exactly where they matter."))
                 .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section));
+        if (throughout && departure.Largest > PairingTolerance)
+        {
+            // Why: where the loft paired evenly was refused and this one built in its place, that refusal (decision 62105)
+            var why = fellBack is null ? "their exact curves couldn't be made to run evenly together there"
+                : fellBack == ModelingDiagnostics.LoftNotProved || fellBack == ConstructionDiagnostics.LoftFolds
+                    ? "the loft with their curves made to run evenly together couldn't be proved free of folds and crossings, so it is built with its curves as made"
+                    : $"the loft with their curves made to run evenly together was refused ({fellBack}), so it is built with its curves as made";
+            var warning = Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
+                $"In face {departure.Face + 1}, sections {departure.Section + 1} and {(departure.Section + 1) % k + 1} are paired up to {departure.Largest:P3} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}, past {PairingTolerance:G1}: {why}. Connectors place points exactly where they matter."))
+                .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section);
+            Warnings.Warn(fellBack is null ? warning : warning.WithValue("fell-back", 1));
+        }
 
         // The derivatives the ends ask, at the breakpoints made once, then across each column
         var faces = new FaceCache();
@@ -225,7 +289,7 @@ internal static partial class ControlledLoft
         var part = (Part)new Part([solid]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
         return new LoftedPart(part, new LoftReport
         {
-            Pairing = pairing,
+            Pairing = options.Pairing,
             Seams = [.. sections.Select(x => x.AtFraction(0, pairing))],
             Connectors = [.. c.Connectors],
             Twists = [.. Twists(sections, c, pairing)],
@@ -270,8 +334,9 @@ internal static partial class ControlledLoft
     /// curve) approximated within the edges' tolerance and checked. Its end weights are made 1, so neighboring faces' shared
     /// edges are the same curve whatever the sections' weights.
     /// </summary>
-    private static HCurve Exact(Section section, int index, double ta, double tb)
+    private static HCurve Exact(Section section, int index, double ta, double tb, out bool approximated)
     {
+        approximated = false;
         var piece = section.Pieces[index];
         var (lo, hi) = (Math.Min(ta, tb), Math.Max(ta, tb));
         var backwards = ta > tb;
@@ -300,9 +365,14 @@ internal static partial class ControlledLoft
             {
                 var options = new ConversionOptions { Tolerance = EdgeTolerance / 2, Continuity = Continuity.C2, MaxSegments = 100, MaxDegree = 9, ForceApproximation = true };
                 curve = HCurve.Of(Failures.Get(new TrimmedCurve3D(basis, lo, hi).ToBSpline(options), () => "a section's curve approximated"), backwards);
+                approximated = true;
                 break;
             }
         }
+        // A rational span whose end weights differ is reparametrized (a Möbius map) to make them 1: its parameter is then
+        // no longer the section's, linearly
+        var ratio = curve.Poles[^1].W / curve.Poles[0].W;
+        approximated |= piece.Kind != PieceKind.Conic && Math.Abs(ratio - 1) > 1e-13;
         if (!curve.TryUnitEndWeights())
         {
             // A rational curve of several spans with unequal end weights: approximated without weights, and checked
@@ -310,6 +380,7 @@ internal static partial class ControlledLoft
             var spline = curve.ToBSpline();
             curve = HCurve.Of(Failures.Get(spline.ToBSpline(options), () => "a section's rational curve approximated"), false);
             curve.TryUnitEndWeights();
+            approximated = true;
         }
         return curve;
     }
@@ -345,9 +416,11 @@ internal static partial class ControlledLoft
                 foreach (var (u, _) in union)
                     if (curve.Knots[i] != u && Math.Abs(curve.Knots[i] - u) <= 1e-10)
                         curve.Knots[i] = u;
+            var inserted = new List<double>();
             foreach (var (u, times) in union)
                 for (int n = curve.Multiplicity(u); n < times; n++)
-                    curve.InsertKnot(u);
+                    inserted.Add(u);
+            curve.InsertKnots(inserted);
         }
     }
 
@@ -366,17 +439,29 @@ internal static partial class ControlledLoft
             {
                 var u = values[a] + (values[a + 1] - values[a]) * m / 4;
                 var p = curve.PointAt(u);
-                fit = Math.Max(fit, piece.At(Matching(piece, column.TA[s], column.TB[s], u, p)).DistanceTo(p));
+                fit = Math.Max(fit, piece.At(Matching(piece, column.TA[s], column.TB[s], Start(column, s, u), p)).DistanceTo(p));
             }
         return fit;
     }
 
-    // The section's parameter at the point p of its curve in a column, u of the way across: from the column's straight
-    // guess, by Newton's method on the squared distance, kept within the column's part of the piece
-    private static double Matching(Piece piece, double ta, double tb, double u, Point3D p)
+    // Where Newton's method starts for section s's parameter at u across a column: the straight guess, or a reparametrized
+    // curve's own
+    private static double Start(Column column, int s, double u) =>
+        column.Guess.Length > s && column.Guess[s] is { } guess
+            ? Math.Clamp(guess(u), Math.Min(column.TA[s], column.TB[s]), Math.Max(column.TA[s], column.TB[s]))
+            : column.TA[s] + (column.TB[s] - column.TA[s]) * u;
+
+    /// <summary>
+    /// The pairing between the joined points: by arc length throughout is by arc length there (decision 62104).
+    /// </summary>
+    internal static LoftPairing Between(LoftPairing pairing) => pairing == LoftPairing.ArcLengthThroughout ? LoftPairing.ArcLength : pairing;
+
+    // The section's parameter at the point p of its curve in a column: from a start, by Newton's method on the squared
+    // distance, kept within the column's part of the piece
+    private static double Matching(Piece piece, double ta, double tb, double start, Point3D p)
     {
         var (lo, hi) = (Math.Min(ta, tb), Math.Max(ta, tb));
-        var t = ta + (tb - ta) * u;
+        var t = start;
         for (int iteration = 0; iteration < 30; iteration++)
         {
             var d = piece.Curve.Derivatives(t, 2);
@@ -405,51 +490,65 @@ internal static partial class ControlledLoft
     /// </summary>
     private static (double Largest, int Face, int Section) PairingDeparture(List<Section> sections, Column[] columns, LoftPairing pairing, bool closed)
     {
-        var k = sections.Count;
         (double Largest, int Face, int Section) worst = (0, 0, 0);
         for (int j = 0; j < columns.Length; j++)
         {
-            var column = columns[j];
-            double Fraction(int s, double u)
+            var (most, s) = ColumnDeparture(sections, columns[j], pairing, closed);
+            if (most > worst.Largest)
+                worst = (most, j, s);
+        }
+        return worst;
+    }
+
+    /// <summary>
+    /// Section s's fraction of its part of a column at u across it, by arc length or parameter as asked: the section's
+    /// parameter at its curve's point there, found by Newton's method from <see cref="Start"/>.
+    /// </summary>
+    private static double Fraction(List<Section> sections, Column column, int s, double u, LoftPairing pairing)
+    {
+        var piece = sections[s].Pieces[column.Piece[s]];
+        var (ta, tb) = (column.TA[s], column.TB[s]);
+        var (c0, c1) = (piece.CoordinateOf(ta, pairing), piece.CoordinateOf(tb, pairing));
+        // A line's curve runs evenly in its length and parameter alike
+        if (piece.Kind == PieceKind.Line || u <= 0 || u >= 1 || c1 == c0)
+            return u;
+        var t = Matching(piece, ta, tb, Start(column, s, u), column.Curves[s].PointAt(u));
+        return (piece.CoordinateOf(t, pairing) - c0) / (c1 - c0);
+    }
+
+    /// <summary>One column's departure (see <see cref="PairingDeparture"/>): the largest, and the pair's first section.</summary>
+    private static (double Largest, int Section) ColumnDeparture(List<Section> sections, Column column, LoftPairing pairing, bool closed)
+    {
+        var k = sections.Count;
+        (double Largest, int Section) worst = (0, 0);
+        var even = Enumerable.Range(0, k).Select(s => sections[s].Pieces[column.Piece[s]].Kind == PieceKind.Line).ToArray();
+        for (int s = 0; s < (closed ? k : k - 1); s++)
+        {
+            var next = (s + 1) % k;
+            if (even[s] && even[next])
+                continue;
+            double Apart(double u) => Math.Abs(Fraction(sections, column, s, u, pairing) - Fraction(sections, column, next, u, pairing));
+            int best = 0;
+            double most = 0;
+            for (int i = 1; i < PairingSamples; i++)
             {
-                var piece = sections[s].Pieces[column.Piece[s]];
-                var (ta, tb) = (column.TA[s], column.TB[s]);
-                var (c0, c1) = (piece.CoordinateOf(ta, pairing), piece.CoordinateOf(tb, pairing));
-                // A line's curve runs evenly in its length and parameter alike
-                if (piece.Kind == PieceKind.Line || u <= 0 || u >= 1 || c1 == c0)
-                    return u;
-                var t = Matching(piece, ta, tb, u, column.Curves[s].PointAt(u));
-                return (piece.CoordinateOf(t, pairing) - c0) / (c1 - c0);
+                var d = Apart((double)i / PairingSamples);
+                if (d > most)
+                    (most, best) = (d, i);
             }
-            var even = Enumerable.Range(0, k).Select(s => sections[s].Pieces[column.Piece[s]].Kind == PieceKind.Line).ToArray();
-            for (int s = 0; s < (closed ? k : k - 1); s++)
+            double lo = (best - 1.0) / PairingSamples, hi = (best + 1.0) / PairingSamples;
+            for (int iteration = 0; iteration < 24; iteration++)
             {
-                var next = (s + 1) % k;
-                if (even[s] && even[next])
-                    continue;
-                double Apart(double u) => Math.Abs(Fraction(s, u) - Fraction(next, u));
-                int best = 0;
-                double most = 0;
-                for (int i = 1; i < PairingSamples; i++)
-                {
-                    var d = Apart((double)i / PairingSamples);
-                    if (d > most)
-                        (most, best) = (d, i);
-                }
-                double lo = (best - 1.0) / PairingSamples, hi = (best + 1.0) / PairingSamples;
-                for (int iteration = 0; iteration < 24; iteration++)
-                {
-                    var (a, b) = (hi - 0.618 * (hi - lo), lo + 0.618 * (hi - lo));
-                    var (da, db) = (Apart(a), Apart(b));
-                    most = Math.Max(most, Math.Max(da, db));
-                    if (da > db)
-                        hi = b;
-                    else
-                        lo = a;
-                }
-                if (most > worst.Largest)
-                    worst = (most, j, s);
+                var (a, b) = (hi - 0.618 * (hi - lo), lo + 0.618 * (hi - lo));
+                var (da, db) = (Apart(a), Apart(b));
+                most = Math.Max(most, Math.Max(da, db));
+                if (da > db)
+                    hi = b;
+                else
+                    lo = a;
             }
+            if (most > worst.Largest)
+                worst = (most, s);
         }
         return worst;
     }
@@ -700,18 +799,17 @@ internal static partial class ControlledLoft
                     $"Section {s + 1}'s tangent end couldn't follow its faces within {AngularTolerance:G1} rad: it strays {worst:G3} rad."),
                     [("largest", worst), ("tolerance", AngularTolerance)], section.Given);
             // Every span halved, in every section's curve of the column alike, and any derivative already made with it
-            foreach (var u in values.Zip(values.Skip(1), (x, y) => (x + y) / 2).ToList())
+            // (each curve given all the halves in turn, as one insertion after another, alike to the bit)
+            var halves = values.Zip(values.Skip(1), (x, y) => (x + y) / 2).ToList();
+            for (int t = 0; t < column.Curves.Length; t++)
             {
-                for (int t = 0; t < column.Curves.Length; t++)
+                var before = column.Curves[t].Knots;
+                column.Curves[t].InsertKnots(halves);
+                if (column.Derivatives[t] is { } made && t != s)
                 {
-                    var before = column.Curves[t].Knots;
-                    column.Curves[t].InsertKnot(u);
-                    if (column.Derivatives[t] is { } made && t != s)
-                    {
-                        var carried = new HCurve(column.Curves[t].Degree, before, made);
-                        carried.InsertKnot(u);
-                        column.Derivatives[t] = carried.Poles;
-                    }
+                    var carried = new HCurve(column.Curves[t].Degree, before, made);
+                    carried.InsertKnots(halves);
+                    column.Derivatives[t] = carried.Poles;
                 }
             }
         }
