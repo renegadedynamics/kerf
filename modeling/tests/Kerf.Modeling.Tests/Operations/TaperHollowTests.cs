@@ -253,6 +253,9 @@ public class TaperHollowTests
         // arc of radius d about the vertex, so the room between that and the sharp corner is d²·(1 − π/4) at each height,
         // tan² α·H³·(1 − π/4)/3 in all; the round face is a cone
         var tan = Math.Tan(taper * Math.PI / 180);
+        // The cone's cut warns that the kernel couldn't orient a shape: in the taper it is the step's, so here too
+        // (decision 60001)
+        using var step = WarningLog.Open();
         var axis = new CornerRound.Axis(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), 0, tan);
         var room = CornerRound.Room(axis, new Vector3D(0, -1, 0), new Vector3D(-1, 0, 0), 0, height, new Vector3D(0, 0, 1), new Point3D(0, 0, 0), 0, height);
         Volume(room.Volume, tan * tan * height * height * height * (1 - Math.PI / 4) / 3, 1e-9);

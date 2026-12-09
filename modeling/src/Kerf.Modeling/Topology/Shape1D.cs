@@ -34,6 +34,9 @@ public readonly record struct CurvePosition
 /// </summary>
 public static partial class Shape1DExtensions
 {
+    // The length at or under which a vector has no direction, as the kernel's Normalized refuses it (its resolution)
+    private const double NoDirection = 2.2250738585072014E-308;
+
     /// <summary>
     /// How <paramref name="parent"/> sits around an edge of it (see <c>ConvexityOf</c>), or null where no crease is there to
     /// classify: the edge lies on one face only (not its seam), or more than two faces meet at it.
@@ -157,8 +160,19 @@ public static partial class Shape1DExtensions
 
         /// <summary>The unit tangent at a position or point.</summary>
         /// <remarks>Beyond the shape an edge uses its extrapolated or periodic tangent, a wire its first or last.</remarks>
-        public Vector3D TangentAt(CurvePosition position, PositionMode mode = PositionMode.Parameter) =>
-            self.DerivativeAt(position, 1, mode).Normalized();
+        /// <exception cref="ModelingException">The curve's speed falls to nothing there (a Bézier whose control point sits
+        /// on its end), so it has no direction: <see cref="ModelingDiagnostics.NotMeasurable"/>.</exception>
+        public Vector3D TangentAt(CurvePosition position, PositionMode mode = PositionMode.Parameter)
+        {
+            var derivative = self.DerivativeAt(position, 1, mode);
+            // Whether the curve stops there depends on the curve, so it is a failure, not the kernel's state refusal
+            // (decision 60004)
+            if (derivative.Magnitude <= NoDirection)
+                throw Failures.Expected(ModelingDiagnostics.NotMeasurable,
+                    "The curve has no tangent there: its speed falls to nothing (as a Bézier's does where a control point sits on its end).",
+                    shapes: [self.AsShape()]);
+            return derivative.Normalized();
+        }
 
         /// <summary>The unit tangent at the middle of the curve.</summary>
         public Vector3D TangentAt() => self.TangentAt(0.5);

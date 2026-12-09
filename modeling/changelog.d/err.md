@@ -33,7 +33,8 @@ hollowed.WarningHistory.Own;                          // this step's own; .Input
 - **Breaking: an argument out of range is an `ArgumentException`, from the constructor and `Make` alike** (decision
   60004): a size, a NaN, a null, a zero vector, a weight below zero, an angle past a turn. Whatever needs the geometry to
   decide is a failure or a warning: `PlacementAt` with its X direction along the tangent fails, `modeling.construction-failed`
-  (it was an `ArgumentException`), and a slot whose centre separation is under twice the tolerance fails, said. A few
+  (it was an `ArgumentException`), `TangentAt` where a curve's speed falls to nothing fails,
+  `modeling.not-measurable` (it was the kernel's `InvalidOperationException`), and a slot whose centre separation is under twice the tolerance fails, said. A few
   kernel members still refuse as an argument what needs the geometry (an arc through three points in a line, a helix
   whose trim is empty): those are argument exceptions until unit MOB makes them failures.
 - **`Diagnostic.Whose(e)`** says whose an exception is: `Whose.Refusal` for a `ModelingException` (or the kernel's
