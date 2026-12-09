@@ -16,8 +16,9 @@ namespace Kerf.Engine.HiddenLines;
 /// A struct without state, so it can be a type argument of the generic intersections (decision 338). OCCT's surface
 /// type is <c>HLRBRep_Surface*</c>; the port's type argument is the class itself (decision 1091). Some members go
 /// to the surface (its type, bounds and quadrics), others straight to its adaptor (<c>Value</c>, the derivatives,
-/// the intervals, the resolutions), as OCCT's. OCCT's ratios in the bounded <c>NbSamplesU</c> and <c>NbSamplesV</c>
-/// divide by <c>first - last</c>, so they are negative and the counts above 10 end at 5; reproduced.
+/// the intervals, the resolutions), as OCCT's. The bounded <c>NbSamplesU</c> and <c>NbSamplesV</c> are upstream's
+/// after 8.0.1 (<c>8f817f5da5</c>, decision 59002): 8.0.1's ratios divided by <c>first - last</c>, so they were
+/// negative and every count above 10 ended at 5.
 /// </remarks>
 internal readonly struct HiddenLineSurfaceTool : IIntersectionSurfaceTool<HlrSurface>
 {
@@ -232,11 +233,8 @@ internal readonly struct HiddenLineSurfaceTool : IIntersectionSurfaceTool<HlrSur
         {
             double uf = FirstUParameter(surf);
             double ul = LastUParameter(surf);
-            n *= (int)((u2 - u1) / (uf - ul)); // OCCT
-            if (n > nbs)
-            {
-                n = nbs;
-            }
+            // Upstream 8f817f5da5 (#1640; decision 59002): the share of the range, at most all of it
+            n = (int)(nbs * Math.Min(1.0, (u2 - u1) / (ul - uf)));
             if (n < 5)
             {
                 n = 5;
@@ -254,11 +252,8 @@ internal readonly struct HiddenLineSurfaceTool : IIntersectionSurfaceTool<HlrSur
         {
             double vf = FirstVParameter(surf);
             double vl = LastVParameter(surf);
-            n *= (int)((v2 - v1) / (vf - vl)); // OCCT
-            if (n > nbs)
-            {
-                n = nbs;
-            }
+            // Upstream 8f817f5da5 (#1640; decision 59002): the share of the range, at most all of it
+            n = (int)(nbs * Math.Min(1.0, (v2 - v1) / (vl - vf)));
             if (n < 5)
             {
                 n = 5;

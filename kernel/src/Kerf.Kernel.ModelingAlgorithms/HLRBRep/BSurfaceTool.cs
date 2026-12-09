@@ -210,11 +210,8 @@ internal static class BSurfaceTool
         {
             double uf = FirstUParameter(s);
             double ul = LastUParameter(s);
-            n *= (int)((u2 - u1) / (uf - ul)); // OCCT: the ratio is negative, so n ends at 5
-            if (n > nbs)
-            {
-                n = nbs;
-            }
+            // Upstream 8f817f5da5 (#1640; decision 59002): the share of the range, at most all of it
+            n = (int)(nbs * Math.Min(1.0, (u2 - u1) / (ul - uf)));
             if (n < 5)
             {
                 n = 5;
@@ -232,11 +229,8 @@ internal static class BSurfaceTool
         {
             double vf = FirstVParameter(s);
             double vl = LastVParameter(s);
-            n *= (int)((v2 - v1) / (vf - vl)); // OCCT: the ratio is negative, so n ends at 5
-            if (n > nbs)
-            {
-                n = nbs;
-            }
+            // Upstream 8f817f5da5 (#1640; decision 59002): the share of the range, at most all of it
+            n = (int)(nbs * Math.Min(1.0, (v2 - v1) / (vl - vf)));
             if (n < 5)
             {
                 n = 5;
