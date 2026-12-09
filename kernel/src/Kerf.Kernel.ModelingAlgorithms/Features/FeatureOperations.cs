@@ -186,12 +186,26 @@ public static class FeatureOperations
             // Inside one scope: the checks after a try (the extrusion's bound of Kerf's own Boolean, its agreement with the
             // common part) bound faces outside the tries' own operations, and a fit kept past its tolerance there is the
             // result's warning, as every public boundary's (decision 2797; A1b-K, the merge of VOLCHK)
+            // Once the first try is refused, the tries after it (Kerf's Boolean, made up to seven ways, their common part, the
+            // longer prisms) check the same shape, and the first try's prism, at the same points again and again, so the
+            // distances their checks search for are kept from then until the last try is done; a right first try keeps
+            // nothing (decision 58001, placeholder)
+            KeptDistances.Scope? distances = null;
             return InexactFits.Watched(() =>
             {
+                try
+                {
+                    return Tried();
+                }
+                finally
+                {
+                    distances?.Dispose();
+                }
+            });
+
+            Result<ShapeWithHistory<Shape>> Tried()
+            {
                 Result<ShapeWithHistory<Shape>> first = default;
-                // Every try's checks ask the same points of the same shape (and the first try's prism, of Kerf's Boolean and their
-                // common part), so the distances they search for are kept until the last try is done (decision 58001, placeholder)
-                using KeptDistances.Scope distances = KeptDistances.Keep();
                 // Where the result is the Boolean of the shape and the prism, and both the engine's and Kerf's own Boolean of the prism
                 // fail or are refused, the prism is run again a little further past the shape: which lengths the Booleans go wrong at
                 // moves with the length (the hollow sphere's cut through all at (−6, 6), wrong a tenth of its box's diagonal past the
@@ -210,7 +224,7 @@ public static class FeatureOperations
                     }
                 }
                 return first;
-            });
+            }
 
             // The draft prism run this far past the shape, and, where its result is the Boolean of the shape and the prism and the
             // engine's failed or was refused, Kerf's own Boolean of the same prism, checked as every Boolean is and by the
@@ -259,6 +273,7 @@ public static class FeatureOperations
                 {
                     return (made, kind);
                 }
+                distances ??= KeptDistances.Keep();
                 Shape prismShape = built.Prism;
                 Result<ShapeWithHistory<Shape>> again = kind == BooleanKind.Cut
                     ? BooleanOperations.Cut([s], [prismShape])

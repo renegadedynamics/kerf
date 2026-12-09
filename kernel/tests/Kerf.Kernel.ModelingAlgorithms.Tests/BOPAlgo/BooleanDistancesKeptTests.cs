@@ -14,7 +14,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// <summary>
 /// The Boolean check's distances from points to frozen shells, kept while a scope is open (decision 58001, placeholder): what
 /// is read back must be the bits a fresh search gives; nothing is kept outside a scope or for a shell that isn't frozen; and
-/// the draft prism's tries keep them, so the hollow sphere's pockets made right again read most of them back.
+/// the draft prism's tries after a refused first one keep them, so the hollow sphere's pockets made right again read most of
+/// them back, and a right first try keeps none.
 /// </summary>
 public class BooleanDistancesKeptTests
 {
@@ -116,6 +117,22 @@ public class BooleanDistancesKeptTests
         _ = KeptDistances.From(point, shell);
         Assert.Equal(3, KeptDistances.s_searched - searched);
         Assert.Equal(1, KeptDistances.s_read - read);
+    }
+
+    [Fact]
+    public void A_draft_prism_right_at_its_first_try_keeps_nothing()
+    {
+        // The engine's pocket through the hollow sphere at (5, 0, 12) is right: its one check searches as before, and no
+        // distance is kept or read, so the right first try pays nothing for the fallback's table
+        Shape body = HollowSphere();
+        Face disc = ShapeFactory.FromWire(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(5, 0, 12),
+            new Direction3D(0, 0, -1)), 1.5)).Value]).Value).Value;
+        int searched = KeptDistances.s_searched, read = KeptDistances.s_read;
+        var made = body.ExtrudeUntil(disc, new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.False(made.Diagnostics.Any(d => d.Code == FeatureDiagnostics.HistoryIncomplete));
+        Assert.Equal(searched, KeptDistances.s_searched);
+        Assert.Equal(read, KeptDistances.s_read);
     }
 
     [Theory]
