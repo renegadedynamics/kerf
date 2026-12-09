@@ -8,17 +8,6 @@ namespace Kerf.Modeling;
 /// </summary>
 public static partial class CompoundExtensions
 {
-    extension(Compound)
-    {
-        /// <summary>A compound of shapes; empty shapes add nothing, so a compound of only those is empty.</summary>
-        public static Compound Make(IEnumerable<Shape> shapes) => TopoUtil.MakeCompoundOf(shapes);
-
-        /// <summary>A compound of shapes of one type or objects; empty ones add nothing.</summary>
-        public static Compound Make<T>(IEnumerable<T> shapes) where T : IShape => TopoUtil.MakeCompoundOf(shapes.Select(s => s.AsShape()));
-
-        /// <summary>A shell extruded into a compound of solids.</summary>
-        public static Compound Extrude(Shell shape, Vector3D direction) => (Compound)TopoUtil.Extrude(shape, direction);
-    }
 
     extension<TSelf>(TSelf self) where TSelf : IShape3D
     {

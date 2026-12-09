@@ -727,6 +727,7 @@ public readonly struct Kerf.Geometry.Ellipse3D : IEquatable<Ellipse3D>
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
+  public static Ellipse3D FromRadii(in Frame3D frame, double xRadius, double yRadius)
   public static bool op_Equality(in Ellipse3D left, in Ellipse3D right)
   public static bool op_Inequality(in Ellipse3D left, in Ellipse3D right)
 public enum Kerf.Geometry.EulerSequence
@@ -1856,7 +1857,10 @@ public static class Kerf.Construction.Primitives
   public static Result<ShapeWithHistory<Solid>> Wedge(double xSize, double ySize, double zSize, WedgeOptions options)
   public static Result<ShapeWithHistory<Solid>> Wedge(double xSize, double ySize, double zSize, WedgeOptions options, in Frame3D frame)
 public static class Kerf.Construction.ShapeFactory
-  public static Result<Edge> Arc(in Circle3D circle, Angle startAngle, Angle endAngle)
+  public static Result<Edge> Arc(in Circle3D circle, Angle startAngle, Angle endAngle, bool counterclockwise = true)
+  public static Result<Edge> Arc(in Ellipse3D ellipse, Angle startAngle, Angle endAngle, bool counterclockwise = true)
+  public static Result<Edge> Arc(in Hyperbola3D hyperbola, double start, double end, bool counterclockwise = true)
+  public static Result<Edge> Arc(in Parabola3D parabola, double start, double end, bool counterclockwise = true)
   public static Result<Edge> Circle(in Circle3D circle)
   public static Result<Edge> Degenerate(Vertex vertex, Curve2D curve, Surface surface, Interval range, double tolerance = 1E-07)
   public static Result<Edge> FromCurve(Curve2D curve, Surface surface, Interval? range = default, bool computeCurve3D = true)
@@ -1865,8 +1869,8 @@ public static class Kerf.Construction.ShapeFactory
   public static Result<Edge> Line(Point3D start, Point3D end)
   public static Result<Face> FromPlane(in Plane3D plane, Wire? boundary = default)
   public static Result<Face> FromSurface(Surface surface, (Interval U, Interval V)? bounds = default, Wire? boundary = default, IEnumerable<Wire>? holes = default, bool checkResult = true)
-  public static Result<Face> FromWire(Wire wire, bool planarOnly = false, bool checkResult = true)
-  public static Result<Face> FromWires(Wire outer, IEnumerable<Wire> holes, bool planarOnly = false, bool checkResult = true)
+  public static Result<Face> FromWire(Wire wire, bool planarOnly = false, bool checkResult = true, bool fix = false)
+  public static Result<Face> FromWires(Wire outer, IEnumerable<Wire> holes, bool planarOnly = false, bool checkResult = true, bool fix = false)
   public static Result<Face> WithHoles(this Face face, IEnumerable<Wire> holes, bool checkResult = true)
   public static Result<ShapeWithHistory<Shape>> WithCurves3D<TShape>(this TShape shape, double tolerance = 1E-05, Continuity continuity = Continuity.C1, int maxDegree = 14, int maxSegments = 0) where TShape : struct, IShape<TShape>
   public static Result<Shell> FromPolygons(IReadOnlyList<Point3D> points, IEnumerable<(Plane3D Plane, int[] Corners)> polygons)
@@ -2747,6 +2751,7 @@ public static class Kerf.Meshing.MeshDiagnostics
   public static DiagnosticCode PointsUnshared { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode TooLarge { get; }
+  public static DiagnosticCode VolumeShort { get; }
 public sealed record Kerf.Meshing.MeshOptions : IEquatable<MeshOptions>
   public MeshOptions()
   public Angle? AngularDeflection { get; init; }
@@ -3618,12 +3623,12 @@ public struct Kerf.Topology.CompositeSolid : IEquatable<CompositeSolid>, IShape,
   public ShapeKind Type { get; }
   public bool IsDefault { get; }
   public int ChildCount { get; }
+  public CompositeSolid Located(in Placement placement, bool throwOnInvalid = false)
+  public CompositeSolid Moved(in Placement placement, bool throwOnInvalid = false)
+  public CompositeSolid Oriented(Orientation orientation)
   public CompositeSolid Reversed()
+  public CompositeSolid WithComplementedOrientation()
   public Shape AsShape()
-  public Shape Located(in Placement placement, bool throwOnInvalid = false)
-  public Shape Moved(in Placement placement, bool throwOnInvalid = false)
-  public Shape Oriented(Orientation orientation)
-  public Shape WithComplementedOrientation()
   public Shape WithComposedOrientation(Orientation orientation)
   public SubShapes<T> SubShapes<T>(ShapeKind? skipInside = default) where T : struct, IShape<T>
   public bool Equals(CompositeSolid other)
@@ -3645,12 +3650,12 @@ public struct Kerf.Topology.Compound : IEquatable<Compound>, IShape, IShape3D, I
   public ShapeKind Type { get; }
   public bool IsDefault { get; }
   public int ChildCount { get; }
+  public Compound Located(in Placement placement, bool throwOnInvalid = false)
+  public Compound Moved(in Placement placement, bool throwOnInvalid = false)
+  public Compound Oriented(Orientation orientation)
   public Compound Reversed()
+  public Compound WithComplementedOrientation()
   public Shape AsShape()
-  public Shape Located(in Placement placement, bool throwOnInvalid = false)
-  public Shape Moved(in Placement placement, bool throwOnInvalid = false)
-  public Shape Oriented(Orientation orientation)
-  public Shape WithComplementedOrientation()
   public Shape WithComposedOrientation(Orientation orientation)
   public SubShapes<T> SubShapes<T>(ShapeKind? skipInside = default) where T : struct, IShape<T>
   public bool Equals(Compound other)
@@ -3682,15 +3687,15 @@ public struct Kerf.Topology.Edge : IEquatable<Edge>, IShape, IShape1D, IShape<Ed
   public bool IsDegenerate { get; }
   public double Tolerance { get; }
   public int ChildCount { get; }
+  public Edge Located(in Placement placement, bool throwOnInvalid = false)
+  public Edge Moved(in Placement placement, bool throwOnInvalid = false)
+  public Edge Oriented(Orientation orientation)
   public Edge Reversed()
+  public Edge WithComplementedOrientation()
   public EdgeCurve ToCurve()
   public Result<(Curve2D Curve, Interval Range)?> CurveOnFace(Face face)
   public Result<(Curve2D Curve, Interval Range)?> CurveOnPlane(in Plane3D plane)
   public Shape AsShape()
-  public Shape Located(in Placement placement, bool throwOnInvalid = false)
-  public Shape Moved(in Placement placement, bool throwOnInvalid = false)
-  public Shape Oriented(Orientation orientation)
-  public Shape WithComplementedOrientation()
   public Shape WithComposedOrientation(Orientation orientation)
   public SubShapes<T> SubShapes<T>(ShapeKind? skipInside = default) where T : struct, IShape<T>
   public bool Equals(Edge other)
@@ -3741,15 +3746,15 @@ public struct Kerf.Topology.Face : IEquatable<Face>, IShape, IShape2D, IShape<Fa
   public bool IsDefault { get; }
   public double Tolerance { get; }
   public int ChildCount { get; }
+  public Face Located(in Placement placement, bool throwOnInvalid = false)
+  public Face Moved(in Placement placement, bool throwOnInvalid = false)
+  public Face Oriented(Orientation orientation)
   public Face Reversed()
+  public Face WithComplementedOrientation()
   public Result<(Interval U, Interval V)> UVBounds()
   public Result<FaceSurface> ToSurface()
   public Result<Wire> OuterWire()
   public Shape AsShape()
-  public Shape Located(in Placement placement, bool throwOnInvalid = false)
-  public Shape Moved(in Placement placement, bool throwOnInvalid = false)
-  public Shape Oriented(Orientation orientation)
-  public Shape WithComplementedOrientation()
   public Shape WithComposedOrientation(Orientation orientation)
   public SubShapes<T> SubShapes<T>(ShapeKind? skipInside = default) where T : struct, IShape<T>
   public bool Equals(Face other)
@@ -3885,12 +3890,12 @@ public struct Kerf.Topology.Shell : IEquatable<Shell>, IShape, IShape2D, IShape<
   public bool IsDefault { get; }
   public int ChildCount { get; }
   public Shape AsShape()
-  public Shape Located(in Placement placement, bool throwOnInvalid = false)
-  public Shape Moved(in Placement placement, bool throwOnInvalid = false)
-  public Shape Oriented(Orientation orientation)
-  public Shape WithComplementedOrientation()
   public Shape WithComposedOrientation(Orientation orientation)
+  public Shell Located(in Placement placement, bool throwOnInvalid = false)
+  public Shell Moved(in Placement placement, bool throwOnInvalid = false)
+  public Shell Oriented(Orientation orientation)
   public Shell Reversed()
+  public Shell WithComplementedOrientation()
   public SubShapes<T> SubShapes<T>(ShapeKind? skipInside = default) where T : struct, IShape<T>
   public bool Equals(Shell other)
   public bool IsSame(in Shape other)
@@ -3912,12 +3917,12 @@ public struct Kerf.Topology.Solid : IEquatable<Solid>, IShape, IShape3D, IShape<
   public bool IsDefault { get; }
   public int ChildCount { get; }
   public Shape AsShape()
-  public Shape Located(in Placement placement, bool throwOnInvalid = false)
-  public Shape Moved(in Placement placement, bool throwOnInvalid = false)
-  public Shape Oriented(Orientation orientation)
-  public Shape WithComplementedOrientation()
   public Shape WithComposedOrientation(Orientation orientation)
+  public Solid Located(in Placement placement, bool throwOnInvalid = false)
+  public Solid Moved(in Placement placement, bool throwOnInvalid = false)
+  public Solid Oriented(Orientation orientation)
   public Solid Reversed()
+  public Solid WithComplementedOrientation()
   public SubShapes<T> SubShapes<T>(ShapeKind? skipInside = default) where T : struct, IShape<T>
   public bool Equals(Solid other)
   public bool IsSame(in Shape other)
@@ -3956,13 +3961,13 @@ public struct Kerf.Topology.Vertex : IEquatable<Vertex>, IShape, IShape<Vertex>
   public int ChildCount { get; }
   public Point2D ParametersOn(Face face)
   public Shape AsShape()
-  public Shape Located(in Placement placement, bool throwOnInvalid = false)
-  public Shape Moved(in Placement placement, bool throwOnInvalid = false)
-  public Shape Oriented(Orientation orientation)
-  public Shape WithComplementedOrientation()
   public Shape WithComposedOrientation(Orientation orientation)
   public SubShapes<T> SubShapes<T>(ShapeKind? skipInside = default) where T : struct, IShape<T>
+  public Vertex Located(in Placement placement, bool throwOnInvalid = false)
+  public Vertex Moved(in Placement placement, bool throwOnInvalid = false)
+  public Vertex Oriented(Orientation orientation)
   public Vertex Reversed()
+  public Vertex WithComplementedOrientation()
   public bool Equals(Vertex other)
   public bool IsSame(in Shape other)
   public bool IsSameAndOriented(in Shape other)
@@ -3987,13 +3992,13 @@ public struct Kerf.Topology.Wire : IEquatable<Wire>, IShape, IShape1D, IShape<Wi
   public Result<ImmutableArray<Edge>> OrderedEdges()
   public Result<WireCurve> ToCurve()
   public Shape AsShape()
-  public Shape Located(in Placement placement, bool throwOnInvalid = false)
-  public Shape Moved(in Placement placement, bool throwOnInvalid = false)
-  public Shape Oriented(Orientation orientation)
-  public Shape WithComplementedOrientation()
   public Shape WithComposedOrientation(Orientation orientation)
   public SubShapes<T> SubShapes<T>(ShapeKind? skipInside = default) where T : struct, IShape<T>
+  public Wire Located(in Placement placement, bool throwOnInvalid = false)
+  public Wire Moved(in Placement placement, bool throwOnInvalid = false)
+  public Wire Oriented(Orientation orientation)
   public Wire Reversed()
+  public Wire WithComplementedOrientation()
   public bool Equals(Wire other)
   public bool IsSame(in Shape other)
   public bool IsSameAndOriented(in Shape other)

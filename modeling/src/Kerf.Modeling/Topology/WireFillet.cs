@@ -62,7 +62,7 @@ public static partial class WireExtensions
             var transformed = (Wire)transformer.Shape;
             record = record.Merge(ModelHistory.FromAlgorithm(s => transformer.History.Modified(s), s => transformer.History.Generated(s),
                                                              [baseWire], transformed));
-            var located = (Wire)transformed.Located(ownLocation);
+            var located = transformed.Located(ownLocation);
             record = record.Merge(ModelHistory.FromRelocation(transformed, located));
 
             // The same direction as this wire
@@ -382,7 +382,7 @@ internal static class WireFillet
 
     /// <summary>The vertex an edge starts at in its own sense, whatever its orientation (TopExp::FirstVertex without CumOri).</summary>
     private static Vertex NaturalFirstVertex(Edge edge) =>
-        ((Edge)edge.Oriented(Orientation.Forward)).FirstVertex;
+        edge.Oriented(Orientation.Forward).FirstVertex;
 
     /// <summary>Whether the two edges at the corner are tangent-continuous there.</summary>
     internal static bool IsTangentContinuous(Corner corner)

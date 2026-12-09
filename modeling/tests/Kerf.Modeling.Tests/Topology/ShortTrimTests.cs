@@ -26,8 +26,8 @@ public class ShortTrimTests
     // it, and on an arc from −60 to 60 degrees whose middle is the circle's seam
     private static IEnumerable<(string Where, Func<Edge> Trim)> Pieces(double r, double span)
     {
-        var circle = Edge.MakeCircle(r);
-        var across = Edge.MakeCircle(r, startAngle: Angle.FromDegrees(-60), endAngle: Angle.FromDegrees(60));
+        var circle = ShapeFactory.Circle(new Circle3D(Frame3D.XY, r)).Value;
+        var across = ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, r), Angle.FromDegrees(-60), Angle.FromDegrees(60)).Value).Value;
         double u = span / (2 * Math.PI), ua = span / (2 * Math.PI / 3);
         yield return ("at the seam", () => circle.Trim(0, u));
         yield return ("ending at the seam", () => circle.Trim(1 - u, 1));
@@ -72,7 +72,7 @@ public class ShortTrimTests
     {
         foreach (double r in Radii)
         {
-            var circle = Edge.MakeCircle(r);
+            var circle = ShapeFactory.Circle(new Circle3D(Frame3D.XY, r)).Value;
             foreach (double gap in TooShort.Concat(Resolved))
             {
                 double u = gap / (2 * Math.PI);
@@ -88,7 +88,7 @@ public class ShortTrimTests
     [Fact]
     public void The_same_position_twice_is_refused_not_the_whole_circle()
     {
-        var circle = Edge.MakeCircle(5);
+        var circle = ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value;
         AssertTooShort(() => circle.Trim(0.3, 0.3), "the same position");
         AssertTooShort(() => circle.Trim(0, 0), "the seam twice");
         Assert.Equal(2 * Math.PI, SpanOf(circle.Trim(0, 1)), 1e-14);
@@ -97,8 +97,8 @@ public class ShortTrimTests
     [Fact]
     public void Other_periodic_curves_refuse_a_piece_too_short()
     {
-        var ellipse = Edge.MakeEllipse(3, 1);
-        var spline = Edge.MakeSpline([new(2, 0, 0), new(0, 2, 0), new(-2, 0, 0), new(0, -2, 0)], periodic: true);
+        var ellipse = ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 3, 1))).Value;
+        var spline = new Spline([new(2, 0, 0), new(0, 2, 0), new(-2, 0, 0), new(0, -2, 0)], periodic: true).Edge;
         foreach (var (name, edge) in new[] { ("ellipse", ellipse), ("periodic spline", spline) })
         {
             Assert.True(edge.TryGetCurve(out var curve, out _) && curve!.IsPeriodic, name);
@@ -125,10 +125,11 @@ public class ShortTrimTests
         foreach (double r in Radii)
         {
             double degrees = 5e-10 * 180 / Math.PI;
-            var e = Assert.Throws<ModelingException>(() => Edge.MakeCircle(r, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(10 + degrees)));
+            var e = ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, r), Angle.FromDegrees(10), Angle.FromDegrees(10 + degrees)).Value);
+            Assert.True(e.IsFailure);
             Assert.Contains(e.Diagnostics, d => d.Code == ConstructionDiagnostics.PieceTooShort);
-            Assert.Throws<ModelingException>(() => Edge.MakeCircle(r, startAngle: Angle.FromDegrees(-degrees / 2), endAngle: Angle.FromDegrees(degrees / 2)));
-            Assert.Equal(2e-9 * r, Edge.MakeCircle(r, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(10 + 2e-9 * 180 / Math.PI)).Length, 1e-6 * 2e-9 * r);
+            Assert.True(ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, r), Angle.FromDegrees(-degrees / 2), Angle.FromDegrees(degrees / 2)).Value).IsFailure);
+            Assert.Equal(2e-9 * r, ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, r), Angle.FromDegrees(10), Angle.FromDegrees(10 + 2e-9 * 180 / Math.PI)).Value).Value.Length, 1e-6 * 2e-9 * r);
         }
     }
     // Wire.Trim left out a piece of an edge shorter than the tolerance by position along it, not by length, so on a wire
@@ -136,14 +137,14 @@ public class ShortTrimTests
     [Fact]
     public void A_wire_trimmed_just_into_a_long_edge_keeps_the_piece()
     {
-        var wire = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1e5, 0, 0)), Edge.MakeLine(new Point3D(1e5, 0, 0), new Point3D(1e5, 1e5, 0))]);
+        var wire = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1e5, 0, 0)).Value, ShapeFactory.Line(new Point3D(1e5, 0, 0), new Point3D(1e5, 1e5, 0)).Value]).Value;
         var trimmed = wire.Trim(0, 0.5 + 1e-3 / 2e5);
         Assert.Equal(2, trimmed.Edges().Count);
         Assert.Equal(1e5 + 1e-3, trimmed.Length, 1e-6);
         // Within the tolerance of the end, the piece is left out and the wire ends within it of where it was asked to
         Assert.Single(wire.Trim(0, 0.5 + 5e-7 / 2e5).Edges());
         // A piece of an arc too short for the kernel fails loudly here too
-        var arcs = Wire.Make([Edge.MakeLine(new Point3D(-1, 0, 0), new Point3D(0, 0, 0)), Edge.MakeCircle(1e5, Frame3D.At(new Point3D(1e5, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(270))]);
+        var arcs = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(new Point3D(-1, 0, 0), new Point3D(0, 0, 0)).Value, ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.At(new Point3D(1e5, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), 1e5), Angle.FromDegrees(180), Angle.FromDegrees(270)).Value).Value]).Value;
         double arcLength = Math.PI / 2 * 1e5, total = 1 + arcLength;
         var e = Assert.Throws<ModelingException>(() => arcs.Trim(0, (1 + 5e-10 * 1e5) / total));
         Assert.Contains(e.Diagnostics, d => d.Code == ConstructionDiagnostics.PieceTooShort);
@@ -152,7 +153,7 @@ public class ShortTrimTests
     [Fact]
     public void A_whole_circle_from_large_angles_is_the_whole_circle()
     {
-        var circle = Edge.MakeCircle(2, startAngle: Angle.FromDegrees(3600033.3), endAngle: Angle.FromDegrees(3600393.3));
+        var circle = ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 2), Angle.FromDegrees(3600033.3), Angle.FromDegrees(3600393.3)).Value).Value;
         Assert.Equal(4 * Math.PI, circle.Length, 1e-6);
     }
 }

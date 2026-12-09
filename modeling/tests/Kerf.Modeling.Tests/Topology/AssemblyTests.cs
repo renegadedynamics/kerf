@@ -12,8 +12,8 @@ public class AssemblyTests
 {
     static Assembly CreateTestAssembly()
     {
-        var box = Solid.MakeBox(1, 1, 1).WithEulerAngles(Angle.FromDegrees(45), Angle.FromDegrees(45), Angle.FromDegrees(0)).WithLabel("box");
-        var sphere = Solid.MakeSphere(1).WithLabel("sphere").WithPosition(new Point3D(1, 2, 3));
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.WithEulerAngles(Angle.FromDegrees(45), Angle.FromDegrees(45), Angle.FromDegrees(0)).WithLabel("box");
+        var sphere = global::Kerf.Construction.Primitives.Sphere(1).Value.Shape.WithLabel("sphere").WithPosition(new Point3D(1, 2, 3));
         return new Assembly([box, sphere], label: "assembly");
     }
 
@@ -73,8 +73,8 @@ public class AssemblyTests
     [Fact]
     public void Attributes()
     {
-        var box = Solid.MakeBox(1, 1, 1).WithLabel("box");
-        var sphere = Solid.MakeSphere(1).WithLabel("sphere");
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.WithLabel("box");
+        var sphere = global::Kerf.Construction.Primitives.Sphere(1).Value.Shape.WithLabel("sphere");
         var assembly = new Assembly([box, sphere], label: "assembly");
 
         Assert.Equal("box", box.Label);
@@ -97,8 +97,8 @@ public class AssemblyTests
     {
         var (overlap, _, _) = CreateTestAssembly().FindIntersectingChildren();
         Assert.False(overlap);
-        var box = Solid.MakeBox(1, 1, 1).WithEulerAngles(Angle.FromDegrees(45), Angle.FromDegrees(45), Angle.FromDegrees(0)).WithLabel("box");
-        var sphere = Solid.MakeSphere(1).WithLabel("sphere").WithPosition(new Point3D(0, 0, 0));
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.WithEulerAngles(Angle.FromDegrees(45), Angle.FromDegrees(45), Angle.FromDegrees(0)).WithLabel("box");
+        var sphere = global::Kerf.Construction.Primitives.Sphere(1).Value.Shape.WithLabel("sphere").WithPosition(new Point3D(0, 0, 0));
         var assembly = new Assembly([box, sphere], label: "assembly");
         (overlap, _, _) = assembly.FindIntersectingChildren();
         Assert.True(overlap);

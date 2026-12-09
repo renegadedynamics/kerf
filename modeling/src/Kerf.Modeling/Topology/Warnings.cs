@@ -33,7 +33,7 @@ public static class Warnings
     /// <example><code>
     /// using (var warnings = Warnings.Capture())
     /// {
-    ///     var swept = Solid.Sweep(section, path);
+    ///     var swept = Operations.Sweep(section, path);
     ///     ShowWarnings(warnings.Messages);
     /// }
     /// </code></example>

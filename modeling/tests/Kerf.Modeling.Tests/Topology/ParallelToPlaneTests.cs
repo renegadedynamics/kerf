@@ -13,13 +13,13 @@ public class ParallelToPlaneTests
 {
     private static readonly double OneDegree = Math.PI / 180;
 
-    private static Edge TiltedLine => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 10 * Math.Tan(OneDegree)));
+    private static Edge TiltedLine => global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 10 * Math.Tan(OneDegree))).Value;
 
-    private static Edge TiltedCircle => Edge.MakeCircle(3, Frame3D.XY.Rotated(Angle.FromDegrees(1), Angle.Zero, Angle.Zero));
+    private static Edge TiltedCircle => global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY.Rotated(Angle.FromDegrees(1), Angle.Zero, Angle.Zero), 3)).Value;
 
-    private static Edge WobblingSpline => Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(3, 1, 0.3), new Point3D(6, 0, 0), new Point3D(9, 1, 0)]);
+    private static Edge WobblingSpline => new Spline([new Point3D(0, 0, 0), new Point3D(3, 1, 0.3), new Point3D(6, 0, 0), new Point3D(9, 1, 0)]).Edge;
 
-    private static Edge FlatSpline => Edge.MakeSpline([new Point3D(0, 0, 2), new Point3D(3, 1, 2), new Point3D(6, 0, 2), new Point3D(9, 1, 2)]);
+    private static Edge FlatSpline => new Spline([new Point3D(0, 0, 2), new Point3D(3, 1, 2), new Point3D(6, 0, 2), new Point3D(9, 1, 2)]).Edge;
 
     private static int Count(Edge edge, Angle? tolerance = null, double planarTolerance = Constants.Tolerance) =>
         new ShapeList<Edge>([edge]).ParallelTo(Frame3D.XY, tolerance, planarTolerance).Count;
@@ -65,7 +65,7 @@ public class ParallelToPlaneTests
     [Fact]
     public void A_straight_spline_is_judged_by_its_direction()
     {
-        var straight = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(3, 0, 3 * Math.Tan(OneDegree)), new Point3D(10, 0, 10 * Math.Tan(OneDegree))]);
+        var straight = new Spline([new Point3D(0, 0, 0), new Point3D(3, 0, 3 * Math.Tan(OneDegree)), new Point3D(10, 0, 10 * Math.Tan(OneDegree))]).Edge;
         Assert.Equal(1, Count(straight, Angle.FromDegrees(5)));
         Assert.Equal(0, Count(straight, Angle.FromDegrees(0.5)));
     }
@@ -73,7 +73,7 @@ public class ParallelToPlaneTests
     [Fact]
     public void A_wire_is_parallel_when_each_edge_is()
     {
-        var wire = Wire.Make([TiltedLine, Edge.MakeLine(TiltedLine.PositionAt(1), new Point3D(10, 5, 10 * Math.Tan(OneDegree)))]);
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([TiltedLine, global::Kerf.Construction.ShapeFactory.Line(TiltedLine.PositionAt(1), new Point3D(10, 5, 10 * Math.Tan(OneDegree))).Value]).Value;
         Assert.Single(new ShapeList<Wire>([wire]).ParallelTo(Frame3D.XY, Angle.FromDegrees(5)));
         Assert.Empty(new ShapeList<Wire>([wire]).ParallelTo(Frame3D.XY, Angle.FromDegrees(0.5)));
     }
@@ -99,7 +99,7 @@ public class ParallelToPlaneTests
     }
 
     // A spline from (0,0,0) to (9,1,0) with its second point lifted out of XY
-    private static Edge Lifted(double z) => Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(3, 1, z), new Point3D(6, 0, 0), new Point3D(9, 1, 0)]);
+    private static Edge Lifted(double z) => new Spline([new Point3D(0, 0, 0), new Point3D(3, 1, z), new Point3D(6, 0, 0), new Point3D(9, 1, 0)]).Edge;
 
     [Theory]
     [InlineData(5e-7, 1e-6, 1)]     // within the default distance of XY itself
@@ -125,7 +125,7 @@ public class ParallelToPlaneTests
     public void A_short_arc_in_a_tilted_plane_is_parallel_to_it(double radius, double length)
     {
         var frame = Frame3D.At(new Point3D(13, -7, 2), new Vector3D(1, 2, -1), new Vector3D(0.3, -0.5, 0.8));
-        var arc = Edge.MakeCircle(radius, frame, Angle.Zero, Angle.FromRadians(length / radius));
+        var arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(frame, radius), Angle.FromDegrees(0), Angle.FromDegrees(Angle.FromRadians(length / radius).Degrees)).Value).Value;
         Assert.Single(new ShapeList<Edge>([arc]).ParallelTo(frame));
         var off = frame.Rotated(Angle.FromDegrees(0.01), Angle.Zero, Angle.Zero);
         Assert.Empty(new ShapeList<Edge>([arc]).ParallelTo(off));

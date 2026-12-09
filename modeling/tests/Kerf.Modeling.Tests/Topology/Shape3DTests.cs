@@ -26,7 +26,7 @@ public class FilletFailuresTests
         + "[5] at (10, 0, 1), [7] at (10, 0, -1), [8] at (0, -10, -1), "
         + "[9] at (0, -10, 1), [10] at (0, 10, -1), [11] at (0, 10, 1)).";
 
-    static Part Box(double l, double w, double h) => new([Solid.MakeBox(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2)))]);
+    static Part Box(double l, double w, double h) => new([global::Kerf.Construction.Primitives.Box(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2))).Value.Shape]);
 
     [Fact]
     public void Plate()
@@ -138,14 +138,14 @@ public class FilletFailuresTests
 
 public class Shape3DTests
 {
-    static Part Box(double l, double w, double h) => new([Solid.MakeBox(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2)))]);
+    static Part Box(double l, double w, double h) => new([global::Kerf.Construction.Primitives.Box(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2))).Value.Shape]);
 
-    static Part Cylinder(double r, double h) => new([Solid.MakeCylinder(r, h, Frame3D.At(new Point3D(0, 0, -h / 2)))]);
+    static Part Cylinder(double r, double h) => new([global::Kerf.Construction.Primitives.Cylinder(r, h, Frame3D.At(new Point3D(0, 0, -h / 2))).Value.Shape]);
 
     [Fact]
     public void Chamfer()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var chamferBox = box.Chamfer(0.1, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
         Check.AlmostEqual(1 - 0.005, chamferBox.Volume, 5);
     }
@@ -153,7 +153,7 @@ public class Shape3DTests
     [Fact]
     public void ChamferAsymLength()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var chamferBox = box.Chamfer(0.1, 0.2, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
         Check.AlmostEqual(1 - 0.01, chamferBox.Volume, 5);
     }
@@ -161,7 +161,7 @@ public class Shape3DTests
     [Fact]
     public void ChamferAsymLengthWithFace()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var face = box.Faces().OrderBy(Axis3D.ZAxis)[0];
         var edge = new[] { face.Edges().OrderBy(Axis3D.YAxis)[0] };
         var chamferBox = box.Chamfer(0.1, 0.2, edge, face: face);
@@ -202,7 +202,7 @@ public class Shape3DTests
     [Fact]
     public void Make3DResultCompound()
     {
-        var compound = Compound.Make([Solid.MakeBox(1, 1, 1), Solid.MakeBox(1, 1, 1).Translated(new Vector3D(2, 0, 0))]);
+        var compound = Compound.Create(((IEnumerable<Solid>)[global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Translated(new Vector3D(2, 0, 0))]).Select(shape => ((IShape)shape).AsShape()));
         var result = Shape3DExtensions.Make3DResult(compound);
         Check.Is<Compound>(result);
         Assert.Equal(2, result.Solids().Count);
@@ -212,14 +212,14 @@ public class Shape3DTests
     [Fact]
     public void ChamferTooHighLength()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         Assert.Equal(ModelingDiagnostics.ChamferFailed, Failures.Try(() => box.Chamfer(2, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..])).Error!.Code);
     }
 
     [Fact]
     public void ChamferEdgeNotPartOfFace()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var edge = box.Edges().OrderBy(Axis3D.ZAxis)[^1..];
         var face = box.Faces().OrderBy(Axis3D.ZAxis)[0];
         Assert.Throws<ArgumentException>(() => box.Chamfer(0.1, null, edge, face: face));
@@ -228,29 +228,29 @@ public class Shape3DTests
     [Fact]
     public void Hollow()
     {
-        var shellBox = Solid.MakeBox(1, 1, 1).Hollow([], thickness: -0.1);
+        var shellBox = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Hollow([], thickness: -0.1);
         Check.AlmostEqual(1 - Math.Pow(0.8, 3), shellBox.Volume, 5);
 
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         shellBox = box.Hollow(box.Faces().ParallelTo(Axis3D.ZAxis), thickness: 0.1, kind: JoinKind.Intersection);
         Check.AlmostEqual(1 * Math.Pow(1.2, 2) - 1, shellBox.Volume, 5);
 
-        shellBox = Solid.MakeBox(1, 1, 1).Hollow([], thickness: 0.1, kind: JoinKind.Intersection);
+        shellBox = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Hollow([], thickness: 0.1, kind: JoinKind.Intersection);
         Check.AlmostEqual(Math.Pow(1.2, 3) - 1, shellBox.Volume, 5);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.MakeBox(1, 1, 1).Hollow([], thickness: 0.1, kind: JoinKind.Tangent));
+        Assert.Throws<ArgumentOutOfRangeException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Hollow([], thickness: 0.1, kind: JoinKind.Tangent));
     }
 
     [Fact]
-    public void IsInside() => Assert.True(Solid.MakeBox(1, 1, 1).IsInside(new Point3D(0.5, 0.5, 0.5)));
+    public void IsInside() => Assert.True(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.IsInside(new Point3D(0.5, 0.5, 0.5)));
 
     [Fact]
     public void DraftPrism()
     {
-        static Solid Block() => Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(-0.5, -0.5, 0)));
+        static Solid Block() => global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(-0.5, -0.5, 0))).Value.Shape;
 
         // Face
-        var f = Face.MakeRect(0.5, 0.5);
+        var f = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-0.5 * 0.5, 0.5 * 0.5), new Interval(-0.5 * 0.5, 0.5 * 0.5)), checkResult: true).Value;
         var d = Block().DraftPrism(null, [f], additive: false);
         Assert.True(d.IsValid);
         Check.AlmostEqual(1 - Math.Pow(0.5, 2), d.Volume, 5);
@@ -261,13 +261,13 @@ public class Shape3DTests
         Check.AlmostEqual(1 - Math.Pow(0.5, 3), d.Volume, 5);
 
         // Face until
-        var limit = Face.MakeRect(1, 1, Frame3D.At(new Point3D(0, 0, 0.5)));
+        var limit = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(0, 0, 0.5))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         d = Block().DraftPrism(null, [f], upToFace: limit, throughAll: false, additive: false);
         Assert.True(d.IsValid);
         Check.AlmostEqual(1 - Math.Pow(0.5, 3), d.Volume, 5);
 
         // Wire
-        var w = Face.MakeRect(0.5, 0.5).OuterWire().Value;
+        var w = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-0.5 * 0.5, 0.5 * 0.5), new Interval(-0.5 * 0.5, 0.5 * 0.5)), checkResult: true).Value.OuterWire().Value;
         d = Block().DraftPrism(null, [w], additive: false);
         Assert.True(d.IsValid);
         Check.AlmostEqual(1 - Math.Pow(0.5, 2), d.Volume, 5);
@@ -276,7 +276,7 @@ public class Shape3DTests
     [Fact]
     public void Center()
     {
-        Assert.Null(Solid.MakeBox(1, 1, 1).Center(CenterOf.Geometry));   // a solid has no geometric centre: null, not a throw
-        Check.AlmostEqual(new Point3D(0.5, 0.5, 0.5), Solid.MakeBox(1, 1, 1).Center(CenterOf.BoundingBox)!.Value, 5);
+        Assert.Null(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Center(CenterOf.Geometry));   // a solid has no geometric centre: null, not a throw
+        Check.AlmostEqual(new Point3D(0.5, 0.5, 0.5), global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Center(CenterOf.BoundingBox)!.Value, 5);
     }
 }

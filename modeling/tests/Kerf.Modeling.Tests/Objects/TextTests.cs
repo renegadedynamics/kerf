@@ -79,7 +79,7 @@ public sealed class TextTests : IDisposable
         Assert.Null(text.FontPath);
         Assert.Contains("'__missing_build123d_font__' (regular) isn't installed: Liberation Sans", Assert.Single(warnings.Messages), StringComparison.Ordinal);
 
-        var made = MakeText("test", 2, font: "__missing_build123d_font__");
+        var made = Kerf.Modeling.Text.Make("test", 2, font: "__missing_build123d_font__");
         Assert.True(made.IsSuccess);
         Assert.Equal(FontDiagnostics.Substituted, Assert.Single(made.Diagnostics).Code);
         // The result's warning is its caller's only copy: the scope still holds the constructor's alone (row 3 of the API review)
@@ -93,14 +93,14 @@ public sealed class TextTests : IDisposable
         Assert.Throws<ArgumentException>(() => new Text("test", 2, textAlign: (TextAlign.Left, TextAlign.Left)));
         Assert.Throws<ArgumentException>(() => new Text("test", 10, singleLineWidth: 0));
         Assert.Throws<ArgumentNullException>(() => new Text(null!, 10));
-        Assert.Throws<ArgumentNullException>(() => MakeText("x", 10, font: null!));
+        Assert.Throws<ArgumentNullException>(() => Kerf.Modeling.Text.Make("x", 10, font: null!));
         Assert.Throws<FileNotFoundException>(() => new Text("test", 10, fontPath: Path.Combine(_folder, "missing.ttf")));
     }
 
     [Fact]
     public void Make_text_along_an_arc()
     {
-        var arc = Edge.MakeThreePointArc(new Point3D(-50, 0, 0), new Point3D(0, 20, 0), new Point3D(50, 0, 0));
+        var arc = new ThreePointArc(new Point3D(-50, 0, 0), new Point3D(0, 20, 0), new Point3D(50, 0, 0)).Edge;
         Assert.Equal(4, new Text("test", 10, path: arc).Faces().Count);
         Assert.Equal(4, new Text("test", 10, align: new Alignment(Align.Maximum, Align.Maximum), path: arc).Faces().Count);
     }
@@ -130,7 +130,7 @@ public sealed class TextTests : IDisposable
     [Fact]
     public void Text_follows_a_path_as_build123ds_does()
     {
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(100, 50, 0));
+        var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(100, 50, 0)).Value;
         var onLine = new Text("On a line", 10, fontPath: Liberation, textAlign: (TextAlign.Left, TextAlign.Bottom), path: line, positionOnPath: 0.1);
         Assert.Equal(8, onLine.Faces().Count);
         Assert.Equal(75.03941853841145, onLine.Faces().Sum(f => f.Area), 1e-9);
@@ -138,7 +138,7 @@ public sealed class TextTests : IDisposable
         Assert.Equal(0.1, onLine.PositionOnPath);
         Assert.NotNull(onLine.TextPath);
 
-        var arc = Edge.MakeCircle(40, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
+        var arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 40), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value;
         var onArc = new Text("Round the arc", 10, fontPath: Liberation, textAlign: (TextAlign.Left, TextAlign.Bottom), path: arc);
         Assert.Equal(11, onArc.Faces().Count);
         Assert.Equal(124.15964603424071, onArc.Faces().Sum(f => f.Area), 1e-9);
@@ -150,7 +150,7 @@ public sealed class TextTests : IDisposable
     {
         // build123d places each face of a character on its own (the dot of an i at its own centre's tangent); Kerf places
         // the character (decision 2024): the dots stay over their stems
-        var arc = Edge.MakeCircle(20, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
+        var arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 20), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value;
         var text = new Text("iiij%", 10, fontPath: Liberation, textAlign: (TextAlign.Left, TextAlign.Bottom), path: arc, positionOnPath: 0.2);
         Assert.Equal(11, text.Faces().Count);
         Assert.Equal(42.36591259638468, text.Faces().Sum(f => f.Area), 1e-9);
@@ -196,17 +196,17 @@ public sealed class TextTests : IDisposable
     public void Text_that_cant_be_made_fails_saying_why()
     {
         // build123d draws the font's missing-glyph box, draws nothing for an empty text, and crashes at size 0
-        var missing = MakeText("Rate 中", 10, fontPath: Liberation);
+        var missing = Kerf.Modeling.Text.Make("Rate 中", 10, fontPath: Liberation);
         Assert.Equal(FontDiagnostics.MissingGlyph, missing.Error!.Code);
         Assert.Contains("'中' (U+4E2D)", missing.Error.Message, StringComparison.Ordinal);
         var thrown = Assert.Throws<ModelingException>(() => new Text("Rate 中", 10, fontPath: Liberation));
         Assert.Contains("U+4E2D", thrown.Message, StringComparison.Ordinal);
 
-        Assert.Equal(FontDiagnostics.TextEmpty, MakeText("", 10).Error!.Code);
-        Assert.Equal(DiagnosticCode.InvalidInput, MakeText("x", 0).Error!.Code);
+        Assert.Equal(FontDiagnostics.TextEmpty, Kerf.Modeling.Text.Make("", 10).Error!.Code);
+        Assert.Equal(DiagnosticCode.InvalidInput, Kerf.Modeling.Text.Make("x", 0).Error!.Code);
 
         File.WriteAllText(Path.Combine(_folder, "broken.ttf"), "This is not a font file, only text.");
-        Assert.Equal(FontDiagnostics.Unsupported, MakeText("x", 10, fontPath: Path.Combine(_folder, "broken.ttf")).Error!.Code);
+        Assert.Equal(FontDiagnostics.Unsupported, Kerf.Modeling.Text.Make("x", 10, fontPath: Path.Combine(_folder, "broken.ttf")).Error!.Code);
     }
 
     [Fact]

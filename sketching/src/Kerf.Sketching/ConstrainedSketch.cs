@@ -40,7 +40,7 @@ namespace Kerf.Sketching;
 ///     .Horizontal("h1", "bottom").Horizontal("h2", "top").Vertical("v1", "left").Vertical("v2", "right")
 ///     .Length("width", "bottom", 40).Length("height", "left", 20).Fix("origin", "bottom.start");
 /// Result&lt;SketchSolution&gt; solved = sketch.Solve();
-/// Sketch face = Operations.MakeFace(solved.Value.Edges().Select(e => e.Edge));   // 800 mm²
+/// Sketch face = Operations.FillOutline(solved.Value.Edges().Select(e => e.Edge));   // 800 mm²
 /// </code>
 /// </example>
 public sealed partial class ConstrainedSketch

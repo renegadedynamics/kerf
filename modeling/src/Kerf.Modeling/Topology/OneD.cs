@@ -89,7 +89,7 @@ internal static class OneD
             if (given.IsSame(other))
                 continue;
             var otherEdge = (Edge)other;
-            var common = VertexExtensions.CommonVertex(given, otherEdge);
+            var common = given.FindCommonVertex(otherEdge) ?? default;
             if (common.IsEmpty)
                 continue;
             var level = Continuity.C0;
@@ -255,7 +255,7 @@ internal static class OneD
     /// </summary>
     internal static Wire JoinedWire(IReadOnlyList<Edge> edges, IEnumerable<Shape> before, IEnumerable<Shape> brought)
     {
-        var wire = Wire.Make(edges);
+        var wire = WireExtensions.MakeWireOrEmpty(edges);
         var history = new List<ShapeHistoryEntry>();
         var placed = wire.Edges();
         var midpoints = placed.Select(e => e.PositionAt(0.5)).ToList();
@@ -383,7 +383,7 @@ internal static class OneD
 
         // Avoiding a bug when the wire contains a single edge
         Wire topoWire = lineEdges.Count == 1
-            ? Wire.Make([lineEdges[0].Trim(0.0, 0.5), lineEdges[0].Trim(0.5, 1.0)])
+            ? WireExtensions.MakeWireOrEmpty([lineEdges[0].Trim(0.0, 0.5), lineEdges[0].Trim(0.5, 1.0)])
             : line;
         var options = new Offset2DOptions { Join = join };
         // A straight line has no plane of its own to offset within
@@ -448,10 +448,10 @@ internal static class OneD
                 var end1 = offsetWire.PositionAt(1);
                 Edge edge0, edge1;
                 if ((self0 - end0).Magnitude - Math.Abs(distance) <= Constants.Tolerance)
-                    (edge0, edge1) = (Edge.MakeLine(self0, end0), Edge.MakeLine(self1, end1));
+                    (edge0, edge1) = (ShapeBuilders.LineEdge(self0, end0), ShapeBuilders.LineEdge(self1, end1));
                 else
-                    (edge0, edge1) = (Edge.MakeLine(self0, end1), Edge.MakeLine(self1, end0));
-                offsetWire = Wire.Make([.. line.Edges(), .. offsetWire.Edges(), edge0, edge1]);
+                    (edge0, edge1) = (ShapeBuilders.LineEdge(self0, end1), ShapeBuilders.LineEdge(self1, end0));
+                offsetWire = WireExtensions.MakeWireOrEmpty([.. line.Edges(), .. offsetWire.Edges(), edge0, edge1]);
             }
         }
         var result = offsetWire.Edges();
@@ -494,10 +494,10 @@ internal static class OneD
             var made = Failures.Get(Edge.FromCurve(spline), () => "edge");
             // The curve is stored without the placement or direction of its edge
             var placed = made.Located(edge.Placement);
-            fitted.Add((Edge)placed.Oriented(edge.Orientation));
+            fitted.Add(placed.Oriented(edge.Orientation));
         }
         // The edges came from the wire with its direction applied, so the new wire winds the same way
-        return Wire.Make(fitted);
+        return WireExtensions.MakeWireOrEmpty(fitted);
     }
 }
 

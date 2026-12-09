@@ -9,10 +9,10 @@ using Kerf.Modeling;
 public class PublicMemberDirectTests
 {
     private static Edge Segment(double x1, double y1, double x2, double y2) =>
-        Edge.MakeLine(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0));
+        global::Kerf.Construction.ShapeFactory.Line(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0)).Value;
 
     // A quarter of the unit circle in XY, from (1, 0) to (0, 1)
-    private static Edge Quarter() => Edge.MakeCircle(1, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
+    private static Edge Quarter() => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value;
 
     [Fact]
     public void The_tangent_angle_of_a_line_and_a_quarter_circle()
@@ -50,7 +50,7 @@ public class PublicMemberDirectTests
     public void A_parabola_arc_lies_on_its_parabola_from_its_vertex()
     {
         const double aFocal = 2;
-        Edge aParabola = Edge.MakeParabola(aFocal, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(45));
+        Edge aParabola = global::Kerf.Construction.ShapeFactory.Arc(new Parabola3D(Frame3D.XY, aFocal), Angle.FromDegrees(0).Radians, Angle.FromDegrees(45).Radians).Value;
         Check.Near(new Point3D(0, 0, 0), aParabola.StartPoint());
         // y^2 = 4 f x, along its length
         foreach (double t in new[] { 0.25, 0.5, 0.75, 1.0 })
@@ -63,14 +63,15 @@ public class PublicMemberDirectTests
     [Fact]
     public void A_hyperbola_arc_lies_on_its_hyperbola()
     {
-        Edge anAlongX = Edge.MakeHyperbola(3, 2, Frame3D.XY, Angle.FromDegrees(-45), Angle.FromDegrees(45));
+        Edge anAlongX = global::Kerf.Construction.ShapeFactory.Arc(new Hyperbola3D(Frame3D.XY, 3, 2), Angle.FromDegrees(-45).Radians, Angle.FromDegrees(45).Radians).Value;
         foreach (double t in new[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
         {
             Point3D aP = anAlongX.PositionAt(t);
             Assert.Equal(1, (aP.X * aP.X / 9) - (aP.Y * aP.Y / 4), 6);
         }
         // with the larger radius along y, it opens along y
-        Edge anAlongY = Edge.MakeHyperbola(2, 3, Frame3D.XY, Angle.FromDegrees(45), Angle.FromDegrees(135));
+        // The hyperbola of the larger radius along x turned a quarter turn, its parameters from its own axis, the plane's y
+        Edge anAlongY = global::Kerf.Construction.ShapeFactory.Arc(new Hyperbola3D(Frame3D.XY, 3, 2).Rotated(Axis3D.ZAxis, Angle.FromDegrees(90)), Angle.FromDegrees(45 - 90).Radians, Angle.FromDegrees(135 - 90).Radians).Value;
         foreach (double t in new[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
         {
             Point3D aP = anAlongY.PositionAt(t);
@@ -146,7 +147,7 @@ public class PublicMemberDirectTests
     public void A_position_on_a_curve_can_be_a_parameter_a_point_or_a_vertex()
     {
         Edge aSegment = Segment(0, 0, 4, 0);
-        CurvePosition aParameter = 0.25, aPoint = new Point3D(1, 0, 0), aVertex = Vertex.Make(new Point3D(1, 0, 0));
+        CurvePosition aParameter = 0.25, aPoint = new Point3D(1, 0, 0), aVertex = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 0, 0));
         Check.Near(new Vector3D(1, 0, 0), aSegment.TangentAt(aParameter));
         Check.Near(new Vector3D(1, 0, 0), aSegment.TangentAt(aPoint));
         Check.Near(new Vector3D(1, 0, 0), aSegment.TangentAt(aVertex));

@@ -90,10 +90,10 @@ public static partial class Bumper
     }
 
     /// <summary>The convex hull of edges in the (y, z) plane, with true arcs where it follows a circle.</summary>
-    static Sketch Hull(IEnumerable<Edge> edges) => new(Face.Make(Wire.MakeConvexHull(edges)));
+    static Sketch Hull(IEnumerable<Edge> edges) => Operations.ConvexHull(edges).Value;
 
     static IEnumerable<Edge> Lines(params (double Y, double Z)[] pts) =>
-        pts.Zip(pts.Skip(1), (a, b) => Edge.MakeLine(Pt(a), Pt(b)));
+        pts.Zip(pts.Skip(1), (a, b) => global::Kerf.Construction.ShapeFactory.Line(Pt(a), Pt(b)).Value);
 
     static IEnumerable<Edge> CircleEdges(double r, double y, double z) => Circle2(r, y, z).Edges();
 

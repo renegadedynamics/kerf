@@ -113,8 +113,8 @@ public class TaperHollowTests
     {
         Point3D On(double a) => P(-10 * Math.Sin(theta) + 10 * Math.Sin(a + theta), 10 * Math.Cos(theta) - 10 * Math.Cos(a + theta));
         var top = On(Math.PI / 2);
-        return Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)), Edge.MakeThreePointArc(On(0), On(Math.PI / 4), top),
-                                    Edge.MakeLine(top, P(-10, top.Y)), Edge.MakeLine(P(-10, top.Y), P(-10, 0))]));
+        return global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value, new ThreePointArc(On(0), On(Math.PI / 4), top).Edge,
+                                    global::Kerf.Construction.ShapeFactory.Line(top, P(-10, top.Y)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, top.Y), P(-10, 0)).Value]).Value).Value;
     }
 
     private static void Volume(double made, double expected, double within = 1e-8) =>
@@ -180,7 +180,7 @@ public class TaperHollowTests
         // A 20 × 12 plate with a hole of radius 3, tapered 10° over 5: its outline moved in by d is a 20 − 2d by 12 − 2d
         // rectangle less a hole of radius 3 + d (holes flipped, as by default), its sides moved in by t one moved in by
         // z·tan α + t / cos α
-        var plate = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(3)]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value.Reversed()]).Value;
         var part = Tapered(plate, 5, 10);
         var shelled = Shelled(part, Top(part, plate, 5), -0.5, JoinKind.Intersection);
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
@@ -227,7 +227,7 @@ public class TaperHollowTests
         // (8 − 2d)(32 − 2d). The arc join rounds its concave corner (8, 8) about the taper's corner edge: the room the round
         // takes, across the edge, is the kite of its sides moved in less the disc, τ²·(tan(φ/2) − φ/2), φ the angle between
         // the sides' normals (cos φ = sin² α here), over the edge's length between floor and top
-        var l = Face.Make(Wire.MakePolygon([P(0, 0), P(20, 0), P(20, 8), P(8, 8), P(8, 20), P(0, 20)]));
+        var l = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(20, 0), P(20, 8), P(8, 8), P(8, 20), P(0, 20)], closed: true).Value).Value;
         var part = Tapered(l, 4, taper);
         var (t, a) = (0.5, taper * Math.PI / 180);
         double Area(double d) => (8 - 2 * d) * (32 - 2 * d);
@@ -272,7 +272,7 @@ public class TaperHollowTests
         // A strip 10 by 2 tapered 5° over 2, shelled inwards 0.8 from the top: its other side is its outline moved in by up to
         // 2·tan 5° + 0.8 / cos 5°, past the half of its width where its long sides meet. The most that keeps it is where the
         // floor's outline would just keep its width: (1 − 2·tan 5°)·cos 5° ... less, as the side's top reaches further
-        var strip = Face.MakeRect(10, 2);
+        var strip = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
         var part = Tapered(strip, 2, 5);
         var refused = Shelled(part, Top(part, strip, 2), -0.9, JoinKind.Intersection);
         Assert.False(refused.IsSuccess);
@@ -306,7 +306,7 @@ public class TaperHollowTests
     [Fact]
     public void A_shell_too_thick_for_a_closed_taper_says_what_fits()
     {
-        var part = Tapered(Face.MakeRect(10, 10), 2, 5);
+        var part = Tapered(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value, 2, 5);
         var refused = Hollow(part, -1.2, new ModelOffsetOptions { Join = JoinKind.Intersection });
         Assert.False(refused.IsSuccess);
         Assert.Equal(OffsetDiagnostics.TooLarge, refused.Error!.Code);
@@ -321,7 +321,7 @@ public class TaperHollowTests
     {
         // A 20 × 12 plate with a hole of radius 1.5 at (0, 4), 0.5 from its side, tapered 10°: they meet where each has
         // moved 0.25, 0.25 / tan 10° along, within 5 and not within 1
-        var plate = Face.MakeRect(20, 12).MakeHoles([((Wire)Wire.MakeCircle(1.5).Moved(Placement.At(new Point3D(0, 4, 0))))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1.5)).Value]).Value.Moved(Placement.At(new Point3D(0, 4, 0))).Reversed()]).Value;
         var made = Extrude([plate], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warned = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.TaperChangesShape).ToList();
@@ -342,8 +342,8 @@ public class TaperHollowTests
     [Fact]
     public void Two_holes_meeting_are_warned_where_they_meet()
     {
-        var plate = Face.MakeRect(30, 12).MakeHoles([((Wire)Wire.MakeCircle(2).Moved(Placement.At(new Point3D(-2.5, 0, 0)))),
-                                                     ((Wire)Wire.MakeCircle(2).Moved(Placement.At(new Point3D(2.5, 0, 0))))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(-2.5, 0, 0))).Reversed(),
+                                                     global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(2.5, 0, 0))).Reversed()]).Value;
         var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
@@ -357,7 +357,7 @@ public class TaperHollowTests
         // The review of e7b02401d: a hole of radius 2 at (6, 2.5) in a 20 × 12 plate, widened 20° over 5, meets the plate's
         // side y = 6 − d where 2.5 + 2 + d = 6 − d: d = 0.75, 0.75 / tan 20° along. Sampled, its section's lowest point read
         // 4.1e-7 late; solved, it is the meeting
-        var plate = Face.MakeRect(20, 12).MakeHoles([((Wire)Wire.MakeCircle(2).Moved(Placement.At(new Point3D(6, 2.5, 0))))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(6, 2.5, 0))).Reversed()]).Value;
         var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(20) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
@@ -369,7 +369,7 @@ public class TaperHollowTests
     public void A_meeting_whose_height_cannot_be_solved_says_it_is_sampled()
     {
         // The re-review: where the solve fails, the bound is the section's lowest sampled point, and the warning says so
-        var plate = Face.MakeRect(20, 12).MakeHoles([((Wire)Wire.MakeCircle(2).Moved(Placement.At(new Point3D(6, 2.5, 0))))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(6, 2.5, 0))).Reversed()]).Value;
         TaperHollow.Seams.Value = new TaperHollow.TestSeams(Unsolved: true);
         try
         {
@@ -397,8 +397,8 @@ public class TaperHollowTests
         // outwards the rim lies on the inside region's cap, the shell's. (The kernel's shell of the same box straight credits
         // all 11 faces to the box, as its record calls the inside modified from the walls: the derived-history lane
         // reconciles it)
-        var part = Tapered(Face.MakeRect(20, 20), 5, 10);
-        var top = Top(part, Face.MakeRect(20, 20), 5);
+        var part = Tapered(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, 5, 10);
+        var top = Top(part, global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, 5);
         foreach (var shelled in new[] { Shelled(part, top, -1, JoinKind.Intersection), Hollow(part, -1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Intersection }) })
         {
             Assert.True(shelled.IsSuccess, shelled.Error?.Message);
@@ -431,8 +431,8 @@ public class TaperHollowTests
         // The review: at 3e-7° the sides move along the extrusion by 0.5 / sin α, about 1e8, and the open top came out
         // 1.04e-7 off. Past 1e4 times the part's size the kernel shells it, as a near-prism; within its tolerance it is the
         // same shell: a 20 × 20 square 5 tall less an inside of 19 × 19 from 0.5 up, the slope's 1e-7 of a part aside
-        var part = Tapered(Face.MakeRect(20, 20), 5, 3e-7);
-        var top = Top(part, Face.MakeRect(20, 20), 5);
+        var part = Tapered(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, 5, 3e-7);
+        var top = Top(part, global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, 5);
         var shelled = Shelled(part, top, -0.5, JoinKind.Intersection);
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
         Volume(shelled.Value.Volume, 2000 - 19 * 19 * 4.5, 1e-8);
@@ -444,12 +444,12 @@ public class TaperHollowTests
     [Fact]
     public void A_straight_prism_and_a_slanted_taper_are_shelled_by_the_kernel_as_before()
     {
-        var box = Tapered(Face.MakeRect(10, 10), 2, 0);
+        var box = Tapered(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value, 2, 0);
         Assert.Null(TaperHollow.Recognise(box.Solids()[0]));
-        var slanted = Extrude([Face.MakeRect(10, 10)], 4, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5), Direction = new Vector3D(1, 0, 4) }).Value;
+        var slanted = Extrude([global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value], 4, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5), Direction = new Vector3D(1, 0, 4) }).Value;
         Assert.Null(TaperHollow.Recognise(slanted.Solids()[0]));
         // A taper cut by a box is no longer one
-        var cut = Tapered(Face.MakeRect(10, 10), 2, 5).Subtract(Solid.MakeBox(2, 2, 10));
+        var cut = Tapered(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value, 2, 5).Subtract(global::Kerf.Construction.Primitives.Box(2, 2, 10).Value.Shape);
         Assert.Null(TaperHollow.Recognise(cut.Value.Solids()[0]));
     }
 

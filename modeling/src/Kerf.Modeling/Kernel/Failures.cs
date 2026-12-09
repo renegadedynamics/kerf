@@ -362,7 +362,9 @@ internal static class Failures
     /// <summary>
     /// Runs an operation, giving its value, or its failure as a result: a failure's diagnostics (<see cref="Failed"/>),
     /// or a kernel failure that escaped as another exception. Misuse (the modelling layer's own argument checks) and
-    /// cancellation still throw.
+    /// cancellation still throw. An invalid shape the failure carries is the result's (<c>TryGetInvalid</c>) where the
+    /// result's type can hold it; an object's own <c>Make</c> (<c>Result&lt;Ellipse&gt;</c>) can't hold a shape that isn't
+    /// that object, so there it is on the first error, among its shapes (decision 52001).
     /// </summary>
     internal static Result<T> Try<T>(Func<T> operation)
     {
@@ -375,9 +377,15 @@ internal static class Failures
         }
         catch (Exception e) when (IsFailure(e) && e is not ModelingException { Unsaid: true })
         {
-            return InvalidOf(e) is { } invalid && TryWrap(invalid, out T carried)
-                ? Result<T>.Invalid(carried, DiagnosticsOf(e))
-                : Result<T>.Failure(DiagnosticsOf(e));
+            if (InvalidOf(e) is not { } invalid)
+                return Result<T>.Failure(DiagnosticsOf(e));
+            if (TryWrap(invalid, out T carried))
+                return Result<T>.Invalid(carried, DiagnosticsOf(e));
+            var diagnostics = DiagnosticsOf(e);
+            int first = Enumerable.Range(0, diagnostics.Length).FirstOrDefault(i => diagnostics[i].IsError, -1);
+            return first < 0 || diagnostics[first].Shapes.Contains(invalid)
+                ? Result<T>.Failure(diagnostics)
+                : Result<T>.Failure(diagnostics.SetItem(first, diagnostics[first].WithShapes([.. diagnostics[first].Shapes, invalid])));
         }
         catch (Exception e) when (e is not OperationCanceledException && IsKernelFailure(e))
         {

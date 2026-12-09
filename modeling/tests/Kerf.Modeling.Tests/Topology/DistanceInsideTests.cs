@@ -14,8 +14,10 @@ public class DistanceInsideTests
     private static Solid Revolution()
     {
         Point3D[] poles = [new(0, 0, 0), new(4, 0, 0.2), new(0.3, 0, 3), new(5, 0, 5), new(0, 0, 6)];
-        var spline = Edge.MakeBSpline(poles, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], 3, [1, 20, 1, 20, 1]);
-        return Solid.Revolve(Wire.Make([spline, Edge.MakeLine(poles[^1], poles[0])]), Angle.FromDegrees(360), Axis3D.ZAxis);
+        var spline = new BSpline(poles, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], 3, [1, 20, 1, 20, 1]).Edge;
+        // Solid.Revolve of a wire, deleted (decision 52003): the face of the wire, as Face.Make made it, revolved
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([spline, global::Kerf.Construction.ShapeFactory.Line(poles[^1], poles[0]).Value]).Value, planarOnly: true, fix: true).Value;
+        return (Solid)global::Kerf.Construction.Sweeps.Revolve(face, Axis3D.ZAxis, Angle.FromDegrees(360), copyProfile: true).Value.Shape;
     }
 
     // Points off the revolved face along its normal, at each depth in turn, at parameters drawn from a fixed seed: inside
@@ -57,7 +59,7 @@ public class DistanceInsideTests
         Assert.True(points.Count >= 50, $"{points.Count} points");
         foreach (var (p, _, depth) in points)
         {
-            Result<DistanceResult> result = MeasureOperations.Distance(solid, Vertex.Make(p));
+            Result<DistanceResult> result = MeasureOperations.Distance(solid, global::Kerf.Construction.ShapeFactory.VertexAt(p));
             Assert.Empty(result.Diagnostics);
             Assert.True(result.Value.Value == 0 && result.Value.IsInside, $"({p.X:R}, {p.Y:R}, {p.Z:R}), {depth} inside, is given {result.Value.Value:R}");
         }
@@ -72,7 +74,7 @@ public class DistanceInsideTests
         Assert.True(points.Count >= 50, $"{points.Count} points");
         foreach (var (_, p, depth) in points)
         {
-            Result<DistanceResult> result = MeasureOperations.Distance(solid, Vertex.Make(p));
+            Result<DistanceResult> result = MeasureOperations.Distance(solid, global::Kerf.Construction.ShapeFactory.VertexAt(p));
             Assert.False(result.Value.IsInside);
             Assert.Equal(depth, result.Value.Value, 9);
         }
@@ -89,7 +91,7 @@ public class DistanceInsideTests
     [InlineData(1e-4, 1e-4, 1e-4)]
     public void Points_just_inside_a_box_are_no_distance_from_it(double x, double y, double z)
     {
-        Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeBox(10, 10, 10), Vertex.Make(new Point3D(x, y, z)));
+        Result<DistanceResult> result = MeasureOperations.Distance(global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(x, y, z)));
         Assert.Empty(result.Diagnostics);
         Assert.Equal(0, result.Value.Value);
         Assert.True(result.Value.IsInside);
@@ -104,8 +106,8 @@ public class DistanceInsideTests
     [InlineData(5e-4, 5e-4, false)]
     public void A_box_just_into_another_is_inside_it(double gap, double expected, bool inner)
     {
-        Shape lid = Solid.MakeBox(3, 3, 3).Moved(Placement.At(new Point3D(2, 2, 10 + gap)));
-        Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeBox(10, 10, 10), lid);
+        Shape lid = global::Kerf.Construction.Primitives.Box(3, 3, 3).Value.Shape.Moved(Placement.At(new Point3D(2, 2, 10 + gap)));
+        Result<DistanceResult> result = MeasureOperations.Distance(global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape, lid);
         Assert.Empty(result.Diagnostics);
         Assert.Equal(expected, result.Value.Value, 9);
         Assert.Equal(inner, result.Value.IsInside);
@@ -124,10 +126,10 @@ public class DistanceInsideTests
     [InlineData(0.5)]
     public void A_point_on_a_cones_axis_below_its_apex_is_inside_it(double depth)
     {
-        Solid cone = Solid.MakeCone(4, 0, 6);
+        Solid cone = global::Kerf.Construction.Primitives.Cone(4, 0, 6).Value.Shape;
         var p = new Point3D(0, 0, 6 - depth);
         Assert.True(cone.IsInside(p));
-        Result<DistanceResult> result = MeasureOperations.Distance(Vertex.Make(p), cone);
+        Result<DistanceResult> result = MeasureOperations.Distance(global::Kerf.Construction.ShapeFactory.VertexAt(p), cone);
         Assert.Empty(result.Diagnostics);
         Assert.Equal(0, result.Value.Value);
         Assert.True(result.Value.IsInside);
@@ -137,12 +139,12 @@ public class DistanceInsideTests
     public void A_point_on_a_tilted_cones_axis_below_its_apex_is_inside_it()
     {
         var axis = new Vector3D(0.6, 0, 0.8);
-        Solid cone = Solid.MakeCone(4, 0, 6, Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), axis));
+        Solid cone = global::Kerf.Construction.Primitives.Cone(4, 0, 6, Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), axis)).Value.Shape;
         foreach (double t in new[] { 5.5, 5.9 })
         {
             Point3D p = new Point3D(1, 2, 3).Translated(axis * t);
             Assert.True(cone.IsInside(p));
-            Assert.True(MeasureOperations.Distance(Vertex.Make(p), cone).Value.IsInside);
+            Assert.True(MeasureOperations.Distance(global::Kerf.Construction.ShapeFactory.VertexAt(p), cone).Value.IsInside);
         }
         // Above the apex, on the axis, it is outside
         Assert.False(cone.IsInside(new Point3D(1, 2, 3).Translated(axis * 6.001)));

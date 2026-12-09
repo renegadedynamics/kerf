@@ -141,9 +141,9 @@ public class BooleanVolumeTests
     [Fact]
     public void Good_Booleans_pass_at_the_rules_edges()
     {
-        var box = Solid.MakeBox(10, 10, 10);
-        var inside = Solid.MakeBox(2, 2, 2);
-        var apart = (Solid)Solid.MakeBox(10, 10, 10).Moved(Placement.At(new Point3D(100, 0, 0)));
+        var box = global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape;
+        var inside = global::Kerf.Construction.Primitives.Box(2, 2, 2).Value.Shape;
+        var apart = global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape.Moved(Placement.At(new Point3D(100, 0, 0)));
         Assert.Equal(8, box.Intersect((Shape)inside).Sum(s => s.Volume), 6);
         Assert.Equal(1000, box.Cut(apart).Volume, 6);
         Assert.Equal(2000, box.Fuse(apart).Volume, 6);
@@ -152,8 +152,8 @@ public class BooleanVolumeTests
     [Fact]
     public void Faces_have_no_rule()
     {
-        var a = Face.MakeRect(10, 10);
-        var b = Face.MakeRect(5, 5);
+        var a = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
+        var b = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value;
         Assert.Equal(75, a.Cut(b).Area, 6);
     }
 

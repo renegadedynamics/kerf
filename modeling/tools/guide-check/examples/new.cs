@@ -14,7 +14,7 @@ Point3D[] cube = [new(0, 0, 0), new(1, 0, 0), new(0, 1, 0), new(1, 1, 0), new(0,
 Part hull = new ConvexPolyhedron(cube);
 Console.WriteLine($"hull volume {hull.Volume:F6} faces {hull.Faces().Count} valid {hull.IsValid}");
 Point3D[] flat = [new(0, 0, 0), new(1, 0, 0), new(0, 1, 0), new(1, 1, 0)];
-var flatHull = MakeConvexPolyhedron(flat);
+var flatHull = ConvexPolyhedron.Make(flat);
 Console.WriteLine($"flat hull: {flatHull.IsSuccess} {flatHull.Error}");
 
 // Chamfer limits and tight corners, as in the guide

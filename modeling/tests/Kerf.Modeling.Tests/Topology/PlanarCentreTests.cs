@@ -72,7 +72,7 @@ public class PlanarCentreTests
         Face face = OneFace(new Rectangle(80, 60) - Placement.Translation(20, 0.0) * new Circle(10));
         Point3D here = face.Center();
         var move = Placement.FromFrame(Frame3D.At(new Point3D(1000, -2000, 500), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)));
-        Face moved = ((Face)face.Moved(move));
+        Face moved = face.Moved(move);
         Point3D expected = (move * Placement.At(here)).Origin;
         Assert.True((moved.Center() - expected).Magnitude <= 1e-10);
         Assert.Equal(here, ((Face)face.AsShape().Reversed()).Center());

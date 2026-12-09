@@ -165,7 +165,7 @@ public class HoleTests
         foreach (var degrees in new[] { 60.0, 70.0 })
         {
             var location = Tilted(degrees, 0);
-            var cylinder = (Solid)Solid.MakeCylinder(2, 100, Frame3D.At(new Point3D(0, 0, 50), zDirection: new Vector3D(0, 0, -1))).Moved(location);
+            var cylinder = global::Kerf.Construction.Primitives.Cylinder(2, 100, Frame3D.At(new Point3D(0, 0, 50), zDirection: new Vector3D(0, 0, -1))).Value.Shape.Moved(location);
             var inside = Plate.Intersect(cylinder).Value.Volume;
             Assert.True(inside < 40 * Math.PI / Math.Cos(degrees * Math.PI / 180));
             Cut(CutHole(Plate, [location], 2), 12000 - inside, 1e-6);
@@ -508,7 +508,7 @@ public class HoleTests
     {
         // A ball of radius 10: 4000 pi / 3. A hole of radius 1 square to it at (10, 0, 0) leaves the napkin ring,
         // 4 pi / 3 (100 - 1)^(3/2)
-        var ball = new Part(Solid.MakeSphere(10));
+        var ball = new Part(global::Kerf.Construction.Primitives.Sphere(10).Value.Shape);
         Cut(CutHole(ball, [At(10, 0, 0, zx: 1, zz: 0)], 1), 4 * Math.PI / 3 * Math.Pow(99, 1.5), 1e-6);
         // Tilted 30 degrees, its axis passes 10 sin 30 = 5 from the centre; behind the start plane the ball stands up under
         // it, which is cut too, so it removes all the ball has inside the cylinder: over the disc, the chord
@@ -528,7 +528,7 @@ public class HoleTests
         // behind the plane inside the outline, and all of that is between the plane and the face, which is cut. Either way the
         // hole removes all the cone has inside the cylinder: over the disc, the chord of each line through the cone (out
         // through the far side square, through the base tilted)
-        var cone = new Part(Solid.MakeCone(10, 0, 20));
+        var cone = new Part(global::Kerf.Construction.Primitives.Cone(10, 0, 20).Value.Shape);
         var tilt = Math.Atan2(1, 2) + degrees * Math.PI / 180;
         var z = new Vector3D(Math.Cos(tilt), 0, Math.Sin(tilt));
         var across = new Vector3D(Math.Sin(tilt), 0, -Math.Cos(tilt));
@@ -544,7 +544,7 @@ public class HoleTests
         // (13, 0, 0), along -x, through all: through the near side of the tube, across the middle and through the far side.
         // A line along x at (y, z) is in the tube where sqrt(x^2 + y^2) is within w = sqrt(9 - z^2) of 10: twice
         // sqrt((10 + w)^2 - y^2) - sqrt((10 - w)^2 - y^2), integrated over the disc
-        var torus = new Part(Solid.MakeTorus(10, 3));
+        var torus = new Part(global::Kerf.Construction.Primitives.Torus(10, 3).Value.Shape);
         var removed = Polar((rho, angle) =>
         {
             var (y, z) = (rho * Math.Cos(angle), rho * Math.Sin(angle));
@@ -581,7 +581,7 @@ public class HoleTests
     // What the part has inside the cylinder of `radius` along the location's Z, 100 either side of it: a Boolean of its
     // own, for a hole that is to remove all of the part inside its outline, behind its start plane as well as ahead
     private static double Inside(Part part, Placement at, double radius) =>
-        part.Intersect(Solid.MakeCylinder(radius, 200, Frame3D.At(new Point3D(0, 0, 100), zDirection: new Vector3D(0, 0, -1))).Moved(at)).Value.Volume;
+        part.Intersect(global::Kerf.Construction.Primitives.Cylinder(radius, 200, Frame3D.At(new Point3D(0, 0, 100), zDirection: new Vector3D(0, 0, -1))).Value.Shape.Moved(at)).Value.Volume;
 
     // The plate with its top edge at x = 20 filleted to radius 2: the fillet's axis is y at (18, 3), and it meets the top
     // on the line x = 18 and the side on z = 3
@@ -671,11 +671,11 @@ public class HoleTests
     private static (Part Part, Part FarArm) SplineBracket()
     {
         Point3D P(double x, double y) => new(x, y, 0);
-        var profile = Wire.Make([Edge.MakeLine(P(-20, 0), P(20, 0)), Edge.MakeLine(P(20, 0), P(20, 40)), Edge.MakeLine(P(20, 40), P(15, 40)),
-                                 Edge.MakeLine(P(15, 40), P(15, 10)), Edge.MakeLine(P(15, 10), P(-15, 10)),
-                                 Edge.MakeSpline([P(-15, 10), P(-13, 25), P(-15, 40)]),
-                                 Edge.MakeLine(P(-15, 40), P(-20, 40)), Edge.MakeLine(P(-20, 40), P(-20, 0))]);
-        return (new Part(Solid.Extrude(Face.Make(profile), new Vector3D(0, 0, 30))), Placement.Translation(17.5, 25, 15) * new Box(5, 30, 30));
+        var profile = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-20, 0), P(20, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(20, 0), P(20, 40)).Value, global::Kerf.Construction.ShapeFactory.Line(P(20, 40), P(15, 40)).Value,
+                                 global::Kerf.Construction.ShapeFactory.Line(P(15, 40), P(15, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(15, 10), P(-15, 10)).Value,
+                                 new Spline([P(-15, 10), P(-13, 25), P(-15, 40)]).Edge,
+                                 global::Kerf.Construction.ShapeFactory.Line(P(-15, 40), P(-20, 40)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-20, 40), P(-20, 0)).Value]).Value;
+        return (new Part((Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromWire(profile).Value, new Vector3D(0, 0, 30)).Value.Shape), Placement.Translation(17.5, 25, 15) * new Box(5, 30, 30));
     }
 
     [Fact]
@@ -688,7 +688,7 @@ public class HoleTests
         var (bracket, farArm) = SplineBracket();
         Assert.Contains(bracket.Faces(), f => f.ToSurface().Value.Kind is not (SurfaceKind.Plane or SurfaceKind.Cylinder));
         var at = At(-13, 25, 15, zx: 1, zz: 0);
-        var ahead = bracket.Intersect(Solid.MakeCylinder(2, 50, Frame3D.At(new Point3D(-13, 25, 15), zDirection: new Vector3D(-1, 0, 0)))).Value.Volume;
+        var ahead = bracket.Intersect(global::Kerf.Construction.Primitives.Cylinder(2, 50, Frame3D.At(new Point3D(-13, 25, 15), zDirection: new Vector3D(-1, 0, 0))).Value.Shape).Value.Volume;
         Assert.True(ahead > 4 * Math.PI * 5);
         Near(4500, Within(Cut(CutHole(bracket, [at], 2), bracket.Volume - ahead), farArm));
         // Tilted 30 degrees towards +y, the face rises behind the start plane on one side of the start: that piece of the
@@ -745,7 +745,7 @@ public class HoleTests
         var tilt = 20 * Math.PI / 180;
         var at = At(5, 0, 10, zx: -Math.Cos(tilt), zy: across * Math.Sin(tilt), zz: along * Math.Sin(tilt));
         var near = Placement.Translation(50, 0, 10) * new Box(100, 100, 100);
-        var removed = tube.Intersect(Solid.MakeCylinder(1, 200, Frame3D.At(new Point3D(0, 0, 100), zDirection: new Vector3D(0, 0, -1))).Moved(at)).Value
+        var removed = tube.Intersect(global::Kerf.Construction.Primitives.Cylinder(1, 200, Frame3D.At(new Point3D(0, 0, 100), zDirection: new Vector3D(0, 0, -1))).Value.Shape.Moved(at)).Value
                           .Intersect(near.Shape).Value.Volume;
         Assert.True(removed > 5 * Math.PI);
         Cut(CutHole(tube, [at], 1), 1500 * Math.PI - removed);
@@ -1000,9 +1000,9 @@ public class HoleTests
         foreach (var type in new[] { typeof(Hole), typeof(CounterBoreHole), typeof(CounterSinkHole) })
             foreach (var constructor in type.GetConstructors())
                 Assert.Equal(typeof(double), constructor.GetParameters().Single(p => p.Name == "depth").ParameterType);
-        foreach (var name in new[] { nameof(MakeHole), nameof(MakeCounterBoreHole), nameof(MakeCounterSinkHole) })
-            Assert.Equal(typeof(double), typeof(Kerf.Modeling.Operations).GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
-                                                                          .GetParameters().Single(p => p.Name == "depth").ParameterType);
+        foreach (var type in new[] { typeof(Hole), typeof(CounterBoreHole), typeof(CounterSinkHole) })
+            Assert.Equal(typeof(double), type.GetMethod("Make", BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)!
+                                             .GetParameters().Single(p => p.Name == "depth").ParameterType);
     }
 
     [Fact]

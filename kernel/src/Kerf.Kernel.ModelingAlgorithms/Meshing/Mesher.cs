@@ -127,7 +127,8 @@ public static class Mesher
         /// (<see cref="MeshDiagnostics.FacesRefused"/>) carrying the mesh of the other faces; or, if no face could be meshed, a failure
         /// (<see cref="MeshDiagnostics.Failed"/>) carrying the mesh, with its edges' polylines and no triangles. A success or a failure
         /// carrying the mesh also warns (<see cref="MeshDiagnostics.DeflectionExceeded"/>) of faces further from their surfaces than the
-        /// deflection.</returns>
+        /// deflection, and (<see cref="MeshDiagnostics.VolumeShort"/>) of closed solids whose meshes hold less than the solid by more
+        /// than 5% of its volume.</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
         public Result<ShapeMesh> Mesh(MeshOptions? options = null, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
@@ -139,17 +140,38 @@ public static class Mesher
             }
 
             // Kerf (decision 2797): watched for approximations kept past their tolerance, as every public boundary is
-            return InexactFits.Watched(() => MeshOf(input, options ?? MeshOptions.Default, progress, cancellationToken));
+            return InexactFits.Watched(() => MeshOf(input, options ?? MeshOptions.Default, progress, cancellationToken, checksVolume: true));
         }
     }
 
-    private static Result<ShapeMesh> MeshOf(Shape input, MeshOptions options, IProgress<double>? progress, CancellationToken cancellationToken)
+    /// <summary>
+    /// <see cref="Mesh"/> without its closed solids' meshes compared with the solids by volume
+    /// (<see cref="MeshDiagnostics.VolumeShort"/>): for the engine's own callers that mesh coarsely for a purpose of their own
+    /// and read no warning of it (the classifier's winding number, the fold check, the writers' range check before they
+    /// mesh), which the solid's volume, measured where it isn't kept, would only slow.
+    /// </summary>
+    internal static Result<ShapeMesh> MeshUnchecked(in Shape shape, MeshOptions options, CancellationToken cancellationToken = default)
+    {
+        Shape input = shape;
+        if (input.IsDefault)
+        {
+            throw new KernelArgumentException("The shape is null.", nameof(shape));
+        }
+
+        return InexactFits.Watched(() => MeshOf(input, options, null, cancellationToken, checksVolume: false));
+    }
+
+    private static Result<ShapeMesh> MeshOf(Shape input, MeshOptions options, IProgress<double>? progress, CancellationToken cancellationToken,
+                                            bool checksVolume)
     {
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var indicator = new ProgressIndicator(cancellationToken, progress);
         ShapeMesh? mesh;
+        // The closed solids' meshes by volume (decision 54001), read while the meshes are on the faces, and kept for this
+        // operation only (review 1's F5)
+        List<MeshVolumes.SolidMesh>? solids = null;
         int status;
         ImmutableArray<ExceededFace> exceeded;
         ImmutableArray<UnmeshedFace> unmeshed;
@@ -159,9 +181,17 @@ public static class Mesher
         Placement own = input.Placement;
         Transform3D? last = own.IsIdentity || Math.Abs(own.Transform.ScaleFactor) != 1.0 ? null : own.Transform;
         Shape drawn = last is null ? input : input.Located(new Placement());
+        // The solids' coarse volumes, measured beside the mesher where it meshes in parallel (decision 54002): begun before
+        // its working overlay opens, so read from the shapes as they are; a serial mesh measures them after, on this thread
+        using MeshVolumes.CoarseMeasure? coarse = checksVolume && options.Parallel ? MeshVolumes.StartCoarse(input, cancellationToken) : null;
         try
         {
-            mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last), indicator.Start(),
+            mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target =>
+                                              {
+                                                  ShapeMesh read = Read(input, drawn, target, options, last);
+                                                  solids = checksVolume ? MeshVolumes.Read(target, options.IsRelative ? null : options.Linear) : null;
+                                                  return read;
+                                              }, indicator.Start(),
                                               out status, out exceeded, out int unproven, out unmeshed, out double kept);
             if (mesh is not null)
             {
@@ -200,6 +230,13 @@ public static class Mesher
         if (mesh.UnsharedEdges.Count > 0)
         {
             warnings = warnings.Add(UnsharedWarning(mesh.UnsharedEdges, null));
+        }
+
+        // Kerf (decision 54001): a closed solid's mesh holding noticeably less than the solid says so, as the deflection
+        // bounds a distance, not a volume
+        if (solids is { Count: > 0 })
+        {
+            warnings = warnings.AddRange(MeshVolumes.Warnings(input, solids, options.Linear, options.IsRelative, null, cancellationToken, coarse));
         }
         if (parameters.Budget is { RefusedFaces: > 0 and int refused })
         {

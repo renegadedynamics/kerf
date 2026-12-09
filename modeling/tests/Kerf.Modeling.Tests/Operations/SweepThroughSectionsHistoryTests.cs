@@ -38,7 +38,7 @@ public class SweepThroughSectionsHistoryTests
 
     private static (Shape Swept, ShapeHistory History) Swept(Curve path, List<Wire> sections)
     {
-        var built = global::Kerf.Construction.Sweeps.Sweep([.. sections.Select(s => (Shape)s)], Wire.Make(path.Edges()),
+        var built = global::Kerf.Construction.Sweeps.Sweep([.. sections.Select(s => (Shape)s)], global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(path.Edges()).Value,
                                                            new global::Kerf.Construction.SweepOptions { MakeSolid = true });
         Assert.True(built.IsSuccess, built.Error?.Message);
         return (built.Value.Shape, built.Value.History);
@@ -105,34 +105,10 @@ public class SweepThroughSectionsHistoryTests
         return images;
     }
 
+    // Review 3 of fix/windows-drift, S1: a history that gave each vertex its neighbour's edge along the path passed every
+    // test, as only the sections' edges were checked. The two vertices of each section's first edge were given each
+    // other's edge through two or more sections (decision 2996), till decision 57003
     [Theory]
-    [MemberData(nameof(Sweeps))]
-    public void Each_sections_vertex_generates_one_edge_along_the_path_as_recorded(string pathName, int count)
-    {
-        // review 3 of fix/windows-drift, S1: a history that gave each vertex its neighbour's edge along the path passed
-        // every test, as only the sections' edges were checked. This pins what each vertex generates today, exactly: the
-        // edge along the path through it, but for the two vertices of each section's first edge, which are given each
-        // other's: a known silent wrong of sweeps through several sections (decision 2996; one section maps them right),
-        // left for its own lane, and checked the right way by the skipped test below. So a vertex given any other edge
-        // fails here, and the fix fails here too, to be written down then
-        using var log = HistoryLog.Open();
-        var sections = Sections(PathOf(pathName), count);
-        List<int[]> images = VertexImages(pathName, count);
-        for (int s = 0; s < count; s++)
-        {
-            var vertices = sections[s].Vertices();
-            var onFirst = sections[s].Edges()[0].Vertices();
-            int[] swapped = [.. Enumerable.Range(0, vertices.Count).Where(k => onFirst.Any(f => f.IsSame(vertices[k])))];
-            Assert.Equal(2, swapped.Length);
-            int[] expected = [.. Enumerable.Range(0, vertices.Count).Select(k => k == swapped[0] ? swapped[1] : k == swapped[1] ? swapped[0] : k)];
-            Assert.True(expected.SequenceEqual(images[s]),
-                        $"section {s} of {count} along the {pathName}: its vertices generate the edges through corners {string.Join(", ", images[s])}, "
-                        + $"recorded as {string.Join(", ", expected)}");
-        }
-    }
-
-    [Theory(Skip = "a known silent wrong (decision 2996): through two or more sections, the two vertices of each section's first edge "
-                   + "generate each other's edge along the path; left for its own lane")]
     [MemberData(nameof(Sweeps))]
     public void Each_sections_vertex_generates_the_edge_along_the_path_through_it(string pathName, int count)
     {

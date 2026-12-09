@@ -63,7 +63,7 @@ internal static class ExactVolume
                 return false;
             }
             double sign = face.Orientation == Orientation.Reversed ? -1 : 1;
-            var forward = (Face)face.Oriented(Orientation.Forward);
+            var forward = face.Oriented(Orientation.Forward);
             Surface? surface = Tool.Surface(forward, out Placement placement);
             Transform3D t = (Transform3D)placement;
             if (surface is null || t.ScaleFactor != 1.0)
