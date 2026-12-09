@@ -108,6 +108,38 @@ public class WireFromEdgesTests
         Assert.Contains("the nearest vertex of the wire, which has no open end", made.Error.Message);
     }
 
+    // A closed edge's two ends are one point, said once
+    [Fact]
+    public void A_closed_edge_that_does_not_meet_has_its_one_end_said_once()
+    {
+        Edge[] edges = SquareEdges();
+        Edge circle = Edge.Circle(new Circle3D(new Frame3D(new Point3D(20, 0, 0), Direction3D.UnitZ, Direction3D.UnitX), 5)).Value;
+        Result<Wire> made = Wire.FromEdges([edges[0], edges[1], circle]);
+
+        Assert.True(made.Error!.TryGetValue("edge", out double index));
+        Assert.Equal(2, index);
+        Assert.Contains("Edge 2 doesn't meet the wire of edges 0 to 1: both its ends, at (25, 0, 0), are 18 from the wire's "
+                        + "open ends at ", made.Error.Message);
+    }
+
+    // Three or more open ends (a branching wire) are listed "A, B and C"
+    [Fact]
+    public void Three_open_ends_are_listed_with_commas()
+    {
+        Edge[] branching =
+        [
+            Edge.Line(new(0, 0, 0), new(10, 0, 0)).Value,
+            Edge.Line(new(10, 0, 0), new(20, 0, 0)).Value,
+            Edge.Line(new(10, 0, 0), new(10, 10, 0)).Value,
+        ];
+        Edge away = Edge.Line(new(50, 0, 0), new(60, 0, 0)).Value;
+        Result<Wire> made = Wire.FromEdges([.. branching, away]);
+
+        Assert.True(made.Error!.TryGetValue("edge", out double index));
+        Assert.Equal(3, index);
+        Assert.Matches(@"from the wire's open ends at \([^)]*\), \([^)]*\) and \([^)]*\)\. ", made.Error.Message);
+    }
+
     [Fact]
     public void FromEdgesInAnyOrder_takes_the_edges_in_any_order()
     {
