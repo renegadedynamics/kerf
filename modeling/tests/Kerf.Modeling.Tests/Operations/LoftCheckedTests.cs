@@ -162,6 +162,20 @@ public class LoftCheckedTests
         Assert.Equal("modeling.not-planar", Loft([Section(warped), Section(Square(16, 20))]).Error!.Code.Value);
     }
 
+    [Theory]
+    [InlineData(1.5e-6)]
+    [InlineData(2e-6)]
+    public void A_section_warped_within_the_lofts_cap_tolerance_isnt_refused_before_lofting(double lift)
+    {
+        // The loft caps an end that a plane holds within its pres3d, 1e-6, so the check before lofting allows that much
+        // (decision 52009); what the loft makes of it is the loft's to say (the test above). Corners lifted alternately by
+        // 1.5e-6 and 2e-6 lie 7.5e-7 and 1e-6 off the plane between: within 1e-6, and refused when the check allowed only
+        // the edges' own tolerance (1e-7: the plane search found none from a lift of 1.5e-6, 1e-6 holds up to 2e-6, 3e-6 not)
+        var warped = global::Kerf.Construction.ShapeFactory.Polygon([P(10, 10, 0), P(-10, 10, lift), P(-10, -10, 0), P(10, -10, lift)], closed: true).Value;
+        var lofted = Loft([Section(warped), Section(Square(16, 20))]);
+        Assert.DoesNotContain("can't be capped. ", lofted.Error?.Message ?? "", StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_ruled_loft_of_four_or_more_circles_or_ellipses_is_built()
     {

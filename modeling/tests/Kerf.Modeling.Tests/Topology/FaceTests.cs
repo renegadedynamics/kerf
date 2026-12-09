@@ -525,7 +525,7 @@ public class FaceTests
     }
 
     [Fact]
-    public void MakeHoles()
+    public void WithHoles()
     {
         double radius = 10;
         var circumference = 2 * Math.PI * radius;
@@ -543,7 +543,8 @@ public class FaceTests
             from i in Enumerable.Range(0, 5)
             from j in Enumerable.Range(0, 4 - i % 2)
             select projectedWire.Rotated(Axis3D.ZAxis, Angle.FromDegrees(-90 + i * 360.0 / 10)).Translated(new Vector3D(0, 0, (j + (i % 2) / 2.0) * hexDiagonal));
-        var cylinderWallsWithHoles = cylinderWall.MakeHoles(projectedWires);
+        // The projected wires have no curves on the wall, which the fix adds (as Face.MakeHoles, deleted, did)
+        var cylinderWallsWithHoles = (Face)global::Kerf.Healing.HealingOperations.Fix(cylinderWall.WithHoles(projectedWires, checkResult: false).Value).Value.Shape;
         Assert.True(cylinderWallsWithHoles.IsValid);
         Assert.True(cylinderWallsWithHoles.Area < cylinderWall.Area);
     }

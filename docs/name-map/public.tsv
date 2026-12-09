@@ -3430,7 +3430,6 @@ Kerf.Modeling.FaceExtensions.Fillet2D		fillet2_d	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.InnerWires		inner_wires	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.IsCoplanar		is_coplanar	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.IsInside		is_inside	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.MakeHoles		make_holes	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.NormalAt		normal_at	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.ParameterAtPoint		param_at_point	member	b123d derived (verify); was Kerf.Modeling.FaceExtensions.ParamAtPoint
 Kerf.Modeling.FaceExtensions.PlacementAt		location_at	member	R2: was FaceExtensions.LocationAt; b123d derived (verify)

@@ -196,7 +196,7 @@ internal static partial class TopoUtil
         // the validity check (a closed loft of three squares, 4,294.75 for about 13,258), and one that doesn't cap was returned
         // invalid without a word
         // A solid's ends are capped by planar faces (the owner's ruling, decision 52009): a first or last section that doesn't
-        // lie in a plane (within its edges' tolerance, the plane search every planar face of wires makes) is refused before
+        // lie in a plane (within the loft's 1e-6 or its largest edge tolerance, as the loft's own cap search) is refused before
         // lofting, since its cap can't be made; a vertex end, a closed loft and a shell need no cap. A warp within the
         // tolerance is found after, if the loft comes out invalid (NonPlanarEnd)
         if (filled && WarpedEnd(sections) is { } warped)
@@ -230,15 +230,26 @@ internal static partial class TopoUtil
         return result.Shape;
     }
 
-    // The loft's first or last section, if it's a wire that no plane holds within its edges' tolerance; a closed loft has no
-    // ends, and a vertex needs no cap
+    // The loft's first or last section, if it's a wire that no plane holds within the tolerance the loft's own plane search
+    // allows its caps (its pres3d, 1e-6) or its largest edge tolerance if that's larger, so an end the loft would cap flat
+    // isn't refused; a closed loft has no ends, and a vertex needs no cap
+    private const double LoftCapTolerance = 1e-6;
+
     private static (Wire Wire, bool First)? WarpedEnd(List<Shape> sections)
     {
         if (sections.Count > 2 && sections[0].IsWire() && sections[^1].IsWire() && sections[0].IsSame(sections[^1]))
             return null;
         foreach (var (section, first) in new[] { (sections[0], true), (sections[^1], false) })
-            if (section.IsWire() && !((Wire)section).TryFindSurface(-1, out _, planarOnly: true))
-                return ((Wire)section, first);
+        {
+            if (!section.IsWire())
+                continue;
+            var wire = (Wire)section;
+            var tolerance = LoftCapTolerance;
+            foreach (var edge in wire.AllEdges())
+                tolerance = Math.Max(tolerance, edge.Tolerance);
+            if (!wire.TryFindSurface(tolerance, out _, planarOnly: true))
+                return (wire, first);
+        }
         return null;
     }
 

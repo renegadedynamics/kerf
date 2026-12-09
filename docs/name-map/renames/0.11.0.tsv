@@ -1994,6 +1994,7 @@ remove	Kerf.Modeling.FaceExtensions.Extrude	Sweeps.Extrude(shape, direction).Val
 remove	Kerf.Modeling.FaceExtensions.FromPlane	ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(plane))).Value	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.FaceExtensions.Make	ShapeFactory.FromWire(outer, planarOnly: true, fix: true).Value; with holes ShapeFactory.FromWires(outer, holes, planarOnly: true, fix: true).Value	[V9] decisions 52003, 52009: fix: true is the factory's steps; a face with holes needs it D3
 remove	Kerf.Modeling.FaceExtensions.MakeBezierSurface	kernel: ShapeFactory.FromSurface(new BezierSurface(grid))	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.MakeHoles	kernel: face.WithHoles(holes).Value (Result<Face>); each hole runs opposite the face's outer wire (hole.Reversed() for a counterclockwise one), and a hole with no curve on a curved face needs HealingOperations.Fix(face.WithHoles(holes, checkResult: false).Value), both of which MakeHoles' fix did	[V9] decision 52003: the owner's ruling on re-review, one route for one concept D3
 remove	Kerf.Modeling.FaceExtensions.MakeRect	ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(plane))), (new Interval(-width * 0.5, width * 0.5), new Interval(-height * 0.5, height * 0.5)), checkResult: true).Value	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.FaceExtensions.MakeSurface	kernel: Surfaces.Fill	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints	kernel: ShapeFactory.FromSurface(BSplineSurface.Approximate(grid, options))	[V9] decision 52003: a public route D3
@@ -2016,12 +2017,12 @@ remove	Kerf.Modeling.SolidExtensions.ExtrudeTaper	Kerf.Modeling.Operations.Extru
 remove	Kerf.Modeling.SolidExtensions.ExtrudeUntil	Operations.Extrude(…, Until, target)	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.SolidExtensions.FromBoundingBox	kernel: Primitives.Box(minimum, maximum), built in place (not located)	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.SolidExtensions.Make	HealingOperations.MakeSolid(shell).Value.Shape	[V9] decision 52003: a public route D3
-remove	Kerf.Modeling.SolidExtensions.MakeBox	Primitives.Box(length, width, height, plane).Value.Shape	[V9] decision 52003: a public route D3
-remove	Kerf.Modeling.SolidExtensions.MakeCone	Primitives.Cone(bottomRadius, topRadius, height, plane, sweepAngle: angle).Value.Shape	[V9] decision 52003: a public route D3
-remove	Kerf.Modeling.SolidExtensions.MakeCylinder	Primitives.Cylinder(radius, height, plane, sweepAngle: angle).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeBox	Primitives.Box(length, width, height, plane ?? Frame3D.XY).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeCone	Primitives.Cone(bottomRadius, topRadius, height, plane ?? Frame3D.XY, sweepAngle: angle).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeCylinder	Primitives.Cylinder(radius, height, plane ?? Frame3D.XY, sweepAngle: angle).Value.Shape	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.SolidExtensions.MakeLoft	(Solid)Sweeps.Loft([.. shapes], new LoftOptions { Ruled = ruled }).Value.Shape	[V9] decision 52003: a public route D3
-remove	Kerf.Modeling.SolidExtensions.MakeSphere	Primitives.Sphere(radius, plane).Value.Shape	[V9] decision 52003: a public route D3
-remove	Kerf.Modeling.SolidExtensions.MakeTorus	Primitives.Torus(majorRadius, minorRadius, plane).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeSphere	Primitives.Sphere(radius, plane ?? Frame3D.XY).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeTorus	Primitives.Torus(majorRadius, minorRadius, plane ?? Frame3D.XY).Value.Shape	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.SolidExtensions.MakeWedge	kernel: Solid.Wedge(…, WedgeOptions)	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.SolidExtensions.Revolve	(Solid)Sweeps.Revolve(section, axis, angle, copyProfile: true).Value.Shape	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.SolidExtensions.Sweep	Operations.Sweep	[V9] decision 52003: a public route D3
@@ -2033,7 +2034,7 @@ remove	Kerf.Modeling.WireExtensions.Make	ShapeFactory.FromEdgesInAnyOrder([edge]
 remove	Kerf.Modeling.WireExtensions.MakeCircle	ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(plane, radius)).Value]).Value	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.WireExtensions.MakeConvexHull	Operations.ConvexHull(edges) (a Sketch), its outer wire	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.WireExtensions.MakeEllipse	ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(Ellipse3D.FromRadii(plane, xRadius, yRadius))).Value]).Value	[V9] decisions 52003, 52009: FromRadii takes the radii in either order; an arc, closed or not, by hand D3
-remove	Kerf.Modeling.WireExtensions.MakePolygon	ShapeFactory.Polygon([.. vertices], closed: close).Value	[V9] decision 52003: without decision 1994's snap of ends 1e-7 to 1e-6 apart D3
+remove	Kerf.Modeling.WireExtensions.MakePolygon	ShapeFactory.Polygon([.. vertices], closed: true).Value, closed: false where close was false	[V9] decision 52003: without decision 1994's snap of ends 1e-7 to 1e-6 apart D3
 remove	Kerf.Modeling.WireExtensions.MakeRect	ShapeFactory.Polygon([plane.FromLocalCoordinates(new Point3D(width / 2.0, height / 2.0, 0)), plane.FromLocalCoordinates(new Point3D(width / 2.0, height / -2.0, 0)), plane.FromLocalCoordinates(new Point3D(width / -2.0, height / -2.0, 0)), plane.FromLocalCoordinates(new Point3D(width / -2.0, height / 2.0, 0))], closed: true).Value	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.WireExtensions.OrderChamferEdges	no public route (decision 52003): tested through Chamfer2D	[V9] decision 52003: a public route D3
 remove	Kerf.Modeling.WireExtensions.Combine	Kerf.Modeling.Operations.ConnectEdges(…).Value (Result<ShapeList<Wire>>)	[V9,N6] decision 52004 D3

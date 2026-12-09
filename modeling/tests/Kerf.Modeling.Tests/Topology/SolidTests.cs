@@ -105,7 +105,7 @@ public class SolidTests
     [Fact]
     public void ExtrudeTaperWithHole()
     {
-        var rectHole = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.25)).Value]).Value]);
+        var rectHole = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.25)).Value]).Value.Reversed()]).Value;
         var direction = new Vector3D(0, 0, 0.5);
         const double taper = 10;
         var taperSolid = Operations.Extrude(rectHole, direction.Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), Direction = direction, Clean = false }).Value.Solids()[0];
@@ -117,7 +117,7 @@ public class SolidTests
     [Fact]
     public void ExtrudeTaperWithHoleFlipped()
     {
-        var rectHole = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.25)).Value]).Value]);
+        var rectHole = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.25)).Value]).Value.Reversed()]).Value;
         var direction = new Vector3D(0, 0, 1);
         const double taper = 10;
         // The hole tapered the other way is ReverseHoleTaper (the factory's flipInner: false; decision 52009)
@@ -137,7 +137,7 @@ public class SolidTests
         // less the disc widened, clipped to it, integrated along the length. Past where they meet the solid isn't one
         // outline's taper, and it says so: a warning, its bound where the disc of radius 3 + d meets the side 6 − d, d = 1.5
         // (decision 2937, amended)
-        var rectHole = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value]);
+        var rectHole = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value.Reversed()]).Value;
         // The operation carries the warning on its result
         var made = Operations.Extrude(rectHole, new Vector3D(0, 0, 5).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(20), Direction = new Vector3D(0, 0, 5), Clean = false });
         var taperSolid = made.Value.Solids()[0];
@@ -175,7 +175,7 @@ public class SolidTests
     public void ExtrudeTaperOblique()
     {
         var rect = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
-        var rectHole = rect.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.25)).Value]).Value]);
+        var rectHole = global::Kerf.Construction.ShapeFactory.WithHoles(rect, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.25)).Value]).Value.Reversed()]).Value;
         var oRectHole = rectHole.Moved(Placement.At(new Point3D(0, 0, 0)) * Placement.Rotation(new Axis3D(Point3D.Origin, (new Vector3D(1, 0.1, 0)).ToDirection()), Angle.FromDegrees(77)));
         var taper0 = Operations.Extrude(rectHole, new Vector3D(0, 0, 1).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5), Direction = new Vector3D(0, 0, 1), Clean = false }).Value.Solids()[0];
         var taper1 = Operations.Extrude(oRectHole, oRectHole.NormalAt().Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5), Direction = oRectHole.NormalAt(), Clean = false }).Value.Solids()[0];
@@ -227,7 +227,7 @@ public class SolidTests
         Assert.True(tapered.Volume < ellipse.Area * 5);
         Check.AlmostEqual(5, tapered.Bounds().Value.Maximum.Z, 5);
 
-        var holed = ellipse.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value]);
+        var holed = global::Kerf.Construction.ShapeFactory.WithHoles(ellipse, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.Reversed()]).Value;
         var taperedHoled = Operations.Extrude(holed, new Vector3D(0, 0, 5).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10), Direction = new Vector3D(0, 0, 5), Clean = false }).Value.Solids()[0];
         Assert.True(taperedHoled.IsValid);
         Assert.True(taperedHoled.Volume < tapered.Volume);

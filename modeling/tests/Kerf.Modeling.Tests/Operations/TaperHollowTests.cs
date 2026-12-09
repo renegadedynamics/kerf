@@ -180,7 +180,7 @@ public class TaperHollowTests
         // A 20 × 12 plate with a hole of radius 3, tapered 10° over 5: its outline moved in by d is a 20 − 2d by 12 − 2d
         // rectangle less a hole of radius 3 + d (holes flipped, as by default), its sides moved in by t one moved in by
         // z·tan α + t / cos α
-        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value.Reversed()]).Value;
         var part = Tapered(plate, 5, 10);
         var shelled = Shelled(part, Top(part, plate, 5), -0.5, JoinKind.Intersection);
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
@@ -321,7 +321,7 @@ public class TaperHollowTests
     {
         // A 20 × 12 plate with a hole of radius 1.5 at (0, 4), 0.5 from its side, tapered 10°: they meet where each has
         // moved 0.25, 0.25 / tan 10° along, within 5 and not within 1
-        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1.5)).Value]).Value.Moved(Placement.At(new Point3D(0, 4, 0)))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1.5)).Value]).Value.Moved(Placement.At(new Point3D(0, 4, 0))).Reversed()]).Value;
         var made = Extrude([plate], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warned = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.TaperChangesShape).ToList();
@@ -342,8 +342,8 @@ public class TaperHollowTests
     [Fact]
     public void Two_holes_meeting_are_warned_where_they_meet()
     {
-        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(-2.5, 0, 0))),
-                                                     global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(2.5, 0, 0)))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(-2.5, 0, 0))).Reversed(),
+                                                     global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(2.5, 0, 0))).Reversed()]).Value;
         var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
@@ -357,7 +357,7 @@ public class TaperHollowTests
         // The review of e7b02401d: a hole of radius 2 at (6, 2.5) in a 20 × 12 plate, widened 20° over 5, meets the plate's
         // side y = 6 − d where 2.5 + 2 + d = 6 − d: d = 0.75, 0.75 / tan 20° along. Sampled, its section's lowest point read
         // 4.1e-7 late; solved, it is the meeting
-        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(6, 2.5, 0)))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(6, 2.5, 0))).Reversed()]).Value;
         var made = Extrude([plate], 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(20) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
@@ -369,7 +369,7 @@ public class TaperHollowTests
     public void A_meeting_whose_height_cannot_be_solved_says_it_is_sampled()
     {
         // The re-review: where the solve fails, the bound is the section's lowest sampled point, and the warning says so
-        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(6, 2.5, 0)))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(6, 2.5, 0))).Reversed()]).Value;
         TaperHollow.Seams.Value = new TaperHollow.TestSeams(Unsolved: true);
         try
         {

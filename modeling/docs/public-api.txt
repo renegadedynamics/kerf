@@ -372,7 +372,6 @@ public static class Kerf.Modeling.FaceExtensions
   public static Convexity get_Convexity(Face self)
   public static Face Chamfer2D(this Face self, double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = default)
   public static Face Fillet2D(this Face self, double radius, IEnumerable<Vertex> vertices)
-  public static Face MakeHoles(this Face self, IEnumerable<Wire> interiorWires)
   public static Face WithoutHoles(this Face self)
   public static IReadOnlyList<Axis3D> get_AxesOfSymmetry(Face self)
   public static Placement PlacementAt(this Face self, Point3D? surfacePoint = default, Vector3D? xDirection = default)

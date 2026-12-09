@@ -228,7 +228,7 @@ public class TaperRuledTests
         {
             "half disc" => TaperProfiles.HalfDisc(),
             "disc" => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value).Value,
-            "plate with hole" => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value]),
+            "plate with hole" => global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value.Reversed()]).Value,
             "slot" => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, -2), P(10, -2)).Value, new ThreePointArc(P(10, -2), P(12, 0), P(10, 2)).Edge,
                                            global::Kerf.Construction.ShapeFactory.Line(P(10, 2), P(-10, 2)).Value, new ThreePointArc(P(-10, 2), P(-12, 0), P(-10, -2)).Edge]).Value).Value,
             "D" => Letter("D"),
@@ -291,8 +291,8 @@ public class TaperRuledTests
             "bumped sharp" => (Bumped(64, 4), 4, 5, null),
             "slanted half disc" => (TaperProfiles.HalfDisc(), 4, 5, slant),
             "slanted disc" => (global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value).Value, 4, -5, slant),
-            "slanted two holes" => (global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-14 * 0.5, 14 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value.Moved(Placement.At(new Point3D(-7, 0, 0))),
-                                                                     global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(7, 1, 0)))]), 4, 5, slant),
+            "slanted two holes" => (global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-14 * 0.5, 14 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value.Moved(Placement.At(new Point3D(-7, 0, 0))).Reversed(),
+                                                                     global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Moved(Placement.At(new Point3D(7, 1, 0))).Reversed()]).Value, 4, 5, slant),
             _ => (TaperProfiles.Blob(), 4, 5, slant),
         };
         var part = Tapered(face, length, taper, direction).Value;
@@ -375,7 +375,7 @@ public class TaperRuledTests
     {
         // A plate with a square window, drafted, and the blob standing in the window as a face of its own, ruled: refused at
         // a limit of 1e-9, naming the blob by its place among the faces given
-        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-60 * 0.5, 60 * 0.5), new Interval(-60 * 0.5, 60 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(40 / 2.0, 44 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / 2.0, 44 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / -2.0, 44 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / -2.0, 44 / 2.0, 0))], closed: true).Value]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-60 * 0.5, 60 * 0.5), new Interval(-60 * 0.5, 60 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(40 / 2.0, 44 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / 2.0, 44 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / -2.0, 44 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / -2.0, 44 / 2.0, 0))], closed: true).Value]).Value;
         var blob = TaperProfiles.Blob();
         var options = new ModelExtrudeOptions { Taper = Angle.FromDegrees(10), MaxTaperDeviation = 1e-9 };
         Assert.Equal(1, FaceOf(Extrude([plate, blob], 4, options)));

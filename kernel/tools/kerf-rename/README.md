@@ -345,6 +345,9 @@ dotnet $TOOL strip-casts --solution Kerf.slnx [--dry-run] --report report.txt
 
 ### A lane, Swarf or Bento before D3
 
+The earlier lanes come first, in order: R1's, ANG's and R2's recipes above, each merged before the next runs. A tree on
+0.8.0, as Swarf's main still is, takes all four; `d3-lane.sh` expects their names.
+
 `d3-lane.sh` rewrites a tree that builds before D3:
 
 1. `apply-tsv` with D3's rename rows (the four verbs: `MakeFace` is `FillOutline`, and so on);
@@ -365,7 +368,8 @@ second worktree, its `kernel/.deps` linked), and what D3 deleted (`Operations/Op
 After that:
 
 1. Build with warnings as errors.
-2. Do the hand work the reports list; the routes are in D3's changelog fragment.
+2. Do the hand work the reports list; the routes are in D3's changelog fragment. For Swarf, D3's PR body lists the rest:
+   the export strings that name the old functions, and `BuiltIn.Holes`' switch on the old factories.
 3. Run `strip-casts`.
 
 `Result<Part> r = Operations.MakeBox(…)` becomes `Result<Part> r = Box.Make(…)`, which doesn't compile (`Result<Box>`):

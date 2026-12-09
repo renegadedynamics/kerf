@@ -44,7 +44,7 @@ internal static class TaperProfiles
     }
 
     /// <summary>A plate 30 × 20 with a D-shaft's section as its hole.</summary>
-    public static Face PlateWithDHole() => ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([DShaft().OuterWire().Value]);
+    public static Face PlateWithDHole() => ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.WithHoles([DShaft().OuterWire().Value]).Value;
 
     /// <summary>A 20 × 10 rectangle whose bottom is two edges on one line, split 2 from a corner.</summary>
     public static Face SplitRectangle() =>

@@ -11,6 +11,9 @@
 #
 #   KERF=../kerf D3_REF=v0.11.0 SOLUTION=Swarf.slnx bash ../kerf/kernel/tools/kerf-rename/d3-lane.sh
 #
+# The earlier 0.11.0 lanes run first, in order, on a tree from before them: R1's, ANG's and R2's (r2-lane.sh; the README's
+# "Lanes"). This one expects their names: Swarf's main is still on Kerf 0.8.0, so it takes all four.
+#
 # DRY_RUN=1 reports what each step would change and writes nothing.
 #
 # SOLUTION names another solution (Swarf's, Bento's) than Kerf.slnx; SLOT (default the machine's slot.sh, when it exists) is
@@ -81,3 +84,5 @@ if [ -f modeling/src/Kerf.Modeling/Kerf.Modeling.csproj ]; then
     $dry --report "$out/internal-report.txt"
 fi
 echo "Reports: $out/renames-report.txt, $out/internal-report.txt (Kerf's tree) and $out/factories-report.txt (hand work at the end)"
+echo "Hand work beyond the reports: D3's PR body lists it for Swarf (export strings naming the old functions, and"
+echo "BuiltIn.Holes' switch on the old factories); the routes are in D3's changelog fragment and decision 52003."

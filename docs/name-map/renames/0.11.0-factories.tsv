@@ -95,6 +95,7 @@ member	Kerf.Modeling.FaceExtensions.MakeBezierSurface(*)	HAND	kernel: ShapeFacto
 member	Kerf.Modeling.FaceExtensions.MakeSurface(*)	HAND	kernel: Surfaces.Fill
 member	Kerf.Modeling.FaceExtensions.MakeSurfacePatch(*)	HAND	kernel: Surfaces.Fill
 member	Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints(*)	HAND	kernel: ShapeFactory.FromSurface(BSplineSurface.Approximate(grid, options))
+member	Kerf.Modeling.FaceExtensions.MakeHoles(*)	HAND	kernel: face.WithHoles(holes).Value, each hole running opposite the outline (hole.Reversed() for a counterclockwise one); a hole with no curve on a curved face: HealingOperations.Fix(face.WithHoles(holes, checkResult: false).Value) (decision 52003, the owner's ruling)
 member	Kerf.Modeling.FaceExtensions.SewFaces(*)	HAND	kernel: HealingOperations.Sew
 member	Kerf.Modeling.FaceExtensions.Sweep(*)	HAND	Operations.Sweep, or kernel Sweeps.Sweep
 member	Kerf.Modeling.ShellExtensions.Make(Face)	Shell.Create([{p:face}])	the kernel's (P2)

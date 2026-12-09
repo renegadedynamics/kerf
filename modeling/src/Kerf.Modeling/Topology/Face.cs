@@ -552,18 +552,6 @@ public static partial class FaceExtensions
         /// the kernel's <c>face.IsOnFace(point, tolerance)</c> gives that as a failed result.</exception>
         public bool IsInside(Point3D point, double tolerance = 1.0e-6) => TopoUtil.PointOnFace(self, point, tolerance);
 
-        /// <summary>
-        /// This face with holes cut by interior wires, which must lie wholly inside it. More efficient than a boolean; OCCT may
-        /// fail if a wire runs the wrong way.
-        /// </summary>
-        public Face MakeHoles(IEnumerable<Wire> interiorWires)
-        {
-            var made = self.WithHoles(interiorWires.Select(w => w), checkResult: false);
-            if (!made.TryGetValue(out var holed))
-                throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The inner wires can't be added as holes to the face.", made);
-            return Failures.Valid(holed.Fix(), "The face with holes");
-        }
-
         /// <summary>This face with its holes filled in.</summary>
         public Face WithoutHoles()
         {

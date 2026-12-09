@@ -125,8 +125,8 @@ public class TaperCheckTests
         // (decision 2937), so every wire is ruled and the plate is built clean
         var (p, a) = (TaperProfiles.Letters("P")[0].OuterWire().Value, TaperProfiles.Letters("a")[0].InnerWires()[0]);
         var (pc, ac) = (p.Center(), a.Center());
-        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([p.Moved(Placement.At(new Point3D(-10 - pc.X, -pc.Y, 0))),
-                                                     a.Moved(Placement.At(new Point3D(10 - ac.X, -ac.Y, 0)))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, [p.Moved(Placement.At(new Point3D(-10 - pc.X, -pc.Y, 0))).Reversed(),
+                                                     a.Moved(Placement.At(new Point3D(10 - ac.X, -ac.Y, 0)))]).Value;
         TaperRuledTests.Ruled(plate, 1, Math.Atan(0.0001) * 180 / Math.PI, 8e-8);
     }
 
@@ -262,7 +262,7 @@ public class TaperCheckTests
         // The review's: the stretched spline with a hole of radius 1 at (0, 3.2), 10° over 4, which the widening hole
         // breaks through the wall of. Each wire's sides are ruled and measured on their own, and the hole's solid cut from
         // the outer one's: clean (the outer one's loft was 8e-4 off)
-        var face = TaperProfiles.Stretched().MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.Moved(Placement.At(new Point3D(0, 3.2, 0)))]);
+        var face = global::Kerf.Construction.ShapeFactory.WithHoles(TaperProfiles.Stretched(), [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.Moved(Placement.At(new Point3D(0, 3.2, 0))).Reversed()]).Value;
         Assert.True(Clean(Tapered(face, 4, 10)).IsValid);
     }
 
@@ -275,8 +275,8 @@ public class TaperCheckTests
         // exactly and ruled (decisions 2936, 2937), it is built clean
         var (d, a) = (TaperProfiles.Letters("D")[0].InnerWires()[0], TaperProfiles.Letters("a")[0].InnerWires()[0]);
         var (dc, ac) = (d.Center(), a.Center());
-        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([d.Moved(Placement.At(new Point3D(-10 - dc.X, -dc.Y, 0))),
-                                                     a.Moved(Placement.At(new Point3D(10 - ac.X, -ac.Y, 0)))]);
+        var plate = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, [d.Moved(Placement.At(new Point3D(-10 - dc.X, -dc.Y, 0))),
+                                                     a.Moved(Placement.At(new Point3D(10 - ac.X, -ac.Y, 0)))]).Value;
         TaperRuledTests.Ruled(plate, 1, Math.Atan(0.013) * 180 / Math.PI, 8e-8);
     }
 
@@ -388,7 +388,7 @@ public class TaperCheckTests
         var disc = Tapered(global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value).Value, 5, 10).Value;
         var top = 5 - 5 * t;
         Assert.Equal(Math.PI * 5 / 3 * (25 + 5 * top + top * top), disc.Volume, 6);
-        var plate = Tapered(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value]), 2, 10).Value;
+        var plate = Tapered(global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value.Reversed()]).Value, 2, 10).Value;
         var hole = Math.PI * 2 / 3 * (9 + 3 * (3 + 2 * t) + (3 + 2 * t) * (3 + 2 * t));
         Assert.Equal(PolygonTaper(240, 64, 4, 2, 10) - hole, plate.Volume, 6);
         // Steiner's formula for a smooth convex outline drawn in by d: A − P·d + π·d²

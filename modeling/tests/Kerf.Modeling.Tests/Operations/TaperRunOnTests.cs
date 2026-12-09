@@ -273,9 +273,9 @@ public class TaperRunOnTests
         "scallops" => Scalloped(120, 0.05),
         "scallops in" => Scalloped(120, -0.05),
         // Two free-form holes 1 apart, one 0.5 from the outer wall, a small one, and an o 0.3 from the wall
-        "two holes" => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([RoundHole(-4, 0, 3).OuterWire().Value, RoundHole(4, 0, 3).OuterWire().Value]),
-        "hole by wall" => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([RoundHole(16, 0, 3).OuterWire().Value]),
-        "small hole" => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([RoundHole(0, 0, 0.5).OuterWire().Value]),
+        "two holes" => global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, [RoundHole(-4, 0, 3).OuterWire().Value.Reversed(), RoundHole(4, 0, 3).OuterWire().Value.Reversed()]).Value,
+        "hole by wall" => global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, [RoundHole(16, 0, 3).OuterWire().Value.Reversed()]).Value,
+        "small hole" => global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, [RoundHole(0, 0, 0.5).OuterWire().Value.Reversed()]).Value,
         "letter hole by wall" => LetterHoleByWall(),
         // A line meeting, 1e-4 rad off tangent, a Bézier whose radius by the corner (0.1) is less than the move
         "tight near-tangent" => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value,
@@ -294,7 +294,7 @@ public class TaperRunOnTests
     {
         var o = Letter("o").OuterWire().Value;
         var (c, box) = (o.Center(), o.Bounds().Value);
-        return global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([o.Moved(Placement.At(new Point3D(10 - 0.3 - box.Maximum.X, -c.Y, 0)))]);
+        return global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value, [o.Moved(Placement.At(new Point3D(10 - 0.3 - box.Maximum.X, -c.Y, 0))).Reversed()]).Value;
     }
 
     [Theory]
