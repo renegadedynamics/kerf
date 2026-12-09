@@ -164,7 +164,7 @@ internal static class SearchCreditCases
     private static (Func<Shape>, Reference) Box(Frame f, double dx, double dy, double dz)
     {
         Point3D P(double x, double y, double z) => f.At(x * dx, y * dy, z * dz);
-        return (() => Solid.MakeBox(dx, dy, dz, f.Plane),
+        return (() => global::Kerf.Construction.Primitives.Box(dx, dy, dz, f.Plane).Value.Shape,
                 Reference.Of((s, t) => P(s, t, 0), (s, t) => P(s, t, 1), (s, t) => P(s, 0, t), (s, t) => P(s, 1, t),
                              (s, t) => P(0, s, t), (s, t) => P(1, s, t)));
     }
@@ -191,11 +191,11 @@ internal static class SearchCreditCases
             patches.Add((s, t) => P(R(t) * s, w, h * t));
         }
 
-        return (r0 == r1 ? () => Solid.MakeCylinder(r0, h, f.Plane, Angle.FromDegrees(turn)) : () => Solid.MakeCone(r0, r1, h, f.Plane, Angle.FromDegrees(turn)), new Reference(patches));
+        return (r0 == r1 ? () => global::Kerf.Construction.Primitives.Cylinder(r0, h, f.Plane, sweepAngle: Angle.FromDegrees(turn)).Value.Shape : () => global::Kerf.Construction.Primitives.Cone(r0, r1, h, f.Plane, sweepAngle: Angle.FromDegrees(turn)).Value.Shape, new Reference(patches));
     }
 
     private static (Func<Shape>, Reference) Ball(Point3D c, double r) =>
-        (() => Solid.MakeSphere(r, Frame.Of(c, new Vector3D(0, 0, 1), new Vector3D(1, 0, 0)).Plane),
+        (() => global::Kerf.Construction.Primitives.Sphere(r, Frame.Of(c, new Vector3D(0, 0, 1), new Vector3D(1, 0, 0)).Plane).Value.Shape,
          Reference.Of((s, t) =>
          {
              double u = 2 * Math.PI * s, v = Math.PI * (t - 0.5);
@@ -204,7 +204,7 @@ internal static class SearchCreditCases
 
     // A torus, turned through `turn` degrees about its axis and its tube from `from` to `to` degrees; only its torus patch
     private static (Func<Shape>, Reference) Ring(Frame f, double big, double small, double turn = 360, double from = 0, double to = 360) =>
-        (() => Solid.MakeTorus(big, small, f.Plane, Angle.FromDegrees(from), Angle.FromDegrees(to), Angle.FromDegrees(turn)),
+        (() => global::Kerf.Construction.Primitives.Torus(big, small, f.Plane, new global::Kerf.Construction.TorusOptions { MinorStartAngle = Angle.FromDegrees(from), MinorEndAngle = Angle.FromDegrees(to), MajorAngle = Angle.FromDegrees(turn) }).Value.Shape,
          Reference.Of((s, t) =>
          {
              double u = turn * Math.PI / 180 * s, v = (from + (to - from) * t) * Math.PI / 180;
@@ -222,7 +222,7 @@ internal static class SearchCreditCases
     {
         double t1 = Math.Asin(0.05), t2 = Math.PI / 3;
         Point3D P(double a, double z) => new(Math.Cos(a), Math.Sin(a), z);
-        return (() => (Solid.MakeCylinder(1, 3) - Solid.MakeBox(1.5, 1.95, 1, Frame3D.At(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))))
+        return (() => (global::Kerf.Construction.Primitives.Cylinder(1, 3).Value.Shape - global::Kerf.Construction.Primitives.Box(1.5, 1.95, 1, Frame3D.At(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape)
                     .Faces().First(f => f.GeomType == GeometryKind.Cylinder),
                 Reference.Of((s, t) => P(t2 + (t1 + 2 * Math.PI - t2) * s, 3 * t), (s, t) => P(t1 + (t2 - t1) * s, t), (s, t) => P(t1 + (t2 - t1) * s, 2 + t)));
     }
@@ -230,7 +230,7 @@ internal static class SearchCreditCases
     // A cylinder's side, radius 1 about z from 0 to 3, drilled along x by a hole of radius 0.3 at z 1.5; its reference the
     // whole side, seamed at angle π away from the hole (the nearest pairs these cases make are outside the hole)
     private static (Func<Shape>, Reference) Drilled() =>
-        (() => (Solid.MakeCylinder(1, 3) - Solid.MakeCylinder(0.3, 3, Frame3D.At(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))))
+        (() => (global::Kerf.Construction.Primitives.Cylinder(1, 3).Value.Shape - global::Kerf.Construction.Primitives.Cylinder(0.3, 3, Frame3D.At(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))).Value.Shape)
                 .Faces().Where(f => f.GeomType == GeometryKind.Cylinder).OrderByDescending(f => f.Area).First(),
          Reference.Of((s, t) => new Point3D(Math.Cos(2 * Math.PI * s - Math.PI), Math.Sin(2 * Math.PI * s - Math.PI), 3 * t)));
 
@@ -242,7 +242,7 @@ internal static class SearchCreditCases
     // A unit sphere with everything at x > 0.2 bitten away by a box; its reference the whole sphere, seamed away from the
     // bite (the nearest pairs these cases make are outside it)
     private static (Func<Shape>, Reference) Bitten() =>
-        (() => (Solid.MakeSphere(1) - Solid.MakeBox(2, 3, 3, Frame3D.At(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))))
+        (() => (global::Kerf.Construction.Primitives.Sphere(1).Value.Shape - global::Kerf.Construction.Primitives.Box(2, 3, 3, Frame3D.At(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape)
                 .Faces().First(f => f.GeomType == GeometryKind.Sphere),
          Reference.Of((s, t) =>
          {
@@ -269,19 +269,19 @@ internal static class SearchCreditCases
 
     // A Bézier patch by its control grid, evaluated by de Casteljau's algorithm
     private static (Func<Shape>, Reference) Patch(Point3D[][] grid) =>
-        (() => Face.MakeBezierSurface(grid.Select(r => (IReadOnlyList<Point3D>)r).ToList()),
+        (() => global::Kerf.Construction.ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(grid.SelectMany(r => r).ToArray(), grid.Length, grid[0].Length)), checkResult: true).Value,
          Reference.Of((s, t) => Casteljau(grid.Select(row => Casteljau(row, t)).ToArray(), s)));
 
     private static (Func<Shape>, Reference) Bezier(params Point3D[] poles) =>
-        (() => Edge.MakeBezier(poles), Reference.Of((s, _) => Casteljau(poles, s)));
+        (() => new global::Kerf.Modeling.Bezier(poles).Edge, Reference.Of((s, _) => Casteljau(poles, s)));
 
     private static (Func<Shape>, Reference) Circle(Frame f, double r) =>
-        (() => Edge.MakeCircle(r, f.Plane), Reference.Of((s, _) => f.At(r * Math.Cos(2 * Math.PI * s), r * Math.Sin(2 * Math.PI * s), 0)));
+        (() => global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(f.Plane, r)).Value, Reference.Of((s, _) => f.At(r * Math.Cos(2 * Math.PI * s), r * Math.Sin(2 * Math.PI * s), 0)));
 
     private static (Func<Shape>, Reference) Line(Point3D p, Point3D q) =>
-        (() => Edge.MakeLine(p, q), Reference.Of((s, _) => p.Translated(new Vector3D(p, q) * s)));
+        (() => global::Kerf.Construction.ShapeFactory.Line(p, q).Value, Reference.Of((s, _) => p.Translated(new Vector3D(p, q) * s)));
 
-    private static (Func<Shape>, Reference) Point(Point3D p) => (() => Vertex.Make(p), Reference.Of((_, _) => p));
+    private static (Func<Shape>, Reference) Point(Point3D p) => (() => global::Kerf.Construction.ShapeFactory.VertexAt(p), Reference.Of((_, _) => p));
 
     private static Point3D Casteljau(Point3D[] poles, double t)
     {

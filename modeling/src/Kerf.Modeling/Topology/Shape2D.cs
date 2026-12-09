@@ -31,7 +31,7 @@ public static partial class Shape2DExtensions
             Shape sum;
             try
             {
-                sum = Shell.Make(faces);
+                sum = ShellExtensions.MakeFromFaces(faces.ToList(), Constants.Tolerance);
             }
             catch (Exception e) when (Failures.IsKernelFailure(e) || e is ArgumentException or InvalidOperationException)
             {
@@ -81,7 +81,7 @@ public static partial class Shape2DExtensions
                     return sides[0];
                 // Try to make a shell
                 var shell = TopoUtil.SewFaces(sides.Select(s => s));
-                return shell.IsShell() ? (shell) : Compound.Make(sides);
+                return shell.IsShell() ? (shell) : TopoUtil.MakeCompoundOf(sides);
             }
 
             // Split each perimeter edge where it crosses a seam, so the pieces lie in one patch of the surface
@@ -227,7 +227,7 @@ public static partial class Shape2DExtensions
                     var (p1, p2) = (solution.PointOnA, solution.PointOnB);
                     if (p1.DistanceTo(p2) > tolerance)
                         continue;
-                    var vertex = Vertex.Make(p1.X, p1.Y, p1.Z);
+                    var vertex = Kerf.Construction.ShapeFactory.VertexAt(new Point3D(p1.X, p1.Y, p1.Z));
                     if (IsDuplicate(vertex, foundVertices))
                         continue;
                     // Skip edge-edge crossings, but keep corner touches

@@ -10,10 +10,10 @@ using Kerf.Modeling;
 
 public class TopologyDirectTests
 {
-    private static Solid Cube(double size = 2) => Solid.MakeBox(size, size, size);
+    private static Solid Cube(double size = 2) => global::Kerf.Construction.Primitives.Box(size, size, size).Value.Shape;
 
     private static Edge Segment(double x1, double y1, double x2, double y2) =>
-        Edge.MakeLine(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0));
+        global::Kerf.Construction.ShapeFactory.Line(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0)).Value;
 
     // ---- Moves ----
 
@@ -33,8 +33,8 @@ public class TopologyDirectTests
     [Fact]
     public void Setting_a_location_replaces_the_one_it_had()
     {
-        Solid moved = ((Solid)Cube().Moved(Placement.At(new Point3D(9, 9, 9))));
-        Solid placed = (Solid)moved.Located(Placement.At(new Point3D(1, 0, 0)));
+        Solid moved = Cube().Moved(Placement.At(new Point3D(9, 9, 9)));
+        Solid placed = moved.Located(Placement.At(new Point3D(1, 0, 0)));
         Check.Near(new Point3D(1, 0, 0), placed.Bounds().Value.Minimum);
         Check.Near(new Point3D(9, 9, 9), moved.Bounds().Value.Minimum);
     }
@@ -72,11 +72,11 @@ public class TopologyDirectTests
         Assert.Equal(2, ((Face)face).Area, 7);
         Curve line = new Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
         Assert.Equal(1, ((Edge)line).Length, 7);
-        var wrapped = new Assembly((Shape)Wire.MakeCircle(1), "w", null);
+        var wrapped = new Assembly((Shape)global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value, "w", null);
         Assert.Equal(2 * Math.PI, ((Wire)wrapped).Length, 7);
-        var vertex = new Assembly((Shape)Vertex.Make(1, 2, 3), "v", null);
+        var vertex = new Assembly((Shape)global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3)), "v", null);
         Check.Near(new Point3D(1, 2, 3), ((Vertex)vertex).Point);
-        var shell = new Assembly((Shape)Shell.Make(Face.MakeRect(1, 1)), "s", null);
+        var shell = new Assembly((Shape)Shell.Create([global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value]), "s", null);
         Assert.Equal(1, ((Shell)shell).Area, 7);
     }
 
@@ -96,12 +96,12 @@ public class TopologyDirectTests
     [Fact]
     public void A_face_s_convexity_and_a_line_through_a_face()
     {
-        Solid cylinder = Solid.MakeCylinder(1, 2);
+        Solid cylinder = global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape;
         Face side = cylinder.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
         Assert.Equal(side.Convexity, cylinder.ConvexityOf(side));
         Assert.Equal(Convexity.Convex, cylinder.ConvexityOf(side));
 
-        Face plate = Face.MakeRect(2, 2);
+        Face plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
         IReadOnlyList<(Point3D Point, Vector3D Normal)> hits = plate.FindIntersectionPoints(Axis3D.Through(new Point3D(0.5, 0.5, -3), new Vector3D(0, 0, 1)));
         Assert.Single(hits);
         Check.Near(new Point3D(0.5, 0.5, 0), hits[0].Point);
@@ -114,7 +114,7 @@ public class TopologyDirectTests
     public void Cutting_a_list_takes_each_away()
     {
         Solid cube = Cube();
-        var cutters = new List<Solid> { Solid.MakeBox(1, 2, 2), Solid.MakeBox(1, 2, 1, Frame3D.At(new Point3D(1, 0, 0))) };
+        var cutters = new List<Solid> { global::Kerf.Construction.Primitives.Box(1, 2, 2).Value.Shape, global::Kerf.Construction.Primitives.Box(1, 2, 1, Frame3D.At(new Point3D(1, 0, 0))).Value.Shape };
         Shape left = ShapeExtensions.Cut(cube, cutters);
         Assert.Equal(8 - 4 - 2, left.Volume, 7);
         Assert.Equal(8, cube.Volume, 7);
@@ -128,7 +128,7 @@ public class TopologyDirectTests
         Frame3D? plane = a.CommonPlane(others.AsEnumerable());
         Assert.NotNull(plane);
         Assert.Equal(1, Math.Abs(plane!.Value.ZDirection.Z), 9);
-        Edge skew = Edge.MakeLine(new Point3D(0, 0, 5), new Point3D(0, 1, 6));
+        Edge skew = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 5), new Point3D(0, 1, 6)).Value;
         Assert.Null(a.CommonPlane(new List<IShape1D> { skew }.AsEnumerable()));
         // nothing else: any plane through the line will do
         Assert.NotNull(a.CommonPlane(new List<IShape1D>().AsEnumerable()));
@@ -139,10 +139,10 @@ public class TopologyDirectTests
     [Fact]
     public void Sorting_by_distance_to_a_shape_and_along_a_path()
     {
-        ShapeList<Vertex> vertices = new([Vertex.Make(5, 0, 0), Vertex.Make(1, 0, 0), Vertex.Make(3, 0, 0)]);
-        ShapeList<Vertex> byDistance = vertices.OrderByDistanceTo((Shape)Vertex.Make(0, 0, 0));
+        ShapeList<Vertex> vertices = new([global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(5, 0, 0)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 0, 0)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(3, 0, 0))]);
+        ShapeList<Vertex> byDistance = vertices.OrderByDistanceTo((Shape)global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0)));
         Assert.Equal([1.0, 3.0, 5.0], byDistance.Select(v => v.Point.X));
-        Assert.Equal([5.0, 3.0, 1.0], vertices.OrderByDescendingDistanceTo((Shape)Vertex.Make(0, 0, 0)).Select(v => v.Point.X));
+        Assert.Equal([5.0, 3.0, 1.0], vertices.OrderByDescendingDistanceTo((Shape)global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0))).Select(v => v.Point.X));
 
         Edge along = Segment(0, 0, 10, 0);
         Assert.Equal([5.0, 3.0, 1.0], vertices.OrderByDescending((IShape1D)along).Select(v => v.Point.X));
@@ -198,47 +198,25 @@ public class TopologyDirectTests
     public void Curves_combine_into_as_many_wires_as_they_connect()
     {
         var pieces = new List<IShape1D> { Segment(0, 0, 1, 0), Segment(1, 0, 1, 1), Segment(5, 5, 6, 5) };
-        ShapeList<Wire> wires = Wire.Combine(pieces);
+        ShapeList<Wire> wires = Operations.ConnectEdges(pieces).Value;
         Assert.Equal(2, wires.Count);
         Assert.Equal(3, wires.Sum(w => w.Length), 7);
-        Assert.Empty(Wire.Combine(new List<IShape1D>()));
+        Assert.Empty(Operations.ConnectEdges(new List<IShape1D>()).Value);
     }
 
-    [Fact]
-    public void The_reference_edge_comes_first_at_a_chamfered_corner()
-    {
-        Edge a = Segment(0, 0, 1, 0);
-        Edge b = Segment(1, 0, 1, 1);
-        Assert.Equal((a, b), Wire.OrderChamferEdges(null, (a, b)));
-        Assert.Equal((a, b), Wire.OrderChamferEdges(a, (a, b)));
-        Assert.Equal((b, a), Wire.OrderChamferEdges(b, (a, b)));
-        Assert.Throws<ArgumentException>(() => Wire.OrderChamferEdges(Segment(7, 7, 8, 8), (a, b)));
-    }
-
-    [Fact]
-    public void Faces_sew_into_a_sheet_and_loose_or_curved_faces_are_refused()
-    {
-        Face left = Face.MakeRect(2, 2);
-        Face right = ((Face)left.Moved(Placement.At(new Point3D(2, 0, 0))));
-        Shell keeping = Shell.MakeSheet(new List<Face> { left, right });
-        Assert.Equal(2, keeping.Faces().Count);
-        Assert.Equal(8, keeping.Area, 7);
-        Shell merged = Shell.MakeSheet(new List<Face> { left, right }, mergeCoplanar: true);
-        Assert.Single(merged.Faces());
-        Assert.Equal(8, merged.Area, 7);
-
-        Face far = ((Face)left.Moved(Placement.At(new Point3D(50, 0, 0))));
-        Assert.Throws<ArgumentException>(() => Shell.MakeSheet(new List<Face> { left, far }));
-        Assert.Throws<ArgumentException>(() => Shell.MakeSheet(new List<Face> { Solid.MakeSphere(1).Faces()[0] }));
-    }
+    // Wire.OrderChamferEdges has no public route (decision 52003): the reference edge's order is FaceTests'
+    // Chamfer2DReference, Chamfer2DReferenceInverted and Chamfer2DErrorChecking. Shell.MakeSheet is Operations.Sew
+    // (decision 52009), PublicRoutesTests' sheet tests
 
     [Fact]
     public void A_sweep_through_wires_blends_between_them()
     {
-        Wire low = Wire.MakeRect(2, 2);
-        Wire high = Wire.MakeRect(2, 2, Frame3D.XY.Offset(4));
-        Edge path = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 4));
-        Solid swept = Solid.SweepMulti(new List<Wire> { low, high }, path);
+        Wire low = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value;
+        var top = Frame3D.XY.Offset(4);
+        Wire high = global::Kerf.Construction.ShapeFactory.Polygon([top.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), top.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), top.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), top.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value;
+        Edge path = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 4)).Value;
+        // Solid.SweepMulti of wires, deleted (decision 52003): the kernel's sweep through them, as the factory asked for it
+        Solid swept = (Solid)global::Kerf.Construction.Sweeps.Sweep([low, high], global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([path]).Value).Value.Shape;
         Assert.Equal(16, swept.Volume, 2);
     }
 

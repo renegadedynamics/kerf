@@ -365,7 +365,7 @@ internal static partial class FilletLimits
                 else if (!piece.Tight)
                 {
                     chamfer = Frustum(builder, piece, onFace, lower, naturalFirst, naturalLast, frame, loop, curve, first, last, out Edge top);
-                    contact.Add((Edge)top.Oriented(onFace.Orientation));
+                    contact.Add(top.Oriented(onFace.Orientation));
                 }
                 else
                 {
@@ -432,7 +432,7 @@ internal static partial class FilletLimits
                     builder.Add(shell, by.Oriented(member.Orientation));
                     withFace |= member.IsSame(face);
                     changed.Gone.Add((Face)member);
-                    changed.Added.Add((Face)by.Oriented(member.Orientation));
+                    changed.Added.Add(by.Oriented(member.Orientation));
                 }
                 else
                 {
@@ -473,7 +473,7 @@ internal static partial class FilletLimits
     // The edge down from a corner, from the chamfer's depth: its line and curves on the two sides, over less of their range
     private static Edge Shortened(BrepBuilder builder, Joint joint, Vertex low, in FacePlane frame, double b)
     {
-        Edge down = (Edge)joint.Down.Oriented(Orientation.Forward);
+        Edge down = joint.Down.Oriented(Orientation.Forward);
         double atTop = Tool.Parameter(joint.Top, down), atFoot = Tool.Parameter(joint.Foot, down);
         double depth = frame.Depth(Tool.Pnt(joint.Foot)) - frame.Depth(Tool.Pnt(joint.Top));
         double atLow = atTop + (atFoot - atTop) * b / depth;

@@ -302,16 +302,16 @@ public class SplineTests
         At(s, "top.p1", 40, 30, 1e-12);
         At(s, "top.p2", 0, 30, 1e-12);
         At(s, "top.end", 0, 20, 1e-12);
-        var face = MakeFace(s.Edges().Select(e => (Shape)e.Edge)).Value;
+        var face = FillOutline(s.Edges().Select(e => (Shape)e.Edge)).Value;
         Near(1040, face.Area, 1e-6);
         var solid = Extrude(face, 10).Value;
         Near(10400, solid.Volume, 1e-5);
 
         // The same spline built directly by Kerf.Modeling, from the same control points, knots and degree
-        var top = Edge.MakeBSpline([new Point3D(40, 20, 0), new Point3D(40, 30, 0), new Point3D(0, 30, 0), new Point3D(0, 20, 0)],
-                                   [0, 0, 0, 0, 1, 1, 1, 1], 3);
-        var direct = MakeFace([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(40, 0, 0)), Edge.MakeLine(new Point3D(40, 0, 0), new Point3D(40, 20, 0)),
-                               top, Edge.MakeLine(new Point3D(0, 20, 0), new Point3D(0, 0, 0))]).Value;
+        var top = new BSpline([new Point3D(40, 20, 0), new Point3D(40, 30, 0), new Point3D(0, 30, 0), new Point3D(0, 20, 0)],
+                                   [0, 0, 0, 0, 1, 1, 1, 1], 3).Edge;
+        var direct = FillOutline([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(40, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(40, 0, 0), new Point3D(40, 20, 0)).Value,
+                               top, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 20, 0), new Point3D(0, 0, 0)).Value]).Value;
         Near(Extrude(direct, 10).Value.Volume, solid.Volume, 1e-9);
     }
 

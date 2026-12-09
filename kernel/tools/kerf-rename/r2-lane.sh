@@ -5,6 +5,14 @@
 #
 #   bash <(git show rename/r2:kernel/tools/kerf-rename/r2-lane.sh)     # report into kerf-tools/work/r2-lane-<branch>-<time>
 #
+# Swarf, Bento or any repository other than Kerf's: KERF names a Kerf checkout that holds R2 (its tables and this tool
+# are read from there; the current repository needs no Kerf branch), R2_REF the commit in it (by default
+# rename/r2; after the merge, integration/offline or the release's tag), SOLUTION the solution to rewrite:
+#
+#   KERF=../kerf R2_REF=v0.11.0 SOLUTION=Swarf.slnx bash ../kerf/kernel/tools/kerf-rename/r2-lane.sh
+#
+# DRY_RUN=1 reports what each step would change and writes nothing.
+#
 # SOLUTION names another solution (Swarf's, Bento's) than Kerf.slnx; SLOT (default the machine's slot.sh, when it exists) is
 # sourced and its `slot` run before each dotnet command, with DOTNET_GCHeapHardLimit set, as the machine's rule says.
 # 1. apply-tsv with R2's rename rows (the 0.11.0.tsv rows marked R2: the "Location" word, plane -> frame, location ->
@@ -20,11 +28,15 @@
 set -eu
 top="$(git rev-parse --show-toplevel)"
 cd "$top"
+kerf="$(cd "${KERF:-$top}" && pwd)"                                    # the Kerf checkout R2 is read from
 r2=${R2_REF:-rename/r2}
+git -C "$kerf" rev-parse --verify --quiet "$r2^{commit}" > /dev/null \
+  || { echo "No commit $r2 in the Kerf checkout $kerf: set KERF (a Kerf checkout) and R2_REF"; exit 1; }
+dry=${DRY_RUN:+--dry-run}
 solution=${SOLUTION:-Kerf.slnx}
 branch="$(git rev-parse --abbrev-ref HEAD)"
 [ "$branch" = HEAD ] && branch="$(git rev-parse --short HEAD)"
-common="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)"
+common="$(cd "$(git -C "$kerf" rev-parse --git-common-dir)/../.." && pwd)"
 out="${1:-$common/kerf-tools/work/r2-lane-${branch//\//-}-$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$out"
 echo "Report folder: $out"
@@ -41,18 +53,18 @@ export DOTNET_GCHeapHardLimit=${DOTNET_GCHeapHardLimit:-0x180000000}
 export MSBUILDDISABLENODEREUSE=1                                       # no build server left behind
 run() { slot || { echo "No slot free: stopping"; exit 1; }; "$@"; }
 
-git show "$r2:docs/name-map/renames/0.11.0-twins.tsv" > "$out/twins.tsv"
+git -C "$kerf" show "$r2:docs/name-map/renames/0.11.0-twins.tsv" > "$out/twins.tsv"
 # R2's rename rows: types, members and parameters. Not the merges: rewrite-twins does them, Locations into PlacementList
 # among them (PlacementList has Locations' constructor only after R2's merge, so renaming it now would break the build
 # rewrite-twins binds on). Not the removals, IsSkew's split or WithOrientation: the twins' table writes them
 { printf 'kind\told\tnew\tnote\n'
-  git show "$r2:docs/name-map/renames/0.11.0.tsv" | awk -F'\t' '$4 ~ / R2$/ && $3 != "(remove)" && $2 !~ /IsSkew|WithOrientation|ShapeExtensions.Location$/ &&
+  git -C "$kerf" show "$r2:docs/name-map/renames/0.11.0.tsv" | awk -F'\t' '$4 ~ / R2$/ && $3 != "(remove)" && $2 !~ /IsSkew|WithOrientation|ShapeExtensions.Location$/ &&
     ($1=="type" || $1=="member" || $1=="parameter")'; } > "$out/r2-renames.tsv"
 echo "R2's rename rows: $(($(wc -l < "$out/r2-renames.tsv") - 1))"
 
 # The tool from R2's branch (it has rewrite-twins), with the props it builds by
 tool="$out/kerf-rename-src"; rm -rf "$tool"; mkdir -p "$tool"
-git archive "$r2" global.json .editorconfig kernel/Directory.Build.props kernel/tools/kerf-rename | tar -x -C "$tool"
+git -C "$kerf" archive "$r2" global.json .editorconfig kernel/Directory.Build.props kernel/tools/kerf-rename | tar -x -C "$tool"
 run dotnet build "$tool/kernel/tools/kerf-rename" -c Release -nodeReuse:false -p:NuGetAudit=false > "$out/tool-build.log" \
   || { echo "The tool did not build: $out/tool-build.log"; exit 1; }
 dll="$(ls "$tool"/kernel/tools/kerf-rename/bin/Release/net10.0/kerf-rename.dll)"
@@ -60,6 +72,6 @@ run dotnet restore "$solution" -nodeReuse:false -p:NuGetAudit=false > "$out/rest
   || { echo "The solution did not restore: $out/restore.log"; exit 1; }
 
 run dotnet "$dll" apply-tsv --solution "$solution" --tsv "$out/r2-renames.tsv" --map "$out/r2.map" \
-  --assembly Kerf.Modeling --assembly Kerf.Sketching --verify --report "$out/renames-report.txt"
-run dotnet "$dll" rewrite-twins --solution "$solution" --table "$out/twins.tsv" --report "$out/twins-report.txt"
+  --assembly Kerf.Modeling --assembly Kerf.Sketching --verify $dry --report "$out/renames-report.txt"
+run dotnet "$dll" rewrite-twins --solution "$solution" --table "$out/twins.tsv" $dry --report "$out/twins-report.txt"
 echo "Reports: $out/renames-report.txt (with r2.resolution.txt) and $out/twins-report.txt (hand work at the end)"

@@ -389,7 +389,7 @@ internal static class LoftMeasure
             }
             lateral.Add(f);
         }
-        var lateralShape = Compound.Make(lateral.Select(f => (Shape)f));
+        var lateralShape = Compound.Create(lateral.Select(f => (Shape)f));
 
         // Each lateral face's isos across the sections: which parameter runs across, found from its ends lying on sections
         var crossings = new List<(int Face, int Along, int Section, double C, V3 Point, V3 SurfaceNormal)>();

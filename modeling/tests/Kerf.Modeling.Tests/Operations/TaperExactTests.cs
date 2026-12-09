@@ -78,7 +78,7 @@ public class TaperExactTests
         // offset.not-planar, so they were refused as taper-not-offset. Each side is now a plane, ruled exactly, and the far
         // end worked out by hand (decision 2939)
         var points = corners.Split(';').Select(c => c.Split(',')).Select(xy => P(double.Parse(xy[0], CultureInfo.InvariantCulture), double.Parse(xy[1], CultureInfo.InvariantCulture)));
-        var face = Face.Make(Wire.MakePolygon(points));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. points], closed: true).Value).Value;
         var made = Tapered(face, length, 30);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperApproximate);
@@ -96,8 +96,8 @@ public class TaperExactTests
         // where the line's offset meets the Bézier's run-on round its end's circle of curvature (decision 2936, rule C),
         // that circle moved out by d. Worked out by hand from the poles: a cubic's curvature at its start is
         // (2/3)·|P1 − P0 × P2 − P1| / |P1 − P0|³, and at its end (2/3)·|P2 − P1 × P3 − P2| / |P3 − P2|³
-        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 10), P(-10, 0)), Edge.MakeLine(P(-10, 0), P(0, 0)),
-                                        Edge.MakeBezier(P(0, 0), P(6, 2), P(10, 6), P(10, 10)), Edge.MakeLine(P(10, 10), P(-10, 10))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value,
+                                        new Bezier(P(0, 0), P(6, 2), P(10, 6), P(10, 10)).Edge, global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value]).Value).Value;
         var part = Tapered(face, 4, -10);
         Assert.True(part.IsSuccess, part.Error?.Message);
         var d = 4 * Math.Tan(10 * Math.PI / 180);
@@ -208,8 +208,8 @@ public class TaperExactTests
         // Widening, the corner's offsets part and both sides are carried on: the line as itself, the Bézier along its
         // tangent, to a crossing within a millionth of a radian. K3d's kernel offset failed at every distance, and the
         // first form of the trace read the corner as lost (a free-form side held at its end for a little way past it)
-        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)), Edge.MakeBezier(P(0, 0), P(5, 5 * Math.Tan(theta)), P(10, 5), P(10, 10)),
-                                        Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value, new Bezier(P(0, 0), P(5, 5 * Math.Tan(theta)), P(10, 5), P(10, 10)).Edge,
+                                        global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value]).Value).Value;
         TaperRuledTests.Ruled(face, 4, taper, 8e-8);
     }
 
@@ -218,8 +218,8 @@ public class TaperExactTests
     {
         // A rational Bézier (weights 1, 3, 1) leaving the line's end at a corner of 27°, widened: its run-on, a line, isn't a
         // rational span of its weights, so it is approximated within 1e-7 as an ellipse is, and carried on (decision 2936)
-        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 10), P(-10, 0)), Edge.MakeLine(P(-10, 0), P(0, 0)),
-                                        Edge.MakeBezier([P(0, 0), P(8, 4), P(10, 10)], [1, 3, 1]), Edge.MakeLine(P(10, 10), P(-10, 10))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value,
+                                        new Bezier([P(0, 0), P(8, 4), P(10, 10)], [1, 3, 1]).Edge, global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value]).Value).Value;
         TaperRuledTests.Ruled(face, 4, -10, 8e-8);
     }
 
@@ -231,8 +231,8 @@ public class TaperExactTests
         // A Bézier whose first control point is its start: its speed falls to nothing there, so it has no tangent and no
         // normal there to be moved along. K3d threw the kernel's "vector has zero norm" through the taper's words; it is
         // now refused as taper-not-offset, saying why and what helps, with no kernel text
-        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)), Edge.MakeBezier(P(0, 0), P(0, 0), P(10, 5), P(10, 10)),
-                                        Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value, new Bezier(P(0, 0), P(0, 0), P(10, 5), P(10, 10)).Edge,
+                                        global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value]).Value).Value;
         var result = Tapered(face, 4, taper);
         Assert.False(result.IsSuccess);
         Assert.Equal(ModelingDiagnostics.TaperNotOffset, result.Error!.Code);

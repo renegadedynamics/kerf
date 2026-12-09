@@ -47,7 +47,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         var l3 = new Line(l2.PositionAt(1), new Point3D(0, 8, 0));
         Curve half = new Curve().Add([l1, l2, l3]).Value;
         Curve outline = half + Mirror(half, Frame3D.YZ);
-        Sketch channel = Frame3D.YZ * MakeFace(outline).Value;
+        Sketch channel = Frame3D.YZ * FillOutline(outline).Value;
         p -= Extrude(channel, 115.0 / 2, new ModelExtrudeOptions { BothDirections = true }).Value;
         return p;
     }
@@ -157,13 +157,13 @@ public class TooTallTobyTests(ITestOutputHelper output)
         var m4 = new Line(m3.PositionAt(1), P(r1, r1));
         var m5 = new TangentRadiusArc(m4.PositionAt(1), m4.TangentAt(1), r1, Angle.FromDegrees(-90));
         Curve half = new Curve().Add([m1, m2, m3, m4, m5]).Value;
-        return MakeFace(half + Mirror(half, Frame3D.YZ)).Value;
+        return FillOutline(half + Mirror(half, Frame3D.YZ)).Value;
     }
 
     // The drawing's R12 is in the 135-degree corners where the 45-degree sides meet the straight ones. build123d's
     // script asks for the outline's second group of vertices up Y: in build123d that is the pair at y = 15, where the
     // straight side runs smoothly into the boss's arc, which its 2D fillet leaves as it is, so its part has no R12
-    // (0.58 g lighter than the drawing). Kerf's MakeFace joins the mirrored halves of the boss's arc into one edge,
+    // (0.58 g lighter than the drawing). Kerf's FillOutline joins the mirrored halves of the boss's arc into one edge,
     // where build123d keeps a vertex at the bottom between them, so the groups up Y start one later and the same call
     // finds the 135-degree corners and makes the drawing's R12; the test checks
     // which vertices it found.
@@ -211,7 +211,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         // A lug below the plate: its side profile, 20 wide, then narrowed to 8 for its first 40
         var l1 = new Polyline([P(222.0 / 2 + 14 - 40 - 40, 0), P(222.0 / 2 + 14 - 40, -35 + 16), P(222.0 / 2 + 14, -35 + 16),
                                P(222.0 / 2 + 14, -35 + 16 + 30), P(222.0 / 2 + 14 - 40 - 40, -35 + 16 + 30)], close: true);
-        Sketch side = MakeFace(l1).Value - Placement.Translation(222.0 / 2, -35 + 16 + 14) * new Circle(11.0 / 2);
+        Sketch side = FillOutline(l1).Value - Placement.Translation(222.0 / 2, -35 + 16 + 14) * new Circle(11.0 / 2);
         Part lug = Extrude(Frame3D.XZ * side, 20.0 / 2, new ModelExtrudeOptions { BothDirections = true }).Value;
         Point3D start = l1.PositionAt(0);
         Sketch plan = Placement.Translation(start.X, start.Y) * (new Rectangle(40 + 40, 8, align: new Alignment(Align.Minimum, Align.Center))
@@ -239,7 +239,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         var toCentre = new Line(l1.PositionAt(0), P(0, 45));
         var foot = new Polyline(P(0, 0), c.PositionAt(0), l1.PositionAt(1));
         Curve half = new Curve().Add([l1, toCentre, foot]).Value;
-        Sketch two = boss + MakeFace(half + Mirror(half, Frame3D.YZ)).Value - Placement.Translation(0, 45) * new Circle(12.0 / 2);
+        Sketch two = boss + FillOutline(half + Mirror(half, Frame3D.YZ)).Value - Placement.Translation(0, 45) * new Circle(12.0 / 2);
         p += Extrude(Frame3D.YZ * two, -13).Value;
 
         // The 45-degree flange, cut where it meets the upright, then joined to it up to the upright's face
@@ -266,11 +266,11 @@ public class TooTallTobyTests(ITestOutputHelper output)
         Curve l3 = Offset(outer, -8, new ModelOffsetOptions { Side = Side.Right, Closed = false }).Value;
         var l4 = new Line(l1.PositionAt(0), l3.PositionAt(1));
         var l5 = new Line(l3.PositionAt(0), l2.PositionAt(1));
-        Sketch wall = MakeFace(new Curve().Add([l1, l2, l3, l4, l5]).Value).Value;
+        Sketch wall = FillOutline(new Curve().Add([l1, l2, l3, l4, l5]).Value).Value;
         var l6 = new Line(l2.PositionAt(1), P(0, 46 - 16));
         var l7 = new IntersectingLine(l6.PositionAt(1), new Vector3D(-1, 0, 0), l3);
         var l8 = new TangentArc(l7.PositionAt(1), l2.PositionAt(1), new Vector3D(-1, 0, 0), tangentFromFirst: false);
-        Sketch crown = MakeFace(new Curve().Add([l6, l7, l8]).Value).Value;
+        Sketch crown = FillOutline(new Curve().Add([l6, l7, l8]).Value).Value;
         Sketch sk = Frame3D.XZ * (wall + crown);
         Part outerPart = Revolve(sk, Axis3D.ZAxis).Value;
 
@@ -304,11 +304,11 @@ public class TooTallTobyTests(ITestOutputHelper output)
         Curve profile = new Curve().Add([l1, l2, l3, l4]).Value;
 
         Sketch post = new Circle(55.0 / 2), foot = Placement.Translation(0, 125) * new Circle(30.0 / 2);
-        Sketch hull = MakeHull((post + foot).Edges()).Value;
+        Sketch hull = ConvexHull((post + foot).Edges()).Value;
         Part p = Extrude(post + foot, 32).Value;
         p += Extrude(post, 60).Value;
         p += Extrude(hull, 11).Value;
-        p += Extrude(Frame3D.YZ * MakeFace(profile).Value, 11.0 / 2, new ModelExtrudeOptions { BothDirections = true }).Value;
+        p += Extrude(Frame3D.YZ * FillOutline(profile).Value, 11.0 / 2, new ModelExtrudeOptions { BothDirections = true }).Value;
         p -= new Hole(35.0 / 2, 200);
         p -= Placement.Translation(0, 125) * new Hole(20.0 / 2, 200);
         return p;
@@ -319,7 +319,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
     {
         var arc = new ThreePointArc(P(5.0 / 2, -1.25), P(5.5 / 2, 0), P(5.0 / 2, 1.25));
         var lines = new Polyline(arc.PositionAt(0), P(0, -1.25), P(0, 1.25), arc.PositionAt(1));
-        Part p = Extrude(MakeFace(new Curve().Add([arc, lines]).Value).Value, 4).Value;
+        Part p = Extrude(FillOutline(new Curve().Add([arc, lines]).Value).Value, 4).Value;
 
         Sketch yz = new Trapezoid(2.5, 4, Angle.FromDegrees(90 - 6), align: new Alignment(Align.Center, Align.Minimum));
         yz = FullRound(yz.Edges().OrderBy(ShapeKey.Length)[0], yz).Value;

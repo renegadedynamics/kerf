@@ -202,7 +202,7 @@ public class MadeByTests
     public void SelectNewSaysUnknownApartFromNone()
     {
         // Unknown: given its shape, there is no record
-        var given = new Part(Solid.MakeBox(10, 10, 10));
+        var given = new Part(global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape);
         var unknown = given.Faces(Select.New);
         Assert.False(unknown.IsSuccess);
         Assert.Equal(ModelingDiagnostics.NoHistory, unknown.Error!.Code);
@@ -346,7 +346,7 @@ public class MadeByTests
     public void NoSelectionIsRefusedAndEveryOperatorHasItsObjectForm()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new Box(1, 1, 1).Faces(default(Select)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Part(Solid.MakeBox(1, 1, 1)).Faces(default(Select)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape).Faces(default(Select)));
         var cutter = Placement.Translation(20, 0, 0) * new Box(40, 10, 20);
         Assert.Equal(3, (Plate & (IEnumerable<ModelShape>)[cutter]).FacesMadeBy(cutter).Value.Count);
     }

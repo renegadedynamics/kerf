@@ -4,7 +4,7 @@ A 2D constraint solver for sketches in a plane, over [Kerf.Modeling](../modeling
 arcs, ellipses and elliptical arcs drawn roughly, each with an id you choose; constraints and dimensions between them; and a solve that moves the
 sketch from where it was drawn to the nearest positions that meet them all, giving the same numbers bit for bit on
 every platform Kerf runs on, the browser's interpreter and AOT included. The solution comes back as numbers by id and
-as Kerf edges, which `MakeFace` and `MakeRegions` take.
+as Kerf edges, which `FillOutline` and `FindRegions` take.
 
 ```csharp
 using Kerf.Modeling;
@@ -24,7 +24,7 @@ Result<SketchSolution> solved = sketch.Solve();
 if (solved.TryGetValue(out var solution))
 {
     Point2D corner = solution.Position("top.start");                       // (40, 20)
-    Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));    // 800 mm²
+    Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge));    // 800 mm²
 }
 else
 {

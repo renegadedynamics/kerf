@@ -114,7 +114,7 @@ public static class Gauge
 
     static Part Engraving(string text, double size, Point3D at, double angle)
     {
-        var t = MakeText(text, size, "Liberation Sans", fontStyle: Kerf.Fonts.FontStyle.Bold).Ok($"text {text}");
+        var t = Text.Make(text, size, "Liberation Sans", fontStyle: Kerf.Fonts.FontStyle.Bold).Ok($"text {text}");
         Sketch placed = Placement.Translation(at.X, at.Y, T) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(angle)) * (Sketch)t;
         return Extrude(placed, -LABEL_DEPTH).Ok($"engrave {text}");
     }

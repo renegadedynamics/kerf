@@ -28,14 +28,14 @@ public class TopologyDirectTests
     {
         Vertex v = Box().AllVertices()[0];
         Assert.True(v.IsSameAndOriented(v));
-        Assert.True(v.SharesGeometryWith((Vertex)v.Moved(Away)));
-        Assert.False(v.IsSameAndOriented((Vertex)v.Moved(Away)));
+        Assert.True(v.SharesGeometryWith(v.Moved(Away)));
+        Assert.False(v.IsSameAndOriented(v.Moved(Away)));
         Assert.True(v == Same(v));
         Assert.False(v != Same(v));
         Assert.True(v.Equals(v));
         Assert.Equal(v.Orientation == Orientation.Forward ? Orientation.Reversed : Orientation.Forward, v.WithComposedOrientation(Orientation.Reversed).Orientation);
         Assert.NotEqual(v.Orientation, v.WithComplementedOrientation().Orientation);
-        Assert.True(((Vertex)v.Moved(Away)).Placement == Away);
+        Assert.True(v.Moved(Away).Placement == Away);
         Assert.Equal(ShapeKind.Vertex, v.Type);
 
         Edge e = Box().AllEdges()[0];
@@ -83,7 +83,7 @@ public class TopologyDirectTests
 
         Assert.NotEqual(face.Orientation, face.WithComplementedOrientation().Orientation);
         Assert.Equal(face.Orientation == Orientation.Forward ? Orientation.Reversed : Orientation.Forward, face.WithComposedOrientation(Orientation.Reversed).Orientation);
-        Assert.True(face.SharesGeometryWith((Face)face.Moved(Away)));
+        Assert.True(face.SharesGeometryWith(face.Moved(Away)));
         Assert.False(face != Same(face));
     }
 
@@ -103,7 +103,7 @@ public class TopologyDirectTests
         Assert.False(c != Same(c));
 
         Solid a = Box();
-        CompositeSolid cs = CompositeSolid.Create([a, (Solid)a.Located(Away)]);
+        CompositeSolid cs = CompositeSolid.Create([a, a.Located(Away)]);
         Assert.NotEqual(cs.Orientation, cs.WithComplementedOrientation().Orientation);
         Assert.Equal(cs.Orientation == Orientation.Forward ? Orientation.Reversed : Orientation.Forward, cs.WithComposedOrientation(Orientation.Reversed).Orientation);
         Assert.True(cs.Equals(cs));

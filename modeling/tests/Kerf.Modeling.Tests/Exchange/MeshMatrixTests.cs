@@ -31,7 +31,7 @@ public class MeshMatrixTests
 
     private static Shape Stl() => new TriangleMesh(Wound().P, Wound().C).ToFace();
 
-    private static Shape Split() => Compound.Make([new TriangleMesh(Wound().P, Wound().C[..18]).ToFace(), new TriangleMesh(Wound().P, Wound().C[18..]).ToFace()]);
+    private static Shape Split() => Compound.Create(((IEnumerable<Face>)[new TriangleMesh(Wound().P, Wound().C[..18]).ToFace(), new TriangleMesh(Wound().P, Wound().C[18..]).ToFace()]).Select(shape => ((IShape)shape).AsShape()));
 
     private static Shape Open() => new TriangleMesh(Wound().P, Wound().C[3..]).ToFace();
 
@@ -47,11 +47,11 @@ public class MeshMatrixTests
     private static (Shape Shape, bool Block, bool Open) Make(string name) => name switch
     {
         "alone" => (Stl(), false, false),
-        "beside" => (Compound.Make([Block(), Stl()]), true, false),
-        "nested" => (Compound.Make([Block(), Compound.Make([Stl()])]), true, false),
+        "beside" => (Compound.Create([Block(), Stl()]), true, false),
+        "nested" => (Compound.Create([Block(), Compound.Create([Stl()])]), true, false),
         "split" => (Split(), false, false),
-        "split beside" => (Compound.Make([Block(), Split()]), true, false),
-        "open beside" => (Compound.Make([Block(), Open()]), true, true),
+        "split beside" => (Compound.Create([Block(), Split()]), true, false),
+        "open beside" => (Compound.Create([Block(), Open()]), true, true),
         _ => throw new ArgumentException(name),
     };
 
@@ -94,7 +94,7 @@ public class MeshMatrixTests
     public void Every_Boolean_takes_the_mesh_as_its_solid_or_fails_with_its_code(string name)
     {
         var (shape, block, open) = Make(name);
-        Shape pin = Solid.MakeCylinder(2, 100, Frame3D.At(new Point3D(5, 10, -35)));
+        Shape pin = global::Kerf.Construction.Primitives.Cylinder(2, 100, Frame3D.At(new Point3D(5, 10, -35))).Value.Shape;
         Shape lid = new Box(10, 20, 5, align: Align.Minimum).Located(Placement.At(new Point3D(0, 0, 30))).Shape;
         Part hold = new Box(100, 100, 100, align: Align.Minimum).Located(Placement.At(new Point3D(-20, -20, -20)));
         double rest = 8 + (block ? 125 : 0);

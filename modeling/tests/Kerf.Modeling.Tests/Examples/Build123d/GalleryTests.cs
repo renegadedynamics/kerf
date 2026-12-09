@@ -68,7 +68,7 @@ public class GalleryTests(ITestOutputHelper output)
         Point3D frontCentre = body.Edges().GroupBy(Axis3D.ZAxis)[0].OrderBy(Axis3D.YAxis)[^1].PositionAt(0.5) - new Vector3D(0, 3, 0);
         Curve arc = new EllipticalCenterArc(frontCentre, 20, 4, startAngle: Angle.FromDegrees(60), sweepAngle: Angle.FromDegrees(60));
         Curve band = Offset(arc, 1).Value;
-        Part bumper = Extrude(MakeFace(band).Value, 1, new ModelExtrudeOptions { BothDirections = true }).Value;
+        Part bumper = Extrude(FillOutline(band).Value, 1, new ModelExtrudeOptions { BothDirections = true }).Value;
         bumper = Fillet(bumper, bumper.Edges(), 0.25).Value;
         body += bumper;
 
@@ -94,7 +94,7 @@ public class GalleryTests(ITestOutputHelper output)
         var s = new Spline([P(30, 10), P(69, 105)], tangents: [new Vector3D(1, 0.5, 0), new Vector3D(0.7, 1, 0)], tangentScalars: [1.75, 1]);
         Point3D s0 = s.PositionAt(0), s1 = s.PositionAt(1);
         Curve outline = new Curve().Add([s, new Polyline(s0, s0 + new Vector3D(10, -10, 0), P(0, 0), P(0, s1.Y), s1)]).Value;
-        Part cup = Revolve(Frame3D.XZ * MakeFace(outline).Value, Axis3D.ZAxis).Value;
+        Part cup = Revolve(Frame3D.XZ * FillOutline(outline).Value, Axis3D.ZAxis).Value;
         cup = Offset(cup, -wall, new ModelOffsetOptions { Openings = [.. cup.Faces().Where(GeometryKind.Plane)] }).Value;
         cup += Placement.Translation(0, 0, s0.Y) * new Cylinder(s0.X, wall);
         cup = Fillet(cup, cup.Edges(), round).Value;
@@ -121,7 +121,7 @@ public class GalleryTests(ITestOutputHelper output)
         Point3D top = l5.PositionAt(1);
         var closing = new Polyline(top, top + new Vector3D(0, 1, 0), P(0, top.Y + 1), l1.PositionAt(0));
         Curve outline = new Curve().Add([l1, l2, l3, l4, l5, closing]).Value;
-        Part vase = Revolve(MakeFace(outline.Edges()).Value, Axis3D.YAxis).Value;
+        Part vase = Revolve(FillOutline(outline.Edges()).Value, Axis3D.YAxis).Value;
         vase = Offset(vase, -1, new ModelOffsetOptions { Openings = [vase.Faces().OrderBy(Axis3D.YAxis)[^1]] }).Value;
         vase = Fillet(vase, vase.Edges().Where(GeometryKind.Circle).Between(Axis3D.YAxis, 60, 62), 0.25).Value;
         return Fillet(vase, vase.Edges().OrderBy(Axis3D.YAxis)[0], 0.5).Value;
@@ -199,7 +199,7 @@ public class GalleryTests(ITestOutputHelper output)
         const double a = 26, a1 = 11, db2 = 57, h = 98.5, j = 76.5;
         Sketch housing = new Circle(db2 / 2);
         var boltCentres = new GridPlacements(j, 0, 2, 1);
-        Sketch plan = MakeHull((housing + boltCentres * new Circle((h - j) / 2)).Edges()).Value;
+        Sketch plan = ConvexHull((housing + boltCentres * new Circle((h - j) / 2)).Edges()).Value;
         Part unit = Extrude(plan, a1).Value + Extrude(housing, a).Value;
         unit = Draft(unit, unit.Faces().NotParallelTo(Axis3D.ZAxis), Frame3D.XY, Angle.FromDegrees(4)).Value;
         unit = Fillet(unit, unit.Edges(), 1).Value;
@@ -326,7 +326,7 @@ public class GalleryTests(ITestOutputHelper output)
         var l6 = new TangentRadiusArc(l1.PositionAt(0), -l1.TangentAt(0), hookd / 2, Angle.FromDegrees(170));
         var l7 = new PolarLine(l6.PositionAt(1), hookx, direction: l6.TangentAt(1));
         Curve profile = new Curve().Add([l1, l2, l3, l4, l5, l6, l7]).Value;
-        Wire path = Wire.Combine(profile.Edges())[0];
+        Wire path = Operations.ConnectEdges(profile.Edges()).Value[0];
         Part main = Sweep(Frame3D.YZ * new Circle(maind / 2), path).Value;
         main += Sweep(Frame3D.XZ * new Circle(midd / 2), new Line(P(0, 0), P(0, midx + maind / 2))).Value;
         main = Split(main, Frame3D.At(P(0, 0, -splitz))).Value;
@@ -577,7 +577,7 @@ public class GalleryTests(ITestOutputHelper output)
                         $"pole {i} is {spline.ControlPoints[i]}, not the reference's {reference.Poles[i]}");
         Point3D s0 = s.PositionAt(0), s1 = s.PositionAt(1);
         Curve outline = new Curve().Add([s, new Polyline(s0, s0 + new Vector3D(10, -10, 0), P(0, 0), P(0, s1.Y), s1)]).Value;
-        Part bowl = Revolve(Frame3D.XZ * MakeFace(outline).Value, Axis3D.ZAxis).Value;
+        Part bowl = Revolve(Frame3D.XZ * FillOutline(outline).Value, Axis3D.ZAxis).Value;
         List<Face> openings = [.. bowl.Faces().Where(GeometryKind.Plane)];
         var shell = Offset(bowl, -3, new ModelOffsetOptions { Openings = [.. openings] });
         Assert.True(shell.IsSuccess, shell.Error?.Message);

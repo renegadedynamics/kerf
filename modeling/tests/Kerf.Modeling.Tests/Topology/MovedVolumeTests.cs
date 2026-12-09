@@ -23,7 +23,10 @@ public class MovedVolumeTests
     {
         "torus" => new Torus(6, 1.5).Shape,
         "sphere less box" => new Sphere(5).Shape.Cut(Placement.Translation(3, 3, 3) * new Box(6, 6, 6)),
-        _ => Solid.MakeLoft([Wire.MakeRect(10, 6), Wire.MakeCircle(4, new Frame3D(new Point3D(0, 0, 12), Direction3D.UnitZ))]),
+        _ => (Solid)global::Kerf.Construction.Sweeps.Loft([
+            global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 6 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 6 / -2.0, 0)),
+                          Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 6 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 6 / 2.0, 0))], closed: true).Value,
+            global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, 12), Direction3D.UnitZ), 4)).Value]).Value]).Value.Shape,
     };
 
     private static readonly Transform3D[] Motions =

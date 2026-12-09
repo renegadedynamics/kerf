@@ -151,8 +151,8 @@ public class ThreadFitDistanceTests
     [Fact]
     public void A_ruled_helicoid_is_recognised_by_a_proof_and_a_loft_isnt()
     {
-        Edge low = Edge.MakeHelix(1.25, 1.25, 3.2, new Point3D(0, 0, 0)), high = Edge.MakeHelix(1.25, 1.25, 4, new Point3D(0, 0, 0.4));
-        Face flank = Face.MakeSurfaceFromCurves(low, high);
+        Edge low = new Helix(1.25, 1.25, 3.2, new Point3D(0, 0, 0)).Edge, high = new Helix(1.25, 1.25, 4, new Point3D(0, 0, 0.4)).Edge;
+        Face flank = (Face)global::Kerf.Construction.Sweeps.Ruled(low, high).Value.Shape;
         var sheet = Helicoids.SheetOf(Kerf.Engine.Topology.ShapeCasts.Face((Shape)flank), null);
         Assert.NotNull(sheet);
         Assert.InRange(sheet.Deviation, 0, 1e-8);
@@ -161,8 +161,8 @@ public class ThreadFitDistanceTests
         Assert.Equal(4, sheet.R1, 7);
 
         // Ruled between a helix and one of another pitch: no screw carries it
-        Edge other = Edge.MakeHelix(1.5, 1.5, 4, new Point3D(0, 0, 0.4));
-        Face skew = Face.MakeSurfaceFromCurves(low, other);
+        Edge other = new Helix(1.5, 1.5, 4, new Point3D(0, 0, 0.4)).Edge;
+        Face skew = (Face)global::Kerf.Construction.Sweeps.Ruled(low, other).Value.Shape;
         Assert.Null(Helicoids.SheetOf(Kerf.Engine.Topology.ShapeCasts.Face((Shape)skew), null));
 
         // A helix is one, a circle's B-spline isn't a rising one

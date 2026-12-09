@@ -42,9 +42,9 @@ internal static class CornerRound
         {
             // A cylinder: the curved kite across the axis carried along it, its arc swept into the cylinder exactly
             var (o, r) = (axis.At(from), axis.Radius);
-            var section = Face.Make(Wire.Make([Edge.MakeLine(o + r * towardA, o + r * m), Edge.MakeLine(o + r * m, o + r * towardB),
-                                               Edge.MakeThreePointArc(o + r * towardB, o + (r / m.Magnitude) * m, o + r * towardA)]));
-            carried = SolidExtensions.Extrude(section, (to - from) * e);
+            var section = FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([ShapeBuilders.LineEdge(o + r * towardA, o + r * m), ShapeBuilders.LineEdge(o + r * m, o + r * towardB),
+                                               ShapeBuilders.ThreePointArcEdge(o + r * towardB, o + (r / m.Magnitude) * m, o + r * towardA)]), null, null);
+            carried = Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(section, (to - from) * e));
         }
         else
         {
@@ -52,18 +52,18 @@ internal static class CornerRound
             Shape Kite(double s)
             {
                 var (o, r) = (axis.At(s), axis.RadiusAt(s));
-                return r <= 1e-12 * (1 + Math.Abs(s)) ? (Shape)Vertex.Make(o) : (Shape)Wire.MakePolygon([o, o + r * towardA, o + r * m, o + r * towardB], close: true);
+                return r <= 1e-12 * (1 + Math.Abs(s)) ? (Shape)Kerf.Construction.ShapeFactory.VertexAt(o) : (Shape)ShapeBuilders.PolygonWire([o, o + r * towardA, o + r * m, o + r * towardB], close: true);
             }
-            var kites = Solid.MakeLoft([Kite(from), Kite(to)], ruled: true);
+            var kites = Failures.Doing(() => "loft", () => (Solid)TopoUtil.MakeLoft([Kite(from), Kite(to)], true, true));
             var (r0, r1) = (axis.RadiusAt(from), axis.RadiusAt(to));
-            var cone = Solid.MakeCone(r0, r1, to - from, Frame3D.At(axis.At(from), zDirection: e));
+            var cone = ShapeBuilders.ConeSolid(r0, r1, to - from, Frame3D.At(axis.At(from), zDirection: e));
             carried = ShapeExtensions.BoolOp([kites], [cone], BooleanKind.Cut);
         }
         // Cut to the heights asked, in a box about the axis
         var size = 4 * ((to - from) + Math.Abs(axis.RadiusAt(from)) + Math.Abs(axis.RadiusAt(to)));
         var frame = Frame3D.At(origin + low * up, zDirection: up);
         var across = axis.Origin - origin - (axis.Origin - origin).Dot(up) * up;
-        var box = Solid.MakeBox(size, size, high - low, Frame3D.At(frame.Origin + across - 0.5 * size * frame.XDirection - 0.5 * size * frame.YDirection, frame.XDirection, up));
+        var box = ShapeBuilders.BoxSolid(size, size, high - low, Frame3D.At(frame.Origin + across - 0.5 * size * frame.XDirection - 0.5 * size * frame.YDirection, frame.XDirection, up));
         return ShapeExtensions.BoolOp([carried], [box], BooleanKind.Common);
     }
 }

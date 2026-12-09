@@ -60,7 +60,7 @@ internal static class ThreadScenes
         var profile = new List<(double R, double Z)> { (wall, -Pitch / 2) };
         profile.AddRange(side);
         profile.Add((wall, Pitch / 2));
-        Edge Turn(double r, double z) => Edge.MakeHelix(Pitch, Pitch, r, new Point3D(0, 0, z));
+        Edge Turn(double r, double z) => new Helix(Pitch, Pitch, r, new Point3D(0, 0, z)).Edge;
         var faces = new List<Face>();
         for (int t = 0; t < turns; t++)
         {
@@ -68,26 +68,26 @@ internal static class ThreadScenes
             var helices = side.Select(p => Turn(p.R, z + p.Z)).ToList();
             for (int k = 0; k + 1 < helices.Count; k++)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(helices[k], helices[k + 1]));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(helices[k], helices[k + 1]).Value.Shape);
             }
 
             Edge low = Turn(wall, z - Pitch / 2), high = Turn(wall, z + Pitch / 2);
-            faces.Add(Face.MakeSurfaceFromCurves(low, high));
+            faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(low, high).Value.Shape);
             if (t == 0)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(low, helices[0]));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(low, helices[0]).Value.Shape);
             }
 
             if (t == turns - 1)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(helices[^1], high));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(helices[^1], high).Value.Shape);
             }
         }
 
-        Face end = Face.Make(Wire.MakePolygon(profile.Select(p => new Point3D(p.R, 0, first + p.Z))));
+        Face end = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. profile.Select(p => new Point3D(p.R, 0, first + p.Z))], closed: true).Value).Value;
         faces.Add(end);
-        faces.Add(((Face)end.Moved(Placement.Translation(new Vector3D(0, 0, turns * Pitch)))));
-        return Solid.Make(Shell.Make(faces, 1e-6));
+        faces.Add(end.Moved(Placement.Translation(new Vector3D(0, 0, turns * Pitch))));
+        return global::Kerf.Healing.HealingOperations.MakeSolid((Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).Value.Shape;
     }
 
     /// <summary>
@@ -153,7 +153,7 @@ internal static class ThreadScenes
         var placed = new Part(Turned(sleeve.Shape, Phase(0, bottom)));
         bool Spent(Face f) => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Math.Abs(r - radius) < 1e-7;
         var faces = bored.Faces().Where(f => !Spent(f)).Concat(placed.Faces().Where(f => !Spent(f))).ToList();
-        return new Part(Solid.Make(Shell.Make(faces, 1e-6))).Clean();
+        return new Part(global::Kerf.Healing.HealingOperations.MakeSolid((Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).Value.Shape).Clean();
     }
 
     /// <summary>
@@ -176,8 +176,8 @@ internal static class ThreadScenes
         }
 
         double e = Pitch / 4;
-        Face triangle = Face.Make(Wire.MakePolygon([
-            new Point3D(BoltMinor - e, 0, e), new Point3D(wall + e, 0, e), new Point3D(wall + e, 0, e - (wall + 2 * e - BoltMinor))]));
+        Face triangle = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([
+            new Point3D(BoltMinor - e, 0, e), new Point3D(wall + e, 0, e), new Point3D(wall + e, 0, e - (wall + 2 * e - BoltMinor))], closed: true).Value).Value;
         Part ring = Kerf.Modeling.Operations.Revolve((Shape)triangle, Axis3D.ZAxis, Angle.FromDegrees(360)).Value;
         return bolt.Subtract([ring.Moved(top).Shape]).Value;
     }

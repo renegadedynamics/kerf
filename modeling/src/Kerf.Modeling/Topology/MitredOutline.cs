@@ -85,16 +85,16 @@ internal sealed class MitredOutline
         {
             var (start, finish) = (new Point3D(s.X0, s.Y0, 0), new Point3D(s.X1, s.Y1, 0));
             if (!s.IsArc)
-                edges.Add(Edge.MakeLine(start, finish));
+                edges.Add(ShapeBuilders.LineEdge(start, finish));
             else if (Math.Abs(Math.Abs(s.Sweep) - 2 * Math.PI) < 1e-9)
-                edges.Add(Edge.MakeCircle(s.Radius, Frame3D.At(new Point3D(s.Cx, s.Cy, 0), zDirection: new Vector3D(0, 0, Math.Sign(s.Sweep)))));
+                edges.Add(ShapeBuilders.CircularEdge(s.Radius, Frame3D.At(new Point3D(s.Cx, s.Cy, 0), zDirection: new Vector3D(0, 0, Math.Sign(s.Sweep)))));
             else
             {
                 var middle = Math.Atan2(s.Y0 - s.Cy, s.X0 - s.Cx) + s.Sweep / 2;
-                edges.Add(Edge.MakeThreePointArc(start, new Point3D(s.Cx + s.Radius * Math.Cos(middle), s.Cy + s.Radius * Math.Sin(middle), 0), finish));
+                edges.Add(ShapeBuilders.ThreePointArcEdge(start, new Point3D(s.Cx + s.Radius * Math.Cos(middle), s.Cy + s.Radius * Math.Sin(middle), 0), finish));
             }
         }
-        return Wire.Make(edges);
+        return WireExtensions.MakeWireOrEmpty(edges);
     }
 
     /// <summary>The wire, if it is one of these (closed, of lines and circular arcs, no spike); null otherwise.</summary>

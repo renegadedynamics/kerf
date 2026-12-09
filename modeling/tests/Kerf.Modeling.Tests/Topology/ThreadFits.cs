@@ -121,9 +121,9 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
         {
             // Swarf's ring in the bolt's frame (Z out of the tip), here with Z into the bolt from its tip
             double e = P / 4;
-            Face section = Face.Make(Wire.MakePolygon([new Point3D(BoltMinor - e, 0, Tip - e), new Point3D(wall + e, 0, Tip - e),
-                                                         new Point3D(wall + e, 0, Tip - e + (wall + 2 * e - BoltMinor))]));
-            Shape ring = Solid.Revolve(section, Angle.FromDegrees(360), Axis3D.ZAxis);
+            Face section = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(BoltMinor - e, 0, Tip - e), new Point3D(wall + e, 0, Tip - e),
+                                                         new Point3D(wall + e, 0, Tip - e + (wall + 2 * e - BoltMinor))], closed: true).Value).Value;
+            Shape ring = (Solid)global::Kerf.Construction.Sweeps.Revolve(section, Axis3D.ZAxis, Angle.FromDegrees(360), copyProfile: true).Value.Shape;
             cut = Made(cut.Subtract([ring]));
         }
 
@@ -163,7 +163,7 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
         profile.AddRange(side);
         profile.Add((wall, top));
         double centre = bottom + P / 2;
-        Edge Turn(double r, double z) => Edge.MakeHelix(Lead, Lead, r, new Point3D(0, 0, z), coneAngle: Angle.FromDegrees(0), leftHanded: LeftHanded);
+        Edge Turn(double r, double z) => new Helix(Lead, Lead, r, new Point3D(0, 0, z), coneAngle: Angle.FromDegrees(0), leftHanded: LeftHanded).Edge;
         var faces = new List<Face>();
         for (int t = 0; t < turns; t++)
         {
@@ -171,26 +171,26 @@ internal sealed record ThreadFit(double Major, double Pitch, double HoleAllowanc
             var helices = side.Select(p => Turn(p.R, z + p.Z)).ToList();
             for (int k = 0; k + 1 < helices.Count; k++)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(helices[k], helices[k + 1]));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(helices[k], helices[k + 1]).Value.Shape);
             }
 
             Edge low = Turn(wall, z - P / 2), high = Turn(wall, z + top);
-            faces.Add(Face.MakeSurfaceFromCurves(low, high));
+            faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(low, high).Value.Shape);
             if (t == 0)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(low, helices[0]));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(low, helices[0]).Value.Shape);
             }
 
             if (t == turns - 1)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(helices[^1], high));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(helices[^1], high).Value.Shape);
             }
         }
 
-        Face end = Face.Make(Wire.MakePolygon(profile.Select(p => new Point3D(p.R, 0, centre + p.Z))));
+        Face end = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. profile.Select(p => new Point3D(p.R, 0, centre + p.Z))], closed: true).Value).Value;
         faces.Add(end);
-        faces.Add(((Face)end.Moved(Placement.Translation(new Vector3D(0, 0, turns * Lead)))));
-        return Solid.Make(Shell.Make(faces, 1e-6));
+        faces.Add(end.Moved(Placement.Translation(new Vector3D(0, 0, turns * Lead))));
+        return global::Kerf.Healing.HealingOperations.MakeSolid((Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).Value.Shape;
     }
 
     /// <summary>
