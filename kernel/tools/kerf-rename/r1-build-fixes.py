@@ -211,6 +211,8 @@ def main():
                 inside = declared is not None and (declared.group(1) == ns or declared.group(1).startswith(ns + '.'))
                 written = f'{holder}.{name}' if ns in imported or inside else f'{ns}.{holder}.{name}'
                 after = re.sub(r'(?<![\w.])(?:[\w.]+\.)?' + re.escape(key[0]) + r'\.' + re.escape(key[1]) + r'\b', written, before)
+                # Two old codes R1 merged into one leave the same test twice (x == A || x == A): kept once
+                after = re.sub(r'(?<![\w.])([\w.]+ == [\w.]+) \|\| \1(?![\w.])', r'\1', after)
             elif kind == 'asshape':
                 after = before.replace('.AsShape()', '.Shape')
             elif kind == 'volume':

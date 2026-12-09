@@ -65,7 +65,7 @@ internal static class TwinRewriter
         ["LineCurve3D"] = "Kerf.Geometry.LineCurve3D", ["PlaneSurface"] = "Kerf.Geometry.PlaneSurface", ["Plane3D"] = "Kerf.Geometry.Plane3D",
         ["Interval"] = "Kerf.Geometry.Interval", ["BezierSurface"] = "Kerf.Geometry.BezierSurface", ["BSplineSurface"] = "Kerf.Geometry.BSplineSurface",
         ["BSplineCurve3D"] = "Kerf.Geometry.BSplineCurve3D", ["ShapeFactory"] = "Kerf.Construction.ShapeFactory",
-        ["Primitives"] = "Kerf.Construction.Primitives", ["SphereOptions"] = "Kerf.Construction.SphereOptions",
+        ["Primitives"] = "Kerf.Construction.Primitives", ["SphereOptions"] = "Kerf.Construction.SphereOptions", ["WedgeOptions"] = "Kerf.Construction.WedgeOptions",
         ["TorusOptions"] = "Kerf.Construction.TorusOptions", ["LoftOptions"] = "Kerf.Construction.LoftOptions", ["SewOptions"] = "Kerf.Healing.SewOptions",
         ["EllipseCurve3D"] = "Kerf.Geometry.EllipseCurve3D", ["TrimmedCurve3D"] = "Kerf.Geometry.TrimmedCurve3D",
     };
