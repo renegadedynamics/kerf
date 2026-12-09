@@ -23,7 +23,7 @@ namespace Kerf.Modeling;
 public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 {
     private Shape _shape;
-    // The root Location the history describes: the shape's Location when it was recorded. A relocated copy shares
+    // The root Placement the history describes: the shape's Placement when it was recorded. A relocated copy shares
     // the record, so selection maps its sub-shapes back by the difference between this and its own.
     private Placement? _historyAt;
     // Who made each sub-shape, keyed where the history is (_historyAt): worked out as the operation ran (Lineage)
@@ -548,7 +548,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// edges); what a later step keeps or rebuilds stays its maker's, trimmed. A join or an intersection makes only what it
     /// truly creates, whichever operand is which; a cut makes what its tool leaves (a pocket's walls and floor), and the
     /// target's faces stay the target's; an extrusion, revolution, loft, sweep or thickening makes everything of its result;
-    /// a mirror or a pattern makes its copies (<c>IEnumerable&lt;Location&gt; * part</c> is a pattern), each remembering what
+    /// a mirror or a pattern makes its copies (<c>IEnumerable&lt;Placement&gt; * part</c> is a pattern), each remembering what
     /// it copies. A face made from one of its own kind is the step's where the face it was made from is still in the result
     /// (a shell's inner walls, beside the walls it keeps), and stands for that face, staying its maker's, where it is gone (a
     /// solid's offset); edges and vertices alike.
@@ -1220,7 +1220,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <summary>Whether two objects aren't the same.</summary>
     public static bool operator !=(ModelShape? a, ModelShape? b) => !(a == b);
 
-    /// <summary>The class name, label and location, for debugging.</summary>
+    /// <summary>The class name, label and placement, for debugging.</summary>
     public override string ToString() =>
         $"{GetType().Name}" + (Label.Length > 0 ? $", label({Label})" : "") + (this.IsEmpty ? "()" : $" at {this.Placement}");
 }
@@ -1261,7 +1261,7 @@ public partial class Curve : ModelShape, IShape1D
     /// <summary>The tangent at a parameter along the curve, which must be continuous.</summary>
     public Vector3D TangentAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsDefault ? edge.TangentAt(position) : AsWire().TangentAt(position);
 
-    /// <summary>The location at a parameter along the curve, which must be continuous.</summary>
+    /// <summary>The placement at a parameter along the curve, which must be continuous.</summary>
     public Placement PlacementAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsDefault ? edge.PlacementAt(position) : AsWire().PlacementAt(position);
 }
 
@@ -1350,7 +1350,7 @@ public partial class Part : ModelShape
 /// </summary>
 /// <remarks>
 /// Unlike build123d's, a child holds no reference to its parent: an assembly is navigated from its root, and a node's
-/// global location is that of the path to it from the root it is reached through.
+/// global placement is that of the path to it from the root it is reached through.
 /// </remarks>
 public class Assembly : ModelShape
 {
@@ -1368,7 +1368,7 @@ public class Assembly : ModelShape
 
     internal override ModelShape MakeZero() => new Assembly(TopoUtil.EmptyCompound());
 
-    /// <summary>A copy of this assembly with other children, rebuilt from them at this assembly's location.</summary>
+    /// <summary>A copy of this assembly with other children, rebuilt from them at this assembly's placement.</summary>
     public Assembly WithChildren(IEnumerable<ModelShape> children)
     {
         var list = children.ToList();
@@ -1383,11 +1383,11 @@ public class Assembly : ModelShape
     {
         if (Children.Count == 0)
             return Shape.ChildShapes();
-        Placement location = this.Placement;
-        return [.. Children.Select(c => ((Shape)c).Moved(location))];
+        Placement placement = this.Placement;
+        return [.. Children.Select(c => ((Shape)c).Moved(placement))];
     }
 
-    /// <summary>The parts of this assembly in pre-order: the nodes with their own geometry, each at its global location.</summary>
+    /// <summary>The parts of this assembly in pre-order: the nodes with their own geometry, each at its global placement.</summary>
     internal List<(ModelShape Part, Shape Placed)> Parts()
     {
         var parts = new List<(ModelShape, Shape)>();
@@ -1399,7 +1399,7 @@ public class Assembly : ModelShape
         }
         void VisitChild(ModelShape child, Placement parentGlobal)
         {
-            Placement global = parentGlobal * child.Placement;
+            var global = parentGlobal * child.Placement;
             if (child is not Assembly { Children.Count: > 0 })
                 parts.Add((child, child.Shape.Located(global)));
             Walk(child, global);
@@ -1409,7 +1409,7 @@ public class Assembly : ModelShape
     }
 
     /// <summary>
-    /// Whether any parts of this assembly overlap: each pair, at their global locations, is checked for a common volume
+    /// Whether any parts of this assembly overlap: each pair, at their global placements, is checked for a common volume
     /// greater than <paramref name="tolerance"/>. Returns the first such pair and the volume they share.
     /// </summary>
     public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) FindIntersectingChildren(bool includeParent = false, double tolerance = 1e-5)

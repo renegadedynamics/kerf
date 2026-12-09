@@ -62,7 +62,7 @@ internal static class ShapeTransforms
         { 0, 0, 0, 1 },
     });
 
-    /// <summary>The geometry itself transformed (not just the location).</summary>
+    /// <summary>The geometry itself transformed (not just the placement).</summary>
     internal static ShapeWithHistory<Shape> Apply(Shape shape, Transform3D transformation) =>
         Failures.Get(shape.Transformed(transformation, copyGeometry: true), () => "transform");
 
@@ -176,7 +176,7 @@ public static class ShapeOperations
 
         /// <summary>
         /// A copy rotated about <paramref name="axis"/> by <paramref name="angle"/>. With <paramref name="transformGeometry"/>
-        /// the geometry is regenerated instead of just changing the location.
+        /// the geometry is regenerated instead of just changing the placement.
         /// </summary>
         public T Rotated(Axis3D axis, Angle angle, bool transformGeometry = false)
         {
@@ -188,7 +188,7 @@ public static class ShapeOperations
 
         /// <summary>
         /// A copy moved by <paramref name="vector"/>. With <paramref name="transformGeometry"/> the geometry is regenerated instead
-        /// of just changing the location.
+        /// of just changing the placement.
         /// </summary>
         public T Translated(Vector3D vector, bool transformGeometry = false)
         {
@@ -246,17 +246,17 @@ public static class ShapeOperations
         /// <summary>This shape as the object of its dimension (<see cref="ModelShape.For"/>), marked (or not) as construction geometry.</summary>
         public ModelShape WithForConstruction(bool forConstruction = true) => ModelShape.For(shape.AsShape()).WithForConstruction(forConstruction);
 
-        /// <summary>The shape moved by a location (build123d's <c>location * shape</c>).</summary>
-        public static T operator *(Placement location, T s) => s.Moved(location);
+        /// <summary>The shape moved by a placement (build123d's <c>placement * shape</c>).</summary>
+        public static T operator *(Placement placement, T s) => s.Moved(placement);
 
         /// <summary>The shape moved onto a plane (build123d's <c>plane * shape</c>).</summary>
-        public static T operator *(Frame3D plane, T s) => s.Moved(plane);
+        public static T operator *(Frame3D frame, T s) => s.Moved(frame);
 
-        /// <summary>A copy of the shape moved by each location.</summary>
-        public static IReadOnlyList<T> operator *(IEnumerable<Placement> locations, T s) => [.. locations.Select(l => s.Moved(l))];
+        /// <summary>A copy of the shape moved by each placement.</summary>
+        public static IReadOnlyList<T> operator *(IEnumerable<Placement> placements, T s) => [.. placements.Select(l => s.Moved(l))];
 
         /// <summary>A copy of the shape moved onto each plane.</summary>
-        public static IReadOnlyList<T> operator *(IEnumerable<Frame3D> planes, T s) => [.. planes.Select(p => s.Moved(p))];
+        public static IReadOnlyList<T> operator *(IEnumerable<Frame3D> frames, T s) => [.. frames.Select(p => s.Moved(p))];
     }
 }
 
@@ -324,7 +324,7 @@ public static class ModelShapeOperations
 
         /// <summary>
         /// A copy rotated about <paramref name="axis"/> by <paramref name="angle"/>. With <paramref name="transformGeometry"/>
-        /// the geometry is regenerated instead of just changing the location.
+        /// the geometry is regenerated instead of just changing the placement.
         /// </summary>
         public T Rotated(Axis3D axis, Angle angle, bool transformGeometry = false)
         {
@@ -336,7 +336,7 @@ public static class ModelShapeOperations
 
         /// <summary>
         /// A copy moved by <paramref name="vector"/>. With <paramref name="transformGeometry"/> the geometry is regenerated instead
-        /// of just changing the location.
+        /// of just changing the placement.
         /// </summary>
         public T Translated(Vector3D vector, bool transformGeometry = false)
         {
@@ -392,30 +392,30 @@ public static class ModelShapeOperations
         /// <summary>A copy marked (or not) as construction geometry.</summary>
         public T WithForConstruction(bool forConstruction = true) => (T)shape.WithForConstructionCore(forConstruction);
 
-        /// <summary>The object moved by a location (build123d's <c>location * shape</c>).</summary>
-        public static T operator *(Placement location, T s) => s.Moved(location);
+        /// <summary>The object moved by a placement (build123d's <c>placement * shape</c>).</summary>
+        public static T operator *(Placement placement, T s) => s.Moved(placement);
 
         /// <summary>The object moved onto a plane (build123d's <c>plane * shape</c>).</summary>
-        public static T operator *(Frame3D plane, T s) => s.Moved(plane);
+        public static T operator *(Frame3D frame, T s) => s.Moved(frame);
 
         /// <summary>
-        /// A copy of the object moved by each location: a pattern, one step that made every copy, each remembering what it
+        /// A copy of the object moved by each placement: a pattern, one step that made every copy, each remembering what it
         /// copies (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/> with <see cref="MadeByIncluding.Copies"/>).
-        /// A list of one location is a pattern of one copy, credited to the pattern; one location alone moves the object
-        /// (<c>location * part</c>), which stays what its step made. Each copy is the object moved, as a move makes it, so it
+        /// A list of one placement is a pattern of one copy, credited to the pattern; one placement alone moves the object
+        /// (<c>placement * part</c>), which stays what its step made. Each copy is the object moved, as a move makes it, so it
         /// answers "derived from" as a moved copy does (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).
         /// </summary>
-        public static IReadOnlyList<T> operator *(IEnumerable<Placement> locations, T s)
+        public static IReadOnlyList<T> operator *(IEnumerable<Placement> placements, T s)
         {
             var step = new HistoryStep("Pattern");
-            return [.. locations.Select(l => (T)s.Moved(l).CopiedBy(step))];
+            return [.. placements.Select(l => (T)s.Moved(l).CopiedBy(step))];
         }
 
-        /// <summary>A copy of the object moved onto each plane: a pattern, as for locations.</summary>
-        public static IReadOnlyList<T> operator *(IEnumerable<Frame3D> planes, T s)
+        /// <summary>A copy of the object moved onto each plane: a pattern, as for placements.</summary>
+        public static IReadOnlyList<T> operator *(IEnumerable<Frame3D> frames, T s)
         {
             var step = new HistoryStep("Pattern");
-            return [.. planes.Select(p => (T)s.Moved(p).CopiedBy(step))];
+            return [.. frames.Select(p => (T)s.Moved(p).CopiedBy(step))];
         }
     }
 }

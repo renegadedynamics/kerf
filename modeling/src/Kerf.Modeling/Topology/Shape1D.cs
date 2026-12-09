@@ -202,7 +202,7 @@ public static partial class Shape1DExtensions
             }
         }
 
-        // ---- Locations ----
+        // ---- Placements ----
 
         /// <summary>The local coordinate system at a position along the curve: x along the normal, z along the tangent.</summary>
         /// <param name="distance">Normalised parameter, or length.</param>
@@ -256,7 +256,7 @@ public static partial class Shape1DExtensions
             return [.. curve.Frames([.. parameters], Shape1DExtensions.Law(frameMode)).Select(f => self.FrameLocation(f, xDirection))];
         }
 
-        /// <summary>The Location of a frame on the curve: at its point, its Z along the tangent.</summary>
+        /// <summary>The Placement of a frame on the curve: at its point, its Z along the tangent.</summary>
         private Placement FrameLocation(CurveFrame frame, Vector3D? xDir)
         {
             var (pnt, tangent, normal, _) = frame;
@@ -274,7 +274,7 @@ public static partial class Shape1DExtensions
                 catch (Exception e) when (Diagnostic.IsKernelFailure(e) && Diagnostic.FromException(e).Code.Value == "engine.construction-error")
                 {
                     throw new ArgumentException(
-                        $"Unable to create location with given x_dir {x.Describe()}. x_dir must be perpendicular to shape's tangent {tangent.Describe()}.", e);
+                        $"Unable to create placement with given x_dir {x.Describe()}. x_dir must be perpendicular to shape's tangent {tangent.Describe()}.", e);
                 }
             }
             else
@@ -283,11 +283,11 @@ public static partial class Shape1DExtensions
                 var ax3 = new CoordinateSystem(pnt, zDir, nd);
                 trsf = trsf.WithChangeOfCoordinates(ax3, target);
             }
-            Placement loc = Placement.FromTransform(trsf);
+            var loc = Placement.FromTransform(trsf);
             return self.IsForward ? loc : Placement.FromFrame(loc.Frame.Reversed());
         }
 
-        /// <summary>Locations evenly spread along the curve, from <paramref name="start"/> to <paramref name="stop"/>.</summary>
+        /// <summary>Placements evenly spread along the curve, from <paramref name="start"/> to <paramref name="stop"/>.</summary>
         /// <param name="count">How many (two or more).</param>
         /// <param name="start">Where to start, as a parameter.</param>
         /// <param name="stop">Where to stop, as a parameter.</param>
@@ -296,8 +296,8 @@ public static partial class Shape1DExtensions
         {
             if (count < 2)
                 throw new ArgumentException("count must be two or greater", nameof(count));
-            var locations = self.Placements(Enumerable.Range(0, count).Select(i => start + i * (stop - start) / (count - 1)));
-            return positionsOnly ? [.. locations.Select(l => l.WithEulerAngles(Angle.FromDegrees((new Vector3D(0, 0, 0)).X), Angle.FromDegrees((new Vector3D(0, 0, 0)).Y), Angle.FromDegrees((new Vector3D(0, 0, 0)).Z)))] : locations;
+            var placements = self.Placements(Enumerable.Range(0, count).Select(i => start + i * (stop - start) / (count - 1)));
+            return positionsOnly ? [.. placements.Select(l => l.WithEulerAngles(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(0)))] : placements;
         }
 
         // ---- Geometry ----
@@ -418,12 +418,12 @@ public static partial class Shape1DExtensions
             }
         }
 
-        /// <summary>A line on <paramref name="frame"/> (default XY) of a given length, perpendicular to and centred on the curve at a position.</summary>
+        /// <summary>A line on <paramref name="frame"/> (default XY) of a given length, perpendicular to and centered on the curve at a position.</summary>
         public Edge PerpendicularLine(double length, double parameter, Frame3D? frame = null)
         {
             Frame3D planeFrame = frame ?? Frame3D.XY;
             var start = self.PositionAt(parameter);
-            Frame3D local = Frame3D.At(start, self.TangentAt(parameter), planeFrame.ZDirection);
+            var local = Frame3D.At(start, self.TangentAt(parameter), planeFrame.ZDirection);
             return Edge.MakeLine(start + local.YDirection * length / 2, start - local.YDirection * length / 2);
         }
 

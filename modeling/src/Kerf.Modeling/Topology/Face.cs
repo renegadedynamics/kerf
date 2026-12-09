@@ -110,11 +110,11 @@ public static partial class FaceExtensions
                 foreach (var crossDir in crossDirs)
                 {
                     // Split the face along the candidate axis and flip the top over
-                    Frame3D splitPlane = FrameExtensions.Create(cog, crossDir, crossDir.Cross(normal));
+                    var splitPlane = FrameExtensions.Create(cog, crossDir, crossDir.Cross(normal));
                     var (top, bottom) = self.SplitBoth(splitPlane);
                     if (top.Count == 0 || bottom.Count == 0 || top.Count != bottom.Count)
                         continue;
-                    Axis3D axis = Axis3D.Through(cog, crossDir);
+                    var axis = Axis3D.Through(cog, crossDir);
                     var bottomList = bottom.OrderBy(axis);
                     var flipped = new ShapeList<Shape>(top.Select(f => f.Mirrored(splitPlane))).OrderBy(axis);
                     var bottomArea = bottomList.Sum(f => f.Area);
@@ -140,7 +140,7 @@ public static partial class FaceExtensions
             }
         }
 
-        /// <summary>The location at the centre of the face, normal to it.</summary>
+        /// <summary>The placement at the center of the face, normal to it.</summary>
         public Placement CenterPlacement
         {
             get
@@ -248,9 +248,9 @@ public static partial class FaceExtensions
         /// Whether the face is planar, even though its geometry type may not be Plane, and its plane if so (before 0.11,
         /// <c>IsPlanar</c>, a <c>Plane?</c>).
         /// </summary>
-        public bool TryGetPlane([NotNullWhen(true)] out Frame3D? plane)
+        public bool TryGetPlane([NotNullWhen(true)] out Frame3D? frame)
         {
-            plane = null;
+            frame = null;
             if (self.IsEmpty)
                 return false;
             self.TryGetSurface(out var surface);
@@ -259,12 +259,12 @@ public static partial class FaceExtensions
             var position = pln.CoordinateSystem;
             if (!position.IsRightHanded)
             {
-                // A left-handed plane was returned
+                // A left-handed frame was returned
                 var ax2 = position.Frame;
                 var ax3 = new CoordinateSystem(ax2);
                 pln = new Plane3D(ax3);
             }
-            plane = Frame3D.Of(pln);
+            frame = Frame3D.Of(pln);
             return true;
         }
 
@@ -487,27 +487,27 @@ public static partial class FaceExtensions
         }
 
         /// <summary>
-        /// The location on the surface at normalised (u, v): its origin on the surface, z along the face's normal, and x
+        /// The placement on the surface at normalized (u, v): its origin on the surface, z along the face's normal, and x
         /// along <paramref name="xDirection"/> or else the u tangent.
         /// </summary>
         public Placement PlacementAt(double u, double v, Vector3D? xDirection = null)
         {
-            self.NeedsGeometry("location");
+            self.NeedsGeometry("placement");
             var (uMin, uMax, vMin, vMax) = self.UVBounds();
-            return self.LocationAtParameters(uMin + u * (uMax - uMin), vMin + v * (vMax - vMin), xDirection);
+            return self.PlacementAtParameters(uMin + u * (uMax - uMin), vMin + v * (vMax - vMin), xDirection);
         }
 
-        /// <summary>The location on the surface at the point nearest <paramref name="surfacePoint"/> (default the middle of the face).</summary>
+        /// <summary>The placement on the surface at the point nearest <paramref name="surfacePoint"/> (default the middle of the face).</summary>
         public Placement PlacementAt(Point3D? surfacePoint = null, Vector3D? xDirection = null)
         {
-            self.NeedsGeometry("location");
+            self.NeedsGeometry("placement");
             if (surfacePoint is null)
                 return self.PlacementAt(0.5, 0.5, xDirection);
             var (u, v) = self.NearestParameters(surfacePoint.Value);
-            return self.LocationAtParameters(u, v, xDirection);
+            return self.PlacementAtParameters(u, v, xDirection);
         }
 
-        private Placement LocationAtParameters(double u, double v, Vector3D? xDir)
+        private Placement PlacementAtParameters(double u, double v, Vector3D? xDir)
         {
             var d = self.AsSurface().Derivatives(u, v, 1);
             var (pnt, du, dv) = (d.Point, d.DerivativeU, d.DerivativeV);

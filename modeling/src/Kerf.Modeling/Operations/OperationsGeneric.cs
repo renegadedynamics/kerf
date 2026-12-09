@@ -534,7 +534,7 @@ public static partial class Operations
         using var log = HistoryLog.Open();
         log.Bring(given);
         var objectList = objects.ToList();
-        Frame3D plane = about ?? Frame3D.XZ;
+        var plane = about ?? Frame3D.XZ;
         var mirrored = objectList.Select(o => o.Mirrored(plane)).ToList();
         return OfInputDimension(objectList, mirrored).MadeBy(Recorded(objectList, mirrored), CreditRule.CopyAll, "Mirror");
     }
@@ -693,7 +693,7 @@ public static partial class Operations
         var newWires = new List<Shape>();
         if (edges.Count > 0)
         {
-            // The line itself is offset, not a copy made from its ends: its location says which plane it was drawn on
+            // The line itself is offset, not a copy made from its ends: its placement says which plane it was drawn on
             var offsetLine = edges.Count == 1 && edges[0].GeomType == GeometryKind.Line
                 ? edges[0].Offset2D(amount, kind, side, closed)
                 : Wire.Make(edges).Offset2D(amount, kind, side, closed);
@@ -916,7 +916,7 @@ public static partial class Operations
     // ---- scale ----
 
     /// <summary>
-    /// The objects scaled by a factor, about <paramref name="center"/> or, by default, each object's location. A compound
+    /// The objects scaled by a factor, about <paramref name="center"/> or, by default, each object's placement. A compound
     /// of one object is unwrapped one level (build123d's <c>unwrap(fully=False)</c>).
     /// </summary>
     /// <returns>A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound.</returns>
@@ -926,7 +926,7 @@ public static partial class Operations
 
     /// <summary>
     /// The objects scaled by a factor along each axis, about <paramref name="center"/> or, by default, each object's
-    /// location. Scaling unevenly may change the type of the geometry (a line or circle to a B-spline).
+    /// placement. Scaling unevenly may change the type of the geometry (a line or circle to a B-spline).
     /// </summary>
     /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
     public static ModelShape Scale(IEnumerable<Shape> shapes, Vector3D by, Point3D? center = null) =>
@@ -961,7 +961,7 @@ public static partial class Operations
     public static Result<ModelShape> Split(IEnumerable<Shape> shapes, Frame3D? bisectBy = null, Keep keep = Keep.Top)
     {
         ArgumentNullException.ThrowIfNull(shapes);
-        Frame3D plane = bisectBy ?? Frame3D.XZ;
+        var plane = bisectBy ?? Frame3D.XZ;
         return Failures.TryWarned(null, () => SplitCore(shapes, keep, null, o => o.Split(plane, keep), o => o.SplitBoth(plane)));
     }
 
@@ -1021,7 +1021,7 @@ public static partial class Operations
                 // (whose surface's sides can't be told reliably): that fails, never dropped or kept as if split. One wholly on a
                 // side of a planar splitter's plane (touching it included) is kept whole, or left out, by that side, with a
                 // warning that nothing was cut
-                Frame3D? planar = PlaneOf(by);
+                var planar = PlaneOf(by);
                 var pieces = TopoUtil.TopLevelShapes(TopoUtil.Downcast(obj));
                 for (int n = 0; n < pieces.Count; n++)
                 {
@@ -1118,7 +1118,7 @@ public static partial class Operations
         var faces = splitter.Faces();
         if (faces.Count == 0 || faces.Any(f => !f.TryGetPlane(out _)))
             return null;
-        Frame3D plane = Frame3D.Of(faces[0]);
+        var plane = Frame3D.Of(faces[0]);
         return faces.All(f => Math.Abs(plane.ToLocalCoordinates(f.Center()).Z) <= Constants.Tolerance && Frame3D.Of(f).ZDirection.ToVector().Cross(plane.ZDirection).Magnitude <= 1e-9)
             ? plane : null;
     }

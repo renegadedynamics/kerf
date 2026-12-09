@@ -31,7 +31,7 @@ var sketch = ConstrainedSketch.OnFace(top)
     .Length("w", "a", 10).Length("h", "b", 5);
 
 var hole = (SketchCircle)sketch.Entity("hole");
-Point3D centre = sketch.Frame.FromLocalCoordinates(new Point3D(hole.Center.X, hole.Center.Y, 0));
+Point3D center = sketch.Frame.FromLocalCoordinates(new Point3D(hole.Center.X, hole.Center.Y, 0));
 Console.WriteLine($"1 the hole projected: centre ({centre.X:F3}, {centre.Y:F3}, {centre.Z:F3}), radius {hole.Radius:F3}, reference {hole.IsReference} (guide: (20, 15, 10), 4, True)");
 
 SketchSolution solution = sketch.Solve().Value;

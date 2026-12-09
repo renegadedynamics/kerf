@@ -175,7 +175,7 @@ public class IntroductoryExamplesTests
         var last = ex11.Edges();
         ex11 -= new Hole(Width / 4, depth: Thickness);
         ex11 = Fillet(ex11, ex11.Edges().Except(last).OrderBy(Axis3D.ZAxis).Last(), 2).Value;
-        Frame3D plane = Frame3D.Of(ex11.Faces().OrderBy(Axis3D.ZAxis).Last());
+        var plane = Frame3D.Of(ex11.Faces().OrderBy(Axis3D.ZAxis).Last());
         var polygons = new Sketch().Add(new GridPlacements(Length / 2, Width / 2, 2, 2)
             .Select(loc => (Shape)(Placement.FromFrame(plane) * loc * new RegularPolygon(5, 5)))).Value;
         ex11 -= Extrude(polygons, -Thickness).Value;
@@ -197,7 +197,7 @@ public class IntroductoryExamplesTests
     {
         double a = 40, b = 4;
         Shape ex13 = new Cylinder(50, 10);
-        Frame3D plane = Frame3D.Of(ex13.Faces().OrderBy(Axis3D.ZAxis).Last());
+        var plane = Frame3D.Of(ex13.Faces().OrderBy(Axis3D.ZAxis).Last());
         ex13 -= (Placement.FromFrame(plane) * (new PolarPlacements(a, 4))).Select(loc => (Shape)(loc * new CounterSinkHole(b, 2 * b, depth: 10)));
         ex13 -= (Placement.FromFrame(plane) * (new PolarPlacements(a, 4, startAngle: Angle.FromDegrees(45), sweepAngle: Angle.FromDegrees(360))))
             .Select(loc => (Shape)(loc * new CounterBoreHole(b, 2 * b, b, depth: 10)));
@@ -281,7 +281,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex20()
     {
         Shape ex20 = new Box(Length, Width, Thickness);
-        Frame3D plane = Frame3D.Of(ex20.Faces().OrderBy(Axis3D.XAxis).First()).Offset(2 * Thickness);
+        var plane = Frame3D.Of(ex20.Faces().OrderBy(Axis3D.XAxis).First()).Offset(2 * Thickness);
         ex20 += Extrude(plane * new Circle(Width / 3), Width).Value;
         return ex20;
     }
@@ -291,7 +291,7 @@ public class IntroductoryExamplesTests
     {
         double width = 10.0, length = 60.0;
         Shape ex21 = Extrude(new Circle(width / 2), length).Value;
-        Frame3D plane = Frame3D.At(ex21.Center(), zDirection: new Vector3D(-1, 0, 0));
+        var plane = Frame3D.At(ex21.Center(), zDirection: new Vector3D(-1, 0, 0));
         ex21 += plane * Extrude(new Circle(width / 2), length).Value;
         return ex21;
     }
@@ -300,7 +300,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex22()
     {
         Shape ex22 = new Box(Length, Width, Thickness);
-        Placement plane = Placement.FromFrame(Frame3D.Of(ex22.Faces().GroupBy(Axis3D.ZAxis)[0][0])) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(50), Angle.FromDegrees(0));
+        var plane = Placement.FromFrame(Frame3D.Of(ex22.Faces().GroupBy(Axis3D.ZAxis)[0][0])) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(50), Angle.FromDegrees(0));
         var holes = new Sketch().Add(new GridPlacements(Length / 4, Width / 4, 2, 2)
             .Select(loc => (Shape)(plane * loc * new Circle(Thickness / 4)))).Value;
         ex22 -= Extrude(holes, -100, new ModelExtrudeOptions { BothDirections = true }).Value;
@@ -322,7 +322,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex24()
     {
         Shape ex24 = new Box(Length, Length, Thickness);
-        Frame3D plane = Frame3D.Of(ex24.Faces().OrderBy(Axis3D.ZAxis).Last());
+        var plane = Frame3D.Of(ex24.Faces().OrderBy(Axis3D.ZAxis).Last());
         var faces = new Sketch().Add([plane * new Circle(Length / 3), plane.Offset(Length / 2) * new Rectangle(Length / 6, Width / 6)]).Value;
         ex24 += Loft([faces]).Value;
         return ex24;
@@ -426,7 +426,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex35()
     {
         Shape ex35 = new Box(Length, Length, Thickness);
-        Frame3D plane = Frame3D.Of(ex35.Faces().OrderBy(Axis3D.ZAxis).Last());
+        var plane = Frame3D.Of(ex35.Faces().OrderBy(Axis3D.ZAxis).Last());
         Shape sk = new SlotCenterToCenter(Width / 2, 10);
         var ln = new RadiusArc(new Point3D(-Width / 2, 0, 0), new Point3D(0, Width / 2, 0), Width / 2);
         sk += new SlotCurve(ln.Edges()[0], Thickness);

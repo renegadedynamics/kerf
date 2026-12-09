@@ -211,7 +211,7 @@ public class EdgeTests
         var e3Trim = e3.TrimToLength(0, 7);
         Check.AlmostEqual(7, e3Trim.Length, 5);
 
-        Axis3D a4 = Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 1));
+        var a4 = Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 1));
         var e4Trim = Edge.FromAxis(a4).TrimToLength(0.5, 2);
         Check.AlmostEqual(2, e4Trim.Length, 5);
 

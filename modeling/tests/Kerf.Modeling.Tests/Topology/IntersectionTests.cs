@@ -851,7 +851,7 @@ public class ShellTangentTouchCoverageTests
         // don't reach the contact point
         double x = 1.0, y = 1.0, z = Math.Sqrt(2);
         var normal = new Vector3D(x, y, z).Normalized();
-        Frame3D tangentPlane = Frame3D.At(new Point3D(x, y, z), zDirection: new Vector3D(normal.X, normal.Y, normal.Z));
+        var tangentPlane = Frame3D.At(new Point3D(x, y, z), zDirection: new Vector3D(normal.X, normal.Y, normal.Z));
         return tangentPlane * B.Rectangle(0.1, 0.1);
     }
 

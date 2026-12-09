@@ -13,13 +13,13 @@ public static partial class VertexExtensions
 
         internal Vertex TopoVertex => (Vertex)self;
 
-        /// <summary>The X coordinate, including the vertex's Location.</summary>
+        /// <summary>The X coordinate, including the vertex's Placement.</summary>
         public double X { get { self.NeedsGeometry("position"); return self.Point.X; } }
 
-        /// <summary>The Y coordinate, including the vertex's Location.</summary>
+        /// <summary>The Y coordinate, including the vertex's Placement.</summary>
         public double Y { get { self.NeedsGeometry("position"); return self.Point.Y; } }
 
-        /// <summary>The Z coordinate, including the vertex's Location.</summary>
+        /// <summary>The Z coordinate, including the vertex's Placement.</summary>
         public double Z { get { self.NeedsGeometry("position"); return self.Point.Z; } }
 
         /// <summary>The coordinates of the vertex.</summary>

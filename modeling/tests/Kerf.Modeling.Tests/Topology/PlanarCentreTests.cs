@@ -8,7 +8,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
-/// <c>Center</c> and <c>Plane(face)</c> take a planar face's centre in closed form (decision 1894). Each figure here is worked out
+/// <c>Center</c> and <c>Plane(face)</c> take a planar face's center in closed form (decision 1894). Each figure here is worked out
 /// from the geometry by hand, and the integration has to agree to its own tolerance.
 /// </summary>
 public class PlanarCentreTests
@@ -17,12 +17,12 @@ public class PlanarCentreTests
 
     private static void AssertCentre(Face face, double x, double y, double z = 0, double tolerance = 1e-11)
     {
-        Point3D centre = face.Center();
-        Assert.True((centre - new Point3D(x, y, z)).Magnitude <= tolerance, $"{centre.X} {centre.Y} {centre.Z} against {x} {y} {z}");
-        Assert.True((Frame3D.Of(face).Origin - centre).Magnitude == 0, "A plane's origin is the centre");
+        Point3D center = face.Center();
+        Assert.True((center - new Point3D(x, y, z)).Magnitude <= tolerance, $"{center.X} {center.Y} {center.Z} against {x} {y} {z}");
+        Assert.True((Frame3D.Of(face).Origin - center).Magnitude == 0, "A plane's origin is the center");
 
         Point3D integrated = face.MassProperties(Dimension.Area, new MassOptions { Tolerance = 1e-9 }).CenterOfMass;
-        Assert.True((integrated - centre).Magnitude <= 1e-7, $"The integration's {integrated.X} {integrated.Y} {integrated.Z} against {centre.X} {centre.Y} {centre.Z}");
+        Assert.True((integrated - center).Magnitude <= 1e-7, $"The integration's {integrated.X} {integrated.Y} {integrated.Z} against {center.X} {center.Y} {center.Z}");
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class PlanarCentreTests
     {
         Face face = OneFace(new Rectangle(80, 60) - Placement.Translation(20, 0.0) * new Circle(10));
         Point3D here = face.Center();
-        Placement move = Placement.FromFrame(Frame3D.At(new Point3D(1000, -2000, 500), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)));
+        var move = Placement.FromFrame(Frame3D.At(new Point3D(1000, -2000, 500), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)));
         Face moved = ((Face)face.Moved(move));
         Point3D expected = (move * Placement.At(here)).Origin;
         Assert.True((moved.Center() - expected).Magnitude <= 1e-10);

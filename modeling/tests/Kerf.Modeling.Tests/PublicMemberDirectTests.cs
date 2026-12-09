@@ -103,7 +103,7 @@ public class PublicMemberDirectTests
     [Fact]
     public void A_plane_gives_the_frame_it_stands_on()
     {
-        Frame3D aPlane = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
+        var aPlane = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
         Frame3D aFrame = aPlane;
         Check.Near(new Point3D(1, 2, 3), aFrame.Origin);
         Check.Near(new Vector3D(0, 1, 0), new Vector3D(aFrame.XDirection));
@@ -113,8 +113,8 @@ public class PublicMemberDirectTests
     [Fact]
     public void The_location_between_planes_rewrites_coordinates_in_one_as_coordinates_in_the_other()
     {
-        Frame3D aFrom = Frame3D.At(new Point3D(1, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
-        Frame3D aTo = Frame3D.At(new Point3D(0, 5, 0), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
+        var aFrom = Frame3D.At(new Point3D(1, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        var aTo = Frame3D.At(new Point3D(0, 5, 0), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
         Placement aMove = aFrom.PlacementTo(aTo);
         // (1, 0, 0) on the first plane is the world's (2, 0, 0), which on the second plane is (-5, -2, 0)
         Check.Near(new Point3D(-5, -2, 0), (aMove * Placement.At(new Point3D(1, 0, 0))).Origin);
@@ -137,7 +137,7 @@ public class PublicMemberDirectTests
     [Fact]
     public void Points_and_vectors_project_on_planes_and_lines()
     {
-        Frame3D aPlane = Frame3D.At(new Point3D(0, 0, 2), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        var aPlane = Frame3D.At(new Point3D(0, 0, 2), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
         Check.Near(new Point3D(3, 4, 2), new Point3D(3, 4, 5).ProjectToPlane(aPlane));
         Check.Near(new Vector3D(3, 3, 0), new Vector3D(1, 5, 7).ProjectToLine(new Vector3D(1, 1, 0)));
     }

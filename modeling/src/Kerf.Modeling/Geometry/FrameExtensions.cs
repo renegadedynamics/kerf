@@ -4,7 +4,7 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The modelling layer's conveniences on the kernel's <see cref="Frame3D"/>, the right-handed frame a 2D sketch, a section or
+/// The modeling layer's conveniences on the kernel's <see cref="Frame3D"/>, the right-handed frame a 2D sketch, a section or
 /// a mirror is placed on (unit R2, decision 45001: the layer's <c>Plane</c> merged into it).
 /// </summary>
 /// <remarks>
@@ -19,7 +19,7 @@ namespace Kerf.Modeling;
 /// <item><term>Back</term><description>-x, +z, +y</description></item>
 /// <item><term>Left</term><description>-y, +z, -x</description></item>
 /// <item><term>Bottom</term><description>+x, -y, -z</description></item>
-/// <item><term>Isometric</term><description>+x+y, -x+y+2z, +x-y+z (normalised)</description></item>
+/// <item><term>Isometric</term><description>+x+y, -x+y+2z, +x-y+z (normalized)</description></item>
 /// </list>
 /// <c>==</c> on frames is exact; <see cref="IsNear"/> is the layer's equality, origin and X and Z directions rounded to
 /// five decimal places.
@@ -38,7 +38,7 @@ public static class FrameExtensions
             => Build(origin, xDirection is { } x ? NormalizedArgument(x) : null, zDirection is { } z ? NormalizedArgument(z) : new Vector3D(0, 0, 1));
 
         /// <summary>
-        /// The frame of a planar face: at its centre of mass, normal to it where it is nearest the origin, with X along the
+        /// The frame of a planar face: at its center of mass, normal to it where it is nearest the origin, with X along the
         /// surface's own X direction (or <paramref name="xDirection"/>).
         /// </summary>
         /// <exception cref="ArgumentException">The face isn't planar.</exception>
@@ -238,7 +238,7 @@ public static class FrameExtensions
         }
 
         /// <summary>True if the two are the same to five decimal places, in origin, X direction and Z direction: the
-        /// modelling layer's equality of frames (<c>==</c> is exact).</summary>
+        /// modeling layer's equality of frames (<c>==</c> is exact).</summary>
         public bool IsNear(Frame3D other) => frame.Key == other.Key;
 
         internal ((double, double, double), (double, double, double), (double, double, double)) Key
@@ -256,7 +256,7 @@ public static class FrameExtensions
     }
 
     /// <summary>
-    /// A frame from directions used as given: build123d's keyword-argument construction. <see cref="At"/> normalises its
+    /// A frame from directions used as given: build123d's keyword-argument construction. <see cref="At"/> normalizes its
     /// directions once more first, as build123d's positional one does.
     /// </summary>
     internal static Frame3D Create(Point3D origin, Vector3D? xDirection, Vector3D zDirection) => Build(origin, xDirection, zDirection);

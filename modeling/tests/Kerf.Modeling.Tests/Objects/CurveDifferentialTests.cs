@@ -88,7 +88,7 @@ public class CurveDifferentialTests
         Check.AlmostEqual(new Point3D(-1.455, -5.794785, 0), Xy(40), 6);
 
         // The common plane that follows from it
-        Frame3D plane = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).CommonPlane(new Spline([new Point3D(15, 5, 0), new Point3D(5, 0, 0), new Point3D(15, -5, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]))!.Value;
+        var plane = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).CommonPlane(new Spline([new Point3D(15, 5, 0), new Point3D(5, 0, 0), new Point3D(15, -5, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]))!.Value;
         Check.AlmostEqual(new Vector3D(0, 0, -1), plane.ZDirection);
         Check.AlmostEqual(new Vector3D(-1, 0, 0), plane.XDirection);
         Check.AlmostEqual(new Point3D(2.75, 0, 0), plane.Origin);

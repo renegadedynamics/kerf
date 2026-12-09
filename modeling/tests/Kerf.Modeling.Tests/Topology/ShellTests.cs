@@ -125,7 +125,7 @@ public class ShellTests
     public void LocationAt()
     {
         var shell = Solid.MakeCylinder(1, 2).SingleShell();
-        Placement topCenter = shell.PlacementAt(new Point3D(0, 0, 2));
+        var topCenter = shell.PlacementAt(new Point3D(0, 0, 2));
         Check.AlmostEqual(new Point3D(0, 0, 2), topCenter.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), Axis3D.Through(topCenter.Frame.Origin, topCenter.Frame.ZDirection).Direction, 5);
         Check.AlmostEqual(new Vector3D(1, 0, 0), Axis3D.Through(topCenter.Frame.Origin, topCenter.Frame.XDirection).Direction, 5);

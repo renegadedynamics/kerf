@@ -43,7 +43,7 @@ public class AngleUnitTests
             }
         }
 
-        Assert.DoesNotContain(typeof(Axis3D).Assembly.GetTypes().SelectMany(t => t.GetMethods()), m => m.Name.Contains("InDegrees", StringComparison.Ordinal));
+        Assert.DoesNotContain(typeof(FrameExtensions).Assembly.GetTypes().SelectMany(t => t.GetMethods()), m => m.Name.Contains("InDegrees", StringComparison.Ordinal));
     }
 
     [Fact]

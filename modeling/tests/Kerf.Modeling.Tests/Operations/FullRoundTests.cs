@@ -316,7 +316,7 @@ public class FullRoundTests(ITestOutputHelper output)
     public void An_elliptical_end_by_Newtons_method()
     {
         const double x0 = 2, a = 1, b = 2;
-        Frame3D plane = Frame3D.At(new Point3D(x0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        var plane = Frame3D.At(new Point3D(x0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
         var end = Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(-30), Angle.FromDegrees(30));
         var (p1, p2) = (end.PositionAt(0), end.PositionAt(1));
         var face = MakeFace([end, Edge.MakeLine(p2, P(0, p2.Y)), Edge.MakeLine(P(0, p2.Y), P(0, p1.Y)), Edge.MakeLine(P(0, p1.Y), p1)]).Value;
@@ -455,7 +455,7 @@ public class FullRoundTests(ITestOutputHelper output)
     public void Holes_the_round_would_cut_away_are_refused()
     {
         var outer = Wire.MakePolygon([P(-17, -5), P(17, -5), P(17, 5), P(-17, 5)], close: true);
-        Sketch With(Point3D centre, double radius) => new([Face.Make(outer, [Wire.MakeCircle(radius, Frame3D.At(centre)).Reversed()])]);
+        Sketch With(Point3D center, double radius) => new([Face.Make(outer, [Wire.MakeCircle(radius, Frame3D.At(center)).Reversed()])]);
         Edge End(Sketch f) => f.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().X + 17) < 1e-9);
 
         var corner = With(new Point3D(-16.5, 4.5, 0), 0.2);
@@ -681,7 +681,7 @@ public class FullRoundTests(ITestOutputHelper output)
             AssertNearFarEnds($"elliptical sides at {s}", delta =>
             {
                 double a = 5 * s, b = 7 * s, yc = -2.5 * s, yt = 2.5 * s, yb = yc + delta;
-                Frame3D plane = Frame3D.At(new Point3D(0, yc, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+                var plane = Frame3D.At(new Point3D(0, yc, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
                 double tt = Math.Asin((yt - yc) / b) * 180 / Math.PI, tb = Math.Asin((yb - yc) / b) * 180 / Math.PI;
                 return (Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(tb), Angle.FromDegrees(tt)), Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(180 - tt), Angle.FromDegrees(180 - tb)));
             }, 5 * s, offsets);

@@ -218,7 +218,7 @@ public sealed partial class SketchSolution
         double mx = ellipse.MajorAxisEnd.X - ellipse.Center.X, my = ellipse.MajorAxisEnd.Y - ellipse.Center.Y;
         double a = Math.Sqrt(mx * mx + my * my), b = ellipse.MinorRadius;
         var xDir = Frame.XDirection * (mx / a) + Frame.YDirection * (my / a);
-        Frame3D plane = Frame3D.At(Global(Frame, ellipse.Center), xDir, Frame.ZDirection);
+        var plane = Frame3D.At(Global(Frame, ellipse.Center), xDir, Frame.ZDirection);
         if (arc is null)
             return Kerf.Topology.Edge.MakeEllipse(a, b, plane);
         return Kerf.Topology.Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(Parameter(arc.Start)), Angle.FromDegrees(Parameter(arc.End)));

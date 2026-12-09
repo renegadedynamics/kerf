@@ -47,7 +47,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `location.position`, `.orientation` | `placement.Origin`, `placement.ToEulerAngles()` (three `Angle`s) |
 | `location.position = …`, `.orientation = …` | `WithOrigin(…)`, `WithEulerAngles(x, y, z)`; on a shape `WithPosition(…)`, `WithEulerAngles(…)` |
 | `location == other` (rounded to five places) | `placement.IsNear(other)` (`==` is exact); `PlacementComparer.Near` for sets |
-| `location ** n` | `location.Power(n)` |
+| `location ** n` | `placement.Power(n)` |
 | `location.wrapped` | the placement itself; `placement.Transform` (a `Transform3D`) |
 | `RotationLike` tuples, `rotation=(x, y, z)` | `Placement.Rotation(Angle.FromDegrees(x), …)` |
 | `Plane(origin, x_dir, z_dir)` | `Frame3D.At(origin, xDir, zDir)` (the kernel's `Frame3D`; there is no `Plane` type) |
@@ -56,8 +56,8 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `Plane.XY`, `.XZ`, `.back`, `.isometric`, … | `Frame3D.XY`, `Frame3D.XZ`, `Frame3D.Back`, `Frame3D.Isometric`, …; `Plane.top`, `.front` and `.right` are `XY`, `XZ` and `YZ` |
 | `plane == other` (rounded to five places) | `frame.IsNear(other)` (`==` is exact) |
 | `plane.origin = …`, `.x_dir = …`, `.y_dir = …` | `WithOrigin(…)`, `WithXDirection(…)`, `WithYDirection(…)` |
-| `plane.move(loc)` | `plane.Moved(loc)` |
-| `plane.wrapped`, `.to_gp_ax3()`, `.to_gp_ax2()` | `ToPlane3D()`, `ToCoordinateSystem()`, `ToFrame3D()` |
+| `plane.move(loc)` | `frame.Moved(placement)` |
+| `plane.wrapped`, `.to_gp_ax3()`, `.to_gp_ax2()` | the frame itself (a `Frame3D`); `new CoordinateSystem(frame)`, `new Plane3D(new CoordinateSystem(frame))` |
 | `plane.shift_origin((x, y))` (local coordinates) | `ShiftOriginBy(x, y)`; `ShiftOrigin(point)` takes a global point |
 | `Matrix([[…], …])` | `GeneralTransform3D.FromValues(new double[,] { … })`, with `TransformExtensions` (unit 10Q2) |
 | `matrix[r, c]`, `a * b` | `matrix.At(r, c)`, from zero; `a.Compose(b)` |
@@ -163,8 +163,8 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `chamfer`/`fillet` of edges, of vertices | `Part`, and `ModelShape` (a `Sketch` or `Curve`) |
 | (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { TightCorners = TightCorners.Collapse })`: a chamfer past corners tighter than its length, collapsing them to points (the kernel's `docs/chamfer-corners.md`) |
 | (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { Timeout = TimeSpan.FromMinutes(2) })`: the time Kerf's own construction may take where OCCT's chamfer fails (20 s by default; `Timeout.InfiniteTimeSpan` for none; the guide's section 5) |
-| (none: build123d has no equivalent; a Kerf addition) | `MakeRegions(curves, plane)`: a face for every bounded region of curves in one plane, crossing, overlapping or with tails, as Fusion's profiles, in a stable order; a `Result<Sketch>` warning of curves that enclose nothing (the guide's section 3) |
-| (none: build123d has no constraint solver; a Kerf addition) | `Kerf.Sketching`, a package of its own over Kerf.Modeling: `new ConstrainedSketch(plane)`, its points, lines, circles and arcs drawn roughly with ids, constraints and driving or driven dimensions, then `Solve()`, a `Result<SketchSolution>` whose `Edges()` `MakeFace` and `MakeRegions` take (the guide's section 10) |
+| (none: build123d has no equivalent; a Kerf addition) | `MakeRegions(curves, frame)`: a face for every bounded region of curves in one plane, crossing, overlapping or with tails, as Fusion's profiles, in a stable order; a `Result<Sketch>` warning of curves that enclose nothing (the guide's section 3) |
+| (none: build123d has no constraint solver; a Kerf addition) | `Kerf.Sketching`, a package of its own over Kerf.Modeling: `new ConstrainedSketch(frame)`, its points, lines, circles and arcs drawn roughly with ids, constraints and driving or driven dimensions, then `Solve()`, a `Result<SketchSolution>` whose `Edges()` `MakeFace` and `MakeRegions` take (the guide's section 10) |
 | `project(points, workplane)` | `ProjectPoints(points, workplane)`, returning the points |
 | `make_face(edges)` | `MakeFace(edges)`: one face from one closed loop; a curve given that isn't part of the face (a line across it, a tail, a second loop) throws `ModelingException` with `modeling.curves-left-out`, where build123d keeps the first wire and drops the rest silently (decision 2471). Faces from any set of curves: `MakeRegions` |
 | `full_round` (scipy's Voronoi) | `FullRound`: the exact circle touching the edge and both neighbours (closed form for lines and arcs, Newton's method from the Voronoi estimate for other curves), where build123d's is the Voronoi estimate itself; refused with `modeling.no-solution` where no such circle fits (kernel decision 2749) |

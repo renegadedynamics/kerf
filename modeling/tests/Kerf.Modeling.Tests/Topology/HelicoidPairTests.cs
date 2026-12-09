@@ -20,7 +20,7 @@ public class HelicoidPairTests
     // An annulus square to the axis at a height, radii 0.5 to 5.9: its edges are two circles far from the flank
     private static Shape Annulus(double z)
     {
-        Frame3D plane = Frame3D.At(new Point3D(0, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        var plane = Frame3D.At(new Point3D(0, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
         return Face.Make(Wire.Make([Edge.MakeCircle(5.9, plane)]), [Wire.Make([Edge.MakeCircle(0.5, plane)])]);
     }
 
@@ -89,7 +89,7 @@ public class HelicoidPairTests
     {
         // Decision 2752: a plane along the axis 10 from it, its nearest point to the flank the flank's outermost (radius 4,
         // at angle 0, which it faces): 6
-        Frame3D side = Frame3D.At(new Point3D(10, 0, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
+        var side = Frame3D.At(new Point3D(10, 0, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
         Shape wall = Face.MakeRect(20, 20, side);
         // Searched up to the flank's boundary's distance, 6 (its nearest is on its outer helix's middle): proved no nearer
         // than it to the tolerance, by the plane's distance from the flank's strip, and never further

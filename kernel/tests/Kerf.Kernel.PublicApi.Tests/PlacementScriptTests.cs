@@ -34,12 +34,31 @@ public class PlacementScriptTests
         Assert.True(Identity.IsIdentity);
         Assert.True(default(Placement).IsIdentity);
         Assert.Equal(Identity, default(Placement));
-        // A zero rotation moves nothing, but is a datum of its own, and its transformation's form is a rotation's: equality
-        // is exact, the form included, so it isn't equal to the identity
+        // A zero rotation or translation moves nothing: a datum of its own, so not the identity placement, but equal to it
         Assert.False(Rotation().IsIdentity);
-        Assert.Equal(Identity.Transform, Rotation().Transform, new TransformNear());
-        Assert.NotEqual(Identity, Rotation());
         Assert.False(Rotation(Axis3D.ZAxis, D(0)).IsIdentity);
+    }
+
+    [Fact]
+    public void Equal_placements_hash_alike_however_they_were_built()
+    {
+        // Equality compares what the placements do to a point, exactly, whatever the transformation's form (decision 45011)
+        Placement[] zero = [Identity, default, Translation(0, 0, 0), Rotation(Axis3D.ZAxis, D(0)), Rotation(), At(new Point3D(0, 0, 0)),
+                            Translation(1, 0, 0) * Translation(-1, 0, 0)];
+        foreach (Placement a in zero)
+        {
+            foreach (Placement b in zero)
+            {
+                Assert.True(a == b, $"{a} != {b}");
+                Assert.Equal(a.GetHashCode(), b.GetHashCode());
+            }
+        }
+
+        Assert.Single(new HashSet<Placement>(zero));
+        Assert.Equal(2, new HashSet<Placement> { Identity, Translation(0, 0, 1e-300) }.Count);
+        Assert.Single(new HashSet<Placement> { Translation(1, 2, 3), At(new Point3D(1, 2, 3)), Translation(1, 2, 3) });
+        // Exact: a turn computed near the identity is not the identity
+        Assert.NotEqual(Identity, Rotation(Axis3D.ZAxis, D(1e-12)));
     }
 
     [Fact]

@@ -305,7 +305,7 @@ public class MakeRegionsTests
         Assert.All(found.Faces(), f => Assert.True(f.NormalAt().ToDirection().IsEqual(Direction3D.UnitY, Angle.FromRadians(1e-9))));
 
         // a tilted plane
-        Frame3D tilted = Frame3D.At(P(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, -1, 1));
+        var tilted = Frame3D.At(P(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, -1, 1));
         Regions([tilted * Frame(), tilted * new CenterArc(P(40, 20), 5, Angle.FromDegrees(0), Angle.FromDegrees(360))], tilted);
     }
 

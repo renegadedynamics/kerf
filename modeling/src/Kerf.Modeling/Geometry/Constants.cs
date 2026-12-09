@@ -12,7 +12,7 @@ public static class Constants
     /// <summary>A looser tolerance (1e-2), used for example as the default bounding box gap.</summary>
     public const double LooseTolerance = 1e-2;
 
-    /// <summary>The angular tolerance the modelling layer's axis tests took when none was given (1e-5°): give it to the kernel's
+    /// <summary>The angular tolerance the modeling layer's axis tests took when none was given (1e-5°): give it to the kernel's
     /// <c>Axis3D.IsParallel</c>, <c>IsNormal</c>, <c>IsOpposite</c> and <c>IsCoaxial</c>, which take theirs explicitly.</summary>
     public static Angle AngularTolerance { get; } = Angle.FromDegrees(1e-5);
 

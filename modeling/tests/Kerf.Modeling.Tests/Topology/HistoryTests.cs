@@ -168,7 +168,7 @@ public class ShapeHistoryTests
     public void RelocationHistoryPreservesRelativeLocations()
     {
         using var log = HistoryLog.Open();
-        Placement initial = Placement.Translation(3, -5, 7) * Placement.Rotation(Angle.FromDegrees(11), Angle.FromDegrees(23), Angle.FromDegrees(37));
+        var initial = Placement.Translation(3, -5, 7) * Placement.Rotation(Angle.FromDegrees(11), Angle.FromDegrees(23), Angle.FromDegrees(37));
         Placement[] motions = [Placement.Translation(13, -7, 5), Placement.Rotation(Angle.FromDegrees(17), Angle.FromDegrees(31), Angle.FromDegrees(-23)), Placement.Translation(-4, 8, 2) * Placement.Rotation(Angle.FromDegrees(-29), Angle.FromDegrees(7), Angle.FromDegrees(41))];
         Solid[] startingShapes = [_box, _box, ((Solid)_box.Moved(initial))];
 
@@ -186,7 +186,7 @@ public class ShapeHistoryTests
 
         var movedOccurrences = _box.Moved(Placement.Translation(20, 0, 0)) + _box.Moved(Placement.Translation(-20, 0, 0));
         Assert.IsType<ModelHistory>(movedOccurrences.History);
-        Placement motion2 = Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(19), Angle.FromDegrees(13), Angle.FromDegrees(-7));
+        var motion2 = Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(19), Angle.FromDegrees(13), Angle.FromDegrees(-7));
         var relocated = movedOccurrences.Moved(motion2);
         var history2 = ModelHistory.FromRelocation(movedOccurrences, relocated);
         foreach (var subshape in ModelHistory.TrackedSubshapes([movedOccurrences]))
@@ -260,7 +260,7 @@ public class ShapeHistoryTests
             Removed: originalHistory.IsRemoved(sub))).ToList();
         var originalAnswers = Answers(recorded);
 
-        Placement location = Placement.Translation(12, -8, 5) * Placement.Rotation(Angle.FromDegrees(13), Angle.FromDegrees(0), Angle.FromDegrees(29));
+        var location = Placement.Translation(12, -8, 5) * Placement.Rotation(Angle.FromDegrees(13), Angle.FromDegrees(0), Angle.FromDegrees(29));
         var inverseLocation = location.Transform.Inverted();
         var operations = new List<(string Name, ModelShape Placed, Transform3D Inverse)>
         {
@@ -269,14 +269,14 @@ public class ShapeHistoryTests
             ("located", recorded.Located(location), inverseLocation),
         };
 
-        Placement initialLocation = Placement.Translation(4, -3, 8) * Placement.Rotation(Angle.FromDegrees(17), Angle.FromDegrees(29), Angle.FromDegrees(-11));
+        var initialLocation = Placement.Translation(4, -3, 8) * Placement.Rotation(Angle.FromDegrees(17), Angle.FromDegrees(29), Angle.FromDegrees(-11));
         var starting = recorded.Located(initialLocation);
-        Placement absoluteLocation = Placement.Translation(-9, 6, 13) * Placement.Rotation(Angle.FromDegrees(-23), Angle.FromDegrees(7), Angle.FromDegrees(41));
+        var absoluteLocation = Placement.Translation(-9, 6, 13) * Placement.Rotation(Angle.FromDegrees(-23), Angle.FromDegrees(7), Angle.FromDegrees(41));
         operations.Add(("absolute location from placed source", starting.Located(absoluteLocation),
                         absoluteLocation.Transform.Inverted()));
 
-        Placement firstLocation = Placement.Translation(9, 2, -6) * Placement.Rotation(Angle.FromDegrees(5), Angle.FromDegrees(37), Angle.FromDegrees(19));
-        Placement secondLocation = Placement.Translation(-7, 12, 3) * Placement.Rotation(Angle.FromDegrees(-31), Angle.FromDegrees(13), Angle.FromDegrees(2));
+        var firstLocation = Placement.Translation(9, 2, -6) * Placement.Rotation(Angle.FromDegrees(5), Angle.FromDegrees(37), Angle.FromDegrees(19));
+        var secondLocation = Placement.Translation(-7, 12, 3) * Placement.Rotation(Angle.FromDegrees(-31), Angle.FromDegrees(13), Angle.FromDegrees(2));
         var repeated = recorded.Located(firstLocation).Located(secondLocation);
         operations.Add(("repeated absolute location", repeated, secondLocation.Transform.Inverted()));
 
@@ -331,7 +331,7 @@ public class ShapeHistoryTests
     {
         using var log = HistoryLog.Open();
         Shape[] shapes = [CompoundObjects.Box(2, 3, 4), Vertex.Make(1, 2, 3), default(Solid)];
-        Placement location = Placement.Translation(1, 2, 3);
+        var location = Placement.Translation(1, 2, 3);
         foreach (var shape in shapes)
             foreach (var placed in new[] { shape.Moved(location), shape.Located(location) })
                 Assert.Null(placed.History);

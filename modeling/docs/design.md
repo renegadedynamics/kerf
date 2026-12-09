@@ -32,9 +32,9 @@ no aliasing surprises.
 
   | Python (mutates) | .NET (returns new) |
   |---|---|
-  | `locate(loc)` / `move(loc)` | `Located(loc)` / `Moved(loc)` |
+  | `locate(loc)` / `move(loc)` | `Located(placement)` / `Moved(placement)` |
   | `clean()` | `Clean()` |
-  | `shape.location = …`, `.position`, `.orientation` | `WithLocation(…)`, `WithPosition(…)`, `WithOrientation(…)` |
+  | `shape.location = …`, `.position`, `.orientation` | `Located(…)`, `WithPosition(…)`, `WithEulerAngles(…)` |
   | `shape.color = …`, `.label`, `.material` | `WithColor(…)`, `WithLabel(…)`, `WithMaterial(…)` |
 
 - **Structural sharing.** A `TopoDS_Shape` is a handle to shared geometry (`TShape`), plus a location
@@ -82,9 +82,9 @@ through a generated C shim, or OCCT.NET through a generated forwarding layer (se
   decides by the kind of shape held (`Shape.Dispatch.cs`).
 - **Objects.** `ModelShape` ← `Part`, `Sketch`, `Curve`, `Assembly`. It holds a kernel shape, with the label, colour, construction flag and
   record, and converts implicitly to `Shape`.
-- **`Self` return types.** Operations that keep a shape's type (`Moved`, `Located`, `Rotated`, `Clean`, `Location * shape`, …) are C# 14
-  extension members generic in the type, twice: `ShapeOperations` on the structs (`edge.Moved(loc)` is an `Edge`) and `ModelShapeOperations` on
-  objects (`box.Moved(loc)` is a `Box`). An object's copy is a `MemberwiseClone` around a new kernel shape, which carries a subclass's
+- **`Self` return types.** Operations that keep a shape's type (`Moved`, `Located`, `Rotated`, `Clean`, `placement * shape`, …) are C# 14
+  extension members generic in the type, twice: `ShapeOperations` on the structs (`edge.Moved(placement)` is an `Edge`, though on the kernel's own structs the kernel's `Moved`, which returns `Shape`, binds first) and `ModelShapeOperations` on
+  objects (`box.Moved(placement)` is a `Box`). An object's copy is a `MemberwiseClone` around a new kernel shape, which carries a subclass's
   own fields (a Box's dimensions) as Python's `copy.copy` does.
 - **Provenance is the list's.** `ShapeList<T>.Origin` is the shape a list was selected from, kept by every selection; what needs a parent reads it, or
   takes the parent as an argument (`box.ConvexityOf(edge)`, `Fillet(box, edge, r)`).
@@ -364,8 +364,8 @@ Unit 10M2 redesigned the layer's public API for .NET users (kernel decisions 157
   `Alignment`, an `Edge` to a `Tangent`, a `double` to a `CurvePosition`): they stand for build123d's union
   parameters as overloads would, and read naturally in C#.
 - **Operators.** Kept where they read naturally in C#: `+ - &` for Booleans, `*` for placement and composition
-  (`location * shape`, `plane * location`), vector arithmetic. Gone: the list operators (`>`, `<`, `|`, `>>`, `<<`,
-  list `+ - &`), `%` and `^` on curves (`TangentAt`, `LocationAt`) and `&` on geometry values (`Intersect`).
+  (`placement * shape`, `frame * shape`, `placement * frame`), vector arithmetic. Gone: the list operators (`>`, `<`, `|`, `>>`, `<<`,
+  list `+ - &`), `%` and `^` on curves (`TangentAt`, `PlacementAt`) and `&` on geometry values (`Intersect`).
 - **Python's emulation, as .NET.** `PySet`, `PyComparer` and `PyMath` are gone; their results stay, from code written
   as .NET that says which rule it keeps: `KeyComparer` (the order build123d's `sorted()` gives keys: null first,
   sequences element by element), `PointOrder.Distinct` (the order a CPython set of points iterates in, which picks the

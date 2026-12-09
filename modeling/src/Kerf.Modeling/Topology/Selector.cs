@@ -137,12 +137,13 @@ public sealed class Selector : IEquatable<Selector>
         internal abstract ShapeList<Shape> Apply(ShapeList<Shape> shapes);
 
         // The step's values as C#, so that ToString is C# a caller can paste after Faces() whatever the values are
-        // A preset is named where the value is near it (IsNear: to five decimal places), so an axis computed to 1e-12 still
-        // prints Axis3D.ZAxis. Any other axis or frame is written so that it reads back to exactly the same numbers
-        // (decision 45009): Axis3D.Through and Frame3D.At normalise what they're given, so the vector written is the one, of
-        // the direction and its neighbours a unit in the last place away, that they turn into the direction itself
+        // A preset is named where the value is the preset, exactly (==), so the text and the step select the same: an axis
+        // tilted by 4e-6 radians is written as itself, not as Axis3D.ZAxis (review 1, S4). Any other axis or frame is written
+        // so that it reads back to exactly the same numbers (decision 45009): Axis3D.Through and Frame3D.At normalize what
+        // they're given, so the vector written is the one, of the direction and its neighbors a few units in the last place
+        // away, that they turn into the direction itself
         private protected static string Name(Axis3D axis) =>
-            axis.IsNear(Axis3D.XAxis) ? "Axis3D.XAxis" : axis.IsNear(Axis3D.YAxis) ? "Axis3D.YAxis" : axis.IsNear(Axis3D.ZAxis) ? "Axis3D.ZAxis"
+            axis == Axis3D.XAxis ? "Axis3D.XAxis" : axis == Axis3D.YAxis ? "Axis3D.YAxis" : axis == Axis3D.ZAxis ? "Axis3D.ZAxis"
             : $"Axis3D.Through({Name(axis.Origin)}, {Name(Exact(axis.Direction, v => Axis3D.Through(axis.Origin, v).Direction))})";
 
         private static readonly (Frame3D Frame, string Name)[] Frames =
@@ -156,7 +157,7 @@ public sealed class Selector : IEquatable<Selector>
         {
             foreach (var (preset, name) in Frames)
             {
-                if (frame.IsNear(preset))
+                if (frame == preset)
                     return name;
             }
 
@@ -171,7 +172,7 @@ public sealed class Selector : IEquatable<Selector>
         // as it is
         private protected static Frame3D Normal(Frame3D frame)
         {
-            if (Frames.Any(p => frame.IsNear(p.Frame)))
+            if (Frames.Any(p => frame == p.Frame))
                 return frame;
             return Frame3D.At(frame.Origin, null, Exact(frame.ZDirection, v => Frame3D.At(frame.Origin, null, v).ZDirection));
         }
@@ -182,10 +183,10 @@ public sealed class Selector : IEquatable<Selector>
                 BitConverter.DoubleToInt64Bits(f.ZDirection.X), BitConverter.DoubleToInt64Bits(f.ZDirection.Y), BitConverter.DoubleToInt64Bits(f.ZDirection.Z));
 
         // The vector that make turns into the direction exactly: the direction itself, or failing that the nearest of it,
-        // scaled, and its neighbours up to three units in the last place away in each component
+        // scaled, and its neighbors up to three units in the last place away in each component
         private static Vector3D Exact(Direction3D direction, Func<Vector3D, Direction3D> make)
         {
-            // 1, then 1.25 to 20 by quarters: a normalised vector loses its scale, but not how it was rounded
+            // 1, then 1.25 to 20 by quarters: a normalized vector loses its scale, but not how it was rounded
             foreach (double scale in Enumerable.Range(0, 77).Select(k => k == 0 ? 1.0 : 1 + k * 0.25))
             {
                 Vector3D start = direction.ToVector() * scale;
@@ -210,7 +211,7 @@ public sealed class Selector : IEquatable<Selector>
             }
             throw new InvalidOperationException($"The selector can't write {direction} as C# that reads back to it exactly.");
 
-            // The number, then its neighbours outwards
+            // The number, then its neighbors outwards
             static double[] Near(double d)
             {
                 double[] near = new double[7];
@@ -374,7 +375,7 @@ public sealed class Selector : IEquatable<Selector>
     }
 
     /// <summary>
-    /// The shapes whose centre lies between two positions along an axis, sorted along it: <c>Between(Axis3D.ZAxis, 0, 5)</c>.
+    /// The shapes whose center lies between two positions along an axis, sorted along it: <c>Between(Axis3D.ZAxis, 0, 5)</c>.
     /// </summary>
     public sealed record Between(Axis3D Axis, double Minimum, double Maximum, bool IncludeMinimum = true, bool IncludeMaximum = true) : Stage
     {
@@ -608,7 +609,7 @@ public sealed class Selector : IEquatable<Selector>
             // Groups along the model's axes: the most robust as a model changes, the outermost most of all
             foreach (Axis3D axis in Axes)
             {
-                Placement axisAsLocation = Placement.FromFrame(Frame3D.At(axis.Origin, zDirection: axis.Direction)).Inverted();
+                var axisAsLocation = Placement.FromFrame(Frame3D.At(axis.Origin, zDirection: axis.Direction)).Inverted();
                 var key = all.Select(o => (double?)Math.Round((axisAsLocation * Placement.At(o.Center())).Origin.Z, 6)).ToArray();
                 if (Shared(key, targets) is { } want)
                     _moves.Add(set => Group(set, key, want, index => new GroupByAxis(axis, index), EndGroupCost, inner: true));

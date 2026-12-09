@@ -104,8 +104,8 @@ public sealed class ModelHistory
 
     /// <summary>
     /// The record of moving a shape: each sub-shape modified into its moved self. A move keeps every TShape
-    /// and changes the root Location; each child is normalised by its root Location so repeated instances keep
-    /// their relative placements. Sub-shapes whose Location didn't change are left untouched.
+    /// and changes the root Placement; each child is normalized by its root Placement so repeated instances keep
+    /// their relative placements. Sub-shapes whose Placement didn't change are left untouched.
     /// </summary>
     public static ModelHistory FromRelocation(Shape before, Shape after)
     {

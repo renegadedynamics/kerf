@@ -11,14 +11,14 @@ public class PlacementList : IReadOnlyList<Placement>
     public PlacementList(IEnumerable<Placement> placements) => LocalPlacements = [.. placements];
 
     /// <summary>Placements at each of the given objects: points, vertices, placements, frames, axes or (planar) faces, or
-    /// collections of them (build123d's <c>Locations</c>).</summary>
+    /// collections of them (build123d's <c>Placements</c>).</summary>
     /// <exception cref="ArgumentException">An object of another type.</exception>
     public PlacementList(params IEnumerable<object> points) : this(MoveToExisting(points.SelectMany(Flatten).Select(ToPlacement)))
     {
     }
 
     /// <summary>
-    /// The most locations a pattern can have (decision 1856): 100 bytes or so each, so a billion would take more memory than
+    /// The most placements a pattern can have (decision 1856): 100 bytes or so each, so a billion would take more memory than
     /// most machines have before anything had been placed, and no model could use them.
     /// </summary>
     public const int MaxCount = 10_000_000;
@@ -73,10 +73,10 @@ public class PlacementList : IReadOnlyList<Placement>
     };
 }
 
-/// <summary>A rectangular grid of locations, aligned (by default centred) about the origin.</summary>
+/// <summary>A rectangular grid of placements, aligned (by default centered) about the origin.</summary>
 public class GridPlacements : PlacementList
 {
-    /// <summary>A grid of <paramref name="xCount"/> × <paramref name="yCount"/> locations.</summary>
+    /// <summary>A grid of <paramref name="xCount"/> × <paramref name="yCount"/> placements.</summary>
     /// <exception cref="ArgumentException">A count is less than one.</exception>
     public GridPlacements(double xSpacing, double ySpacing, int xCount, int yCount, Alignment? align = null)
         : base(MoveToExisting(Make(xSpacing, ySpacing, xCount, yCount, Expand(align), out var size, out var min)))
@@ -92,10 +92,10 @@ public class GridPlacements : PlacementList
     /// <summary>The vertical spacing.</summary>
     public double YSpacing { get; }
 
-    /// <summary>The number of locations along X.</summary>
+    /// <summary>The number of placements along X.</summary>
     public int XCount { get; }
 
-    /// <summary>The number of locations along Y.</summary>
+    /// <summary>The number of placements along Y.</summary>
     public int YCount { get; }
 
     /// <summary>The alignment of the grid.</summary>
@@ -121,19 +121,19 @@ public class GridPlacements : PlacementList
         size = new Vector3D(xSpacing * (xCount - 1), ySpacing * (yCount - 1), 0);
         var offset = align.Offset(Point3D.Origin, size.ToPoint());
         min = offset.ToPoint();
-        var locations = new List<Placement>();
+        var placements = new List<Placement>();
         for (int i = 0; i < xCount; i++)
             for (int j = 0; j < yCount; j++)
-                locations.Add(Placement.Translation(offset + new Vector3D(i * xSpacing, j * ySpacing, 0)));
-        return locations;
+                placements.Add(Placement.Translation(offset + new Vector3D(i * xSpacing, j * ySpacing, 0)));
+        return placements;
     }
 }
 
-/// <summary>Locations evenly round a circle, by default turned to follow it.</summary>
+/// <summary>Placements evenly round a circle, by default turned to follow it.</summary>
 public class PolarPlacements : PlacementList
 {
     /// <summary>
-    /// <paramref name="count"/> locations on a circle of <paramref name="radius"/>, from <paramref name="startAngle"/> over
+    /// <paramref name="count"/> placements on a circle of <paramref name="radius"/>, from <paramref name="startAngle"/> over
     /// <paramref name="sweepAngle"/> (including the end with <paramref name="endpoint"/>), each turned to the
     /// circle's tangent unless <paramref name="rotate"/> is false.
     /// </summary>
@@ -151,19 +151,19 @@ public class PolarPlacements : PlacementList
             throw new ArgumentException($"At least 1 elements required, requested {count}");
         CheckCount(count);
         var step = count == 1 ? 0.0 : angularRange / (count - (endpoint ? 1 : 0));
-        var locations = new List<Placement>();
+        var placements = new List<Placement>();
         for (int i = 0; i < count; i++)
-            locations.Add(Placement.TurnedAt(new Vector3D(radius, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(startAngle + step * i)).ToPoint(),
+            placements.Add(Placement.TurnedAt(new Vector3D(radius, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(startAngle + step * i)).ToPoint(),
                                              new Direction3D(0, 0, 1), Angle.FromDegrees(rotate ? step * i + startAngle : 0)));
-        return locations;
+        return placements;
     }
 }
 
-/// <summary>A hexagonal array of locations (as for a honeycomb of circles), aligned (by default centred) about the origin.</summary>
+/// <summary>A hexagonal array of placements (as for a honeycomb of circles), aligned (by default centered) about the origin.</summary>
 public class HexPlacements : PlacementList
 {
     /// <summary>
-    /// A hex array of <paramref name="xCount"/> × <paramref name="yCount"/> locations. <paramref name="radius"/> is the
+    /// A hex array of <paramref name="xCount"/> × <paramref name="yCount"/> placements. <paramref name="radius"/> is the
     /// apothem (the inscribed radius), or with <paramref name="radiusToCorners"/> the radius to the hexagons' vertices; for an
     /// array of circles use the circle's radius plus half the spacing.
     /// </summary>

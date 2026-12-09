@@ -1,7 +1,7 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The modelling layer's conveniences on the kernel's <see cref="Axis3D"/> (unit R2, decision 45001: the layer's <c>Axis</c>
+/// The modeling layer's conveniences on the kernel's <see cref="Axis3D"/> (unit R2, decision 45001: the layer's <c>Axis</c>
 /// merged into it). The kernel's own tests (<c>IsParallel</c>, <c>IsCoaxial</c>, …) take their tolerances explicitly:
 /// <see cref="Constants.AngularTolerance"/> is the 1e-5° the layer took when none was given.
 /// </summary>
@@ -11,14 +11,14 @@ public static class AxisExtensions
 {
     extension(Axis3D)
     {
-        /// <summary>An axis through <paramref name="origin"/> along <paramref name="direction"/>, normalised.</summary>
+        /// <summary>An axis through <paramref name="origin"/> along <paramref name="direction"/>, normalized.</summary>
         /// <exception cref="ArgumentException">The direction has zero length.</exception>
         public static Axis3D Through(Point3D origin, Vector3D direction)
         {
             Direction3D unit;
             try
             {
-                // As gp_Dir(*direction.normalized()): normalised, then normalised again by gp_Dir
+                // As gp_Dir(*direction.normalized()): normalized, then normalized again by gp_Dir
                 unit = direction.Normalized().ToDirection();
             }
             catch (Exception ex) when (Failures.IsKernelFailure(ex) || ex is InvalidOperationException)
@@ -46,7 +46,7 @@ public static class AxisExtensions
 
     extension(Axis3D axis)
     {
-        /// <summary>This axis with a new direction (normalised), at the same origin.</summary>
+        /// <summary>This axis with a new direction (normalized), at the same origin.</summary>
         /// <exception cref="Exception">The direction has zero length (the kernel's construction error).</exception>
         public Axis3D WithDirection(Vector3D direction) => axis.WithDirection(direction.ToDirection());
 
@@ -54,9 +54,10 @@ public static class AxisExtensions
         public Axis3D Located(Placement placement) => axis.Transformed(placement.Transform);
 
         /// <summary>
-        /// True if the axes are skew: neither parallel nor in one plane, so they never meet. Parallel axes are skew when
-        /// they are further apart than <paramref name="linearTolerance"/>; others when the offset between them leaves the
-        /// plane their directions span by more than <paramref name="linearTolerance"/>.
+        /// True if the axes never meet: parallel and further apart than <paramref name="linearTolerance"/>, or not parallel
+        /// and not in one plane (the offset between them leaves the plane their directions span by more than
+        /// <paramref name="linearTolerance"/>). Distinct parallel axes count as skew here, as they did in the modeling
+        /// layer's <c>Axis.IsSkew</c> and do in build123d's; <c>Intersect</c> relies on it.
         /// </summary>
         /// <param name="other">The other axis.</param>
         /// <param name="angularTolerance">How far from parallel the directions may be and still be parallel.</param>
@@ -124,7 +125,7 @@ public static class AxisExtensions
             return z.IsNear(axis.Direction) ? placement : placement.Origin;
         }
 
-        /// <summary>True if the two are the same to five decimal places, in origin and direction: the modelling layer's
+        /// <summary>True if the two are the same to five decimal places, in origin and direction: the modeling layer's
         /// equality of axes (<c>==</c> is exact).</summary>
         public bool IsNear(Axis3D other) => axis.Key == other.Key;
 

@@ -11,7 +11,7 @@ public class AxisTests
     [Fact]
     public void Constructors()
     {
-        Axis3D axis = Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(0, 0, 1));
+        var axis = Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(0, 0, 1));
         Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), axis.Direction, 5);
 
@@ -32,7 +32,7 @@ public class AxisTests
         var p = new Point3D(1, 1, 1);
         var d = new Direction3D(0, 1, 0);
         var occt = new Axis3D(p, d);
-        Axis3D axis = occt;
+        var axis = occt;
         Check.AlmostEqual(new Point3D(1, 1, 1), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 1, 0), axis.Direction, 5);
     }
@@ -40,7 +40,7 @@ public class AxisTests
     [Fact]
     public void ToLocation()
     {
-        Placement location = Placement.FromFrame(Frame3D.At(Axis3D.XAxis.Origin, zDirection: Axis3D.XAxis.Direction));
+        var location = Placement.FromFrame(Frame3D.At(Axis3D.XAxis.Origin, zDirection: Axis3D.XAxis.Direction));
         Check.AlmostEqual(new Point3D(0, 0, 0), location.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 90, 180), location.Orientation, 5);
     }
@@ -48,7 +48,7 @@ public class AxisTests
     [Fact]
     public void Located()
     {
-        Axis3D yAxis = Axis3D.ZAxis.Located(Placement.At(new Point3D(0, 0, 1), Angle.FromDegrees((new Vector3D(-90, 0, 0)).X), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Z)));
+        var yAxis = Axis3D.ZAxis.Located(Placement.At(new Point3D(0, 0, 1), Angle.FromDegrees((new Vector3D(-90, 0, 0)).X), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Z)));
         Check.AlmostEqual(new Point3D(0, 0, 1), yAxis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 1, 0), yAxis.Direction, 5);
     }
@@ -56,7 +56,7 @@ public class AxisTests
     [Fact]
     public void FromLocation()
     {
-        Axis3D axis = Axis3D.ZAxis.Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(-90, 0, 0)).X), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Z)));
+        var axis = Axis3D.ZAxis.Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(-90, 0, 0)).X), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Z)));
         Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 6);
         Check.AlmostEqual(new Vector3D(0, 1, 0), axis.Direction, 6);
     }
@@ -132,8 +132,8 @@ public class AxisTests
     public void IntersectLocation()
     {
         // A location on the axis pointing along it, at the end of the line (0,0,1)-(0,0,2)
-        Placement onAxis = Placement.At(new Point3D(0, 0, 2));
-        Placement location = Assert.IsType<Placement>(Axis3D.ZAxis.Intersect(onAxis));
+        var onAxis = Placement.At(new Point3D(0, 0, 2));
+        var location = Assert.IsType<Placement>(Axis3D.ZAxis.Intersect(onAxis));
         Check.AlmostEqual(onAxis.Origin, location.Origin, 5);
         Check.AlmostEqual(onAxis.Orientation, location.Orientation, 5);
 
@@ -155,12 +155,12 @@ public class AxisTests
     [Fact]
     public void EqualAxesHashAlike()
     {
-        Axis3D a0 = Axis3D.Through(new Point3D(0, 1, 2), new Vector3D(3, 4, 5));
+        var a0 = Axis3D.Through(new Point3D(0, 1, 2), new Vector3D(3, 4, 5));
         for (int i = 1; i < 8; i++)
         {
             for (int j = 1; j < 8; j++)
             {
-                Axis3D a1 = Axis3D.Through(new Point3D(a0.Origin.X + 1.0 / Math.Pow(10, i), a0.Origin.Y, a0.Origin.Z), new Vector3D(a0.Direction.X + 1.0 / Math.Pow(10, j), a0.Direction.Y, a0.Direction.Z));
+                var a1 = Axis3D.Through(new Point3D(a0.Origin.X + 1.0 / Math.Pow(10, i), a0.Origin.Y, a0.Origin.Z), new Vector3D(a0.Direction.X + 1.0 / Math.Pow(10, j), a0.Direction.Y, a0.Direction.Z));
                 // The layer's equality, rounded to five places (IsNear), and its key agree
                 Assert.Equal(a0.IsNear(a1) ? 1 : 2, new HashSet<object> { a0.Key, a1.Key }.Count);
             }
@@ -170,7 +170,7 @@ public class AxisTests
     [Fact]
     public void WithPosition()
     {
-        Axis3D axis = Axis3D.XAxis.WithOrigin(new Point3D(1, 2, 3));
+        var axis = Axis3D.XAxis.WithOrigin(new Point3D(1, 2, 3));
         Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin);
         axis = axis.WithOrigin(axis.Origin + new Vector3D(1, 2, 3));
         Check.AlmostEqual(new Point3D(2, 4, 6), axis.Origin);
@@ -182,7 +182,7 @@ public class AxisTests
     [Fact]
     public void WithDirection()
     {
-        Axis3D axis = Axis3D.XAxis.WithDirection(new Vector3D(1, 2, 3));
+        var axis = Axis3D.XAxis.WithDirection(new Vector3D(1, 2, 3));
         Check.AlmostEqual(new Vector3D(1, 2, 3).Normalized(), axis.Direction);
         axis = axis.WithDirection(axis.Direction + new Vector3D(5, 3, 1));
         var expected = (new Vector3D(1, 2, 3).Normalized() + new Vector3D(5, 3, 1)).Normalized();

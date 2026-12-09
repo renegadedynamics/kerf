@@ -29,7 +29,7 @@ public class PlaneTests
     [MemberData(nameof(StandardPlanes))]
     public void StandardPlane(string name, Vector3D xDir, Vector3D zDir)
     {
-        Frame3D plane = (Frame3D)typeof(Frame3D).GetProperty(name)!.GetValue(null)!;
+        var plane = (Frame3D)typeof(Frame3D).GetProperty(name)!.GetValue(null)!;
         Check.AlmostEqual(xDir, plane.XDirection, 5);
         Check.AlmostEqual(zDir, plane.ZDirection, 5);
     }
@@ -53,8 +53,8 @@ public class PlaneTests
     public void FromLocation()
     {
         // Rotated about Z
-        Placement loc = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees((new Vector3D(0, 0, 45)).X), Angle.FromDegrees((new Vector3D(0, 0, 45)).Y), Angle.FromDegrees((new Vector3D(0, 0, 45)).Z));
-        Frame3D p = loc.Frame;
+        var loc = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees((new Vector3D(0, 0, 45)).X), Angle.FromDegrees((new Vector3D(0, 0, 45)).Y), Angle.FromDegrees((new Vector3D(0, 0, 45)).Z));
+        var p = loc.Frame;
         Check.AlmostEqual(new Point3D(0, 0, 0), p.Origin, 6);
         Check.AlmostEqual(new Vector3D(R2, R2, 0), p.XDirection, 6);
         Check.AlmostEqual(new Vector3D(-R2, R2, 0), p.YDirection, 6);
@@ -76,7 +76,7 @@ public class PlaneTests
     [Fact]
     public void ThroughPoints()
     {
-        Frame3D p = Frame3D.ThroughPoints(new Point3D(0, 1, 2), new Point3D(-3, 4, 5), new Point3D(6, 7, -8));
+        var p = Frame3D.ThroughPoints(new Point3D(0, 1, 2), new Point3D(-3, 4, 5), new Point3D(6, 7, -8));
         Check.AlmostEqual(new Point3D(0, 1, 2), p.Origin, 6);
         Check.AlmostEqual(new Vector3D(-3, 3, 3).Normalized(), p.XDirection, 6);
         Check.AlmostEqual(new Vector3D(-3, 3, 3).Cross(new Vector3D(6, 6, -10)).Normalized(), p.ZDirection, 6);
@@ -88,7 +88,7 @@ public class PlaneTests
     public void FromAxis()
     {
         var origin = new Point3D(1, 2, 3);
-        Frame3D plane = Frame3D.Of(Axis3D.Through(origin, new Vector3D(0, 0, 1)));
+        var plane = Frame3D.Of(Axis3D.Through(origin, new Vector3D(0, 0, 1)));
         Assert.Equal(origin, plane.Origin);
         Check.AlmostEqual(1.0, plane.XDirection.ToVector().Magnitude, 12);
         Check.AlmostEqual(1.0, plane.YDirection.ToVector().Magnitude, 12);
@@ -122,7 +122,7 @@ public class PlaneTests
         var position = mirrored.CoordinateSystem;
         Assert.False(position.IsRightHanded);
 
-        Frame3D p = Frame3D.Of(mirrored);
+        var p = Frame3D.Of(mirrored);
         var pln = new Plane3D(new CoordinateSystem(p));
         var fixedPosition = pln.CoordinateSystem;
         Assert.True(fixedPosition.IsRightHanded);
@@ -131,8 +131,8 @@ public class PlaneTests
     [Fact]
     public void WithOrigin()
     {
-        Frame3D p0 = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(4, 5, 6), new Vector3D(7, 8, 9));
-        Frame3D p = p0.WithOrigin(new Point3D(10, 11, 12));
+        var p0 = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(4, 5, 6), new Vector3D(7, 8, 9));
+        var p = p0.WithOrigin(new Point3D(10, 11, 12));
         Check.AlmostEqual(new Point3D(10, 11, 12), p.Origin);
         Check.AlmostEqual(p0.ZDirection, p.ZDirection);
         Check.AlmostEqual(p0.XDirection, p.XDirection);
@@ -141,8 +141,8 @@ public class PlaneTests
     [Fact]
     public void WithXDir()
     {
-        Frame3D p0 = Frame3D.XY.Offset(-1);
-        Frame3D p = p0.WithXDirection(new Vector3D(1, 2, 0));
+        var p0 = Frame3D.XY.Offset(-1);
+        var p = p0.WithXDirection(new Vector3D(1, 2, 0));
         Check.AlmostEqual(new Vector3D(1, 2, 0).Normalized(), p.XDirection);
         Check.AlmostEqual(p0.Origin, p.Origin);
         Check.AlmostEqual(p0.ZDirection, p.ZDirection);
@@ -151,8 +151,8 @@ public class PlaneTests
     [Fact]
     public void WithYDir()
     {
-        Frame3D p0 = Frame3D.XY.Offset(-1);
-        Frame3D p = p0.WithYDirection(new Vector3D(-2, 1, 0));
+        var p0 = Frame3D.XY.Offset(-1);
+        var p = p0.WithYDirection(new Vector3D(-2, 1, 0));
         Check.AlmostEqual(new Vector3D(-2, 1, 0).Normalized(), p.YDirection);
         Check.AlmostEqual(p0.Origin, p.Origin);
         Check.AlmostEqual(p0.ZDirection, p.ZDirection);
@@ -161,7 +161,7 @@ public class PlaneTests
     [Fact]
     public void Negate()
     {
-        Frame3D p = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(1, 2, 3).Normalized(), new Vector3D(4, 5, 6).Normalized());
+        var p = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(1, 2, 3).Normalized(), new Vector3D(4, 5, 6).Normalized());
         foreach (Frame3D reversed in new[] { p.Reversed(), p.Reversed() })
         {
             Check.AlmostEqual(p.Origin, reversed.Origin, 6);
@@ -174,8 +174,8 @@ public class PlaneTests
     [Fact]
     public void MultiplyByLocation()
     {
-        Frame3D p = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
-        Frame3D p2 = Placement.At(new Point3D(1, 2, -1), Angle.FromDegrees((new Vector3D(0, 0, 45)).X), Angle.FromDegrees((new Vector3D(0, 0, 45)).Y), Angle.FromDegrees((new Vector3D(0, 0, 45)).Z)) * p;
+        var p = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        var p2 = Placement.At(new Point3D(1, 2, -1), Angle.FromDegrees((new Vector3D(0, 0, 45)).X), Angle.FromDegrees((new Vector3D(0, 0, 45)).Y), Angle.FromDegrees((new Vector3D(0, 0, 45)).Z)) * p;
         Check.AlmostEqual(new Point3D(2, 4, 2), p2.Origin, 6);
         Check.AlmostEqual(new Vector3D(R2, R2, 0), p2.XDirection, 6);
         Check.AlmostEqual(new Vector3D(-R2, R2, 0), p2.YDirection, 6);
@@ -197,7 +197,7 @@ public class PlaneTests
     [Fact]
     public void MultiplyByLists()
     {
-        Frame3D p = Frame3D.XY;
+        var p = Frame3D.XY;
         Placement l1 = Placement.Translation(1, 2, 3), l2 = Placement.Translation(4, 5, 6);
         Assert.Equal([Placement.FromFrame(p) * l1, Placement.FromFrame(p) * l2], Placement.FromFrame(p) * (new[] { l1, l2 }));
         Assert.Equal([l1 * p, l2 * p], new[] { l1, l2 } * p);
@@ -209,18 +209,18 @@ public class PlaneTests
     [Fact]
     public void ShiftOriginByLocalCoordinates()
     {
-        Frame3D plane = Frame3D.At(new Point3D(10, 20, 30), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
+        var plane = Frame3D.At(new Point3D(10, 20, 30), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
         foreach (var (point, expected) in new[] { (new Point3D(0.0, 0.0, 0), new Point3D(10, 20, 30)), (new Point3D(1, 2, 0), new Point3D(10, 21, 32)), (new Point3D(-2, 3, 0), new Point3D(10, 18, 33)) })
         {
-            Frame3D shifted = plane.ShiftOriginBy(point.X, point.Y);
+            var shifted = plane.ShiftOriginBy(point.X, point.Y);
             Assert.Equal(expected, shifted.Origin);
             Assert.Equal(plane.XDirection, shifted.XDirection);
             Assert.Equal(plane.ZDirection, shifted.ZDirection);
         }
         Check.Near(new Point3D(10, 20, 30), plane.Origin);
 
-        Frame3D iso = Frame3D.Isometric.Offset(10);
-        Frame3D isoShifted = iso.ShiftOriginBy(1, 2);
+        var iso = Frame3D.Isometric.Offset(10);
+        var isoShifted = iso.ShiftOriginBy(1, 2);
         Assert.Equal(iso.Origin + iso.XDirection + 2 * iso.YDirection, isoShifted.Origin);
         Assert.Equal(iso.XDirection, isoShifted.XDirection);
         Assert.Equal(iso.ZDirection, isoShifted.ZDirection);
@@ -232,7 +232,7 @@ public class PlaneTests
     [Fact]
     public void ShiftOriginToGlobalPoints()
     {
-        Frame3D plane = Frame3D.At(new Point3D(10, 20, 30), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
+        var plane = Frame3D.At(new Point3D(10, 20, 30), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
         Check.Near(new Point3D(10, 1, 2), plane.ShiftOrigin(new Point3D(10, 1, 2)).Origin);
         Assert.Throws<ArgumentException>(() => plane.ShiftOrigin(new Point3D(1, 2, 0)));
         Assert.Throws<ArgumentException>(() => plane.ShiftOrigin(new Point3D(1, 2, 0)));
@@ -248,15 +248,15 @@ public class PlaneTests
     [Fact]
     public void ShiftOriginToAnAxis()
     {
-        Frame3D shifted = Frame3D.XY.Offset(2).ShiftOrigin(Axis3D.Through(new Point3D(1, 1, 0), new Vector3D(0, 0, 1)));
+        var shifted = Frame3D.XY.Offset(2).ShiftOrigin(Axis3D.Through(new Point3D(1, 1, 0), new Vector3D(0, 0, 1)));
         Check.AlmostEqual(new Point3D(1, 1, 2), shifted.Origin, 6);
     }
 
     [Fact]
     public void Moved()
     {
-        Frame3D original = Frame3D.XY;
-        Frame3D pln = original.Moved(Placement.At(new Point3D(1, 2, 3)));
+        var original = Frame3D.XY;
+        var pln = original.Moved(Placement.At(new Point3D(1, 2, 3)));
         Check.AlmostEqual(new Point3D(1, 2, 3), pln.Origin, 5);
         Check.AlmostEqual(new Point3D(0, 0, 0), original.Origin, 5);
 
@@ -266,7 +266,7 @@ public class PlaneTests
     [Fact]
     public void Rotated()
     {
-        Frame3D rotated = Frame3D.XY.Offset(2).Rotated(Angle.FromDegrees((new Vector3D(45, 0, 0)).X), Angle.FromDegrees((new Vector3D(45, 0, 0)).Y), Angle.FromDegrees((new Vector3D(45, 0, 0)).Z));
+        var rotated = Frame3D.XY.Offset(2).Rotated(Angle.FromDegrees((new Vector3D(45, 0, 0)).X), Angle.FromDegrees((new Vector3D(45, 0, 0)).Y), Angle.FromDegrees((new Vector3D(45, 0, 0)).Z));
         Check.AlmostEqual(new Vector3D(1, 0, 0), rotated.XDirection, 5);
         Check.AlmostEqual(new Vector3D(0, -R2, R2), rotated.ZDirection, 5);
         Check.AlmostEqual(new Point3D(0, 0, 2), rotated.Origin, 5);
@@ -276,18 +276,18 @@ public class PlaneTests
     public void RotatedAboutThePlanesOwnAxes()
     {
         // A turn about the normal keeps the plane where it is
-        Frame3D turned = Frame3D.XZ.Rotated(Angle.FromDegrees((new Vector3D(0, 0, 90)).X), Angle.FromDegrees((new Vector3D(0, 0, 90)).Y), Angle.FromDegrees((new Vector3D(0, 0, 90)).Z));
+        var turned = Frame3D.XZ.Rotated(Angle.FromDegrees((new Vector3D(0, 0, 90)).X), Angle.FromDegrees((new Vector3D(0, 0, 90)).Y), Angle.FromDegrees((new Vector3D(0, 0, 90)).Z));
         Check.AlmostEqual(Frame3D.XZ.ZDirection, turned.ZDirection, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), turned.XDirection, 5);
         Check.AlmostEqual(new Vector3D(-1, 0, 0), turned.YDirection, 5);
 
         // A turn about the plane's x tips the normal towards the plane's y
-        Frame3D tipped = Frame3D.YZ.Rotated(Angle.FromDegrees((new Vector3D(90, 0, 0)).X), Angle.FromDegrees((new Vector3D(90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(90, 0, 0)).Z));
+        var tipped = Frame3D.YZ.Rotated(Angle.FromDegrees((new Vector3D(90, 0, 0)).X), Angle.FromDegrees((new Vector3D(90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(90, 0, 0)).Z));
         Check.AlmostEqual(Frame3D.YZ.XDirection, tipped.XDirection, 5);
         Check.AlmostEqual(new Vector3D(0, 0, -1), tipped.ZDirection, 5);
 
         // The origin stays put
-        Frame3D elsewhere = Frame3D.XZ.Offset(5).Rotated(Angle.FromDegrees((new Vector3D(0, 0, 90)).X), Angle.FromDegrees((new Vector3D(0, 0, 90)).Y), Angle.FromDegrees((new Vector3D(0, 0, 90)).Z));
+        var elsewhere = Frame3D.XZ.Offset(5).Rotated(Angle.FromDegrees((new Vector3D(0, 0, 90)).X), Angle.FromDegrees((new Vector3D(0, 0, 90)).Y), Angle.FromDegrees((new Vector3D(0, 0, 90)).Z));
         Check.AlmostEqual(Frame3D.XZ.Offset(5).Origin, elsewhere.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), elsewhere.XDirection, 5);
 
@@ -314,7 +314,7 @@ public class PlaneTests
         Assert.Equal(Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 1, 0), new Vector3D(0, 0, 1)), Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 1, 0), new Vector3D(0, 0, 1)));
         Assert.Equal(Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1)), Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1)));
 
-        Frame3D xy = Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        var xy = Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
         Assert.False(xy.Equals(null));
         Assert.NotEqual(xy, Frame3D.At(new Point3D(0, 0, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
         Assert.NotEqual(xy, Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 1, 0), new Vector3D(0, 0, 1)));
@@ -324,14 +324,14 @@ public class PlaneTests
     [Fact]
     public void EqualPlanesHashAlike()
     {
-        Frame3D plane = Frame3D.At(new Point3D(0, 1, 2), new Vector3D(1, 1, 0), new Vector3D(0, 0, 1));
-        Frame3D equal = Frame3D.At(new Point3D(plane.Origin.X + 1e-7, plane.Origin.Y, plane.Origin.Z), new Vector3D(plane.XDirection.X + 1e-7, plane.XDirection.Y, plane.XDirection.Z), new Vector3D(plane.ZDirection.X + 1e-7, plane.ZDirection.Y, plane.ZDirection.Z));
+        var plane = Frame3D.At(new Point3D(0, 1, 2), new Vector3D(1, 1, 0), new Vector3D(0, 0, 1));
+        var equal = Frame3D.At(new Point3D(plane.Origin.X + 1e-7, plane.Origin.Y, plane.Origin.Z), new Vector3D(plane.XDirection.X + 1e-7, plane.XDirection.Y, plane.XDirection.Z), new Vector3D(plane.ZDirection.X + 1e-7, plane.ZDirection.Y, plane.ZDirection.Z));
         // The layer's equality is rounded to five places (IsNear); the kernel's == is exact
         Assert.True(plane.IsNear(equal));
         Assert.NotEqual(plane, equal);
         Assert.Equal(plane.Key.GetHashCode(), equal.Key.GetHashCode());
 
-        Frame3D unequal = Frame3D.At(new Point3D(plane.Origin.X + 1e-4, plane.Origin.Y, plane.Origin.Z), new Vector3D(plane.XDirection.X + 1e-4, plane.XDirection.Y, plane.XDirection.Z), new Vector3D(plane.ZDirection.X + 1e-4, plane.ZDirection.Y, plane.ZDirection.Z));
+        var unequal = Frame3D.At(new Point3D(plane.Origin.X + 1e-4, plane.Origin.Y, plane.Origin.Z), new Vector3D(plane.XDirection.X + 1e-4, plane.XDirection.Y, plane.XDirection.Z), new Vector3D(plane.ZDirection.X + 1e-4, plane.ZDirection.Y, plane.ZDirection.Z));
         Assert.False(plane.IsNear(unequal));
         Assert.Equal(2, new HashSet<object> { plane.Key, unequal.Key }.Count);
     }
@@ -339,7 +339,7 @@ public class PlaneTests
     [Fact]
     public void ToLocation()
     {
-        Placement loc = Placement.FromFrame(Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1)));
+        var loc = Placement.FromFrame(Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1)));
         Check.AlmostEqual(new Point3D(1, 2, 3), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 90), loc.Orientation, 5);
     }
@@ -355,7 +355,7 @@ public class PlaneTests
         Assert.Equal(Axis3D.XAxis, Frame3D.XY.Intersect(Frame3D.XZ));
         Check.AlmostEqual(new Point3D(1, 2, 0), (Frame3D.XY.Intersect(new Point3D(1, 2, 0)))!.Value, 5);
 
-        Axis3D a = Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 0));
+        var a = Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 0));
         Assert.Equal(a, Assert.IsType<Axis3D>(Frame3D.XY.Intersect(a)));
 
         a = Axis3D.Through(new Point3D(1, 2, -1), new Vector3D(0, 0, 1));
@@ -365,7 +365,7 @@ public class PlaneTests
     [Fact]
     public void FromXAndYDirections()
     {
-        Frame3D p = Frame3D.FromXAndYDirections(new Point3D(1, 2, 3), new Vector3D(2, 0, 0), new Vector3D(0, 3, 0));   // not unit on purpose
+        var p = Frame3D.FromXAndYDirections(new Point3D(1, 2, 3), new Vector3D(2, 0, 0), new Vector3D(0, 3, 0));   // not unit on purpose
         Check.AlmostEqual(new Point3D(1, 2, 3), p.Origin, 6);
         Check.AlmostEqual(new Vector3D(1, 0, 0), p.XDirection, 6);
         Check.AlmostEqual(new Vector3D(0, 1, 0), p.YDirection, 6);

@@ -44,14 +44,14 @@ public abstract class BaseEdgeObject : Curve
 }
 
 /// <summary>
-/// What an arc or line is trimmed to instead of being given a size, or a shape is intersected with: a shape, axis, location,
+/// What an arc or line is trimmed to instead of being given a size, or a shape is intersected with: a shape, axis, placement,
 /// plane or point. A curve ends at its first intersection with the limit.
 /// </summary>
 public readonly struct CurveExtent
 {
     private CurveExtent(object target) => Target = target;
 
-    /// <summary>The shape, axis, location, plane or point.</summary>
+    /// <summary>The shape, axis, placement, plane or point.</summary>
     public object Target { get; }
 
 #pragma warning disable CS1591 // Conversions from each kind of limit
@@ -65,8 +65,8 @@ public readonly struct CurveExtent
     public static implicit operator CurveExtent(Compound shape) => new((Shape)shape);
     public static implicit operator CurveExtent(ModelShape shape) => new(shape.Shape);
     public static implicit operator CurveExtent(Axis3D axis) => new(axis);
-    public static implicit operator CurveExtent(Placement location) => new(location);
-    public static implicit operator CurveExtent(Frame3D plane) => new(plane);
+    public static implicit operator CurveExtent(Placement placement) => new(placement);
+    public static implicit operator CurveExtent(Frame3D frame) => new(frame);
     public static implicit operator CurveExtent(Point3D point) => new(point);
 #pragma warning restore CS1591
 
@@ -553,10 +553,10 @@ public class DoubleTangentArc : BaseEdgeObject
     private static Edge Build(Point3D arcPoint, Vector3D tangent, IShape1D other, Keep keep)
     {
         var arcTangent = tangent.Normalized();
-        Frame3D coplane = Edge.MakeLine(arcPoint, arcPoint + arcTangent).CommonPlane(other.Edges().Select(e => (IShape1D?)e))
+        var coplane = Edge.MakeLine(arcPoint, arcPoint + arcTangent).CommonPlane(other.Edges().Select(e => (IShape1D?)e))
                       ?? throw Failures.Expected(ModelingDiagnostics.NoSolution, "DoubleTangentArc only works on a single plane");
-        Frame3D workplane = coplane.Reversed();   // flipped to help with TOP/BOTTOM
-        Axis3D rotationAxis = Axis3D.Through(new Point3D(0, 0, 0), workplane.ZDirection);
+        var workplane = coplane.Reversed();   // flipped to help with TOP/BOTTOM
+        var rotationAxis = Axis3D.Through(new Point3D(0, 0, 0), workplane.ZDirection);
         // Protect against massive circles that are effectively straight lines
         var maxSize = 10 * other.BoxWithWarnings().Including(arcPoint).Diagonal;
 
@@ -573,8 +573,8 @@ public class DoubleTangentArc : BaseEdgeObject
             var (distance, p1, p2) = other.DistanceToWithClosestPoints(circle);
             if (distance > Constants.Tolerance)
                 continue;   // they aren't touching
-            Axis3D otherAxis = Axis3D.Through(p1, other.TangentAt(p1));
-            Axis3D circleAxis = Axis3D.Through(p2, circle.TangentAt(p2));
+            var otherAxis = Axis3D.Through(p1, other.TangentAt(p1));
+            var circleAxis = Axis3D.Through(p2, circle.TangentAt(p2));
             if (otherAxis.IsParallel(circleAxis, Angle.FromDegrees(0.05)))
                 centers.Add(center);
         }
@@ -686,7 +686,7 @@ public class EllipticalStartArc : BaseEdgeObject
         else
             throw new ArgumentException("Give a start angle or a major axis direction.");
 
-        Frame3D plane = Frame3D.At(origin, xDir, normal);
+        var plane = Frame3D.At(origin, xDir, normal);
         return Edge.MakeEllipse(xRadius, yRadius, plane, Angle.FromDegrees(angle), Angle.FromDegrees(angle + arcSize), CurveObjects.DirectionOf(arcSize));
     }
 }
@@ -953,7 +953,7 @@ public class TangentRadiusArc : BaseEdgeObject
         }
 
         var arcDirection = limit is null ? Math.CopySign(1.0, arcSize) : 1;
-        Axis3D normalAxis = Axis3D.Through(start, arcNormal);
+        var normalAxis = Axis3D.Through(start, arcNormal);
         var centerPoint = start + startTangent.Rotated(normalAxis, Angle.FromDegrees(arcDirection * 90)) * Math.Abs(radius);
         var endOfArc = centerPoint + (start - centerPoint).Rotated(normalAxis, Angle.FromDegrees(arcSize));
         if (Math.Abs(arcSize) < 360)
@@ -1005,7 +1005,7 @@ public class IntersectingLine : BaseEdgeObject
     private static Edge Make(Point3D start, Vector3D direction, Shape other)
     {
         direction = direction.Normalized();
-        Axis3D axis = Axis3D.Through(start, direction);
+        var axis = Axis3D.Through(start, direction);
         var points = other.Edges().SelectMany(e => e.FindIntersectionPoints(axis)).ToList();
         if (points.Count == 0)
             throw CurveObjects.NotReached("No intersections found");
@@ -1085,12 +1085,12 @@ public class PolarLine : BaseEdgeObject
             var trimmed = Edge.MakeLine(start, start + dir * maxLength).TrimToOther(shape);
             return trimmed.IsEmpty ? throw CurveObjects.NotReached($"Polar line doesn't intersect length limit {limit}") : trimmed;
         }
-        Axis3D polarAxis = Axis3D.Through(start, dir);
+        var polarAxis = Axis3D.Through(start, dir);
         IGeometry? contact = limit.Target switch
         {
             Axis3D axis => polarAxis.Intersect(axis),
             Frame3D plane => polarAxis.Intersect(plane),
-            Placement location => polarAxis.Intersect(location),
+            Placement placement => polarAxis.Intersect(placement),
             _ => polarAxis.Intersect((Point3D)limit.Target),
         };
         // A contact point that isn't behind the start

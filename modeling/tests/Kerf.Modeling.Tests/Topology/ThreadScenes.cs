@@ -166,7 +166,7 @@ internal static class ThreadScenes
     {
         double bottom = -(high - low) - 1.5 * Pitch, wall = Major / 2 + Pitch / 2;
         Solid screw = Screw(BoltMajor, BoltMinor, wall, TurnsReaching(bottom, 1.5 * Pitch), bottom + Pitch / 2);
-        Placement top = Placement.Translation(new Vector3D(0, 0, high));
+        var top = Placement.Translation(new Vector3D(0, 0, high));
         Part rod = new Cylinder(Major / 2, high - low, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
             .Moved(Placement.Translation(new Vector3D(0, 0, low)));
         Part bolt = rod.Subtract([new Part(Turned((Shape)screw, Phase(high, bottom))).Moved(top).Shape]).Value;

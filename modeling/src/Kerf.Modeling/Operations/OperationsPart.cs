@@ -502,11 +502,11 @@ public static partial class Operations
 
         // Create a preliminary workplane without x direction set
         var workplaneOrigin = origin + projection * distance;
-        Frame3D workplane = Frame3D.At(workplaneOrigin, zDirection: projection);
+        var workplane = Frame3D.At(workplaneOrigin, zDirection: projection);
 
         // Project a point off the origin to find the projected x direction
         var screen = Face.MakeRect(1e9, 1e9, workplane);
-        Axis3D xDirPointAxis = Axis3D.Through(origin + x, projection);
+        var xDirPointAxis = Axis3D.Through(origin + x, projection);
         var found = screen.FindIntersectionPoints(xDirPointAxis);
         if (found.Count == 0)
             throw new ArgumentException("The X direction is perpendicular to the projection direction.");
@@ -557,7 +557,7 @@ public static partial class Operations
         if (profileFaces.Count == 0 && profileList.Any(p => !p.IsEmpty))
             throw Failures.NoFaces("revolve", profileList);
 
-        Axis3D revolveAxis = axis ?? Axis3D.ZAxis;
+        var revolveAxis = axis ?? Axis3D.ZAxis;
         var newSolids = profileFaces.Select(p => (Shape)Solid.Revolve(p, Angle.FromDegrees(angle), revolveAxis)).ToList();
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];

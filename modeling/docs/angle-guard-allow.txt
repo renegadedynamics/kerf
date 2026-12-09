@@ -1,4 +1,4 @@
-# The numbers in a public angle's place that aren't angles, or are angles another unit removes (unit ANG, decision 41006).
+# The numbers in a public angle's place that aren't angles (unit ANG, decision 41006); R2 removed the twins' entries.
 # One member a line, as AngleGuardTests prints it (Type.Member, or Type.Member(parameter)), a tab, then the reason.
 # An entry whose member no longer exists, or is an Angle now, fails the guard: remove it.
 Kerf.Modeling.ColorExtensions.CategoricalSet(alpha)	an opacity from 0 to 1, not an angle

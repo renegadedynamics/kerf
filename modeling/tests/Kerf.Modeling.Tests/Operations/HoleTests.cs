@@ -157,14 +157,14 @@ public class HoleTests
     public void A_hole_at_an_angle_on_the_small_plate_removes_what_lies_inside_it()
     {
         // From the centre of the 40 x 30 plate at 30 degrees the hole stays inside the plate: 40 pi / cos 30, as before
-        Placement tilted = At(0, 0, 5, zx: Math.Sin(Math.PI / 6), zz: Math.Cos(Math.PI / 6));
+        var tilted = At(0, 0, 5, zx: Math.Sin(Math.PI / 6), zz: Math.Cos(Math.PI / 6));
         Cut(CutHole(Plate, [tilted], 2), 12000 - 40 * Math.PI / Math.Cos(Math.PI / 6));
         // At 60 and 70 degrees it comes out through the plate's end (its axis reaches x = -17.3 and -27.5 at the bottom, its
         // mouth 4 and 5.8 long), so it removes less than 40 pi / cos: what a long tilted cylinder has in common with the
         // plate, which is what a hole through it must remove
         foreach (var degrees in new[] { 60.0, 70.0 })
         {
-            Placement location = Tilted(degrees, 0);
+            var location = Tilted(degrees, 0);
             var cylinder = (Solid)Solid.MakeCylinder(2, 100, Frame3D.At(new Point3D(0, 0, 50), zDirection: new Vector3D(0, 0, -1))).Moved(location);
             var inside = Plate.Intersect(cylinder).Value.Volume;
             Assert.True(inside < 40 * Math.PI / Math.Cos(degrees * Math.PI / 180));
@@ -374,7 +374,7 @@ public class HoleTests
         {
             if (face.AsShape().Orientation == Kerf.Topology.Orientation.Reversed)
                 reversed++;
-            Placement at = face.PlacementAt(face.Center());
+            var at = face.PlacementAt(face.Center());
             var z = at.Frame.ZDirection;
             var across = Math.Abs(z.X) * 40 + Math.Abs(z.Y) * 30 + Math.Abs(z.Z) * 10;
             Cut(CutHole(Plate, [at], 2), 12000 - 4 * Math.PI * across);
@@ -482,7 +482,7 @@ public class HoleTests
         // starts on. What the tube has inside the radius 1.5: over its cross-section, between the bore and the outside,
         // the integral of 2 sqrt(1.5^2 - y^2) (sqrt(100 - y^2) - sqrt(25 - y^2)), with y = 1.5 s
         var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Minimum)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Minimum));
-        Placement start = At(5, 0, 10, zx: -1, zz: 0);
+        var start = At(5, 0, 10, zx: -1, zz: 0);
         double Removed(double r) => Integrate(s => r * r * 2 * Math.Sqrt(1 - s * s) * (Math.Sqrt(100 - r * r * s * s) - Math.Sqrt(25 - r * r * s * s)), -1, 1);
         var holed = Cut(CutHole(tube, [start], 1), 1500 * Math.PI - Removed(1), 1e-6);
         Cut(CutHole(holed, [start], 1.5), 1500 * Math.PI - Removed(1.5), 1e-6);
@@ -615,7 +615,7 @@ public class HoleTests
         var s = Math.Sin(Math.PI / 6) / Math.Sqrt(2);
         foreach (var onto in new[] { 0.0, 0.01 })
         {
-            Placement at = At(19.5 + Math.Sqrt(0.125) - onto, 14.5 + Math.Sqrt(0.125) - onto, 5, zx: -s, zy: -s, zz: Cos30);
+            var at = At(19.5 + Math.Sqrt(0.125) - onto, 14.5 + Math.Sqrt(0.125) - onto, 5, zx: -s, zy: -s, zz: Cos30);
             var inside = Inside(filleted, at, 2);
             Cut(CutHole(filleted, [at], 2), filleted.Volume - inside);
         }
@@ -630,7 +630,7 @@ public class HoleTests
         // surface alone, the wedge left 0.0916 of the top's material behind the plane in the mouth
         var filleted = TopFilleted();
         Near(12000 - (4 - Math.PI) * 30, filleted.Volume);
-        Placement at = OnTheFillet(30);
+        var at = OnTheFillet(30);
         Cut(CutHole(filleted, [at], 3), filleted.Volume - Inside(filleted, at, 3));
         // Square to the fillet the plate lies wholly ahead of the start plane (it is convex), and the hole removes all of it
         // inside the cylinder, as before
@@ -687,7 +687,7 @@ public class HoleTests
         // plane. The hole removes what the near arm has inside the cylinder ahead of the start, by a Boolean of its own
         var (bracket, farArm) = SplineBracket();
         Assert.Contains(bracket.Faces(), f => f.ToSurface().Kind is not (SurfaceKind.Plane or SurfaceKind.Cylinder));
-        Placement at = At(-13, 25, 15, zx: 1, zz: 0);
+        var at = At(-13, 25, 15, zx: 1, zz: 0);
         var ahead = bracket.Intersect(Solid.MakeCylinder(2, 50, Frame3D.At(new Point3D(-13, 25, 15), zDirection: new Vector3D(-1, 0, 0)))).Value.Volume;
         Assert.True(ahead > 4 * Math.PI * 5);
         Near(4500, Within(Cut(CutHole(bracket, [at], 2), bracket.Volume - ahead), farArm));
@@ -743,7 +743,7 @@ public class HoleTests
         // 100 either side of the start, and the half x > 0
         var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Minimum)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Minimum));
         var tilt = 20 * Math.PI / 180;
-        Placement at = At(5, 0, 10, zx: -Math.Cos(tilt), zy: across * Math.Sin(tilt), zz: along * Math.Sin(tilt));
+        var at = At(5, 0, 10, zx: -Math.Cos(tilt), zy: across * Math.Sin(tilt), zz: along * Math.Sin(tilt));
         var near = Placement.Translation(50, 0, 10) * new Box(100, 100, 100);
         var removed = tube.Intersect(Solid.MakeCylinder(1, 200, Frame3D.At(new Point3D(0, 0, 100), zDirection: new Vector3D(0, 0, -1))).Moved(at)).Value
                           .Intersect(near.Shape).Value.Volume;
@@ -975,7 +975,7 @@ public class HoleTests
         Fails(CutHole(Plate, [Top], double.NaN), "radius must be a positive number");
         Fails(CutHole(Plate, [Top], 2, depth: 0), "depth must be a positive number");
         Fails(CutHole(Plate, [Top], 2, depth: double.PositiveInfinity), "depth must be a positive number");
-        Fails(CutHole(Plate, [], 2), "No locations");
+        Fails(CutHole(Plate, [], 2), "No placements");
         Fails(CutHole(new Part(), [Top], 2), "no volume");
         Fails(CutCounterBoreHole(Plate, [Top], 2, 2, 1), "wider than the hole");
         Fails(CutCounterBoreHole(Plate, [Top], 2, 4, 3, depth: 3), "deeper than its counterbore");

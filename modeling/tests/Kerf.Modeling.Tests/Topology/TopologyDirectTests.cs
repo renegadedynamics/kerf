@@ -185,7 +185,7 @@ public class TopologyDirectTests
         Assert.False(Axis3D.ZAxis.Equals(Axis3D.XAxis));
         Assert.False(Axis3D.ZAxis.Equals(null));
 
-        Placement at = Placement.At(new Point3D(1, 2, 3));
+        var at = Placement.At(new Point3D(1, 2, 3));
         Assert.True(at.Equals(Placement.At(new Point3D(1, 2, 3))));
         Assert.False(at.Equals(Placement.At(new Point3D(1, 2, 4))));
         Assert.True(at != Placement.At(new Point3D(1, 2, 4)));
@@ -306,11 +306,11 @@ public class TopologyDirectTests
     [Fact]
     public void A_grid_knows_its_size_and_corners_whichever_way_it_is_aligned()
     {
-        var centred = new GridPlacements(2, 3, 3, 2);
-        Check.Near(new Vector3D(4, 3, 0), centred.Size);
-        Check.Near(new Point3D(-2, -1.5, 0), centred.Minimum);
-        Check.Near(new Point3D(2, 1.5, 0), centred.Maximum);
-        Assert.Equal(6, centred.Count);
+        var centered = new GridPlacements(2, 3, 3, 2);
+        Check.Near(new Vector3D(4, 3, 0), centered.Size);
+        Check.Near(new Point3D(-2, -1.5, 0), centered.Minimum);
+        Check.Near(new Point3D(2, 1.5, 0), centered.Maximum);
+        Assert.Equal(6, centered.Count);
 
         var corner = new GridPlacements(2, 3, 3, 2, Align.Minimum);
         Check.Near(new Point3D(0, 0, 0), corner.Minimum);

@@ -440,7 +440,7 @@ public class FaceTests
         Check.AlmostEqual(Face.Make(square).Area, onPlane.Area, 5);
 
         // the surface's placement is applied
-        Placement shift = Placement.Translation(10, 0, 0);
+        var shift = Placement.Translation(10, 0, 0);
         var shifted = Face.Make((Wire)top.Moved(shift), [(Wire)bottom.Moved(shift)], surface: (Face)wall.Moved(shift));
         Check.AlmostEqual(10, shifted.Bounds().Center.X, 5);
         Check.AlmostEqual(band.Area, shifted.Area, 5);
@@ -497,7 +497,7 @@ public class FaceTests
     public void CenterLocation()
     {
         var square = Face.MakeRect(1, 1, Frame3D.XZ);
-        Placement cl = square.CenterPlacement;
+        var cl = square.CenterPlacement;
         Check.AlmostEqual(new Point3D(0, 0, 0), cl.Origin, 5);
         Check.AlmostEqual(Frame3D.XZ.ZDirection, cl.Frame.ZDirection, 5);
     }
@@ -765,23 +765,23 @@ public class FaceTests
         var face = Face.MakeRect(1, 1);
 
         // Default center (u=0, v=0)
-        Placement loc = face.PlacementAt(0, 0);
+        var loc = face.PlacementAt(0, 0);
         Check.AlmostEqual(new Point3D(-0.5, -0.5, 0), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), Axis3D.Through(loc.Frame.Origin, loc.Frame.ZDirection).Direction, 5);
 
         // Using surface_point instead of u,v
         var point = face.PositionAt(0, 0);
-        Placement loc2 = face.PlacementAt(point);
+        var loc2 = face.PlacementAt(point);
         Check.AlmostEqual(new Point3D(-0.5, -0.5, 0), loc2.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), Axis3D.Through(loc2.Frame.Origin, loc2.Frame.ZDirection).Direction, 5);
 
         // Curved surface: verify z-direction is outward normal
         face = Obj.Cylinder(1, 1).Faces().Where(GeometryKind.Cylinder)[0];
-        Placement loc3 = face.PlacementAt(0, 1);
+        var loc3 = face.PlacementAt(0, 1);
         Check.AlmostEqual(new Vector3D(1, 0, 0), Axis3D.Through(loc3.Frame.Origin, loc3.Frame.ZDirection).Direction, 5);
 
         // Curved surface: verify center
-        Placement loc4 = face.PlacementAt();
+        var loc4 = face.PlacementAt();
         Check.AlmostEqual(new Point3D(-1, 0, 0), loc4.Origin, 5);
         Check.AlmostEqual(new Vector3D(-1, 0, 0), Axis3D.Through(loc4.Frame.Origin, loc4.Frame.ZDirection).Direction, 5);
 

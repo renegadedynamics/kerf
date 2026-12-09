@@ -265,7 +265,7 @@ public static partial class SolidExtensions
         /// <summary>A box the size of an oriented bounding box, where it is.</summary>
         public static Solid FromBoundingBox(OrientedBox box)
         {
-            Frame3D moved = Placement.Translation(-box.Size / 2).Frame.Moved(box.Placement);
+            var moved = Placement.Translation(-box.Size / 2).Frame.Moved(box.Placement);
             return Solid.MakeBox(box.Size.X, box.Size.Y, box.Size.Z, moved);
         }
 
@@ -467,7 +467,7 @@ public static partial class SolidExtensions
         // A side split in two (two edges on one line to the tolerance, or on one circle, meeting smoothly) would be drafted
         // as two faces, the shorter shrinking away on its own: it is made one first, so the draft, the check and the words
         // are the profile's (MitredOutline.Merged; each corner merged away lies within the tolerance of the new side)
-        Frame3D local = Frame3D.Of(profile);
+        var local = Frame3D.Of(profile);
         var outer = local.ToLocalCoordinates(profile.OuterWire());
         var holes = profile.InnerWires().Select(w => local.ToLocalCoordinates(w)).ToList();
         var merged = new[] { outer }.Concat(holes).Select(MitredOutline.Merged).ToList();

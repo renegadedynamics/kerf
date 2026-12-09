@@ -196,7 +196,7 @@ public static partial class Bumper
     /// <summary>A box on a facet: s = +1 or -1 for the +y or -y side.</summary>
     static Part FBox(int s, double x0, double x1, double u0, double u1, double n0, double n1)
     {
-        Frame3D plane = Frame3D.At(Point3D.Origin, new Vector3D(1, 0, 0), new Vector3D(0, s * S60, C60));
+        var plane = Frame3D.At(Point3D.Origin, new Vector3D(1, 0, 0), new Vector3D(0, s * S60, C60));
         return Placement.FromFrame(plane) * Placement.Translation((x0 + x1) / 2, -s * (u0 + u1) / 2, (n0 + n1) / 2) * new Box(x1 - x0, Math.Abs(u1 - u0), n1 - n0);
     }
 

@@ -168,7 +168,7 @@ public class ShapeTests
 
         foreach (var uValue in new[] { 0.0, 0.4 })
         {
-            Frame3D plane = edge.PlacementAt(uValue).Frame;
+            var plane = edge.PlacementAt(uValue).Frame;
             foreach (var face in faces)
             {
                 var (tops, bottoms) = face.SplitBoth(plane);
@@ -340,7 +340,7 @@ public class ShapeTests
         double Uniform(double a, double b) => a + (b - a) * random.NextDouble();
         var rotation = new Vector3D(Uniform(0, 360), Uniform(0, 360), Uniform(0, 360));
         var offset = new Vector3D(Uniform(0, 50), Uniform(0, 50), Uniform(0, 50));
-        Placement predictedLocation = Placement.Translation(offset) * Placement.Rotation(Angle.FromDegrees(rotation.X), Angle.FromDegrees(rotation.Y), Angle.FromDegrees(rotation.Z));
+        var predictedLocation = Placement.Translation(offset) * Placement.Rotation(Angle.FromDegrees(rotation.X), Angle.FromDegrees(rotation.Y), Angle.FromDegrees(rotation.Z));
         // The geometry itself transformed (build123d's transformed), against the box placed there
         var shape = Kerf.Construction.ShapeTransforms.Transformed((Shape)Solid.MakeBox(1, 1, 1), predictedLocation.Transform, copyGeometry: true).Value.Shape;
         var locatedShape = (Solid)Solid.MakeBox(1, 1, 1).Located(predictedLocation);
@@ -504,7 +504,7 @@ public class ShapeTests
         // Issue #855: a sweep that folds over itself has two faces on every edge, but they are not consistently
         // oriented
         var path = Wire.MakePolygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], close: false);
-        Frame3D start = Frame3D.At(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0));
+        var start = Frame3D.At(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0));
         Assert.True(Failures.Try(() => (Shape)Solid.Sweep(start * Face.MakeRect(40, 40), path, transition: TransitionMode.RoundCorner)).TryGetInvalid(out var folded));
         Assert.False(folded.IsValid);
         Assert.False(folded.IsManifold);
@@ -550,7 +550,7 @@ public class ShapeTests
 
         var cylinder = Face.Extrude(Edge.MakeCircle(5, Frame3D.XY.Offset(-10)), new Vector3D(0, 0, 20));
         var cylinder2 = Face.Extrude(Edge.MakeCircle(5, Frame3D.YZ.Offset(-10)), new Vector3D(20, 0, 0));
-        Frame3D pln = Frame3D.XY;
+        var pln = Frame3D.XY;
 
         var vEdge = Edge.MakeLine(new Point3D(-5, 0, -20), new Point3D(-5, 0, 20));
         var (vertices1, edges1) = cylinder.OcpSection(vEdge);

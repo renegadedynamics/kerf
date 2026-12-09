@@ -6,7 +6,7 @@ namespace Kerf.Modeling;
 // than asked (starting inside the part or in the air, pointing into it, removing nothing, its head with nothing to sit
 // on) is a failure, and one that takes away or splits a solid says so, not a part returned as if it had been drilled.
 //
-// What a hole is (decision 2946): its location gives a start plane, through the location's origin and normal to its Z,
+// What a hole is (decision 2946): its placement gives a start plane, through the placement's origin and normal to its Z,
 // and an axis down its -Z. Ahead of that plane the hole removes everything inside its outline, to its depth or through
 // the part. Behind it, it removes only what lies between the plane and the surface of the face it starts on, on the
 // material side of that surface, inside the outline: the wedge of a tilted or curved start face. That is decided by the
@@ -15,19 +15,19 @@ public static partial class Operations
 {
     /// <summary>
     /// <paramref name="part"/> with a hole of <paramref name="radius"/> at each of <paramref name="at"/>: down each
-    /// location's −Z, to <paramref name="depth"/>, or right through the part if <paramref name="depth"/> is null.
+    /// placement's −Z, to <paramref name="depth"/>, or right through the part if <paramref name="depth"/> is null.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Each location is where a hole starts, on the part's surface, with its Z pointing out of the part
-    /// (<c>face.LocationAt(point)</c> on a face of the part gives one). It gives the hole's <b>start plane</b>, through its
+    /// Each placement is where a hole starts, on the part's surface, with its Z pointing out of the part
+    /// (<c>face.PlacementAt(point)</c> on a face of the part gives one). It gives the hole's <b>start plane</b>, through its
     /// origin and square to its Z, and the hole's axis, down its −Z; depths are measured from the start plane. The hole
     /// may be at any angle to the face short of lying along it.
     /// </para>
     /// <para>
     /// <b>The start face</b> is the face of the part whose surface passes through the start and which the hole's outline
     /// meets there. The start needn't be on the face's material: in the mouth of an existing hole the face's surface still
-    /// passes through it, so a hole can be enlarged or counterbored from its own location, tilted or not. A start through
+    /// passes through it, so a hole can be enlarged or counterbored from its own placement, tilted or not. A start through
     /// which no face's surface passes fails.
     /// </para>
     /// <para>
@@ -64,28 +64,28 @@ public static partial class Operations
     /// <param name="depth">How deep each hole goes from its start plane; null for right through the part.</param>
     /// <returns>
     /// The drilled part, or the failure <see cref="ModelingDiagnostics.HoleFailed"/> saying which hole and why: a size
-    /// that isn't a positive number, no locations, a hole starting inside the part or on no face's surface (over a pocket
+    /// that isn't a positive number, no placements, a hole starting inside the part or on no face's surface (over a pocket
     /// or an opening wider than its outline, say), in a concave corner, on a curved face narrower than its outline whose
     /// mouth runs off the face, on a torus or a free-form face with some of the part behind its start plane meeting the
     /// face, or from a bore too narrow for it at its angle; a Z lying along the face or pointing into the part, a hole
     /// that would remove nothing, or holes that remove all of the part. A failure of the cut itself keeps the kernel's
     /// code.
     /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its locations is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its placements is null.</exception>
     public static Result<Part> CutHole(Part part, IEnumerable<Placement> at, double radius, double? depth = null)
     {
-        var locations = Arguments(part, at);
+        var placements = Arguments(part, at);
         return Failures.TryWarned(null, () =>
         {
             Positive("radius", radius);
             Depth(depth);
-            return Cut(part, locations, "hole", radius, depth, (length, back) => Shaft(radius, length, back), null);
+            return Cut(part, placements, "hole", radius, depth, (length, back) => Shaft(radius, length, back), null);
         });
     }
 
     /// <summary>
     /// <paramref name="part"/> with a counterbored hole at each of <paramref name="at"/>: a hole of
-    /// <paramref name="radius"/> down each location's −Z, to <paramref name="depth"/> or right through the part if it
+    /// <paramref name="radius"/> down each placement's −Z, to <paramref name="depth"/> or right through the part if it
     /// is null, under a counterbore of <paramref name="counterBoreRadius"/> and <paramref name="counterBoreDepth"/>.
     /// </summary>
     /// <remarks>Where the holes start, what they remove and what the result records are as for <see cref="CutHole"/>,
@@ -98,11 +98,11 @@ public static partial class Operations
     /// also for a counterbore no wider than the hole, a blind hole no deeper than its counterbore, or a counterbore with
     /// no floor.
     /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its locations is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its placements is null.</exception>
     public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Placement> at, double radius, double counterBoreRadius,
                                                   double counterBoreDepth, double? depth = null)
     {
-        var locations = Arguments(part, at);
+        var placements = Arguments(part, at);
         return Failures.TryWarned(null, () =>
         {
             Positive("radius", radius);
@@ -115,7 +115,7 @@ public static partial class Operations
             if (depth is { } d && counterBoreDepth >= d)
                 throw Refused($"The hole must be deeper than its counterbore: it is {N(d)} deep and the counterbore {N(counterBoreDepth)}. " +
                               "Give a deeper hole or a shallower counterbore.");
-            return Cut(part, locations, "counterbored hole", counterBoreRadius, depth,
+            return Cut(part, placements, "counterbored hole", counterBoreRadius, depth,
                        (length, back) => Shaft(radius, length, back).Fuse(Shaft(counterBoreRadius, counterBoreDepth, back)),
                        new HeadSeat("counterbore's floor", counterBoreDepth, radius, Cone: false,
                                     "Give a shallower counterbore, or start the hole where the material is thicker."));
@@ -124,7 +124,7 @@ public static partial class Operations
 
     /// <summary>
     /// <paramref name="part"/> with a countersunk hole at each of <paramref name="at"/>: a hole of
-    /// <paramref name="radius"/> down each location's −Z, to <paramref name="depth"/> or right through the part if it
+    /// <paramref name="radius"/> down each placement's −Z, to <paramref name="depth"/> or right through the part if it
     /// is null, under a countersink of <paramref name="counterSinkRadius"/> at the start plane and an included angle of
     /// <paramref name="counterSinkAngle"/> degrees (82 is usual for imperial screws, 90 for metric ones).
     /// </summary>
@@ -138,11 +138,11 @@ public static partial class Operations
     /// also for a countersink no wider than the hole, an angle not between 0 and 180, a blind hole shallower than the
     /// countersink's cone, whose tip would poke out below its floor, or a countersink with no seat.
     /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its locations is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its placements is null.</exception>
     public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Placement> at, double radius, double counterSinkRadius,
                                                   Angle counterSinkAngle, double? depth = null)
     {
-        var locations = Arguments(part, at);
+        var placements = Arguments(part, at);
         return Failures.TryWarned(null, () =>
         {
             Positive("radius", radius);
@@ -158,8 +158,8 @@ public static partial class Operations
             if (depth is { } d && d < cone)
                 throw Refused($"The hole must be at least {N(cone)} deep, the depth of the countersink's cone to its tip, or the tip would poke out " +
                               $"below the hole's floor; it is {N(d)} deep. Give a deeper hole, or a smaller countersink.");
-            Frame3D down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
-            return Cut(part, locations, "countersunk hole", counterSinkRadius, depth,
+            var down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
+            return Cut(part, placements, "countersunk hole", counterSinkRadius, depth,
                        (length, back) => back > 0
                            ? Shaft(radius, length, back).Fuse(Solid.MakeCone(counterSinkRadius, 0.0, cone, down), Shaft(counterSinkRadius, 0, back))
                            : Shaft(radius, length, 0).Fuse(Solid.MakeCone(counterSinkRadius, 0.0, cone, down)),
@@ -188,11 +188,11 @@ public static partial class Operations
     // One hole's start (its origin and axes) and how a message names it
     private sealed record Start(string Where, Point3D Origin, Vector3D Z, Vector3D X);
 
-    private static Part Cut(Part part, List<Placement> locations, string kind, double widest, double? depth,
+    private static Part Cut(Part part, List<Placement> placements, string kind, double widest, double? depth,
                             Func<double, double, Shape> ahead, HeadSeat? head)
     {
-        if (locations.Count == 0)
-            throw Refused($"No locations were given for the {kind}: give one for each hole, where it starts, its Z out of the part.");
+        if (placements.Count == 0)
+            throw Refused($"No placements were given for the {kind}: give one for each hole, where it starts, its Z out of the part.");
         if (part.IsEmpty || !(part.Volume > 0))
             throw Refused($"The part has no volume, so there is nothing to cut a {kind} into.");
         var shape = part.Shape;
@@ -201,16 +201,16 @@ public static partial class Operations
                                 from z in new[] { bounds.Minimum.Z, bounds.Maximum.Z } select new Point3D(x, y, z)];
         var diagonal = bounds.Diagonal;
         var tolerance = Constants.Tolerance;
-        var starts = new List<Start>(locations.Count);
-        var tools = new List<Shape>(locations.Count);
-        for (var n = 0; n < locations.Count; n++)
+        var starts = new List<Start>(placements.Count);
+        var tools = new List<Shape>(placements.Count);
+        for (var n = 0; n < placements.Count; n++)
         {
-            Placement at = locations[n];
-            Frame3D plane = at.Frame;
+            var at = placements[n];
+            var plane = at.Frame;
             var p = plane.Origin;
             var z = new Vector3D(plane.ZDirection.X, plane.ZDirection.Y, plane.ZDirection.Z);
             var minus = new Vector3D(-z.X, -z.Y, -z.Z);
-            var which = locations.Count > 1 ? $"{kind} {n + 1}" : kind;
+            var which = placements.Count > 1 ? $"{kind} {n + 1}" : kind;
             var where = $"The {which}, at ({N(p.X)}, {N(p.Y)}, {N(p.Z)}) and cutting towards ({N(-z.X)}, {N(-z.Y)}, {N(-z.Z)}),";
             starts.Add(new Start(where, p, z, new Vector3D(plane.XDirection.X, plane.XDirection.Y, plane.XDirection.Z)));
 
@@ -223,7 +223,7 @@ public static partial class Operations
             var onPart = Failures.Classified(shape, p, tolerance);
             if (onPart == Containment.In)
                 throw Refused($"{where} starts inside the part. A hole starts on the part's surface, its Z pointing out of the part " +
-                              "(a face's LocationAt gives one), and cuts down its -Z.");
+                              "(a face's PlacementAt gives one), and cuts down its -Z.");
             if (onPart == Containment.On)
             {
                 // Just behind the start, along +Z, must be air. The point tested is halfway from the start to where that line
@@ -248,11 +248,11 @@ public static partial class Operations
                 faces = StartFaces(shape, plane, p, widest, false, within);
             if (faces.Count == 0 && onPart == Containment.On)
                 throw Refused($"{where} starts on the part's surface, but no face of the part could be found through its start. Start it " +
-                              "on a face, clear of its edges (a face's LocationAt gives a location there).");
+                              "on a face, clear of its edges (a face's PlacementAt gives a placement there).");
             if (faces.Count == 0)
                 throw Refused($"{where} starts in the air, {N(shape.DistanceTo(p))} from the part, on no face of it: no face's surface passes " +
                               $"through its start with its outline (radius {N(widest)}) meeting the face there. A hole starts on a face, on its " +
-                              "material or in the mouth of a hole already in it; a face's LocationAt gives a location there.");
+                              "material or in the mouth of a hole already in it; a face's PlacementAt gives a placement there.");
             if (onPart == Containment.Out)
             {
                 // Off the material, there is nothing just behind the start to test, so the Z is tested against the faces
@@ -366,7 +366,7 @@ public static partial class Operations
 
         var cut = Failures.Get(part.Subtract(tools), () => kind);
         if (cut.IsEmpty || !(cut.Volume > 0))
-            throw Refused($"The {kind}{(locations.Count > 1 ? "s" : "")} would remove the whole part, leaving nothing. Give a smaller radius.");
+            throw Refused($"The {kind}{(placements.Count > 1 ? "s" : "")} would remove the whole part, leaving nothing. Give a smaller radius.");
 
         if (head is not null)
             foreach (var start in starts)
@@ -374,7 +374,7 @@ public static partial class Operations
                     throw Refused($"{start.Where} has nowhere for its head to sit: its {head.What}, {N(head.Depth)} from its start, would land " +
                                   $"on no material, as {NoSeat(shape, start, head, widest, diagonal, tolerance)}. {head.Advice}");
 
-        SayChangedSolids(part, cut, kind, locations.Count);
+        SayChangedSolids(part, cut, kind, placements.Count);
         return cut;
     }
 
@@ -924,12 +924,12 @@ public static partial class Operations
 
     private static ModelingException IntoThePart(string where, string why) =>
         Refused($"{where} has its Z pointing into the part: {why}. A hole's Z points out " +
-                "of the part (a face's LocationAt gives one), and the hole cuts down its -Z; reverse the Z.");
+                "of the part (a face's PlacementAt gives one), and the hole cuts down its -Z; reverse the Z.");
 
     // Along the face it starts on, or along a wall beside the start in a corner
     private static ModelingException AlongAFace(string where) =>
         Refused($"{where} has its Z lying along a face at its start, so it would cut a groove along the face, not " +
-                "a hole into it. Give a Z that points out of the part (a face's LocationAt gives one), and start it clear " +
+                "a hole into it. Give a Z that points out of the part (a face's PlacementAt gives one), and start it clear " +
                 "of any wall beside it.");
 
     // ---- Small vector sums ----

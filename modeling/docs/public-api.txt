@@ -220,9 +220,9 @@ public readonly struct Kerf.Modeling.CurveExtent
   public static CurveExtent op_Implicit(Compound shape)
   public static CurveExtent op_Implicit(Edge shape)
   public static CurveExtent op_Implicit(Face shape)
-  public static CurveExtent op_Implicit(Frame3D plane)
+  public static CurveExtent op_Implicit(Frame3D frame)
   public static CurveExtent op_Implicit(ModelShape shape)
-  public static CurveExtent op_Implicit(Placement location)
+  public static CurveExtent op_Implicit(Placement placement)
   public static CurveExtent op_Implicit(Point3D point)
   public static CurveExtent op_Implicit(Shape shape)
   public static CurveExtent op_Implicit(Shell shape)
@@ -400,7 +400,7 @@ public static class Kerf.Modeling.FaceExtensions
   public static Wire OuterWire(this Face self)
   public static bool IsCoplanar(this Face self, Frame3D frame)
   public static bool IsInside(this Face self, Point3D point, double tolerance = 1E-06)
-  public static bool TryGetPlane(this Face self, out Frame3D? plane)
+  public static bool TryGetPlane(this Face self, out Frame3D? frame)
   public static bool get_IsCircularConcave(Face self)
   public static bool get_IsCircularConvex(Face self)
   public static double get_AreaWithoutHoles(Face self)
@@ -752,8 +752,8 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public virtual Result<ShapeList<Wire>> Wires(Select select)
   public virtual ShapeList<Wire> Wires()
 public static class Kerf.Modeling.ModelShapeOperations
-  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Frame3D> planes, T s) where T : ModelShape
-  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Placement> locations, T s) where T : ModelShape
+  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Frame3D> frames, T s) where T : ModelShape
+  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Placement> placements, T s) where T : ModelShape
   public static T Clean<T>(this T shape) where T : ModelShape
   public static T Fix<T>(this T shape) where T : ModelShape
   public static T Located<T>(this T shape, Placement placement) where T : ModelShape
@@ -772,8 +772,8 @@ public static class Kerf.Modeling.ModelShapeOperations
   public static T WithForConstruction<T>(this T shape, bool forConstruction = true) where T : ModelShape
   public static T WithLabel<T>(this T shape, string label) where T : ModelShape
   public static T WithPosition<T>(this T shape, Point3D position) where T : ModelShape
-  public static T op_Multiply<T>(Frame3D plane, T s) where T : ModelShape
-  public static T op_Multiply<T>(Placement location, T s) where T : ModelShape
+  public static T op_Multiply<T>(Frame3D frame, T s) where T : ModelShape
+  public static T op_Multiply<T>(Placement placement, T s) where T : ModelShape
 public sealed record Kerf.Modeling.ModelSweepOptions : IEquatable<ModelSweepOptions>
   public ModelSweepOptions()
   public IShape1D? Binormal { get; init; }
@@ -1450,8 +1450,8 @@ public sealed class Kerf.Modeling.ShapeList<T> : IEnumerable, IEnumerable<T>, IE
   public static bool op_Equality(ShapeList<T>? a, ShapeList<T>? b)
   public static bool op_Inequality(ShapeList<T>? a, ShapeList<T>? b)
 public static class Kerf.Modeling.ShapeOperations
-  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Frame3D> planes, T s) where T : struct, IShape<T>
-  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Placement> locations, T s) where T : struct, IShape<T>
+  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Frame3D> frames, T s) where T : struct, IShape<T>
+  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Placement> placements, T s) where T : struct, IShape<T>
   public static ModelShape WithColor<T>(this T shape, Color? color) where T : struct, IShape<T>
   public static ModelShape WithForConstruction<T>(this T shape, bool forConstruction = true) where T : struct, IShape<T>
   public static ModelShape WithLabel<T>(this T shape, string label) where T : struct, IShape<T>
@@ -1470,8 +1470,8 @@ public static class Kerf.Modeling.ShapeOperations
   public static T Translated<T>(this T shape, Vector3D vector, bool transformGeometry = false) where T : struct, IShape<T>
   public static T WithEulerAngles<T>(this T shape, Angle x, Angle y, Angle z, EulerSequence sequence = EulerSequence.IntrinsicXYZ) where T : struct, IShape<T>
   public static T WithPosition<T>(this T shape, Point3D position) where T : struct, IShape<T>
-  public static T op_Multiply<T>(Frame3D plane, T s) where T : struct, IShape<T>
-  public static T op_Multiply<T>(Placement location, T s) where T : struct, IShape<T>
+  public static T op_Multiply<T>(Frame3D frame, T s) where T : struct, IShape<T>
+  public static T op_Multiply<T>(Placement placement, T s) where T : struct, IShape<T>
 public static class Kerf.Modeling.ShapeOperators
   public static Shape op_Addition<T>(T a, IEnumerable<Shape> b) where T : struct, IShape<T>
   public static Shape op_Addition<T>(T a, IEnumerable<T> b) where T : struct, IShape<T>

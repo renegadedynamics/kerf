@@ -345,7 +345,7 @@ public class CurveOperatorsTests
     [Fact]
     public void LocationOperator()
     {
-        Placement location = _curve.PlacementAt(0.5);
+        var location = _curve.PlacementAt(0.5);
         Assert.IsAssignableFrom<Placement>(location);
         Check.AlmostEqual(new Point3D(5, 0, 0), location.Origin, 5);
     }

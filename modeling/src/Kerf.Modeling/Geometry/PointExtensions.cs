@@ -62,7 +62,7 @@ public static class PointExtensions
         /// <summary>This point if it lies in the plane, else null.</summary>
         public Point3D? Intersect(Frame3D frame) => frame.Intersect(point);
 
-        /// <summary>This point if it is the location's position, else null.</summary>
+        /// <summary>This point if it is the placement's position, else null.</summary>
         public Point3D? Intersect(Placement placement) => placement.Intersect(point);
 
         /// <summary>Where a shape meets this point (the shape's <c>Intersect</c>), empty if nowhere.</summary>

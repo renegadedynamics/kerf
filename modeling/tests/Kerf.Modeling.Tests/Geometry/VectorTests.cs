@@ -171,8 +171,8 @@ public class VectorTests
     public void Transform()
     {
         var a = new Vector3D(1, 2, 3);
-        Frame3D pxy = Frame3D.XY;
-        Frame3D pxyO1 = Frame3D.XY.Offset(1);
+        var pxy = Frame3D.XY;
+        var pxyO1 = Frame3D.XY.Offset(1);
         // A vector is turned, not moved (unit R1, as the kernel's Vector3D.Transformed): a plane's offset changes nothing
         Check.Near(a, a.Transformed(pxy.ForwardTransform));
         Check.Near(a, a.Transformed(pxyO1.ForwardTransform));

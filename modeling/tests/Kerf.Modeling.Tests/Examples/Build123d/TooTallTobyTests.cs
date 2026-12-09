@@ -35,7 +35,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         // location is placed by hand: build123d takes it from the tab's face and offsets it in that face's own frame,
         // whose x direction OCCT leaves to how the face was made (as with PPP 01-07's rib); this is where the drawing
         // and the script's mass put it
-        Placement front = Placement.FromFrame(Frame3D.At(new Point3D(-115.0 / 2 + 26, -25, 42), zDirection: new Vector3D(0, -1, 0)));
+        var front = Placement.FromFrame(Frame3D.At(new Point3D(-115.0 / 2 + 26, -25, 42), zDirection: new Vector3D(0, -1, 0)));
         p = CutCounterBoreHole(p, [front], 24.0 / 2, 34.0 / 2, 4).Value;
         p += Mirror(p, Frame3D.XZ);
 
@@ -88,7 +88,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         p += Extrude(Frame3D.XZ.Offset(-95.0 / 2) * (Placement.Translation(0, 16.0 / 2) * new Circle(16.0 / 2)), 18).Value;
         p += Extrude(Frame3D.XZ.Offset(95.0 / 2 - 14) * (Placement.Translation(0, 16.0 / 2) * new Circle(16.0 / 2)), 23).Value;
         // The countersunk hole starts on the end of the longer boss, 9 beyond the plate, and goes right through
-        Placement start = Placement.FromFrame(Frame3D.At(P(0, -(95.0 / 2 + 9), 16.0 / 2), zDirection: new Vector3D(0, -1, 0)));
+        var start = Placement.FromFrame(Frame3D.At(P(0, -(95.0 / 2 + 9), 16.0 / 2), zDirection: new Vector3D(0, -1, 0)));
         return CutCounterSinkHole(p, [start], 5.5 / 2, 11.2 / 2, Angle.FromDegrees(90)).Value;
     }
 
@@ -227,8 +227,8 @@ public class TooTallTobyTests(ITestOutputHelper output)
         Sketch one = new Rectangle(69, 75, align: new Alignment(Align.Maximum, Align.Center));
         one = (Sketch)Fillet(one, one.Vertices().GroupBy(Axis3D.XAxis)[0], 17).Value;
         Part p = Extrude(one, 13).Value;
-        var centres = p.Edges().Where(GeometryKind.Circle).GroupBy(Axis3D.ZAxis)[^1].Select(e => Placement.At(e.ArcCenter!.Value)).ToList();
-        p = CutCounterBoreHole(p, centres, 8.0 / 2, 15.0 / 2, 4).Value;
+        var centers = p.Edges().Where(GeometryKind.Circle).GroupBy(Axis3D.ZAxis)[^1].Select(e => Placement.At(e.ArcCenter!.Value)).ToList();
+        p = CutCounterBoreHole(p, centers, 8.0 / 2, 15.0 / 2, 4).Value;
 
         // The upright: a boss of R15 at 45 high, joined to the base by lines tangent to it at 37.5 degrees from its top
         Sketch boss = Placement.Translation(0, 45) * new Circle(15);
@@ -243,7 +243,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         p += Extrude(Frame3D.YZ * two, -13).Value;
 
         // The 45-degree flange, cut where it meets the upright, then joined to it up to the upright's face
-        Frame3D flangePlane = Frame3D.At(P(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(1, 0, 1));
+        var flangePlane = Frame3D.At(P(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(1, 0, 1));
         Sketch strip = new Rectangle(45 * 2 / Math.Sqrt(2) - 37.5, 75, align: new Alignment(Align.Minimum, Align.Center));
         Point3D end = strip.Edges().OrderBy(Axis3D.XAxis)[^1].Center();
         Sketch three = strip + Placement.At(end) * new Circle(37.5) - Placement.At(end) * new Circle(33.0 / 2);
@@ -287,7 +287,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
     /// <summary>Challenge 23-T-24, the curved support: 1294 g of steel.</summary>
     internal static Part CurvedSupport()
     {
-        // build123d solves for the arcs' centres with sympy and takes its second solution; the equations solve by hand.
+        // build123d solves for the arcs' centers with sympy and takes its second solution; the equations solve by hand.
         // The R30 arc's centre is 30 from the 8-degree line's end, square to it, and the R66 arc touches it and the
         // line y = 32, with its centre to the right (the second solution)
         double sin8 = Math.Sin(8 * Math.PI / 180), cos8 = Math.Cos(8 * Math.PI / 180), tan8 = Math.Tan(8 * Math.PI / 180);

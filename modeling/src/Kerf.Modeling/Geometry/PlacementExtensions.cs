@@ -1,9 +1,9 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The modelling layer's conveniences on the kernel's <see cref="Placement"/> (unit R2, decision 45001: the layer's
-/// <c>Location</c>, <c>Translation</c> and <c>Rotation</c> merged into it). A placement keeps its datum: shapes moved by one
-/// placement are the same shape (<c>IsSame</c>), as shapes placed by one <c>Location</c> were.
+/// The modeling layer's conveniences on the kernel's <see cref="Placement"/> (unit R2, decision 45001: the layer's
+/// <c>Placement</c>, <c>Translation</c> and <c>Rotation</c> merged into it). A placement keeps its datum: shapes moved by one
+/// placement are the same shape (<c>IsSame</c>), as shapes placed by one <c>Placement</c> were.
 /// </summary>
 /// <remarks><c>==</c> on placements is exact (the transformations); <see cref="IsNear"/> is the layer's equality, origin
 /// and rotation's quaternion rounded to five decimal places.</remarks>
@@ -28,7 +28,7 @@ public static class PlacementExtensions
         public IGeometry? Intersect(Frame3D frame) => frame.Intersect(placement);
 
         /// <summary>True if the two are the same to five decimal places, in origin and in the rotation's quaternion: the
-        /// modelling layer's equality of placements (<c>==</c> is exact).</summary>
+        /// modeling layer's equality of placements (<c>==</c> is exact).</summary>
         public bool IsNear(Placement other) => placement.Key == other.Key;
 
         internal ((double, double, double), (double, double, double, double)) Key
@@ -36,7 +36,7 @@ public static class PlacementExtensions
 
         /// <summary>
         /// A placement at <paramref name="origin"/>, turned by <paramref name="angle"/> about <paramref name="axis"/> through
-        /// the origin, as one datum: the transformation Location built for its position, direction and angle (a product of a
+        /// the origin, as one datum: the transformation Placement built for its position, direction and angle (a product of a
         /// translation and a rotation is two datums).
         /// </summary>
         internal static Placement TurnedAt(Point3D origin, Direction3D axis, Angle angle)

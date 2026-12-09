@@ -1819,10 +1819,7 @@ merge-type	Kerf.Modeling.Intrinsic	Kerf.Geometry.EulerSequence	[N4,V1] R2
 merge-type	Kerf.Modeling.Extrinsic	Kerf.Geometry.EulerSequence	[N4,V1] R2
 enum-member	Kerf.Geometry.EulerSequence.EulerAngles	(remove)	[N4] R2
 enum-member	Kerf.Geometry.EulerSequence.YawPitchRoll	(remove)	[N4] R2
-member	Kerf.Geometry.Frame3D.World	(remove)	[N4: one name per frame; ruling 8] R2
-member	Kerf.Geometry.Frame3D.Top	(remove)	[N4: one name per frame; ruling 8] R2
-member	Kerf.Geometry.Frame3D.Front	(remove)	[N4: one name per frame; ruling 8] R2
-member	Kerf.Geometry.Frame3D.Right	(remove)	[N4: one name per frame; ruling 8] R2
+remove	Kerf.Geometry.Frame3D.World	Kerf.Geometry.Frame3D.XY	[N4: one name per frame; ruling 8] R2
 remove	Kerf.Modeling.ShapeExtensions.OrientationAngles	shape.Placement.ToEulerAngles(sequence)	[N4,V9] R2
 remove	Kerf.Modeling.ShapeOperations.WithLocation	Located	[N4: the same job] R2
 remove	Kerf.Modeling.ModelShapeOperations.WithLocation	Located	[N4: the same job] R2
@@ -1848,7 +1845,7 @@ member	Kerf.Modeling.Shape1DExtensions.DistributeLocations	DistributePlacements	
 member	Kerf.Modeling.MeshNode.Location	Placement	[V1, ruling 9] R2
 member	Kerf.Modeling.OrientedBoxExtensions.Location	Placement	[V1, ruling 9] R2
 member	Kerf.Modeling.OrientedBoxExtensions.Plane	Frame	[V1: a Frame3D] R2
-member	Kerf.Modeling.ShapeExtensions.Location	Placement	[V1, ruling 9: the kernel shape's own Placement, for the modelling layer's objects] R2
+member	Kerf.Modeling.ShapeExtensions.Location	Placement	[V1, ruling 9: the kernel shape's own Placement, for the modeling layer's objects] R2
 member	Kerf.Sketching.ConstrainedSketch.Plane	Frame	[V1: a Frame3D] R2
 member	Kerf.Sketching.SketchSolution.Plane	Frame	[V1: a Frame3D] R2
 member	Kerf.Modeling.Selector.ParallelToPlane.Plane	Frame	[V1: a Frame3D] R2

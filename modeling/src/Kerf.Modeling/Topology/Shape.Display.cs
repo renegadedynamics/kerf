@@ -15,10 +15,10 @@ public static partial class ShapeExtensions
     {
         /// <summary>
         /// The internal structure of an assembly, or of a shape's topology down to <paramref name="deepestKind"/>, as an
-        /// indented tree: each line the node's label and class, an identity, and its location (an assembly) or centre (a shape).
+        /// indented tree: each line the node's label and class, an identity, and its placement (an assembly) or center (a shape).
         /// </summary>
         /// <param name="deepestKind">The kind of the leaf nodes of a shape's tree.</param>
-        /// <param name="showCenter">Show centres (true) or positions; by default locations for an assembly, centres for a shape.</param>
+        /// <param name="showCenter">Show centers (true) or positions; by default placements for an assembly, centers for a shape.</param>
         public string ShowTopology(ShapeKind deepestKind = ShapeKind.Vertex, bool? showCenter = null)
         {
             if (!self.IsEmpty && self is Assembly { Children.Count: > 0 } assembly)
@@ -49,9 +49,9 @@ public static partial class ShapeExtensions
                 var relative = start + (faceCenterX - firstMinX) / pathLength;
                 var pathPosition = path.PositionAt(relative);
                 var pathTangent = path.TangentAt(relative);
-                Axis3D projectionAxis = Axis3D.Through(pathPosition, shapeCenter - pathPosition);
+                var projectionAxis = Axis3D.Through(pathPosition, shapeCenter - pathPosition);
                 var (surfacePoint, surfaceNormal) = SurfaceIntersection.FindPoints(self.AsShape(), projectionAxis, Constants.Tolerance)[0];
-                Frame3D normalPlane = Frame3D.At(surfacePoint, pathTangent, surfaceNormal);
+                var normalPlane = Frame3D.At(surfacePoint, pathTangent, surfaceNormal);
                 var placed = normalPlane.FromLocalCoordinates((Face)face.Moved(global::Kerf.Topology.Placement.At(new Point3D(-faceCenterX, 0, 0))));
                 // Onto a curved surface the projection may come back as a shell of several faces
                 projected.AddRange(placed.ProjectToShape(self.AsShape(), surfaceNormal * -1)[0].Faces());
@@ -152,7 +152,7 @@ internal static class SurfaceIntersection
             return [];
         var ax1 = axis;
         var line = new Line3D(ax1);
-        Frame3D plane = Frame3D.Of(axis);
+        var plane = Frame3D.Of(axis);
         var found = new List<(Face Face, Point3D Point, double Distance)>();
         foreach (var hit in MeasureOperations.Intersect(shape, in line, tolerance))
         {

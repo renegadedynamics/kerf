@@ -61,7 +61,7 @@ internal static class CornerRound
         }
         // Cut to the heights asked, in a box about the axis
         var size = 4 * ((to - from) + Math.Abs(axis.RadiusAt(from)) + Math.Abs(axis.RadiusAt(to)));
-        Frame3D frame = Frame3D.At(origin + low * up, zDirection: up);
+        var frame = Frame3D.At(origin + low * up, zDirection: up);
         var across = axis.Origin - origin - (axis.Origin - origin).Dot(up) * up;
         var box = Solid.MakeBox(size, size, high - low, Frame3D.At(frame.Origin + across - 0.5 * size * frame.XDirection - 0.5 * size * frame.YDirection, frame.XDirection, up));
         return ShapeExtensions.BoolOp([carried], [box], BooleanKind.Common);

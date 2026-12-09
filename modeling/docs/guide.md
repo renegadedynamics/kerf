@@ -488,7 +488,7 @@ combined it:
   none of the result, which is an answer: an empty list.
 - **Extrude, Revolve, Loft, Sweep and Thicken** make everything of their result, the profile's own face too.
 - **Mirror and patterns** make their copies, each remembering what it copies: `MadeByIncluding.Copies` adds the copies
-  of what the step made. `Mirror(part, plane)` and `locations * part` (a list of locations, even of one) copy;
+  of what the step made. `Mirror(part, frame)` and `placements * part` (a list of placements, even of one) copy;
   `placement * part` moves, and `part.Mirror(plane)` transforms, and what they move stays its maker's.
 - **A face merged from the faces of two steps** (a boss flush with a plate's side) is left out and said, as the warning
   `modeling.made-by-shared` carrying it; `MadeByIncluding.Shared` includes it.
@@ -1809,7 +1809,10 @@ Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                        
 - **`Shape` is ambiguous** if another library you use has one: Kerf's is `Kerf.Topology.Shape`.
 - **Points and vectors are different types.** `new Point3D(x, y, z)` for a position, `new Vector3D(x, y, z)` for an
   offset or direction; tuples don't convert.
-- **`==` on points is exact.** Use `a.IsNear(b)` to compare with a tolerance.
+- **`==` on points, placements, frames and axes is exact.** `a.IsNear(b)` compares them rounded to five decimal places
+  (as build123d's `==` did): a rounding key, not a tolerance, so 1.0000049999 and 1.0000050001 aren't near. For a
+  tolerance, use the kernel's `IsEqual(other, tolerance)` on points and directions. `PlacementComparer.Near` keys a set or
+  a dictionary of placements by `IsNear`.
 - **A fillet, chamfer or draft takes its part first:** `Fillet(part, edges, r)`. The forms without it, which found the
   part from where the edges were selected and failed once a LINQ step had lost that, are gone in 0.10.
 - **Edges, faces or vertices from another copy of the part.** A selection belongs to the shape it was taken from: an

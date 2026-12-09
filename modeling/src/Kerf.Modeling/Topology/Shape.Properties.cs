@@ -68,18 +68,18 @@ public static partial class ShapeExtensions
 
         // ---- Placement ----
 
-        /// <summary>The shape's Location.</summary>
+        /// <summary>The shape's Placement.</summary>
         /// <exception cref="InvalidOperationException">The shape is empty.</exception>
         public Placement Placement
         {
             get
             {
-                self.NeedsGeometry("location");
+                self.NeedsGeometry("placement");
                 return self.AsShape().Placement;
             }
         }
 
-        /// <summary>The position part of the shape's Location.</summary>
+        /// <summary>The position part of the shape's Placement.</summary>
         public Point3D Position
         {
             get

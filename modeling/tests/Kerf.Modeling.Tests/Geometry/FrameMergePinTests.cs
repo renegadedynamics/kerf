@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Geometry;
 using Kerf.Modeling;
 
 /// <summary>
-/// What R2 (one set of frames) must not change silently: written on the modelling layer's own Location, Plane and Axis
+/// What R2 (one set of frames) must not change silently: written on the modeling layer's own Location, Plane and Axis
 /// before they merge into the kernel's Placement, Frame3D and Axis3D, and kept passing after.
 /// </summary>
 public class FrameMergePinTests

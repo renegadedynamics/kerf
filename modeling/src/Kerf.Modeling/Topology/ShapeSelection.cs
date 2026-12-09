@@ -61,14 +61,14 @@ public static class ShapeSelection
         /// </summary>
         public ShapeList<T> ParallelTo(Frame3D frame, Angle? tolerance = null)
         {
-            Axis3D planeAxis = Axis3D.Through(frame.Origin, frame.ZDirection);
+            var planeAxis = Axis3D.Through(frame.Origin, frame.ZDirection);
             return Keep(shapes, s => IsParallelTo(s.AsShape(), frame, planeAxis, (tolerance?.Degrees ?? 1e-5)));
         }
 
         /// <summary>The shapes that <c>ParallelTo(plane)</c> leaves out.</summary>
         public ShapeList<T> NotParallelTo(Frame3D frame, Angle? tolerance = null)
         {
-            Axis3D planeAxis = Axis3D.Through(frame.Origin, frame.ZDirection);
+            var planeAxis = Axis3D.Through(frame.Origin, frame.ZDirection);
             return Keep(shapes, s => !IsParallelTo(s.AsShape(), frame, planeAxis, (tolerance?.Degrees ?? 1e-5)));
         }
 
@@ -78,7 +78,7 @@ public static class ShapeSelection
         /// </summary>
         public ShapeList<T> Between(Axis3D axis, double minimum, double maximum, bool includeMinimum = true, bool includeMaximum = true)
         {
-            Frame3D plane = Frame3D.Of(axis);
+            var plane = Frame3D.Of(axis);
             return Keep(shapes, o =>
             {
                 var z = plane.ToLocalCoordinates(o.AsShape()).Center().Z;
@@ -217,7 +217,7 @@ public static class ShapeSelection
 
     private static Func<T, double> AlongAxis<T>(Axis3D axis) where T : IShape
     {
-        Placement axisAsLocation = Placement.FromFrame(Frame3D.At(axis.Origin, zDirection: axis.Direction)).Inverted();
+        var axisAsLocation = Placement.FromFrame(Frame3D.At(axis.Origin, zDirection: axis.Direction)).Inverted();
         return o => (axisAsLocation * Placement.At(o.Center())).Origin.Z;
     }
 
@@ -288,7 +288,7 @@ public static class ShapeSelection
             case ShapeKind.Edge:
             {
                 var edge = (Edge)shape;
-                Frame3D local = edge.Placement.Inverted() * plane;
+                var local = edge.Placement.Inverted() * plane;
                 var normal = new Direction3D(local.ZDirection.X, local.ZDirection.Y, local.ZDirection.Z);
                 return Extras.EdgeCurve3DIsPlanar(edge, normal, tolerance) ?? false;
             }

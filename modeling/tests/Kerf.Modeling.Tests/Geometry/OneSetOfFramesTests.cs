@@ -8,7 +8,7 @@ namespace Kerf.Modeling.Tests.Geometry;
 using Kerf.Modeling;
 
 /// <summary>
-/// Unit R2, one set of frames (decisions 45001 to 45009): the kernel's Placement, Frame3D and Axis3D in the modelling
+/// Unit R2, one set of frames (decisions 45001 to 45009): the kernel's Placement, Frame3D and Axis3D in the modeling
 /// layer's place, the part objects' placement, and the selector's text.
 /// </summary>
 public class OneSetOfFramesTests
@@ -126,10 +126,33 @@ public class OneSetOfFramesTests
     }
 
     [Fact]
-    public void Presets_print_by_name_where_near()
+    public void Presets_print_by_name_only_where_exactly_the_preset()
     {
-        Assert.Equal("GroupBy(Axis3D.ZAxis).First()", new Selector.GroupByAxis(Axis3D.Through(new Point3D(0, 0, 1e-12), new Vector3D(0, 1e-12, 1)), 0).ToString());
+        Assert.Equal("GroupBy(Axis3D.ZAxis).First()", new Selector.GroupByAxis(Axis3D.ZAxis, 0).ToString());
         Assert.Equal("ParallelTo(Frame3D.XZ)", new Selector.ParallelToPlane(Frame3D.XZ).ToString());
+
+        // Near a preset, but not it (review 1, S4): written as itself, so the text selects what the step does
+        foreach (var near in new[] { Axis3D.Through(new Point3D(0, 0, 1e-12), new Vector3D(0, 1e-12, 1)), Axis3D.Through(Point3D.Origin, new Vector3D(4e-6, 0, 1)) })
+        {
+            string text = new Selector.ParallelTo(near).ToString();
+            Assert.Contains("Axis3D.Through(", text);
+            Axis3D read = ReadAxis(text);
+            Assert.Equal(Bits(near.Origin.X, near.Origin.Y, near.Origin.Z, near.Direction.X, near.Direction.Y, near.Direction.Z),
+                         Bits(read.Origin.X, read.Origin.Y, read.Origin.Z, read.Direction.X, read.Direction.Y, read.Direction.Z));
+            Assert.Equal(new Selector.ParallelTo(near), new Selector.ParallelTo(read));
+        }
+
+        var tilted = Frame3D.At(Point3D.Origin, zDirection: new Vector3D(4e-6, 0, 1));
+        var step = new Selector.ParallelToPlane(tilted);
+        Assert.Contains("Frame3D.At(", step.ToString());
+        Assert.Equal(step, new Selector.ParallelToPlane(ReadFrame(step.ToString())));
+
+        // On a box, the tilted step and its text select the same: nothing parallel to the tilted axis within 1e-5 degrees
+        var box = new Box(10, 20, 30);
+        var tiltedAxis = Axis3D.Through(Point3D.Origin, new Vector3D(4e-6, 0, 1));
+        var selector = new Selector(ShapeKind.Face, [new Selector.ParallelTo(tiltedAxis)]);
+        var again = new Selector(ShapeKind.Face, [new Selector.ParallelTo(ReadAxis(selector.Steps[0].ToString()))]);
+        Assert.Equal(selector.Apply(box.Shape).Value.Count, again.Apply(box.Shape).Value.Count);
     }
 
     // The selector's C# for an axis or frame, read as C# would: Axis3D.Through(new Point3D(…), new Vector3D(…)) and

@@ -169,7 +169,7 @@ internal static class OneD
         if (parent.IsEmpty)
             throw new InvalidOperationException("edge has no valid parent");
         var graph = ShapeGraph.Of(parent);
-        // The graph keys on TShape and Location, so a moved edge isn't found by Contains
+        // The graph keys on TShape and Placement, so a moved edge isn't found by Contains
         var parentEdge = TopoUtil.FindSame(edge.AsShape(), graph.OfType(ShapeKind.Edge));
         if (parentEdge is null)
             return [];
@@ -337,12 +337,12 @@ internal static class OneD
         var lineEdges = line.Edges();
         var start = line.PositionAt(0);
         var tangent = line.TangentAt(0);
-        Axis3D startAxis = Axis3D.Through(start, tangent);
+        var startAxis = Axis3D.Through(start, tangent);
         bool isStraight = lineEdges.All(e => e.GeomType == GeometryKind.Line
                                              && Axis3D.Through(e.PositionAt(0), e.TangentAt(0)).IsCoaxial(startAxis, Constants.AngularTolerance, 1e-5));
 
         // The normal of the plane of the offset: the curve fixes the plane but not which way its normal points (and a
-        // straight one doesn't fix the plane), so both are settled by the curve's location, or failing that Frame3D.XY
+        // straight one doesn't fix the plane), so both are settled by the curve's placement, or failing that Frame3D.XY
         Vector3D[] references = [Axis3D.Through(self.Placement.Frame.Origin, self.Placement.Frame.ZDirection).Direction, Axis3D.Through(lineEdges[0].Placement.Frame.Origin, lineEdges[0].Placement.Frame.ZDirection).Direction, new Vector3D(0, 0, 1)];
         Vector3D? normal = null;
         if (plane is not null)
@@ -476,7 +476,7 @@ internal static class OneD
                 continue;
             }
             var adaptor = edge.AsCurve();
-            // Fit only the part of the offset curve the edge uses, as it lies before the edge's location
+            // Fit only the part of the offset curve the edge uses, as it lies before the edge's placement
             edge.TryGetLocalCurve(out var curve, out _, out _);
             var trimmed = new TrimmedCurve3D(curve!, adaptor.Range.Minimum, adaptor.Range.Maximum);
             // GeomConvert_ApproxCurve within a tenth of the tolerance
@@ -511,7 +511,7 @@ public static partial class Shape1DExtensions
         /// <remarks>
         /// Left and right are those of someone travelling along the curve from its start, the plane's normal pointing up. The
         /// plane is <paramref name="frame"/> if given, else the one the curve lies in, with its normal taken from the curve's
-        /// location or from Frame3D.XY where one of them matches; a straight curve lies in many planes, and that of its location
+        /// placement or from Frame3D.XY where one of them matches; a straight curve lies in many planes, and that of its placement
         /// is used if the line is in it, then Frame3D.XY. The offset of a line is a line and of a circle a circle; other curves
         /// offset into offset curves, which are replaced by B-splines unless <paramref name="asBSpline"/> is false.
         /// </remarks>

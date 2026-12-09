@@ -623,7 +623,7 @@ public class OperationsGenericTests
         var refPoints = loaf.Vertices().GroupBy(Axis3D.XAxis).Last().GroupBy(Axis3D.ZAxis).First();
         var origin = ((refPoints[0].Point.ToVector() + refPoints[1].Point.ToVector()) / 2).ToPoint();
         var xDir = refPoints.OrderBy(Axis3D.YAxis)[^1].Point - refPoints.OrderBy(Axis3D.YAxis)[0].Point;
-        Frame3D workplane = ProjectWorkplane(origin, xDir, new Vector3D(1, 0, 1), 30);
+        var workplane = ProjectWorkplane(origin, xDir, new Vector3D(1, 0, 1), 30);
         var projection = Project(loaf.Faces().OrderBy(Axis3D.XAxis)[^1], workplane).Value;
         Check.Is<Compound>(projection);
         Check.AlmostEqual(104.85204601097809, projection.Area, 5);
@@ -804,7 +804,7 @@ public class OperationsGenericTests
         var sections = new List<Shape>();
         for (int i = 0; i <= segmentCount; i++)
         {
-            Frame3D plane = Frame3D.At(handlePath.PositionAt(i / (double)segmentCount), zDirection: handlePath.TangentAt(i / (double)segmentCount));
+            var plane = Frame3D.At(handlePath.PositionAt(i / (double)segmentCount), zDirection: handlePath.TangentAt(i / (double)segmentCount));
             Shape section = i % segmentCount == 0
                 ? new Circle(1)
                 : Fillet(Plate, Plate.Vertices(), radius: 0.2).Value;
@@ -824,8 +824,8 @@ public class OperationsGenericTests
         var swept = Sweep(new Rectangle(4, 6), path, new ModelSweepOptions { Binormal = binormal }).Value;
 
         var endFace = swept.Faces().Where(GeometryKind.Plane).OrderBy(Axis3D.XAxis)[0];
-        Axis3D faceBinormalAxis = Axis3D.Through(endFace.Center(), binormal.PositionAt(1) - endFace.Center());
-        Axis3D faceNormalAxis = Axis3D.Through(endFace.Center(), endFace.NormalAt());
+        var faceBinormalAxis = Axis3D.Through(endFace.Center(), binormal.PositionAt(1) - endFace.Center());
+        var faceNormalAxis = Axis3D.Through(endFace.Center(), endFace.NormalAt());
         Assert.True(faceNormalAxis.IsNormal(faceBinormalAxis, Constants.AngularTolerance));
     }
 

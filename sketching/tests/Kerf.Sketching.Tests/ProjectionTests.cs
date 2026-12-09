@@ -39,14 +39,14 @@ public class ProjectionTests
         var top = FaceTowards(plate, new Vector3D(0, 0, 1));
         var sketch = ConstrainedSketch.OnFace(top).Project("hole", Rim(plate, 0));
 
-        // The top face's plane: at its centre of mass, (20, 15, 10), its normal +z
+        // The top face's plane: at its center of mass, (20, 15, 10), its normal +z
         Assert.Equal(10, sketch.Frame.Origin.Z, 12);
         Assert.Equal(1, sketch.Frame.ZDirection.Z, 12);
         var hole = Assert.IsType<SketchCircle>(sketch.Entity("hole"));
         Assert.True(hole.IsReference);
         Assert.Equal(4, hole.Radius);
-        var centre = sketch.Frame.FromLocalCoordinates(new Point3D(hole.Center.X, hole.Center.Y, 0));
-        Assert.True(Close(centre, new Point3D(20, 15, 10)), $"the centre is at {centre}");
+        var center = sketch.Frame.FromLocalCoordinates(new Point3D(hole.Center.X, hole.Center.Y, 0));
+        Assert.True(Close(center, new Point3D(20, 15, 10)), $"the center is at {center}");
 
         // On a plane whose numbers are exact, so is the projection
         var exact = new ConstrainedSketch(Frame3D.XY.Offset(10)).Project("hole", Rim(plate, 0));
@@ -265,7 +265,7 @@ public class ProjectionTests
     public void An_arc_at_an_angle_projects_to_an_elliptical_arc_counter_clockwise_seen_from_the_plane()
     {
         // A quarter of the tilted circle, from its x axis (1 + 5, 2, 3) to its y axis, (0, cos 60°, sin 60°)·5 from the
-        // centre: seen from above, (6, 2) to (1, 4.5), a quarter of the ellipse counter-clockwise
+        // center: seen from above, (6, 2) to (1, 4.5), a quarter of the ellipse counter-clockwise
         var quarter = Edge.MakeCircle(5, Tilted(60), Angle.FromDegrees(0), Angle.FromDegrees(90));
         var sketch = new ConstrainedSketch(Frame3D.XY).Project("q", quarter);
         var arc = Assert.IsType<SketchEllipseArc>(sketch.Entity("q"));

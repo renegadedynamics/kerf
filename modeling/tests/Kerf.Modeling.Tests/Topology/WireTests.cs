@@ -285,11 +285,11 @@ public class WireTests
             {
                 var value = mode == PositionMode.Parameter ? position : position * reversedWire.Length;
                 var expected = reversedWire.PositionAt(value, mode);
-                Placement location = reversedWire.PlacementAt(value, mode);
+                var location = reversedWire.PlacementAt(value, mode);
                 Check.AlmostEqual(expected, location.Origin, 5);
                 if (mode == PositionMode.Length)
                 {
-                    Placement corrected = reversedWire.PlacementAt(value, mode, CurveFrameMode.CorrectedFrenet);
+                    var corrected = reversedWire.PlacementAt(value, mode, CurveFrameMode.CorrectedFrenet);
                     Check.AlmostEqual(expected, corrected.Origin, 5);
                 }
             }

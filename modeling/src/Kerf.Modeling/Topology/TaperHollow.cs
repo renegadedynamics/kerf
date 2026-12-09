@@ -500,7 +500,7 @@ internal static class TaperHollow
     // The corners of the taper's profile concave for the solid: where its wire turns away from the solid's side
     private static List<Concave> ConcaveCorners(Taper taper)
     {
-        Frame3D plane = Frame3D.Of(taper.Profile);
+        var plane = Frame3D.Of(taper.Profile);
         var up = plane.ZDirection;
         var wires = new List<Wire> { taper.Profile.OuterWire() };
         wires.AddRange(taper.Profile.InnerWires());
@@ -730,7 +730,7 @@ internal static class TaperHollow
             var origin = taper.Profile.Center();
             var from = cutBelow ? a : b - size;
             var to = cutAbove ? b : from + size;
-            Frame3D frame = Frame3D.At(origin + from * up, zDirection: up);
+            var frame = Frame3D.At(origin + from * up, zDirection: up);
             var box = Solid.MakeBox(size, size, to - from, Frame3D.At(frame.Origin - 0.5 * size * frame.XDirection - 0.5 * size * frame.YDirection, frame.XDirection, up));
             region = ShapeExtensions.BoolOp([region], [box], BooleanKind.Common);
         }

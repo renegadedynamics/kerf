@@ -151,7 +151,7 @@ public class GalleryTests(ITestOutputHelper output)
             .Where(l => l.Origin.ToVector().Magnitude < bundle / 2).ToList();
         Sketch ring = new Circle(tubeDiameter / 2) - new Circle(tubeDiameter / 2 - wall);
         Part hx = Extrude(new Sketch() + tubes * ring, length / 2).Value;
-        Frame3D platePlane = Frame3D.At(P(0, 0, length / 2 - extension - plateThickness), zDirection: new Vector3D(0, 0, 1));
+        var platePlane = Frame3D.At(P(0, 0, length / 2 - extension - plateThickness), zDirection: new Vector3D(0, 0, 1));
         Sketch plate = new Circle(diameter / 2) - tubes * new Circle(tubeDiameter / 2 - wall);
         hx += Extrude(platePlane * plate, plateThickness).Value;
         var edges = hx.Edges().Where(GeometryKind.Circle).GroupBy(ShapeKey.Radius)[1].GroupBy(Axis3D.ZAxis)[2];
@@ -176,7 +176,7 @@ public class GalleryTests(ITestOutputHelper output)
         Part lego = Extrude(plan, baseHeight - wall).Value;
         lego += Placement.Translation(0, 0, lego.Vertices().OrderBy(Axis3D.ZAxis)[^1].Point.Z)
                 * new Box(length, width, wall, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
-        Frame3D top = Frame3D.Of(lego.Faces().OrderBy(Axis3D.ZAxis)[^1]);
+        var top = Frame3D.Of(lego.Faces().OrderBy(Axis3D.ZAxis)[^1]);
         return lego + Placement.FromFrame(top) * (new GridPlacements(unit, unit, pips, 2))
                       * new Cylinder(pipDiameter / 2, pipHeight, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
     }
@@ -188,7 +188,7 @@ public class GalleryTests(ITestOutputHelper output)
         Sketch plan = new Rectangle(width, height);
         plan = (Sketch)Fillet(plan, plan.Vertices(), 5).Value;
         Part block = Extrude(plan, thickness).Value;
-        Frame3D top = Frame3D.Of(block.Faces().OrderBy(Axis3D.ZAxis)[^1]);
+        var top = Frame3D.Of(block.Faces().OrderBy(Axis3D.ZAxis)[^1]);
         block -= top * new CounterBoreHole(4, 11, 7, height);
         return block - Placement.FromFrame(top) * (new GridPlacements(width - 2 * padding, height - 2 * padding, 2, 2)) * new CounterBoreHole(1.5, 3, 3, height);
     }
@@ -224,7 +224,7 @@ public class GalleryTests(ITestOutputHelper output)
         var outside = din.Vertices().Where(v => (v.Y == 0.0 || v.Y == height) && -overallWidth / 2 < v.X && v.X < overallWidth / 2);
         din = (Sketch)Fillet(din, outside, round + thickness).Value;
         Part rail = Extrude(din, length).Value;
-        Frame3D plane = Frame3D.Of(rail.Faces().OrderBy(Axis3D.YAxis)[^1]);
+        var plane = Frame3D.Of(rail.Faces().OrderBy(Axis3D.YAxis)[^1]);
         var slots = new GridPlacements(0, pitch, 1, (int)(length / pitch) - 1)
             .Select(l => (Placement.FromFrame(plane) * l * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90)) * new SlotOverall(slotLength, slotWidth)).Faces()[0]).ToList();
         rail -= Extrude(slots, -height).Value;
@@ -244,12 +244,12 @@ public class GalleryTests(ITestOutputHelper output)
     /// <summary>The handle (handle_algebra.py): a multi-section sweep from a circle through rounded rectangles back to a circle.</summary>
     internal static Part Handle()
     {
-        var centreLine = new Spline([P(-10, 0, 0), P(0, 0, 5), P(10, 0, 0)], tangents: [new Vector3D(0, 0, 1), new Vector3D(0, 0, -1)],
+        var centerLine = new Spline([P(-10, 0, 0), P(0, 0, 5), P(10, 0, 0)], tangents: [new Vector3D(0, 0, 1), new Vector3D(0, 0, -1)],
                                     tangentScalars: [1.5, 1.5]);
         var sections = new List<Shape>();
         for (int i = 0; i <= 6; i++)
         {
-            Placement at = centreLine.PlacementAt(i / 6.0);
+            Placement at = centerLine.PlacementAt(i / 6.0);
             Sketch section;
             if (i % 6 == 0)
                 section = at * new Circle(1);
@@ -260,7 +260,7 @@ public class GalleryTests(ITestOutputHelper output)
             }
             sections.Add(section.Faces()[0]);
         }
-        return (Part)Sweep(sections, centreLine, new ModelSweepOptions { Multisection = true }).Value;
+        return (Part)Sweep(sections, centerLine, new ModelSweepOptions { Multisection = true }).Value;
     }
 
     /// <summary>Boxes on faces (boxes_on_faces_algebra.py): a thin box turned 45 degrees on each face of a cube.</summary>

@@ -266,8 +266,8 @@ public class PublicMemberTests
         var box = new Box(2, 2, 2);
         Check.Near(new Point3D(0, 0, 0), box.Center(CenterOf.BoundingBox)!.Value);
 
-        var neighbour = box.Moved(Placement.At(new Point3D(2, 0, 0)));
-        Assert.NotEmpty(box.Touch(neighbour));
+        var neighbor = box.Moved(Placement.At(new Point3D(2, 0, 0)));
+        Assert.NotEmpty(box.Touch(neighbor));
         // a shape that isn't a compound
         Face side = box.Faces()[0];
         Assert.Equal(side.Center(), side.Center(CenterOf.Mass)!.Value);

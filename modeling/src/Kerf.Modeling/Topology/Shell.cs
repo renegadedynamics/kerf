@@ -31,7 +31,7 @@ public static partial class ShellExtensions
             return TopoUtil.MassOf(self, Dimension.Length).CenterOfMass;
         }
 
-        /// <summary>The location on the face of the shell nearest <paramref name="surfacePoint"/>.</summary>
+        /// <summary>The placement on the face of the shell nearest <paramref name="surfacePoint"/>.</summary>
         public Placement PlacementAt(Point3D surfacePoint, Vector3D? xDirection = null) =>
             self.Faces().OrderBy(f => f.DistanceTo(surfacePoint)).First().PlacementAt(surfacePoint, xDirection);
 

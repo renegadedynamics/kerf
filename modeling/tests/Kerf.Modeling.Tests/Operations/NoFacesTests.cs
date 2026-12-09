@@ -53,7 +53,7 @@ public class NoFacesTests
         NoFaces(Thicken(s_points, 1), "There's nothing to thicken: no faces were given, only 1 vertex.");
         NoFaces(Thicken((Shape)s_curve, 1), "There's nothing to thicken: no faces were given, only 1 edge.");
         // A loft threw "More than one wire is required"
-        Placement up = Placement.At(new Point3D(0, 0, 5));
+        var up = Placement.At(new Point3D(0, 0, 5));
         NoFaces(Loft([new Rectangle(4, 4), s_points.Moved(up)]), "There's nothing to loft through: section 2 of 2 has no faces, only 1 vertex.");
         NoFaces(Loft([new Rectangle(4, 4), s_curve.Moved(up)]), "There's nothing to loft through: section 2 of 2 has no faces, only 1 edge.");
     }

@@ -44,7 +44,7 @@ public static partial class ShapeExtensions
             return emptyA || emptyB ? emptyA && emptyB : a.IsSame(b);
         }
 
-        /// <summary>The kind of shape and its place, for debugging and messages: <c>Solid at Location(…)</c>, and for a vertex <c>Vertex(1, 2, 3)</c>.</summary>
+        /// <summary>The kind of shape and its place, for debugging and messages: <c>Solid at Placement(…)</c>, and for a vertex <c>Vertex(1, 2, 3)</c>.</summary>
         public string Describe() => ShapeExtensions.DescribeOf(self.AsShape(), typeof(TSelf));
     }
 
@@ -84,7 +84,7 @@ public static partial class ShapeExtensions
     /// <summary>A vertex at the point.</summary>
     public static Shape ShapeOf(Point3D point) => Vertex.Make(point);
 
-    /// <summary>A vertex at the location's position.</summary>
+    /// <summary>A vertex at the placement's position.</summary>
     public static Shape ShapeOf(Placement placement) => Vertex.Make(placement.Origin);
 
     /// <summary>An edge along the axis.</summary>

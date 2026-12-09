@@ -6,7 +6,7 @@ namespace Kerf.Modeling.Tests;
 
 /// <summary>
 /// What the tests ported from build123d compare a placement's turn by: its intrinsic XYZ Euler angles in degrees, as a
-/// vector (the modelling layer's <c>Location.Orientation</c> before unit R2; the API reads them as three Angles).
+/// vector (the modeling layer's <c>Location.Orientation</c> before unit R2; the API reads them as three Angles).
 /// </summary>
 internal static class TestPlacements
 {

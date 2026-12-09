@@ -21,7 +21,7 @@ public static partial class WireExtensions
                 throw new InvalidOperationException("Can't fillet an empty wire");
             // The messages name a corner by where it is: a shape's own text ("VERTEX REVERSED") is OCCT's, and says nothing
             // a user can find in the model
-            Frame3D plane = self.CommonPlane()
+            var plane = self.CommonPlane()
                         ?? throw new ArgumentException("The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.");
 
             // Fillet on Frame3D.XY
@@ -43,9 +43,9 @@ public static partial class WireExtensions
             var globalized = plane.FromLocalCoordinates(filleted);
             record = record.Merge(ModelHistory.FromRelocation(filleted, globalized));
 
-            // Back to the original location rather than the plane's
+            // Back to the original placement rather than the plane's
             var ownLocation = self.Placement;
-            Placement geometryAdjust = ownLocation.Inverted() * globalized.Placement;
+            var geometryAdjust = ownLocation.Inverted() * globalized.Placement;
             var trsf = geometryAdjust.Transform;
             var identity = new Placement();
             var baseWire = globalized.Located(identity);

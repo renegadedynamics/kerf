@@ -37,12 +37,12 @@ public static class OrientedBoxExtensions
                     ],
                     _ => [(1, 1, 1)],
                 };
-                Frame3D plane = box.Frame;
+                var plane = box.Frame;
                 return order.Select(o => plane.FromLocalCoordinates(new Point3D(o.Item1 * hs.X, o.Item2 * hs.Y, o.Item3 * hs.Z))).ToArray();
             }
         }
 
-        /// <summary>The location of the box's centre, with its axes.</summary>
+        /// <summary>The placement of the box's center, with its axes.</summary>
         public Placement Placement => global::Kerf.Topology.Placement.FromFrame(box.Frame);
 
         /// <summary>The box's coordinate system: its centre, with its primary (X) and tertiary (Z) directions; the XY plane

@@ -104,8 +104,8 @@ public class PairDistanceTests
         foreach (double phi in new[] { 0.0, 41.0 })
         {
             double a = phi * Math.PI / 180;
-            var centre = new Point3D((20 + dr) * Math.Cos(a), (20 + dr) * Math.Sin(a), 3 + dz);
-            AssertDistance(ring, Solid.MakeSphere(2).Moved(Placement.At(centre)), expected);
+            var center = new Point3D((20 + dr) * Math.Cos(a), (20 + dr) * Math.Sin(a), 3 + dz);
+            AssertDistance(ring, Solid.MakeSphere(2).Moved(Placement.At(center)), expected);
         }
     }
 
@@ -164,8 +164,8 @@ public class PairDistanceTests
         });
         Shape part = Operations.Fillet(body, baseEdge, 2).Value;
         double th = 1.5 * Math.PI - 0.03, rho = 7 + Math.Cos(th);
-        var centre = new Point3D(rho * Math.Cos(phi), rho * Math.Sin(phi), 2 + Math.Sin(th));
-        Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeSphere(1).Moved(Placement.At(centre)), part);
+        var center = new Point3D(rho * Math.Cos(phi), rho * Math.Sin(phi), 2 + Math.Sin(th));
+        Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeSphere(1).Moved(Placement.At(center)), part);
         Assert.Empty(result.Diagnostics);
         Assert.True(result.Value.Value <= result.Value.Uncertainty, $"{result.Value.Value} isn't 0");
     }

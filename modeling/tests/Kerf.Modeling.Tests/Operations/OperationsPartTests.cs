@@ -152,7 +152,7 @@ public class OperationsPartTests
     public void ExtrudeUntil2()
     {
         var target = new Box(10, 5, 5) - Placement.Translation(2.5) * new Cylinder(0.5, 5);
-        Frame3D pln = Frame3D.At(new Point3D(7, 0, 7), zDirection: new Vector3D(-1, 0, -1));
+        var pln = Frame3D.At(new Point3D(7, 0, 7), zDirection: new Vector3D(-1, 0, -1));
         var profile = (pln * new Circle(1)).SingleFace();
         var extrusion = Extrude(profile, Until.Next, target, new ModelExtrudeOptions { Direction = pln.ZDirection }).Value;
         Assert.True(extrusion.Bounds().Minimum.Z < 2.5);
@@ -163,7 +163,7 @@ public class OperationsPartTests
     {
         var sketch = Frame3D.XZ * (new Rectangle(8, 8, align: Align.Minimum) - Placement.Translation(1, 1) * new Rectangle(7, 7, align: Align.Minimum));
         var p = Extrude(sketch, 2, new ModelExtrudeOptions { BothDirections = true }).Value;
-        Frame3D profile = Frame3D.At(new Point3D(-2, 0, -2), new Vector3D(0, 1, 0), new Vector3D(1, 0, 1));
+        var profile = Frame3D.At(new Point3D(-2, 0, -2), new Vector3D(0, 1, 0), new Vector3D(1, 0, 1));
         var rib = Extrude(profile * new Rectangle(4, 1), Until.Next, p).Value;
         Check.AlmostEqual(72.313, (p + rib).Volume, 2);
     }
@@ -342,7 +342,7 @@ public class OperationsPartTests
     [Fact]
     public void ProjectWorkplaneBasic()
     {
-        Frame3D workplane = ProjectWorkplane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1), 10);
+        var workplane = ProjectWorkplane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1), 10);
         Check.AlmostEqual(new Point3D(0, 0, 10), workplane.Origin, 5);
         Check.AlmostEqual(new Vector3D(1, 0, 0), workplane.XDirection, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), workplane.ZDirection, 5);
@@ -363,7 +363,7 @@ public class OperationsPartTests
     public void RevolveSize()
     {
         // The revolution matches revolution_arc's size and direction
-        Axis3D ax = Axis3D.XAxis;
+        var ax = Axis3D.XAxis;
         var profile = new RegularPolygon(10, 4, align: new Alignment(Align.Center, Align.Minimum));
         var fullVolume = Revolve(profile, ax, Angle.FromDegrees(360)).Value.Volume;
         int[] positive = [30, 90, 150, 180, 200, 360, 500, 720, 750];

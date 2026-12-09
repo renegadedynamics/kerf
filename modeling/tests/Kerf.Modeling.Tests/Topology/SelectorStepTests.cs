@@ -130,10 +130,10 @@ public class SelectorStepTests
     [Fact]
     public void AnyAxisPlaneOrPointIsWrittenAsCSharp()
     {
-        Axis3D axis = Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(0, 0, 1));
+        var axis = Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(0, 0, 1));
         Assert.Equal("Faces().GroupBy(Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(0, 0, 1))).Last()",
                      new Selector(ShapeKind.Face, [new Selector.GroupByAxis(axis, -1)]).ToString());
-        Frame3D plane = Frame3D.At(new Point3D(0, 0, 2.5));
+        var plane = Frame3D.At(new Point3D(0, 0, 2.5));
         Assert.Equal("Faces().ParallelTo(Frame3D.At(new Point3D(0, 0, 2.5), zDirection: new Vector3D(0, 0, 1)))",
                      new Selector(ShapeKind.Face, [new Selector.ParallelToPlane(plane)]).ToString());
         Assert.Equal("Faces().ParallelTo(Frame3D.XZ)", new Selector(ShapeKind.Face, [new Selector.ParallelToPlane(Frame3D.XZ)]).ToString());

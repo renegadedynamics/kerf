@@ -130,7 +130,7 @@ public class EmptyShapePlacementTests
     [Fact]
     public void MovingKeepsTheZero()
     {
-        Placement loc = Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(10, 20, 30)).X), Angle.FromDegrees((new Vector3D(10, 20, 30)).Y), Angle.FromDegrees((new Vector3D(10, 20, 30)).Z));
+        var loc = Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(10, 20, 30)).X), Angle.FromDegrees((new Vector3D(10, 20, 30)).Y), Angle.FromDegrees((new Vector3D(10, 20, 30)).Z));
         foreach (var (cls, make, _) in Zeros.Classes)
         {
             var zero = make().AsShape();
@@ -157,7 +157,7 @@ public class EmptyShapePlacementTests
     {
         foreach (var (_, make, _) in Zeros.Classes)
         {
-            Assert.Contains("no location", Assert.Throws<InvalidOperationException>(() => make().Placement).Message);
+            Assert.Contains("no placement", Assert.Throws<InvalidOperationException>(() => make().Placement).Message);
             Assert.Contains("no position", Assert.Throws<InvalidOperationException>(() => make().Position).Message);
             Assert.Contains("no center", Assert.Throws<InvalidOperationException>(() => make().Center()).Message);
         }
@@ -461,7 +461,7 @@ public class EmptyShapeOperationsTests
     public void SplitSidesThatHaveNothing()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        Frame3D beyond = Frame3D.XY.Offset(5);
+        var beyond = Frame3D.XY.Offset(5);
         Assert.Empty(box.Split(beyond));
         var (top, bottom) = box.SplitBoth(beyond);
         Assert.Empty(top);

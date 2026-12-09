@@ -255,7 +255,7 @@ public class ConvexPolyhedron : BasePartObject
 }
 
 /// <summary>
-/// The base of the hole objects: tools of a given depth, to cut from a part placed at a location (<c>part - at * hole</c>).
+/// The base of the hole objects: tools of a given depth, to cut from a part placed at a placement (<c>part - at * hole</c>).
 /// A hole right through a part needs the part, so is <see cref="Operations.CutHole"/>,
 /// <see cref="Operations.CutCounterBoreHole"/> or <see cref="Operations.CutCounterSinkHole"/>.
 /// </summary>
@@ -310,7 +310,7 @@ public class CounterSinkHole : BaseHole
     private static Shape Make(double radius, double counterSinkRadius, double depth, double angle)
     {
         var coneHeight = counterSinkRadius / Math.Tan(angle / 2.0 * Constants.DegToRad);
-        Frame3D down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
+        var down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
         return Solid.MakeCylinder(radius, depth, down)
             .Fuse(Solid.MakeCone(counterSinkRadius, 0.0, coneHeight, down), Solid.MakeCylinder(counterSinkRadius, depth));
     }

@@ -145,7 +145,7 @@ public class EdgeWireSmokeTests
     public void CommonPlaneOfAnArc()
     {
         var arc = Edge.MakeThreePointArc(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0));
-        Frame3D? plane = arc.CommonPlane();
+        var plane = arc.CommonPlane();
         Assert.NotNull(plane);
         Check.AlmostEqual(1, Math.Abs(plane.Value.ZDirection.Z));
     }

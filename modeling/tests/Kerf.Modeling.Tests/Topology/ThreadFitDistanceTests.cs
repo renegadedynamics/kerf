@@ -90,7 +90,7 @@ public class ThreadFitDistanceTests
         // The screw is fitted in any frame; the block's faces, seen at an angle, have boxes over the whole thread and are set
         // aside by their planes' distance from the thread's strips
         var fit = new ThreadFit(8, 1.25);
-        Axis3D axis = Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(1, 1, 0.3));
+        var axis = Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(1, 1, 0.3));
         Shape Placed(Part p) => new Part(p.Shape.Solids().Single()).Rotated(axis, Angle.FromDegrees(37)).Moved(Placement.Translation(new Vector3D(5, -7, 11))).Shape;
         Result<DistanceResult> measured = MeasureOperations.Distance(Placed(fit.Bolt()), Placed(fit.Hole()), new DistanceOptions { Parallel = true });
         Assert.Empty(measured.Diagnostics);

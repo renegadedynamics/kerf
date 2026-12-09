@@ -18,7 +18,7 @@ public static partial class SketchingDiagnostics
 public sealed partial class ConstrainedSketch
 {
     /// <summary>
-    /// An empty sketch in the plane of a planar face, <c>new Plane(face, xDir)</c>: its origin at the face's centre of mass,
+    /// An empty sketch in the plane of a planar face, <c>Frame3D.Of(face, xDir)</c>: its origin at the face's center of mass,
     /// its normal the face's (outwards from a solid), its x axis the face's surface's own (or <paramref name="xDirection"/>).
     /// Project the face's edges, or any others, with <see cref="Project(string, Edge)"/> or <see cref="ProjectEdges"/>.
     /// </summary>

@@ -34,8 +34,8 @@ public class ReferenceTests
     // Euler angles can legitimately differ at a gimbal-lock singularity; compare the rotation instead
     static void SameRotation(Vector3D expectedAngles, Vector3D actualAngles, string what)
     {
-        Frame3D e = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees(expectedAngles.X), Angle.FromDegrees(expectedAngles.Y), Angle.FromDegrees(expectedAngles.Z)).Frame;
-        Frame3D a = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees(actualAngles.X), Angle.FromDegrees(actualAngles.Y), Angle.FromDegrees(actualAngles.Z)).Frame;
+        var e = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees(expectedAngles.X), Angle.FromDegrees(expectedAngles.Y), Angle.FromDegrees(expectedAngles.Z)).Frame;
+        var a = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees(actualAngles.X), Angle.FromDegrees(actualAngles.Y), Angle.FromDegrees(actualAngles.Z)).Frame;
         Close(e.XDirection, a.XDirection, 1e-9, what + " x");
         Close(e.ZDirection, a.ZDirection, 1e-9, what + " z");
     }
@@ -53,7 +53,7 @@ public class ReferenceTests
     {
         foreach (var c in Cases("location_euler"))
         {
-            Placement loc = Placement.At(P(c.GetProperty("pos")), Angle.FromDegrees(V(c.GetProperty("angles")).X), Angle.FromDegrees(V(c.GetProperty("angles")).Y), Angle.FromDegrees(V(c.GetProperty("angles")).Z), Order(c));
+            var loc = Placement.At(P(c.GetProperty("pos")), Angle.FromDegrees(V(c.GetProperty("angles")).X), Angle.FromDegrees(V(c.GetProperty("angles")).Y), Angle.FromDegrees(V(c.GetProperty("angles")).Z), Order(c));
             string what = $"{Order(c)} {V(c.GetProperty("angles"))}";
             Close(P(c.GetProperty("position")), loc.Origin, 1e-12, what);
             Close(V(c.GetProperty("orientation")), loc.Orientation, 1e-9, what);
@@ -66,8 +66,8 @@ public class ReferenceTests
     {
         foreach (var c in Cases("location_ops"))
         {
-            Placement a = Placement.At(P(c.GetProperty("a_pos")), Angle.FromDegrees(V(c.GetProperty("a_orient")).X), Angle.FromDegrees(V(c.GetProperty("a_orient")).Y), Angle.FromDegrees(V(c.GetProperty("a_orient")).Z));
-            Placement b = Placement.At(P(c.GetProperty("b_pos")), Angle.FromDegrees(V(c.GetProperty("b_orient")).X), Angle.FromDegrees(V(c.GetProperty("b_orient")).Y), Angle.FromDegrees(V(c.GetProperty("b_orient")).Z));
+            var a = Placement.At(P(c.GetProperty("a_pos")), Angle.FromDegrees(V(c.GetProperty("a_orient")).X), Angle.FromDegrees(V(c.GetProperty("a_orient")).Y), Angle.FromDegrees(V(c.GetProperty("a_orient")).Z));
+            var b = Placement.At(P(c.GetProperty("b_pos")), Angle.FromDegrees(V(c.GetProperty("b_orient")).X), Angle.FromDegrees(V(c.GetProperty("b_orient")).Y), Angle.FromDegrees(V(c.GetProperty("b_orient")).Z));
             int n = c.GetProperty("n").GetInt32();
             void Same(string name, Placement actual)
             {
@@ -87,8 +87,8 @@ public class ReferenceTests
     {
         foreach (var c in Cases("location_mirror"))
         {
-            Placement loc = Placement.At(P(c.GetProperty("pos")), Angle.FromDegrees(V(c.GetProperty("orient")).X), Angle.FromDegrees(V(c.GetProperty("orient")).Y), Angle.FromDegrees(V(c.GetProperty("orient")).Z));
-            Placement mirrored = loc.Mirrored(Frame3D.At(P(c.GetProperty("plane_origin")), zDirection: V(c.GetProperty("plane_z"))));
+            var loc = Placement.At(P(c.GetProperty("pos")), Angle.FromDegrees(V(c.GetProperty("orient")).X), Angle.FromDegrees(V(c.GetProperty("orient")).Y), Angle.FromDegrees(V(c.GetProperty("orient")).Z));
+            var mirrored = loc.Mirrored(Frame3D.At(P(c.GetProperty("plane_origin")), zDirection: V(c.GetProperty("plane_z"))));
             Close(P(c.GetProperty("position")), mirrored.Origin, 1e-9, "mirror position");
             SameRotation(V(c.GetProperty("orientation")), mirrored.Orientation, "mirror orientation");
         }
@@ -125,7 +125,7 @@ public class ReferenceTests
     {
         foreach (var c in Cases("plane_rotated"))
         {
-            Frame3D p = Frame3D.At(P(c.GetProperty("origin")), V(c.GetProperty("x")), V(c.GetProperty("z"))).Rotated(Angle.FromDegrees(V(c.GetProperty("angles")).X), Angle.FromDegrees(V(c.GetProperty("angles")).Y), Angle.FromDegrees(V(c.GetProperty("angles")).Z), Order(c));
+            var p = Frame3D.At(P(c.GetProperty("origin")), V(c.GetProperty("x")), V(c.GetProperty("z"))).Rotated(Angle.FromDegrees(V(c.GetProperty("angles")).X), Angle.FromDegrees(V(c.GetProperty("angles")).Y), Angle.FromDegrees(V(c.GetProperty("angles")).Z), Order(c));
             SamePlane(c.GetProperty("plane"), p, 1e-12, $"rotated {Order(c)}");
         }
     }

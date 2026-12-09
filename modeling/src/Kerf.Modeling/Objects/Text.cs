@@ -188,7 +188,7 @@ public class Text : BaseSketchObject
         var tangent = path.TangentAt(along);
         double angle = Math.Atan2(tangent.Y, tangent.X) * 180.0 / Math.PI;
         var at = path.PositionAt(along);
-        Placement placement = Placement.TurnedAt(at, new Direction3D(0, 0, 1), Angle.FromDegrees(angle)) * Placement.Translation(new Vector3D(-centre, 0, 0));
+        var placement = Placement.TurnedAt(at, new Direction3D(0, 0, 1), Angle.FromDegrees(angle)) * Placement.Translation(new Vector3D(-centre, 0, 0));
         return glyph.Moved(placement);
     }
 
