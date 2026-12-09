@@ -396,7 +396,7 @@ public static class BooleanVolumes
                 {
                     continue;
                 }
-                var inFace = new FaceClassifier2D(face, Tolerances.Linear);
+                FaceClassifier2D inFace = shared.FaceClassifiers.Of(face);
                 double inwards = face.Orientation == Orientation.Reversed ? 1 : -1;
                 for (int i = 1; i <= FaceGrid; i++)
                 {
@@ -463,8 +463,8 @@ public static class BooleanVolumes
         // What's surely on each input's boundary, as for the result's: a point of one input's face on the other's is skipped
         // without a classification, which on a boundary is the dearest kind (a box cut by itself: 18 KB a point)
         Classified[] tools = shared.ToolsClassified;
-        var onArgument = new ResultBoundary(shared.Argument.Shape);
-        ResultBoundary[] onTools = [.. tools.Select(static t => new ResultBoundary(t.Shape))];
+        var onArgument = new ResultBoundary(shared.Argument.Shape, shared.FaceClassifiers);
+        ResultBoundary[] onTools = [.. tools.Select(t => new ResultBoundary(t.Shape, shared.FaceClassifiers))];
         // Each input's faces with what they're asked against: the other input; for several tools, the object's against their
         // union, and a tool's against the object less the others
         var asks = new List<(Classified Own, Side Other, bool IsArgument, ResultBoundary[] OtherBoundaries)>
@@ -515,7 +515,7 @@ public static class BooleanVolumes
                         continue;
                     }
 
-                    var inFace = new FaceClassifier2D(face, Tolerances.Linear);
+                    FaceClassifier2D inFace = shared.FaceClassifiers.Of(face);
                     ResultBoundary.Here onIt = boundary.Near(face, surface);
                     ResultBoundary.Here[] onOther = [.. otherBoundaries.Select(b => b.Near(face, surface))];
                     int asked = 0, grid = several ? 1 : InputFaceGrid;
@@ -773,7 +773,7 @@ public static class BooleanVolumes
             {
                 continue;
             }
-            var inFace = new FaceClassifier2D(face, Tolerances.Linear);
+            FaceClassifier2D inFace = shared.FaceClassifiers.Of(face);
             // On the other input's boundary a point can't be outside it: passed over without a classification, the dearest
             // kind there (a box and its copy)
             ResultBoundary.Here[] onOther = [.. asks[isArgument ? 0 : 1].OtherBoundaries.Select(b => b.Near(face, surface))];
@@ -1256,7 +1256,10 @@ public static class BooleanVolumes
         {
             if (!sets.TryTake(out var set))
             {
-                set = (new Classified(shared.Argument.Shape), new Classified(shared.Tool.Shape), new Classified(shared.Result.Shape));
+                // A set's classifiers share their faces' intersectors, as the check's own do: a set is used by one thread at a time
+                var intersectors = new FaceIntersectors();
+                set = (new Classified(shared.Argument.Shape, intersectors), new Classified(shared.Tool.Shape, intersectors),
+                       new Classified(shared.Result.Shape, intersectors));
             }
             try
             {
@@ -1433,7 +1436,7 @@ public static class BooleanVolumes
                 continue;
             }
 
-            var inFace = new FaceClassifier2D(face, Tolerances.Linear);
+            FaceClassifier2D inFace = shared.FaceClassifiers.Of(face);
             ResultBoundary.Here onIt = boundary.Near(face, surface);
             for (int i = 1; i <= FaceGrid; i++)
             {
@@ -1664,7 +1667,7 @@ public static class BooleanVolumes
                     continue;
                 }
 
-                var inFace = new FaceClassifier2D(face, Tolerances.Linear);
+                FaceClassifier2D inFace = shared.FaceClassifiers.Of(face);
                 ResultBoundary.Here onIt = boundary.Near(face, surface);
                 for (int i = 1; i <= OffBoundaryGrid; i++)
                 {
@@ -1752,7 +1755,7 @@ public static class BooleanVolumes
         [ThreadStatic]
         internal static bool s_scanAllPlanes;
 
-        public ResultBoundary(Shape result)
+        public ResultBoundary(Shape result, FaceClassifiers? classifiers = null)
         {
             foreach (Face face in result.AllFaces())
             {
@@ -1763,7 +1766,7 @@ public static class BooleanVolumes
                     {
                         _onSurface[surface] = faces = [];
                     }
-                    var classifier = new InFace(face);
+                    var classifier = new InFace(face, classifiers);
                     faces.Add((placement, classifier));
                     // The plane in place, from an adaptor without the face's bounds, which a plane doesn't depend on and which cost a
                     // pass over its edges' curves on its parameters for each planar face of the result and of both inputs (unit 15AR)
@@ -1954,11 +1957,49 @@ public static class BooleanVolumes
 
     // A face's 2D classifier, made when a point first asks it: most of a result's faces are never asked, and making one for
     // each of the door's 52 was about 2.5 ms
-    internal sealed class InFace(Face face)
+    internal sealed class InFace(Face face, FaceClassifiers? classifiers)
     {
         private FaceClassifier2D? _classifier;
 
-        public bool Holds(in Point2D uv) => (_classifier ??= new FaceClassifier2D(face, Tolerances.Linear)).Perform(uv) == Containment.In;
+        public bool Holds(in Point2D uv) =>
+            (_classifier ??= classifiers?.Of(face) ?? new FaceClassifier2D(face, Tolerances.Linear)).Perform(uv) == Containment.In;
+    }
+
+    // Kerf (decision 47002): a 2D classifier for each face the check asks points of, made when a point first asks it and given
+    // to every proof after: an input's face is asked by several proofs, and as the boundary of the other input, and a result
+    // keeps many of its inputs' faces. A classifier is built from its face (TShape, placement, orientation: the key) and the
+    // tolerance alone, and what one point leaves in it is set afresh by the next (FaceClassifier2D: its polygons are read only,
+    // its face explorer's probing restarts on every point and its bounds are the face's), so each point gets what a new one
+    // would. Held by the check and dropped with it, nothing kept after (the owner's ruling for the bottle lane). One thread's:
+    // the check asks its 2D classifiers on its own thread, and another thread's asking throws
+    internal sealed class FaceClassifiers
+    {
+        private readonly Dictionary<Shape, FaceClassifier2D> _byFace = new(EqualityComparer<Shape>.Default);
+        private readonly int _thread = Environment.CurrentManagedThreadId;
+
+        // The classifiers made, and those given again, on this thread, for the tests
+        [ThreadStatic]
+        internal static int s_made;
+
+        [ThreadStatic]
+        internal static int s_shared;
+
+        public FaceClassifier2D Of(in Face face)
+        {
+            if (Environment.CurrentManagedThreadId != _thread)
+            {
+                throw new InvalidOperationException("A check's 2D classifiers were asked on another thread.");
+            }
+            if (_byFace.TryGetValue(face, out FaceClassifier2D? kept))
+            {
+                s_shared++;
+                return kept;
+            }
+            s_made++;
+            var made = new FaceClassifier2D(face, Tolerances.Linear);
+            _byFace[face] = made;
+            return made;
+        }
     }
 
     // What one check has learnt of its shapes, each part made when a question first needs it and kept for the questions after
@@ -1993,15 +2034,21 @@ public static class BooleanVolumes
         private Classified[]? _tools;
 
         // Each tool's classifier, the first the one Tool asks
-        public Classified[] ToolsClassified => _tools ??= [Tool, .. tools.Skip(1).Select(static t => new Classified(t))];
+        public Classified[] ToolsClassified => _tools ??= [Tool, .. tools.Skip(1).Select(t => new Classified(t, _intersectors))];
 
-        public Classified Argument => _argument ??= new Classified(arguments[0]);
+        public Classified Argument => _argument ??= new Classified(arguments[0], _intersectors);
 
-        public Classified Tool => _tool ??= new Classified(tools[0]);
+        public Classified Tool => _tool ??= new Classified(tools[0], _intersectors);
 
-        public Classified Result => _result ??= new Classified(result);
+        public Classified Result => _result ??= new Classified(result, _intersectors);
 
-        public ResultBoundary Boundary => _boundary ??= new ResultBoundary(result);
+        public ResultBoundary Boundary => _boundary ??= new ResultBoundary(result, FaceClassifiers);
+
+        // Kerf (decisions 47001 and 47002): the faces' intersectors its classifiers share, and its faces' 2D classifiers, made
+        // as they're asked and dropped with the check
+        private readonly FaceIntersectors _intersectors = new();
+
+        public FaceClassifiers FaceClassifiers { get; } = new();
 
         // The result's own largest tolerance: what a point must be clear of to be judged against it, and, where its inputs don't
         // explain it, what makes the check refuse as unable to tell (decisions 1924, 2822)
@@ -2150,7 +2197,7 @@ public static class BooleanVolumes
     }
 
     // A shape a check asks points of: its classifier and its box, each made when first asked
-    private sealed class Classified(Shape shape)
+    private sealed class Classified(Shape shape, FaceIntersectors intersectors)
     {
         private SolidClassifier? _classifier;
         private BoundingBox? _box, _widened;
@@ -2162,7 +2209,12 @@ public static class BooleanVolumes
 
         public BoundingBox Box => _box ??= shape.Bounds(optimal: false);
 
-        public Containment StateOf(in Point3D point) => BooleanVolumes.StateOf(_classifier ??= new SolidClassifier(shape), point);
+        // On one thread at a time with every classifier sharing its intersectors (decision 47001), which throws otherwise
+        public Containment StateOf(in Point3D point)
+        {
+            using FaceIntersectors.InUse use = intersectors.Use();
+            return BooleanVolumes.StateOf(_classifier ??= new SolidClassifier(shape, intersectors), point);
+        }
 
         public bool Inside(in Point3D point) => StateOf(point) == Containment.In;
 

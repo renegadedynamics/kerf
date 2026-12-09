@@ -67,6 +67,8 @@ internal class SolidExplorer
     private long _extremaNodes;
     private ExtremaBudget? _extremaBudget;
     private ExtremaBudget.Charge? _extremaCharge;
+    // Kerf (decision 47001): where the faces' intersectors come from, shared with other explorers; null for its own
+    private readonly FaceIntersectors? _intersectors;
 
     /// <summary>
     /// A point <paramref name="APoint_"/> in the face <paramref name="_face"/>: <paramref name="param_"/>, in ]0, 1[,
@@ -890,6 +892,17 @@ internal class SolidExplorer
     }
 
     /// <summary>
+    /// Kerf (decision 47001): an explorer of the shape <paramref name="s"/> whose faces' intersectors come from
+    /// <paramref name="intersectors"/>, shared with the other explorers made with it, which must be used on one thread at a
+    /// time (<see cref="FaceIntersectors"/>). Each point gets what an explorer of its own intersectors gives it.
+    /// </summary>
+    internal SolidExplorer(in Shape s, FaceIntersectors intersectors)
+    {
+        _intersectors = intersectors;
+        InitShape(s);
+    }
+
+    /// <summary>
     /// An explorer of <paramref name="s"/> for a classifier that only classifies the point at infinity, which reads
     /// only the faces' intersectors: the edges and vertices and their tree are left until something asks for them.
     /// </summary>
@@ -945,7 +958,8 @@ internal class SolidExplorer
         for (expl.Init(s, ShapeKind.Face); expl.More(); expl.Next())
         {
             Face face = ShapeCasts.Face(expl.Current());
-            var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
+            CurveSurfaceIntersector ptr = _intersectors?.Of(face)
+                ?? new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
             PutIntersector(face, ptr);
             _reject = false; //-- at least one face in the solid
         }
