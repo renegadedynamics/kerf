@@ -288,7 +288,7 @@ public class OperationsGenericTests
     public void SheetChamfer()
     {
         // A vertex on the free boundary of a planar face of a sheet
-        var sheet = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+        var sheet = Shell.Create([ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value]);
         var vertex = sheet.Vertices()[0];
         var test = Chamfer(sheet, vertex, length: 1).Value;
         Check.Is<Shell>(test);
@@ -319,7 +319,7 @@ public class OperationsGenericTests
     [Fact]
     public void SheetFillet()
     {
-        var sheet = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+        var sheet = Shell.Create([ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value]);
         var test = Fillet(sheet, sheet.Vertices(), radius: 1).Value;
         Check.Is<Shell>(test);
         Check.AlmostEqual(100 - 4 + Math.PI, test.Area, 5);

@@ -60,7 +60,7 @@ public class PublicMemberCheckedTests
     {
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var face = box.Faces()[0];
-        var shell = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[face]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+        var shell = Shell.Create([face]);
         var vertex = box.Vertices()[0];
         var compound = Compound.Create([box.AsShape()]);
 
@@ -134,7 +134,7 @@ public class PublicMemberCheckedTests
         var solid = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         ModelShape compound = Compound.Create([solid.AsShape()]);
         Assert.Equal(1.0, compound.Volume, 9);
-        ModelShape shell = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[solid.Faces()[0]]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+        ModelShape shell = Shell.Create([solid.Faces()[0]]);
         Assert.Equal(1.0, shell.Area, 9);
         ModelShape wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Line(new Point3D(0, 0, 0), new Point3D(2, 0, 0)).Edge]).Value;
         Assert.Equal(2.0, wire.Edges().Sum(e => e.Length), 9);
@@ -219,7 +219,7 @@ public class PublicMemberCheckedTests
         Assert.Equal(20.0, ((Part)Sweep(new[] { new Sketch(square.AsShape()) }, path).Value).Volume, 6);
         Assert.Equal(20.0, ((Part)Sweep(new Shape[] { square.AsShape() }, path.Edges()).Value).Volume, 6);
         Assert.Equal(20.0, Sweep(new[] { new Sketch(square.AsShape()) }, path.Edges()).Value.Volume, 6);
-        Assert.Equal(20.0, Sweep((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[square]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape, path).Value.Volume, 6);
+        Assert.Equal(20.0, Sweep(Shell.Create([square]), path).Value.Volume, 6);
 
         Line section = new(new Point3D(0, 0, 0), new Point3D(2, 0, 0));
         Assert.Equal(10.0, Sweep(section, path).Value.Area, 6);

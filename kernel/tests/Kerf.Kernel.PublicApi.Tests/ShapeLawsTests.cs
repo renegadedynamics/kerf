@@ -62,19 +62,25 @@ public class ShapeLawsTests
         Assert.IsType(shape.GetType(), reversedTyped);   // a typed shape's Reversed keeps its type
         var reversed = ((IShape)reversedTyped).AsShape();
         Assert.Equal(Orientation.Reversed, reversed.Orientation);
-        Assert.Equal(Orientation.Reversed, ((Shape)Call(shape, "WithComplementedOrientation")).Orientation);
+        // Moved, Located, Oriented and WithComplementedOrientation keep the type too (decision 52006)
+        Shape Typed(object result)
+        {
+            Assert.IsType(shape.GetType(), result);
+            return ((IShape)result).AsShape();
+        }
+        Assert.Equal(Orientation.Reversed, Typed(Call(shape, "WithComplementedOrientation")).Orientation);
         Assert.Equal(Orientation.Reversed, ((Shape)Call(shape, "WithComposedOrientation", Orientation.Reversed)).Orientation);
         Assert.Equal(Orientation.Reversed, general.WithComposedOrientation(Orientation.Reversed).Orientation);
-        Assert.Equal(Orientation.Internal, ((Shape)Call(shape, "Oriented", Orientation.Internal)).Orientation);
+        Assert.Equal(Orientation.Internal, Typed(Call(shape, "Oriented", Orientation.Internal)).Orientation);
 
         // the same TShape: same, partner, not equal
         Assert.True((bool)Call(shape, "IsSame", general));
         Assert.True((bool)Call(shape, "SharesGeometryWith", reversed));
         Assert.False((bool)Call(shape, "IsSameAndOriented", reversed));
-        var moved = (Shape)Call(shape, "Moved", Moved, true);
+        var moved = Typed(Call(shape, "Moved", Moved, true));
         Assert.True((bool)Call(shape, "SharesGeometryWith", moved));
         Assert.False((bool)Call(shape, "IsSame", moved));
-        Assert.Equal(Moved, ((Shape)Call(shape, "Located", Moved, true)).Placement);
+        Assert.Equal(Moved, Typed(Call(shape, "Located", Moved, true)).Placement);
 
         // equality, on its own type
         Assert.True((bool)Call(shape, "Equals", shape));

@@ -125,9 +125,10 @@ public class ShortTrimTests
         foreach (double r in Radii)
         {
             double degrees = 5e-10 * 180 / Math.PI;
-            var e = Assert.Throws<ModelingException>(() => ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, r), Angle.FromDegrees(10), Angle.FromDegrees(10 + degrees)).Value).Value);
+            var e = ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, r), Angle.FromDegrees(10), Angle.FromDegrees(10 + degrees)).Value);
+            Assert.True(e.IsFailure);
             Assert.Contains(e.Diagnostics, d => d.Code == ConstructionDiagnostics.PieceTooShort);
-            Assert.Throws<ModelingException>(() => ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, r), Angle.FromDegrees(-degrees / 2), Angle.FromDegrees(degrees / 2)).Value).Value);
+            Assert.True(ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, r), Angle.FromDegrees(-degrees / 2), Angle.FromDegrees(degrees / 2)).Value).IsFailure);
             Assert.Equal(2e-9 * r, ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, r), Angle.FromDegrees(10), Angle.FromDegrees(10 + 2e-9 * 180 / Math.PI)).Value).Value.Length, 1e-6 * 2e-9 * r);
         }
     }

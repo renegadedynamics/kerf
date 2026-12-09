@@ -24,7 +24,7 @@ public class SplitByCurvedFaceTests
         var box = new Box(20, 20, 20);
         var byFace = Assert.Throws<ArgumentException>(() => Split(box, Arc(), keep));
         Assert.Contains($"{keep} is invalid", byFace.Message, StringComparison.Ordinal);
-        var byShell = Assert.Throws<ArgumentException>(() => Split(box, (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[Arc()]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape, keep));
+        var byShell = Assert.Throws<ArgumentException>(() => Split(box, Shell.Create([Arc()]), keep));
         Assert.Contains($"{keep} is invalid", byShell.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => Split(box, Frame3D.XY, keep));
 

@@ -190,7 +190,8 @@ public class ConstrainedArcsTests
         var tinyFirst = new Line(new Point3D(0.0, 0.0, 0), new Point3D(0.01, 0.0, 0));
         var c2 = new Line(new Point3D(10.0, -10.0, 0), new Point3D(10.0, 10.0, 0));
         var centerOn = new Line(new Point3D(5.0, -10.0, 0), new Point3D(5.0, 10.0, 0));
-        Assert.Empty(ConstrainedArcs.CenteredOn(new Tangent(tinyFirst, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Short).Edges());
+        // Edge.MakeConstrainedArcs gave no arcs; the object fails, saying none fit (modeling.no-solution)
+        Assert.Equal(ModelingDiagnostics.NoSolution, Assert.Throws<ModelingException>(() => ConstrainedArcs.CenteredOn(new Tangent(tinyFirst, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Short)).Error.Code);
     }
 
     [Fact]
@@ -199,7 +200,8 @@ public class ConstrainedArcsTests
         // Through (0, 2), tangent to x = 10 and centred on y = 2: the tangency at y = 2 is outside the tiny segment
         var tinySecond = new Line(new Point3D(10.0, -0.005, 0), new Point3D(10.0, 0.005, 0));
         var centerOn = new Line(new Point3D(-10.0, 2.0, 0), new Point3D(10.0, 2.0, 0));
-        Assert.Empty(ConstrainedArcs.CenteredOn(new Point3D(0.0, 2.0, 0), new Tangent(tinySecond, Tangency.Any), centerOn, Sagitta.Short).Edges());
+        // Edge.MakeConstrainedArcs gave no arcs; the object fails, saying none fit (modeling.no-solution)
+        Assert.Equal(ModelingDiagnostics.NoSolution, Assert.Throws<ModelingException>(() => ConstrainedArcs.CenteredOn(new Point3D(0.0, 2.0, 0), new Tangent(tinySecond, Tangency.Any), centerOn, Sagitta.Short)).Error.Code);
     }
 
     [Fact]
@@ -259,7 +261,8 @@ public class ConstrainedArcsTests
     public void TanCenArcsCenterEqualsPointReturnsEmpty()
     {
         // The centre on the point: a zero radius, so no circle
-        Assert.Empty(new ConstrainedArcs(new Point3D(0, 0, 0), center: new Point3D(0, 0, 0)).Edges());
+        // Edge.MakeConstrainedArcs gave no arcs; the object fails, saying none fit (modeling.no-solution)
+        Assert.Equal(ModelingDiagnostics.NoSolution, Assert.Throws<ModelingException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), center: new Point3D(0, 0, 0))).Error.Code);
     }
 
     [Fact]
@@ -343,7 +346,8 @@ public class ConstrainedArcsTests
         var l1 = new Line(new Point3D(-1, 0, 0), new Point3D(-1, 2, 0));
         var l2 = new Line(new Point3D(1, 0, 0), new Point3D(1, 2, 0));
         var l3 = new Line(new Point3D(-1, 0, 0), new Point3D(-0.75, 0, 0));
-        Assert.Empty(new ConstrainedArcs(l1, l2, l3).Edges());
+        // Edge.MakeConstrainedArcs gave no arcs; the object fails, saying none fit (modeling.no-solution)
+        Assert.Equal(ModelingDiagnostics.NoSolution, Assert.Throws<ModelingException>(() => new ConstrainedArcs(l1, l2, l3)).Error.Code);
     }
 
     [Fact]

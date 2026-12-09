@@ -159,8 +159,11 @@ public class OneWayToFailTests
         var made = FillOutline(bent);
         Assert.Equal(ModelingDiagnostics.NotPlanar, made.Error!.Code);
         Assert.Equal("modeling.not-planar", made.Error.Code.Value);
-        // The shorthand throws the same, as the layer's one exception
-        Assert.Equal(ModelingDiagnostics.NotPlanar, Assert.Throws<ModelingException>(() => global::Kerf.Construction.ShapeFactory.FromWire(bent.Wires()[0]).Value).Error.Code);
+        // The shorthand (Face.Make) went with decision 52003; the kernel's face of the wire is a failed result too, with the
+        // kernel's code
+        var kernel = global::Kerf.Construction.ShapeFactory.FromWire(bent.Wires()[0]);
+        Assert.True(kernel.IsFailure);
+        Assert.Equal("construction.not-planar", kernel.Error!.Code.Value);
     }
 
     [Fact]
@@ -237,9 +240,11 @@ public class OneWayToFailTests
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], Gapped.Edges()).Error!.Code);
         var flat = new Curve([global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(11, 0), P(20, 0)).Value]);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Offset(flat, 1).Error!.Code);
-        var thrown = Assert.Throws<ModelingException>(() => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(Gapped.Edges()).Value);
-        Assert.Equal(ModelingDiagnostics.PathNotJoined, thrown.Error.Code);
-        Assert.Equal(2, thrown.Error.Shapes.Length);
+        // The shorthand (Wire.Make), which carried the two edges, went with decision 52003; the kernel's wire of the edges is
+        // a failed result too, with the kernel's code
+        var thrown = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(Gapped.Edges());
+        Assert.True(thrown.IsFailure);
+        Assert.Equal("construction.wire-not-connected", thrown.Error!.Code.Value);
     }
 
     [Fact]
