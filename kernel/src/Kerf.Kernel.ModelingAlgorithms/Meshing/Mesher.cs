@@ -181,6 +181,9 @@ public static class Mesher
         Placement own = input.Placement;
         Transform3D? last = own.IsIdentity || Math.Abs(own.Transform.ScaleFactor) != 1.0 ? null : own.Transform;
         Shape drawn = last is null ? input : input.Located(new Placement());
+        // The solids' coarse volumes, measured beside the mesher where it meshes in parallel (decision 54002): begun before
+        // its working overlay opens, so read from the shapes as they are; a serial mesh measures them after, on this thread
+        Task<MeshVolumes.CoarseFigure?[]>? coarse = checksVolume && options.Parallel ? MeshVolumes.StartCoarse(input, cancellationToken) : null;
         try
         {
             mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target =>
@@ -233,7 +236,7 @@ public static class Mesher
         // bounds a distance, not a volume
         if (solids is { Count: > 0 })
         {
-            warnings = warnings.AddRange(MeshVolumes.Warnings(input, solids, options.Linear, options.IsRelative, null, cancellationToken));
+            warnings = warnings.AddRange(MeshVolumes.Warnings(input, solids, options.Linear, options.IsRelative, null, cancellationToken, coarse));
         }
         if (parameters.Budget is { RefusedFaces: > 0 and int refused })
         {

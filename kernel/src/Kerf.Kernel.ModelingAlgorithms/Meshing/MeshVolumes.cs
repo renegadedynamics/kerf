@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Kerf.Engine.Collections;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
@@ -148,17 +149,20 @@ internal static class MeshVolumes
     /// (<paramref name="meshes"/>, read by <see cref="Read"/>) hold less than the solid by more than <see cref="Threshold"/>
     /// of its volume, of the part named <paramref name="part"/> if given. The solid's volume is the one kept for it where it
     /// is (decision 7701), at its home placement, so a mirrored instance reads it too; where none is, it is measured coarsely
-    /// (<see cref="Coarse"/>) and not kept, and again to the default, that figure kept, only where the coarse one's error could move the verdict
+    /// (<see cref="CoarseTolerance"/>) and not kept, and again to the default, that figure kept, only where the coarse one's error could move the verdict
     /// (<see cref="SolidVolume"/>). A solid whose volume can't be measured, or has none, is passed over, as there is nothing
-    /// to compare its mesh with.
+    /// to compare its mesh with. <c>started</c> holds the coarse figures <see cref="StartCoarse"/> began measuring beside the
+    /// mesher, by the solids' places; null to measure them here.
     /// </summary>
     internal static ImmutableArray<Diagnostic> Warnings(in Shape input, List<SolidMesh> meshes, double deflection, bool relative, string? part,
-                                                        CancellationToken cancellationToken)
+                                                        CancellationToken cancellationToken, Task<CoarseFigure?[]>? started = null)
     {
         if (meshes.Count == 0)
         {
             return [];
         }
+
+        CoarseFigure?[]? coarse = started?.GetAwaiter().GetResult();
 
         var solids = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(input, ShapeKind.Solid, solids);
@@ -173,7 +177,8 @@ internal static class MeshVolumes
 
             Shape solid = solids[mesh.Index];
             double meshVolume = Math.Abs(mesh.Volume);
-            if (!double.IsFinite(meshVolume) || SolidVolume(solid, meshVolume) is not { } solidVolume)
+            CoarseFigure? measured = coarse is not null && mesh.Index < coarse.Length ? coarse[mesh.Index] : null;
+            if (!double.IsFinite(meshVolume) || SolidVolume(solid, meshVolume, measured) is not { } solidVolume)
             {
                 continue;
             }
@@ -189,76 +194,134 @@ internal static class MeshVolumes
     }
 
     /// <summary>
-    /// The tolerances a volume not kept is measured to (review 1's F2): a relative 1e-2, not kept, and only where that can't
-    /// decide, the default 1e-6, kept (decision 7701's table). The default alone, kept, cost up to 35 ms on an imported loft
-    /// whatever the deflection, seven times a coarse mesh of it; 1e-2 costs about a sixth of that. A figure confirmed to a
-    /// relative <c>t</c> moves the shortfall by at most about <c>t</c> of the volume, so a shortfall more than
-    /// <see cref="Band"/> times <c>t</c> from the threshold is decided by it, whichever way the error goes. No step between:
-    /// a 1e-3 figure, which the table can't hold, decided the imported loft at 4.3% short on every mesh at twice its cost;
-    /// the default's, kept, is paid once.
+    /// The tolerance of the coarse figure (review 1's F2 and the re-review): each face integrated to a relative 1e-2 and
+    /// confirmed by an integration ten times finer (<c>MassPropertiesBuilder.VolumeProperties</c> with <c>confirm</c>), the
+    /// whole not settled further, as the verdict is judged on the faces' confirmed doubt, not on this tolerance. Looser
+    /// tolerances cost more, not less: at 3e-2 and 1e-1 the faces' confirmations disagree and refine (24 to 32 ms on the
+    /// review's imported loft, against 4.4 ms at 1e-2), and unconfirmed (no finer integration) the figure has no doubt to
+    /// judge by.
     /// </summary>
-    internal static readonly MassOptions[] Coarse = [new() { Tolerance = 1e-2 }, MassOptions.Default];
+    internal const double CoarseTolerance = 1e-2;
 
-    // How many times a figure's tolerance a shortfall must be from the threshold to be decided by that figure: its error
-    // moves the shortfall by at most about the tolerance (by (1 - shortfall) of it), so twice is room enough
+    // How many times its confirmed doubt a figure's shortfall must be from the threshold to be decided by it: the doubt is
+    // each face's difference from the integration ten times finer that confirmed it, about its error, so twice is room
     internal const double Band = 2;
+
+    // The least doubt a coarse figure is taken to have, as a share of the volume: a face confirmed exactly (a plane, or two
+    // integrations to the bit) has a doubt of nought, and the band is never narrower than this
+    internal const double DoubtFloor = 1e-4;
 
     /// <summary>
     /// The solid's volume, unsigned, for the verdict on a mesh holding <paramref name="meshVolume"/>, or null where it can't
     /// be had. The figure kept for its <c>TShape</c> at home (no placement, forward: a volume's size doesn't change under a
     /// motion or a mirror, so a mirrored instance reads it as a moved one does, review 1's F7), read and nothing measured.
-    /// Otherwise measured to <see cref="Coarse"/>'s tolerances in turn until one is far enough from the threshold to decide
-    /// (<see cref="Band"/>), or the finest: the coarse figures not kept, the default's kept (decision 7701), so no solid
-    /// pays for the fine measure twice. Each measure runs in a scope of its own that keeps its fits
-    /// from the mesh's result (review 1's F3), and one whose integration kept a fit past its tolerance, or failed, gives
-    /// nothing: the mesh's warnings are about the mesh.
+    /// Otherwise a coarse figure (<see cref="CoarseTolerance"/>), not kept, decides where its shortfall is clear of the
+    /// threshold by <see cref="Band"/> times its confirmed doubt (at least <see cref="DoubtFloor"/>): its error can't move
+    /// the verdict then. Where it isn't clear, or the coarse figure can't be confirmed, the volume is measured to the default
+    /// 1e-6 and kept (decision 7701's table, <c>KeptVolumes.OfCheck</c>), so no solid pays the fine measure twice. Each
+    /// measure runs in a scope of its own that keeps its fits from the mesh's result (review 1's F3), and one whose
+    /// integration kept a fit past its tolerance, or failed, gives nothing: the mesh's warnings are about the mesh.
     /// </summary>
-    private static double? SolidVolume(in Shape solid, double meshVolume)
+    private static double? SolidVolume(in Shape solid, double meshVolume, CoarseFigure? started)
     {
-        double scale = Math.Abs(solid.Placement.Transform.ScaleFactor);
-        Shape home = scale == 1.0 ? solid.Located(new Placement()).Oriented(Orientation.Forward) : solid;
+        Shape home = Home(solid);
         if (KeptVolumes.TryKept(home, out double kept))
         {
             return Usable(Math.Abs(kept));
         }
 
-        double? volume = null;
-        foreach (MassOptions options in Coarse)
+        bool failed;
+        if ((started ?? Coarse(home)) is { Failed: false } coarse)
         {
-            if (Measure(home, options, keep: options == MassOptions.Default) is not { } measured)
+            double shortfall = (coarse.Volume - meshVolume) / coarse.Volume;
+            if (Math.Abs(shortfall - Threshold) > Band * Math.Max(coarse.Doubt / coarse.Volume, DoubtFloor))
             {
-                return null;
-            }
-
-            volume = measured;
-            double shortfall = (measured - meshVolume) / measured;
-            if (Math.Abs(shortfall - Threshold) > Band * options.Tolerance)
-            {
-                break;
+                return coarse.Volume;
             }
         }
 
-        return volume;
+        return Isolated(() => (KeptVolumes.OfCheck(home), 0.0), out failed) is { } fine && !failed ? fine.Volume : null;
     }
 
-    // The unsigned volume to the options' tolerance, in a scope of its own; null where it failed, kept a fit past its
-    // tolerance, or is none. Kept (decision 7701's table, KeptVolumes.OfCheck, which keeps no figure with a fit past its
-    // tolerance) where asked: the default's figure, so a solid whose verdict needed it pays for it once, and every later
-    // mesh of it, and its Booleans' checks, read it. The coarse figures aren't kept: the table holds the default's only
-    private static double? Measure(in Shape shape, MassOptions options, bool keep)
+    // A solid at home: no placement, forward, where its placement is rigid (a mirror's too); as placed where it scales
+    private static Shape Home(in Shape solid) =>
+        Math.Abs(solid.Placement.Transform.ScaleFactor) == 1.0 ? solid.Located(new Placement()).Oriented(Orientation.Forward) : solid;
+
+    /// <summary>A coarse figure of a solid's volume (<see cref="CoarseTolerance"/>), unsigned, with its confirmed doubt;
+    /// <see cref="Failed"/> where it couldn't be had (the fine, kept measure decides then).</summary>
+    internal readonly record struct CoarseFigure(double Volume, double Doubt, bool Failed);
+
+    private static CoarseFigure Coarse(Shape home) =>
+        Isolated(() => CoarseVolume(home), out bool failed) is { } figure && !failed
+            ? new CoarseFigure(figure.Volume, figure.Doubt, false)
+            : new CoarseFigure(double.NaN, double.NaN, true);
+
+    /// <summary>
+    /// Begins measuring the coarse figures of <paramref name="input"/>'s solids whose volumes aren't kept, on another thread,
+    /// beside the mesher (the re-review of review 1's F2: one confirmed coarse figure is two integrations, near a coarse mesh's
+    /// own time, so measured after the mesh it nearly doubled it); null where the shape has no solid. Begun before the mesher
+    /// opens its working overlay, so it reads the shapes as they are, which the mesher never writes; each figure in a scope of
+    /// its own (review 1's F3). By the solids' places, as <see cref="Read"/> gives them; a kept solid's entry is null.
+    /// </summary>
+    internal static Task<CoarseFigure?[]>? StartCoarse(in Shape input, CancellationToken cancellationToken)
     {
-        using InexactFits.Scope fits = InexactFits.WatchIsolated();
-        double volume;
-        try
-        {
-            volume = keep ? KeptVolumes.OfCheck(shape) : MeasureOperations.IntegratedVolume(shape, options);
-        }
-        catch (Exception e) when (e is not OperationCanceledException && (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e)))
+        var solids = new IndexedSet<Shape>(ShapeHasher.Instance);
+        Exploration.MapShapes(input, ShapeKind.Solid, solids);
+        if (solids.Count == 0)
         {
             return null;
         }
 
-        return fits.Recorded.Count > 0 ? null : Usable(Math.Abs(volume));
+        Shape[] homes = [.. solids.Select(s => Home(s))];
+        Task<CoarseFigure?[]> task = Task.Run(() =>
+        {
+            var figures = new CoarseFigure?[homes.Length];
+            for (int i = 0; i < homes.Length; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                figures[i] = KeptVolumes.TryKept(homes[i], out _) ? null : Coarse(homes[i]);
+            }
+
+            return figures;
+        }, cancellationToken);
+        // A mesh that fails or is cancelled never waits for it: what it threw is observed here, not left to the finalizer
+        _ = task.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        return task;
+    }
+
+    // The coarse figure: the faces integrated to CoarseTolerance, each confirmed, with the sum of their confirmed doubts; null
+    // where a face couldn't be confirmed. A shape holding a mesh's faces is measured through the full measure, which counts
+    // them in closed form (decision 2808)
+    private static (double, double)? CoarseVolume(in Shape shape)
+    {
+        if (MeshParts.Of(shape) is { HasMesh: true })
+        {
+            return (MeasureOperations.IntegratedVolume(shape, new MassOptions { Tolerance = CoarseTolerance }), 0.0);
+        }
+
+        var props = new Properties();
+        double error = MassPropertiesBuilder.VolumeProperties(shape, props, CoarseTolerance, massOnly: true, closeGaps: true, confirm: true);
+        return error < Kerf.Engine.Foundation.Precision.Infinite() ? (props.Mass(), props.Doubt) : null;
+    }
+
+    // A measure in a scope of its own (review 1's F3): the unsigned volume and its doubt, or null where it is none; failed
+    // where it threw an expected failure or kept a fit past its tolerance
+    private static (double Volume, double Doubt)? Isolated(Func<(double, double)?> measure, out bool failed)
+    {
+        using InexactFits.Scope fits = InexactFits.WatchIsolated();
+        (double, double)? result;
+        try
+        {
+            result = measure();
+        }
+        catch (Exception e) when (e is not OperationCanceledException && (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e)))
+        {
+            failed = true;
+            return null;
+        }
+
+        failed = fits.Recorded.Count > 0;
+        return result is var (volume, doubt) && Usable(Math.Abs(volume)) is { } usable ? (usable, doubt) : null;
     }
 
     private static double? Usable(double volume) => volume > 0 && double.IsFinite(volume) ? volume : null;

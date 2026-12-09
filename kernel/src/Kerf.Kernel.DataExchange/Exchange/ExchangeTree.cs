@@ -269,6 +269,8 @@ internal static class ExchangeTree
             // Meshed as drawn, its own rigid placement its instance's (decision 2704): the same triangles wherever it is
             Placement own = shape.Placement;
             bool rigid = !own.IsIdentity && Math.Abs(own.Transform.ScaleFactor) == 1.0;
+            // The solids' coarse volumes, measured beside the mesher, as the mesher's own check does (decision 54002)
+            var coarse = warnings is not null && mesh.Parallel ? MeshVolumes.StartCoarse(shape, Cancellation.Current) : null;
             Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded,
                                                   out int status, out ImmutableArray<UnmeshedFace> unmeshed);
             part = rigid ? meshed.Located(own) : meshed;
@@ -315,7 +317,7 @@ internal static class ExchangeTree
             // A closed solid whose mesh holds noticeably less than it says so, as the mesher does (decision 54001)
             if (warnings is not null && MeshVolumes.Read(meshed, mesh.IsRelative ? null : mesh.Linear) is { Count: > 0 } solids)
             {
-                warnings.AddRange(MeshVolumes.Warnings(shape, solids, mesh.Linear, mesh.IsRelative, node.Name ?? "a part", Cancellation.Current));
+                warnings.AddRange(MeshVolumes.Warnings(shape, solids, mesh.Linear, mesh.IsRelative, node.Name ?? "a part", Cancellation.Current, coarse));
             }
 
             // Edges whose points the writer can't share between their faces leave its file open there: said, as the

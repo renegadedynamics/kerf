@@ -144,22 +144,22 @@ public class MeshVolumeWarningTests
         Diagnostic warning = Assert.IsType<Diagnostic>(VolumeShort(Mesher.Mesh(fresh, MeshOptions.Default)));
         Assert.Equal(measured, KeptVolumes.s_measured);
         Assert.False(KeptVolumes.TryKept(freshSolid, out _));
-        // The coarse figure is within 1e-2 of the volume, as its tolerance says
+        // The coarse figure is within 1e-2 of the volume, as its tolerance says (its confirmed doubt is far less)
         Assert.True(warning.TryGetValue("volume", out double coarse));
         double exact = fresh.IntegrateVolume().Value;
         Assert.InRange(Math.Abs(coarse - exact) / exact, 0, 1e-2);
 
-        // One whose coarse figure can't decide (the o-ring at a twentieth of its diagonal, 6.3% short, within 2% of the
-        // line) is measured to the default and that figure kept: the next mesh of it measures nothing
+        // The band is the coarse figure's confirmed doubt, not its tolerance: the o-ring at a twentieth of its diagonal,
+        // 6.3% short, 1.3% from the line, is decided by its coarse figure (a doubt of about 1e-6), with nothing kept or
+        // measured to the default, mesh after mesh
         Shape ring = new MakeTorus(20, 0.5).Shape();
         Shape ringSolid = new Explorer(ring, ShapeKind.Solid).Current();
         var coarseMesh = new MeshOptions { LinearDeflection = ring.Bounds().Value.Size.Magnitude / 20, AngularDeflection = Angle.FromRadians(0.5) };
-        Assert.False(KeptVolumes.TryKept(ringSolid, out _));
-        Assert.NotNull(VolumeShort(Mesher.Mesh(ring, coarseMesh)));
-        Assert.True(KeptVolumes.TryKept(ringSolid, out _));
         measured = KeptVolumes.s_measured;
         Assert.NotNull(VolumeShort(Mesher.Mesh(ring, coarseMesh)));
+        Assert.NotNull(VolumeShort(Mesher.Mesh(ring, coarseMesh)));
         Assert.Equal(measured, KeptVolumes.s_measured);
+        Assert.False(KeptVolumes.TryKept(ringSolid, out _));
 
         // A mirrored instance reads its home figure (review 1's F7)
         Shape mirrored = loft.Moved(new Placement(Transform3D.Mirror(new Point3D(0, 0, 0))));
