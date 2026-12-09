@@ -189,6 +189,9 @@ public static class FeatureOperations
             return InexactFits.Watched(() =>
             {
                 Result<ShapeWithHistory<Shape>> first = default;
+                // Every try's checks ask the same points of the same shape (and the first try's prism, of Kerf's Boolean and their
+                // common part), so the distances they search for are kept until the last try is done (decision 58001, placeholder)
+                using KeptDistances.Scope distances = KeptDistances.Keep();
                 // Where the result is the Boolean of the shape and the prism, and both the engine's and Kerf's own Boolean of the prism
                 // fail or are refused, the prism is run again a little further past the shape: which lengths the Booleans go wrong at
                 // moves with the length (the hollow sphere's cut through all at (−6, 6), wrong a tenth of its box's diagonal past the

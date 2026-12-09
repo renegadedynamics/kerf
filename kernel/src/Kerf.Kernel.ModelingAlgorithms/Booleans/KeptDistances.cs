@@ -1,0 +1,139 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Construction;
+using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Booleans;
+
+/// <summary>
+/// The distances from points to frozen shells that the Boolean check measures (<c>BooleanVolumes.Deep</c>), kept for as long as a
+/// scope is open (<see cref="Keep"/>): a check made again of the same inputs asks the same points of them, and each figure is
+/// then read rather than searched for again (decision 58001, placeholder).
+/// </summary>
+/// <remarks>
+/// <para>
+/// A draft prism whose Boolean is refused is made again (decision 43002): Kerf's own Boolean of the shape and the prism, which
+/// makes its result up to seven ways, each checked against the same two inputs, then their common part, checked the same, then
+/// the prism run further past the shape. Each check asks how deep points of its grids lie in the inputs, and the grids are the
+/// inputs' own (their boxes, their faces), so the same distances are searched for again and again: the hollow sphere's pocket
+/// at (−6, 6, 0) searched 4,821 times for 1,565 distances, a third of its time. So the extrusion keeps them while it runs.
+/// </para>
+/// <para>
+/// A figure kept is the one a fresh search gives, bit for bit, as <c>KeptVolumes</c>' volumes are (decision 7701): the search is
+/// a function of the shell's <c>TShape</c>, its children and their geometry, its placement and orientation, the point and the
+/// default options, and a frozen <c>TShape</c> never changes again. Nothing is read or kept for a shell that isn't frozen, nor
+/// inside an open working overlay, where a frozen <c>TShape</c> can read as its working copy. A search that said anything on
+/// the way (a fit kept past its tolerance, a box fallen back, a walk at its bound) isn't kept, so each search of it says it
+/// again, as it did; nor is one that threw. What is kept is what the check reads: the distance, or that there was none.
+/// </para>
+/// <para>Threads: a scope flows into the parallel loops and tasks started inside it; its table is locked, and two threads
+/// searching one distance at once both search, and keep the same bits.</para>
+/// </remarks>
+internal static class KeptDistances
+{
+    private static readonly AsyncLocal<AmbientScope<Table>?> Innermost = new();
+
+    // For the tests: on this thread, the figures read back and those searched for to be kept
+    [ThreadStatic]
+    internal static int s_read;
+
+    [ThreadStatic]
+    internal static int s_searched;
+
+    /// <summary>
+    /// Opens a scope in which the check's distances to frozen shells are kept, until it is disposed; inside another, the
+    /// outer one's table is used.
+    /// </summary>
+    internal static Scope Keep()
+    {
+        Table table = AmbientScope<Table>.Live(Innermost.Value)?.Value ?? new Table();
+        return new Scope(AmbientScope<Table>.Open(Innermost, table));
+    }
+
+    /// <summary>
+    /// The distance from <paramref name="point"/> to <paramref name="shell"/>, as <c>shell.Distance(Vertex.VertexAt(point))</c>
+    /// gives its value, kept or searched for; null where that has no value.
+    /// </summary>
+    internal static double? From(in Point3D point, Shell shell)
+    {
+        Shape shape = shell.AsShape();
+        if (AmbientScope<Table>.Live(Innermost.Value)?.Value is not { } table || shape.TShape() is not { IsFrozen: true }
+            || WorkingOverlay.Current is not null)
+        {
+            return Searched(point, shell);
+        }
+
+        var key = new Key(shape, point);
+        lock (table.Gate)
+        {
+            if (table.Figures.TryGetValue(key, out double? kept))
+            {
+                s_read++;
+                return kept;
+            }
+        }
+
+        s_searched++;
+        using InexactFits.Scope fits = InexactFits.Watch();
+        using BoxFallbacks.Scope boxes = BoxFallbacks.Watch();
+        using WalkBounds.Scope walks = WalkBounds.Watch();
+        double? found = Searched(point, shell);
+        if (fits.Recorded.Count == 0 && boxes.Recorded.Count == 0 && walks.Recorded.Warning() is null)
+        {
+            lock (table.Gate)
+            {
+                table.Figures[key] = found;
+            }
+        }
+        return found;
+    }
+
+    private static double? Searched(in Point3D point, Shell shell) =>
+        shell.Distance(Vertex.VertexAt(point)).TryGetValue(out DistanceResult? distance) ? distance!.Value : null;
+
+    /// <summary>The figures a scope keeps.</summary>
+    internal sealed class Table
+    {
+        // A plain object, never a Lock (decision 2476: a contended Lock fails in multithreaded WebAssembly)
+        internal object Gate { get; } = new();
+
+        internal Dictionary<Key, double?> Figures { get; } = new(KeyComparer.Instance);
+    }
+
+    /// <summary>A shell, as placed and oriented, and a point, by its coordinates' bits.</summary>
+    internal readonly struct Key(in Shape shell, in Point3D point)
+    {
+        public Shape Shell { get; } = shell;
+
+        public long X { get; } = BitConverter.DoubleToInt64Bits(point.X);
+
+        public long Y { get; } = BitConverter.DoubleToInt64Bits(point.Y);
+
+        public long Z { get; } = BitConverter.DoubleToInt64Bits(point.Z);
+    }
+
+    // The same TShape, placement and orientation (IsSameAndOriented), and the same bits of the point
+    private sealed class KeyComparer : IEqualityComparer<Key>
+    {
+        public static KeyComparer Instance { get; } = new();
+
+        public bool Equals(Key a, Key b) => a.X == b.X && a.Y == b.Y && a.Z == b.Z && a.Shell.IsSameAndOriented(b.Shell);
+
+        public int GetHashCode(Key key) => HashCode.Combine(key.Shell.GetHashCode(), key.X, key.Y, key.Z);
+    }
+
+    /// <summary>What <see cref="Keep"/> returns: disposing it ends the scope.</summary>
+    internal readonly struct Scope : IDisposable
+    {
+        private readonly AmbientScope<Table>? _scope;
+
+        internal Scope(AmbientScope<Table> scope) => _scope = scope;
+
+        /// <summary>Ends the scope, wherever it is disposed.</summary>
+        public void Dispose() => _scope?.End(Innermost);
+    }
+}
