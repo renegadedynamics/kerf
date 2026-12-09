@@ -147,7 +147,7 @@ public class BoundBoxTests
     [Fact]
     public void ToAndFromLocalCoordinates()
     {
-        var local = Plane.XY.Offset(1).ToLocalCoordinates(Box(new Point3D(0, 0, 0), new Point3D(1, 1, 1)));
+        var local = Frame3D.XY.Offset(1).ToLocalCoordinates(Box(new Point3D(0, 0, 0), new Point3D(1, 1, 1)));
         Check.AlmostEqual(new Point3D(0, 0, -1), local.Minimum);
         Check.AlmostEqual(new Point3D(1, 1, 0), local.Maximum);
     }

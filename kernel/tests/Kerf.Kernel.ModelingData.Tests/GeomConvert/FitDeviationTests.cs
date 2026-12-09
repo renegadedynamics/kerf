@@ -92,7 +92,7 @@ public class FitDeviationTests
     public void An_arc_of_a_circle_is_proved_by_its_curvature()
     {
         // No B-spline form: its distance at every break of the fit, and the second-order bound from |C''| = R between
-        var arc = new TrimmedCurve3D(new CircleCurve3D(new Circle3D(Frame3D.World, 5)), 0, 2);
+        var arc = new TrimmedCurve3D(new CircleCurve3D(new Circle3D(Frame3D.XY, 5)), 0, 2);
         var approx = new ApproxCurve(arc, 1e-6, C2, 20, 9);
         double dense = Dense(arc, approx.Curve()!, 100_000);
         Assert.True(approx.IsWithin, $"{approx.Deviation}");

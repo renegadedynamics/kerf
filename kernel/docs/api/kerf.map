@@ -6624,7 +6624,6 @@ member F:Occt.gce_ErrorType.gce_NullAxis NullAxis
 member F:Occt.gce_ErrorType.gce_NullFocusLength NullFocusLength
 member F:Occt.gce_ErrorType.gce_NullRadius NullRadius
 member F:Occt.gce_ErrorType.gce_NullVector NullVector
-member F:Occt.gp_EulerSequence.gp_EulerAngles EulerAngles
 member F:Occt.gp_EulerSequence.gp_Extrinsic_XYX ExtrinsicXYX
 member F:Occt.gp_EulerSequence.gp_Extrinsic_XYZ ExtrinsicXYZ
 member F:Occt.gp_EulerSequence.gp_Extrinsic_XZX ExtrinsicXZX
@@ -6649,7 +6648,6 @@ member F:Occt.gp_EulerSequence.gp_Intrinsic_ZXY IntrinsicZXY
 member F:Occt.gp_EulerSequence.gp_Intrinsic_ZXZ IntrinsicZXZ
 member F:Occt.gp_EulerSequence.gp_Intrinsic_ZYX IntrinsicZYX
 member F:Occt.gp_EulerSequence.gp_Intrinsic_ZYZ IntrinsicZYZ
-member F:Occt.gp_EulerSequence.gp_YawPitchRoll YawPitchRoll
 member F:Occt.gp_TrsfForm.gp_Ax1Mirror AxisMirror
 member F:Occt.gp_TrsfForm.gp_Ax2Mirror PlaneMirror
 member F:Occt.gp_TrsfForm.gp_CompoundTrsf Composite

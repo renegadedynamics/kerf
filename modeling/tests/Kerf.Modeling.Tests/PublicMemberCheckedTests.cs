@@ -17,9 +17,9 @@ public class PublicMemberCheckedTests
     [Fact]
     public void Objects_keep_their_parameters()
     {
-        var box = new Box(1, 2, 3, new Rotation(0, 0, 90));
+        var box = new Box(1, 2, 3, Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90)));
         Assert.Equal((1.0, 2.0, 3.0), (box.Length, box.Width, box.Height));
-        Assert.Equal(new Rotation(0, 0, 90), box.Rotation);
+        Assert.Equal(Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90)), box.Placement);
         Assert.Equal(6.0, box.Volume, 9);
 
         Alignment min = new(Align.Minimum, Align.Minimum);
@@ -149,10 +149,7 @@ public class PublicMemberCheckedTests
         Check.Near(new Point3D(1, 2, 3), moved.Center());
         Assert.Equal(8.0, moved.Volume, 9);
 
-        ModelShape turned = box.Transformed(new Vector3D(0, 0, 90), new Vector3D(10, 0, 0));
-        Check.Near(new Point3D(10, 0, 0), turned.Center());
-
-        ModelShape oriented = new Box(2, 4, 6).WithOrientation(new Vector3D(0, 0, 90));
+        ModelShape oriented = new Box(2, 4, 6).WithEulerAngles(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90));
         // the x and y extents swap
         Assert.Equal(4.0, oriented.Bounds().Size.X, 6);
         Assert.Equal(2.0, oriented.Bounds().Size.Y, 6);
@@ -195,14 +192,14 @@ public class PublicMemberCheckedTests
     public void Mirror_and_split_of_a_list()
     {
         Part box = new Box(2, 2, 2, align: new Alignment(Align.Minimum, Align.Minimum, Align.Minimum));
-        ModelShape mirrored = Mirror(new[] { box }, Plane.YZ);
+        ModelShape mirrored = Mirror(new[] { box }, Frame3D.YZ);
         Check.Near(new Point3D(-1, 1, 1), mirrored.Center());
         Assert.Equal(8.0, mirrored.Volume, 6);
 
-        ModelShape top = Split(new Part[] { new Box(2, 2, 2) }, Plane.XY, Keep.Top).Value;
+        ModelShape top = Split(new Part[] { new Box(2, 2, 2) }, Frame3D.XY, Keep.Top).Value;
         Assert.Equal(4.0, top.Volume, 6);
         Assert.True(top.Center().Z > 0);
-        ModelShape bottom = Split(new Part[] { new Box(2, 2, 2) }, Plane.XY, Keep.Bottom).Value;
+        ModelShape bottom = Split(new Part[] { new Box(2, 2, 2) }, Frame3D.XY, Keep.Bottom).Value;
         Assert.True(bottom.Center().Z < 0);
 
         // a planar face bisects as its plane does
@@ -256,14 +253,14 @@ public class PublicMemberCheckedTests
         Assert.Equal("Direction: (X=1, Y=0, Z=0)", new Direction3D(1, 0, 0).Describe());
         Point3D rounded = new Point3D(1.2345, 2.3456, 3.4567).Rounded(2);
         Assert.Equal((1.23, 2.35, 3.46), (rounded.X, rounded.Y, rounded.Z));
-        Check.Near(new Point3D(1, 2, 3), new Translation(new Vector3D(1, 2, 3)).Origin);
+        Check.Near(new Point3D(1, 2, 3), Placement.Translation(new Vector3D(1, 2, 3)).Origin);
     }
 
     [Fact]
     public void A_curves_tangent_by_default_is_at_its_middle()
     {
         // along a quarter circle, at 45 degrees
-        var arc = Edge.MakeCircle(1, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var arc = Edge.MakeCircle(1, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
         Check.AlmostEqual(new Vector3D(-Math.Sqrt(0.5), Math.Sqrt(0.5), 0), arc.TangentAt());
     }
 
@@ -271,7 +268,7 @@ public class PublicMemberCheckedTests
     public void Shape_copies_with_a_changed_position_or_for_construction()
     {
         Solid box = Solid.MakeBox(1, 1, 1);
-        Check.Near(new Point3D(5, 6, 7), new Location(box.WithPosition(new Point3D(5, 6, 7)).Placement).Origin);
+        Check.Near(new Point3D(5, 6, 7), box.WithPosition(new Point3D(5, 6, 7)).Placement.Origin);
         Assert.True(box.WithForConstruction().ForConstruction);
         Assert.False(box.WithForConstruction(false).ForConstruction);
     }
@@ -280,11 +277,11 @@ public class PublicMemberCheckedTests
     public void Locations_and_planes_multiply_a_shape_into_a_list()
     {
         Solid box = Solid.MakeBox(1, 1, 1);
-        var byLocations = new[] { new Location(new Point3D(1, 0, 0)), new Location(new Point3D(2, 0, 0)) } * box;
+        var byLocations = new[] { Placement.At(new Point3D(1, 0, 0)), Placement.At(new Point3D(2, 0, 0)) } * box;
         Assert.Equal(2, byLocations.Count());
         Check.Near(new Point3D(2.5, 0.5, 0.5), byLocations.Last().Center());
 
-        var byPlanes = new[] { Plane.XY, Plane.XY.Offset(10) } * box;
+        var byPlanes = new[] { Frame3D.XY, Frame3D.XY.Offset(10) } * box;
         Assert.Equal(2, byPlanes.Count());
         Check.Near(new Point3D(0.5, 0.5, 10.5), byPlanes.Last().Center());
     }

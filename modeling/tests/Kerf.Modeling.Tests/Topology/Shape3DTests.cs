@@ -26,7 +26,7 @@ public class FilletFailuresTests
         + "[5] at (10, 0, 1), [7] at (10, 0, -1), [8] at (0, -10, -1), "
         + "[9] at (0, -10, 1), [10] at (0, 10, -1), [11] at (0, 10, 1)).";
 
-    static Part Box(double l, double w, double h) => new([Solid.MakeBox(l, w, h, new Plane(new Point3D(-l / 2, -w / 2, -h / 2)))]);
+    static Part Box(double l, double w, double h) => new([Solid.MakeBox(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2)))]);
 
     [Fact]
     public void Plate()
@@ -73,7 +73,7 @@ public class FilletFailuresTests
     {
         // Unselected tangent edges are counted, with a point on a curved selection
         var rounded = Ops.Extrude(new RectangleRounded(20, 10, 3), 2).Value;
-        var topEdges = rounded.Edges().GroupBy(Axis.Z)[^1];
+        var topEdges = rounded.Edges().GroupBy(Axis3D.ZAxis)[^1];
         (ShapeList<Edge> Selection, string Details)[] cases =
         [
             (topEdges.Where(GeometryKind.Line)[..1],
@@ -99,7 +99,7 @@ public class FilletFailuresTests
         // Failures not traced to a selected contour keep the plain message
         var cube = Box(10, 10, 10);
         // The only faulty stripe here lies past NbContours() and has no spine
-        var notched = (IShape3D)(Box(20, 20, 12) - new Translation(7, 7, 4) * Box(12, 12, 12));
+        var notched = (IShape3D)(Box(20, 20, 12) - Placement.Translation(7, 7, 4) * Box(12, 12, 12));
         var (shape, radius, edges, text) = notchedCase
             ? (notched, 0.5, notched.Edges().Where((_, i) => i % 2 == 0).ToList(), "0.5")
             : ((IShape3D)cube, 6.0, cube.Edges().ToList(), "6");
@@ -138,15 +138,15 @@ public class FilletFailuresTests
 
 public class Shape3DTests
 {
-    static Part Box(double l, double w, double h) => new([Solid.MakeBox(l, w, h, new Plane(new Point3D(-l / 2, -w / 2, -h / 2)))]);
+    static Part Box(double l, double w, double h) => new([Solid.MakeBox(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2)))]);
 
-    static Part Cylinder(double r, double h) => new([Solid.MakeCylinder(r, h, new Plane(new Point3D(0, 0, -h / 2)))]);
+    static Part Cylinder(double r, double h) => new([Solid.MakeCylinder(r, h, Frame3D.At(new Point3D(0, 0, -h / 2)))]);
 
     [Fact]
     public void Chamfer()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        var chamferBox = box.Chamfer(0.1, null, box.Edges().OrderBy(Axis.Z)[^1..]);
+        var chamferBox = box.Chamfer(0.1, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
         Check.AlmostEqual(1 - 0.005, chamferBox.Volume, 5);
     }
 
@@ -154,7 +154,7 @@ public class Shape3DTests
     public void ChamferAsymLength()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        var chamferBox = box.Chamfer(0.1, 0.2, box.Edges().OrderBy(Axis.Z)[^1..]);
+        var chamferBox = box.Chamfer(0.1, 0.2, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
         Check.AlmostEqual(1 - 0.01, chamferBox.Volume, 5);
     }
 
@@ -162,8 +162,8 @@ public class Shape3DTests
     public void ChamferAsymLengthWithFace()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        var face = box.Faces().OrderBy(Axis.Z)[0];
-        var edge = new[] { face.Edges().OrderBy(Axis.Y)[0] };
+        var face = box.Faces().OrderBy(Axis3D.ZAxis)[0];
+        var edge = new[] { face.Edges().OrderBy(Axis3D.YAxis)[0] };
         var chamferBox = box.Chamfer(0.1, 0.2, edge, face: face);
         Check.AlmostEqual(1 - 0.01, chamferBox.Volume, 5);
     }
@@ -172,7 +172,7 @@ public class Shape3DTests
     public void ChamferObjectInstanceReturnsTopology()
     {
         var box = Box(1, 1, 1);
-        var chamferBox = box.Chamfer(0.1, null, box.Edges().OrderBy(Axis.Z)[^1..]);
+        var chamferBox = box.Chamfer(0.1, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
         Check.Is<Solid>(chamferBox);
         Assert.True(chamferBox.IsValid);
     }
@@ -181,9 +181,9 @@ public class Shape3DTests
     public void FilletObjectInstanceReturnsTopology()
     {
         var box = Box(1, 1, 1);
-        var filletBox = box.Fillet(0.1, box.Edges().OrderBy(Axis.Z)[^1..]);
+        var filletBox = box.Fillet(0.1, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
         var cylinder = Cylinder(1, 1);
-        var filletCylinder = cylinder.Fillet(0.1, cylinder.Edges().OrderBy(Axis.Z)[0..1]);
+        var filletCylinder = cylinder.Fillet(0.1, cylinder.Edges().OrderBy(Axis3D.ZAxis)[0..1]);
 
         Check.Is<Solid>(filletBox);
         Assert.True(filletBox.IsValid);
@@ -195,7 +195,7 @@ public class Shape3DTests
     public void MaxFilletObjectInstance()
     {
         var box = Box(1, 1, 1);
-        var maxRadius = box.FindMaximumFilletRadius(box.Edges().OrderBy(Axis.Z)[^1..]).Value;
+        var maxRadius = box.FindMaximumFilletRadius(box.Edges().OrderBy(Axis3D.ZAxis)[^1..]).Value;
         Assert.True(maxRadius > 0);
     }
 
@@ -213,15 +213,15 @@ public class Shape3DTests
     public void ChamferTooHighLength()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        Assert.Equal(ModelingDiagnostics.ChamferFailed, Failures.Try(() => box.Chamfer(2, null, box.Edges().OrderBy(Axis.Z)[^1..])).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.ChamferFailed, Failures.Try(() => box.Chamfer(2, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..])).Error!.Code);
     }
 
     [Fact]
     public void ChamferEdgeNotPartOfFace()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        var edge = box.Edges().OrderBy(Axis.Z)[^1..];
-        var face = box.Faces().OrderBy(Axis.Z)[0];
+        var edge = box.Edges().OrderBy(Axis3D.ZAxis)[^1..];
+        var face = box.Faces().OrderBy(Axis3D.ZAxis)[0];
         Assert.Throws<ArgumentException>(() => box.Chamfer(0.1, null, edge, face: face));
     }
 
@@ -232,7 +232,7 @@ public class Shape3DTests
         Check.AlmostEqual(1 - Math.Pow(0.8, 3), shellBox.Volume, 5);
 
         var box = Solid.MakeBox(1, 1, 1);
-        shellBox = box.Hollow(box.Faces().ParallelTo(Axis.Z), thickness: 0.1, kind: JoinKind.Intersection);
+        shellBox = box.Hollow(box.Faces().ParallelTo(Axis3D.ZAxis), thickness: 0.1, kind: JoinKind.Intersection);
         Check.AlmostEqual(1 * Math.Pow(1.2, 2) - 1, shellBox.Volume, 5);
 
         shellBox = Solid.MakeBox(1, 1, 1).Hollow([], thickness: 0.1, kind: JoinKind.Intersection);
@@ -247,7 +247,7 @@ public class Shape3DTests
     [Fact]
     public void DraftPrism()
     {
-        static Solid Block() => Solid.MakeBox(1, 1, 1, new Plane(new Point3D(-0.5, -0.5, 0)));
+        static Solid Block() => Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(-0.5, -0.5, 0)));
 
         // Face
         var f = Face.MakeRect(0.5, 0.5);
@@ -261,7 +261,7 @@ public class Shape3DTests
         Check.AlmostEqual(1 - Math.Pow(0.5, 3), d.Volume, 5);
 
         // Face until
-        var limit = Face.MakeRect(1, 1, new Plane(new Point3D(0, 0, 0.5)));
+        var limit = Face.MakeRect(1, 1, Frame3D.At(new Point3D(0, 0, 0.5)));
         d = Block().DraftPrism(null, [f], upToFace: limit, throughAll: false, additive: false);
         Assert.True(d.IsValid);
         Check.AlmostEqual(1 - Math.Pow(0.5, 3), d.Volume, 5);

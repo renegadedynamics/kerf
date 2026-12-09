@@ -185,7 +185,7 @@ internal class DraftAngle : ModifyShape
 
     /// <summary>
     /// Kerf: every face of the shape the draft gave a new surface, with it, once built: the faces added and the tangent
-    /// neighbours added with them (the volume check's, decision 43002, placeholder). The new surfaces are where the modifier
+    /// neighbors added with them (the volume check's, decision 43002, placeholder). The new surfaces are where the modifier
     /// puts the faces, in the shape's frame.
     /// </summary>
     /// <exception cref="DomainErrorException">The draft isn't done.</exception>

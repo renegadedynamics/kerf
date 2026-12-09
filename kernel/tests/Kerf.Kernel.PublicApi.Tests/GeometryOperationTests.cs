@@ -16,8 +16,8 @@ public class GeometryOperationTests
         TrimmedCurve3D arc = TrimmedCurve3D.ArcThrough(new(0, 0, 0), new(5, 5, 0), new(10, 0, 0)).Value;
         Assert.Equal(CurveKind.Circle, arc.Kind);
         Assert.Equal(5, ((CircleCurve3D)arc.BasisCurve).Radius, 9);
-        Assert.True(arc.StartPoint.IsEqual(new Point3D(0, 0, 0), 1e-9));
-        Assert.True(arc.EndPoint.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        Assert.True(arc.StartPoint.IsNear(new Point3D(0, 0, 0), 1e-9));
+        Assert.True(arc.EndPoint.IsNear(new Point3D(10, 0, 0), 1e-9));
         Assert.True(GeometryOperations.ArcThrough(new(0, 0, 0), new(5, 5, 0), new(10, 0, 0)).IsSuccess);
     }
 
@@ -34,10 +34,10 @@ public class GeometryOperationTests
     [Fact]
     public void Arcs_of_conics_and_segments_are_made_from_their_values()
     {
-        var circle = new Circle3D(Frame3D.World, 2);
+        var circle = new Circle3D(Frame3D.XY, 2);
         TrimmedCurve3D quarter = TrimmedCurve3D.Arc(circle, Angle.FromRadians(0), Angle.FromRadians(Math.PI / 2)).Value;
-        Assert.True(quarter.EndPoint.IsEqual(new Point3D(0, 2, 0), 1e-9));
-        TrimmedCurve3D ellipse = TrimmedCurve3D.Arc(new Ellipse3D(Frame3D.World, 3, 1), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value;
+        Assert.True(quarter.EndPoint.IsNear(new Point3D(0, 2, 0), 1e-9));
+        TrimmedCurve3D ellipse = TrimmedCurve3D.Arc(new Ellipse3D(Frame3D.XY, 3, 1), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value;
         Assert.Equal(CurveKind.Ellipse, ellipse.Kind);
         TrimmedCurve3D segment = TrimmedCurve3D.Segment(Point3D.Origin, new Point3D(3, 4, 0)).Value;
         Assert.Equal(CurveKind.Line, segment.Kind);
@@ -91,7 +91,7 @@ public class GeometryOperationTests
         TrimmedCurve3D b = TrimmedCurve3D.Segment(new(1, 0, 0), new(1, 1, 0)).Value;
         TrimmedCurve3D far = TrimmedCurve3D.Segment(new(5, 5, 0), new(6, 5, 0)).Value;
         BSplineCurve3D joined = BSplineCurve3D.Join([a, b]).Value;
-        Assert.True(joined.EndPoint.IsEqual(new Point3D(1, 1, 0), 1e-9));
+        Assert.True(joined.EndPoint.IsNear(new Point3D(1, 1, 0), 1e-9));
         var gap = BSplineCurve3D.Join([a, far]);
         Assert.Equal(GeometryDiagnostics.NotConnected, gap.Error!.Code);
         KernelAssert.Throws<ArgumentException>(() => BSplineCurve3D.Join([]));
@@ -100,7 +100,7 @@ public class GeometryOperationTests
     [Fact]
     public void Curves_convert_to_BSplines_and_between_2D_and_3D()
     {
-        var circle = new CircleCurve3D(new Circle3D(Frame3D.World, 1));
+        var circle = new CircleCurve3D(new Circle3D(Frame3D.XY, 1));
         BSplineCurve3D spline = circle.ToBSpline().Value;
         Assert.True(spline.Evaluate(spline.Range.Middle).DistanceTo(Point3D.Origin) - 1 < 1e-9);
         var line = new LineCurve3D(new Line3D(Point3D.Origin, Direction3D.UnitX));
@@ -108,13 +108,13 @@ public class GeometryOperationTests
 
         Curve2D flat = circle.ToCurve2D(XY).Value;
         Curve3D back = flat.ToCurve3D(XY);
-        Assert.True(back.Evaluate(0).IsEqual(circle.Evaluate(0), 1e-12));
+        Assert.True(back.Evaluate(0).IsNear(circle.Evaluate(0), 1e-12));
     }
 
     [Fact]
     public void Projections_are_nearest_first()
     {
-        var circle = new CircleCurve3D(new Circle3D(Frame3D.World, 1));
+        var circle = new CircleCurve3D(new Circle3D(Frame3D.XY, 1));
         var projected = circle.Project(new Point3D(2, 0, 0));
         Assert.Equal(2, projected.Length);
         Assert.Equal(1, projected[0].Distance, 12);

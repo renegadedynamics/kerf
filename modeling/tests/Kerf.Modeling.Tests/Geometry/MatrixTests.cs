@@ -57,14 +57,14 @@ public class MatrixTests
     public void Functionality()
     {
         double r32 = Math.Sqrt(3) / 2;
-        var mx = new GeneralTransform3D().Rotated(Axis.X, Angle.FromDegrees(30));
+        var mx = new GeneralTransform3D().Rotated(Axis3D.XAxis, Angle.FromDegrees(30));
         AlmostEqual(new double[,] { { 1, 0, 0, 0 }, { 0, r32, -0.5, 0 }, { 0, 0.5, r32, 0 }, { 0, 0, 0, 1 } }, mx);
 
-        var my = new GeneralTransform3D().Rotated(Axis.Y, Angle.FromDegrees(30));
+        var my = new GeneralTransform3D().Rotated(Axis3D.YAxis, Angle.FromDegrees(30));
         AlmostEqual(new double[,] { { r32, 0, 0.5, 0 }, { 0, 1, 0, 0 }, { -0.5, 0, r32, 0 }, { 0, 0, 0, 1 } }, my);
 
         var rotateZ30 = new double[,] { { r32, -0.5, 0, 0 }, { 0.5, r32, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
-        var mz = new GeneralTransform3D().Rotated(Axis.Z, Angle.FromDegrees(30));
+        var mz = new GeneralTransform3D().Rotated(Axis3D.ZAxis, Angle.FromDegrees(30));
         AlmostEqual(rotateZ30, mz);
 
         var v = new Point3D(1, 0, 0);
@@ -74,7 +74,7 @@ public class MatrixTests
         Check.AlmostEqual(new Point3D(r32, 0.5, 0), (GeneralTransform3D.FromValues(rotateZ30) * v), 7);
 
         // A matrix built from values, rotated afterwards
-        var listIdentity = GeneralTransform3D.FromValues(new double[,] { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } }).Rotated(Axis.Z, Angle.FromDegrees(30));
+        var listIdentity = GeneralTransform3D.FromValues(new double[,] { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } }).Rotated(Axis3D.ZAxis, Angle.FromDegrees(30));
         Check.AlmostEqual(new Point3D(r32, 0.5, 0), (listIdentity * v), 7);
 
         AlmostEqual(new double[,]
@@ -192,7 +192,7 @@ public class MatrixTests
         for (int r = 0; r < 3; r++)
             for (int col = 0; col < 4; col++)
                 Check.AlmostEqual(original.At(r, col), copied.At(r, col), 9);
-        _ = copied.Rotated(Axis.Z, Angle.FromDegrees(90));
+        _ = copied.Rotated(Axis3D.ZAxis, Angle.FromDegrees(90));
         Check.AlmostEqual(rows[0, 0], original.At(0, 0), 9);
     }
 

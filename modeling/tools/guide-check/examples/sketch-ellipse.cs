@@ -11,7 +11,7 @@ using static Kerf.Modeling.Operations;
 
 // Two half-ellipses, 6 across and 5 up, joined by lines tangent at the ends of their minor axes, the centres 20 apart.
 // Elliptical arcs run counter-clockwise: the right one up its right side, the left one down its left
-var slot = new ConstrainedSketch(Plane.XY)
+var slot = new ConstrainedSketch(Frame3D.XY)
     .EllipseArc("right", new(20.4, 0.3), new(26.2, 0.1), 4.8, new(20.2, -5.1), new(19.8, 5.2))
     .Line("top", new(19.8, 5.2), new(0.3, 4.8))
     .EllipseArc("left", new(0.2, -0.1), new(-5.7, 0.4), 5.3, new(0.3, 4.8), new(-0.2, -4.9))
@@ -38,7 +38,7 @@ Console.WriteLine($"4 steps {solution.Iterations}, max residual {solution.Maximu
 
 // An ellipse (a = 10, b = 4) at (20, 0), its major axis at 30° to a fixed line, and a line from that line's start
 // tangent to it, ending at a point on it
-var tangent = new ConstrainedSketch(Plane.XY)
+var tangent = new ConstrainedSketch(Frame3D.XY)
     .Line("ref", new(0, 0), new(10, 0)).Fix("fr", "ref")
     .Ellipse("e", new(20.5, 0.4), new(28, 5.5), 3).Fix("o", "e.center", new(20, 0))
     .Angle("ang", "ref", "e", 30).MajorRadius("a", "e", 10).MinorRadius("b", "e", 4)

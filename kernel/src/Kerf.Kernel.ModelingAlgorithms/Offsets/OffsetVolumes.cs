@@ -50,7 +50,7 @@ public static class OffsetVolumes
         {
             return refused;
         }
-        // A volume or centre it needs that couldn't be confirmed, a point it needs that the classifier couldn't decide (decision
+        // A volume or center it needs that couldn't be confirmed, a point it needs that the classifier couldn't decide (decision
         // 2941), or a fit kept past its tolerance where nothing watches (decision 42001): it can't vouch for the result, so that
         // is its verdict
         return ExpectedFailures.Verdict((input, distance, join, result, operationName, isWall),

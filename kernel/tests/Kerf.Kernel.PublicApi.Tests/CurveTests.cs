@@ -22,7 +22,7 @@ public class CurveTests
     [Fact]
     public void A_circle_has_its_derivatives_and_period()
     {
-        var circle = new CircleCurve3D(new Circle3D(Frame3D.World, 2));
+        var circle = new CircleCurve3D(new Circle3D(Frame3D.XY, 2));
         Assert.Equal(2, circle.Radius);
         Assert.Equal(CurveKind.Circle, circle.Kind);
         Assert.True(circle.IsPeriodic);
@@ -31,27 +31,27 @@ public class CurveTests
 
         CurveDerivatives d = circle.Derivatives(Math.PI / 2, 2);
         Assert.Equal(2, d.Order);
-        Assert.True(d.Point.IsEqual(new Point3D(0, 2, 0), 1e-12));
-        Assert.True(d.FirstDerivative.IsEqual(new Vector3D(-2, 0, 0), 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(d.SecondDerivative.IsEqual(new Vector3D(0, -2, 0), 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(d.Point.IsNear(new Point3D(0, 2, 0), 1e-12));
+        Assert.True(d.FirstDerivative.IsNear(new Vector3D(-2, 0, 0), 1e-12));
+        Assert.True(d.SecondDerivative.IsNear(new Vector3D(0, -2, 0), 1e-12));
         Assert.Equal(Vector3D.Zero, d.ThirdDerivative);
-        Assert.True(circle.Derivative(0, 3).IsEqual(new Vector3D(0, -2, 0), 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(circle.Derivative(0, 3).IsNear(new Vector3D(0, -2, 0), 1e-12));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => circle.Derivatives(0, 4));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => circle.Derivative(0, 0));
-        Assert.Equal(new Circle3D(Frame3D.World, 2), circle.Circle);
+        Assert.Equal(new Circle3D(Frame3D.XY, 2), circle.Circle);
     }
 
     [Fact]
     public void A_trimmed_curve_is_its_basis_curves_kind_over_a_range()
     {
-        var arc = new TrimmedCurve3D(new CircleCurve3D(Frame3D.World, 1), 0, Math.PI);
+        var arc = new TrimmedCurve3D(new CircleCurve3D(Frame3D.XY, 1), 0, Math.PI);
         Assert.Equal(CurveKind.Circle, arc.Kind);
         Assert.Equal(new Interval(0, Math.PI), arc.Range);
-        Assert.True(arc.StartPoint.IsEqual(new Point3D(1, 0, 0), 1e-12));
-        Assert.True(arc.EndPoint.IsEqual(new Point3D(-1, 0, 0), 1e-12));
+        Assert.True(arc.StartPoint.IsNear(new Point3D(1, 0, 0), 1e-12));
+        Assert.True(arc.EndPoint.IsNear(new Point3D(-1, 0, 0), 1e-12));
         Assert.IsType<CircleCurve3D>(arc.BasisCurve);
         Curve3D reversed = arc.Reversed();
-        Assert.True(reversed.Evaluate(reversed.Range.Minimum).IsEqual(new Point3D(-1, 0, 0), 1e-12));
+        Assert.True(reversed.Evaluate(reversed.Range.Minimum).IsNear(new Point3D(-1, 0, 0), 1e-12));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class CurveTests
         Assert.False(curve.IsRational);
         Assert.Equal([1.0, 1.0, 1.0], curve.Weights);
         Assert.Equal(CurveKind.BSplineCurve, curve.Kind);
-        Assert.True(curve.Evaluate(0.5).IsEqual(new Point3D(1, 1, 0), 1e-12));
+        Assert.True(curve.Evaluate(0.5).IsNear(new Point3D(1, 1, 0), 1e-12));
         Assert.Equal(new Interval(0, 1), curve.Range);
     }
 
@@ -98,7 +98,7 @@ public class CurveTests
         Assert.Equal(2, bezier.Degree);
         Assert.Equal(new Interval(0, 1), bezier.Range);
         Assert.Equal(CurveKind.BezierCurve, bezier.Kind);
-        Assert.True(bezier.Evaluate(0.5).IsEqual(new Point3D(1, 0.5, 0), 1e-12));
+        Assert.True(bezier.Evaluate(0.5).IsNear(new Point3D(1, 0.5, 0), 1e-12));
         Assert.Equal(new Point3D(2, 0, 0), bezier.ControlPoints[2]);
     }
 
@@ -116,9 +116,9 @@ public class CurveTests
     {
         var circle = new CircleCurve2D(Frame2D.World, 3);
         Assert.Equal(CurveKind.Circle, circle.Kind);
-        Assert.True(circle.Evaluate(0).IsEqual(new Point2D(3, 0), 1e-12));
+        Assert.True(circle.Evaluate(0).IsNear(new Point2D(3, 0), 1e-12));
         CurveDerivatives2D d = circle.Derivatives(0, 1);
-        Assert.True(d.FirstDerivative.IsEqual(new Vector2D(0, 3), 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(d.FirstDerivative.IsNear(new Vector2D(0, 3), 1e-12));
         Assert.Equal(3, circle.Radius);
 
         var line = new LineCurve2D(Point2D.Origin, Direction2D.UnitY);

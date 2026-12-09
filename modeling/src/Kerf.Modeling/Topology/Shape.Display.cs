@@ -15,10 +15,10 @@ public static partial class ShapeExtensions
     {
         /// <summary>
         /// The internal structure of an assembly, or of a shape's topology down to <paramref name="deepestKind"/>, as an
-        /// indented tree: each line the node's label and class, an identity, and its location (an assembly) or centre (a shape).
+        /// indented tree: each line the node's label and class, an identity, and its placement (an assembly) or center (a shape).
         /// </summary>
         /// <param name="deepestKind">The kind of the leaf nodes of a shape's tree.</param>
-        /// <param name="showCenter">Show centres (true) or positions; by default locations for an assembly, centres for a shape.</param>
+        /// <param name="showCenter">Show centers (true) or positions; by default placements for an assembly, centers for a shape.</param>
         public string ShowTopology(ShapeKind deepestKind = ShapeKind.Vertex, bool? showCenter = null)
         {
             if (!self.IsEmpty && self is Assembly { Children.Count: > 0 } assembly)
@@ -49,10 +49,10 @@ public static partial class ShapeExtensions
                 var relative = start + (faceCenterX - firstMinX) / pathLength;
                 var pathPosition = path.PositionAt(relative);
                 var pathTangent = path.TangentAt(relative);
-                var projectionAxis = new Axis(pathPosition, shapeCenter - pathPosition);
+                var projectionAxis = Axis3D.Through(pathPosition, shapeCenter - pathPosition);
                 var (surfacePoint, surfaceNormal) = SurfaceIntersection.FindPoints(self.AsShape(), projectionAxis, Constants.Tolerance)[0];
-                var normalPlane = new Plane(surfacePoint, pathTangent, surfaceNormal);
-                var placed = normalPlane.FromLocalCoordinates(face.Moved(new Location(new Point3D(-faceCenterX, 0, 0))));
+                var normalPlane = Frame3D.At(surfacePoint, pathTangent, surfaceNormal);
+                var placed = normalPlane.FromLocalCoordinates((Face)face.Moved(global::Kerf.Topology.Placement.At(new Point3D(-faceCenterX, 0, 0))));
                 // Onto a curved surface the projection may come back as a shell of several faces
                 projected.AddRange(placed.ProjectToShape(self.AsShape(), surfaceNormal * -1)[0].Faces());
             }
@@ -74,15 +74,22 @@ public static partial class ShapeExtensions
 
     private static DisplayNode AssemblyTree(ModelShape node, bool showCenter) => new(
         node.Label, node.GetType().Name.PadRight(9), RuntimeHelpers.GetHashCode(node),
-        showCenter ? "Center" + node.Center().Describe("G6") : $"Location({node.Location.Origin.Describe("G6")}, {node.Location.Orientation.Describe("G6")})",
+        showCenter ? "Center" + node.Center().Describe("G6") : $"Placement({node.Placement.Origin.Describe("G6")}, {EulerDegrees(node.Placement).Describe("G6")})",
         node is Assembly assembly ? [.. assembly.Children.Select(ch => AssemblyTree(ch, showCenter))] : []);
+
+    // A placement's turn as the tree shows it: intrinsic XYZ Euler angles in degrees
+    private static Vector3D EulerDegrees(Placement placement)
+    {
+        var (a, b, c) = placement.ToEulerAngles();
+        return new Vector3D(a.Degrees, b.Degrees, c.Degrees);
+    }
 
     private static DisplayNode BuildTree(Shape shape, ShapeKind limit, bool showCenter, string caption)
     {
         var label = (shape.Type).ToString();
         var position = caption + (showCenter
             ? shape.BoxWithWarnings().Center.Describe("G6")
-            : new Location(shape.Placement).Origin.Describe("G6"));
+            : shape.Placement.Origin.Describe("G6"));
         var children = new List<DisplayNode>();
         foreach (var child in shape.Children)
         {
@@ -130,7 +137,7 @@ public static partial class Shape3DExtensions
     extension<TSelf>(TSelf self) where TSelf : IShape3D
     {
         /// <summary>The points where an axis meets the shape's surface, nearest the axis's start first, each with the normal there.</summary>
-        public IReadOnlyList<(Point3D Point, Vector3D Normal)> FindIntersectionPoints(Axis other, double tolerance = Constants.Tolerance) =>
+        public IReadOnlyList<(Point3D Point, Vector3D Normal)> FindIntersectionPoints(Axis3D other, double tolerance = Constants.Tolerance) =>
             SurfaceIntersection.FindPoints(self.AsShape(), other, tolerance);
     }
 
@@ -139,13 +146,13 @@ public static partial class Shape3DExtensions
 /// <summary>The axis-surface intersection shared by faces, shells, solids and compounds (Mixin3D borrows Mixin2D's).</summary>
 internal static class SurfaceIntersection
 {
-    internal static IReadOnlyList<(Point3D Point, Vector3D Normal)> FindPoints(Shape shape, Axis axis, double tolerance)
+    internal static IReadOnlyList<(Point3D Point, Vector3D Normal)> FindPoints(Shape shape, Axis3D axis, double tolerance)
     {
         if (shape.IsEmpty)
             return [];
-        var ax1 = axis.ToAxis3D();
+        var ax1 = axis;
         var line = new Line3D(ax1);
-        var plane = new Plane(axis);
+        var plane = Frame3D.Of(axis);
         var found = new List<(Face Face, Point3D Point, double Distance)>();
         foreach (var hit in MeasureOperations.Intersect(shape, in line, tolerance).ValueOrFailure())
         {

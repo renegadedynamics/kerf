@@ -49,7 +49,7 @@ public class gp_Dir2dTests
     {
         Direction2D aD1 = new(1.0, 0.0);
         Direction2D aD2 = new(1.0, 0.0);
-        Assert.True(aD1.IsEqual(aD2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+        Assert.True(aD1.IsNear(aD2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]

@@ -636,7 +636,7 @@ internal sealed class Scanner(Plan plan, NameMap map, Scope scope)
         if (!plan.Namespaces.TryGetValue(key, out string? newNamespace))
         {
             // A renamed type named on its own: would its new name find another type or member here (an internal
-            // enum of the new name in the modelling layer)? Then it's written in full
+            // enum of the new name in the modeling layer)? Then it's written in full
             string renamed = plan.NameOf(key)!;
             bool own = name.Parent is not (QualifiedNameSyntax { Right: var r } and var _) || r != name;
             own &= name.Parent is not MemberAccessExpressionSyntax { Name: var n } || n != name;

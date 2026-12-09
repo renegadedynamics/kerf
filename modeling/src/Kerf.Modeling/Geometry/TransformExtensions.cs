@@ -36,9 +36,9 @@ public static class TransformExtensions
         }
 
         /// <summary>This transformation followed by a rotation about an axis by an angle.</summary>
-        public GeneralTransform3D Rotated(Axis axis, Angle angle)
+        public GeneralTransform3D Rotated(Axis3D axis, Angle angle)
         {
-            var rotation = new Transform3D().WithRotation(axis.ToAxis3D(), angle);
+            var rotation = new Transform3D().WithRotation(axis, angle);
             return transform.Multiplied(new GeneralTransform3D(rotation));
         }
 

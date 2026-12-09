@@ -94,7 +94,7 @@ public sealed class ListingByIdentityTests
     {
         // IsSame is the same TShape at the same location: a copy moved is another sub-shape
         var e = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        var moved = e.Moved(new Location(new Vector3D(0, 5, 0)));
+        var moved = e.Moved(Placement.Translation(new Vector3D(0, 5, 0)));
         Assert.Equal(2, Compound.Make([e, moved]).Edges().Count);
     }
 
@@ -147,7 +147,7 @@ public sealed class ListingByIdentityTests
         yield return ("pattern", () =>
         {
             Part hole = new Cylinder(1.5, 10);
-            return new Box(40, 30, 3) - (IEnumerable<ModelShape>)(new GridLocations(10, 8, 3, 3) * hole);
+            return new Box(40, 30, 3) - (IEnumerable<ModelShape>)(new GridPlacements(10, 8, 3, 3) * hole);
         });
     }
 

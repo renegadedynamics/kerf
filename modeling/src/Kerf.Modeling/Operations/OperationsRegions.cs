@@ -28,7 +28,7 @@ public static partial class Operations
     /// </para>
     /// <para>
     /// It fails with <see cref="ModelingDiagnostics.RegionsNotPlanar"/> for curves that aren't in one plane, or not in
-    /// <paramref name="plane"/>, naming them, and with <see cref="ModelingDiagnostics.NoRegions"/> where they enclose nothing.
+    /// <paramref name="frame"/>, naming them, and with <see cref="ModelingDiagnostics.NoRegions"/> where they enclose nothing.
     /// A curve is in the plane within its own tolerance and the face's (about 2e-7 for curves Kerf makes); ends meet within
     /// their vertices' tolerances (1e-7 each for curves Kerf makes), so a gap of 1e-8 closes and one of 1e-5 doesn't: the
     /// curve that doesn't reach is a tail, and named as one.
@@ -41,10 +41,10 @@ public static partial class Operations
     /// </para>
     /// </remarks>
     /// <param name="curves">Edges, wires or curves (a compound of them too).</param>
-    /// <param name="plane">The plane the curves lie in; null finds it from them. Its normal is the faces'.</param>
+    /// <param name="frame">The plane the curves lie in; null finds it from them. Its normal is the faces'.</param>
     /// <exception cref="ArgumentNullException"><paramref name="curves"/> or one of them is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> MakeRegions(IEnumerable<Shape> curves, Plane? plane = null)
+    public static Result<Sketch> MakeRegions(IEnumerable<Shape> curves, Frame3D? frame = null)
     {
         ArgumentNullException.ThrowIfNull(curves);
         var inputs = new List<(Shape Curve, Edge[] Edges)>();
@@ -62,7 +62,7 @@ public static partial class Operations
         if (inputs.All(i => i.Edges.Length == 0))
             return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions, "There are no curves to make regions from."));
 
-        var found = RegionPlane(inputs, plane);
+        var found = RegionPlane(inputs, frame);
         if (!found.TryGetValue(out var surface))
             return Result<Sketch>.Failure(found.Diagnostics);
 
@@ -130,11 +130,11 @@ public static partial class Operations
             : Result<Sketch>.Invalid(sketch, report.ToDiagnostic("The regions"), warnings);
     }
 
-    /// <inheritdoc cref="MakeRegions(IEnumerable{Shape}, Plane?)"/>
-    public static Result<Sketch> MakeRegions(Shape curves, Plane? plane = null) => MakeRegions([curves], plane);
+    /// <inheritdoc cref="MakeRegions(IEnumerable{Shape}, Frame3D?)"/>
+    public static Result<Sketch> MakeRegions(Shape curves, Frame3D? frame = null) => MakeRegions([curves], frame);
 
-    /// <inheritdoc cref="MakeRegions(IEnumerable{Shape}, Plane?)"/>
-    public static Result<Sketch> MakeRegions<T>(IEnumerable<T> curves, Plane? plane = null) where T : IShape => MakeRegions(Shapes(curves), plane);
+    /// <inheritdoc cref="MakeRegions(IEnumerable{Shape}, Frame3D?)"/>
+    public static Result<Sketch> MakeRegions<T>(IEnumerable<T> curves, Frame3D? frame = null) where T : IShape => MakeRegions(Shapes(curves), frame);
 
     private static readonly SimplifyOptions RegionEdgesJoined = new() { MergeEdges = true, MergeFaces = false, ConcatBSplines = true, CheckResult = false };
 
@@ -152,13 +152,13 @@ public static partial class Operations
 
     // The plane the curves lie in, its normal the faces': the given one, or the one found from them, facing up (or, in a
     // vertical plane, towards +y, then +x)
-    private static Result<Plane3D> RegionPlane(List<(Shape Curve, Edge[] Edges)> inputs, Plane? given)
+    private static Result<Plane3D> RegionPlane(List<(Shape Curve, Edge[] Edges)> inputs, Frame3D? given)
     {
         Plane3D plane;
         string whose;
         if (given is not null)
         {
-            plane = given.ToPlane3D();
+            plane = new Plane3D(new CoordinateSystem(given.Value));
             whose = "the plane given";
         }
         else if (Compound.Create(inputs.SelectMany(i => i.Edges).Select(e => (Shape)e)).TryFindSurface(-1, out var surface, planarOnly: true)

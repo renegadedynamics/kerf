@@ -114,13 +114,13 @@ public class FilletRimSweepTests
         yield return new("hole's rim", plate, Circles(plate, (c, _) => c.Z > 0), 10 * u, plateVolume, plateArea, [new(5 * u, 5 * u, (1, 0), (0, -1), true)], 7);
 
         // Concave: bosses and pockets, with the wall used up
-        Shape boss = new Box(50 * u, 50 * u, 10 * u) + new Translation(0, 0, 8 * u) * new Cylinder(5 * u, 6 * u);
+        Shape boss = new Box(50 * u, 50 * u, 10 * u) + Placement.Translation(0, 0, 8 * u) * new Cylinder(5 * u, 6 * u);
         double bossVolume = (25000 + Pi * 150) * u * u * u, bossArea = (2 * 2500 + 4 * 500 + 2 * Pi * 5 * 6) * u * u;
         yield return new("boss on a plate", boss, Circles(boss, (c, _) => c.Z > 0 && c.Z < 6 * u), 6 * u, bossVolume, bossArea, [new(5 * u, 5 * u, (1, 0), (0, 1), false)], 8);
-        Shape step = new Cylinder(10 * u, 5 * u) + new Translation(0, 0, 4 * u) * new Cylinder(5 * u, 3 * u);
+        Shape step = new Cylinder(10 * u, 5 * u) + Placement.Translation(0, 0, 4 * u) * new Cylinder(5 * u, 3 * u);
         double stepVolume = (Pi * 500 + Pi * 75) * u * u * u, stepArea = (CylinderArea(10, 5) + 2 * Pi * 5 * 3) * u * u;
         yield return new("step", step, Circles(step, (c, r) => r < 6 * u && c.Z < 3 * u), 3 * u, stepVolume, stepArea, [new(5 * u, 2.5 * u, (1, 0), (0, 1), false)], 5);
-        Shape pocket = new Cylinder(20 * u, 10 * u) - new Translation(0, 0, 3 * u) * new Cylinder(8 * u, 6 * u);
+        Shape pocket = new Cylinder(20 * u, 10 * u) - Placement.Translation(0, 0, 3 * u) * new Cylinder(8 * u, 6 * u);
         // Open at the top: its floor at the middle, its wall five high
         double pocketVolume = Pi * (4000 - 64 * 5) * u * u * u, pocketArea = (CylinderArea(20, 10) + 2 * Pi * 8 * 5) * u * u;
         yield return new("pocket, one wall", pocket, Circles(pocket, (c, r) => r < 9 * u && Math.Abs(c.Z) < u), 5 * u, pocketVolume, pocketArea, [new(8 * u, 0, (-1, 0), (0, 1), false)], 5);

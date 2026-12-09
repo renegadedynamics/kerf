@@ -8,7 +8,7 @@ using Kerf.Modeling;
 using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
-var bracket = new ConstrainedSketch(Plane.XY)
+var bracket = new ConstrainedSketch(Frame3D.XY)
     .Line("base", new(0, 0), new(58, 1))
     .Line("toe", new(58, 1), new(59, 11))
     .Line("ledge", new(59, 11), new(11, 9))

@@ -70,7 +70,7 @@ internal static class MakerOutcome
     {
         if (frame.ZDirection.Equals(default(Direction3D)))
         {
-            throw new KernelArgumentException("The frame is default (zero); use Frame3D.World or a frame of your own.", name);
+            throw new KernelArgumentException("The frame is default (zero); use Frame3D.XY or a frame of your own.", name);
         }
     }
 

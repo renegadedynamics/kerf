@@ -15,7 +15,7 @@ public class PairDistanceTests
         var profile = Edge.MakeSpline([new Point3D(3, 0, 0), new Point3D(5, 0, 4), new Point3D(2, 0, 9), new Point3D(3.5, 0, 14)]);
         return Solid.Revolve(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(3, 0, 0)), profile,
                                         Edge.MakeLine(new Point3D(3.5, 0, 14), new Point3D(0, 0, 14)), Edge.MakeLine(new Point3D(0, 0, 14), new Point3D(0, 0, 0))]),
-                             Angle.FromDegrees(360), Axis.Z);
+                             Angle.FromDegrees(360), Axis3D.ZAxis);
     }
 
     // A ball of radius r a gap off the vase's side at the face's parameters (u, v), along its outward normal
@@ -29,7 +29,7 @@ public class PairDistanceTests
         n /= n.Magnitude;
         if (vase.IsInside(at.Translated(n * 0.002)))
             n = -n;
-        return Solid.MakeSphere(r).Moved(new Location(at.Translated(n * (gap + r))));
+        return ((Solid)Solid.MakeSphere(r).Moved(Placement.At(at.Translated(n * (gap + r)))));
     }
 
     private static void AssertDistance(Shape a, Shape b, double expected, double tolerance = 1e-9)
@@ -66,31 +66,31 @@ public class PairDistanceTests
         Edge profile = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(6, -1, 0), new Point3D(9, 4, 0), new Point3D(4, 8, 0), new Point3D(-1, 5, 0)], periodic: true);
         Wire wire = Wire.Make([profile]);
         var outer = (Wire)wire.Offset2D(0.2).AsShape();
-        Shape peg = Solid.Extrude(Face.Make(wire), new Vector3D(0, 0, 14)).Moved(new Location(new Point3D(0, 0, -2)));
-        Shape hole = Solid.Extrude(Face.Make(outer), new Vector3D(0, 0, 12)).Moved(new Location(new Point3D(0, 0, -1)));
-        Shape block = Solid.MakeBox(20, 20, 10).Moved(new Location(new Point3D(-5, -5, 0))) - hole;
+        Shape peg = Solid.Extrude(Face.Make(wire), new Vector3D(0, 0, 14)).Moved(Placement.At(new Point3D(0, 0, -2)));
+        Shape hole = Solid.Extrude(Face.Make(outer), new Vector3D(0, 0, 12)).Moved(Placement.At(new Point3D(0, 0, -1)));
+        Shape block = Solid.MakeBox(20, 20, 10).Moved(Placement.At(new Point3D(-5, -5, 0))) - hole;
         // The offset is a B-spline within a micron of 0.2 from the profile
         AssertDistance(block, peg, 0.2, 1e-6);
-        AssertDistance(block, peg.Moved(new Location(new Point3D(0.1, 0, 0))), 0.1, 1e-6);
+        AssertDistance(block, peg.Moved(Placement.At(new Point3D(0.1, 0, 0))), 0.1, 1e-6);
     }
 
     [Fact]
     public void Ordinary_fits_are_as_they_were()
     {
-        Shape block = Solid.MakeBox(20, 20, 10) - Solid.MakeCylinder(5, 12).Moved(new Location(new Point3D(10, 10, -1)));
-        AssertDistance(block, Solid.MakeCylinder(4.9, 14).Moved(new Location(new Point3D(10, 10, -2))), 0.1);
-        AssertDistance(block, Solid.MakeCylinder(4.9, 14).Moved(new Location(new Point3D(10.1, 10, -2))), 0);
-        Shape slotted = Solid.MakeBox(30, 20, 10) - Solid.MakeBox(10.2, 22, 12).Moved(new Location(new Point3D(9.9, -1, -1)));
-        AssertDistance(slotted, Solid.MakeCylinder(5, 14).Moved(new Location(new Point3D(15, 10, -2))), 0.1);
-        Shape cup = Solid.MakeBox(12, 12, 12).Moved(new Location(new Point3D(-6, -6, -6))) - Solid.MakeSphere(5);
-        AssertDistance(cup, Solid.MakeSphere(4.9).Moved(new Location(new Point3D(0.05, 0, 0))), 0.05);
+        Shape block = Solid.MakeBox(20, 20, 10) - Solid.MakeCylinder(5, 12).Moved(Placement.At(new Point3D(10, 10, -1)));
+        AssertDistance(block, Solid.MakeCylinder(4.9, 14).Moved(Placement.At(new Point3D(10, 10, -2))), 0.1);
+        AssertDistance(block, Solid.MakeCylinder(4.9, 14).Moved(Placement.At(new Point3D(10.1, 10, -2))), 0);
+        Shape slotted = Solid.MakeBox(30, 20, 10) - Solid.MakeBox(10.2, 22, 12).Moved(Placement.At(new Point3D(9.9, -1, -1)));
+        AssertDistance(slotted, Solid.MakeCylinder(5, 14).Moved(Placement.At(new Point3D(15, 10, -2))), 0.1);
+        Shape cup = Solid.MakeBox(12, 12, 12).Moved(Placement.At(new Point3D(-6, -6, -6))) - Solid.MakeSphere(5);
+        AssertDistance(cup, Solid.MakeSphere(4.9).Moved(Placement.At(new Point3D(0.05, 0, 0))), 0.05);
     }
 
     // Kernel decisions 2726 to 2729: analytic pairs whose extrema OCCT samples (a tube against a torus, nearly parallel
     // cylinders, a ball in a race), in closed form or searched along a core; a race's ball measured 0.010 for 0.050, and
     // touches read 2.4e-5, with no warning
     private static Solid Cylinder(double r, double h, Point3D mid, Vector3D dir, Vector3D x) =>
-        Solid.MakeCylinder(r, h, new Plane(mid.Translated(dir / dir.Magnitude * (-h / 2)), x, dir / dir.Magnitude));
+        Solid.MakeCylinder(r, h, Frame3D.At(mid.Translated(dir / dir.Magnitude * (-h / 2)), x, dir / dir.Magnitude));
 
     [Theory]
     [InlineData(0.0, 0.0, 0.05)]
@@ -99,13 +99,13 @@ public class PairDistanceTests
     [InlineData(0.0, 0.04, 0.0503902067655308)]
     public void A_ball_in_a_toroidal_race_is_its_clearance_away(double dr, double dz, double expected)
     {
-        Shape ring = Solid.MakeCylinder(25, 6, new Plane(new Point3D(0, 0, -3))) - Solid.MakeCylinder(15, 8, new Plane(new Point3D(0, 0, -4)))
-                     - Solid.MakeTorus(20, 2.05, new Plane(new Point3D(0, 0, 3)));
+        Shape ring = Solid.MakeCylinder(25, 6, Frame3D.At(new Point3D(0, 0, -3))) - Solid.MakeCylinder(15, 8, Frame3D.At(new Point3D(0, 0, -4)))
+                     - Solid.MakeTorus(20, 2.05, Frame3D.At(new Point3D(0, 0, 3)));
         foreach (double phi in new[] { 0.0, 41.0 })
         {
             double a = phi * Math.PI / 180;
-            var centre = new Point3D((20 + dr) * Math.Cos(a), (20 + dr) * Math.Sin(a), 3 + dz);
-            AssertDistance(ring, Solid.MakeSphere(2).Moved(new Location(centre)), expected);
+            var center = new Point3D((20 + dr) * Math.Cos(a), (20 + dr) * Math.Sin(a), 3 + dz);
+            AssertDistance(ring, Solid.MakeSphere(2).Moved(Placement.At(center)), expected);
         }
     }
 
@@ -134,7 +134,7 @@ public class PairDistanceTests
     public void A_tilted_peg_in_a_hole_is_its_clearance_away()
     {
         // The peg's ends are past the hole's rims, where the whole cylinder would come nearer than the hole does
-        Shape block = Solid.MakeBox(20, 20, 10).Moved(new Location(new Point3D(-10, -10, 0))) - Solid.MakeCylinder(5, 12, new Plane(new Point3D(0, 0, -1)));
+        Shape block = Solid.MakeBox(20, 20, 10).Moved(Placement.At(new Point3D(-10, -10, 0))) - Solid.MakeCylinder(5, 12, Frame3D.At(new Point3D(0, 0, -1)));
         double beta = 0.3 * Math.PI / 180;
         AssertDistance(block, Cylinder(4.9, 14, new Point3D(0.08, 0, 5), new Vector3D(0, -Math.Sin(beta), Math.Cos(beta)), new Vector3D(1, 0, 0)),
                        0.01581864369, 1e-9);
@@ -144,8 +144,8 @@ public class PairDistanceTests
     public void Lofts_side_by_side_on_a_bed_are_their_gap_apart()
     {
         // Their bottoms in one plane, as parts sit on a print bed: the spline edges along the other's bottom face
-        Shape loft = Solid.MakeLoft(new Shape[] { Wire.MakeRect(10, 10).AsShape(), Wire.MakeCircle(4, new Plane(new Point3D(0, 0, 10))).AsShape(), Wire.MakeRect(6, 6, new Plane(new Point3D(0, 0, 20))).AsShape() });
-        AssertDistance(loft, loft.Moved(new Location(new Vector3D(10.3, 0, 0))), 0.3);
+        Shape loft = Solid.MakeLoft(new Shape[] { Wire.MakeRect(10, 10).AsShape(), Wire.MakeCircle(4, Frame3D.At(new Point3D(0, 0, 10))).AsShape(), Wire.MakeRect(6, 6, Frame3D.At(new Point3D(0, 0, 20))).AsShape() });
+        AssertDistance(loft, loft.Moved(Placement.Translation(new Vector3D(10.3, 0, 0))), 0.3);
     }
 
     [Theory]
@@ -156,7 +156,7 @@ public class PairDistanceTests
     {
         // Decision 2726: a boss on a plate, its base filleted r2 (a concave quarter torus); a ball touching the fillet
         // inside it measured 0.000119, its touching foot passed over, with no warning
-        Shape body = Solid.MakeCylinder(30, 2, new Plane(new Point3D(0, 0, -2))) + Solid.MakeCylinder(5, 10);
+        Shape body = Solid.MakeCylinder(30, 2, Frame3D.At(new Point3D(0, 0, -2))) + Solid.MakeCylinder(5, 10);
         Edge baseEdge = body.Edges().First(e =>
         {
             BoundingBox b = Kerf.Measurement.MeasureOperations.Bounds(e, optimal: false).Value;
@@ -164,8 +164,8 @@ public class PairDistanceTests
         });
         Shape part = Operations.Fillet(body, baseEdge, 2).Value;
         double th = 1.5 * Math.PI - 0.03, rho = 7 + Math.Cos(th);
-        var centre = new Point3D(rho * Math.Cos(phi), rho * Math.Sin(phi), 2 + Math.Sin(th));
-        Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeSphere(1).Moved(new Location(centre)), part);
+        var center = new Point3D(rho * Math.Cos(phi), rho * Math.Sin(phi), 2 + Math.Sin(th));
+        Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeSphere(1).Moved(Placement.At(center)), part);
         Assert.Empty(result.Diagnostics);
         Assert.True(result.Value.Value <= result.Value.Uncertainty, $"{result.Value.Value} isn't 0");
     }

@@ -14,7 +14,7 @@ name in kebab case. **Nothing that is persisted changes:** no file format holds 
 The full list, old to new, is `docs/name-map/renames/0.11.0.tsv` (parameters included); the table below has this package's
 types, members, enum members and codes. Every public name is in `docs/name-map/public.tsv`, with OCCT's and build123d's.
 
-What changes behaviour, not only a name:
+What changes behavior, not only a name:
 
 - **`Bounds` (was `BoundingBox()`) is tight by default** (`optimal: true`); pass `optimal: false` for the loose, fast box
   the default gave before. Kerf's own calls that relied on the loose box say so.
@@ -35,7 +35,7 @@ What changes behaviour, not only a name:
   null did), in `ObjWriteOptions` too, which writes no empty `# ` line. `new MeshOptions()` no longer equals one with 0.001 and 0.5 set.
 - **`CheckedBounds` and `OrientedBounds` are tight by default too** (`optimal: true`), as `Bounds` is: before 0.11 both
   gave the loose box by default. Kerf's own calls that relied on it pass `optimal: false`.
-- **`Scaled` takes the factor first, then the centre**, as Kerf.Modeling's does: `Scaled(double factor, in Point3D
+- **`Scaled` takes the factor first, then the center**, as Kerf.Modeling's does: `Scaled(double factor, in Point3D
   center)` on every geometry value and `Scaled(factor, center)` on a shape (before, `Scaled(point, factor)` and
   `Scaled(center, factor)`). The types differ, so an old call doesn't compile.
 - A `CoordinateSystem` parameter is `coordinateSystem` throughout (the constructors' `position`,

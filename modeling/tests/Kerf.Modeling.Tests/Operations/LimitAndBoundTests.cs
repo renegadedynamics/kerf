@@ -60,12 +60,12 @@ public class LimitAndBoundTests
     {
         // A hexagonal prism's top loop closes to its centre at its apothem
         Part hex = Extrude(new RegularPolygon(5 * s, 6), 8 * s).Value;
-        var top = hex.Edges().GroupBy(Axis.Z).Last();
+        var top = hex.Edges().GroupBy(Axis3D.ZAxis).Last();
         IsTheLimit(r => Chamfer(hex, top, r), 5 * s * Math.Cos(Math.PI / 6), FilletDiagnostics.TooLarge);
         // A box with upright edges rounded to 1.7: the top's arcs close to a point at their radius
         Part box = new Box(40 * s, 30 * s, 30 * s);
-        Part rounded = Fillet(box, box.Edges().ParallelTo(Axis.Z), 1.7 * s).Value;
-        var loop = rounded.Edges().GroupBy(Axis.Z).Last();
+        Part rounded = Fillet(box, box.Edges().ParallelTo(Axis3D.ZAxis), 1.7 * s).Value;
+        var loop = rounded.Edges().GroupBy(Axis3D.ZAxis).Last();
         IsTheLimit(r => Chamfer(rounded, loop, r), 1.7 * s, FilletDiagnostics.TooLarge);
     }
 
@@ -114,7 +114,7 @@ public class LimitAndBoundTests
         // Open at the top, the sides 30 apart meet at 15, but the check of a wall can't see a cavity of less than a ten-thousandth
         // of the volume: 14.99 fails, and 15 isn't a limit. It was kerf.invalid-result, "its volume is 23999 from 24000", naming nothing
         Part box = new Box(40 * s, 30 * s, 20 * s);
-        var open = new ModelOffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] };
+        var open = new ModelOffsetOptions { Openings = [box.Faces().OrderBy(Axis3D.ZAxis).Last()] };
         Assert.True(Offset(box, -14.9 * s, open).IsSuccess);
         foreach (double d in new[] { 14.99, 15, 15.01, 16 })
         {
@@ -133,7 +133,7 @@ public class LimitAndBoundTests
         // The reviewer's plate: its top and bottom meet at 10, and the whole plate lies between them, so nothing past 10 is left;
         // but with a curved face nothing confirms 9.99 builds right (it doesn't: from 8 Kerf gives the box without its hole, a
         // fault older than this, reported apart), so a bound, not a limit
-        Part plate = new Box(40, 30, 20) - new Translation(0, 0, -4) * new Rotation(0, 90, 0) * new Cylinder(1.5, 60);
+        Part plate = new Box(40, 30, 20) - Placement.Translation(0, 0, -4) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * new Cylinder(1.5, 60);
         var r = Offset(plate, -11);
         Assert.Equal(OffsetDiagnostics.FacesMeet, r.Error!.Code);
         Assert.Equal(10, Carried(r, OffsetDiagnostics.FacesMeet, DiagnosticValue.Bound), 9);
@@ -175,7 +175,7 @@ public class LimitAndBoundTests
         // A face that closes up can rightly go, as a rounded box's edges do offset past their radius (ThickenLimitTests), so its
         // radius is neither a limit nor a bound of the operation: only where that face turns inside out
         Part cylinder = new Cylinder(5, 10);
-        var r = Offset(cylinder, -6, new ModelOffsetOptions { Openings = [cylinder.Faces().OrderBy(Axis.Z).Last()] });
+        var r = Offset(cylinder, -6, new ModelOffsetOptions { Openings = [cylinder.Faces().OrderBy(Axis3D.ZAxis).Last()] });
         Diagnostic d = r.Diagnostics.First(d => d.Code == OffsetDiagnostics.TooLarge);
         Assert.Empty(d.Values);
     }

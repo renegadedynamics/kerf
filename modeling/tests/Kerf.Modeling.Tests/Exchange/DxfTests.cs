@@ -19,7 +19,7 @@ public class DxfTests
     private static readonly JsonElement Reference = JsonDocument.Parse(
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Reference", "dxf.json"))).RootElement.GetProperty("cases");
 
-    private static readonly Plane Flipped = new(new Point3D(0, 0, 0), xDirection: new Vector3D(1, 0, 0), zDirection: new Vector3D(0, 0, -1));
+    private static readonly Frame3D Flipped = Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, -1));
 
     private static Edge Spline() => Edge.MakeSpline([new(0, 0, 0), new(5, 3, 0), new(9, -1, 0), new(12, 4, 0)]);
 
@@ -28,16 +28,16 @@ public class DxfTests
     {
         ["rectangle"] = () => new Rectangle(20, 10),
         ["plate_with_hole"] = () => new Rectangle(50, 20) - new Circle(4),
-        ["circle_moved"] = () => new Translation(15, 5) * new Circle(3),
+        ["circle_moved"] = () => Placement.Translation(15, 5) * new Circle(3),
         ["arc_ccw"] = () => Edge.MakeCircle(5, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(100)),
         ["arc_cw"] = () => Edge.MakeCircle(5, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(100), angularDirection: AngularDirection.Clockwise),
-        ["arc_placed"] = () => new Location(new Point3D(2, 3, 0), new Vector3D(0, 0, 30)) * Edge.MakeCircle(4, startAngle: Angle.FromDegrees(200), endAngle: Angle.FromDegrees(350)),
+        ["arc_placed"] = () => Placement.At(new Point3D(2, 3, 0), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(30)) * Edge.MakeCircle(4, startAngle: Angle.FromDegrees(200), endAngle: Angle.FromDegrees(350)),
         ["arc_flipped"] = () => Edge.MakeCircle(5, Flipped, startAngle: Angle.FromDegrees(20), endAngle: Angle.FromDegrees(120)),
         ["arc_wrapping"] = () => Edge.MakeCircle(3, startAngle: Angle.FromDegrees(300), endAngle: Angle.FromDegrees(60)),
         ["ellipse"] = () => Edge.MakeEllipse(6, 3),
         ["ellipse_arc"] = () => Edge.MakeEllipse(6, 3, startAngle: Angle.FromDegrees(30), endAngle: Angle.FromDegrees(200)),
         ["ellipse_arc_flipped"] = () => Edge.MakeEllipse(6, 3, Flipped, startAngle: Angle.FromDegrees(30), endAngle: Angle.FromDegrees(200)),
-        ["ellipse_sketch_rotated"] = () => new Rotation(0, 0, 40) * new Ellipse(8, 3),
+        ["ellipse_sketch_rotated"] = () => Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(40)) * new Ellipse(8, 3),
         ["spline"] = () => Spline(),
         ["spline_periodic"] = () => Edge.MakeSpline([new(0, 0, 0), new(5, 3, 0), new(9, -1, 0), new(4, -4, 0)], periodic: true),
         ["spline_trimmed"] = () => Spline().Trim(0.2, 0.7),
@@ -198,7 +198,7 @@ public class DxfTests
     private static Part GuidePart()
     {
         Part box = new Box(30, 30, 10);
-        return Operations.Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+        return Operations.Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
     }
 
     public static TheoryData<string> DrawingNames() => [.. Drawings().Keys];
@@ -210,8 +210,8 @@ public class DxfTests
         ["guide_front"] = () => GuidePart().Shape.ProjectLines(Camera.Front, new DrawingOptions { IncludeHidden = false }).Value,
         ["with_hole_top"] = () => ((Part)(new Box(40, 30, 20) - new Cylinder(5, 20))).Shape.ProjectLines(Camera.Top).Value,
         ["bar_isometric"] = () => Operations.Extrude(new Rectangle(50, 20) - new Circle(4), 8).Value.Shape.ProjectLines(Camera.Isometric).Value,
-        ["ring_right"] = () => Operations.Revolve(new Location(Plane.XZ) * new Rectangle(5, 10, align: new Alignment(Align.Minimum, Align.Minimum))
-                .Moved(new Location(new Vector3D(10, 0, 0))), Axis.Z).Value.Shape.ProjectLines(Camera.Right).Value,
+        ["ring_right"] = () => Operations.Revolve(Placement.FromFrame(Frame3D.XZ) * new Rectangle(5, 10, align: new Alignment(Align.Minimum, Align.Minimum))
+                .Moved(Placement.Translation(new Vector3D(10, 0, 0))), Axis3D.ZAxis).Value.Shape.ProjectLines(Camera.Right).Value,
         ["torus_isolines"] = () => ((Part)new Torus(10, 3)).Shape.ProjectLines(Camera.Isometric, new DrawingOptions { IsoLineCount = 3 }).Value,
         ["guide_polygonal"] = () => GuidePart().Shape.ProjectLines(Camera.Isometric, new DrawingOptions { Method = HiddenLineMethod.Polygonal }).Value,
         ["sphere_perspective"] = () => ((Part)(new Sphere(10) - new Box(8, 8, 30))).Shape
@@ -251,7 +251,7 @@ public class DxfTests
         .WithLayer("cut", ColorIndex.Red)
         .WithLayer("engrave", ColorIndex.Blue, lineWeight: 0.25)
         .WithShape(new Rectangle(50, 20) - new Circle(4), "cut")
-        .WithShape(new Translation(18, 0) * new Circle(2), "engrave");
+        .WithShape(Placement.Translation(18, 0) * new Circle(2), "engrave");
 
     [Fact]
     public void TheGuidesPlateIsCutAndEngraved()
@@ -352,7 +352,7 @@ public class DxfTests
     [Fact]
     public void TheHeaderHasTheExtents()
     {
-        var read = Read(new ExportDxf().WithShape(new Translation(10, 20) * new Rectangle(8, 6)).WithShape(new Translation(-5, 0) * new Circle(2)));
+        var read = Read(new ExportDxf().WithShape(Placement.Translation(10, 20) * new Rectangle(8, 6)).WithShape(Placement.Translation(-5, 0) * new Circle(2)));
         Near(new Point2D(-7, -2), read.Header["$EXTMIN"].Point(10));
         Near(new Point2D(14, 23), read.Header["$EXTMAX"].Point(10));
         Assert.Equal("AC1027", read.Header["$ACADVER"].Text(1));
@@ -405,7 +405,7 @@ public class DxfTests
             Assert.Equal(value == 0 ? 0 : value, double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture));
         }
         Assert.Throws<InvalidOperationException>(() => DxfWriter.Number(double.NaN));
-        var exporter = new ExportDxf().WithShape(new Translation(0.1, 1.0 / 3) * new Circle(Math.PI));
+        var exporter = new ExportDxf().WithShape(Placement.Translation(0.1, 1.0 / 3) * new Circle(Math.PI));
         Item circle = Assert.Single(Read(exporter).Entities);
         Assert.Equal(0.1, circle.Number(10));
         Assert.Equal(1.0 / 3, circle.Number(20));
@@ -453,7 +453,7 @@ public class DxfTests
         Assert.Contains(written.Diagnostics, d => d.Code == ModelingDiagnostics.DxfNotPlanar);
         Assert.Empty(new ExportDxf().WithShape(new Rectangle(4, 4)).Write(new MemoryStream()).Diagnostics);
         // A tilted circle is the ellipse seen from above
-        var tilted = new Rotation(60, 0, 0) * Edge.MakeCircle(4);
+        var tilted = Placement.Rotation(Angle.FromDegrees(60), Angle.FromDegrees(0), Angle.FromDegrees(0)) * Edge.MakeCircle(4);
         Item ellipse = Assert.Single(Read(new ExportDxf().WithShape(tilted)).Entities);
         Assert.Equal("ELLIPSE", ellipse.Type);
         Assert.Equal(0.5, ellipse.Number(40), 1e-9);
@@ -549,13 +549,13 @@ public class DxfTests
             foreach ((string name, Func<IShape> shape) in Cases)
                 Assert.True(new ExportDxf(version).WithShape(shape()).Write(Path.Combine(folder, name + suffix + ".dxf")).IsSuccess);
             var all = Enum.GetValues<LineType>().Aggregate(new ExportDxf(version, LengthUnit.Inch),
-                (e, t) => e.WithLayer(t.ToString(), ColorIndex.Green, 0.5, t).WithShape(new Translation((int)t * 3, 0) * new Circle(1), t.ToString()));
+                (e, t) => e.WithLayer(t.ToString(), ColorIndex.Green, 0.5, t).WithShape(Placement.Translation((int)t * 3, 0) * new Circle(1), t.ToString()));
             Assert.True(all.Write(Path.Combine(folder, "line_types" + suffix + ".dxf")).IsSuccess);
             var others = new ExportDxf(version)
                 .WithShape(Edge.MakeParabola(2, startAngle: Angle.FromDegrees(-40), endAngle: Angle.FromDegrees(60)))
                 .WithShape(Edge.MakeHyperbola(3, 2, startAngle: Angle.FromDegrees(-30), endAngle: Angle.FromDegrees(40)))
                 .WithShape(new OffsetCurve3DEdge().Make())
-                .WithShape(new Rotation(60, 0, 0) * Edge.MakeCircle(4))
+                .WithShape(Placement.Rotation(Angle.FromDegrees(60), Angle.FromDegrees(0), Angle.FromDegrees(0)) * Edge.MakeCircle(4))
                 .WithShape(new Box(10, 10, 10));
             Assert.True(others.Write(Path.Combine(folder, "other_curves" + suffix + ".dxf")).IsSuccess);
             if (version == DxfVersion.R2013)

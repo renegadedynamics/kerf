@@ -5,22 +5,22 @@ namespace Kerf.Modeling;
 // which is a Part, Sketch or Curve at run time when the shapes share a dimension.
 public static partial class Operations
 {
-    /// <summary>The part mirrored about a plane (by default Plane.XZ).</summary>
-    public static Part Mirror(Part shape, Plane? about = null) => MirrorCore([(Shape)shape], [shape], about).As<Part>();
+    /// <summary>The part mirrored about a plane (by default Frame3D.XZ).</summary>
+    public static Part Mirror(Part shape, Frame3D? about = null) => MirrorCore([(Shape)shape], [shape], about).As<Part>();
 
-    /// <summary>The sketch mirrored about a plane (by default Plane.XZ).</summary>
-    public static Sketch Mirror(Sketch shape, Plane? about = null) => MirrorCore([(Shape)shape], [shape], about).As<Sketch>();
+    /// <summary>The sketch mirrored about a plane (by default Frame3D.XZ).</summary>
+    public static Sketch Mirror(Sketch shape, Frame3D? about = null) => MirrorCore([(Shape)shape], [shape], about).As<Sketch>();
 
-    /// <summary>The curve mirrored about a plane (by default Plane.XZ).</summary>
-    public static Curve Mirror(Curve shape, Plane? about = null) => MirrorCore([(Shape)shape], [shape], about).As<Curve>();
+    /// <summary>The curve mirrored about a plane (by default Frame3D.XZ).</summary>
+    public static Curve Mirror(Curve shape, Frame3D? about = null) => MirrorCore([(Shape)shape], [shape], about).As<Curve>();
 
-    /// <summary>The part scaled by a factor about <paramref name="center"/> or, by default, its location.</summary>
+    /// <summary>The part scaled by a factor about <paramref name="center"/> or, by default, its placement.</summary>
     public static Part Scale(Part shape, double by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Part>();
 
-    /// <summary>The sketch scaled by a factor about <paramref name="center"/> or, by default, its location.</summary>
+    /// <summary>The sketch scaled by a factor about <paramref name="center"/> or, by default, its placement.</summary>
     public static Sketch Scale(Sketch shape, double by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Sketch>();
 
-    /// <summary>The curve scaled by a factor about <paramref name="center"/> or, by default, its location.</summary>
+    /// <summary>The curve scaled by a factor about <paramref name="center"/> or, by default, its placement.</summary>
     public static Curve Scale(Curve shape, double by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Curve>();
 
     /// <summary>The part scaled by a factor along each axis.</summary>
@@ -32,14 +32,14 @@ public static partial class Operations
     /// <summary>The curve scaled by a factor along each axis.</summary>
     public static Curve Scale(Curve shape, Vector3D by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Curve>();
 
-    /// <summary>The part split by a plane (by default Plane.XZ), keeping the pieces <paramref name="keep"/> says.</summary>
-    public static Result<Part> Split(Part shape, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)shape], bisectBy, keep).Narrowed<Part>();
+    /// <summary>The part split by a plane (by default Frame3D.XZ), keeping the pieces <paramref name="keep"/> says.</summary>
+    public static Result<Part> Split(Part shape, Frame3D? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)shape], bisectBy, keep).Narrowed<Part>();
 
-    /// <summary>The sketch split by a plane (by default Plane.XZ), keeping the pieces <paramref name="keep"/> says.</summary>
-    public static Result<Sketch> Split(Sketch shape, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)shape], bisectBy, keep).Narrowed<Sketch>();
+    /// <summary>The sketch split by a plane (by default Frame3D.XZ), keeping the pieces <paramref name="keep"/> says.</summary>
+    public static Result<Sketch> Split(Sketch shape, Frame3D? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)shape], bisectBy, keep).Narrowed<Sketch>();
 
-    /// <summary>The curve split by a plane (by default Plane.XZ), keeping the pieces <paramref name="keep"/> says.</summary>
-    public static Result<Curve> Split(Curve shape, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)shape], bisectBy, keep).Narrowed<Curve>();
+    /// <summary>The curve split by a plane (by default Frame3D.XZ), keeping the pieces <paramref name="keep"/> says.</summary>
+    public static Result<Curve> Split(Curve shape, Frame3D? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)shape], bisectBy, keep).Narrowed<Curve>();
 
     /// <summary>The part split by a face or shell, keeping the pieces <paramref name="keep"/> says.</summary>
     public static Result<Part> Split(Part shape, IShape2D bisectBy, Keep keep = Keep.Top) => Split([(Shape)shape], bisectBy, keep).Narrowed<Part>();

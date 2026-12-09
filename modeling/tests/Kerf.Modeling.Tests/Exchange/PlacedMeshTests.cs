@@ -22,8 +22,8 @@ public class PlacedMeshTests
 
     // Request 47's part: a Join of two boxes each moved before the Boolean, so its faces carry placements of their own
     private static Shape Part47() =>
-        (new Part(Solid.MakeBox(40, 20, 10).Moved(new Location(new Vector3D(-20, -10, 0)))) +
-         (Shape)Solid.MakeBox(5, 5, 5).Moved(new Location(new Vector3D(12.5, 2.5, 10)))).Shape;
+        (new Part(Solid.MakeBox(40, 20, 10).Moved(Placement.Translation(new Vector3D(-20, -10, 0)))) +
+         (Shape)Solid.MakeBox(5, 5, 5).Moved(Placement.Translation(new Vector3D(12.5, 2.5, 10)))).Shape;
 
     private static readonly Vector3D Up = new(0, 0, 10);
 
@@ -37,20 +37,20 @@ public class PlacedMeshTests
 
     private static Shape Placed(Shape part, string placement) => placement switch
     {
-        "quarter turn then move" => part.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up),
-        "half turn then move" => part.Rotated(Axis.X, Angle.FromDegrees(180)).Translated(Up),
-        "one location" => part.Moved(new Location(new Vector3D(0, 0, 10)) * new Location(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 90)),
-        "one datum" => part.Located(new Location(part.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up).Placement.Transform)),
-        "mirror after" => part.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up).Mirrored(Plane.YZ),
-        "turn, move, turn" => part.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up).Rotated(Axis.Z, Angle.FromDegrees(90)),
+        "quarter turn then move" => part.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(Up),
+        "half turn then move" => part.Rotated(Axis3D.XAxis, Angle.FromDegrees(180)).Translated(Up),
+        "one location" => part.Moved(Placement.Translation(new Vector3D(0, 0, 10)) * Placement.At(new Point3D(0, 0, 0)) * Placement.Rotation(new Axis3D(Point3D.Origin, (new Vector3D(1, 0, 0)).ToDirection()), Angle.FromDegrees(90))),
+        "one datum" => part.Located(Placement.FromTransform(part.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(Up).Placement.Transform)),
+        "mirror after" => part.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(Up).Mirrored(Frame3D.YZ),
+        "turn, move, turn" => part.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(Up).Rotated(Axis3D.ZAxis, Angle.FromDegrees(90)),
         "move" => part.Translated(Up),
-        "turn" => part.Rotated(Axis.X, Angle.FromDegrees(90)),
-        "move then turn" => part.Translated(Up).Rotated(Axis.X, Angle.FromDegrees(90)),
-        "two quarter turns" => part.Rotated(Axis.X, Angle.FromDegrees(90)).Rotated(Axis.Y, Angle.FromDegrees(90)),
-        "30 about Z then move" => part.Rotated(Axis.Z, Angle.FromDegrees(30)).Translated(Up),
-        "33 about a tilted axis then move" => part.Rotated(new Axis(new Point3D(3, -2, 1), new Vector3D(1, 1, 2)), Angle.FromDegrees(33)).Translated(Up),
-        "mirror before" => part.Mirrored(Plane.YZ).Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up),
-        _ => part.Scaled(2).Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up),
+        "turn" => part.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)),
+        "move then turn" => part.Translated(Up).Rotated(Axis3D.XAxis, Angle.FromDegrees(90)),
+        "two quarter turns" => part.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Rotated(Axis3D.YAxis, Angle.FromDegrees(90)),
+        "30 about Z then move" => part.Rotated(Axis3D.ZAxis, Angle.FromDegrees(30)).Translated(Up),
+        "33 about a tilted axis then move" => part.Rotated(Axis3D.Through(new Point3D(3, -2, 1), new Vector3D(1, 1, 2)), Angle.FromDegrees(33)).Translated(Up),
+        "mirror before" => part.Mirrored(Frame3D.YZ).Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(Up),
+        _ => part.Scaled(2).Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(Up),
     };
 
     // The mesh's open edges, read by its points' indices and by their values, as a slicer reads an STL
@@ -79,7 +79,7 @@ public class PlacedMeshTests
     {
         // The turned placements are carried inside the result, on its faces: the solid's own placement can't mend it
         Shape placed = Placed(Part47(), placement);
-        Shape box = Solid.MakeBox(5, 5, 5).Moved(new Location(new Vector3D(-2.5, -2.5, -2.5)));
+        Shape box = Solid.MakeBox(5, 5, 5).Moved(Placement.Translation(new Vector3D(-2.5, -2.5, -2.5)));
         AssertClosed(Mesher.Mesh((new Part(placed) + new Part(box)).Shape, Options).Value, placement + ", joined");
         AssertClosed(Mesher.Mesh((new Part(placed) - new Part(box)).Shape, Options).Value, placement + ", cut");
     }
@@ -95,9 +95,9 @@ public class PlacedMeshTests
         "cone" => new Cone(5, 0, 12).Shape,
         "torus" => new Torus(10, 3).Shape,
         "part 47" => Part47(),
-        "hole" => (new Box(30, 30, 10) - new Translation(4, 3, 0) * new Rotation(0, 0, 20) * new Cylinder(3, 12)).Shape,
-        "fillet of a join" => new Part(Part47()) is var joined ? Fillet(joined, joined.Edges().GroupBy(Axis.Z).Last(), 1).Value.Shape : default,
-        _ => Extrude((Sketch)(new Translation(12, 0, 0) * new Ellipse(8, 3)), 6).Value.Shape,
+        "hole" => (new Box(30, 30, 10) - Placement.Translation(4, 3, 0) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(20)) * new Cylinder(3, 12)).Shape,
+        "fillet of a join" => new Part(Part47()) is var joined ? Fillet(joined, joined.Edges().GroupBy(Axis3D.ZAxis).Last(), 1).Value.Shape : default,
+        _ => Extrude((Sketch)(Placement.Translation(12, 0, 0) * new Ellipse(8, 3)), 6).Value.Shape,
     };
 
     // Swarf's guard: each solid turned then moved, moved then turned, turned about an axis beside the origin, and turned,
@@ -121,10 +121,10 @@ public class PlacedMeshTests
 
     private static Shape Guarded(Shape solid, string how) => how switch
     {
-        "turn then move" => solid.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up),
-        "move then turn" => solid.Translated(Up).Rotated(Axis.X, Angle.FromDegrees(90)),
-        "turn beside" => solid.Rotated(new Axis(new Point3D(25, 0, 0), new Vector3D(0, 1, 0)), Angle.FromDegrees(90)),
-        _ => (new Part(solid.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up)) + new Part(solid.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(Up).Translated(new Vector3D(1, 0, 0)))).Shape,
+        "turn then move" => solid.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(Up),
+        "move then turn" => solid.Translated(Up).Rotated(Axis3D.XAxis, Angle.FromDegrees(90)),
+        "turn beside" => solid.Rotated(Axis3D.Through(new Point3D(25, 0, 0), new Vector3D(0, 1, 0)), Angle.FromDegrees(90)),
+        _ => (new Part(solid.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(Up)) + new Part(solid.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(Up).Translated(new Vector3D(1, 0, 0)))).Shape,
     };
 
     [Theory]

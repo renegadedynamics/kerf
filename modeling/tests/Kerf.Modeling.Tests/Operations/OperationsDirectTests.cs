@@ -18,7 +18,7 @@ public class OperationsDirectTests
     [Fact]
     public void The_bounding_box_of_a_list_of_solids_is_each_ones_box()
     {
-        Solid a = Cube().Moved(new Location(new Point3D(10, 0, 0)));
+        Solid a = ((Solid)Cube().Moved(Placement.At(new Point3D(10, 0, 0))));
         var box = BoundingBox(new List<Shape> { a }).Value;
         Assert.IsType<Part>(box);
         Assert.Equal(8, box.Volume, 7);
@@ -44,7 +44,7 @@ public class OperationsDirectTests
     public void The_bounding_box_of_a_sketch_stays_at_the_sketchs_height()
     {
         // on the plane the sketch is on, not on the world's XY
-        Face f = Face.MakeRect(2, 4, Plane.XY.Offset(5));
+        Face f = Face.MakeRect(2, 4, Frame3D.XY.Offset(5));
         var box = BoundingBox(new List<Shape> { f }).Value;
         Assert.Equal(8, box.Area, 7);
         Assert.Equal(5, box.Bounds().Minimum.Z, 7);
@@ -54,7 +54,7 @@ public class OperationsDirectTests
     [Fact]
     public void The_bounding_box_of_a_sketch_out_of_XY_is_a_rectangle_in_its_plane()
     {
-        Face f = Face.MakeRect(2, 4, Plane.XZ);
+        Face f = Face.MakeRect(2, 4, Frame3D.XZ);
         var box = BoundingBox(new List<Shape> { f }).Value;
         Assert.Equal(8, box.Area, 7);
         Assert.Equal(0, box.Bounds().Size.Y, 7);
@@ -73,7 +73,7 @@ public class OperationsDirectTests
     [Fact]
     public void The_bounding_box_of_a_tilted_sketch_is_a_solid_with_its_depth()
     {
-        Face tilted = Face.MakeRect(2, 2, new Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1)));
+        Face tilted = Face.MakeRect(2, 2, Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1)));
         var box = BoundingBox(new List<Shape> { tilted }).Value;
         Assert.IsType<Part>(box);
         Assert.Equal(2 * 2 * Math.Sqrt(0.5) * 2 * Math.Sqrt(0.5), box.Volume, 6);
@@ -84,7 +84,7 @@ public class OperationsDirectTests
     [Fact]
     public void Points_project_to_the_plane_in_its_local_coordinates()
     {
-        Plane plane = Plane.XY.Offset(3);
+        Frame3D plane = Frame3D.XY.Offset(3);
         IReadOnlyList<Point3D> local = ProjectPoints(new List<Point3D> { new(1, 2, 10), new(-1, 4, -10), new(5, 6, 3) }, plane);
         Assert.Equal(3, local.Count);
         Check.Near(new Point3D(1, 2, 0), local[0]);
@@ -95,14 +95,14 @@ public class OperationsDirectTests
     [Fact]
     public void The_plane_s_own_origin_projects_to_zero()
     {
-        Plane plane = new(new Point3D(1, 2, 3));
+        Frame3D plane = Frame3D.At(new Point3D(1, 2, 3));
         Check.Near(new Point3D(0, 0, 0), ProjectPoints(new List<Point3D> { new(1, 2, 3) }, plane)[0]);
     }
 
     [Fact]
     public void Projection_to_a_tilted_plane_agrees_with_its_local_coordinates()
     {
-        Plane plane = new(new Point3D(1, 1, 1), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1));
+        Frame3D plane = Frame3D.At(new Point3D(1, 1, 1), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1));
         var p = new Point3D(3, -2, 7);
         Point3D local = plane.ToLocalCoordinates(p);
         Point3D projected = ProjectPoints(new List<Point3D> { p }, plane)[0];
@@ -113,7 +113,7 @@ public class OperationsDirectTests
 
     [Fact]
     public void Projecting_no_points_gives_none() =>
-        Assert.Empty(ProjectPoints(new List<Point3D>(), Plane.XY));
+        Assert.Empty(ProjectPoints(new List<Point3D>(), Frame3D.XY));
 
     // ---- Scale ----
 
@@ -153,7 +153,7 @@ public class OperationsDirectTests
     [Fact]
     public void Scaling_a_list_scales_each_and_a_factor_of_one_changes_nothing()
     {
-        ModelShape scaled = Scale(new List<Part> { new Box(1, 1, 1), new Translation(5, 0, 0) * new Box(1, 1, 1) }, 2.0, new Point3D(0, 0, 0));
+        ModelShape scaled = Scale(new List<Part> { new Box(1, 1, 1), Placement.Translation(5, 0, 0) * new Box(1, 1, 1) }, 2.0, new Point3D(0, 0, 0));
         Assert.Equal(16, scaled.Volume, 6);
         Assert.Equal(2, scaled.Solids().Count);
         Assert.Equal(1, Scale(new List<Part> { new Box(1, 1, 1) }, 1.0).Volume, 7);
@@ -181,8 +181,8 @@ public class OperationsDirectTests
     [Fact]
     public void A_split_by_a_face_keeps_the_side_asked_for()
     {
-        Solid cube = Solid.MakeBox(2, 2, 2, new Plane(new Point3D(-1, -1, -1)));
-        Face cutter = Face.MakeRect(10, 10, Plane.XY);
+        Solid cube = Solid.MakeBox(2, 2, 2, Frame3D.At(new Point3D(-1, -1, -1)));
+        Face cutter = Face.MakeRect(10, 10, Frame3D.XY);
         ModelShape top = Split(new List<Shape> { cube }, cutter, Keep.Top).Value;
         ModelShape bottom = Split(new List<Shape> { cube }, cutter, Keep.Bottom).Value;
         ModelShape both = Split(new List<Shape> { cube }, cutter, Keep.Both).Value;
@@ -199,7 +199,7 @@ public class OperationsDirectTests
     public void A_split_by_a_face_that_misses_keeps_all_on_its_side()
     {
         Solid cube = Solid.MakeBox(2, 2, 2);
-        Face below = Face.MakeRect(10, 10, Plane.XY.Offset(-5));
+        Face below = Face.MakeRect(10, 10, Frame3D.XY.Offset(-5));
         Assert.Equal(8, Split(new List<Shape> { cube }, below, Keep.Top).Value.Volume, 6);
         Assert.True(Split(new List<Shape> { cube }, below, Keep.Bottom).Value.IsEmpty);
     }
@@ -209,26 +209,26 @@ public class OperationsDirectTests
     [Fact]
     public void A_full_revolution_of_a_rectangle_is_a_ring_by_Pappus()
     {
-        Face square = Face.MakeRect(1, 1, new Plane(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0)));
-        Result<Part> ring = Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(360.0), true);
+        Face square = Face.MakeRect(1, 1, Frame3D.At(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0)));
+        Result<Part> ring = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(360.0), true);
         // Pappus: area times the path of its centroid
         Assert.Equal(1 * 2 * Math.PI * 3, ring.Value.Volume, 5);
 
-        Result<Part> quarter = Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(90.0), true);
+        Result<Part> quarter = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(90.0), true);
         Assert.Equal(1 * 2 * Math.PI * 3 / 4, quarter.Value.Volume, 5);
         // against the other way, the same amount of material
-        Result<Part> back = Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(-90.0), true);
+        Result<Part> back = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-90.0), true);
         Assert.Equal(quarter.Value.Volume, back.Value.Volume, 5);
     }
 
     [Fact]
     public void Revolving_a_whole_number_of_turns_is_one_and_no_arc_is_refused()
     {
-        Face square = Face.MakeRect(1, 1, new Plane(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0)));
-        Result<Part> over = Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(720.0), true);
+        Face square = Face.MakeRect(1, 1, Frame3D.At(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0)));
+        Result<Part> over = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(720.0), true);
         Assert.Equal(2 * Math.PI * 3, over.Value.Volume, 5);
-        Assert.Equal(2 * Math.PI * 3, Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(-360.0), true).Value.Volume, 5);
-        Assert.Throws<ArgumentException>(() => Revolve(new List<Face> { square }, Axis.Z, Angle.FromDegrees(0.0), true));
+        Assert.Equal(2 * Math.PI * 3, Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-360.0), true).Value.Volume, 5);
+        Assert.Throws<ArgumentException>(() => Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(0.0), true));
     }
 
     // ---- Fillet and chamfer at vertices ----
@@ -348,9 +348,9 @@ public class OperationsDirectTests
     public void Common_over_a_list_is_the_overlap_and_of_disjoint_shapes_is_empty()
     {
         Part a = new Box(2, 2, 2);
-        Shape overlap = new Translation(1, 0, 0) * (Shape)new Box(2, 2, 2);
+        Shape overlap = Placement.Translation(1, 0, 0) * (Shape)new Box(2, 2, 2);
         Assert.Equal(4, a.Intersect(new List<Shape> { overlap }).Value.Volume, 6);
-        Shape far = new Translation(100, 0, 0) * (Shape)new Box(2, 2, 2);
+        Shape far = Placement.Translation(100, 0, 0) * (Shape)new Box(2, 2, 2);
         Assert.True(a.Intersect(new List<Shape> { far }).Value.IsEmpty);
     }
 
@@ -358,7 +358,7 @@ public class OperationsDirectTests
     public void Subtracting_a_list_from_a_part_by_the_operator_leaves_the_rest()
     {
         Part a = new Box(2, 2, 2);
-        IEnumerable<Shape> cutters = new List<Shape> { new Translation(1, 0, 0) * (Shape)new Box(2, 2, 2), new Translation(-1, 0, 0) * (Shape)new Box(2, 2, 2) };
+        IEnumerable<Shape> cutters = new List<Shape> { Placement.Translation(1, 0, 0) * (Shape)new Box(2, 2, 2), Placement.Translation(-1, 0, 0) * (Shape)new Box(2, 2, 2) };
         Assert.True((a - cutters).IsEmpty);
         Assert.Equal(8, (a - new List<Shape>()).Volume, 7);
     }
@@ -367,7 +367,7 @@ public class OperationsDirectTests
     public void Sketches_and_curves_keep_only_what_is_common_or_left()
     {
         Sketch s = new Rectangle(2, 2);
-        Shape shifted = new Translation(1, 0, 0) * (Shape)new Rectangle(2, 2);
+        Shape shifted = Placement.Translation(1, 0, 0) * (Shape)new Rectangle(2, 2);
         Assert.Equal(2, s.Intersect(new List<Shape> { shifted }).Value.Area, 7);
         Assert.Equal(2, s.Subtract(new List<Shape> { shifted }).Value.Area, 7);
         Assert.Equal(4, s.Subtract(new List<Shape>()).Value.Area, 7);
@@ -506,11 +506,11 @@ public class OperationsDirectTests
     [Fact]
     public void The_named_planes_face_as_their_names_say()
     {
-        Check.Near(new Vector3D(-1, 0, 0), Plane.Left.ZDirection.ToVector());
-        Check.Near(new Vector3D(1, 0, 0), Plane.Right.ZDirection.ToVector());
-        Check.Near(new Vector3D(0, 0, 1), Plane.Top.ZDirection.ToVector());
-        Check.Near(new Vector3D(0, 0, -1), Plane.Bottom.ZDirection.ToVector());
-        foreach (Plane p in new[] { Plane.Left, Plane.Right, Plane.Top, Plane.Bottom })
+        Check.Near(new Vector3D(-1, 0, 0), Frame3D.Left.ZDirection.ToVector());
+        Check.Near(new Vector3D(1, 0, 0), Frame3D.YZ.ZDirection.ToVector());
+        Check.Near(new Vector3D(0, 0, 1), Frame3D.XY.ZDirection.ToVector());
+        Check.Near(new Vector3D(0, 0, -1), Frame3D.Bottom.ZDirection.ToVector());
+        foreach (Frame3D p in new[] { Frame3D.Left, Frame3D.YZ, Frame3D.XY, Frame3D.Bottom })
         {
             // right-handed and orthonormal
             Assert.Equal(0, p.XDirection.ToVector().Dot(p.ZDirection.ToVector()), 12);
@@ -521,22 +521,22 @@ public class OperationsDirectTests
     [Fact]
     public void A_plane_contains_points_and_axes_to_the_tolerance_given()
     {
-        Plane plane = Plane.XY.Offset(1);
+        Frame3D plane = Frame3D.XY.Offset(1);
         Assert.True(plane.Contains(new Point3D(5, 5, 1)));
         Assert.False(plane.Contains(new Point3D(5, 5, 1.01)));
         Assert.True(plane.Contains(new Point3D(5, 5, 1.01), 0.1));
 
-        Assert.True(plane.Contains(new Axis(new Point3D(1, 1, 1), new Vector3D(1, 0, 0))));
+        Assert.True(plane.Contains(Axis3D.Through(new Point3D(1, 1, 1), new Vector3D(1, 0, 0))));
         // parallel but off it, and crossing it through a point of it
-        Assert.False(plane.Contains(new Axis(new Point3D(1, 1, 2), new Vector3D(1, 0, 0))));
-        Assert.False(plane.Contains(new Axis(new Point3D(1, 1, 1), new Vector3D(0, 0, 1))));
-        Assert.True(plane.Contains(new Axis(new Point3D(1, 1, 1.01), new Vector3D(1, 0, 0)), 0.1));
+        Assert.False(plane.Contains(Axis3D.Through(new Point3D(1, 1, 2), new Vector3D(1, 0, 0))));
+        Assert.False(plane.Contains(Axis3D.Through(new Point3D(1, 1, 1), new Vector3D(0, 0, 1))));
+        Assert.True(plane.Contains(Axis3D.Through(new Point3D(1, 1, 1.01), new Vector3D(1, 0, 0)), 0.1));
     }
 
     [Fact]
     public void Local_coordinates_of_a_shape_undo_the_plane_s_placement()
     {
-        Plane plane = new(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
+        Frame3D plane = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
         Solid cube = Cube();
         Solid global = plane.FromLocalCoordinates(cube);
         Assert.Equal(8, global.Volume, 7);
@@ -585,9 +585,9 @@ public class OperationsDirectTests
     }
 
     [Fact]
-    public void Near_points_compare_equal_with_equal_hashes()
+    public void Rounded_points_compare_equal_with_equal_hashes()
     {
-        PointComparer near = PointComparer.Near;
+        PointComparer near = PointComparer.Rounded;
         var a = new Point3D(1, 2, 3);
         var b = new Point3D(1 + 1e-9, 2, 3);
         Assert.True(near.Equals(a, b));

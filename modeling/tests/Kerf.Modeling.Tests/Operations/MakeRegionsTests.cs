@@ -18,17 +18,17 @@ public class MakeRegionsTests
 
     // A success, valid, every face's normal along the plane's, no face holding an edge only it has on both sides (a tail
     // or a line to a hole), and the faces in the documented order
-    private static Sketch Regions(IEnumerable<Shape> curves, Plane? plane = null, int warnings = 0)
+    private static Sketch Regions(IEnumerable<Shape> curves, Frame3D? plane = null, int warnings = 0)
     {
         var result = MakeRegions(curves, plane);
         Assert.True(result.IsSuccess, result.Error?.ToString());
         Assert.Equal(warnings, result.Diagnostics.Length);
         var sketch = result.Value!;
         Assert.True(sketch.IsValid);
-        var normal = (plane ?? Plane.XY).ZDirection;
+        var normal = (plane ?? Frame3D.XY).ZDirection;
         foreach (var face in sketch.Faces())
         {
-            Assert.True(face.NormalAt().ToDirection().IsEqual(normal, Angle.FromRadians(1e-9)), $"normal {face.NormalAt()}");
+            Assert.True(face.NormalAt().ToDirection().IsNear(normal, Angle.FromRadians(1e-9)), $"normal {face.NormalAt()}");
             foreach (var edge in face.Edges())
             {
                 Assert.NotEqual(Orientation.Internal, edge.Orientation);
@@ -67,7 +67,7 @@ public class MakeRegionsTests
         Assert.True(Assert.Single(warning.Shapes).IsSame(tail.Shape));
 
         // and the left region extruded by 5
-        Assert.Equal(2500, Extrude(sketch.Faces().OrderBy(Axis.X).First(), 5).Value!.Volume, 6);
+        Assert.Equal(2500, Extrude(sketch.Faces().OrderBy(Axis3D.XAxis).First(), 5).Value!.Volume, 6);
     }
 
     [Fact]
@@ -294,7 +294,7 @@ public class MakeRegionsTests
     [Fact]
     public void Curves_in_another_plane_make_faces_facing_along_its_normal()
     {
-        var plane = Plane.XZ.WithOrigin(P(0, 7, 0));
+        Frame3D plane = Frame3D.XZ.WithOrigin(P(0, 7, 0));
         var curves = new Shape[] { plane * Frame(), plane * new Line(P(25, 0), P(25, 20)) };
         var given = Regions(curves, plane);
         Assert.Equal([500, 300], Areas(given).Select(a => Math.Round(a, 9)));
@@ -302,10 +302,10 @@ public class MakeRegionsTests
 
         // found from the curves: XZ's normal is -y, and the found plane faces +y, as it has no z to face up with
         var found = MakeRegions(curves).Value!;
-        Assert.All(found.Faces(), f => Assert.True(f.NormalAt().ToDirection().IsEqual(Direction3D.UnitY, Angle.FromRadians(1e-9))));
+        Assert.All(found.Faces(), f => Assert.True(f.NormalAt().ToDirection().IsNear(Direction3D.UnitY, Angle.FromRadians(1e-9))));
 
         // a tilted plane
-        var tilted = new Plane(P(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, -1, 1));
+        var tilted = Frame3D.At(P(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, -1, 1));
         Regions([tilted * Frame(), tilted * new CenterArc(P(40, 20), 5, Angle.FromDegrees(0), Angle.FromDegrees(360))], tilted);
     }
 
@@ -320,7 +320,7 @@ public class MakeRegionsTests
         Assert.True(Assert.Single(result.Error.Shapes).IsSame(off.Shape));
 
         // in one plane, but not the one given
-        var given = MakeRegions([Frame()], Plane.XY.Offset(1));
+        var given = MakeRegions([Frame()], Frame3D.XY.Offset(1));
         Assert.Equal(ModelingDiagnostics.RegionsNotPlanar, given.Error!.Code);
         Assert.Contains("curve 1, closed, through (0, 0, 0)", given.Error.Message);
     }

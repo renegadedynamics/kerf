@@ -85,7 +85,7 @@ public class BRepAdaptor_CurveTests
         }
 
         Line3D aLin = aC.Line();
-        Assert.True(aLin.Direction.IsEqual(new Direction3D(1, 2, 2).Transformed(aL.Transform), Angle.FromRadians(1e-14)));
+        Assert.True(aLin.Direction.IsNear(new Direction3D(1, 2, 2).Transformed(aL.Transform), Angle.FromRadians(1e-14)));
 
         // the orientation doesn't change the parametrisation
         var aR = new EdgeCurveAdaptor(ShapeCasts.Edge(aMoved.Reversed()));

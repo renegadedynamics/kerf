@@ -26,7 +26,7 @@ public class SplitByCurvedFaceTests
         Assert.Contains($"{keep} is invalid", byFace.Message, StringComparison.Ordinal);
         var byShell = Assert.Throws<ArgumentException>(() => Split(box, Shell.Make([Arc()]), keep));
         Assert.Contains($"{keep} is invalid", byShell.Message, StringComparison.Ordinal);
-        Assert.Throws<ArgumentException>(() => Split(box, Plane.XY, keep));
+        Assert.Throws<ArgumentException>(() => Split(box, Frame3D.XY, keep));
 
         // The sides it has are still kept: top and bottom sum to the box, and All is both
         double top = Split(box, Arc(), Keep.Top).Value.Volume, bottom = Split(box, Arc(), Keep.Bottom).Value.Volume;
@@ -93,7 +93,7 @@ public class SplitByCurvedFaceTests
         Assert.Equal(end, volumes[2], 6);
 
         // A sphere that misses it is still "not in the way"
-        var missed = Split(prism, new Translation(40, 0, 0) * new Sphere(10).Faces()[0], Keep.All);
+        var missed = Split(prism, Placement.Translation(40, 0, 0) * new Sphere(10).Faces()[0], Keep.All);
         Assert.Equal(ModelingDiagnostics.NotSplit, missed.Error!.Code);
     }
 

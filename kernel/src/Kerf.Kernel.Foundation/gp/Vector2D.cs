@@ -90,11 +90,17 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
 
     internal readonly Xy XY() => _coord;
 
-    /// <summary>True when the lengths differ by at most the linear tolerance and, if both are longer than it, the angle is at most the angular tolerance.</summary>
-    public readonly bool IsEqual(in Vector2D other, double linearTolerance, Angle angularTolerance)
-        => IsEqual(other, linearTolerance, angularTolerance.Radians);
+    /// <summary>
+    /// True when the two differ by at most <paramref name="tolerance"/>: the length of their difference, as for two
+    /// points. A tolerance test, not an equality (<c>==</c> is exact), so it can't key a set. Kerf.Modeling's
+    /// <c>IsNear(other)</c> gives it a default, 1e-5.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative or NaN.</exception>
+    public readonly bool IsNear(in Vector2D other, double tolerance)
+        => (this - other).Magnitude <= Tolerances.CheckedDistance(tolerance, nameof(tolerance));
 
-    /// <summary>True when the lengths differ by at most the linear tolerance and, if both are longer than it, the angle is at most the angular tolerance.</summary>
+    // OCCT's IsEqual (the lengths within the linear tolerance, the directions within the angular one), for the engine:
+    // not public, IsNear being the one tolerant comparison (decision 53001)
     internal readonly bool IsEqual(in Vector2D other, double linearTolerance, double angularTolerance)
     {
         double norm = Magnitude;

@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Kerf.Construction;
 using Kerf.Fillets;
 using Kerf.Measurement;
+using Kerf.Modeling;
 
 namespace Kerf.Modeling;
 
@@ -21,7 +22,7 @@ public static partial class FaceExtensions
         public double AreaWithoutHoles => self.IsEmpty ? 0.0 : self.WithoutHoles().Area;
 
         /// <summary>The axis of rotation of a cone, cylinder, sphere, torus or surface of revolution; else null.</summary>
-        public Axis? AxisOfRotation
+        public Axis3D? AxisOfRotation
         {
             get
             {
@@ -43,21 +44,21 @@ public static partial class FaceExtensions
                 switch (surface)
                 {
                     case ConicalSurface cone:
-                        return new Axis(cone.Cone.Axis);
+                        return cone.Cone.Axis;
                     case CylindricalSurface cylinder:
-                        return new Axis(cylinder.Cylinder.Axis);
+                        return cylinder.Cylinder.Axis;
                     case SphericalSurface sphere:
                     {
                         var ax3 = sphere.Sphere.CoordinateSystem;
                         var loc = ax3.Origin;
                         var dir = ax3.ZDirection;
                         var ax1 = new Axis3D(loc, dir);
-                        return new Axis(ax1);
+                        return ax1;
                     }
                     case ToroidalSurface torus:
-                        return new Axis(torus.Torus.Axis);
+                        return torus.Torus.Axis;
                     case RevolutionSurface revolution:
-                        return new Axis(revolution.Axis);
+                        return revolution.Axis;
                     default:
                         return null;
                 }
@@ -71,7 +72,7 @@ public static partial class FaceExtensions
         /// </summary>
         /// <remarks>A face that isn't planar has none here: the list is empty (the question isn't asked of curved faces).</remarks>
         /// <exception cref="InvalidOperationException">The face is empty.</exception>
-        public IReadOnlyList<Axis> AxesOfSymmetry
+        public IReadOnlyList<Axis3D> AxesOfSymmetry
         {
             get
             {
@@ -109,11 +110,11 @@ public static partial class FaceExtensions
                 foreach (var crossDir in crossDirs)
                 {
                     // Split the face along the candidate axis and flip the top over
-                    var splitPlane = Plane.Create(cog, crossDir, crossDir.Cross(normal));
+                    var splitPlane = FrameExtensions.Create(cog, crossDir, crossDir.Cross(normal));
                     var (top, bottom) = self.SplitBoth(splitPlane);
                     if (top.Count == 0 || bottom.Count == 0 || top.Count != bottom.Count)
                         continue;
-                    var axis = new Axis(cog, crossDir);
+                    var axis = Axis3D.Through(cog, crossDir);
                     var bottomList = bottom.OrderBy(axis);
                     var flipped = new ShapeList<Shape>(top.Select(f => f.Mirrored(splitPlane))).OrderBy(axis);
                     var bottomArea = bottomList.Sum(f => f.Area);
@@ -135,18 +136,18 @@ public static partial class FaceExtensions
                         && !symmetryDirs.Any(d => d.Dot(crossDir) < -1 + Constants.Tolerance) && !symmetryDirs.Any(d => d.IsNear(crossDir)))
                         symmetryDirs.Add(crossDir);
                 }
-                return [.. symmetryDirs.Select(d => new Axis(cog, d))];
+                return [.. symmetryDirs.Select(d => Axis3D.Through(cog, d))];
             }
         }
 
-        /// <summary>The location at the centre of the face, normal to it.</summary>
-        public Location CenterLocation
+        /// <summary>The placement at the center of the face, normal to it.</summary>
+        public Placement CenterPlacement
         {
             get
             {
                 self.NeedsGeometry("center");
                 var origin = self.PositionAt(0.5, 0.5);
-                return new Plane(origin, zDirection: self.NormalAt(origin)).Location;
+                return Placement.FromFrame(Frame3D.At(origin, zDirection: self.NormalAt(origin)));
             }
         }
 
@@ -157,7 +158,7 @@ public static partial class FaceExtensions
             {
                 if (self.IsEmpty || !self.TryGetPlane(out _))
                     return null;
-                var flat = new Plane(self).ToLocalCoordinates(self);
+                var flat = Frame3D.Of(self).ToLocalCoordinates(self);
                 var flatEdges = flat.Edges();
                 if (!flatEdges.All(e => e.GeomType == GeometryKind.Line))
                     return null;
@@ -247,9 +248,9 @@ public static partial class FaceExtensions
         /// Whether the face is planar, even though its geometry type may not be Plane, and its plane if so (before 0.11,
         /// <c>IsPlanar</c>, a <c>Plane?</c>).
         /// </summary>
-        public bool TryGetPlane([NotNullWhen(true)] out Plane? plane)
+        public bool TryGetPlane([NotNullWhen(true)] out Frame3D? frame)
         {
-            plane = null;
+            frame = null;
             if (self.IsEmpty)
                 return false;
             self.TryGetSurface(out var surface);
@@ -258,12 +259,12 @@ public static partial class FaceExtensions
             var position = pln.CoordinateSystem;
             if (!position.IsRightHanded)
             {
-                // A left-handed plane was returned
+                // A left-handed frame was returned
                 var ax2 = position.Frame;
                 var ax3 = new CoordinateSystem(ax2);
                 pln = new Plane3D(ax3);
             }
-            plane = new Plane(pln);
+            frame = Frame3D.Of(pln);
             return true;
         }
 
@@ -279,8 +280,8 @@ public static partial class FaceExtensions
                     return null;
                 if (self.TryGetPlane(out _))
                 {
-                    // Repositioned on Plane.XY
-                    var vertices = new Plane(self).ToLocalCoordinates(self).Vertices().OrderBy(Axis.X);
+                    // Repositioned on Frame3D.XY
+                    var vertices = Frame3D.Of(self).ToLocalCoordinates(self).Vertices().OrderBy(Axis3D.XAxis);
                     return vertices[^1].X - vertices[0].X;
                 }
                 return null;
@@ -299,7 +300,7 @@ public static partial class FaceExtensions
                     return null;
                 if (self.TryGetPlane(out _))
                 {
-                    var vertices = new Plane(self).ToLocalCoordinates(self).Vertices().OrderBy(Axis.Y);
+                    var vertices = Frame3D.Of(self).ToLocalCoordinates(self).Vertices().OrderBy(Axis3D.YAxis);
                     return vertices[^1].Y - vertices[0].Y;
                 }
                 return null;
@@ -486,27 +487,27 @@ public static partial class FaceExtensions
         }
 
         /// <summary>
-        /// The location on the surface at normalised (u, v): its origin on the surface, z along the face's normal, and x
+        /// The placement on the surface at normalized (u, v): its origin on the surface, z along the face's normal, and x
         /// along <paramref name="xDirection"/> or else the u tangent.
         /// </summary>
-        public Location LocationAt(double u, double v, Vector3D? xDirection = null)
+        public Placement PlacementAt(double u, double v, Vector3D? xDirection = null)
         {
-            self.NeedsGeometry("location");
+            self.NeedsGeometry("placement");
             var (uMin, uMax, vMin, vMax) = self.ParameterRange();
-            return self.LocationAtParameters(uMin + u * (uMax - uMin), vMin + v * (vMax - vMin), xDirection);
+            return self.PlacementAtParameters(uMin + u * (uMax - uMin), vMin + v * (vMax - vMin), xDirection);
         }
 
-        /// <summary>The location on the surface at the point nearest <paramref name="surfacePoint"/> (default the middle of the face).</summary>
-        public Location LocationAt(Point3D? surfacePoint = null, Vector3D? xDirection = null)
+        /// <summary>The placement on the surface at the point nearest <paramref name="surfacePoint"/> (default the middle of the face).</summary>
+        public Placement PlacementAt(Point3D? surfacePoint = null, Vector3D? xDirection = null)
         {
-            self.NeedsGeometry("location");
+            self.NeedsGeometry("placement");
             if (surfacePoint is null)
-                return self.LocationAt(0.5, 0.5, xDirection);
+                return self.PlacementAt(0.5, 0.5, xDirection);
             var (u, v) = self.NearestParameters(surfacePoint.Value);
-            return self.LocationAtParameters(u, v, xDirection);
+            return self.PlacementAtParameters(u, v, xDirection);
         }
 
-        private Location LocationAtParameters(double u, double v, Vector3D? xDir)
+        private Placement PlacementAtParameters(double u, double v, Vector3D? xDir)
         {
             var d = self.AsSurface().Derivatives(u, v, 1);
             var (pnt, du, dv) = (d.Point, d.DerivativeU, d.DerivativeV);
@@ -516,7 +517,7 @@ public static partial class FaceExtensions
             if (self.Orientation == Orientation.Reversed)
                 zDir = -zDir;
             var x = xDir is { } given ? given.Normalized() : du.Normalized();
-            return new Location(Plane.Create(origin, x, zDir));
+            return Placement.FromFrame(FrameExtensions.Create(origin, x, zDir));
         }
 
         // ---- Wires ----
@@ -534,13 +535,13 @@ public static partial class FaceExtensions
             return new ShapeList<Wire>(self.Wires().Where(w => !w.IsSame(outer)));
         }
 
-        /// <summary>Whether this planar face lies in <paramref name="plane"/>.</summary>
-        public bool IsCoplanar(Plane plane)
+        /// <summary>Whether this planar face lies in <paramref name="frame"/>.</summary>
+        public bool IsCoplanar(Frame3D frame)
         {
             var (u0, _, v0, _) = self.ParameterRange();
             var pnt = self.ToSurface().ValueOrFailure().Evaluate(u0, v0);
             var normal = TopoUtil.FaceNormalVector(self, u0, v0);
-            return plane.Contains(pnt) && 1 - Math.Abs(plane.ZDirection.Dot(normal)) < Constants.Tolerance;
+            return frame.Contains(pnt) && 1 - Math.Abs(frame.ZDirection.Dot(normal)) < Constants.Tolerance;
         }
 
         /// <summary>
@@ -663,7 +664,7 @@ public static partial class FaceExtensions
                     var shape = TopoUtil.BoolOp([extruded], [shell], BooleanKind.Common);
                     intersected.AddRange(TopoUtil.TopLevelShapes(shape).Select(s => (IShape2D)(Shell)s));
                 }
-            var sorted = new ShapeList<IShape2D>(intersected).OrderBy(new Axis(self.Center(), direction));
+            var sorted = new ShapeList<IShape2D>(intersected).OrderBy(Axis3D.Through(self.Center(), direction));
             return new ShapeList<IShape2D>(sorted.Select(s => s.Faces().Count == 1 ? (IShape2D)s.SingleFace() : s));
         }
     }
@@ -672,7 +673,7 @@ public static partial class FaceExtensions
     {
 
         /// <summary>A face on the plane, as large as OCCT's defaults allow (an infinite plane).</summary>
-        public static Face FromPlane(Plane plane) => ShapeExtensions.MakePlaneFace(plane);
+        public static Face FromPlane(Frame3D plane) => ShapeExtensions.MakePlaneFace(plane);
 
         // ---- Factories ----
 
@@ -699,10 +700,10 @@ public static partial class FaceExtensions
         }
 
         /// <summary>A rectangle centred on the plane's origin (default XY).</summary>
-        public static Face MakeRect(double width, double height, Plane? plane = null)
+        public static Face MakeRect(double width, double height, Frame3D? plane = null)
         {
-            plane ??= Plane.XY;
-            var pln = plane.ToPlane3D();
+            Frame3D planeFrame = plane ?? Frame3D.XY;
+            var pln = new Plane3D(new CoordinateSystem(planeFrame));
             var bounds = (new Interval(-width * 0.5, width * 0.5), new Interval(-height * 0.5, height * 0.5));
             return Failures.Get(Face.FromSurface(new PlaneSurface(pln), bounds), () => "rectangle");
         }
@@ -774,7 +775,7 @@ public static partial class FaceExtensions
         public static Face MakeSurfacePatch(IEnumerable<(Edge Edge, Face Face, Continuity Continuity)>? edgeFaceConstraints = null,
                                             IEnumerable<Edge>? edgeConstraints = null, IEnumerable<Point3D>? pointConstraints = null)
         {
-            // The modelling layer's levels, C0, C1 and C2, as the fill's: positional, tangent and curvature (before 0.11
+            // The modeling layer's levels, C0, C1 and C2, as the fill's: positional, tangent and curvature (before 0.11
             // Kerf.Modeling's own ContinuityLevel; the others are refused)
             static Continuity Continuity(Continuity c) => ContinuityLevels.Checked(c, "edgeFaceConstraints") switch
             {
@@ -795,9 +796,9 @@ public static partial class FaceExtensions
         }
 
         /// <summary>An edge revolved through <paramref name="angle"/> about an axis.</summary>
-        public static Face Revolve(Edge profile, Angle angle, Axis axis)
+        public static Face Revolve(Edge profile, Angle angle, Axis3D axis)
         {
-            var ax1 = axis.ToAxis3D();
+            var ax1 = axis;
             // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
             var revolved = Failures.Get(profile.Revolve(ax1, angle, copyProfile: true), () => "revolve");
             return (Face)revolved.Shape;

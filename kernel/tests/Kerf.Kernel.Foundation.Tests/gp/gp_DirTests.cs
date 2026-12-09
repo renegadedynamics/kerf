@@ -42,9 +42,9 @@ public class gp_DirTest
     [Fact]
     public void PredefinedDirections()
     {
-        Assert.True(new Direction3D(1.0, 0.0, 0.0).IsEqual(new Direction3D(Direction3D.D.X), Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
-        Assert.True(new Direction3D(0.0, 1.0, 0.0).IsEqual(new Direction3D(Direction3D.D.Y), Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
-        Assert.True(new Direction3D(0.0, 0.0, 1.0).IsEqual(new Direction3D(Direction3D.D.Z), Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+        Assert.True(new Direction3D(1.0, 0.0, 0.0).IsNear(new Direction3D(Direction3D.D.X), Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+        Assert.True(new Direction3D(0.0, 1.0, 0.0).IsNear(new Direction3D(Direction3D.D.Y), Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+        Assert.True(new Direction3D(0.0, 0.0, 1.0).IsNear(new Direction3D(Direction3D.D.Z), Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class gp_DirTest
     {
         Direction3D aD1 = new(1.0, 0.0, 0.0);
         Direction3D aD2 = new(1.0, 0.0, 0.0);
-        Assert.True(aD1.IsEqual(aD2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+        Assert.True(aD1.IsNear(aD2, Kerf.Geometry.Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]

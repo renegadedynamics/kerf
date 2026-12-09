@@ -150,7 +150,7 @@ public class TopologyDirectTests
     [Fact]
     public void An_edge_s_curve_says_what_it_is_and_only_that()
     {
-        var ellipse = new Ellipse3D(Frame3D.World, 3, 2);
+        var ellipse = new Ellipse3D(Frame3D.XY, 3, 2);
         EdgeCurve onEllipse = Edge.FromCurve(new EllipseCurve3D(ellipse)).Value.ToCurve();
         Assert.True(onEllipse.TryGetEllipse(out Ellipse3D gotEllipse));
         Assert.Equal(3, gotEllipse.MajorRadius, 12);
@@ -159,7 +159,7 @@ public class TopologyDirectTests
         Assert.False(onEllipse.TryGetBezier(out _));
         Assert.False(onEllipse.TryGetBSpline(out _));
 
-        var circle = Edge.Circle(new Circle3D(Frame3D.World, 1)).Value.ToCurve();
+        var circle = Edge.Circle(new Circle3D(Frame3D.XY, 1)).Value.ToCurve();
         Assert.Equal(2 * Math.PI, circle.Period, 12);
         var line = Edge.Line(Point3D.Origin, new Point3D(1, 0, 0)).Value.ToCurve();
         Assert.Throws<InvalidOperationException>(() => line.Period);
@@ -212,7 +212,7 @@ public class TopologyDirectTests
     [Fact]
     public void A_prism_on_an_uneven_ellipse_measures_by_its_formulas()
     {
-        Wire outline = Wire.FromEdges([Edge.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.World, 10, 1))).Value]).Value;
+        Wire outline = Wire.FromEdges([Edge.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 10, 1))).Value]).Value;
         Face floor = Face.FromWire(outline).Value;
         Assert.Equal(Math.PI * 10, floor.IntegrateArea().Value, 5);
         // the true perimeter, by a fine polygon, is the edge's length

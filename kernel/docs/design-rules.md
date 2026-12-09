@@ -87,7 +87,8 @@ mechanically to ported code (`theX` → `x`, `myX` → `_x`, `aX` → `x`): tool
   - `default(T)` must be a valid value, or the type documents that it isn't and every API rejects it. A direction whose
     default is the zero vector is invalid: its constructors normalise and its API never accepts `default`.
   - Equality is exact (`==`, `Equals`, `GetHashCode` over the fields), because Bento compares cell values. Tolerant
-    comparison is a method with the tolerance spelt out: `IsEqual(other, tolerance)`, `IsParallel(other, angle)`.
+    comparison is a method with the tolerance spelt out: `IsNear(other, tolerance)` (was `IsEqual`; one name with
+    Kerf.Modeling's, the owner, decision 53001), `IsParallel(other, angle)`.
 - **Geometry and topology are sealed immutable classes**, or `readonly struct`s where a value is a reference plus a few
   fields, as a shape (a TShape, a location and an orientation) is.
 - **Records for options, results and diagnostics:** `sealed record` (or `readonly record struct` when small and
@@ -152,7 +153,7 @@ plainest cases as the code compiles.
   level of an iteration that does real work (decision 1855; [reliability.md](reliability.md)).
 - **A recursion on what a user or a file controls has a depth limit that fails cleanly,** since a stack overflow ends the
   process: `Builder.MaxCompoundNesting`, `ModelNode.MaxNesting`, or `RuntimeHelpers.EnsureSufficientExecutionStack()`. An
-  allocation sized by a request has a limit too (`MeshOptions.MaxTriangles`, `LocationList.MaxCount`). Test either in a
+  allocation sized by a request has a limit too (`MeshOptions.MaxTriangles`, `PlacementList.MaxCount`). Test either in a
   process of its own: `Kerf.Kernel.Reliability.Tests`.
 - **No ambient state:** no thread-static context, no global switches. What an operation needs, it is given (section
   10). The exceptions are what decision 1386 allows, where a chain is too long for a parameter: `OperationContext`, the

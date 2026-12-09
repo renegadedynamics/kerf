@@ -41,7 +41,7 @@ public class ShortPieceTests
     {
         foreach (double r in Radii)
         {
-            var circle = new Circle3D(Frame3D.World, r);
+            var circle = new Circle3D(Frame3D.XY, r);
             foreach (double span in TooShort)
                 foreach (var (where, start) in Starts(span))
                 {
@@ -56,7 +56,7 @@ public class ShortPieceTests
     {
         foreach (double r in Radii)
         {
-            var circle = new Circle3D(Frame3D.World, r);
+            var circle = new Circle3D(Frame3D.XY, r);
             foreach (double span in Resolved)
                 foreach (var (where, start) in Starts(span))
                 {
@@ -73,7 +73,7 @@ public class ShortPieceTests
     {
         foreach (double r in Radii)
         {
-            var circle = new Circle3D(Frame3D.World, r);
+            var circle = new Circle3D(Frame3D.XY, r);
             foreach (double gap in TooShort.Concat(Resolved))
                 foreach (var (where, start) in Starts(gap))
                 {
@@ -88,7 +88,7 @@ public class ShortPieceTests
     [Fact]
     public void An_empty_range_or_a_whole_turn_is_still_the_whole_circle()
     {
-        var circle = new Circle3D(Frame3D.World, 2);
+        var circle = new Circle3D(Frame3D.XY, 2);
         foreach (var (a, b) in new[] { (0.0, 2 * Math.PI), (1.0, 1.0), (0.3, 0.3 + 2 * Math.PI), (-1.0, -1.0 + 2 * Math.PI) })
         {
             var edge = Edge.Arc(circle, Angle.FromRadians(a), Angle.FromRadians(b));
@@ -101,7 +101,7 @@ public class ShortPieceTests
     [Fact]
     public void Other_periodic_curves_refuse_a_piece_too_short()
     {
-        var ellipse = new EllipseCurve3D(Frame3D.World, 3, 1);
+        var ellipse = new EllipseCurve3D(Frame3D.XY, 3, 1);
         // A closed cubic B-spline through six poles, periodic over [0, 6]
         Point3D[] poles = [new(2, 0, 0), new(1, 2, 0), new(-1, 2, 0), new(-2, 0, 0), new(-1, -2, 0), new(1, -2, 0)];
         var spline = new BSplineCurve3D(poles, [0, 1, 2, 3, 4, 5, 6], [1, 1, 1, 1, 1, 1, 1], 3, periodic: true);
@@ -124,7 +124,7 @@ public class ShortPieceTests
     [Fact]
     public void A_piece_of_a_curve_on_a_surface_too_short_is_refused()
     {
-        var plane = new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.World)));
+        var plane = new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY)));
         var circle = new CircleCurve2D(Frame2D.World, 1e3);
         AssertTooShort(Edge.FromCurve(circle, plane, new Interval(0, 5e-10)), "a circle on a plane");
         AssertTooShort(Edge.FromCurve(circle, plane, new Interval(2 * Math.PI - 5e-10, 2 * Math.PI)), "a circle on a plane, at the seam");
@@ -155,7 +155,7 @@ public class ShortPieceTests
     {
         foreach (double r in new[] { 1e-3, 1, 1e6 })
         {
-            var circle = new Circle3D(Frame3D.World, r);
+            var circle = new Circle3D(Frame3D.XY, r);
             foreach (double a in new[] { 0, 0.3, -1, 2 * Math.PI })
                 foreach (double d in new[] { 1e-15, 4e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10, 9e-10 })
                 {
@@ -184,7 +184,7 @@ public class ShortPieceTests
     [Fact]
     public void A_trimmed_whole_turn_from_large_angles_is_the_whole_circle()
     {
-        var circle = new CircleCurve3D(new Circle3D(Frame3D.World, 2));
+        var circle = new CircleCurve3D(new Circle3D(Frame3D.XY, 2));
         foreach (double a in new[] { 0.1, 1000.1, 1e5 + 0.1, 1e6 + 0.1 })
         {
             var edge = Edge.FromCurve(new TrimmedCurve3D(circle, a, a + 2 * Math.PI));
@@ -199,7 +199,7 @@ public class ShortPieceTests
     [Fact]
     public void A_short_piece_at_large_parameters_is_refused()
     {
-        var circle = new Circle3D(Frame3D.World, 1);
+        var circle = new Circle3D(Frame3D.XY, 1);
         foreach (var (k, s) in new[] { (1e5, 3e-10), (1e5, 5e-10), (1e6, 5e-10), (1e6, 1e-9) })
         {
             double a = k * 2 * Math.PI, b = a + s;

@@ -17,7 +17,7 @@ public class MeshDeflectionWarningTests
     private static Part FilletedCylinder()
     {
         var cylinder = new Cylinder(10, 40);
-        return (Part)Ops.Fillet(cylinder, cylinder.Edges().Where(GeometryKind.Circle).GroupBy(Axis.Z).Last(), 0.3).Value;
+        return (Part)Ops.Fillet(cylinder, cylinder.Edges().Where(GeometryKind.Circle).GroupBy(Axis3D.ZAxis).Last(), 0.3).Value;
     }
 
     private const string Code = "mesh.deflection-exceeded";

@@ -9,13 +9,13 @@ namespace Kerf.Modeling;
 /// </summary>
 public readonly record struct Tangent
 {
-    private Tangent(Edge? edge, Axis? axis, Point3D? point, Tangency tangency) => (Edge, Axis, Point, Tangency) = (edge, axis, point, tangency);
+    private Tangent(Edge? edge, Axis3D? axis, Point3D? point, Tangency tangency) => (Edge, Axis, Point, Tangency) = (edge, axis, point, tangency);
 
     /// <summary>The edge to be tangent to.</summary>
     public Edge? Edge { get; }
 
     /// <summary>The axis to be tangent to (or, for an oriented line, to measure from).</summary>
-    public Axis? Axis { get; }
+    public Axis3D? Axis { get; }
 
     /// <summary>The point to pass through.</summary>
     public Point3D? Point { get; }
@@ -26,7 +26,7 @@ public readonly record struct Tangent
 #pragma warning disable CS1591 // Conversions from each kind of target
     public static implicit operator Tangent(Edge edge) => new(edge, null, null, Tangency.Any);
     public static implicit operator Tangent(BaseEdgeObject edge) => new(edge.Edge, null, null, Tangency.Any);
-    public static implicit operator Tangent(Axis axis) => new(null, axis, null, Tangency.Any);
+    public static implicit operator Tangent(Axis3D axis) => new(null, axis, null, Tangency.Any);
     public static implicit operator Tangent(Point3D point) => new(null, null, point, Tangency.Any);
     public static implicit operator Tangent(Vertex vertex) => new(null, null, vertex.Point, Tangency.Any);
 #pragma warning restore CS1591
@@ -35,7 +35,7 @@ public readonly record struct Tangent
     public Tangent(Edge edge, Tangency tangency) : this(edge, null, null, tangency) { }
 
     /// <summary>An axis as a target, the solution on the side <paramref name="tangency"/> says.</summary>
-    public Tangent(Axis axis, Tangency tangency) : this(null, axis, null, tangency) { }
+    public Tangent(Axis3D axis, Tangency tangency) : this(null, axis, null, tangency) { }
 
     /// <summary>The target with an axis made into an edge.</summary>
     internal Tangent Resolved() => Axis is { } a ? new Tangent(Kerf.Topology.Edge.FromAxis(a), null, null, Tangency) : this;
@@ -95,11 +95,11 @@ public static partial class EdgeExtensions
         }
 
         /// <summary>The planar lines on XY tangent to a curve at <paramref name="angle"/> from a reference axis.</summary>
-        public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis reference, Angle angle) =>
+        public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis3D reference, Angle angle) =>
             ConstrainedSolvers.TanOrientedLines(first.Resolved(), reference, angle.Degrees * Constants.DegToRad);
 
         /// <summary>The planar lines on XY tangent to a curve in a direction (its X and Y), measured from a reference axis.</summary>
-        public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis reference, Vector3D direction) =>
+        public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis3D reference, Vector3D direction) =>
             ConstrainedSolvers.TanOrientedLines(first.Resolved(), reference, Math.Atan2(direction.Y, direction.X));
     }
 
@@ -131,12 +131,12 @@ internal static class ConstrainedSolvers
         return delta < 0.0 ? delta + period : delta;
     }
 
-    // The edge's curve in Plane.XY's coordinates, bounded by the edge's range
+    // The edge's curve in Frame3D.XY's coordinates, bounded by the edge's range
     internal static GccArg EdgeToQualified2D(Edge edge, Tangency tangency)
     {
         if (!edge.TryGetCurve(out var curve3d, out var range))
             throw new ArgumentException("Can't create a qualified curve from an edge without a 3D curve");
-        var h2d = Failures.Get(curve3d.ToCurve2D(PlnXY), () => "express the edge in Plane.XY");
+        var h2d = Failures.Get(curve3d.ToCurve2D(PlnXY), () => "express the edge in Frame3D.XY");
         // The values match GccEnt_Position, as Kerf.Geometry.Tangency's do
         return new GccArg(TangentTarget2D.Tangent(h2d, range, (global::Kerf.Geometry.Tangency)(int)tangency), h2d, range.Minimum, range.Maximum);
     }
@@ -379,10 +379,10 @@ internal static class ConstrainedSolvers
         return new ShapeList<Edge>(edges.Select(e => e));
     }
 
-    internal static ShapeList<Edge> TanOrientedLines(Tangent tangent, Axis reference, double angle)
+    internal static ShapeList<Edge> TanOrientedLines(Tangent tangent, Axis3D reference, double angle)
     {
         if (Math.Abs(Math.Abs(reference.Direction.Z) - 1) < Constants.Tolerance)
-            throw new ArgumentException("reference Axis can't be perpendicular to Plane.XY");
+            throw new ArgumentException("reference Axis can't be perpendicular to Frame3D.XY");
         var arg = AsGccArg(tangent);
         var thetaAbs = Math.Atan2(reference.Direction.Y, reference.Direction.X) + angle;
         var dir2d = new Direction2D(Math.Cos(thetaAbs), Math.Sin(thetaAbs));

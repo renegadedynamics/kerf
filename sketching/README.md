@@ -12,7 +12,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
 // A 40 × 20 rectangle, drawn roughly and fully constrained
-var sketch = new ConstrainedSketch(Plane.XY)
+var sketch = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(0, 0), new(38, 1)).Line("right", new(38, 1), new(39, 19))
     .Line("top", new(39, 19), new(1, 21)).Line("left", new(1, 21), new(0, 0))
     .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")

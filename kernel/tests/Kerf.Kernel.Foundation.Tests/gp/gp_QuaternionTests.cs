@@ -10,6 +10,16 @@ namespace Kerf.Kernel.Foundation.Tests;
 
 public class gp_QuaternionTest
 {
+    // OCCT's order (gp_EulerSequence without its two aliases), which the names below follow; Kerf's enum is ordered
+    // differently (intrinsic first), so the sequences are taken from here, never by number
+    private static readonly EulerSequence[] aSequences =
+    [
+        ExtrinsicXYZ, ExtrinsicXZY, ExtrinsicYZX, ExtrinsicYXZ, ExtrinsicZXY, ExtrinsicZYX,
+        IntrinsicXYZ, IntrinsicXZY, IntrinsicYZX, IntrinsicYXZ, IntrinsicZXY, IntrinsicZYX,
+        ExtrinsicXYX, ExtrinsicXZX, ExtrinsicYZY, ExtrinsicYXY, ExtrinsicZYZ, ExtrinsicZXZ,
+        IntrinsicXYX, IntrinsicXZX, IntrinsicYZY, IntrinsicYXY, IntrinsicZXZ, IntrinsicZYZ,
+    ];
+
     private static readonly string[] aNames =
     [
         "ExtrinsicXYZ", "ExtrinsicXZY", "ExtrinsicYZX", "ExtrinsicYXZ",
@@ -32,17 +42,17 @@ public class gp_QuaternionTest
         Matrix3x3 aI = Matrix3x3.Identity;
 
         // Check round-trip consistency: GetEulerAngles then SetEulerAngles should reproduce the matrix
-        for (int i = (int)ExtrinsicXYZ; i <= (int)IntrinsicZYZ; i++)
+        for (int i = 0; i < aSequences.Length; i++)
         {
-            aQuat.GetEulerAngles((EulerSequence)i, out double alpha, out double beta, out double gamma);
+            aQuat.GetEulerAngles(aSequences[i], out double alpha, out double beta, out double gamma);
 
             Quaternion3 aQuat2 = new();
-            aQuat2.SetEulerAngles((EulerSequence)i, alpha, beta, gamma);
+            aQuat2.SetEulerAngles(aSequences[i], alpha, beta, gamma);
 
             Matrix3x3 aR = aQuat2.GetMatrix();
             Matrix3x3 aDiff = aR * aRinv - aI;
-            // Round-trip failed for Euler sequence aNames[i - ExtrinsicXYZ]
-            Assert.True(aDiff.Determinant <= 1e-5, aNames[i - (int)ExtrinsicXYZ]);
+            // Round-trip failed for Euler sequence aNames[i]
+            Assert.True(aDiff.Determinant <= 1e-5, aNames[i]);
         }
     }
 
@@ -51,12 +61,12 @@ public class gp_QuaternionTest
     [Fact]
     public void OCC25574_EulerAxisRotationPreservesAxis()
     {
-        for (int i = (int)ExtrinsicXYZ; i <= (int)IntrinsicZYZ; i++)
+        for (int i = 0; i < aSequences.Length; i++)
         {
             for (int j = 0; j < 3; j++)
             {
                 // Determine axis index from the sequence name (X=0, Y=1, Z=2)
-                int anAxis = aNames[i - (int)ExtrinsicXYZ][9 + j] - 'X';
+                int anAxis = aNames[i][9 + j] - 'X';
                 Assert.True(anAxis >= 0);
                 Assert.True(anAxis <= 2);
 
@@ -65,7 +75,7 @@ public class gp_QuaternionTest
                 anAngles[j] = 0.5 * M_PI;
 
                 Quaternion3 q2 = new();
-                q2.SetEulerAngles((EulerSequence)i, anAngles[0], anAngles[1], anAngles[2]);
+                q2.SetEulerAngles(aSequences[i], anAngles[0], anAngles[1], anAngles[2]);
 
                 // Unit vector on the rotation axis
                 Xyz v = new(0.0, 0.0, 0.0);
@@ -77,7 +87,7 @@ public class gp_QuaternionTest
 
                 // Rotation around axis should not move a point on that axis
                 Assert.True((v - v2).SquareModulus() <= global::Kerf.Engine.Foundation.Precision.SquareConfusion(),
-                            $"Sequence: {aNames[i - (int)ExtrinsicXYZ]}, angle index: {j}");
+                            $"Sequence: {aNames[i]}, angle index: {j}");
             }
         }
     }
@@ -139,7 +149,7 @@ public class gp_QuaternionTest
 
         Transform3D aTransformation = new Transform3D().WithMoveBetween(new CoordinateSystem(new Frame3D()), new CoordinateSystem(aResult));
 
-        aTransformation.GetRotation().GetEulerAngles(YawPitchRoll,
+        aTransformation.GetRotation().GetEulerAngles(IntrinsicZYX,
                                                      out double aComputedAlpha,
                                                      out double aComputedBeta,
                                                      out double aComputedGamma);

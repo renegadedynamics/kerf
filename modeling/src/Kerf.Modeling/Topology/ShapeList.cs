@@ -16,7 +16,7 @@ public static class ShapeList
 /// </summary>
 /// <remarks>
 /// The selections suited to CAD (by axis, geometry type or measure) are <see cref="ShapeSelection"/>'s extension
-/// methods on any sequence of shapes, beside LINQ's own: <c>part.Edges().Where(e =&gt; e.IsClosed).OrderBy(Axis.Z).Last()</c>.
+/// methods on any sequence of shapes, beside LINQ's own: <c>part.Edges().Where(e =&gt; e.IsClosed).OrderBy(Axis3D.ZAxis).Last()</c>.
 /// </remarks>
 [CollectionBuilder(typeof(ShapeList), nameof(ShapeList.Create))]
 public sealed class ShapeList<T> : IReadOnlyList<T>, IEquatable<ShapeList<T>> where T : IShape

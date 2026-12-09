@@ -132,7 +132,7 @@ public class GeometryValueLawsTests
         Same(new Point3D(1, 3, 3), Location(Call(value, "Translated", Point3D.Origin, new Point3D(0, 1, 0))));
         Same(new Point3D(-1, -2, -3), Location(Call(value, "Mirrored", Point3D.Origin)));
         Same(new Point3D(-1, -2, 3), Location(Call(value, "Mirrored", Axis3D.ZAxis)));
-        Same(new Point3D(1, 2, -3), Location(Call(value, "Mirrored", Frame3D.World)));
+        Same(new Point3D(1, 2, -3), Location(Call(value, "Mirrored", Frame3D.XY)));
         Same(new Point3D(-2, 1, 3), Location(Call(value, "Rotated", Axis3D.ZAxis, Angle.FromRadians(Math.PI / 2))));
         Same(new Point3D(2, 4, 6), Location(Call(value, "Scaled", 2.0, Point3D.Origin)));
 
@@ -191,8 +191,8 @@ public class GeometryValueLawsTests
         double c = Math.Sqrt(5), e = c / 3;
         foreach (var (focal, eccentricity, parameter, focus1, focus2, directrix1, directrix2) in new[]
         {
-            Facts(new Ellipse3D(Frame3D.World, 3, 2)),
-            Facts(new EllipseCurve3D(Frame3D.World, 3, 2)),
+            Facts(new Ellipse3D(Frame3D.XY, 3, 2)),
+            Facts(new EllipseCurve3D(Frame3D.XY, 3, 2)),
         })
         {
             Assert.Equal(2 * c, focal, 9);
@@ -203,7 +203,7 @@ public class GeometryValueLawsTests
             Assert.Equal(3 / e, directrix1, 9);
             Assert.Equal(-3 / e, directrix2, 9);
         }
-        Assert.Equal(Math.PI * 6, new Ellipse3D(Frame3D.World, 3, 2).Area, 9);
+        Assert.Equal(Math.PI * 6, new Ellipse3D(Frame3D.XY, 3, 2).Area, 9);
 
         var flat = new Ellipse2D(Frame2D.World, 3, 2);
         Assert.Equal(Math.PI * 6, flat.Area, 9);
@@ -229,7 +229,7 @@ public class GeometryValueLawsTests
     public void A_hyperbola_knows_its_foci_branches_and_asymptotes()
     {
         // a = 3, b = 4 about the origin: c = 5, e = 5 / 3
-        var h = new Hyperbola3D(Frame3D.World, 3, 4);
+        var h = new Hyperbola3D(Frame3D.XY, 3, 4);
         Assert.Equal(10, h.FocalDistance, 9);
         Assert.Equal(5.0 / 3, h.Eccentricity, 9);
         Assert.Equal(16.0 / 3, h.SemiLatusRectum, 9);
@@ -248,7 +248,7 @@ public class GeometryValueLawsTests
         Assert.Equal(1, h.ConjugateBranch1().Frame.XDirection.Y, 9);
         Assert.Equal(-1, h.ConjugateBranch2().Frame.XDirection.Y, 9);
 
-        var c = new HyperbolaCurve3D(Frame3D.World, 3, 4);
+        var c = new HyperbolaCurve3D(Frame3D.XY, 3, 4);
         Assert.Equal(10, c.FocalDistance, 9);
         Assert.Equal(5.0 / 3, c.Eccentricity, 9);
         Assert.Equal(16.0 / 3, c.SemiLatusRectum, 9);
@@ -292,7 +292,7 @@ public class GeometryValueLawsTests
     [Fact]
     public void A_parabola_knows_its_focus_and_directrix()
     {
-        var p = new Parabola3D(Frame3D.World, 2);
+        var p = new Parabola3D(Frame3D.XY, 2);
         Same(new Point3D(2, 0, 0), p.Focus);
         Assert.Equal(-2, p.Directrix.Origin.X, 9);
         Assert.Equal(5, p.WithFocalLength(5).FocalLength, 9);
@@ -338,13 +338,13 @@ public class GeometryValueLawsTests
         Assert.Equal(1, flat.WithXAxis(new Axis2D(Point2D.Origin, new Direction2D(0, 1))).XAxis.Direction.Y, 9);
         Assert.Equal(-1, flat.WithYAxis(new Axis2D(Point2D.Origin, new Direction2D(1, 0))).XAxis.Direction.Y, 9);
 
-        var circle = new Circle3D(Frame3D.World, 2);
+        var circle = new Circle3D(Frame3D.XY, 2);
         Assert.True(circle.Contains(new Point3D(2, 0, 0), 1e-9));
         Assert.False(circle.Contains(new Point3D(2, 0, 1), 1e-9));
         Same(P, circle.WithOrigin(P).Origin);
         Assert.Equal(1, circle.WithAxis(Axis3D.XAxis).Axis.Direction.X, 9);
 
-        var curve = new CircleCurve3D(Frame3D.World, 2);
+        var curve = new CircleCurve3D(Frame3D.XY, 2);
         Assert.Equal(0, curve.Eccentricity, 9);
         Assert.Equal(5, curve.WithRadius(5).Radius, 9);
         Assert.Equal(new Circle3D(Other, 2), curve.WithCircle(new Circle3D(Other, 2)).Circle);
@@ -354,7 +354,7 @@ public class GeometryValueLawsTests
     [Fact]
     public void Ellipses_and_hyperbolas_replace_their_parts()
     {
-        var e = new Ellipse3D(Frame3D.World, 3, 2);
+        var e = new Ellipse3D(Frame3D.XY, 3, 2);
         Same(P, e.WithOrigin(P).Origin);
         Assert.Equal(1, e.WithAxis(Axis3D.XAxis).Axis.Direction.X, 9);
 
@@ -364,13 +364,13 @@ public class GeometryValueLawsTests
         Assert.Equal(1, flat.WithXAxis(new Axis2D(Point2D.Origin, new Direction2D(0, 1))).XAxis.Direction.Y, 9);
         Assert.Equal(-1, flat.WithYAxis(new Axis2D(Point2D.Origin, new Direction2D(1, 0))).XAxis.Direction.Y, 9);
 
-        var curve = new EllipseCurve3D(Frame3D.World, 3, 2);
+        var curve = new EllipseCurve3D(Frame3D.XY, 3, 2);
         Assert.Equal(4, curve.WithMajorRadius(4).MajorRadius, 9);
         Assert.Equal(1, curve.WithMinorRadius(1).MinorRadius, 9);
         Assert.Equal(new Ellipse3D(Other, 3, 2), curve.WithEllipse(new Ellipse3D(Other, 3, 2)).Ellipse);
         Assert.Equal(new Ellipse2D(Other2, 3, 2), new EllipseCurve2D(Frame2D.World, 3, 2).WithEllipse(new Ellipse2D(Other2, 3, 2)).Ellipse);
 
-        var h = new Hyperbola3D(Frame3D.World, 3, 4);
+        var h = new Hyperbola3D(Frame3D.XY, 3, 4);
         Same(P, h.WithOrigin(P).Origin);
         Assert.Equal(1, h.WithAxis(Axis3D.XAxis).Axis.Direction.X, 9);
         Assert.Equal(6, h.WithMajorRadius(6).MajorRadius, 9);
@@ -383,7 +383,7 @@ public class GeometryValueLawsTests
         Assert.Equal(1, flatH.WithXAxis(new Axis2D(Point2D.Origin, new Direction2D(0, 1))).XAxis.Direction.Y, 9);
         Assert.Equal(-1, flatH.WithYAxis(new Axis2D(Point2D.Origin, new Direction2D(1, 0))).XAxis.Direction.Y, 9);
 
-        var p = new Parabola3D(Frame3D.World, 2);
+        var p = new Parabola3D(Frame3D.XY, 2);
         Same(P, p.WithOrigin(P).Origin);
         Assert.Equal(1, p.WithAxis(Axis3D.XAxis).Axis.Direction.X, 9);
         Same(new Point3D(4, 5, 6), p.WithFrame(Other).Origin);
@@ -470,8 +470,8 @@ public class GeometryValueLawsTests
         Assert.True(x.IsOpposite(new Axis2D(Point2D.Origin, new Direction2D(-1, 0)), Angle.FromRadians(1e-9)));
 
         Assert.Equal(Math.PI / 2, new Frame3D(Point3D.Origin, Up, Right).AngleTo(new Frame3D(Point3D.Origin, Right, Up)).Radians, 9);
-        Assert.True(Frame3D.World.IsCoplanar(new Frame3D(new Point3D(5, 5, 0), Up, Right), 1e-9, Angle.FromRadians(1e-9)));
-        Assert.False(Frame3D.World.IsCoplanar(Frame, 1e-9, Angle.FromRadians(1e-9)));
+        Assert.True(Frame3D.XY.IsCoplanar(new Frame3D(new Point3D(5, 5, 0), Up, Right), 1e-9, Angle.FromRadians(1e-9)));
+        Assert.False(Frame3D.XY.IsCoplanar(Frame, 1e-9, Angle.FromRadians(1e-9)));
         Assert.Equal(Math.PI / 2, CoordinateSystem.World.AngleTo(new CoordinateSystem(Point3D.Origin, Right, Up)).Radians, 9);
         Assert.True(CoordinateSystem.World.IsCoplanar(new Axis3D(new Point3D(5, 5, 0), new Direction3D(1, 1, 0)), 1e-9, Angle.FromRadians(1e-9)));
         Assert.False(CoordinateSystem.World.IsCoplanar(new Axis3D(new Point3D(5, 5, 1), new Direction3D(1, 1, 0)), 1e-9, Angle.FromRadians(1e-9)));
@@ -514,7 +514,7 @@ public class GeometryValueLawsTests
         Assert.Equal(2, (general * general).TranslationPart.X, 9);
         Assert.Equal(2, general.PreMultiplied(general).TranslationPart.X, 9);
         Assert.Equal(5, general.WithTransform(Transform3D.Translation(new Vector3D(5, 0, 0))).TranslationPart.X, 9);
-        Same(new Point3D(1, 2, 6), GeneralTransform3D.ScaleAlong(Frame3D.World, 2) * new Point3D(1, 2, 3));
+        Same(new Point3D(1, 2, 6), GeneralTransform3D.ScaleAlong(Frame3D.XY, 2) * new Point3D(1, 2, 3));
         Span<double> matrix = stackalloc double[16];
         general.CopyMatrix4x4To(matrix);
         Assert.Equal(1, matrix[3], 9);

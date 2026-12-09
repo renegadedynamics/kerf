@@ -557,8 +557,8 @@ internal partial struct Quaternion3 : IEquatable<Quaternion3>
             IntrinsicYXY => new(2, t, t, f),
             IntrinsicZXZ => new(3, f, t, f),
             IntrinsicZYZ => new(3, t, t, f),
-            YawPitchRoll => new(1, f, f, f), // = IntrinsicZYX
-            _ => new(3, f, t, f), // gp_EulerAngles = IntrinsicZXZ
+            // An undefined number is refused: OCCT took it as gp_EulerAngles (IntrinsicZXZ)
+            _ => throw new KernelArgumentOutOfRangeException(nameof(seq), seq, "Not an Euler sequence."),
         };
     }
 }

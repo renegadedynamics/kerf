@@ -8,7 +8,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
-/// <c>Center</c> and <c>Plane(face)</c> take a planar face's centre in closed form (decision 1894). Each figure here is worked out
+/// <c>Center</c> and <c>Plane(face)</c> take a planar face's center in closed form (decision 1894). Each figure here is worked out
 /// from the geometry by hand, and the integration has to agree to its own tolerance.
 /// </summary>
 public class PlanarCentreTests
@@ -17,12 +17,12 @@ public class PlanarCentreTests
 
     private static void AssertCentre(Face face, double x, double y, double z = 0, double tolerance = 1e-11)
     {
-        Point3D centre = face.Center();
-        Assert.True((centre - new Point3D(x, y, z)).Magnitude <= tolerance, $"{centre.X} {centre.Y} {centre.Z} against {x} {y} {z}");
-        Assert.True((new Plane(face).Origin - centre).Magnitude == 0, "A plane's origin is the centre");
+        Point3D center = face.Center();
+        Assert.True((center - new Point3D(x, y, z)).Magnitude <= tolerance, $"{center.X} {center.Y} {center.Z} against {x} {y} {z}");
+        Assert.True((Frame3D.Of(face).Origin - center).Magnitude == 0, "A plane's origin is the center");
 
         Point3D integrated = face.MassProperties(Dimension.Area, new MassOptions { Tolerance = 1e-9 }).CenterOfMass;
-        Assert.True((integrated - centre).Magnitude <= 1e-7, $"The integration's {integrated.X} {integrated.Y} {integrated.Z} against {centre.X} {centre.Y} {centre.Z}");
+        Assert.True((integrated - center).Magnitude <= 1e-7, $"The integration's {integrated.X} {integrated.Y} {integrated.Z} against {center.X} {center.Y} {center.Z}");
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public class PlanarCentreTests
     public void A_plate_with_a_hole_off_centre_moves_away_from_the_hole()
     {
         // 80 x 60 with a hole of radius 10 at (20, 0): moments about the middle are -(pi 100)(20), over the area 4800 - 100 pi
-        Face face = OneFace(new Rectangle(80, 60) - new Translation(20, 0.0) * new Circle(10));
+        Face face = OneFace(new Rectangle(80, 60) - Placement.Translation(20, 0.0) * new Circle(10));
         double hole = Math.PI * 100;
         AssertCentre(face, -hole * 20 / (4800 - hole), 0);
     }
@@ -54,7 +54,7 @@ public class PlanarCentreTests
     public void A_half_disc_at_four_r_over_three_pi()
     {
         // The half of a circle of radius 9 with y > 0
-        Face face = OneFace(new Circle(9) - new Translation(0, -10.0) * new Rectangle(30, 20));
+        Face face = OneFace(new Circle(9) - Placement.Translation(0, -10.0) * new Rectangle(30, 20));
         AssertCentre(face, 0, 4 * 9 / (3 * Math.PI));
     }
 
@@ -62,18 +62,18 @@ public class PlanarCentreTests
     public void An_l_shape_is_the_two_rectangles_by_area()
     {
         // 10 x 10 less the 6 x 6 at the corner toward +x, +y: (100 (0, 0) - 36 (2, 2)) / 64
-        Face face = OneFace(new Rectangle(10, 10) - new Translation(2, 2.0) * new Rectangle(6, 6));
+        Face face = OneFace(new Rectangle(10, 10) - Placement.Translation(2, 2.0) * new Rectangle(6, 6));
         AssertCentre(face, -72.0 / 64, -72.0 / 64);
     }
 
     [Fact]
     public void Moved_and_turned_it_moves_with_the_face()
     {
-        Face face = OneFace(new Rectangle(80, 60) - new Translation(20, 0.0) * new Circle(10));
+        Face face = OneFace(new Rectangle(80, 60) - Placement.Translation(20, 0.0) * new Circle(10));
         Point3D here = face.Center();
-        var move = new Location(new Plane(new Point3D(1000, -2000, 500), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)));
-        Face moved = face.Moved(move);
-        Point3D expected = (move * new Location(here)).Origin;
+        var move = Placement.FromFrame(Frame3D.At(new Point3D(1000, -2000, 500), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)));
+        Face moved = ((Face)face.Moved(move));
+        Point3D expected = (move * Placement.At(here)).Origin;
         Assert.True((moved.Center() - expected).Magnitude <= 1e-10);
         Assert.Equal(here, ((Face)face.AsShape().Reversed()).Center());
     }

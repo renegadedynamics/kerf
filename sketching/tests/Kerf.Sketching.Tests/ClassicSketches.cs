@@ -9,9 +9,9 @@ namespace Kerf.Sketching.Tests;
 /// </summary>
 internal static class ClassicSketches
 {
-    public static ConstrainedSketch Build(IEnumerable<Func<ConstrainedSketch, ConstrainedSketch>> steps, Plane? plane = null)
+    public static ConstrainedSketch Build(IEnumerable<Func<ConstrainedSketch, ConstrainedSketch>> steps, Frame3D? plane = null)
     {
-        var sketch = new ConstrainedSketch(plane ?? Plane.XY);
+        var sketch = new ConstrainedSketch(plane ?? Frame3D.XY);
         foreach (var step in steps)
             sketch = step(sketch);
         return sketch;
@@ -41,7 +41,7 @@ internal static class ClassicSketches
         ]
     );
 
-    public static ConstrainedSketch RectangleSketch(Plane? plane = null)
+    public static ConstrainedSketch RectangleSketch(Frame3D? plane = null)
     {
         var (entities, constraints) = Rectangle();
         return Build([.. entities, .. constraints], plane);

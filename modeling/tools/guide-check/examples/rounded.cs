@@ -9,7 +9,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
 // Round the outline counter-clockwise: each corner arc from the end of one side to the start of the next
-var rounded = new ConstrainedSketch(Plane.XY)
+var rounded = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(5, 0), new(54, 1)).Arc("br", new(55, 6), new(54, 1), new(60, 6))
     .Line("right", new(60, 6), new(61, 34)).Arc("tr", new(55, 34), new(61, 34), new(55, 40))
     .Line("top", new(55, 40), new(6, 41)).Arc("tl", new(5, 35), new(6, 41), new(0, 35))

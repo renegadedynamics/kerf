@@ -12,7 +12,7 @@ public class PublicMemberDirectTests
         Edge.MakeLine(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0));
 
     // A quarter of the unit circle in XY, from (1, 0) to (0, 1)
-    private static Edge Quarter() => Edge.MakeCircle(1, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
+    private static Edge Quarter() => Edge.MakeCircle(1, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
 
     [Fact]
     public void The_tangent_angle_of_a_line_and_a_quarter_circle()
@@ -50,7 +50,7 @@ public class PublicMemberDirectTests
     public void A_parabola_arc_lies_on_its_parabola_from_its_vertex()
     {
         const double aFocal = 2;
-        Edge aParabola = Edge.MakeParabola(aFocal, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(45));
+        Edge aParabola = Edge.MakeParabola(aFocal, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(45));
         Check.Near(new Point3D(0, 0, 0), aParabola.StartPoint());
         // y^2 = 4 f x, along its length
         foreach (double t in new[] { 0.25, 0.5, 0.75, 1.0 })
@@ -63,14 +63,14 @@ public class PublicMemberDirectTests
     [Fact]
     public void A_hyperbola_arc_lies_on_its_hyperbola()
     {
-        Edge anAlongX = Edge.MakeHyperbola(3, 2, Plane.XY, Angle.FromDegrees(-45), Angle.FromDegrees(45));
+        Edge anAlongX = Edge.MakeHyperbola(3, 2, Frame3D.XY, Angle.FromDegrees(-45), Angle.FromDegrees(45));
         foreach (double t in new[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
         {
             Point3D aP = anAlongX.PositionAt(t);
             Assert.Equal(1, (aP.X * aP.X / 9) - (aP.Y * aP.Y / 4), 6);
         }
         // with the larger radius along y, it opens along y
-        Edge anAlongY = Edge.MakeHyperbola(2, 3, Plane.XY, Angle.FromDegrees(45), Angle.FromDegrees(135));
+        Edge anAlongY = Edge.MakeHyperbola(2, 3, Frame3D.XY, Angle.FromDegrees(45), Angle.FromDegrees(135));
         foreach (double t in new[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
         {
             Point3D aP = anAlongY.PositionAt(t);
@@ -94,17 +94,17 @@ public class PublicMemberDirectTests
     [Fact]
     public void A_box_seen_from_the_front_and_back_has_opposite_normals()
     {
-        Check.Near(new Vector3D(0, -1, 0), Plane.Front.ZDirection);
-        Check.Near(new Vector3D(0, 1, 0), Plane.Back.ZDirection);
-        Check.Near(new Vector3D(1, 0, 0), Plane.Front.XDirection);
-        Check.Near(new Vector3D(-1, 0, 0), Plane.Back.XDirection);
+        Check.Near(new Vector3D(0, -1, 0), Frame3D.XZ.ZDirection);
+        Check.Near(new Vector3D(0, 1, 0), Frame3D.Back.ZDirection);
+        Check.Near(new Vector3D(1, 0, 0), Frame3D.XZ.XDirection);
+        Check.Near(new Vector3D(-1, 0, 0), Frame3D.Back.XDirection);
     }
 
     [Fact]
     public void A_plane_gives_the_frame_it_stands_on()
     {
-        var aPlane = new Plane(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
-        Frame3D aFrame = aPlane.ToFrame3D();
+        var aPlane = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
+        Frame3D aFrame = aPlane;
         Check.Near(new Point3D(1, 2, 3), aFrame.Origin);
         Check.Near(new Vector3D(0, 1, 0), new Vector3D(aFrame.XDirection));
         Check.Near(new Vector3D(0, 0, 1), new Vector3D(aFrame.ZDirection));
@@ -113,37 +113,23 @@ public class PublicMemberDirectTests
     [Fact]
     public void The_location_between_planes_rewrites_coordinates_in_one_as_coordinates_in_the_other()
     {
-        var aFrom = new Plane(new Point3D(1, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
-        var aTo = new Plane(new Point3D(0, 5, 0), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
-        Location aMove = aFrom.LocationBetween(aTo);
+        var aFrom = Frame3D.At(new Point3D(1, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        var aTo = Frame3D.At(new Point3D(0, 5, 0), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
+        Placement aMove = aFrom.PlacementTo(aTo);
         // (1, 0, 0) on the first plane is the world's (2, 0, 0), which on the second plane is (-5, -2, 0)
-        Check.Near(new Point3D(-5, -2, 0), (aMove * new Location(new Point3D(1, 0, 0))).Origin);
+        Check.Near(new Point3D(-5, -2, 0), (aMove * Placement.At(new Point3D(1, 0, 0))).Origin);
         // and between a plane and itself nothing changes
-        Check.Near(new Point3D(1, 2, 3), (aFrom.LocationBetween(aFrom) * new Location(new Point3D(1, 2, 3))).Origin);
-    }
-
-    [Fact]
-    public void A_rotation_order_knows_whether_it_is_extrinsic()
-    {
-        RotationOrder anIntrinsic = Intrinsic.XYZ;
-        Assert.False(anIntrinsic.IsExtrinsic);
-        Assert.Equal(Intrinsic.XYZ, anIntrinsic.Intrinsic);
-        Assert.Null(anIntrinsic.Extrinsic);
-        RotationOrder anExtrinsic = Extrinsic.ZYX;
-        Assert.True(anExtrinsic.IsExtrinsic);
-        Assert.Equal(Extrinsic.ZYX, anExtrinsic.Extrinsic);
-        Assert.Null(anExtrinsic.Intrinsic);
-        Assert.Contains("Extrinsic", anExtrinsic.ToString());
+        Check.Near(new Point3D(1, 2, 3), (aFrom.PlacementTo(aFrom) * Placement.At(new Point3D(1, 2, 3))).Origin);
     }
 
     [Fact]
     public void A_location_list_lists_what_it_was_given_in_order()
     {
-        Location[] aLocations = [new(new Point3D(1, 0, 0)), new(new Point3D(2, 0, 0))];
-        var aList = new LocationList(aLocations);
+        Placement[] aLocations = [Placement.At(new Point3D(1, 0, 0)), Placement.At(new Point3D(2, 0, 0))];
+        var aList = new PlacementList(aLocations);
         Assert.Equal(2, aList.Count);
-        Assert.Equal(2, aList.LocalLocations.Count);
-        Assert.Equal(aList.LocalLocations, aList.Locations);
+        Assert.Equal(2, aList.LocalPlacements.Count);
+        Assert.Equal(aList.LocalPlacements, aList.Placements);
         Check.Near(new Point3D(2, 0, 0), aList[1].Origin);
         Assert.Equal(new[] { 1.0, 2.0 }, aList.Select(l => l.Origin.X));
     }
@@ -151,7 +137,7 @@ public class PublicMemberDirectTests
     [Fact]
     public void Points_and_vectors_project_on_planes_and_lines()
     {
-        var aPlane = new Plane(new Point3D(0, 0, 2), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        var aPlane = Frame3D.At(new Point3D(0, 0, 2), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
         Check.Near(new Point3D(3, 4, 2), new Point3D(3, 4, 5).ProjectToPlane(aPlane));
         Check.Near(new Vector3D(3, 3, 0), new Vector3D(1, 5, 7).ProjectToLine(new Vector3D(1, 1, 0)));
     }

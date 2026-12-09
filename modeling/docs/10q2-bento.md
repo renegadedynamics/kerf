@@ -18,7 +18,7 @@ A position is a `Point3D`, an offset or a computed direction a `Vector3D`, and a
 | `new Vector(point)`, `new Vector(vec)`, `new Vector(dir)` | The value itself |
 | `new Vector([1, 2, 3])`, `new Vector(vertex)`, `vertex.ToVector()` | The constructor; `vertex.Point` |
 | `v.ToPoint3D()`, `v.ToVector3D()`, `v.ToDirection3D()` | `v.ToPoint()`, `p.ToVector()`, `v.ToDirection()` |
-| `a == b`, `Assert.Equal(a, b)`, `HashSet<Vector>`, `Distinct()` on vectors | `a.IsNear(b)` (five places, as before); `PointComparer.Near` for sets. **`==` still compiles and is now exact** |
+| `a == b`, `Assert.Equal(a, b)`, `HashSet<Vector>`, `Distinct()` on vectors | `a.IsNear(b)` (five places, as before; since 0.11 a distance, 1e-5, decision 53001); `PointComparer.Near` for sets (since 0.11 `PointComparer.Rounded`). **`==` still compiles and is now exact** |
 | `v.Length`, `v.Reverse()` | `v.Magnitude`, `v.Reversed()` |
 | `v.Cross(w)`, `v.Dot(w)`, `GetAngle`, `GetSignedAngle`, `ProjectToLine`, `Rotate`, `Round` | The same on `Vector3D` (`Cross`, `Dot`, the angles also on `Direction3D`). `Direction3D.Crossed` is the kernel's, normalised; `Cross` isn't |
 | `p.DistanceToPlane`, `SignedDistanceFromPlane`, `ProjectToPlane`, `Center`, `Intersect(…)` | The same on `Point3D` |

@@ -21,7 +21,7 @@ using Kerf.Modeling;
 using static Kerf.Modeling.Operations;
 
 Part plate = new Box(80, 60, 10);
-plate -= new GridLocations(60, 40, 2, 2) * new Cylinder(5, 10);
+plate -= new GridPlacements(60, 40, 2, 2) * new Cylinder(5, 10);
 Console.WriteLine($"Volume {plate.Volume:F3}");          // 44858.407
 Exporters3D.ExportStep(plate, "plate.step");
 ```
@@ -42,14 +42,13 @@ runs are quick.
 ## 2. The model in five rules
 
 1. **Algebra mode only.** There's no `BuildPart`/`BuildSketch` builder mode. You combine objects with operators:
-   `a + b` (fuse), `a - b` (cut), `a & b` (common). `Location * shape` places a shape; `locations * shape` copies it
-   to each.
+   `a + b` (fuse), `a - b` (cut), `a & b` (common). `placement * shape` places a shape (`Translation(0, 0, 7) * part`, with
+   `using static Kerf.Topology.Placement;`); `placements * shape` copies it to each.
 2. **Shapes never change.** Every operation returns a new shape. `part.Moved(…)`, `part.Rotated(…)`, `WithLabel(…)`
    are copies; there's no `shape.location = …`.
    **Angles are `Angle`s,** never bare numbers: `Angle.FromDegrees(30)` or `Angle.FromRadians(r)` in, `.Degrees` or
-   `.Radians` out (`part.Rotated(Axis.Z, Angle.FromDegrees(30))`, `new Cone(10, 4, 20, Angle.FromDegrees(270))`). An
+   `.Radians` out (`part.Rotated(Axis3D.ZAxis, Angle.FromDegrees(30))`, `new Cone(10, 4, 20, Angle.FromDegrees(270))`). An
    angle reads back exactly in the unit it was made in, and the kernel's and the modelling layer's are the same type.
-   (Until R2, `Location`, `Rotation` and `Plane.Rotated` still take degrees as numbers.)
 3. **Operations that can fail return `Result<T>`.** Every operation in `Operations` that can fail (fillet, chamfer,
    offset, hollow, loft, sweep, extrude, revolve, draft, thicken, split, project, `MakeFace`, `MakeHull`, `Section`,
    `Trace`…), the imports and exports, and a kept `Selector`'s `Apply` return a `Result`; the few that are pure
@@ -64,7 +63,7 @@ runs are quick.
    want to handle it. A question a shape's kind may have no answer to is null, never a throw: a line's `Radius`, a
    solid's `Center(CenterOf.Geometry)`.
 5. **Python names become .NET names:** `fillet` → `Fillet`, `Align.MIN` → `Align.Minimum`, `edges()` → `Edges()`,
-   `sort_by(Axis.Z)` → `OrderBy(Axis.Z)`, `group_by(Axis.Z)[-1]` → `GroupBy(Axis.Z).Last()`. See
+   `sort_by(Axis.Z)` → `OrderBy(Axis3D.ZAxis)`, `group_by(Axis.Z)[-1]` → `GroupBy(Axis3D.ZAxis).Last()`. See
    [name-map.md](name-map.md).
 
 The three object kinds are `Part` (3D), `Sketch` (2D faces) and `Curve` (1D), as in build123d. `part.Shape` is the
@@ -82,14 +81,14 @@ Sketch outline = new Rectangle(50, 20) - new Circle(4);
 Result<Part> bar = Extrude(outline, 8);                 // 7597.876
 
 // A profile on another plane, revolved about Z
-Sketch profile = new Location(Plane.XZ) * new Rectangle(5, 10, align: new Alignment(Align.Minimum, Align.Minimum));
-Result<Part> ring = Revolve(profile.Moved(new Location(new Vector3D(10, 0, 0))), Axis.Z);   // π(15² − 10²)·10
+Sketch profile = Frame3D.XZ * new Rectangle(5, 10, align: new Alignment(Align.Minimum, Align.Minimum));
+Result<Part> ring = Revolve(profile.Moved(Placement.Translation(10, 0, 0)), Axis3D.ZAxis);   // π(15² − 10²)·10
 
 // A loft between sections. It's checked: one whose surface folds back on itself or crosses itself fails
 // (construction.loft-folds; a sweep, construction.sweep-folds), as does a solid whose first or last section isn't planar,
 // which can't be capped (modeling.not-planar)
 Sketch bottom = new Rectangle(20, 20);
-Sketch top = new Location(new Vector3D(0, 0, 30)) * new Circle(6);
+Sketch top = Placement.Translation(0, 0, 30) * new Circle(6);
 Result<Part> loft = Loft([bottom, top]);
 
 // The convex hull of points: one face for each flat side (points closer than 1e-6 count as one)
@@ -97,7 +96,7 @@ Part hull = new ConvexPolyhedron(points);
 Result<Part> checkedHull = MakeConvexPolyhedron(points);   // modeling.hull-failed if the points are flat or too few
 
 // Patterns: spacing first, then counts
-Part plate = new Box(100, 60, 5) - new GridLocations(40, 40, 3, 2) * new Cylinder(3, 5);   // six holes
+Part plate = new Box(100, 60, 5) - new GridPlacements(40, 40, 3, 2) * new Cylinder(3, 5);   // six holes
 ```
 
 **Sections for a smooth loft: one parametrisation for all.** A smooth `Loft` makes its sections compatible by merging
@@ -151,8 +150,8 @@ vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose conne
 `modeling.loft-ring-twisted`.
 
 **Holes into a part: `CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`.** Each takes the part, where each hole
-starts (a location on the part's surface, its Z out of the part, as `face.LocationAt(point)` gives), the hole's sizes
-and, last, its depth. A location gives the hole's **start plane**, through its origin and square to its Z, and its
+starts (a placement on the part's surface, its Z out of the part, as `face.PlacementAt(point)` gives), the hole's sizes
+and, last, its depth. A placement gives the hole's **start plane**, through its origin and square to its Z, and its
 axis, down its −Z; depths (the hole's, a counterbore's) are measured from the start plane. The hole's **start face**
 is the face whose surface passes through the start and which the hole's outline meets there; the start needn't be on
 the face's material, so in the mouth of an existing hole the face round it is the start face. What a hole removes:
@@ -180,7 +179,7 @@ the face's material, so in the mouth of an existing hole the face round it is th
   top, the half or quarter of the hole that is there. A start in a concave corner (the foot of a boss or a riser), or
   where one face runs smoothly into another (unless square to both), has no one face to start on, and fails.
 
-So a hole can be enlarged or counterbored from its own location, tilted or not, and a tube bored out from its end or a
+So a hole can be enlarged or counterbored from its own placement, tilted or not, and a tube bored out from its end or a
 hole widened from inside its bore. Whether a hole misses is decided by what it would remove, not by where its axis
 goes. A head must have a **seat**: a counterbore a flat face of the result in its floor's plane, facing the start,
 within the floor's ring (partly is enough, near an edge); a countersink some of its cone's face, with the hole carrying
@@ -197,7 +196,7 @@ blind hole no deeper than its counterbore or than its countersink's cone). Start
 face, on a torus or a free-form face with some of the part behind the start plane meeting it, or from inside a bore
 too narrow for the hole at its angle, fails too, as above. A start level with a face but over a pocket or an opening
 wider than the hole's outline is on no face, and fails, as a hole placed from the stock's top before the pocket was cut
-will: start it on the face it goes into, the pocket's floor (that face's `LocationAt` gives a location there). A cut
+will: start it on the face it goes into, the pocket's floor (that face's `PlacementAt` gives a placement there). A cut
 that takes away a whole solid of the part (a pin a through hole passes over) or splits one in two
 succeeds with the warning `modeling.hole-changed-solids` in its result's diagnostics.
 
@@ -208,13 +207,13 @@ above its origin, as build123d's does.
 
 ```csharp
 Part plate = new Box(40, 30, 10);                                   // 12000; its top at z = 5
-Location top = new(new Plane(new Point3D(0, 0, 5)));
+Placement top = Placement.Translation(0, 0, 5);
 Result<Part> through = CutHole(plate, [top], 2);                    // 12000 - 40π: right through
 Result<Part> blind = CutHole(plate, [top], 2, depth: 4);            // 12000 - 16π
 Result<Part> bored = CutCounterBoreHole(plate, [top], 2, 4, 3);     // 12000 - 76π
 Result<Part> sunk = CutCounterSinkHole(plate, [top], 2, 4, 90);     // 12000 - 40π - 32π/3
 Result<Part> wider = CutHole(through.Value, [top], 3);              // 12000 - 90π: the hole enlarged from its mouth
-Result<Part> above = CutHole(plate, [new Pos(0, 0, 20)], 2);        // modeling.hole-failed: in the air, 15 from the part
+Result<Part> above = CutHole(plate, [Placement.Translation(0, 0, 20)], 2);        // modeling.hole-failed: in the air, 15 from the part
 Result<Part> deep = CutCounterBoreHole(plate, [top], 2, 4, 11, depth: 15);  // modeling.hole-failed: only 10 thick
 ```
 
@@ -251,7 +250,7 @@ An argument that is wrong on its own (a null, too few points, a missing angle, a
 is still an `ArgumentException`, from the constructor and its `Make…` alike.
 
 Objects are centred by default, as in build123d. `align: new Alignment(Align.Minimum, Align.Minimum, Align.Minimum)` puts the
-minimum corner at the origin; `GridLocations(xSpacing, ySpacing, xCount, yCount)` takes the spacing between
+minimum corner at the origin; `GridPlacements(xSpacing, ySpacing, xCount, yCount)` takes the spacing between
 centres, not the overall size.
 
 Options are records, not keyword arguments:
@@ -331,7 +330,7 @@ Curve divider = new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0));
 Curve tail = new Line(new Point3D(40, 10, 0), new Point3D(50, 10, 0));
 Result<Sketch> regions = MakeRegions([frame, divider, tail]);   // 2 faces: 500 and 300
 // warning modeling.curves-enclose-nothing: 1 curve encloses nothing and was left out: curve 3, from (40, 10, 0) to (50, 10, 0).
-Result<Part> left = Extrude(regions.Value.Faces().OrderBy(Axis.X).First(), 5);   // 2500
+Result<Part> left = Extrude(regions.Value.Faces().OrderBy(Axis3D.XAxis).First(), 5);   // 2500
 
 Result<Sketch> lens = MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, Angle.Zero, Angle.FullTurn),
                                    new CenterArc(new Point3D(12, 0, 0), 10, Angle.Zero, Angle.FullTurn)]);   // 224.700, 224.700, 89.459
@@ -345,7 +344,7 @@ Result<Sketch> lens = MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, Angle
   message gives their ends; a curve part of which bounds a region (a line running on past a frame) isn't named. Edges
   on one line, circle or spline that meet where no other edge does are joined into one.
 - **The plane** is found from the curves, facing up (towards +y in a vertical plane, then +x), or given:
-  `MakeRegions(curves, Plane.XZ)` gives faces whose normal is the plane's. Curves not in it fail with
+  `MakeRegions(curves, Frame3D.XZ)` gives faces whose normal is the plane's. Curves not in it fail with
   `modeling.regions-not-planar`, naming them; curves that enclose nothing fail with `modeling.no-regions`.
 - **Ends meet within the curves' own tolerances** (1e-7 for curves Kerf makes), so a gap of 1e-8 closes and one of
   1e-5 doesn't: the curve that falls short is a tail, and the warning names it.
@@ -361,7 +360,7 @@ using Kerf.Fonts;   // FontStyle, TextAlign
 
 Part plate = new Box(80, 30, 4);
 Sketch label = new Text("KERF 0.5", 10, font: "Liberation Sans", fontStyle: FontStyle.Bold);
-Sketch onTop = label.Moved(new Location(new Vector3D(0, 0, 2)));   // on the plate's top face
+Sketch onTop = label.Moved(Placement.Translation(0, 0, 2));   // on the plate's top face
 Part embossed = plate + Extrude(onTop, 1).Value;                   // 9600 + 129.622 = 9729.622
 Part engraved = plate - Extrude(onTop, -0.5).Value;                // 9600 - 129.622 / 2 = 9535.189
 
@@ -390,12 +389,12 @@ Selections are lists you filter, order and group, with LINQ alongside:
 
 ```csharp
 Part box = new Box(30, 30, 10);
-var topEdges = box.Edges().GroupBy(Axis.Z).Last();       // the four edges at the top
-var vertical = box.Edges().ParallelTo(Axis.Z);           // the four vertical edges
-Face top = box.Faces().OrderBy(Axis.Z).Last();           // the top face
+var topEdges = box.Edges().GroupBy(Axis3D.ZAxis).Last();       // the four edges at the top
+var vertical = box.Edges().ParallelTo(Axis3D.ZAxis);           // the four vertical edges
+Face top = box.Faces().OrderBy(Axis3D.ZAxis).Last();           // the top face
 var circles = part.Edges().Where(GeometryKind.Circle);
 var longest = part.Edges().OrderBy(ShapeKey.Length).Last();
-var near = part.Faces().Between(Axis.Z, 0, 5);
+var near = part.Faces().Between(Axis3D.ZAxis, 0, 5);
 ```
 
 `Where(GeometryKind.…)`, `ParallelTo(…)`, `OrderBy(Axis…)` and `OrderBy(ShapeKey…)`, `GroupBy(…)`, `Between(…)` and
@@ -416,7 +415,7 @@ picks out a feature by how it was made rather than where it is, so it still hold
 ```csharp
 Part block = Extrude(new Rectangle(40, 20), 10).Value;
 var made = block.Faces(Select.New).Value;                  // the four sides and the top, not the profile
-Part holed = block - new Pos(z: 10) * new Cylinder(4, 8);
+Part holed = block - Placement.Translation(z: 10) * new Cylinder(4, 8);
 var rim = holed.Edges(Select.New).Value;                   // the circle the cut made in the top
 Part rounded = Fillet(holed, rim, 1).Value;                // so the round follows the hole
 ```
@@ -462,7 +461,7 @@ the object it made:
 
 ```csharp
 Part plate = new Box(60, 40, 10);
-Part boss = Extrude(new Pos(z: 5) * new Rectangle(20, 10), 8).Value;
+Part boss = Extrude(Placement.Translation(z: 5) * new Rectangle(20, 10), 8).Value;
 Part joined = plate + boss;
 Part rounded = Fillet(joined, joined.EdgesMadeBy(boss).Value.Where(e => e.Center().Z > 12.9), 1).Value;
 var bosses = rounded.FacesMadeBy(boss).Value;                                   // its four walls and its top, trimmed
@@ -489,8 +488,8 @@ combined it:
   none of the result, which is an answer: an empty list.
 - **Extrude, Revolve, Loft, Sweep and Thicken** make everything of their result, the profile's own face too.
 - **Mirror and patterns** make their copies, each remembering what it copies: `MadeByIncluding.Copies` adds the copies
-  of what the step made. `Mirror(part, plane)` and `locations * part` (a list of locations, even of one) copy;
-  `location * part` moves, and `part.Mirror(plane)` transforms, and what they move stays its maker's.
+  of what the step made. `Mirror(part, frame)` and `placements * part` (a list of placements, even of one) copy;
+  `placement * part` moves, and `part.Mirror(plane)` transforms, and what they move stays its maker's.
 - **A face merged from the faces of two steps** (a boss flush with a plate's side) is left out and said, as the warning
   `modeling.made-by-shared` carrying it; `MadeByIncluding.Shared` includes it.
 
@@ -515,7 +514,7 @@ of each operand that meet there. So a selection can be kept as "the face made fr
 still finds the face when the sketch is edited and the part rebuilt:
 
 ```csharp
-Sketch slot = new Rectangle(20, 10) + new Pos(10, 0) * new Circle(5);
+Sketch slot = new Rectangle(20, 10) + Placement.Translation(10, 0) * new Circle(5);
 Edge arc = slot.Edges().Single(e => e.GeometryKind == GeometryKind.Circle);
 Part part = Extrude(slot, 5).Value;
 Part rounded = Fillet(part, part.Edges().Where(e => e.Center().Z > 4.9), 0.5).Value;
@@ -545,7 +544,7 @@ whole chain; for a round on a copy, asked of the original, both give the origina
 
 ```csharp
 Part box = new Box(10, 10, 10);
-var copies = new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * box;
+var copies = new PlacementList(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * box;
 Part row = box + copies[1];
 // The edges along the front of a part's top, from left to right
 List<Edge> Fronts(Part p) => [.. p.Edges().Where(e => e.Center().Y < -4.9 && e.Center().Z > 4.9).OrderBy(e => e.Center().X)];
@@ -578,8 +577,8 @@ kind.
 ```csharp
 Part box = new Box(30, 30, 10);
 IReadOnlyList<Selector> forOne = Selector.For(box, box.Edges()[0]);       // up to three, cheapest first
-var forTop = Selector.For(box, box.Edges().GroupBy(Axis.Z).Last().Upcast());
-Console.WriteLine(forTop[0]);                                             // Edges().GroupBy(Axis.Z).Last()
+var forTop = Selector.For(box, box.Edges().GroupBy(Axis3D.ZAxis).Last().Upcast());
+Console.WriteLine(forTop[0]);                                             // Edges().GroupBy(Axis3D.ZAxis).Last()
 ShapeList<Shape> again = forTop[0].Apply(new Box(40, 30, 12)).Value;      // the top edges of a bigger box
 ```
 
@@ -587,7 +586,7 @@ Every selector returned has been applied to the shape and selects exactly the pi
 to `maxSteps` steps (3 by default) does. They come cheapest first: each step costs 4, plus 0 for a group at an end of
 the X, Y or Z axis, 1 for a filter by type or direction, 2 for the smallest or largest area, length, radius or volume,
 5 and more for a group further in, and 12 for the nearest or furthest from the origin. So two end groups
-(`GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()`) come before an inner group (`GroupBy(Axis.X)[5]`), which a new
+(`GroupBy(Axis3D.ZAxis).Last().GroupBy(Axis3D.XAxis).First()`) come before an inner group (`GroupBy(Axis3D.XAxis)[5]`), which a new
 feature can move, and anything of end groups and filters before the distance from the origin, which moving the part
 changes.
 
@@ -598,11 +597,11 @@ A selector's steps are `Selector.Step` values, one for each selection that takes
 (`OrderByDistanceTo`). Each writes itself as the call it stands for, so a selector's text is C#:
 
 ```csharp
-var pocketFloor = new Selector(ShapeKind.Edge, [new Selector.OfConvexity(Convexity.Concave), new Selector.Between(Axis.Z, 0, 5)]);
-Console.WriteLine(pocketFloor);                       // Edges().Where(Convexity.Concave).Between(Axis.Z, 0, 5)
+var pocketFloor = new Selector(ShapeKind.Edge, [new Selector.OfConvexity(Convexity.Concave), new Selector.Between(Axis3D.ZAxis, 0, 5)]);
+Console.WriteLine(pocketFloor);                       // Edges().Where(Convexity.Concave).Between(Axis3D.ZAxis, 0, 5)
 ```
 
-The one difference: a group step whose index is past the groups there are (`GroupBy(Axis.Y)[40]`) selects nothing,
+The one difference: a group step whose index is past the groups there are (`GroupBy(Axis3D.YAxis)[40]`) selects nothing,
 where its text, run, throws as an index past a list's end does. A step that can't measure what it is given (the length
 of a cylindrical face) fails with `modeling.selector-not-applicable`, naming the step and the shapes.
 
@@ -676,9 +675,9 @@ can't be built yet, as does a vertex of four or more chamfered edges, such as a 
 ```csharp
 var cube = new Box(10, 10, 10);
 Part octahedron = Chamfer(cube, cube.Edges(), 5).Value;                         // 4/3 · 5³ = 166.667
-Part hipped = Chamfer(cube, cube.Edges().GroupBy(Axis.Z).Last(), 5).Value;      // 500 + 100 · 5/3 = 666.667
+Part hipped = Chamfer(cube, cube.Edges().GroupBy(Axis3D.ZAxis).Last(), 5).Value;      // 500 + 100 · 5/3 = 666.667
 Part hex = Extrude(new RegularPolygon(5, 6), 8).Value;
-double most = hex.FindMaximumChamferDistance(hex.Edges().GroupBy(Axis.Z).Last()).Value;        // 4.330127019, the apothem
+double most = hex.FindMaximumChamferDistance(hex.Edges().GroupBy(Axis3D.ZAxis).Last()).Value;        // 4.330127019, the apothem
 ```
 
 Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
@@ -778,8 +777,8 @@ refused, saying why:
 
 ```csharp
 Part block = new Box(40, 30, 30);
-Part body = Fillet(block, block.Edges().ParallelTo(Axis.Z), 1.7).Value;
-var end = body.Edges().GroupBy(Axis.Z).Last();
+Part body = Fillet(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1.7).Value;
+var end = body.Edges().GroupBy(Axis3D.ZAxis).Last();
 Result<Part> refused = Chamfer(body, end, 3);                        // longer than the 1.7 corners
 Result<Part> past = Chamfer(body, end, 3, options: new ChamferOptions { TightCorners = TightCorners.Collapse });   // 35336.538
 ```
@@ -809,7 +808,7 @@ refused with an `ArgumentOutOfRangeException`.
 
 ```csharp
 Sketch square = new Rectangle(10, 10);
-Sketch circle = new Location(new Vector3D(0, 0, 10)) * new Circle(4);
+Sketch circle = Placement.Translation(0, 0, 10) * new Circle(4);
 Part loft = Loft([square, circle]).Value;
 var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = TimeSpan.FromMinutes(2) });
 var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = Timeout.InfiniteTimeSpan });
@@ -826,10 +825,10 @@ fillet instead.
 
 ```csharp
 Part block = new Box(30, 20, 10);
-Part rounded = Fillet(block, block.Edges().GroupBy(Axis.Z).Last(), 2).Value;
-Result<Part> runsOn = Chamfer(rounded, rounded.Edges().ParallelTo(Axis.Z), 1);       // fails: fillet.tangent-end
-Part first = Chamfer(block, block.Edges().ParallelTo(Axis.Z), 1).Value;
-Part then = Fillet(first, first.Edges().GroupBy(Axis.Z).Last(), 2).Value;          // builds
+Part rounded = Fillet(block, block.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
+Result<Part> runsOn = Chamfer(rounded, rounded.Edges().ParallelTo(Axis3D.ZAxis), 1);       // fails: fillet.tangent-end
+Part first = Chamfer(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1).Value;
+Part then = Fillet(first, first.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;          // builds
 ```
 
 ## 6. Results, failures and warnings
@@ -967,7 +966,7 @@ var m = result.Value;                                            // Positions, N
 
 ```csharp
 Part rod = new Cylinder(10, 40);
-Part pin = Fillet(rod, rod.Edges().GroupBy(Axis.Z).Last(), 0.3).Value;
+Part pin = Fillet(rod, rod.Edges().GroupBy(Axis3D.ZAxis).Last(), 0.3).Value;
 var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = Angle.FromRadians(0.5), IsRelative = true });
 foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning mesh.deflection-exceeded: Face 2 is … 1.032 times the deflection
 ```
@@ -1089,7 +1088,7 @@ Result written = new ExportDxf(unit: Unit.Millimeter)
     .WithLayer("cut", ColorIndex.Red)
     .WithLayer("engrave", ColorIndex.Blue, lineWeight: 0.25)
     .WithShape(new Rectangle(50, 20) - new Circle(4), "cut")
-    .WithShape(new Pos(18, 0) * new Circle(2), "engrave")
+    .WithShape(Placement.Translation(18, 0) * new Circle(2), "engrave")
     .Write("plate.dxf");
 
 // A drawing: the visible lines on "visible", the hidden ones on "hidden" (grey, dashed)
@@ -1202,8 +1201,8 @@ int[] sizes = [40, 50, 60, 70];
 // Each part built and written on a thread of its own
 Parallel.ForEach(sizes, size =>
 {
-    Part plate = new Box(size, 30, 8) - new GridLocations(size / 2.0, 15, 2, 2) * new Cylinder(3, 8);
-    Part part = Fillet(plate, plate.Edges().GroupBy(Axis.Z).Last(), 1.5).Value;
+    Part plate = new Box(size, 30, 8) - new GridPlacements(size / 2.0, 15, 2, 2) * new Cylinder(3, 8);
+    Part part = Fillet(plate, plate.Edges().GroupBy(Axis3D.ZAxis).Last(), 1.5).Value;
     Exporters3D.ExportStep(part, $"plate-{size}.step");
 });
 
@@ -1326,7 +1325,7 @@ it was built and checked with as the least it takes; to use a later Kerf.Modelin
 
 ### The model
 
-A `ConstrainedSketch` is an immutable value in a `Plane` (`Plane.XY` if none is given): each method adds or changes
+A `ConstrainedSketch` is an immutable value in a `Frame3D` (`Frame3D.XY` if none is given): each method adds or changes
 something and returns a new sketch, leaving the old one as it was, so a sketch can be kept, shared between threads and
 built on. Coordinates are the plane's local x and y, in millimetres, written `new(x, y)` (a `Point2D`); angles are
 degrees, counter-clockwise seen from the plane's normal. The positions you give are where things are **drawn**: the
@@ -1393,7 +1392,7 @@ Each is a method named for it, taking its own id first, then the ids it concerns
 `Solve()` gives a `Result<SketchSolution>`. Here a 40 × 20 rectangle, drawn roughly, fully constrained:
 
 ```csharp
-var sketch = new ConstrainedSketch(Plane.XY)
+var sketch = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(0, 0), new(38, 1))
     .Line("right", new(38, 1), new(39, 19))
     .Line("top", new(39, 19), new(1, 21))
@@ -1446,7 +1445,7 @@ Part plate = Extrude(face, 5).Value;                                   // 4000
 A plate with a hole, placed by dimensions, gives two loops, which is `MakeRegions`' work:
 
 ```csharp
-static ConstrainedSketch Plate(Plane plane) => new ConstrainedSketch(plane)
+static ConstrainedSketch Plate(Frame3D frame) => new ConstrainedSketch(frame)
     .Line("bottom", new(0, 0), new(38, 1)).Line("right", new(38, 1), new(39, 19))
     .Line("top", new(39, 19), new(1, 21)).Line("left", new(1, 21), new(0, 0))
     .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")
@@ -1458,14 +1457,14 @@ static ConstrainedSketch Plate(Plane plane) => new ConstrainedSketch(plane)
     .HorizontalDistance("holeX", "bottom.start", "hole.center", 20)
     .VerticalDistance("holeY", "bottom.start", "hole.center", 10);
 
-SketchSolution solution = Plate(Plane.XY).Solve().Value;
+SketchSolution solution = Plate(Frame3D.XY).Solve().Value;
 Result<Sketch> regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge));   // 721.460 (the plate), 78.540 (the hole)
 Part plate = Extrude(regions.Value.Faces()[0], 5).Value;                              // 3607.301
 // MakeFace refuses the same edges: modeling.curves-left-out, the hole being a second loop
 
-SketchSolution upright = Plate(Plane.XZ).Solve().Value;
+SketchSolution upright = Plate(Frame3D.XZ).Solve().Value;
 Point3D corner = upright.GlobalPoint("top.start");    // (40, 0, 20): the same numbers, in the XZ plane
-Result<Sketch> uprightRegions = MakeRegions(upright.Edges().Select(e => (Shape)e.Edge), Plane.XZ);
+Result<Sketch> uprightRegions = MakeRegions(upright.Edges().Select(e => (Shape)e.Edge), Frame3D.XZ);
 ```
 
 **Kerf.Sketching has no construction geometry the solve moves:** every line, circle, arc, ellipse and spline is an
@@ -1478,7 +1477,7 @@ you give `MakeFace`, by id (the hexagon below), or give everything to `MakeRegio
 its right side and the left one down its left:
 
 ```csharp
-var slot = new ConstrainedSketch(Plane.XY)
+var slot = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(1, -4), new(29, -5))
     .Arc("right", new(31, 1), new(29, -5), new(30, 6))
     .Line("top", new(30, 6), new(0, 4))
@@ -1498,7 +1497,7 @@ var slot = new ConstrainedSketch(Plane.XY)
 **An L bracket,** with driven dimensions, then one made to drive:
 
 ```csharp
-var bracket = new ConstrainedSketch(Plane.XY)
+var bracket = new ConstrainedSketch(Frame3D.XY)
     .Line("base", new(0, 0), new(58, 1)).Line("toe", new(58, 1), new(59, 11))
     .Line("ledge", new(59, 11), new(11, 9)).Line("wall", new(11, 9), new(9, 39))
     .Line("cap", new(9, 39), new(1, 41)).Line("back", new(1, 41), new(0, 0))
@@ -1521,7 +1520,7 @@ SketchSolution taller = solution.Sketch.AsDriven("height").WithValue("inside", 5
 The circle only guides the corners, so it is left out of the face:
 
 ```csharp
-var hexagon = new ConstrainedSketch(Plane.XY)
+var hexagon = new ConstrainedSketch(Frame3D.XY)
     .Circle("pitch", new(0, 0), 19)
     .Line("s1", new(-9, -18), new(11, -17)).Line("s2", new(11, -17), new(21, 1))
     .Line("s3", new(21, 1), new(10, 18)).Line("s4", new(10, 18), new(-11, 17))
@@ -1546,7 +1545,7 @@ Sketch face = MakeFace(solution.Edges().Where(e => e.Id != "pitch").Select(e => 
 since a sketch is a value like any other:
 
 ```csharp
-var rounded = new ConstrainedSketch(Plane.XY)
+var rounded = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(5, 0), new(54, 1)).Arc("br", new(55, 6), new(54, 1), new(60, 6))
     .Line("right", new(60, 6), new(61, 34)).Arc("tr", new(55, 34), new(61, 34), new(55, 40))
     .Line("top", new(55, 40), new(6, 41)).Arc("tl", new(5, 35), new(6, 41), new(0, 35))
@@ -1578,7 +1577,7 @@ freedoms. Here an elliptical slot, two half-ellipses 6 across and 5 up joined by
 minor axes:
 
 ```csharp
-var slot = new ConstrainedSketch(Plane.XY)
+var slot = new ConstrainedSketch(Frame3D.XY)
     .EllipseArc("right", new(20.4, 0.3), new(26.2, 0.1), 4.8, new(20.2, -5.1), new(19.8, 5.2))
     .Line("top", new(19.8, 5.2), new(0.3, 4.8))
     .EllipseArc("left", new(0.2, -0.1), new(-5.7, 0.4), 5.3, new(0.3, 4.8), new(-0.2, -4.9))
@@ -1629,7 +1628,7 @@ Its edge is the kernel's B-spline of the same control points, knots and degree, 
 control points 10 above its ends, with a point on it halfway across:
 
 ```csharp
-var sketch = new ConstrainedSketch(Plane.XY)
+var sketch = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(0, 0), new(39, 1))
     .Line("right", new(39, 1), new(40, 19))
     .Spline("top", [new(40, 19), new(41, 31), new(-1, 29), new(1, 21)])
@@ -1745,7 +1744,7 @@ var frame = withoutHeight.Solve(new SketchSolveOptions { Drag = [new SketchDrag(
 To sketch on a face of a part, lined up with its edges, project them into the sketch. A projected vertex, edge or point is
 **reference geometry**: fixed where it was projected, never moved by the solve, counting no freedoms, and left out of
 `Edges()`, but referred to by constraints as any entity is, by the id you give it. `ConstrainedSketch.OnFace(face)` is a
-sketch in a planar face's plane, `new Plane(face)`.
+sketch in a planar face's plane, `Frame3D.Of(face)`.
 
 | Projected | Becomes |
 |---|---|
@@ -1758,11 +1757,11 @@ sketch in a planar face's plane, `new Plane(face)`.
 A ring about a plate's hole and a tab in its corner, placed by the projected edges alone, then extruded onto the plate:
 
 ```csharp
-Shape plate = Solid.MakeBox(40, 30, 10).Cut(Solid.MakeCylinder(4, 10, Plane.XY.WithOrigin(new Point3D(20, 15, 0))));
-Face top = plate.Faces().OrderBy(Axis.Z).Last();
-Edge rim = plate.Edges().Where(GeometryKind.Circle).OrderBy(Axis.Z).First();   // the hole's rim, underneath
-Edge back = top.Edges().Where(GeometryKind.Line).OrderBy(Axis.Y).Last();
-Edge right = top.Edges().Where(GeometryKind.Line).OrderBy(Axis.X).Last();
+Shape plate = Solid.MakeBox(40, 30, 10).Cut(Solid.MakeCylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))));
+Face top = plate.Faces().OrderBy(Axis3D.ZAxis).Last();
+Edge rim = plate.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis).First();   // the hole's rim, underneath
+Edge back = top.Edges().Where(GeometryKind.Line).OrderBy(Axis3D.YAxis).Last();
+Edge right = top.Edges().Where(GeometryKind.Line).OrderBy(Axis3D.XAxis).Last();
 
 var sketch = ConstrainedSketch.OnFace(top)                                  // origin at the face's centre, (20, 15, 10)
     .Project("hole", rim).Project("back", back).Project("right", right)
@@ -1779,7 +1778,7 @@ var sketch = ConstrainedSketch.OnFace(top)                                  // o
 
 SketchSolution solution = sketch.Solve().Value;          // DegreesOfFreedom 0; a.end at (40, 30, 10) in space
 // solution.Edges(): outer, inner, a, b, c, dd (Edges(includeReferences: true) adds the three projected)
-Sketch regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Plane).Value;   // 50, 50.265, 150.796
+Sketch regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Frame).Value;   // 50, 50.265, 150.796
 var ring = regions.Faces().Single(f => Math.Abs(f.Area - 48 * Math.PI) < 1e-6);
 var tab = regions.Faces().Single(f => Math.Abs(f.Area - 50) < 1e-6);
 Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                                       // 12501.327, one solid
@@ -1810,7 +1809,11 @@ Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                        
 - **`Shape` is ambiguous** if another library you use has one: Kerf's is `Kerf.Topology.Shape`.
 - **Points and vectors are different types.** `new Point3D(x, y, z)` for a position, `new Vector3D(x, y, z)` for an
   offset or direction; tuples don't convert.
-- **`==` on points is exact.** Use `a.IsNear(b)` to compare with a tolerance.
+- **`==` on points, placements, frames and axes is exact.** `a.IsNear(b)` is the tolerant test: positions within a
+  distance (`Constants.NearTolerance`, 1e-5, or the tolerance given), directions within an angle
+  (`Constants.NearAngularTolerance`, 1e-5 radians), so 1.0000049999 and 1.0000050001 are near. It isn't an equality and
+  can't key a set: `PointComparer.Rounded` and `PlacementComparer.Rounded` key a set or a dictionary by the components
+  rounded to five decimal places.
 - **A fillet, chamfer or draft takes its part first:** `Fillet(part, edges, r)`. The forms without it, which found the
   part from where the edges were selected and failed once a LINQ step had lost that, are gone in 0.10.
 - **Edges, faces or vertices from another copy of the part.** A selection belongs to the shape it was taken from: an
@@ -1840,7 +1843,7 @@ export_step(p.part, "part.step")
 ```csharp
 // Kerf.Modeling
 Part box = new Box(30, 30, 10);
-Part part = Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+Part part = Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
 Exporters3D.ExportStep(part, "part.step");
 ```
 

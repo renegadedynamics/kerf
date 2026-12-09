@@ -1168,6 +1168,16 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     /// <summary>A hash consistent with exact equality, so values that differ only by rounding hash differently.</summary>
     public override readonly int GetHashCode() => HashCode.Combine(_scale, _shape, _matrix, _loc);
 
+    /// <summary>
+    /// True when the two transform every point alike, exactly: the same scale, matrix and translation, whatever form
+    /// (<c>gp_TrsfForm</c>) each was built with, so a zero rotation is the identity's value (unit R2, decision 45011).
+    /// </summary>
+    internal readonly bool ValueEquals(in Transform3D other)
+        => _scale.Equals(other._scale) && _matrix.Equals(other._matrix) && _loc.Equals(other._loc);
+
+    /// <summary>A hash consistent with <see cref="ValueEquals"/>: of the scale, matrix and translation, not the form.</summary>
+    internal readonly int ValueHashCode() => HashCode.Combine(_scale, _matrix, _loc);
+
     /// <summary>Exact equality: no tolerance is applied.</summary>
     public static bool operator ==(in Transform3D left, in Transform3D right) => left.Equals(right);
 

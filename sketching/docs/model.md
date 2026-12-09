@@ -5,12 +5,12 @@ equations each constraint becomes are in [equations.md](equations.md); the solve
 
 ## A sketch is a value
 
-`ConstrainedSketch` holds a `Plane` (`Plane.XY` if none is given), its entities and its constraints, each in the order
+`ConstrainedSketch` holds a `Frame3D` (`Frame3D.XY` if none is given), its entities and its constraints, each in the order
 they were added. Every method returns a new sketch and leaves the old one as it was (decision 2039), so a sketch can be
 kept, compared, shared between threads and built on:
 
 ```csharp
-var sketch = new ConstrainedSketch(Plane.XY)
+var sketch = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(0, 0), new(38, 1))
     .Horizontal("level", "bottom")
     .Length("width", "bottom", 40);
@@ -76,7 +76,7 @@ entity (`Coincident`, `On`, `Distance`, `Tangent`, `Concentric`, `Collinear` and
 | An elliptical edge | `Project(id, edge)` | a fixed `SketchEllipse` or `SketchEllipseArc`: itself if parallel to the plane; at an angle, the ellipse its conjugate semi-diameters project to |
 | Several edges | `ProjectEdges(prefix, edges)` | each as above, with the ids `prefix0`, `prefix1`… in the order given |
 
-- **`ConstrainedSketch.OnFace(face, xDir)`** is a sketch in a planar face's plane, `new Plane(face, xDir)`: at the face's
+- **`ConstrainedSketch.OnFace(face, xDir)`** is a sketch in a planar face's plane, `Frame3D.Of(face, xDir)`: at the face's
   centre of mass, normal to it (outwards from a solid), x along its surface's x direction. `OnFace(top).ProjectEdges("top", top.Edges())`
   projects its boundary.
 - **What degenerates is kept, and said:** a straight edge seen end-on (projected no longer than the tolerance) is a point;
@@ -212,7 +212,7 @@ what is held to a copy can move its original, and a dimension on a copy can set 
 
 **With a value, a dimension drives:** it is an equation. **Without one, it is driven:** it only measures, after the
 solve (`SketchSolution.DrivenValues`, in the order the dimensions were added), and never over-constrains.
-`WithValue(id, value)` makes a dimension drive with that value (millimetres, or an `Angle` for an angle's; a number given
+`WithValue(id, value)` makes a dimension drive with that value (millimeters, or an `Angle` for an angle's; a number given
 for an angle's is refused); `AsDriven(id)` makes it driven. `Measure(id)` on a solution measures any dimension, driving
 or driven: a `SketchMeasure` holding a `Distance` or an `Angle`. Angles are `Kerf.Geometry.Angle`, and the solver works in
 their degrees (decision 41005).

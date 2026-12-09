@@ -32,11 +32,11 @@ public static partial class SketchingDiagnostics
 
 /// <summary>A dimension's value, measured on the solved geometry: a distance or an angle, the other null.</summary>
 /// <param name="Id">The dimension's id.</param>
-/// <param name="Distance">A distance, length, radius or diameter in millimetres (never negative); null for an angle.</param>
+/// <param name="Distance">A distance, length, radius or diameter in millimeters (never negative); null for an angle.</param>
 /// <param name="Angle">An angle, in (-180°, 180°], or a sweep, in [0°, 360°), held in degrees as the solver measures it; null for a distance.</param>
 public sealed record SketchMeasure(string Id, double? Distance, Kerf.Geometry.Angle? Angle)
 {
-    // The solver's number for a constraint: degrees for an angle's, millimetres otherwise
+    // The solver's number for a constraint: degrees for an angle's, millimeters otherwise
     internal static SketchMeasure Of(SketchConstraint constraint, double value)
         => constraint.IsAngular ? new(constraint.Id, null, Kerf.Geometry.Angle.FromDegrees(value)) : new(constraint.Id, value, null);
 }
@@ -85,7 +85,7 @@ public sealed partial class SketchSolution
     public ConstrainedSketch Sketch { get; }
 
     /// <summary>The sketch's plane.</summary>
-    public Plane Plane => Sketch.Plane;
+    public Frame3D Frame => Sketch.Frame;
 
     /// <summary>Every entity, solved, in the order they were added.</summary>
     public ImmutableArray<SketchEntity> Entities => Sketch.Entities;
@@ -123,7 +123,7 @@ public sealed partial class SketchSolution
 
     /// <summary>A point's solved position in space, on the sketch's plane.</summary>
     /// <exception cref="ArgumentException"><paramref name="point"/> names no point.</exception>
-    public Point3D GlobalPoint(string point) => Global(Plane, Sketch.Position(point));
+    public Point3D GlobalPoint(string point) => Global(Frame, Sketch.Position(point));
 
     /// <summary>
     /// A dimension's value measured on the solved geometry, driving or driven: a distance, length, radius or diameter in
@@ -187,16 +187,16 @@ public sealed partial class SketchSolution
         switch (entity)
         {
             case SketchLine line:
-                return Kerf.Topology.Edge.MakeLine(Global(Plane, line.Start), Global(Plane, line.End));
+                return Kerf.Topology.Edge.MakeLine(Global(Frame, line.Start), Global(Frame, line.End));
             case SketchCircle circle:
-                return Kerf.Topology.Edge.MakeCircle(circle.Radius, Plane.WithOrigin(Global(Plane, circle.Center)));
+                return Kerf.Topology.Edge.MakeCircle(circle.Radius, Frame.WithOrigin(Global(Frame, circle.Center)));
             case SketchEllipse ellipse:
                 return MakeEllipse(ellipse, null);
             case SketchEllipseArc ellipseArc:
                 return MakeEllipse(ellipseArc, ellipseArc);
             case SketchSpline spline:
                 // The kernel's B-spline of the same control points, knots and degree: the same curve (unit 19D2)
-                return Kerf.Topology.Edge.MakeBSpline(spline.ControlPoints.Select(p => Global(Plane, p)), spline.Knots, spline.Degree);
+                return Kerf.Topology.Edge.MakeBSpline(spline.ControlPoints.Select(p => Global(Frame, p)), spline.Knots, spline.Degree);
             default:
             {
                 // Through the middle of the counter-clockwise arc: the centre plus the radius along the chord's clockwise
@@ -205,7 +205,7 @@ public sealed partial class SketchSolution
                 double qx = arc.End.X - arc.Start.X, qy = arc.End.Y - arc.Start.Y;
                 double chord = Math.Sqrt(qx * qx + qy * qy), r = arc.Radius;
                 var middle = new Point2D(arc.Center.X + r * qy / chord, arc.Center.Y - r * qx / chord);
-                return Kerf.Topology.Edge.MakeThreePointArc(Global(Plane, arc.Start), Global(Plane, middle), Global(Plane, arc.End));
+                return Kerf.Topology.Edge.MakeThreePointArc(Global(Frame, arc.Start), Global(Frame, middle), Global(Frame, arc.End));
             }
         }
     }
@@ -217,8 +217,8 @@ public sealed partial class SketchSolution
     {
         double mx = ellipse.MajorAxisEnd.X - ellipse.Center.X, my = ellipse.MajorAxisEnd.Y - ellipse.Center.Y;
         double a = Math.Sqrt(mx * mx + my * my), b = ellipse.MinorRadius;
-        var xDir = Plane.XDirection * (mx / a) + Plane.YDirection * (my / a);
-        var plane = new Plane(Global(Plane, ellipse.Center), xDir, Plane.ZDirection);
+        var xDir = Frame.XDirection * (mx / a) + Frame.YDirection * (my / a);
+        var plane = Frame3D.At(Global(Frame, ellipse.Center), xDir, Frame.ZDirection);
         if (arc is null)
             return Kerf.Topology.Edge.MakeEllipse(a, b, plane);
         return Kerf.Topology.Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(Parameter(arc.Start)), Angle.FromDegrees(Parameter(arc.End)));
@@ -231,5 +231,5 @@ public sealed partial class SketchSolution
         }
     }
 
-    private static Point3D Global(Plane plane, Point2D p) => plane.FromLocalCoordinates(new Point3D(p.X, p.Y, 0));
+    private static Point3D Global(Frame3D plane, Point2D p) => plane.FromLocalCoordinates(new Point3D(p.X, p.Y, 0));
 }

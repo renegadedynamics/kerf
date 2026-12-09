@@ -20,34 +20,34 @@ internal static class ExportTolerances
     /// <summary>The writers' mark: Kerf.Modeling, as STEP's originating system.</summary>
     public const string Producer = "Kerf.Modeling";
 
-    /// <summary>The modelling layer's STEP options where none are given: millimetres, with pcurves, average precision.</summary>
+    /// <summary>The modeling layer's STEP options where none are given: millimeters, with pcurves, average precision.</summary>
     public static readonly StepWriteOptions Step = new();
 
-    /// <summary>The modelling layer's STL options where none are given: binary, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
+    /// <summary>The modeling layer's STL options where none are given: binary, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
     public static readonly StlWriteOptions Stl = new() { LinearDeflection = Tolerance, AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
 
-    /// <summary>The modelling layer's glTF options where none are given: JSON, from millimetres, to 0.01 mm and 0.1 radians,
+    /// <summary>The modeling layer's glTF options where none are given: JSON, from millimeters, to 0.01 mm and 0.1 radians,
     /// marked "Kerf.Modeling".</summary>
     public static readonly GltfWriteOptions Gltf = new() { Binary = false, LinearDeflection = Tolerance, AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
 
-    /// <summary>The modelling layer's 3MF options where none are given: millimetres, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
+    /// <summary>The modeling layer's 3MF options where none are given: millimeters, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
     public static readonly ThreeMfWriteOptions ThreeMf = new() { LinearDeflection = Tolerance, AngularDeflection = Angle.FromRadians(AngleRadians), Producer = Producer };
 
     /// <summary>
-    /// The modelling layer's shapes are in millimetres: a write option's <c>Unit</c> is the shapes' unit, so it must be
-    /// millimetres here; the file's unit is <c>FileUnit</c>.
+    /// The modeling layer's shapes are in millimeters: a write option's <c>Unit</c> is the shapes' unit, so it must be
+    /// millimeters here; the file's unit is <c>FileUnit</c>.
     /// </summary>
-    /// <exception cref="ArgumentException">The unit isn't millimetres.</exception>
+    /// <exception cref="ArgumentException">The unit isn't millimeters.</exception>
     public static void Millimetres(LengthUnit unit, string name)
     {
         if (unit != LengthUnit.Millimeter)
         {
-            throw new ArgumentException($"Kerf.Modeling's shapes are in millimetres, so {name}.Unit must be Millimeter; to write the file in {unit}, set FileUnit (before 0.11, Unit was the file's unit).", name);
+            throw new ArgumentException($"Kerf.Modeling's shapes are in millimeters, so {name}.Unit must be Millimeter; to write the file in {unit}, set FileUnit (before 0.11, Unit was the file's unit).", name);
         }
     }
 
     /// <summary>
-    /// The options as the modelling layer writes with them: a field left unset (null) is the modelling layer's, as before
+    /// The options as the modeling layer writes with them: a field left unset (null) is the modeling layer's, as before
     /// 0.11 (the owner's ruling, 8 December 2026): <see cref="Tolerance"/>, <see cref="AngleRadians"/>, <see cref="Producer"/>,
     /// and for glTF JSON rather than binary.
     /// </summary>
@@ -129,14 +129,14 @@ public static class Exporters3D
     /// <summary>
     /// Writes a shape or assembly as STEP (AP214, as OCCT writes by default). As build123d's <c>export_step</c>: an
     /// assembly (a compound with <see cref="Assembly.Children"/>) is written as one, each child a component at
-    /// its location, children of one shape, label and colour written once; labels name the products and colours colour
+    /// its placement, children of one shape, label and color written once; labels name the products and colors color
     /// them.
     /// </summary>
     public static Result ExportStep(IShape shape, Stream stream, StepWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
         options ??= ExportTolerances.Step;
-        // The model is in millimetres, converted to the file's unit (decision 2707)
+        // The model is in millimeters, converted to the file's unit (decision 2707)
         ExportTolerances.Millimetres(options.Unit, nameof(options));
         var writeOptions = options;
         return Export(shape, () =>
@@ -219,7 +219,7 @@ public static class Exporters3D
     {
         ArgumentNullException.ThrowIfNull(stream);
         options ??= ExportTolerances.ThreeMf;
-        // The model is in millimetres, converted to the file's unit (decision 2707)
+        // The model is in millimeters, converted to the file's unit (decision 2707)
         ExportTolerances.Millimetres(options.Unit, nameof(options));
         var writeOptions = ExportTolerances.Filled(options);
         return Export(shape, () => ThreeMf.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
@@ -404,7 +404,7 @@ public static class Exporters3D
         return ModelNode.Part(shape.AsShape(), name, color);
     }
 
-    // The model is in millimetres, as STEP's and 3MF's (glTF converts to metres itself)
+    // The model is in millimeters, as STEP's and 3MF's (glTF converts to meters itself)
     private static GltfWriteOptions GltfOptions(GltfWriteOptions options)
     {
         ExportTolerances.Millimetres(options.Unit, nameof(options));

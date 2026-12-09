@@ -431,7 +431,7 @@ public class GC_ConstructionsTests
         // three points of z = 7, anticlockwise from above
         Plane3D aThree = new MakePlane(new Point3D(0, 0, 7), new Point3D(1, 0, 7), new Point3D(0, 1, 7)).Value().Plane;
         Near(7, aThree.DistanceTo(O));
-        Assert.True(aThree.Axis.Direction.IsEqual(Z, Angle.FromRadians(1e-12)));
+        Assert.True(aThree.Axis.Direction.IsNear(Z, Angle.FromRadians(1e-12)));
         Assert.Equal(ColinearPoints, new MakePlane(new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0)).Status());
     }
 

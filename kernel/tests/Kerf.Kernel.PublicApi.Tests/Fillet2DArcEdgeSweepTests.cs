@@ -41,7 +41,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         var b = new Point3D(r * Math.Cos(half), r * Math.Sin(half), 0);
         // the closing lines long enough that a chamfer's distance along them never passes their length
         var p = new Point3D(-30, 0, 0);
-        Edge arc = Edge.Arc(new Circle3D(Frame3D.World, r), Angle.FromRadians(-half), Angle.FromRadians(half)).Value;
+        Edge arc = Edge.Arc(new Circle3D(Frame3D.XY, r), Angle.FromRadians(-half), Angle.FromRadians(half)).Value;
         Face face = Face.FromWire(Wire.FromEdges([arc, Line(b, p), Line(p, a)]).Value).Value;
         var inside = new Point3D(-1, 0, 0);
         return new(string.Create(CultureInfo.InvariantCulture, $"arc of {degrees}°"), face, Point3D.Origin, r, r * 2 * half,
@@ -249,7 +249,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
 
         // An ellipse arc and a B-spline edge: ChFi2d joins only lines and circles, so each is refused as that, never with
         // a measure of what's left
-        Edge ellipse = Edge.FromCurve(new EllipseCurve3D(Frame3D.World, 10, 5), new Interval(0, Math.PI)).Value;
+        Edge ellipse = Edge.FromCurve(new EllipseCurve3D(Frame3D.XY, 10, 5), new Interval(0, Math.PI)).Value;
         Face half = Face.FromWire(Wire.FromEdges([ellipse, Line(new(-10, 0, 0), new(10, 0, 0))]).Value).Value;
         var spline = new BSplineCurve3D([new(10, 0, 0), new(10, 6, 0), new(-10, 6, 0), new(-10, 0, 0)], [0, 1], [4, 4], 3);
         Face hump = Face.FromWire(Wire.FromEdges([Edge.FromCurve(spline).Value, Line(new(-10, 0, 0), new(10, 0, 0))]).Value).Value;
@@ -294,7 +294,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
         Assert.Equal(-5 * 1e-3, arc.LengthAlong(end, past)!.Value, 1e-12);
 
         // An arc of 270 degrees, where the straight line isn't monotone: three quarters along is 3/4 of its length
-        Edge big = Edge.Arc(new Circle3D(Frame3D.World, 5), Angle.FromRadians(0), Angle.FromRadians(1.5 * Math.PI)).Value;
+        Edge big = Edge.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromRadians(0), Angle.FromRadians(1.5 * Math.PI)).Value;
         Vertex from = big.AllVertices().First(static v => v.Point.DistanceTo(new Point3D(5, 0, 0)) < 1e-9);
         Assert.Equal(5 * 1.25 * Math.PI, big.LengthAlong(from, new Point3D(5 * Math.Cos(1.25 * Math.PI), 5 * Math.Sin(1.25 * Math.PI), 0))!.Value, 1e-12);
 

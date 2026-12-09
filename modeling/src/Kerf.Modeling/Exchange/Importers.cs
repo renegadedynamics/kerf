@@ -74,7 +74,7 @@ public static class Importers
 
     /// <summary>
     /// The model of STEP data, as build123d's <c>import_step</c>: the file's assembly tree as compounds whose
-    /// <see cref="Assembly.Children"/> are its components, each placed by its location, with the product names
+    /// <see cref="Assembly.Children"/> are its components, each placed by its placement, with the product names
     /// as labels and the colours (a shape's own, else its product's); one free shape is returned as it is, several in a
     /// compound of them. <see cref="ImportOptions.Name"/> names the data in the messages ("STEP data" if not given). Data
     /// that refers to other STEP files is refused, as there is no folder to read them from. The root's
@@ -189,7 +189,7 @@ public static class Importers
             return Leaf(node.ToShape().ValueOrFailure(), label, color);
         var children = node.Children.Select(child => FromModel(child, cancellationToken)).ToList();
         var assembly = new Assembly(children, label, color);
-        return node.Placement.IsIdentity ? assembly : assembly.Located(new Location(node.Placement));
+        return node.Placement.IsIdentity ? assembly : assembly.Located(node.Placement);
     }
 
     // The object for a part of the tree: a kernel shape can't hold a label or a colour

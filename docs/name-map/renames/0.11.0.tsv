@@ -1809,6 +1809,87 @@ retype	Kerf.Sketching.ConstrainedSketch.Angle(degrees)	Angle	ANG: (degrees) take
 retype	Kerf.Sketching.ConstrainedSketch.Rotated(degrees)	Angle	ANG: (degrees) takes an Angle; was a double of degrees
 retype	Kerf.Sketching.ConstrainedSketch.SweepAngle(degrees)	Angle	ANG: (degrees) takes an Angle; was a double of degrees
 retype	Kerf.Sketching.SketchArc.SweepAngle	Angle	ANG: is an Angle; was a double of degrees
+merge-type	Kerf.Modeling.Location	Kerf.Topology.Placement	[N4,V1] R2
+merge-type	Kerf.Modeling.Translation	Kerf.Topology.Placement	[N4,V1] R2
+merge-type	Kerf.Modeling.Rotation	Kerf.Topology.Placement	[N4,V1] R2
+merge-type	Kerf.Modeling.Plane	Kerf.Geometry.Frame3D	[N4,V1] R2
+merge-type	Kerf.Modeling.Axis	Kerf.Geometry.Axis3D	[N4,V1] R2
+merge-type	Kerf.Modeling.RotationOrder	Kerf.Geometry.EulerSequence	[N4,V1] R2
+merge-type	Kerf.Modeling.Intrinsic	Kerf.Geometry.EulerSequence	[N4,V1] R2
+merge-type	Kerf.Modeling.Extrinsic	Kerf.Geometry.EulerSequence	[N4,V1] R2
+enum-member	Kerf.Geometry.EulerSequence.EulerAngles	(remove)	[N4] R2
+enum-member	Kerf.Geometry.EulerSequence.YawPitchRoll	(remove)	[N4] R2
+remove	Kerf.Geometry.Frame3D.World	Kerf.Geometry.Frame3D.XY	[N4: one name per frame; ruling 8] R2
+remove	Kerf.Modeling.ShapeExtensions.OrientationAngles	shape.Placement.ToEulerAngles(sequence)	[N4,V9] R2
+remove	Kerf.Modeling.ShapeOperations.WithLocation	Located	[N4: the same job] R2
+remove	Kerf.Modeling.ModelShapeOperations.WithLocation	Located	[N4: the same job] R2
+member	Kerf.Modeling.ShapeOperations.WithOrientation	WithEulerAngles	[N3: takes three Angles and a sequence] R2
+member	Kerf.Modeling.ModelShapeOperations.WithOrientation	WithEulerAngles	[N3: takes three Angles and a sequence] R2
+remove	Kerf.Modeling.ShapeOperations.Transformed	Kerf.Construction.ShapeTransforms.Transformed(in Transform3D)	[N4: Euler degrees in a Vector3D] R2
+remove	Kerf.Modeling.ModelShapeOperations.Transformed	Kerf.Construction.ShapeTransforms.Transformed(in Transform3D) on .Shape	[N4] R2
+remove	Kerf.Modeling.BasePartObject.Rotation	the object's Placement	[ruling 10: the object's own shape is moved by its placement] R2
+type	Kerf.Modeling.LocationList	Kerf.Modeling.PlacementList	[V1, ruling 9] R2
+merge-type	Kerf.Modeling.Locations	Kerf.Modeling.PlacementList	[V1,N4, ruling 9: its constructor is PlacementList's] R2
+type	Kerf.Modeling.GridLocations	Kerf.Modeling.GridPlacements	[V1, ruling 9] R2
+type	Kerf.Modeling.PolarLocations	Kerf.Modeling.PolarPlacements	[V1, ruling 9] R2
+type	Kerf.Modeling.HexLocations	Kerf.Modeling.HexPlacements	[V1, ruling 9] R2
+member	Kerf.Modeling.LocationList.Locations	Placements	[V1, ruling 9] R2
+member	Kerf.Modeling.LocationList.LocalLocations	LocalPlacements	[V1, ruling 9] R2
+member	Kerf.Modeling.FaceExtensions.LocationAt	PlacementAt	[V1, ruling 9] R2
+member	Kerf.Modeling.ShellExtensions.LocationAt	PlacementAt	[V1, ruling 9] R2
+member	Kerf.Modeling.Shape1DExtensions.LocationAt	PlacementAt	[V1, ruling 9] R2
+member	Kerf.Modeling.Curve.LocationAt	PlacementAt	[V1, ruling 9] R2
+member	Kerf.Modeling.FaceExtensions.CenterLocation	CenterPlacement	[V1, ruling 9] R2
+member	Kerf.Modeling.Shape1DExtensions.Locations	Placements	[V1, ruling 9] R2
+member	Kerf.Modeling.Shape1DExtensions.DistributeLocations	DistributePlacements	[V1, ruling 9] R2
+member	Kerf.Modeling.MeshNode.Location	Placement	[V1, ruling 9] R2
+member	Kerf.Modeling.OrientedBoxExtensions.Location	Placement	[V1, ruling 9] R2
+member	Kerf.Modeling.OrientedBoxExtensions.Plane	Frame	[V1: a Frame3D] R2
+member	Kerf.Modeling.ShapeExtensions.Location	Placement	[V1, ruling 9: the kernel shape's own Placement, for the modeling layer's objects] R2
+member	Kerf.Sketching.ConstrainedSketch.Plane	Frame	[V1: a Frame3D] R2
+member	Kerf.Sketching.SketchSolution.Plane	Frame	[V1: a Frame3D] R2
+member	Kerf.Modeling.Selector.ParallelToPlane.Plane	Frame	[V1: a Frame3D] R2
+member	Kerf.Modeling.Selector.NotParallelToPlane.Plane	Frame	[V1: a Frame3D] R2
+parameter	Kerf.Modeling.ShapeOperations.Located(location)	placement	[N8] R2
+parameter	Kerf.Modeling.ShapeOperations.Moved(location)	placement	[N8] R2
+parameter	Kerf.Modeling.ShapeOperations.Moved(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.ModelShapeOperations.Located(location)	placement	[N8] R2
+parameter	Kerf.Modeling.ModelShapeOperations.Moved(location)	placement	[N8] R2
+parameter	Kerf.Modeling.ModelShapeOperations.Moved(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.LocationList.LocationList(locations)	placements	[N8] R2
+parameter	Kerf.Modeling.Operations.MakeRegions(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.PointExtensions.ProjectToPlane(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.PointExtensions.DistanceTo(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.PointExtensions.SignedDistanceTo(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.PointExtensions.Intersect(location)	placement	[N8] R2
+parameter	Kerf.Modeling.PointExtensions.Intersect(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.Shape1DExtensions.PerpendicularLine(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.Shape1DExtensions.Offset2D(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.Shape1DExtensions.TangentAngleAt(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.ShapeSelection.ParallelTo(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.ShapeSelection.NotParallelTo(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.ShapeExtensions.ShapeOf(location)	placement	[N8] R2
+parameter	Kerf.Modeling.ShapeExtensions.ShapeOf(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.FaceExtensions.IsCoplanar(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.Selector.ParallelToPlane.ParallelToPlane(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.Selector.NotParallelToPlane.NotParallelToPlane(plane)	frame	[N8] R2
+parameter	Kerf.Sketching.ConstrainedSketch.ConstrainedSketch(plane)	frame	[N8] R2
+parameter	Kerf.Modeling.BasePartObject.BasePartObject(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Box.Box(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeBox(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Cone.Cone(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeCone(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.ConvexPolyhedron.ConvexPolyhedron(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeConvexPolyhedron(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Cylinder.Cylinder(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeCylinder(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Sphere.Sphere(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeSphere(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Torus.Torus(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeTorus(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Wedge.Wedge(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.Operations.MakeWedge(rotation)	placement	[ruling 10: a full rigid placement, after align] R2
+parameter	Kerf.Modeling.AxisExtensions.IsSkew(tolerance)	angularTolerance, linearTolerance	[V4: one number was degrees and a distance; split (coordinator)] R2
 note	[A1b-K] The rows below are unit A1b-K's (decisions 42001 to 42003): signatures, not names. kerf-rename lists them as hand work; kernel/tools/kerf-rename/a1bk-lane.py brings call sites up to them, where the build flags them.
 returns	Kerf.Measurement.MeasureOperations.IntegrateVolume	Result<double>	[A1b-K] decision 42001: .Value for the number; a failure (measurement.accuracy-unconfirmed) was an ArithmeticException
 returns	Kerf.Measurement.MeasureOperations.IntegrateArea	Result<double>	[A1b-K] as IntegrateVolume
@@ -1836,3 +1917,17 @@ returns	Kerf.Healing.HealingOperations.OpenBoundaries	Result<ImmutableArray<Wire
 returns	Kerf.Healing.HealingOperations.ConnectEdges	Result<ImmutableArray<Wire>>	[A1b-K] as Bounds
 returns	Kerf.Exchange.ModelNode.ToShape	Result<Shape>	[A1b-K] as Bounds
 remove	Kerf.Modeling.FaceExtensions.OuterWire	Kerf.Topology.Face.OuterWire().Value	[A1b-K] decision 42002: the kernel's method of the name hides it; one name per concept
+note	[NEAR] The rows below are unit NEAR's (decisions 53001 to 53003): IsNear is a distance and angle test, not five-place rounding; the selector's plane test takes an angle for every edge.		
+member	Kerf.Modeling.PointComparer.Near	Rounded	[NEAR] decision 53002: the comparer still rounds to five places, an equality a set can key; IsNear, a tolerance test, can't (PlacementComparer.Near, new in 0.11, is Rounded too)
+note	Kerf.Modeling.PointExtensions.IsNear (Point3D, Vector3D, Direction3D), AxisExtensions.IsNear, FrameExtensions.IsNear, PlacementExtensions.IsNear	distance (Constants.NearTolerance, 1e-5) and angle (Constants.NearAngularTolerance, 1e-5 rad) test	[NEAR] decision 53001: compiles unchanged. The tolerance forms are the kernel's IsNear(other, tolerance) on points, vectors and directions (renamed from IsEqual, rows below) and optional tolerances on axes, frames and placements. Points 2e-10 apart across a rounding boundary are near now; points that rounded alike more than 1e-5 apart aren't. Not a set's equality: a set keyed by IsNear is PointComparer.Rounded
+note	Kerf.Modeling.ShapeSelection.ParallelTo(Frame3D), NotParallelTo(Frame3D); Selector.ParallelToPlane, NotParallelToPlane	the tolerance is an angle for every edge; planarTolerance (a distance, default 1e-6) is new	[NEAR] decision 53003: calls compile unchanged, but the steps' Deconstruct gains a third out parameter, so a positional pattern or deconstruction of two (step is Selector.ParallelToPlane(var f, var t), var (f, t) = step) needs a third. A negative angle now throws. A line or conic edge was exact (tolerance ignored), a spline's tolerance was read as millimeters of pole spread; saved selector text reads as before, its tolerance the same angle
+member	Kerf.Geometry.Point3D.IsEqual	IsNear	[NEAR] the owner, 9 Dec: one name for the tolerant comparison (decision 53001); the double body stays internal as IsEqual for the engine; a negative or NaN tolerance throws
+parameter	Kerf.Geometry.Point3D.IsEqual(linearTolerance)	tolerance	[NEAR] with the rename to IsNear
+member	Kerf.Geometry.Point2D.IsEqual	IsNear	[NEAR] the owner, 9 Dec: one name for the tolerant comparison (decision 53001); the double body stays internal as IsEqual for the engine; a negative or NaN tolerance throws
+parameter	Kerf.Geometry.Point2D.IsEqual(linearTolerance)	tolerance	[NEAR] with the rename to IsNear
+member	Kerf.Geometry.Direction3D.IsEqual	IsNear	[NEAR] the owner, 9 Dec: the Angle overload; the radians body stays internal as IsEqual; a negative tolerance throws
+parameter	Kerf.Geometry.Direction3D.IsEqual(angularTolerance)	tolerance	[NEAR] with the rename to IsNear
+member	Kerf.Geometry.Direction2D.IsEqual	IsNear	[NEAR] the owner, 9 Dec: the Angle overload; the radians body stays internal as IsEqual; a negative tolerance throws
+parameter	Kerf.Geometry.Direction2D.IsEqual(angularTolerance)	tolerance	[NEAR] with the rename to IsNear
+remove	Kerf.Geometry.Vector3D.IsEqual	Kerf.Geometry.Vector3D.IsNear(other, tolerance): the length of the difference; or compare Magnitude and AngleTo	[NEAR] decision 53001: OCCT's magnitudes-within-a-distance-and-directions-within-an-angle test is another concept, and nothing public needed it; it stays internal for the engine. Hand work: a different test
+remove	Kerf.Geometry.Vector2D.IsEqual	Kerf.Geometry.Vector2D.IsNear(other, tolerance): the length of the difference; or compare Magnitude and AngleTo	[NEAR] decision 53001: OCCT's magnitudes-within-a-distance-and-directions-within-an-angle test is another concept, and nothing public needed it; it stays internal for the engine. Hand work: a different test

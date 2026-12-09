@@ -47,7 +47,7 @@ public class PreciseMeasureTests
     public void A_part_of_any_size_gets_its_known_volume(double size, double within)
     {
         // Four turns of a helix: a tube of radius size / 10, by the section's area and the way round it travels
-        Shape swept = Sweep(new Plane(new Point3D(size, 0, 0), zDirection: new Vector3D(0, 1, 0)) * new Circle(size / 10),
+        Shape swept = Sweep(Frame3D.At(new Point3D(size, 0, 0), zDirection: new Vector3D(0, 1, 0)) * new Circle(size / 10),
                             new Helix(size / 2, size * 2, size), new ModelSweepOptions { IsFrenet = true }).Value;
         double expected = Math.PI * Math.Pow(size / 10, 2) * (4 * 2 * Math.PI * size);
         Assert.Equal(expected, swept.Volume, expected * within);

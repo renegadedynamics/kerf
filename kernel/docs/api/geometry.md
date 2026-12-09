@@ -20,7 +20,7 @@ public readonly struct Point3D : IEquatable<Point3D>
     public static Point3D Origin { get; }
     public double DistanceTo(Point3D other);
     public double SquareDistanceTo(Point3D other);
-    public bool IsEqual(Point3D other, double tolerance);
+    public bool IsNear(Point3D other, double tolerance);   // tolerant; == is exact (decision 53001)
     public Point3D Transformed(in Transform3D transform);
     public Point3D Mirrored(in Axis3D axis);           // and Mirrored(Point3D), Mirrored(Frame3D)
     public static Vector3D operator -(Point3D a, Point3D b);

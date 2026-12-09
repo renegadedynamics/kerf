@@ -8,6 +8,8 @@
 //                     [--report report.txt] [--applied applied.map] [--rename-files] [--dry-run] [-p:Name=Value ...]
 //   kerf-rename wrap-angles --solution Kerf.slnx --table angles.tsv [--internal-callers <assembly> ...] [--renames 0.11.0.tsv] [--report report.txt]
 //                     [--dry-run]: the call sites of members whose angles become Kerf.Geometry.Angle (unit ANG; AngleWrapper)
+//   kerf-rename rewrite-twins --solution Kerf.slnx --table 0.11.0-twins.tsv [--report report.txt] [--dry-run]: types merged into
+//                     survivors with other constructors and members, every site rewritten from a table (unit R2; TwinRewriter)
 
 using System.Diagnostics;
 using System.Text;
@@ -19,7 +21,7 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("draft" or "apply" or "apply-tsv" or "wrap-angles"))
+        if (args.Length == 0 || args[0] is not ("draft" or "apply" or "apply-tsv" or "wrap-angles" or "rewrite-twins"))
         {
             Console.Error.WriteLine("usage: kerf-rename draft|apply --solution <sln> | --project <csproj>... --assembly <name>... [--package <prefix>...] ...");
             return 2;
@@ -63,6 +65,13 @@ internal static class Program
             string table = One("--table") ?? throw new ArgumentException("--table is required");
             Loaded angles = await Loaded.OpenAsync([.. inputs.Select(Path.GetFullPath)], properties, Console.Out);
             return await AngleWrapper.RunAsync(angles, table, Get("--internal-callers"), options.ContainsKey("--dry-run"), One("--report"), Console.Out, One("--renames"));
+        }
+
+        if (args[0] == "rewrite-twins")
+        {
+            string table = One("--table") ?? throw new ArgumentException("--table is required");
+            Loaded twins = await Loaded.OpenAsync([.. inputs.Select(Path.GetFullPath)], properties, Console.Out);
+            return await TwinRewriter.RunAsync(twins, table, options.ContainsKey("--dry-run"), One("--report"), Console.Out);
         }
 
         if (inputs.Count == 0 || Get("--assembly").Count == 0)

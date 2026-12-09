@@ -8,12 +8,23 @@
   80 times a plain one. The cases in benchmarks/Kerf.UserCases are users' parts, each with a fixed result; this script
   runs them on both sides and stops the release on any that is slower or different, until it's explained.
 
-  Each side is the cases' program from this checkout, copied out of the tree and built against that side's Kerf:
-  the last release's packages from nuget.org (-Last), and the candidate: its packages from a folder (-CandidatePackages,
-  what tools/pack-nuget.ps1 wrote, which is what would ship), a version on nuget.org (-Candidate), or else this
-  checkout's tree as it stands. Each package side restores into a package folder of its own, so no cached copy stands
-  in, and the packages' SHA-512 hashes are printed. Both are published for win-x64, and each package side runs the
-  assemblies NuGet gives that app from its packages, checked byte for byte.
+  Each side is the cases' program built against that side's Kerf: the last release's packages from nuget.org (-Last),
+  and the candidate: its packages from a folder (-CandidatePackages, what tools/pack-nuget.ps1 wrote, which is what
+  would ship), a version on nuget.org (-Candidate), or else this checkout's tree as it stands. Each package side restores
+  into a package folder of its own, so no cached copy stands in, and the packages' SHA-512 hashes are printed. Both are
+  published for win-x64, and each package side runs the assemblies NuGet gives that app from its packages, checked byte
+  for byte.
+
+  Each side's program is built from its own source (decision 48001): the last release's from the cases as they were at
+  its tag (-LastSource, v<Last> by default), written for its API, and the candidate's from this checkout's tree
+  (-CandidateSource; v<Candidate> by default with -Candidate). A release that renames the API the cases use can't
+  compile the tree's cases against the last release's packages. The two sources have to define the same cases on the
+  same inputs, and the check refuses, before timing anything, on any of these it isn't told about: a case in one source
+  only (-Added, -Removed); a case whose description differs, a data file whose bytes differ (line endings aside), or a
+  .cs file whose numbers differ, in order, comments aside (-InputsChanged, naming the case or the file). A rename
+  changes no number, so the numbers are what a case's dimensions and settings are. The whole difference of the two
+  sources is written to <Work>/cases-source.diff, and its size printed. Only cases in both sources, and those -Added,
+  are run; a removed case is listed.
 
   JIT against JIT, by default (decision 2540). The packages have had three layouts: 0.3.0 to 0.6.0 a win-x64
   ReadyToRun build alone, in lib/net10.0; 0.7.0 the IL in lib and that build in runtimes/win-x64/lib/net10.0 (decision
@@ -52,6 +63,18 @@
   The candidate as a version on nuget.org (to check a published release against an earlier one).
 .PARAMETER CandidatePackages
   The candidate as packages in a folder: tools/pack-nuget.ps1's output. Without this or -Candidate, this checkout's tree.
+.PARAMETER LastSource
+  The git ref whose cases the last release's side is built from, or 'tree' for this checkout's. v<Last> by default; a
+  ref that doesn't exist, or doesn't hold the cases (before 0.5.0's tag), stops the check.
+.PARAMETER CandidateSource
+  The same for the candidate's side: this checkout's tree by default, or v<Candidate> with -Candidate.
+.PARAMETER Added
+  Cases in the candidate's source only, each as <case>=<why>; several separated by ';'. They run with no baseline.
+.PARAMETER Removed
+  Cases in the last release's source only, each as <case>=<why>; several separated by ';'. They aren't run.
+.PARAMETER InputsChanged
+  Cases or files whose inputs differ between the two sources, each as <case or file>=<why> (a file as its path in the
+  cases' folder, with '/'); several separated by ';'. They are run and compared as usual, and listed.
 .PARAMETER Runs
   Timed runs of each case on each side.
 .PARAMETER WarmUp
@@ -79,12 +102,19 @@
   kernel/tools/release-check.ps1 -Last 0.3.0 -Candidate 0.4.0
 .EXAMPLE
   kernel/tools/release-check.ps1 -Last 0.9.0 -LastPackages ../nuget-release/0.9.0 -CandidatePackages ../nuget-release/0.10.0
+.EXAMPLE
+  kernel/tools/release-check.ps1 -Last 0.10.0 -LastPackages ../nuget-release/0.10.0 -CandidatePackages ../nuget-release/0.11.0 -Added 'new-case=a user''s part, new in 0.11.0'
 #>
 param(
   [string] $Last = '',
   [string] $LastPackages = '',
   [string] $Candidate = '',
   [string] $CandidatePackages = '',
+  [string] $LastSource = '',
+  [string] $CandidateSource = '',
+  [string[]] $Added = @(),
+  [string[]] $Removed = @(),
+  [string[]] $InputsChanged = @(),
   [int] $Runs = 9,
   [int] $WarmUp = 2,
   [double] $SlowerPercent = 20,
@@ -100,6 +130,20 @@ $ErrorActionPreference = 'Stop'
 # powershell -File passes -Only a,b as one string
 $Explained = @($Explained | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+# <subject>=<why>, several separated by ';' (a reason may hold commas)
+function Read-Reasons([string[]] $items, [string] $what) {
+  $map = [ordered] @{}
+  foreach ($item in @($items | ForEach-Object { $_ -split ';' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+    $subject, $reason = $item.Split('=', 2)
+    if (-not $reason -or -not $reason.Trim()) { throw "-$what '$item' gives no reason: write <name>=<why>" }
+    $map[$subject.Trim()] = $reason.Trim()
+  }
+  $map
+}
+# (new names: the parameters keep their [string[]] type)
+$addedCases = Read-Reasons $Added 'Added'
+$removedCases = Read-Reasons $Removed 'Removed'
+$changedInputs = Read-Reasons $InputsChanged 'InputsChanged'
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 $nugetOrg = 'https://api.nuget.org/v3/index.json'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -191,19 +235,109 @@ function Remove-Folder([string] $folder) {
   if (Test-Path $folder) { throw "couldn't remove $folder" }
 }
 
-# A side: the cases' program copied out of the tree, restored and published against that side's Kerf
-function New-Side([string] $name, [string] $version, [string] $localPackages) {
-  $dir = Join-Path $Work $name
-  if (Test-Path $dir) { Remove-Folder $dir }
-  New-Item -ItemType Directory -Force $dir | Out-Null
-  # Every file but the builds' own, the v0.16 enclosure's project's included (unit 14D)
-  foreach ($file in Get-ChildItem $cases -Recurse -File) {
-    $relative = $file.FullName.Substring($cases.Length).TrimStart('\', '/')
+# Every file of the cases' program but the builds' own, the v0.16 enclosure's project's included (unit 14D)
+function Copy-Cases([string] $from, [string] $to) {
+  foreach ($file in Get-ChildItem $from -Recurse -File) {
+    $relative = $file.FullName.Substring($from.Length).TrimStart('\', '/')
     if ($relative -match '(^|[\\/])(bin|obj)[\\/]') { continue }
-    $target = Join-Path $dir $relative
+    $target = Join-Path $to $relative
     New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
     Copy-Item $file.FullName $target
   }
+}
+
+# A side's cases, copied to <Work>/source-<side>: a git ref's, as written for that release's API (decision 48001), or
+# this checkout's tree as it stands
+function Get-CaseSource([string] $name, [string] $ref, [string] $parameter) {
+  $dir = Join-Path $Work "source-$name"
+  if (Test-Path $dir) { Remove-Folder $dir }
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  if ($ref -eq 'tree') {
+    Copy-Cases $cases $dir
+    return @{ Dir = $dir; Text = "this checkout's tree" }
+  }
+  $commit = git -C $repo rev-parse --verify --quiet "$ref^{commit}"
+  if ($LASTEXITCODE -or -not $commit) {
+    throw "no git ref $ref for the $name side's cases: give -$parameter <ref>, or -$parameter tree for this checkout's"
+  }
+  $commit = "$commit".Trim()
+  $relative = 'kernel/benchmarks/Kerf.UserCases'
+  if (-not (git -C $repo ls-tree --name-only $commit -- "$relative/Kerf.UserCases.csproj")) {
+    throw "$ref ($($commit.Substring(0, 9))) has no $relative, for the $name side: give -$parameter <ref>, or -$parameter tree"
+  }
+  $archive = Join-Path $Work "source-$name.tar"
+  git -C $repo archive --format=tar -o $archive $commit -- $relative
+  if ($LASTEXITCODE) { throw "git archive of $relative at $ref failed" }
+  $extracted = Join-Path $Work "source-$name-archive"
+  if (Test-Path $extracted) { Remove-Folder $extracted }
+  New-Item -ItemType Directory -Force $extracted | Out-Null
+  tar -xf $archive -C $extracted
+  if ($LASTEXITCODE) { throw "unpacking $archive failed" }
+  Copy-Cases (Join-Path $extracted $relative) $dir
+  Remove-Folder $extracted
+  Remove-Item $archive
+  @{ Dir = $dir; Text = "$ref ($($commit.Substring(0, 9)))" }
+}
+
+# A .cs file's numbers in order, its comments aside: a rename changes none of them, so they are what its cases'
+# dimensions and settings are
+function Get-Numbers([string] $file) {
+  $text = [IO.File]::ReadAllText($file)
+  $text = [regex]::Replace($text, '/\*.*?\*/', ' ', 'Singleline')
+  $text = [regex]::Replace($text, '//[^\n]*', ' ')
+  , @([regex]::Matches($text, '\b\d+(?:\.\d+)?(?:[eE][-+]?\d+)?\b') | ForEach-Object { $_.Value })
+}
+
+# How the two sources' inputs differ: a data file's bytes (line endings aside, which git's checkout sets), a .cs file's
+# numbers, or a file in one only. Expected.cs is left out: it holds results, which the check compares as measured
+function Compare-CaseSources([string] $lastDir, [string] $candidateDir) {
+  $files = @{}
+  foreach ($root in $lastDir, $candidateDir) {
+    foreach ($f in Get-ChildItem $root -Recurse -File) { $files[$f.FullName.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')] = $true }
+  }
+  foreach ($relative in @($files.Keys | Sort-Object)) {
+    $isData = $relative -like 'data/*'
+    if (-not $isData -and ($relative -notlike '*.cs' -or $relative -eq 'Expected.cs')) { continue }
+    $x = Join-Path $lastDir $relative
+    $y = Join-Path $candidateDir $relative
+    if (-not (Test-Path $x)) { @{ Subject = $relative; What = "in the candidate's source only" } }
+    elseif (-not (Test-Path $y)) { @{ Subject = $relative; What = "in $Last's source only" } }
+    elseif ($isData) {
+      $a = [IO.File]::ReadAllText($x).Replace("`r`n", "`n")
+      $b = [IO.File]::ReadAllText($y).Replace("`r`n", "`n")
+      if ($a -cne $b) { @{ Subject = $relative; What = 'its bytes differ' } }
+    }
+    else {
+      $a = Get-Numbers $x
+      $b = Get-Numbers $y
+      $i = 0
+      while ($i -lt $a.Count -and $i -lt $b.Count -and $a[$i] -ceq $b[$i]) { $i++ }
+      if ($i -lt $a.Count -or $i -lt $b.Count) {
+        $was = if ($i -lt $a.Count) { $a[$i] } else { 'nothing' }
+        $is = if ($i -lt $b.Count) { $b[$i] } else { 'nothing' }
+        @{ Subject = $relative; What = "its numbers differ ($($a.Count) and $($b.Count)), first at number $($i + 1): $was became $is" }
+      }
+    }
+  }
+}
+
+# A program's cases, name to description, in its order
+function Get-CaseList($side) {
+  $list = [ordered] @{}
+  foreach ($line in @(& $side.Exe list)) {
+    $name, $description = "$line".Split("`t", 2)
+    $list[$name] = $description
+  }
+  if ($LASTEXITCODE -or -not $list.Count) { throw "$($side.Name)'s program listed no cases" }
+  $list
+}
+
+# A side: the cases' program from its source, restored and published against that side's Kerf
+function New-Side([string] $name, [string] $version, [string] $localPackages, [string] $source) {
+  $dir = Join-Path $Work $name
+  if (Test-Path $dir) { Remove-Folder $dir }
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  Copy-Cases $source $dir
   $packages = Join-Path $dir 'packages'
   $local = if ($localPackages) { "    <add key=`"candidate`" value=`"$localPackages`" />`n" } else { '' }
   # Kerf's packages from one source only: a local folder may hold a version nuget.org has too
@@ -356,21 +490,79 @@ try {
     else { 'Compiled: JIT against JIT, DOTNET_ReadyToRun=0 on both sides, whatever their packages carry' })
   Say "Last release: Kerf.Modeling $Last from $(if ($LastPackages) { $LastPackages } else { 'nuget.org' })"
   Say "Candidate:    $candidateText"
+  $lastFrom = Get-CaseSource 'last' $(if ($LastSource) { $LastSource } else { "v$Last" }) 'LastSource'
+  $candidateFrom = Get-CaseSource 'candidate' $(if ($CandidateSource) { $CandidateSource } elseif ($Candidate) { "v$Candidate" } else { 'tree' }) 'CandidateSource'
+  Say "Cases:        the last release's from $($lastFrom.Text), the candidate's from $($candidateFrom.Text) (decision 48001)"
+  # The whole difference, for a reader; what the check holds to is below
+  $diff = Join-Path $Work 'cases-source.diff'
+  cmd /c "git diff --no-index --no-color --ignore-cr-at-eol `"$($lastFrom.Dir)`" `"$($candidateFrom.Dir)`" > `"$diff`" 2>&1"
+  $stat = @(cmd /c "git diff --no-index --numstat --ignore-cr-at-eol `"$($lastFrom.Dir)`" `"$($candidateFrom.Dir)`" 2>nul")
+  $plus = [int] ($stat | ForEach-Object { [int] ("$_".Split("`t")[0] -replace '\D', '0') } | Measure-Object -Sum).Sum
+  $minus = [int] ($stat | ForEach-Object { [int] ("$_".Split("`t")[1] -replace '\D', '0') } | Measure-Object -Sum).Sum
+  Say "  the two sources: $($stat.Count) files differ, +$plus -$minus lines, in $diff"
   Say "Building both sides in $Work"
-  $lastSide = New-Side 'last' $Last $LastPackages
-  $candidateSide = if ($CandidatePackages) { New-Side 'candidate' $candidateVersion $CandidatePackages }
-  elseif ($Candidate) { New-Side 'candidate' $Candidate '' }
-  else { New-Side 'candidate' '' '' }
+  $lastSide = New-Side 'last' $Last $LastPackages $lastFrom.Dir
+  $candidateSide = if ($CandidatePackages) { New-Side 'candidate' $candidateVersion $CandidatePackages $candidateFrom.Dir }
+  elseif ($Candidate) { New-Side 'candidate' $Candidate '' $candidateFrom.Dir }
+  else { New-Side 'candidate' '' '' $candidateFrom.Dir }
   $sides = @($lastSide, $candidateSide)
   foreach ($h in $lastSide.Hashes + $candidateSide.Hashes) { Say "  $h" }
   foreach ($side in $sides) { foreach ($b in $side.Builds) { Say "  $($side.Name) $b" } }
+
+  # The same cases on the same inputs on both sides, or each difference named with its reason (decision 48001)
+  $lastCases = Get-CaseList $lastSide
+  $candidateCases = Get-CaseList $candidateSide
+  $refusals = New-Object Collections.ArrayList
+  $listed = New-Object Collections.ArrayList
+  $differs = @{}
+  foreach ($n in $candidateCases.Keys) {
+    if ($lastCases.Contains($n)) { continue }
+    $differs["added $n"] = $true
+    if ($addedCases.Contains($n)) { [void] $listed.Add("$n is new, in the candidate's source only (-Added): $($addedCases[$n])") }
+    else { [void] $refusals.Add("$n is in the candidate's source only: give -Added '$n=<why>'") }
+  }
+  foreach ($n in $lastCases.Keys) {
+    if ($candidateCases.Contains($n)) {
+      if ($lastCases[$n] -cne $candidateCases[$n]) {
+        $differs["inputs $n"] = $true
+        $what = "${n}'s description differs: '$($lastCases[$n])' became '$($candidateCases[$n])'"
+        if ($changedInputs.Contains($n)) { [void] $listed.Add("$what (-InputsChanged): $($changedInputs[$n])") }
+        else { [void] $refusals.Add("${what}: give -InputsChanged '$n=<why>'") }
+      }
+      continue
+    }
+    $differs["removed $n"] = $true
+    if ($removedCases.Contains($n)) { [void] $listed.Add("$n was removed, in $Last's source only, not run (-Removed): $($removedCases[$n])") }
+    else { [void] $refusals.Add("$n is in $Last's source only: give -Removed '$n=<why>'") }
+  }
+  foreach ($d in @(Compare-CaseSources $lastFrom.Dir $candidateFrom.Dir)) {
+    $differs["inputs $($d.Subject)"] = $true
+    if ($changedInputs.Contains($d.Subject)) { [void] $listed.Add("$($d.Subject): $($d.What) (-InputsChanged): $($changedInputs[$d.Subject])") }
+    else { [void] $refusals.Add("$($d.Subject): $($d.What): give -InputsChanged '$($d.Subject)=<why>'") }
+  }
+  # A reason given for a difference that isn't there is out of date, or names the wrong thing
+  foreach ($k in $addedCases.Keys) { if (-not $differs["added $k"]) { [void] $refusals.Add("-Added names $k, which isn't in the candidate's source only") } }
+  foreach ($k in $removedCases.Keys) { if (-not $differs["removed $k"]) { [void] $refusals.Add("-Removed names $k, which isn't in $Last's source only") } }
+  foreach ($k in $changedInputs.Keys) { if (-not $differs["inputs $k"]) { [void] $refusals.Add("-InputsChanged names $k, whose inputs don't differ") } }
+  Say ("  the two sources: $($candidateCases.Count) cases in the candidate's, $($lastCases.Count) in $Last's; " +
+    $(if ($differs.Count) { "$($differs.Count) differences" } else { 'the same cases, descriptions, data and numbers' }))
+  foreach ($l in $listed) { Say "  listed: $l" }
+  if ($refusals.Count) {
+    Say
+    Say "REFUSED, nothing was run: the two sources' cases differ where no reason was given, or a reason names no difference ($($refusals.Count)), so their results wouldn't be known to compare:"
+    foreach ($r in $refusals) { Say "  $r" }
+    if ($Out) { [IO.File]::WriteAllLines($Out, [string[]] $report.ToArray(), (New-Object Text.UTF8Encoding($false))) }
+    throw "refused: $($refusals.Count) differences between the two sources' cases without a reason, or reasons without a difference"
+  }
+
   foreach ($side in $sides) { Start-Runner $side }
   Say "Loaded: last $($lastSide.Version), candidate $($candidateSide.Version), .NET $($candidateSide.Runtime)"
   Say ("Total CPU before starting: " + $startLoad.ToString('F1', $invariant) + "%, which falls on both sides alike")
 
-  $names = @(& $candidateSide.Exe list | ForEach-Object { $_.Split("`t")[0] })
+  # Every case in the candidate's source: those in both, and those -Added, which the last release's program answers absent
+  $names = @($candidateCases.Keys)
   if ($Only) {
-    foreach ($o in $Only) { if ($names -notcontains $o) { throw "no case is called $o" } }
+    foreach ($o in $Only) { if ($names -notcontains $o) { throw "no case is called $o in the candidate's source" } }
     $names = @($names | Where-Object { $Only -contains $_ })
   }
   $runsOf = @{}

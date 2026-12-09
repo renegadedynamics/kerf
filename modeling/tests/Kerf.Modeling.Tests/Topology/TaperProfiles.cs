@@ -25,7 +25,7 @@ internal static class TaperProfiles
     public static Face Peanut()
     {
         var disc = Face.Make(Wire.MakeCircle(3));
-        return (disc + disc.Moved(new Location(P(5, 0)))).SingleFace();
+        return (disc + disc.Moved(Placement.At(P(5, 0)))).SingleFace();
     }
 
     /// <summary>The upper half of a disc of radius 10.</summary>

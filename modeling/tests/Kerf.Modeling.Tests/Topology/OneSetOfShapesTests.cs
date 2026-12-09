@@ -15,8 +15,8 @@ public class OneSetOfShapesTests
     public void SelectionsAreTheKernelsShapes()
     {
         Part box = new Box(10, 10, 10);
-        Edge edge = box.Edges().ParallelTo(Axis.Z)[0];
-        Face face = box.Faces().OrderBy(Axis.Z).Last();
+        Edge edge = box.Edges().ParallelTo(Axis3D.ZAxis)[0];
+        Face face = box.Faces().OrderBy(Axis3D.ZAxis).Last();
         Solid solid = box.SingleSolid();
 
         // The kernel's own members and the layer's conveniences, on the one value
@@ -36,16 +36,16 @@ public class OneSetOfShapesTests
         Assert.True(shape.IsSame(box.Shape));
         Assert.Equal(6, shape.Volume, 6);
         Assert.Equal(6, box.Volume, 6);
-        Assert.Equal(6, ((Solid)box.Moved(new Translation(1, 0, 0)).SingleSolid()).Volume, 6);
-        Assert.IsType<Box>(box.Moved(new Translation(1, 0, 0)));
+        Assert.Equal(6, ((Solid)box.Moved(Placement.Translation(1, 0, 0)).SingleSolid()).Volume, 6);
+        Assert.IsType<Box>(box.Moved(Placement.Translation(1, 0, 0)));
     }
 
     [Fact]
     public void ATypedShapeKeepsItsType()
     {
         Edge edge = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        Edge moved = edge.Moved(new Translation(0, 0, 5));
-        Edge viaOperator = new Translation(0, 0, 5) * edge;
+        Edge moved = ((Edge)edge.Moved(Placement.Translation(0, 0, 5)));
+        Edge viaOperator = Placement.Translation(0, 0, 5) * edge;
         Edge reversed = edge.Reversed();
         Assert.Equal(5, moved.Center().Z, 9);
         Assert.Equal(5, viaOperator.Center().Z, 9);
@@ -69,12 +69,12 @@ public class OneSetOfShapesTests
         Assert.Same(box, edges.Origin);
 
         // Every selection keeps it
-        Assert.Same(box, edges.ParallelTo(Axis.Z).Origin);
+        Assert.Same(box, edges.ParallelTo(Axis3D.ZAxis).Origin);
         Assert.Same(box, edges.Where(GeometryKind.Line).Origin);
         Assert.Same(box, edges.Where(e => e.Length > 1).Origin);
-        Assert.Same(box, edges.OrderBy(Axis.Z).Origin);
+        Assert.Same(box, edges.OrderBy(Axis3D.ZAxis).Origin);
         Assert.Same(box, edges.OrderByDescending(ShapeKey.Length).Origin);
-        Assert.Same(box, edges.GroupBy(Axis.Z)[0].Origin);
+        Assert.Same(box, edges.GroupBy(Axis3D.ZAxis)[0].Origin);
         Assert.Same(box, edges[1..3].Origin);
         Assert.Same(box, edges.Except(edges[..1]).Origin);
 
@@ -91,7 +91,7 @@ public class OneSetOfShapesTests
     {
         // The forms that found the target from the list, which a LINQ step lost, are gone (decision 2835)
         Part box = new Box(10, 10, 10);
-        var edges = box.Edges().ParallelTo(Axis.Z);
+        var edges = box.Edges().ParallelTo(Axis3D.ZAxis);
         Part fromList = Fillet(box, edges, 1).Value;
         Part fromCaller = Fillet(box, edges.ToList(), 1).Value;
         Assert.Equal(fromList.Volume, fromCaller.Volume, 9);
@@ -150,7 +150,7 @@ public class OneSetOfShapesTests
     public void ProjectingFacesOntoACurvedSurfaceKeepsTheirFaces()
     {
         // Unit 10P3 found an InvalidCastException here: a projection onto a curved surface can be a shell, not a face
-        var cylinder = Solid.MakeCylinder(20, 40, new Plane(new Point3D(0, 0, -20)));
+        var cylinder = Solid.MakeCylinder(20, 40, Frame3D.At(new Point3D(0, 0, -20)));
         var path = Edge.MakeLine(new Point3D(-20, -50, 0), new Point3D(-20, 50, 0));
         var faces = new[] { Face.MakeRect(4, 4) };
         var projected = cylinder.ProjectFaces(faces, path, 0.5);
@@ -252,10 +252,10 @@ public class OneSetOfShapesTests
         Assert.Equal(part.Shells().Count, solid.Shells().Count);
         Assert.Equal(part.Solids().Count, solid.Solids().Count);
 
-        // A shape's Location is Kerf's; OrientationAngles reads the same on both, and the kernel's Orientation is the enum
-        Assert.Equal(part.OrientationAngles, solid.OrientationAngles);
+        // A shape's placement reads the same on both, and the kernel's Orientation is the enum
+        Assert.Equal(part.Placement.Orientation, solid.Placement.Orientation);
         Assert.Equal(Orientation.Forward, solid.Orientation);
         Assert.False(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).IsInfinite);
-        Assert.True(Edge.FromAxis(new Axis(Point3D.Origin, new Vector3D(1, 0, 0))).IsInfinite);
+        Assert.True(Edge.FromAxis(Axis3D.Through(Point3D.Origin, new Vector3D(1, 0, 0))).IsInfinite);
     }
 }

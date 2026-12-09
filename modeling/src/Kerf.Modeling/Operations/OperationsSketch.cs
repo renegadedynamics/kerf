@@ -217,7 +217,7 @@ public static partial class Operations
             why = "is empty";
         else if (!BoundaryWithin(rounded, original))
             why = "reaches outside the original face";
-        else if (invert && TopoUtil.Area(ShapeAlgebra.CommonOfCompound(rounded, [Face.Make(Wire.MakeCircle(circle.Radius, new Plane(circle.Centre, null, original.NormalAt())))])) > slack)
+        else if (invert && TopoUtil.Area(ShapeAlgebra.CommonOfCompound(rounded, [Face.Make(Wire.MakeCircle(circle.Radius, Frame3D.At(circle.Centre, null, original.NormalAt())))])) > slack)
             why = "reaches into the circle it is hollowed by";
         else if (Math.Abs(circle.Arc.Radius!.Value - circle.Radius) > Constants.Tolerance)
             why = "has an arc of another radius than the circle's";

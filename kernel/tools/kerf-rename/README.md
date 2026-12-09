@@ -163,7 +163,6 @@ git diff --name-only $fork ORIG_HEAD | while read f; do          # the lane's ow
   git show MERGE_HEAD:$f > $t/ours 2>/dev/null || { cp $lane/$f $f; continue; }   # new in the lane: its rewritten file
   git show $base:$f > $t/base 2>/dev/null || : > $t/base
   tr -d '\r' < $lane/$f > $t/theirs
-' < $lane/$f > $t/theirs
   git merge-file -p $t/ours $t/base $t/theirs > $f
 done
 rm -r $t
@@ -208,6 +207,105 @@ It builds the solution once more with the analyzer added (warning `RSCAN1`, neve
 finding. Read each: most at the A1b-K commit were results already (a sketch's `Solve()` in an `Assert.Throws`, an export
 discarded in a size test); those on the converted members were `Assert.Equal` of a value and a result, now `.Value`, and
 the forms test's, which writes the result itself.
+
+## Twins: `rewrite-twins` (unit R2)
+
+0.11.0 merges Kerf.Modeling's `Location` (with `Translation` and `Rotation`), `Plane`, `Axis` and `RotationOrder`/`Intrinsic`/
+`Extrinsic` into the kernel's `Placement`, `Frame3D`, `Axis3D` and `EulerSequence`. The survivors have other constructors and
+some other members, so the merge can't be a rename: `rewrite-twins` binds every site on the code *before* the merge and
+writes it as the survivor's, in one pass, from a table:
+
+```sh
+dotnet $TOOL rewrite-twins --solution Kerf.slnx --table 0.11.0-twins.tsv [--dry-run] --report report.txt
+```
+
+The table (`docs/name-map/renames/0.11.0-twins.tsv`) has `type` rows (a reference to the old type is written as the survivor,
+with a `using` of its namespace where none is in scope, or in full where its simple name means something else there) and
+`member` rows, keyed `Type.Name(ParameterTypes)` (a constructor as `Type.Type(…)`, an operator as `Type.op_Multiply(…)`, a
+property or enum member as `Type.Name`), each with a template:
+
+- `KEEP`: the survivor has it by that name (an extension member where the kernel doesn't); `HAND`: listed for hand work.
+- `{this}` is the receiver, `{0}` and `{1}` an operator's operands; `{p:name}` the argument given for parameter `name`,
+  `{pp:name}` the same parenthesised where a member access follows, `{deg:name}` it as `Angle.FromDegrees(…)`; `!text` after
+  a name is written when the argument is left out; `«…»` is written only if the arguments it names were given;
+  `{args:a,b=c:deg!d}` writes the given arguments in order, positionally until one is left out and by name after it.
+- Arguments and receivers are rewritten first, so nested uses compose (`new Location(new Plane(face))` is
+  `Placement.FromFrame(Frame3D.Of(face))`); documentation crefs are rewritten too.
+
+It also casts where the merge changes what a call binds to: a kernel shape struct's own `Moved(in Placement)` and
+`Located(in Placement)` (returning `Shape`) take the place of the modeling layer's typed extensions (returning the shape's
+own type), so `face.Moved(at)` is written `(Face)face.Moved(at)` where the result was a `Face`.
+
+It never guesses. The report lists every row's sites, and as hand work: members with no survivor (`Location.Orientation`,
+the unary minus, the twins' formatted `ToString`), every `?.` use, and **every equality on the merged types** (`==`,
+`Equals`, `Assert.Equal`, hash sets): the twins' equality was rounded to five places, the kernel's is exact, so each is
+judged: `IsNear` is the tolerant test (a distance and an angle) where a tolerance was meant, and
+`PlacementComparer.Rounded` keeps the rounding for a set. That change shows at run time,
+not in the build.
+
+### A lane, Swarf or Bento before R2
+
+`r2-lane.sh` rewrites a tree that builds before R2, in two steps: `apply-tsv` with R2's rename rows first (the "Location"
+word, `plane`→`frame`, `location`→`placement`, the part objects' `rotation`→`placement`), while the tree compiles and the old
+declarations are there to bind; then `rewrite-twins`. It waits for a build slot before each `dotnet` command, with the heap
+capped, where the machine's `slot.sh` is; `SOLUTION` names another solution (Swarf's, Bento's).
+
+```sh
+bash <(git show rename/r2:kernel/tools/kerf-rename/r2-lane.sh)     # report into kerf-tools/work/r2-lane-<branch>-<time>
+```
+
+Then merge R2 three ways, file by file, as for ANG above, with two differences:
+
+- **The base is the merge-base rewritten by the same script**, not the merge-base as it is: R2's tool rewrote most lines of
+  the files it touched, so against the plain merge-base every such line conflicts. Check the merge-base out in a second
+  worktree, run `r2-lane.sh` there too (into its own report folder), and use that tree as `$rebase`.
+- **What R2 deleted or renamed stays deleted.** A file the lane changed that R2's side no longer has (the twins'
+  `Location.cs`, `Plane.cs`, `Axis.cs`, `RotationOrder.cs`, and `LocationList.cs`, now `PlacementList.cs`) is not copied
+  back: it is listed and removed (`git rm`, so that a later `git add -A` doesn't bring the lane's copy back), and its
+  changes are moved by hand to where R2 put them, from `$lane`. `rewrite-twins` doesn't rewrite inside the
+  twins' own declarations.
+
+`$lane` is the lane's rewritten tree kept aside as a folder, as for ANG: commit it on a scratch branch, check that out in
+a second worktree, and put the lane's branch back as it was. The merge-base's worktree builds, so it needs the kernel's
+dependencies: link its `kernel/.deps` to the main checkout's, as the other worktrees have it (on Windows a junction,
+`cmd /c mklink /J ..\rebase-r2\kernel\.deps <main checkout>\kernel\.deps`), before running the script there.
+
+```sh
+fork=$(git merge-base HEAD rename/r2)
+git worktree add --detach ../rebase-r2 "$fork"                      # then link ../rebase-r2/kernel/.deps, as above
+(cd ../rebase-r2 && bash <(git show rename/r2:kernel/tools/kerf-rename/r2-lane.sh))
+rebase=../rebase-r2                                                 # the merge-base, rewritten (not committed)
+git merge --no-commit rename/r2
+t=$(mktemp -d)
+git diff --name-only $fork ORIG_HEAD | while read f; do             # the lane's own files
+  if ! git cat-file -e MERGE_HEAD:$f 2>/dev/null; then
+    if git cat-file -e $fork:$f 2>/dev/null; then echo "R2 deleted or moved $f: move the lane's change by hand"; git rm -q "$f"; continue; fi
+    cp $lane/$f $f; continue                                        # new in the lane: its rewritten file
+  fi
+  git show MERGE_HEAD:$f > $t/ours
+  tr -d '\r' < $rebase/$f > $t/base 2>/dev/null || : > $t/base
+  tr -d '\r' < $lane/$f > $t/theirs
+  git merge-file -p $t/ours $t/base $t/theirs > $f
+done
+rm -r $t
+```
+
+Build with warnings as errors, and do the hand work both reports list: above all every equality on the merged types
+(rounded before, exact after; `IsNear` is the tolerant test, `PlacementComparer.Rounded` keeps the rounding for a set).
+Swarf and Bento run `r2-lane.sh` with `SOLUTION` set, before taking 0.11.0; Kerf's members are metadata there, so only
+their call sites change.
+
+## One tolerant comparison: `IsNear` (unit NEAR)
+
+The kernel's public `Point3D`/`Point2D.IsEqual(other, tolerance)` and `Direction3D`/`Direction2D.IsEqual(other, Angle)`
+are `IsNear(other, tolerance)` (the owner, 9 December; decision 53001), and the public `Vector3D`/`Vector2D.IsEqual(other,
+linear, Angle)` goes. The `member` and `parameter` rows of `renames/0.11.0.tsv` rename the first four with `apply-tsv`;
+the engine's own calls bind the internal `IsEqual` bodies, which keep the name, so nothing in the kernel's sources moves.
+The vectors' `remove` rows are hand work: `v.IsEqual(w, d, a)` compared the lengths within `d` and the directions within
+`a`, a different test; `v.IsNear(w, d)` (the length of the difference) is the usual replacement, written out where the old
+meaning matters. Outside the kernel the call sites are few: Kerf's own tests (the kernel's public-API tests, by the
+same rows), Swarf's two (`Inspector.cs` and `AssistantTools.cs`, `Point3D.IsEqual(…, BuiltIn.ClosedTolerance)`), and
+none in Bento. A negative or NaN tolerance now throws where it answered false.
 
 ## The map
 

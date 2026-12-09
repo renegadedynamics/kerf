@@ -49,8 +49,8 @@ public class MeasurementTests
         MassProperties props = Fixtures.Box().Measure(Dimension.Volume).Value;
         Assert.Equal(Dimension.Volume, props.Dimension);
         Assert.Equal(6000, props.Mass, Tol);
-        Assert.True(props.CenterOfMass.IsEqual(new Point3D(5, 10, 15), Tol));
-        Assert.True(props.StaticMoments.IsEqual(new Vector3D(30000, 60000, 90000), Tol, Angle.FromRadians(Tol)));
+        Assert.True(props.CenterOfMass.IsNear(new Point3D(5, 10, 15), Tol));
+        Assert.True(props.StaticMoments.IsNear(new Vector3D(30000, 60000, 90000), Tol));
         // About the vertical axis through the centre: m (a² + b²) / 12
         var vertical = new Axis3D(new Point3D(5, 10, 15), Direction3D.UnitZ);
         Assert.Equal(6000 * (100 + 400) / 12.0, props.MomentOfInertia(vertical), 1e-3);
@@ -84,7 +84,7 @@ public class MeasurementTests
         BoundingBox loose = box.Bounds(optimal: false).Value;
         BoundingBox tight = box.Bounds(optimal: true).Value;
         Assert.True(loose.Contains(new Point3D(0, 0, 0)) && loose.Contains(new Point3D(10, 20, 30)));
-        Assert.True(tight.Minimum.IsEqual(new Point3D(0, 0, 0), 1e-6) && tight.Maximum.IsEqual(new Point3D(10, 20, 30), 1e-6));
+        Assert.True(tight.Minimum.IsNear(new Point3D(0, 0, 0), 1e-6) && tight.Maximum.IsNear(new Point3D(10, 20, 30), 1e-6));
         Assert.True(loose.Size.X >= tight.Size.X);
     }
 
@@ -97,7 +97,7 @@ public class MeasurementTests
         Assert.True(box.Contains(new Point3D(5, 10, 15)));
         Assert.False(box.Contains(new Point3D(50, 10, 15)));
         Assert.Equal(8, box.Corners().Length);
-        Assert.True(box.ToBoundingBox().Maximum.IsEqual(new Point3D(10, 20, 30), 1e-3));
+        Assert.True(box.ToBoundingBox().Maximum.IsNear(new Point3D(10, 20, 30), 1e-3));
         Assert.True(box.Intersects(OrientedBox.FromBoundingBox(new BoundingBox(new Point3D(9, 0, 0), new Point3D(12, 1, 1)))));
         Assert.True(default(OrientedBox).IsEmpty);
         Assert.Throws<InvalidOperationException>(() => default(OrientedBox).Center);

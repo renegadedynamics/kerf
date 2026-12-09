@@ -32,7 +32,7 @@ public class FeatureInputsUnchangedTests
     public void FilletingAndChamferingAnEdgeOfAPartKeepTheFacesAwayFromIt()
     {
         Part part = Fused();
-        Edge edge = part.Edges().GroupBy(Axis.Z)[0][0];
+        Edge edge = part.Edges().GroupBy(Axis3D.ZAxis)[0][0];
         Shape fillet = Untouched(part, () => Ops.Fillet(part, [edge], 0.5).Value);
         Shape chamfer = Untouched(part, () => Ops.Chamfer(part, [edge], 0.5).Value);
         int faces = part.Faces().Count;
@@ -45,9 +45,9 @@ public class FeatureInputsUnchangedTests
     {
         Part part = Fused();
         Untouched(part, () => Ops.Offset(part, 0.5).Value);
-        Shape shell = Untouched(part, () => Ops.Offset(part, -0.5, new ModelOffsetOptions { Openings = [part.Faces().OrderBy(Axis.Z).Last()] }).Value);
+        Shape shell = Untouched(part, () => Ops.Offset(part, -0.5, new ModelOffsetOptions { Openings = [part.Faces().OrderBy(Axis3D.ZAxis).Last()] }).Value);
         // the bottom face, away from the opening, is the part's own
-        Face bottom = part.Faces().OrderBy(Axis.Z)[0];
+        Face bottom = part.Faces().OrderBy(Axis3D.ZAxis)[0];
         Assert.Contains(shell.Faces(), f => f.IsSame(bottom));
     }
 
@@ -55,7 +55,7 @@ public class FeatureInputsUnchangedTests
     public void ThickeningAFaceOfAPartLeavesThePartAlone()
     {
         Part part = Fused();
-        Face top = part.Faces().OrderBy(Axis.Z)[0];
+        Face top = part.Faces().OrderBy(Axis3D.ZAxis)[0];
         Untouched(part, () => Ops.Thicken(top, 1).Value);
         Untouched(part, () => Ops.Thicken(top, -1).Value);
     }
@@ -64,6 +64,6 @@ public class FeatureInputsUnchangedTests
     public void DraftingTheSidesOfAPartLeavesItAlone()
     {
         Box box = new(10, 6, 4);
-        Untouched(box, () => Ops.Draft(box, box.Faces().NotParallelTo(Axis.Z), Plane.XY.Offset(-2), Angle.FromDegrees(5)).Value);
+        Untouched(box, () => Ops.Draft(box, box.Faces().NotParallelTo(Axis3D.ZAxis), Frame3D.XY.Offset(-2), Angle.FromDegrees(5)).Value);
     }
 }

@@ -82,18 +82,18 @@ public class ConstructorFailureTests
                                   [LineEdge(0, 0, 1, 0), LineEdge(2, 1, 3, 1), D, D, D]),
         C<BSpline>(Any, [new Point3D[] { O, XY1, X2 }, new double[] { 0, 0, 0, 1, 1 }, 2, D, D], [new Point3D[] { O, XY1, X2 }, new double[] { 0, 0, 0, 1, 1, 1 }, 2, D, D]),
         C<CenterArc>(Any, [O, -1.0, A(0), A(90)], [O, 1.0, A(0), A(90)]),
-        C<CenterArc>(NotReached, [O, 1.0, A(0), (CurveExtent)new Point3D(5, 5, 0)], [O, 1.0, A(0), (CurveExtent)Axis.Y]),
+        C<CenterArc>(NotReached, [O, 1.0, A(0), (CurveExtent)new Point3D(5, 5, 0)], [O, 1.0, A(0), (CurveExtent)Axis3D.YAxis]),
         C<ConstrainedArcs>(NoSolution, [(Tangent)O, (Tangent)X4, 1.0, D, D], [(Tangent)O, (Tangent)X4, 3.0, D, D]),
         C<ConstrainedArcs>(NoSolution, [(Tangent)LineEdge(-5, 0, 5, 0), (Tangent)LineEdge(-5, 1, 5, 1), (Tangent)LineEdge(-5, 2, 5, 2), D, D],
                                        [(Tangent)LineEdge(-5, 0, 5, 0), (Tangent)LineEdge(-5, 2, 5, 2), (Tangent)LineEdge(0, -5, 0, 5), D, D]),
         C<ConstrainedArcs>(NoSolution, [(Tangent)O, O, D], [(Tangent)X1, O, D]),
-        C<ConstrainedArcs>(NoSolution, [(Tangent)new Point3D(0, 10, 0), 1.0, (Tangent)Axis.X, D], [(Tangent)new Point3D(0, 1, 0), 1.0, (Tangent)Axis.X, D]),
+        C<ConstrainedArcs>(NoSolution, [(Tangent)new Point3D(0, 10, 0), 1.0, (Tangent)Axis3D.XAxis, D], [(Tangent)new Point3D(0, 1, 0), 1.0, (Tangent)Axis3D.XAxis, D]),
         C<ConstrainedLines>(NoSolution, [(Tangent)new CenterArc(O, 2, Angle.FromDegrees(0), Angle.FromDegrees(360)), (Tangent)O, D], [(Tangent)new CenterArc(O, 2, Angle.FromDegrees(0), Angle.FromDegrees(360)), (Tangent)new Point3D(5, 0, 0), D]),
-        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis.X, A(0), D], [(Tangent)Edge.MakeCircle(1.0, Plane.XY), Axis.X, A(30), D]),
-        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis.X, Along, D], [(Tangent)Edge.MakeCircle(1.0, Plane.XY), Axis.X, new Vector3D(1, 1, 0), D]),
+        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis3D.XAxis, A(0), D], [(Tangent)Edge.MakeCircle(1.0, Frame3D.XY), Axis3D.XAxis, A(30), D]),
+        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis3D.XAxis, Along, D], [(Tangent)Edge.MakeCircle(1.0, Frame3D.XY), Axis3D.XAxis, new Vector3D(1, 1, 0), D]),
         C<DoubleTangentArc>(NoSolution, [O, Along, (IShape1D)new Line(X1, X2), D], [O, new Vector3D(0, 1, 0), (IShape1D)new Line(new Point3D(3, -1, 0), new Point3D(3, 5, 0)), D]),
         C<EllipticalCenterArc>(Any, [O, -1.0, 1.0, D, D, D], [O, 2.0, 1.0, D, D, D]),
-        C<EllipticalCenterArc>(NotReached, [O, 2.0, 1.0, A(0), (CurveExtent)new Point3D(9, 9, 0), D], [O, 2.0, 1.0, A(0), (CurveExtent)Axis.Y, D]),
+        C<EllipticalCenterArc>(NotReached, [O, 2.0, 1.0, A(0), (CurveExtent)new Point3D(9, 9, 0), D], [O, 2.0, 1.0, A(0), (CurveExtent)Axis3D.YAxis, D]),
         C<EllipticalStartArc>(Any, [O, new Vector3D(0, 0, 1), 2.0, 1.0, A(90), (Angle?)A(0), D], [O, Along, 2.0, 1.0, A(90), (Angle?)A(0), D]),
         C<ParabolicCenterArc>(Any, [O, 1.0, A(0), (Angle?)A(0), D], [O, 1.0, D, D, D]),
         C<ParabolicCenterArc>(NotReached, [O, 0.5, A(0), (CurveExtent)new Point3D(0, 5, 0), D], [O, 0.5, A(0), (CurveExtent)LineEdge(0, 1, 5, 1), D]),
@@ -103,7 +103,7 @@ public class ConstructorFailureTests
         C<FilletPolyline>(Any, [new Point3D[] { O, X1, XY1 }, 5.0, D], [new Point3D[] { O, X2, new(2, 2, 0) }, 0.5, D]),
         C<FilletPolyline>(Any, [new Point3D[] { O, X1, XY1 }, new double[] { 5 }, D], [new Point3D[] { O, X2, new(2, 2, 0) }, new double[] { 0.5 }, D]),
         C<TangentRadiusArc>(Any, [O, Along, 1.0, A(0)], [O, Along, 1.0, A(90)]),
-        C<TangentRadiusArc>(NotReached, [O, Along, 1.0, (CurveExtent)new Point3D(9, 9, 0)], [O, Along, 1.0, (CurveExtent)Axis.Y]),
+        C<TangentRadiusArc>(NotReached, [O, Along, 1.0, (CurveExtent)new Point3D(9, 9, 0)], [O, Along, 1.0, (CurveExtent)Axis3D.YAxis]),
         C<Line>(Any, [O, O], [O, X1]),
         C<Line>(Any, [new Point3D[] { O, O }], [new Point3D[] { O, X1 }]),
         C<IntersectingLine>(NotReached, [O, Along, (Shape)LineEdge(0, 1, 1, 1)], [O, Along, (Shape)LineEdge(3, -1, 3, 1)]),
@@ -242,12 +242,12 @@ public class ConstructorFailureTests
     [Fact]
     public void ConstrainedArcs_CenteredOn_fails_as_its_constructors_do()
     {
-        var failure = Assert.Throws<ModelingException>(() => ConstrainedArcs.CenteredOn(new Point3D(0, 1, 0), new Point3D(0, 1, 0), Axis.X));
+        var failure = Assert.Throws<ModelingException>(() => ConstrainedArcs.CenteredOn(new Point3D(0, 1, 0), new Point3D(0, 1, 0), Axis3D.XAxis));
         Assert.Equal(NoSolution, failure.Error.Code.Value);
-        var result = Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(new Point3D(0, 1, 0), new Point3D(0, 1, 0), Axis.X);
+        var result = Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(new Point3D(0, 1, 0), new Point3D(0, 1, 0), Axis3D.XAxis);
         Assert.Equal(Said(failure.Error), Said(result.Error!));
-        var made = Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(LineEdge(-5, 0, 5, 0), new Point3D(0, 2, 0), Axis.Y);
-        Assert.Equal(ConstrainedArcs.CenteredOn(LineEdge(-5, 0, 5, 0), new Point3D(0, 2, 0), Axis.Y).Edges().Count, made.Value.Edges().Count);
+        var made = Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(LineEdge(-5, 0, 5, 0), new Point3D(0, 2, 0), Axis3D.YAxis);
+        Assert.Equal(ConstrainedArcs.CenteredOn(LineEdge(-5, 0, 5, 0), new Point3D(0, 2, 0), Axis3D.YAxis).Edges().Count, made.Value.Edges().Count);
     }
 
     [Fact]

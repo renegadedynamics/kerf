@@ -18,7 +18,7 @@ public class UnsetOptionTests
     private static readonly GltfWriteOptions Gltf010 = new() { Binary = false, LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1), Producer = "Kerf.Modeling" };
     private static readonly ThreeMfWriteOptions ThreeMf010 = new() { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(0.1), Producer = "Kerf.Modeling" };
 
-    private static readonly Part Model = new Sphere(5) + new Translation(8, 0, 0) * new Cylinder(2, 6);
+    private static readonly Part Model = new Sphere(5) + Placement.Translation(8, 0, 0) * new Cylinder(2, 6);
 
     private static byte[] Written(Func<Stream, Result> write)
     {

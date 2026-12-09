@@ -193,7 +193,7 @@ public class Poly_TriangulationTest
         {
             // each vertex normal points away from the centre, along the vertex
             Direction3D anExpected = new(aTri.Node(i).XYZ());
-            Assert.True(aTri.Normal(i).IsEqual(anExpected, Angle.FromRadians(1e-6)), $"node {i}");
+            Assert.True(aTri.Normal(i).IsNear(anExpected, Angle.FromRadians(1e-6)), $"node {i}");
         }
     }
 

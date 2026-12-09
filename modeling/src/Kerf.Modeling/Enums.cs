@@ -78,22 +78,6 @@ public enum Convexity
     Saddle,
 }
 
-/// <summary>Order to apply extrinsic rotations, about the fixed world axes.</summary>
-public enum Extrinsic
-{
-#pragma warning disable CS1591 // Self-describing axis orders
-    XYZ, XZY, YZX, YXZ, ZXY, ZYX, XYX, XZX, YZY, YXY, ZXZ, ZYZ,
-#pragma warning restore CS1591
-}
-
-/// <summary>Order to apply intrinsic rotations, about the rotating object's own axes.</summary>
-public enum Intrinsic
-{
-#pragma warning disable CS1591 // Self-describing axis orders
-    XYZ, XZY, YZX, YXZ, ZXY, ZYX, XYX, XZX, YZY, YXY, ZXZ, ZYZ,
-#pragma warning restore CS1591
-}
-
 /// <summary>CAD geometry object type.</summary>
 public enum GeometryKind
 {

@@ -170,7 +170,7 @@ public static class Sweeps
     /// <summary>A helix on the world Z axis, starting at (<paramref name="radius"/>, 0, 0).</summary>
     /// <inheritdoc cref="Helix(in Frame3D, double, double, double, HelixOptions?)"/>
     public static Result<Wire> Helix(double radius, double pitch, double height, HelixOptions? options = null) =>
-        Helix(Frame3D.World, radius, pitch, height, options);
+        Helix(Frame3D.XY, radius, pitch, height, options);
 
     /// <summary>
     /// A helix about <paramref name="frame"/>'s axis, starting on its X direction at <paramref name="radius"/> from the

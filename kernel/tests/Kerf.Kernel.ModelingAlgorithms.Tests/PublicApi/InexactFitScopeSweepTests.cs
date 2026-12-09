@@ -63,7 +63,7 @@ public class InexactFitScopeSweepTests(ITestOutputHelper output)
     [Fact]
     public void The_hook_notes_a_fit_measured_outside_every_scope()
     {
-        var circle = new TrimmedCurve3D(new CircleCurve3D(Frame3D.World, 2), 0, 1);
+        var circle = new TrimmedCurve3D(new CircleCurve3D(Frame3D.XY, 2), 0, 1);
         using (InexactFits.CheckWatched(out InexactFits.Check check))
         {
             _ = new Kerf.Engine.Geometry.Conversion.ApproxCurve(circle, 1e-6, Continuity.C1, 4, 9);
@@ -204,11 +204,11 @@ public class InexactFitScopeSweepTests(ITestOutputHelper output)
         }
         if (t == typeof(Frame3D))
         {
-            return Frame3D.World;
+            return Frame3D.XY;
         }
         if (t == typeof(Circle3D))
         {
-            return new Circle3D(Frame3D.World, 2);
+            return new Circle3D(Frame3D.XY, 2);
         }
         if (t == typeof(Curve3D) || t == typeof(BSplineCurve3D))
         {

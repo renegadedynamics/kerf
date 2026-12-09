@@ -806,9 +806,17 @@ internal class ShapeSet
                                                         + StreamUtilities.CString(buffer));
             }
 
-            // OCCT's l is uninitialised if it can't be read
+            // OCCT's l is uninitialised if it can't be read. Kerf: untrusted input: a reference whose location can't be
+            // read (the data ends after "+1 ") is refused, not read as the identity, which would place the shape wrongly
+            // where its location wasn't the identity (decision 45010)
             int l = 0;
             StreamUtilities.Read(IS, ref l);
+            if (StreamUtilities.Fail(IS))
+            {
+                throw new StreamFormatErrorException("TopTools_ShapeSet::Read: no location for the reference "
+                                                    + StreamUtilities.CString(buffer));
+            }
+
             s.Location(_locations.Location(l), false);
         }
     }

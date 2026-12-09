@@ -3,7 +3,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// A selection written as plain values: the faces, edges or vertices of a shape, narrowed by a few filters and
-/// groups, such as <c>Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z).Last()</c>. It can be kept (in a cell, say) and
+/// groups, such as <c>Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis).Last()</c>. It can be kept (in a cell, say) and
 /// applied again to a changed model, where a picked face itself would be lost.
 /// </summary>
 /// <remarks>
@@ -69,7 +69,8 @@ public sealed class Selector : IEquatable<Selector>
         {
             try
             {
-                step.Apply(new ShapeList<Shape>([s]));
+                // The list's origin kept: a convexity step measures against it
+                step.Apply(new ShapeList<Shape>([s], given.Origin));
                 return false;
             }
             catch (Exception e) when (Failures.IsKernelFailure(e))
@@ -100,7 +101,7 @@ public sealed class Selector : IEquatable<Selector>
         return Failures.Failed([error], failure);
     }
 
-    /// <summary>The selector as C#: <c>Faces().GroupBy(Axis.Z).Last()</c>.</summary>
+    /// <summary>The selector as C#: <c>Faces().GroupBy(Axis3D.ZAxis).Last()</c>.</summary>
     public override string ToString() =>
         (ShapeKind switch { ShapeKind.Face => "Faces()", ShapeKind.Edge => "Edges()", _ => "Vertices()" }) + string.Concat(Steps.Select(s => "." + s));
 
@@ -126,7 +127,7 @@ public sealed class Selector : IEquatable<Selector>
     /// </summary>
     /// <remarks>
     /// The text and the step select the same, but for one difference: a group step whose index is past the groups there are
-    /// (<c>GroupBy(Axis.Y)[40]</c>, or <c>First()</c> of no groups) selects nothing, where its text, run as C#, throws as an
+    /// (<c>GroupBy(Axis3D.YAxis)[40]</c>, or <c>First()</c> of no groups) selects nothing, where its text, run as C#, throws as an
     /// index past a list's end does. A step is kept for a model that may change, and one group fewer is the model's, not
     /// a mistake in the call; the text is the call as a caller would write it, for a model they can see.
     /// </remarks>
@@ -137,14 +138,98 @@ public sealed class Selector : IEquatable<Selector>
         internal abstract ShapeList<Shape> Apply(ShapeList<Shape> shapes);
 
         // The step's values as C#, so that ToString is C# a caller can paste after Faces() whatever the values are
-        private protected static string Name(Axis axis) =>
-            axis.Equals(Axis.X) ? "Axis.X" : axis.Equals(Axis.Y) ? "Axis.Y" : axis.Equals(Axis.Z) ? "Axis.Z"
-            : $"new Axis({Name(axis.Origin)}, {Name((Vector3D)axis.Direction)})";
+        // A preset is named where the value is the preset, exactly (==), so the text and the step select the same: an axis
+        // tilted by 4e-6 radians is written as itself, not as Axis3D.ZAxis (review 1, S4). Any other axis or frame is written
+        // so that it reads back to exactly the same numbers (decision 45009): Axis3D.Through and Frame3D.At normalize what
+        // they're given, so the vector written is the one, of the direction and its neighbors a few units in the last place
+        // away, that they turn into the direction itself
+        private protected static string Name(Axis3D axis) =>
+            axis == Axis3D.XAxis ? "Axis3D.XAxis" : axis == Axis3D.YAxis ? "Axis3D.YAxis" : axis == Axis3D.ZAxis ? "Axis3D.ZAxis"
+            : $"Axis3D.Through({Name(axis.Origin)}, {Name(Exact(axis.Direction, v => Axis3D.Through(axis.Origin, v).Direction))})";
 
-        private protected static string Name(Plane plane) =>
-            plane.Equals(Plane.XY) ? "Plane.XY" : plane.Equals(Plane.YZ) ? "Plane.YZ" : plane.Equals(Plane.ZX) ? "Plane.ZX"
-            : plane.Equals(Plane.XZ) ? "Plane.XZ" : plane.Equals(Plane.YX) ? "Plane.YX" : plane.Equals(Plane.ZY) ? "Plane.ZY"
-            : $"new Plane({Name(plane.Origin)}, {Name((Vector3D)plane.XDirection)}, {Name((Vector3D)plane.ZDirection)})";
+        private static readonly (Frame3D Frame, string Name)[] Frames =
+        [
+            (Frame3D.XY, "Frame3D.XY"), (Frame3D.YZ, "Frame3D.YZ"), (Frame3D.ZX, "Frame3D.ZX"), (Frame3D.XZ, "Frame3D.XZ"),
+            (Frame3D.YX, "Frame3D.YX"), (Frame3D.ZY, "Frame3D.ZY"), (Frame3D.Back, "Frame3D.Back"), (Frame3D.Left, "Frame3D.Left"),
+            (Frame3D.Bottom, "Frame3D.Bottom"), (Frame3D.Isometric, "Frame3D.Isometric"),
+        ];
+
+        private protected static string Name(Frame3D frame)
+        {
+            foreach (var (preset, name) in Frames)
+            {
+                if (frame == preset)
+                    return name;
+            }
+
+            // A plane step holds its frame at its origin with its normal (Normal): that, written, reads back exactly
+            Vector3D z = Exact(frame.ZDirection, v => Frame3D.At(frame.Origin, null, v).ZDirection);
+            if (Bits(Frame3D.At(frame.Origin, null, z)) != Bits(frame))
+                throw new InvalidOperationException($"The selector can't write {frame} as C# that reads back to it exactly: give the step a frame at its origin with its normal (Frame3D.At(origin, zDirection: normal)).");
+            return $"Frame3D.At({Name(frame.Origin)}, zDirection: {Name(z)})";
+        }
+
+        // A frame as a plane step holds it: at its origin with its normal, the kernel's X direction for that normal; a preset
+        // as it is
+        private protected static Frame3D Normal(Frame3D frame)
+        {
+            if (Frames.Any(p => frame == p.Frame))
+                return frame;
+            return Frame3D.At(frame.Origin, null, Exact(frame.ZDirection, v => Frame3D.At(frame.Origin, null, v).ZDirection));
+        }
+
+        private static (long, long, long, long, long, long, long, long, long) Bits(Frame3D f)
+            => (BitConverter.DoubleToInt64Bits(f.XDirection.X), BitConverter.DoubleToInt64Bits(f.XDirection.Y), BitConverter.DoubleToInt64Bits(f.XDirection.Z),
+                BitConverter.DoubleToInt64Bits(f.YDirection.X), BitConverter.DoubleToInt64Bits(f.YDirection.Y), BitConverter.DoubleToInt64Bits(f.YDirection.Z),
+                BitConverter.DoubleToInt64Bits(f.ZDirection.X), BitConverter.DoubleToInt64Bits(f.ZDirection.Y), BitConverter.DoubleToInt64Bits(f.ZDirection.Z));
+
+        // The vector that make turns into the direction exactly: the direction itself, or failing that the nearest of it,
+        // scaled, and its neighbors up to three units in the last place away in each component
+        private static Vector3D Exact(Direction3D direction, Func<Vector3D, Direction3D> make)
+        {
+            // 1, then 1.25 to 20 by quarters: a normalized vector loses its scale, but not how it was rounded
+            foreach (double scale in Enumerable.Range(0, 77).Select(k => k == 0 ? 1.0 : 1 + k * 0.25))
+            {
+                Vector3D start = direction.ToVector() * scale;
+                double[] xs = Near(start.X), ys = Near(start.Y), zs = Near(start.Z);
+                foreach (double x in xs)
+                    foreach (double y in ys)
+                        foreach (double z in zs)
+                        {
+                            var v = new Vector3D(x, y, z);
+                            Direction3D made;
+                            try
+                            {
+                                made = make(v);
+                            }
+                            catch (ArgumentException)
+                            {
+                                continue;
+                            }
+                            if (Same(made.X, direction.X) && Same(made.Y, direction.Y) && Same(made.Z, direction.Z))
+                                return v;
+                        }
+            }
+            throw new InvalidOperationException($"The selector can't write {direction} as C# that reads back to it exactly.");
+
+            // The number, then its neighbors outwards
+            static double[] Near(double d)
+            {
+                double[] near = new double[7];
+                near[0] = d;
+                double down = d, up = d;
+                for (int i = 1; i <= 3; i++)
+                {
+                    down = Math.BitDecrement(down);
+                    up = Math.BitIncrement(up);
+                    near[2 * i - 1] = down;
+                    near[2 * i] = up;
+                }
+                return near;
+            }
+
+            static bool Same(double a, double b) => BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b);
+        }
 
         private protected static string Name(Point3D point) => $"new Point3D({Name(point.X)}, {Name(point.Y)}, {Name(point.Z)})";
 
@@ -223,12 +308,12 @@ public sealed class Selector : IEquatable<Selector>
     }
 
     /// <summary>
-    /// The planar faces or linear edges parallel to an axis within <paramref name="Tolerance"/>: <c>ParallelTo(Axis.Z)</c>.
+    /// The planar faces or linear edges parallel to an axis within <paramref name="Tolerance"/>: <c>ParallelTo(Axis3D.ZAxis)</c>.
     /// </summary>
-    public sealed record ParallelTo(Axis Axis, Angle Tolerance) : Stage
+    public sealed record ParallelTo(Axis3D Axis, Angle Tolerance) : Stage
     {
         /// <summary>Within the default tolerance, 1e-5°.</summary>
-        public ParallelTo(Axis axis) : this(axis, AngleTolerance)
+        public ParallelTo(Axis3D axis) : this(axis, AngleTolerance)
         {
         }
 
@@ -238,11 +323,11 @@ public sealed class Selector : IEquatable<Selector>
         public override string ToString() => $"ParallelTo({Name(Axis)}{Named("tolerance", Tolerance, AngleTolerance)})";
     }
 
-    /// <summary>The shapes <see cref="ParallelTo"/> leaves out: <c>NotParallelTo(Axis.Z)</c>.</summary>
-    public sealed record NotParallelTo(Axis Axis, Angle Tolerance) : Stage
+    /// <summary>The shapes <see cref="ParallelTo"/> leaves out: <c>NotParallelTo(Axis3D.ZAxis)</c>.</summary>
+    public sealed record NotParallelTo(Axis3D Axis, Angle Tolerance) : Stage
     {
         /// <summary>Within the default tolerance, 1e-5°.</summary>
-        public NotParallelTo(Axis axis) : this(axis, AngleTolerance)
+        public NotParallelTo(Axis3D axis) : this(axis, AngleTolerance)
         {
         }
 
@@ -252,38 +337,55 @@ public sealed class Selector : IEquatable<Selector>
         public override string ToString() => $"NotParallelTo({Name(Axis)}{Named("tolerance", Tolerance, AngleTolerance)})";
     }
 
-    /// <summary>The faces, wires and edges parallel to a plane within <paramref name="Tolerance"/>: <c>ParallelTo(Plane.XY)</c>.</summary>
-    public sealed record ParallelToPlane(Plane Plane, Angle Tolerance) : Stage
+    /// <summary>
+    /// The faces, wires and edges parallel to a plane within <paramref name="Tolerance"/>, an angle, an edge lying in a
+    /// plane to within <paramref name="PlanarTolerance"/>, a distance (decision 53003): <c>ParallelTo(Frame3D.XY)</c>. Text
+    /// written before 0.11, with no <c>planarTolerance</c>, reads as the default; its tolerance, a number of degrees, is
+    /// the same angle, but an edge is now judged by it (see <c>ShapeSelection.ParallelTo(Frame3D, Angle?, double)</c>).
+    /// </summary>
+    public sealed record ParallelToPlane(Frame3D Frame, Angle Tolerance, double PlanarTolerance = Constants.Tolerance) : Stage
     {
-        /// <summary>Within the default tolerance, 1e-5°.</summary>
-        public ParallelToPlane(Plane plane) : this(plane, AngleTolerance)
+        /// <summary>The plane: the frame given, at its origin with its normal, its X direction the kernel's for that normal
+        /// (<c>Frame3D.At(origin, zDirection: normal)</c>), so that its text reads back to it exactly; a preset is kept as
+        /// it is (decision 45009). Only the normal counts in the selection.</summary>
+        public Frame3D Frame { get; } = Normal(Frame);
+
+        /// <summary>Within the default tolerances, 1e-5° and 1e-6 (<see cref="Constants.Tolerance"/>).</summary>
+        public ParallelToPlane(Frame3D frame) : this(frame, AngleTolerance)
         {
         }
 
-        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Plane, Tolerance);
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Frame, Tolerance, PlanarTolerance);
 
         /// <inheritdoc/>
-        public override string ToString() => $"ParallelTo({Name(Plane)}{Named("tolerance", Tolerance, AngleTolerance)})";
+        public override string ToString() =>
+            $"ParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)}{Named("planarTolerance", PlanarTolerance, Constants.Tolerance)})";
     }
 
-    /// <summary>The shapes <see cref="ParallelToPlane"/> leaves out: <c>NotParallelTo(Plane.XY)</c>.</summary>
-    public sealed record NotParallelToPlane(Plane Plane, Angle Tolerance) : Stage
+    /// <summary>The shapes <see cref="ParallelToPlane"/> leaves out: <c>NotParallelTo(Frame3D.XY)</c>.</summary>
+    public sealed record NotParallelToPlane(Frame3D Frame, Angle Tolerance, double PlanarTolerance = Constants.Tolerance) : Stage
     {
-        /// <summary>Within the default tolerance, 1e-5°.</summary>
-        public NotParallelToPlane(Plane plane) : this(plane, AngleTolerance)
+        /// <summary>The plane: the frame given, at its origin with its normal, its X direction the kernel's for that normal
+        /// (<c>Frame3D.At(origin, zDirection: normal)</c>), so that its text reads back to it exactly; a preset is kept as
+        /// it is (decision 45009). Only the normal counts in the selection.</summary>
+        public Frame3D Frame { get; } = Normal(Frame);
+
+        /// <summary>Within the default tolerances, 1e-5° and 1e-6 (<see cref="Constants.Tolerance"/>).</summary>
+        public NotParallelToPlane(Frame3D frame) : this(frame, AngleTolerance)
         {
         }
 
-        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.NotParallelTo(Plane, Tolerance);
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.NotParallelTo(Frame, Tolerance, PlanarTolerance);
 
         /// <inheritdoc/>
-        public override string ToString() => $"NotParallelTo({Name(Plane)}{Named("tolerance", Tolerance, AngleTolerance)})";
+        public override string ToString() =>
+            $"NotParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)}{Named("planarTolerance", PlanarTolerance, Constants.Tolerance)})";
     }
 
     /// <summary>
-    /// The shapes whose centre lies between two positions along an axis, sorted along it: <c>Between(Axis.Z, 0, 5)</c>.
+    /// The shapes whose center lies between two positions along an axis, sorted along it: <c>Between(Axis3D.ZAxis, 0, 5)</c>.
     /// </summary>
-    public sealed record Between(Axis Axis, double Minimum, double Maximum, bool IncludeMinimum = true, bool IncludeMaximum = true) : Stage
+    public sealed record Between(Axis3D Axis, double Minimum, double Maximum, bool IncludeMinimum = true, bool IncludeMaximum = true) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.Between(Axis, Minimum, Maximum, IncludeMinimum, IncludeMaximum);
 
@@ -317,9 +419,9 @@ public sealed class Selector : IEquatable<Selector>
 
     /// <summary>
     /// The shapes sorted by the position of their centres along an axis, or the furthest first if
-    /// <paramref name="Descending"/>: <c>OrderBy(Axis.X)</c>, <c>OrderByDescending(Axis.X)</c>.
+    /// <paramref name="Descending"/>: <c>OrderBy(Axis3D.XAxis)</c>, <c>OrderByDescending(Axis3D.XAxis)</c>.
     /// </summary>
-    public sealed record OrderByAxis(Axis Axis, bool Descending = false) : Stage
+    public sealed record OrderByAxis(Axis3D Axis, bool Descending = false) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Descending ? shapes.OrderByDescending(Axis) : shapes.OrderBy(Axis);
 
@@ -356,10 +458,10 @@ public sealed class Selector : IEquatable<Selector>
 
     /// <summary>
     /// A group along an axis, by its index from the start (0 is the first) or, if negative, from the end (-1 is the
-    /// last), the positions rounded to <paramref name="Digits"/> decimal places: <c>GroupBy(Axis.Z).Last()</c>,
-    /// <c>GroupBy(Axis.X)[2]</c>. An index past the groups selects nothing.
+    /// last), the positions rounded to <paramref name="Digits"/> decimal places: <c>GroupBy(Axis3D.ZAxis).Last()</c>,
+    /// <c>GroupBy(Axis3D.XAxis)[2]</c>. An index past the groups selects nothing.
     /// </summary>
-    public sealed record GroupByAxis(Axis Axis, int Index, int Digits = DefaultDigits) : Stage
+    public sealed record GroupByAxis(Axis3D Axis, int Index, int Digits = DefaultDigits) : Stage
     {
         internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Pick(shapes.GroupBy(Axis, Digits), Index);
 
@@ -420,7 +522,7 @@ public sealed class Selector : IEquatable<Selector>
     /// <summary>
     /// Selectors that pick exactly the set <paramref name="picked"/>, faces, edges or vertices of
     /// <paramref name="shape"/> (all of one kind), such as a box's four top edges giving
-    /// <c>Edges().GroupBy(Axis.Z).Last()</c>: up to <paramref name="count"/>, cheapest first. Empty if nothing of up to
+    /// <c>Edges().GroupBy(Axis3D.ZAxis).Last()</c>: up to <paramref name="count"/>, cheapest first. Empty if nothing of up to
     /// <paramref name="maxSteps"/> steps picks the set alone. A pick given twice counts once.
     /// </summary>
     /// <remarks>
@@ -498,7 +600,7 @@ public sealed class Selector : IEquatable<Selector>
     /// </summary>
     private sealed class Search
     {
-        private static readonly Axis[] Axes = [Axis.Z, Axis.X, Axis.Y];
+        private static readonly Axis3D[] Axes = [Axis3D.ZAxis, Axis3D.XAxis, Axis3D.YAxis];
         private static readonly ShapeKey[] MeasureOrder = [ShapeKey.Area, ShapeKey.Length, ShapeKey.Radius, ShapeKey.Volume, ShapeKey.Distance];
         // The costs For's remarks give: a step, then each move on top of it
         private const int StepCost = 4, EndGroupCost = 0, FilterCost = 1, MeasureCost = 2, InnerGroupCost = 5, DistanceCost = 12;
@@ -513,10 +615,10 @@ public sealed class Selector : IEquatable<Selector>
             _n = all.Count;
             _targets = targets.Length;
             // Groups along the model's axes: the most robust as a model changes, the outermost most of all
-            foreach (var axis in Axes)
+            foreach (Axis3D axis in Axes)
             {
-                var axisAsLocation = axis.Location.Inverted();
-                var key = all.Select(o => (double?)Math.Round((axisAsLocation * new Location(o.Center())).Origin.Z, 6)).ToArray();
+                var axisAsLocation = Placement.FromFrame(Frame3D.At(axis.Origin, zDirection: axis.Direction)).Inverted();
+                var key = all.Select(o => (double?)Math.Round((axisAsLocation * Placement.At(o.Center())).Origin.Z, 6)).ToArray();
                 if (Shared(key, targets) is { } want)
                     _moves.Add(set => Group(set, key, want, index => new GroupByAxis(axis, index), EndGroupCost, inner: true));
             }
@@ -524,7 +626,7 @@ public sealed class Selector : IEquatable<Selector>
             var types = all.Select(o => Try(() => o.GeomType)).ToArray();
             if (types[targets[0]] is { } type && targets.All(i => types[i] == type))
                 _moves.Add(set => Filter(set, i => types[i] == type, new OfGeometryKind(type)));
-            foreach (var axis in Axes)
+            foreach (Axis3D axis in Axes)
             {
                 var parallel = all.ParallelTo(axis).ToHashSet(ShapeComparer.Same);
                 if (targets.All(i => parallel.Contains(all[i])))

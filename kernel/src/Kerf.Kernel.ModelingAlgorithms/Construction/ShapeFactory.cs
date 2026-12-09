@@ -681,15 +681,19 @@ public static class ShapeFactory
         double[] gaps = [.. ends.Select(p => open.Count == 0 ? double.PositiveInfinity : open.Min(q => p.DistanceTo(q)))];
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         string At(Point3D p) => string.Create(invariant, $"({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+        string Gap(double d) => d.ToString("G3", invariant);
         string so = index == 1 ? "edge 0" : $"edges 0 to {index - 1}";
         string against = hasOpenEnds
-            ? $"the wire's open end{(open.Count == 1 ? "" : "s")} at {string.Join(" and ", open.Select(At))}"
+            ? $"the wire's open end{(open.Count == 1 ? "" : "s")} at {Listed([.. open.Select(At)])}"
             : "the nearest vertex of the wire, which has no open end";
-        string where = ends.Length == 2
-            ? string.Create(invariant, $"its ends, at {At(ends[0])} and {At(ends[1])}, are {gaps[0]:G3} and {gaps[1]:G3} from {against}")
-            : ends.Length == 1
-                ? string.Create(invariant, $"its end, at {At(ends[0])}, is {gaps[0]:G3} from {against}")
-                : "it has no vertices";
+        // A closed edge's ends are one point: said once
+        string where = ends.Length == 2 && At(ends[0]) == At(ends[1]) && Gap(gaps[0]) == Gap(gaps[1])
+            ? $"both its ends, at {At(ends[0])}, are {Gap(gaps[0])} from {against}"
+            : ends.Length == 2
+                ? $"its ends, at {At(ends[0])} and {At(ends[1])}, are {Gap(gaps[0])} and {Gap(gaps[1])} from {against}"
+                : ends.Length == 1
+                    ? $"its end, at {At(ends[0])}, is {Gap(gaps[0])} from {against}"
+                    : "it has no vertices";
         var diagnostic = Diagnostic.Error(ConstructionDiagnostics.WireNotConnected,
             $"Edge {index} doesn't meet the wire of {so}: {where}. Wire.FromEdges takes the edges in the order given, each "
             + "meeting the wire so far; Wire.FromEdgesInAnyOrder takes them in any order.")
@@ -697,6 +701,10 @@ public static class ShapeFactory
             .WithShapes(edges[index]);
         return gaps.Length > 0 && double.IsFinite(gaps.Min()) ? diagnostic.WithValue("gap", gaps.Min()) : diagnostic;
     }
+
+    // "A", "A and B", "A, B and C"
+    private static string Listed(string[] items) =>
+        items.Length < 3 ? string.Join(" and ", items) : $"{string.Join(", ", items[..^1])} and {items[^1]}";
 
     // The engine's failures as a failed result, and approximations kept past their tolerance as a warning (decision 2797)
     private static Result<T> Guarded<T>(Func<Result<T>> run)

@@ -74,7 +74,7 @@ public static class MeshOptionsExtensions
 /// <summary>
 /// A shape's triangulation, for display and picking: its faces' meshes, its edges' polylines and its vertices, each in
 /// the order of the shape's <c>Faces</c>, <c>Edges</c> and <c>Vertices</c>, so
-/// an index picked in a viewer is the index of the face, edge or vertex. Coordinates are global (locations applied).
+/// an index picked in a viewer is the index of the face, edge or vertex. Coordinates are global (placements applied).
 /// </summary>
 /// <remarks>The buffers are shared, read-only slices of a few large arrays; the mesh never changes.</remarks>
 public sealed class ViewerMesh
@@ -177,14 +177,14 @@ public sealed class ViewerEdgeMesh
 }
 
 /// <summary>
-/// A node of a shape's assembly tree, triangulated: a part with its mesh, or an assembly with its children. Locations
-/// are relative to the parent. Instances of one geometry at different locations share the same
+/// A node of a shape's assembly tree, triangulated: a part with its mesh, or an assembly with its children. Placements
+/// are relative to the parent. Instances of one geometry at different placements share the same
 /// <see cref="ViewerMesh"/> object, made once.
 /// </summary>
 public sealed class MeshNode
 {
-    internal MeshNode(string label, Color? color, Location location, ViewerMesh? mesh, IReadOnlyList<MeshNode> children)
-        => (Label, Color, Location, Mesh, Children) = (label, color, location, mesh, children);
+    internal MeshNode(string label, Color? color, Placement placement, ViewerMesh? mesh, IReadOnlyList<MeshNode> children)
+        => (Label, Color, this.Placement, Mesh, Children) = (label, color, placement, mesh, children);
 
     /// <summary>The shape's label.</summary>
     public string Label { get; }
@@ -193,9 +193,9 @@ public sealed class MeshNode
     public Color? Color { get; }
 
     /// <summary>Where the node is placed in its parent.</summary>
-    public Location Location { get; }
+    public Placement Placement { get; }
 
-    /// <summary>The mesh of a part, in its own coordinates (before <see cref="Location"/>); null for an assembly.</summary>
+    /// <summary>The mesh of a part, in its own coordinates (before <see cref="Placement"/>); null for an assembly.</summary>
     public ViewerMesh? Mesh { get; }
 
     /// <summary>An assembly's children; empty for a part.</summary>
@@ -213,12 +213,12 @@ public sealed class MeshNode
 
     private static MeshNode Build(IShape shape, MeshOptions tolerances, List<(Shape Key, ViewerMesh Mesh)> cache)
     {
-        var location = shape.IsEmpty ? new Location() : shape.Location;
+        Placement placement = shape.IsEmpty ? global::Kerf.Topology.Placement.Identity : shape.Placement;
         var model = shape as ModelShape;
         if (!shape.IsEmpty && model is Assembly { Children.Count: > 0 } assembly)
-            return new MeshNode(assembly.Label, assembly.Color, location, null,
+            return new MeshNode(assembly.Label, assembly.Color, placement, null,
                                 [.. assembly.Children.Select(child => Build(child, tolerances, cache))]);
-        return new MeshNode(model?.Label ?? "", model?.Color, location, Instance(shape.AsShape(), tolerances, cache), []);
+        return new MeshNode(model?.Label ?? "", model?.Color, placement, Instance(shape.AsShape(), tolerances, cache), []);
     }
 
     /// <summary>The mesh of a part in its own coordinates, shared with any earlier part of the same geometry.</summary>
@@ -254,7 +254,7 @@ public static partial class ShapeExtensions
         public ViewerMesh Triangulate(MeshOptions? tolerances = null) => ViewerMesh.Of(self.AsShape(), MeshOptionsExtensions.Filled(tolerances, self.AsShape()));
 
         /// <summary>
-        /// The shape's assembly tree, triangulated (see <see cref="MeshNode"/>): labels, colours and locations, with each
+        /// The shape's assembly tree, triangulated (see <see cref="MeshNode"/>): labels, colors and placements, with each
         /// geometry meshed once however many instances there are. By default the tolerances are
         /// <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, Angle?)"/> the whole shape, so every part is meshed to the same quality.
         /// </summary>

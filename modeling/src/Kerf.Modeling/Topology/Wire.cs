@@ -243,6 +243,15 @@ public static partial class WireExtensions
             // BRepBuilderAPI_MakeWire given each wire in turn: their edges added one by one
             var made = Wire.FromEdges([.. self.Children.Select(e => (Edge)e),
                                                              .. other.Children.Select(e => (Edge)e)]);
+            // The kernel's advice names its own calls: said in this layer's
+            const string kernelAdvice = " Wire.FromEdges takes the edges in the order given, each meeting the wire so far; "
+                                        + "Wire.FromEdgesInAnyOrder takes them in any order.";
+            if (made.Error is { Code.Value: "construction.wire-not-connected" } error && error.Message.EndsWith(kernelAdvice, StringComparison.Ordinal))
+                made = Result<Wire>.Failure(made.Diagnostics.Replace(error, error with
+                {
+                    Message = error.Message[..^kernelAdvice.Length]
+                              + " Stitch adds this wire's edges, then the other's, each meeting the wire so far; Wire.Make takes edges in any order.",
+                }));
             return (Wire)(Failures.Get(made, () => "stitch"));
         }
 
@@ -389,11 +398,11 @@ public static partial class WireExtensions
             OneD.EdgesToWires(wires.SelectMany(w => w.Edges()), tolerance);
 
         /// <summary>A circle centred on the plane's origin (default XY).</summary>
-        public static Wire MakeCircle(double radius, Plane? plane = null) => Wire.Make([Edge.MakeCircle(radius, plane)]);
+        public static Wire MakeCircle(double radius, Frame3D? plane = null) => Wire.Make([Edge.MakeCircle(radius, plane)]);
 
         /// <summary>An ellipse centred on the plane's origin (default XY); an arc is closed with a line unless <paramref name="closed"/> is false.</summary>
         /// <remarks>Left null, <paramref name="startAngle"/> 360° (2π radians), <paramref name="endAngle"/> 360° (2π radians).</remarks>
-        public static Wire MakeEllipse(double xRadius, double yRadius, Plane? plane = null, Angle? startAngle = null, Angle? endAngle = null,
+        public static Wire MakeEllipse(double xRadius, double yRadius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                        AngularDirection angularDirection = AngularDirection.Counterclockwise, bool closed = true)
         {
             var ellipse = Edge.MakeEllipse(xRadius, yRadius, plane, Angle.FromDegrees((startAngle?.Degrees ?? 360.0)), Angle.FromDegrees((endAngle?.Degrees ?? 360.0)), angularDirection);
@@ -416,11 +425,11 @@ public static partial class WireExtensions
         }
 
         /// <summary>A rectangle centred on the plane's origin (default XY).</summary>
-        public static Wire MakeRect(double width, double height, Plane? plane = null)
+        public static Wire MakeRect(double width, double height, Frame3D? plane = null)
         {
-            plane ??= Plane.XY;
+            Frame3D planeFrame = plane ?? Frame3D.XY;
             (double, double)[] corners = [(width / 2, height / 2), (width / 2, height / -2), (width / -2, height / -2), (width / -2, height / 2)];
-            return Wire.MakePolygon(corners.Select(c => plane.FromLocalCoordinates(new Point3D(c.Item1, c.Item2, 0))), close: true);
+            return Wire.MakePolygon(corners.Select(c => planeFrame.FromLocalCoordinates(new Point3D(c.Item1, c.Item2, 0))), close: true);
         }
 
         /// <summary>

@@ -2,7 +2,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The modelling layer's members of the kernel's <see cref="OrientedBox"/> (which <c>OrientedBounds()</c> returns): its
-/// coordinate system as a <see cref="Plane"/> and a <see cref="Location"/>, and its distinct corners in polygon order.
+/// coordinate system as a <see cref="Frame3D"/> and a <see cref="Placement"/>, and its distinct corners in polygon order.
 /// </summary>
 /// <remarks>The axes are arbitrary and may differ between platforms and OCCT versions.</remarks>
 public static class OrientedBoxExtensions
@@ -37,16 +37,16 @@ public static class OrientedBoxExtensions
                     ],
                     _ => [(1, 1, 1)],
                 };
-                var plane = box.Plane;
+                var plane = box.Frame;
                 return order.Select(o => plane.FromLocalCoordinates(new Point3D(o.Item1 * hs.X, o.Item2 * hs.Y, o.Item3 * hs.Z))).ToArray();
             }
         }
 
-        /// <summary>The location of the box's centre, with its axes.</summary>
-        public Location Location => new(box.Plane);
+        /// <summary>The placement of the box's center, with its axes.</summary>
+        public Placement Placement => global::Kerf.Topology.Placement.FromFrame(box.Frame);
 
         /// <summary>The box's coordinate system: its centre, with its primary (X) and tertiary (Z) directions; the XY plane
         /// for an empty box.</summary>
-        public Plane Plane => box.IsEmpty ? Plane.XY : Plane.Create(box.Center, box.XDirection, box.ZDirection);
+        public Frame3D Frame => box.IsEmpty ? Frame3D.XY : FrameExtensions.Create(box.Center, box.XDirection, box.ZDirection);
     }
 }

@@ -13,7 +13,7 @@ using Kerf.Modeling;
 public class SweptTubeBooleanTests
 {
     private static Part Tube(double bend) =>
-        Sweep(Plane.YZ * (new Circle(12) - new Circle(9)),
+        Sweep(Frame3D.YZ * (new Circle(12) - new Circle(9)),
               new FilletPolyline([new Point3D(0, 0, 0), new Point3D(60, 0, 0), new Point3D(60, 0, 60)], bend).Shape).Value;
 
     [Fact]

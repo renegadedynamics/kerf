@@ -38,7 +38,7 @@ public class TextShapesTests
         Assert.All(hello.AllFaces(), f =>
         {
             Assert.Equal(Orientation.Forward, f.Orientation);
-            Assert.True(f.TryGetSurface(out Surface? surface) && surface is PlaneSurface plane && plane.Axis.Direction.IsEqual(Direction3D.UnitZ, Angle.FromRadians(1e-12)));
+            Assert.True(f.TryGetSurface(out Surface? surface) && surface is PlaneSurface plane && plane.Axis.Direction.IsNear(Direction3D.UnitZ, Angle.FromRadians(1e-12)));
         });
     }
 

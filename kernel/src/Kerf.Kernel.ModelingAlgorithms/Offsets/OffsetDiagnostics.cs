@@ -19,7 +19,7 @@ public static class OffsetDiagnostics
     /// A face or shell thickened across the apex of a cone it comes to came out wrong, reaching further from the face than its
     /// geometry allows, built whole and again with each such cone split in two halves along it: <c>offset.cone-apex</c>. It
     /// names the conical face whose axis the result ran along, says where its apex is, and always carries what was made. With
-    /// mitred joins OCCT's offset can't close a whole turn of a cone at its own tip (it left the offset cone open past it,
+    /// mitered joins OCCT's offset can't close a whole turn of a cone at its own tip (it left the offset cone open past it,
     /// reaching the whole space), but builds each half, so the thickening is built in halves and their history carried back;
     /// this is the failure where that too comes out wrong (decision 2709; Swarf's request 68). It is also the failure of a
     /// cone's side that comes to its apex thickened towards its axis, built only in halves, where they failed or came out
@@ -64,7 +64,7 @@ public static class OffsetDiagnostics
     /// <summary>The offset failed without saying why: <c>offset.failed</c>.</summary>
     public static DiagnosticCode Failed { get; } = new("offset.failed");
 
-    /// <summary>A warning: with round joins an offset or a hollow solid came out wrong at an apex, so it was made with mitred
+    /// <summary>A warning: with round joins an offset or a hollow solid came out wrong at an apex, so it was made with mitered
     /// joins instead, which passed its checks: <c>offset.join-changed</c>.</summary>
     public static DiagnosticCode JoinChanged { get; } = new("offset.join-changed");
 
@@ -77,9 +77,9 @@ public static class OffsetDiagnostics
     public static DiagnosticCode JoinRefused { get; } = new("offset.join-refused");
 
     /// <summary>
-    /// A mitred offset, wall or thickening whose straight mitre can't be built exactly: <c>offset.miter-not-straight</c>. A
-    /// mitred join carries each face on along its tangent past its edge until it meets its neighbour's offset, as flat faces
-    /// are mitred (decision 2895; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
+    /// A mitered offset, wall or thickening whose straight miter can't be built exactly: <c>offset.miter-not-straight</c>. A
+    /// mitered join carries each face on along its tangent past its edge until it meets its neighbor's offset, as flat faces
+    /// are mitered (decision 2895; the owner's decision 9 of 5 December 2026), not along its own curve as OCCT does. The offset
     /// does that past the bounds of a face's parameters; where a face curved across an edge it must be carried on past
     /// doesn't run to such a bound there along a square iso (a sphere cut by an oblique plane, a freeform face cut by a
     /// Boolean), it is refused before anything is made, naming the face and the edge. Round joins build such shapes.
@@ -93,8 +93,8 @@ public static class OffsetDiagnostics
     /// </summary>
     public static DiagnosticCode ShellOpen { get; } = new("offset.shell-open");
 
-    /// <summary>The distance passes a centre a face curves about, where its offset turns inside out: a face thickened towards
-    /// its axis or centre by its radius or more (the message says the most that fits), or an offset or wall that still holds
+    /// <summary>The distance passes a center a face curves about, where its offset turns inside out: a face thickened towards
+    /// its axis or center by its radius or more (the message says the most that fits), or an offset or wall that still holds
     /// such a face, carrying it: <c>offset.too-large</c>. A face thickened carries the radius as its
     /// <see cref="DiagnosticValue.Limit"/> where the surface's own geometry gives it (thickening is refused past it, and builds
     /// under it), and as its <see cref="DiagnosticValue.Bound"/> where only a freeform face's samples do. An offset or wall

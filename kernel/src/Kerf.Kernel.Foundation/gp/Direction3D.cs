@@ -110,9 +110,14 @@ public readonly partial struct Direction3D : IEquatable<Direction3D>
 
     internal readonly Xyz XYZ() => _coord;
 
-    /// <summary>True when the angle to <paramref name="other"/> is at most <paramref name="angularTolerance"/>.</summary>
-    public readonly bool IsEqual(in Direction3D other, Angle angularTolerance)
-        => IsEqual(other, angularTolerance.Radians);
+    /// <summary>
+    /// True when the angle to <paramref name="other"/> is at most <paramref name="tolerance"/> (opposite directions
+    /// aren't near): a tolerance test, not an equality (<c>==</c> is exact), so it can't key a set. Kerf.Modeling's
+    /// <c>IsNear(other)</c> gives it a default, 1e-5 radians.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative.</exception>
+    public readonly bool IsNear(in Direction3D other, Angle tolerance)
+        => IsEqual(other, Tolerances.CheckedAngle(tolerance, nameof(tolerance)).Radians);
 
     /// <summary>True when the angle to <paramref name="other"/> is at most <paramref name="angularTolerance"/> radians.</summary>
     internal readonly bool IsEqual(in Direction3D other, double angularTolerance) => AngleRadiansTo(other) <= angularTolerance;

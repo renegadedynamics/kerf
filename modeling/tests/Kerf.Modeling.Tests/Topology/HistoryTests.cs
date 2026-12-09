@@ -19,7 +19,7 @@ public class ShapeHistoryTests
     readonly Solid _box = Solid.MakeBox(10, 10, 10);
     readonly Face _top;
 
-    public ShapeHistoryTests() => _top = _box.Faces().OrderBy(Axis.Z)[^1];
+    public ShapeHistoryTests() => _top = _box.Faces().OrderBy(Axis3D.ZAxis)[^1];
 
     /// <summary>
     /// A cylinder standing on the box: the top is rebuilt around the cylinder's own bottom circle, the cylinder's
@@ -29,22 +29,22 @@ public class ShapeHistoryTests
     public void BooleanRecordsUntouchedModifiedRemovedAndGenerated()
     {
         using var log = HistoryLog.Open();
-        var cylinder = Solid.MakeCylinder(2, 5, new Plane(new Point3D(5, 5, 10)));
+        var cylinder = Solid.MakeCylinder(2, 5, Frame3D.At(new Point3D(5, 5, 10)));
         var fused = _box.Fuse(cylinder);
         var history = fused.History;
         Assert.IsType<ModelHistory>(history);
         Assert.Single(history.Modified(_top));
-        foreach (var side in _box.Faces().NotParallelTo(Axis.Z))
+        foreach (var side in _box.Faces().NotParallelTo(Axis3D.ZAxis))
         {
             Assert.Empty(history.Modified(side));
             Assert.False(history.IsRemoved(side));
         }
-        var bottomCap = cylinder.Faces().OrderBy(Axis.Z)[0];
+        var bottomCap = cylinder.Faces().OrderBy(Axis3D.ZAxis)[0];
         Assert.True(history.IsRemoved(bottomCap));
         Assert.Empty(history.Generated(_top));
 
         // A cylinder through the box: the circles where it pierces the top and bottom are generated from those faces
-        var through = _box.Fuse(Solid.MakeCylinder(2, 20, new Plane(new Point3D(5, 5, -5))));
+        var through = _box.Fuse(Solid.MakeCylinder(2, 20, Frame3D.At(new Point3D(5, 5, -5))));
         history = through.History!;
         Assert.NotEmpty(history.Generated(_top));
         Assert.Single(history.Modified(_top));
@@ -55,10 +55,10 @@ public class ShapeHistoryTests
     public void CleanHistoryIsMergedIntoTheBoolean()
     {
         using var log = HistoryLog.Open();
-        var slab = Solid.MakeBox(10, 10, 5, new Plane(new Point3D(0, 0, 10)));
+        var slab = Solid.MakeBox(10, 10, 5, Frame3D.At(new Point3D(0, 0, 10)));
         var fused = _box.Fuse(slab);   // coplanar sides are unified by the clean
         var history = fused.History!;
-        var side = _box.Faces().OrderBy(Axis.X)[0];
+        var side = _box.Faces().OrderBy(Axis3D.XAxis)[0];
         var merged = history.Modified(side);
         Assert.Single(merged);
         Check.AlmostEqual(150, ((Face)(merged[0])).Area, 5);
@@ -68,7 +68,7 @@ public class ShapeHistoryTests
     public void TraceAnswersFromTheResultSide()
     {
         using var log = HistoryLog.Open();
-        var cylinder = Solid.MakeCylinder(2, 20, new Plane(new Point3D(5, 5, -5)));
+        var cylinder = Solid.MakeCylinder(2, 20, Frame3D.At(new Point3D(5, 5, -5)));
         var fused = _box.Fuse(cylinder);
         var trace = fused.History!.TraceOf([_box]);
         int untouched = 0, modified = 0, generated = 0, other = 0;
@@ -94,14 +94,14 @@ public class ShapeHistoryTests
     public void AlgorithmHistoryFromAFillet()
     {
         using var log = HistoryLog.Open();
-        var rounded = _box.Fillet(1, _box.Edges().ParallelTo(Axis.Z));
+        var rounded = _box.Fillet(1, _box.Edges().ParallelTo(Axis3D.ZAxis));
         var trace = rounded.History!.TraceOf([_box]);
         var faces = rounded.Faces();
         Assert.Equal(6, faces.Count(f => trace.IsModified(f)));
         Assert.Equal(4, faces.Count(f => trace.IsGenerated(f)));
         Assert.Equal(10, faces.Count(f => trace.IsDescendant(f)));
         // the filleted edges are gone and the fillet faces came from them
-        foreach (var edge in _box.Edges().ParallelTo(Axis.Z))
+        foreach (var edge in _box.Edges().ParallelTo(Axis3D.ZAxis))
         {
             Assert.True(rounded.History!.IsRemoved(edge));
             Assert.Single(rounded.History!.Generated(edge));
@@ -131,14 +131,14 @@ public class ShapeHistoryTests
     {
         using var log = HistoryLog.Open();
         var left = Face.MakeRect(4, 4);
-        var right = Face.MakeRect(4, 4, new Plane(new Point3D(4, 0, 0)));
+        var right = Face.MakeRect(4, 4, Frame3D.At(new Point3D(4, 0, 0)));
         var sewn = global::Kerf.Healing.HealingOperations.Sew([left, right], new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value;
         var history = ModelHistory.FromHistory(sewn.History, [left, right]);
         foreach (var face in new[] { left, right })
             Assert.Single(history.Modified(face));
         // the two coincident edges were merged into one edge of the shell
-        var leftEdge = left.Edges().OrderBy(Axis.X)[^1];
-        var rightEdge = right.Edges().OrderBy(Axis.X)[0];
+        var leftEdge = left.Edges().OrderBy(Axis3D.XAxis)[^1];
+        var rightEdge = right.Edges().OrderBy(Axis3D.XAxis)[0];
         var mergedLeft = history.Modified(leftEdge);
         var mergedRight = history.Modified(rightEdge);
         Assert.Single(mergedLeft);
@@ -149,7 +149,7 @@ public class ShapeHistoryTests
     public void RelocationHistory()
     {
         using var log = HistoryLog.Open();
-        var moved = _box.Moved(new Plane(new Point3D(1, 2, 3)).Location);
+        var moved = _box.Moved(Placement.FromFrame(Frame3D.At(new Point3D(1, 2, 3))));
         var history = ModelHistory.FromRelocation(_box, moved);
         foreach (var face in _box.Faces())
         {
@@ -168,9 +168,9 @@ public class ShapeHistoryTests
     public void RelocationHistoryPreservesRelativeLocations()
     {
         using var log = HistoryLog.Open();
-        var initial = new Translation(3, -5, 7) * new Rotation(11, 23, 37);
-        Location[] motions = [new Translation(13, -7, 5), new Rotation(17, 31, -23), new Translation(-4, 8, 2) * new Rotation(-29, 7, 41)];
-        Solid[] startingShapes = [_box, _box, _box.Moved(initial)];
+        var initial = Placement.Translation(3, -5, 7) * Placement.Rotation(Angle.FromDegrees(11), Angle.FromDegrees(23), Angle.FromDegrees(37));
+        Placement[] motions = [Placement.Translation(13, -7, 5), Placement.Rotation(Angle.FromDegrees(17), Angle.FromDegrees(31), Angle.FromDegrees(-23)), Placement.Translation(-4, 8, 2) * Placement.Rotation(Angle.FromDegrees(-29), Angle.FromDegrees(7), Angle.FromDegrees(41))];
+        Solid[] startingShapes = [_box, _box, ((Solid)_box.Moved(initial))];
 
         foreach (var (before, motion) in startingShapes.Zip(motions))
         {
@@ -180,20 +180,20 @@ public class ShapeHistoryTests
             {
                 var mapped = history.Modified(subshape);
                 Assert.Single(mapped);
-                Assert.True(mapped[0].IsSame(subshape.Moved(motion.ToPlacement())));
+                Assert.True(mapped[0].IsSame(subshape.Moved(motion)));
             }
         }
 
-        var movedOccurrences = _box.Moved(new Translation(20, 0, 0)) + _box.Moved(new Translation(-20, 0, 0));
+        var movedOccurrences = _box.Moved(Placement.Translation(20, 0, 0)) + _box.Moved(Placement.Translation(-20, 0, 0));
         Assert.IsType<ModelHistory>(movedOccurrences.History);
-        var motion2 = new Translation(1, 2, 3) * new Rotation(19, 13, -7);
+        var motion2 = Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(19), Angle.FromDegrees(13), Angle.FromDegrees(-7));
         var relocated = movedOccurrences.Moved(motion2);
         var history2 = ModelHistory.FromRelocation(movedOccurrences, relocated);
         foreach (var subshape in ModelHistory.TrackedSubshapes([movedOccurrences]))
         {
             var mapped = history2.Modified(subshape);
             Assert.Single(mapped);
-            Assert.True(mapped[0].IsSame(subshape.Moved(motion2.ToPlacement())));
+            Assert.True(mapped[0].IsSame(subshape.Moved(motion2)));
         }
     }
 
@@ -260,8 +260,8 @@ public class ShapeHistoryTests
             Removed: originalHistory.IsRemoved(sub))).ToList();
         var originalAnswers = Answers(recorded);
 
-        var location = new Translation(12, -8, 5) * new Rotation(13, 0, 29);
-        var inverseLocation = location.ToTransform3D().Inverted();
+        var location = Placement.Translation(12, -8, 5) * Placement.Rotation(Angle.FromDegrees(13), Angle.FromDegrees(0), Angle.FromDegrees(29));
+        var inverseLocation = location.Transform.Inverted();
         var operations = new List<(string Name, ModelShape Placed, Transform3D Inverse)>
         {
             ("positioning operator", location * recorded, inverseLocation),
@@ -269,25 +269,25 @@ public class ShapeHistoryTests
             ("located", recorded.Located(location), inverseLocation),
         };
 
-        var initialLocation = new Translation(4, -3, 8) * new Rotation(17, 29, -11);
+        var initialLocation = Placement.Translation(4, -3, 8) * Placement.Rotation(Angle.FromDegrees(17), Angle.FromDegrees(29), Angle.FromDegrees(-11));
         var starting = recorded.Located(initialLocation);
-        var absoluteLocation = new Translation(-9, 6, 13) * new Rotation(-23, 7, 41);
+        var absoluteLocation = Placement.Translation(-9, 6, 13) * Placement.Rotation(Angle.FromDegrees(-23), Angle.FromDegrees(7), Angle.FromDegrees(41));
         operations.Add(("absolute location from placed source", starting.Located(absoluteLocation),
-                        absoluteLocation.ToTransform3D().Inverted()));
+                        absoluteLocation.Transform.Inverted()));
 
-        var firstLocation = new Translation(9, 2, -6) * new Rotation(5, 37, 19);
-        var secondLocation = new Translation(-7, 12, 3) * new Rotation(-31, 13, 2);
+        var firstLocation = Placement.Translation(9, 2, -6) * Placement.Rotation(Angle.FromDegrees(5), Angle.FromDegrees(37), Angle.FromDegrees(19));
+        var secondLocation = Placement.Translation(-7, 12, 3) * Placement.Rotation(Angle.FromDegrees(-31), Angle.FromDegrees(13), Angle.FromDegrees(2));
         var repeated = recorded.Located(firstLocation).Located(secondLocation);
-        operations.Add(("repeated absolute location", repeated, secondLocation.ToTransform3D().Inverted()));
+        operations.Add(("repeated absolute location", repeated, secondLocation.Transform.Inverted()));
 
-        operations.Add(("rotated copy", recorded.Rotated(Axis.Z, Angle.FromDegrees(31), transformGeometry: true), new Rotation(0, 0, -31).ToTransform3D()));
+        operations.Add(("rotated copy", recorded.Rotated(Axis3D.ZAxis, Angle.FromDegrees(31), transformGeometry: true), Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(-31)).Transform));
 
         var mirrorTransform = new Transform3D();
-        var origin = Plane.YZ.Origin;
-        var normal = Plane.YZ.ZDirection.ToDirection();
+        var origin = Frame3D.YZ.Origin;
+        var normal = Frame3D.YZ.ZDirection.ToDirection();
         var ax2 = new Frame3D(origin, normal);
         mirrorTransform = mirrorTransform.WithMirror(ax2);
-        operations.Add(("mirror copy", recorded.Mirrored(Plane.YZ), mirrorTransform));
+        operations.Add(("mirror copy", recorded.Mirrored(Frame3D.YZ), mirrorTransform));
 
         var scaleInverse = new Transform3D();
         var centre = new Point3D(0, 0, 0);
@@ -331,7 +331,7 @@ public class ShapeHistoryTests
     {
         using var log = HistoryLog.Open();
         Shape[] shapes = [CompoundObjects.Box(2, 3, 4), Vertex.Make(1, 2, 3), default(Solid)];
-        var location = new Translation(1, 2, 3);
+        var location = Placement.Translation(1, 2, 3);
         foreach (var shape in shapes)
             foreach (var placed in new[] { shape.Moved(location), shape.Located(location) })
                 Assert.Null(placed.History);
@@ -374,7 +374,7 @@ public class AlgebraSelectTests
     public void OperationsOtherThanBooleans()
     {
         var box = new Box(10, 10, 10);
-        var rounded = Ops.Fillet(box, box.Edges().ParallelTo(Axis.Z), 1).Value;
+        var rounded = Ops.Fillet(box, box.Edges().ParallelTo(Axis3D.ZAxis), 1).Value;
         Assert.Equal(4, rounded.Faces(Select.Last).Value.Count);
         Assert.Equal(16, rounded.Edges(Select.New).Value.Count);
     }
@@ -396,7 +396,7 @@ public class AlgebraSelectTests
     [Fact]
     public void FusedPart()
     {
-        var part = CompoundObjects.Box(10, 10, 10) + new Translation(z: 5) * CompoundObjects.Cylinder(2, 5, onBase: true);
+        var part = CompoundObjects.Box(10, 10, 10) + Placement.Translation(z: 5) * CompoundObjects.Cylinder(2, 5, onBase: true);
         var last = part.Faces(Select.Last).Value;
         Assert.Equal(2, last.Count);
         Assert.All(last, f => Assert.True(f.Center().Z > 5));
@@ -419,8 +419,8 @@ public class AlgebraSelectTests
     public void ChainedOperationsReportTheLastOne()
     {
         var three = CompoundObjects.Box(10, 10, 10)
-                    + new Translation(z: 5) * CompoundObjects.Cylinder(1, 5, onBase: true)
-                    + new Translation(x: 5) * CompoundObjects.Sphere(1);
+                    + Placement.Translation(z: 5) * CompoundObjects.Cylinder(1, 5, onBase: true)
+                    + Placement.Translation(5) * CompoundObjects.Sphere(1);
         Assert.Single(three.Faces(Select.Last).Value);
         Assert.Equal(GeometryKind.Sphere, three.Faces(Select.Last).Value[0].GeomType);
     }
@@ -429,8 +429,8 @@ public class AlgebraSelectTests
     [Fact]
     public void EverythingOfSelfWasThereBefore()
     {
-        var two = CompoundObjects.Rectangle(2, 2) + new Translation(x: 5) * CompoundObjects.Rectangle(2, 2);
-        var plus = two + new Translation(x: 5) * CompoundObjects.Rectangle(1, 4);
+        var two = CompoundObjects.Rectangle(2, 2) + Placement.Translation(5) * CompoundObjects.Rectangle(2, 2);
+        var plus = two + Placement.Translation(5) * CompoundObjects.Rectangle(1, 4);
         Assert.Equal(2, plus.Faces().Count);
         Assert.Single(plus.Faces(Select.Last).Value);
     }

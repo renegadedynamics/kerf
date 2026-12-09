@@ -154,7 +154,7 @@ IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what
 
 ## Open points
 
-- `Frame3D` defaults: `in Frame3D frame = default` can't express `Frame3D.World`; 10L uses overloads (with and without a
+- `Frame3D` defaults: `in Frame3D frame = default` can't express `Frame3D.XY`; 10L uses overloads (with and without a
   frame) rather than a `default` that means the world frame, since `default(Frame3D)` is invalid.
 - Helices (`HelixBRep`, `HelixGeom`) aren't used by the modelling layer, which builds its helix from geometry; add
   `Sweeps.Helix` when wanted.
