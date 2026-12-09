@@ -134,6 +134,6 @@ public static class AxisExtensions
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">A tolerance is negative, or NaN.</exception>
         public bool IsNear(Axis3D other, double linearTolerance = Constants.NearTolerance, Angle? angularTolerance = null) =>
-            axis.Origin.IsNear(other.Origin, linearTolerance) & axis.Direction.IsNear(other.Direction, angularTolerance);
+            axis.Origin.IsNear(other.Origin, linearTolerance) & axis.Direction.IsNear(other.Direction, angularTolerance ?? Constants.NearAngularTolerance);
     }
 }

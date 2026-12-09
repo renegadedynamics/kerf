@@ -59,7 +59,7 @@ public class IntPatch_ALineTests
             Assert.True(aPd.IsEqual(aP, 1.0e-12));
             double h = 1.0e-6;
             Vector3D aFd = new(aLine.Value(t - h), aLine.Value(t + h));
-            Assert.True(aDu.IsEqual(aFd.Divided(2.0 * h), 1.0e-5, Angle.FromRadians(1.0e-5)));
+            Assert.True(aDu.IsEqual(aFd.Divided(2.0 * h), 1.0e-5, Angle.FromRadians(1.0e-5).Radians));
 
             NCollection_List<double> aParams = new();
             aLine.FindParameter(aP, aParams);

@@ -92,14 +92,14 @@ public class NearTests
     public void A_negative_or_NaN_tolerance_is_refused()
     {
         var a = new Point3D(0, 0, 0);
-        Assert.Throws<ArgumentOutOfRangeException>(() => a.IsNear(a, -1e-9));
-        Assert.Throws<ArgumentOutOfRangeException>(() => a.IsNear(a, double.NaN));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Vector3D(1, 0, 0).IsNear(new Vector3D(1, 0, 0), -1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Direction3D.UnitX.IsNear(Direction3D.UnitX, Angle.FromDegrees(-1)));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => a.IsNear(a, -1e-9));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => a.IsNear(a, double.NaN));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new Vector3D(1, 0, 0).IsNear(new Vector3D(1, 0, 0), -1));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Direction3D.UnitX.IsNear(Direction3D.UnitX, Angle.FromDegrees(-1)));
         // Both of a pair are checked, though the first test already fails
-        Assert.Throws<ArgumentOutOfRangeException>(() => Axis3D.ZAxis.IsNear(Axis3D.XAxis, 1e-5, Angle.FromDegrees(-1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Frame3D.XY.IsNear(Frame3D.XZ, double.NaN));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Placement.Identity.IsNear(Placement.Translation(5, 0, 0), -1));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Axis3D.ZAxis.IsNear(Axis3D.XAxis, 1e-5, Angle.FromDegrees(-1)));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Frame3D.XY.IsNear(Frame3D.XZ, double.NaN));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Placement.Identity.IsNear(Placement.Translation(5, 0, 0), -1));
     }
 
     [Fact]
@@ -173,5 +173,22 @@ public class NearTests
         Assert.False(PlacementComparer.Rounded.Equals(Placement.Identity, mirror));
         Assert.Equal(2, new HashSet<Placement>(PlacementComparer.Rounded) { Placement.Identity, mirror }.Count);
         Assert.True(PlacementComparer.Rounded.Equals(mirror, Placement.FromTransform(Transform3D.Mirror(new Point3D(0, 0, 0)))));
+    }
+
+    [Fact]
+    public void The_kernels_IsNear_is_the_tolerance_form()
+    {
+        // One name, one body: the layer's IsNear(other) is the kernel's IsNear(other, tolerance) at the default
+        Assert.True(new Point2D(0, 0).IsNear(new Point2D(0.5, 0), 0.5));
+        Assert.False(new Point2D(0, 0).IsNear(new Point2D(0.5, 1e-6), 0.5));
+        Assert.True(new Direction2D(1, 0).IsNear(new Direction2D(1, Math.Tan(0.01)), Angle.FromRadians(0.0101)));
+        Assert.False(new Direction2D(1, 0).IsNear(new Direction2D(-1, 0), Angle.FromDegrees(179)));
+        Assert.True(new Vector2D(1, 2).IsNear(new Vector2D(1, 2.1), 0.2));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new Point2D(0, 0).IsNear(new Point2D(0, 0), double.NaN));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new Direction2D(1, 0).IsNear(new Direction2D(1, 0), Angle.FromDegrees(-1)));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new Vector2D(1, 0).IsNear(new Vector2D(1, 0), -1));
+        var p = new Point3D(1, 2, 3);
+        var q = new Point3D(1, 2, 3 + 0.9e-5);
+        Assert.Equal(p.IsNear(q, Constants.NearTolerance), p.IsNear(q));
     }
 }

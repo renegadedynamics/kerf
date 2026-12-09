@@ -7,8 +7,8 @@ namespace Kerf.Modeling;
 /// </summary>
 /// <remarks>
 /// <c>==</c> on the kernel's values is exact. <c>IsNear</c> is a tolerance test (decision 53001): points and vectors within
-/// a distance (<see cref="Constants.NearTolerance"/> by default), directions within an angle
-/// (<see cref="Constants.NearAngularTolerance"/>). It isn't an equality: a point near a second, and the second near a
+/// a distance, directions within an angle. The kernel's <c>IsNear(other, tolerance)</c> is the test; these give it its
+/// default, <see cref="Constants.NearTolerance"/> or <see cref="Constants.NearAngularTolerance"/>, one name and one body. It isn't an equality: a point near a second, and the second near a
 /// third, needn't make the first near the third, so it can't key a set or a dictionary. <see cref="PointComparer.Rounded"/>
 /// can: it compares the components rounded to five decimal places, an equality, but not <c>IsNear</c>'s.
 /// </remarks>
@@ -19,13 +19,6 @@ public static class PointExtensions
     /// <summary>A distance tolerance checked: zero or more, else <see cref="ArgumentOutOfRangeException"/> (NaN too).</summary>
     internal static double NearDistance(double tolerance, string name) =>
         tolerance >= 0 ? tolerance : throw new ArgumentOutOfRangeException(name, tolerance, "A tolerance is a distance, zero or more.");
-
-    /// <summary>An angular tolerance checked, null for <see cref="Constants.NearAngularTolerance"/>: zero or more, else
-    /// <see cref="ArgumentOutOfRangeException"/>.</summary>
-    internal static Angle NearAngle(Angle? tolerance, string name) =>
-        tolerance is not { } angle ? Constants.NearAngularTolerance
-        : angle.Radians >= 0 ? angle
-        : throw new ArgumentOutOfRangeException(name, angle, "An angular tolerance is an angle, zero or more.");
 
     static string Text(double x, double y, double z, string? format) =>
         $"({Formatting.Component(x, format)}, {Formatting.Component(y, format)}, {Formatting.Component(z, format)})";
@@ -41,12 +34,11 @@ public static class PointExtensions
         internal (double, double, double) Key => KeyOf(point.X, point.Y, point.Z);
 
         /// <summary>
-        /// True if the two points are at most <paramref name="tolerance"/> apart (<see cref="Constants.NearTolerance"/>,
-        /// 1e-5, by default). A tolerance test, not an equality: don't key a set by it (see <see cref="PointComparer"/>).
+        /// True if the two points are at most <see cref="Constants.NearTolerance"/> (1e-5) apart: the kernel's
+        /// <c>IsNear(other, tolerance)</c> with the layer's default. A tolerance test, not an equality: don't key a set by
+        /// it (see <see cref="PointComparer"/>).
         /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative or NaN.</exception>
-        public bool IsNear(Point3D other, double tolerance = Constants.NearTolerance) =>
-            point.DistanceTo(other) <= NearDistance(tolerance, nameof(tolerance));
+        public bool IsNear(Point3D other) => point.IsNear(other, Constants.NearTolerance);
 
         /// <summary>The vector from the origin to this point.</summary>
         public Vector3D ToVector() => new(point.X, point.Y, point.Z);
@@ -97,12 +89,11 @@ public static class PointExtensions
     extension(Vector3D vector)
     {
         /// <summary>
-        /// True if the two vectors differ by at most <paramref name="tolerance"/> (<see cref="Constants.NearTolerance"/>,
-        /// 1e-5, by default): the length of their difference, as for two points. A tolerance test, not an equality.
+        /// True if the two vectors differ by at most <see cref="Constants.NearTolerance"/> (1e-5), the length of their
+        /// difference: the kernel's <c>IsNear(other, tolerance)</c> with the layer's default. A tolerance test, not an
+        /// equality.
         /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative or NaN.</exception>
-        public bool IsNear(Vector3D other, double tolerance = Constants.NearTolerance) =>
-            (vector - other).Magnitude <= NearDistance(tolerance, nameof(tolerance));
+        public bool IsNear(Vector3D other) => vector.IsNear(other, Constants.NearTolerance);
 
         /// <summary>The point at this offset from the origin.</summary>
         public Point3D ToPoint() => new(vector.X, vector.Y, vector.Z);
@@ -145,13 +136,11 @@ public static class PointExtensions
     extension(Direction3D direction)
     {
         /// <summary>
-        /// True if the angle between the two directions is at most <paramref name="tolerance"/>; null (the default) for
-        /// <see cref="Constants.NearAngularTolerance"/>, 1e-5 radians. Opposite directions aren't near (the kernel's
-        /// <c>IsParallel</c> takes either sense). A tolerance test, not an equality.
+        /// True if the angle between the two directions is at most <see cref="Constants.NearAngularTolerance"/> (1e-5
+        /// radians): the kernel's <c>IsNear(other, tolerance)</c> with the layer's default. Opposite directions aren't
+        /// near (the kernel's <c>IsParallel</c> takes either sense). A tolerance test, not an equality.
         /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative.</exception>
-        public bool IsNear(Direction3D other, Angle? tolerance = null) =>
-            direction.IsEqual(other, NearAngle(tolerance, nameof(tolerance)));
+        public bool IsNear(Direction3D other) => direction.IsNear(other, Constants.NearAngularTolerance);
 
         /// <summary>This direction made again from its components, normalised once more, as build123d's <c>gp_Dir(*v)</c> does.</summary>
         public Direction3D ToDirection() => new(direction.X, direction.Y, direction.Z);

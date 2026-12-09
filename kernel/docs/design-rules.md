@@ -87,7 +87,8 @@ mechanically to ported code (`theX` → `x`, `myX` → `_x`, `aX` → `x`): tool
   - `default(T)` must be a valid value, or the type documents that it isn't and every API rejects it. A direction whose
     default is the zero vector is invalid: its constructors normalise and its API never accepts `default`.
   - Equality is exact (`==`, `Equals`, `GetHashCode` over the fields), because Bento compares cell values. Tolerant
-    comparison is a method with the tolerance spelt out: `IsEqual(other, tolerance)`, `IsParallel(other, angle)`.
+    comparison is a method with the tolerance spelt out: `IsNear(other, tolerance)` (was `IsEqual`; one name with
+    Kerf.Modeling's, the owner, decision 53001), `IsParallel(other, angle)`.
 - **Geometry and topology are sealed immutable classes**, or `readonly struct`s where a value is a reference plus a few
   fields, as a shape (a TShape, a location and an orientation) is.
 - **Records for options, results and diagnostics:** `sealed record` (or `readonly record struct` when small and

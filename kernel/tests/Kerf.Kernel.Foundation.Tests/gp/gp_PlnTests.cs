@@ -14,7 +14,7 @@ public class gp_PlnTest
         CoordinateSystem anAx3 = new(new Point3D(0.0, 0.0, 0.0), new Direction3D(0.0, 0.0, 1.0));
         Plane3D aPln = new(anAx3);
         Assert.True(aPln.Origin.IsEqual(new Point3D(0.0, 0.0, 0.0), global::Kerf.Engine.Foundation.Precision.Confusion()));
-        Assert.True(aPln.Axis.Direction.IsEqual(new Direction3D(0.0, 0.0, 1.0), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+        Assert.True(aPln.Axis.Direction.IsNear(new Direction3D(0.0, 0.0, 1.0), Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]
@@ -24,7 +24,7 @@ public class gp_PlnTest
         Direction3D aNorm = new(0.0, 0.0, 1.0);
         Plane3D aPln = new(aLoc, aNorm);
         Assert.True(aPln.Origin.IsEqual(aLoc, global::Kerf.Engine.Foundation.Precision.Confusion()));
-        Assert.True(aPln.Axis.Direction.IsEqual(aNorm, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+        Assert.True(aPln.Axis.Direction.IsNear(aNorm, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
     }
 
     [Fact]

@@ -49,7 +49,7 @@ public class IntPatch_GLineTests
         Assert.Equal(WalkingTypeTrans.Touch, aLinLine.TransitionOnS1());
         Assert.Equal(WalkingSituation.Outside, aLinLine.SituationS2());
         Assert.True(aLinLine.Line().Origin.IsEqual(aLin.Origin, 0.0));
-        Assert.True(aLinLine.Line().Direction.IsEqual(aLin.Direction, Angle.FromRadians(0.0)));
+        Assert.True(aLinLine.Line().Direction.IsNear(aLin.Direction, Angle.FromRadians(0.0)));
 
         Ellipse3D anElips = new(new Frame3D(), 3.0, 2.0);
         GLine anElLine = new(anElips, false);

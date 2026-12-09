@@ -26,7 +26,7 @@ public class GeomAPITests
         Curve3D aC = Projections.To3d(aL2d, aPln);
         LineCurve3D aLine = Assert.IsType<LineCurve3D>(aC);
         Assert.True(aLine.Value(0.0).IsEqual(new Point3D(1, 2, 2), Tol));
-        Assert.True(aLine.Line.Direction.IsEqual(new Direction3D(0, 1, 0), Angle.FromRadians(Tol)));
+        Assert.True(aLine.Line.Direction.IsNear(new Direction3D(0, 1, 0), Angle.FromRadians(Tol)));
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public class GeomAPITests
         Curve2D? aC = Projections.To2d(Line(0, 0, 3, 1, 0, 0), new Plane3D());
         LineCurve2D aLine = Assert.IsType<LineCurve2D>(aC);
         Assert.True(aLine.Value(0.0).IsEqual(new Point2D(0, 0), Tol));
-        Assert.True(aLine.Line.Direction.IsEqual(new Direction2D(1, 0), Angle.FromRadians(Tol)));
+        Assert.True(aLine.Line.Direction.IsNear(new Direction2D(1, 0), Angle.FromRadians(Tol)));
     }
 
     [Fact]
@@ -286,7 +286,7 @@ public class GeomAPITests
         BSplineCurve3D aCurve = anInterp.Curve();
         aCurve.D1(2.0, out Point3D aP, out Vector3D aD1);
         Assert.True(aP.IsEqual(aPnts[2], 1.0e-9));
-        Assert.True(aD1.IsEqual(new Vector3D(1, 0, 0), 1.0e-9, Angle.FromRadians(1.0e-9)));
+        Assert.True(aD1.IsEqual(new Vector3D(1, 0, 0), 1.0e-9, Angle.FromRadians(1.0e-9).Radians));
         // As in OCCT, Perform sets the flags of the end tangents it computes in the caller's array
         Assert.True(aFlags[1]);
         Assert.True(aFlags[4]);

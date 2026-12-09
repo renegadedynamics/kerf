@@ -18,6 +18,14 @@ public static class Tolerances
     /// <summary><see cref="Angular"/> as a number of radians, for the engine's own code (unit ANG: the public API holds angles as <see cref="Angle"/>).</summary>
     internal const double AngularRadians = 1e-12;
 
+    /// <summary>A distance tolerance checked: zero or more, else <see cref="ArgumentOutOfRangeException"/> (NaN too).</summary>
+    internal static double CheckedDistance(double tolerance, string name) =>
+        tolerance >= 0 ? tolerance : throw new KernelArgumentOutOfRangeException(name, tolerance, "A tolerance is a distance, zero or more.");
+
+    /// <summary>An angular tolerance checked: zero or more, else <see cref="ArgumentOutOfRangeException"/>.</summary>
+    internal static Angle CheckedAngle(Angle tolerance, string name) =>
+        tolerance.Radians >= 0 ? tolerance : throw new KernelArgumentOutOfRangeException(name, tolerance, "An angular tolerance is an angle, zero or more.");
+
     /// <summary>A value larger than any coordinate: 2e100. OCCT's <c>Precision::Infinite</c>.</summary>
     public const double Infinite = 2e100;
 

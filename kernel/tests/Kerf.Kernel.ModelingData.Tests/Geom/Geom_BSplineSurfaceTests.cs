@@ -775,7 +775,7 @@ public class Geom_BSplineSurfaceTests
         Assert.True(aSurf.HasEvalRepresentation);
         Assert.False(myOriginalSurface.HasEvalRepresentation);
         Assert.True(aSurf.Value(0.5, 0.5).IsEqual(aRep.Value(0.5, 0.5), 0.0));
-        Assert.True(aSurf.DN(0.5, 0.5, 1, 0).IsEqual(aRep.DN(0.5, 0.5, 1, 0), 0.0, Angle.FromRadians(0.0)));
+        Assert.True(aSurf.DN(0.5, 0.5, 1, 0).IsEqual(aRep.DN(0.5, 0.5, 1, 0), 0.0, Angle.FromRadians(0.0).Radians));
         Assert.True(((BSplineSurface)aSurf.Copy()).HasEvalRepresentation);
 
         aSurf.SetPole(1, 1, new Point3D(1, 1, 0.2));

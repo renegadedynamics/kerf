@@ -295,6 +295,18 @@ Build with warnings as errors, and do the hand work both reports list: above all
 Swarf and Bento run `r2-lane.sh` with `SOLUTION` set, before taking 0.11.0; Kerf's members are metadata there, so only
 their call sites change.
 
+## One tolerant comparison: `IsNear` (unit NEAR)
+
+The kernel's public `Point3D`/`Point2D.IsEqual(other, tolerance)` and `Direction3D`/`Direction2D.IsEqual(other, Angle)`
+are `IsNear(other, tolerance)` (the owner, 9 December; decision 53001), and the public `Vector3D`/`Vector2D.IsEqual(other,
+linear, Angle)` goes. The `member` and `parameter` rows of `renames/0.11.0.tsv` rename the first four with `apply-tsv`;
+the engine's own calls bind the internal `IsEqual` bodies, which keep the name, so nothing in the kernel's sources moves.
+The vectors' `remove` rows are hand work: `v.IsEqual(w, d, a)` compared the lengths within `d` and the directions within
+`a`, a different test; `v.IsNear(w, d)` (the length of the difference) is the usual replacement, written out where the old
+meaning matters. Outside the kernel the call sites are few: Kerf's own tests (the kernel's public-API tests, by the
+same rows), Swarf's two (`Inspector.cs` and `AssistantTools.cs`, `Point3D.IsEqual(…, BuiltIn.ClosedTolerance)`), and
+none in Bento. A negative or NaN tolerance now throws where it answered false.
+
 ## The map
 
 A text file, one entry per line, sorted by kind and id, so a review is a diff. `#` starts a comment.

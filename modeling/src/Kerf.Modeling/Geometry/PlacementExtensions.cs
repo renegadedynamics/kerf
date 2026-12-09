@@ -42,10 +42,11 @@ public static class PlacementExtensions
         public bool IsNear(Placement other, double linearTolerance = Constants.NearTolerance, Angle? angularTolerance = null)
         {
             Transform3D mine = placement.Transform, theirs = other.Transform;
+            var angle = angularTolerance ?? Constants.NearAngularTolerance;
             bool near = placement.Origin.IsNear(other.Origin, linearTolerance)
                         & Math.Abs(Math.Abs(mine.ScaleFactor) - Math.Abs(theirs.ScaleFactor)) <= linearTolerance;
             foreach (var d in (ReadOnlySpan<Direction3D>)[Direction3D.UnitX, Direction3D.UnitY, Direction3D.UnitZ])
-                near &= d.Transformed(mine).IsNear(d.Transformed(theirs), angularTolerance);
+                near &= d.Transformed(mine).IsNear(d.Transformed(theirs), angle);
             return near;
         }
 

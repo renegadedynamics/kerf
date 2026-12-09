@@ -246,8 +246,9 @@ public static class FrameExtensions
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">A tolerance is negative, or NaN.</exception>
         public bool IsNear(Frame3D other, double linearTolerance = Constants.NearTolerance, Angle? angularTolerance = null) =>
-            frame.Origin.IsNear(other.Origin, linearTolerance) & frame.XDirection.IsNear(other.XDirection, angularTolerance)
-            & frame.ZDirection.IsNear(other.ZDirection, angularTolerance);
+            frame.Origin.IsNear(other.Origin, linearTolerance)
+            & frame.XDirection.IsNear(other.XDirection, angularTolerance ?? Constants.NearAngularTolerance)
+            & frame.ZDirection.IsNear(other.ZDirection, angularTolerance ?? Constants.NearAngularTolerance);
 
         /// <summary>The kernel's plane of this frame: its surface, right-handed as the frame is.</summary>
         internal Plane3D Plane3D => new(new CoordinateSystem(frame));

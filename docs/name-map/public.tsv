@@ -1600,7 +1600,7 @@ Kerf.Geometry.Direction2D.Deconstruct			member	to fill
 Kerf.Geometry.Direction2D.Dot			member	
 Kerf.Geometry.Direction2D.Equals			member	to fill
 Kerf.Geometry.Direction2D.GetHashCode			member	to fill
-Kerf.Geometry.Direction2D.IsEqual			member	
+Kerf.Geometry.Direction2D.IsNear	gp_Dir2d::IsEqual		member	NEAR: was IsEqual (decision 53001)
 Kerf.Geometry.Direction2D.IsNormal			member	
 Kerf.Geometry.Direction2D.IsOpposite			member	
 Kerf.Geometry.Direction2D.IsParallel			member	
@@ -1624,7 +1624,7 @@ Kerf.Geometry.Direction3D.Deconstruct			member	to fill
 Kerf.Geometry.Direction3D.Dot			member	
 Kerf.Geometry.Direction3D.Equals			member	to fill
 Kerf.Geometry.Direction3D.GetHashCode			member	to fill
-Kerf.Geometry.Direction3D.IsEqual			member	
+Kerf.Geometry.Direction3D.IsNear	gp_Dir::IsEqual		member	NEAR: was IsEqual (decision 53001)
 Kerf.Geometry.Direction3D.IsNormal			member	
 Kerf.Geometry.Direction3D.IsOpposite			member	
 Kerf.Geometry.Direction3D.IsParallel			member	
@@ -2360,7 +2360,7 @@ Kerf.Geometry.Point2D.DistanceSquaredTo	gp_Pnt2d::SquareDistance		member	was Ker
 Kerf.Geometry.Point2D.DistanceTo	gp_Pnt2d::Distance		member	
 Kerf.Geometry.Point2D.Equals			member	to fill
 Kerf.Geometry.Point2D.GetHashCode			member	to fill
-Kerf.Geometry.Point2D.IsEqual			member	
+Kerf.Geometry.Point2D.IsNear	gp_Pnt2d::IsEqual		member	NEAR: was IsEqual (decision 53001)
 Kerf.Geometry.Point2D.Mirrored			member	
 Kerf.Geometry.Point2D.Origin			member	
 Kerf.Geometry.Point2D.Rotated			member	
@@ -2379,7 +2379,7 @@ Kerf.Geometry.Point3D.DistanceSquaredTo	gp_Pnt::SquareDistance		member	was Kerf.
 Kerf.Geometry.Point3D.DistanceTo	gp_Pnt::Distance		member	
 Kerf.Geometry.Point3D.Equals			member	to fill
 Kerf.Geometry.Point3D.GetHashCode			member	to fill
-Kerf.Geometry.Point3D.IsEqual			member	
+Kerf.Geometry.Point3D.IsNear	gp_Pnt::IsEqual		member	NEAR: was IsEqual (decision 53001)
 Kerf.Geometry.Point3D.Mirrored			member	
 Kerf.Geometry.Point3D.Origin			member	
 Kerf.Geometry.Point3D.Rotated			member	
@@ -2751,7 +2751,7 @@ Kerf.Geometry.Vector2D.Divided			member
 Kerf.Geometry.Vector2D.Dot			member	
 Kerf.Geometry.Vector2D.Equals			member	to fill
 Kerf.Geometry.Vector2D.GetHashCode			member	to fill
-Kerf.Geometry.Vector2D.IsEqual			member	
+Kerf.Geometry.Vector2D.IsNear			member	NEAR: new, the length of the difference (decision 53001); OCCT's IsEqual is internal
 Kerf.Geometry.Vector2D.IsNormal			member	
 Kerf.Geometry.Vector2D.IsOpposite			member	
 Kerf.Geometry.Vector2D.IsParallel			member	
@@ -2788,7 +2788,7 @@ Kerf.Geometry.Vector3D.Divided			member
 Kerf.Geometry.Vector3D.Dot			member	
 Kerf.Geometry.Vector3D.Equals			member	to fill
 Kerf.Geometry.Vector3D.GetHashCode			member	to fill
-Kerf.Geometry.Vector3D.IsEqual			member	
+Kerf.Geometry.Vector3D.IsNear			member	NEAR: new, the length of the difference (decision 53001); OCCT's IsEqual is internal
 Kerf.Geometry.Vector3D.IsNormal			member	
 Kerf.Geometry.Vector3D.IsOpposite			member	
 Kerf.Geometry.Vector3D.IsParallel			member	
