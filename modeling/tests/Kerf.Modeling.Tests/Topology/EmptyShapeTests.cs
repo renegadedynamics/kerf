@@ -403,7 +403,7 @@ public class EmptyShapeGeometryQueriesTests
         Assert.True(box.IsEmpty);
         Assert.Equal((0.0, 0.0, 0.0), (box.Size.X, box.Size.Y, box.Size.Z));
         Assert.Equal(Plane.XY, box.Plane);
-        Assert.False(Solid.MakeBox(1, 1, 1).OrientedBounds().IsEmpty);
+        Assert.False(Solid.MakeBox(1, 1, 1).OrientedBounds().Value.IsEmpty);
     }
 }
 

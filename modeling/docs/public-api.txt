@@ -433,7 +433,6 @@ public static class Kerf.Modeling.FaceExtensions
   public static Vector3D DerivativeAt(this Face self, double u, double v, int uOrder, int vOrder, bool normalize = true)
   public static Vector3D NormalAt(this Face self, Point3D? surfacePoint = default)
   public static Vector3D NormalAt(this Face self, double u, double v)
-  public static Wire OuterWire(this Face self)
   public static bool IsCoplanar(this Face self, Plane plane)
   public static bool IsInside(this Face self, Point3D point, double tolerance = 1E-06)
   public static bool TryGetPlane(this Face self, out Plane? plane)

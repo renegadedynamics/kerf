@@ -72,7 +72,7 @@ public class OffsetSizeTests
     {
         Solid bowl = Bowl();
         Shape shell = bowl.ThickSolid(Planes(bowl), -3).Value.Shape;
-        BoundingBox tight = bowl.Bounds(optimal: true);
+        BoundingBox tight = bowl.Bounds(optimal: true).Value;
         double allowance = 0.01 * tight.Minimum.DistanceTo(tight.Maximum) + 3;
         Shape moved = bowl.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, allowance + past))));
         Diagnostic? wrong = OffsetVolumes.Check(moved, -3, JoinKind.Arc, shell, "The thick solid", isWall: true);

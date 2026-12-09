@@ -88,7 +88,7 @@ public class SweepThroughSectionsTests
             Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(rings, path);
             Assert.True(swept.IsSuccess, swept.Error?.Message);
             Assert.DoesNotContain(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepMissesSection);
-            volumes.Add(swept.Value.Shape.IntegrateVolume());
+            volumes.Add(swept.Value.Shape.IntegrateVolume().Value);
         }
         Assert.All(volumes, v => Assert.True(Math.Abs(v - exact) <= 1e-6 * exact, $"{v} is not the cone's {exact}"));
     }
@@ -102,12 +102,12 @@ public class SweepThroughSectionsTests
         // same points of space made 130.7170 at λ = 1 and 138.896 at λ = 0.5 and 2 when the sweep blended them by the
         // parameter, 6.3% apart with every section met (decision 2917)
         Shape[] sections = [.. Sections()];
-        double reference = Sweeps.Sweep(sections, Spine()).Value.Shape.IntegrateVolume();
+        double reference = Sweeps.Sweep(sections, Spine()).Value.Shape.IntegrateVolume().Value;
         var reweighted = Wire.FromEdges([Edge.FromCurve(new BezierCurve3D(Poles, [1, lambda, lambda * lambda, lambda * lambda * lambda])).Value]).Value;
         Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(sections, reweighted);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         Assert.DoesNotContain(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepMissesSection);
-        double volume = swept.Value.Shape.IntegrateVolume();
+        double volume = swept.Value.Shape.IntegrateVolume().Value;
         Assert.True(Math.Abs(volume - reference) <= 1e-5 * reference, $"{volume} against {reference} at weight {lambda}");
     }
 
@@ -134,7 +134,7 @@ public class SweepThroughSectionsTests
         Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(sections, reweighted, guided);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         Assert.DoesNotContain(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepMissesSection);
-        double volume = swept.Value.Shape.IntegrateVolume(), expected = reference.Value.Shape.IntegrateVolume();
+        double volume = swept.Value.Shape.IntegrateVolume().Value, expected = reference.Value.Shape.IntegrateVolume().Value;
         Assert.True(Math.Abs(volume - expected) <= 1e-5 * expected, $"{volume} against {expected} at weight {lambda}");
     }
 }

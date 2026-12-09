@@ -37,7 +37,7 @@ public class RimLimitTests
     private static double Volume(Result<ShapeWithHistory<Shape>> made)
     {
         Assert.True(made.IsSuccess, made.IsFailure ? made.Error!.Message : null);
-        return made.Value.Shape.IntegrateVolume();
+        return made.Value.Shape.IntegrateVolume().Value;
     }
 
     // Past a face's width a chamfer is still ChFi3d's first (decision 1898), so the failure may carry what it made; it says what fits

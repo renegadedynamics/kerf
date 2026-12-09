@@ -134,7 +134,7 @@ public class FilletBlendTests
         Shape shape = outcome.Value.Shape();
         Assert.True(shape.Validate().IsValid);
         Assert.Empty(EdgeCrossings.All(common, shape));
-        Assert.True(shape.IntegrateVolume(Precise) < common.IntegrateVolume(Precise));
+        Assert.True(shape.IntegrateVolume(Precise).Value < common.IntegrateVolume(Precise).Value);
         BallTouchesBoth(shape, radius, -1);
     }
 
@@ -179,9 +179,9 @@ public class FilletBlendTests
         Assert.True(BallMiss(chfi3d, radius, static p => Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - 5),
                              static p => Math.Abs(Math.Sqrt(p.X * p.X + p.Z * p.Z) - 5)) < Approximation);
         Shape shape = chfi3d.Shape();
-        double added = shape.IntegrateVolume(Precise) - tee.IntegrateVolume(Precise);
+        double added = shape.IntegrateVolume(Precise).Value - tee.IntegrateVolume(Precise).Value;
         double area = shape.AllFaces().Where(f => new FaceSurfaceAdaptor(f).GetType() is not (SurfaceKind.Plane or SurfaceKind.Cylinder))
-                           .Sum(f => ((Shape)f).IntegrateArea(Precise));
+                           .Sum(f => ((Shape)f).IntegrateArea(Precise).Value);
         Assert.Equal(TeeRegion(radius), added, Approximation * area);
     }
 
@@ -717,9 +717,9 @@ public class FilletBlendTests
     // their area, and the slices' own error
     private static void AddsTheRegion(Shape tee, Shape shape, double radius)
     {
-        double added = shape.IntegrateVolume(Precise) - tee.IntegrateVolume(Precise);
+        double added = shape.IntegrateVolume(Precise).Value - tee.IntegrateVolume(Precise).Value;
         double area = shape.AllFaces().Where(f => new FaceSurfaceAdaptor(f).GetType() is not (SurfaceKind.Plane or SurfaceKind.Cylinder))
-                           .Sum(f => ((Shape)f).IntegrateArea(Precise));
+                           .Sum(f => ((Shape)f).IntegrateArea(Precise).Value);
         double expected = TeeRegion(radius);
         Assert.Equal(expected, added, 2e-7 * area + 1e-5 * expected);
     }

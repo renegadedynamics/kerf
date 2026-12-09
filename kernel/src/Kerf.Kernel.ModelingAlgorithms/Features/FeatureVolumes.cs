@@ -70,7 +70,7 @@ internal static class FeatureVolumes
             return null;
         }
         BoundingBox box = Around(shape, made);
-        BoundingBox own = profile.Bounds(optimal: false);
+        BoundingBox own = profile.BoundsOrThrow(optimal: false);
         if (box.IsEmpty || box.IsInfinite || own.IsEmpty || own.IsInfinite)
         {
             return null;
@@ -145,7 +145,7 @@ internal static class FeatureVolumes
         // An empty common proves nothing where the shape and the prism may meet: it is what a Boolean that took them as apart
         // gives, and its sum then agrees with it (the torus's silent boss); so where their boxes meet, it isn't taken (lane
         // volchk's review 1, F3)
-        if (both.Shape.AllSolids().Length == 0 && shape.Bounds(optimal: false).Intersects(tool.Bounds(optimal: false)))
+        if (both.Shape.AllSolids().Length == 0 && shape.BoundsOrThrow(optimal: false).Intersects(tool.BoundsOrThrow(optimal: false)))
         {
             return false;
         }
@@ -177,8 +177,8 @@ internal static class FeatureVolumes
         double before, after;
         try
         {
-            before = shape.IntegrateArea();
-            after = made.IntegrateArea();
+            before = shape.IntegrateAreaOrThrow();
+            after = made.IntegrateAreaOrThrow();
         }
         catch (ArithmeticException)
         {
@@ -224,7 +224,7 @@ internal static class FeatureVolumes
         double scale, change;
         try
         {
-            Point3D apex = shape.Bounds(optimal: false).Center;
+            Point3D apex = shape.BoundsOrThrow(optimal: false).Center;
             (double exact, double exactSize, List<(Face Face, int Sign)> others) = Exact(gone, added, apex);
             if (others.Count == 0 && Math.Abs(exact) <= RoundingShare * exactSize)
             {
@@ -540,8 +540,8 @@ internal static class FeatureVolumes
     // changed lies
     private static BoundingBox Around(Shape shape, Shape made)
     {
-        BoundingBox box = shape.Bounds(optimal: false);
-        BoundingBox other = made.IsDefault ? BoundingBox.Empty : made.Bounds(optimal: false);
+        BoundingBox box = shape.BoundsOrThrow(optimal: false);
+        BoundingBox other = made.IsDefault ? BoundingBox.Empty : made.BoundsOrThrow(optimal: false);
         return other.IsEmpty ? box : box.Union(other);
     }
 

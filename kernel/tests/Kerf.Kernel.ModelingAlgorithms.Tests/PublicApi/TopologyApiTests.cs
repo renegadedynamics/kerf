@@ -160,25 +160,26 @@ public class TopologyApiTests
     public void Faces_read_their_surface_boundary_and_curves_on_them()
     {
         Solid cylinder = Cylinder();
-        Face side = cylinder.AllFaces().First(f => f.ToSurface().Kind == SurfaceKind.Cylinder);
+        Face side = cylinder.AllFaces().First(f => f.ToSurface().Value.Kind == SurfaceKind.Cylinder);
         Assert.True(side.TryGetSurface(out Surface? surface));
         Assert.Equal(SurfaceKind.Cylinder, surface!.Kind);
-        Assert.False(side.OuterWire.IsDefault);
-        (Interval u, Interval v) = side.UVBounds;
+        Assert.False(side.OuterWire().Value.IsDefault);
+        (Interval u, Interval v) = side.UVBounds().Value;
         Assert.Equal(2 * Math.PI, u.Length, 9);
         Assert.Equal(2, v.Length, 9);
         Edge seam = side.AllEdges().First(e => e.IsSeam(side));
-        Assert.True(seam.TryGetCurveOnFace(side, out Curve2D? pcurve, out _));
-        Assert.Equal(CurveKind.Line, pcurve!.Kind);
-        Assert.Equal(4, side.OuterWire.OrderedEdges().Length);
+        Curve2D? pcurve = seam.CurveOnFace(side).Value?.Curve;
+        Assert.NotNull(pcurve);
+        Assert.Equal(CurveKind.Line, pcurve.Kind);
+        Assert.Equal(4, side.OuterWire().Value.OrderedEdges().Value.Length);
     }
 
     [Fact]
     public void Evaluators_answer_in_world_coordinates()
     {
         Solid cylinder = Cylinder();
-        Face side = cylinder.AllFaces().First(f => f.ToSurface().Kind == SurfaceKind.Cylinder);
-        FaceSurface surface = side.ToSurface();
+        Face side = cylinder.AllFaces().First(f => f.ToSurface().Value.Kind == SurfaceKind.Cylinder);
+        FaceSurface surface = side.ToSurface().Value;
         Assert.True(surface.TryGetCylinder(out Kerf.Geometry.Cylinder3D analytic));
         Assert.Equal(1, analytic.Radius);
         Assert.False(surface.TryGetPlane(out _));
@@ -197,8 +198,8 @@ public class TopologyApiTests
         Assert.False(curve.TryGetLine(out _));
         Assert.Equal(circle, curve.Edge);
 
-        Face top = Box().AllFaces().First(f => f.ToSurface().TryGetPlane(out Plane3D p) && p.Origin.Z > 2.5);
-        Assert.True(top.ToSurface().Normal(0, 0).IsEqual(Direction3D.UnitZ, Angle.FromRadians(1e-9)));
+        Face top = Box().AllFaces().First(f => f.ToSurface().Value.TryGetPlane(out Plane3D p) && p.Origin.Z > 2.5);
+        Assert.True(top.ToSurface().Value.Normal(0, 0).IsEqual(Direction3D.UnitZ, Angle.FromRadians(1e-9)));
     }
 
     [Fact]

@@ -43,7 +43,7 @@ public class StraightMitreTests
         var (placed, sign) = Place(shape, how);
         Result<ShapeWithHistory<Shape>> made = placed.Offset(sign * distance, Mitred);
         Assert.True(made.IsSuccess, $"{what} {how}: {made.Error?.Code} {made.Error?.Message}");
-        Assert.Equal(sign * expected, made.Value.Shape.IntegrateVolume(Measured), 1e-7 * expected);
+        Assert.Equal(sign * expected, made.Value.Shape.IntegrateVolume(Measured).Value, 1e-7 * expected);
     }
 
     // The ogive (0, 10), (6, 6), (10, 0) revolved: its tip carried on to the axis along its tangent, its rim straight down to
@@ -54,7 +54,7 @@ public class StraightMitreTests
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(0, 0, 0)).Value,
                                             ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value]).Value;
         Shape solid = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
-        return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+        return solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
     }
 
     [Theory]
@@ -97,10 +97,10 @@ public class StraightMitreTests
     [InlineData(0.3)]
     public void A_tip_down_cone_is_mitred_as_the_tip_up_cone(double distance)
     {
-        double up = Solid.Cone(10, 0, 20).Value.Shape.Offset(distance, Mitred).Value.Shape.IntegrateVolume(Measured);
+        double up = Solid.Cone(10, 0, 20).Value.Shape.Offset(distance, Mitred).Value.Shape.IntegrateVolume(Measured).Value;
         Result<ShapeWithHistory<Shape>> down = Solid.Cone(0, 10, 20).Value.Shape.Offset(distance, Mitred);
         Assert.True(down.IsSuccess, down.Error?.Message);
-        Assert.Equal(up, down.Value.Shape.IntegrateVolume(Measured), 1e-9 * up);
+        Assert.Equal(up, down.Value.Shape.IntegrateVolume(Measured).Value, 1e-9 * up);
     }
 
     // A sphere cut by an oblique plane: its edge is no iso of the sphere's parameters, so between the edge and the bound the
@@ -130,7 +130,7 @@ public class StraightMitreTests
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(0, 0, 0)).Value,
                                             ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value]).Value;
         Shape solid = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
-        solid = solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+        solid = solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(120));
 
         Result<ShapeWithHistory<Shape>> made = solid.Offset(0.3, Mitred, cancellationToken: cancel.Token);
@@ -157,7 +157,7 @@ public class StraightMitreTests
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(spline).Value, ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(3, -5, 0)).Value,
                                             ShapeFactory.Line(new Point3D(3, -5, 0), new Point3D(0, 0, 0)).Value]).Value;
         Shape prism = ShapeFactory.FromWire(wire, planarOnly: true).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape.AllSolids().Single();
-        prism = prism.IntegrateVolume() < 0 ? prism.Reversed() : prism;
+        prism = prism.IntegrateVolume().Value < 0 ? prism.Reversed() : prism;
 
         Exactly(expected, prism, "none", distance, $"C1 prism +{distance}");
     }
@@ -185,7 +185,7 @@ public class StraightMitreTests
         if (thickness > 0)
         {
             Assert.True(thick.IsSuccess, thick.Error?.Message);
-            Assert.Equal(below - bead.IntegrateVolume(Measured), thick.Value.Shape.IntegrateVolume(Measured), 1e-7 * below);
+            Assert.Equal(below - bead.IntegrateVolume(Measured).Value, thick.Value.Shape.IntegrateVolume(Measured).Value, 1e-7 * below);
             Assert.Contains(thick.Value.Shape.AllFaces(), f => f.TryGetSurface(out Surface? s) && (s is SphericalSurface || (s is TrimmedSurface t && t.BasisSurface is SphericalSurface)));
         }
         else
@@ -225,7 +225,7 @@ public class StraightMitreTests
         static Shape Ring(double r, double z) => ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1)), r)).Value]).Value;
         Shape loft = Kerf.Construction.Sweeps.Loft([ShapeFactory.VertexAt(new Point3D(0, 0, 10)), Ring(a, 10 - b), Ring(6, 6.5), Ring(8.5, 3), Ring(10, 0)],
                                                    LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
-        loft = loft.IntegrateVolume() < 0 ? loft.Reversed() : loft;
+        loft = loft.IntegrateVolume().Value < 0 ? loft.Reversed() : loft;
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(120));
 
         Result<ShapeWithHistory<Shape>> made = loft.Offset(1, Mitred, cancellationToken: cancel.Token);
@@ -250,7 +250,7 @@ public class StraightMitreTests
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(meridian).Value, ShapeFactory.Line(new Point3D(4, 0, 10), new Point3D(3, 0, 5)).Value,
                                             ShapeFactory.Line(new Point3D(3, 0, 5), new Point3D(4, 0, 0)).Value]).Value;
         Shape ring = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
-        ring = ring.IntegrateVolume() < 0 ? ring.Reversed() : ring;
+        ring = ring.IntegrateVolume().Value < 0 ? ring.Reversed() : ring;
 
         Result<ShapeWithHistory<Shape>> made = ring.Offset(distance, Mitred);
 

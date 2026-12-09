@@ -87,7 +87,7 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
     // Why a result isn't right, or null: an edge under the tolerance, or the face not valid
     private static string? Wrong(Face made)
     {
-        double shortest = made.AllEdges().Min(static e => e.IntegrateLength());
+        double shortest = made.AllEdges().Min(static e => e.IntegrateLength().Value);
         if (shortest < Tolerance)
         {
             return string.Create(CultureInfo.InvariantCulture, $"an edge {shortest:G3} long");

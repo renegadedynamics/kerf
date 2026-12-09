@@ -379,7 +379,7 @@ public class EvolvingFilletOnEdgeTests
         // 2.893784 and 2.893944, 766.9996 in all); a grid of points classified in the patches gives 2.893804 and 2.893945. So
         // the fillet's area is uncertain by about 1.4e-3, past what the measure says; a loud refusal there is a follow-up
         // (decision 2987)
-        Assert.InRange(result.IntegrateArea(), 767.0017 - 3e-4, 767.0017 + 3e-4);
+        Assert.InRange(result.IntegrateArea().Value, 767.0017 - 3e-4, 767.0017 + 3e-4);
         Assert.True(result.AllEdges().Max(e => Tool.Tolerance(e)) < 1e-3);
     }
 
@@ -408,7 +408,7 @@ public class EvolvingFilletOnEdgeTests
         Shape result = chfi3d.Shape();
         Assert.True(result.Validate().IsValid);
         // 19573.68, within the script's tolerance (1e-4 of it) of OCCT's 19572.1
-        Assert.InRange(result.IntegrateArea(new MassOptions { Tolerance = 1e-9 }), 19572.1 * (1 - 1e-4), 19572.1 * (1 + 1e-4));
+        Assert.InRange(result.IntegrateArea(new MassOptions { Tolerance = 1e-9 }).Value, 19572.1 * (1 - 1e-4), 19572.1 * (1 + 1e-4));
 
         var refused = new MakeFillet(shape);
         refused.InternalBuilder().EnvelopeCornersBuilt = false;
@@ -423,7 +423,7 @@ public class EvolvingFilletOnEdgeTests
         Assert.True(made.IsDone);
         Assert.Equal((0, 4), made.InternalBuilder().EnvelopeCornersMade);
         Assert.True(made.Shape().Validate().IsValid);
-        Assert.InRange(made.Shape().IntegrateArea(new MassOptions { Tolerance = 1e-9 }), 19572.1 * (1 - 1e-4), 19572.1 * (1 + 1e-4));
+        Assert.InRange(made.Shape().IntegrateArea(new MassOptions { Tolerance = 1e-9 }).Value, 19572.1 * (1 - 1e-4), 19572.1 * (1 + 1e-4));
     }
 
     // One of the corpus's that was always built, blend/buildevol/H9: a cylinder of radius 8 on a box of 20, and the fillet of

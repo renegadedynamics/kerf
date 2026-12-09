@@ -63,7 +63,7 @@ public class FilletLimitsTests
         // tests/bugs/modalg_7/bug25478_1: "Fillets can not touch", a TODO there
         Solid box = Solid.Box(10, 10, 10).Value;
         ShapeWithHistory<Shape> made = box.Fillet([box.AllEdges()[0], box.AllEdges()[2]], 5).Value;
-        Assert.Equal(1000 - 2 * (1 - Math.PI / 4) * 25 * 10, made.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(1000 - 2 * (1 - Math.PI / 4) * 25 * 10, made.Shape.IntegrateVolume().Value, 1e-6);
     }
 
     // A box as an import might leave it: every edge and vertex known only to this
@@ -83,7 +83,7 @@ public class FilletLimitsTests
         Shape box = Sloppy(1e-3);
         ShapeWithHistory<Shape> made = box.Fillet([box.AllEdges()[0]], 10 + offset).Value;
         Assert.Equal(5, made.Shape.AllFaces().Length);
-        Assert.Equal(Math.PI / 4 * 1000, made.Shape.IntegrateVolume(), 1e-3);
+        Assert.Equal(Math.PI / 4 * 1000, made.Shape.IntegrateVolume().Value, 1e-3);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class FilletLimitsTests
     public void A_shape_too_sloppy_to_know_its_width_gives_no_limit()
     {
         Shape box = Sloppy(20);
-        Assert.Null(box.FilletRadiusBound([box.AllEdges()[0]])?.Value);
+        Assert.Null(box.FilletRadiusBound([box.AllEdges()[0]]).Value?.Value);
     }
 
     [Fact]
@@ -216,7 +216,7 @@ public class FilletLimitsTests
 
         // Across a diagonal, one to the width and one not: built as it was, after ChFi3d has failed (decision 1847)
         ShapeWithHistory<Shape> made = box.Fillet([new EdgeFillet(first, 10), new EdgeFillet(opposite, 4)]).Value;
-        Assert.Equal(3000 - (1 - Math.PI / 4) * (100 + 16) * 30, made.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(3000 - (1 - Math.PI / 4) * (100 + 16) * 30, made.Shape.IntegrateVolume().Value, 1e-6);
     }
 
     [Fact]
@@ -234,8 +234,8 @@ public class FilletLimitsTests
     {
         Solid box = Solid.Box(10, 10, 10).Value;
         Edge edge = box.AllEdges()[0];
-        double exact = box.Chamfer([edge], 10).Value.Shape.IntegrateVolume();
-        Assert.Equal(exact, box.Chamfer([edge], 10 + 5e-8).Value.Shape.IntegrateVolume(), 1e-3);
+        double exact = box.Chamfer([edge], 10).Value.Shape.IntegrateVolume().Value;
+        Assert.Equal(exact, box.Chamfer([edge], 10 + 5e-8).Value.Shape.IntegrateVolume().Value, 1e-3);
         Assert.Contains("the most that fits is 10,", box.Chamfer([edge], 10 + 2e-7).Error!.Message, StringComparison.Ordinal);
     }
 
@@ -309,10 +309,10 @@ public class FilletLimitsTests
         // A quarter circle's section beside a cylinder, turned about its axis. Its moment: the square, less the quarter circle
         double r = height, x = radius;
         double moment = r * r * (x + r / 2) - Math.PI * r * r / 4 * (x + r - 4 * r / (3 * Math.PI));
-        Assert.Equal(shape.IntegrateVolume() + 2 * Math.PI * moment, made.Shape.IntegrateVolume(), 1e-6 * shape.IntegrateVolume());
+        Assert.Equal(shape.IntegrateVolume().Value + 2 * Math.PI * moment, made.Shape.IntegrateVolume().Value, 1e-6 * shape.IntegrateVolume().Value);
         double arc = Math.PI * r / 2 * (x + r - 2 * r / Math.PI);
         double strips = r * (x + r / 2) + r * x;
-        Assert.Equal(shape.IntegrateArea() + 2 * Math.PI * (arc - strips), made.Shape.IntegrateArea(), 1e-6 * shape.IntegrateArea());
+        Assert.Equal(shape.IntegrateArea().Value + 2 * Math.PI * (arc - strips), made.Shape.IntegrateArea().Value, 1e-6 * shape.IntegrateArea().Value);
         Assert.Null(Kerf.Engine.Foundation.Validity.Problem(made.Shape, "It"));
     }
 
@@ -339,7 +339,7 @@ public class FilletLimitsTests
         Assert.Equal(3, upright.Length);
         ShapeWithHistory<Shape> made = cut.Fillet(upright, 2.5).Value;
         double spandrel = 2.5 * 2.5 * (1 - Math.PI / 4) * 10;
-        Assert.Equal(750 - 2 * spandrel + spandrel, made.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(750 - 2 * spandrel + spandrel, made.Shape.IntegrateVolume().Value, 1e-6);
         Assert.Null(Kerf.Engine.Foundation.Validity.Problem(made.Shape, "It"));
         foreach (Edge edge in upright)
         {
@@ -371,7 +371,7 @@ public class FilletLimitsTests
             double w = R * (1 - Math.Sin(angle));
             removed += (Perimeter * w - 5 * w * w + Math.PI / 4 * w * w) * R * Math.Sin(angle) * (Math.PI / 2) / 2000;
         }
-        Assert.Equal(Plan * 10 - removed, made.Shape.IntegrateVolume(), 1e-5);
+        Assert.Equal(Plan * 10 - removed, made.Shape.IntegrateVolume().Value, 1e-5);
         Assert.Null(Kerf.Engine.Foundation.Validity.Problem(made.Shape, "It"));
         foreach (Edge edge in chain)
         {

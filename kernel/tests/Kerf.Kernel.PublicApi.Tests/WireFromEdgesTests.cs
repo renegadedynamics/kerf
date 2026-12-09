@@ -64,7 +64,7 @@ public class WireFromEdgesTests
 
         Assert.Equal(4, square.AllEdges().Length);
         Assert.Equal(4, square.AllVertices().Length);   // closed: each corner shared by two edges
-        Assert.Equal(100, Math.Abs(Face.FromWire(square).Value.IntegrateArea()), 9);
+        Assert.Equal(100, Math.Abs(Face.FromWire(square).Value.IntegrateArea().Value), 9);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class WireFromEdgesTests
 
         Assert.Equal(3, chain.AllEdges().Length);
         Assert.Equal(4, chain.AllVertices().Length);
-        Assert.Equal(30, chain.IntegrateLength(), 9);
+        Assert.Equal(30, chain.IntegrateLength().Value, 9);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class WireFromEdgesTests
         Wire connected = Wire.FromEdgesInAnyOrder([edges[0], edges[2], edges[1], edges[3]]).Value;
 
         Assert.Equal(4, connected.AllEdges().Length);
-        Assert.Equal(100, Math.Abs(Face.FromWire(connected).Value.IntegrateArea()), 9);
+        Assert.Equal(100, Math.Abs(Face.FromWire(connected).Value.IntegrateArea().Value), 9);
         // An edge meeting none of the others fails it, never left out
         Edge away = Edge.Line(new(20, 0, 0), new(30, 0, 0)).Value;
         Assert.Equal("construction.wire-not-connected", Wire.FromEdgesInAnyOrder([edges[0], edges[2], away, edges[1], edges[3]]).Error!.Code.Value);

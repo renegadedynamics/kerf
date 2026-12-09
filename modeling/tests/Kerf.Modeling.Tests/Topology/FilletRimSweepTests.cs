@@ -141,7 +141,7 @@ public class FilletRimSweepTests
     {
         foreach (Case c in Cases(s))
         {
-            double? claimed = ((Kerf.Topology.Shape)c.Solid).FilletRadiusBound(c.Edges)?.Value;
+            double? claimed = ((Kerf.Topology.Shape)c.Solid).FilletRadiusBound(c.Edges).Value?.Value;
             Assert.NotNull(claimed);
             Assert.True(Math.Abs(claimed.Value - c.Limit) <= 1e-8, $"{c.Name} at size {s}: {claimed}, by hand {c.Limit}");
         }

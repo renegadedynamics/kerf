@@ -236,7 +236,7 @@ public class FilletLimitSweepTests
     {
         foreach (Case c in Cases(s))
         {
-            double? claimed = c.Solid.FilletRadiusBound(c.Edges)?.Value;
+            double? claimed = c.Solid.FilletRadiusBound(c.Edges).Value?.Value;
             Assert.NotNull(claimed);
             Assert.True(Math.Abs(claimed.Value - c.Limit) <= 1e-8, $"{c.Name} at size {s}: {claimed}, by hand {c.Limit}");
         }
@@ -343,7 +343,7 @@ public class FilletLimitSweepTests
         Edge edge = At(shape, 0, 0, 15);
         double radius = 7.5;
         var made = Fillet(shape, edge, radius);
-        double? limit = ((Shape)shape).FilletRadiusBound([edge])?.Value;
+        double? limit = ((Shape)shape).FilletRadiusBound([edge]).Value?.Value;
         if (!carriesOn)
         {
             Assert.Equal(5, limit!.Value, 1e-9);
@@ -427,7 +427,7 @@ public class FilletLimitSweepTests
         foreach ((Part shape, IEnumerable<Edge> edges) in cases)
         {
             Edge[] list = [.. shape.Edges().Where(e => edges.Any(o => Math.Abs(o.Center().X - e.Center().X) + Math.Abs(o.Center().Y - e.Center().Y) + Math.Abs(o.Center().Z - e.Center().Z) < 1e-6))];
-            double limit = ((Shape)shape).FilletRadiusBound(list)!.Value.Value;
+            double limit = ((Shape)shape).FilletRadiusBound(list).Value!.Value.Value;
             int before = 0, after = 0;
             double Search(double min, double max, int iteration, bool skip, ref int tries)
             {

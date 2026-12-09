@@ -28,8 +28,8 @@ public static partial class ShapeExtensions
         // each time the box is asked; a box that isn't finite though no face fell back is the geometry's, and not warned of
         if (box.Reason is { } reason && reason.TryGetValue("faces", out var faces) && faces > 0)
             Warnings.Note(reason);
-        var figure = Kerf.Measurement.MeasureOperations.Bounds(shape, optimal);
-        return figure.IsEmpty ? shape.Bounds(optimal: false, useTriangulation: true) : figure;
+        var figure = Kerf.Measurement.MeasureOperations.Bounds(shape, optimal).ValueOrFailure();
+        return figure.IsEmpty ? shape.Bounds(optimal: false, useTriangulation: true).ValueOrFailure() : figure;
     }
 
     // The box as far as it is known (the kernel's decision 2679), kept with the shape's geometry; by a mesh's triangles where
@@ -59,7 +59,7 @@ public static partial class ShapeExtensions
                     case ShapeKind.Edge:
                         return ShapeExtensions.GeomTypeOf(((Edge)self.AsShape()).ToCurve().Kind);
                     case ShapeKind.Face:
-                        return ShapeExtensions.GeomTypeOf(((Face)self.AsShape()).ToSurface().Kind);
+                        return ShapeExtensions.GeomTypeOf(((Face)self.AsShape()).ToSurface().ValueOrFailure().Kind);
                     default:
                         return GeometryKind.Other;
                 }
@@ -264,7 +264,7 @@ public static partial class ShapeExtensions
             var line = new Line3D(ax1);
             var origin = axis.Origin;
             var found = new List<(Face Face, double Distance)>();
-            foreach (var hit in MeasureOperations.Intersect(self.AsShape(), in line, tolerance))
+            foreach (var hit in MeasureOperations.Intersect(self.AsShape(), in line, tolerance).ValueOrFailure())
                 found.Add((hit.Face, Math.Abs(origin.DistanceSquaredTo(hit.Point))));
             return new ShapeList<Face>(found.OrderBy(f => f.Distance).Select(f => (Face)(f.Face)));
         }
@@ -318,7 +318,7 @@ public static partial class ShapeExtensions
 
         internal ShapeBox CheckedBox(bool optimal = true) => CheckedBoxOf(self.AsShape(), optimal);
 
-        internal OrientedBox OrientedBoxOf() => self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self.AsShape());
+        internal OrientedBox OrientedBoxOf() => self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self.AsShape()).ValueOrFailure();
     }
 
     extension(ModelShape self)
@@ -362,7 +362,7 @@ public static partial class ShapeExtensions
         /// <summary>The smallest box in any orientation containing this shape.</summary>
         public OrientedBox OrientedBounds()
         {
-            return self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self.Shape);
+            return self.IsEmpty ? Kerf.Geometry.OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self.Shape).ValueOrFailure();
         }
     }
 

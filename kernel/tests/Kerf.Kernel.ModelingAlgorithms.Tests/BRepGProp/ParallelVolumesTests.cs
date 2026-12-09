@@ -116,12 +116,12 @@ public class ParallelVolumesTests
 
             int before = Integrations;
             MassProperties serial = spheres.MassProperties(Dimension.Volume, off);
-            double serialVolume = spheres.IntegrateVolume(off);
+            double serialVolume = spheres.IntegrateVolume(off).Value;
             MassProperties byDefault = spheres.MassProperties(Dimension.Volume, unset);
             Assert.Equal(before, Integrations);
 
             MassProperties parallel = spheres.MassProperties(Dimension.Volume, on);
-            double parallelVolume = spheres.IntegrateVolume(on);
+            double parallelVolume = spheres.IntegrateVolume(on).Value;
             Assert.Equal(before + 2, Integrations);
             SameBits(serial, parallel);
             SameBits(serial, byDefault);

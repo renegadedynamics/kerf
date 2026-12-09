@@ -31,25 +31,24 @@ public partial struct Wire
     public static Wire Create(IEnumerable<Edge> edges) => ShapeChecks.Make(edges, Builder.MakeWire);
 
     /// <summary>The edges in the order they connect, each oriented along the wire (OCCT's <c>BRepTools_WireExplorer</c>).</summary>
-    public readonly ImmutableArray<Edge> OrderedEdges()
+    /// <returns>The edges, none for a null wire; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
+    /// before 0.11 such an approximation threw (decision 42001).</returns>
+    public readonly Result<ImmutableArray<Edge>> OrderedEdges() => IsDefault ? ImmutableArray<Edge>.Empty : ExpectedFailures.Run(this, static wire =>
     {
-        if (IsDefault)
-        {
-            return [];
-        }
-
         var edges = ImmutableArray.CreateBuilder<Edge>();
-        for (var explorer = new WireExplorer(this); explorer.More(); explorer.Next())
+        for (var explorer = new WireExplorer(wire); explorer.More(); explorer.Next())
         {
             edges.Add(explorer.Current());
         }
 
         return edges.ToImmutable();
-    }
+    });
 
     /// <summary>The wire's curve, its edges joined end to end, for evaluation and lengths.</summary>
+    /// <returns>The curve; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
+    /// before 0.11 such an approximation threw (decision 42001).</returns>
     /// <exception cref="InvalidOperationException">The wire is null.</exception>
-    public readonly WireCurve ToCurve() => new(ShapeChecks.NotNull(this));
+    public readonly Result<WireCurve> ToCurve() => ExpectedFailures.Run(ShapeChecks.NotNull(this), static wire => new WireCurve(wire));
 }
 
 public partial struct Shell
@@ -143,15 +142,17 @@ public partial struct Edge
         return curve is not null;
     }
 
-    /// <summary>The edge's curve in the parameter space of <paramref name="face"/>, and its range; false if it has none
+    /// <summary>The edge's curve in the parameter space of <paramref name="face"/>, and its range; null if it has none
     /// there.</summary>
+    /// <returns>The curve and its range, or null; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
+    /// before 0.11 such an approximation threw (decision 42001) (it was <c>TryGetCurveOnFace</c>).</returns>
     /// <exception cref="InvalidOperationException">The edge or the face is null.</exception>
-    public readonly bool TryGetCurveOnFace(Face face, [NotNullWhen(true)] out Curve2D? curve, out Interval range)
-    {
-        curve = Tool.CurveOnSurface(ShapeChecks.NotNull(this), ShapeChecks.NotNull(face), out double first, out double last);
-        range = new Interval(first, last);
-        return curve is not null;
-    }
+    public readonly Result<(Curve2D Curve, Interval Range)?> CurveOnFace(Face face) =>
+        ExpectedFailures.Run((edge: ShapeChecks.NotNull(this), face: ShapeChecks.NotNull(face)), static a =>
+        {
+            Curve2D? curve = Tool.CurveOnSurface(a.edge, a.face, out double first, out double last);
+            return curve is null ? ((Curve2D, Interval)?)null : (curve, new Interval(first, last));
+        });
 
     /// <summary>True if the edge is a seam of <paramref name="face"/>: it bounds the face twice (a cylinder's seam).</summary>
     /// <exception cref="InvalidOperationException">The edge or the face is null.</exception>
@@ -159,16 +160,18 @@ public partial struct Edge
 
     /// <summary>
     /// The edge's curve in the parameters of <paramref name="plane"/>: its curve on a face of that plane if it has one, or
-    /// else its 3D curve projected onto the plane (OCCT's <c>BRep_Tool::CurveOnPlane</c>), with its range. False if it
+    /// else its 3D curve projected onto the plane (OCCT's <c>BRep_Tool::CurveOnPlane</c>), with its range. Null if it
     /// has neither.
     /// </summary>
+    /// <returns>The curve and its range, or null; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
+    /// before 0.11 such an approximation threw (decision 42001) (it was <c>TryGetCurveOnPlane</c>).</returns>
     /// <exception cref="InvalidOperationException">The edge is null.</exception>
-    public readonly bool TryGetCurveOnPlane(in Plane3D plane, [NotNullWhen(true)] out Curve2D? curve, out Interval range)
-    {
-        curve = Tool.CurveOnPlane(ShapeChecks.NotNull(this), new PlaneSurface(plane), new Placement(), out double first, out double last);
-        range = new Interval(first, last);
-        return curve is not null;
-    }
+    public readonly Result<(Curve2D Curve, Interval Range)?> CurveOnPlane(in Plane3D plane) =>
+        ExpectedFailures.Run((edge: ShapeChecks.NotNull(this), plane), static a =>
+        {
+            Curve2D? curve = Tool.CurveOnPlane(a.edge, new PlaneSurface(a.plane), new Placement(), out double first, out double last);
+            return curve is null ? ((Curve2D, Interval)?)null : (curve, new Interval(first, last));
+        });
 
     /// <summary>The parameter of <paramref name="vertex"/> on the edge's curve.</summary>
     /// <exception cref="InvalidOperationException">The edge or the vertex is null.</exception>
@@ -198,23 +201,29 @@ public partial struct Face
     }
 
     /// <summary>The face's outer wire: its boundary, as opposed to the holes' wires; a null wire if it has none.</summary>
-    /// <exception cref="InvalidOperationException">The face is null.</exception>
-    public readonly Wire OuterWire => BrepTools.OuterWire(ShapeChecks.NotNull(this));
+    /// <returns>The wire; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
+    /// before 0.11 such an approximation threw (decision 42001) (it was a property: decision 42002).</returns>
+    /// <exception cref="InvalidOperationException">The face is null (empty): "An empty Face has no outer wire."</exception>
+    public readonly Result<Wire> OuterWire() => IsDefault
+        // As Kerf.Modeling's extension of the name said it, which this method hides since 0.11 (A1b-K review 1)
+        ? throw new InvalidOperationException("An empty Face has no outer wire.")
+        : ExpectedFailures.Run(this, static face => BrepTools.OuterWire(face));
 
     /// <summary>The bounds of the face's parameters, from its boundary's curves on its surface.</summary>
+    /// <returns>The bounds; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
+    /// before 0.11 such an approximation threw (decision 42001) (it was a property: decision 42002).</returns>
     /// <exception cref="InvalidOperationException">The face is null.</exception>
-    public readonly (Interval U, Interval V) UVBounds
+    public readonly Result<(Interval U, Interval V)> UVBounds() => ExpectedFailures.Run(ShapeChecks.NotNull(this), static face =>
     {
-        get
-        {
-            BrepTools.UVBounds(ShapeChecks.NotNull(this), out double uMin, out double uMax, out double vMin, out double vMax);
-            return (new Interval(uMin, uMax), new Interval(vMin, vMax));
-        }
-    }
+        BrepTools.UVBounds(face, out double uMin, out double uMax, out double vMin, out double vMax);
+        return (new Interval(uMin, uMax), new Interval(vMin, vMax));
+    });
 
     /// <summary>An evaluator of the face's surface in world coordinates, with the face's orientation.</summary>
+    /// <returns>The evaluator; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
+    /// before 0.11 such an approximation threw (decision 42001).</returns>
     /// <exception cref="InvalidOperationException">The face is null.</exception>
-    public readonly FaceSurface ToSurface() => new(ShapeChecks.NotNull(this));
+    public readonly Result<FaceSurface> ToSurface() => ExpectedFailures.Run(ShapeChecks.NotNull(this), static face => new FaceSurface(face));
 }
 
 /// <summary>The factories' and accessors' shared checks.</summary>

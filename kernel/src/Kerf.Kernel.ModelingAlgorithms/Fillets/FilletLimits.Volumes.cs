@@ -175,7 +175,7 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            most += Math.PI * reach * reach * MeasureOperations.IntegrateLength(edge) + 4.0 / 3.0 * Math.PI * reach * reach * reach;
+            most += Math.PI * reach * reach * MeasureOperations.IntegrateLengthOrThrow(edge) + 4.0 / 3.0 * Math.PI * reach * reach * reach;
         }
         // The comparison every local operation's check shares (decision 43002)
         return ResultVolumes.ChangeProblem(solid, made, most, what, $"{size} on these edges");

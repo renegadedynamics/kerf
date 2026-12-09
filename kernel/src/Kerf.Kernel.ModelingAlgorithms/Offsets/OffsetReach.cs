@@ -181,7 +181,7 @@ internal static class OffsetReach
         foreach (Face opening in openings)
         {
             open.Add(opening);
-            if (kind == Kind.Wall && distance > 0 && opening.Bounds(optimal: false) is { IsEmpty: false } box)
+            if (kind == Kind.Wall && distance > 0 && opening.BoundsOrThrow(optimal: false) is { IsEmpty: false } box)
             {
                 openingBoxes.Add(box.Enlarged(asked + tolerance));
             }
@@ -480,7 +480,7 @@ internal static class OffsetReach
             (_kind, _distance, _start, _length, _margin, _tolerance, _result, _input) = (kind, distance, start, length, margin, tolerance, result, input);
             _keptAt = Math.Abs(distance) + 2 * margin;
             _resultFaces = new Crossings(result, tolerance);
-            BoundingBox box = result.Bounds(optimal: false);
+            BoundingBox box = result.BoundsOrThrow(optimal: false);
             _resultBox = box.IsEmpty ? box : box.Enlarged(10 * tolerance);
             _reach = keeps ? FaceReach.Of(input, tolerance) : null;
         }
@@ -757,7 +757,7 @@ internal static class OffsetReach
         // A box sure to hold the face: a torus's whole ring, as a face's own box can fall short of a torus's
         public static BoundingBox BoxOf(Face face, FaceSurfaceAdaptor surface, double tolerance)
         {
-            BoundingBox box = face.Bounds(optimal: false);
+            BoundingBox box = face.BoundsOrThrow(optimal: false);
             if (surface.GetType() == SurfaceKind.Torus)
             {
                 Torus3D torus = surface.Torus();

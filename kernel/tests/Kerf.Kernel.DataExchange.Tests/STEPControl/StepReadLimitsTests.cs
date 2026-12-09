@@ -178,7 +178,7 @@ public class StepReadLimitsTests
         }
 
         // 10 copies of the box, then 10 of the ten: 110 boxes' sub-shapes, each counted at every place it is used
-        Assert.Equal(100, Solids(read.Value.ToShape()));
+        Assert.Equal(100, Solids(read.Value.ToShape().Value));
         Result<ModelNode> past = Read(step, new ReadLimits { MaxExpandedShapes = limit - 1 });
         Assert.False(past.IsSuccess);
         Assert.Equal(limit, Value(past.Error!, "count"));
@@ -243,7 +243,7 @@ public class StepReadLimitsTests
         Assert.Equal(64, Value(deep.Error, "limit"));
         Assert.Contains("compounds 65 deep", deep.Error.Message, StringComparison.Ordinal);
         Assert.True(deepest.IsSuccess, deepest.Error?.Message);
-        Assert.Equal(65, Solids(deepest.Value.ToShape()));
+        Assert.Equal(65, Solids(deepest.Value.ToShape().Value));
     }
 
     [Fact]
@@ -407,7 +407,7 @@ public class StepReadLimitsTests
         Result<ModelNode> read = Read(Damaged(damage));
 
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.Equal(1, Solids(read.Value.ToShape()));
+        Assert.Equal(1, Solids(read.Value.ToShape().Value));
         Assert.Contains(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped");
     }
 

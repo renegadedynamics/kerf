@@ -86,7 +86,7 @@ internal static class Unified
             // Then the whole volumes, which decide: the faces changed alone don't always tell, as what bounds them where they
             // meet the faces left alone (the gaps closed inside a vertex's tolerance, decision 2257) isn't theirs. A thread's cut,
             // unified to the same volume to 2e-12, had the faces it changed 3.3 apart
-            double volumeBefore = given.IntegrateVolume(Precise), volumeAfter = unified.IntegrateVolume(Precise);
+            double volumeBefore = given.IntegrateVolumeOrThrow(Precise), volumeAfter = unified.IntegrateVolumeOrThrow(Precise);
             return Math.Abs(volumeAfter - volumeBefore) <= tolerance() * area + Rounding * Math.Max(Math.Abs(volumeBefore), Math.Abs(volumeAfter));
         }
         catch (Exception e) when (e is UnconfirmedMeasureException || Refusal.IsFailure(e))

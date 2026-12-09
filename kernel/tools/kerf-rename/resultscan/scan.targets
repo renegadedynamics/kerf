@@ -1,0 +1,9 @@
+<Project>
+  <!-- Added to one build by scan.sh (CustomAfterMicrosoftCommonTargets): the analyzer, its findings warnings, never errors -->
+  <ItemGroup>
+    <Analyzer Include="$(MSBuildThisFileDirectory)bin/Release/netstandard2.0/resultscan.dll" />
+  </ItemGroup>
+  <PropertyGroup>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);RSCAN1</WarningsNotAsErrors>
+  </PropertyGroup>
+</Project>

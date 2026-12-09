@@ -344,9 +344,9 @@ public class BooleanVolumeTests
         Shape tool = Solid.Cylinder(5, 20).Value.Shape.Transformed(turn).Value.Shape
             .Transformed(Transform3D.Translation(new Vector3D(offset, -10, 10))).Value.Shape;
         double whole = Math.PI * 25 * 10, length = Math.PI * 25 * 20, half = 16.0 / 3 * 125 / 2;
-        Assert.Equal(whole - half, cylinder.Cut(tool).Value.Shape.IntegrateVolume(), 0.2);
-        Assert.Equal(half, cylinder.Intersect(tool).Value.Shape.IntegrateVolume(), 0.2);
-        Assert.Equal(whole + length - half, cylinder.Fuse(tool).Value.Shape.IntegrateVolume(), 0.2);
+        Assert.Equal(whole - half, cylinder.Cut(tool).Value.Shape.IntegrateVolume().Value, 0.2);
+        Assert.Equal(half, cylinder.Intersect(tool).Value.Shape.IntegrateVolume().Value, 0.2);
+        Assert.Equal(whole + length - half, cylinder.Fuse(tool).Value.Shape.IntegrateVolume().Value, 0.2);
     }
 
     [Fact]
@@ -387,9 +387,9 @@ public class BooleanVolumeTests
         Assert.Null(Check(BooleanKind.Intersect, slice, box, Square(0, 10.0001)));
 
         // A real one, each way
-        Assert.Equal(100, slice.Intersect(box).Value.Shape.IntegrateArea(), 1e-6);
-        Assert.Equal(100, slice.Cut(box).Value.Shape.IntegrateArea(), 1e-6);
-        Assert.Equal(100, box.Intersect(slice).Value.Shape.IntegrateArea(), 1e-6);
+        Assert.Equal(100, slice.Intersect(box).Value.Shape.IntegrateArea().Value, 1e-6);
+        Assert.Equal(100, slice.Cut(box).Value.Shape.IntegrateArea().Value, 1e-6);
+        Assert.Equal(100, box.Intersect(slice).Value.Shape.IntegrateArea().Value, 1e-6);
 
         // A cut of a solid by a face isn't looked at, and neither is a fuse
         Assert.Null(Check(BooleanKind.Cut, box, slice, box));
@@ -409,10 +409,10 @@ public class BooleanVolumeTests
         double ring = 0;
         foreach (Edge edge in section.AllEdges())
         {
-            BoundingBox box = edge.Bounds(optimal: false);
+            BoundingBox box = edge.Bounds(optimal: false).Value;
             if (Math.Max(Math.Abs(box.Minimum.X), Math.Abs(box.Maximum.X)) < 70 && Math.Max(Math.Abs(box.Minimum.Y), Math.Abs(box.Maximum.Y)) < 70)
             {
-                ring += edge.IntegrateLength();
+                ring += edge.IntegrateLength().Value;
             }
         }
         Assert.InRange(ring, 2 * Math.PI * 64, 2 * Math.PI * 67.5);
@@ -429,9 +429,9 @@ public class BooleanVolumeTests
         Shape cut = junction.Cut(cutter).Value.Shape, common = junction.Intersect(cutter).Value.Shape;
         Assert.Equal(5, cut.AllFaces().Length);
         // What's cut away and what's left make up the object
-        double whole = junction.IntegrateVolume(precise);
-        Assert.Equal(whole, cut.IntegrateVolume(precise) + common.IntegrateVolume(precise), 0.01);
-        Assert.InRange(common.IntegrateVolume(precise), 300, 450);
+        double whole = junction.IntegrateVolume(precise).Value;
+        Assert.Equal(whole, cut.IntegrateVolume(precise).Value + common.IntegrateVolume(precise).Value, 0.01);
+        Assert.InRange(common.IntegrateVolume(precise).Value, 300, 450);
 
         // The section is closed: each end of an edge meets another
         Shape section = junction.Section(cutter).Value.Shape;
@@ -451,7 +451,7 @@ public class BooleanVolumeTests
     {
         (Shape cylinder, Shape tool, double common) = Crossing(radius, offset, height);
         Shape result = cylinder.Cut(tool).Value.Shape;
-        Assert.Equal(Math.PI * radius * radius * 2 * radius - common, result.IntegrateVolume(), 2e-4 * common);
+        Assert.Equal(Math.PI * radius * radius * 2 * radius - common, result.IntegrateVolume().Value, 2e-4 * common);
     }
 
     // The same at radius 0.1, 2e-7 off: the cut keeps its corner, and its faces' boundaries are open in their parameters, by
@@ -466,7 +466,7 @@ public class BooleanVolumeTests
         Result<ShapeWithHistory<Shape>> cut = cylinder.Cut(tool);
         Assert.True(cut.IsSuccess);
         double expected = Math.PI * 0.1 * 0.1 * 0.2 - common;
-        Assert.Equal(expected, cut.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }), 1e-6 * expected);
+        Assert.Equal(expected, cut.Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value, 1e-6 * expected);
     }
 
     // The clean wasn't at fault in these: an edge grazing a face got new vertices either side of the one already touching, once the
@@ -480,7 +480,7 @@ public class BooleanVolumeTests
         (Shape cylinder, Shape tool, double common) = Crossing(radius, offset, height);
         Shape result = cylinder.Fuse(tool).Value.Shape;
         double both = Math.PI * radius * radius * 6 * radius;
-        Assert.Equal(both - common, result.IntegrateVolume(), 2e-4 * both);
+        Assert.Equal(both - common, result.IntegrateVolume().Value, 2e-4 * both);
     }
 
     // Radius 500 at the end plane, 2e-10 to 5e-10 off: the end circle crosses the tool sqrt(2 R d) either side of where it would
@@ -496,11 +496,11 @@ public class BooleanVolumeTests
         (Shape cylinder, Shape tool, double common) = Crossing(500, offset, 1.0);
         double one = Math.PI * 500 * 500 * 1000;
         Shape cut = cylinder.Cut(tool).Value.Shape;
-        Assert.Equal(one - common, cut.IntegrateVolume(), 1e-6 * one);
+        Assert.Equal(one - common, cut.IntegrateVolume().Value, 1e-6 * one);
         Shape both = cylinder.Intersect(tool).Value.Shape;
-        Assert.Equal(common, both.IntegrateVolume(), 1e-6 * one);
+        Assert.Equal(common, both.IntegrateVolume().Value, 1e-6 * one);
         Shape fused = cylinder.Fuse(tool).Value.Shape;
-        Assert.Equal(3 * one - common, fused.IntegrateVolume(), 1e-6 * one);
+        Assert.Equal(3 * one - common, fused.IntegrateVolume().Value, 1e-6 * one);
     }
 
     // Radius 5000 at the end plane, 2e-11 and 1e-10 off: the end circle's two crossings of the tool, 4.5e-4 and 1e-3 either side
@@ -515,11 +515,11 @@ public class BooleanVolumeTests
         (Shape cylinder, Shape tool, double common) = Crossing(5000, offset, 1.0);
         double one = Math.PI * 5000 * 5000 * 10000;
         Shape cut = cylinder.Cut(tool).Value.Shape;
-        Assert.Equal(one - common, cut.IntegrateVolume(), 1e-6 * one);
+        Assert.Equal(one - common, cut.IntegrateVolume().Value, 1e-6 * one);
         Shape both = cylinder.Intersect(tool).Value.Shape;
-        Assert.Equal(common, both.IntegrateVolume(), 1e-6 * one);
+        Assert.Equal(common, both.IntegrateVolume().Value, 1e-6 * one);
         Shape fused = cylinder.Fuse(tool).Value.Shape;
-        Assert.Equal(3 * one - common, fused.IntegrateVolume(), 1e-6 * one);
+        Assert.Equal(3 * one - common, fused.IntegrateVolume().Value, 1e-6 * one);
     }
 
     // Radius 5000 at the end plane, 3e-3 and 5e-3 off: where the section leaves the end plane the walk's first point was put on the
@@ -534,10 +534,10 @@ public class BooleanVolumeTests
         (Shape cylinder, Shape tool, double common) = Crossing(5000, offset, 1.0);
         double one = Math.PI * 5000 * 5000 * 10000;
         Shape both = cylinder.Intersect(tool).Value.Shape;
-        Assert.Equal(common, both.IntegrateVolume(), 1e-6 * one);
+        Assert.Equal(common, both.IntegrateVolume().Value, 1e-6 * one);
         Assert.All(both.AllEdges(), static edge => Assert.True(edge.Tolerance < 0.1, $"an edge's tolerance {edge.Tolerance}"));
         Shape cut = cylinder.Cut(tool).Value.Shape;
-        Assert.Equal(one - common, cut.IntegrateVolume(), 1e-6 * one);
+        Assert.Equal(one - common, cut.IntegrateVolume().Value, 1e-6 * one);
     }
 
     // Equal cylinders at the end plane, inside the touch: the end circle crosses the tool at two points sqrt(2 R d) either side
@@ -561,9 +561,9 @@ public class BooleanVolumeTests
         (Shape cylinder, Shape tool, double common) = CrossingTurned(radius, offset);
         double one = Math.PI * radius * radius * 2 * radius;
         var precise = new MassOptions { Tolerance = 1e-9 };
-        Assert.Equal(one - common, cylinder.Cut(tool).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
-        Assert.Equal(common, cylinder.Intersect(tool).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
-        Assert.Equal(3 * one - common, cylinder.Fuse(tool, new BooleanOptions { FuzzyTolerance = 1e-6 }).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
+        Assert.Equal(one - common, cylinder.Cut(tool).Value.Shape.IntegrateVolume(precise).Value, 1e-8 * one);
+        Assert.Equal(common, cylinder.Intersect(tool).Value.Shape.IntegrateVolume(precise).Value, 1e-8 * one);
+        Assert.Equal(3 * one - common, cylinder.Fuse(tool, new BooleanOptions { FuzzyTolerance = 1e-6 }).Value.Shape.IntegrateVolume(precise).Value, 1e-8 * one);
     }
 
     // Radius 5000 at the end plane, 1e-11 inside the touch, which is 11 units in the last place of the radius: the end circle and
@@ -578,9 +578,9 @@ public class BooleanVolumeTests
         (Shape cylinder, Shape tool, double common) = CrossingTurned(5000, -1e-11);
         double one = Math.PI * 5000 * 5000 * 10000;
         var precise = new MassOptions { Tolerance = 1e-9 };
-        Assert.Equal(one - common, cylinder.Cut(tool).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
-        Assert.Equal(common, cylinder.Intersect(tool).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
-        Assert.Equal(3 * one - common, cylinder.Fuse(tool, new BooleanOptions { FuzzyTolerance = 1e-6 }).Value.Shape.IntegrateVolume(precise), 1e-8 * one);
+        Assert.Equal(one - common, cylinder.Cut(tool).Value.Shape.IntegrateVolume(precise).Value, 1e-8 * one);
+        Assert.Equal(common, cylinder.Intersect(tool).Value.Shape.IntegrateVolume(precise).Value, 1e-8 * one);
+        Assert.Equal(3 * one - common, cylinder.Fuse(tool, new BooleanOptions { FuzzyTolerance = 1e-6 }).Value.Shape.IntegrateVolume(precise).Value, 1e-8 * one);
     }
 
     // Radius 5000 at the end plane, 3e-10 off: the Boolean fuses the cylinders without their common part, valid, 16.5% out and
@@ -598,7 +598,7 @@ public class BooleanVolumeTests
         Result<ShapeWithHistory<Shape>> fused = cylinder.Fuse(tool);
         Assert.DoesNotContain(fused.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
         // The cylinders less their common part, 2.0228612e12, where the exact fuse was 16.5% short
-        Assert.Equal(1, fused.Value.Shape.IntegrateVolume() / 2.022861157e12, 1e-6);
+        Assert.Equal(1, fused.Value.Shape.IntegrateVolume().Value / 2.022861157e12, 1e-6);
     }
 
     // Radius 5000 at the end plane, 3e-3 off, as Kerf.Modeling builds it (centred cylinders): the Boolean's common is 1.4e-4 short,
@@ -616,10 +616,10 @@ public class BooleanVolumeTests
         Shape cylinder = Fixtures.Named("cylinders-open-common-a"), tool = Fixtures.Named("cylinders-open-common-b");
         Shape made = Fixtures.Named("cylinders-open-common-result");
         Assert.Null(Check(BooleanKind.Intersect, cylinder, tool, made));
-        Assert.Equal(1, made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }) / 333333333332.6, 1e-7);
+        Assert.Equal(1, made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value / 333333333332.6, 1e-7);
         Shape both = cylinder.Intersect(tool).Value.Shape;
         // The common part from the geometry, 333333333332.6
-        Assert.Equal(1, both.IntegrateVolume(new MassOptions { Tolerance = 1e-6 }) / 333333333332.6, 1e-6);
+        Assert.Equal(1, both.IntegrateVolume(new MassOptions { Tolerance = 1e-6 }).Value / 333333333332.6, 1e-6);
     }
 
     // The corpus's boolean/bopfuse_complex/J6, its fuse's inputs: as OCCT reads the fuse's faces they don't close, 69.1415 about
@@ -635,8 +635,8 @@ public class BooleanVolumeTests
         Assert.True(fused.IsSuccess);
         Assert.Equal(11, fused.Value.Shape.AllFaces().Length);
         var precise = new MassOptions { Tolerance = 1e-9 };
-        double parts = a.Cut(b).Value.Shape.IntegrateVolume(precise) + b.Cut(a).Value.Shape.IntegrateVolume(precise) + a.Intersect(b).Value.Shape.IntegrateVolume(precise);
-        Assert.Equal(1, fused.Value.Shape.IntegrateVolume(precise) / parts, 1e-6);
+        double parts = a.Cut(b).Value.Shape.IntegrateVolume(precise).Value + b.Cut(a).Value.Shape.IntegrateVolume(precise).Value + a.Intersect(b).Value.Shape.IntegrateVolume(precise).Value;
+        Assert.Equal(1, fused.Value.Shape.IntegrateVolume(precise).Value / parts, 1e-6);
     }
 
     // The corpus's boolean/gdml_public/A5, its last cut's inputs: a cylinder of radius 2.9 partly inside a solid of revolution
@@ -652,7 +652,7 @@ public class BooleanVolumeTests
         Assert.False(cut.IsSuccess);
         Assert.Contains(cut.Diagnostics, static d => d.Code == DiagnosticCode.InvalidResult && d.Message.Contains("on the tool's face inside the object, aren't on its boundary", StringComparison.Ordinal));
         Assert.True(cut.TryGetInvalid(out ShapeWithHistory<Shape>? made));
-        Assert.Equal(1, made.Shape.IntegrateVolume() / solid.IntegrateVolume(), 1e-9);
+        Assert.Equal(1, made.Shape.IntegrateVolume().Value / solid.IntegrateVolume().Value, 1e-9);
     }
 
     // A cylinder of the radius, standing on the origin's plane by half its height, and one twice as long across it with its axis at

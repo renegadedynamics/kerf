@@ -99,7 +99,7 @@ public class FaceTests
         // Test 1 - extract ring of a sphere from a Face
         var ring = new Translation(z: 15) * (Obj.Circle(5) - Obj.Circle(3)).SingleFace();
         var ringProjected = (Face)ring.ProjectToShape(sphere, new Vector3D(0, 0, -1))[0];
-        var ringOuterwire = ringProjected.OuterWire();
+        var ringOuterwire = ringProjected.OuterWire().Value;
         var (inside1, outside1) = target0.SplitByPerimeter(ringOuterwire);
         Assert.True(AreaOf(inside1) < AreaOf(outside1));
         Assert.Equal(2, outside1.Count);
@@ -108,9 +108,9 @@ public class FaceTests
         var target2 = Obj.Box(1, 10, 10).SingleShell();
         var square = Face.MakeRect(3, 3, new Plane(new Point3D(12, 0, 0), zDirection: new Vector3D(1, 0, 0)));
         var squareProjected = (Face)square.ProjectToShape(target2, new Vector3D(-1, 0, 0))[0];
-        var outside2 = target2.SplitByPerimeter(squareProjected.OuterWire(), Keep.Outside);
+        var outside2 = target2.SplitByPerimeter(squareProjected.OuterWire().Value, Keep.Outside);
         Check.Is<Shell>(outside2);
-        var inside2 = target2.SplitByPerimeter(squareProjected.OuterWire(), Keep.Inside);
+        var inside2 = target2.SplitByPerimeter(squareProjected.OuterWire().Value, Keep.Inside);
         Check.Is<Face>(inside2);
 
         // Test 3 - split a spherical face with a single edge crossing the seam
@@ -317,7 +317,7 @@ public class FaceTests
     [Fact]
     public void Offset()
     {
-        var bbox = Face.MakeRect(2, 2, Plane.XY).Offset(5).Bounds();
+        var bbox = Face.MakeRect(2, 2, Plane.XY).Offset(5).Bounds().Value;
         Check.AlmostEqual(new Point3D(-1, -1, 5), bbox.Minimum, 5);
         Check.AlmostEqual(new Point3D(1, 1, 5), bbox.Maximum, 5);
     }
@@ -369,7 +369,7 @@ public class FaceTests
     public void SurfaceFromArrayOfPoints()
     {
         var surface = Face.MakeSurfaceFromArrayOfPoints(WavePoints());
-        var bbox = surface.Bounds();
+        var bbox = surface.Bounds().Value;
         Check.AlmostEqual(new Point3D(0, 0, -1), bbox.Minimum, 3);
         Check.AlmostEqual(new Point3D(10, 10, 2), bbox.Maximum, 2);
     }
@@ -382,7 +382,7 @@ public class FaceTests
                 .Select(x => new Point3D(x, y, x == 0 && y == 0 ? 2 : x == 0 || y == 0 ? 1 : 0)).ToArray())];
         var points = Grid(-1, 2);
         var surface = Face.MakeBezierSurface(points);
-        var bbox = surface.Bounds();
+        var bbox = surface.Bounds().Value;
         Check.AlmostEqual(new Point3D(-1, -1, 0), bbox.Minimum, 3);
         Check.AlmostEqual(new Point3D(1, 1, 1), bbox.Maximum, 1);
         Assert.True(bbox.Maximum.Z < 1.0 + 1.0e-6); // the true maximum, at the centre, is 1: OCCT's box fell short (#1604, decision 1777)
@@ -390,7 +390,7 @@ public class FaceTests
         double[][] weights =
         [.. Enumerable.Range(-1, 3).Select(y => Enumerable.Range(-1, 3).Select(x => x == 0 || y == 0 ? 2.0 : 1.0).ToArray())];
         surface = Face.MakeBezierSurface(points, weights);
-        bbox = surface.Bounds();
+        bbox = surface.Bounds().Value;
         Check.AlmostEqual(new Point3D(-1, -1, 0), bbox.Minimum, 3);
         Assert.True(bbox.Maximum.Z > 1.0);
 
@@ -408,7 +408,7 @@ public class FaceTests
         Check.AlmostEqual(101.59, solid.Volume, 2);
 
         var square = Face.MakeRect(10, 10);
-        var bbox = Solid.Thicken(square, 1, normalOverride: new Vector3D(0, 0, -1)).Bounds();
+        var bbox = Solid.Thicken(square, 1, normalOverride: new Vector3D(0, 0, -1)).Bounds().Value;
         Check.AlmostEqual(new Point3D(-5, -5, -1), bbox.Minimum, 5);
         Check.AlmostEqual(new Point3D(5, 5, 0), bbox.Maximum, 5);
     }
@@ -435,14 +435,14 @@ public class FaceTests
         Check.AlmostEqual(Math.PI * (3 + 1) * Math.Sqrt(8), frustum.Area, 5);
 
         // a planar surface gives the planar face
-        var square = Obj.Rectangle(4, 4).OuterWire();
+        var square = Obj.Rectangle(4, 4).OuterWire().Value;
         var onPlane = Face.Make(square, surface: Face.MakeRect(1, 1));
         Check.AlmostEqual(Face.Make(square).Area, onPlane.Area, 5);
 
         // the surface's placement is applied
         var shift = new Translation(10, 0, 0);
         var shifted = Face.Make(top.Moved(shift), [bottom.Moved(shift)], surface: wall.Moved(shift));
-        Check.AlmostEqual(10, shifted.Bounds().Center.X, 5);
+        Check.AlmostEqual(10, shifted.Bounds().Value.Center.X, 5);
         Check.AlmostEqual(band.Area, shifted.Area, 5);
 
         Assert.Throws<ArgumentException>(() => Face.Make(top, [bottom], surface: default(Face)));
@@ -462,7 +462,7 @@ public class FaceTests
         var r = hexDiagonal * 0.4;
         var hex = Wire.MakePolygon(Enumerable.Range(0, 6)
             .Select(i => new Point3D(r * Math.Cos(i * Math.PI / 3), hexDiagonal + r * Math.Sin(i * Math.PI / 3), 0)));
-        var hexWireVertical = (Plane.XZ.Offset(radius) * Face.Make(hex)).OuterWire();
+        var hexWireVertical = (Plane.XZ.Offset(radius) * Face.Make(hex)).OuterWire().Value;
 
         var projectedWire = hexWireVertical.ProjectToShape(cylinder, center: new Point3D(0, 0, hexWireVertical.Center().Z))[0];
         var projectedWires =
@@ -596,7 +596,7 @@ public class FaceTests
         surface = Face.MakeSurface(netExterior, surfacePoints: [new Point3D(0, 0, -5)], interiorWires: [hole]);
         Assert.True(surface.IsValid);
         Assert.Equal(GeometryKind.BSpline, surface.GeomType);
-        var bbox = surface.Bounds();
+        var bbox = surface.Bounds().Value;
         // Kerf (decision 2977): build123d's −5.11339 is the face's lowest point; the filling surface's own lowest point, at
         // −5.12766, lies inside the hole. A side of the optimal box is cut back towards the face's edges only where it is
         // proved that no critical point beyond them lies inside the face's range, which this one does (in the hole), so the
@@ -615,14 +615,14 @@ public class FaceTests
 
         // With no surface point
         surface = Face.MakeSurface(netExterior);
-        bbox = surface.Bounds();
+        bbox = surface.Bounds().Value;
         boundary = Boundary(surface);
         AtTheBoundary(bbox.Minimum, boundary.Minimum, -1);
         AtTheBoundary(bbox.Maximum, boundary.Maximum, 1);
 
         // Exterior Edge
         surface = Face.MakeSurface([Edge.MakeCircle(50)], surfacePoints: [new Point3D(0, 0, -5)]);
-        bbox = surface.Bounds();
+        bbox = surface.Bounds().Value;
         Check.AlmostEqual(new Point3D(-50, -50, -5), bbox.Minimum, 5);
         Check.AlmostEqual(new Point3D(50, 50, 0), bbox.Maximum, 5);
     }
@@ -718,7 +718,7 @@ public class FaceTests
             (m3, f3, Continuity.C2),
         ]);
         Assert.True(patchC2.IsValid);
-        Check.AlmostEqual(patch2.OuterWire().Length, patchC2.OuterWire().Length, 3); // bounded by the same edges
+        Check.AlmostEqual(patch2.OuterWire().Value.Length, patchC2.OuterWire().Value.Length, 3); // bounded by the same edges
 
         var point = patch.PositionAt(0.5, 0.5) + new Vector3D(0.5, 0.5, 0);
         var patch4 = -Face.MakeSurfacePatch(edgeConstraints: [m1, m2, m3], pointConstraints: [point]);
@@ -737,7 +737,7 @@ public class FaceTests
     static Face Frame() => (Face.MakeRect(1, 1) - Face.MakeRect(0.5, 0.5)).SingleFace();
 
     [Fact]
-    public void OuterWire() => Check.AlmostEqual(4, Frame().OuterWire().Length, 5);
+    public void OuterWire() => Check.AlmostEqual(4, Frame().OuterWire().Value.Length, 5);
 
     [Fact]
     public void SingleWire()

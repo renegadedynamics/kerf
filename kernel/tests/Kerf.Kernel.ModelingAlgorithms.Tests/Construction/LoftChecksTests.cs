@@ -198,7 +198,7 @@ public class LoftChecksTests
         Assert.True(grown > 0);
         Assert.True(Sweeps.Loft(sections, new LoftOptions { CheckResult = false }).Value.Shape.Validate().IsValid);
         Assert.True(made.Validate().IsValid);
-        double v0p = ported.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }), v0m = made.IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
+        double v0p = ported.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value, v0m = made.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
         Assert.Equal(v0p, v0m, Math.Abs(v0p) * 1e-11);
     }
 
@@ -233,7 +233,7 @@ public class LoftChecksTests
         Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft(Sections(3, 1, rational: true));
         Assert.True(loft.IsSuccess, loft.Error?.Message);
         Assert.Contains(Surfaces(loft.Value.Shape), b => b.IsURational || b.IsVRational);
-        Assert.Equal(Ported(Sections(3, 1, rational: true)).IntegrateVolume(), loft.Value.Shape.IntegrateVolume());
+        Assert.Equal(Ported(Sections(3, 1, rational: true)).IntegrateVolume().Value, loft.Value.Shape.IntegrateVolume().Value);
     }
 
     // (c) of the owner's decision 3: where the check falls back on the confirmed measurement (faces with weights of their
@@ -244,9 +244,9 @@ public class LoftChecksTests
     {
         Shape rational = Sweeps.Loft(Sections(3, 1, rational: true)).Value.Shape;
         int read = KeptVolumes.s_read, measured = KeptVolumes.s_measured;
-        double volume = rational.IntegrateVolume();
+        double volume = rational.IntegrateVolume().Value;
         Assert.Equal((read + 1, measured), (KeptVolumes.s_read, KeptVolumes.s_measured));
-        Assert.Equal(Ported(Sections(3, 1, rational: true)).IntegrateVolume(new MassOptions { Tolerance = 1e-6 }), volume, Math.Abs(volume) * 1e-6);
+        Assert.Equal(Ported(Sections(3, 1, rational: true)).IntegrateVolume(new MassOptions { Tolerance = 1e-6 }).Value, volume, Math.Abs(volume) * 1e-6);
 
         Shape polynomial = Sweeps.Loft(Sections()).Value.Shape;
         read = KeptVolumes.s_read;
@@ -300,10 +300,10 @@ public class LoftChecksTests
         Shape made = Sweeps.Loft(Named(name)).Value.Shape;
 
         Assert.True(ExactVolume.TryMeasure(made, out double volume, out double areaBound, out double error));
-        double confirmed = made.IntegrateVolume(new MassOptions { Tolerance = 1e-12 });
+        double confirmed = made.IntegrateVolume(new MassOptions { Tolerance = 1e-12 }).Value;
         Assert.True(error < 1e-6 * Math.Abs(confirmed), $"error {error:E2}");
         Assert.Equal(confirmed, volume, error + 1e-11 * Math.Abs(confirmed));
-        Assert.True(areaBound >= made.IntegrateArea(new MassOptions { Tolerance = 1e-10 }));
+        Assert.True(areaBound >= made.IntegrateArea(new MassOptions { Tolerance = 1e-10 }).Value);
     }
 
     [Fact]
@@ -328,7 +328,7 @@ public class LoftChecksTests
         Shape made = Sweeps.Loft(Sections()).Value.Shape;
         Shape notch = Primitives.Box(new Point3D(6, -3, 8), new Point3D(20, 3, 16)).Value.Shape;
         Shape cut = BooleanOperations.Cut([made], [notch]).Value.Shape;
-        Assert.True(cut.IntegrateVolume() < made.IntegrateVolume() - 1);
+        Assert.True(cut.IntegrateVolume().Value < made.IntegrateVolume().Value - 1);
         Assert.False(ExactVolume.TryMeasure(cut, out _, out _, out _));
         var shell = new Explorer(made, ShapeKind.Shell).Current();
         Assert.False(ExactVolume.TryMeasure(shell, out _, out _, out _));
