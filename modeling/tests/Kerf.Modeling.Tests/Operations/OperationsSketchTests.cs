@@ -17,15 +17,15 @@ public class OperationsSketchTests
     public void FilletedFaceIsUpsideDown()
     {
         var f1 = Face.Make(Wire.MakePolygon([new Point3D(1, 0, 0), new Point3D(1.5, 0.5, 0), new Point3D(1, 2, 0), new Point3D(3, 1, 0), new Point3D(2, 0, 0), new Point3D(1, 0, 0)]));
-        var f = ((Sketch)Fillet(f1, f1.Vertices()[2..4], 0.2).Value - new Translation(1.8, 1.2, 0) * new Rectangle(0.2, 0.4)
-                 - new Translation(2, 0.5, 0) * new Circle(0.2)).Faces()[0];
+        var f = ((Sketch)Fillet(f1, f1.Vertices()[2..4], 0.2).Value - Placement.Translation(1.8, 1.2, 0) * new Rectangle(0.2, 0.4)
+                 - Placement.Translation(2, 0.5, 0) * new Circle(0.2)).Faces()[0];
         Assert.True(f.NormalAt().Z < 0);   // Up-side-down, as the face it came from
     }
 
     [Fact]
     public void MakeHullFlipped()
     {
-        var basePlan = new Circle(55.0 / 2) + new Translation(0, 125) * new Circle(30.0 / 2);
+        var basePlan = new Circle(55.0 / 2) + Placement.Translation(0, 125) * new Circle(30.0 / 2);
         var baseHull = MakeHull(basePlan.Edges()).Value;
         foreach (var face in baseHull.Faces())
             Assert.True(face.NormalAt().Z > 0);
@@ -73,11 +73,11 @@ public class OperationsSketchTests
     {
         Edge[] edges =
         [
-            Edge.MakeCircle(1), Edge.MakeCircle(0.5, new Plane(new Point3D(1, 1.5, 0))), Edge.MakeLine(new Point3D(0.0, 2, 0), new Point3D(-1, 3.0, 0)),
+            Edge.MakeCircle(1), Edge.MakeCircle(0.5, Frame3D.At(new Point3D(1, 1.5, 0))), Edge.MakeLine(new Point3D(0.0, 2, 0), new Point3D(-1, 3.0, 0)),
         ];
         Check.AlmostEqual(7.2582, MakeHull(edges).Value.Area, 4);
 
-        var circles = new Translation(-10, 0) * new Circle(10) + new Translation(10, 0) * new Circle(7);
+        var circles = Placement.Translation(-10, 0) * new Circle(10) + Placement.Translation(10, 0) * new Circle(7);
         // Kerf's hull touches the circles exactly (decision 1997): the closed form is 577.88087346990; build123d's
         // samples gave 577.8808343
         Check.AlmostEqual(577.880873469899, MakeHull(circles.Edges()).Value.Area, 9);
@@ -104,11 +104,11 @@ public class OperationsSketchTests
     public void FullRoundEdges()
     {
         var trap = new Trapezoid(0.5, 1, Angle.FromDegrees(90 - 8));
-        var test = FullRound(trap.Edges().OrderBy(Axis.Y)[^1], trap).Value;
+        var test = FullRound(trap.Edges().OrderBy(Axis3D.YAxis)[^1], trap).Value;
         Assert.True(test.SingleFace().Area < trap.SingleFace().Area);
 
         // Geometry that takes no full round is a failure with a code, not a throw
-        Assert.Equal(ModelingDiagnostics.NoSolution, FullRound(trap.Edges().OrderBy(Axis.X)[^1], trap).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.NoSolution, FullRound(trap.Edges().OrderBy(Axis3D.XAxis)[^1], trap).Error!.Code);
         Assert.Equal(ModelingDiagnostics.NoSolution,
                      FullRound(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))).Error!.Code);
 
@@ -129,8 +129,8 @@ public class OperationsSketchTests
         Check.AlmostEqual(0.30477383181531514, negative.Area, 12);
 
         var rect = new Rectangle(34, 10);
-        var convexRect = FullRound(rect.Edges().GroupBy(Axis.X).First()[0], rect).Value;
-        var concaveRect = FullRound(rect.Edges().GroupBy(Axis.X).First()[0], rect, invert: true).Value;
+        var convexRect = FullRound(rect.Edges().GroupBy(Axis3D.XAxis).First()[0], rect).Value;
+        var concaveRect = FullRound(rect.Edges().GroupBy(Axis3D.XAxis).First()[0], rect, invert: true).Value;
         Assert.True(convexRect.Area < rect.Area);
         Assert.True(concaveRect.Area < convexRect.Area);
         // A semicircle of radius 5 added to or taken from the 29 × 10 left (build123d's 329.2704811215115 and
@@ -139,7 +139,7 @@ public class OperationsSketchTests
         Check.AlmostEqual(290 - 12.5 * Math.PI, concaveRect.Area, 9);
 
         var tri = new Triangle(sideA: 10, sideB: 10, sideC: 10);
-        var triRound = FullRound(tri.Edges().OrderBy(Axis.X)[0], tri).Value;
+        var triRound = FullRound(tri.Edges().OrderBy(Axis3D.XAxis)[0], tri).Value;
         Assert.True(triRound.Area < tri.Area);
         // The incircle (r² = 25/3) touching the sides at their middles: the triangle of the far corner and the two middles,
         // and the circle's 240-degree segment beyond them (build123d's 31.887519392726578)
@@ -147,7 +147,7 @@ public class OperationsSketchTests
 
         // Flipping the face
         var flipped = (Face)(-Face.MakeRect(34, 10));
-        var rounded = FullRound(flipped.Edges().GroupBy(Axis.X).First()[0], flipped).Value.SingleFace();
+        var rounded = FullRound(flipped.Edges().GroupBy(Axis3D.XAxis).First()[0], flipped).Value.SingleFace();
         Assert.Equal(flipped.NormalAt(), rounded.NormalAt());
     }
 

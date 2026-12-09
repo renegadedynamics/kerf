@@ -88,7 +88,7 @@ public class CurveDifferentialTests
         Check.AlmostEqual(new Point3D(-1.455, -5.794785, 0), Xy(40), 6);
 
         // The common plane that follows from it
-        var plane = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).CommonPlane(new Spline([new Point3D(15, 5, 0), new Point3D(5, 0, 0), new Point3D(15, -5, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]))!;
+        var plane = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).CommonPlane(new Spline([new Point3D(15, 5, 0), new Point3D(5, 0, 0), new Point3D(15, -5, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]))!.Value;
         Check.AlmostEqual(new Vector3D(0, 0, -1), plane.ZDirection);
         Check.AlmostEqual(new Vector3D(-1, 0, 0), plane.XDirection);
         Check.AlmostEqual(new Point3D(2.75, 0, 0), plane.Origin);
@@ -161,7 +161,7 @@ public class CurveDifferentialTests
              new Point3D(0.835807361368, 0.549022817998, 0));
         Same(new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 1), 1, Angle.FromDegrees(90)), 1.57079632679, new Point3D(0, 0, 0), new Point3D(0, 0, 1.41421356237),
              new Point3D(0.272116029435, 0, 0.50431948583));
-        Same(new CenterArc(new Point3D(1, 0, 0), 2, Angle.FromDegrees(30), new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0))), 1.24633302341, new Point3D(2.73205080757, 1, 0),
+        Same(new CenterArc(new Point3D(1, 0, 0), 2, Angle.FromDegrees(30), Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 0))), 1.24633302341, new Point3D(2.73205080757, 1, 0),
              new Point3D(1.82287565553, 1.82287565553, 0), new Point3D(2.45767963661, 1.3693684957, 0));
     }
 
@@ -221,7 +221,7 @@ public class CurveDifferentialTests
         Same(lines[2], 9.94987437107, new Point3D(-4.6, 3.97994974843, 0), new Point3D(5.3, 2.98496231132, 0), new Point3D(-0.937, 3.6118043967, 0));
         Same(lines[3], 7.14142842854, new Point3D(-2.2, -2.85657137142, 0), new Point3D(2.9, 2.14242852856, 0), new Point3D(-0.313, -1.00694140842, 0));
 
-        lines = Edge.MakeConstrainedLines(new CenterArc(new Point3D(-5, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(360)), Axis.Y, angle: Angle.FromDegrees(30));
+        lines = Edge.MakeConstrainedLines(new CenterArc(new Point3D(-5, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(360)), Axis3D.YAxis, angle: Angle.FromDegrees(30));
         Assert.Equal(2, lines.Count);
         Same(lines[0], 3.07179676972, new Point3D(-1.53589838486, 2, 0), new Point3D(0, -0.660254037844, 0), new Point3D(-0.967615982463, 1.015706006, 0));
         Same(lines[1], 16.9282032303, new Point3D(-8.46410161514, -2, 0), new Point3D(0, -16.6602540378, 0), new Point3D(-5.33238401754, -7.424293994, 0));
@@ -230,7 +230,7 @@ public class CurveDifferentialTests
     [Fact]
     public void Fillets()
     {
-        var r = new Rectangle(6, 6) - new Translation(1, 1) * new Circle(2) - new Translation(3, 3) * new Rectangle(4, 4);
+        var r = new Rectangle(6, 6) - Placement.Translation(1, 1) * new Circle(2) - Placement.Translation(3, 3) * new Rectangle(4, 4);
         var filleted = r.SingleFace().Fillet2D(0.2, r.Vertices());
         Check.AlmostEqual(22.3180459479, filleted.Area, 7);
         Assert.Equal(10, filleted.Edges().Count);
@@ -241,10 +241,10 @@ public class CurveDifferentialTests
         Assert.Equal(16, recess.Edges().Count);
 
         var sketch = new Sketch() + new Rectangle(10, 20) + new Ellipse(20, 5);
-        var mixed = sketch.Faces()[0].Fillet2D(1.0, [sketch.Vertices().GroupBy(Axis.X)[0].OrderBy(Axis.Y)[0]]);
+        var mixed = sketch.Faces()[0].Fillet2D(1.0, [sketch.Vertices().GroupBy(Axis3D.XAxis)[0].OrderBy(Axis3D.YAxis)[0]]);
         Check.AlmostEqual(414.996320666, mixed.Area, 6);
         Assert.Equal(10, mixed.Edges().Count);
-        mixed = sketch.Faces()[0].Fillet2D(1.0, [sketch.Vertices().GroupBy(Axis.X)[1].OrderBy(Axis.Y)[1]]);
+        mixed = sketch.Faces()[0].Fillet2D(1.0, [sketch.Vertices().GroupBy(Axis3D.XAxis)[1].OrderBy(Axis3D.YAxis)[1]]);
         Check.AlmostEqual(415.391549244, mixed.Area, 6);
         Assert.Equal(10, mixed.Edges().Count);
 

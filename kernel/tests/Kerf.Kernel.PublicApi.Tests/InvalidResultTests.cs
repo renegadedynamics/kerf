@@ -275,7 +275,7 @@ public class InvalidResultTests
         Carries(Solid.Sphere(1e-8), static b => b.Shape, "The sphere");
         Carries(Solid.Torus(1, 1e-8), static b => b.Shape, "The torus");
         Carries(Solid.Wedge(1, 1, 1, new WedgeOptions { TopMinimum = (0.5, 0.5), TopMaximum = (0.5 + 1e-9, 0.5 + 1e-9) }), static b => b.Shape, "The wedge");
-        Carries(Face.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.World))), (new Interval(0, 1e-9), new Interval(0, 1))),
+        Carries(Face.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(0, 1e-9), new Interval(0, 1))),
                 static f => f, "The face");
         // Small and valid: built as before
         Assert.True(Solid.Cylinder(2e-7, 1).Value.Shape.Validate().IsValid);

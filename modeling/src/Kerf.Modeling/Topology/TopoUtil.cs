@@ -265,7 +265,7 @@ internal static partial class TopoUtil
     /// <summary>The distinct sub-shapes of a type, in exploration order (OCCT reaches a shared sub-shape more than once).</summary>
     internal static List<Shape> Entities(Shape shape, ShapeKind type)
     {
-        // Once each by IsSame (the same TShape at the same location), so orientations of one sub-shape count once, in the
+        // Once each by IsSame (the same TShape at the same placement), so orientations of one sub-shape count once, in the
         // place it was first reached and the orientation it was last reached in, as build123d keeps it. build123d keys
         // them by hash alone, and Kerf did, but a TShape's hash is 31 random bits: two different sub-shapes share one
         // about once in 2³¹ pairs, and one of them went missing from the list (decision 2790). The hash only finds the
@@ -428,7 +428,7 @@ internal static partial class TopoUtil
 {
     /// <summary>
     /// The candidate that is <paramref name="query"/>, allowing for a relocation: an exact IsSame match is preferred,
-    /// failing that the first IsPartner one (the same TShape at another Location).
+    /// failing that the first IsPartner one (the same TShape at another Placement).
     /// </summary>
     internal static Shape? FindSame(Shape query, IEnumerable<Shape> candidates)
     {
@@ -443,12 +443,12 @@ internal static partial class TopoUtil
     private static readonly Compound PlacementProbe = EmptyCompound();
 
     /// <summary>
-    /// Whether two placements are the same one, as OCCT compares shapes' locations (by identity: <c>TopLoc_Location::IsEqual</c>),
+    /// Whether two placements are the same one, as OCCT compares shapes' placements (by identity: <c>TopLoc_Location::IsEqual</c>),
     /// where <c>==</c> compares their transformations.
     /// </summary>
     internal static bool IsSamePlacement(Placement a, Placement b) => PlacementProbe.Located(a).IsSame(PlacementProbe.Located(b));
 
-    /// <summary>The Location that carries <paramref name="source"/>'s frame onto <paramref name="target"/>'s.</summary>
+    /// <summary>The Placement that carries <paramref name="source"/>'s frame onto <paramref name="target"/>'s.</summary>
     internal static Placement RelocationBetween(Shape source, Shape target)
     {
         var s = source.Placement;

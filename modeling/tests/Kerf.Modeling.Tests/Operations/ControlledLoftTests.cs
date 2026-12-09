@@ -15,7 +15,7 @@ public class ControlledLoftTests
 {
     private static Point3D P(double x, double y, double z) => new(x, y, z);
 
-    private static Plane At(Point3D origin, Vector3D xDir, Vector3D zDir) => new(origin, xDir, zDir);
+    private static Frame3D At(Point3D origin, Vector3D xDir, Vector3D zDir) => Frame3D.At(origin, xDir, zDir);
 
     private static Point3D OnCircle(double r, double degrees, double z) =>
         P(r * Math.Cos(degrees * Math.PI / 180), r * Math.Sin(degrees * Math.PI / 180), z);
@@ -37,7 +37,7 @@ public class ControlledLoftTests
     private static readonly double ConeTop = 5;
     private static readonly double ConeBottom = 5 + 10 * Math.Tan(15 * Math.PI / 180);
 
-    private static Plane ArchPlane(double degrees)
+    private static Frame3D ArchPlane(double degrees)
     {
         var t = degrees * Math.PI / 180;
         return At(P(ArchRadius * Math.Cos(t), 0, ArchRadius * Math.Sin(t)), new Vector3D(0, 1, 0), new Vector3D(Math.Sin(t), 0, -Math.Cos(t)));
@@ -53,7 +53,7 @@ public class ControlledLoftTests
         [Wire.MakeCircle(ConeTop, ArchPlane(180)), Wire.MakeEllipse(4.5, 3, ArchPlane(120)), Wire.MakeEllipse(4.5, 3, ArchPlane(60)), Wire.MakeCircle(ConeTop, ArchPlane(0))];
 
     // Four sections about the Z axis at radius 30, each square to the circle round it
-    private static Plane RingPlane(double degrees)
+    private static Frame3D RingPlane(double degrees)
     {
         var t = degrees * Math.PI / 180;
         return At(P(30 * Math.Cos(t), 30 * Math.Sin(t), 0), new Vector3D(0, 0, 1), new Vector3D(-Math.Sin(t), Math.Cos(t), 0));

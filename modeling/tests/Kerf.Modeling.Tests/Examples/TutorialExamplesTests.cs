@@ -15,7 +15,7 @@ public class TutorialExamplesTests
     public void APlateWithHoles()
     {
         Part plate = new Box(80, 60, 10);
-        plate -= new GridLocations(60, 40, 2, 2) * new Cylinder(5, 10);
+        plate -= new GridPlacements(60, 40, 2, 2) * new Cylinder(5, 10);
 
         Assert.IsType<Part>(plate);
         Check.AlmostEqual(80 * 60 * 10 - 4 * Math.PI * 5 * 5 * 10, plate.Volume, 5);
@@ -29,7 +29,7 @@ public class TutorialExamplesTests
     public void AFilletedBox()
     {
         Part box = new Box(30, 20, 10);
-        Result<Part> rounded = Fillet(box, box.Edges().ParallelTo(Axis.Z), 3);
+        Result<Part> rounded = Fillet(box, box.Edges().ParallelTo(Axis3D.ZAxis), 3);
         Result<Part> tooLarge = Fillet(box, box.Edges(), 20);
         string shown = tooLarge.Match(p => $"{p.Volume:F0} mm³", error => error.Message);
 
@@ -51,8 +51,8 @@ public class TutorialExamplesTests
         Sketch profile = new Circle(20) - new Rectangle(10, 10);
         Result<Part> pocketed =
             from disc in Extrude(profile, 5)
-            let top = disc.Faces().Where(GeometryKind.Plane).OrderBy(Axis.Z).Last()
-            from pocket in Extrude(new Plane(top) * (new Translation(12, 0) * new Circle(4)), -2)
+            let top = disc.Faces().Where(GeometryKind.Plane).OrderBy(Axis3D.ZAxis).Last()
+            from pocket in Extrude(Frame3D.Of(top) * (Placement.Translation(12, 0) * new Circle(4)), -2)
             from cut in disc.Subtract(pocket)
             select cut;
 
@@ -60,7 +60,7 @@ public class TutorialExamplesTests
         var pocketedDisc = pocketed.Value;
         Check.AlmostEqual((Math.PI * 20 * 20 - 10 * 10) * 5 - Math.PI * 4 * 4 * 2, pocketedDisc.Volume, 5);
         // The pocket's floor is the one planar face between the top and the bottom
-        Assert.Equal(3, pocketedDisc.Faces().ParallelTo(Axis.Z).GroupBy(Axis.Z).Count);
-        Check.AlmostEqual(3, pocketedDisc.Faces().ParallelTo(Axis.Z).GroupBy(Axis.Z)[1].Single().Center().Z, 7);
+        Assert.Equal(3, pocketedDisc.Faces().ParallelTo(Axis3D.ZAxis).GroupBy(Axis3D.ZAxis).Count);
+        Check.AlmostEqual(3, pocketedDisc.Faces().ParallelTo(Axis3D.ZAxis).GroupBy(Axis3D.ZAxis)[1].Single().Center().Z, 7);
     }
 }

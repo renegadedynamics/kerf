@@ -510,7 +510,7 @@ public class EllipseTests
     [Fact]
     public void An_ellipse_in_an_upright_plane_is_there_in_space()
     {
-        var sketch = new ConstrainedSketch(Plane.XZ).Ellipse("e", new(0, 0), new(10, 0), 4).Fix("fe", "e");
+        var sketch = new ConstrainedSketch(Frame3D.XZ).Ellipse("e", new(0, 0), new(10, 0), 4).Fix("fe", "e");
         var s = Solved(sketch);
         var face = Operations.MakeFace([s.Edge("e")]).Value;
         Near(125.66370614359172, face.Area, 1e-9);

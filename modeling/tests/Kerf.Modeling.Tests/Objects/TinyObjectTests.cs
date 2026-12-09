@@ -67,6 +67,6 @@ public class TinyObjectTests
     public void Nothing_has_no_section()
     {
         // Its planes were faces of no size, which the face's check now refuses
-        Assert.True(Kerf.Modeling.Operations.Section(new Part(), Plane.XY).Value.IsEmpty);
+        Assert.True(Kerf.Modeling.Operations.Section(new Part(), Frame3D.XY).Value.IsEmpty);
     }
 }

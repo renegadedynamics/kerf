@@ -26,7 +26,7 @@ public class ClassicSketchTests
     [Fact]
     public void The_rectangle_on_another_plane_has_its_edges_on_that_plane()
     {
-        var plane = new Plane(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
+        var plane = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
         var solution = Solved(ClassicSketches.RectangleSketch(plane));
         var corner = solution.GlobalPoint("right.end");   // (40, 20) in the plane: origin + 40·y + 20·(x × y… the plane's y)
         Assert.True(plane.Contains(corner));

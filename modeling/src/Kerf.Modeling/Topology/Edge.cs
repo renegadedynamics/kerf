@@ -292,7 +292,7 @@ public static partial class EdgeExtensions
             new(self.FindIntersections(other, tolerance).Select(p => Vertex.Make(p)));
 
         /// <summary>The points where this planar edge crosses an axis in its plane.</summary>
-        public ShapeList<Vertex> FindIntersectionPoints(Axis other, double tolerance = Constants.Tolerance) =>
+        public ShapeList<Vertex> FindIntersectionPoints(Axis3D other, double tolerance = Constants.Tolerance) =>
             new(self.FindIntersections(other, tolerance).Select(p => Vertex.Make(p)));
 
         /// <summary>The points where this planar edge crosses itself.</summary>
@@ -304,7 +304,7 @@ public static partial class EdgeExtensions
             EdgeExtensions.CrossingsOf(self, other, tolerance);
 
         /// <summary>The points where this planar edge crosses an axis in its plane.</summary>
-        public IReadOnlyList<Point3D> FindIntersections(Axis other, double tolerance = Constants.Tolerance)
+        public IReadOnlyList<Point3D> FindIntersections(Axis3D other, double tolerance = Constants.Tolerance)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find intersections of empty edge");
@@ -467,7 +467,7 @@ public static partial class EdgeExtensions
     {
 
         /// <summary>An infinite line along an axis.</summary>
-        public static Edge FromAxis(Axis axis)
+        public static Edge FromAxis(Axis3D axis)
         {
             var pnt = axis.Origin;
             var dir = axis.Direction.ToDirection();
@@ -511,11 +511,11 @@ public static partial class EdgeExtensions
 
         /// <summary>A circle, or an arc of one, centred on the plane's origin (default XY).</summary>
         /// <remarks>Left null, <paramref name="startAngle"/> 360° (2π radians), <paramref name="endAngle"/> 360° (2π radians).</remarks>
-        public static Edge MakeCircle(double radius, Plane? plane = null, Angle? startAngle = null, Angle? endAngle = null,
+        public static Edge MakeCircle(double radius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                       AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
-            plane ??= Plane.XY;
-            var ax2 = plane.ToFrame3D();
+            Frame3D planeFrame = plane ?? Frame3D.XY;
+            var ax2 = planeFrame;
             var circle = new Circle3D(ax2, radius);
             if ((startAngle?.Degrees ?? 360.0) == (endAngle?.Degrees ?? 360.0))   // a full circle
                 return Failures.Get(Edge.Circle(circle), () => "circle");
@@ -527,14 +527,14 @@ public static partial class EdgeExtensions
 
         /// <summary>An ellipse, or an arc of one, centred on the plane's origin (default XY).</summary>
         /// <remarks>Left null, <paramref name="startAngle"/> 360° (2π radians), <paramref name="endAngle"/> 360° (2π radians).</remarks>
-        public static Edge MakeEllipse(double xRadius, double yRadius, Plane? plane = null, Angle? startAngle = null, Angle? endAngle = null,
+        public static Edge MakeEllipse(double xRadius, double yRadius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                        AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
-            plane ??= Plane.XY;
-            var origin = plane.Origin;
-            var zDir = plane.ZDirection.ToDirection();
+            Frame3D planeFrame = plane ?? Frame3D.XY;
+            var origin = planeFrame.Origin;
+            var zDir = planeFrame.ZDirection.ToDirection();
             var ax1 = new Axis3D(origin, zDir);
-            var ax2 = plane.ToFrame3D();
+            var ax2 = planeFrame;
             double correction;
             Ellipse3D ellipse;
             if (yRadius > xRadius)
@@ -575,11 +575,11 @@ public static partial class EdgeExtensions
 
         /// <summary>An arc of a parabola with its vertex at the plane's origin, opening along the plane's x axis.</summary>
         /// <remarks>Left null, <paramref name="endAngle"/> 90° (π/2 radians).</remarks>
-        public static Edge MakeParabola(double focalLength, Plane? plane = null, Angle startAngle = default, Angle? endAngle = null,
+        public static Edge MakeParabola(double focalLength, Frame3D? plane = null, Angle startAngle = default, Angle? endAngle = null,
                                         AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
-            plane ??= Plane.XY;
-            var ax2 = plane.ToFrame3D();
+            Frame3D planeFrame = plane ?? Frame3D.XY;
+            var ax2 = planeFrame;
             var parabola = new Parabola3D(ax2, focalLength);
             var arc = Failures.Get(TrimmedCurve3D.Arc(parabola, startAngle.Degrees * Constants.DegToRad, (endAngle?.Degrees ?? 90.0) * Constants.DegToRad,
                                                       angularDirection == AngularDirection.Counterclockwise), () => "arc of parabola");
@@ -588,14 +588,14 @@ public static partial class EdgeExtensions
 
         /// <summary>A hyperbola, or an arc of one, centred on the plane's origin (default XY).</summary>
         /// <remarks>Left null, <paramref name="startAngle"/> 360° (2π radians), <paramref name="endAngle"/> 360° (2π radians).</remarks>
-        public static Edge MakeHyperbola(double xRadius, double yRadius, Plane? plane = null, Angle? startAngle = null, Angle? endAngle = null,
+        public static Edge MakeHyperbola(double xRadius, double yRadius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
                                          AngularDirection angularDirection = AngularDirection.Counterclockwise)
         {
-            plane ??= Plane.XY;
-            var origin = plane.Origin;
-            var zDir = plane.ZDirection.ToDirection();
+            Frame3D planeFrame = plane ?? Frame3D.XY;
+            var origin = planeFrame.Origin;
+            var zDir = planeFrame.ZDirection.ToDirection();
             var ax1 = new Axis3D(origin, zDir);
-            var ax2 = plane.ToFrame3D();
+            var ax2 = planeFrame;
             double correction;
             Hyperbola3D hyperbola;
             if (yRadius > xRadius)
@@ -799,8 +799,8 @@ public static partial class EdgeExtensions
     {
         if (self.IsEmpty)
             throw new InvalidOperationException("Can't find intersections of empty edge");
-        var plane = self.CommonPlane(otherEdge) ?? throw new ArgumentException("All objects must be on the same plane");
-        var pln = plane.ToPlane3D();
+        Frame3D plane = self.CommonPlane(otherEdge) ?? throw new ArgumentException("All objects must be on the same plane");
+        var pln = new Plane3D(new CoordinateSystem(plane));
         var selfCurve = EdgeExtensions.CurveOnPlane(self, pln);
         var intersected = otherEdge is { IsEmpty: false }
             ? selfCurve.Intersect(EdgeExtensions.CurveOnPlane(otherEdge!.Value, pln), tolerance)

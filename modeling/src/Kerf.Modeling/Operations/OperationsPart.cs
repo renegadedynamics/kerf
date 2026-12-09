@@ -1,5 +1,6 @@
 using Kerf.Construction;
 using Kerf.Healing;
+using Kerf.Modeling;
 
 namespace Kerf.Modeling;
 
@@ -10,18 +11,18 @@ public static partial class Operations
     /// a result rather than an exception (decisions 1996 and 2008).
     /// </summary>
     /// <param name="points">The points; those closer than <see cref="Constants.Tolerance"/> count as one.</param>
-    /// <param name="rotation">Angles to rotate it about X, Y and Z.</param>
+    /// <param name="placement">Angles to rotate it about X, Y and Z.</param>
     /// <param name="align">How to align it; by default it isn't.</param>
     /// <returns>
     /// The polyhedron, or the failure <see cref="ModelingDiagnostics.HullFailed"/> saying why: the hull has no volume, a
     /// coordinate isn't finite, or the solid wasn't valid (then carrying it, through <c>TryGetInvalid</c>).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="points"/> is null.</exception>
-    public static Result<Part> MakeConvexPolyhedron(IEnumerable<Point3D> points, Rotation? rotation = null, Alignment? align = null)
+    public static Result<Part> MakeConvexPolyhedron(IEnumerable<Point3D> points, Placement? placement = null, Alignment? align = null)
     {
         ArgumentNullException.ThrowIfNull(points);
         // The constructor's failure, a ModelingException, is the result's (decision 2008)
-        return Failures.Try<Part>(() => new ConvexPolyhedron(points, rotation, align));
+        return Failures.Try<Part>(() => new ConvexPolyhedron(points, placement, align));
     }
 
     // ---- draft ----
@@ -36,10 +37,10 @@ public static partial class Operations
     /// isn't a plane, cylinder or cone (those faces are its shapes), or <see cref="ModelingDiagnostics.ForeignSelection"/> if a
     /// face isn't the target's own.
     /// </returns>
-    public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Plane neutralPlane, Angle angle) =>
+    public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Frame3D neutralPlane, Angle angle) =>
         Failures.Try(() => DraftOrThrow(Given(target), faces, neutralPlane, angle.Degrees, target as ModelShape));
 
-    internal static Part DraftOrThrow(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle, ModelShape? given)
+    internal static Part DraftOrThrow(Shape target, IEnumerable<Face> faces, Frame3D neutralPlane, double angle, ModelShape? given)
     {
         using var log = HistoryLog.Open();
         log.Bring(given);
@@ -74,8 +75,8 @@ public static partial class Operations
         return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft");
     }
 
-    /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Plane, Angle)"/>
-    public static Result<Part> Draft(IShape target, Face face, Plane neutralPlane, Angle angle) => Draft(target, [face], neutralPlane, angle);
+    /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Frame3D, Angle)"/>
+    public static Result<Part> Draft(IShape target, Face face, Frame3D neutralPlane, Angle angle) => Draft(target, [face], neutralPlane, angle);
 
     // ---- extrude ----
 
@@ -179,7 +180,7 @@ public static partial class Operations
         {
             try
             {
-                normals.Add(Plane.NormalOf(face));
+                normals.Add(FrameExtensions.NormalOf(face));
             }
             catch (ArgumentException e) when (!Diagnostic.IsKernelFailure(e))
             {
@@ -189,7 +190,7 @@ public static partial class Operations
 
         if (dir is { } direction)
             // Override in the provided direction
-            normals = [.. faces.Select(f => new Plane(f.Center(), f.CenterLocation.XAxis.Direction, direction).ZDirection)];
+            normals = [.. faces.Select(f => Frame3D.At(f.Center(), Axis3D.Through(f.CenterPlacement.Frame.Origin, f.CenterPlacement.Frame.XDirection).Direction, direction).ZDirection)];
         if (normals.Count != faces.Count)
             throw new ArgumentException("A direction is needed to extrude a non-planar face.", nameof(options));
 
@@ -493,7 +494,7 @@ public static partial class Operations
     /// projections of <paramref name="origin"/> and <paramref name="xDirection"/> onto it.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="xDirection"/> is perpendicular to <paramref name="projectionDirection"/>.</exception>
-    public static Plane ProjectWorkplane(Point3D origin, Vector3D xDirection, Vector3D projectionDirection, double distance)
+    public static Frame3D ProjectWorkplane(Point3D origin, Vector3D xDirection, Vector3D projectionDirection, double distance)
     {
         // Phase 5: in builder mode this is only valid in a BuildPart
         var x = xDirection.Normalized();
@@ -501,11 +502,11 @@ public static partial class Operations
 
         // Create a preliminary workplane without x direction set
         var workplaneOrigin = origin + projection * distance;
-        var workplane = new Plane(workplaneOrigin, zDirection: projection);
+        var workplane = Frame3D.At(workplaneOrigin, zDirection: projection);
 
         // Project a point off the origin to find the projected x direction
         var screen = Face.MakeRect(1e9, 1e9, workplane);
-        var xDirPointAxis = new Axis(origin + x, projection);
+        var xDirPointAxis = Axis3D.Through(origin + x, projection);
         var found = screen.FindIntersectionPoints(xDirPointAxis);
         if (found.Count == 0)
             throw new ArgumentException("The X direction is perpendicular to the projection direction.");
@@ -515,14 +516,14 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="ProjectWorkplane(Point3D, Vector3D, Vector3D, double)"/>
-    public static Plane ProjectWorkplane(Vertex origin, Vertex xDirection, Vector3D projectionDirection, double distance) =>
+    public static Frame3D ProjectWorkplane(Vertex origin, Vertex xDirection, Vector3D projectionDirection, double distance) =>
         ProjectWorkplane(origin.Point, xDirection.Point.ToVector(), projectionDirection, distance);
 
     // ---- revolve ----
 
     /// <summary>
     /// The faces of the profiles revolved through <paramref name="angle"/> about an axis (by default
-    /// Axis.Z). The axis is usually in the plane of the profile, but needn't be. A whole number of turns is a full one.
+    /// Axis3D.ZAxis). The axis is usually in the plane of the profile, but needn't be. A whole number of turns is a full one.
     /// </summary>
     /// <exception cref="ArgumentException">No profiles are given, or the arc is zero.</exception>
     /// <returns>
@@ -530,10 +531,10 @@ public static partial class Operations
     /// empty (a sketch of points, a curve), carrying what they have.
     /// </returns>
     /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
-    public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis? axis = null, Angle? angle = null, bool clean = true) =>
+    public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis3D? axis = null, Angle? angle = null, bool clean = true) =>
         Failures.Try(() => RevolveOrThrow(profiles, axis, (angle?.Degrees ?? 360.0), clean));
 
-    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis? axis, double revolutionArc, bool clean, IEnumerable<IShape>? given = null)
+    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis3D? axis, double revolutionArc, bool clean, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
         if (given is not null)
@@ -556,7 +557,7 @@ public static partial class Operations
         if (profileFaces.Count == 0 && profileList.Any(p => !p.IsEmpty))
             throw Failures.NoFaces("revolve", profileList);
 
-        var revolveAxis = axis ?? Axis.Z;
+        var revolveAxis = axis ?? Axis3D.ZAxis;
         var newSolids = profileFaces.Select(p => (Shape)Solid.Revolve(p, Angle.FromDegrees(angle), revolveAxis)).ToList();
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
@@ -564,9 +565,9 @@ public static partial class Operations
         return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve");
     }
 
-    /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, Angle?, bool)"/>
+    /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis3D?, Angle?, bool)"/>
     /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
-    public static Result<Part> Revolve(IShape profile, Axis? axis = null, Angle? angle = null, bool clean = true)
+    public static Result<Part> Revolve(IShape profile, Axis3D? axis = null, Angle? angle = null, bool clean = true)
     {
         ArgumentNullException.ThrowIfNull(profile);
         return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, (angle?.Degrees ?? 360.0), clean, [profile]));
@@ -575,19 +576,19 @@ public static partial class Operations
     // ---- section ----
 
     /// <summary>
-    /// The cross sections of an object by planes (by default Plane.XZ), each moved <paramref name="height"/> along its
+    /// The cross sections of an object by planes (by default Frame3D.XZ), each moved <paramref name="height"/> along its
     /// normal.
     /// </summary>
     /// <returns>The sections, in a sketch (an empty object gives an empty one), or a failure where the kernel can't
     /// intersect the object with a plane, with its code.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sectionBy"/> is null.</exception>
-    public static Result<Sketch> Section(Shape shape, IEnumerable<Plane> sectionBy, double height = 0.0, bool clean = true)
+    public static Result<Sketch> Section(Shape shape, IEnumerable<Frame3D> sectionBy, double height = 0.0, bool clean = true)
     {
         ArgumentNullException.ThrowIfNull(sectionBy);
         return Failures.TryWarned(null, () => SectionOrThrow(shape, sectionBy, height, clean));
     }
 
-    private static Sketch SectionOrThrow(Shape obj, IEnumerable<Plane> sectionBy, double height, bool clean)
+    private static Sketch SectionOrThrow(Shape obj, IEnumerable<Frame3D> sectionBy, double height, bool clean)
     {
         // Phase 5: in builder mode the object defaults to the builder's part and the planes to its workplanes
 
@@ -600,7 +601,7 @@ public static partial class Operations
         maxSize = Math.Max(maxSize, 1.0);
 
         var planes = sectionBy.Select(plane =>
-            Face.MakeRect(2 * maxSize, 2 * maxSize, new Plane(plane.Origin + plane.ZDirection * height, zDirection: plane.ZDirection)));
+            Face.MakeRect(2 * maxSize, 2 * maxSize, Frame3D.At(plane.Origin + plane.ZDirection * height, zDirection: plane.ZDirection)));
 
         var newObjects = new List<Shape>();
         foreach (var plane in planes)
@@ -611,9 +612,9 @@ public static partial class Operations
         return new Sketch(newObjects);
     }
 
-    /// <inheritdoc cref="Section(Shape, IEnumerable{Plane}, double, bool)"/>
-    public static Result<Sketch> Section(Shape shape, Plane? sectionBy = null, double height = 0.0, bool clean = true) =>
-        Section(shape, [sectionBy ?? Plane.XZ], height, clean);
+    /// <inheritdoc cref="Section(Shape, IEnumerable{Frame3D}, double, bool)"/>
+    public static Result<Sketch> Section(Shape shape, Frame3D? sectionBy = null, double height = 0.0, bool clean = true) =>
+        Section(shape, [sectionBy ?? Frame3D.XZ], height, clean);
 
     // ---- thicken ----
 

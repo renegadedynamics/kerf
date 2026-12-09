@@ -40,7 +40,7 @@ internal sealed partial class TaperOutline
     private const int MostPieces = 16;
 
     private readonly Face _profile;
-    private readonly Plane _plane;
+    private readonly Frame3D _plane;
     private readonly Vector3D _direction;
     private readonly double _taper;
     private readonly List<Wire> _wires;     // in the profile's plane
@@ -71,7 +71,7 @@ internal sealed partial class TaperOutline
     {
         _face = face;
         _profile = profile;
-        _plane = new Plane(profile);
+        _plane = Frame3D.Of(profile);
         _direction = direction;
         _taper = taper;
         var wires = new List<Wire> { profile.OuterWire().ValueOrFailure() };
@@ -260,7 +260,7 @@ internal sealed partial class TaperOutline
         if (sample.Outcome != Outcome.Same)
             throw Failure(i, 1, sample);
         var fitted = OneD.OffsetCurvesToBSplines(sample.Wire!.Value);
-        return Wire.Make(_plane.FromLocalCoordinates(fitted).Edges()).Moved(new Location(_direction));
+        return (Wire)Wire.Make(_plane.FromLocalCoordinates(fitted).Edges()).Moved(Placement.Translation(_direction));
     }
 
     /// <summary>

@@ -8,11 +8,11 @@ using static Kerf.Modeling.Operations;
 using Kerf.Meshing;
 using Kerf.Exchange;
 Part box = new Box(30, 30, 10);
-Part rounded = Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+Part rounded = Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
 Part sphere = new Sphere(10);
 Part longBar = new Box(200, 10, 10);
 Part bar = new Cylinder(10, 40);
-Part filletedBar = Fillet(bar, bar.Edges().GroupBy(Axis.Z).Last(), 0.3).Value;
+Part filletedBar = Fillet(bar, bar.Edges().GroupBy(Axis3D.ZAxis).Last(), 0.3).Value;
 foreach (var (name, part) in new[] { ("rounded", rounded), ("sphere", sphere), ("filletedBar", filletedBar) })
 {
 var written = Exporters3D.ExportStl(part, $"{name}.stl");                    // 0.01 mm by default (0.10; it was relative to each edge before)

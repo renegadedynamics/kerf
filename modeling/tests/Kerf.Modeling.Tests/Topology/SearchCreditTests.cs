@@ -141,13 +141,13 @@ public class SearchCreditTests(ITestOutputHelper output)
         // the review's M3, misses it). Faces with curved trims: a plate's top with a round hole (twice, the second turned), the
         // hole's own side, a cylinder's side drilled
         // across (B-spline pcurves), a cylinder's side with a window, a sphere with a bite
-        Shape plate = Solid.MakeBox(4, 4, 1) - Solid.MakeCylinder(0.5, 1, new Plane(new Point3D(2, 2, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Shape plate = Solid.MakeBox(4, 4, 1) - Solid.MakeCylinder(0.5, 1, Frame3D.At(new Point3D(2, 2, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
         // The hole's circle started 0.3 rad off the plate's axes, so its pieces' ends miss its extremes and an arc between
         // them bulges past its ends' box
-        Shape turned = Solid.MakeBox(4, 4, 1) - Solid.MakeCylinder(0.5, 1, new Plane(new Point3D(2, 2, 0), new Vector3D(Math.Cos(0.3), Math.Sin(0.3), 0), new Vector3D(0, 0, 1)));
-        Shape drilled = Solid.MakeCylinder(1, 3) - Solid.MakeCylinder(0.3, 3, new Plane(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
-        Shape windowed = Solid.MakeCylinder(1, 3) - Solid.MakeBox(1.5, 1.95, 1, new Plane(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
-        Shape bitten = Solid.MakeSphere(1) - Solid.MakeBox(2, 3, 3, new Plane(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Shape turned = Solid.MakeBox(4, 4, 1) - Solid.MakeCylinder(0.5, 1, Frame3D.At(new Point3D(2, 2, 0), new Vector3D(Math.Cos(0.3), Math.Sin(0.3), 0), new Vector3D(0, 0, 1)));
+        Shape drilled = Solid.MakeCylinder(1, 3) - Solid.MakeCylinder(0.3, 3, Frame3D.At(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape windowed = Solid.MakeCylinder(1, 3) - Solid.MakeBox(1.5, 1.95, 1, Frame3D.At(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Shape bitten = Solid.MakeSphere(1) - Solid.MakeBox(2, 3, 3, Frame3D.At(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
         Face[] faces =
         [
             plate.Faces().Where(f => f.GeomType == GeometryKind.Plane).OrderByDescending(f => f.Center().Z).First(),

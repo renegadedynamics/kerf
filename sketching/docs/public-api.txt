@@ -3,11 +3,11 @@
 
 assembly Kerf.Sketching
 public sealed class Kerf.Sketching.ConstrainedSketch
-  public ConstrainedSketch(Plane? plane = default)
+  public ConstrainedSketch(Frame3D? frame = default)
   public const double Tolerance = 1E-07
+  public Frame3D Frame { get; }
   public ImmutableArray<SketchConstraint> Constraints { get; }
   public ImmutableArray<SketchEntity> Entities { get; }
-  public Plane Plane { get; }
   public ConstrainedSketch Angle(string id, string first, string second)
   public ConstrainedSketch Angle(string id, string first, string second, Angle angle)
   public ConstrainedSketch Arc(string id, Point2D center, Point2D start, Point2D end)
@@ -174,12 +174,12 @@ public sealed record Kerf.Sketching.SketchResidual : IEquatable<SketchResidual>
   public string Id { get; init; }
 public sealed class Kerf.Sketching.SketchSolution
   public ConstrainedSketch Sketch { get; }
+  public Frame3D Frame { get; }
   public ImmutableArray<Diagnostic> Diagnostics { get; }
   public ImmutableArray<SketchEntity> Entities { get; }
   public ImmutableArray<SketchFreeEntity> FreeEntities { get; }
   public ImmutableArray<SketchMeasure> DrivenValues { get; }
   public ImmutableArray<SketchResidual> Residuals { get; }
-  public Plane Plane { get; }
   public bool IsFullyConstrained { get; }
   public double MaximumResidual { get; }
   public int DegreesOfFreedom { get; }

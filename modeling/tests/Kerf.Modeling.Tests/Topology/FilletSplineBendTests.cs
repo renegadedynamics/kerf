@@ -136,7 +136,7 @@ public class FilletSplineBendTests
         // rolling ball to 2.3e-6; ChFi3d at 1.01 times it made an invalid solid, at 1.1 one 0.031 off as a ball. A first form of
         // the judge said 1.723, and 1.55 built wrong with the check on
         Sketch top = Outline(4, 16, 12);
-        Part loft = Loft(new IShape[] { Outline(), top.Moved(new Location(new Vector3D(0, 0, 10))) }, ruled).Value;
+        Part loft = Loft(new IShape[] { Outline(), top.Moved(Placement.Translation(new Vector3D(0, 0, 10))) }, ruled).Value;
         Edge seed = TopAt(loft, 10)[0];
         double limit = loft.Shape.FilletRadiusBound([seed]).Value!.Value.Value;
         Assert.InRange(limit, 1.4870, 1.4872);
@@ -181,10 +181,10 @@ public class FilletSplineBendTests
         // the margin, 0.5219 (0.1753): what Kerf can confirm, not what fits. Review 2 built 0.5468 and 0.57 right with the check
         // off (about 10% more, at mid-height) and up to 0.3 near the top, beside a pinch at 9.5 (4 times): the refusals at 1.01
         // times and at 1.5 below are the guard's, and only 1.5 is known to be past what ChFi3d builds right
-        Sketch Pinch() => pinchAt == 5.0 ? Outline(5, 17, 12).Moved(new Location(new Vector3D(0, 0, 5))) : Outline(5, 18, 13).Moved(new Location(new Vector3D(0, 0, 8.5)));
+        Sketch Pinch() => pinchAt == 5.0 ? Outline(5, 17, 12).Moved(Placement.Translation(new Vector3D(0, 0, 5))) : Outline(5, 18, 13).Moved(Placement.Translation(new Vector3D(0, 0, 8.5)));
         IShape[] sections = pinchAt == 5.0
-            ? [Outline(), Pinch(), Outline().Moved(new Location(new Vector3D(0, 0, 10)))]
-            : [Outline(), Outline().Moved(new Location(new Vector3D(0, 0, 6))), Pinch(), Outline().Moved(new Location(new Vector3D(0, 0, 10)))];
+            ? [Outline(), Pinch(), Outline().Moved(Placement.Translation(new Vector3D(0, 0, 10)))]
+            : [Outline(), Outline().Moved(Placement.Translation(new Vector3D(0, 0, 6))), Pinch(), Outline().Moved(Placement.Translation(new Vector3D(0, 0, 10)))];
         Part loft = Loft(sections).Value;
         Edge seed = TopAt(loft, 10)[0];
         double limit = loft.Shape.FilletRadiusBound([seed]).Value!.Value.Value;
@@ -208,7 +208,7 @@ public class FilletSplineBendTests
         Curve profile = new Curve().Add([new Polyline(new Point3D(0, 0, 10), new Point3D(0, 0, 0), new Point3D(8, 0, 0), new Point3D(8, 0, 8)),
             new ThreePointArc(new Point3D(8, 0, 8), new Point3D(8 + Math.Sqrt(2), 0, 10 - Math.Sqrt(2)), new Point3D(10, 0, 10)),
             new Line(new Point3D(10, 0, 10), new Point3D(0, 0, 10))]).Value;
-        Part disc = Revolve(MakeFace(profile).Value, Axis.Z).Value;
+        Part disc = Revolve(MakeFace(profile).Value, Axis3D.ZAxis).Value;
         Edge rim = disc.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeomType == GeometryKind.Circle);
         Assert.InRange(disc.Shape.FilletRadiusBound([rim]).Value!.Value.Value, 0.9999, 1.0);
         Result<Part> made = Fillet(disc, rim, 0.9);
@@ -234,8 +234,8 @@ public class FilletSplineBendTests
         // Review 2 of this lane: a ruled draft lofted through a collinear section at 9.7, so its wall is one surface stored as two
         // faces. Past about 0.3 the ball touches the lower face: round 2 refused there (0.333), where the base built 1 and 1.5 right.
         // The contact search now carries on across the tangent seam (decision 56105), and the limit is the unsplit wall's
-        Part one = Loft(new IShape[] { Outline(), Outline(5, 19, 14).Moved(new Location(new Vector3D(0, 0, 10))) }, ruled: true).Value;
-        Part split = Loft(new IShape[] { Outline(), Outline(5, 19.03, 14.03).Moved(new Location(new Vector3D(0, 0, 9.7))), Outline(5, 19, 14).Moved(new Location(new Vector3D(0, 0, 10))) }, ruled: true).Value;
+        Part one = Loft(new IShape[] { Outline(), Outline(5, 19, 14).Moved(Placement.Translation(new Vector3D(0, 0, 10))) }, ruled: true).Value;
+        Part split = Loft(new IShape[] { Outline(), Outline(5, 19.03, 14.03).Moved(Placement.Translation(new Vector3D(0, 0, 9.7))), Outline(5, 19, 14).Moved(Placement.Translation(new Vector3D(0, 0, 10))) }, ruled: true).Value;
         Edge Tightest(Part part) => TopAt(part, 10).Where(e => e.GeomType == GeometryKind.BSpline).OrderBy(e => part.Shape.FilletRadiusBound([e]).Value?.Value ?? double.MaxValue).First();
         double whole = one.Shape.FilletRadiusBound([Tightest(one)]).Value!.Value.Value;
         Edge seed = Tightest(split);
@@ -253,7 +253,7 @@ public class FilletSplineBendTests
     {
         Curve profile = new Curve().Add([new Polyline(new Point3D(0, 0, 10), new Point3D(0, 0, 0), new Point3D(bottom, 0, 0)), side,
                                          new Line(new Point3D(top, 0, 10), new Point3D(0, 0, 10))]).Value;
-        return Revolve(MakeFace(profile).Value, Axis.Z).Value;
+        return Revolve(MakeFace(profile).Value, Axis3D.ZAxis).Value;
     }
 
     [Theory]
@@ -287,7 +287,7 @@ public class FilletSplineBendTests
         // A ball inside a sphere of radius R, under a plane h above its centre, touches both only up to (R + h)/2, where its
         // contact on the plane closes to the axis. Round 1 took a sphere's limit as its radius and ρ/k (R + h), both past that
         // (ChFi3d failed loudly between); a sphere goes to the judge now, as a wall of revolution (decision 56105)
-        Part cap = new Sphere(10) - new Box(40, 40, 40, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, h)));
+        Part cap = new Sphere(10) - new Box(40, 40, 40, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(Placement.Translation(new Vector3D(0, 0, h)));
         Edge rim = cap.Edges().First(e => e.GeomType == GeometryKind.Circle);
         double truth = (10 + h) / 2;
         Assert.InRange(cap.Shape.FilletRadiusBound([rim]).Value!.Value.Value, truth * (1 - 2e-5), truth);
@@ -300,10 +300,10 @@ public class FilletSplineBendTests
     // A torus (major 10, minor 3) cut by the plane through (0, 0, zc) tilted about x, the part below kept, and the edges in that plane
     private static (Part Part, Edge[] Rim) TorusCut(double zc, double degrees)
     {
-        Part torus = Revolve(Plane.XZ * new Circle(3).Moved(new Location(new Vector3D(10, 0, 0))), Axis.Z).Value;
+        Part torus = Revolve(Frame3D.XZ * new Circle(3).Moved(Placement.Translation(new Vector3D(10, 0, 0))), Axis3D.ZAxis).Value;
         double a = degrees * Math.PI / 180;
         var n = new Vector3D(0, Math.Sin(a), Math.Cos(a));
-        Part part = new(Split(torus.Shape, new Plane(new Point3D(0, 0, zc), new Vector3D(1, 0, 0), n), Keep.Bottom).Value.Shape);
+        Part part = new(Split(torus.Shape, Frame3D.At(new Point3D(0, 0, zc), new Vector3D(1, 0, 0), n), Keep.Bottom).Value.Shape);
         double Off(Point3D q) => Math.Abs(q.X * n.X + q.Y * n.Y + (q.Z - zc) * n.Z);
         return (part, [.. part.Edges().Where(e => Off(e.StartPoint()) < 1e-6 && Off(e.EndPoint()) < 1e-6 && Off(e.PositionAt(0.37)) < 1e-6)]);
     }

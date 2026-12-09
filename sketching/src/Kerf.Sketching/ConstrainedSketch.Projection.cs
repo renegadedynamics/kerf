@@ -18,7 +18,7 @@ public static partial class SketchingDiagnostics
 public sealed partial class ConstrainedSketch
 {
     /// <summary>
-    /// An empty sketch in the plane of a planar face, <c>new Plane(face, xDir)</c>: its origin at the face's centre of mass,
+    /// An empty sketch in the plane of a planar face, <c>Frame3D.Of(face, xDir)</c>: its origin at the face's center of mass,
     /// its normal the face's (outwards from a solid), its x axis the face's surface's own (or <paramref name="xDirection"/>).
     /// Project the face's edges, or any others, with <see cref="Project(string, Edge)"/> or <see cref="ProjectEdges"/>.
     /// </summary>
@@ -27,7 +27,7 @@ public sealed partial class ConstrainedSketch
     {
         if (face.IsEmpty)
             throw new ArgumentException("The face is empty.", nameof(face));
-        return new ConstrainedSketch(new Plane(face, xDirection));
+        return new ConstrainedSketch(Frame3D.Of(face, xDirection));
     }
 
     /// <summary>
@@ -37,7 +37,7 @@ public sealed partial class ConstrainedSketch
     public ConstrainedSketch Project(string id, Point3D point)
     {
         CheckNewId(id);
-        var projected = Projection.Local(Plane, point);
+        var projected = Projection.Local(Frame, point);
         CheckFinite(projected, nameof(point));
         return WithEntity(new SketchPoint(id, projected).AsReference(null));
     }
@@ -75,7 +75,7 @@ public sealed partial class ConstrainedSketch
         CheckNewId(id);
         if (edge.IsEmpty)
             throw new ArgumentException("The edge is empty.", nameof(edge));
-        var (entity, degenerated) = Projection.Of(Plane, id, edge);
+        var (entity, degenerated) = Projection.Of(Frame, id, edge);
         foreach (int i in Enumerable.Range(0, entity.PointNames.Length))
             CheckFinite(entity.PointAt(i), nameof(edge));
         return WithEntity(entity.AsReference(degenerated));
@@ -112,7 +112,7 @@ public sealed partial class ConstrainedSketch
         if (CopiedBy(id) is { } holder)
             throw new ArgumentException($"'{id}' is a copy, held by '{holder.Id}'; a copy can't also be fixed as reference geometry.", nameof(id));
         var reference = entity.AsReference(null);
-        return new(Plane, Entities.Replace(entity, reference), Constraints, _entityById.SetItem(id, reference), _constraintById);
+        return new(Frame, Entities.Replace(entity, reference), Constraints, _entityById.SetItem(id, reference), _constraintById);
     }
 
     private static void CheckNotReference(SketchEntity entity, string parameter)
@@ -128,7 +128,7 @@ public sealed partial class ConstrainedSketch
     private static class Projection
     {
         // A point's local coordinates: (p − origin)·x and (p − origin)·y
-        public static Point2D Local(Plane plane, Point3D p)
+        public static Point2D Local(Frame3D plane, Point3D p)
         {
             double dx = p.X - plane.Origin.X, dy = p.Y - plane.Origin.Y, dz = p.Z - plane.Origin.Z;
             var x = plane.XDirection;
@@ -136,7 +136,7 @@ public sealed partial class ConstrainedSketch
             return new Point2D(dx * x.X + dy * x.Y + dz * x.Z, dx * y.X + dy * y.Y + dz * y.Z);
         }
 
-        public static (SketchEntity Entity, string? Degenerated) Of(Plane plane, string id, Edge edge)
+        public static (SketchEntity Entity, string? Degenerated) Of(Frame3D plane, string id, Edge edge)
         {
             var curve = edge.ToCurve();
             var range = curve.Range;
@@ -165,7 +165,7 @@ public sealed partial class ConstrainedSketch
             throw new ArgumentException($"'{id}' can't be projected: the edge is {kind}; a straight, circular or elliptical edge can.", nameof(edge));
         }
 
-        private static (SketchEntity, string?) Circle(Plane plane, string id, Edge edge, EdgeCurve curve, Circle3D circle)
+        private static (SketchEntity, string?) Circle(Frame3D plane, string id, Edge edge, EdgeCurve curve, Circle3D circle)
         {
             var z = plane.ZDirection;
             var n = circle.Axis.Direction;
@@ -205,7 +205,7 @@ public sealed partial class ConstrainedSketch
 
         // An ellipse edge: parallel to the plane, itself; at an angle, the ellipse it projects to; edge-on, the line it
         // covers (decision 2627)
-        private static (SketchEntity, string?) Ellipse(Plane plane, string id, Edge edge, EdgeCurve curve, Ellipse3D ellipse)
+        private static (SketchEntity, string?) Ellipse(Frame3D plane, string id, Edge edge, EdgeCurve curve, Ellipse3D ellipse)
         {
             var z = plane.ZDirection;
             var n = ellipse.Axis.Direction;
@@ -269,7 +269,7 @@ public sealed partial class ConstrainedSketch
 
         // An ellipse, or the arc of it between the projections of the edge's first and last points, counter-clockwise seen
         // from the plane's normal: from its last point to its first when the curve's axis is opposite the normal
-        private static SketchEntity Elliptical(Plane plane, string id, bool whole, double cos, Point2D center, Point2D major, double minor,
+        private static SketchEntity Elliptical(Frame3D plane, string id, bool whole, double cos, Point2D center, Point2D major, double minor,
                                                Point3D first, Point3D last)
         {
             if (whole)
@@ -289,7 +289,7 @@ public sealed partial class ConstrainedSketch
         // A curve seen edge-on, its plane holding the normal: the line it covers along e, from lo to hi from its centre: a
         // whole curve from −extent to extent; an arc between its ends' projections, widened to an extreme it passes (plus,
         // at extent, or minus, at −extent)
-        private static (SketchEntity, string?) EdgeOn(Plane plane, string id, bool whole, Direction3D n, Point3D center, Point3D first,
+        private static (SketchEntity, string?) EdgeOn(Frame3D plane, string id, bool whole, Direction3D n, Point3D center, Point3D first,
                                                       Point3D last, double ex, double ey, double ez, double extent, Point3D plus,
                                                       Point3D minus, string what)
         {

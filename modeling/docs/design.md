@@ -23,17 +23,18 @@ OpenCascade (OCCT).
 All modelling values are immutable. Forking a partly built design is plain assignment: no copies,
 no aliasing surprises.
 
-- **Geometry values** are the kernel's structs (`Point3D`, `Vector3D`, `Direction3D`, `BoundingBox`, `GeneralTransform3D`), and the layer's
-  `Axis`, `Plane` and `Location`, `readonly struct`s or immutable classes.
+- **Geometry values** are the kernel's structs (`Point3D`, `Vector3D`, `Direction3D`, `BoundingBox`, `GeneralTransform3D`,
+  `Axis3D`, `Frame3D`, `Placement`, `EulerSequence`): the layer's own `Axis`, `Plane` and `Location` merged into them in
+  0.11 (unit R2), and its conveniences are extension members on them.
 - **Shapes** are the kernel's immutable structs, and objects (`Part`, `Sketch`, `Curve`, `Assembly`) immutable classes
   holding one (unit 10Q; [one-set-of-shapes.md](one-set-of-shapes.md)). Every operation returns a new shape.
   The Python in-place mutators become methods that return a copy:
 
   | Python (mutates) | .NET (returns new) |
   |---|---|
-  | `locate(loc)` / `move(loc)` | `Located(loc)` / `Moved(loc)` |
+  | `locate(loc)` / `move(loc)` | `Located(placement)` / `Moved(placement)` |
   | `clean()` | `Clean()` |
-  | `shape.location = …`, `.position`, `.orientation` | `WithLocation(…)`, `WithPosition(…)`, `WithOrientation(…)` |
+  | `shape.location = …`, `.position`, `.orientation` | `Located(…)`, `WithPosition(…)`, `WithEulerAngles(…)` |
   | `shape.color = …`, `.label`, `.material` | `WithColor(…)`, `WithLabel(…)`, `WithMaterial(…)` |
 
 - **Structural sharing.** A `TopoDS_Shape` is a handle to shared geometry (`TShape`), plus a location
@@ -66,12 +67,10 @@ through a generated C shim, or OCCT.NET through a generated forwarding layer (se
   - Anything OCCT computes non-trivially goes through short-lived OCCT objects, so the numbers and
     the exceptions match build123d. This covers angles, axis tests, rotation, and sRGB ↔ linear
     colour conversion.
-- **`Location`, `Plane` and `OrientedBox` are immutable classes**, each
-  holding one OCCT value (OCCT.NET's structs, immutable themselves).
-  - A `Location` keeps its `TopLoc_Location` for life. OCCT compares shape locations by identity, so
-    shapes placed with the same `Location` instance share their location, as in build123d.
-  - Public accessors (`ToGpPln()`, `ToGpGTrsf()`, …) return the values. `ToTopLoc()` returns the
-    `TopLoc_Location`, which keeps the location's identity.
+- **A `Placement` keeps its datum.** OCCT compares shape locations by identity: a `Placement` is a struct holding a
+  reference to its datum list, so shapes moved by one placement value share their location and are the same shape, as
+  shapes placed with one build123d `Location` are. `==` on placements, frames and axes is exact; `IsNear` is the
+  layer's rounded equality (five places).
 - **`IGeometry`.** Intersections between geometric values can return several types, so they return
   `IGeometry?` for pattern matching.
 - **Names** are listed in [name-map.md](name-map.md), with the deliberate differences from build123d.
@@ -83,9 +82,9 @@ through a generated C shim, or OCCT.NET through a generated forwarding layer (se
   decides by the kind of shape held (`Shape.Dispatch.cs`).
 - **Objects.** `ModelShape` ← `Part`, `Sketch`, `Curve`, `Assembly`. It holds a kernel shape, with the label, colour, construction flag and
   record, and converts implicitly to `Shape`.
-- **`Self` return types.** Operations that keep a shape's type (`Moved`, `Located`, `Rotated`, `Clean`, `Location * shape`, …) are C# 14
-  extension members generic in the type, twice: `ShapeOperations` on the structs (`edge.Moved(loc)` is an `Edge`) and `ModelShapeOperations` on
-  objects (`box.Moved(loc)` is a `Box`). An object's copy is a `MemberwiseClone` around a new kernel shape, which carries a subclass's
+- **`Self` return types.** Operations that keep a shape's type (`Moved`, `Located`, `Rotated`, `Clean`, `placement * shape`, …) are C# 14
+  extension members generic in the type, twice: `ShapeOperations` on the structs (`edge.Moved(placement)` is an `Edge`, though on the kernel's own structs the kernel's `Moved`, which returns `Shape`, binds first) and `ModelShapeOperations` on
+  objects (`box.Moved(placement)` is a `Box`). An object's copy is a `MemberwiseClone` around a new kernel shape, which carries a subclass's
   own fields (a Box's dimensions) as Python's `copy.copy` does.
 - **Provenance is the list's.** `ShapeList<T>.Origin` is the shape a list was selected from, kept by every selection; what needs a parent reads it, or
   takes the parent as an argument (`box.ConvexityOf(edge)`, `Fillet(box, edge, r)`).
@@ -165,7 +164,7 @@ change every shape sharing it, and race between threads. So:
 #### Selectors
 
 - **LINQ beside typed selections** (unit 10M2). `ShapeSelection`'s extension methods work on any sequence of shapes and
-  return a `ShapeList<T>`, so they chain with LINQ's own: `part.Edges().Where(e => e.IsClosed).OrderBy(Axis.Z).Last()`.
+  return a `ShapeList<T>`, so they chain with LINQ's own: `part.Edges().Where(e => e.IsClosed).OrderBy(Axis3D.ZAxis).Last()`.
   - Filters: `Where(GeometryKind)`, `WhereNot(GeometryKind)`, `Where(Convexity)`, `ParallelTo(Axis | Plane)`,
     `NotParallelTo(…)`, `Between(axis, min, max)`, `WithValue(ShapeKey | measure, value)` and `WithoutValue(…)`.
   - Sorts: `OrderBy(Axis | ShapeKey | path)`, `OrderByDescending(…)`, `OrderByDistanceTo(shape | point)`; LINQ's
@@ -181,7 +180,7 @@ change every shape sharing it, and race between threads. So:
   its own names to these calls (unit 10N).
 - **`Selector`** is a selection as a value: faces, edges or vertices, then steps (`OfGeomType`, `ParallelTo`,
   `GroupByAxis(axis, index)`, `GroupByKey(key, index)`, a negative index counting from the end).
-  - It applies to any shape, prints as C# (`Faces().Where(GeometryKind.Plane).GroupBy(Axis.Z).Last()`) and compares by
+  - It applies to any shape, prints as C# (`Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis).Last()`) and compares by
     value. Python's text (`ToPython`) went.
 - **`Selector.For(shape, picked)`** finds selectors for a face, edge or vertex picked in a viewer, or a set of them
   of one kind (unit 16E).
@@ -365,8 +364,8 @@ Unit 10M2 redesigned the layer's public API for .NET users (kernel decisions 157
   `Alignment`, an `Edge` to a `Tangent`, a `double` to a `CurvePosition`): they stand for build123d's union
   parameters as overloads would, and read naturally in C#.
 - **Operators.** Kept where they read naturally in C#: `+ - &` for Booleans, `*` for placement and composition
-  (`location * shape`, `plane * location`), vector arithmetic. Gone: the list operators (`>`, `<`, `|`, `>>`, `<<`,
-  list `+ - &`), `%` and `^` on curves (`TangentAt`, `LocationAt`) and `&` on geometry values (`Intersect`).
+  (`placement * shape`, `frame * shape`, `placement * frame`), vector arithmetic. Gone: the list operators (`>`, `<`, `|`, `>>`, `<<`,
+  list `+ - &`), `%` and `^` on curves (`TangentAt`, `PlacementAt`) and `&` on geometry values (`Intersect`).
 - **Python's emulation, as .NET.** `PySet`, `PyComparer` and `PyMath` are gone; their results stay, from code written
   as .NET that says which rule it keeps: `KeyComparer` (the order build123d's `sorted()` gives keys: null first,
   sequences element by element), `PointOrder.Distinct` (the order a CPython set of points iterates in, which picks the
@@ -381,11 +380,11 @@ using static Kerf.Modeling.Operations;
 
 // A plate with four holes
 Part plate = new Box(80, 60, 10);
-plate -= new GridLocations(60, 40, 2, 2) * new Cylinder(5, 10);
+plate -= new GridPlacements(60, 40, 2, 2) * new Cylinder(5, 10);
 
 // A filleted box, its vertical edges rounded; and a radius too large, a failure to read rather than catch
 Part box = new Box(30, 20, 10);
-Result<Part> rounded = Fillet(box.Edges().ParallelTo(Axis.Z), 3);
+Result<Part> rounded = Fillet(box.Edges().ParallelTo(Axis3D.ZAxis), 3);
 Result<Part> tooLarge = Fillet(box.Edges(), 20);   // IsFailure; Error.Code is modeling.fillet-failed
 string shown = tooLarge.Match(p => $"{p.Volume:F0} mm³", error => error.Message);
 
@@ -394,8 +393,8 @@ string shown = tooLarge.Match(p => $"{p.Volume:F0} mm³", error => error.Message
 Sketch profile = new Circle(20) - new Rectangle(10, 10);
 Result<Part> pocketed =
     from disc in Extrude(profile, 5)
-    let top = disc.Faces().Where(GeometryKind.Plane).OrderBy(Axis.Z).Last()
-    from pocket in Extrude(new Plane(top) * (new Pos(12, 0) * new Circle(4)), -2)
+    let top = disc.Faces().Where(GeometryKind.Plane).OrderBy(Axis3D.ZAxis).Last()
+    from pocket in Extrude(Frame3D.Of(top) * (Placement.Translation(12, 0) * new Circle(4)), -2)
     from cut in disc.Subtract(pocket)
     select cut;
 ```

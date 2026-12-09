@@ -16,7 +16,7 @@ public class SweepCheckedTests
     private static Wire Bend() => Wire.Make([Edge.MakeThreePointArc(P(0, 0), P(3, 3), P(6, 0))]);
 
     // A circle of radius 4.5 square to the bend's start
-    private static Wire Wide() => Wire.MakeCircle(4.5, new Plane(P(0, 0), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0)));
+    private static Wire Wide() => Wire.MakeCircle(4.5, Frame3D.At(P(0, 0), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0)));
 
     private const string Folds = "construction.sweep-folds";
 
@@ -47,7 +47,7 @@ public class SweepCheckedTests
     public void A_profile_that_fits_the_bend_is_swept()
     {
         // Radius 2 round the bend of radius 3: Pappus, the area times the length of the centre's path
-        var swept = (Solid)Solid.Sweep(Wire.MakeCircle(2, new Plane(P(0, 0), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0))), Bend());
+        var swept = (Solid)Solid.Sweep(Wire.MakeCircle(2, Frame3D.At(P(0, 0), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0))), Bend());
         Assert.True(swept.IsValid);
         Assert.Equal(Math.PI * 4 * 3 * Math.PI, swept.Volume, 6);
     }
@@ -56,7 +56,7 @@ public class SweepCheckedTests
     public void A_multi_section_sweep_made_a_shell_is_a_shell()
     {
         var path = Wire.Make([Edge.MakeLine(P(0, 0), P(0, 0, 10))]);
-        Wire[] profiles = [Wire.MakeCircle(2), Wire.MakeCircle(3, Plane.XY.Offset(10))];
+        Wire[] profiles = [Wire.MakeCircle(2), Wire.MakeCircle(3, Frame3D.XY.Offset(10))];
         var shell = Shell.SweepMulti(profiles, path);
         Assert.True(shell.IsValid);
         Assert.Throws<ArgumentException>(() => Solid.SweepMulti(profiles, path, makeSolid: false));

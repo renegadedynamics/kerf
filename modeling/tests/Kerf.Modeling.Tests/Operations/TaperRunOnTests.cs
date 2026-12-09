@@ -220,7 +220,7 @@ public class TaperRunOnTests
     public void A_corner_that_parts_names_the_face_it_is_on()
     {
         // The 4 beside a square, each a face of one Extrude: the corner is the second face's, and said so
-        var square = Face.MakeRect(4, 4).Moved(new Location(new Point3D(-10, 0, 0)));
+        var square = (Face)Face.MakeRect(4, 4).Moved(Placement.At(new Point3D(-10, 0, 0)));
         var result = Extrude([square, Letter("4")], 1, new ModelExtrudeOptions { Taper = Angle.FromDegrees(1) });
         Assert.False(result.IsSuccess);
         Assert.Equal(ModelingDiagnostics.TaperCornerGap, result.Error!.Code);
@@ -294,7 +294,7 @@ public class TaperRunOnTests
     {
         var o = Letter("o").OuterWire().Value;
         var (c, box) = (o.Center(), o.Bounds().Value);
-        return Face.MakeRect(20, 20).MakeHoles([o.Moved(new Location(new Point3D(10 - 0.3 - box.Maximum.X, -c.Y, 0)))]);
+        return Face.MakeRect(20, 20).MakeHoles([((Wire)o.Moved(Placement.At(new Point3D(10 - 0.3 - box.Maximum.X, -c.Y, 0))))]);
     }
 
     [Theory]

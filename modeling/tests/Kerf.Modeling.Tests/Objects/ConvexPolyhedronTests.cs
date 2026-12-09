@@ -286,8 +286,8 @@ public class ConvexPolyhedronTests
         Assert.True(made.IsSuccess);
         Assert.Equal(1, made.Value.Volume, 12);
         // Aligned and rotated as the constructor does it
-        var placed = Operations.MakeConvexPolyhedron(Cube, new Rotation(0, 0, 45), Align.Center).Value;
-        Assert.Equal(new ConvexPolyhedron(Cube, new Rotation(0, 0, 45), Align.Center).Bounds().Maximum.X, placed.Bounds().Maximum.X, 12);
+        var placed = Operations.MakeConvexPolyhedron(Cube, Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(45)), Align.Center).Value;
+        Assert.Equal(new ConvexPolyhedron(Cube, Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(45)), Align.Center).Bounds().Maximum.X, placed.Bounds().Maximum.X, 12);
 
         var flat = Operations.MakeConvexPolyhedron([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(0, 1, 0), new Point3D(1, 1, 0)]);
         Assert.False(flat.IsSuccess);

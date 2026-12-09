@@ -13,29 +13,29 @@ public class SelectorStepTests
 
     private static Part MakePlate()
     {
-        var pocketed = new Box(40, 30, 10) - new Translation(-8, 0, 3) * new Box(14, 12, 6) - new Translation(12, 0, 0) * new Cylinder(3, 20);
+        var pocketed = new Box(40, 30, 10) - Placement.Translation(-8, 0, 3) * new Box(14, 12, 6) - Placement.Translation(12, 0, 0) * new Cylinder(3, 20);
         return pocketed;
     }
 
     public static TheoryData<string, Selector.Stage> Faces => new()
     {
         { "WhereNot(GeometryKind.Plane)", new Selector.NotOfGeometryKind(GeometryKind.Plane) },
-        { "ParallelTo(Axis.X, tolerance: Angle.FromDegrees(0.001))", new Selector.ParallelTo(Axis.X, Angle.FromDegrees(0.001)) },
-        { "NotParallelTo(Axis.Z)", new Selector.NotParallelTo(Axis.Z) },
-        { "ParallelTo(Plane.XY)", new Selector.ParallelToPlane(Plane.XY) },
-        { "NotParallelTo(Plane.XY)", new Selector.NotParallelToPlane(Plane.XY) },
-        { "Between(Axis.Z, 0, 5)", new Selector.Between(Axis.Z, 0, 5) },
-        { "Between(Axis.Z, -5, 5, includeMinimum: false, includeMaximum: false)", new Selector.Between(Axis.Z, -5, 5, false, false) },
+        { "ParallelTo(Axis3D.XAxis, tolerance: Angle.FromDegrees(0.001))", new Selector.ParallelTo(Axis3D.XAxis, Angle.FromDegrees(0.001)) },
+        { "NotParallelTo(Axis3D.ZAxis)", new Selector.NotParallelTo(Axis3D.ZAxis) },
+        { "ParallelTo(Frame3D.XY)", new Selector.ParallelToPlane(Frame3D.XY) },
+        { "NotParallelTo(Frame3D.XY)", new Selector.NotParallelToPlane(Frame3D.XY) },
+        { "Between(Axis3D.ZAxis, 0, 5)", new Selector.Between(Axis3D.ZAxis, 0, 5) },
+        { "Between(Axis3D.ZAxis, -5, 5, includeMinimum: false, includeMaximum: false)", new Selector.Between(Axis3D.ZAxis, -5, 5, false, false) },
         { "WithValue(ShapeKey.Area, 168)", new Selector.WithValue(ShapeKey.Area, 168) },
         { "WithValue(ShapeKey.Radius, 3, tolerance: 0.01)", new Selector.WithValue(ShapeKey.Radius, 3, 0.01) },
         { "WithoutValue(ShapeKey.Radius, 3)", new Selector.WithoutValue(ShapeKey.Radius, 3) },
-        { "OrderBy(Axis.X)", new Selector.OrderByAxis(Axis.X) },
-        { "OrderByDescending(Axis.X)", new Selector.OrderByAxis(Axis.X, Descending: true) },
+        { "OrderBy(Axis3D.XAxis)", new Selector.OrderByAxis(Axis3D.XAxis) },
+        { "OrderByDescending(Axis3D.XAxis)", new Selector.OrderByAxis(Axis3D.XAxis, Descending: true) },
         { "OrderBy(ShapeKey.Area)", new Selector.OrderByKey(ShapeKey.Area) },
         { "OrderByDescending(ShapeKey.Area)", new Selector.OrderByKey(ShapeKey.Area, Descending: true) },
         { "OrderByDistanceTo(new Point3D(0, 0, 10))", new Selector.OrderByDistanceTo(new Point3D(0, 0, 10)) },
         { "OrderByDescendingDistanceTo(new Point3D(0, 0, 10))", new Selector.OrderByDistanceTo(new Point3D(0, 0, 10), Descending: true) },
-        { "GroupBy(Axis.Z, digits: 2).Last()", new Selector.GroupByAxis(Axis.Z, -1, 2) },
+        { "GroupBy(Axis3D.ZAxis, digits: 2).Last()", new Selector.GroupByAxis(Axis3D.ZAxis, -1, 2) },
         { "GroupBy(ShapeKey.Area, digits: 3)[1]", new Selector.GroupByKey(ShapeKey.Area, 1, 3) },
     };
 
@@ -43,22 +43,22 @@ public class SelectorStepTests
     private static ShapeList<Face> Expected(string call) => call switch
     {
         "WhereNot(GeometryKind.Plane)" => Plate.Faces().WhereNot(GeometryKind.Plane),
-        "ParallelTo(Axis.X, tolerance: Angle.FromDegrees(0.001))" => Plate.Faces().ParallelTo(Axis.X, tolerance: Angle.FromDegrees(0.001)),
-        "NotParallelTo(Axis.Z)" => Plate.Faces().NotParallelTo(Axis.Z),
-        "ParallelTo(Plane.XY)" => Plate.Faces().ParallelTo(Plane.XY),
-        "NotParallelTo(Plane.XY)" => Plate.Faces().NotParallelTo(Plane.XY),
-        "Between(Axis.Z, 0, 5)" => Plate.Faces().Between(Axis.Z, 0, 5),
-        "Between(Axis.Z, -5, 5, includeMinimum: false, includeMaximum: false)" => Plate.Faces().Between(Axis.Z, -5, 5, includeMinimum: false, includeMaximum: false),
+        "ParallelTo(Axis3D.XAxis, tolerance: Angle.FromDegrees(0.001))" => Plate.Faces().ParallelTo(Axis3D.XAxis, tolerance: Angle.FromDegrees(0.001)),
+        "NotParallelTo(Axis3D.ZAxis)" => Plate.Faces().NotParallelTo(Axis3D.ZAxis),
+        "ParallelTo(Frame3D.XY)" => Plate.Faces().ParallelTo(Frame3D.XY),
+        "NotParallelTo(Frame3D.XY)" => Plate.Faces().NotParallelTo(Frame3D.XY),
+        "Between(Axis3D.ZAxis, 0, 5)" => Plate.Faces().Between(Axis3D.ZAxis, 0, 5),
+        "Between(Axis3D.ZAxis, -5, 5, includeMinimum: false, includeMaximum: false)" => Plate.Faces().Between(Axis3D.ZAxis, -5, 5, includeMinimum: false, includeMaximum: false),
         "WithValue(ShapeKey.Area, 168)" => Plate.Faces().WithValue(ShapeKey.Area, 168),
         "WithValue(ShapeKey.Radius, 3, tolerance: 0.01)" => Plate.Faces().WithValue(ShapeKey.Radius, 3, tolerance: 0.01),
         "WithoutValue(ShapeKey.Radius, 3)" => Plate.Faces().WithoutValue(ShapeKey.Radius, 3),
-        "OrderBy(Axis.X)" => Plate.Faces().OrderBy(Axis.X),
-        "OrderByDescending(Axis.X)" => Plate.Faces().OrderByDescending(Axis.X),
+        "OrderBy(Axis3D.XAxis)" => Plate.Faces().OrderBy(Axis3D.XAxis),
+        "OrderByDescending(Axis3D.XAxis)" => Plate.Faces().OrderByDescending(Axis3D.XAxis),
         "OrderBy(ShapeKey.Area)" => Plate.Faces().OrderBy(ShapeKey.Area),
         "OrderByDescending(ShapeKey.Area)" => Plate.Faces().OrderByDescending(ShapeKey.Area),
         "OrderByDistanceTo(new Point3D(0, 0, 10))" => Plate.Faces().OrderByDistanceTo(new Point3D(0, 0, 10)),
         "OrderByDescendingDistanceTo(new Point3D(0, 0, 10))" => Plate.Faces().OrderByDescendingDistanceTo(new Point3D(0, 0, 10)),
-        "GroupBy(Axis.Z, digits: 2).Last()" => Plate.Faces().GroupBy(Axis.Z, digits: 2).Last(),
+        "GroupBy(Axis3D.ZAxis, digits: 2).Last()" => Plate.Faces().GroupBy(Axis3D.ZAxis, digits: 2).Last(),
         "GroupBy(ShapeKey.Area, digits: 3)[1]" => Plate.Faces().GroupBy(ShapeKey.Area, digits: 3)[1],
         _ => throw new ArgumentException(call),
     };
@@ -102,12 +102,12 @@ public class SelectorStepTests
     {
         var steps = new Selector(ShapeKind.Edge, [
             new Selector.OfGeometryKind(GeometryKind.Line),
-            new Selector.NotParallelTo(Axis.Z),
-            new Selector.Between(Axis.Z, 4.5, 5.5),
+            new Selector.NotParallelTo(Axis3D.ZAxis),
+            new Selector.Between(Axis3D.ZAxis, 4.5, 5.5),
             new Selector.OrderByKey(ShapeKey.Length, Descending: true),
         ]);
-        Assert.Equal("Edges().Where(GeometryKind.Line).NotParallelTo(Axis.Z).Between(Axis.Z, 4.5, 5.5).OrderByDescending(ShapeKey.Length)", steps.ToString());
-        var expected = Plate.Edges().Where(GeometryKind.Line).NotParallelTo(Axis.Z).Between(Axis.Z, 4.5, 5.5).OrderByDescending(ShapeKey.Length);
+        Assert.Equal("Edges().Where(GeometryKind.Line).NotParallelTo(Axis3D.ZAxis).Between(Axis3D.ZAxis, 4.5, 5.5).OrderByDescending(ShapeKey.Length)", steps.ToString());
+        var expected = Plate.Edges().Where(GeometryKind.Line).NotParallelTo(Axis3D.ZAxis).Between(Axis3D.ZAxis, 4.5, 5.5).OrderByDescending(ShapeKey.Length);
         Assert.Equal(8, expected.Count);
         Assert.Equal(expected.Select(e => (Shape)e), steps.Apply(Plate).Value, ShapeComparer.Same);
     }
@@ -115,28 +115,28 @@ public class SelectorStepTests
     [Fact]
     public void StepsAreEqualByTheirValues()
     {
-        Assert.Equal(new Selector.Between(Axis.Z, 0, 5), new Selector.Between(Axis.Z, 0, 5));
-        Assert.NotEqual(new Selector.Between(Axis.Z, 0, 5), new Selector.Between(Axis.Z, 0, 5, IncludeMaximum: false));
-        Assert.Equal(new Selector.ParallelToPlane(new Plane(new Point3D(0, 0, 3))), new Selector.ParallelToPlane(new Plane(new Point3D(0, 0, 3))));
+        Assert.Equal(new Selector.Between(Axis3D.ZAxis, 0, 5), new Selector.Between(Axis3D.ZAxis, 0, 5));
+        Assert.NotEqual(new Selector.Between(Axis3D.ZAxis, 0, 5), new Selector.Between(Axis3D.ZAxis, 0, 5, IncludeMaximum: false));
+        Assert.Equal(new Selector.ParallelToPlane(Frame3D.At(new Point3D(0, 0, 3))), new Selector.ParallelToPlane(Frame3D.At(new Point3D(0, 0, 3))));
         Assert.NotEqual<Selector.Stage>(new Selector.OfGeometryKind(GeometryKind.Plane), new Selector.NotOfGeometryKind(GeometryKind.Plane));
         Assert.Equal(new Selector.OrderByDistanceTo(new Point3D(1, 2, 3)), new Selector.OrderByDistanceTo(new Point3D(1, 2, 3)));
         Assert.Equal(new Selector(ShapeKind.Face, [new Selector.WithValue(ShapeKey.Radius, 3)]),
                      new Selector(ShapeKind.Face, [new Selector.WithValue(ShapeKey.Radius, 3)]));
         // The defaults are ShapeSelection's own, so a step made without them is the call made without them
-        Assert.Equal(new Selector.ParallelTo(Axis.Z), new Selector.ParallelTo(Axis.Z, Angle.FromDegrees(1e-5)));
-        Assert.Equal(new Selector.GroupByAxis(Axis.Z, -1), new Selector.GroupByAxis(Axis.Z, -1, 6));
+        Assert.Equal(new Selector.ParallelTo(Axis3D.ZAxis), new Selector.ParallelTo(Axis3D.ZAxis, Angle.FromDegrees(1e-5)));
+        Assert.Equal(new Selector.GroupByAxis(Axis3D.ZAxis, -1), new Selector.GroupByAxis(Axis3D.ZAxis, -1, 6));
     }
 
     [Fact]
     public void AnyAxisPlaneOrPointIsWrittenAsCSharp()
     {
-        var axis = new Axis(new Point3D(1, 2, 3), new Vector3D(0, 0, 1));
-        Assert.Equal("Faces().GroupBy(new Axis(new Point3D(1, 2, 3), new Vector3D(0, 0, 1))).Last()",
+        var axis = Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(0, 0, 1));
+        Assert.Equal("Faces().GroupBy(Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(0, 0, 1))).Last()",
                      new Selector(ShapeKind.Face, [new Selector.GroupByAxis(axis, -1)]).ToString());
-        var plane = new Plane(new Point3D(0, 0, 2.5));
-        Assert.Equal("Faces().ParallelTo(new Plane(new Point3D(0, 0, 2.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)))",
+        var plane = Frame3D.At(new Point3D(0, 0, 2.5));
+        Assert.Equal("Faces().ParallelTo(Frame3D.At(new Point3D(0, 0, 2.5), zDirection: new Vector3D(0, 0, 1)))",
                      new Selector(ShapeKind.Face, [new Selector.ParallelToPlane(plane)]).ToString());
-        Assert.Equal("Faces().ParallelTo(Plane.XZ)", new Selector(ShapeKind.Face, [new Selector.ParallelToPlane(Plane.XZ)]).ToString());
+        Assert.Equal("Faces().ParallelTo(Frame3D.XZ)", new Selector(ShapeKind.Face, [new Selector.ParallelToPlane(Frame3D.XZ)]).ToString());
         Assert.Equal("Faces().OrderByDistanceTo(new Point3D(-1.5, 0.1, 1E-07))",
                      new Selector(ShapeKind.Face, [new Selector.OrderByDistanceTo(new Point3D(-1.5, 0.1, 1e-7))]).ToString());
     }
@@ -167,9 +167,9 @@ public class SelectorStepTests
     {
         // The one place the text and the step differ (Selector.Step's remarks): the model a step is kept for may have fewer
         // groups now, and the step selects nothing, where the C# indexer it is written as throws
-        var past = new Selector(ShapeKind.Face, [new Selector.GroupByAxis(Axis.Y, 40)]);
-        Assert.Equal("Faces().GroupBy(Axis.Y)[40]", past.ToString());
+        var past = new Selector(ShapeKind.Face, [new Selector.GroupByAxis(Axis3D.YAxis, 40)]);
+        Assert.Equal("Faces().GroupBy(Axis3D.YAxis)[40]", past.ToString());
         Assert.Empty(past.Apply(Plate).Value);
-        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Plate.Faces().GroupBy(Axis.Y)[40]);
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Plate.Faces().GroupBy(Axis3D.YAxis)[40]);
     }
 }

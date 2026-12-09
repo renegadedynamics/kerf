@@ -12,8 +12,8 @@ public class SolidSmokeTests
     [Fact]
     public void BoxMinusCylinder()
     {
-        var box = Solid.MakeBox(10, 10, 10, new Plane(new Point3D(-5, -5, -5)));
-        var cylinder = Solid.MakeCylinder(3, 10, new Plane(new Point3D(0, 0, -5)));
+        var box = Solid.MakeBox(10, 10, 10, Frame3D.At(new Point3D(-5, -5, -5)));
+        var cylinder = Solid.MakeCylinder(3, 10, Frame3D.At(new Point3D(0, 0, -5)));
         var block = new Part(box) - cylinder;
         Check.AlmostEqual(BlockVolume, block.Volume, 6);
         Check.Is<Solid>(block.SingleSolid());
@@ -25,7 +25,7 @@ public class SolidSmokeTests
         Assert.Equal(GeometryKind.Cylinder, last[0].GeomType);
         Assert.Empty(block.Faces(Select.New).Value);
         // The top face is the last along Z
-        var top = block.Faces().OrderBy(Axis.Z).Last();
+        var top = block.Faces().OrderBy(Axis3D.ZAxis).Last();
         Check.AlmostEqual(5, top.Center().Z);
         Assert.Equal(2, top.Wires().Count);
     }
@@ -34,7 +34,7 @@ public class SolidSmokeTests
     public void FilletTheTopEdges()
     {
         var box = Solid.MakeBox(10, 10, 10);
-        var topEdges = box.Edges().GroupBy(Axis.Z).Last();
+        var topEdges = box.Edges().GroupBy(Axis3D.ZAxis).Last();
         Assert.Equal(4, topEdges.Count);
         var filleted = box.Fillet(1, topEdges);
         Assert.True(filleted.IsValid);
@@ -46,7 +46,7 @@ public class SolidSmokeTests
     [Fact]
     public void PocketEdgesAreConcave()
     {
-        var pocket = Solid.MakeBox(20, 20, 10) - Solid.MakeBox(10, 10, 10, new Plane(new Point3D(5, 5, 5)));
+        var pocket = Solid.MakeBox(20, 20, 10) - Solid.MakeBox(10, 10, 10, Frame3D.At(new Point3D(5, 5, 5)));
         // Four round the pocket's floor and four up its walls
         var concave = pocket.Edges().Where(Convexity.Concave);
         Assert.Equal(8, concave.Count);
@@ -69,7 +69,7 @@ public class SolidSmokeTests
     public void FusedBoxesMakeAPartWhenDisjoint()
     {
         var a = Solid.MakeBox(1, 1, 1);
-        var b = Solid.MakeBox(1, 1, 1, new Plane(new Point3D(5, 0, 0)));
+        var b = Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0)));
         var both = a + b;
         Check.AlmostEqual(2, both.Volume);
         Assert.Equal(2, both.Solids().Count);
@@ -79,7 +79,7 @@ public class SolidSmokeTests
     public void SplitByAPlane()
     {
         var box = Solid.MakeBox(2, 2, 2);
-        var (top, bottom) = box.SplitBoth(new Plane(new Point3D(0, 0, 0.5)));
+        var (top, bottom) = box.SplitBoth(Frame3D.At(new Point3D(0, 0, 0.5)));
         Check.AlmostEqual(6, top.Sum(s => s.Volume));
         Check.AlmostEqual(2, bottom.Sum(s => s.Volume));
     }
@@ -89,7 +89,7 @@ public class SolidSmokeTests
     {
         var base_ = new Part(Solid.MakeBox(10, 10, 10)).WithLabel("base");
         var forkA = base_ - Solid.MakeCylinder(2, 10);
-        var forkB = base_.Moved(new Location(new Point3D(20, 0, 0)));
+        var forkB = base_.Moved(Placement.At(new Point3D(20, 0, 0)));
         Check.AlmostEqual(1000, base_.Volume);
         Assert.True(forkA.Volume < 1000);
         Check.AlmostEqual(25, forkB.Center().X);

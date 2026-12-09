@@ -23,7 +23,7 @@ public class DistanceAllowanceTests
     [MemberData(nameof(Exact))]
     public void A_distance_settled_in_closed_form_is_proved_to_the_models_tolerance(string name)
     {
-        var at = (double x, double y, double z) => new Location(new Point3D(x, y, z));
+        var at = (double x, double y, double z) => Placement.At(new Point3D(x, y, z));
         (Shape a, Shape b, double expected) = name switch
         {
             "pin in a hole" => ((Shape)(Solid.MakeBox(20, 20, 10).Moved(at(-10, -10, 0)) - Solid.MakeCylinder(3, 12).Moved(at(0, 0, -1))),
@@ -44,7 +44,7 @@ public class DistanceAllowanceTests
         // The ball's seam (half a meridian circle) against the cup's rim circle are two skew circles, whose extrema OCCT
         // iterates to: right here, but not proved, so they are searched over both circles, which proves them to the
         // tolerance (decision 2853; it was the share, decision 2795 as amended)
-        var at = (double x, double y, double z) => new Location(new Point3D(x, y, z));
+        var at = (double x, double y, double z) => Placement.At(new Point3D(x, y, z));
         DistanceResult result = Measured(Solid.MakeBox(10, 10, 10).Moved(at(-5, -5, -10)) - Solid.MakeSphere(3), Solid.MakeSphere(2.8));
         Assert.Equal(0.2, result.Value, 9);
         // The tolerance, and the edges' proved gaps from their pcurves, which the pair's proof doesn't take in (decision
@@ -60,9 +60,9 @@ public class DistanceAllowanceTests
         Edge profile = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(6, -1, 0), new Point3D(9, 4, 0), new Point3D(4, 8, 0), new Point3D(-1, 5, 0)], periodic: true);
         Wire wire = Wire.Make([profile]);
         var outer = (Wire)wire.Offset2D(0.2).AsShape();
-        Shape peg = Solid.Extrude(Face.Make(wire), new Vector3D(0, 0, 14)).Moved(new Location(new Point3D(0, 0, -2)));
-        Shape hole = Solid.Extrude(Face.Make(outer), new Vector3D(0, 0, 12)).Moved(new Location(new Point3D(0, 0, -1)));
-        Shape block = Solid.MakeBox(20, 20, 10).Moved(new Location(new Point3D(-5, -5, 0))) - hole;
+        Shape peg = Solid.Extrude(Face.Make(wire), new Vector3D(0, 0, 14)).Moved(Placement.At(new Point3D(0, 0, -2)));
+        Shape hole = Solid.Extrude(Face.Make(outer), new Vector3D(0, 0, 12)).Moved(Placement.At(new Point3D(0, 0, -1)));
+        Shape block = Solid.MakeBox(20, 20, 10).Moved(Placement.At(new Point3D(-5, -5, 0))) - hole;
         DistanceResult result = Measured(block, peg);
         Assert.Equal(0.2, result.Value, 6);
         // What was proved, and the edges' proved gaps from their pcurves (decision 2949): 1.3e-7 here, the offset's

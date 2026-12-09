@@ -152,7 +152,7 @@ plainest cases as the code compiles.
   level of an iteration that does real work (decision 1855; [reliability.md](reliability.md)).
 - **A recursion on what a user or a file controls has a depth limit that fails cleanly,** since a stack overflow ends the
   process: `Builder.MaxCompoundNesting`, `ModelNode.MaxNesting`, or `RuntimeHelpers.EnsureSufficientExecutionStack()`. An
-  allocation sized by a request has a limit too (`MeshOptions.MaxTriangles`, `LocationList.MaxCount`). Test either in a
+  allocation sized by a request has a limit too (`MeshOptions.MaxTriangles`, `PlacementList.MaxCount`). Test either in a
   process of its own: `Kerf.Kernel.Reliability.Tests`.
 - **No ambient state:** no thread-static context, no global switches. What an operation needs, it is given (section
   10). The exceptions are what decision 1386 allows, where a chain is too long for a parameter: `OperationContext`, the

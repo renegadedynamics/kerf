@@ -3,6 +3,7 @@
 using System.Globalization;
 using Kerf.Modeling;
 using static Kerf.Modeling.Operations;
+using Kerf.Geometry;
 
 namespace Kerf.UserCases;
 
@@ -71,13 +72,13 @@ public static class UserCases
         Fuse("fuse-boss", "a screw boss (a cylinder, r 3, 5.5 long) fused onto an enclosure's door", "door-before-boss.step", "boss.step"),
         Fuse("fuse-detent", "a 1.5 x 0.5 x 1.5 detent bump fused onto a slanted facet of the door", "door-before-detent.step", "detent-bump.step"),
         Chamfer("chamfer-guide-box", "the guide's box (40 x 30 x 30, its vertical edges filleted 1.7), its top's 8 edges chamfered 1.4",
-            GuideBox, part => part.Edges().GroupBy(Axis.Z).Last(), 1.4, collapse: false),
+            GuideBox, part => part.Edges().GroupBy(Axis3D.ZAxis).Last(), 1.4, collapse: false),
         Chamfer("collapse-guide-box", "the same 8 edges chamfered 3, past the corners' radius: TightCorners.Collapse",
-            GuideBox, part => part.Edges().GroupBy(Axis.Z).Last(), 3, collapse: true),
+            GuideBox, part => part.Edges().GroupBy(Axis3D.ZAxis).Last(), 3, collapse: true),
         Chamfer("chamfer-housing", "a coil housing's section extruded, the 20 edges round its end chamfered 1.4",
-            HousingPrism, part => part.Edges().GroupBy(Axis.X).Last(), 1.4, collapse: false),
+            HousingPrism, part => part.Edges().GroupBy(Axis3D.XAxis).Last(), 1.4, collapse: false),
         Chamfer("collapse-housing", "the same 20 edges chamfered 3, past the 1.5 corners: TightCorners.Collapse",
-            HousingPrism, part => part.Edges().GroupBy(Axis.X).Last(), 3, collapse: true),
+            HousingPrism, part => part.Edges().GroupBy(Axis3D.XAxis).Last(), 3, collapse: true),
         Enclosure(),
         EnclosureV016(),
         ShaftGauge(),
@@ -125,7 +126,7 @@ public static class UserCases
     private static Part GuideBox(string data)
     {
         Part block = new Box(40, 30, 30);
-        return Fillet(block, block.Edges().ParallelTo(Axis.Z), 1.7).Value;
+        return Fillet(block, block.Edges().ParallelTo(Axis3D.ZAxis), 1.7).Value;
     }
 
     // The blade bumper's coil housing section, extruded along x: lines and arcs, with 1.5 corners

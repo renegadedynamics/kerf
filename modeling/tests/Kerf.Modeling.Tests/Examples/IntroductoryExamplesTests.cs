@@ -1,5 +1,5 @@
 using static Kerf.Modeling.Operations;
-using Rot = Kerf.Modeling.Rotation;
+using Rot = global::Kerf.Topology.Placement;
 
 namespace Kerf.Modeling.Tests.Examples;
 
@@ -113,7 +113,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex5()
     {
         double a = 90, b = 45, c = 15, d = 7.5;
-        var sk5 = new Circle(a) - new Translation(b, 0.0) * new Rectangle(c, c) - new Translation(0.0, b) * new Circle(d);
+        var sk5 = new Circle(a) - Placement.Translation(b, 0.0) * new Rectangle(c, c) - Placement.Translation(0.0, b) * new Circle(d);
         return Extrude(sk5, c).Value;
     }
 
@@ -121,7 +121,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex6()
     {
         double a = 80, b = 60, c = 10;
-        var sk6 = new Locations(new Point3D(b, 0, 0), new Point3D(0, b, 0), new Point3D(-b, 0, 0), new Point3D(0, -b, 0)).Select(loc => (Shape)(loc * new Circle(c)));
+        var sk6 = new PlacementList(new Point3D(b, 0, 0), new Point3D(0, b, 0), new Point3D(-b, 0, 0), new Point3D(0, -b, 0)).Select(loc => (Shape)(loc * new Circle(c)));
         return Extrude(new Circle(a) - sk6, c).Value;
     }
 
@@ -129,7 +129,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex7()
     {
         double a = 60, b = 80, c = 5;
-        var polygons = new Locations(new Point3D(0, 3 * c, 0), new Point3D(0, -3 * c, 0)).Select(loc => (Shape)(loc * new RegularPolygon(2 * c, 6)));
+        var polygons = new PlacementList(new Point3D(0, 3 * c, 0), new Point3D(0, -3 * c, 0)).Select(loc => (Shape)(loc * new RegularPolygon(2 * c, 6)));
         return Extrude(new Rectangle(a, b) - polygons, c).Value;
     }
 
@@ -143,8 +143,8 @@ public class IntroductoryExamplesTests
             new Point3D(t / 2.0, t - h / 2.0, 0), new Point3D(w / 2.0, t - h / 2.0, 0), new Point3D(w / 2.0, h / -2.0, 0), new Point3D(0, h / -2.0, 0),
         ];
         Shape ln = new Polyline(pts);
-        ln += Mirror(ln, Plane.YZ);
-        var sk8 = MakeFace(Plane.YZ * ln).Value;
+        ln += Mirror(ln, Frame3D.YZ);
+        var sk8 = MakeFace(Frame3D.YZ * ln).Value;
         return Extrude(sk8, -l).Value.Clean();
     }
 
@@ -152,8 +152,8 @@ public class IntroductoryExamplesTests
     private static Shape Ex9()
     {
         Shape ex9 = new Box(Length, Width, Thickness);
-        ex9 = Chamfer(ex9, ex9.Edges().GroupBy(Axis.Z)[^1], length: 4).Value;
-        return Fillet(ex9, ex9.Edges().ParallelTo(Axis.Z), radius: 5).Value;
+        ex9 = Chamfer(ex9, ex9.Edges().GroupBy(Axis3D.ZAxis)[^1], length: 4).Value;
+        return Fillet(ex9, ex9.Edges().ParallelTo(Axis3D.ZAxis), radius: 5).Value;
     }
 
     // 10. Select last edges and hole
@@ -163,21 +163,21 @@ public class IntroductoryExamplesTests
         var snapshot = ex10.Edges();
         ex10 -= new Hole(Width / 4, depth: Thickness);
         var lastEdges = ex10.Edges().Except(snapshot);
-        return Fillet(ex10, lastEdges.GroupBy(Axis.Z)[^1], 2).Value;
+        return Fillet(ex10, lastEdges.GroupBy(Axis3D.ZAxis)[^1], 2).Value;
     }
 
     // 11. A face as a workplane, grid locations
     private static Shape Ex11()
     {
         Shape ex11 = new Box(Length, Width, Thickness);
-        ex11 = Chamfer(ex11, ex11.Edges().GroupBy(Axis.Z)[^1], 4).Value;
-        ex11 = Fillet(ex11, ex11.Edges().ParallelTo(Axis.Z), 5).Value;
+        ex11 = Chamfer(ex11, ex11.Edges().GroupBy(Axis3D.ZAxis)[^1], 4).Value;
+        ex11 = Fillet(ex11, ex11.Edges().ParallelTo(Axis3D.ZAxis), 5).Value;
         var last = ex11.Edges();
         ex11 -= new Hole(Width / 4, depth: Thickness);
-        ex11 = Fillet(ex11, ex11.Edges().Except(last).OrderBy(Axis.Z).Last(), 2).Value;
-        var plane = new Plane(ex11.Faces().OrderBy(Axis.Z).Last());
-        var polygons = new Sketch().Add(new GridLocations(Length / 2, Width / 2, 2, 2)
-            .Select(loc => (Shape)(plane * loc * new RegularPolygon(5, 5)))).Value;
+        ex11 = Fillet(ex11, ex11.Edges().Except(last).OrderBy(Axis3D.ZAxis).Last(), 2).Value;
+        var plane = Frame3D.Of(ex11.Faces().OrderBy(Axis3D.ZAxis).Last());
+        var polygons = new Sketch().Add(new GridPlacements(Length / 2, Width / 2, 2, 2)
+            .Select(loc => (Shape)(Placement.FromFrame(plane) * loc * new RegularPolygon(5, 5)))).Value;
         ex11 -= Extrude(polygons, -Thickness).Value;
         return ex11;
     }
@@ -197,9 +197,9 @@ public class IntroductoryExamplesTests
     {
         double a = 40, b = 4;
         Shape ex13 = new Cylinder(50, 10);
-        var plane = new Plane(ex13.Faces().OrderBy(Axis.Z).Last());
-        ex13 -= (plane * new PolarLocations(a, 4)).Select(loc => (Shape)(loc * new CounterSinkHole(b, 2 * b, depth: 10)));
-        ex13 -= (plane * new PolarLocations(a, 4, startAngle: Angle.FromDegrees(45), sweepAngle: Angle.FromDegrees(360)))
+        var plane = Frame3D.Of(ex13.Faces().OrderBy(Axis3D.ZAxis).Last());
+        ex13 -= (Placement.FromFrame(plane) * (new PolarPlacements(a, 4))).Select(loc => (Shape)(loc * new CounterSinkHole(b, 2 * b, depth: 10)));
+        ex13 -= (Placement.FromFrame(plane) * (new PolarPlacements(a, 4, startAngle: Angle.FromDegrees(45), sweepAngle: Angle.FromDegrees(360))))
             .Select(loc => (Shape)(loc * new CounterBoreHole(b, 2 * b, b, depth: 10)));
         return ex13;
     }
@@ -212,7 +212,7 @@ public class IntroductoryExamplesTests
         var l2 = new TangentRadiusArc(l1.PositionAt(1), l1.TangentAt(1), a, Angle.FromDegrees(-90));
         var l3 = new Line(l2.PositionAt(1), l2.PositionAt(1) + new Vector3D(-a, a, 0));
         var path = l1 + l2 + l3;
-        var sk14 = Plane.XZ * new Rectangle(b, b);
+        var sk14 = Frame3D.XZ * new Rectangle(b, b);
         return Sweep(sk14, path).Value;
     }
 
@@ -226,7 +226,7 @@ public class IntroductoryExamplesTests
         var l4 = new Line(l3.PositionAt(1), l3.PositionAt(1) + new Vector3D(0, -c, 0));
         var l5 = new Line(l4.PositionAt(1), new Point3D(0, l4.PositionAt(1).Y, 0));
         Shape ln = new Curve().Add([l1, l2, l3, l4, l5]).Value;
-        ln += Mirror(ln, Plane.YZ);
+        ln += Mirror(ln, Frame3D.YZ);
         return Extrude(MakeFace(ln).Value, c).Value;
     }
 
@@ -235,10 +235,10 @@ public class IntroductoryExamplesTests
     {
         Shape sk16 = new Rectangle(Length, Width);
         sk16 = Fillet(sk16, sk16.Vertices(), Length / 10).Value;
-        var circles = new GridLocations(Length / 4, 0, 3, 1).Select(loc => (Shape)(loc * new Circle(Length / 12)));
+        var circles = new GridPlacements(Length / 4, 0, 3, 1).Select(loc => (Shape)(loc * new Circle(Length / 12)));
         sk16 = sk16 - circles - new Rectangle(Length, Width, align: new Alignment(Align.Minimum, Align.Minimum));
-        var single = Extrude(Plane.XZ * sk16, Length).Value;
-        Plane[] planes = [Plane.XY.Offset(Width), Plane.YX.Offset(Width), Plane.YZ.Offset(Width), Plane.YZ.Offset(-Width)];
+        var single = Extrude(Frame3D.XZ * sk16, Length).Value;
+        Frame3D[] planes = [Frame3D.XY.Offset(Width), Frame3D.YX.Offset(Width), Frame3D.YZ.Offset(Width), Frame3D.YZ.Offset(-Width)];
         return single + planes.Select(p => (Shape)Mirror(single, p));
     }
 
@@ -247,7 +247,7 @@ public class IntroductoryExamplesTests
     {
         double a = 30, b = 20;
         Shape ex17 = Extrude(new RegularPolygon(a, 5), b).Value;
-        ex17 += Mirror(ex17, new Plane(ex17.Faces().OrderBy(Axis.Y).First()));
+        ex17 += Mirror(ex17, Frame3D.Of(ex17.Faces().OrderBy(Axis3D.YAxis).First()));
         return ex17;
     }
 
@@ -256,9 +256,9 @@ public class IntroductoryExamplesTests
     {
         double a = 4, b = 5;
         Shape ex18 = new Box(Length, Width, Thickness);
-        ex18 = Chamfer(ex18, ex18.Edges().GroupBy(Axis.Z)[^1], a).Value;
-        ex18 = Fillet(ex18, ex18.Edges().ParallelTo(Axis.Z), b).Value;
-        var sk18 = new Plane(ex18.Faces().OrderBy(Axis.Z).First()) * new Rectangle(2 * b, 2 * b);
+        ex18 = Chamfer(ex18, ex18.Edges().GroupBy(Axis3D.ZAxis)[^1], a).Value;
+        ex18 = Fillet(ex18, ex18.Edges().ParallelTo(Axis3D.ZAxis), b).Value;
+        var sk18 = Frame3D.Of(ex18.Faces().OrderBy(Axis3D.ZAxis).First()) * new Rectangle(2 * b, 2 * b);
         ex18 -= Extrude(sk18, -Thickness).Value;
         return ex18;
     }
@@ -268,11 +268,11 @@ public class IntroductoryExamplesTests
     {
         double length = 80.0, thickness = 10.0;
         Shape ex19 = Extrude(new RegularPolygon(length / 2, 7), thickness).Value;
-        var topf = ex19.Faces().OrderBy(Axis.Z).Last();
-        var vtx = topf.Vertices().GroupBy(Axis.X)[^1][0];
-        var vtx2 = topf.Vertices().OrderBy(new Axis(new Point3D(0, 0, 0), new Vector3D(-1, -0.5, 0)))[^1];
+        var topf = ex19.Faces().OrderBy(Axis3D.ZAxis).Last();
+        var vtx = topf.Vertices().GroupBy(Axis3D.XAxis)[^1][0];
+        var vtx2 = topf.Vertices().OrderBy(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(-1, -0.5, 0)))[^1];
         var circle = new Circle(length / 8);
-        var sk2 = new Translation(vtx.X, vtx.Y) * circle + new Translation(vtx2.X, vtx2.Y) * circle;
+        var sk2 = Placement.Translation(vtx.X, vtx.Y) * circle + Placement.Translation(vtx2.X, vtx2.Y) * circle;
         ex19 -= Extrude(sk2, thickness).Value;
         return ex19;
     }
@@ -281,7 +281,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex20()
     {
         Shape ex20 = new Box(Length, Width, Thickness);
-        var plane = new Plane(ex20.Faces().OrderBy(Axis.X).First()).Offset(2 * Thickness);
+        var plane = Frame3D.Of(ex20.Faces().OrderBy(Axis3D.XAxis).First()).Offset(2 * Thickness);
         ex20 += Extrude(plane * new Circle(Width / 3), Width).Value;
         return ex20;
     }
@@ -291,7 +291,7 @@ public class IntroductoryExamplesTests
     {
         double width = 10.0, length = 60.0;
         Shape ex21 = Extrude(new Circle(width / 2), length).Value;
-        var plane = new Plane(ex21.Center(), zDirection: new Vector3D(-1, 0, 0));
+        var plane = Frame3D.At(ex21.Center(), zDirection: new Vector3D(-1, 0, 0));
         ex21 += plane * Extrude(new Circle(width / 2), length).Value;
         return ex21;
     }
@@ -300,9 +300,9 @@ public class IntroductoryExamplesTests
     private static Shape Ex22()
     {
         Shape ex22 = new Box(Length, Width, Thickness);
-        var plane = new Plane(ex22.Faces().GroupBy(Axis.Z)[0][0]) * new Rot(0, 50, 0);
-        var holes = new Sketch().Add(new GridLocations(Length / 4, Width / 4, 2, 2)
-            .Select(loc => (Shape)(new Location(plane) * loc * new Circle(Thickness / 4)))).Value;
+        var plane = Placement.FromFrame(Frame3D.Of(ex22.Faces().GroupBy(Axis3D.ZAxis)[0][0])) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(50), Angle.FromDegrees(0));
+        var holes = new Sketch().Add(new GridPlacements(Length / 4, Width / 4, 2, 2)
+            .Select(loc => (Shape)(plane * loc * new Circle(Thickness / 4)))).Value;
         ex22 -= Extrude(holes, -100, new ModelExtrudeOptions { BothDirections = true }).Value;
         return ex22;
     }
@@ -313,16 +313,16 @@ public class IntroductoryExamplesTests
         var l1 = new Polyline(new Point3D(-25, 35, 0), new Point3D(-25, 0, 0), new Point3D(-20, 0, 0), new Point3D(-20, 5, 0), new Point3D(-15, 10, 0), new Point3D(-15, 35, 0));
         var l2 = new Line(l1.PositionAt(1), l1.PositionAt(0));
         Shape sk23 = MakeFace([l1, l2]).Value;
-        sk23 += new Translation(0, 35) * new Circle(25);
-        sk23 = Plane.XZ * Split(sk23, bisectBy: Plane.ZY).Value;
-        return Revolve(sk23, Axis.Z).Value;
+        sk23 += Placement.Translation(0, 35) * new Circle(25);
+        sk23 = Frame3D.XZ * Split(sk23, bisectBy: Frame3D.ZY).Value;
+        return Revolve(sk23, Axis3D.ZAxis).Value;
     }
 
     // 24. Lofts
     private static Shape Ex24()
     {
         Shape ex24 = new Box(Length, Length, Thickness);
-        var plane = new Plane(ex24.Faces().OrderBy(Axis.Z).Last());
+        var plane = Frame3D.Of(ex24.Faces().OrderBy(Axis3D.ZAxis).Last());
         var faces = new Sketch().Add([plane * new Circle(Length / 3), plane.Offset(Length / 2) * new Rectangle(Length / 6, Width / 6)]).Value;
         ex24 += Loft([faces]).Value;
         return ex24;
@@ -333,8 +333,8 @@ public class IntroductoryExamplesTests
     {
         double rad = 50, offs = 10;
         var sk1 = new RegularPolygon(rad, 5);
-        var sk2 = Offset(Plane.XY.Offset(15) * new RegularPolygon(rad, 5), offs).Value;
-        var sk3 = Offset(Plane.XY.Offset(30) * new RegularPolygon(rad, 5), offs, new ModelOffsetOptions { Join = JoinKind.Intersection }).Value;
+        var sk2 = Offset(Frame3D.XY.Offset(15) * new RegularPolygon(rad, 5), offs).Value;
+        var sk3 = Offset(Frame3D.XY.Offset(30) * new RegularPolygon(rad, 5), offs, new ModelOffsetOptions { Join = JoinKind.Intersection }).Value;
         var sk25 = new Sketch().Add([sk1, sk2, sk3]).Value;
         return Extrude(sk25, 1).Value;
     }
@@ -344,7 +344,7 @@ public class IntroductoryExamplesTests
     {
         double wall = 2.0;
         Shape ex26 = new Box(Length, Width, Thickness);
-        var topf = ex26.Faces().OrderBy(Axis.Z).Last();
+        var topf = ex26.Faces().OrderBy(Axis3D.ZAxis).Last();
         return Offset(ex26, -wall, new ModelOffsetOptions { Openings = [topf] }).Value;
     }
 
@@ -352,9 +352,9 @@ public class IntroductoryExamplesTests
     private static Shape Ex27()
     {
         Shape ex27 = new Box(Length, Width, Thickness);
-        var sk27 = new Plane(ex27.Faces().OrderBy(Axis.Z).First()) * new Circle(Width / 4);
+        var sk27 = Frame3D.Of(ex27.Faces().OrderBy(Axis3D.ZAxis).First()) * new Circle(Width / 4);
         ex27 -= Extrude(sk27, -Thickness).Value;
-        return Split(ex27, new Plane(ex27.Faces().OrderBy(Axis.Y).Last()).Offset(-Width / 2)).Value;
+        return Split(ex27, Frame3D.Of(ex27.Faces().OrderBy(Axis3D.YAxis).Last()).Offset(-Width / 2)).Value;
     }
 
     // 28. Locating features based on faces
@@ -363,7 +363,7 @@ public class IntroductoryExamplesTests
         double width = 80.0, thickness = 10.0;
         var tmp28 = Extrude(new RegularPolygon(width / 4, 3), thickness).Value;
         Shape ex28 = new Sphere(width / 2);
-        foreach (var p in tmp28.Faces().GroupBy(Axis.Z)[1].Select(f => new Plane(f)))
+        foreach (Frame3D p in tmp28.Faces().GroupBy(Axis3D.ZAxis)[1].Select(f => Frame3D.Of(f)))
             ex28 -= p * new Hole(thickness / 2, depth: width);
         return ex28;
     }
@@ -380,9 +380,9 @@ public class IntroductoryExamplesTests
         var sk29 = MakeFace(ln29).Value;
         Shape ex29 = Extrude(sk29, -(h + b)).Value;
         ex29 = Fillet(ex29, ex29.Edges(), radius: w / 6).Value;
-        var neck = new Plane(ex29.Faces().OrderBy(Axis.Z).Last()) * new Circle(t);
+        var neck = Frame3D.Of(ex29.Faces().OrderBy(Axis3D.ZAxis).Last()) * new Circle(t);
         ex29 += Extrude(neck, n).Value;
-        var necktopf = ex29.Faces().OrderBy(Axis.Z).Last();
+        var necktopf = ex29.Faces().OrderBy(Axis3D.ZAxis).Last();
         return Offset(ex29, -b, new ModelOffsetOptions { Openings = [necktopf] }).Value;
     }
 
@@ -399,9 +399,9 @@ public class IntroductoryExamplesTests
     private static Shape Ex31()
     {
         double a = 80.0, b = 5.0;
-        Shape ex31 = new Rot(z: 30) * new RegularPolygon(3 * b, 6);
-        var cell = new RegularPolygon(b, 4) + new GridLocations(3 * b, 3 * b, 2, 2).Select(loc => (Shape)(loc * new RegularPolygon(b, 3)));
-        ex31 += new PolarLocations(a / 2, 6).Select(loc => (Shape)(loc * cell));
+        Shape ex31 = Placement.Rotation(z: Angle.FromDegrees(30)) * new RegularPolygon(3 * b, 6);
+        var cell = new RegularPolygon(b, 4) + new GridPlacements(3 * b, 3 * b, 2, 2).Select(loc => (Shape)(loc * new RegularPolygon(b, 3)));
+        ex31 += new PolarPlacements(a / 2, 6).Select(loc => (Shape)(loc * cell));
         return Extrude(ex31, 3).Value;
     }
 
@@ -410,7 +410,7 @@ public class IntroductoryExamplesTests
     {
         double a = 80.0, b = 10.0, c = 1.0;
         Shape sk = new RegularPolygon(2 * b, 6, rotation: Angle.FromDegrees(30));
-        sk += new PolarLocations(a / 2, 6).Select(loc => (Shape)(loc * new RegularPolygon(b, 4)));
+        sk += new PolarPlacements(a / 2, 6).Select(loc => (Shape)(loc * new RegularPolygon(b, 4)));
         return new Part().Add(sk.Faces().Select((face, idx) => (Shape)Extrude(face, c + 3 * idx).Value)).Value;
     }
 
@@ -418,15 +418,15 @@ public class IntroductoryExamplesTests
     private static Shape Ex33()
     {
         double a = 80.0, b = 5.0, c = 1.0;
-        static Shape Square(double rad, Location loc) => loc * new RegularPolygon(rad, 4);
-        return new Part().Add(new PolarLocations(a / 2, 6).Select((loc, i) => (Shape)Extrude(Square(b + 2 * i, loc), c + 2 * i).Value)).Value;
+        static Shape Square(double rad, Placement loc) => loc * new RegularPolygon(rad, 4);
+        return new Part().Add(new PolarPlacements(a / 2, 6).Select((loc, i) => (Shape)Extrude(Square(b + 2 * i, loc), c + 2 * i).Value)).Value;
     }
 
     // 35. Slots
     private static Shape Ex35()
     {
         Shape ex35 = new Box(Length, Length, Thickness);
-        var plane = new Plane(ex35.Faces().OrderBy(Axis.Z).Last());
+        var plane = Frame3D.Of(ex35.Faces().OrderBy(Axis3D.ZAxis).Last());
         Shape sk = new SlotCenterToCenter(Width / 2, 10);
         var ln = new RadiusArc(new Point3D(-Width / 2, 0, 0), new Point3D(0, Width / 2, 0), Width / 2);
         sk += new SlotCurve(ln.Edges()[0], Thickness);
@@ -440,8 +440,8 @@ public class IntroductoryExamplesTests
     private static Shape Ex36()
     {
         double rad = 6, rev = 50;
-        var sk36 = new Translation(0, rev) * new Circle(rad);
-        Shape ex36 = Revolve(sk36, Axis.X, angle: Angle.FromDegrees(180)).Value;
+        var sk36 = Placement.Translation(0, rev) * new Circle(rad);
+        Shape ex36 = Revolve(sk36, Axis3D.XAxis, angle: Angle.FromDegrees(180)).Value;
         var sk36b = new Rectangle(rad, rev);
         ex36 += Extrude(sk36b, Until.Next, ex36).Value;
         return ex36;
@@ -451,9 +451,9 @@ public class IntroductoryExamplesTests
     private static Shape Ex37()
     {
         var sk1 = new Rectangle(1, 2, align: new Alignment(Align.Center, Align.Minimum));
-        var origin = sk1.Vertices().GroupBy(Axis.Y)[0].OrderBy(Axis.X)[0];
-        var sk2 = Plane.XY.ShiftOrigin(origin) * new Circle(1);
-        var sk3 = new Plane(new Point3D(0.5, 2, 0)) * new Ellipse(0.5, 1);
+        var origin = sk1.Vertices().GroupBy(Axis3D.YAxis)[0].OrderBy(Axis3D.XAxis)[0];
+        var sk2 = Frame3D.XY.ShiftOrigin(origin) * new Circle(1);
+        var sk3 = Frame3D.At(new Point3D(0.5, 2, 0)) * new Ellipse(0.5, 1);
         return Extrude(new Sketch().Add([sk1, sk2, sk3]).Value, 1).Value;
     }
 
@@ -461,9 +461,9 @@ public class IntroductoryExamplesTests
     private static Shape Ex38()
     {
         double length = 24, width = 8, height = 4, spacing = 30;
-        var aboutAxis = new Box(length, width, height).Rotated(new Axis(new Point3D(-length / 2, -width / 2, 0), new Vector3D(0, 0, 1)), Angle.FromDegrees(20));
-        var withConstructor = new Translation(y: spacing) * new Box(length, width, height, rotation: new Rotation(0, 0, 40));
-        var withLocation = new Translation(y: 2 * spacing) * new Rot(z: 60) * new Box(length, width, height);
+        var aboutAxis = new Box(length, width, height).Rotated(Axis3D.Through(new Point3D(-length / 2, -width / 2, 0), new Vector3D(0, 0, 1)), Angle.FromDegrees(20));
+        var withConstructor = Placement.Translation(y: spacing) * new Box(length, width, height, placement: Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(40)));
+        var withLocation = Placement.Translation(y: 2 * spacing) * Placement.Rotation(z: Angle.FromDegrees(60)) * new Box(length, width, height);
         return new Part().Add([aboutAxis, withConstructor, withLocation]).Value;
     }
 }

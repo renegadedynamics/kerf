@@ -134,7 +134,7 @@ internal static class Scenarios
         ["validate"] = () => Nested(Limit).Validate().IsValid ? "ok" : "invalid",
         ["transform"] = () => Outcome(Nested(Limit).Transformed(Transform3D.Translation(new Vector3D(1, 0, 0)))),
         ["transform-copy"] = () => Outcome(Nested(Limit).Transformed(Transform3D.Translation(new Vector3D(1, 0, 0)), true)),
-        ["mirror"] = () => Outcome(Nested(Limit).Mirrored(Frame3D.World)),
+        ["mirror"] = () => Outcome(Nested(Limit).Mirrored(Frame3D.XY)),
         ["scale"] = () => Outcome(Nested(Limit).Scaled(2, new Point3D(0, 0, 0))),
         ["fuse"] = () => Outcome(BooleanOperations.Fuse(Nested(Limit), Solid.Box(1, 1, 1, new Frame3D(new Point3D(.5, 0, 0), Direction3D.UnitZ)).Value.Shape)),
         ["cut"] = () => Outcome(Nested(Limit).Cut(Solid.Box(1, 1, 1, new Frame3D(new Point3D(.5, 0, 0), Direction3D.UnitZ)).Value.Shape)),

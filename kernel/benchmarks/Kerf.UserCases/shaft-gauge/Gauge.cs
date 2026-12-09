@@ -11,6 +11,7 @@ using Kerf;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using static Kerf.Modeling.Operations;
+using Kerf.Topology;
 
 namespace Renegade.ShaftGauge;
 
@@ -79,7 +80,7 @@ public static class Gauge
     {
         Sketch hexagon = new RegularPolygon(ACROSS_FLATS / 2 / Math.Cos(Math.PI / 6), 6);   // flats face ±Y
         Part g = Extrude(hexagon, T).Ok("hexagon");
-        g = Fillet(g, g.Edges().ParallelTo(Axis.Z), CORNER_R).Ok("corners");
+        g = Fillet(g, g.Edges().ParallelTo(Axis3D.ZAxis), CORNER_R).Ok("corners");
 
         var mouths = new List<Point3D>();
         for (int i = 0; i < Sizes.Count; i++)
@@ -89,18 +90,18 @@ public static class Gauge
             var angle = Math.Atan2(u.Y, u.X) * 180 / Math.PI;
             var seat = Seat(i);
             var len = STRAIGHT + 5;   // out past the edge
-            g -= new Translation(seat.X, seat.Y, T / 2) * new Cylinder(r, T + 2);
-            g -= new Translation(seat + u * (len / 2) + new Vector3D(0, 0, T / 2)) * new Rotation(0, 0, angle) * new Box(len, 2 * r, T + 2);
+            g -= Placement.Translation(seat.X, seat.Y, T / 2) * new Cylinder(r, T + 2);
+            g -= Placement.At(seat + u * (len / 2) + new Vector3D(0, 0, T / 2)) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(angle)) * new Box(len, 2 * r, T + 2);
             mouths.Add(seat + u * STRAIGHT + across * r);
             mouths.Add(seat + u * STRAIGHT - across * r);
         }
-        var mouthEdges = g.Edges().ParallelTo(Axis.Z)
+        var mouthEdges = g.Edges().ParallelTo(Axis3D.ZAxis)
             .Where(e => mouths.Any(m => Math.Abs(e.Center().X - m.X) < 1e-3 && Math.Abs(e.Center().Y - m.Y) < 1e-3)).ToShapeList();
         if (mouthEdges.Count != 2 * Sizes.Count)
             throw new InvalidOperationException($"found {mouthEdges.Count} mouth edges, not {2 * Sizes.Count}");
         g = Fillet(g, mouthEdges, MOUTH_R).Ok("mouths");
 
-        var faces = g.Faces().OrderBy(Axis.Z).ToList();
+        var faces = g.Faces().OrderBy(Axis3D.ZAxis).ToList();
         var rims = faces[0].Edges().Concat(faces[^1].Edges()).ToShapeList();
         return Chamfer(g, rims, CHAMFER).Ok("chamfer");
     }
@@ -114,7 +115,7 @@ public static class Gauge
     static Part Engraving(string text, double size, Point3D at, double angle)
     {
         var t = MakeText(text, size, "Liberation Sans", fontStyle: Kerf.Fonts.FontStyle.Bold).Ok($"text {text}");
-        Sketch placed = new Translation(at.X, at.Y, T) * new Rotation(0, 0, angle) * (Sketch)t;
+        Sketch placed = Placement.Translation(at.X, at.Y, T) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(angle)) * (Sketch)t;
         return Extrude(placed, -LABEL_DEPTH).Ok($"engrave {text}");
     }
 

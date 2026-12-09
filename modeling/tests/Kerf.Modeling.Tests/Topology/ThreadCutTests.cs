@@ -214,7 +214,7 @@ public class ThreadCutTests
     public void A_sphere_a_hair_off_the_cut_through_its_middle_loses_its_half()
     {
         const double r = 25, y = 1e-5;
-        Part sphere = new Sphere(r).Moved(new Location(new Vector3D(0, y, 0)));
+        Part sphere = new Sphere(r).Moved(Placement.Translation(new Vector3D(0, y, 0)));
         Result<Part> made = sphere.Subtract(new Box(120, 60, 120, align: new Alignment(Align.Center, Align.Minimum, Align.Center)).Shape);
         double expected = 4.0 / 3 * Math.PI * r * r * r - Math.PI * (r + y) * (r + y) * (3 * r - (r + y)) / 3;
         if (!made.TryGetValue(out Part? cut))
@@ -241,7 +241,7 @@ public class ThreadCutTests
     public void A_sphere_near_the_cut_through_its_middle_is_judged_right_when_it_is(double y)
     {
         const double r = 25;
-        Shape sphere = new Sphere(r).Moved(new Location(new Vector3D(0, y, 0))).Shape;
+        Shape sphere = new Sphere(r).Moved(Placement.Translation(new Vector3D(0, y, 0))).Shape;
         Shape box = new Box(120, 60, 120, align: new Alignment(Align.Center, Align.Minimum, Align.Center)).Shape;
         double expected = 4.0 / 3 * Math.PI * r * r * r - Math.PI * (r + y) * (r + y) * (3 * r - (r + y)) / 3;
         Result<ShapeWithHistory<Shape>> raw = BooleanOperations.Cut([sphere], [box], new BooleanOptions { CheckResult = false });

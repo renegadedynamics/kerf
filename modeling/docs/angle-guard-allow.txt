@@ -1,23 +1,6 @@
-# The numbers in a public angle's place that aren't angles, or are angles another unit removes (unit ANG, decision 41006).
+# The numbers in a public angle's place that aren't angles (unit ANG, decision 41006); R2 removed the twins' entries.
 # One member a line, as AngleGuardTests prints it (Type.Member, or Type.Member(parameter)), a tab, then the reason.
 # An entry whose member no longer exists, or is an Angle now, fails the guard: remove it.
-Kerf.Modeling.Axis.IsCoaxial(angularTolerance)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.Axis.IsNormal(angularTolerance)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.Axis.IsOpposite(angularTolerance)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.Axis.IsParallel(angularTolerance)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.Location.Deconstruct(orientation)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.Location.Location(angle)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.Location.Location(orientation)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.Location.Orientation	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.Location.WithOrientation(orientation)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.ModelShapeOperations.Transformed(rotation)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.ModelShapeOperations.WithOrientation(orientation)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.ShapeOperations.Transformed(rotation)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.ShapeOperations.WithOrientation(orientation)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.Plane.Rotated(rotation)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.Rotation.Rotation(angle)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.Rotation.Rotation(angles)	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
-Kerf.Modeling.ShapeExtensions.get_OrientationAngles	R2 deletes: a twin's degree member, replaced by the kernel's Placement, Frame3D or Axis3D in Angle (design-r2)
 Kerf.Modeling.ColorExtensions.CategoricalSet(alpha)	an opacity from 0 to 1, not an angle
 Kerf.Modeling.ColorExtensions.CategoricalSet(alphas)	opacities from 0 to 1, not angles
 Kerf.Modeling.ColorExtensions.Parse(alpha)	an opacity from 0 to 1, not an angle
@@ -25,4 +8,3 @@ Kerf.Modeling.ColorExtensions.Rgb(alpha)	an opacity from 0 to 1, not an angle
 Kerf.Modeling.EdgeExtensions.ParametersWithTangentAngle	the curve parameters (0 to 1) where the tangent has the angle given: not angles
 Kerf.Modeling.ModelExtrudeOptions.DefaultMaxTaperDeviation	a distance in millimetres: how far a tapered solid may stray from the taper
 Kerf.Modeling.ModelExtrudeOptions.MaxTaperDeviation	a distance in millimetres: how far a tapered solid may stray from the taper
-Kerf.Modeling.Axis.IsSkew(tolerance)	R2 deletes: a twin's member; one number is two units (degrees to IsParallel, a distance for the offset and coplanarity): R2 must split it into an angle and a distance, or make it linear only

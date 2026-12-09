@@ -15,7 +15,7 @@ public class PlainValueSelectorTests
     private static readonly Part Holed = new Box(20, 10, 4) - new Cylinder(2, 10);
 
     private static readonly Shape Part =
-        Ops.Fillet(Holed, Holed.Edges().GroupBy(Axis.Z).Last().Where(GeometryKind.Line), 1).Value;
+        Ops.Fillet(Holed, Holed.Edges().GroupBy(Axis3D.ZAxis).Last().Where(GeometryKind.Line), 1).Value;
 
     [Theory]
     [InlineData(GeometryKind.Line)]

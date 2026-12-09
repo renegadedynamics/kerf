@@ -91,17 +91,17 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
         }
 
         tools.Add(new Cylinder(CoreRadius, P / 2 - CoreBottom, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
-            .Moved(new Location(new Vector3D(0, 0, CoreBottom))).Shape);
+            .Moved(Placement.Translation(new Vector3D(0, 0, CoreBottom))).Shape);
         if (!Through)
         {
             tools.Add(new Cylinder(RMinor - Hair, BoreTop + Length, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
-                .Moved(new Location(new Vector3D(0, 0, -Length))).Shape);
+                .Moved(Placement.Translation(new Vector3D(0, 0, -Length))).Shape);
         }
 
         if (Coned)
         {
             tools.Add(new Cone(Tip, ConeTop, ConeHeight, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
-                .Moved(new Location(new Vector3D(0, 0, Low))).Shape);
+                .Moved(Placement.Translation(new Vector3D(0, 0, Low))).Shape);
         }
 
         return tools;
@@ -154,7 +154,7 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
 
         Face end = Face.Make(Wire.MakePolygon(profile.Select(p => new Point3D(p.R, 0, centre + p.Z))));
         faces.Add(end);
-        faces.Add(end.Moved(new Location(new Vector3D(0, 0, Turns * Lead))));
+        faces.Add(((Face)end.Moved(Placement.Translation(new Vector3D(0, 0, Turns * Lead)))));
         return Solid.Make(Shell.Make(faces, 1e-6));
     }
 

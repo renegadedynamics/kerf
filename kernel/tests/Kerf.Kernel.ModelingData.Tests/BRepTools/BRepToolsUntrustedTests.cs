@@ -39,6 +39,17 @@ public class BRepToolsUntrustedTests
     private const string Identity = "1 0 0 0 0 1 0 0 0 0 1 0\n";
 
     [Fact]
+    public void A_reference_without_its_location_is_rejected()
+    {
+        // Data cut after the root's orientation and index: its location can't be read, so it isn't taken as the identity
+        // (decision 45010); with its location it reads
+        string vertex = V3 + "Locations 0\n" + NoGeometry + "\nTShapes 1\nVe\n1e-07\n0 0 0\n0 0\n\n0101101\n*\n\n";
+        Assert.Equal(ShapeKind.Vertex, Read(vertex + "+1 0\n").Type);
+        Rejects(vertex + "+1 ");
+        Rejects(vertex + "+1");
+    }
+
+    [Fact]
     public void Counts_beyond_the_input_are_rejected_before_allocating()
     {
         Rejects(V3 + "Locations 2000000000\n");

@@ -40,7 +40,7 @@ public class FailureSurfaceTests
     [Fact]
     public void Each_kind_of_misuse_is_the_exception_dotnet_would_throw()
     {
-        KernelAssert.Throws<ArgumentException>(() => new Circle3D(Frame3D.World, -1));
+        KernelAssert.Throws<ArgumentException>(() => new Circle3D(Frame3D.XY, -1));
         Assert.Throws<InvalidOperationException>(() => new Vector3D(0, 0, 0).Normalized());
         Assert.Throws<InvalidOperationException>(() => default(Shape).Type);
         KernelAssert.Throws<ArgumentException>(() => new TrimmedCurve3D(new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), double.NaN, 1));
@@ -128,26 +128,26 @@ public class FailureSurfaceTests
         {
             var points = new[] { new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0), new Point3D(0, 1, 1) };
             Solid box = Solid.Box(1, 2, 3).Value.Shape;
-            var circle = new CircleCurve3D(Frame3D.World, 2);
-            var plane = new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.World)));
+            var circle = new CircleCurve3D(Frame3D.XY, 2);
+            var plane = new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY)));
             var bezier2D = new BezierCurve2D([new Point2D(0, 0), new Point2D(1, 1), new Point2D(2, 0)]);
             var bezierSurface = new BezierSurface(new Grid<Point3D>(new Point3D[] { new(0, 0, 0), new(0, 1, 0), new(1, 0, 0), new(1, 1, 0) }, 2, 2));
             var seeds = new object?[]
             {
                 new Point3D(1, 2, 3), new Vector3D(1, 2, 3), new Direction3D(0, 0, 1), new Point2D(1, 2), new Vector2D(1, 2), new Direction2D(1, 0),
-                Axis3D.ZAxis, Frame3D.World, Transform3D.Identity, Transform2D.Identity,
-                new Circle3D(Frame3D.World, 2), new Ellipse3D(Frame3D.World, 3, 2), new Hyperbola3D(Frame3D.World, 3, 2), new Parabola3D(Frame3D.World, 2),
-                new Plane3D(new CoordinateSystem(Frame3D.World)), new Cylinder3D(new CoordinateSystem(Frame3D.World), 2), new Sphere3D(new CoordinateSystem(Frame3D.World), 2), new Torus3D(new CoordinateSystem(Frame3D.World), 3, 1), new Cone3D(new CoordinateSystem(Frame3D.World), Angle.FromRadians(0.3), 2),
-                new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), new CircleCurve3D(Frame3D.World, 2),
+                Axis3D.ZAxis, Frame3D.XY, Transform3D.Identity, Transform2D.Identity,
+                new Circle3D(Frame3D.XY, 2), new Ellipse3D(Frame3D.XY, 3, 2), new Hyperbola3D(Frame3D.XY, 3, 2), new Parabola3D(Frame3D.XY, 2),
+                new Plane3D(new CoordinateSystem(Frame3D.XY)), new Cylinder3D(new CoordinateSystem(Frame3D.XY), 2), new Sphere3D(new CoordinateSystem(Frame3D.XY), 2), new Torus3D(new CoordinateSystem(Frame3D.XY), 3, 1), new Cone3D(new CoordinateSystem(Frame3D.XY), Angle.FromRadians(0.3), 2),
+                new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), new CircleCurve3D(Frame3D.XY, 2),
                 BSplineCurve3D.Interpolate(points).Value,
-                new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.World))), new CylindricalSurface(new CoordinateSystem(Frame3D.World), 2),
+                new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), new CylindricalSurface(new CoordinateSystem(Frame3D.XY), 2),
                 box, (Shape)box, box.AllFaces()[0], box.AllEdges()[0], box.AllVertices()[0], box.AllWires()[0], box.AllShells()[0],
                 points, new[] { box.AllEdges()[0] }, new[] { box.AllFaces()[0] }, new[] { 1.0, 2.0 }, new[] { 1, 2 },
-                new EllipseCurve3D(Frame3D.World, 3, 2), new HyperbolaCurve3D(Frame3D.World, 3, 2), new ParabolaCurve3D(Frame3D.World, 2),
+                new EllipseCurve3D(Frame3D.XY, 3, 2), new HyperbolaCurve3D(Frame3D.XY, 3, 2), new ParabolaCurve3D(Frame3D.XY, 2),
                 new BezierCurve3D(points), new TrimmedCurve3D(circle, 0, 1), new OffsetCurve3D(circle, 1, new Direction3D(0, 0, 1)),
                 new LineCurve2D(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0))), new CircleCurve2D(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 2), new EllipseCurve2D(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 3, 2), new HyperbolaCurve2D(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 3, 2), new ParabolaCurve2D(new Axis2D(new Point2D(0, 0), new Direction2D(1, 0)), 2),
                 bezier2D, new BSplineCurve2D([new Point2D(0, 0), new Point2D(1, 1)], [0, 1], [2, 2], 1), new TrimmedCurve2D(bezier2D, 0.1, 0.9), new OffsetCurve2D(bezier2D, 0.1),
-                new ConicalSurface(new CoordinateSystem(Frame3D.World), Angle.FromRadians(0.3), 2), new SphericalSurface(new CoordinateSystem(Frame3D.World), 2), new ToroidalSurface(new CoordinateSystem(Frame3D.World), 3, 1), bezierSurface,
+                new ConicalSurface(new CoordinateSystem(Frame3D.XY), Angle.FromRadians(0.3), 2), new SphericalSurface(new CoordinateSystem(Frame3D.XY), 2), new ToroidalSurface(new CoordinateSystem(Frame3D.XY), 3, 1), bezierSurface,
                 new ExtrusionSurface(circle, new Direction3D(0, 0, 1)), new RevolutionSurface(new LineCurve3D(new Point3D(1, 0, 0), new Direction3D(0, 0, 1)), Axis3D.ZAxis),
                 new OffsetSurface(plane, 1), new TrimmedSurface(plane, 0, 1, 0, 1),
                 Kerf.Meshing.Mesher.Mesh(box).Value, Kerf.Exchange.ModelNode.Part(box),

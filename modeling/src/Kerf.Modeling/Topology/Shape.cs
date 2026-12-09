@@ -44,7 +44,7 @@ public static partial class ShapeExtensions
             return emptyA || emptyB ? emptyA && emptyB : a.IsSame(b);
         }
 
-        /// <summary>The kind of shape and its place, for debugging and messages: <c>Solid at Location(…)</c>, and for a vertex <c>Vertex(1, 2, 3)</c>.</summary>
+        /// <summary>The kind of shape and its place, for debugging and messages: <c>Solid at Placement(…)</c>, and for a vertex <c>Vertex(1, 2, 3)</c>.</summary>
         public string Describe() => ShapeExtensions.DescribeOf(self.AsShape(), typeof(TSelf));
     }
 
@@ -78,20 +78,20 @@ public static partial class ShapeExtensions
             return $"{name}()";
         if (shape.IsVertex() && shape.TryAs(out Vertex vertex))
             return $"Vertex({Formatting.Number(vertex.X)}, {Formatting.Number(vertex.Y)}, {Formatting.Number(vertex.Z)})";
-        return $"{name} at {new Location(shape.Placement)}";
+        return $"{name} at {shape.Placement}";
     }
 
     /// <summary>A vertex at the point.</summary>
     public static Shape ShapeOf(Point3D point) => Vertex.Make(point);
 
-    /// <summary>A vertex at the location's position.</summary>
-    public static Shape ShapeOf(Location location) => Vertex.Make(location.Origin);
+    /// <summary>A vertex at the placement's position.</summary>
+    public static Shape ShapeOf(Placement placement) => Vertex.Make(placement.Origin);
 
     /// <summary>An edge along the axis.</summary>
-    public static Shape ShapeOf(Axis axis) => Edge.FromAxis(axis);
+    public static Shape ShapeOf(Axis3D axis) => Edge.FromAxis(axis);
 
     /// <summary>A face on the plane.</summary>
-    public static Shape ShapeOf(Plane plane) => Face.FromPlane(plane);
+    public static Shape ShapeOf(Frame3D frame) => Face.FromPlane(frame);
 
     /// <summary>The shape equivalent of what <c>Intersect</c> was given: one of the forms of <c>ShapeOf</c>.</summary>
     /// <exception cref="ArgumentException">It has no shape equivalent.</exception>
@@ -99,9 +99,9 @@ public static partial class ShapeExtensions
     {
         IShape s => s.AsShape(),
         Point3D v => ShapeOf(v),
-        Location l => ShapeOf(l),
-        Axis a => ShapeOf(a),
-        Plane p => ShapeOf(p),
+        Placement l => ShapeOf(l),
+        Axis3D a => ShapeOf(a),
+        Frame3D p => ShapeOf(p),
         _ => throw new ArgumentException($"{obj.GetType().Name} has no shape equivalent"),
     };
 

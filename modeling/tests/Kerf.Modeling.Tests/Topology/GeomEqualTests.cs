@@ -60,7 +60,7 @@ public class EdgeGeomEqualCircleTests
     {
         // Two circles with same radius/endpoints but different center/axis
         var f1 = Ops.MakeFace(new RadiusArc(new Point3D(5, 0, 0), new Point3D(-5, 0, 0), 15) + new Line(new Point3D(5, 0, 0), new Point3D(-5, 0, 0))).Value;
-        var p1 = Ops.Revolve(f1, Axis.X, Angle.FromDegrees(90)).Value;
+        var p1 = Ops.Revolve(f1, Axis3D.XAxis, Angle.FromDegrees(90)).Value;
         var circles = p1.Edges().Where(GeometryKind.Circle);
         Assert.Equal(2, circles.Count);
         var value1 = circles[0];
@@ -103,31 +103,31 @@ public class EdgeGeomEqualCircleTests
     {
         // Circles with same radius but different center location
         var e1 = Edge.MakeCircle(10);
-        var e2 = Edge.MakeCircle(10).Located(new Location(new Point3D(5, 0, 0)));
+        var e2 = (Edge)Edge.MakeCircle(10).Located(Placement.At(new Point3D(5, 0, 0)));
         Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
     public void SameLocation()
     {
-        var e1 = Edge.MakeCircle(10).Located(new Location(new Point3D(5, 5, 0)));
-        var e2 = Edge.MakeCircle(10).Located(new Location(new Point3D(5, 5, 0)));
+        var e1 = (Edge)Edge.MakeCircle(10).Located(Placement.At(new Point3D(5, 5, 0)));
+        var e2 = (Edge)Edge.MakeCircle(10).Located(Placement.At(new Point3D(5, 5, 0)));
         Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
     public void DifferentAxis()
     {
-        var e1 = Edge.MakeCircle(10, plane: Plane.XY);
-        var e2 = Edge.MakeCircle(10, plane: Plane.XZ);
+        var e1 = Edge.MakeCircle(10, plane: Frame3D.XY);
+        var e2 = Edge.MakeCircle(10, plane: Frame3D.XZ);
         Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
     public void SameAxis()
     {
-        var e1 = Edge.MakeCircle(10, plane: Plane.YZ);
-        var e2 = Edge.MakeCircle(10, plane: Plane.YZ);
+        var e1 = Edge.MakeCircle(10, plane: Frame3D.YZ);
+        var e2 = Edge.MakeCircle(10, plane: Frame3D.YZ);
         Assert.True(e1.IsGeometricallyEqual(e2));
     }
 }
@@ -155,38 +155,38 @@ public class EdgeGeomEqualEllipseTests
     public void DifferentLocation()
     {
         var e1 = Edge.MakeEllipse(10, 5);
-        var e2 = Edge.MakeEllipse(10, 5).Located(new Location(new Point3D(5, 0, 0)));
+        var e2 = (Edge)Edge.MakeEllipse(10, 5).Located(Placement.At(new Point3D(5, 0, 0)));
         Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
     public void SameLocation()
     {
-        var e1 = Edge.MakeEllipse(10, 5).Located(new Location(new Point3D(5, 5, 0)));
-        var e2 = Edge.MakeEllipse(10, 5).Located(new Location(new Point3D(5, 5, 0)));
+        var e1 = (Edge)Edge.MakeEllipse(10, 5).Located(Placement.At(new Point3D(5, 5, 0)));
+        var e2 = (Edge)Edge.MakeEllipse(10, 5).Located(Placement.At(new Point3D(5, 5, 0)));
         Assert.True(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
     public void DifferentAxis()
     {
-        var e1 = Edge.MakeEllipse(10, 5, plane: Plane.XY);
-        var e2 = Edge.MakeEllipse(10, 5, plane: Plane.XZ);
+        var e1 = Edge.MakeEllipse(10, 5, plane: Frame3D.XY);
+        var e2 = Edge.MakeEllipse(10, 5, plane: Frame3D.XZ);
         Assert.False(e1.IsGeometricallyEqual(e2));
     }
 
     [Fact]
     public void SameAxis()
     {
-        var e1 = Edge.MakeEllipse(10, 5, plane: Plane.YZ);
-        var e2 = Edge.MakeEllipse(10, 5, plane: Plane.YZ);
+        var e1 = Edge.MakeEllipse(10, 5, plane: Frame3D.YZ);
+        var e2 = Edge.MakeEllipse(10, 5, plane: Frame3D.YZ);
         Assert.True(e1.IsGeometricallyEqual(e2));
     }
 }
 
 public class EdgeGeomEqualHyperbolaTests
 {
-    private static Edge Hyperbola(double xRadius, double yRadius, Plane? plane = null) =>
+    private static Edge Hyperbola(double xRadius, double yRadius, Frame3D? plane = null) =>
         Edge.MakeHyperbola(xRadius, yRadius, plane: plane, startAngle: Angle.FromDegrees(-45), endAngle: Angle.FromDegrees(45));
 
     [Fact]
@@ -206,22 +206,22 @@ public class EdgeGeomEqualHyperbolaTests
 
     [Fact]
     public void DifferentLocation() =>
-        Assert.False(Hyperbola(10, 5).IsGeometricallyEqual(Hyperbola(10, 5).Located(new Location(new Point3D(5, 0, 0)))));
+        Assert.False(Hyperbola(10, 5).IsGeometricallyEqual(((Edge)Hyperbola(10, 5).Located(Placement.At(new Point3D(5, 0, 0))))));
 
     [Fact]
     public void SameLocation() =>
-        Assert.True(Hyperbola(10, 5).Located(new Location(new Point3D(5, 5, 0))).IsGeometricallyEqual(Hyperbola(10, 5).Located(new Location(new Point3D(5, 5, 0)))));
+        Assert.True(((Edge)Hyperbola(10, 5).Located(Placement.At(new Point3D(5, 5, 0)))).IsGeometricallyEqual(((Edge)Hyperbola(10, 5).Located(Placement.At(new Point3D(5, 5, 0))))));
 
     [Fact]
-    public void DifferentAxis() => Assert.False(Hyperbola(10, 5, Plane.XY).IsGeometricallyEqual(Hyperbola(10, 5, Plane.XZ)));
+    public void DifferentAxis() => Assert.False(Hyperbola(10, 5, Frame3D.XY).IsGeometricallyEqual(Hyperbola(10, 5, Frame3D.XZ)));
 
     [Fact]
-    public void SameAxis() => Assert.True(Hyperbola(10, 5, Plane.YZ).IsGeometricallyEqual(Hyperbola(10, 5, Plane.YZ)));
+    public void SameAxis() => Assert.True(Hyperbola(10, 5, Frame3D.YZ).IsGeometricallyEqual(Hyperbola(10, 5, Frame3D.YZ)));
 }
 
 public class EdgeGeomEqualParabolaTests
 {
-    private static Edge Parabola(double focalLength, Plane? plane = null) =>
+    private static Edge Parabola(double focalLength, Frame3D? plane = null) =>
         Edge.MakeParabola(focalLength, plane: plane, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(60));
 
     [Fact]
@@ -238,17 +238,17 @@ public class EdgeGeomEqualParabolaTests
 
     [Fact]
     public void DifferentLocation() =>
-        Assert.False(Parabola(5).IsGeometricallyEqual(Parabola(5).Located(new Location(new Point3D(5, 0, 0)))));
+        Assert.False(Parabola(5).IsGeometricallyEqual(((Edge)Parabola(5).Located(Placement.At(new Point3D(5, 0, 0))))));
 
     [Fact]
     public void SameLocation() =>
-        Assert.True(Parabola(5).Located(new Location(new Point3D(5, 5, 0))).IsGeometricallyEqual(Parabola(5).Located(new Location(new Point3D(5, 5, 0)))));
+        Assert.True(((Edge)Parabola(5).Located(Placement.At(new Point3D(5, 5, 0)))).IsGeometricallyEqual(((Edge)Parabola(5).Located(Placement.At(new Point3D(5, 5, 0))))));
 
     [Fact]
-    public void DifferentAxis() => Assert.False(Parabola(5, Plane.XY).IsGeometricallyEqual(Parabola(5, Plane.XZ)));
+    public void DifferentAxis() => Assert.False(Parabola(5, Frame3D.XY).IsGeometricallyEqual(Parabola(5, Frame3D.XZ)));
 
     [Fact]
-    public void SameAxis() => Assert.True(Parabola(5, Plane.YZ).IsGeometricallyEqual(Parabola(5, Plane.YZ)));
+    public void SameAxis() => Assert.True(Parabola(5, Frame3D.YZ).IsGeometricallyEqual(Parabola(5, Frame3D.YZ)));
 }
 
 public class EdgeGeomEqualBezierTests
@@ -512,7 +512,7 @@ public class EdgeGeomEqual3DPositioningTests
 {
     [Fact]
     public void SameShapeDifferentZ() =>
-        Assert.False(Edge.MakeCircle(10).IsGeometricallyEqual(Edge.MakeCircle(10).Located(new Location(new Point3D(0, 0, 5)))));
+        Assert.False(Edge.MakeCircle(10).IsGeometricallyEqual(((Edge)Edge.MakeCircle(10).Located(Placement.At(new Point3D(0, 0, 5))))));
 
     [Fact]
     public void LineIn3D() => Assert.True(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 2, 3)).IsGeometricallyEqual(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 2, 3))));
@@ -639,7 +639,7 @@ public class WireGeomEqualTests
         static Wire Make() => Wire.Make(
             [
                 Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)),
-                Edge.MakeCircle(0.5, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)).Located(new Location(new Point3D(1.5, 0, 0))),
+                (Edge)Edge.MakeCircle(0.5, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)).Located(Placement.At(new Point3D(1.5, 0, 0))),
                 Edge.MakeLine(new Point3D(2, 0, 0), new Point3D(3, 0, 0)),
             ]);
         Assert.True(Make().IsGeometricallyEqual(Make()));
@@ -652,13 +652,13 @@ public class WireGeomEqualTests
         var w1 = Wire.Make(
             [
                 Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)),
-                Edge.MakeCircle(0.5, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)).Located(new Location(new Point3D(1.5, 0, 0))),
+                (Edge)Edge.MakeCircle(0.5, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)).Located(Placement.At(new Point3D(1.5, 0, 0))),
             ]);
         // Wire 2: line + different arc (different radius)
         var w2 = Wire.Make(
             [
                 Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)),
-                Edge.MakeCircle(0.6, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)).Located(new Location(new Point3D(1.6, 0, 0))),
+                (Edge)Edge.MakeCircle(0.6, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)).Located(Placement.At(new Point3D(1.6, 0, 0))),
             ]);
         Assert.False(w1.IsGeometricallyEqual(w2));
     }

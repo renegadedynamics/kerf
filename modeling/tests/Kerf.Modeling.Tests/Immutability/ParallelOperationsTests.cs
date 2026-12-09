@@ -29,22 +29,22 @@ public class ParallelOperationsTests
     {
         double size = 40 + 3 * k;
         Part block = new Box(size, 30, 8);
-        Part rounded = Fillet(block, block.Edges().GroupBy(Axis.Z).Last(), 1.5).Value;
-        Part chamfered = Chamfer(rounded, rounded.Edges().GroupBy(Axis.Z).First(), 1).Value;
-        Part plate = chamfered - new GridLocations(size / 2, 15, 2, 2) * new Cylinder(2 + 0.1 * k, 8);
-        Face bottom = plate.Faces().OrderBy(Axis.Z).First();
+        Part rounded = Fillet(block, block.Edges().GroupBy(Axis3D.ZAxis).Last(), 1.5).Value;
+        Part chamfered = Chamfer(rounded, rounded.Edges().GroupBy(Axis3D.ZAxis).First(), 1).Value;
+        Part plate = chamfered - new GridPlacements(size / 2, 15, 2, 2) * new Cylinder(2 + 0.1 * k, 8);
+        Face bottom = plate.Faces().OrderBy(Axis3D.ZAxis).First();
         Part shelled = Offset(plate, -1, new ModelOffsetOptions { Openings = [bottom] }).Value;
 
         Sketch outline = new Rectangle(20, 10) - new Circle(2 + 0.05 * k);
-        Part bar = new Translation(0, 0, 8) * Extrude(outline, 5).Value;
-        Sketch profile = new Location(Plane.XZ) * new Rectangle(3, 4, align: new Alignment(Align.Minimum, Align.Minimum));
-        Part ring = new Translation(size, 0, 0) * Revolve(profile.Moved(new Location(new Vector3D(6, 0, 0))), Axis.Z).Value;
-        Part loft = new Translation(-size, 0, 0) * Loft([new Rectangle(8, 8), new Location(new Vector3D(0, 0, 12 + k)) * new Circle(3)]).Value;
+        Part bar = Placement.Translation(0, 0, 8) * Extrude(outline, 5).Value;
+        Sketch profile = Placement.FromFrame(Frame3D.XZ) * new Rectangle(3, 4, align: new Alignment(Align.Minimum, Align.Minimum));
+        Part ring = Placement.Translation(size, 0, 0) * Revolve(profile.Moved(Placement.Translation(new Vector3D(6, 0, 0))), Axis3D.ZAxis).Value;
+        Part loft = Placement.Translation(-size, 0, 0) * Loft([new Rectangle(8, 8), Placement.Translation(new Vector3D(0, 0, 12 + k)) * new Circle(3)]).Value;
         Curve path = new Spline([new Point3D(0, 0, 0), new Point3D(0, 3, 10), new Point3D(0, 0, 20 + k)], [new Vector3D(0, 0, 1), new Vector3D(0, 0, 1)]);
-        Part swept = new Translation(0, -size, 0) * Sweep(new Circle(1.5), path).Value;
-        Part hull = new Translation(0, size, 0) * new ConvexPolyhedron([new(0, 0, 0), new(6 + k, 0, 0), new(0, 6, 0), new(0, 0, 6), new(4, 4, 4)]);
+        Part swept = Placement.Translation(0, -size, 0) * Sweep(new Circle(1.5), path).Value;
+        Part hull = Placement.Translation(0, size, 0) * new ConvexPolyhedron([new(0, 0, 0), new(6 + k, 0, 0), new(0, 6, 0), new(0, 0, 6), new(4, 4, 4)]);
         Sketch label = new Text($"K{k}", 5, font: "Liberation Sans");
-        Part embossed = Extrude(new Translation(0, 0, 13) * label, 1).Value;
+        Part embossed = Extrude(Placement.Translation(0, 0, 13) * label, 1).Value;
         return shelled + bar + ring + loft + swept + hull + embossed;
     }
 
@@ -115,9 +115,9 @@ public class ParallelOperationsTests
         Func<Part, string>[] uses =
         [
             p => Fingerprint(p),
-            p => Hash(Written(s => Exporters3D.ExportBrep(Fillet(p, p.Edges().GroupBy(Axis.Z).Last(), 0.3).Value, s))),
-            p => Hash(Written(s => Exporters3D.ExportBrep(p - new Translation(5, 5, 0) * new Cylinder(1, 40), s))),
-            p => Hash(Written(s => Exporters3D.ExportBrep(p.Moved(new Location(new Vector3D(1, 2, 3))), s))),
+            p => Hash(Written(s => Exporters3D.ExportBrep(Fillet(p, p.Edges().GroupBy(Axis3D.ZAxis).Last(), 0.3).Value, s))),
+            p => Hash(Written(s => Exporters3D.ExportBrep(p - Placement.Translation(5, 5, 0) * new Cylinder(1, 40), s))),
+            p => Hash(Written(s => Exporters3D.ExportBrep(p.Moved(Placement.Translation(new Vector3D(1, 2, 3))), s))),
             p => p.Faces().Count + " " + p.Edges().Count + " " + p.Area.ToString("R") + " " + p.Center().ToString(),
         ];
         string[] serial = [.. uses.Select(use => use(shared))];
@@ -142,8 +142,8 @@ public class ParallelOperationsTests
             int[] sizes = [40, 50, 60, 70];
             Parallel.ForEach(sizes, new ParallelOptions { MaxDegreeOfParallelism = Threads }, size =>
             {
-                Part plate = new Box(size, 30, 8) - new GridLocations(size / 2.0, 15, 2, 2) * new Cylinder(3, 8);
-                Part part = Fillet(plate, plate.Edges().GroupBy(Axis.Z).Last(), 1.5).Value;
+                Part plate = new Box(size, 30, 8) - new GridPlacements(size / 2.0, 15, 2, 2) * new Cylinder(3, 8);
+                Part part = Fillet(plate, plate.Edges().GroupBy(Axis3D.ZAxis).Last(), 1.5).Value;
                 Exporters3D.ExportStep(part, Path.Combine(folder, $"plate-{size}.step"));
             });
             Result[] written = await Task.WhenAll(sizes.Select(async size =>

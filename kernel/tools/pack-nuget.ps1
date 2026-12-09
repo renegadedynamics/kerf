@@ -358,14 +358,14 @@ if (fromGltf.Faces().Count == 0) throw new Exception("glTF read back no faces");
   # Kerf.Sketching: a rectangle and a slot drawn roughly and solved, the rectangle made a face; the solved numbers'
   # bits are printed, for the script to compare between builds (decision 2482)
   $sketchingTest = @'
-var rectangle = new Kerf.Sketching.ConstrainedSketch(Plane.XY)
+var rectangle = new Kerf.Sketching.ConstrainedSketch(Kerf.Geometry.Frame3D.XY)
     .Line("bottom", new(0, 0), new(38, 1)).Line("right", new(38, 1), new(39, 19))
     .Line("top", new(39, 19), new(1, 21)).Line("left", new(1, 21), new(0, 0))
     .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")
     .Coincident("c3", "top.end", "left.start").Coincident("c4", "left.end", "bottom.start")
     .Horizontal("h1", "bottom").Horizontal("h2", "top").Vertical("v1", "left").Vertical("v2", "right")
     .Length("width", "bottom", 40).Length("height", "left", 20).Fix("origin", "bottom.start");
-var slot = new Kerf.Sketching.ConstrainedSketch(Plane.XY)
+var slot = new Kerf.Sketching.ConstrainedSketch(Kerf.Geometry.Frame3D.XY)
     .Line("bottom", new(1, -4), new(29, -5)).Arc("right", new(31, 1), new(29, -5), new(30, 6))
     .Line("top", new(30, 6), new(0, 4)).Arc("left", new(0, 0), new(0, 4), new(1, -4))
     .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")

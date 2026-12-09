@@ -123,9 +123,9 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             if (mixed.IsEmpty)
                 continue;
             yield return ($"mixed {i}", mixed);
-            yield return ($"mixed {i}, placed", (Face)mixed.Moved(new Location(new Plane(new Point3D(random.NextDouble() * 500, -300, 40), new Vector3D(random.NextDouble() - 0.5, 1, 0), new Vector3D(0.1, 0.2, 1)))));
+            yield return ($"mixed {i}, placed", (Face)mixed.Moved(Placement.FromFrame(Frame3D.At(new Point3D(random.NextDouble() * 500, -300, 40), new Vector3D(random.NextDouble() - 0.5, 1, 0), new Vector3D(0.1, 0.2, 1)))));
             if (i % 5 == 0)
-                yield return ($"mixed {i}, mirrored", mixed.Mirrored(Plane.YZ));
+                yield return ($"mixed {i}, mirrored", mixed.Mirrored(Frame3D.YZ));
         }
 
         // Neighbours nearly on one line, from plainly not to within rounding, and the point of the margin between
@@ -213,7 +213,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             double r = 1 + 3 * random.NextDouble();
             var holes = new List<Wire>
             {
-                ((Wire)Wire.MakeCircle(r).Moved(new Location(new Point3D(-20, 5 * random.NextDouble(), 0)))),
+                ((Wire)Wire.MakeCircle(r).Moved(Placement.At(new Point3D(-20, 5 * random.NextDouble(), 0)))),
                 Wire.MakePolygon([new Point3D(15, -3, 0), new Point3D(19, -3, 0), new Point3D(19, 3, 0), new Point3D(15, 3, 0)]),
             };
             yield return ($"holes {i}", Face.Make(Wire.MakePolygon([new Point3D(-40, -20, 0), new Point3D(40, -20, 0), new Point3D(40, 20, 0), new Point3D(-40, 20, 0)]), holes));
@@ -232,16 +232,16 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             ("hexagon", new RegularPolygon(10, 6)),
             ("rectangle less circle", new Rectangle(40, 30) - new Circle(5)),
             ("circle less rectangle", new Circle(60) - new Rectangle(40, 30)),
-            ("two squares fused, in line", new Rectangle(10, 10) + new Translation(10, 0.0) * new Rectangle(10, 10)),
-            ("square fused off line", new Rectangle(10, 10) + new Translation(10, 3.0) * new Rectangle(10, 10)),
-            ("half circle", new Circle(9) - new Translation(0, -10.0) * new Rectangle(30, 20)),
+            ("two squares fused, in line", new Rectangle(10, 10) + Placement.Translation(10, 0.0) * new Rectangle(10, 10)),
+            ("square fused off line", new Rectangle(10, 10) + Placement.Translation(10, 3.0) * new Rectangle(10, 10)),
+            ("half circle", new Circle(9) - Placement.Translation(0, -10.0) * new Rectangle(30, 20)),
             ("ellipse less circle", new Ellipse(20, 10) - new Circle(2)),
         })
         {
             foreach (var face in sketch.Faces())
             {
                 yield return (name, face);
-                yield return (name + ", placed", (Face)face.Moved(new Location(new Plane(new Point3D(100, -200, 50), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)))));
+                yield return (name + ", placed", (Face)face.Moved(Placement.FromFrame(Frame3D.At(new Point3D(100, -200, 50), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)))));
                 yield return (name + ", reversed", (Face)face.AsShape().Reversed());
             }
         }
@@ -299,7 +299,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
     {
         Face rectangle = new Rectangle(20, 10).Faces()[0];
         Face split = FaceOf(Arc(5, 0, 0, 5, -5, 0), Arc(-5, 0, 0, -5, 5, 0));
-        Shape target = new Translation(0.0, 0.0, 30.0) * new Box(100, 100, 5);
+        Shape target = Placement.Translation(0.0, 0.0, 30.0) * new Box(100, 100, 5);
         foreach (Face face in new[] { rectangle, split })
         {
             foreach (var (name, options) in new (string, ModelExtrudeOptions)[]

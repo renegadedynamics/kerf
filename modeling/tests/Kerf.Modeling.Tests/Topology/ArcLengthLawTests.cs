@@ -18,7 +18,7 @@ public class ArcLengthLawTests
         "rational bezier" => Edge.MakeBezier([new Point3D(0, 0, 0), new Point3D(20, 20, 0), new Point3D(40, 0, 0), new Point3D(0, -40, 0)], [1, 1, 2, 3]),
         "spline" => Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0), new Point3D(3, 2, 0)]),
         "helix" => Edge.MakeHelix(2, 6, 3),
-        "parabola" => Edge.MakeParabola(2, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(60)),
+        "parabola" => Edge.MakeParabola(2, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(60)),
         "circle" => Edge.MakeCircle(2, startAngle: Angle.FromDegrees(30), endAngle: Angle.FromDegrees(200)),
         _ => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(3, 4, 0)),
     };

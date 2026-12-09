@@ -9,7 +9,7 @@ using Kerf.Fonts;   // FontStyle, TextAlign
 
 Part plate = new Box(80, 30, 4);
 Sketch label = new Text("KERF 0.5", 10, font: "Liberation Sans", fontStyle: FontStyle.Bold);
-Sketch onTop = label.Moved(new Location(new Vector3D(0, 0, 2)));   // on the plate's top face
+Sketch onTop = label.Moved(Placement.Translation(0, 0, 2));   // on the plate's top face
 Part embossed = plate + Extrude(onTop, 1).Value;                   // 9600 + 129.622 = 9729.622
 Part engraved = plate - Extrude(onTop, -0.5).Value;                // 9600 - 129.622 / 2 = 9535.189
 

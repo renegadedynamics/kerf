@@ -15,8 +15,8 @@ public class ChamferTangentEndTests
     private static (Part Filleted, ShapeList<Edge> Vertical) FilletedBox()
     {
         Part box = new Box(30, 20, 10);
-        Part filleted = Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
-        ShapeList<Edge> vertical = filleted.Edges().ParallelTo(Axis.Z);
+        Part filleted = Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
+        ShapeList<Edge> vertical = filleted.Edges().ParallelTo(Axis3D.ZAxis);
         Assert.Equal(4, vertical.Count);
         return (filleted, vertical);
     }
@@ -58,8 +58,8 @@ public class ChamferTangentEndTests
     {
         // The order the message suggests: the vertical edges chamfered first, then the top's outline filleted
         Part box = new Box(30, 20, 10);
-        Part chamfered = Chamfer(box, box.Edges().ParallelTo(Axis.Z), 1).Value;
-        Result<Part> filleted = Fillet(chamfered, chamfered.Edges().GroupBy(Axis.Z).Last(), 2);
+        Part chamfered = Chamfer(box, box.Edges().ParallelTo(Axis3D.ZAxis), 1).Value;
+        Result<Part> filleted = Fillet(chamfered, chamfered.Edges().GroupBy(Axis3D.ZAxis).Last(), 2);
         Assert.True(filleted.IsSuccess, filleted.Error?.Message);
         Assert.True(filleted.Value.IsValid);
     }

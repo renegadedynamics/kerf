@@ -23,7 +23,7 @@ public class ConcurrentQueriesTests
         int.TryParse(Environment.GetEnvironmentVariable("KERF_RACE_ROUNDS"), out int n) && n > 0 ? n : 4000;
 
     // A box with a cylinder through it: of the fused faces, some are the box's, some the cylinder's, some rebuilt
-    private static readonly Part Fused = new Box(10, 10, 10) + new Translation(5, 0, 0) * new Cylinder(2, 20);
+    private static readonly Part Fused = new Box(10, 10, 10) + Placement.Translation(5, 0, 0) * new Cylinder(2, 20);
 
     /// <summary>
     /// Runs <paramref name="ask"/> on every thread at once, each round on a fresh <paramref name="make"/>, and returns

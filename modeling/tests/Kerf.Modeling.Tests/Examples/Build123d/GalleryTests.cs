@@ -40,32 +40,32 @@ public class GalleryTests(ITestOutputHelper output)
         body += Extrude(bodyPlan, 8, new ModelExtrudeOptions { Taper = Angle.FromDegrees(2) }).Value;
 
         Sketch fender = new Trapezoid(18, 6, Angle.FromDegrees(80), Angle.FromDegrees(88), align: Min2);
-        fender = (Sketch)Fillet(fender, fender.Vertices().GroupBy(Axis.Y)[^1], 1.5).Value;
-        body += Extrude(Plane.YZ * fender, 10.5, new ModelExtrudeOptions { BothDirections = true }).Value;
+        fender = (Sketch)Fillet(fender, fender.Vertices().GroupBy(Axis3D.YAxis)[^1], 1.5).Value;
+        body += Extrude(Frame3D.YZ * fender, 10.5, new ModelExtrudeOptions { BothDirections = true }).Value;
 
         Sketch well = new Trapezoid(12, 4, Angle.FromDegrees(70), Angle.FromDegrees(85), align: Min2);
-        well = (Sketch)Fillet(well, well.Vertices().GroupBy(Axis.Y)[^1], 2).Value;
-        body -= Extrude(Plane.YZ.ShiftOrigin(P(0, 3.5, 0)) * well, 10.5, new ModelExtrudeOptions { BothDirections = true }).Value;
+        well = (Sketch)Fillet(well, well.Vertices().GroupBy(Axis3D.YAxis)[^1], 2).Value;
+        body -= Extrude(Frame3D.YZ.ShiftOrigin(P(0, 3.5, 0)) * well, 10.5, new ModelExtrudeOptions { BothDirections = true }).Value;
 
-        body = Fillet(body, body.Edges().GroupBy(Axis.Z)[^1], 1).Value;
-        var ledge = body.Edges().GroupBy(Axis.Z).First(g => Math.Abs(g[0].Center().Z - 8) < 1e-6);
+        body = Fillet(body, body.Edges().GroupBy(Axis3D.ZAxis)[^1], 1).Value;
+        var ledge = body.Edges().GroupBy(Axis3D.ZAxis).First(g => Math.Abs(g[0].Center().Z - 8) < 1e-6);
         body = Fillet(body, ledge, 0.1).Value;
-        var byX = body.Edges().GroupBy(Axis.X);
-        var fenderEdges = new ShapeList<Edge>(byX[0].Concat(byX[^1])).GroupBy(Axis.Z);
+        var byX = body.Edges().GroupBy(Axis3D.XAxis);
+        var fenderEdges = new ShapeList<Edge>(byX[0].Concat(byX[^1])).GroupBy(Axis3D.ZAxis);
         body = Fillet(body, fenderEdges.Skip(1).SelectMany(g => g), 0.4).Value;
 
         // The grill, on the front face, with two headlights and four vents
-        double front = body.Vertices().OrderBy(Axis.Y)[^1].Point.Y;
+        double front = body.Vertices().OrderBy(Axis3D.YAxis)[^1].Point.Y;
         Sketch grill = new Rectangle(16, 8.5, align: new Alignment(Align.Center, Align.Minimum));
-        grill = (Sketch)Fillet(grill, grill.Vertices().GroupBy(Axis.Y)[^1], 1).Value;
-        grill -= new Translation(0, 6.5) * new GridLocations(12, 0, 2, 1) * new Circle(1);
-        grill -= new Translation(0, 3) * new GridLocations(0, 0.8, 1, 4) * new SlotOverall(10, 0.5);
-        body += Extrude(Plane.XZ.Offset(-front - 0.5) * grill, 2).Value;
-        Face grillFace = body.Faces().OrderBy(Axis.Y)[^1];
+        grill = (Sketch)Fillet(grill, grill.Vertices().GroupBy(Axis3D.YAxis)[^1], 1).Value;
+        grill -= Placement.Translation(0, 6.5) * new GridPlacements(12, 0, 2, 1) * new Circle(1);
+        grill -= Placement.Translation(0, 3) * new GridPlacements(0, 0.8, 1, 4) * new SlotOverall(10, 0.5);
+        body += Extrude(Frame3D.XZ.Offset(-front - 0.5) * grill, 2).Value;
+        Face grillFace = body.Faces().OrderBy(Axis3D.YAxis)[^1];
         body = Fillet(body, grillFace.OuterWire().Value.Edges(), 0.2).Value;
 
         // The bumper: an elliptical arc thickened to 2 and extruded 1 each way, every edge rounded
-        Point3D frontCentre = body.Edges().GroupBy(Axis.Z)[0].OrderBy(Axis.Y)[^1].PositionAt(0.5) - new Vector3D(0, 3, 0);
+        Point3D frontCentre = body.Edges().GroupBy(Axis3D.ZAxis)[0].OrderBy(Axis3D.YAxis)[^1].PositionAt(0.5) - new Vector3D(0, 3, 0);
         Curve arc = new EllipticalCenterArc(frontCentre, 20, 4, startAngle: Angle.FromDegrees(60), sweepAngle: Angle.FromDegrees(60));
         Curve band = Offset(arc, 1).Value;
         Part bumper = Extrude(MakeFace(band).Value, 1, new ModelExtrudeOptions { BothDirections = true }).Value;
@@ -75,16 +75,16 @@ public class GalleryTests(ITestOutputHelper output)
         // The cab, built at the origin, then placed where the body's joint is
         // The cab's plan corners 1.2 where build123d has 1 (kernel decision 56105, as for the body's above): extruded leaning 0.15
         // forward, its front wall overhangs the top by 8.53°, k = 1.161, so a ball of 1 doesn't fit a corner arc of 1
-        Sketch cabPlan = Split(new RectangleRounded(16, 16, 1.2), Plane.YZ).Value;
+        Sketch cabPlan = Split(new RectangleRounded(16, 16, 1.2), Frame3D.YZ).Value;
         Part cab = Extrude(cabPlan, 7, new ModelExtrudeOptions { Direction = new Vector3D(0, 0.15, 1) }).Value;
-        cab = Fillet(cab, cab.Edges().GroupBy(Axis.Z)[^1].GroupBy(Axis.X).Skip(1).SelectMany(g => g), 1).Value;
-        cab -= Extrude(Plane.XZ.ShiftOrigin(P(0, 0, 3)) * new RectangleRounded(8, 4, 0.75), 10).Value;
-        cab -= Extrude(Plane.XZ * new RectangleRounded(15.2, 11, 0.75), -10).Value;
+        cab = Fillet(cab, cab.Edges().GroupBy(Axis3D.ZAxis)[^1].GroupBy(Axis3D.XAxis).Skip(1).SelectMany(g => g), 1).Value;
+        cab -= Extrude(Frame3D.XZ.ShiftOrigin(P(0, 0, 3)) * new RectangleRounded(8, 4, 0.75), 10).Value;
+        cab -= Extrude(Frame3D.XZ * new RectangleRounded(15.2, 11, 0.75), -10).Value;
         Sketch side = new Trapezoid(9, 5.5, Angle.FromDegrees(80), Angle.FromDegrees(100), align: new Alignment(Align.Center, Align.Minimum));
-        side = (Sketch)Fillet(side, side.Vertices().GroupBy(Axis.Y)[^1], 0.5).Value;
-        cab -= Extrude(Plane.YZ * (new Sketch() + new Translation(3.5, 0) * new GridLocations(10, 0, 2, 1) * side), 12, new ModelExtrudeOptions { BothDirections = true }).Value;
-        cab += Mirror(cab, Plane.YZ);
-        return (body, new Translation(0, -7.5, 10) * cab);
+        side = (Sketch)Fillet(side, side.Vertices().GroupBy(Axis3D.YAxis)[^1], 0.5).Value;
+        cab -= Extrude(Frame3D.YZ * (new Sketch() + Placement.Translation(3.5, 0) * new GridPlacements(10, 0, 2, 1) * side), 12, new ModelExtrudeOptions { BothDirections = true }).Value;
+        cab += Mirror(cab, Frame3D.YZ);
+        return (body, Placement.Translation(0, -7.5, 10) * cab);
     }
 
     /// <summary>The tea cup (tea_cup_algebra.py): a revolved spline bowl, shelled, with a base, every edge rounded, and a swept handle.</summary>
@@ -94,18 +94,18 @@ public class GalleryTests(ITestOutputHelper output)
         var s = new Spline([P(30, 10), P(69, 105)], tangents: [new Vector3D(1, 0.5, 0), new Vector3D(0.7, 1, 0)], tangentScalars: [1.75, 1]);
         Point3D s0 = s.PositionAt(0), s1 = s.PositionAt(1);
         Curve outline = new Curve().Add([s, new Polyline(s0, s0 + new Vector3D(10, -10, 0), P(0, 0), P(0, s1.Y), s1)]).Value;
-        Part cup = Revolve(Plane.XZ * MakeFace(outline).Value, Axis.Z).Value;
+        Part cup = Revolve(Frame3D.XZ * MakeFace(outline).Value, Axis3D.ZAxis).Value;
         cup = Offset(cup, -wall, new ModelOffsetOptions { Openings = [.. cup.Faces().Where(GeometryKind.Plane)] }).Value;
-        cup += new Translation(0, 0, s0.Y) * new Cylinder(s0.X, wall);
+        cup += Placement.Translation(0, 0, s0.Y) * new Cylinder(s0.X, wall);
         cup = Fillet(cup, cup.Edges(), round).Value;
 
         // Where the handle meets the bowl: the outermost crossings of lines out along X at 35 and 80
-        Point3D low = cup.FindIntersectionPoints(new Axis(P(0, 0, 35), new Vector3D(1, 0, 0)))[^1].Point;
-        Point3D high = cup.FindIntersectionPoints(new Axis(P(0, 0, 80), new Vector3D(1, 0, 0)))[^1].Point;
+        Point3D low = cup.FindIntersectionPoints(Axis3D.Through(P(0, 0, 35), new Vector3D(1, 0, 0)))[^1].Point;
+        Point3D high = cup.FindIntersectionPoints(Axis3D.Through(P(0, 0, 80), new Vector3D(1, 0, 0)))[^1].Point;
         var path = new Spline([low - new Vector3D(wall / 2, 0, 0), low + new Vector3D(35, 0, 30), low + new Vector3D(40, 0, 60),
                                high - new Vector3D(wall / 2, 0, 0)],
                               tangents: [new Vector3D(1, 0, 1.25), new Vector3D(-0.2, 0, -1)]);
-        Sketch section = path.LocationAt(0) * new RectangleRounded(wall, 8, round);
+        Sketch section = path.PlacementAt(0) * new RectangleRounded(wall, 8, round);
         return cup + Sweep(section, path).Value;
     }
 
@@ -121,44 +121,44 @@ public class GalleryTests(ITestOutputHelper output)
         Point3D top = l5.PositionAt(1);
         var closing = new Polyline(top, top + new Vector3D(0, 1, 0), P(0, top.Y + 1), l1.PositionAt(0));
         Curve outline = new Curve().Add([l1, l2, l3, l4, l5, closing]).Value;
-        Part vase = Revolve(MakeFace(outline.Edges()).Value, Axis.Y).Value;
-        vase = Offset(vase, -1, new ModelOffsetOptions { Openings = [vase.Faces().OrderBy(Axis.Y)[^1]] }).Value;
-        vase = Fillet(vase, vase.Edges().Where(GeometryKind.Circle).Between(Axis.Y, 60, 62), 0.25).Value;
-        return Fillet(vase, vase.Edges().OrderBy(Axis.Y)[0], 0.5).Value;
+        Part vase = Revolve(MakeFace(outline.Edges()).Value, Axis3D.YAxis).Value;
+        vase = Offset(vase, -1, new ModelOffsetOptions { Openings = [vase.Faces().OrderBy(Axis3D.YAxis)[^1]] }).Value;
+        vase = Fillet(vase, vase.Edges().Where(GeometryKind.Circle).Between(Axis3D.YAxis, 60, 62), 0.25).Value;
+        return Fillet(vase, vase.Edges().OrderBy(Axis3D.YAxis)[0], 0.5).Value;
     }
 
     /// <summary>The key cap (key_cap.py, as key_cap_algebra.py writes it): a tapered, dished, rounded and hollowed Cherry MX cap with ribs and a socket.</summary>
     internal static Part KeyCap()
     {
         Part cap = Extrude(new Rectangle(18, 18), 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(15) }).Value;
-        cap -= new Location(P(0, -3, 47), new Vector3D(90, 0, 0)) * new Sphere(40);
-        cap = Fillet(cap, cap.Edges().Between(Axis.Z, 0, 30, includeMinimum: false), 1).Value;
+        cap -= Placement.At(P(0, -3, 47), Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * new Sphere(40);
+        cap = Fillet(cap, cap.Edges().Between(Axis3D.ZAxis, 0, 30, includeMinimum: false), 1).Value;
         cap -= Scale(cap, new Vector3D(0.925, 0.925, 0.85));
-        Face section = Section(cap, Plane.XY.Offset(4)).Value.Faces()[0];
+        Face section = Section(cap, Frame3D.XY.Offset(4)).Value.Faces()[0];
         Vector3D inside = section.InnerWires()[0].Bounds().Value.Size;
         Sketch ribs = new Rectangle(inside.X, 0.5) + new Rectangle(0.5, inside.Y) + new Circle(5.51 / 2);
-        cap += Extrude(new Translation(0, 0, 4) * ribs, Until.Next, cap).Value;
+        cap += Extrude(Placement.Translation(0, 0, 4) * ribs, Until.Next, cap).Value;
         Sketch socket = new Circle(5.5 / 2) - new Rectangle(4.1, 1.17) - new Rectangle(1.17, 4.1);
-        return cap + Extrude(Plane.XY.Offset(4) * socket, -3.5).Value;
+        return cap + Extrude(Frame3D.XY.Offset(4) * socket, -3.5).Value;
     }
 
     /// <summary>The heat exchanger (heat_exchanger_algebra.py): a hexagonal bundle of tubes through a tube plate, the joints rounded, mirrored.</summary>
-    internal static (Part Exchanger, IReadOnlyList<Location> Tubes, double Before, double After) HeatExchanger()
+    internal static (Part Exchanger, IReadOnlyList<Placement> Tubes, double Before, double After) HeatExchanger()
     {
         const double diameter = 100, length = 300, plateThickness = 5, tubeDiameter = 5, spacing = 2, wall = 0.5, extension = 3;
         const double bundle = diameter - 2 * tubeDiameter, round = spacing / 3;
-        var tubes = new HexLocations((tubeDiameter + spacing) / 2, (int)(diameter / tubeDiameter), (int)(diameter / tubeDiameter))
+        var tubes = new HexPlacements((tubeDiameter + spacing) / 2, (int)(diameter / tubeDiameter), (int)(diameter / tubeDiameter))
             .Where(l => l.Origin.ToVector().Magnitude < bundle / 2).ToList();
         Sketch ring = new Circle(tubeDiameter / 2) - new Circle(tubeDiameter / 2 - wall);
         Part hx = Extrude(new Sketch() + tubes * ring, length / 2).Value;
-        var platePlane = new Plane(P(0, 0, length / 2 - extension - plateThickness), zDirection: new Vector3D(0, 0, 1));
+        var platePlane = Frame3D.At(P(0, 0, length / 2 - extension - plateThickness), zDirection: new Vector3D(0, 0, 1));
         Sketch plate = new Circle(diameter / 2) - tubes * new Circle(tubeDiameter / 2 - wall);
         hx += Extrude(platePlane * plate, plateThickness).Value;
-        var edges = hx.Edges().Where(GeometryKind.Circle).GroupBy(ShapeKey.Radius)[1].GroupBy(Axis.Z)[2];
+        var edges = hx.Edges().Where(GeometryKind.Circle).GroupBy(ShapeKey.Radius)[1].GroupBy(Axis3D.ZAxis)[2];
         double before = hx.Volume;
         hx = Fillet(hx, edges, round).Value;
         double after = hx.Volume;
-        return (hx + Mirror(hx, Plane.XY), tubes, before, after);
+        return (hx + Mirror(hx, Frame3D.XY), tubes, before, after);
     }
 
     /// <summary>The Lego brick (lego_algebra.py): a 2 by 6 brick, its walls, ribs and hollow posts from one sketch.</summary>
@@ -169,15 +169,15 @@ public class GalleryTests(ITestOutputHelper output)
         const double postOuter = 6.5, postInner = 4.8, ridgeWidth = 0.6, ridgeDepth = 0.3, wall = 1.2;
         Sketch plan = new Rectangle(length, width);
         plan -= Offset(plan, -wall, new ModelOffsetOptions { Join = JoinKind.Intersection }).Value;
-        plan += new GridLocations(0, unit, 1, 2) * new Rectangle(length, ridgeWidth);
-        plan += new GridLocations(unit, 0, pips, 1) * new Rectangle(ridgeWidth, width);
+        plan += new GridPlacements(0, unit, 1, 2) * new Rectangle(length, ridgeWidth);
+        plan += new GridPlacements(unit, 0, pips, 1) * new Rectangle(ridgeWidth, width);
         plan -= new Rectangle(length - 2 * (wall + ridgeDepth), width - 2 * (wall + ridgeDepth));
-        plan += new GridLocations(unit, 0, pips - 1, 1) * (new Circle(postOuter / 2) - new Circle(postInner / 2));
+        plan += new GridPlacements(unit, 0, pips - 1, 1) * (new Circle(postOuter / 2) - new Circle(postInner / 2));
         Part lego = Extrude(plan, baseHeight - wall).Value;
-        lego += new Translation(0, 0, lego.Vertices().OrderBy(Axis.Z)[^1].Point.Z)
+        lego += Placement.Translation(0, 0, lego.Vertices().OrderBy(Axis3D.ZAxis)[^1].Point.Z)
                 * new Box(length, width, wall, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
-        var top = new Plane(lego.Faces().OrderBy(Axis.Z)[^1]);
-        return lego + top * new GridLocations(unit, unit, pips, 2)
+        var top = Frame3D.Of(lego.Faces().OrderBy(Axis3D.ZAxis)[^1]);
+        return lego + Placement.FromFrame(top) * (new GridPlacements(unit, unit, pips, 2))
                       * new Cylinder(pipDiameter / 2, pipHeight, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
     }
 
@@ -188,9 +188,9 @@ public class GalleryTests(ITestOutputHelper output)
         Sketch plan = new Rectangle(width, height);
         plan = (Sketch)Fillet(plan, plan.Vertices(), 5).Value;
         Part block = Extrude(plan, thickness).Value;
-        var top = new Plane(block.Faces().OrderBy(Axis.Z)[^1]);
+        var top = Frame3D.Of(block.Faces().OrderBy(Axis3D.ZAxis)[^1]);
         block -= top * new CounterBoreHole(4, 11, 7, height);
-        return block - top * new GridLocations(width - 2 * padding, height - 2 * padding, 2, 2) * new CounterBoreHole(1.5, 3, 3, height);
+        return block - Placement.FromFrame(top) * (new GridPlacements(width - 2 * padding, height - 2 * padding, 2, 2)) * new CounterBoreHole(1.5, 3, 3, height);
     }
 
     /// <summary>The cast bearing unit (cast_bearing_unit.py): a hulled flange and boss, drafted 4 degrees, rounded, bored and drilled.</summary>
@@ -198,15 +198,15 @@ public class GalleryTests(ITestOutputHelper output)
     {
         const double a = 26, a1 = 11, db2 = 57, h = 98.5, j = 76.5;
         Sketch housing = new Circle(db2 / 2);
-        var boltCentres = new GridLocations(j, 0, 2, 1);
+        var boltCentres = new GridPlacements(j, 0, 2, 1);
         Sketch plan = MakeHull((housing + boltCentres * new Circle((h - j) / 2)).Edges()).Value;
         Part unit = Extrude(plan, a1).Value + Extrude(housing, a).Value;
-        unit = Draft(unit, unit.Faces().NotParallelTo(Axis.Z), Plane.XY, Angle.FromDegrees(4)).Value;
+        unit = Draft(unit, unit.Faces().NotParallelTo(Axis3D.ZAxis), Frame3D.XY, Angle.FromDegrees(4)).Value;
         unit = Fillet(unit, unit.Edges(), 1).Value;
-        Face top = unit.Faces().OrderBy(Axis.Z)[^1];
-        unit = CutCounterBoreHole(unit, [new Location(new Plane(top))], 14.0 / 2, 47.0 / 2, 14).Value;
+        Face top = unit.Faces().OrderBy(Axis3D.ZAxis)[^1];
+        unit = CutCounterBoreHole(unit, [Placement.FromFrame(Frame3D.Of(top))], 14.0 / 2, 47.0 / 2, 14).Value;
         // build123d's Hole goes both ways from the bolt centres on the base; started on the base, square to it, it goes through
-        var under = boltCentres.Select(l => new Location(new Plane(l.Origin, zDirection: new Vector3D(0, 0, -1)))).ToList();
+        var under = boltCentres.Select(l => Placement.FromFrame(Frame3D.At(l.Origin, zDirection: new Vector3D(0, 0, -1)))).ToList();
         return CutHole(unit, under, 5).Value;
     }
 
@@ -218,24 +218,24 @@ public class GalleryTests(ITestOutputHelper output)
         var bottom = new Alignment(Align.Center, Align.Minimum);
         Sketch din = new Rectangle(overallWidth, thickness, align: bottom) + new Rectangle(topWidth, height, align: bottom)
                      - new Rectangle(topWidth - 2 * thickness, height - thickness, align: bottom);
-        var inside = din.Vertices().Between(Axis.Y, 0, height, false, false).Between(Axis.X, -overallWidth / 2, overallWidth / 2, false, false);
+        var inside = din.Vertices().Between(Axis3D.YAxis, 0, height, false, false).Between(Axis3D.XAxis, -overallWidth / 2, overallWidth / 2, false, false);
         din = (Sketch)Fillet(din, inside, round).Value;
         // build123d compares with == on the rounded sketch's vertices; those on the two lines are exactly on them
         var outside = din.Vertices().Where(v => (v.Y == 0.0 || v.Y == height) && -overallWidth / 2 < v.X && v.X < overallWidth / 2);
         din = (Sketch)Fillet(din, outside, round + thickness).Value;
         Part rail = Extrude(din, length).Value;
-        var plane = new Plane(rail.Faces().OrderBy(Axis.Y)[^1]);
-        var slots = new GridLocations(0, pitch, 1, (int)(length / pitch) - 1)
-            .Select(l => (plane * l * new Rotation(0, 0, 90) * new SlotOverall(slotLength, slotWidth)).Faces()[0]).ToList();
+        var plane = Frame3D.Of(rail.Faces().OrderBy(Axis3D.YAxis)[^1]);
+        var slots = new GridPlacements(0, pitch, 1, (int)(length / pitch) - 1)
+            .Select(l => (Placement.FromFrame(plane) * l * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90)) * new SlotOverall(slotLength, slotWidth)).Faces()[0]).ToList();
         rail -= Extrude(slots, -height).Value;
-        return Plane.XZ * rail;
+        return Frame3D.XZ * rail;
     }
 
     /// <summary>The multi-sketch loft (loft_algebra.py): eleven circles lofted, then shelled outwards open at both ends.</summary>
     internal static Part Loft()
     {
         var sections = Enumerable.Range(0, 11)
-            .Select(i => (IShape)(new Plane(P(0, 0, i * 3), zDirection: new Vector3D(0, 0, 1)) * new Circle(10 * Math.Sin(i * Math.PI / 10) + 5)))
+            .Select(i => (IShape)(Frame3D.At(P(0, 0, i * 3), zDirection: new Vector3D(0, 0, 1)) * new Circle(10 * Math.Sin(i * Math.PI / 10) + 5)))
             .ToList();
         Part art = Operations.Loft(sections).Value;
         return Offset(art, 0.5, new ModelOffsetOptions { Openings = [.. art.Faces().Where(GeometryKind.Plane)] }).Value;
@@ -244,12 +244,12 @@ public class GalleryTests(ITestOutputHelper output)
     /// <summary>The handle (handle_algebra.py): a multi-section sweep from a circle through rounded rectangles back to a circle.</summary>
     internal static Part Handle()
     {
-        var centreLine = new Spline([P(-10, 0, 0), P(0, 0, 5), P(10, 0, 0)], tangents: [new Vector3D(0, 0, 1), new Vector3D(0, 0, -1)],
+        var centerLine = new Spline([P(-10, 0, 0), P(0, 0, 5), P(10, 0, 0)], tangents: [new Vector3D(0, 0, 1), new Vector3D(0, 0, -1)],
                                     tangentScalars: [1.5, 1.5]);
         var sections = new List<Shape>();
         for (int i = 0; i <= 6; i++)
         {
-            Location at = centreLine.LocationAt(i / 6.0);
+            Placement at = centerLine.PlacementAt(i / 6.0);
             Sketch section;
             if (i % 6 == 0)
                 section = at * new Circle(1);
@@ -260,15 +260,15 @@ public class GalleryTests(ITestOutputHelper output)
             }
             sections.Add(section.Faces()[0]);
         }
-        return (Part)Sweep(sections, centreLine, new ModelSweepOptions { Multisection = true }).Value;
+        return (Part)Sweep(sections, centerLine, new ModelSweepOptions { Multisection = true }).Value;
     }
 
     /// <summary>Boxes on faces (boxes_on_faces_algebra.py): a thin box turned 45 degrees on each face of a cube.</summary>
     internal static Part BoxesOnFaces()
     {
         Part b = new Box(3, 3, 3);
-        Part b2 = new Rotation(0, 0, 45) * Extrude(new Rectangle(1, 2), 0.1).Value;
-        foreach (Plane plane in b.Faces().Select(f => new Plane(f)).ToList())
+        Part b2 = Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(45)) * Extrude(new Rectangle(1, 2), 0.1).Value;
+        foreach (Frame3D plane in b.Faces().Select(f => Frame3D.Of(f)).ToList())
             b += plane * b2;
         return b;
     }
@@ -277,15 +277,15 @@ public class GalleryTests(ITestOutputHelper output)
     internal static Part MultipleWorkplanes()
     {
         Part obj = new Box(5, 5, 1);
-        var planes = obj.Faces().ParallelTo(Axis.Z).Select(f => new Plane(f)).ToList();
+        var planes = obj.Faces().ParallelTo(Axis3D.ZAxis).Select(f => Frame3D.Of(f)).ToList();
         return obj - planes.Select(p => (Shape)(p * new Sphere(1.8)).Shape);
     }
 
     /// <summary>Intersecting pipes (intersecting_pipes.py): a turned cube bored from every face, a pipe on each, their rims rounded.</summary>
     internal static Part IntersectingPipes()
     {
-        Part box = new Box(10, 10, 10, rotation: new Rotation(10, 20, 30));
-        var faces = box.Faces().Select(f => new Plane(f)).ToList();
+        Part box = new Box(10, 10, 10, placement: Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)));
+        var faces = box.Faces().Select(f => Frame3D.Of(f)).ToList();
         Part pipes = box - Extrude(new Sketch(faces.Select(f => (Shape)(f * new Circle(4)).Shape)), -5).Value;
         Part rings = Extrude(new Sketch(faces.Select(f => (Shape)(f * (new Circle(4.5) - new Circle(4))).Shape)), 10).Value;
         Part joined = pipes + rings;
@@ -298,11 +298,11 @@ public class GalleryTests(ITestOutputHelper output)
         Sketch pcb = new Rectangle(70, 30);
         foreach (int i in Enumerable.Range(0, 65 / 5))
             foreach (double y in new double[] { -15, -10, 10, 15 })
-                pcb -= new Translation(i * 5 - 30, y) * new Circle(1);
+                pcb -= Placement.Translation(i * 5 - 30, y) * new Circle(1);
         foreach (double x in new double[] { 30, 35 })
             foreach (int i in Enumerable.Range(0, 30 / 5 - 1))
-                pcb -= new Translation(x, i * 5 - 10) * new Circle(1);
-        pcb -= new GridLocations(60, 20, 2, 2) * new Circle(2);
+                pcb -= Placement.Translation(x, i * 5 - 10) * new Circle(1);
+        pcb -= new GridPlacements(60, 20, 2, 2) * new Circle(2);
         return Extrude(pcb, 3).Value;
     }
 
@@ -310,7 +310,7 @@ public class GalleryTests(ITestOutputHelper output)
     internal static Part Spring()
     {
         var path = new Helix(pitch: 1, height: 10, radius: 2);
-        return Sweep(path.LocationAt(0) * new Circle(0.3), path).Value;
+        return Sweep(path.PlacementAt(0) * new Circle(0.3), path).Value;
     }
 
     /// <summary>The pegboard J hook (pegboard_j_hook_algebra.py): a round bar swept along lines and arcs, a peg, both cut flat top and bottom.</summary>
@@ -327,10 +327,10 @@ public class GalleryTests(ITestOutputHelper output)
         var l7 = new PolarLine(l6.PositionAt(1), hookx, direction: l6.TangentAt(1));
         Curve profile = new Curve().Add([l1, l2, l3, l4, l5, l6, l7]).Value;
         Wire path = Wire.Combine(profile.Edges())[0];
-        Part main = Sweep(Plane.YZ * new Circle(maind / 2), path).Value;
-        main += Sweep(Plane.XZ * new Circle(midd / 2), new Line(P(0, 0), P(0, midx + maind / 2))).Value;
-        main = Split(main, new Plane(P(0, 0, -splitz))).Value;
-        return Split(main, new Plane(P(0, 0, splitz)), Keep.Bottom).Value;
+        Part main = Sweep(Frame3D.YZ * new Circle(maind / 2), path).Value;
+        main += Sweep(Frame3D.XZ * new Circle(midd / 2), new Line(P(0, 0), P(0, midx + maind / 2))).Value;
+        main = Split(main, Frame3D.At(P(0, 0, -splitz))).Value;
+        return Split(main, Frame3D.At(P(0, 0, splitz)), Keep.Bottom).Value;
     }
 
     /// <summary>The platonic solids (platonic_solids.py): the five, each the convex hull of its vertices, sized to a diameter of 1.</summary>
@@ -353,7 +353,7 @@ public class GalleryTests(ITestOutputHelper output)
             // build123d scales the hull so that its first vertex is 0.5 from the centre; every vertex is as far
             double scale = 0.5 / vertices[0].ToVector().Magnitude;
             Part solid = new ConvexPolyhedron(vertices.Select(v => P(v.X * scale, v.Y * scale, v.Z * scale)));
-            return new Rotation(0, 0, 72 * i) * new Translation(1, 0, 0) * solid;
+            return Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(72 * i)) * Placement.Translation(1, 0, 0) * solid;
         }).ToList();
     }
 
@@ -392,10 +392,13 @@ public class GalleryTests(ITestOutputHelper output)
                          min: (-17.5, -1000, 0), max: (17.5, 0, 7.5));
 
     // build123d's figure, from OCCT: 1015.939005681509
+    // 114 edges: the frames of the box's faces are as computed (decision 45008), each face's the same directions, so each
+    // pipe meets each face in exact ellipses. Rounded to 14 places, as build123d does, the faces' directions differed in
+    // the last places, the curves where pipe and face meet were B-spline approximations and the count was 107
     [Fact]
     public void IntersectingPipes_is_exact() =>
         ModelCheck.Solid(output, "intersecting pipes", IntersectingPipes(), solids: 1, volume: Independent.IntersectingPipes(),
-                         faces: 48, edges: 107);
+                         faces: 48, edges: 114);
 
     [Fact]
     public void PegboardHook_is_exact() =>
@@ -491,7 +494,7 @@ public class GalleryTests(ITestOutputHelper output)
         Sketch plan = new Rectangle(20, 35);
         plan = (Sketch)Fillet(plan, plan.Vertices(), 1).Value;
         Part body = Extrude(plan, 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(4) }).Value;
-        var refused = Fillet(body, body.Edges().GroupBy(Axis.Z)[^1], 1);
+        var refused = Fillet(body, body.Edges().GroupBy(Axis3D.ZAxis)[^1], 1);
         Assert.Equal(ModelingDiagnostics.FilletFailed, refused.Error!.Code);
         Assert.Contains("the most that fits is 0.322495458", refused.Error.Message, StringComparison.Ordinal);
     }
@@ -505,18 +508,18 @@ public class GalleryTests(ITestOutputHelper output)
     [Fact]
     public void ToyTrucks_cab_as_build123d_gives_it_is_refused_at_its_tops_fillet()
     {
-        Sketch cabPlan = Split(new RectangleRounded(16, 16, 1), Plane.YZ).Value;
+        Sketch cabPlan = Split(new RectangleRounded(16, 16, 1), Frame3D.YZ).Value;
         Part cab = Extrude(cabPlan, 7, new ModelExtrudeOptions { Direction = new Vector3D(0, 0.15, 1) }).Value;
-        var top = cab.Edges().GroupBy(Axis.Z)[^1].GroupBy(Axis.X).Skip(1).SelectMany(g => g).ToList();
+        var top = cab.Edges().GroupBy(Axis3D.ZAxis)[^1].GroupBy(Axis3D.XAxis).Skip(1).SelectMany(g => g).ToList();
         var refused = Fillet(cab, top, 1);
         Assert.Equal(ModelingDiagnostics.FilletFailed, refused.Error!.Code);
         // The guard's figure, said as what Kerf can confirm; the true limit is 0.977995
         Assert.Contains("the largest it can confirm is 0.861178808", refused.Error.Message, StringComparison.Ordinal);
         Assert.True(Fillet(cab, top, 0.86).IsSuccess);
 
-        Sketch widened = Split(new RectangleRounded(16, 16, 1.2), Plane.YZ).Value;
+        Sketch widened = Split(new RectangleRounded(16, 16, 1.2), Frame3D.YZ).Value;
         Part port = Extrude(widened, 7, new ModelExtrudeOptions { Direction = new Vector3D(0, 0.15, 1) }).Value;
-        var portTop = port.Edges().GroupBy(Axis.Z)[^1].GroupBy(Axis.X).Skip(1).SelectMany(g => g).ToList();
+        var portTop = port.Edges().GroupBy(Axis3D.ZAxis)[^1].GroupBy(Axis3D.XAxis).Skip(1).SelectMany(g => g).ToList();
         // The guard's figure at corners of 1.2 (the truth, 1.1736, is the ellipse's 1.2/1.0225)
         Assert.InRange(port.Shape.FilletRadiusBound(portTop).Value!.Value.Value, 1.0334, 1.0335);
         Assert.True(Fillet(port, portTop, 1).IsSuccess);
@@ -546,7 +549,7 @@ public class GalleryTests(ITestOutputHelper output)
         double area = t1 + t2 - sector, moment = t1 * (cx + cx) / 3 + t2 * (cx + wcx) / 3 - sector * sectorX;
         Assert.Equal(r * r * (k - beta / 2), area, 1e-12);
         double removed = area * (2 * (w - 2 * rho) + 2 * (h - 2 * rho) + 2 * Math.PI * (rho - moment / area));
-        Part rounded = Fillet(body, body.Edges().GroupBy(Axis.Z)[^1], r).Value;
+        Part rounded = Fillet(body, body.Edges().GroupBy(Axis3D.ZAxis)[^1], r).Value;
         Assert.Equal(body.Volume - removed, rounded.Volume, 1e-5);
     }
 
@@ -574,7 +577,7 @@ public class GalleryTests(ITestOutputHelper output)
                         $"pole {i} is {spline.ControlPoints[i]}, not the reference's {reference.Poles[i]}");
         Point3D s0 = s.PositionAt(0), s1 = s.PositionAt(1);
         Curve outline = new Curve().Add([s, new Polyline(s0, s0 + new Vector3D(10, -10, 0), P(0, 0), P(0, s1.Y), s1)]).Value;
-        Part bowl = Revolve(Plane.XZ * MakeFace(outline).Value, Axis.Z).Value;
+        Part bowl = Revolve(Frame3D.XZ * MakeFace(outline).Value, Axis3D.ZAxis).Value;
         List<Face> openings = [.. bowl.Faces().Where(GeometryKind.Plane)];
         var shell = Offset(bowl, -3, new ModelOffsetOptions { Openings = [.. openings] });
         Assert.True(shell.IsSuccess, shell.Error?.Message);

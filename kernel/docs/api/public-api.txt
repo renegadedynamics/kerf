@@ -311,7 +311,7 @@ public readonly struct Kerf.Geometry.Axis2D : IEquatable<Axis2D>
   public override string ToString()
   public static bool op_Equality(in Axis2D left, in Axis2D right)
   public static bool op_Inequality(in Axis2D left, in Axis2D right)
-public readonly struct Kerf.Geometry.Axis3D : IEquatable<Axis3D>
+public readonly struct Kerf.Geometry.Axis3D : IEquatable<Axis3D>, IGeometry
   public Axis3D()
   public Axis3D(in Point3D point, in Direction3D direction)
   public Direction3D Direction { get; }
@@ -730,32 +730,30 @@ public readonly struct Kerf.Geometry.Ellipse3D : IEquatable<Ellipse3D>
   public static bool op_Equality(in Ellipse3D left, in Ellipse3D right)
   public static bool op_Inequality(in Ellipse3D left, in Ellipse3D right)
 public enum Kerf.Geometry.EulerSequence
-  EulerAngles = 0
-  YawPitchRoll = 1
-  ExtrinsicXYZ = 2
-  ExtrinsicXZY = 3
-  ExtrinsicYZX = 4
-  ExtrinsicYXZ = 5
-  ExtrinsicZXY = 6
-  ExtrinsicZYX = 7
-  IntrinsicXYZ = 8
-  IntrinsicXZY = 9
-  IntrinsicYZX = 10
-  IntrinsicYXZ = 11
-  IntrinsicZXY = 12
-  IntrinsicZYX = 13
-  ExtrinsicXYX = 14
-  ExtrinsicXZX = 15
-  ExtrinsicYZY = 16
-  ExtrinsicYXY = 17
-  ExtrinsicZYZ = 18
-  ExtrinsicZXZ = 19
-  IntrinsicXYX = 20
-  IntrinsicXZX = 21
-  IntrinsicYZY = 22
-  IntrinsicYXY = 23
-  IntrinsicZXZ = 24
-  IntrinsicZYZ = 25
+  IntrinsicXYZ = 0
+  IntrinsicXZY = 1
+  IntrinsicYZX = 2
+  IntrinsicYXZ = 3
+  IntrinsicZXY = 4
+  IntrinsicZYX = 5
+  IntrinsicXYX = 6
+  IntrinsicXZX = 7
+  IntrinsicYZY = 8
+  IntrinsicYXY = 9
+  IntrinsicZXZ = 10
+  IntrinsicZYZ = 11
+  ExtrinsicXYZ = 12
+  ExtrinsicXZY = 13
+  ExtrinsicYZX = 14
+  ExtrinsicYXZ = 15
+  ExtrinsicZXY = 16
+  ExtrinsicZYX = 17
+  ExtrinsicXYX = 18
+  ExtrinsicXZX = 19
+  ExtrinsicYZY = 20
+  ExtrinsicYXY = 21
+  ExtrinsicZYZ = 22
+  ExtrinsicZXZ = 23
 public readonly struct Kerf.Geometry.Frame2D : IEquatable<Frame2D>
   public Frame2D()
   public Frame2D(in Axis2D axis, bool counterclockwise = true)
@@ -786,7 +784,7 @@ public readonly struct Kerf.Geometry.Frame2D : IEquatable<Frame2D>
   public override string ToString()
   public static bool op_Equality(in Frame2D left, in Frame2D right)
   public static bool op_Inequality(in Frame2D left, in Frame2D right)
-public readonly struct Kerf.Geometry.Frame3D : IEquatable<Frame3D>
+public readonly struct Kerf.Geometry.Frame3D : IEquatable<Frame3D>, IGeometry
   public Frame3D()
   public Frame3D(in Point3D point, in Direction3D direction)
   public Frame3D(in Point3D point, in Direction3D normal, in Direction3D xDirection)
@@ -795,9 +793,16 @@ public readonly struct Kerf.Geometry.Frame3D : IEquatable<Frame3D>
   public Direction3D YDirection { get; }
   public Direction3D ZDirection { get; }
   public Point3D Origin { get; }
-  public static Frame3D World { get; }
+  public static Frame3D Back { get; }
+  public static Frame3D Bottom { get; }
+  public static Frame3D Isometric { get; }
+  public static Frame3D Left { get; }
+  public static Frame3D XY { get; }
+  public static Frame3D XZ { get; }
+  public static Frame3D YX { get; }
   public static Frame3D YZ { get; }
   public static Frame3D ZX { get; }
+  public static Frame3D ZY { get; }
   public Angle AngleTo(in Frame3D other)
   public Frame3D Mirrored(in Axis3D axis)
   public Frame3D Mirrored(in Frame3D frame)
@@ -1654,20 +1659,35 @@ public readonly struct Kerf.Result
 public enum Kerf.Severity
   Warning = 0
   Error = 1
-public readonly struct Kerf.Topology.Placement : IEquatable<Placement>
+public readonly struct Kerf.Topology.Placement : IEquatable<Placement>, IGeometry
   public Placement()
   public Placement(in Transform3D transform)
+  public Frame3D Frame { get; }
+  public Point3D Origin { get; }
   public Transform3D Transform { get; }
   public bool IsIdentity { get; }
+  public static Placement Identity { get; }
+  public (Angle Alpha, Angle Beta, Angle Gamma) ToEulerAngles(EulerSequence sequence = EulerSequence.IntrinsicXYZ)
   public Placement Divided(in Placement other)
   public Placement Inverted()
   public Placement LeftDivided(in Placement other)
+  public Placement Mirrored(in Frame3D mirror)
   public Placement Multiplied(in Placement other)
   public Placement Power(int exponent)
+  public Placement WithEulerAngles(Angle alpha, Angle beta, Angle gamma, EulerSequence sequence = EulerSequence.IntrinsicXYZ)
+  public Placement WithOrigin(in Point3D origin)
   public bool Equals(Placement other)
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
+  public static Placement At(in Point3D origin)
+  public static Placement At(in Point3D origin, Angle x = default, Angle y = default, Angle z = default, EulerSequence sequence = EulerSequence.IntrinsicXYZ)
+  public static Placement FromFrame(in Frame3D frame)
+  public static Placement FromTransform(in Transform3D transform)
+  public static Placement Rotation(Angle x = default, Angle y = default, Angle z = default, EulerSequence sequence = EulerSequence.IntrinsicXYZ)
+  public static Placement Rotation(in Axis3D axis, Angle angle)
+  public static Placement Translation(double x = 0, double y = 0, double z = 0)
+  public static Placement Translation(in Vector3D offset)
   public static Placement op_Division(in Placement left, in Placement right)
   public static Placement op_Multiply(in Placement left, in Placement right)
   public static Transform3D op_Explicit(in Placement location)

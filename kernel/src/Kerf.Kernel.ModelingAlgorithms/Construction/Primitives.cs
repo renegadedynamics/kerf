@@ -10,7 +10,7 @@ namespace Kerf.Construction;
 /// <summary>
 /// The primitive solids (docs/api/construction.md; OCCT's <c>BRepPrimAPI</c>), as static extension members of
 /// <see cref="Solid"/>: <c>Solid.Box(80, 60, 10)</c> or <c>Primitives.Box(80, 60, 10)</c>. Sizes must be positive
-/// (misuse throws); an overload without a frame uses <see cref="Frame3D.World"/>.
+/// (misuse throws); an overload without a frame uses <see cref="Frame3D.XY"/>.
 /// </summary>
 public static class Primitives
 {
@@ -31,7 +31,7 @@ public static class Primitives
     extension(Solid)
     {
         /// <summary>A box of the given sizes with a corner at the origin, along the world axes.</summary>
-        public static Result<ShapeWithHistory<Solid>> Box(double xSize, double ySize, double zSize) => Box(xSize, ySize, zSize, Frame3D.World);
+        public static Result<ShapeWithHistory<Solid>> Box(double xSize, double ySize, double zSize) => Box(xSize, ySize, zSize, Frame3D.XY);
 
         /// <summary>A box of the given sizes with a corner at <paramref name="frame"/>'s origin, along its axes.</summary>
         public static Result<ShapeWithHistory<Solid>> Box(double xSize, double ySize, double zSize, in Frame3D frame)
@@ -64,7 +64,7 @@ public static class Primitives
 
         /// <summary>A cylinder on the world Z axis, its base at the origin.</summary>
         internal static Result<ShapeWithHistory<Solid>> Cylinder(double radius, double height, double sweepAngle) =>
-            Cylinder(radius, height, Frame3D.World, sweepAngle);
+            Cylinder(radius, height, Frame3D.XY, sweepAngle);
 
         /// <summary>A cylinder on <paramref name="frame"/>'s axis, its base at its origin, swept by <paramref name="sweepAngle"/>
         /// from its X direction.</summary>
@@ -94,7 +94,7 @@ public static class Primitives
         /// <summary>A cone (or truncated cone) on the world Z axis, of radius <paramref name="bottomRadius"/> at the origin and
         /// <paramref name="topRadius"/> at <paramref name="height"/>; one radius may be zero.</summary>
         internal static Result<ShapeWithHistory<Solid>> Cone(double bottomRadius, double topRadius, double height, double sweepAngle) =>
-            Cone(bottomRadius, topRadius, height, Frame3D.World, sweepAngle);
+            Cone(bottomRadius, topRadius, height, Frame3D.XY, sweepAngle);
 
         /// <summary>A cone on <paramref name="frame"/>'s axis.</summary>
         /// <remarks><paramref name="sweepAngle"/>: the sweep about the axis, from the X direction; null (the default) for a full turn, 360° (2π radians).</remarks>
@@ -120,7 +120,7 @@ public static class Primitives
         }
 
         /// <summary>A sphere centred at the origin.</summary>
-        public static Result<ShapeWithHistory<Solid>> Sphere(double radius, SphereOptions? options = null) => Sphere(radius, Frame3D.World, options);
+        public static Result<ShapeWithHistory<Solid>> Sphere(double radius, SphereOptions? options = null) => Sphere(radius, Frame3D.XY, options);
 
         /// <summary>A sphere centred at <paramref name="frame"/>'s origin, its poles on its axis.</summary>
         public static Result<ShapeWithHistory<Solid>> Sphere(double radius, in Frame3D frame, SphereOptions? options = null)
@@ -142,7 +142,7 @@ public static class Primitives
 
         /// <summary>A torus about the world Z axis.</summary>
         public static Result<ShapeWithHistory<Solid>> Torus(double majorRadius, double minorRadius, TorusOptions? options = null) =>
-            Torus(majorRadius, minorRadius, Frame3D.World, options);
+            Torus(majorRadius, minorRadius, Frame3D.XY, options);
 
         /// <summary>A torus about <paramref name="frame"/>'s axis.</summary>
         /// <exception cref="ArgumentException">The minor circle reaches the axis: the solid would pass through itself.</exception>
@@ -172,7 +172,7 @@ public static class Primitives
 
         /// <summary>A wedge: a box of the given sizes whose face at Y = dy is narrowed as <paramref name="options"/> says.</summary>
         public static Result<ShapeWithHistory<Solid>> Wedge(double xSize, double ySize, double zSize, WedgeOptions options) =>
-            Wedge(xSize, ySize, zSize, options, Frame3D.World);
+            Wedge(xSize, ySize, zSize, options, Frame3D.XY);
 
         /// <summary>A wedge along <paramref name="frame"/>'s axes.</summary>
         /// <exception cref="ArgumentException">The options give neither a top length nor both top corners.</exception>

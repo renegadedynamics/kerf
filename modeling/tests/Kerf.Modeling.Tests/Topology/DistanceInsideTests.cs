@@ -15,7 +15,7 @@ public class DistanceInsideTests
     {
         Point3D[] poles = [new(0, 0, 0), new(4, 0, 0.2), new(0.3, 0, 3), new(5, 0, 5), new(0, 0, 6)];
         var spline = Edge.MakeBSpline(poles, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], 3, [1, 20, 1, 20, 1]);
-        return Solid.Revolve(Wire.Make([spline, Edge.MakeLine(poles[^1], poles[0])]), Angle.FromDegrees(360), Axis.Z);
+        return Solid.Revolve(Wire.Make([spline, Edge.MakeLine(poles[^1], poles[0])]), Angle.FromDegrees(360), Axis3D.ZAxis);
     }
 
     // Points off the revolved face along its normal, at each depth in turn, at parameters drawn from a fixed seed: inside
@@ -104,7 +104,7 @@ public class DistanceInsideTests
     [InlineData(5e-4, 5e-4, false)]
     public void A_box_just_into_another_is_inside_it(double gap, double expected, bool inner)
     {
-        Shape lid = Solid.MakeBox(3, 3, 3).Moved(new Location(new Point3D(2, 2, 10 + gap)));
+        Shape lid = Solid.MakeBox(3, 3, 3).Moved(Placement.At(new Point3D(2, 2, 10 + gap)));
         Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeBox(10, 10, 10), lid);
         Assert.Empty(result.Diagnostics);
         Assert.Equal(expected, result.Value.Value, 9);
@@ -137,7 +137,7 @@ public class DistanceInsideTests
     public void A_point_on_a_tilted_cones_axis_below_its_apex_is_inside_it()
     {
         var axis = new Vector3D(0.6, 0, 0.8);
-        Solid cone = Solid.MakeCone(4, 0, 6, new Plane(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), axis));
+        Solid cone = Solid.MakeCone(4, 0, 6, Frame3D.At(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), axis));
         foreach (double t in new[] { 5.5, 5.9 })
         {
             Point3D p = new Point3D(1, 2, 3).Translated(axis * t);

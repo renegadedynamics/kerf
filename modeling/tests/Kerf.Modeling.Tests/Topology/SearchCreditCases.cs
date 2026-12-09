@@ -143,7 +143,7 @@ internal readonly record struct Frame(Point3D O, Vector3D X, Vector3D Z)
         return new Frame(o, x / x.Magnitude, zz);
     }
 
-    public Plane Plane => new(O, X, Z);
+    public Frame3D Plane => Frame3D.At(O, X, Z);
 
     public Point3D At(double x, double y, double z) => O.Translated(X * x + Y * y + Z * z);
 }
@@ -153,8 +153,8 @@ internal sealed record CreditCase(string Name, Func<Shape> A, Func<Shape> B, Ref
 {
     public double Truth() => Closed ?? Reference.Distance(RefA, RefB);
 
-    public CreditCase Far(Vector3D by) => new(Name + " far", () => A().Moved(new Location(Point3D.Origin.Translated(by))),
-                                              () => B().Moved(new Location(Point3D.Origin.Translated(by))), RefA.Moved(by), RefB.Moved(by), Closed);
+    public CreditCase Far(Vector3D by) => new(Name + " far", () => A().Moved(Placement.At(Point3D.Origin.Translated(by))),
+                                              () => B().Moved(Placement.At(Point3D.Origin.Translated(by))), RefA.Moved(by), RefB.Moved(by), Closed);
 }
 
 internal static class SearchCreditCases
@@ -222,7 +222,7 @@ internal static class SearchCreditCases
     {
         double t1 = Math.Asin(0.05), t2 = Math.PI / 3;
         Point3D P(double a, double z) => new(Math.Cos(a), Math.Sin(a), z);
-        return (() => (Solid.MakeCylinder(1, 3) - Solid.MakeBox(1.5, 1.95, 1, new Plane(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))))
+        return (() => (Solid.MakeCylinder(1, 3) - Solid.MakeBox(1.5, 1.95, 1, Frame3D.At(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))))
                     .Faces().First(f => f.GeomType == GeometryKind.Cylinder),
                 Reference.Of((s, t) => P(t2 + (t1 + 2 * Math.PI - t2) * s, 3 * t), (s, t) => P(t1 + (t2 - t1) * s, t), (s, t) => P(t1 + (t2 - t1) * s, 2 + t)));
     }
@@ -230,7 +230,7 @@ internal static class SearchCreditCases
     // A cylinder's side, radius 1 about z from 0 to 3, drilled along x by a hole of radius 0.3 at z 1.5; its reference the
     // whole side, seamed at angle π away from the hole (the nearest pairs these cases make are outside the hole)
     private static (Func<Shape>, Reference) Drilled() =>
-        (() => (Solid.MakeCylinder(1, 3) - Solid.MakeCylinder(0.3, 3, new Plane(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))))
+        (() => (Solid.MakeCylinder(1, 3) - Solid.MakeCylinder(0.3, 3, Frame3D.At(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))))
                 .Faces().Where(f => f.GeomType == GeometryKind.Cylinder).OrderByDescending(f => f.Area).First(),
          Reference.Of((s, t) => new Point3D(Math.Cos(2 * Math.PI * s - Math.PI), Math.Sin(2 * Math.PI * s - Math.PI), 3 * t)));
 
@@ -242,7 +242,7 @@ internal static class SearchCreditCases
     // A unit sphere with everything at x > 0.2 bitten away by a box; its reference the whole sphere, seamed away from the
     // bite (the nearest pairs these cases make are outside it)
     private static (Func<Shape>, Reference) Bitten() =>
-        (() => (Solid.MakeSphere(1) - Solid.MakeBox(2, 3, 3, new Plane(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))))
+        (() => (Solid.MakeSphere(1) - Solid.MakeBox(2, 3, 3, Frame3D.At(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))))
                 .Faces().First(f => f.GeomType == GeometryKind.Sphere),
          Reference.Of((s, t) =>
          {

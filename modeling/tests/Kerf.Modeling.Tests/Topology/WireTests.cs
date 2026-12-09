@@ -9,10 +9,10 @@
 //   test_chamfer_2d_internal_error, test_param_at_point_no_extrema, test_to_bspline_add_failure,
 //   test_to_bspline_edge_failure: patch OCCT classes with mocks.
 // - TestWireValidation.test_fillet_2d_vertex_not_on_wire: ported in Objects/Fillet2DTests.cs.
-// test_param_at_point_reversed_edges's BuildLine on Plane.YZ is the filleted line placed on Plane.YZ.
+// test_param_at_point_reversed_edges's BuildLine on Frame3D.YZ is the filleted line placed on Frame3D.YZ.
 // Python's random u values in test_param_at_point are fixed values here.
 using Ops = Kerf.Modeling.Operations;
-using Rot = Kerf.Modeling.Rotation;
+using Rot = global::Kerf.Topology.Placement;
 
 namespace Kerf.Modeling.Tests.Topology;
 
@@ -95,10 +95,10 @@ public class WireTests
     public void Chamfer2DEdge()
     {
         var square = Wire.MakeRect(1, 1);
-        var edge = square.Edges().OrderBy(Axis.Y)[0];
-        var vertex = edge.Vertices().OrderBy(Axis.X)[0];
+        var edge = square.Edges().OrderBy(Axis3D.YAxis)[0];
+        var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
         square = square.Chamfer2D(distance: 0.1, secondDistance: 0.2, vertices: [vertex], edge: edge);
-        Check.AlmostEqual(0.9, square.Edges().OrderBy(Axis.Y)[0].Length);
+        Check.AlmostEqual(0.9, square.Edges().OrderBy(Axis3D.YAxis)[0].Length);
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class WireTests
         var e1 = Edge.MakeLine(new Point3D(2, 0, 0), new Point3D(1, 0, 0));
         var e2 = Edge.MakeLine(new Point3D(2, 0, 0), new Point3D(3, 0, 0));
         var w1 = Wire.Make([e0, e1, e2]);
-        var t1 = w1.Trim(0.2, 0.9).Moved(new Location(new Point3D(0, 0.1, 0)));
+        var t1 = (Wire)w1.Trim(0.2, 0.9).Moved(Placement.At(new Point3D(0, 0.1, 0)));
         Check.AlmostEqual(2.1, t1.Length, 5);
 
         var e = Edge.MakeThreePointArc(new Point3D(0, -20, 0), new Point3D(5, 0, 0), new Point3D(0, 20, 0));
@@ -183,7 +183,7 @@ public class WireTests
         var t8 = c.Trim(0.4, 0.9);
         Check.AlmostEqual(c.Length * 0.5, t8.Length, 5);
 
-        var reversedArc = Edge.MakeCircle(3, new Plane(new Point3D(5, 3, 0)), startAngle: Angle.FromDegrees(-90), endAngle: Angle.FromDegrees(0)).Reversed();
+        var reversedArc = Edge.MakeCircle(3, Frame3D.At(new Point3D(5, 3, 0)), startAngle: Angle.FromDegrees(-90), endAngle: Angle.FromDegrees(0)).Reversed();
         var explicitReversedWire = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0)), reversedArc, Edge.MakeLine(new Point3D(8, 3, 0), new Point3D(12, 3, 0))]);
         var trimmedReversedWire = explicitReversedWire.Trim(0.2, 0.8);
         Assert.Equal(3, trimmedReversedWire.Edges().Count);
@@ -219,9 +219,9 @@ public class WireTests
     public void ParamAtPointReversedEdges()
     {
         var l1 = new Line(new Point3D(0, 65, 0), new Point3D(80.0 / 2 + 1.526 * 4, 65, 0));
-        var l2 = new PolarLine(l1.PositionAt(1), 20.371288916, direction: new Vector3D(0, 1, 0).Rotated(Axis.X.ToAxis3D(), Angle.FromDegrees(-75)));
+        var l2 = new PolarLine(l1.PositionAt(1), 20.371288916, direction: new Vector3D(0, 1, 0).Rotated(Axis3D.XAxis, Angle.FromDegrees(-75)));
         var joined = l1 + l2;
-        var w = Plane.YZ * (Wire)Ops.Fillet(joined, joined.Vertices(), 7).Value;
+        var w = Frame3D.YZ * (Wire)Ops.Fillet(joined, joined.Vertices(), 7).Value;
         var parameters = Enumerable.Range(0, 21).Select(i => w.ParameterAtPoint(w.PositionAt(i / 20.0))).ToList();
         Assert.Equal(parameters.Order(), parameters);
         for (int i = 0; i < parameters.Count; i++)
@@ -275,7 +275,7 @@ public class WireTests
         var wire = Wire.Make(
             [
                 Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0)),
-                Edge.MakeCircle(5, new Plane(new Point3D(10, 5, 0)), startAngle: Angle.FromDegrees(270), endAngle: Angle.FromDegrees(360)),
+                Edge.MakeCircle(5, Frame3D.At(new Point3D(10, 5, 0)), startAngle: Angle.FromDegrees(270), endAngle: Angle.FromDegrees(360)),
             ],
             sequenced: true);
         var reversedWire = ((Wire)wire.Reversed());
@@ -285,11 +285,11 @@ public class WireTests
             {
                 var value = mode == PositionMode.Parameter ? position : position * reversedWire.Length;
                 var expected = reversedWire.PositionAt(value, mode);
-                var location = reversedWire.LocationAt(value, mode);
+                var location = reversedWire.PlacementAt(value, mode);
                 Check.AlmostEqual(expected, location.Origin, 5);
                 if (mode == PositionMode.Length)
                 {
-                    var corrected = reversedWire.LocationAt(value, mode, CurveFrameMode.CorrectedFrenet);
+                    var corrected = reversedWire.PlacementAt(value, mode, CurveFrameMode.CorrectedFrenet);
                     Check.AlmostEqual(expected, corrected.Origin, 5);
                 }
             }
@@ -327,11 +327,11 @@ public class WireTests
     public void EdgesOfBranchingWire()
     {
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(30, 0, 0));
-        var star = line + new Rot(z: -120) * line + new Rot(z: 120) * line;
+        var star = line + Placement.Rotation(z: Angle.FromDegrees(-120)) * line + Placement.Rotation(z: Angle.FromDegrees(120)) * line;
         var starWire = Check.Is<Wire>(star);
         Assert.Equal(3, star.Edges().Count);
         Check.AlmostEqual(90, starWire.Length, 5);
-        var both = Check.Is<Wire>(star + new Rot(z: 60) * star);
+        var both = Check.Is<Wire>(star + Placement.Rotation(z: Angle.FromDegrees(60)) * star);
         Assert.Equal(6, both.Edges().Count);
         Check.AlmostEqual(180, both.Length, 5);
     }
@@ -362,7 +362,7 @@ public class WireTests
             ["open, edges in both directions"] = Flipped(mixed),
             ["single edge"] = Flipped(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(4, 0, 0))])),
             ["mirrored rectangle"] = new Sketch([Face.MakeRect(2, 2)]).Mirrored().SingleWire(),
-            ["mirrored rounded rectangle"] = new RectangleRounded(4, 3, 0.5).Mirrored(Plane.YZ).SingleWire(),
+            ["mirrored rounded rectangle"] = new RectangleRounded(4, 3, 0.5).Mirrored(Frame3D.YZ).SingleWire(),
             ["outer wire of a flipped face"] = ((Face)(-Face.MakeRect(2, 2))).OuterWire().Value,
         };
         Assert.DoesNotContain(wires.Values, w => w.IsForward);
@@ -431,7 +431,7 @@ public class WireTests
     {
         // Issue #1073: the kernel's own offset curves cannot be written to STEP
         var ellipse = Wire.Make([Edge.MakeEllipse(50, 100)]);
-        foreach (var placement in new[] { new Location(), new Location(new Point3D(5, 6, 7), new Vector3D(30, 0, 0)) })
+        foreach (Placement placement in new[] { Placement.Identity, Placement.At(new Point3D(5, 6, 7), Angle.FromDegrees(30), Angle.FromDegrees(0), Angle.FromDegrees(0)) })
         {
             var placed = placement * ellipse;
             var grown = placed.Offset2D(50);
@@ -607,9 +607,9 @@ public class WireParamAtLengthModeTests
     /// </summary>
     private static Wire MakeTwoArcWire()
     {
-        var arc1 = Edge.MakeCircle(1.0, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(180));   // center (0,0), from (1,0) to (-1,0)
+        var arc1 = Edge.MakeCircle(1.0, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(180));   // center (0,0), from (1,0) to (-1,0)
         // arc2: radius 2, center shifted to (1,0), spans 180° → 360°
-        var arc2 = Edge.MakeCircle(2.0, Plane.XY, Angle.FromDegrees(180), Angle.FromDegrees(360)).Moved(new Location(new Point3D(1, 0, 0)));
+        var arc2 = (Edge)Edge.MakeCircle(2.0, Frame3D.XY, Angle.FromDegrees(180), Angle.FromDegrees(360)).Moved(Placement.At(new Point3D(1, 0, 0)));
         return Wire.Make([arc1, arc2]);
     }
 

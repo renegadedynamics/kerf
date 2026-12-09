@@ -335,7 +335,7 @@ public class OptionsAndResultsTests
     [Fact]
     public void Hits_and_points_read_back()
     {
-        var circle = new CircleCurve3D(Frame3D.World, 2);
+        var circle = new CircleCurve3D(Frame3D.XY, 2);
         var plane = new PlaneSurface(new Plane3D(new Point3D(2, 0, 0), Direction3D.UnitX));
         var hits = circle.Intersect(plane).Value;
         Assert.NotEmpty(hits);

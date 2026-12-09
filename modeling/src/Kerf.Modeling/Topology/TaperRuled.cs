@@ -293,7 +293,7 @@ internal sealed partial class TaperOutline
             throw new RuledFailure(string.Create(CultureInfo.InvariantCulture, $"its far end's area, {capArea:R}, isn't the outline's there, {farArea:R}"));
 
         // In global coordinates: the solid placed by the profile's plane, every piece of it with it
-        var placement = new Location(_plane);
+        var placement = Placement.FromFrame(_plane);
         Shape Placed(Shape s) => s.Moved(placement);
         var modified = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
         var generated = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);

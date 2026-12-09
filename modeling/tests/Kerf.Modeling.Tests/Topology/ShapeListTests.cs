@@ -20,11 +20,11 @@ using Kerf.Modeling;
 
 public class ShapeListTests
 {
-    static Solid Box(double l, double w, double h) => Solid.MakeBox(l, w, h, new Plane(new Point3D(-l / 2, -w / 2, -h / 2)));
+    static Solid Box(double l, double w, double h) => Solid.MakeBox(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2)));
 
-    static Solid Cylinder(double r, double h) => Solid.MakeCylinder(r, h, new Plane(new Point3D(0, 0, -h / 2)));
+    static Solid Cylinder(double r, double h) => Solid.MakeCylinder(r, h, Frame3D.At(new Point3D(0, 0, -h / 2)));
 
-    static Shape Pocket() => Box(20, 20, 10) - new Translation(z: 5) * Box(10, 10, 10);
+    static Shape Pocket() => Box(20, 20, 10) - Placement.Translation(z: 5) * Box(10, 10, 10);
 
     [Fact]
     public void SortBy()
@@ -66,23 +66,23 @@ public class ShapeListTests
     public void FilterByAxis()
     {
         var box = Solid.MakeBox(1, 1, 1);
-        Assert.Equal(2, box.Faces().ParallelTo(Axis.X).Count);
-        Assert.Equal(4, box.Edges().ParallelTo(Axis.X).Count);
-        Assert.Empty(box.Vertices().ParallelTo(Axis.X));
+        Assert.Equal(2, box.Faces().ParallelTo(Axis3D.XAxis).Count);
+        Assert.Equal(4, box.Edges().ParallelTo(Axis3D.XAxis).Count);
+        Assert.Empty(box.Vertices().ParallelTo(Axis3D.XAxis));
     }
 
     [Fact]
     public void FilterByPlane()
     {
         var c1 = Cylinder(1, 3);
-        var c2 = new Rotation(90, 0, 0) * Cylinder(1, 3);
+        var c2 = Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * Cylinder(1, 3);
 
-        Assert.Equal(2, c1.Faces().ParallelTo(Plane.XY).Count);
-        Assert.Equal(2, c1.Edges().ParallelTo(Plane.XY).Count);
-        Assert.Equal(2, c2.Faces().ParallelTo(Plane.XZ).Count);
-        Assert.Equal(2, c2.Edges().ParallelTo(Plane.XZ).Count);
-        Assert.Equal(2, c1.Wires().ParallelTo(Plane.XY).Count);
-        Assert.Equal(2, c2.Wires().ParallelTo(Plane.XZ).Count);
+        Assert.Equal(2, c1.Faces().ParallelTo(Frame3D.XY).Count);
+        Assert.Equal(2, c1.Edges().ParallelTo(Frame3D.XY).Count);
+        Assert.Equal(2, c2.Faces().ParallelTo(Frame3D.XZ).Count);
+        Assert.Equal(2, c2.Edges().ParallelTo(Frame3D.XZ).Count);
+        Assert.Equal(2, c1.Wires().ParallelTo(Frame3D.XY).Count);
+        Assert.Equal(2, c2.Wires().ParallelTo(Frame3D.XZ).Count);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public class ShapeListTests
     public void FilterByValueRadiusOverMixedFaces()
     {
         var box = Box(20, 20, 10);
-        var part = box.Fillet(2, box.Edges().ParallelTo(Axis.Z)) - Cylinder(3, 10);
+        var part = box.Fillet(2, box.Edges().ParallelTo(Axis3D.ZAxis)) - Cylinder(3, 10);
         var faces = part.Faces();
         var fillets = faces.WithValue(f => f.Radius, 2);
         Assert.Equal(4, fillets.Count);
@@ -190,7 +190,7 @@ public class ShapeListTests
     [Fact]
     public void FirstLast()
     {
-        var vertices = Solid.MakeBox(1, 1, 1).Vertices().OrderBy(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 1)));
+        var vertices = Solid.MakeBox(1, 1, 1).Vertices().OrderBy(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 1)));
         Check.AlmostEqual(new Point3D(1, 1, 1), vertices.Last().Point, 5);
         Check.AlmostEqual(new Point3D(0, 0, 0), vertices.First().Point, 5);
     }
@@ -198,7 +198,7 @@ public class ShapeListTests
     [Fact]
     public void GroupBy()
     {
-        var vertices = Solid.MakeBox(1, 1, 1).Vertices().GroupBy(Axis.Z);
+        var vertices = Solid.MakeBox(1, 1, 1).Vertices().GroupBy(Axis3D.ZAxis);
         Assert.Equal(4, vertices[0].Count);
 
         var edges = Solid.MakeBox(1, 1, 1).Edges().GroupBy(ShapeKey.Length);
@@ -232,11 +232,11 @@ public class ShapeListTests
         var solids = new List<Solid>();
         for (int i = -1; i <= 1; i++)
             for (int j = -1; j <= 1; j++)
-                solids.Add(new Translation(10 * i, 10 * j) * Box(1, 1, 1));
+                solids.Add(Placement.Translation(10 * i, 10 * j) * Box(1, 1, 1));
         for (int k = 0; k < 10; k++)
         {
             var angle = 36.0 * k * Math.PI / 180;
-            solids.Add(new Location(new Point3D(100 * Math.Cos(angle), 100 * Math.Sin(angle), 0), 36.0 * k) * Box(1, 1, 2));
+            solids.Add(Placement.At(new Point3D(100 * Math.Cos(angle), 100 * Math.Sin(angle), 0), z: Angle.FromDegrees(36.0 * k)) * Box(1, 1, 2));
         }
         var boxes = (solids[0] + solids.Skip(1)).Solids();
         Assert.Equal(10, boxes.GroupBy(ShapeKey.Volume)[^1].Count);
@@ -320,8 +320,8 @@ public class ShapeListTests
     {
         var box = Solid.MakeBox(1, 1, 1);
         var faces = box.Faces();
-        var topFace = faces.OrderBy(Axis.Z)[^1];
-        var bottomFace = faces.OrderBy(Axis.Z)[0];
+        var topFace = faces.OrderBy(Axis3D.ZAxis)[^1];
+        var bottomFace = faces.OrderBy(Axis3D.ZAxis)[0];
 
         var faceGroups = faces.GroupByValue(TopologyUtils.TopoDistanceTo(box, topFace));
 
@@ -335,8 +335,8 @@ public class ShapeListTests
     {
         var wire = Face.MakeRect(2, 1).OuterWire().Value;
         var edges = wire.Edges();
-        var topEdge = edges.OrderBy(Axis.Y)[^1];
-        var bottomEdge = edges.OrderBy(Axis.Y)[0];
+        var topEdge = edges.OrderBy(Axis3D.YAxis)[^1];
+        var bottomEdge = edges.OrderBy(Axis3D.YAxis)[0];
 
         var edgeGroups = edges.GroupByValue(TopologyUtils.TopoDistanceTo(wire, topEdge));
 
@@ -350,7 +350,7 @@ public class ShapeListTests
     {
         var box = Solid.MakeBox(1, 1, 1);
         var vertices = box.Vertices();
-        var referenceVertex = vertices.OrderBy(Axis.Z)[^1];
+        var referenceVertex = vertices.OrderBy(Axis3D.ZAxis)[^1];
         var oppositeVertex = vertices.OrderByDescendingDistanceTo(referenceVertex)[0];
 
         var vertexGroups = vertices.GroupByValue(TopologyUtils.TopoDistanceTo(box, referenceVertex));
@@ -378,8 +378,8 @@ public class ShapeListTests
     {
         var box = Solid.MakeBox(1, 1, 1);
         var faces = box.Faces();
-        var topFace = faces.OrderBy(Axis.Z)[^1];
-        var bottomFace = faces.OrderBy(Axis.Z)[0];
+        var topFace = faces.OrderBy(Axis3D.ZAxis)[^1];
+        var bottomFace = faces.OrderBy(Axis3D.ZAxis)[0];
 
         var faceGroups = faces.GroupByValue(TopologyUtils.TopoDistanceTo(box, [topFace, bottomFace]));
 
@@ -391,7 +391,7 @@ public class ShapeListTests
     {
         // A moved copy keeps the unmoved container as topo_parent; peers are matched by TShape so the graph is still
         // reachable
-        var movedBox = new Translation(x: 10) * new Part([Box(1, 1, 1)]).SingleSolid();
+        var movedBox = Placement.Translation(10) * new Part([Box(1, 1, 1)]).SingleSolid();
         var edges = movedBox.Edges();
         var edgeGroups = edges.GroupByValue(TopologyUtils.TopoDistanceTo(movedBox, edges[0]));
 
@@ -425,7 +425,7 @@ public class ShapeListTests
     public void TopologicalDistanceSourceErrorChecking()
     {
         var box1 = Solid.MakeBox(1, 1, 1);
-        var box2 = Solid.MakeBox(1, 1, 1, new Plane(new Point3D(2, 0, 0)));
+        var box2 = Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(2, 0, 0)));
 
         var e = Assert.Throws<ArgumentException>(() => TopologyUtils.TopoDistanceTo(box1, Array.Empty<Face>()));
         Assert.Contains("empty object", e.Message);
@@ -441,7 +441,7 @@ public class ShapeListTests
     public void TopologicalDistanceKeyErrorChecking()
     {
         var box1 = Solid.MakeBox(1, 1, 1);
-        var box2 = Solid.MakeBox(1, 1, 1, new Plane(new Point3D(2, 0, 0)));
+        var box2 = Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(2, 0, 0)));
         var key = TopologyUtils.TopoDistanceTo(box1, [(Shape)box1.Faces()[0]]);
 
         var e = Assert.Throws<ArgumentException>(() => key(box1.Edges()[0]));
@@ -482,7 +482,7 @@ public class ShapeListTests
         Assert.Equal(16, groups.Group(Convexity.Convex).Count);
     }
 
-    static ShapeList<Face> TwoRects() => [Face.MakeRect(1, 1), Face.MakeRect(1, 1, new Plane(new Point3D(4, 4, 0)))];
+    static ShapeList<Face> TwoRects() => [Face.MakeRect(1, 1), Face.MakeRect(1, 1, Frame3D.At(new Point3D(4, 4, 0)))];
 
     [Fact]
     public void Vertices() => Assert.Equal(8, TwoRects().Vertices().Count);
@@ -634,10 +634,10 @@ public class ShapeListAdditionTests
 
     public ShapeListAdditionTests()
     {
-        static Solid Box() => Solid.MakeBox(1, 1, 1, new Plane(new Point3D(-0.5, -0.5, -0.5)));
-        _face1 = Box().Faces().OrderBy(Axis.Z)[0];    // bottom face
-        _face2 = Box().Faces().OrderBy(Axis.Z)[^1];   // top face
-        _face3 = Box().Faces().OrderBy(Axis.X)[0];    // side face
+        static Solid Box() => Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(-0.5, -0.5, -0.5)));
+        _face1 = Box().Faces().OrderBy(Axis3D.ZAxis)[0];    // bottom face
+        _face2 = Box().Faces().OrderBy(Axis3D.ZAxis)[^1];   // top face
+        _face3 = Box().Faces().OrderBy(Axis3D.XAxis)[0];    // side face
     }
 
     [Fact]
@@ -684,10 +684,10 @@ public class ShapeListAdditionTests
     public void SetOperatorsPreserveOrder()
     {
         // Intersect and Except keep the order of the left operand (issue #1477)
-        var edges = Solid.MakeBox(10, 20, 30, new Plane(new Point3D(-5, -10, -15))).Edges();
+        var edges = Solid.MakeBox(10, 20, 30, Frame3D.At(new Point3D(-5, -10, -15))).Edges();
         Assert.Equal(12, edges.Count);
 
-        var vertical = edges.ParallelTo(Axis.Z);
+        var vertical = edges.ParallelTo(Axis3D.ZAxis);
         var intersection = edges.Intersect(vertical);
         var verticalSet = vertical.ToHashSet();
         var expectedAnd = edges.Where(verticalSet.Contains).ToList();

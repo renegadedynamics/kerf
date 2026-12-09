@@ -94,20 +94,20 @@ public class ReliabilityTests
     }
 
     private static Kerf.Topology.Shape Loft() =>
-        Ops.Loft([(Kerf.Topology.Shape)(Plane.XY * new Rectangle(10, 10)), (Kerf.Topology.Shape)(Plane.XY.Offset(10) * new Circle(4))]).Value;
+        Ops.Loft([(Kerf.Topology.Shape)(Frame3D.XY * new Rectangle(10, 10)), (Kerf.Topology.Shape)(Frame3D.XY.Offset(10) * new Circle(4))]).Value;
 
     [Theory]
     [InlineData(2_000_000_000)]
-    [InlineData(LocationList.MaxCount + 1)]
+    [InlineData(PlacementList.MaxCount + 1)]
     public void APatternTooLargeToBeMeantIsRefused(int count) =>
-        Assert.Throws<ArgumentException>(() => new PolarLocations(10, count));
+        Assert.Throws<ArgumentException>(() => new PolarPlacements(10, count));
 
     [Fact]
     public void APatternOfManyRowsIsRefusedBeforeItsCountOverflows()
     {
-        Assert.Throws<ArgumentException>(() => new GridLocations(1, 1, 100_000, 100_000));
-        Assert.Throws<ArgumentException>(() => new HexLocations(1, 100_000, 100_000));
-        Assert.Equal(100, new GridLocations(1, 1, 10, 10).Count);
+        Assert.Throws<ArgumentException>(() => new GridPlacements(1, 1, 100_000, 100_000));
+        Assert.Throws<ArgumentException>(() => new HexPlacements(1, 100_000, 100_000));
+        Assert.Equal(100, new GridPlacements(1, 1, 10, 10).Count);
     }
 
     // A spline's pipe at 0.72 failed after 320,000 sections for each end, 5 to 12 s. It should still fail, and the small one still work (decision 1884)
@@ -115,7 +115,7 @@ public class ReliabilityTests
     public void A_fillet_that_cannot_fit_a_pipe_still_fails_and_a_small_one_works()
     {
         var path = new Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 10), new Point3D(20, 10, 20), new Point3D(20, 20, 30));
-        Shape pipe = Ops.Sweep(Plane.XY * new Circle(1), (Shape)path).Value;
+        Shape pipe = Ops.Sweep(Frame3D.XY * new Circle(1), (Shape)path).Value;
         Assert.False(Ops.Fillet(pipe, pipe.Edges(), 0.72).IsSuccess);
         Assert.True(Ops.Fillet(pipe, pipe.Edges(), 0.1).IsSuccess);
     }

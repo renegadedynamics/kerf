@@ -72,8 +72,8 @@ Modelling code hardly changes: objects are still classes, and `Part` still has i
 ```csharp
 // Unchanged
 Part plate = new Box(80, 60, 10);
-plate -= new GridLocations(60, 40, 2, 2) * new Cylinder(5, 10);
-Result<Part> rounded = Fillet(box.Edges().ParallelTo(Axis.Z), 3);
+plate -= new GridPlacements(60, 40, 2, 2) * new Cylinder(5, 10);          // GridLocations before 0.11 (unit R2)
+Result<Part> rounded = Fillet(box.Edges().ParallelTo(Axis3D.ZAxis), 3);    // Axis.Z before 0.11
 ```
 
 Topological code uses the kernel's structs, and says what it means:
@@ -83,7 +83,7 @@ Topological code uses the kernel's structs, and says what it means:
 Solid s = Solid.MakeBox(1, 2, 3);                   Solid s = Solid.MakeBox(1, 2, 3);        // the kernel's Solid
 Face f = new Face(outer, [hole]);                   Face f = Face.Make(outer, [hole]);       // no extension constructors
 Vertex v = new Vertex(1, 2, 3);                     Vertex v = Vertex.Make(1, 2, 3);
-Edge e = s.Edges().OrderBy(Axis.Z).Last();          Edge e = s.Edges().OrderBy(Axis.Z).Last();
+Edge e = s.Edges().OrderBy(Axis.Z).Last();          Edge e = s.Edges().OrderBy(Axis3D.ZAxis).Last();   // Axis3D since 0.11
 Convexity c = e.Convexity;                          Convexity c = s.ConvexityOf(e);
 s.WithLabel("bracket").WithColor(red);              s.WithLabel("bracket").WithColor(red);   // now a Part
 Compound.Assembly([a, b], "top");                   new Assembly([a, b], "top");
@@ -99,7 +99,7 @@ traps: `part.Edges().Where(e => e.IsClosed)` compiled and read OCCT's stored fla
 | `IsClosed` | Closed in fact, on any shape or object | `ClosedFlag`, internal: nothing outside the engine needs what a builder set |
 | `IsInfinite` | The layer's, an axis made into an edge | `InfiniteFlag`, internal |
 | `IsOrientable`, `IsConvex` | Not public | `OrientableFlag`, `ConvexFlag`, internal |
-| `Orientation` | The kernel's enum, which is what the word means on a shape. The layer's angles stay `OrientationAngles`, the same on both | |
+| `Orientation` | The kernel's enum, which is what the word means on a shape. The layer's angles were `OrientationAngles`; since 0.11 (unit R2) they are `Placement.ToEulerAngles()`, the same on both | |
 | `Volume`, `Area`, `Length` | The layer's, as properties | `IntegrateVolume()`, `IntegrateArea()`, `IntegrateLength()`: what the faces bound, whatever the shape is, with options |
 
 **Equality.** `==` on a kernel shape includes orientation; `IsSame` doesn't. The layer's old `==` was `IsSame`. Inside
@@ -119,9 +119,9 @@ the layer every set and comparison names `ShapeComparer<T>.Same` (new in the ker
 | `BoundBox` | Replaced by `BoundingBox`, with `BoundingBoxExtensions` (unit 10Q2) | Below |
 | `Matrix` | Replaced by `GeneralTransform3D`, with `TransformExtensions` (unit 10Q2) | Below |
 | `Tangency` | Replaced by the kernel's (unit 10Q2) | The same four values |
-| `Plane` | Kept | A modelling idea: build123d's named planes, `plane * shape`, `plane * location`, local coordinates. `Plane3D` is the kernel's surface value |
-| `Location`, `Rotation`, `Pos` | Kept | A modelling idea: `location * shape`, Euler orientation, build123d's algebra. It wraps `Placement` |
-| `Axis` | Kept | Not a duplicate in the audit; a selection key with build123d's named axes |
+| `Plane` | Kept in 10Q; merged into the kernel's `Frame3D` in 0.11 (unit R2) | A modeling idea: build123d's named planes, `plane * shape`, `plane * location`, local coordinates, now extension members on `Frame3D`. `Plane3D` is the kernel's surface value |
+| `Location`, `Rotation`, `Pos` | Kept in 10Q; merged into the kernel's `Placement` in 0.11 (unit R2) | A modeling idea: `location * shape`, Euler orientation, build123d's algebra. It wrapped `Placement`, which now has its factories (`Placement.Translation`, `Rotation`, `At`) |
+| `Axis` | Kept in 10Q; merged into the kernel's `Axis3D` in 0.11 (unit R2) | Not a duplicate in the audit; a selection key with build123d's named axes (`Axis3D.ZAxis` now) |
 
 ## Points, vectors and directions (unit 10Q2)
 

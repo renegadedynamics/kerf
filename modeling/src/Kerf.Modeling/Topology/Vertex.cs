@@ -13,13 +13,13 @@ public static partial class VertexExtensions
 
         internal Vertex TopoVertex => (Vertex)self;
 
-        /// <summary>The X coordinate, including the vertex's Location.</summary>
+        /// <summary>The X coordinate, including the vertex's Placement.</summary>
         public double X { get { self.NeedsGeometry("position"); return self.Point.X; } }
 
-        /// <summary>The Y coordinate, including the vertex's Location.</summary>
+        /// <summary>The Y coordinate, including the vertex's Placement.</summary>
         public double Y { get { self.NeedsGeometry("position"); return self.Point.Y; } }
 
-        /// <summary>The Z coordinate, including the vertex's Location.</summary>
+        /// <summary>The Z coordinate, including the vertex's Placement.</summary>
         public double Z { get { self.NeedsGeometry("position"); return self.Point.Z; } }
 
         /// <summary>The coordinates of the vertex.</summary>
@@ -44,12 +44,12 @@ public static partial class VertexExtensions
                 case Point3D v:
                     other = Vertex.Make(v);
                     break;
-                case Location l:
+                case Placement l:
                     other = Vertex.Make(l.Origin);
                     break;
-                case Axis axis:
+                case Axis3D axis:
                     return axis.Intersect(self.Center()) is not null ? [self] : null;
-                case Plane plane:
+                case Frame3D plane:
                     return plane.Contains(self.Center(), tolerance) ? [self] : null;
             }
             if (other is Vertex vertex)

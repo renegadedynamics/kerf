@@ -94,7 +94,7 @@ public static partial class Operations
                     throw new ArgumentException($"A box needs extent along every axis, and this {objectList[i].ShapeType} has nothing to bound: its box is empty.");
                 if (IsFlat(bbox))
                     throw new ArgumentException($"A box needs extent along every axis, and this {objectList[i].ShapeType} has {bbox.Size.X} x {bbox.Size.Y} x {bbox.Size.Z}.");
-                newObjects.Add(Solid.MakeBox(bbox.Size.X, bbox.Size.Y, bbox.Size.Z, new Plane(bbox.Minimum)));
+                newObjects.Add(Solid.MakeBox(bbox.Size.X, bbox.Size.Y, bbox.Size.Z, Frame3D.At(bbox.Minimum)));
             }
             built = new Part(newObjects);
         }
@@ -128,15 +128,15 @@ public static partial class Operations
     /// <inheritdoc cref="BoundingBox(IEnumerable{Shape})"/>
     public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> shapes) where T : IShape => BoundingBox(Shapes(shapes));
 
-    /// <inheritdoc cref="Mirror(IEnumerable{Shape}, Plane?)"/>
-    public static ModelShape Mirror<T>(IEnumerable<T> shapes, Plane? about = null) where T : IShape => MirrorCore(Shapes(shapes), Given(shapes), about);
+    /// <inheritdoc cref="Mirror(IEnumerable{Shape}, Frame3D?)"/>
+    public static ModelShape Mirror<T>(IEnumerable<T> shapes, Frame3D? about = null) where T : IShape => MirrorCore(Shapes(shapes), Given(shapes), about);
 
     /// <inheritdoc cref="Offset(IEnumerable{Shape}, double, ModelOffsetOptions?)"/>
     public static Result<ModelShape> Offset<T>(IEnumerable<T> shapes, double amount, ModelOffsetOptions? options = null) where T : IShape =>
         Failures.TryWarned(null, () => OffsetOrThrow(Shapes(shapes), amount, options, Given(shapes)));
 
-    /// <inheritdoc cref="Project(IEnumerable{Shape}, Plane)"/>
-    public static Result<ModelShape> Project<T>(IEnumerable<T> shapes, Plane workplane) where T : IShape => Project(Shapes(shapes), workplane);
+    /// <inheritdoc cref="Project(IEnumerable{Shape}, Frame3D)"/>
+    public static Result<ModelShape> Project<T>(IEnumerable<T> shapes, Frame3D workplane) where T : IShape => Project(Shapes(shapes), workplane);
 
     /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
     public static ModelShape Scale<T>(IEnumerable<T> shapes, double by = 1, Point3D? center = null) where T : IShape => Scale(Shapes(shapes), by, center);
@@ -144,8 +144,8 @@ public static partial class Operations
     /// <inheritdoc cref="Scale(IEnumerable{Shape}, Vector3D, Point3D?)"/>
     public static ModelShape Scale<T>(IEnumerable<T> shapes, Vector3D by, Point3D? center = null) where T : IShape => Scale(Shapes(shapes), by, center);
 
-    /// <inheritdoc cref="Split(IEnumerable{Shape}, Plane?, Keep)"/>
-    public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, Plane? bisectBy = null, Keep keep = Keep.Top) where T : IShape => Split(Shapes(shapes), bisectBy, keep);
+    /// <inheritdoc cref="Split(IEnumerable{Shape}, Frame3D?, Keep)"/>
+    public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, Frame3D? bisectBy = null, Keep keep = Keep.Top) where T : IShape => Split(Shapes(shapes), bisectBy, keep);
 
     /// <inheritdoc cref="Split(IEnumerable{Shape}, IShape2D, Keep)"/>
     public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, IShape2D bisectBy, Keep keep = Keep.Top) where T : IShape => Split(Shapes(shapes), bisectBy, keep);
@@ -172,9 +172,9 @@ public static partial class Operations
         return Failures.TryWarned(null, () => LoftOrThrow(Shapes(given), ruled, clean, given));
     }
 
-    /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, Angle?, bool)"/>
+    /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis3D?, Angle?, bool)"/>
     /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
-    public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis? axis = null, Angle? angle = null, bool clean = true) where T : IShape
+    public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis3D? axis = null, Angle? angle = null, bool clean = true) where T : IShape
     {
         var given = Listed(profiles);
         return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, (angle?.Degrees ?? 360.0), clean, given));
@@ -514,7 +514,7 @@ public static partial class Operations
 
     // ---- mirror ----
 
-    /// <summary>The objects mirrored about a plane (by default Plane.XZ).</summary>
+    /// <summary>The objects mirrored about a plane (by default Frame3D.XZ).</summary>
     /// <returns>A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound.</returns>
     /// <exception cref="ArgumentException">No objects are given.</exception>
     /// <remarks>
@@ -523,9 +523,9 @@ public static partial class Operations
     /// as <c>part.Mirror(plane)</c> places it, so it isn't derived from it, and what is made on it is found asked of the
     /// object mirrored (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).
     /// </remarks>
-    public static ModelShape Mirror(IEnumerable<Shape> shapes, Plane? about = null) => MirrorCore(shapes, [], about);
+    public static ModelShape Mirror(IEnumerable<Shape> shapes, Frame3D? about = null) => MirrorCore(shapes, [], about);
 
-    internal static ModelShape MirrorCore(IEnumerable<Shape> objects, IReadOnlyList<ModelShape> given, Plane? about)
+    internal static ModelShape MirrorCore(IEnumerable<Shape> objects, IReadOnlyList<ModelShape> given, Frame3D? about)
     {
         // Phase 5: in builder mode the objects default to the builder's object and the result is combined with mode;
         // BuildSheet mirrors faces into its sheet
@@ -534,13 +534,13 @@ public static partial class Operations
         using var log = HistoryLog.Open();
         log.Bring(given);
         var objectList = objects.ToList();
-        var plane = about ?? Plane.XZ;
+        var plane = about ?? Frame3D.XZ;
         var mirrored = objectList.Select(o => o.Mirrored(plane)).ToList();
         return OfInputDimension(objectList, mirrored).MadeBy(Recorded(objectList, mirrored), CreditRule.CopyAll, "Mirror");
     }
 
-    /// <inheritdoc cref="Mirror(IEnumerable{Shape}, Plane?)"/>
-    public static ModelShape Mirror(Shape shape, Plane? about = null) => Mirror([shape], about);
+    /// <inheritdoc cref="Mirror(IEnumerable{Shape}, Frame3D?)"/>
+    public static ModelShape Mirror(Shape shape, Frame3D? about = null) => Mirror([shape], about);
 
     /// <summary>
     /// A compound of the results, as a Part, Sketch or Curve when the inputs are all of that dimension (build123d's
@@ -693,7 +693,7 @@ public static partial class Operations
         var newWires = new List<Shape>();
         if (edges.Count > 0)
         {
-            // The line itself is offset, not a copy made from its ends: its location says which plane it was drawn on
+            // The line itself is offset, not a copy made from its ends: its placement says which plane it was drawn on
             var offsetLine = edges.Count == 1 && edges[0].GeomType == GeometryKind.Line
                 ? edges[0].Offset2D(amount, kind, side, closed)
                 : Wire.Make(edges).Offset2D(amount, kind, side, closed);
@@ -821,7 +821,7 @@ public static partial class Operations
     /// Edges, wires and faces projected onto a workplane, along its normal, in the workplane's local coordinates. As in
     /// build123d's algebra mode, the faces of the projection are kept, so edges and wires alone project to nothing, which is a
     /// failure (<see cref="ModelingDiagnostics.NothingProjected"/>) rather than an empty Curve.
-    /// Points are projected with <see cref="ProjectPoints(IEnumerable{Point3D}, Plane)"/>.
+    /// Points are projected with <see cref="ProjectPoints(IEnumerable{Point3D}, Frame3D)"/>.
     /// </summary>
     /// <returns>
     /// A Sketch or Curve when the objects are all 2D or 1D, otherwise a Compound; or a failure,
@@ -829,7 +829,7 @@ public static partial class Operations
     /// solid, or edges and wires alone), rather than an empty result that looks like a projection of nothing.
     /// </returns>
     /// <exception cref="ArgumentException">No objects are given, or one of them is a vertex.</exception>
-    public static Result<ModelShape> Project(IEnumerable<Shape> shapes, Plane workplane)
+    public static Result<ModelShape> Project(IEnumerable<Shape> shapes, Frame3D workplane)
     {
         if (shapes is null)
             throw new ArgumentException("No object to project");
@@ -839,7 +839,7 @@ public static partial class Operations
         return Failures.TryWarned(null, () => ProjectCore(objectList, workplane));
     }
 
-    private static ModelShape ProjectCore(List<Shape> objectList, Plane workplane)
+    private static ModelShape ProjectCore(List<Shape> objectList, Frame3D workplane)
     {
         // Phase 5: in builder mode the workplane defaults to the builder's, BuildLine and BuildSketch keep the projection
         // in their local coordinates, and BuildPart projects its pending objects onto its part (a target)
@@ -885,14 +885,14 @@ public static partial class Operations
         return new Assembly(result);
     }
 
-    /// <inheritdoc cref="Project(IEnumerable{Shape}, Plane)"/>
-    public static Result<ModelShape> Project(Shape shape, Plane workplane) => Project([shape], workplane);
+    /// <inheritdoc cref="Project(IEnumerable{Shape}, Frame3D)"/>
+    public static Result<ModelShape> Project(Shape shape, Frame3D workplane) => Project([shape], workplane);
 
     /// <summary>
     /// Points projected onto a workplane along its normal, in the workplane's local coordinates (build123d's
     /// <c>project</c> of points, which returns a list of vectors).
     /// </summary>
-    public static IReadOnlyList<Point3D> ProjectPoints(IEnumerable<Point3D> points, Plane workplane)
+    public static IReadOnlyList<Point3D> ProjectPoints(IEnumerable<Point3D> points, Frame3D workplane)
     {
         var projectedPoints = new List<Point3D>();
         foreach (var pnt in points)
@@ -903,20 +903,20 @@ public static partial class Operations
         return projectedPoints;
     }
 
-    /// <inheritdoc cref="ProjectPoints(IEnumerable{Point3D}, Plane)"/>
-    public static IReadOnlyList<Point3D> ProjectPoints(IEnumerable<Vertex> points, Plane workplane) =>
+    /// <inheritdoc cref="ProjectPoints(IEnumerable{Point3D}, Frame3D)"/>
+    public static IReadOnlyList<Point3D> ProjectPoints(IEnumerable<Vertex> points, Frame3D workplane) =>
         ProjectPoints(points.Select(p => p.Point), workplane);
 
-    /// <inheritdoc cref="ProjectPoints(IEnumerable{Point3D}, Plane)"/>
-    public static IReadOnlyList<Point3D> ProjectPoints(Point3D point, Plane workplane) => ProjectPoints([point], workplane);
+    /// <inheritdoc cref="ProjectPoints(IEnumerable{Point3D}, Frame3D)"/>
+    public static IReadOnlyList<Point3D> ProjectPoints(Point3D point, Frame3D workplane) => ProjectPoints([point], workplane);
 
-    /// <inheritdoc cref="ProjectPoints(IEnumerable{Point3D}, Plane)"/>
-    public static IReadOnlyList<Point3D> ProjectPoints(Vertex point, Plane workplane) => ProjectPoints([point.Point], workplane);
+    /// <inheritdoc cref="ProjectPoints(IEnumerable{Point3D}, Frame3D)"/>
+    public static IReadOnlyList<Point3D> ProjectPoints(Vertex point, Frame3D workplane) => ProjectPoints([point.Point], workplane);
 
     // ---- scale ----
 
     /// <summary>
-    /// The objects scaled by a factor, about <paramref name="center"/> or, by default, each object's location. A compound
+    /// The objects scaled by a factor, about <paramref name="center"/> or, by default, each object's placement. A compound
     /// of one object is unwrapped one level (build123d's <c>unwrap(fully=False)</c>).
     /// </summary>
     /// <returns>A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound.</returns>
@@ -926,7 +926,7 @@ public static partial class Operations
 
     /// <summary>
     /// The objects scaled by a factor along each axis, about <paramref name="center"/> or, by default, each object's
-    /// location. Scaling unevenly may change the type of the geometry (a line or circle to a B-spline).
+    /// placement. Scaling unevenly may change the type of the geometry (a line or circle to a B-spline).
     /// </summary>
     /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
     public static ModelShape Scale(IEnumerable<Shape> shapes, Vector3D by, Point3D? center = null) =>
@@ -950,7 +950,7 @@ public static partial class Operations
     // ---- split ----
 
     /// <summary>
-    /// The objects split by a plane (by default Plane.XZ), keeping the pieces on top of it, beneath it, or both.
+    /// The objects split by a plane (by default Frame3D.XZ), keeping the pieces on top of it, beneath it, or both.
     /// </summary>
     /// <returns>
     /// A Part, Sketch or Curve when the objects are all 3D, 2D or 1D, otherwise a Compound; or a failure where the split
@@ -958,10 +958,10 @@ public static partial class Operations
     /// nothing is kept of it on the other).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
-    public static Result<ModelShape> Split(IEnumerable<Shape> shapes, Plane? bisectBy = null, Keep keep = Keep.Top)
+    public static Result<ModelShape> Split(IEnumerable<Shape> shapes, Frame3D? bisectBy = null, Keep keep = Keep.Top)
     {
         ArgumentNullException.ThrowIfNull(shapes);
-        var plane = bisectBy ?? Plane.XZ;
+        var plane = bisectBy ?? Frame3D.XZ;
         return Failures.TryWarned(null, () => SplitCore(shapes, keep, null, o => o.Split(plane, keep), o => o.SplitBoth(plane)));
     }
 
@@ -998,8 +998,8 @@ public static partial class Operations
                                                         o => o.SplitBoth(bisectBy.AsShape())));
     }
 
-    /// <inheritdoc cref="Split(IEnumerable{Shape}, Plane?, Keep)"/>
-    public static Result<ModelShape> Split(Shape shape, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([shape], bisectBy, keep);
+    /// <inheritdoc cref="Split(IEnumerable{Shape}, Frame3D?, Keep)"/>
+    public static Result<ModelShape> Split(Shape shape, Frame3D? bisectBy = null, Keep keep = Keep.Top) => Split([shape], bisectBy, keep);
 
     /// <inheritdoc cref="Split(IEnumerable{Shape}, IShape2D, Keep)"/>
     public static Result<ModelShape> Split(Shape shape, IShape2D bisectBy, Keep keep = Keep.Top) => Split([shape], bisectBy, keep);
@@ -1113,19 +1113,19 @@ public static partial class Operations
     };
 
     // The one plane a planar face or shell lies in, or null for a curved splitter (or faces in several planes)
-    private static Plane? PlaneOf(Shape splitter)
+    private static Frame3D? PlaneOf(Shape splitter)
     {
         var faces = splitter.Faces();
         if (faces.Count == 0 || faces.Any(f => !f.TryGetPlane(out _)))
             return null;
-        var plane = new Plane(faces[0]);
-        return faces.All(f => Math.Abs(plane.ToLocalCoordinates(f.Center()).Z) <= Constants.Tolerance && new Plane(f).ZDirection.ToVector().Cross(plane.ZDirection).Magnitude <= 1e-9)
+        var plane = Frame3D.Of(faces[0]);
+        return faces.All(f => Math.Abs(plane.ToLocalCoordinates(f.Center()).Z) <= Constants.Tolerance && Frame3D.Of(f).ZDirection.ToVector().Cross(plane.ZDirection).Magnitude <= 1e-9)
             ? plane : null;
     }
 
     // Whether a plane passes through a solid: its whole plane divides it (one only touching it, a line ending on it, lies on
     // a side)
-    private static bool PlaneDivides(Shape piece, Plane plane)
+    private static bool PlaneDivides(Shape piece, Frame3D plane)
     {
         var (top, bottom) = piece.SplitBoth(plane);
         return top.Count > 0 && bottom.Count > 0;

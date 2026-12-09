@@ -18,14 +18,14 @@ public class ConcurrentPartsTests
     [
         ("plate with hole", () => new Box(Length, Width, Thickness) - new Cylinder(22.0 / 2, Thickness)),
         ("prismatic solid", () => Extrude(new Circle(Width) - new Rectangle(Length / 2, Width / 2), 2 * Thickness).Value),
-        ("working point", () => Extrude(new Circle(90) - new Translation(45, 0.0) * new Rectangle(15, 15) - new Translation(0.0, 45) * new Circle(7.5), 15).Value),
+        ("working point", () => Extrude(new Circle(90) - Placement.Translation(45, 0.0) * new Rectangle(15, 15) - Placement.Translation(0.0, 45) * new Circle(7.5), 15).Value),
         ("chamfer, fillet", () =>
         {
             Shape a1 = new Box(Length, Width, Thickness);
-            Shape a4 = Chamfer(a1, a1.Edges().GroupBy(Axis.Z)[^1], length: 4).Value;
-            return Fillet(a4, a4.Edges().ParallelTo(Axis.Z), radius: 5).Value;
+            Shape a4 = Chamfer(a1, a1.Edges().GroupBy(Axis3D.ZAxis)[^1], length: 4).Value;
+            return Fillet(a4, a4.Edges().ParallelTo(Axis3D.ZAxis), radius: 5).Value;
         }),
-        ("revolution", () => Revolve(new Translation(0, 50) * new Circle(6), Axis.X, angle: Angle.FromDegrees(180)).Value),
+        ("revolution", () => Revolve(Placement.Translation(0, 50) * new Circle(6), Axis3D.XAxis, angle: Angle.FromDegrees(180)).Value),
     ];
 
     private static string Text(Shape shape)

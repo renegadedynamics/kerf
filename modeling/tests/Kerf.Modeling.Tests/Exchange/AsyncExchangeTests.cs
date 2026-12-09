@@ -13,7 +13,7 @@ public class AsyncExchangeTests
     private static Part Block() => (Part)(new Box(10, 10, 10) - new Cylinder(3, 14));
 
     private static Assembly TwoParts() =>
-        new([Block().WithLabel("block").WithColor(new Color(1, 0, 0)), new Translation(20, 0, 0) * new Sphere(4).WithLabel("ball")], "pair");
+        new([Block().WithLabel("block").WithColor(new Color(1, 0, 0)), Placement.Translation(20, 0, 0) * new Sphere(4).WithLabel("ball")], "pair");
 
     private static byte[] Written(Func<Stream, Result> write)
     {
@@ -177,7 +177,7 @@ public class AsyncExchangeTests
     public async Task DxfIsWrittenTheSameWithItsWarnings()
     {
         var dxf = new ExportDxf().WithLayer("cut").WithShape(new Rectangle(50, 20) - new Circle(4), "cut")
-                                 .WithShape(new Translation(0, 0, 5) * new Circle(2));   // off the XY plane: a warning
+                                 .WithShape(Placement.Translation(0, 0, 5) * new Circle(2));   // off the XY plane: a warning
         var bytes = new MemoryStream();
         var expected = dxf.Write(bytes);
         var sink = new AsyncOnlyStream();

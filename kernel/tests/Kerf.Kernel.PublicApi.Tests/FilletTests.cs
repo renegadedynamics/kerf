@@ -201,7 +201,7 @@ public class FilletTests
     public void A_2D_fillet_beside_an_ellipse_says_only_lines_and_arcs_are_joined()
     {
         // Half an ellipse closed by its major axis: the corner at (10, 0, 0) is a right angle, but one of its edges is elliptic
-        Edge half = Edge.FromCurve(new EllipseCurve3D(Frame3D.World, 10, 5), new Interval(0, Math.PI)).Value;
+        Edge half = Edge.FromCurve(new EllipseCurve3D(Frame3D.XY, 10, 5), new Interval(0, Math.PI)).Value;
         Face face = Face.FromWire(Wire.FromEdges([half, Edge.Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0)).Value]).Value).Value;
         Vertex corner = face.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
         SaysWhy(face.Chamfer2D([corner], 1), "fillet.unsupported-edge", "A chamfer of 1 can't be made at the corner at (10, 0, 0): a 2D fillet or chamfer "

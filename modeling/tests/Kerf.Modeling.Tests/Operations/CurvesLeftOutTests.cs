@@ -20,7 +20,7 @@ public class CurvesLeftOutTests
     // A tail starting exactly on one of the frame's corners, which joins the frame's chain into one open wire
     private static Curve CornerTail => new Line(P(40, 20), P(50, 30));
 
-    private static Curve Square => new Translation(100, 0) * new Polyline([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], close: true);
+    private static Curve Square => Placement.Translation(100, 0) * new Polyline([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], close: true);
 
     private static Shape[] FrameEdges => [.. Frame.Edges().Select(e => (Shape)e)];
 
@@ -190,8 +190,8 @@ public class CurvesLeftOutTests
             double h = 20.0, w = 20.0, t = 1.0;
             Shape ln = new Polyline(P(0, h / 2), P(w / 2, h / 2), P(w / 2, h / 2 - t), P(t / 2, h / 2 - t),
                                     P(t / 2, t - h / 2), P(w / 2, t - h / 2), P(w / 2, -h / 2), P(0, -h / 2));
-            ln += Mirror(ln, Plane.YZ);
-            return [Plane.YZ * ln];
+            ln += Mirror(ln, Frame3D.YZ);
+            return [Frame3D.YZ * ln];
         },
         ["introductory 12"] = () =>
         {
@@ -210,7 +210,7 @@ public class CurvesLeftOutTests
             var l4 = new Line(l3.PositionAt(1), l3.PositionAt(1) + new Vector3D(0, -20, 0));
             var l5 = new Line(l4.PositionAt(1), P(0, l4.PositionAt(1).Y));
             Shape ln = new Curve().Add([l1, l2, l3, l4, l5]).Value;
-            ln += Mirror(ln, Plane.YZ);
+            ln += Mirror(ln, Frame3D.YZ);
             return [ln];
         },
         ["introductory 23"] = () =>

@@ -129,7 +129,7 @@ public static class Exporters3D
     /// <summary>
     /// Writes a shape or assembly as STEP (AP214, as OCCT writes by default). As build123d's <c>export_step</c>: an
     /// assembly (a compound with <see cref="Assembly.Children"/>) is written as one, each child a component at
-    /// its location, children of one shape, label and colour written once; labels name the products and colours colour
+    /// its placement, children of one shape, label and color written once; labels name the products and colors color
     /// them.
     /// </summary>
     public static Result ExportStep(IShape shape, Stream stream, StepWriteOptions? options = null, CancellationToken cancellationToken = default)

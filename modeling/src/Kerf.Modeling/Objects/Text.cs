@@ -131,7 +131,7 @@ public class Text : BaseSketchObject
 
         // Align the text from its bounding box, then place each character along the path
         if (align is { } a)
-            text = text.Moved(new Location(text.BoxWithWarnings().AlignmentOffset(TwoAxes(a))).Wrapped);
+            text = text.Moved(Placement.Translation(text.BoxWithWarnings().AlignmentOffset(TwoAxes(a))));
         if (path is not null)
             text = TopoUtil.MakeCompoundOf([.. text.Children.Select(glyph => OnPath(glyph, path, positionOnPath))]);
         if (singleStroke)
@@ -188,8 +188,8 @@ public class Text : BaseSketchObject
         var tangent = path.TangentAt(along);
         double angle = Math.Atan2(tangent.Y, tangent.X) * 180.0 / Math.PI;
         var at = path.PositionAt(along);
-        var placement = new Location(at, angle) * new Location(new Vector3D(-centre, 0, 0));
-        return glyph.Moved(placement.Wrapped);
+        var placement = Placement.TurnedAt(at, new Direction3D(0, 0, 1), Angle.FromDegrees(angle)) * Placement.Translation(new Vector3D(-centre, 0, 0));
+        return glyph.Moved(placement);
     }
 
     // build123d's outline of a single-stroke font's strokes: each edge offset by half the width all round, made a face,

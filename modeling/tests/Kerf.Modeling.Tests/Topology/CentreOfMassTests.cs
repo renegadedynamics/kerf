@@ -100,7 +100,7 @@ public class CentreOfMassTests
     {
         var box = new Box(80, 60, 10).Center(CenterOf.Mass)!.Value;
         Assert.Equal(0, box.Z, 1e-9);
-        var cylinder = new Translation(1, 2, 3) * new Cylinder(2, 5);
+        var cylinder = Placement.Translation(1, 2, 3) * new Cylinder(2, 5);
         Assert.Equal(3, cylinder.Center(CenterOf.Mass)!.Value.Z, 1e-9);
     }
 }

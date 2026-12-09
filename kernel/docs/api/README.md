@@ -179,7 +179,7 @@ is a programmer's error, as reading a null `Nullable<T>`'s is: it throws `Invali
 gives the first error's code and message. `Select` and `SelectMany` let a chain of operations read as a query:
 
 ```csharp
-Result<Part> part = from rounded in Fillet(box.Edges().ParallelTo(Axis.Z), 3)
+Result<Part> part = from rounded in Fillet(box.Edges().ParallelTo(Axis3D.ZAxis), 3)
                     from cut in rounded.Subtract(hole)
                     select cut;
 string shown = part.Match(p => $"{p.Volume:F1} mm³", error => error.Message);
@@ -279,7 +279,7 @@ uses them everywhere, so a second set of values would mean a conversion at every
   System.Numerics's; rotations are `Transform3D.Rotation(…)` and `ToEulerAngles(…)`), the interpolators, `gp_Mat2d`.
 - **Members:** `X`, `Y`, `Z` properties; `DistanceTo`, `AngleTo`; operators (`point + vector`, `point - point`,
   `transform * point`); `WithX(…)`; constants as static properties (`Point3D.Origin`, `Direction3D.Z`,
-  `Frame3D.World`) in place of the `gp` class; exact `==`, and tolerant `IsEqual(other, tolerance)`.
+  `Frame3D.XY`) in place of the `gp` class; exact `==`, and tolerant `IsEqual(other, tolerance)`.
 - **`default`:** a default `Direction3D` or `Axis3D` is invalid (zero), and every API rejects it with an
   `ArgumentException`; points, vectors, transforms (identity is not default: `Transform3D.Identity`) are valid.
 - **System.Numerics:** `ToVector3()`, `ToMatrix4x4()` conversions (single precision, for viewers), not inheritance.
@@ -644,7 +644,7 @@ carry their own history. modeling/docs/design.md, "The .NET API (unit 10M2)", ha
 
 ## 18. Implemented: unit 10Q, one set of shapes
 
-**Question 56 is met for the shapes:** `Kerf.Modeling` uses `Kerf.Topology`'s `Shape`, `Vertex`, `Edge`, `Wire`, `Face`, `Shell`, `Solid` and `Compound`, with its conveniences as extension members, and a file can import both namespaces (`OneSetOfShapesTests`). It keeps `Part`, `Sketch`, `Curve` and `Assembly`, over `ModelShape`, as modelling ideas, and `Plane`, `Location` and `Axis` as placement types. **Question 60 is met:** `Kerf.Color` is the colour. **Not met:** `Vector`, `BoundBox` and `Matrix` still duplicate `Vector3D`, `BoundingBox` and `GeneralTransform3D`; `modeling/docs/one-set-of-shapes.md` says why, and the next step.
+**Question 56 is met for the shapes:** `Kerf.Modeling` uses `Kerf.Topology`'s `Shape`, `Vertex`, `Edge`, `Wire`, `Face`, `Shell`, `Solid` and `Compound`, with its conveniences as extension members, and a file can import both namespaces (`OneSetOfShapesTests`). It keeps `Part`, `Sketch`, `Curve` and `Assembly`, over `ModelShape`, as modelling ideas, and `Plane`, `Location` and `Axis` as placement types (since 0.11, unit R2, these are the kernel's `Frame3D`, `Placement` and `Axis3D`, with the layer's conveniences as extension members). **Question 60 is met:** `Kerf.Color` is the colour. **Not met:** `Vector`, `BoundBox` and `Matrix` still duplicate `Vector3D`, `BoundingBox` and `GeneralTransform3D`; `modeling/docs/one-set-of-shapes.md` says why, and the next step.
 
 What the kernel gained for it: `IShape` with the markers `IShape1D`, `IShape2D` and `IShape3D` ([topology.md](topology.md)), `ShapeComparer<T>`, and `Reversed()` on a typed shape keeping its type.
 

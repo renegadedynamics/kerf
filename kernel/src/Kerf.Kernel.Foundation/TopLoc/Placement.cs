@@ -17,8 +17,9 @@ namespace Kerf.Topology;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <see cref="Equals(Placement)"/>, <see cref="GetHashCode"/>, <c>==</c> and <c>!=</c> compare the transformations, exactly
-///. The engine compares locations as OCCT does, by the <b>identity</b> of their
+/// <see cref="Equals(Placement)"/>, <see cref="GetHashCode"/>, <c>==</c> and <c>!=</c> compare the transformations' values,
+/// exactly: the same scale, matrix and translation, however each was built (a zero rotation equals the identity; decision
+/// 45011), with a hash that agrees. The engine compares locations as OCCT does, by the <b>identity</b> of their
 /// datums (<see cref="IsEqual"/>, <see cref="HashCode"/>, <see cref="PlacementIdentityComparer"/>): two locations built
 /// separately from the same <see cref="Transform3D"/> are different there, and whether two shapes are the same
 /// (<c>Shape.IsSame</c>) depends on it.
@@ -174,7 +175,7 @@ public readonly partial struct Placement : IEquatable<Placement>
     private readonly Placement MultipliedAlong(in Placement other)
     {
         var chain = new List<Placement>();
-        for (Placement item = other; !item.IsIdentity; item = item.NextLocation())
+        for (var item = other; !item.IsIdentity; item = item.NextLocation())
         {
             chain.Add(item);
             if (chain.Count + MaxChainRecursion > MaxChain)
@@ -489,19 +490,23 @@ public readonly partial struct Placement : IEquatable<Placement>
 
     // Public equality is by value (decision 1349, 62): the transformations, exactly. The engine uses IsEqual (identity)
 
-    /// <summary>True if both placements have exactly the same transformation, however they were built.</summary>
-    public readonly bool Equals(Placement other) => IsEqual(other) || Transform == other.Transform;
+    /// <summary>True if both placements transform every point alike, exactly (the same scale, matrix and translation),
+    /// however they were built: the identity, a zero translation and a zero rotation are equal. Whether two placements are
+    /// the same datum, which decides <c>Shape.IsSame</c>, is another question: two built separately are equal here and not
+    /// the same datum.</summary>
+    public readonly bool Equals(Placement other) => IsEqual(other) || Transform.ValueEquals(other.Transform);
 
     /// <inheritdoc cref="Equals(Placement)"/>
     public override readonly bool Equals(object? obj) => obj is Placement other && Equals(other);
 
-    /// <summary>A hash of the transformation, consistent with <see cref="Equals(Placement)"/>.</summary>
-    public override readonly int GetHashCode() => IsIdentity ? 0 : Transform.GetHashCode();
+    /// <summary>A hash of the transformation's values, consistent with <see cref="Equals(Placement)"/>: equal placements,
+    /// the identity among them, hash alike.</summary>
+    public override readonly int GetHashCode() => Transform.ValueHashCode();
 
-    /// <summary>True if both placements have exactly the same transformation.</summary>
+    /// <summary>True if both placements transform every point alike, exactly (see <see cref="Equals(Placement)"/>).</summary>
     public static bool operator ==(in Placement left, in Placement right) => left.Equals(right);
 
-    /// <summary>True unless both placements have exactly the same transformation.</summary>
+    /// <summary>True unless both placements transform every point alike, exactly.</summary>
     public static bool operator !=(in Placement left, in Placement right) => !left.Equals(right);
 
     /// <summary>A readable form for logs and the debugger, not a format to parse.</summary>

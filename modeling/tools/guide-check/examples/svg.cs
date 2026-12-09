@@ -7,7 +7,7 @@ using Kerf.Modeling;
 using static Kerf.Modeling.Operations;
 
 Part box = new Box(60, 40, 10) - new Cylinder(8, 10);
-Part part = Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+Part part = Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
 
 // Hidden-line projection, then SVG
 Result<LineDrawing> iso = part.Shape.ProjectLines(Camera.Isometric);

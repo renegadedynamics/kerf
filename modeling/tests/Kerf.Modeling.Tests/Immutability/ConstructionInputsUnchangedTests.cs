@@ -13,9 +13,9 @@ public class ConstructionInputsUnchangedTests
 {
     private static Box Part() => new(10, 6, 4);
 
-    private static Face Top(Shape part) => part.Faces().OrderBy(Axis.Z).Last();
+    private static Face Top(Shape part) => part.Faces().OrderBy(Axis3D.ZAxis).Last();
 
-    private static Face Side(Shape part) => part.Faces().OrderBy(Axis.X).Last();
+    private static Face Side(Shape part) => part.Faces().OrderBy(Axis3D.XAxis).Last();
 
     private static byte[] Text(Shape shape) => Extras.WriteBRep(shape);
 
@@ -54,7 +54,7 @@ public class ConstructionInputsUnchangedTests
         // build123d revolves with copy (BRepPrimAPI_MakeRevol's last argument): the solid shares nothing with the face
         Box part = Part();
         Face side = Side(part);
-        Untouched(part, () => Ops.Revolve(side, new Axis(new Point3D(5.0, 20.0, 0.0), new Vector3D(0.0, 0.0, 1.0)), Angle.FromDegrees(90), clean: false).Value);
+        Untouched(part, () => Ops.Revolve(side, Axis3D.Through(new Point3D(5.0, 20.0, 0.0), new Vector3D(0.0, 0.0, 1.0)), Angle.FromDegrees(90), clean: false).Value);
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class ConstructionInputsUnchangedTests
     {
         Box part = Part();
         Box other = new(4, 4, 4);
-        Shape moved = other.Moved(new Location(new Point3D(0.0, 0.0, 10.0)));
+        Shape moved = other.Moved(Placement.At(new Point3D(0.0, 0.0, 10.0)));
         byte[] otherBefore = Text(other);
         Untouched(part, () => Ops.Loft([Top(part), Top(moved)], clean: false).Value);
         Assert.True(otherBefore.AsSpan().SequenceEqual(Text(other)));

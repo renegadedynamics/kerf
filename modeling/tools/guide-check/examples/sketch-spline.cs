@@ -9,7 +9,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
 // The top runs from the right side's end to the left side's start, a cubic of four control points
-var sketch = new ConstrainedSketch(Plane.XY)
+var sketch = new ConstrainedSketch(Frame3D.XY)
     .Line("bottom", new(0, 0), new(39, 1))
     .Line("right", new(39, 1), new(40, 19))
     .Spline("top", [new(40, 19), new(41, 31), new(-1, 29), new(1, 21)])

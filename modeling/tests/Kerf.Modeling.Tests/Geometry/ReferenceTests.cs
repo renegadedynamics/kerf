@@ -18,10 +18,8 @@ public class ReferenceTests
 
     static Point3D P(JsonElement e) => new(e[0].GetDouble(), e[1].GetDouble(), e[2].GetDouble());
 
-    static RotationOrder Order(JsonElement c) =>
-        c.GetProperty("kind").GetString() == "Intrinsic"
-            ? Enum.Parse<Intrinsic>(c.GetProperty("order").GetString()!)
-            : Enum.Parse<Extrinsic>(c.GetProperty("order").GetString()!);
+    // The reference's kind ("Intrinsic" or "Extrinsic") and order ("XYZ") name the sequence
+    static EulerSequence Order(JsonElement c) => Enum.Parse<EulerSequence>(c.GetProperty("kind").GetString() + c.GetProperty("order").GetString());
 
     static void Close(Point3D expected, Point3D actual, double tolerance, string what) => Close(expected.ToVector(), actual.ToVector(), tolerance, what);
 
@@ -36,13 +34,13 @@ public class ReferenceTests
     // Euler angles can legitimately differ at a gimbal-lock singularity; compare the rotation instead
     static void SameRotation(Vector3D expectedAngles, Vector3D actualAngles, string what)
     {
-        var e = new Plane(new Location(new Point3D(0, 0, 0), expectedAngles));
-        var a = new Plane(new Location(new Point3D(0, 0, 0), actualAngles));
+        var e = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees(expectedAngles.X), Angle.FromDegrees(expectedAngles.Y), Angle.FromDegrees(expectedAngles.Z)).Frame;
+        var a = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees(actualAngles.X), Angle.FromDegrees(actualAngles.Y), Angle.FromDegrees(actualAngles.Z)).Frame;
         Close(e.XDirection, a.XDirection, 1e-9, what + " x");
         Close(e.ZDirection, a.ZDirection, 1e-9, what + " z");
     }
 
-    static void SamePlane(JsonElement expected, Plane actual, double tolerance, string what)
+    static void SamePlane(JsonElement expected, Frame3D actual, double tolerance, string what)
     {
         Close(P(expected.GetProperty("origin")), actual.Origin, tolerance, what + " origin");
         Close(V(expected.GetProperty("x")), actual.XDirection, tolerance, what + " x");
@@ -55,11 +53,11 @@ public class ReferenceTests
     {
         foreach (var c in Cases("location_euler"))
         {
-            var loc = new Location(P(c.GetProperty("pos")), V(c.GetProperty("angles")), Order(c));
+            var loc = Placement.At(P(c.GetProperty("pos")), Angle.FromDegrees(V(c.GetProperty("angles")).X), Angle.FromDegrees(V(c.GetProperty("angles")).Y), Angle.FromDegrees(V(c.GetProperty("angles")).Z), Order(c));
             string what = $"{Order(c)} {V(c.GetProperty("angles"))}";
             Close(P(c.GetProperty("position")), loc.Origin, 1e-12, what);
             Close(V(c.GetProperty("orientation")), loc.Orientation, 1e-9, what);
-            SamePlane(c.GetProperty("plane"), new Plane(loc), 1e-12, what);
+            SamePlane(c.GetProperty("plane"), loc.Frame, 1e-12, what);
         }
     }
 
@@ -68,10 +66,10 @@ public class ReferenceTests
     {
         foreach (var c in Cases("location_ops"))
         {
-            var a = new Location(P(c.GetProperty("a_pos")), V(c.GetProperty("a_orient")));
-            var b = new Location(P(c.GetProperty("b_pos")), V(c.GetProperty("b_orient")));
+            var a = Placement.At(P(c.GetProperty("a_pos")), Angle.FromDegrees(V(c.GetProperty("a_orient")).X), Angle.FromDegrees(V(c.GetProperty("a_orient")).Y), Angle.FromDegrees(V(c.GetProperty("a_orient")).Z));
+            var b = Placement.At(P(c.GetProperty("b_pos")), Angle.FromDegrees(V(c.GetProperty("b_orient")).X), Angle.FromDegrees(V(c.GetProperty("b_orient")).Y), Angle.FromDegrees(V(c.GetProperty("b_orient")).Z));
             int n = c.GetProperty("n").GetInt32();
-            void Same(string name, Location actual)
+            void Same(string name, Placement actual)
             {
                 var expected = c.GetProperty(name);
                 Close(P(expected[0]), actual.Origin, 1e-9, name);
@@ -80,7 +78,7 @@ public class ReferenceTests
             Same("product", a * b);
             Same("inverse", a.Inverted());
             Same("power", a.Power(n));
-            Same("negated", -a);
+            Same("negated", Placement.FromFrame(a.Frame.Reversed()));
         }
     }
 
@@ -89,8 +87,8 @@ public class ReferenceTests
     {
         foreach (var c in Cases("location_mirror"))
         {
-            var loc = new Location(P(c.GetProperty("pos")), V(c.GetProperty("orient")));
-            var mirrored = loc.Mirrored(new Plane(P(c.GetProperty("plane_origin")), zDirection: V(c.GetProperty("plane_z"))));
+            var loc = Placement.At(P(c.GetProperty("pos")), Angle.FromDegrees(V(c.GetProperty("orient")).X), Angle.FromDegrees(V(c.GetProperty("orient")).Y), Angle.FromDegrees(V(c.GetProperty("orient")).Z));
+            var mirrored = loc.Mirrored(Frame3D.At(P(c.GetProperty("plane_origin")), zDirection: V(c.GetProperty("plane_z"))));
             Close(P(c.GetProperty("position")), mirrored.Origin, 1e-9, "mirror position");
             SameRotation(V(c.GetProperty("orientation")), mirrored.Orientation, "mirror orientation");
         }
@@ -106,7 +104,7 @@ public class ReferenceTests
             var ax2 = new Kerf.Geometry.Frame3D(p, d);
             var trsf = new Kerf.Geometry.Transform3D();
             trsf = trsf.WithMirror(ax2);
-            SamePlane(c.GetProperty("plane"), new Plane(new Location(trsf)), 1e-12, "mirror plane");
+            SamePlane(c.GetProperty("plane"), Placement.FromTransform(trsf).Frame, 1e-12, "mirror plane");
         }
     }
 
@@ -117,8 +115,8 @@ public class ReferenceTests
         {
             var o = P(c.GetProperty("origin"));
             var z = V(c.GetProperty("z"));
-            SamePlane(c.GetProperty("plane"), new Plane(o, V(c.GetProperty("x")), z), 1e-12, "plane");
-            SamePlane(c.GetProperty("no_x"), new Plane(o, zDirection: z), 1e-12, "plane without x");
+            SamePlane(c.GetProperty("plane"), Frame3D.At(o, V(c.GetProperty("x")), z), 1e-12, "plane");
+            SamePlane(c.GetProperty("no_x"), Frame3D.At(o, zDirection: z), 1e-12, "plane without x");
         }
     }
 
@@ -127,8 +125,7 @@ public class ReferenceTests
     {
         foreach (var c in Cases("plane_rotated"))
         {
-            var p = new Plane(P(c.GetProperty("origin")), V(c.GetProperty("x")), V(c.GetProperty("z")))
-                .Rotated(V(c.GetProperty("angles")), Order(c));
+            var p = Frame3D.At(P(c.GetProperty("origin")), V(c.GetProperty("x")), V(c.GetProperty("z"))).Rotated(Angle.FromDegrees(V(c.GetProperty("angles")).X), Angle.FromDegrees(V(c.GetProperty("angles")).Y), Angle.FromDegrees(V(c.GetProperty("angles")).Z), Order(c));
             SamePlane(c.GetProperty("plane"), p, 1e-12, $"rotated {Order(c)}");
         }
     }
@@ -151,7 +148,7 @@ public class ReferenceTests
     {
         foreach (var c in Cases("axis_intersect"))
         {
-            var hit = (new Axis(P(c.GetProperty("p1")), V(c.GetProperty("d1")))).Intersect(new Axis(P(c.GetProperty("p2")), V(c.GetProperty("d2"))));
+            var hit = (Axis3D.Through(P(c.GetProperty("p1")), V(c.GetProperty("d1")))).Intersect(Axis3D.Through(P(c.GetProperty("p2")), V(c.GetProperty("d2"))));
             Close(P(c.GetProperty("point")), Assert.IsType<Point3D>(hit), 1e-9, "axis intersection");
         }
     }

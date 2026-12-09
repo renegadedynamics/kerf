@@ -147,7 +147,7 @@ public class ShellRefereeTests
     public void A_shell_in_two_solids_is_refused()
     {
         var box = Solid.MakeBox(30, 20, 10);
-        var pieces = TopoUtil.MakeCompound([Solid.MakeBox(10, 20, 10), Solid.MakeBox(10, 20, 10).Moved(new Location(new Point3D(20, 0, 0)))]);
+        var pieces = TopoUtil.MakeCompound([Solid.MakeBox(10, 20, 10), Solid.MakeBox(10, 20, 10).Moved(Placement.At(new Point3D(20, 0, 0)))]);
         var wrong = ShellReferee.Check(box, pieces, -1, JoinKind.Arc, [Top(box)], 1e-4);
         Assert.NotNull(wrong);
         Assert.Contains("2 solids", wrong!.Error.Message);
