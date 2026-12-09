@@ -281,7 +281,8 @@ public static class MeasureOperations
     // meet what the measure did); null where there's nothing to warn of
     private static Diagnostic? UncheckedWarning(in Shape shape, MassOptions? options, Dimension dimension, string? figure = null)
     {
-        if (options is not { Tolerance: 0 } || dimension == Dimension.Length)
+        // Kerf (decision 61006): a tolerance of 1 or more is measured by the same fixed points, unchecked
+        if (options is null || !(options.Tolerance == 0 || options.Tolerance >= 1) || dimension == Dimension.Length)
         {
             return null;
         }
@@ -301,8 +302,8 @@ public static class MeasureOperations
         string others = faces.Count == 1 ? "" : string.Create(culture, $" ({faces.Count} faces in all are so)");
         string what = figure ?? (dimension == Dimension.Area ? "area" : "volume");
         return Diagnostic.Warning(MeasurementDiagnostics.AccuracyUnchecked, string.Create(culture,
-                $"The {what} is OCCT's fixed Gauss points (a tolerance of 0), unchecked, and {which}{others}: such a figure can be several per cent out (more than 20% where a spline has a short span). Give a tolerance above 0 for a figure confirmed to it."))
-            .WithValue("faces", faces.Count).WithValue("tolerance", 0.0).WithShapes(faces.Select(static f => (Shape)f.Face));
+                $"The {what} is OCCT's fixed Gauss points (a tolerance of {options.Tolerance:G3}), unchecked, and {which}{others}: such a figure can be several per cent out (more than 20% where a spline has a short span). Give a tolerance above 0 and below 1 for a figure confirmed to it."))
+            .WithValue("faces", faces.Count).WithValue("tolerance", options.Tolerance).WithShapes(faces.Select(static f => (Shape)f.Face));
     }
 
     // The faces a measure at Tolerance 0 integrates by fixed points (not on a mesh) that aren't elementary or are bounded by a

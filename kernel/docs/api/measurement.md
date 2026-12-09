@@ -124,7 +124,10 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   of weight 1e8 measured 76% low; decision 2983). The figure is the same, but where a face measured so isn't a plane,
   cylinder, cone, sphere or torus, or is bounded by a B-spline or Bézier edge, the result carries the warning
   `measurement.accuracy-unchecked` (`MeasurementDiagnostics.AccuracyUnchecked`), with the values `faces` and `tolerance`
-  and the faces (decision 61004).
+  and the faces (decision 61004). A tolerance of 1 or more is measured by the same fixed points and warns the same way.
+  From 1e-3 up OCCT's integration isn't adaptive (its Gauss orders follow the tolerance), so every face, a plane, cylinder,
+  cone, sphere or torus too, is confirmed there by a pass ten times finer (from 0.1 up, at 0.01): a torus's volume at 0.1
+  was 12.7% out and a plane bounded by a Bézier's area at 0.1 nought, silently (decision 61006).
 - A frozen shape's volume with the default options, at no placement, is kept with its shape and read back by the next
   `IntegrateVolume` of it with those options, and by the Boolean check (decision 7701): the same integration of the same
   faces, so the same bits, and a Boolean's result, which its check measured, isn't integrated again. The check takes a

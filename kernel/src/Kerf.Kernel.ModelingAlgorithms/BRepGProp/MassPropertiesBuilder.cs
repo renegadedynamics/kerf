@@ -300,7 +300,7 @@ internal static class MassPropertiesBuilder
                     g.Doubt = 0;
                     g.Parts = 0;
                     error = g.GetEpsilon();
-                    if (confirm && !bf.IsElementary)
+                    if (confirm && (!bf.IsElementary || eps >= NotAdaptiveFrom))
                     {
                         measured = Confirmed(g, bf, bd, isNatRestr, p, eps, volume: false, massOnly, ref error);
                     }
@@ -492,7 +492,7 @@ internal static class MassPropertiesBuilder
                         g.Doubt = 0;
                         g.Parts = 0;
                         error = g.GetEpsilon();
-                        if (confirm && !bf.IsElementary)
+                        if (confirm && (!bf.IsElementary || eps >= NotAdaptiveFrom))
                         {
                             measured = Confirmed(g, bf, bd, isNatRestr, refPnt, eps, volume: true, massOnly, ref error);
                         }
@@ -639,7 +639,7 @@ internal static class MassPropertiesBuilder
                     g.Doubt = 0;
                     g.Parts = 0;
                     double error = g.GetEpsilon();
-                    if (confirm && !bf.IsElementary)
+                    if (confirm && (!bf.IsElementary || eps >= NotAdaptiveFrom))
                     {
                         measured = Confirmed(g, bf, d, isNatRestr, location, eps, volume: true, massOnly, ref error);
                     }
@@ -691,6 +691,15 @@ internal static class MassPropertiesBuilder
         return true;
     }
 
+    /// <summary>
+    /// The precision from which OCCT's integration isn't adaptive (decision 61006): from 1e-3 up its Gauss orders are fixed by
+    /// the precision (<c>BRepGProp_Gauss</c>: <c>isVerifyComputation</c> is <c>eps &lt; 0.001</c>), with no estimate held to it,
+    /// so a plane, cylinder, cone, sphere or torus, left unconfirmed below it because adaptive integration is sound on them, is
+    /// confirmed from it up as every other face is (a torus's volume at 0.1 was 12.7% out, a plane bounded by a Bézier's area
+    /// at 0.1 was nought).
+    /// </summary>
+    internal const double NotAdaptiveFrom = 1e-3;
+
     /// <summary>How many finer integrations, each ten times finer, may confirm a face's figure (decision 2456).</summary>
     private const int ConfirmLevels = 4;
 
@@ -718,7 +727,9 @@ internal static class MassPropertiesBuilder
         Point3D at = location;
         for (int k = 0; k < ConfirmLevels; k++)
         {
-            level *= 0.1;
+            // Kerf (decision 61006): from 0.1 up OCCT's orders are the same (SIntOrder's and LIntOrder's coefficients are
+            // constant there), so a pass there would only repeat the first; the first finer pass is at 0.01 at the coarsest
+            level = Math.Min(level * 0.1, 0.01);
             (Properties fine, double fineError) = Integrate(level);
             double diff = Math.Abs(coarse.Mass() - fine.Mass()), allowed = confirmed * Math.Abs(fine.Mass());
             if (diff > allowed && volume)

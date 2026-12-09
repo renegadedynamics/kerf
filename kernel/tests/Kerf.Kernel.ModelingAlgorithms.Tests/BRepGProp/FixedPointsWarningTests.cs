@@ -81,12 +81,29 @@ public class FixedPointsWarningTests
     }
 
     [Fact]
-    public void A_tolerance_above_0_or_a_length_is_not_warned_of()
+    public void A_tolerance_above_0_and_below_1_or_a_length_is_not_warned_of()
     {
         Shape loft = Loft();
         Assert.False(Warned(loft.IntegrateVolume()));
         Assert.False(Warned(loft.IntegrateArea(new MassOptions { Tolerance = 1e-4 })));
+        Assert.False(Warned(loft.IntegrateArea(new MassOptions { Tolerance = 0.5 })));
         Assert.False(Warned(loft.Measure(Dimension.Length, Fixed)));
         Assert.False(Warned(PlaneWithASpline().IntegrateArea()));
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(5.0)]
+    public void A_tolerance_of_1_or_more_is_the_fixed_points_and_is_warned_of(double tolerance)
+    {
+        // Decision 61006: from 1 up the measure is OCCT's fixed points, unchecked, as at 0
+        var options = new MassOptions { Tolerance = tolerance };
+        Result<double> volume = Loft().IntegrateVolume(options);
+        Assert.True(Warned(volume));
+        Diagnostic warning = volume.Diagnostics.Single(d => d.Code == MeasurementDiagnostics.AccuracyUnchecked);
+        Assert.Contains("unchecked", warning.Message);
+        Assert.Contains("below 1", warning.Message);
+        Assert.False(Warned(Solid.Box(10, 20, 30).Value.Shape.IntegrateVolume(options)));
+        Assert.True(Warned(PlaneWithASpline().IntegrateArea(options)));
     }
 }

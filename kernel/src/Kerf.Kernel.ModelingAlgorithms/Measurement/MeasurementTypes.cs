@@ -30,15 +30,17 @@ public sealed record MassOptions
     /// Gauss integration, which is cheaper on analytic faces and several per cent out on faces bounded by a walked
     /// intersection, or on swept and B-spline faces (more than 20% where a spline has a short span), and said so: the
     /// result carries <c>measurement.accuracy-unchecked</c> where a face isn't a plane, cylinder, cone, sphere or torus or
-    /// is bounded by a B-spline or Bézier edge, the figure unchanged (decision 61004). Areas and volumes only: lengths
-    /// ignore it. The integration breaks at every knot of a face's surface, its basis and its boundary, and where the
-    /// boundary crosses the surface's spans (decision 2978). A face that isn't a plane, cylinder, cone, sphere or torus is
-    /// integrated again ten times finer, and the finer taken where the two differ by more than this (or 1e-10, where this
-    /// is finer), centre and inertia too where they're wanted; the whole is measured again finer where the faces'
-    /// differences could add up to more than half of this of the whole (5e-10 where this is finer than 1e-9). Where no
-    /// integration down to 1e-4 of this confirms a face, or a face's boundary can't be read, or the whole doesn't settle a
-    /// thousand times finer, the measure fails with <c>measurement.accuracy-unconfirmed</c> rather than give a number not
-    /// known to this precision (decisions 2456, 2460, 2979, 2980).
+    /// is bounded by a B-spline or Bézier edge, the figure unchanged (decision 61004); so does a tolerance of 1 or more,
+    /// which is measured by the same fixed points (decision 61006). Areas and volumes only: lengths ignore it. The
+    /// integration breaks at every knot of a face's surface, its basis and its boundary, and where the boundary crosses the
+    /// surface's spans (decision 2978). A face that isn't a plane, cylinder, cone, sphere or torus, and from 1e-3 up, where
+    /// OCCT's integration isn't adaptive, every face, is integrated again ten times finer (from 0.1 up, at 0.01: decision
+    /// 61006), and the finer taken where the two differ by more than this (or 1e-10, where this is finer), centre and
+    /// inertia too where they're wanted; the whole is measured again finer where the faces' differences could add up to
+    /// more than half of this of the whole (5e-10 where this is finer than 1e-9). Where no integration down to 1e-4 of this
+    /// confirms a face, or a face's boundary can't be read, or the whole doesn't settle a thousand times finer, the measure
+    /// fails with <c>measurement.accuracy-unconfirmed</c> rather than give a number not known to this precision (decisions
+    /// 2456, 2460, 2979, 2980).
     /// </summary>
     public double Tolerance
     {
