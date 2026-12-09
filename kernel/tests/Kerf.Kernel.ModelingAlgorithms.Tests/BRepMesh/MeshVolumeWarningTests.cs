@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Construction;
+using Kerf.Drawing;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Topology;
@@ -123,7 +124,7 @@ public class MeshVolumeWarningTests
     }
 
     [Fact]
-    public void The_solids_volume_is_read_where_it_is_kept()
+    public void The_solids_volume_is_read_where_it_is_kept_and_measured_coarsely_unkept_where_it_isnt()
     {
         // A frozen shape's volume, measured once, is kept (decision 7701), and the check reads it, measuring nothing
         Shape loft = RingLoft(5, 0.5, ruled: true);
@@ -134,17 +135,82 @@ public class MeshVolumeWarningTests
         Assert.NotNull(VolumeShort(Mesher.Mesh(loft, Review(loft))));
         Assert.Equal(measured, KeptVolumes.s_measured);
 
-        // One not kept (the smooth loft, whose building measures no volume) is measured once and kept: the next mesh
-        // measures nothing
+        // One not kept (the smooth loft, whose building measures no volume) is measured coarsely on the side, and nothing
+        // is kept: the check costs a coarse measure, not the default's (review 1's F2)
         Shape fresh = RingLoft(5, 0.5, ruled: false);
         Shape freshSolid = new Explorer(fresh, ShapeKind.Solid).Current();
         Assert.False(KeptVolumes.TryKept(freshSolid, out _));
         measured = KeptVolumes.s_measured;
-        Assert.NotNull(VolumeShort(Mesher.Mesh(fresh, MeshOptions.Default)));
-        Assert.Equal(measured + 1, KeptVolumes.s_measured);
-        Assert.True(KeptVolumes.TryKept(freshSolid, out _));
-        Assert.NotNull(VolumeShort(Mesher.Mesh(fresh, MeshOptions.Default)));
-        Assert.Equal(measured + 1, KeptVolumes.s_measured);
+        Diagnostic warning = Assert.IsType<Diagnostic>(VolumeShort(Mesher.Mesh(fresh, MeshOptions.Default)));
+        Assert.Equal(measured, KeptVolumes.s_measured);
+        Assert.False(KeptVolumes.TryKept(freshSolid, out _));
+        // The coarse figure is within 1e-2 of the volume, as its tolerance says
+        Assert.True(warning.TryGetValue("volume", out double coarse));
+        double exact = fresh.IntegrateVolume().Value;
+        Assert.InRange(Math.Abs(coarse - exact) / exact, 0, 1e-2);
+
+        // A mirrored instance reads its home figure (review 1's F7)
+        Shape mirrored = loft.Moved(new Placement(Transform3D.Mirror(new Point3D(0, 0, 0))));
+        measured = KeptVolumes.s_measured;
+        Assert.NotNull(VolumeShort(Mesher.Mesh(mirrored, Review(loft))));
+        Assert.Equal(measured, KeptVolumes.s_measured);
+    }
+
+    [Fact]
+    public void A_fit_reported_in_an_isolated_scope_doesnt_reach_the_scopes_round_it()
+    {
+        // The volume measured for the check runs in a scope of its own: an approximation its integration kept past its
+        // tolerance is that figure's, not the mesh's warning (review 1's F3)
+        using InexactFits.Scope outer = InexactFits.Watch();
+        using (InexactFits.Scope inner = InexactFits.WatchIsolated())
+        {
+            InexactFits.Report(0.1, 0.01, "a test curve");
+            Assert.Equal(1, inner.Recorded.Count);
+        }
+
+        Assert.Equal(0, outer.Recorded.Count);
+        InexactFits.Report(0.1, 0.01, "a test curve");
+        Assert.Equal(1, outer.Recorded.Count);
+    }
+
+    // Review 1's F1: a box of 20 holding a closed shell of a sphere of 8 as an internal shell, the sphere as made and
+    // mirrored (copied, so its surface's natural normal points in). An internal shell bounds nothing, and the solid's
+    // volume leaves it out; so does the mesh's now. Before, the mirrored one read 26.71% short (a false warning) and the
+    // other 27% over, masking any shortfall
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_internal_shell_counts_in_neither_volume(bool mirrored)
+    {
+        Shape box = new MakeBox(20, 20, 20).Shape();
+        Shape sphere = new MakeSphere(new Point3D(10, 10, 10), 8).Shape();
+        if (mirrored)
+        {
+            sphere = new Transform(sphere, Transform3D.Mirror(new Point3D(10, 10, 10)), true).Shape();
+        }
+
+        Shape outer = new Explorer(box, ShapeKind.Shell).Current();
+        Shape inner = new Explorer(sphere, ShapeKind.Shell).Current().Oriented(Orientation.Internal);
+        Shape solid = Builder.MakeSolid([outer, inner]);
+        Assert.Equal(8000, solid.IntegrateVolume().Value, 6);
+        Result<ShapeMesh> meshed = Mesher.Mesh(solid, new MeshOptions { LinearDeflection = 0.02, AngularDeflection = Angle.FromRadians(0.5) });
+        Assert.Null(VolumeShort(meshed));
+
+        // A real shortfall isn't masked: the box's mesh read alone, as the check reads it
+        Shape target = Kerf.Engine.Meshing.IncrementalMesh.Meshed(solid, new Kerf.Engine.Meshing.Tools.ToolParameters { Deflection = 0.02, Angle = 0.5 });
+        MeshVolumes.SolidMesh read = Assert.Single(MeshVolumes.Read(target, 0.02));
+        Assert.Equal(8000, Math.Abs(read.Volume), 6);
+    }
+
+    [Fact]
+    public void Render_checks_as_ToScene_does()
+    {
+        // Review 1's F4: Render's default deflection is a thousandth of the size, as Kerf.Modeling's is, so a thin part
+        // visibly thinned isn't drawn in silence
+        Shape loft = RingLoft(5, 0.5, ruled: true);
+        Result<Kerf.Drawing.RgbaImage> picture = loft.Render(Kerf.Drawing.Camera.Isometric);
+        Assert.True(picture.IsSuccess);
+        Assert.Contains(picture.Diagnostics, d => d.Code == MeshDiagnostics.VolumeShort);
     }
 
     public static TheoryData<string> Parts => ["box", "cylinder", "thin rod", "sphere", "cone", "torus", "o-ring", "filleted box", "thin disc", "tube"];

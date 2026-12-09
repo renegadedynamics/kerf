@@ -147,8 +147,8 @@ public static class Mesher
     /// <summary>
     /// <see cref="Mesh"/> without its closed solids' meshes compared with the solids by volume
     /// (<see cref="MeshDiagnostics.VolumeShort"/>): for the engine's own callers that mesh coarsely for a purpose of their own
-    /// and read no warning of it (the classifier's winding number, the fold check, a picture), which the solid's volume,
-    /// measured where it isn't kept, would only slow.
+    /// and read no warning of it (the classifier's winding number, the fold check, the writers' range check before they
+    /// mesh), which the solid's volume, measured where it isn't kept, would only slow.
     /// </summary>
     internal static Result<ShapeMesh> MeshUnchecked(in Shape shape, MeshOptions options, CancellationToken cancellationToken = default)
     {
@@ -169,6 +169,9 @@ public static class Mesher
         cancellationToken.ThrowIfCancellationRequested();
         var indicator = new ProgressIndicator(cancellationToken, progress);
         ShapeMesh? mesh;
+        // The closed solids' meshes by volume (decision 54001), read while the meshes are on the faces, and kept for this
+        // operation only (review 1's F5)
+        List<MeshVolumes.SolidMesh>? solids = null;
         int status;
         ImmutableArray<ExceededFace> exceeded;
         ImmutableArray<UnmeshedFace> unmeshed;
@@ -180,7 +183,12 @@ public static class Mesher
         Shape drawn = last is null ? input : input.Located(new Placement());
         try
         {
-            mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last, checksVolume), indicator.Start(),
+            mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target =>
+                                              {
+                                                  ShapeMesh read = Read(input, drawn, target, options, last);
+                                                  solids = checksVolume ? MeshVolumes.Read(target, options.IsRelative ? null : options.Linear) : null;
+                                                  return read;
+                                              }, indicator.Start(),
                                               out status, out exceeded, out int unproven, out unmeshed, out double kept);
             if (mesh is not null)
             {
@@ -223,7 +231,7 @@ public static class Mesher
 
         // Kerf (decision 54001): a closed solid's mesh holding noticeably less than the solid says so, as the deflection
         // bounds a distance, not a volume
-        if (mesh.SolidMeshes is { Count: > 0 } solids)
+        if (solids is { Count: > 0 })
         {
             warnings = warnings.AddRange(MeshVolumes.Warnings(input, solids, options.Linear, options.IsRelative, null, cancellationToken));
         }
@@ -355,7 +363,7 @@ public static class Mesher
 
     // Reads the meshes while the mesher's overlay is open: target is what was meshed (the input, or it unplaced), or a copy
     // of it of the same structure; each point is placed by last
-    private static ShapeMesh Read(in Shape input, in Shape meshed, in Shape target, MeshOptions options, Transform3D? last, bool checksVolume)
+    private static ShapeMesh Read(in Shape input, in Shape meshed, in Shape target, MeshOptions options, Transform3D? last)
     {
         List<Shape> faces = MeshExtraction.Faces(target), edges = MeshExtraction.Edges(target);
         MeshBuffers buffers = MeshExtraction.Extract(target, faces, edges, options.EdgeDeflection ?? options.Linear,
@@ -383,8 +391,6 @@ public static class Mesher
             unshared = [.. unshared.Select(e => index.TryGetValue(e, out int i) ? edges[i] : e)];
         }
 
-        // The closed solids' meshes, by volume, read while the meshes are on the faces (decision 54001)
-        List<MeshVolumes.SolidMesh>? solids = checksVolume ? MeshVolumes.Read(target, options.IsRelative ? null : options.Linear) : null;
-        return new ShapeMesh(input, options, buffers, faces, edges, triangulations, placements) { UnsharedEdges = unshared, SolidMeshes = solids };
+        return new ShapeMesh(input, options, buffers, faces, edges, triangulations, placements) { UnsharedEdges = unshared };
     }
 }

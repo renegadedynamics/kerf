@@ -233,7 +233,9 @@ succeeds with these warnings:
   holds, and one taken from the box's diagonal can be coarse against a part's thin features: a ruled loft of ellipses
   5 × 0.5 over a ring of 100, meshed at 0.15, has every point within 0.90 of the deflection and holds 7.86% less (12.8% at
   Kerf.Modeling's default). Each closed solid's mesh volume, a sum over its triangles, is compared with the solid's, the
-  one kept for it (decision 7701) or measured and kept where none is. The warning names the solid (`Shapes`, its place
+  one kept for it (decision 7701; a mirrored instance reads its home figure), or, where none is, measured to a relative
+  1e-2 (finer only where that figure can't decide the verdict) and not kept. Only forward and reversed faces count, in the
+  mesh as in the solid's volume: an internal or external shell bounds nothing. The warning names the solid (`Shapes`, its place
   among the shape's solids where there are several), the shortfall as a percentage, the solid's and the mesh's volumes
   and the deflection, and suggests a finer one; its values are `shortfall` (a share), `volume`, `mesh-volume`,
   `deflection`, `bound` and `solid`. `bound` is the mesh's area times each face's deflection, as a share of the solid's
@@ -242,8 +244,8 @@ succeeds with these warnings:
   gallery's models lose at most 1.4% at every default (the spring at Kerf.Modeling's), and at most 4.4% (a sphere)
   where the angle alone governs the mesh at any deflection; the 5% is set above both (decision 54002). Open shells, solids with a face not meshed, and solids whose volume can't be measured
   aren't compared, and a mesh holding more than its solid (a part with holes, whose polygons are inside the circles) isn't
-  warned of. The writers that mesh (STL, glTF, 3MF, OBJ) and `ToScene` give it too, naming the part; `Render` doesn't,
-  as a picture holds no volume. The mesh is the same with or without it.
+  warned of (the owner's ruling, as is the 5%). The writers that mesh (STL, glTF, 3MF, OBJ), `ToScene` and `Render` give
+  it too, the writers naming the part. The mesh is the same with or without it.
 
 ```csharp
 Result<ShapeMesh> meshed = part.Mesh(new MeshOptions { LinearDeflection = 0.005, IsRelative = true });

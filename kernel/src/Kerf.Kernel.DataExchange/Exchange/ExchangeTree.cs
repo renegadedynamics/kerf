@@ -315,7 +315,7 @@ internal static class ExchangeTree
             // A closed solid whose mesh holds noticeably less than it says so, as the mesher does (decision 54001)
             if (warnings is not null && MeshVolumes.Read(meshed, mesh.IsRelative ? null : mesh.Linear) is { Count: > 0 } solids)
             {
-                warnings.AddRange(MeshVolumes.Warnings(shape, solids, mesh.Linear, mesh.IsRelative, node.Name ?? "a part", default));
+                warnings.AddRange(MeshVolumes.Warnings(shape, solids, mesh.Linear, mesh.IsRelative, node.Name ?? "a part", Cancellation.Current));
             }
 
             // Edges whose points the writer can't share between their faces leave its file open there: said, as the

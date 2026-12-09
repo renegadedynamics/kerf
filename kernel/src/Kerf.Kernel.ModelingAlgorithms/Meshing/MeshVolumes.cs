@@ -40,9 +40,10 @@ internal static class MeshVolumes
     /// The closed solids of <paramref name="meshed"/> and their meshes' volumes, read from its faces' triangulations (in the
     /// mesher's working overlay, or on a meshed copy): each solid by its place among the distinct solids, which is
     /// <paramref name="meshed"/>'s and the input's alike, as the shape meshed is the input or a copy of the same structure.
-    /// A solid is left out where a shell of it isn't closed (an edge, not degenerate, used by its faces an odd number of
-    /// times: an open shell has no volume to compare), or where a face of it holds no triangle (the mesher's
-    /// <see cref="MeshDiagnostics.FacesNotMeshed"/> says that).
+    /// Only its forward and reversed faces count, as only they count in its volume (OCCT's <c>BRepGProp</c>): an internal or
+    /// external face or shell bounds nothing. A solid is left out where those faces aren't closed (an edge, not degenerate,
+    /// used by them an odd number of times: an open shell has no volume to compare), or where one of them holds no triangle
+    /// (the mesher's <see cref="MeshDiagnostics.FacesNotMeshed"/> says that).
     /// </summary>
     /// <param name="meshed">The shape whose faces hold the triangulations.</param>
     /// <param name="deflection">The deflection asked, for a mesh of absolute deflection; null where it is relative, so
@@ -70,15 +71,31 @@ internal static class MeshVolumes
     // of it holds no triangle
     private static SolidMesh? Measured(in Shape solid, double? deflection)
     {
-        // Closed: every edge that isn't degenerate used an even number of times by the solid's faces (twice where it is
+        // The faces that bound it: forward and reversed, as its volume counts them (MassPropertiesBuilder.VolumeProperties,
+        // OCCT's BRepGProp); an internal or external face, or a whole such shell, is left out of both (review 1's F1: a box
+        // with an internal sphere's shell read 27% short, or masked a shortfall as 27% over)
+        var bounding = new List<Shape>();
+        for (var faces = new Explorer(solid, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            Shape face = faces.Current();
+            if (face.Orientation is Orientation.Forward or Orientation.Reversed)
+            {
+                bounding.Add(face);
+            }
+        }
+
+        // Closed: every edge that isn't degenerate used an even number of times by those faces (twice where it is
         // manifold; a seam twice by its one face)
         var uses = new Dictionary<Shape, int>(ShapeHasher.Instance);
-        for (var edges = new Explorer(solid, ShapeKind.Edge); edges.More(); edges.Next())
+        foreach (Shape face in bounding)
         {
-            Shape edge = edges.Current();
-            if (!Tool.Degenerated(ShapeCasts.Edge(edge)))
+            for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
             {
-                uses[edge] = uses.GetValueOrDefault(edge) + 1;
+                Shape edge = edges.Current();
+                if (!Tool.Degenerated(ShapeCasts.Edge(edge)))
+                {
+                    uses[edge] = uses.GetValueOrDefault(edge) + 1;
+                }
             }
         }
 
@@ -92,9 +109,8 @@ internal static class MeshVolumes
         double volume = 0, area = 0, areaTimesDeflection = 0;
         bool hasOrigin = false;
         Point3D origin = default;
-        for (var faces = new Explorer(solid, ShapeKind.Face); faces.More(); faces.Next())
+        foreach (Shape face in bounding)
         {
-            Shape face = faces.Current();
             if (Tool.Triangulation(ShapeCasts.Face(face), out Placement location) is not { TriangleCount: > 0 } tri)
             {
                 return null;
@@ -131,8 +147,10 @@ internal static class MeshVolumes
     /// The warnings (<see cref="MeshDiagnostics.VolumeShort"/>) for the solids of <paramref name="input"/> whose meshes
     /// (<paramref name="meshes"/>, read by <see cref="Read"/>) hold less than the solid by more than <see cref="Threshold"/>
     /// of its volume, of the part named <paramref name="part"/> if given. The solid's volume is the one kept for it where it
-    /// is (decision 7701), measured and kept where it isn't; a solid whose volume can't be measured, or has none, is
-    /// passed over, as there is nothing to compare its mesh with.
+    /// is (decision 7701), at its home placement, so a mirrored instance reads it too; where none is, it is measured coarsely
+    /// (<see cref="Coarse"/>) and not kept, and again finely only where the coarse figure's error could move the verdict
+    /// (<see cref="SolidVolume"/>). A solid whose volume can't be measured, or has none, is passed over, as there is nothing
+    /// to compare its mesh with.
     /// </summary>
     internal static ImmutableArray<Diagnostic> Warnings(in Shape input, List<SolidMesh> meshes, double deflection, bool relative, string? part,
                                                         CancellationToken cancellationToken)
@@ -154,18 +172,8 @@ internal static class MeshVolumes
             }
 
             Shape solid = solids[mesh.Index];
-            double volume;
-            try
-            {
-                volume = KeptVolumes.TryKept(solid, out double kept) ? kept : KeptVolumes.OfCheck(solid);
-            }
-            catch (Exception e) when (e is not OperationCanceledException && (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e)))
-            {
-                continue;
-            }
-
-            double solidVolume = Math.Abs(volume), meshVolume = Math.Abs(mesh.Volume);
-            if (!(solidVolume > 0) || !double.IsFinite(solidVolume) || !double.IsFinite(meshVolume))
+            double meshVolume = Math.Abs(mesh.Volume);
+            if (!double.IsFinite(meshVolume) || SolidVolume(solid, meshVolume) is not { } solidVolume)
             {
                 continue;
             }
@@ -179,6 +187,76 @@ internal static class MeshVolumes
 
         return warnings.ToImmutable();
     }
+
+    /// <summary>
+    /// The tolerances a volume not kept is measured to, coarsest first (review 1's F2): a relative 1e-2, then 1e-3, then the
+    /// default 1e-6, each only where the one before can't decide. The default alone, kept, cost up to 35 ms on an imported
+    /// loft whatever the deflection, seven times a coarse mesh of it; 1e-2 costs about a sixth of that. A figure confirmed
+    /// to a relative <c>t</c> moves the shortfall by at most about <c>t</c> of the volume, so a shortfall more than
+    /// <see cref="Band"/> times <c>t</c> from the threshold is decided by it, whichever way the error goes.
+    /// </summary>
+    internal static readonly MassOptions[] Coarse = [new() { Tolerance = 1e-2 }, new() { Tolerance = 1e-3 }, MassOptions.Default];
+
+    // How many times a figure's tolerance a shortfall must be from the threshold to be decided by that figure: its error
+    // moves the shortfall by at most about the tolerance (by (1 - shortfall) of it), so twice is room enough
+    internal const double Band = 2;
+
+    /// <summary>
+    /// The solid's volume, unsigned, for the verdict on a mesh holding <paramref name="meshVolume"/>, or null where it can't
+    /// be had. The figure kept for its <c>TShape</c> at home (no placement, forward: a volume's size doesn't change under a
+    /// motion or a mirror, so a mirrored instance reads it as a moved one does, review 1's F7), read and nothing measured.
+    /// Otherwise measured to <see cref="Coarse"/>'s tolerances in turn, none kept, until one is far enough from the
+    /// threshold to decide (<see cref="Band"/>), or the finest. Each measure runs in a scope of its own that keeps its fits
+    /// from the mesh's result (review 1's F3), and one whose integration kept a fit past its tolerance, or failed, gives
+    /// nothing: the mesh's warnings are about the mesh.
+    /// </summary>
+    private static double? SolidVolume(in Shape solid, double meshVolume)
+    {
+        double scale = Math.Abs(solid.Placement.Transform.ScaleFactor);
+        Shape home = scale == 1.0 ? solid.Located(new Placement()).Oriented(Orientation.Forward) : solid;
+        if (KeptVolumes.TryKept(home, out double kept))
+        {
+            return Usable(Math.Abs(kept));
+        }
+
+        double? volume = null;
+        foreach (MassOptions options in Coarse)
+        {
+            if (Measure(home, options) is not { } measured)
+            {
+                return null;
+            }
+
+            volume = measured;
+            double shortfall = (measured - meshVolume) / measured;
+            if (Math.Abs(shortfall - Threshold) > Band * options.Tolerance)
+            {
+                break;
+            }
+        }
+
+        return volume;
+    }
+
+    // The unsigned volume to the options' tolerance, not kept, in a scope of its own; null where it failed, kept a fit past
+    // its tolerance, or is none
+    private static double? Measure(in Shape shape, MassOptions options)
+    {
+        using InexactFits.Scope fits = InexactFits.WatchIsolated();
+        double volume;
+        try
+        {
+            volume = MeasureOperations.IntegratedVolume(shape, options);
+        }
+        catch (Exception e) when (e is not OperationCanceledException && (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e)))
+        {
+            return null;
+        }
+
+        return fits.Recorded.Count > 0 ? null : Usable(Math.Abs(volume));
+    }
+
+    private static double? Usable(double volume) => volume > 0 && double.IsFinite(volume) ? volume : null;
 
     // The warning for one solid: the shortfall as a share and in volume, the deflection, whether a mesh within the
     // deflection could fall that short, and a finer deflection to try
@@ -201,7 +279,7 @@ internal static class MeshVolumes
         // A mesh within its deflection loses about in proportion to the deflection: half what would bring it to the threshold
         double finer = deflection * Threshold / shortfall / 2;
         string message = string.Create(culture,
-            $"The mesh of {which} holds {shortfall * 100:F2}% less volume than the solid ({meshVolume:G6} against {solidVolume:G6}) at {deflectionSaid}{why}. Mesh it with a finer deflection, such as {finer:G2}, for a volume nearer the solid's.");
+            $"The mesh of {which} holds {shortfall * 100:F2}% less volume than the solid ({meshVolume:G4} against {solidVolume:G4}) at {deflectionSaid}{why}. Mesh it with a finer deflection, such as {finer:G2}, for a volume nearer the solid's.");
         return Diagnostic.Warning(MeshDiagnostics.VolumeShort, message).WithShapes([solid])
             .WithValue("shortfall", shortfall).WithValue("volume", solidVolume).WithValue("mesh-volume", meshVolume)
             .WithValue("deflection", deflection).WithValue("bound", bound).WithValue("solid", mesh.Index);

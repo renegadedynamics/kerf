@@ -95,9 +95,9 @@ public static class MeshDiagnostics
     /// <c>solid</c> (its place among the shape's solids, from 0). The mesher bounds a distance, not a volume: a deflection
     /// coarse against a part's thin features keeps every point within it and still loses much of the volume (a ruled loft of
     /// ellipses 5 × 0.5 meshed 7.86% short, every point within 0.90 of the deflection). A shortfall past <c>bound</c> means
-    /// the mesh is off its surface; within it, that the deflection is coarse for the part. Open shells, solids with a face
-    /// not meshed, and solids whose volume can't be measured aren't compared; a mesh holding more than its solid isn't
-    /// warned of.
+    /// the mesh is off its surface; within it, that the deflection is coarse for the part. Only forward and reversed faces
+    /// count, as in the solid's volume. Open shells, solids with a face not meshed, and solids whose volume can't be
+    /// measured aren't compared; a mesh holding more than its solid isn't warned of (the owner's ruling, as is the 5%).
     /// </summary>
     public static DiagnosticCode VolumeShort { get; } = new("mesh.volume-short");
 

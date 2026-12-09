@@ -62,8 +62,8 @@ public static class Renderer
             }
 
             Result<MeshOptions> meshing = meshOptions ?? DefaultMeshOptions(s);
-            // A picture holds no volume: its mesh isn't compared with the solid's (decision 54001)
-            return meshing.Bind(o => Mesher.MeshUnchecked(s, o, cancellationToken))
+            // Checked as ToScene's is (decision 54001, review 1's F4): a part the mesh visibly thins isn't drawn in silence
+            return meshing.Bind(o => Mesher.Mesh(s, o, null, cancellationToken))
                           .Bind(mesh => Renderer.Render(new Scene(new SceneItem(mesh, color)), camera, options, cancellationToken));
         }
     }
