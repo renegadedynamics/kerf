@@ -780,6 +780,7 @@ Kerf.Features.ExtrudeUntilOptions.Until			member
 Kerf.Features.FeatureDiagnostics			type	
 Kerf.Features.FeatureDiagnostics.DraftFaceFailed			diagnostic	code feature.draft-face-failed; was Kerf.Features.FeatureOperations.DraftFaceFailed
 Kerf.Features.FeatureDiagnostics.Failed			diagnostic	code feature.failed; was Kerf.Features.FeatureOperations.Failed
+Kerf.Features.FeatureDiagnostics.HistoryIncomplete			diagnostic	code feature.history-incomplete; to fill
 Kerf.Features.FeatureOperations			type	
 Kerf.Features.FeatureOperations.Draft			member	
 Kerf.Features.FeatureOperations.ExtrudeUntil			member	

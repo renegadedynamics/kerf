@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
+using Kerf.Booleans;
 using Kerf.Engine.Features;
 using Kerf.Engine.Features.Api;
 using Kerf.Engine.Features.Draft;
@@ -119,9 +120,11 @@ public static class FeatureOperations
             (Face Face, double Angle)[] list = [.. faces];
             Own(s, list.Select(p => p.Face), nameof(faces));
             Plane3D plane = neutralPlane;
+            DraftAngle? done = null;
             return EngineOperation.Run<Shape>(range =>
             {
                 var draft = new DraftAngle(s);
+                done = draft;
                 foreach ((Face face, double angle) in list)
                 {
                     draft.Add(face, pullDirection, angle, plane);
@@ -134,7 +137,10 @@ public static class FeatureOperations
                 return MakerOutcome.Of(draft, range, [s], () => draft.Status() == DraftErrorStatus.NoError
                     ? null
                     : Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, DraftFailure(draft.Status())).WithShapes(draft.ProblematicShape()));
-            }, Failure, checkedAs: "The draft's result");
+            }, Failure, checkedAs: "The draft's result",
+                // And by volume, against the region between each drafted face's surface and its new one, the tangent neighbours
+                // drafted with those asked counted (decision 43002, placeholder)
+                alsoCheck: made => FeatureVolumes.DraftProblem(s, made, done!.DraftedSurfaces()));
         }
 
         /// <summary>The shape with <paramref name="profile"/>, a face on <paramref name="sketchFace"/> (a face of the
@@ -150,6 +156,13 @@ public static class FeatureOperations
             Shape s = shape.AsShape();
             MakerOutcome.NotNull(s, nameof(shape));
             MakerOutcome.NotNull(profile, nameof(profile));
+            // A taper within 0.06 degrees of a right angle has no prism to run past the shape, nor a bound on what it covers
+            // (lane volchk's review 1, F8)
+            if (!(Math.Cos(taper) > 1e-3))
+            {
+                throw new KernelArgumentOutOfRangeException(nameof(taper), taper,
+                    "The taper must be less than a right angle from the profile's normal, by more than 0.06 degrees.");
+            }
             // A null sketch face is none: the profile stands on no face of the shape
             if (!sketchFace.IsDefault)
             {
@@ -169,26 +182,89 @@ public static class FeatureOperations
                 default:
                     throw new KernelArgumentOutOfRangeException(nameof(options), options.Until, "An unknown limit.");
             }
-            return EngineOperation.Run<Shape>(_ =>
+            double? height = options.Until == ExtrudeExtent.Height ? options.Height : null;
+            Result<ShapeWithHistory<Shape>> first = default;
+            // Where the result is the Boolean of the shape and the prism, and both the engine's and Kerf's own Boolean of the prism
+            // fail or are refused, the prism is run again a little further past the shape: which lengths the Booleans go wrong at
+            // moves with the length (the hollow sphere's cut through all at (−6, 6), wrong a tenth of its box's diagonal past the
+            // box and right at 0.15). Kerf's Boolean is tried with the first length only, as it costs most where it fails. The
+            // first try's failure stands if none is right (decision 43002, placeholder)
+            foreach (double margin in (ReadOnlySpan<double>)[0.1, 0.15, 0.3, 0.5])
             {
-                var prism = new MakeDraftPrism(s, profile, sketchFace, taper, options.AddMaterial ? 1 : 0, options.ModifySketchFace);
-                switch (options.Until)
+                (Result<ShapeWithHistory<Shape>> made, BooleanKind? kind) = Prismed(margin, withBoolean: margin == 0.1);
+                if (made.IsSuccess || kind is null)
                 {
-                    case ExtrudeExtent.Height:
-                        prism.Perform(options.Height);
-                        break;
-                    case ExtrudeExtent.Face:
-                        prism.Perform(until!.Value);
-                        break;
-                    case ExtrudeExtent.End:
-                        prism.PerformUntilEnd();
-                        break;
-                    default:
-                        prism.PerformThruAll();
-                        break;
+                    return made;
                 }
-                return MakerOutcome.Done(prism, [s, profile], () => StatusDiagnostics.ToDiagnostic(prism.CurrentStatusError()));
-            }, Failure, checkedAs: options.CheckResult ? "The feature's result" : null);
+                if (margin == 0.1)
+                {
+                    first = made;
+                }
+            }
+            return first;
+
+            // The draft prism run this far past the shape, and, where its result is the Boolean of the shape and the prism and the
+            // engine's failed or was refused, Kerf's own Boolean of the same prism, checked as every Boolean is and by the
+            // extrusion's bound (decision 43002, placeholder): the prism's cut of the hollow sphere and of a halved torus took
+            // nothing at some places. The Boolean's history is of the shape and the prism. With the Boolean the result is (null
+            // for none), for another try
+            (Result<ShapeWithHistory<Shape>> Made, BooleanKind? Kind) Prismed(double margin, bool withBoolean)
+            {
+                MakeDraftPrism? built = null;
+                Result<ShapeWithHistory<Shape>> made = EngineOperation.Run<Shape>(_ =>
+                {
+                    // Through all, to the end and up to a face reach past the shape and the profile wherever they lie (decision 43001,
+                    // placeholder)
+                    var prism = new MakeDraftPrism(s, profile, sketchFace, taper, options.AddMaterial ? 1 : 0, options.ModifySketchFace)
+                    {
+                        ReachPastShape = true,
+                        ReachMargin = margin,
+                    };
+                    built = prism;
+                    switch (options.Until)
+                    {
+                        case ExtrudeExtent.Height:
+                            prism.Perform(options.Height);
+                            break;
+                        case ExtrudeExtent.Face:
+                            prism.Perform(until!.Value);
+                            break;
+                        case ExtrudeExtent.End:
+                            prism.PerformUntilEnd();
+                            break;
+                        default:
+                            prism.PerformThruAll();
+                            break;
+                    }
+                    return MakerOutcome.Done(prism, [s, profile], () => StatusDiagnostics.ToDiagnostic(prism.CurrentStatusError()));
+                }, Failure, checkedAs: options.CheckResult ? "The feature's result" : null,
+                    // And by volume, against what the tool covers, and, where the result is the Boolean of the shape and the prism,
+                    // as that Boolean's is checked (decision 43002, placeholder)
+                    alsoCheck: result => FeatureVolumes.ExtrusionProblem(s, result, profile, taper, height)
+                                         ?? FeatureVolumes.BooleanProblem(s, result, built!.ResultBoolean, built.Prism));
+                if (made.IsSuccess || built?.ResultBoolean is not { } kind || built.Prism.IsDefault)
+                {
+                    return (made, null);
+                }
+                if (!withBoolean)
+                {
+                    return (made, kind);
+                }
+                Shape prismShape = built.Prism;
+                Result<ShapeWithHistory<Shape>> again = kind == BooleanKind.Cut
+                    ? BooleanOperations.Cut([s], [prismShape])
+                    : BooleanOperations.Fuse([s], [prismShape]);
+                if (!again.TryGetValue(out ShapeWithHistory<Shape>? remade) || FeatureVolumes.ExtrusionProblem(s, remade.Shape, profile, taper, height) is not null
+                    || !FeatureVolumes.AgreesWithCommon(s, prismShape, remade.Shape, kind))
+                {
+                    return (made, kind);
+                }
+                // Said, as its history lacks the profile's generated faces (lane volchk's review 1, F5)
+                Diagnostic warning = Diagnostic.Warning(FeatureDiagnostics.HistoryIncomplete,
+                    "The feature's result was made by Kerf's own Boolean of the shape and its prism, as the engine's was wrong: its "
+                    + "history is that Boolean's, and the faces the profile's edges generated aren't in it.");
+                return (Result<ShapeWithHistory<Shape>>.Success(remade, [.. again.Diagnostics, warning]), kind);
+            }
         }
 
         /// <summary>The shape with faces split by wires or edges lying on them (OCCT's <c>BRepFeat_SplitShape</c>).</summary>
@@ -226,7 +302,9 @@ public static class FeatureOperations
                     }
                 }
                 return MakerOutcome.Of(split, range, [s]);
-            }, Failure, checkedAs: "The split shape");
+            }, Failure, checkedAs: "The split shape",
+                // Splitting faces changes no volume, nor, for a shape without solids, any area (decision 43002, placeholder)
+                alsoCheck: made => FeatureVolumes.SplitProblem(s, made, "The split shape"));
         }
     }
 
@@ -257,7 +335,7 @@ public static class FeatureOperations
                 right = [.. split.Right().Where(static s => !s.IsDefault).Select(static s => s.As<Face>())];
             }
             return outcome;
-        }, Failure, checkedAs: "The split shape");
+        }, Failure, checkedAs: "The split shape", alsoCheck: made => FeatureVolumes.SplitProblem(shape, made, "The split shape"));
         return result.TryGetInvalid(out ShapeWithHistory<Shape>? invalid)
             ? Result<SplitFacesResult>.Invalid(new SplitFacesResult(invalid.Shape, invalid.History, left, right), result.Diagnostics)
             : result.Map(built => new SplitFacesResult(built.Shape, built.History, left, right));

@@ -117,7 +117,28 @@ internal static class EngineOperation
             warnings = [.. warnings, coarse];
         }
         var built = new ShapeWithHistory<TShape>(typed, ShapeHistory.FromEngine(outcome.History));
-        return checkedAs is not null && ((outcome.Valid ? null : Validity.Problem(shape, checkedAs)) ?? alsoCheck?.Invoke(shape)) is { } problem
+        Diagnostic? problem = null;
+        if (checkedAs is not null)
+        {
+            problem = outcome.Valid ? null : Validity.Problem(shape, checkedAs);
+            try
+            {
+                // The further check runs engine code too (a volume's integration, a surface read): its failure is a
+                // failure of the operation, as the algorithm's own is, never an exception past the result (lane volchk's
+                // review 1, F7)
+                problem ??= alsoCheck?.Invoke(shape);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return Result<ShapeWithHistory<TShape>>.Failure(OperationDiagnostics.FromException(e));
+            }
+        }
+        return problem is not null
             ? Result<ShapeWithHistory<TShape>>.Invalid(built, problem, warnings)
             : Result<ShapeWithHistory<TShape>>.Success(built, warnings);
     }
