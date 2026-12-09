@@ -260,18 +260,25 @@ Then merge R2 three ways, file by file, as for ANG above, with two differences:
   worktree, run `r2-lane.sh` there too (into its own report folder), and use that tree as `$rebase`.
 - **What R2 deleted or renamed stays deleted.** A file the lane changed that R2's side no longer has (the twins'
   `Location.cs`, `Plane.cs`, `Axis.cs`, `RotationOrder.cs`, and `LocationList.cs`, now `PlacementList.cs`) is not copied
-  back: it is listed, and its changes are moved by hand to where R2 put them. `rewrite-twins` doesn't rewrite inside the
+  back: it is listed and removed (`git rm`, so that a later `git add -A` doesn't bring the lane's copy back), and its
+  changes are moved by hand to where R2 put them, from `$lane`. `rewrite-twins` doesn't rewrite inside the
   twins' own declarations.
+
+`$lane` is the lane's rewritten tree kept aside as a folder, as for ANG: commit it on a scratch branch, check that out in
+a second worktree, and put the lane's branch back as it was. The merge-base's worktree builds, so it needs the kernel's
+dependencies: link its `kernel/.deps` to the main checkout's, as the other worktrees have it (on Windows a junction,
+`cmd /c mklink /J ..\rebase-r2\kernel\.deps <main checkout>\kernel\.deps`), before running the script there.
 
 ```sh
 fork=$(git merge-base HEAD rename/r2)
-git worktree add --detach ../rebase-r2 "$fork" && (cd ../rebase-r2 && bash <(git show rename/r2:kernel/tools/kerf-rename/r2-lane.sh))
+git worktree add --detach ../rebase-r2 "$fork"                      # then link ../rebase-r2/kernel/.deps, as above
+(cd ../rebase-r2 && bash <(git show rename/r2:kernel/tools/kerf-rename/r2-lane.sh))
 rebase=../rebase-r2                                                 # the merge-base, rewritten (not committed)
 git merge --no-commit rename/r2
 t=$(mktemp -d)
 git diff --name-only $fork ORIG_HEAD | while read f; do             # the lane's own files
   if ! git cat-file -e MERGE_HEAD:$f 2>/dev/null; then
-    if git cat-file -e $fork:$f 2>/dev/null; then echo "R2 deleted or moved $f: move the lane's change by hand"; continue; fi
+    if git cat-file -e $fork:$f 2>/dev/null; then echo "R2 deleted or moved $f: move the lane's change by hand"; git rm -q "$f"; continue; fi
     cp $lane/$f $f; continue                                        # new in the lane: its rewritten file
   fi
   git show MERGE_HEAD:$f > $t/ours

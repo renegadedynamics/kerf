@@ -202,7 +202,7 @@ member	Kerf.Modeling.RotationOrder.Extrinsic	HAND
 member	Kerf.Modeling.RotationOrder.ToString()	HAND	
 member	Kerf.Modeling.RotationOrder.ToOcct()	{this}	
 member	Kerf.Modeling.ShapeOperations.WithOrientation(Vector3D)	{this}.WithEulerAngles(Angle.FromDegrees({pp:orientation}.X), Angle.FromDegrees({pp:orientation}.Y), Angle.FromDegrees({pp:orientation}.Z))	R2: three Angles
-member	Kerf.Modeling.ShapeOperations.WithLocation(Location)	{this}.Located({p:location})	R2: the same job
+member	Kerf.Modeling.ShapeOperations.WithLocation(Location)	{cast}{this}.Located({p:location})	R2: the same job; the kernel's Located returns Shape, so cast back
 member	Kerf.Modeling.ShapeOperations.Transformed(Vector3D?,Vector3D?)	HAND	R2: the kernel's Transformed(in Transform3D, copyGeometry) with (Placement.Translation(offset) * Placement.Rotation(…)).Transform
 member	Kerf.Modeling.ModelShapeOperations.WithOrientation(Vector3D)	{this}.WithEulerAngles(Angle.FromDegrees({pp:orientation}.X), Angle.FromDegrees({pp:orientation}.Y), Angle.FromDegrees({pp:orientation}.Z))	R2: three Angles
 member	Kerf.Modeling.ModelShapeOperations.WithLocation(Location)	{this}.Located({p:location})	R2: the same job

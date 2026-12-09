@@ -38,6 +38,7 @@ else
   slot() { :; }
 fi
 export DOTNET_GCHeapHardLimit=${DOTNET_GCHeapHardLimit:-0x180000000}
+export MSBUILDDISABLENODEREUSE=1                                       # no build server left behind
 run() { slot || { echo "No slot free: stopping"; exit 1; }; "$@"; }
 
 git show "$r2:docs/name-map/renames/0.11.0-twins.tsv" > "$out/twins.tsv"

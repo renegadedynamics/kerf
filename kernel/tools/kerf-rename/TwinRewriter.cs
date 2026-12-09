@@ -26,7 +26,9 @@ namespace Kerf.Tools.Rename;
 /// given for parameter <c>name</c>; <c>{pp:name}</c> the same, parenthesised where a member access would bind into it;
 /// <c>{deg:name}</c> it as <c>Angle.FromDegrees(…)</c>; <c>!text</c> after a name gives the text used when the argument is left
 /// out; <c>«…»</c> is written only if the arguments it names were given; <c>{args:a,b=c:deg!d,…}</c> writes the given
-/// arguments in order, positionally until one is left out and by name (<c>c</c> where renamed) after it.
+/// arguments in order, positionally until one is left out and by name (<c>c</c> where renamed) after it; <c>{cast}</c> casts
+/// back to the type the use had (<c>(Face)</c>), where a survivor's member returns the kernel's Shape (nothing where it was
+/// Shape already).
 /// Arguments are rewritten first, so nested uses compose. Equality on the merged types (<c>==</c>, <c>Equals</c>,
 /// <c>Assert.Equal</c>, hash sets, records holding them) is listed, never changed: rounded equality may be exact now.
 /// </summary>
@@ -34,7 +36,7 @@ internal static class TwinRewriter
 {
     private sealed record Edit(TextSpan Span, Func<Func<TextSpan, string>, string> Text, string Row);
 
-    private static readonly Regex Placeholder = new(@"\{(?<kind>this|0|1|p|pp|deg|args)(?::(?<arg>[^{}]*))?\}", RegexOptions.CultureInvariant);
+    private static readonly Regex Placeholder = new(@"\{(?<kind>this|0|1|p|pp|deg|args|cast)(?::(?<arg>[^{}]*))?\}", RegexOptions.CultureInvariant);
 
     public static async Task<int> RunAsync(Loaded loaded, string tablePath, bool dryRun, string? reportPath, TextWriter log)
     {
@@ -122,6 +124,30 @@ internal static class TwinRewriter
 
             void Notice(SyntaxNode node, string what) => notices.Add($"{Where(node)}: {what}: {Flat(node)}");
 
+            // The struct a call's member is called on, and the member's name: x.M(…), or x?.M(…) (its type unwrapped)
+            (INamedTypeSymbol? Type, string Called) CapturedReceiver(InvocationExpressionSyntax call)
+            {
+                ExpressionSyntax? receiver = call.Expression switch
+                {
+                    MemberAccessExpressionSyntax access => access.Expression,
+                    MemberBindingExpressionSyntax => call.Ancestors().OfType<ConditionalAccessExpressionSyntax>().FirstOrDefault()?.Expression,
+                    _ => null,
+                };
+                string called = call.Expression switch
+                {
+                    MemberAccessExpressionSyntax access => access.Name.Identifier.Text,
+                    MemberBindingExpressionSyntax binding => binding.Name.Identifier.Text,
+                    _ => "",
+                };
+                ITypeSymbol? type = receiver is null ? null : model.GetTypeInfo(receiver, ct).Type;
+                if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+                {
+                    type = nullable.TypeArguments[0];
+                }
+
+                return (type is INamedTypeSymbol { IsValueType: true } named ? named : null, called);
+            }
+
             // Documentation too: crefs name the merged types and their members
             foreach (SyntaxNode node in root.DescendantNodes(descendIntoTrivia: true))
             {
@@ -140,8 +166,7 @@ internal static class TwinRewriter
                         break;
                     case InvocationExpressionSyntax captured when model.GetSymbolInfo(captured, ct).Symbol is IMethodSymbol extension && !IsTwin(extension.ContainingType)
                                                                 && extension.Parameters.Any(p => TwinIn(p.Type) is not null)
-                                                                && captured.Expression is MemberAccessExpressionSyntax { Expression: var receiver, Name.Identifier.Text: var called }
-                                                                && model.GetTypeInfo(receiver, ct).Type is INamedTypeSymbol { IsValueType: true } receiverType
+                                                                && CapturedReceiver(captured) is ({ } receiverType, var called)
                                                                 && receiverType.GetMembers(called).OfType<IMethodSymbol>().Any(m => !m.IsStatic && m.DeclaredAccessibility == Accessibility.Public
                                                                     && m.Parameters.Length > 0 && types.ContainsValue(Full(m.Parameters[0].Type)))
                                                                 && !SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(captured, ct).Type, receiverType.GetMembers(called).OfType<IMethodSymbol>().First(m => !m.IsStatic).ReturnType):
@@ -149,10 +174,29 @@ internal static class TwinRewriter
                         // where the merged type's extension (returning the receiver's type) did: the result is cast back
                         {
                             string cast = receiverType.Name;
-                            bool member = captured.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax or ConditionalAccessExpressionSyntax
-                                          or PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax;
-                            edits.Add(new Edit(captured.Span, render => member ? $"(({cast}){render(captured.Span)})" : $"({cast}){render(captured.Span)}", "capture " + called));
-                            used.AddOrUpdate("capture " + called, 1, (_, n) => n + 1);
+                            SyntaxNode outer = captured.Parent!;
+                            while (outer is ParenthesizedExpressionSyntax)
+                            {
+                                outer = outer.Parent!;
+                            }
+
+                            if (captured.Expression is MemberBindingExpressionSyntax)
+                            {
+                                // After ?. the cast would have to take in the whole access, and to a nullable type: by hand
+                                Notice(captured, $"{called} after ?.: the kernel's member returns Shape, so cast back to {cast}? by hand");
+                            }
+                            else if (outer is CastExpressionSyntax already && SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(already.Type, ct).Type, receiverType))
+                            {
+                                // Cast to the type already (the code read the extension's result as its own type): nothing to add
+                                used.AddOrUpdate("capture " + called, 1, (_, n) => n + 1);
+                            }
+                            else
+                            {
+                                bool member = captured.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax or ConditionalAccessExpressionSyntax
+                                              or PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax;
+                                edits.Add(new Edit(captured.Span, render => member ? $"(({cast}){render(captured.Span)})" : $"({cast}){render(captured.Span)}", "capture " + called));
+                                used.AddOrUpdate("capture " + called, 1, (_, n) => n + 1);
+                            }
                         }
 
                         break;
@@ -296,6 +340,7 @@ internal static class TwinRewriter
                                 or "Add" or "Equivalent" or "CountBy" or "AggregateBy"
                             && (called.Name is not ("Add" or "TryAdd" or "Remove") || receiverType?.Name is "HashSet" or "Dictionary" or "ConcurrentDictionary" or "SortedSet" or "ISet" or "IDictionary"
                                 || called.ContainingType?.Name is "HashSet" or "Dictionary" or "ConcurrentDictionary" or "ISet" or "IDictionary")
+                            && (called.Name is "Equals" or "GetHashCode" or "ReferenceEquals" || ComparesByEquality(called.ContainingType))
                             && (called.TypeArguments.Select(TwinIn).FirstOrDefault(x => x is not null)
                                 ?? TwinIn(called.ContainingType) ?? TwinIn(receiverType)
                                 ?? called.Parameters.Select(p => TwinIn(p.Type)).FirstOrDefault(x => x is not null)
@@ -323,6 +368,15 @@ internal static class TwinRewriter
                         Notice(typeOf, "typeof a merged type: it is the survivor's now (its assembly is the kernel's)");
                         break;
                 }
+            }
+
+            // A collection, LINQ or Assert: the members of these names there compare their items or arguments by equality, where
+            // the model's own members of the names (ShapeList.GroupBy(axis), Axis.Intersect, Plane.Contains) are geometry
+            static bool ComparesByEquality(INamedTypeSymbol? type)
+            {
+                string ns = type?.ContainingNamespace?.ToDisplayString() ?? "";
+                return ns.StartsWith("System.Collections", StringComparison.Ordinal) || ns.StartsWith("System.Linq", StringComparison.Ordinal)
+                    || type?.Name is "Assert" or "Enumerable" or "Queryable" or "MemoryExtensions" or "CollectionExtensions";
             }
 
             void TypeReference(SimpleNameSyntax name, INamedTypeSymbol type)
@@ -426,7 +480,8 @@ internal static class TwinRewriter
                 }
 
                 int position = node.SpanStart;
-                edits.Add(new Edit(node.Span, render => Placed(node, Scoped(Fill(template, given, receiver, render), position)), key));
+                string cast = model.GetTypeInfo(node, ct).Type is { Name: not ("" or "Shape") } had ? $"({had.ToMinimalDisplayString(model, position)})" : "";
+                edits.Add(new Edit(node.Span, render => Placed(node, Scoped(Fill(template, given, receiver, render, cast), position)), key));
             }
         });
 
@@ -473,11 +528,11 @@ internal static class TwinRewriter
     }
 
     /// <summary>A template filled from a call's arguments (by parameter name) and receiver.</summary>
-    private static string Fill(string template, Dictionary<string, ExpressionSyntax> given, ExpressionSyntax? receiver, Func<TextSpan, string> render)
+    private static string Fill(string template, Dictionary<string, ExpressionSyntax> given, ExpressionSyntax? receiver, Func<TextSpan, string> render, string cast)
     {
         // «…»: written only if every argument named in it was given
         template = Regex.Replace(template, "«(?<body>[^«»]*)»", m =>
-            Placeholder.Matches(m.Groups["body"].Value).All(p => p.Groups["kind"].Value is "this" or "args"
+            Placeholder.Matches(m.Groups["body"].Value).All(p => p.Groups["kind"].Value is "this" or "args" or "cast"
                 || given.ContainsKey(p.Groups["arg"].Value.Split('!')[0])) ? m.Groups["body"].Value : "");
         return Placeholder.Replace(template, m =>
         {
@@ -485,6 +540,11 @@ internal static class TwinRewriter
             if (kind == "this")
             {
                 return Primary(receiver!, render);
+            }
+
+            if (kind == "cast")
+            {
+                return cast;
             }
 
             if (kind == "args")
