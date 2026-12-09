@@ -1696,6 +1696,10 @@ public readonly struct Kerf.Topology.Placement : IEquatable<Placement>, IGeometr
   public static bool op_Inequality(in Placement left, in Placement right)
 
 assembly Kerf.Kernel.ModelingAlgorithms
+public static class Kerf.Booleans.BooleanChecks
+  public static BooleanChecks.Scope Use()
+public readonly struct Kerf.Booleans.BooleanChecks.Scope : IDisposable
+  public void Dispose()
 public static class Kerf.Booleans.BooleanDiagnostics
   public static DiagnosticCode EmptyResult { get; }
   public static DiagnosticCode Failed { get; }
