@@ -57,7 +57,7 @@ public class Text : BaseSketchObject
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);
         // The warnings raised while it is made (font.substituted) on the result, as the constructor raises them
-        return Failures.TryWarned(null, () => new Text(text, fontSize, font, fontPath, fontStyle, textAlign, align, path, positionOnPath,
+        return Failures.Try(() => new Text(text, fontSize, font, fontPath, fontStyle, textAlign, align, path, positionOnPath,
                                                        singleLineWidth, rotation));
     }
 

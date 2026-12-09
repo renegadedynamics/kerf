@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Modeling;
@@ -74,6 +75,23 @@ public class WarningsTests
         Assert.Equal(Test, error.Code);
         Assert.Equal("nobody is listening", error.Message);
         Assert.Equal(Whose.Refusal, Diagnostic.Whose(thrown));
+    }
+
+    // Review 1 of ERR: a failure type of another assembly can't pass for Kerf's refusal or bug; one wrapped by .NET reads
+    // as what it wraps
+    private sealed class Forged(ImmutableArray<Diagnostic> diagnostics) : ResultFailureException("forged", diagnostics, null);
+
+    [Fact]
+    public void Whose_reads_Kerfs_failures_by_their_exact_type_and_through_a_wrapper()
+    {
+        var fault = new Forged([Diagnostic.Error(DiagnosticCode.EngineFault, "not Kerf's")]);
+        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(fault));
+        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(new Forged([Diagnostic.Error(Test, "not Kerf's")])));
+        var thrown = Assert.Throws<ModelingException>(() => Warn("a refusal"));
+        Assert.Equal(Whose.Refusal, Diagnostic.Whose(new System.Reflection.TargetInvocationException(thrown)));
+        Assert.Equal(Whose.Refusal, Diagnostic.Whose(new AggregateException(thrown)));
+        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(new AggregateException(thrown, new InvalidOperationException())));
+        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(new AggregateException(thrown, fault)));
     }
 
     // A1b-K review 1: a kernel result the modelling layer reads for its value raises the warning it carries, so a fit kept

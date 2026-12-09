@@ -83,7 +83,7 @@ public static partial class Operations
     public static Result<Part> Extrude(IShape toExtrude, double amount, ModelExtrudeOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(toExtrude);
-        return Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude.AsShape(), amount, options, [toExtrude]));
+        return Failures.Try(() => ExtrudeOrThrow(toExtrude.AsShape(), amount, options, [toExtrude]));
     }
 
     internal static Part ExtrudeOrThrow(Shape toExtrude, double amount, ModelExtrudeOptions? options, IEnumerable<IShape>? given = null)
@@ -104,7 +104,7 @@ public static partial class Operations
 
     /// <inheritdoc cref="Extrude(IShape, double, ModelExtrudeOptions?)"/>
     public static Result<Part> Extrude(IEnumerable<Face> toExtrude, double amount, ModelExtrudeOptions? options = null) =>
-        Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude, amount, options));
+        Failures.Try(() => ExtrudeOrThrow(toExtrude, amount, options));
 
     internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, double amount, ModelExtrudeOptions? options)
     {
@@ -569,7 +569,7 @@ public static partial class Operations
     public static Result<Sketch> Section(Shape shape, IEnumerable<Frame3D> sectionBy, double height = 0.0, bool clean = true)
     {
         ArgumentNullException.ThrowIfNull(sectionBy);
-        return Failures.TryWarned(null, () => SectionOrThrow(shape, sectionBy, height, clean));
+        return Failures.Try(() => SectionOrThrow(shape, sectionBy, height, clean));
     }
 
     private static Sketch SectionOrThrow(Shape obj, IEnumerable<Frame3D> sectionBy, double height, bool clean)

@@ -217,6 +217,7 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
   public ImmutableArray<DiagnosticValue> Values { get; init; }
   public ImmutableArray<string> Ids { get; init; }
   public bool IsError { get; }
+  public int Count { get; init; }
   public required DiagnosticCode Code { get; init; }
   public required Severity Severity { get; init; }
   public required string Message { get; init; }

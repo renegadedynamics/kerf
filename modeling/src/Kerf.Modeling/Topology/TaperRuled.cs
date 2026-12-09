@@ -281,7 +281,7 @@ internal sealed partial class TaperOutline
 
         var shell = Shell.Create([.. sides.Select(s => (Face)s.Face), (Face)nearCap, (Face)farCap]);
         var made = Solid.FromShells([shell], checkResult: true);
-        if (!made.TryGetValue(out var solid))
+        if (!made.TryKeep(out var solid))
             throw new RuledFailure($"its faces don't close into a valid solid ({made.Error?.Message})");
         if (!(solid.Volume > 0))
             throw new RuledFailure("its faces bound no volume the right way out");
@@ -675,7 +675,7 @@ internal sealed partial class TaperOutline
             return new BSplineCurve2D([points[0], points[1]], [scale * parameters[0], scale * parameters[1]], [2, 2], 1);
         var made = GeometryOperations.Interpolate([.. points.Select(p => new Point3D(p.X, p.Y, 0))],
                                                   new InterpolationOptions { Parameters = [.. parameters.Select(h => scale * h)], Tolerance = 1e-13 });
-        if (!made.TryGetValue(out var spline))
+        if (!made.TryKeep(out var spline))
             throw new RuledFailure("a corner's trim couldn't be interpolated");
         return new BSplineCurve2D([.. spline.ControlPoints.Select(p => new Point2D(p.X, p.Y))], [.. spline.Knots], [.. spline.Multiplicities], spline.Degree);
     }
@@ -1183,7 +1183,7 @@ internal sealed partial class TaperOutline
         {
             var points = corner.Heights.Select((h, j) => Lifted(TruePoint(a, corner.U[j], h, far), h)).ToArray();
             var made = GeometryOperations.Interpolate(points, new InterpolationOptions { Parameters = [.. corner.Heights], Tolerance = 1e-13 });
-            curve = made.TryGetValue(out var spline) ? spline : throw new RuledFailure("a corner's trim couldn't be interpolated");
+            curve = made.TryKeep(out var spline) ? spline : throw new RuledFailure("a corner's trim couldn't be interpolated");
             (range, scale) = (new Interval(0, 1), 1);
         }
         // Its curve on each side's surface, in that surface's parameters: (u, φ) mapped as the surface takes them

@@ -16,7 +16,7 @@ public class WarningHistoryTests(ITestOutputHelper output)
 
     // A step that takes in its input (reads its shape), warns naming a face of it, and makes a part of it moved along
     private static Part Next(Part input, int n) =>
-        Failures.TryWarned(null, () =>
+        Failures.Try(() =>
         {
             Shape shape = input.Shape;
             WarningLog.Raise(Diagnostic.Warning(Step, $"step {n}").WithShapes(shape.Faces()[0]));
@@ -25,7 +25,7 @@ public class WarningHistoryTests(ITestOutputHelper output)
 
     // A step that warns of nothing
     private static Part Quiet(Part input) =>
-        Failures.TryWarned(null, () => new Part(input.Shape.Moved(Placement.Translation(0, 1, 0)))).Value;
+        Failures.Try(() => new Part(input.Shape.Moved(Placement.Translation(0, 1, 0)))).Value;
 
     [Fact]
     public void A_chains_warnings_are_each_steps_once_earlier_first()
@@ -39,11 +39,20 @@ public class WarningHistoryTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_step_that_warns_of_nothing_carries_its_inputs_history_as_it_is()
+    public void A_step_that_warns_of_nothing_owns_nothing_and_carries_its_inputs_history()
     {
+        // Its own warnings are none, as its result's are: the input's stay the input's (the owner's Q8), so a caller listing
+        // each step's own repeats nothing
         Part warned = Next(new Box(1, 1, 1), 1);
         Part moved = Quiet(warned);
-        Assert.Same(warned.WarningHistory, moved.WarningHistory);
+        Assert.Empty(moved.WarningHistory.Own);
+        Assert.Same(warned.WarningHistory, Assert.Single(moved.WarningHistory.Inputs));
+        Assert.Equal<Diagnostic>(warned.Warnings, moved.Warnings);
+        // Quiet steps in a row don't nest: each is one record over the step that warned
+        Part again = Quiet(Quiet(moved));
+        Assert.Empty(again.WarningHistory.Own);
+        Assert.Same(warned.WarningHistory, Assert.Single(again.WarningHistory.Inputs));
+        // A chain that never warned stores nothing
         Assert.Same(WarningHistory.None, Quiet(new Box(1, 1, 1)).WarningHistory);
         Assert.Empty(new Box(1, 1, 1).Warnings);
     }
@@ -65,7 +74,7 @@ public class WarningHistoryTests(ITestOutputHelper output)
     public void A_result_and_its_object_agree()
     {
         Part root = Next(new Box(1, 1, 1), 0);
-        var made = Failures.TryWarned(null, () =>
+        var made = Failures.Try(() =>
         {
             Shape shape = root.Shape;
             WarningLog.Raise(Step, "mine");
@@ -130,7 +139,7 @@ public class WarningHistoryTests(ITestOutputHelper output)
     // A step as a Boolean is: a new solid of its own, whose warning names a face of its input, or names nothing. (A moved
     // input would measure the kernel's locations instead, as each face of a shape moved n times carries n of them)
     private static Part Made(Part input, int n, bool naming) =>
-        Failures.TryWarned(null, () =>
+        Failures.Try(() =>
         {
             Shape shape = input.Shape;   // read, as a Boolean reads its inputs: the step's input
             var warning = Diagnostic.Warning(Step, $"step {n}");

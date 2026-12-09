@@ -104,6 +104,44 @@ internal static class Failures
         return value;
     }
 
+    /// <summary>
+    /// As <see cref="Get{T}"/>, for a kernel sweep: its word that the frame asked failed and another was used
+    /// (<c>construction.swept-with-frenet</c>, <c>construction.swept-with-discrete</c>) is raised as the layer's
+    /// <see cref="ModelingDiagnostics.SweepFrameChanged"/>, keeping its words, shapes and values, and its other warnings as
+    /// they are: each warning under one code (decision 60003).
+    /// </summary>
+    internal static T GetSwept<T>(Result<T> result, Func<string> what)
+    {
+        static bool IsFrame(Diagnostic d) =>
+            !d.IsError && (d.Code == global::Kerf.Construction.ConstructionDiagnostics.SweptWithFrenet || d.Code == global::Kerf.Construction.ConstructionDiagnostics.SweptWithDiscrete);
+        if (result.TryGetValue(out var value) && result.Diagnostics.Any(IsFrame))
+            result = Result<T>.Success(value, [.. result.Diagnostics.Select(d => IsFrame(d) ? d with { Code = ModelingDiagnostics.SweepFrameChanged } : d)]);
+        return Get(result, what);
+    }
+
+    /// <summary>
+    /// A kernel result's value, if it succeeded, its warnings raised for the step running as <see cref="Get{T}"/> raises
+    /// them; a failure is the caller's to say. For the kernel results the layer reads directly, where a failure is turned
+    /// into its own words or a fallback (decision 60003's list).
+    /// </summary>
+    internal static bool TryKeep<T>(this Result<T> result, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T value)
+    {
+        if (!result.TryGetValue(out value))
+            return false;
+        RaiseWarnings(result.Diagnostics);
+        return true;
+    }
+
+    /// <summary>
+    /// A successful kernel result's warnings, raised for the step running: for a result read before the step knew it would
+    /// use it (a trial kept), raised once it is used (decision 60003's list).
+    /// </summary>
+    internal static void Keep<T>(Result<T> result)
+    {
+        if (result.IsSuccess)
+            RaiseWarnings(result.Diagnostics);
+    }
+
     // The warnings among a successful kernel result's diagnostics, raised for the step running
     private static void RaiseWarnings(ImmutableArray<Diagnostic> diagnostics)
     {
@@ -346,20 +384,13 @@ internal static class Failures
     /// inputs' histories beside them: so the two agree (decision 60002). A failure's diagnostics are its warnings, then its
     /// errors. A step inside another hands its warnings on to the outer one, which carries them too.
     /// </remarks>
-    internal static Result<T> Try<T>(Func<T> operation) => TryWarned(null, operation);
-
-    /// <summary>
-    /// As <see cref="Try{T}"/>, each warning carried with <paramref name="code"/> where that isn't null (a sweep's
-    /// <c>modeling.sweep-frame-changed</c>), keeping its words, shapes and values.
-    /// </summary>
-    internal static Result<T> TryWarned<T>(DiagnosticCode? code, Func<T> operation)
+    internal static Result<T> Try<T>(Func<T> operation)
     {
         Result<T> result;
         WarningLog.Collector log;
         using (log = WarningLog.Open())
             result = TryCore(operation);
-        // Said under the operation's code where given: the recoded warnings are the step's own, on its result and its object
-        var raised = code is { } given ? [.. log.Raised.Select(w => w with { Code = given })] : log.Raised;
+        var raised = log.Raised;
         if (!result.TryGetValue(out var value))
         {
             if (raised.Count == 0)
@@ -367,7 +398,7 @@ internal static class Failures
             var diagnostics = WithWarnings(raised, result.Diagnostics);
             return result.TryGetInvalid(out var invalid) ? Result<T>.Invalid(invalid, diagnostics) : Result<T>.Failure(diagnostics);
         }
-        value = Carried(value, raised, log.Inputs);
+        value = Carried(value, log);
         return raised.Count == 0 ? (ReferenceEquals(value, result.Value) ? result : Result<T>.Success(value)) : Result<T>.Success(value, [.. raised]);
     }
 
@@ -393,21 +424,21 @@ internal static class Failures
         if (!tried.TryGetValue(out var result))
             return Result<T>.Failure(WithWarnings(raised, tried.Diagnostics));
         if (result.TryGetValue(out var value))
-            return Result<T>.Success(Carried(value, raised, log.Inputs), [.. raised]);
+            return Result<T>.Success(Carried(value, log), [.. raised]);
         var diagnostics = WithWarnings(raised, [.. result.Diagnostics.Where(d => d.IsError)]);
         return result.TryGetInvalid(out var invalid) ? Result<T>.Invalid(invalid, diagnostics) : Result<T>.Failure(diagnostics);
     }
 
     /// <summary>
-    /// <paramref name="value"/> carrying the step's warnings (<paramref name="raised"/>) and its inputs' histories, where it
+    /// <paramref name="value"/> carrying the step's warnings (<paramref name="log"/>'s) and its inputs' histories, where it
     /// is an object; any other value as it is (its result carries the warnings).
     /// </summary>
-    internal static T Carried<T>(T value, IReadOnlyList<Diagnostic> raised, IReadOnlyList<WarningHistory> inputs)
+    internal static T Carried<T>(T value, WarningLog.Collector log)
     {
         if (value is not ModelShape made)
             return value;
         // What the object already carries came from the step too (a copy of an input, an object made inside it)
-        var history = WarningHistory.Of(raised, [.. inputs, made.WarningsHeld]);
+        var history = WarningHistory.Of(log.Raised, [.. log.Inputs, made.WarningsHeld], log.Met);
         return (T)(object)made.WithWarnings(history);
     }
 
@@ -455,7 +486,7 @@ internal static class Failures
             made = WarningsOnFailure(log, operation);
         if (made is not ModelShape && !outer && log.Raised.Count > 0)
             throw WarningLog.NotCarried(log.Raised);
-        return Carried(made, log.Raised, log.Inputs);
+        return Carried(made, log);
     }
 
     /// <summary>

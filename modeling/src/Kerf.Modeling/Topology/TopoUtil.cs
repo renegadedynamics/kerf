@@ -332,7 +332,7 @@ internal static partial class TopoUtil
     internal static MassProperties MassOf(Shape shape, Dimension dimension, MassOptions? options = null)
     {
         var measured = shape.Measure(dimension, options);
-        return measured.TryGetValue(out var value) ? value : throw Failures.Failed(measured.Diagnostics);
+        return measured.TryKeep(out var value) ? value : throw Failures.Failed(measured.Diagnostics);
     }
 
     /// <summary>A shape's mass properties to <see cref="MeasuredMoments"/>, as <see cref="Measuring"/> says a failure.</summary>

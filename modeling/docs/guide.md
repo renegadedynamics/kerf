@@ -904,8 +904,10 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
 - `part.IsValid` checks any shape, as build123d's `is_valid`. Check what you import.
 - **An object carries its warnings.** What an operation warned of is on its `Result` (`Diagnostics`) and on the object
   it made (`Warnings`), the same warnings; an object made from warned objects carries theirs too, earlier steps first,
-  each once, so the last part of a model says everything its steps warned of. `WarningHistory` gives them as a tree:
-  `Own`, the step's, and `Inputs`, the steps before. A warning names the sub-shapes it was about when it was raised,
+  each once, so the last part of a model says what the steps that made it warned of. That holds where each step was
+  given objects: an object converted to a kernel `Shape` before a call (parts given to an `IEnumerable<Shape>` overload)
+  is a kernel shape there, and its earlier warnings stay on the object, not on what is made. `WarningHistory` gives them
+  as a tree: `Own`, the step's (empty where it warned of nothing), and `Inputs`, the steps before. A warning names the sub-shapes it was about when it was raised,
   which a later step may have cut away. A mesh carries its own (`ViewerMesh.Warnings`, `Tessellate`'s result).
   **A warning with nowhere to go is thrown:** a measure, a point or a kernel shape can't carry one, so where one warns
   (the volume of a mesh with a triangle turned round), it throws the warning as a `ModelingException`, never a figure
@@ -1272,7 +1274,7 @@ keeps its state in an `AsyncLocal`):
   and `Parallel` loops it starts. A token passed to an operation overrides the one in force, as `parallelVolumes` does
   the scope's. (`SkipClean`, the ambient switch for the Booleans' clean, is gone in 0.10: a Boolean always cleans, and
   an operation that offers not to takes `Clean` in its options.)
-- Other callers don't see them: one of two cells computed at once on two threads that is cancelled doesn't change the
+- Other callers don't see them: one of two cells computed at once on two threads that is canceled doesn't change the
   other, and each cell's objects carry their own warnings.
 - A scope collects the warnings of a `Parallel` loop started inside it, from every thread. A cancelled operation in
   a loop's body throws `OperationCanceledException`, which `Parallel` gathers into an `AggregateException`.

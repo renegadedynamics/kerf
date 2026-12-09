@@ -114,7 +114,7 @@ internal static class ShapeTransforms
     /// <summary>The shape cleaned (best effort: on failure the uncleaned shape is still usable), and the kernel's record.</summary>
     internal static (Shape Shape, ModelHistory? Record) Clean(Shape shape)
     {
-        if (!shape.Simplify(ShapeExtensions.CleanOptions).TryGetValue(out var built))
+        if (!shape.Simplify(ShapeExtensions.CleanOptions).TryKeep(out var built))
         {
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NotCleaned, $"Unable to clean {shape.Describe()}").WithShapes(shape));
             return (shape, null);

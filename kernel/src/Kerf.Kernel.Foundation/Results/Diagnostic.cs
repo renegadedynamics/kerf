@@ -165,6 +165,18 @@ public sealed record Diagnostic
         }
     }
 
+    /// <summary>
+    /// How many times it was met: 1, or, where a step of Kerf.Modeling met the same warning more than once (the same
+    /// severity, code, words, ids and values, as a Boolean's attempts each say theirs), how many, the warning given once
+    /// and naming every sub-shape any of them named, in the order first named (unit ERR, the owner's ruling on review 1).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Below 1.</exception>
+    public int Count
+    {
+        get;
+        init => field = value >= 1 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), $"A diagnostic is met at least once; the count was {value}.");
+    } = 1;
+
     /// <summary>The diagnostic, concerning the things <paramref name="ids"/> name in place of any it named.</summary>
     /// <exception cref="ArgumentException">An id is null or empty.</exception>
     public Diagnostic WithIds(params ReadOnlySpan<string> ids) => this with { Ids = ImmutableArray.Create(ids) };
@@ -216,7 +228,8 @@ public sealed record Diagnostic
     /// <summary>
     /// Whether the two are the same diagnostic: the same severity, code and message, the same sub-shapes in the same order,
     /// each the same shape as the kernel judges it (<c>IsSame</c>: the same data and placement, either orientation), and the
-    /// same ids in the same order, and the same values in the same order (0 and -0 equal, as doubles are).
+    /// same ids in the same order, the same values in the same order (0 and -0 equal, as doubles are), and the same
+    /// <see cref="Count"/>.
     /// </summary>
     public bool Equals(Diagnostic? other) =>
         other is not null
@@ -226,7 +239,8 @@ public sealed record Diagnostic
         // ModelingData's holder of the shapes compares them by IsSame, which Foundation can't name
         && Equals(ShapeData, other.ShapeData)
         && Ids.SequenceEqual(other.Ids, StringComparer.Ordinal)
-        && Values.SequenceEqual(other.Values);
+        && Values.SequenceEqual(other.Values)
+        && Count == other.Count;
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -236,6 +250,7 @@ public sealed record Diagnostic
         hash.Add(Code);
         hash.Add(Message);
         hash.Add(ShapeData);
+        hash.Add(Count);
         foreach (string id in Ids)
             hash.Add(id, StringComparer.Ordinal);
         foreach (var named in Values)
@@ -263,8 +278,10 @@ public sealed record Diagnostic
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A refusal is a <see cref="ResultFailureException"/> (the modeling layer's <c>ModelingException</c>), thrown where a
-    /// <see cref="Result{T}"/> can't be returned, with the diagnostics the result would carry; one whose error is
+    /// A refusal is Kerf's own <see cref="ResultFailureException"/> (the modeling layer's sealed <c>ModelingException</c>, by
+    /// its exact type and assembly: a type of another assembly deriving from <see cref="ResultFailureException"/> is
+    /// <see cref="Kerf.Whose.NotKerfs"/>), thrown where a <see cref="Result{T}"/> can't be returned, with the diagnostics the
+    /// result would carry; one whose error is
     /// <c>kerf.engine-fault</c> is a bug Kerf met and said, so <see cref="Kerf.Whose.Bug"/>. A bug is also an exception Kerf
     /// has marked as its own fault where it left Kerf, and one of the kernel's own failures (of a type internal to it, so
     /// nothing else can throw one) that a public member let out where it should have returned a failed result: unit MOB
@@ -279,23 +296,50 @@ public sealed record Diagnostic
     /// its faults where they leave it (unit MOB): until then it is <see cref="Kerf.Whose.NotKerfs"/>, as is any other
     /// unmarked exception, an exception a caller's own callback threw inside Kerf (a selector's predicate) and cancellation.
     /// </para>
+    /// <para>
+    /// A <see cref="System.Reflection.TargetInvocationException"/> or an <see cref="AggregateException"/> (a reflected call,
+    /// an awaited task) is read as what it wraps; an aggregate of several is Kerf's refusal or bug only if each is, and a
+    /// bug if any is.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="exception"/> is null.</exception>
     public static Whose Whose(Exception exception)
     {
         Kerf.Engine.Foundation.KernelArgumentNullException.ThrowIfNull(exception);
+        // A wrapper .NET puts round what was thrown (a task's, a reflected call's) is read as what it wraps, one of each
+        // wrapped exceptions' at most: an aggregate of several is Kerf's only if all are, and as the worst of them
+        exception = Unwrapped(exception);
+        if (exception is AggregateException { InnerExceptions: { Count: > 1 } several })
+        {
+            var each = several.Select(Whose).ToList();
+            return each.Contains(Kerf.Whose.NotKerfs) ? Kerf.Whose.NotKerfs : each.Contains(Kerf.Whose.Bug) ? Kerf.Whose.Bug : Kerf.Whose.Refusal;
+        }
         if (BugMark.IsOn(exception) || exception is Kerf.Engine.Foundation.FailureException)
             return Kerf.Whose.Bug;
-        if (exception is ResultFailureException failure)
+        if (exception is ResultFailureException failure && IsKerfs(failure.GetType()))
             return failure.Diagnostics.Any(d => d.IsError && d.Code == DiagnosticCode.EngineFault) ? Kerf.Whose.Bug : Kerf.Whose.Refusal;
         return Kerf.Whose.NotKerfs;
     }
+
+    // What a wrapper holds, through any number of them: a reflected call's, a task's of one
+    private static Exception Unwrapped(Exception exception)
+    {
+        while (exception is System.Reflection.TargetInvocationException or AggregateException { InnerExceptions.Count: 1 }
+               && exception.InnerException is { } inner)
+            exception = inner;
+        return exception;
+    }
+
+    // Kerf's own failure types, by their exact type: the modeling layer's sealed ModelingException, as its assembly names
+    // it, so an exception of another assembly deriving from ResultFailureException is never read as Kerf's refusal
+    private static bool IsKerfs(Type type) =>
+        type.IsSealed && type.FullName == "Kerf.Modeling.ModelingException" && type.Assembly.GetName().Name == "Kerf.Modeling";
 
     /// <summary>Whether this is an error.</summary>
     public bool IsError => Severity == Severity.Error;
 
     /// <summary>The diagnostic as a compiler would print it: <c>error boolean.self-interference: …</c>.</summary>
-    public override string ToString() => $"{(IsError ? "error" : "warning")} {Code}: {Message}";
+    public override string ToString() => $"{(IsError ? "error" : "warning")} {Code}: {Message}{(Count > 1 ? $" ({Count} times)" : "")}";
 
     /// <summary>The diagnostic of a default <see cref="Result{T}"/>, which was never given a value or an error.</summary>
     internal static Diagnostic DefaultResult { get; } =

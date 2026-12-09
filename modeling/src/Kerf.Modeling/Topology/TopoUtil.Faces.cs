@@ -92,7 +92,7 @@ internal static partial class TopoUtil
     internal static bool PointOnFace(Face face, Point3D point, double tolerance = Constants.Tolerance)
     {
         var onFace = face.IsOnFace(point, tolerance);
-        return onFace.TryGetValue(out bool on) ? on
+        return onFace.TryKeep(out bool on) ? on
             : throw Failures.Expected(MeasurementDiagnostics.ClassificationUnknown, onFace.Error!.Message);
     }
 
@@ -315,7 +315,7 @@ internal static partial class TopoUtil
         }
         // The fix below checks the face
         var made = Face.FromWires(topoWire, holes, planarOnly: true, checkResult: false);
-        if (!made.TryGetValue(out var face))
+        if (!made.TryKeep(out var face))
             throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The face couldn't be made from its wires.", made);
         // The fix can split a face too narrow for its tolerance into pieces (a superellipse 1.5e-7 wide, decision 2029)
         var fixedFace = Failures.Get(face.FixFace(checkResult), () => "fix face").Shape;
@@ -331,7 +331,7 @@ internal static partial class TopoUtil
     {
         surfaceFace.TryGetSurface(out var surface);
         var made = Face.FromSurface(surface!, boundary: outerWire, holes: innerWires ?? [], checkResult: false);
-        if (!made.TryGetValue(out var built))
+        if (!made.TryKeep(out var built))
             throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The face couldn't be made on the surface from its wires.", made);
         var fixedShape = Fix(built);
         if (fixedShape.Type != ShapeKind.Face)

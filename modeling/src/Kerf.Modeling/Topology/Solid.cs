@@ -33,7 +33,7 @@ public static partial class SolidExtensions
             var dir = neutralPlane.ZDirection.ToDirection();
             var pln = new Plane3D(new CoordinateSystem(neutralPlane));
             var drafted = self.Draft(faceList.Select(f => f), dir, angle, pln);
-            if (!drafted.TryGetValue(out var built))
+            if (!drafted.TryKeep(out var built))
             {
                 var error = drafted.Error!;
                 Shape? problem = error.Shapes is [var shape, ..] ? shape : null;
@@ -150,7 +150,7 @@ public static partial class SolidExtensions
                         if (!sfBox.IntersectsNear(otherBox, tolerance))
                             continue;
                         var distance = MeasureOperations.Distance(sf, other);
-                        if (!distance.TryGetValue(out var extrema) || extrema.Value > tolerance)
+                        if (!distance.TryKeep(out var extrema) || extrema.Value > tolerance)
                             continue;
                         foreach (var solution in extrema.Solutions)
                         {
@@ -343,6 +343,8 @@ public static partial class SolidExtensions
                 {
                     draft = built;
                     result = (Solid)built.Shape;
+                    // The draft kept, its warnings are the step's (decision 60003)
+                    Failures.Keep(drafted);
                 }
                 else
                     draftWrong = $"The draft of its sides wasn't the taper ({wrong}), and a loft was tried instead. ";
@@ -850,7 +852,7 @@ public static partial class SolidExtensions
             shapes.Add(swept.TryGetInvalid(out _)
                 ? throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "A path with a sharp corner needs transition=Transition.RIGHT or "
                                           + "Transition.ROUND, or a filleted path, and the section must be small enough to turn each corner.", swept)
-                : SweptFrom(Failures.Get(swept, () => "sweep"), wire, profile, outer: shapes.Count == 0));
+                : SweptFrom(Failures.GetSwept(swept, () => "sweep"), wire, profile, outer: shapes.Count == 0));
             // The holes turn as the outside does, in the frame it ended up in
             options = options with
             {
@@ -913,7 +915,7 @@ public static partial class SolidExtensions
         if (made.TryGetInvalid(out _))
             throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The profiles may be too large for the curvature of the path "
                                     + "or cross each other along it.", made);
-        var swept = Failures.Get(made, () => "sweep").Shape;
+        var swept = Failures.GetSwept(made, () => "sweep").Shape;
         return makeSolid ? SolidExtensions.EnclosingSomething((Solid)swept, binormal) : swept;
     }
 

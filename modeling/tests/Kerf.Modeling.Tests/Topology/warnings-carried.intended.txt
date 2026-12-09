@@ -3,7 +3,28 @@
 # Decision 60006: a box past a zero of a spline's weight isn't known, so Bounds fails saying why, where it gave the enclosure with its warning
 - bounds past a zero weight (sketch)	measurement.box-fallback	The box may be larger than the shape: a face held by a coarser enclosure than asked, the whole space or the face's loose box (a continuation past its knots through a zero of its weight, which no finite box holds).	0
 + bounds past a zero weight (sketch)	measurement.box-unknown	The shape's box isn't known: The box may be larger than the shape: a face held by a coarser enclosure than asked, the whole space or the face's loose box (a continuation past its knots through a zero of its weight, which no finite box holds).	0
-# Decision 60003: the Boolean's own warning, which Failures.Get dropped before (it read no warnings), is the step's now
-+ cut the thread (operator)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1
-+ cut the thread (parts)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1
-+ intersect the thread (parts)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1
+# Decision 60003: the Boolean's own warning, which Failures.Get dropped before (it read no warnings), is the step's now:
+# met twice in each (two of the kernel's attempts), given once, counted (the owner's ruling on review 1's finding 8)
++ cut the thread (operator)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1	x2
++ cut the thread (parts)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1	x2
++ intersect the thread (parts)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1	x2
+# The owner's ruling on review 1's finding 8: a warning a step meets more than once (the same code, words, ids and values),
+# as the kernel's attempts at a Boolean each say theirs, is given once, counted, naming every sub-shape any of them named
+- cut the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (operator)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (operator)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (operator)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (operator)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- intersect the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- intersect the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- intersect the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- intersect the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
++ cut the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	2	x4
++ cut the thread (operator)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	2	x4
++ intersect the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	2	x4
+- common of the lofts (parts)	boolean.face-builder-unused-edges	Some of the edges passed to the Face Builder algorithm have not been classified and not used for faces creation	1
+- common of the lofts (parts)	boolean.face-builder-unused-edges	Some of the edges passed to the Face Builder algorithm have not been classified and not used for faces creation	1
++ common of the lofts (parts)	boolean.face-builder-unused-edges	Some of the edges passed to the Face Builder algorithm have not been classified and not used for faces creation	2	x2

@@ -83,13 +83,20 @@ public sealed class WarningHistory
 
     /// <summary>
     /// The history of a step that raised <paramref name="own"/> and took in <paramref name="inputs"/>: null where none of them
-    /// warned; the one input's where the step raised nothing; otherwise a step of its own. An input whose own warnings this
-    /// step raised too (an operation inside this one, whose warnings are this one's) is passed through to its inputs, so each
-    /// warning is one step's.
+    /// warned, so a chain of steps that warn of nothing stores nothing; otherwise a step of its own, whose <see cref="Own"/>
+    /// is what it raised, nothing where it raised nothing (its inputs' warnings are its inputs', never repeated as its own).
+    /// An input whose own warnings this step raised too (an operation inside this one, whose warnings are this one's), or
+    /// that raised none itself (a quiet step's record), is passed through to its inputs, so each warning is one step's and
+    /// quiet steps in a row don't nest.
     /// </summary>
-    internal static WarningHistory? Of(IReadOnlyList<Diagnostic> own, IEnumerable<WarningHistory?> inputs)
+    /// <param name="own">The step's warnings, alike ones merged (<see cref="WarningLog.Collector.Raised"/>).</param>
+    /// <param name="inputs">The histories of the objects it took in.</param>
+    /// <param name="met">Every warning the step met, as raised and as merged (<see cref="WarningLog.Collector.Met"/>): an
+    /// input whose warnings are among them is passed through, though they were merged into others of <paramref name="own"/>.
+    /// Null, <paramref name="own"/>.</param>
+    internal static WarningHistory? Of(IReadOnlyList<Diagnostic> own, IEnumerable<WarningHistory?> inputs, IReadOnlyCollection<Diagnostic>? met = null)
     {
-        var mine = new HashSet<Diagnostic>(own, ReferenceEqualityComparer.Instance);
+        var mine = new HashSet<Diagnostic>(met ?? own, ReferenceEqualityComparer.Instance);
         var kept = new List<WarningHistory>();
         var seen = new HashSet<WarningHistory>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<WarningHistory>(inputs.OfType<WarningHistory>().Reverse());
@@ -106,13 +113,8 @@ public sealed class WarningHistory
             }
             kept.Add(input);
         }
-        if (own.Count == 0)
-            return kept.Count switch
-            {
-                0 => null,
-                1 => kept[0],
-                _ => new WarningHistory([], [.. kept]),
-            };
+        if (own.Count == 0 && kept.Count == 0)
+            return null;
         return new WarningHistory([.. own], [.. kept]);
     }
 }
@@ -199,6 +201,8 @@ internal static class WarningLog
     internal sealed class Collector : IDisposable
     {
         private readonly List<Diagnostic> _raised = [];
+        // Every warning added, as given, and each made by merging: what the step's warnings stand for
+        private readonly HashSet<Diagnostic> _met = new(ReferenceEqualityComparer.Instance);
         private readonly List<WarningHistory> _inputs = [];
         private readonly bool _handOn;
         // Set under the lock, so nothing is added once Dispose has returned
@@ -220,7 +224,11 @@ internal static class WarningLog
             return collector;
         }
 
-        /// <summary>The warnings raised so far, in order, each once.</summary>
+        /// <summary>
+        /// The warnings raised so far, in the order first raised, each once: warnings alike (<see cref="Alike"/>) raised
+        /// again are merged into the first, counted (<see cref="Diagnostic.Count"/>) and naming every sub-shape any of them
+        /// named, in the order first named (the owner's ruling on review 1's finding 8).
+        /// </summary>
         internal IReadOnlyList<Diagnostic> Raised
         {
             get
@@ -247,10 +255,47 @@ internal static class WarningLog
             {
                 if (_ended)
                     return false;
-                if (!_raised.Contains(warning, ReferenceEqualityComparer.Instance))
+                if (!_met.Add(warning))
+                    return true;
+                int i = _raised.FindIndex(r => Alike(r, warning));
+                if (i < 0)
+                {
                     _raised.Add(warning);
+                    return true;
+                }
+                var merged = Merged(_raised[i], warning);
+                _raised[i] = merged;
+                _met.Add(merged);
                 return true;
             }
+        }
+
+        /// <summary>Every warning the step met, as raised and as merged: those its <see cref="Raised"/> stand for.</summary>
+        internal IReadOnlyCollection<Diagnostic> Met
+        {
+            get
+            {
+                lock (_raised)
+                    return [.. _met];
+            }
+        }
+
+        /// <summary>
+        /// Whether two warnings are alike, one warning said twice: the same severity, code, words, ids and values, whatever
+        /// sub-shapes each names.
+        /// </summary>
+        internal static bool Alike(Diagnostic a, Diagnostic b) =>
+            a.Severity == b.Severity && a.Code == b.Code && a.Message == b.Message
+            && a.Ids.SequenceEqual(b.Ids, StringComparer.Ordinal) && a.Values.SequenceEqual(b.Values);
+
+        // The first, counted with the second, naming its sub-shapes and then those of the second it didn't
+        private static Diagnostic Merged(Diagnostic first, Diagnostic again)
+        {
+            var shapes = new List<Shape>(first.Shapes);
+            foreach (var shape in again.Shapes)
+                if (!shapes.Any(s => s.IsSame(shape)))
+                    shapes.Add(shape);
+            return (first with { Count = first.Count + again.Count }).WithShapes(shapes);
         }
 
         internal void AddInput(WarningHistory history)

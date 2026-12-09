@@ -266,6 +266,7 @@ Kerf.Construction.WedgeOptions.TopMaximum			member	was Kerf.Construction.WedgeOp
 Kerf.Construction.WedgeOptions.TopMinimum			member	was Kerf.Construction.WedgeOptions.TopMin
 Kerf.Diagnostic			type	
 Kerf.Diagnostic.Code			member	
+Kerf.Diagnostic.Count			member	ERR: new (decision 60002)
 Kerf.Diagnostic.Equals			member	to fill
 Kerf.Diagnostic.Error			member	
 Kerf.Diagnostic.GetHashCode			member	to fill

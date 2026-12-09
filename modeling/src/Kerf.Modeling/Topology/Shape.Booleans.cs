@@ -132,7 +132,8 @@ public static partial class ShapeExtensions
     {
         string what = $"The {TopoUtil.BooleanName(operation)}'s result";
         var (uncleaned, uncleanedHistory) = (result, history);
-        if (result.Simplify(CleanOptions).TryGetValue(out var unified))
+        var simplified = result.Simplify(CleanOptions);
+        if (simplified.TryGetValue(out var unified))
         {
             var cleaned = TopoUtil.Downcast(unified.Shape);
             var report = made ? cleaned.Validate() : null;
@@ -146,6 +147,8 @@ public static partial class ShapeExtensions
                     throw Failures.Invalid(cleaned, report, what);
                 result = cleaned;
                 history = history.Merge(ModelHistory.FromHistory(unified.History));
+                // The clean kept, its warnings are the step's (decision 60003)
+                Failures.Keep(simplified);
             }
         }
         else

@@ -74,7 +74,7 @@ public static partial class Shape3DExtensions
                 var kernelOptions = options;
                 var chamfered = self.AsShape().Chamfer(specs, kernelOptions);
                 // A broken result's error already says the chamfer couldn't be built at its length (decision 1985)
-                if (!chamfered.TryGetValue(out var built))
+                if (!chamfered.TryKeep(out var built))
                     throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
                                             Shape3DExtensions.TooLargeMessage(chamfered.Diagnostics)
                                             // Run on to a vertex whose faces meet smoothly, where another length is unlikely to help (unit 16D)
@@ -136,7 +136,7 @@ public static partial class Shape3DExtensions
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                     throw foreign;
                 var filleted = self.AsShape().Fillet(edgeItems, radius);
-                if (!filleted.TryGetValue(out var built))
+                if (!filleted.TryKeep(out var built))
                 {
                     string details = "";
                     try
@@ -288,9 +288,9 @@ public static partial class Shape3DExtensions
                 if (made.IsFailure && PassedACentre(made))
                     throw Failures.Failed(made.Diagnostics);
                 // OCCT can report success and still hand back a null shape
-                if (!made.TryGetValue(out var thick) || thick.Shape.IsDefault)
+                if (!made.TryKeep(out var thick) || thick.Shape.IsDefault)
                 {
-                    // The kernel made nothing, or only "couldn't be built": where a round face would be moved past its centre, say so,
+                    // The kernel made nothing, or only "couldn't be built": where a round face would be moved past its center, say so,
                     // with the most that fits as the limit (Kerf's own, from the face's radius)
                     if (Shape3DExtensions.PastACentre(self.AsShape(), thickness) is { } past)
                         throw Failures.Failed([past, .. made.IsFailure ? made.Diagnostics : []]);
@@ -344,7 +344,7 @@ public static partial class Shape3DExtensions
                 return exact;
             var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The offset's result");
             // The kernel's account of faces that met, or of a face past its centre, is the failure as it stands
-            if (!made.TryGetValue(out var thick))
+            if (!made.TryKeep(out var thick))
                 throw PassedACentre(made) && !made.TryGetInvalid(out _)
                     ? Failures.Failed(made.Diagnostics)
                     : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed. " + ShellOpenWhy(made) + OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work."), made);

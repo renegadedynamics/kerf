@@ -485,7 +485,7 @@ public static partial class Shape1DExtensions
                 ? ShapeProjections.Project((Edge)self.AsShape(), face, dir)
                 : ShapeProjections.Project((Wire)self.AsShape(), face, dir);
             // A projection that meets nothing is no pieces
-            var pieces = projected.TryGetValue(out var wires) ? wires.Select(w => w.AsShape()).ToList() : [];
+            var pieces = projected.TryKeep(out var wires) ? wires.Select(w => w.AsShape()).ToList() : [];
             if (!closest)
                 return new ShapeList<IShape1D>(pieces.Select(p => TopoUtil.As1D(p)));
             IShape1D? best = null;

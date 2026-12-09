@@ -94,11 +94,18 @@ public class Circle : BaseSketchObject
 
     /// <summary>A circle of a radius; <paramref name="sweepAngle"/> below 360 makes a sector.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="radius"/> isn't above 0 and finite.</exception>
     public Circle(double radius, Angle? sweepAngle = null, Alignment? align = null)
-        : base(() => Failures.Building(() => "circle", () => BuildShape(radius, (sweepAngle?.Degrees ?? 360.0))), Angle.FromDegrees(0), align ?? Centered)
+        : base(() => Checked(radius) ?? Failures.Building(() => "circle", () => BuildShape(radius, (sweepAngle?.Degrees ?? 360.0))), Angle.FromDegrees(0), align ?? Centered)
     {
         (Radius, SweepAngle, Align) = (radius, sweepAngle ?? Angle.FromDegrees(360.0), TwoAxes(align ?? Centered));
     }
+
+    // A radius a circle can't have, refused before anything is built (decision 60004): one of 0 makes no face, which the
+    // face builder said as "the wires don't lie in one plane". Never a value
+    private static Face? Checked(double radius) =>
+        radius > 0 && double.IsFinite(radius) ? null
+            : throw new ArgumentOutOfRangeException(nameof(radius), radius, $"A circle's radius must be above 0 and finite; it was {radius}.");
 
     private static Face BuildShape(double radius, double arcSize) =>
         arcSize == 360.0 ? FaceExtensions.MakeFromWires(ShapeBuilders.CircleWire(radius), null, null) : RevolvedFace(ShapeBuilders.LineEdge(new Point3D(radius, 0, 0), new Point3D(0, 0, 0)), Angle.FromDegrees(arcSize), Axis3D.ZAxis);
@@ -457,7 +464,7 @@ public class SlotCenterToCenter : BaseSketchObject
         // MOB: the layer's failure, said first (decision 60004)
         if (separation > 0 && separation / 2 <= Constants.Tolerance)
             throw Failures.Expected(ModelingDiagnostics.ConstructionFailed,
-                $"The centre separation {Formatting.Number(separation)} is too short to make the slot's straight sides: more than {Formatting.Number(2 * Constants.Tolerance)}, or 0 for a circle.");
+                $"The center separation {Formatting.Number(separation)} is too short to make the slot's straight sides: more than {Formatting.Number(2 * Constants.Tolerance)}, or 0 for a circle.");
         if (separation > 0)
             return FaceExtensions.MakeFromWires((Wire)WireExtensions.MakeWireOrEmpty([ShapeBuilders.LineEdge(new Point3D(-separation / 2, 0, 0), new Point3D(0, 0, 0)),
                                             ShapeBuilders.LineEdge(new Point3D(0, 0, 0), new Point3D(separation / 2, 0, 0))]).Offset2D(height / 2), null, null);

@@ -65,7 +65,7 @@ public class WarningDiagnosticsTests
         // them as its own too, so they are on what that one makes
         var code = new DiagnosticCode("test.for-result");
         using var warnings = WarningLog.Open();
-        var made = Failures.TryWarned(null, () =>
+        var made = Failures.Try(() =>
         {
             WarningLog.Raise(Diagnostic.Warning(code, "went ahead").WithShapes(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))));
             return 1;
@@ -74,13 +74,6 @@ public class WarningDiagnosticsTests
         Assert.Equal(code, carried.Code);
         Assert.Single(carried.Shapes);
         Assert.Same(carried, Assert.Single(warnings.Raised));
-        // A sweep's are given under its own code
-        var swept = Failures.TryWarned(ModelingDiagnostics.SweepFrameChanged, () =>
-        {
-            WarningLog.Raise(Diagnostic.Warning(code, "swept"));
-            return 1;
-        });
-        Assert.Equal(ModelingDiagnostics.SweepFrameChanged, Assert.Single(swept.Diagnostics).Code);
     }
 
     [Fact]
@@ -88,7 +81,7 @@ public class WarningDiagnosticsTests
     {
         // Before unit ERR they went to the scope round it alone; now the failure, which is what the caller gets, has them
         var code = new DiagnosticCode("test.before-failing");
-        var failed = Failures.TryWarned<int>(null, () =>
+        var failed = Failures.Try<int>(() =>
         {
             WarningLog.Raise(Diagnostic.Warning(code, "before failing"));
             throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "failed");
@@ -110,9 +103,9 @@ public class WarningDiagnosticsTests
         // An operation that uses another's value and drops its result (a hole's cut uses a Boolean's) still carries what
         // the inner one warned: on its own result, once
         var code = new DiagnosticCode("test.inner");
-        var outer = Failures.TryWarned(null, () =>
+        var outer = Failures.Try(() =>
         {
-            var inner = Failures.TryWarned(null, () =>
+            var inner = Failures.Try(() =>
             {
                 WarningLog.Raise(Diagnostic.Warning(code, "inner"));
                 return 2;
@@ -140,5 +133,34 @@ public class WarningDiagnosticsTests
         using var warnings = WarningLog.Open();
         WarningLog.Raise(Diagnostic.Error(new DiagnosticCode("test.error"), "went ahead"));
         Assert.Equal(Severity.Warning, Assert.Single(warnings.Raised).Severity);
+    }
+
+    [Fact]
+    public void A_warning_a_step_meets_again_is_given_once_counted_naming_every_shape()
+    {
+        // The owner's ruling on review 1's finding 8: alike warnings (severity, code, words, ids, values) a step raised are one,
+        // with a count and the sub-shapes any named, in the order first named; another warning stays apart
+        var code = new DiagnosticCode("test.again");
+        var (a, b) = (global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 0, 0)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(2, 0, 0)));
+        var made = Failures.Try(() =>
+        {
+            WarningLog.Raise(Diagnostic.Warning(code, "said").WithShapes(a));
+            WarningLog.Raise(code, "other");
+            WarningLog.Raise(Diagnostic.Warning(code, "said").WithShapes(b, a));
+            using (WarningLog.Open())
+                WarningLog.Raise(Diagnostic.Warning(code, "said").WithShapes(b));
+            return new Box(1, 1, 1);
+        });
+        Assert.Equal(["said", "other"], made.Diagnostics.Select(d => d.Message));
+        var said = made.Diagnostics[0];
+        Assert.Equal(3, said.Count);
+        Assert.Equal(2, said.Shapes.Length);
+        Assert.True(said.Shapes[0].IsSame(a) && said.Shapes[1].IsSame(b));
+        Assert.Equal(1, made.Diagnostics[1].Count);
+        Assert.Equal("warning test.again: said (3 times)", said.ToString());
+        // The object's own are the result's, and the step inside handed its warning on to be merged, not kept apart
+        Assert.Equal<Diagnostic>(made.Diagnostics, made.Value.WarningHistory.Own);
+        Assert.Equal<Diagnostic>(made.Diagnostics, made.Value.Warnings);
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => said with { Count = 0 });
     }
 }

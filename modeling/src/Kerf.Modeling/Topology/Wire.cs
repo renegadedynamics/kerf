@@ -90,7 +90,7 @@ public static partial class WireExtensions
             if (!TopologyUtils.IsCloseB(separation, 0, absTol: Constants.Tolerance))
                 throw new ArgumentException($"point ({point.Describe()}) is {separation} from wire");
             var distance = MeasureOperations.Distance(vertex, self);
-            if (!distance.TryGetValue(out var extrema) || extrema.Solutions.IsEmpty)
+            if (!distance.TryKeep(out var extrema) || extrema.Solutions.IsEmpty)
                 throw new ArgumentException("point is not on Wire");
 
             Edge closestEdge;
@@ -272,8 +272,8 @@ public static partial class WireExtensions
                 edge.TryGetCurve(out var curve, out var range);
                 curves.Add(new TrimmedCurve3D(curve!, range.Minimum, range.Maximum));
             }
-            if (!BSplineCurve3D.Join(curves, Constants.Tolerance).TryGetValue(out var spline)
-                || !Edge.FromCurve(spline).TryGetValue(out var made))
+            if (!BSplineCurve3D.Join(curves, Constants.Tolerance).TryKeep(out var spline)
+                || !Edge.FromCurve(spline).TryKeep(out var made))
                 throw new InvalidOperationException("Failed to build bspline.");
             return made;
         }
@@ -356,7 +356,7 @@ public static partial class WireExtensions
             {
                 var orientation = self.Orientation;
                 // A projection that meets nothing is no wires
-                foreach (var projected in projection.TryGetValue(out var wires) ? wires : [])
+                foreach (var projected in projection.TryKeep(out var wires) ? wires : [])
                 {
                     output.Add(orientation == projected.Orientation
                         ? projected
@@ -414,7 +414,7 @@ public static partial class WireExtensions
         }
         // The edges in any order, connected where they meet (BRepBuilderAPI_MakeWire given the list)
         var made = Wire.FromEdgesInAnyOrder(list.Where(e => !e.IsEmpty).Select(e => e));
-        if (!made.TryGetValue(out var wire))
+        if (!made.TryKeep(out var wire))
         {
             switch (made.Error!.Code.Value)
             {

@@ -64,7 +64,7 @@ public static partial class Operations
                 return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions, "There are no curves to make regions from."));
 
             var found = RegionPlane(inputs, frame);
-            if (!found.TryGetValue(out var surface))
+            if (!found.TryKeep(out var surface))
                 return Result<Sketch>.Failure(found.Diagnostics);
 
             // Each curve's edges, free-form ones cut where they turn through a right angle, with the curve each piece is of
@@ -76,7 +76,7 @@ public static partial class Operations
 
             var (sheet, border) = RegionSheet(surface, pieces.Select(p => p.Edge));
             var first = SplitSheet(sheet, [.. pieces.Select(p => (Shape)p.Edge)]);
-            if (!first.TryGetValue(out var split))
+            if (!first.TryKeep(out var split))
                 return Result<Sketch>.Failure(first.Diagnostics);
 
             var graph = ShapeGraph.Of(split.Shape);
@@ -111,7 +111,7 @@ public static partial class Operations
             if (regions.Any(f => f.AllEdges().Any(e => !dividing.Contains(e))))
             {
                 var again = SplitSheet(sheet, [.. dividing.Where(e => !border.Contains(e))]);
-                if (!again.TryGetValue(out var clean))
+                if (!again.TryKeep(out var clean))
                     return Result<Sketch>.Failure(again.Diagnostics);
                 regions = Regions(clean.Shape, border);
             }
@@ -119,7 +119,7 @@ public static partial class Operations
             // Edges on one line, circle or spline that meet where no other edge does are joined: a tail's end on a frame's side,
             // the pieces a free-form curve was cut into
             var joined = Compound.Create(regions.Select(f => (Shape)f)).Simplify(RegionEdgesJoined);
-            if (!joined.TryGetValue(out var unified))
+            if (!joined.TryKeep(out var unified))
                 return Result<Sketch>.Failure(joined.Diagnostics);
 
             var faces = Ordered(unified.Shape.AllFaces(), surface);
@@ -239,8 +239,8 @@ public static partial class Operations
         double pad = Math.Max(Math.Max(uMax - uMin, vMax - vMin), 1);
         (uMin, uMax, vMin, vMax) = (uMin - pad, uMax + pad, vMin - pad, vMax + pad);
         Point3D At(double u, double v) => origin + u * x.ToVector() + v * y.ToVector();
-        var wire = Wire.Polygon([At(uMin, vMin), At(uMax, vMin), At(uMax, vMax), At(uMin, vMax)], closed: true).Value;
-        var sheet = Face.FromPlane(plane, wire).Value;
+        var wire = Wire.Polygon([At(uMin, vMin), At(uMax, vMin), At(uMax, vMax), At(uMin, vMax)], closed: true).ValueOrFailure();
+        var sheet = Face.FromPlane(plane, wire).ValueOrFailure();
         return (sheet, new HashSet<Shape>(sheet.AllEdges().Select(e => (Shape)e), ShapeComparer.Same));
     }
 
@@ -290,7 +290,7 @@ public static partial class Operations
         double[] ends = [range.Minimum, .. cuts, range.Maximum];
         var pieces = new List<Edge>(ends.Length - 1);
         for (int k = 0; k + 1 < ends.Length; k++)
-            if (Edge.FromCurve(curve, new Interval(ends[k], ends[k + 1])).TryGetValue(out var piece))
+            if (Edge.FromCurve(curve, new Interval(ends[k], ends[k + 1])).TryKeep(out var piece))
                 pieces.Add(piece);
             else
                 return [edge];

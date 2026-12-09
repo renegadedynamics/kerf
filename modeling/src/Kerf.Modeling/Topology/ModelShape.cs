@@ -57,7 +57,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         _shape = TopoUtil.Downcast(shape);
         Label = label;
         Color = color;
-        _warnings = WarningHistory.Of(log.Raised, log.Inputs);
+        _warnings = WarningHistory.Of(log.Raised, log.Inputs, log.Met);
     }
 
     /// <summary>
@@ -70,7 +70,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         using (log = WarningLog.Open())
             Failures.WarningsOnFailure(log, () => { body(); return 0; });
         if (log.Raised.Count > 0 || log.Inputs.Count > 0)
-            _warnings = WarningHistory.Of([.. _warnings?.Own ?? [], .. log.Raised], [.. _warnings?.Inputs ?? [], .. log.Inputs]);
+        {
+            // One step's warnings, building's and the body's, alike ones merged as a step merges them
+            var own = new WarningLog.Collector(null, handOn: false);
+            foreach (var warning in (IEnumerable<Diagnostic>)[.. _warnings?.Own ?? [], .. log.Raised])
+                own.Add(warning);
+            _warnings = WarningHistory.Of(own.Raised, [.. _warnings?.Inputs ?? [], .. log.Inputs], [.. own.Met, .. log.Met]);
+        }
     }
 
     /// <summary>The kernel shape this object holds.</summary>

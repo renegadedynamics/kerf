@@ -622,7 +622,7 @@ public static partial class Operations
         // A width of nothing, or less, traces nothing a caller could mean: misuse, checked before any geometry
         if (!(lineWidth > 0) || double.IsInfinity(lineWidth))
             throw new ArgumentOutOfRangeException(nameof(lineWidth), lineWidth, "A trace's line width must be a positive number.");
-        return Failures.TryWarned(null, () => TraceOrThrow(lines, lineWidth));
+        return Failures.Try(() => TraceOrThrow(lines, lineWidth));
     }
 
     private static Sketch TraceOrThrow(IEnumerable<Shape> lines, double lineWidth)

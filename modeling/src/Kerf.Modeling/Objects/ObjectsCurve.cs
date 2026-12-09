@@ -1204,11 +1204,27 @@ public class Helix : BaseEdgeObject
         Failures.Try(() => new Helix(pitch, height, radius, center, direction, coneAngle, leftHanded));
 
     /// <summary>A helix about <paramref name="direction"/> through <paramref name="center"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pitch"/> or <paramref name="height"/> isn't above 0 and
+    /// finite, or <paramref name="radius"/> isn't finite and above 0 (at least 0 on a cone).</exception>
     public Helix(double pitch, double height, double radius, Point3D? center = null, Vector3D? direction = null, Angle coneAngle = default,
                  bool leftHanded = false)
-        : base(() => Failures.Building(() => "helix", () => ShapeBuilders.HelixEdge(pitch, height, radius, center ?? new Point3D(0, 0, 0), direction ?? new Vector3D(0, 0, 1),
+        : base(() => Checked(pitch, height, radius, coneAngle) ?? Failures.Building(() => "helix", () => ShapeBuilders.HelixEdge(pitch, height, radius, center ?? new Point3D(0, 0, 0), direction ?? new Vector3D(0, 0, 1),
                                                                        coneAngle, leftHanded)))
     {
+    }
+
+    // The arguments a helix can't be made of, refused before anything is built (decision 60004): a pitch or height of 0 or
+    // less makes no turn (the kernel refused it as "out of range"), a cylinder of radius 0 or less no surface. Never a value
+    private static Edge? Checked(double pitch, double height, double radius, Angle coneAngle)
+    {
+        if (!(pitch > 0) || !double.IsFinite(pitch))
+            throw new ArgumentOutOfRangeException(nameof(pitch), pitch, $"A helix's pitch must be above 0 and finite; it was {pitch}.");
+        if (!(height > 0) || !double.IsFinite(height))
+            throw new ArgumentOutOfRangeException(nameof(height), height, $"A helix's height must be above 0 and finite; it was {height}.");
+        if (!double.IsFinite(radius) || radius < 0 || (radius == 0 && coneAngle.Degrees == 0))
+            throw new ArgumentOutOfRangeException(nameof(radius), radius,
+                $"A helix's radius must be finite and above 0 (at least 0 on a cone, which grows from it); it was {radius}.");
+        return null;
     }
 }
 
@@ -1396,7 +1412,7 @@ public class TangentRadiusArc : BaseEdgeObject
         Point3D center = default, end = default;
         Constructing(() =>
         {
-            // The arc is a circle's, so it has a centre
+            // The arc is a circle's, so it has a center
             center = Edge.ArcCenter!.Value;
             end = Edge.PositionAt(1);
         });

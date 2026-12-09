@@ -179,7 +179,7 @@ plainest cases as the code compiles.
   diagnostics. Inside the layer a failure is never found out by catching .NET's own exception types: a step that
   can't be measured throws the layer's failure, which is caught by its type.
 - **Each warning travels with its value:** a warning is on the result of the operation that raised it and on the object
-  it made (the modelling layer's `ModelShape.Warnings`, decision 60002); a value that can't carry one (a measure, a
+  it made (the modeling layer's `ModelShape.Warnings`, decision 60002); a value that can't carry one (a measure, a
   point, a kernel shape) is never given without it: the warning is thrown as the failure it would otherwise hide
   (decision 60001).
 - **Callers who want exceptions** use the result's `Value`: it throws `InvalidOperationException` with the first

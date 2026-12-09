@@ -454,10 +454,10 @@ them following:
 | `modeling.made-by-unknown` | A failure, in the result of `FacesMadeBy`, `EdgesMadeBy`, `VerticesMadeBy` or `Trace`: on the way from the step asked about to the object, a step recorded nothing (a shell, a sketch's offset) or took in a shape with no record (an object given as a kernel shape), so some sub-shapes might be the step's; they are the diagnostic's shapes |
 | `modeling.not-in-history` | A failure, in the result of `FacesMadeBy` and its kin: the object isn't known to have been made through the step asked about |
 | `modeling.made-by-shared` | A warning, not a failure, in the result of `FacesMadeBy` and its kin: sub-shapes partly the step's and partly another's (a face of a boss flush with a plate's side) were left out, as `MadeByIncluding.Shared` wasn't asked for; they are the diagnostic's shapes |
-| `kerf.invalid-argument` | Not given by the modelling layer since unit ERR: an argument the kernel refuses is the caller's argument exception, thrown as it is (unit 10M1 made it this failure) |
+| `kerf.invalid-argument` | Not given by the modeling layer since unit ERR: an argument the kernel refuses is the caller's argument exception, thrown as it is (unit 10M1 made it this failure) |
 
 An argument the kernel refuses is the caller's broken precondition, an `ArgumentException` (or
-`ArgumentOutOfRangeException`, `ArgumentNullException`), thrown through the modelling layer as it is, by a constructor
+`ArgumentOutOfRangeException`, `ArgumentNullException`), thrown through the modeling layer as it is, by a constructor
 and its `Make` alike (decision 60004); `Diagnostic.Whose` says `Whose.NotKerfs` of it. Every argument exception the
 kernel throws is one of its own types, .NET's type of that name underneath with the same message, and KERF0004 makes a
 kernel source that throws .NET's own an error: the layer tells them by the assembly that defines the exception's type,

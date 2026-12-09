@@ -75,7 +75,7 @@ public static partial class Operations
     public static Result<Part> CutHole(Part part, IEnumerable<Placement> at, double radius, double? depth = null)
     {
         var placements = Arguments(part, at);
-        return Failures.TryWarned(null, () =>
+        return Failures.Try(() =>
         {
             Positive("radius", radius);
             Depth(depth);
@@ -103,7 +103,7 @@ public static partial class Operations
                                                   double counterBoreDepth, double? depth = null)
     {
         var placements = Arguments(part, at);
-        return Failures.TryWarned(null, () =>
+        return Failures.Try(() =>
         {
             Positive("radius", radius);
             Positive("counterbore's radius", counterBoreRadius);
@@ -143,7 +143,7 @@ public static partial class Operations
                                                   Angle counterSinkAngle, double? depth = null)
     {
         var placements = Arguments(part, at);
-        return Failures.TryWarned(null, () =>
+        return Failures.Try(() =>
         {
             Positive("radius", radius);
             Positive("countersink's radius", counterSinkRadius);

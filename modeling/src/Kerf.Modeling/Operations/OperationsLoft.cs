@@ -121,7 +121,7 @@ public static partial class Operations
             throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
         if (options.Closed && (options.Start is not LoftEnd.Free || options.End is not LoftEnd.Free))
             throw new ArgumentException("A closed loft has no ends, so it takes no end conditions.", nameof(options));
-        return Failures.TryWarned(null, () =>
+        return Failures.Try(() =>
         {
             // The objects given, so what each face and edge of the loft was derived from is known (decision 2759)
             using var log = HistoryLog.Open();

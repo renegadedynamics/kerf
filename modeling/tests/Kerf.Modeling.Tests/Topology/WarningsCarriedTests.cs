@@ -82,10 +82,15 @@ public class WarningsCarriedTests
     }
 
     private static string Line(string scenario, Diagnostic d) =>
-        string.Join((char)9, scenario, d.Code.Value, d.Message.Split((char)10)[0], d.Shapes.Length);
+        // (a warning met more than once in its step, given once since review 1, with how many times: the owner's ruling on
+        // finding 8)
+        string.Join((char)9, scenario, d.Code.Value, d.Message.Split((char)10)[0], d.Shapes.Length) + (d.Count > 1 ? $"{(char)9}x{d.Count}" : "");
 
-    // What the call gave: a failure's diagnostics, a result's and its object's, an object's, a mesh's
-    private static IEnumerable<Diagnostic> Carried(Func<object?> run)
+    // What a call gave: the warnings a caller is handed (the object's, which are its step's and every earlier step's; a
+    // result's where it has no object; a mesh's; a failure's), and, where it gave a result with an object, the two apart
+    private sealed record Given(ImmutableArray<Diagnostic> Warnings, ImmutableArray<Diagnostic>? Result, ModelShape? Made);
+
+    private static Given Carried(Func<object?> run)
     {
         object? made;
         try
@@ -94,47 +99,125 @@ public class WarningsCarriedTests
         }
         catch (ModelingException e)
         {
-            return e.Diagnostics;
+            return new(e.Diagnostics, null, null);
         }
         if (made is not null && made.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(Result<>))
         {
             var diagnostics = (ImmutableArray<Diagnostic>)type.GetProperty("Diagnostics")!.GetValue(made)!;
             bool success = (bool)type.GetProperty("IsSuccess")!.GetValue(made)!;
-            return [.. diagnostics, .. (success && type.GetProperty("Value")!.GetValue(made) is ModelShape shape ? shape.Warnings : [])];
+            return success && type.GetProperty("Value")!.GetValue(made) is ModelShape shape
+                ? new(shape.Warnings, diagnostics, shape)
+                : new(diagnostics, diagnostics, null);
         }
         return made switch
         {
-            Result r => r.Diagnostics,
-            ModelShape s => s.Warnings,
-            ViewerMesh m => m.Warnings,
-            _ => [],
+            Result r => new(r.Diagnostics, r.Diagnostics, null),
+            ModelShape s => new(s.Warnings, null, s),
+            ViewerMesh m => new(m.Warnings, null, null),
+            _ => new([], null, null),
         };
     }
 
+    // The lines of a golden file, whichever line endings the checkout gave it
     private static string[] Resource(string name)
     {
         using var stream = typeof(WarningsCarriedTests).Assembly.GetManifestResourceStream("Topology." + name)!;
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd().Split((char)10, StringSplitOptions.RemoveEmptyEntries);
+        return reader.ReadToEnd().Replace(((char)13).ToString(), "", StringComparison.Ordinal).Split((char)10, StringSplitOptions.RemoveEmptyEntries);
     }
+
+    // A multiset of lines: each line with how many times it is there
+    private static Dictionary<string, int> Counted(IEnumerable<string> lines)
+    {
+        var counted = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var line in lines)
+            counted[line] = counted.GetValueOrDefault(line) + 1;
+        return counted;
+    }
+
+    // What one multiset has more of than the other, each line as often as it has more
+    private static List<string> Beyond(Dictionary<string, int> more, Dictionary<string, int> than) =>
+        [.. more.SelectMany(p => Enumerable.Repeat(p.Key, Math.Max(0, p.Value - than.GetValueOrDefault(p.Key))))];
 
     [Fact]
     public void No_scenarios_warning_is_lost()
     {
-        var after = new SortedSet<string>(StringComparer.Ordinal);
+        // Each warning as often as it is handed to the caller, against the base's, as often: one lost, or one twice, shows
+        var after = new List<string>();
+        var apart = new List<string>();
         foreach (var (name, run) in Scenarios())
         {
-            var lines = Carried(run).Select(d => Line(name, d)).ToList();
-            after.UnionWith(lines.Count == 0 ? [$"{name}\t(none)"] : lines);
+            var given = Carried(run);
+            var lines = given.Warnings.Select(d => Line(name, d)).ToList();
+            after.AddRange(lines.Count == 0 ? [$"{name}{(char)9}(none)"] : lines);
+            // The result holds its step's own warnings, the object those and every earlier step's (the owner's Q1)
+            if (given is { Result: { } result, Made: { } made })
+            {
+                if (!result.SequenceEqual(made.WarningHistory.Own))
+                    apart.Add($"{name}: the result's warnings aren't its object's own");
+                if (Beyond(Counted(result.Select(d => Line(name, d))), Counted(made.Warnings.Select(d => Line(name, d)))) is { Count: > 0 } missing)
+                    apart.Add($"{name}: the object lacks its result's {string.Join(", ", missing)}");
+            }
+            // (one warning, the same object: the kernel's attempts at a Boolean each say theirs, alike in words, as they did
+            // before 0.11, and those are counted in the lists above)
+            foreach (var twice in given.Warnings.GroupBy(w => w, ReferenceEqualityComparer.Instance).Where(g => g.Count() > 1))
+                apart.Add($"{name}: {((Diagnostic)twice.Key!).Code} handed over {twice.Count()} times");
         }
-        var before = new SortedSet<string>(Resource("warnings-carried.base.txt"), StringComparer.Ordinal);
-        var intended = new SortedSet<string>(Resource("warnings-carried.intended.txt").Where(l => !l.StartsWith('#')), StringComparer.Ordinal);
+        var before = Counted(Resource("warnings-carried.base.txt"));
+        var intended = Resource("warnings-carried.intended.txt").Where(l => !l.StartsWith('#')).ToList();
         if (Environment.GetEnvironmentVariable("KERF_PROBE_WRITE") is { Length: > 0 } write)
-            File.WriteAllText(write, string.Join((char)10, after) + (char)10);
-        // A scenario that warned of nothing before and warns now has its "(none)" line among the intended
-        var lost = before.Where(l => !after.Contains(l) && !intended.Contains("- " + l)).ToList();
-        var added = after.Where(l => !before.Contains(l) && !intended.Contains("+ " + l)).ToList();
+            File.WriteAllText(write, string.Join((char)10, after.Order(StringComparer.Ordinal)) + (char)10);
+        // The base less what the intended list says is gone, with what it says is new: the multiset expected now
+        var expected = new Dictionary<string, int>(before, StringComparer.Ordinal);
+        foreach (var line in intended)
+        {
+            var key = line[2..];
+            expected[key] = expected.GetValueOrDefault(key) + (line.StartsWith("+ ", StringComparison.Ordinal) ? 1 : -1);
+        }
+        var now = Counted(after);
+        var lost = Beyond(expected, now);
+        var added = Beyond(now, expected);
         Assert.True(lost.Count == 0, "Lost:" + (char)10 + string.Join((char)10, lost));
         Assert.True(added.Count == 0, "Not intended:" + (char)10 + string.Join((char)10, added));
+        Assert.True(apart.Count == 0, string.Join((char)10, apart));
+    }
+
+    /// <summary>
+    /// Chains of steps: what the first step warned of is on the last object, each warning once, however many steps after
+    /// it (the owner's Q1), including the base's chains whose earlier warnings a later step dropped (review 1 of ERR).
+    /// </summary>
+    public static IEnumerable<(string Name, Func<ModelShape> First, Func<ModelShape, object?> Then)> Chains()
+    {
+        yield return ("text, extruded, split", () => new Text("test", 2, font: "__missing_build123d_font__"),
+                      t => Ops.Split(Ops.Extrude(t, 1).Value, Frame3D.At(new Point3D(0, 0, 0.5), zDirection: new Vector3D(0, 0, 1)), Keep.Both));
+        yield return ("text, extruded, its box", () => new Text("test", 2, font: "__missing_build123d_font__"),
+                      t => Ops.BoundingBox(Ops.Extrude(t, 1).Value));
+        yield return ("flipped STL's solid, moved, joined", () => Ops.MeshToSolid(FlippedStl()).Value,
+                      m => ((Part)m).Moved(Placement.Translation(1, 0, 0)) + new Box(5, 5, 5));
+        yield return ("offset squares, extruded, mirrored", () => Ops.Offset(new Rectangle(10, 10) + Placement.Translation(20, 0, 0) * new Rectangle(2, 2), -1.5).Value,
+                      o => Ops.Mirror(Ops.Extrude(o, 2).Value));
+        yield return ("swept disc, mirrored, moved", () => Ops.Sweep((Shape)Fixture<Face>(typeof(SweepFramesTests), "Disc"), (Shape)Fixture<Edge>(typeof(SweepFramesTests), "Path")).Value,
+                      s => Ops.Mirror<ModelShape>([s]).Moved(Placement.Translation(0, 0, 1)));
+    }
+
+    [Fact]
+    public void A_chains_last_object_carries_every_earlier_warning_once()
+    {
+        var wrong = new List<string>();
+        foreach (var (name, first, then) in Chains())
+        {
+            var start = first();
+            var earlier = start.Warnings;
+            if (earlier.IsEmpty)
+            {
+                wrong.Add($"{name}: its first step warned of nothing, so it proves nothing");
+                continue;
+            }
+            var given = Carried(() => then(start));
+            foreach (var warning in earlier)
+                if (given.Warnings.Count(w => w == warning) != 1)
+                    wrong.Add($"{name}: {warning.Code} is on its last object {given.Warnings.Count(w => w == warning)} times");
+        }
+        Assert.True(wrong.Count == 0, string.Join((char)10, wrong));
     }
 }

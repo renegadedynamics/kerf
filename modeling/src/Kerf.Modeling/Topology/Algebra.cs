@@ -27,21 +27,21 @@ public partial class Part
     public Result<Part> Add(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.AddToCompound(Shape, 3, operands), given, CreditRule.Carry, "Join"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.AddToCompound(Shape, 3, operands), given, CreditRule.Carry, "Join"));
     }
 
     /// <summary>This part with <paramref name="others"/>, solids or parts, cut away.</summary>
     public Result<Part> Subtract(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 3, operands), given, CreditRule.ConsumeBrought, "Cut"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 3, operands), given, CreditRule.ConsumeBrought, "Cut"));
     }
 
     /// <summary>What this part has in common with <paramref name="others"/>: empty if nothing.</summary>
     public Result<Part> Intersect(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
     }
 
     /// <inheritdoc cref="Add(IEnumerable{IShape})"/>
@@ -109,21 +109,21 @@ public partial class Sketch
     public Result<Sketch> Add(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.AddToCompound(Shape, 2, operands), given, CreditRule.Carry, "Join"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.AddToCompound(Shape, 2, operands), given, CreditRule.Carry, "Join"));
     }
 
     /// <summary>This sketch with <paramref name="others"/> cut away.</summary>
     public Result<Sketch> Subtract(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 2, operands), given, CreditRule.ConsumeBrought, "Cut"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 2, operands), given, CreditRule.ConsumeBrought, "Cut"));
     }
 
     /// <summary>What this sketch has in common with <paramref name="others"/>: empty if nothing.</summary>
     public Result<Sketch> Intersect(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
     }
 
     /// <inheritdoc cref="Add(IEnumerable{IShape})"/>
@@ -186,21 +186,21 @@ public partial class Curve
     public Result<Curve> Add(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => OneD.Add1D(Shape, operands), given, CreditRule.Carry, "Join"));
+        return Failures.Try(() => Run(() => OneD.Add1D(Shape, operands), given, CreditRule.Carry, "Join"));
     }
 
     /// <summary>This curve with <paramref name="others"/> cut away.</summary>
     public Result<Curve> Subtract(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 1, operands), given, CreditRule.ConsumeBrought, "Cut"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 1, operands), given, CreditRule.ConsumeBrought, "Cut"));
     }
 
     /// <summary>What this curve has in common with <paramref name="others"/>: empty if nothing.</summary>
     public Result<Curve> Intersect(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
     }
 
     /// <inheritdoc cref="Add(IEnumerable{IShape})"/>
