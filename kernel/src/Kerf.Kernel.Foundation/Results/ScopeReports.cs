@@ -21,5 +21,11 @@ internal static class ScopeReports
     internal static long Count => Interlocked.Read(ref s_count);
 
     /// <summary>Counts a report: the first thing each scope's <c>Report</c> does, whether or not a scope hears it.</summary>
+    /// <remarks>
+    /// The count must see every report, watched or not: a caller must never test for a watcher (as
+    /// <c>InexactFits.IsWatched</c>) before reporting and skip the report when there is none, or must count here first. Work
+    /// made under an unwatched check that skipped its report would be handed on, and a watched check reading it later
+    /// wouldn't report what making it again would (decision 56202, placeholder).
+    /// </remarks>
     internal static void Made() => Interlocked.Increment(ref s_count);
 }

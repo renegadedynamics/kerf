@@ -370,7 +370,7 @@ internal static class Failures
     {
         // The Booleans' checks an operation makes share their faces' work, for the operation alone (the kernel's decision 56201,
         // placeholder)
-        using var checks = BooleanChecks.Share();
+        using var checks = BooleanChecks.Use();
         try
         {
             return Result<T>.Success(operation());
@@ -438,7 +438,7 @@ internal static class Failures
     internal static T Building<T>(Func<string> what, Func<T> build)
     {
         // As in Try: the checks of the Booleans it makes share their faces' work, for this alone
-        using var checks = BooleanChecks.Share();
+        using var checks = BooleanChecks.Use();
         try
         {
             return build();

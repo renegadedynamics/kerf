@@ -12,7 +12,7 @@ public static partial class ShapeExtensions
     {
         // Its checks, of the result as cleaned and as made and of each made again, share their faces' work (the kernel's
         // decision 56201, placeholder)
-        using var checks = BooleanChecks.Share();
+        using var checks = BooleanChecks.Use();
         // A mesh takes part as the solid it bounds (Swarf's request 38), or the Boolean fails saying why it bounds none
         var argList = args.Select(Meshes.AsSolid).ToList();
         var toolList = tools.Select(Meshes.AsSolid).ToList();

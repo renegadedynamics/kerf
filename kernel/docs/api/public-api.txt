@@ -1697,7 +1697,7 @@ public readonly struct Kerf.Topology.Placement : IEquatable<Placement>, IGeometr
 
 assembly Kerf.Kernel.ModelingAlgorithms
 public static class Kerf.Booleans.BooleanChecks
-  public static BooleanChecks.Scope Share()
+  public static BooleanChecks.Scope Use()
 public readonly struct Kerf.Booleans.BooleanChecks.Scope : IDisposable
   public void Dispose()
 public static class Kerf.Booleans.BooleanDiagnostics

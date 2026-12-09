@@ -13,7 +13,7 @@ namespace Kerf.Engine.Classification;
 
 /// <summary>
 /// The faces' intersectors and 2D classifiers that one operation's Boolean checks hand on, each check to the next, for as
-/// long as the operation's scope is open (<see cref="Kerf.Booleans.BooleanChecks.Share"/>, decision 56201, placeholder). A
+/// long as the operation's scope is open (<see cref="Kerf.Booleans.BooleanChecks.Use"/>, decision 56201, placeholder). A
 /// check that remakes a Boolean asks the same inputs again, and a result that is made again keeps many of the first one's
 /// faces, so the next check would otherwise make each of those faces' work again.
 /// </summary>
@@ -40,8 +40,10 @@ namespace Kerf.Engine.Classification;
 /// </remarks>
 internal sealed class CheckWork
 {
-    // Locked on itself, a plain object, never a Lock (decision 2476: a contended Lock fails in multithreaded WebAssembly), as
-    // InexactFits' recorders are: nothing else sees it
+    // Taken round every read and write of what follows: a plain object, never a Lock (decision 2476: a contended Lock fails
+    // in multithreaded WebAssembly), and private, so that nothing else (a test holding the work) can take it
+    private readonly object _gate = new();
+
     // IsEqual: the same TShape, placement and orientation
     private Dictionary<Shape, CurveSurfaceIntersector>? _intersectors;
     private Dictionary<Shape, FaceClassifier2D>? _classifiers;
@@ -55,7 +57,7 @@ internal sealed class CheckWork
     {
         get
         {
-            lock (this)
+            lock (_gate)
             {
                 return _closed;
             }
@@ -67,7 +69,7 @@ internal sealed class CheckWork
     {
         get
         {
-            lock (this)
+            lock (_gate)
             {
                 return (_intersectors?.Count ?? 0, _classifiers?.Count ?? 0);
             }
@@ -86,7 +88,7 @@ internal sealed class CheckWork
             return false;
         }
         Settings now = Settings.Now();
-        lock (this)
+        lock (_gate)
         {
             return !_closed && (_intersectors is null && _classifiers is null || _settings == now);
         }
@@ -95,7 +97,7 @@ internal sealed class CheckWork
     /// <summary>The intersector of <paramref name="face"/> an earlier check put back, taken out; null for none.</summary>
     internal CurveSurfaceIntersector? Take(in Face face)
     {
-        lock (this)
+        lock (_gate)
         {
             return _intersectors is { } held && held.Remove(face, out CurveSurfaceIntersector? taken) ? taken : null;
         }
@@ -104,7 +106,7 @@ internal sealed class CheckWork
     /// <summary>The 2D classifier of <paramref name="face"/> an earlier check put back, taken out; null for none.</summary>
     internal FaceClassifier2D? Take2D(in Face face)
     {
-        lock (this)
+        lock (_gate)
         {
             return _classifiers is { } held && held.Remove(face, out FaceClassifier2D? taken) ? taken : null;
         }
@@ -117,7 +119,7 @@ internal sealed class CheckWork
     internal void Keep(Dictionary<Shape, CurveSurfaceIntersector> intersectors, Dictionary<Shape, FaceClassifier2D> classifiers)
     {
         Settings now = Settings.Now();
-        lock (this)
+        lock (_gate)
         {
             if (!_closed)
             {
@@ -129,18 +131,26 @@ internal sealed class CheckWork
     /// <summary>Drops everything held, and anything put back after: the end of the operation's scope.</summary>
     internal void Close()
     {
-        lock (this)
+        lock (_gate)
         {
             _closed = true;
             (_intersectors, _classifiers) = (null, null);
         }
     }
 
-    /// <summary>Whether a face's work, made now, may be put back: its TShape frozen.</summary>
-    internal static bool Keepable(in Face face) => face.TShape() is { IsFrozen: true };
+    /// <summary>
+    /// Whether a face's work, made now, may be put back: its TShape frozen, and no working overlay open, where a frozen TShape
+    /// can read as its working copy. A check starts and ends outside one (<see cref="Fits"/>), but one opened and closed within
+    /// it would otherwise let work made under it go on; <c>CurveSurfaceIntersector</c> keeps its 2D tolerances by the same rule.
+    /// </summary>
+    internal static bool Keepable(in Face face) => face.TShape() is { IsFrozen: true } && WorkingOverlay.Current is null;
 
     // The context and the tests' scopes that change what the engine makes (the native roots and inflections, the fixes
-    // undone): compared by identity and value
+    // undone): compared by identity and value. Left out on purpose, as only tests set them and none inside a scope a check
+    // compares against: CurveSurfaceIntersector.s_boxUnknown (what a face's box is; a box it makes unknown reports through
+    // BoxFallbacks, which blocks the put-back anyway), CurveSurfaceIntersector.s_parallelCarriedOver (Perform's flags),
+    // SolidExplorer.s_indexFrom and RayProof.s_proveNothing. A setting added later that changes what a face's work holds,
+    // and that a caller can set, belongs here
     private readonly record struct Settings(Kerf.Engine.Foundation.OperationContext Context, bool Roots, bool Inflections, bool Undone)
     {
         public static Settings Now() =>

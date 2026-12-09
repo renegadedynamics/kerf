@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Text;
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Classification;
@@ -7,6 +8,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Intersection.CurveSurface;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -64,7 +66,7 @@ public class OperationClassifiersTests
         string? alone = BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, result)?.Message;
         string? aloneFlush = BooleanVolumes.Check(BooleanKind.Cut, [blank], [pocket], pocketed)?.Message;
 
-        using (BooleanChecks.Share())
+        using (BooleanChecks.Use())
         {
             Reset();
             Assert.Equal(alone, BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, result)?.Message);
@@ -109,7 +111,7 @@ public class OperationClassifiersTests
     {
         (Shape plate, Shape[] pins, Shape result) = Cut();
         CheckWork work;
-        using (BooleanChecks.Share())
+        using (BooleanChecks.Use())
         {
             work = BooleanChecks.ForACheck()!;
             Assert.NotNull(work);
@@ -131,9 +133,9 @@ public class OperationClassifiersTests
     [Fact]
     public void A_scope_opened_inside_another_is_part_of_it_and_ends_with_it()
     {
-        using BooleanChecks.Scope outer = BooleanChecks.Share();
+        using BooleanChecks.Scope outer = BooleanChecks.Use();
         CheckWork work = BooleanChecks.ForACheck()!;
-        using (BooleanChecks.Share())
+        using (BooleanChecks.Use())
         {
             Assert.Same(work, BooleanChecks.ForACheck());
         }
@@ -145,37 +147,134 @@ public class OperationClassifiersTests
     }
 
     [Fact]
-    public void A_scope_is_its_threads_and_ends_wherever_it_is_disposed()
+    public void A_scope_flows_into_tasks_and_threads_started_in_it_and_ends_wherever_it_is_disposed()
     {
         (Shape plate, Shape[] pins, Shape result) = Cut();
-        BooleanChecks.Scope scope = BooleanChecks.Share();
+        BooleanChecks.Scope scope = BooleanChecks.Use();
         CheckWork work = BooleanChecks.ForACheck()!;
         BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, result);
 
-        // Another thread is outside it: its check takes nothing and makes its own
+        // A thread started inside it is in it: its check takes what this one put back
         int taken = -1;
-        var other = new Thread(() =>
+        CheckWork? seen = null;
+        var inside = new Thread(() =>
         {
-            Assert.Null(BooleanChecks.ForACheck());
+            seen = BooleanChecks.ForACheck();
             Reset();
             BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, result);
             taken = FaceIntersectors.s_taken;
         });
-        other.Start();
-        other.Join();
+        inside.Start();
+        inside.Join();
+        Assert.Same(work, seen);
+        Assert.True(taken > 0, "the thread took nothing");
+
+        // One whose flow didn't start inside it is outside it, and makes its own
+        Thread outside;
+        using (ExecutionContext.SuppressFlow())
+        {
+            outside = new Thread(() =>
+            {
+                seen = BooleanChecks.ForACheck();
+                Reset();
+                BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, result);
+                taken = FaceIntersectors.s_taken;
+            });
+            outside.Start();
+        }
+        outside.Join();
+        Assert.Null(seen);
         Assert.Equal(0, taken);
 
-        // Disposed on another thread, it drops everything at once, and this thread is out of it and can open another
+        // Disposed on another thread, it ends everywhere and drops everything at once, and this flow can open another
         var disposer = new Thread(() => scope.Dispose());
         disposer.Start();
         disposer.Join();
         Assert.True(work.IsClosed);
         Assert.Equal((0, 0), work.Held);
         Assert.Null(BooleanChecks.ForACheck());
-        using (BooleanChecks.Share())
+        using (BooleanChecks.Use())
         {
             Assert.NotNull(BooleanChecks.ForACheck());
             Assert.NotSame(work, BooleanChecks.ForACheck());
+        }
+    }
+
+    // A rebuild's steps, as a client's would be: the checked Booleans, one after another on the same shapes, and what each
+    // gives written out whole (the BREP text, every diagnostic), with each check's verdict
+    private static string Rebuild(Shape plate, Shape[] pins, Shape result)
+    {
+        var text = new StringBuilder();
+        void Write(Result<ShapeWithHistory<Shape>> made)
+        {
+            foreach (Diagnostic diagnostic in made.Diagnostics)
+            {
+                text.Append(diagnostic.Code).Append(": ").AppendLine(diagnostic.Message);
+            }
+            if (made.IsSuccess)
+            {
+                using var writer = new StringWriter();
+                BrepTools.Write(made.Value.Shape, writer);
+                text.AppendLine(writer.ToString());
+            }
+        }
+        Write(BooleanOperations.Cut([plate], pins));
+        Write(BooleanOperations.Cut([plate], pins));
+        Write(BooleanOperations.Cut([plate], [pins[0], pins[1]]));
+        text.AppendLine(BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, result)?.Message ?? "right");
+        text.AppendLine(BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, plate)?.Message ?? "right");
+        return text.ToString();
+    }
+
+    [Fact]
+    public async Task Work_opened_round_an_awaited_task_is_reused_inside_it_and_the_results_are_those_without_a_scope()
+    {
+        (Shape plate, Shape[] pins, Shape result) = Cut();
+        string alone = Rebuild(plate, pins, result);
+
+        // As Swarf's evaluator does: a scope round the rebuild, whose steps run in tasks it awaits
+        using (BooleanChecks.Use())
+        {
+            CheckWork work = BooleanChecks.ForACheck()!;
+            (string shared, int taken, CheckWork? seen) = await Task.Run(() =>
+            {
+                Reset();
+                string text = Rebuild(plate, pins, result);
+                return (text, FaceIntersectors.s_taken + BooleanVolumes.FaceClassifiers.s_taken, BooleanChecks.ForACheck());
+            });
+            Assert.Same(work, seen);
+            Assert.True(taken > 0, "the task took nothing");
+            Assert.Equal(alone, shared);
+
+            // After the await, wherever it resumed, the scope is still the one opened, and its work the task's last check's
+            Assert.Same(work, BooleanChecks.ForACheck());
+            Assert.True(work.Held.Intersectors > 0, "the task's checks put nothing back");
+        }
+        Assert.Null(BooleanChecks.ForACheck());
+    }
+
+    [Fact]
+    public void Work_made_under_a_working_overlay_is_not_handed_on()
+    {
+        (Shape plate, Shape[] pins, Shape result) = Cut();
+        Face frozen = plate.AllFaces()[0];
+        Assert.True(CheckWork.Keepable(frozen));
+        using (BooleanChecks.Use())
+        {
+            CheckWork work = BooleanChecks.ForACheck()!;
+            var set = new FaceIntersectors(work);
+            var classifiers = new BooleanVolumes.FaceClassifiers(work);
+            // An overlay opened and closed within a check: what's made under it isn't kept, though the check starts and ends
+            // outside one
+            using (WorkingOverlay.Begin(plate))
+            {
+                Assert.False(CheckWork.Keepable(frozen));
+                set.Of(frozen);
+                classifiers.Of(frozen);
+            }
+            Assert.True(work.Fits());
+            work.Keep(set.Keepable, classifiers.Keepable);
+            Assert.Equal((0, 0), work.Held);
         }
     }
 
@@ -198,7 +297,7 @@ public class OperationClassifiersTests
             }
             Assert.True(reportedAlone > 0, "no box fell back");
 
-            using (BooleanChecks.Share())
+            using (BooleanChecks.Use())
             {
                 CheckWork work = BooleanChecks.ForACheck()!;
                 for (int i = 0; i < 2; i++)
@@ -225,7 +324,7 @@ public class OperationClassifiersTests
     {
         (Shape plate, Shape[] pins, Shape result) = Cut();
         var key = new ContextKey<int>("OperationClassifiersTests.Setting", 0);
-        using (BooleanChecks.Share())
+        using (BooleanChecks.Use())
         {
             BooleanVolumes.Check(BooleanKind.Cut, [plate], pins, result);
             using (OperationContext.Begin(key, 1))
@@ -254,7 +353,7 @@ public class OperationClassifiersTests
         Assert.False(CheckWork.Keepable(loose));
         Assert.True(CheckWork.Keepable(frozen));
 
-        using (BooleanChecks.Share())
+        using (BooleanChecks.Use())
         {
             CheckWork work = BooleanChecks.ForACheck()!;
             var set = new FaceIntersectors(work);
@@ -294,7 +393,7 @@ public class OperationClassifiersTests
         string?[] alone = [.. checks.Select(c => BooleanVolumes.Check(c.Rule, c.Arguments, c.Tools, c.Result)?.Message)];
         Assert.Contains(alone, m => m is null);
         Assert.Contains(alone, m => m is not null);
-        using (BooleanChecks.Share())
+        using (BooleanChecks.Use())
         {
             Reset();
             for (int round = 0; round < 2; round++)
