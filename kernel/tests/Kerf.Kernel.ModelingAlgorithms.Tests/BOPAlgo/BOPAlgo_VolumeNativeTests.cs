@@ -1159,7 +1159,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
     [Fact]
     public void Volumes_and_cells_are_native_s()
     {
-        int aNbCalls = 0, aNbIdentical = 0, aNbMasked = 0, aNbCanonical = 0, aNbShapes = 0;
+        int aNbCalls = 0, aNbIdentical = 0, aNbMasked = 0, aNbCanonical = 0, aNbShapes = 0, aNbOrientWarnings = 0;
         List<string> aDifferences = [], aSameCells = [];
         List<Case> aCases = Cases.Value;
         var aResults = aCases.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Max(1, Environment.ProcessorCount / 2))
@@ -1168,7 +1168,11 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
         {
             for (int i = 0; i < aCase.Calls.Count; ++i)
             {
-                string aNative = aCase.Calls[i].Native, aPort = anOutputs[i];
+                string aNative = WithoutOrientWarnings(aCase.Calls[i].Native), aPort = anOutputs[i];
+                if (!ReferenceEquals(aNative, aCase.Calls[i].Native))
+                {
+                    ++aNbOrientWarnings;
+                }
                 if (aNative.Length == 0 && aPort.Length == 0)
                 {
                     continue;
@@ -1225,6 +1229,29 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
         Assert.Empty(aDifferences);
         Assert.Equal(aNbCalls, aNbIdentical + aNbMasked + aSameCells.Count);
         KnownDifferences.Check(output, aSameCells, Known);
+        // The twelve volume maker calls whose native warnings had "Unable to orient the shape correctly", all of
+        // degenerated edges' splits (decision 65001): the port's results and histories are native's to the byte
+        Assert.Equal(12, aNbOrientWarnings);
+    }
+
+    // Native's output without its "Unable to orient the shape correctly" warnings, which the port no longer raises for a
+    // split of a degenerated edge (decision 65001), or the output itself if it has none. Only this warning is taken out,
+    // so a port's warning of it anywhere else (not a degenerated edge) still shows as a difference.
+    private static string WithoutOrientWarnings(string theNative)
+    {
+        const string aWarning = " BOPAlgo_AlertUnableToOrientTheShape";
+        int aStart = theNative.StartsWith("warnings", StringComparison.Ordinal) ? 0 : theNative.IndexOf("\nwarnings", StringComparison.Ordinal) + 1;
+        if (aStart <= 0 && !theNative.StartsWith("warnings", StringComparison.Ordinal))
+        {
+            return theNative;
+        }
+        int anEnd = theNative.IndexOf('\n', aStart);
+        string aLine = theNative[aStart..anEnd];
+        if (!aLine.Contains(aWarning, StringComparison.Ordinal))
+        {
+            return theNative;
+        }
+        return theNative[..aStart] + aLine.Replace(aWarning, "", StringComparison.Ordinal) + theNative[anEnd..];
     }
 
     // Whether two results hold the same cells: as many solids, matched one to one by volume (to a millionth of the total)
