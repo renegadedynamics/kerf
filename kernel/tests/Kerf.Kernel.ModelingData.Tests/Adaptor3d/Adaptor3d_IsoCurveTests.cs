@@ -79,7 +79,7 @@ public class Adaptor3d_IsoCurveTests
     };
 
     private static void SameVec(in Vector3D theExpected, in Vector3D theActual, string theWhat)
-        => Assert.True(theExpected.IsEqual(theActual, 1e-12, Angle.FromRadians(1e-12)) || (theExpected - theActual).Magnitude == 0.0,
+        => Assert.True(theExpected.IsEqual(theActual, 1e-12, Angle.FromRadians(1e-12).Radians) || (theExpected - theActual).Magnitude == 0.0,
                        $"{theWhat}: {theExpected} {theActual}");
 
     [Theory]

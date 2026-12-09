@@ -151,17 +151,17 @@ public class Geom_ElementarySurfacesTests
             S.D3(U, V, out Point3D P, out Vector3D D1U, out Vector3D D1V, out Vector3D D2U, out Vector3D D2V, out Vector3D D2UV,
                  out Vector3D D3U, out Vector3D D3V, out Vector3D D3UUV, out Vector3D D3UVV);
             Assert.Equal(P, S.Value(U, V));
-            Assert.True(S.DN(U, V, 1, 0).IsEqual(D1U, 1e-12, Angle.FromRadians(1e-12)));
-            Assert.True(S.DN(U, V, 0, 1).IsEqual(D1V, 1e-12, Angle.FromRadians(1e-12)));
-            Assert.True(S.DN(U, V, 2, 0).IsEqual(D2U, 1e-12, Angle.FromRadians(1e-12)));
-            Assert.True(S.DN(U, V, 1, 1).IsEqual(D2UV, 1e-12, Angle.FromRadians(1e-12)));
-            Assert.True(S.DN(U, V, 3, 0).IsEqual(D3U, 1e-12, Angle.FromRadians(1e-12)));
-            Assert.True(S.DN(U, V, 2, 1).IsEqual(D3UUV, 1e-12, Angle.FromRadians(1e-12)));
-            Assert.True(S.DN(U, V, 1, 2).IsEqual(D3UVV, 1e-12, Angle.FromRadians(1e-12)));
+            Assert.True(S.DN(U, V, 1, 0).IsEqual(D1U, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 0, 1).IsEqual(D1V, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 2, 0).IsEqual(D2U, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 1, 1).IsEqual(D2UV, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 3, 0).IsEqual(D3U, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 2, 1).IsEqual(D3UUV, 1e-12, Angle.FromRadians(1e-12).Radians));
+            Assert.True(S.DN(U, V, 1, 2).IsEqual(D3UVV, 1e-12, Angle.FromRadians(1e-12).Radians));
             if (S is not CylindricalSurface and not ConicalSurface)
             {
-                Assert.True(S.DN(U, V, 0, 2).IsEqual(D2V, 1e-12, Angle.FromRadians(1e-12)));
-                Assert.True(S.DN(U, V, 0, 3).IsEqual(D3V, 1e-12, Angle.FromRadians(1e-12)));
+                Assert.True(S.DN(U, V, 0, 2).IsEqual(D2V, 1e-12, Angle.FromRadians(1e-12).Radians));
+                Assert.True(S.DN(U, V, 0, 3).IsEqual(D3V, 1e-12, Angle.FromRadians(1e-12).Radians));
             }
             else
             {
@@ -171,7 +171,7 @@ public class Geom_ElementarySurfacesTests
             // Finite differences of the point
             double h = 1e-6;
             Vector3D aFdU = new Vector3D(S.Value(U - h, V), S.Value(U + h, V)) / (2 * h);
-            Assert.True(aFdU.IsEqual(D1U, 1e-6, Angle.FromRadians(1e-6)));
+            Assert.True(aFdU.IsEqual(D1U, 1e-6, Angle.FromRadians(1e-6).Radians));
             EngineAssert.Throws<UndefinedDerivative3DException>(() => S.DN(U, V, 0, 0));
         }
     }

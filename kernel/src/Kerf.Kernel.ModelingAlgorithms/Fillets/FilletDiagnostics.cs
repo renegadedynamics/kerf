@@ -48,7 +48,7 @@ public static class FilletDiagnostics
 
     /// <summary>
     /// The chamfer failed where it runs on, along edges tangent to those asked, to a vertex where the faces beside it meet
-    /// smoothly, every other edge there between faces tangent to each other, as where vertical edges run up into the mitre
+    /// smoothly, every other edge there between faces tangent to each other, as where vertical edges run up into the miter
     /// between two fillets (unit 16D; decision 2467): <c>fillet.tangent-end</c>. Such a chamfer can't be ended there, so
     /// another length is unlikely to help; chamfering before filleting can. The message names the first vertex and how many
     /// more; the diagnostic's shapes are the edges asked whose chamfer runs on. ChFi3d's own failure follows it.
@@ -89,7 +89,7 @@ public static class FilletDiagnostics
     /// <summary>An error: no starting point was found for the fillet's surface: <c>fillet.no-starting-solution</c>.</summary>
     public static DiagnosticCode NoStartingSolution { get; } = new("fillet.no-starting-solution");
 
-    /// <summary>An error: the fillet's radius is changing where the path of the rolling ball's centre has a corner (where its edges' curvature jumps, where the ball comes to rest on an edge or leaves it, or where the radius's rate of change jumps): the surface the ball sweeps has a piece of the ball or a crease there, which couldn't be built: <c>fillet.radius-changes-at-a-corner</c>.</summary>
+    /// <summary>An error: the fillet's radius is changing where the path of the rolling ball's center has a corner (where its edges' curvature jumps, where the ball comes to rest on an edge or leaves it, or where the radius's rate of change jumps): the surface the ball sweeps has a piece of the ball or a crease there, which couldn't be built: <c>fillet.radius-changes-at-a-corner</c>.</summary>
     public static DiagnosticCode RadiusChangesAtACorner { get; } = new("fillet.radius-changes-at-a-corner");
 
     /// <summary>An error: a 2D fillet or chamfer was asked on a face that isn't planar: <c>fillet.not-planar</c>.</summary>

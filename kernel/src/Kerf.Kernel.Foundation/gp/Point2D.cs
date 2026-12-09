@@ -53,8 +53,16 @@ public readonly partial struct Point2D : IEquatable<Point2D>
 
     internal readonly Xy Coord() => _coord;
 
-    /// <summary>True when <paramref name="other"/> is within <paramref name="linearTolerance"/>.</summary>
-    public readonly bool IsEqual(in Point2D other, double linearTolerance) => DistanceTo(other) <= linearTolerance;
+    /// <summary>
+    /// True when <paramref name="other"/> is at most <paramref name="tolerance"/> away: a tolerance test, not an equality
+    /// (<c>==</c> is exact), so it can't key a set. Kerf.Modeling's <c>IsNear(other)</c> gives it a default, 1e-5.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative or NaN.</exception>
+    public readonly bool IsNear(in Point2D other, double tolerance) => IsEqual(other, Tolerances.CheckedDistance(tolerance, nameof(tolerance)));
+
+    /// <summary>True when <paramref name="other"/> is within <paramref name="linearTolerance"/>: <see cref="IsNear"/>'s body,
+    /// unchecked, for the engine's own calls.</summary>
+    internal readonly bool IsEqual(in Point2D other, double linearTolerance) => DistanceTo(other) <= linearTolerance;
 
     /// <summary>The straight-line distance.</summary>
     public readonly double DistanceTo(in Point2D other)

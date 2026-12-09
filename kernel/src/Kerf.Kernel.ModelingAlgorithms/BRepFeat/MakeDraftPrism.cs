@@ -79,8 +79,22 @@ internal sealed class MakeDraftPrism : Form
     /// </summary>
     internal BooleanKind? ResultBoolean { get; private set; }
 
-    /// <summary>Kerf: the prism the feature added or took away (OCCT's generated shape), once performed.</summary>
-    internal Shape Prism => _gShape;
+    /// <summary>
+    /// Kerf: the prism the feature added or took away (OCCT's generated shape), once performed, frozen. Assembled out of the
+    /// feature's working overlay with its result (decision 51002, placeholder): the feature's Boolean writes into the prism
+    /// there, and read as it stood, its shell was open (not closed, unorientable), so Kerf's own Boolean with it and their
+    /// common part, which the feature's fallback and check run (decision 43002), took a torus and a drafted rod as apart.
+    /// </summary>
+    internal Shape Prism
+    {
+        get
+        {
+            FinishWorkingShapes();
+            return WorkingShapes.Published(_gShape);
+        }
+    }
+
+    private protected override bool HandsOutGenerated => true;
 
     /// <summary>Kerf: how far past the box <see cref="ReachPastShape"/> runs the prism, as a part of the box's diagonal: a tenth
     /// (decision 43001).</summary>

@@ -5,8 +5,9 @@ namespace Kerf.Modeling;
 /// <c>Placement</c>, <c>Translation</c> and <c>Rotation</c> merged into it). A placement keeps its datum: shapes moved by one
 /// placement are the same shape (<c>IsSame</c>), as shapes placed by one <c>Placement</c> were.
 /// </summary>
-/// <remarks><c>==</c> on placements is exact (the transformations); <see cref="IsNear"/> is the layer's equality, origin
-/// and rotation's quaternion rounded to five decimal places.</remarks>
+/// <remarks><c>==</c> on placements is exact (the transformations); <see cref="IsNear"/> is a tolerance test, origins within
+/// a distance and turns within an angle (decision 53001), not an equality: it can't key a set
+/// (<see cref="PlacementComparer.Rounded"/> can).</remarks>
 public static class PlacementExtensions
 {
     extension(Placement placement)
@@ -14,7 +15,7 @@ public static class PlacementExtensions
         /// <summary>Where a shape meets this placement (the shape's <c>Intersect</c>), empty if nowhere.</summary>
         public ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(placement);
 
-        /// <summary>The point if it is this placement's origin (to five decimal places), else null.</summary>
+        /// <summary>The point if it is this placement's origin (<c>IsNear</c>, within <see cref="Constants.NearTolerance"/>), else null.</summary>
         public Point3D? Intersect(Point3D point) => placement.Origin.IsNear(point) ? point : null;
 
         /// <summary>This placement if the two are near (<see cref="IsNear"/>), the shared origin if only that is, else null.</summary>
@@ -27,12 +28,31 @@ public static class PlacementExtensions
         /// <summary>The intersection with a frame's plane (see <c>Frame3D.Intersect(Placement)</c>).</summary>
         public IGeometry? Intersect(Frame3D frame) => frame.Intersect(placement);
 
-        /// <summary>True if the two are the same to five decimal places, in origin and in the rotation's quaternion: the
-        /// modeling layer's equality of placements (<c>==</c> is exact).</summary>
-        public bool IsNear(Placement other) => placement.Key == other.Key;
+        /// <summary>
+        /// True if the origins are at most <paramref name="linearTolerance"/> apart (<see cref="Constants.NearTolerance"/>,
+        /// 1e-5, by default) and the placements turn each of the X, Y and Z directions to within
+        /// <paramref name="angularTolerance"/> of each other (null, the default, for
+        /// <see cref="Constants.NearAngularTolerance"/>, 1e-5 radians), as <c>Point3D.IsNear</c> and
+        /// <c>Direction3D.IsNear</c>: a mirrored placement isn't near its unmirrored twin. A scale, which a placement may
+        /// carry (<c>Placement.FromTransform</c>), is compared too: the sizes of the two scales within the linear
+        /// tolerance, as far as each moves the tip of a unit vector. <c>==</c> is exact. A tolerance test, not an equality:
+        /// don't key a set by it.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">A tolerance is negative, or NaN.</exception>
+        public bool IsNear(Placement other, double linearTolerance = Constants.NearTolerance, Angle? angularTolerance = null)
+        {
+            Transform3D mine = placement.Transform, theirs = other.Transform;
+            var angle = angularTolerance ?? Constants.NearAngularTolerance;
+            bool near = placement.Origin.IsNear(other.Origin, linearTolerance)
+                        & Math.Abs(Math.Abs(mine.ScaleFactor) - Math.Abs(theirs.ScaleFactor)) <= linearTolerance;
+            foreach (var d in (ReadOnlySpan<Direction3D>)[Direction3D.UnitX, Direction3D.UnitY, Direction3D.UnitZ])
+                near &= d.Transformed(mine).IsNear(d.Transformed(theirs), angle);
+            return near;
+        }
 
-        internal ((double, double, double), (double, double, double, double)) Key
-            => (placement.Origin.Key, GeomKey.Quaternion(placement.Transform.ToQuaternion()));
+        // The scale's sign too: a mirror's quaternion may be another placement's (a point mirror's is the identity's)
+        internal ((double, double, double), (double, double, double, double), int) Key
+            => (placement.Origin.Key, GeomKey.Quaternion(placement.Transform.ToQuaternion()), Math.Sign(placement.Transform.ScaleFactor));
 
         /// <summary>
         /// A placement at <paramref name="origin"/>, turned by <paramref name="angle"/> about <paramref name="axis"/> through
@@ -48,17 +68,21 @@ public static class PlacementExtensions
     }
 }
 
-/// <summary>Placements compared as <c>IsNear</c> does, for sets and keys: origin and quaternion rounded to five decimal
-/// places. The kernel's own equality is exact.</summary>
+/// <summary>
+/// Placements compared for sets and keys, by their origin and their rotation's quaternion rounded to five decimal places,
+/// and whether they mirror (the sign of the scale): an equality, with a hash that agrees. It isn't <c>IsNear</c>, a tolerance test that can't key a set (decision 53002):
+/// two placements a hair apart either side of a rounding boundary are different here, though near. The kernel's own
+/// equality is exact.
+/// </summary>
 public sealed class PlacementComparer : IEqualityComparer<Placement>
 {
     /// <summary>The comparer.</summary>
-    public static PlacementComparer Near { get; } = new();
+    public static PlacementComparer Rounded { get; } = new();
 
     PlacementComparer() { }
 
     /// <inheritdoc/>
-    public bool Equals(Placement a, Placement b) => a.IsNear(b);
+    public bool Equals(Placement a, Placement b) => a.Key == b.Key;
 
     /// <inheritdoc/>
     public int GetHashCode(Placement p) => p.Key.GetHashCode();

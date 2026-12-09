@@ -593,7 +593,7 @@ public readonly struct Kerf.Geometry.Direction2D : IEquatable<Direction2D>
   public Direction2D WithY(double y)
   public Vector2D ToVector()
   public bool Equals(Direction2D other)
-  public bool IsEqual(in Direction2D other, Angle angularTolerance)
+  public bool IsNear(in Direction2D other, Angle tolerance)
   public bool IsNormal(in Direction2D other, Angle angularTolerance)
   public bool IsOpposite(in Direction2D other, Angle angularTolerance)
   public bool IsParallel(in Direction2D other, Angle angularTolerance)
@@ -634,7 +634,7 @@ public readonly struct Kerf.Geometry.Direction3D : IEquatable<Direction3D>
   public Vector3 ToVector3()
   public Vector3D ToVector()
   public bool Equals(Direction3D other)
-  public bool IsEqual(in Direction3D other, Angle angularTolerance)
+  public bool IsNear(in Direction3D other, Angle tolerance)
   public bool IsNormal(in Direction3D other, Angle angularTolerance)
   public bool IsOpposite(in Direction3D other, Angle angularTolerance)
   public bool IsParallel(in Direction3D other, Angle angularTolerance)
@@ -1229,7 +1229,7 @@ public readonly struct Kerf.Geometry.Point2D : IEquatable<Point2D>
   public Point2D WithY(double y)
   public Vector2 ToVector2()
   public bool Equals(Point2D other)
-  public bool IsEqual(in Point2D other, double linearTolerance)
+  public bool IsNear(in Point2D other, double tolerance)
   public double DistanceSquaredTo(in Point2D other)
   public double DistanceTo(in Point2D other)
   public override bool Equals(object? obj)
@@ -1261,7 +1261,7 @@ public readonly struct Kerf.Geometry.Point3D : IEquatable<Point3D>, IGeometry
   public Point3D WithZ(double z)
   public Vector3 ToVector3()
   public bool Equals(Point3D other)
-  public bool IsEqual(in Point3D other, double linearTolerance)
+  public bool IsNear(in Point3D other, double tolerance)
   public double DistanceSquaredTo(in Point3D other)
   public double DistanceTo(in Point3D other)
   public override bool Equals(object? obj)
@@ -1531,7 +1531,7 @@ public readonly struct Kerf.Geometry.Vector2D : IEquatable<Vector2D>
   public Vector2D WithX(double x)
   public Vector2D WithY(double y)
   public bool Equals(Vector2D other)
-  public bool IsEqual(in Vector2D other, double linearTolerance, Angle angularTolerance)
+  public bool IsNear(in Vector2D other, double tolerance)
   public bool IsNormal(in Vector2D other, Angle angularTolerance)
   public bool IsOpposite(in Vector2D other, Angle angularTolerance)
   public bool IsParallel(in Vector2D other, Angle angularTolerance)
@@ -1591,7 +1591,7 @@ public readonly struct Kerf.Geometry.Vector3D : IEquatable<Vector3D>
   public Vector3D WithY(double y)
   public Vector3D WithZ(double z)
   public bool Equals(Vector3D other)
-  public bool IsEqual(in Vector3D other, double linearTolerance, Angle angularTolerance)
+  public bool IsNear(in Vector3D other, double tolerance)
   public bool IsNormal(in Vector3D other, Angle angularTolerance)
   public bool IsOpposite(in Vector3D other, Angle angularTolerance)
   public bool IsParallel(in Vector3D other, Angle angularTolerance)
@@ -2450,6 +2450,7 @@ public static class Kerf.Geometry.GeometryDiagnostics
   public static DiagnosticCode IntersectionFailed { get; }
   public static DiagnosticCode NotConnected { get; }
   public static DiagnosticCode TangentsFailed { get; }
+  public static DiagnosticCode WalkAtBound { get; }
 public static class Kerf.Geometry.GeometryOperations
   public static Curve3D ToCurve3D(this Curve2D curve, in Plane3D plane)
   public static ImmutableArray<CurveFrame> Frames(this EdgeCurve curve, ReadOnlySpan<double> parameters, CurveFrameMode law = CurveFrameMode.Frenet)

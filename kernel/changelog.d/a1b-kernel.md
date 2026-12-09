@@ -6,7 +6,7 @@
   and `Result<Point3D>`; `Bounds`, `OrientedBounds`, `Intersect` (a line), `Classify`, `ClassifyPoint`,
   `FaceParameterClassifier.Classify`, `ParameterAtLength` (on `Curve3D`, `EdgeCurve` and `WireCurve`), `Face.ToSurface`,
   `Wire.OrderedEdges`, `Wire.ToCurve`, `FilletRadiusBound`, `ChamferDistanceBound`, `OpenBoundaries`, `ConnectEdges` and
-  `ModelNode.ToShape` return a result of what they returned. Read `.Value` for the old behaviour, now an
+  `ModelNode.ToShape` return a result of what they returned. Read `.Value` for the old behavior, now an
   `InvalidOperationException` carrying the failure's code: **a caller that caught `ArithmeticException` (an unconfirmed
   measure) catches nothing now and must read the result.** `python kernel/tools/kerf-rename/a1bk-lane.py <solution>`
   brings code up to them where the build flags it.
@@ -19,7 +19,7 @@
   and `CheckFaces` return it as their error.
 - **Operations that returned a result and could still throw one now fail with it** (decision 42003): a Boolean whose
   spheres were turned and whose volume couldn't be confirmed; an offset, thickening or hollow whose check met a face's
-  centre or a point it couldn't have; `Fillet2D` and `Chamfer2D` an edge's length; `Measure`, `IsOnFace`, `Extrude`,
+  center or a point it couldn't have; `Fillet2D` and `Chamfer2D` an edge's length; `Measure`, `IsOnFace`, `Extrude`,
   `Sweep`, `Partition`, a mesh made a solid, and the STL, glTF, 3MF and OBJ writers and glTF's reader, a fit kept past its
   tolerance (now a warning); so too the Booleans' check of their result's tolerance, `RetryWithSpheresTurned` and
   `Step.Write`'s assembly tree, which ran outside their scopes. `InexactFits.Watched` and the operations' boundaries catch

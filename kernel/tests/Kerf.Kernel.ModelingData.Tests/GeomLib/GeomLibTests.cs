@@ -574,7 +574,7 @@ public class GeomLibTests
     {
         Direction3D aNorm = new();
         Assert.Equal(0, global::Kerf.Engine.Geometry.Library.GeomLib.NormEstim(new PlaneSurface(new CoordinateSystem()), new Point2D(1, 2), 1e-7, ref aNorm));
-        Assert.True(aNorm.IsEqual(new Direction3D(0, 0, 1), Angle.FromRadians(1e-15)));
+        Assert.True(aNorm.IsNear(new Direction3D(0, 0, 1), Angle.FromRadians(1e-15)));
 
         // The pole of a sphere: from D2
         SphericalSurface aSphere = new(new CoordinateSystem(), 2.0);

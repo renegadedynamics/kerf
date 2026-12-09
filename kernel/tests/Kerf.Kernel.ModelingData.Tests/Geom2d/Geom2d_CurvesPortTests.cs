@@ -187,7 +187,7 @@ public class Geom2d_CurvesPortTest
         Curve2D aReversed = aCircle.Reversed();
         Assert.False(aReversed.IsFrozen);
         Assert.True(aCircle.Frame.YDirection.IsOpposite(((CircleCurve2D)aReversed).Frame.YDirection, Angle.FromRadians(1e-12)));
-        Assert.True(aCircle.Frame.YDirection.IsEqual(new Direction2D(0, 1), Angle.FromRadians(1e-12)));
+        Assert.True(aCircle.Frame.YDirection.IsNear(new Direction2D(0, 1), Angle.FromRadians(1e-12)));
     }
 
     [Fact]

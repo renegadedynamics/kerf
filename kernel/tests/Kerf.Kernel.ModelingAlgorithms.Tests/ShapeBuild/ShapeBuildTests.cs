@@ -97,7 +97,7 @@ public class ShapeBuildTests
         PlaneSurface aP = ShapeBuildBuilder.PlaneXOY();
         Assert.Same(aP, ShapeBuildBuilder.PlaneXOY());
         Assert.True(aP.IsFrozen);
-        Assert.True(aP.Axis.Direction.IsEqual(new Direction3D(0, 0, 1), Angle.FromRadians(0)));
+        Assert.True(aP.Axis.Direction.IsNear(new Direction3D(0, 0, 1), Angle.FromRadians(0)));
         Assert.Equal(0.0, aP.Origin.Z);
     }
 

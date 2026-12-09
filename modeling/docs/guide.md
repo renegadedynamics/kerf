@@ -1810,10 +1810,11 @@ Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                        
 - **`Shape` is ambiguous** if another library you use has one: Kerf's is `Kerf.Topology.Shape`.
 - **Points and vectors are different types.** `new Point3D(x, y, z)` for a position, `new Vector3D(x, y, z)` for an
   offset or direction; tuples don't convert.
-- **`==` on points, placements, frames and axes is exact.** `a.IsNear(b)` compares them rounded to five decimal places
-  (as build123d's `==` did): a rounding key, not a tolerance, so 1.0000049999 and 1.0000050001 aren't near. For a
-  tolerance, use the kernel's `IsEqual(other, tolerance)` on points and directions. `PlacementComparer.Near` keys a set or
-  a dictionary of placements by `IsNear`.
+- **`==` on points, placements, frames and axes is exact.** `a.IsNear(b)` is the tolerant test: positions within a
+  distance (`Constants.NearTolerance`, 1e-5, or the tolerance given), directions within an angle
+  (`Constants.NearAngularTolerance`, 1e-5 radians), so 1.0000049999 and 1.0000050001 are near. It isn't an equality and
+  can't key a set: `PointComparer.Rounded` and `PlacementComparer.Rounded` key a set or a dictionary by the components
+  rounded to five decimal places.
 - **A fillet, chamfer or draft takes its part first:** `Fillet(part, edges, r)`. The forms without it, which found the
   part from where the edges were selected and failed once a LINQ step had lost that, are gone in 0.10.
 - **Edges, faces or vertices from another copy of the part.** A selection belongs to the shape it was taken from: an

@@ -16,8 +16,8 @@ public class GeometryOperationTests
         TrimmedCurve3D arc = TrimmedCurve3D.ArcThrough(new(0, 0, 0), new(5, 5, 0), new(10, 0, 0)).Value;
         Assert.Equal(CurveKind.Circle, arc.Kind);
         Assert.Equal(5, ((CircleCurve3D)arc.BasisCurve).Radius, 9);
-        Assert.True(arc.StartPoint.IsEqual(new Point3D(0, 0, 0), 1e-9));
-        Assert.True(arc.EndPoint.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        Assert.True(arc.StartPoint.IsNear(new Point3D(0, 0, 0), 1e-9));
+        Assert.True(arc.EndPoint.IsNear(new Point3D(10, 0, 0), 1e-9));
         Assert.True(GeometryOperations.ArcThrough(new(0, 0, 0), new(5, 5, 0), new(10, 0, 0)).IsSuccess);
     }
 
@@ -36,7 +36,7 @@ public class GeometryOperationTests
     {
         var circle = new Circle3D(Frame3D.XY, 2);
         TrimmedCurve3D quarter = TrimmedCurve3D.Arc(circle, Angle.FromRadians(0), Angle.FromRadians(Math.PI / 2)).Value;
-        Assert.True(quarter.EndPoint.IsEqual(new Point3D(0, 2, 0), 1e-9));
+        Assert.True(quarter.EndPoint.IsNear(new Point3D(0, 2, 0), 1e-9));
         TrimmedCurve3D ellipse = TrimmedCurve3D.Arc(new Ellipse3D(Frame3D.XY, 3, 1), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value;
         Assert.Equal(CurveKind.Ellipse, ellipse.Kind);
         TrimmedCurve3D segment = TrimmedCurve3D.Segment(Point3D.Origin, new Point3D(3, 4, 0)).Value;
@@ -91,7 +91,7 @@ public class GeometryOperationTests
         TrimmedCurve3D b = TrimmedCurve3D.Segment(new(1, 0, 0), new(1, 1, 0)).Value;
         TrimmedCurve3D far = TrimmedCurve3D.Segment(new(5, 5, 0), new(6, 5, 0)).Value;
         BSplineCurve3D joined = BSplineCurve3D.Join([a, b]).Value;
-        Assert.True(joined.EndPoint.IsEqual(new Point3D(1, 1, 0), 1e-9));
+        Assert.True(joined.EndPoint.IsNear(new Point3D(1, 1, 0), 1e-9));
         var gap = BSplineCurve3D.Join([a, far]);
         Assert.Equal(GeometryDiagnostics.NotConnected, gap.Error!.Code);
         KernelAssert.Throws<ArgumentException>(() => BSplineCurve3D.Join([]));
@@ -108,7 +108,7 @@ public class GeometryOperationTests
 
         Curve2D flat = circle.ToCurve2D(XY).Value;
         Curve3D back = flat.ToCurve3D(XY);
-        Assert.True(back.Evaluate(0).IsEqual(circle.Evaluate(0), 1e-12));
+        Assert.True(back.Evaluate(0).IsNear(circle.Evaluate(0), 1e-12));
     }
 
     [Fact]

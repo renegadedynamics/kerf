@@ -42,7 +42,7 @@ public class TurnedSpheresTests
             Assert.Single(face.SubShapes<Edge>().Where(e => !Tool.Degenerated(e)).Select(e => (Shape)e).Distinct(ShapeHasher.Instance));
             Assert.Contains(history.Modified(before.SubShapes<Face>().Single()), f => f.IsSame(face));
         }
-        Assert.True(Axis(arguments[0]).IsEqual(Axis(tools[0]), Angle.FromRadians(0)));
+        Assert.True(Axis(arguments[0]).IsNear(Axis(tools[0]), Angle.FromRadians(0)));
     }
 
     // A sphere cut by a plane, its face bounded by the plane's circle: the circle is cut where the new seam crosses it, the face

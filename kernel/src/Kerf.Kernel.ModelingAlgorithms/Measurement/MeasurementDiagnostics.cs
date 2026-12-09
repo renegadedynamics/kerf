@@ -8,7 +8,7 @@ namespace Kerf.Measurement;
 public static class MeasurementDiagnostics
 {
     /// <summary>
-    /// The code of an area, volume or centre that couldn't be confirmed to the precision asked for:
+    /// The code of an area, volume or center that couldn't be confirmed to the precision asked for:
     /// <c>measurement.accuracy-unconfirmed</c> (decision 2460). The message names the face and why.
     /// </summary>
     public static DiagnosticCode AccuracyUnconfirmed { get; } = new("measurement.accuracy-unconfirmed");

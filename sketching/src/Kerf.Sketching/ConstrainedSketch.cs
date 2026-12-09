@@ -647,7 +647,7 @@ public sealed partial class ConstrainedSketch
 
     /// <summary>
     /// A sketch where the dimension <paramref name="id"/> (a distance, length, radius or diameter) drives, with the value
-    /// <paramref name="value"/> in millimetres; or where the <see cref="Offset"/> <paramref name="id"/> has that distance.
+    /// <paramref name="value"/> in millimeters; or where the <see cref="Offset"/> <paramref name="id"/> has that distance.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="id"/> isn't a dimension or an offset, or is an angle's (give an <see cref="Kerf.Geometry.Angle"/>).</exception>
     public ConstrainedSketch WithValue(string id, double value)
@@ -670,7 +670,7 @@ public sealed partial class ConstrainedSketch
     {
         var constraint = Constraint(id);
         if (!constraint.IsAngular)
-            throw new ArgumentException($"'{id}' is a {constraint.Kind} constraint, not an angle: give a number of millimetres.", nameof(id));
+            throw new ArgumentException($"'{id}' is a {constraint.Kind} constraint, not an angle: give a number of millimeters.", nameof(id));
         return WithNumber(constraint, angle.Degrees);
     }
 

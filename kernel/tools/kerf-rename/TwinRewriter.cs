@@ -369,7 +369,7 @@ internal static class TwinRewriter
                         string? held = model.GetSymbolInfo(equality, ct).Symbol is IMethodSymbol { ContainingType: var opType } && TwinIn(opType) is { } t ? t
                             : TwinIn(model.GetTypeInfo(equality.Left, ct).Type) ?? TwinIn(model.GetTypeInfo(equality.Right, ct).Type);
                         if (held is not null && equality.Right is not LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression })
-                            Notice(equality, $"== on {held}: rounded before, exact after (IsNear keeps the rounding)");
+                            Notice(equality, $"== on {held}: rounded before, exact after (IsNear is the tolerant test, a distance and an angle)");
                         break;
                     }
 
@@ -412,7 +412,7 @@ internal static class TwinRewriter
                     case BaseObjectCreationExpressionSyntax or CollectionExpressionSyntax when model.GetTypeInfo(node, ct).ConvertedType is INamedTypeSymbol { IsGenericType: true } made
                                                                                            && made.Name is "HashSet" or "Dictionary" or "ConcurrentDictionary" or "SortedSet" or "SortedDictionary" or "ImmutableHashSet" or "ImmutableDictionary" or "FrozenSet" or "FrozenDictionary"
                                                                                            && TwinIn(made.TypeArguments[0]) is { } key:
-                        Notice(node, $"{made.Name} keyed by {key}: rounded before, exact after (PlacementComparer.Near keeps the rounding)");
+                        Notice(node, $"{made.Name} keyed by {key}: rounded before, exact after (PlacementComparer.Rounded keeps the rounding)");
                         break;
                     case CastExpressionSyntax cast when IsTwin(model.GetTypeInfo(cast.Type, ct).Type):
                         Notice(cast, "a cast to a merged type: an enum's numbers aren't EulerSequence's; a conversion may not exist");

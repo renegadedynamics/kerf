@@ -15,7 +15,7 @@ public class PlacementScriptTests
 
     private static void Near(Point3D expected, Point3D actual) => Assert.True(expected.DistanceTo(actual) < 1e-12, $"{expected} != {actual}");
 
-    private static void Near(Direction3D expected, Direction3D actual) => Assert.True(expected.IsEqual(actual, Angle.FromRadians(1e-12)), $"{expected} != {actual}");
+    private static void Near(Direction3D expected, Direction3D actual) => Assert.True(expected.IsNear(actual, Angle.FromRadians(1e-12)), $"{expected} != {actual}");
 
     [Fact]
     public void The_factories_read_as_a_script_with_using_static()

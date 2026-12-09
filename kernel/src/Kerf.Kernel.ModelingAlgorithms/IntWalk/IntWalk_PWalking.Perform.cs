@@ -1,6 +1,7 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 1992-1999 Matra Datavision; 1999-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Intersection.Implicit;
@@ -1071,6 +1072,187 @@ internal partial class PWalking
             } // 009 end processing line (else if myIntersectionOn2S.IsDone())
         } // 010 end if first departure point allows marching  while (!Arrive)
 
+        // Kerf: a walk stopped by the bound on its points is cut to its first round, closed, where it is retracing its own start,
+        // and said either way (decision 51003, placeholder)
+        if (rejectIndex >= rejectIndexMAX && !_close)
+        {
+            WalkBounds.Report(CutToFirstRound());
+        }
         _done = true;
+    }
+
+    /// <summary>
+    /// Kerf: where the walk, stopped by its bound of points, is retracing its own start, it is cut there and closed on its first
+    /// point, as the walk closes a line it sees close; true if it was (decision 51003, placeholder). OCCT's walk closes a line
+    /// where it comes back within 1e-7 of its first point or the parameters say so (TestArret); along the closed line where two
+    /// B-spline sides of lofts of 12 sections 0.5 apart cross, 45.6 long, neither happened, and the walk went round 47.7 times,
+    /// to its bound of 250,000 points: a line 2,175.7 long, its curve 17,952 poles, which every step after it measured and
+    /// projected on at its resolution of 1e-18, for 100 s each time the Boolean was made.
+    /// </summary>
+    /// <remarks>
+    /// Only the walk's first pass back near its first point (within its longest step) that runs the way the line's first
+    /// step does is judged, at its step nearest the first point; where that isn't retracing the start the walk is kept,
+    /// never cut on a later round (the re-review's N1). It counts as a return to the start (review 1's F2) only where,
+    /// after the walk has gone more than four of its longest steps from its first point, that step (a chord between two of
+    /// its points) passes the first point within a tenth of itself (or ten times the walk's 3D tolerance, where that is
+    /// more); the parameters on both surfaces interpolated there are the first point's to within half that step's own,
+    /// unwrapped across a seam, and the surface's parameter resolution of that distance, modulo a period (the re-review's
+    /// N2: a parameter constant along the step, as on an isoline, still matches); the step runs the way the line's first
+    /// step does (their directions' cosine over 0.9); and the walk's next five points each lie on one of the line's first
+    /// twenty steps, within a tenth of that step or the same distance. A tenth of the step, not of the walk's longest: its
+    /// steps shrink where the line turns sharply, and the walk's chords there stand off the line by their sag and the
+    /// walk's error. The 12-section lofts' walk passes its first point at 1.8e-6 on its first round, the step 6e-5 long,
+    /// its next points 5e-8 to 8.4e-5 from the start's steps, which turn sharply there; review 1's lofts of 14 at a wall of
+    /// 0.3 and a wobble of 1.7 at 1.16e-5 on a step of 4.4e-4 (its tolerance 3e-7: ten times that would take the third
+    /// round, a curve three times round). Anywhere else (a branch of the line passing near its start, a helix's next turn)
+    /// the line is kept as OCCT keeps it.
+    /// </remarks>
+    private bool CutToFirstRound()
+    {
+        const int Retraced = 5, Start = 20;
+        int count = _line.PointCount;
+        if (count < Start + Retraced + 2)
+        {
+            return false;
+        }
+        SurfaceAdaptorBase s1 = _intersectionOn2S.Function().AuxillarSurface1();
+        SurfaceAdaptorBase s2 = _intersectionOn2S.Function().AuxillarSurface2();
+        Span<double> periods = [
+            HSurfaceTool.IsUPeriodic(s1) ? HSurfaceTool.UPeriod(s1) : 0.0, HSurfaceTool.IsVPeriodic(s1) ? HSurfaceTool.VPeriod(s1) : 0.0,
+            HSurfaceTool.IsUPeriodic(s2) ? HSurfaceTool.UPeriod(s2) : 0.0, HSurfaceTool.IsVPeriodic(s2) ? HSurfaceTool.VPeriod(s2) : 0.0];
+        Point3D first = _line.Value(1).Value();
+        Vector3D firstWay = new(first, _line.Value(2).Value());
+        double longest = 0.0;
+        for (int i = 2; i <= count; i++)
+        {
+            longest = Math.Max(longest, _line.Value(i).Value().DistanceTo(_line.Value(i - 1).Value()));
+        }
+        if (longest <= 0.0 || firstWay.Magnitude <= 0.0)
+        {
+            return false;
+        }
+        Span<double> p0 = stackalloc double[4], pa = stackalloc double[4], pb = stackalloc double[4];
+        Params(_line.Value(1), p0);
+        bool away = false;
+        for (int i = 2; i <= count - Retraced; i++)
+        {
+            if (!away)
+            {
+                away = _line.Value(i).Value().DistanceTo(first) > 4.0 * longest;
+                continue;
+            }
+            if (_line.Value(i).Value().DistanceTo(first) > longest && _line.Value(i - 1).Value().DistanceTo(first) > longest)
+            {
+                continue;
+            }
+            // A pass near the first point: its steps while the walk stays within its longest step of it. Its step nearest the
+            // first point among those running the way the line's first step does is the return; a pass with none runs some
+            // other way (a branch crossing the start) and is passed over. Only the first pass that runs the right way is
+            // judged: where it isn't retracing the start, the walk is kept, never cut on a later round (the re-review's N1)
+            int nearestStep = 0;
+            double nearestDistance = double.MaxValue, nearestT = 0.0;
+            int end = i;
+            for (; end <= count - Retraced; end++)
+            {
+                Point3D a = _line.Value(end - 1).Value(), b = _line.Value(end).Value();
+                if (b.DistanceTo(first) > longest && a.DistanceTo(first) > longest)
+                {
+                    break;
+                }
+                Vector3D step = new(a, b);
+                double length = step.Magnitude;
+                if (length <= 0.0 || step.Dot(firstWay) <= 0.9 * length * firstWay.Magnitude)
+                {
+                    continue;
+                }
+                double t = Math.Clamp(new Vector3D(a, first).Dot(step) / (length * length), 0.0, 1.0);
+                double d = first.DistanceTo(new Point3D(a.X + (t * step.X), a.Y + (t * step.Y), a.Z + (t * step.Z)));
+                if (d < nearestDistance)
+                {
+                    (nearestStep, nearestDistance, nearestT) = (end, d, t);
+                }
+            }
+            if (nearestStep == 0)
+            {
+                i = end;
+                continue;
+            }
+            return Closes(nearestStep, nearestDistance, nearestT, p0, pa, pb, periods);
+        }
+        return false;
+
+        // Whether the pass's step at index closes the line on its first point, and if so the line cut there and closed
+        bool Closes(int index, double distance, double t, Span<double> p0, Span<double> pa, Span<double> pb, Span<double> periods)
+        {
+            double length = _line.Value(index).Value().DistanceTo(_line.Value(index - 1).Value());
+            double tolerance = Math.Max(0.1 * length, 10.0 * _tolconf);
+            if (distance > tolerance)
+            {
+                return false;
+            }
+            // The parameters on both surfaces there, the first point's to within half the step's own (the step unwrapped across
+            // a periodic seam) and each surface's parameter resolution of the tolerance, modulo their periods (the re-review's N2)
+            Params(_line.Value(index - 1), pa);
+            Params(_line.Value(index), pb);
+            for (int k = 0; k < 4; k++)
+            {
+                double step = pb[k] - pa[k];
+                if (periods[k] > 0.0)
+                {
+                    step = Math.IEEERemainder(step, periods[k]);
+                }
+                double d = pa[k] + (t * step) - p0[k];
+                if (periods[k] > 0.0)
+                {
+                    d = Math.IEEERemainder(d, periods[k]);
+                }
+                if (Math.Abs(d) > (0.5 * Math.Abs(step)) + Resolution(k, tolerance))
+                {
+                    return false;
+                }
+            }
+            // The next points retrace the line's start
+            for (int j = index; j < index + Retraced; j++)
+            {
+                Point3D q = _line.Value(j).Value();
+                bool onStart = false;
+                for (int k = 2; k <= Start && !onStart; k++)
+                {
+                    Point3D ka = _line.Value(k - 1).Value(), kb = _line.Value(k).Value();
+                    onStart = DistanceToChord(q, ka, kb) <= Math.Max(tolerance, 0.1 * ka.DistanceTo(kb));
+                }
+                if (!onStart)
+                {
+                    return false;
+                }
+            }
+            _ = _line.Split(index);
+            _tangentIdx = Math.Min(_tangentIdx, _line.PointCount);
+            AddAPoint(_line.Value(1));
+            _close = true;
+            return true;
+        }
+
+        double Resolution(int k, double tolerance) => k switch
+        {
+            0 => HSurfaceTool.UResolution(s1, tolerance),
+            1 => HSurfaceTool.VResolution(s1, tolerance),
+            2 => HSurfaceTool.UResolution(s2, tolerance),
+            _ => HSurfaceTool.VResolution(s2, tolerance),
+        };
+
+        static void Params(in PntOn2S point, Span<double> into)
+        {
+            point.Parameters(out double u1, out double v1, out double u2, out double v2);
+            (into[0], into[1], into[2], into[3]) = (u1, v1, u2, v2);
+        }
+
+        static double DistanceToChord(in Point3D p, in Point3D a, in Point3D b)
+        {
+            Vector3D ab = new(a, b);
+            double l2 = ab.Dot(ab);
+            double t = l2 > 0.0 ? Math.Clamp(new Vector3D(a, p).Dot(ab) / l2, 0.0, 1.0) : 0.0;
+            return p.DistanceTo(new Point3D(a.X + (t * ab.X), a.Y + (t * ab.Y), a.Z + (t * ab.Z)));
+        }
     }
 }

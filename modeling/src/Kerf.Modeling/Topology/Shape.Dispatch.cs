@@ -13,7 +13,8 @@ public static partial class ShapeExtensions
         /// pieces are separate solids and their volumes sum, overlapping, apart or one inside another, as solids in a compound
         /// do (a Boolean decides what overlaps); within one mesh they are one object's, and may not overlap or nest facing the
         /// same way. Inward pieces are cavities of the smallest piece holding them. A mesh with a hole has no volume, and this
-        /// throws <see cref="ModelingException"/> with <c>mesh.open</c>.
+        /// throws <see cref="ModelingException"/> with <c>mesh.open</c>. A solid moved or turned (not mirrored) has its original's
+        /// volume, measured once, which can differ in the last digits from measuring the copy where it is (kernel decision 55101).
         /// </summary>
         public double Volume => VolumeOf(self.AsShape());
 

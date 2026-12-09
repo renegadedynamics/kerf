@@ -32,11 +32,11 @@ public static partial class SketchingDiagnostics
 
 /// <summary>A dimension's value, measured on the solved geometry: a distance or an angle, the other null.</summary>
 /// <param name="Id">The dimension's id.</param>
-/// <param name="Distance">A distance, length, radius or diameter in millimetres (never negative); null for an angle.</param>
+/// <param name="Distance">A distance, length, radius or diameter in millimeters (never negative); null for an angle.</param>
 /// <param name="Angle">An angle, in (-180°, 180°], or a sweep, in [0°, 360°), held in degrees as the solver measures it; null for a distance.</param>
 public sealed record SketchMeasure(string Id, double? Distance, Kerf.Geometry.Angle? Angle)
 {
-    // The solver's number for a constraint: degrees for an angle's, millimetres otherwise
+    // The solver's number for a constraint: degrees for an angle's, millimeters otherwise
     internal static SketchMeasure Of(SketchConstraint constraint, double value)
         => constraint.IsAngular ? new(constraint.Id, null, Kerf.Geometry.Angle.FromDegrees(value)) : new(constraint.Id, value, null);
 }
@@ -213,7 +213,7 @@ public sealed partial class SketchSolution
     // Kerf.Modeling's degrees to radians (its Constants.DegToRad), as the factory multiplied by it
     private const double DegToRad = Math.PI / 180.0;
 
-    // The ellipse in the plane at the centre with its x axis along the major axis, turned a quarter turn where the minor
+    // The ellipse in the plane at the center with its x axis along the major axis, turned a quarter turn where the minor
     // radius is the larger (Ellipse3D.FromRadii); an arc from its start's parameter to its
     // end's, counter-clockwise, the parameter of P being the angle of (X/a, Y/b), X and Y its coordinates along the axes.
     // Before D3 this was Kerf.Modeling's Edge.MakeEllipse, which D3 deleted (decision 52003): the same steps, in the

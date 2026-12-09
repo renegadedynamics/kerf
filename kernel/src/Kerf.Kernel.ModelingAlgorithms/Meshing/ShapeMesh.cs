@@ -14,7 +14,7 @@ public sealed record MeshOptions
 
     /// <summary>The largest distance between the mesh and the surface, in model units (or relative to each edge's
     /// size with <see cref="IsRelative"/>); null (the default) for the caller's default: the kernel's 0.001, or the
-    /// modelling layer's, in proportion to the shape.</summary>
+    /// modeling layer's, in proportion to the shape.</summary>
     public double? LinearDeflection
     {
         get;
@@ -22,7 +22,7 @@ public sealed record MeshOptions
     }
 
     /// <summary>The largest angle between neighbouring facets; null (the default) for the caller's default: the kernel's
-    /// 0.5 radians (about 28.6°), or the modelling layer's 0.2 radians (about 11.5°).</summary>
+    /// 0.5 radians (about 28.6°), or the modeling layer's 0.2 radians (about 11.5°).</summary>
     public Angle? AngularDeflection
     {
         get;

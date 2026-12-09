@@ -368,8 +368,8 @@ public class FilletSplineBendTests
     [Fact]
     public void A_torus_cut_at_a_tilt_under_its_tube_is_refused_loudly()
     {
-        // Tilted 8° through z = -1.5, the plane passes under the tube's foot on one side: ChFi3d fails on these rims at any radius
-        // (as on the base), and the limit is small but not nothing, without an exception
+        // Tilted 8° through z = -1.5, the plane passes under the tube's foot on one side. The limit is small but not nothing,
+        // 0.0554, without an exception; ChFi3d builds 0.055 and 0.06 right and fails loudly from about 0.1 up (review 4)
         var (part, rim) = TorusCut(-1.5, 8);
         Assert.InRange(part.Shape.FilletRadiusBound(rim).Value!.Value.Value, 1e-3, 0.3);
         Assert.True(Fillet(part, rim, 0.3).IsFailure);

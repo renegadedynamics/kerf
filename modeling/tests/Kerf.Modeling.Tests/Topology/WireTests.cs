@@ -51,7 +51,11 @@ public class WireTests
         var error = ex.Diagnostics.First(d => d.Code.Value == "construction.wire-not-connected");
         Assert.True(error.TryGetValue("edge", out var index));
         Assert.Equal(1, index);
-        Assert.Contains("Wire.FromEdgesInAnyOrder", error.Message);
+        // In this layer's words, not the kernel's calls
+        Assert.EndsWith("Edge 1 doesn't meet the wire of edge 0: its ends, at (5, 0, 0) and (3, 0, 0), are 4 and 2 from the "
+                        + "wire's open ends at (0, 0, 0) and (1, 0, 0). Stitch adds this wire's edges, then the other's, each "
+                        + "meeting the wire so far; Wire.Make takes edges in any order.", error.Message);
+        Assert.DoesNotContain("FromEdges", error.Message);
         // The other way round, each edge meets the wire so far
         Assert.Equal(3, other.Stitch(self).Edges().Count);
     }

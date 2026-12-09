@@ -16,7 +16,7 @@
 #    shape's Moved/Located cast back to its type. The tree doesn't compile after it (R2's merge brings the survivors').
 # Then merge R2 as the README's "A lane, Swarf or Bento before R2" says: three ways, against the merge-base rewritten by this
 # same script, leaving out what R2 deleted; build with warnings as errors; and do the hand work both reports list, above all
-# every equality on the merged types (rounded before, exact after: IsNear or PlacementComparer.Near keeps the rounding).
+# every equality on the merged types (rounded before, exact after: IsNear is the tolerant test, PlacementComparer.Rounded keeps the rounding).
 set -eu
 top="$(git rev-parse --show-toplevel)"
 cd "$top"

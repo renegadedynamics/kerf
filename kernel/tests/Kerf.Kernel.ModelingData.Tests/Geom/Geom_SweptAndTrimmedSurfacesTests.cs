@@ -47,20 +47,20 @@ public class Geom_SweptAndTrimmedSurfacesTests
         S.D3(U, V, out Point3D P, out Vector3D D1U, out Vector3D D1V, out Vector3D D2U, out Vector3D D2V, out Vector3D D2UV,
              out Vector3D D3U, out Vector3D D3V, out Vector3D D3UUV, out Vector3D D3UVV);
         Assert.Equal(P, S.Value(U, V));
-        Assert.True(S.DN(U, V, 1, 0).IsEqual(D1U, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(S.DN(U, V, 0, 1).IsEqual(D1V, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(S.DN(U, V, 2, 0).IsEqual(D2U, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(S.DN(U, V, 0, 2).IsEqual(D2V, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(S.DN(U, V, 1, 1).IsEqual(D2UV, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(S.DN(U, V, 3, 0).IsEqual(D3U, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(S.DN(U, V, 0, 3).IsEqual(D3V, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(S.DN(U, V, 2, 1).IsEqual(D3UUV, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(S.DN(U, V, 1, 2).IsEqual(D3UVV, 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(S.DN(U, V, 1, 0).IsEqual(D1U, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(S.DN(U, V, 0, 1).IsEqual(D1V, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(S.DN(U, V, 2, 0).IsEqual(D2U, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(S.DN(U, V, 0, 2).IsEqual(D2V, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(S.DN(U, V, 1, 1).IsEqual(D2UV, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(S.DN(U, V, 3, 0).IsEqual(D3U, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(S.DN(U, V, 0, 3).IsEqual(D3V, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(S.DN(U, V, 2, 1).IsEqual(D3UUV, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(S.DN(U, V, 1, 2).IsEqual(D3UVV, 1e-12, Angle.FromRadians(1e-12).Radians));
         // The fourth U derivative is the first one's opposite's opposite: back to the radial vector
-        Assert.True(S.DN(U, V, 4, 0).IsEqual(new Vector3D(new Point3D(0, 0, P.Z), P), 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(S.DN(U, V, 4, 0).IsEqual(new Vector3D(new Point3D(0, 0, P.Z), P), 1e-12, Angle.FromRadians(1e-12).Radians));
         double h = 1e-6;
-        Assert.True((new Vector3D(S.Value(U - h, V), S.Value(U + h, V)) / (2 * h)).IsEqual(D1U, 1e-6, Angle.FromRadians(1e-6)));
-        Assert.True((new Vector3D(S.Value(U, V - h), S.Value(U, V + h)) / (2 * h)).IsEqual(D1V, 1e-6, Angle.FromRadians(1e-6)));
+        Assert.True((new Vector3D(S.Value(U - h, V), S.Value(U + h, V)) / (2 * h)).IsEqual(D1U, 1e-6, Angle.FromRadians(1e-6).Radians));
+        Assert.True((new Vector3D(S.Value(U, V - h), S.Value(U, V + h)) / (2 * h)).IsEqual(D1V, 1e-6, Angle.FromRadians(1e-6).Radians));
         EngineAssert.Throws<UndefinedDerivative3DException>(() => S.DN(U, V, 0, 0));
     }
 
@@ -81,7 +81,7 @@ public class Geom_SweptAndTrimmedSurfacesTests
         // The V iso-curve: the circle described by the basis curve's point, centred on the axis
         CircleCurve3D aVIso = Assert.IsType<CircleCurve3D>(S.VIsoCurve(0.5));
         Assert.True(aVIso.Origin.IsEqual(new Point3D(0, 0, Circle().Value(0.5).Z), 1e-15));
-        Assert.True(aVIso.Axis.Direction.IsEqual(S.Axis.Direction, Angle.FromRadians(0.0)));
+        Assert.True(aVIso.Axis.Direction.IsNear(S.Axis.Direction, Angle.FromRadians(0.0)));
         foreach (double U in new[] { 0.0, 0.8, 4.0 })
         {
             Assert.True(aVIso.Value(U).IsEqual(S.Value(U, 0.5), 1e-12));
@@ -118,7 +118,7 @@ public class Geom_SweptAndTrimmedSurfacesTests
         foreach ((double U, double V) in new[] { (0.3, 0.2), (2.0, -4.1), (5.5, 0.9) })
         {
             Assert.True(S.Value(U, V).IsEqual(aCyl.Value(U, V), 1e-12));
-            Assert.True(S.DN(U, V, 2, 0).IsEqual(aCyl.DN(U, V, 2, 0), 1e-12, Angle.FromRadians(1e-12)));
+            Assert.True(S.DN(U, V, 2, 0).IsEqual(aCyl.DN(U, V, 2, 0), 1e-12, Angle.FromRadians(1e-12).Radians));
         }
         Assert.True(S.IsUClosed && S.IsUPeriodic && !S.IsVClosed && !S.IsVPeriodic);
         Assert.Equal(new Vector3D(0, 0, 1), S.DN(1, 1, 0, 1));

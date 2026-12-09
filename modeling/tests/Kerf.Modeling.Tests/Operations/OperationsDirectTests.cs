@@ -585,9 +585,9 @@ public class OperationsDirectTests
     }
 
     [Fact]
-    public void Near_points_compare_equal_with_equal_hashes()
+    public void Rounded_points_compare_equal_with_equal_hashes()
     {
-        PointComparer near = PointComparer.Near;
+        PointComparer near = PointComparer.Rounded;
         var a = new Point3D(1, 2, 3);
         var b = new Point3D(1 + 1e-9, 2, 3);
         Assert.True(near.Equals(a, b));

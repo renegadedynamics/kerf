@@ -1,6 +1,6 @@
 # Python → .NET name map
 
-**Names: [`docs/name-map/public.tsv`](../../docs/name-map/public.tsv)** (its `build123d` column), kept current by tests since 0.11 (unit R1); 0.11's renames are [`docs/name-map/renames/0.11.0.tsv`](../../docs/name-map/renames/0.11.0.tsv). This page explains the differences in behaviour and idiom.
+**Names: [`docs/name-map/public.tsv`](../../docs/name-map/public.tsv)** (its `build123d` column), kept current by tests since 0.11 (unit R1); 0.11's renames are [`docs/name-map/renames/0.11.0.tsv`](../../docs/name-map/renames/0.11.0.tsv). This page explains the differences in behavior and idiom.
 
 The port uses .NET naming: PascalCase members, properties for values, and methods for computations.
 The tables below list only names that differ in more than case. A Python member that changes the
@@ -29,7 +29,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `TOLERANCE`, `TOL` | `Constants.Tolerance`, `Constants.LooseTolerance` |
 | `VectorLike` tuples, `(x, y, z)` | `new Point3D(x, y, z)` for a position, `new Vector3D(x, y, z)` for an offset (no conversion from tuples) |
 | `Vector`, `Vector(X=…)`, `vector.X = …` | The kernel's `Point3D`, `Vector3D`, `Direction3D`, with `PointExtensions` (unit 10Q2); constructor arguments, as they are immutable |
-| `vector == other` (a tolerance) | `a.IsNear(b)`, `PointComparer.Near`; the kernel's `==` is exact |
+| `vector == other` (a tolerance) | `a.IsNear(b)` (a distance, 1e-5 by default); `PointComparer.Rounded` for sets; the kernel's `==` is exact |
 | `vector.to_pnt()`, `.to_dir()`, `.wrapped` | `ToPoint()`, `ToDirection()`, `ToVector()` (they are the kernel's values) |
 | `abs(vector)` | `vector.Magnitude` |
 | `round(vector, n)` | `vector.Round(n)` |
@@ -46,7 +46,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `Location(plane)` | `Placement.FromFrame(frame)`; `frame * shape` places a shape on it |
 | `location.position`, `.orientation` | `placement.Origin`, `placement.ToEulerAngles()` (three `Angle`s) |
 | `location.position = …`, `.orientation = …` | `WithOrigin(…)`, `WithEulerAngles(x, y, z)`; on a shape `WithPosition(…)`, `WithEulerAngles(…)` |
-| `location == other` (rounded to five places) | `placement.IsNear(other)` (`==` is exact); `PlacementComparer.Near` for sets |
+| `location == other` (rounded to five places) | `placement.IsNear(other)` (a distance and an angle; `==` is exact); `PlacementComparer.Rounded` for sets |
 | `location ** n` | `placement.Power(n)` |
 | `location.wrapped` | the placement itself; `placement.Transform` (a `Transform3D`) |
 | `RotationLike` tuples, `rotation=(x, y, z)` | `Placement.Rotation(Angle.FromDegrees(x), …)` |

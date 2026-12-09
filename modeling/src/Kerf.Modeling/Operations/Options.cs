@@ -3,9 +3,9 @@ using System.Collections.Immutable;
 
 namespace Kerf.Modeling;
 
-// The options of the modelling layer's operations with more than a few settings, in place of long lists of optional
+// The options of the modeling layer's operations with more than a few settings, in place of long lists of optional
 // parameters, as the kernel's operations take them: XxxOptions? options = null, null meaning XxxOptions.Default. Where the
-// kernel has a record for the same operation, the modelling layer's is ModelXxxOptions (rename spec V8).
+// kernel has a record for the same operation, the modeling layer's is ModelXxxOptions (rename spec V8).
 
 /// <summary>How <see cref="Operations.Extrude(IShape, double, ModelExtrudeOptions?)"/> extrudes.</summary>
 public sealed record ModelExtrudeOptions
@@ -51,7 +51,7 @@ public sealed record ModelExtrudeOptions
     /// <summary>
     /// The deviation limit a taper is built within unless a caller gives one: 0.05 mm (decision 2934, for the owner's
     /// ruling). Under K3c's lofts it let through Liberation Sans's D at size 10 and 50 (2e-3 and 1.05e-2 off) and a Bézier
-    /// arch at 20° (0.02), and refused lofts about half a millimetre off (the letters t, f and P); ruled, each of those is
+    /// arch at 20° (0.02), and refused lofts about half a millimeter off (the letters t, f and P); ruled, each of those is
     /// within 1e-7, so the limit now judges the loft a wire falls back on.
     /// </summary>
     public const double DefaultMaxTaperDeviation = 0.05;

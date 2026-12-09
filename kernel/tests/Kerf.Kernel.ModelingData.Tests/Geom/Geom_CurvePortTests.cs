@@ -236,7 +236,7 @@ public class Geom_CurvePortTests
         // An offset of an offset adds the offset vectors (-0.5 Z + 0.25 Z = 0.25 along -Z)
         var anOffsetOfOffset = new OffsetCurve3D(anOffset, 0.25, new Direction3D(0, 0, 1));
         Assert.Equal(0.25, anOffsetOfOffset.Offset, 15);
-        Assert.True(anOffsetOfOffset.Direction.IsEqual(new Direction3D(0, 0, -1), Angle.FromRadians(0.0)));
+        Assert.True(anOffsetOfOffset.Direction.IsNear(new Direction3D(0, 0, -1), Angle.FromRadians(0.0)));
         anOffset.Transform(Transform3D.Translation(new Vector3D(1, 1, 1)));
     }
 

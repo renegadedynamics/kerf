@@ -328,8 +328,8 @@ public class OptionsAndResultsTests
     {
         Point3D[] points = [new(0, 0, 0), new(1, 1, 0), new(2, 0, 0), new(3, 1, 0), new(4, 0, 0)];
         BSplineCurve3D curve = BSplineCurve3D.Approximate(points, new ApproximationOptions { Parametrization = ParametrizationKind.Centripetal }).Value;
-        Assert.True(curve.StartPoint.IsEqual(points[0], 1e-3));
-        Assert.True(curve.EndPoint.IsEqual(points[^1], 1e-3));
+        Assert.True(curve.StartPoint.IsNear(points[0], 1e-3));
+        Assert.True(curve.EndPoint.IsNear(points[^1], 1e-3));
     }
 
     [Fact]
@@ -344,7 +344,7 @@ public class OptionsAndResultsTests
         Assert.Equal(0, hits[0].V, 6);
 
         CurvePoint2D nearest = Assert.Single(new LineCurve2D(Point2D.Origin, new Direction2D(1, 0)).Project(new Point2D(3, 1)));
-        Assert.True(nearest.Point.IsEqual(new Point2D(3, 0), 1e-9));
+        Assert.True(nearest.Point.IsNear(new Point2D(3, 0), 1e-9));
     }
 
     [Fact]

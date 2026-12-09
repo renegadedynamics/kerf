@@ -117,10 +117,17 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
 
     internal readonly Xyz XYZ() => _coord;
 
-    /// <summary>True when the magnitudes differ by at most <paramref name="linearTolerance"/> and the angle between them is at most <paramref name="angularTolerance"/>. The angle isn't tested when either is no longer than <paramref name="linearTolerance"/>.</summary>
-    public readonly bool IsEqual(in Vector3D other, double linearTolerance, Angle angularTolerance)
-        => IsEqual(other, linearTolerance, angularTolerance.Radians);
+    /// <summary>
+    /// True when the two differ by at most <paramref name="tolerance"/>: the length of their difference, as for two
+    /// points. A tolerance test, not an equality (<c>==</c> is exact), so it can't key a set. Kerf.Modeling's
+    /// <c>IsNear(other)</c> gives it a default, 1e-5.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative or NaN.</exception>
+    public readonly bool IsNear(in Vector3D other, double tolerance)
+        => (this - other).Magnitude <= Tolerances.CheckedDistance(tolerance, nameof(tolerance));
 
+    // OCCT's IsEqual (the lengths within the linear tolerance, the directions within the angular one), for the engine:
+    // not public, IsNear being the one tolerant comparison (decision 53001)
     /// <summary>True when the magnitudes differ by at most <paramref name="linearTolerance"/> and the angle between them is at most <paramref name="angularTolerance"/> radians. The angle isn't tested when either is no longer than <paramref name="linearTolerance"/>.</summary>
     internal readonly bool IsEqual(in Vector3D other, double linearTolerance, double angularTolerance)
     {

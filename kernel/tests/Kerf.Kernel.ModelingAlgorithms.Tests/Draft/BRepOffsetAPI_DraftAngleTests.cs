@@ -37,7 +37,7 @@ public class BRepOffsetAPI_DraftAngleTests
                 {
                     aN = aN.Reversed();
                 }
-                if (aN.IsEqual(theNormal, Angle.FromRadians(1.0e-9)))
+                if (aN.IsNear(theNormal, Angle.FromRadians(1.0e-9)))
                 {
                     return ShapeCasts.Face(aF);
                 }

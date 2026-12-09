@@ -1600,7 +1600,7 @@ Kerf.Geometry.Direction2D.Deconstruct			member	to fill
 Kerf.Geometry.Direction2D.Dot			member	
 Kerf.Geometry.Direction2D.Equals			member	to fill
 Kerf.Geometry.Direction2D.GetHashCode			member	to fill
-Kerf.Geometry.Direction2D.IsEqual			member	
+Kerf.Geometry.Direction2D.IsNear	gp_Dir2d::IsEqual		member	NEAR: was IsEqual (decision 53001)
 Kerf.Geometry.Direction2D.IsNormal			member	
 Kerf.Geometry.Direction2D.IsOpposite			member	
 Kerf.Geometry.Direction2D.IsParallel			member	
@@ -1624,7 +1624,7 @@ Kerf.Geometry.Direction3D.Deconstruct			member	to fill
 Kerf.Geometry.Direction3D.Dot			member	
 Kerf.Geometry.Direction3D.Equals			member	to fill
 Kerf.Geometry.Direction3D.GetHashCode			member	to fill
-Kerf.Geometry.Direction3D.IsEqual			member	
+Kerf.Geometry.Direction3D.IsNear	gp_Dir::IsEqual		member	NEAR: was IsEqual (decision 53001)
 Kerf.Geometry.Direction3D.IsNormal			member	
 Kerf.Geometry.Direction3D.IsOpposite			member	
 Kerf.Geometry.Direction3D.IsParallel			member	
@@ -1909,6 +1909,7 @@ Kerf.Geometry.GeometryDiagnostics.InterpolationFailed			diagnostic	code geometry
 Kerf.Geometry.GeometryDiagnostics.IntersectionFailed			diagnostic	code geometry.intersection-failed; was Kerf.Geometry.GeometryOperations.IntersectionFailed
 Kerf.Geometry.GeometryDiagnostics.NotConnected			diagnostic	code geometry.not-connected; was Kerf.Geometry.GeometryOperations.NotConnected
 Kerf.Geometry.GeometryDiagnostics.TangentsFailed			diagnostic	code geometry.tangents-failed; was Kerf.Geometry.Tangents2D.TangentsFailed
+Kerf.Geometry.GeometryDiagnostics.WalkAtBound			diagnostic	code geometry.walk-at-bound; new (decision 51003)
 Kerf.Geometry.GeometryOperations			type	
 Kerf.Geometry.GeometryOperations.Approximate			member	
 Kerf.Geometry.GeometryOperations.Arc			member	
@@ -2361,7 +2362,7 @@ Kerf.Geometry.Point2D.DistanceSquaredTo	gp_Pnt2d::SquareDistance		member	was Ker
 Kerf.Geometry.Point2D.DistanceTo	gp_Pnt2d::Distance		member	
 Kerf.Geometry.Point2D.Equals			member	to fill
 Kerf.Geometry.Point2D.GetHashCode			member	to fill
-Kerf.Geometry.Point2D.IsEqual			member	
+Kerf.Geometry.Point2D.IsNear	gp_Pnt2d::IsEqual		member	NEAR: was IsEqual (decision 53001)
 Kerf.Geometry.Point2D.Mirrored			member	
 Kerf.Geometry.Point2D.Origin			member	
 Kerf.Geometry.Point2D.Rotated			member	
@@ -2380,7 +2381,7 @@ Kerf.Geometry.Point3D.DistanceSquaredTo	gp_Pnt::SquareDistance		member	was Kerf.
 Kerf.Geometry.Point3D.DistanceTo	gp_Pnt::Distance		member	
 Kerf.Geometry.Point3D.Equals			member	to fill
 Kerf.Geometry.Point3D.GetHashCode			member	to fill
-Kerf.Geometry.Point3D.IsEqual			member	
+Kerf.Geometry.Point3D.IsNear	gp_Pnt::IsEqual		member	NEAR: was IsEqual (decision 53001)
 Kerf.Geometry.Point3D.Mirrored			member	
 Kerf.Geometry.Point3D.Origin			member	
 Kerf.Geometry.Point3D.Rotated			member	
@@ -2752,7 +2753,7 @@ Kerf.Geometry.Vector2D.Divided			member
 Kerf.Geometry.Vector2D.Dot			member	
 Kerf.Geometry.Vector2D.Equals			member	to fill
 Kerf.Geometry.Vector2D.GetHashCode			member	to fill
-Kerf.Geometry.Vector2D.IsEqual			member	
+Kerf.Geometry.Vector2D.IsNear			member	NEAR: new, the length of the difference (decision 53001); OCCT's IsEqual is internal
 Kerf.Geometry.Vector2D.IsNormal			member	
 Kerf.Geometry.Vector2D.IsOpposite			member	
 Kerf.Geometry.Vector2D.IsParallel			member	
@@ -2789,7 +2790,7 @@ Kerf.Geometry.Vector3D.Divided			member
 Kerf.Geometry.Vector3D.Dot			member	
 Kerf.Geometry.Vector3D.Equals			member	to fill
 Kerf.Geometry.Vector3D.GetHashCode			member	to fill
-Kerf.Geometry.Vector3D.IsEqual			member	
+Kerf.Geometry.Vector3D.IsNear			member	NEAR: new, the length of the difference (decision 53001); OCCT's IsEqual is internal
 Kerf.Geometry.Vector3D.IsNormal			member	
 Kerf.Geometry.Vector3D.IsOpposite			member	
 Kerf.Geometry.Vector3D.IsParallel			member	
@@ -3288,6 +3289,8 @@ Kerf.Modeling.Cone.TopRadius		top_radius	member	b123d derived (verify)
 Kerf.Modeling.Constants			type	
 Kerf.Modeling.Constants.AngularTolerance			member	R2: new
 Kerf.Modeling.Constants.LooseTolerance		TOL	member	b123d name-map.md
+Kerf.Modeling.Constants.NearAngularTolerance			member	NEAR: new (decision 53001)
+Kerf.Modeling.Constants.NearTolerance			member	NEAR: new (decision 53001)
 Kerf.Modeling.Constants.Tolerance		TOLERANCE	member	b123d name-map.md
 Kerf.Modeling.Constants.ToleranceDigits		tolerance_digits	member	b123d derived (verify)
 Kerf.Modeling.ConstrainedArcs			type	
@@ -3924,7 +3927,7 @@ Kerf.Modeling.Part.Subtract		subtract	member	b123d derived (verify)
 Kerf.Modeling.PlacementComparer			type	R2: new
 Kerf.Modeling.PlacementComparer.Equals			member	R2: new
 Kerf.Modeling.PlacementComparer.GetHashCode			member	R2: new
-Kerf.Modeling.PlacementComparer.Near			member	R2: new
+Kerf.Modeling.PlacementComparer.Rounded			member	NEAR: was PlacementComparer.Near (R2: new)
 Kerf.Modeling.PlacementExtensions			type	R2: was Location
 Kerf.Modeling.PlacementExtensions.Intersect		intersect	member	R2: was Location.Intersect; b123d name-map.md
 Kerf.Modeling.PlacementExtensions.IsNear			member	R2: was Location.Equals
@@ -3939,7 +3942,7 @@ Kerf.Modeling.PlacementList.Placements		locations	member	R2: was LocationList.Lo
 Kerf.Modeling.PointComparer			type	
 Kerf.Modeling.PointComparer.Equals			member	to fill
 Kerf.Modeling.PointComparer.GetHashCode			member	to fill
-Kerf.Modeling.PointComparer.Near		near	member	b123d derived (verify)
+Kerf.Modeling.PointComparer.Rounded			member	NEAR: was PointComparer.Near
 Kerf.Modeling.PointExtensions			type	
 Kerf.Modeling.PointExtensions.Describe		describe	member	b123d derived (verify)
 Kerf.Modeling.PointExtensions.DistanceTo		distance_to_plane	member	b123d derived (verify); was Kerf.Modeling.PointExtensions.DistanceToPlane
@@ -4076,6 +4079,7 @@ Kerf.Modeling.Selector.NotParallelToPlane.Deconstruct			member	to fill
 Kerf.Modeling.Selector.NotParallelToPlane.Equals			member	to fill
 Kerf.Modeling.Selector.NotParallelToPlane.Frame		plane	member	R2: was Selector.NotParallelToPlane.Plane; b123d derived (verify)
 Kerf.Modeling.Selector.NotParallelToPlane.GetHashCode			member	to fill
+Kerf.Modeling.Selector.NotParallelToPlane.PlanarTolerance			member	NEAR: new (decision 53003)
 Kerf.Modeling.Selector.NotParallelToPlane.ToString			member	to fill
 Kerf.Modeling.Selector.NotParallelToPlane.Tolerance		TOLERANCE	member	b123d name-map.md
 Kerf.Modeling.Selector.OfConvexity			type	
@@ -4123,6 +4127,7 @@ Kerf.Modeling.Selector.ParallelToPlane.Deconstruct			member	to fill
 Kerf.Modeling.Selector.ParallelToPlane.Equals			member	to fill
 Kerf.Modeling.Selector.ParallelToPlane.Frame		plane	member	R2: was Selector.ParallelToPlane.Plane; b123d derived (verify)
 Kerf.Modeling.Selector.ParallelToPlane.GetHashCode			member	to fill
+Kerf.Modeling.Selector.ParallelToPlane.PlanarTolerance			member	NEAR: new (decision 53003)
 Kerf.Modeling.Selector.ParallelToPlane.ToString			member	to fill
 Kerf.Modeling.Selector.ParallelToPlane.Tolerance		TOLERANCE	member	b123d name-map.md
 Kerf.Modeling.Selector.ShapeKind		of	member	b123d derived (verify); was Kerf.Modeling.Selector.Of

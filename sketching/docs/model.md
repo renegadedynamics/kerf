@@ -212,7 +212,7 @@ what is held to a copy can move its original, and a dimension on a copy can set 
 
 **With a value, a dimension drives:** it is an equation. **Without one, it is driven:** it only measures, after the
 solve (`SketchSolution.DrivenValues`, in the order the dimensions were added), and never over-constrains.
-`WithValue(id, value)` makes a dimension drive with that value (millimetres, or an `Angle` for an angle's; a number given
+`WithValue(id, value)` makes a dimension drive with that value (millimeters, or an `Angle` for an angle's; a number given
 for an angle's is refused); `AsDriven(id)` makes it driven. `Measure(id)` on a solution measures any dimension, driving
 or driven: a `SketchMeasure` holding a `Distance` or an `Angle`. Angles are `Kerf.Geometry.Angle`, and the solver works in
 their degrees (decision 41005).

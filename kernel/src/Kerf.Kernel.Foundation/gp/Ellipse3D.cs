@@ -44,7 +44,7 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
     }
 
     /// <summary>
-    /// The ellipse centred on <paramref name="frame"/>'s origin, in its XY plane, with radius <paramref name="xRadius"/> along
+    /// The ellipse centered on <paramref name="frame"/>'s origin, in its XY plane, with radius <paramref name="xRadius"/> along
     /// its X direction and <paramref name="yRadius"/> along its Y, in either order (decision 52009): where
     /// <paramref name="yRadius"/> is the larger, the ellipse's major axis is the frame's Y, the frame turned a quarter turn
     /// about its Z axis, since an ellipse's frame has its major axis as X. An angle on it (an arc's, a point's parameter) is

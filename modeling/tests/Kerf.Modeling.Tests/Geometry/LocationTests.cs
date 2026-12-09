@@ -193,8 +193,10 @@ public class LocationTests
             for (int j = 1; j < 8; j++)
             {
                 var l1 = Placement.At(new Point3D(l0.Origin.X + 1.0 / Math.Pow(10, i), l0.Origin.Y, l0.Origin.Z), Angle.FromDegrees(l0.Orientation.X + 1.0 / Math.Pow(10, j)), Angle.FromDegrees(l0.Orientation.Y), Angle.FromDegrees(l0.Orientation.Z));
-                // The layer's equality, rounded to five places (IsNear), and its comparer agree
-                Assert.Equal(l0.IsNear(l1) ? 1 : 2, new HashSet<Placement>(PlacementComparer.Near) { l0, l1 }.Count);
+                // The rounded comparer's equality and hash agree (IsNear, a tolerance test, isn't a set's equality)
+                Assert.Equal(PlacementComparer.Rounded.Equals(l0, l1) ? 1 : 2, new HashSet<Placement>(PlacementComparer.Rounded) { l0, l1 }.Count);
+                // Near: origins within 1e-5, and turned by 10^-j degrees, within 1e-5 radians when j >= 4
+                Assert.Equal(i >= 5 && j >= 4, l0.IsNear(l1));
             }
         }
     }

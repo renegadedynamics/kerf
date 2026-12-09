@@ -24,22 +24,22 @@ public class gp_Ax3_Test
             anAx1 = anAx1.WithDirection(Constants.DX());
             // Coordinate system orientation should be preserved
             Assert.Equal(bDirect1, anAx1.IsRightHanded);
-            Assert.True(Constants.DX().IsEqual(anAx1.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+            Assert.True(Constants.DX().IsNear(anAx1.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
 
             bool bDirect2 = anAx2.IsRightHanded;
             anAx2 = anAx2.WithDirection(-Constants.DX());
             Assert.Equal(bDirect2, anAx2.IsRightHanded);
-            Assert.True((-Constants.DX()).IsEqual(anAx2.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+            Assert.True((-Constants.DX()).IsNear(anAx2.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
 
             bool bDirect3 = anAx3.IsRightHanded;
             anAx3 = anAx3.WithDirection(Constants.DX());
             Assert.Equal(bDirect3, anAx3.IsRightHanded);
-            Assert.True(Constants.DX().IsEqual(anAx3.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+            Assert.True(Constants.DX().IsNear(anAx3.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
 
             bool bDirect4 = anAx4.IsRightHanded;
             anAx4 = anAx4.WithDirection(-Constants.DX());
             Assert.Equal(bDirect4, anAx4.IsRightHanded);
-            Assert.True((-Constants.DX()).IsEqual(anAx4.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+            Assert.True((-Constants.DX()).IsNear(anAx4.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
 
             // gp_Ax3::SetAxis() test
             CoordinateSystem anAx5 = new(), anAx6 = new();
@@ -49,12 +49,12 @@ public class gp_Ax3_Test
             bool bDirect5 = anAx5.IsRightHanded;
             anAx5 = anAx5.WithAxis(anAx0_1);
             Assert.Equal(bDirect5, anAx5.IsRightHanded);
-            Assert.True(anAx0_1.Direction.IsEqual(anAx5.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+            Assert.True(anAx0_1.Direction.IsNear(anAx5.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
 
             bool bDirect6 = anAx6.IsRightHanded;
             anAx6 = anAx6.WithAxis(anAx0_2);
             Assert.Equal(bDirect6, anAx6.IsRightHanded);
-            Assert.True(anAx0_2.Direction.IsEqual(anAx6.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+            Assert.True(anAx0_2.Direction.IsNear(anAx6.ZDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
         }
 
         // Test X direction
@@ -69,7 +69,7 @@ public class gp_Ax3_Test
             Direction3D aGoodY1 = anAx1.ZDirection.Cross(Constants.DZ());
             if (anAx1.IsRightHanded)
             {
-                Assert.True(aGoodY1.IsEqual(anAx1.YDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+                Assert.True(aGoodY1.IsNear(anAx1.YDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
             }
             else
             {
@@ -105,7 +105,7 @@ public class gp_Ax3_Test
             }
             else
             {
-                Assert.True(aGoodX1.IsEqual(anAx1.XDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
+                Assert.True(aGoodX1.IsNear(anAx1.XDirection, Angle.FromRadians(global::Kerf.Engine.Foundation.Precision.Angular())));
             }
 
             bool bDirect2 = anAx2.IsRightHanded;

@@ -82,7 +82,7 @@ public static class ExchangeDiagnostics
     public static DiagnosticCode TrianglesDropped { get; } = new("exchange.triangles-dropped");
 
     /// <summary>
-    /// The warning of a read some of whose parts declare no length unit, so their lengths are read as millimetres:
+    /// The warning of a read some of whose parts declare no length unit, so their lengths are read as millimeters:
     /// <c>exchange.unit-missing</c> (decision 2707), naming them. Such a part may be 25.4 times too small, if it was drawn
     /// in inches. Every representation holding geometry is looked at, not only the roots'.
     /// </summary>

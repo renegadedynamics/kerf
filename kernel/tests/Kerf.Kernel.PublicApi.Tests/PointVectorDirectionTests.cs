@@ -30,7 +30,7 @@ public class PointVectorDirectionTests
         Assert.Equal(Point3D.Origin, a);
         Assert.True(a == new Point3D(0, 0, 0));
         Assert.False(a == new Point3D(1e-9, 0, 0));
-        Assert.True(a.IsEqual(new Point3D(1e-9, 0, 0), Tolerances.Linear));
+        Assert.True(a.IsNear(new Point3D(1e-9, 0, 0), Tolerances.Linear));
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public class PointVectorDirectionTests
     {
         var p = new Point3D(1, 0, 0);
         Point3D rotated = p.Rotated(Axis3D.ZAxis, Angle.FromRadians(Math.PI / 2));
-        Assert.True(rotated.IsEqual(new Point3D(0, 1, 0), 1e-12));
+        Assert.True(rotated.IsNear(new Point3D(0, 1, 0), 1e-12));
         Assert.Equal(new Point3D(1, 0, 0), p);
         Assert.Equal(new Point3D(-1, 0, 0), p.Mirrored(Point3D.Origin));
         Assert.Equal(new Point3D(2, 0, 0), p.Scaled(2, Point3D.Origin));

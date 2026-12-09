@@ -30,12 +30,12 @@ public class SurfaceTests
         Assert.True(cylinder.IsUPeriodic);
         Assert.False(cylinder.IsVPeriodic);
         Assert.Equal(2 * Math.PI, cylinder.UPeriod, 12);
-        Assert.True(cylinder.Evaluate(Math.PI / 2, 3).IsEqual(new Point3D(0, 2, 3), 1e-12));
+        Assert.True(cylinder.Evaluate(Math.PI / 2, 3).IsNear(new Point3D(0, 2, 3), 1e-12));
         Assert.Equal(new Interval(0, 2 * Math.PI), cylinder.Bounds.U);
         Assert.Equal(2, cylinder.Cylinder.Radius);
         SurfaceDerivatives d = cylinder.Derivatives(0, 0, 2);
-        Assert.True(d.DerivativeUU.IsEqual(new Vector3D(-2, 0, 0), 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(cylinder.Derivative(0, 0, 0, 1).IsEqual(new Vector3D(0, 0, 1), 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(d.DerivativeUU.IsNear(new Vector3D(-2, 0, 0), 1e-12));
+        Assert.True(cylinder.Derivative(0, 0, 0, 1).IsNear(new Vector3D(0, 0, 1), 1e-12));
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => cylinder.Derivative(0, 0, 0, 0));
     }
 
@@ -46,7 +46,7 @@ public class SurfaceTests
         Assert.Equal(SurfaceKind.Sphere, sphere.Kind);
         Assert.Equal(4 * Math.PI, sphere.Area, 12);
         Assert.Equal(4.0 / 3.0 * Math.PI, sphere.Volume, 12);
-        Assert.True(sphere.Evaluate(0, Math.PI / 2).IsEqual(new Point3D(0, 0, 1), 1e-12));
+        Assert.True(sphere.Evaluate(0, Math.PI / 2).IsNear(new Point3D(0, 0, 1), 1e-12));
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class SurfaceTests
         Assert.Equal(new Point3D(1, 1, 1), surface.ControlPoints[1, 1]);
         Assert.Equal(1, surface.Weights[0, 0]);
         Assert.Equal(SurfaceKind.BSplineSurface, surface.Kind);
-        Assert.True(surface.Evaluate(0.5, 0.5).IsEqual(new Point3D(0.5, 0.5, 0.25), 1e-12));
+        Assert.True(surface.Evaluate(0.5, 0.5).IsNear(new Point3D(0.5, 0.5, 0.25), 1e-12));
         Assert.Equal([0.0, 1.0], surface.UKnots);
     }
 

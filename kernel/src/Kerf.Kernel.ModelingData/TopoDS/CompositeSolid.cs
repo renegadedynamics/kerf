@@ -264,7 +264,7 @@ public partial struct CompositeSolid : IEquatable<CompositeSolid>
         }
     }
 
-    // OCCT dereferences the null handle (undefined behaviour); the port throws Standard_NullObject.
+    // OCCT dereferences the null handle (undefined behavior); the port throws Standard_NullObject.
     private readonly TShape NonNullTShape()
         => _tShape ?? throw Refusal.State(new NullObjectException("TopoDS_Shape: the shape is null"));
 
