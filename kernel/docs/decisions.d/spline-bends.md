@@ -60,7 +60,7 @@
   - **Result:**
     - Square cut, the outer rim: 2.249776668, the truth 2.25 by its section, (x − 10)² + (1.5 − r)² = (3 − r)², closing at the tube's foot. 1.6 and 2.1 build right.
     - At a tilt of 8°: 1.546465729, what Kerf can confirm. 0.3 and 1 build right (ball ≤ 7.8e-6), and so do 0.99 and 1 times the limit (1.8e-5, 9.6e-6). Past it ChFi3d fails loudly (`walking-failed`).
-    - Cut at z = −1.5 and tilted 8°, the plane passes under the tube's foot on one side. The limit is 0.055362657, and ChFi3d fails there at every radius, as on the base.
+    - Cut at z = −1.5 and tilted 8°, the plane passes under the tube's foot on one side. The limit is 0.055362657, just under radii that build right: with the check off, ChFi3d builds 0.055 and 0.06 right (ball 1.7e-6 to 1.9e-6), and from about 0.1 up it fails loudly, `walking-failed` at 0.1 to 0.2 and the seam refusal at 0.3 (review 4).
     - Cut square at z = −1.5, the outer rim is 0.747581231 against 0.75 by hand.
   - Tests cover the three cuts.
 - **A wall of revolution about the normal (review 2's second blocker).** A torus, a revolved curve, or a sphere (about the line through its centre square to the plane) has its contact the same all round. So the contact measured, closing to the axis, is exact there and the r·k half of the guard isn't applied. Its refusal is a proof: "where its contact … closes to the centre of the rim".
