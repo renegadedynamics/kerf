@@ -67,13 +67,8 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
     /// </summary>
     internal static readonly HashSet<string> KnownShort = new(StringComparer.Ordinal)
     {
-        // Not the box's fault: the offset hyperbola meets its vertex's centre of curvature, so the section's speed is zero at
-        // u = 0 and the offset's normal there is read from higher derivatives (CSLib), whose sign doesn't follow the side.
-        // The surface lies at x = 14.7 on both sides (at u = -1e-7, 0 and 1e-4), but at u = 1e-7 it is evaluated at 14.3,
-        // on the other sheet, 0.4 off it; the truth samples that point, which the box (14.61, the face's least x elsewhere)
-        // rightly doesn't hold. The evaluation is the kernel's to mend, a lane of its own (decision 2977). Its trim alike
-        "offset extrusion of offset hyperbola, inside, offset negated: optimal",
-        "offset extrusion of trimmed offset hyperbola, inside, offset negated: optimal",
+        // (The offset extrusion of an offset hyperbola meeting its vertex's centre of curvature, evaluated on the other sheet
+        // at u = 1e-7, and its trim, were here till decision 57002 took the normal's side there by continuity.)
     };
 
     private static readonly CoordinateSystem Frame = new(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2));
