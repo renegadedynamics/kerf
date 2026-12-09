@@ -1,0 +1,2 @@
+# Unit ERR: the lines the probe gives now that the base did not ("+ "), and the base's it no longer gives ("- "), each
+# with the reason above it.
