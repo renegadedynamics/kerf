@@ -58,6 +58,34 @@ public class WarningHistoryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void An_operator_or_constructor_owns_none_of_its_inputs_warnings()
+    {
+        // Review 2's N2: the operators and shorthands make their object in its constructor's step, whose own warnings are
+        // the step's alone; a quiet Boolean of a warned part owns nothing, and carries the part's as its input's (a move is a
+        // copy, which keeps the part's history as it is)
+        Part warned = Next(new Box(1, 1, 1), 1);
+        foreach (var (name, made) in new (string, ModelShape)[]
+                 {
+                     ("joined", warned + new Box(1, 1, 1).Moved(Placement.Translation(0.5, 0, 0))),
+                     ("cut", warned - new Box(0.2, 0.2, 5)),
+                     ("scaled", warned.Scaled(2)),
+                 })
+        {
+            Assert.True(made.WarningHistory.Own.IsEmpty, $"{name}: owns {string.Join(", ", made.WarningHistory.Own)}");
+            Assert.Equal<Diagnostic>(warned.Warnings, made.Warnings);
+        }
+        // An object's constructor that takes another in, its own step outermost: a slot round a warned line owns nothing
+        var line = Failures.Try<Curve>(() =>
+        {
+            WarningLog.Raise(Step, "the line's");
+            return new Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0));
+        }).Value;
+        var slot = new SlotCurve(line, 2);
+        Assert.True(slot.WarningHistory.Own.IsEmpty, $"the slot owns {string.Join(", ", slot.WarningHistory.Own)}");
+        Assert.Equal<Diagnostic>(line.Warnings, slot.Warnings);
+    }
+
+    [Fact]
     public void A_step_two_inputs_share_is_flattened_once()
     {
         // A diamond: two parts made from one warned part, joined. The shared step's warning is once in the flattened list,

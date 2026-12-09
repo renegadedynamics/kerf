@@ -160,15 +160,15 @@ public class AmbientScopesTests
                 scope.Dispose();
                 cancel.Dispose();
             });
-            bool cancelling = Cancellation.Current.CanBeCanceled;
+            bool canceling = Cancellation.Current.CanBeCanceled;
             // No step is open: a warning is a failure (decision 60001), and nothing reaches the ended one
             Assert.Throws<ModelingException>(() => Warn("after both ended"));
             scope.Dispose();   // already ended: does nothing
             cancel.Dispose();
-            return (cancelling, Messages(scope), FusedFaces());
+            return (canceling, Messages(scope), FusedFaces());
         });
-        var (cancelling, messages, faces) = await task;
-        Assert.False(cancelling);
+        var (canceling, messages, faces) = await task;
+        Assert.False(canceling);
         Assert.Empty(messages);
         Assert.Equal(6, faces);
     }
@@ -241,10 +241,10 @@ public class AmbientScopesTests
         }
 
         release.Release();
-        var (cancelling, faces) = await late;
+        var (canceling, faces) = await late;
         Assert.Equal(["inside"], Messages(scope));
         Assert.Equal(["inside", "after the scope ended"], Messages(outer));
-        Assert.False(cancelling);
+        Assert.False(canceling);
         Assert.Equal(6, faces);
     }
 

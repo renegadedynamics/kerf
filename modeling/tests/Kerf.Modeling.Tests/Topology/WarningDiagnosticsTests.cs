@@ -162,5 +162,20 @@ public class WarningDiagnosticsTests
         Assert.Equal<Diagnostic>(made.Diagnostics, made.Value.WarningHistory.Own);
         Assert.Equal<Diagnostic>(made.Diagnostics, made.Value.Warnings);
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => said with { Count = 0 });
+
+        // Review 2's N3: a step inside that met a warning twice hands it on counted twice, so the outer step that met it once
+        // already gives it as met three times
+        var nested = Failures.Try(() =>
+        {
+            WarningLog.Raise(code, "again and again");
+            using (WarningLog.Open())
+            {
+                WarningLog.Raise(code, "again and again");
+                WarningLog.Raise(code, "again and again");
+            }
+            return new Box(1, 1, 1);
+        });
+        Assert.Equal(3, Assert.Single(nested.Diagnostics).Count);
+        Assert.Equal(3, Assert.Single(nested.Value.Warnings).Count);
     }
 }

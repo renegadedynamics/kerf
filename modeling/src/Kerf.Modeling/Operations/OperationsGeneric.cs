@@ -867,10 +867,15 @@ public static partial class Operations
     {
         if (shapes is null)
             throw new ArgumentException("No object to project");
-        var objectList = shapes.ToList();
-        if (objectList.Any(o => !o.IsDefault && o.IsVertex()))
-            throw new ArgumentException("Vertices are projected with ProjectPoints");
-        return Failures.Try(() => ProjectCore(objectList, workplane));
+        // The objects are read inside the step, so a projection of objects carries their warnings (decision 60002; review
+        // 2's B1: read before it, the typed overload's objects were kernel shapes there)
+        return Failures.Try(() =>
+        {
+            var objectList = shapes.ToList();
+            if (objectList.Any(o => !o.IsDefault && o.IsVertex()))
+                throw new ArgumentException("Vertices are projected with ProjectPoints");
+            return ProjectCore(objectList, workplane);
+        });
     }
 
     private static ModelShape ProjectCore(List<Shape> objectList, Frame3D workplane)

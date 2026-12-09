@@ -51,10 +51,10 @@ public class ErrorContextTests
     }
 
     [Fact]
-    public void A_kernel_refusal_is_an_argument_exception_once_the_JIT_has_optimised_the_call()
+    public void A_kernel_refusal_is_an_argument_exception_once_the_JIT_has_optimized_the_call()
     {
         // The refusals that became the layer's own once hot, before decision 2028: the box and the extrusion (decision 2014),
-        // and the cone, sphere, torus, circle and Bezier curve. Run long enough to be optimised (tiering waits 100 ms after
+        // and the cone, sphere, torus, circle and Bezier curve. Run long enough to be optimized (tiering waits 100 ms after
         // 30 calls), each must still be thrown as the argument exception it is, every time
         Func<object>[] refused =
         [

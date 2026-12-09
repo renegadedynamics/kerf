@@ -20,4 +20,4 @@
   failures let out of a public member) or `Whose.NotKerfs` (everything else: an argument exception, the caller's broken
   precondition, a callback's exception, cancellation).
   An exception .NET wraps round another (`TargetInvocationException`, an `AggregateException` of one) is read as what
-  it wraps; an aggregate of several is not Kerf's if any of them isn't, else Kerf's bug if any is.
+  it wraps; an aggregate of several is Kerf's bug if any of them is, else not Kerf's if any isn't, else a refusal.

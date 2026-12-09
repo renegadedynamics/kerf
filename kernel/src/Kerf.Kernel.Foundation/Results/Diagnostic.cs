@@ -298,8 +298,8 @@ public sealed record Diagnostic
     /// </para>
     /// <para>
     /// A <see cref="System.Reflection.TargetInvocationException"/> or an <see cref="AggregateException"/> (a reflected call,
-    /// an awaited task) is read as what it wraps; an aggregate of several is Kerf's refusal or bug only if each is, and a
-    /// bug if any is.
+    /// an awaited task) is read as what it wraps; an aggregate of several is Kerf's bug if any of them is (a bug is never
+    /// hidden behind a caller's error beside it), else not Kerf's if any isn't, else Kerf's refusal.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="exception"/> is null.</exception>
@@ -307,12 +307,12 @@ public sealed record Diagnostic
     {
         Kerf.Engine.Foundation.KernelArgumentNullException.ThrowIfNull(exception);
         // A wrapper .NET puts round what was thrown (a task's, a reflected call's) is read as what it wraps, one of each
-        // wrapped exceptions' at most: an aggregate of several is Kerf's only if all are, and as the worst of them
+        // wrapped exceptions' at most: an aggregate of several is a bug if any is, else not Kerf's if any isn't
         exception = Unwrapped(exception);
         if (exception is AggregateException { InnerExceptions: { Count: > 1 } several })
         {
             var each = several.Select(Whose).ToList();
-            return each.Contains(Kerf.Whose.NotKerfs) ? Kerf.Whose.NotKerfs : each.Contains(Kerf.Whose.Bug) ? Kerf.Whose.Bug : Kerf.Whose.Refusal;
+            return each.Contains(Kerf.Whose.Bug) ? Kerf.Whose.Bug : each.Contains(Kerf.Whose.NotKerfs) ? Kerf.Whose.NotKerfs : Kerf.Whose.Refusal;
         }
         if (BugMark.IsOn(exception) || exception is Kerf.Engine.Foundation.FailureException)
             return Kerf.Whose.Bug;

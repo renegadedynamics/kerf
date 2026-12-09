@@ -92,9 +92,14 @@ public class WarningsTests
         Assert.Equal(Whose.Refusal, Diagnostic.Whose(new AggregateException(thrown)));
         Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(new AggregateException(thrown, new InvalidOperationException())));
         Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(new AggregateException(thrown, fault)));
+        // Review 2's N4: a bug among several is never hidden behind a caller's error beside it
+        var bug = Failures.Failed([Diagnostic.Error(DiagnosticCode.EngineFault, "Kerf met a fault")]);
+        Assert.Equal(Whose.Bug, Diagnostic.Whose(bug));
+        Assert.Equal(Whose.Bug, Diagnostic.Whose(new AggregateException(new InvalidOperationException(), bug, thrown)));
+        Assert.Equal(Whose.Bug, Diagnostic.Whose(new AggregateException(thrown, new System.Reflection.TargetInvocationException(bug))));
     }
 
-    // A1b-K review 1: a kernel result the modelling layer reads for its value raises the warning it carries, so a fit kept
+    // A1b-K review 1: a kernel result the modeling layer reads for its value raises the warning it carries, so a fit kept
     // past its tolerance (decision 2797) reaches the step reading it. Real geometry: the join of an offset of a bumped
     // circle, approximated within 1e-4 and missing it (ExpectedFailureFormsTests)
     [Fact]

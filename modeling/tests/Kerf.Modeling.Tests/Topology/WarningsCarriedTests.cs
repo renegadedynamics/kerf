@@ -23,7 +23,7 @@ public class WarningsCarriedTests
     private static T Fixture<T>(Type type, string name, params object[] args) =>
         (T)type.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, args)!;
 
-    private static Stream Stl(int[] corners)
+    internal static Stream Stl(int[] corners)
     {
         double[] points = [0, 0, 0, 10, 0, 0, 10, 20, 0, 0, 20, 0, 0, 0, 30, 10, 0, 30, 10, 20, 30, 0, 20, 30];
         var text = new StringBuilder("solid box\n");
@@ -198,6 +198,9 @@ public class WarningsCarriedTests
                       o => Ops.Mirror(Ops.Extrude(o, 2).Value));
         yield return ("swept disc, mirrored, moved", () => Ops.Sweep((Shape)Fixture<Face>(typeof(SweepFramesTests), "Disc"), (Shape)Fixture<Edge>(typeof(SweepFramesTests), "Path")).Value,
                       s => Ops.Mirror<ModelShape>([s]).Moved(Placement.Translation(0, 0, 1)));
+        // Review 2's B1: Project read its objects before its step, so its projection lost their warnings
+        yield return ("offset squares, raised, projected", () => Ops.Offset(new Rectangle(10, 10) + Placement.Translation(20, 0, 0) * new Rectangle(2, 2), -1.5).Value,
+                      o => Ops.Project(new List<ModelShape> { o.Moved(Placement.Translation(0, 0, 5)) }, Frame3D.XY));
     }
 
     [Fact]
