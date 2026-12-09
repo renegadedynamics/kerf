@@ -3069,6 +3069,7 @@ Kerf.Meshing.MeshDiagnostics.Open			diagnostic	code mesh.open
 Kerf.Meshing.MeshDiagnostics.PointsUnshared			diagnostic	code mesh.points-unshared; was Kerf.Meshing.Mesher.PointsUnshared
 Kerf.Meshing.MeshDiagnostics.SelfIntersecting			diagnostic	code mesh.self-intersecting
 Kerf.Meshing.MeshDiagnostics.TooLarge			diagnostic	code mesh.too-large; was Kerf.Meshing.Mesher.TooLarge
+Kerf.Meshing.MeshDiagnostics.VolumeShort			diagnostic	code mesh.volume-short
 Kerf.Meshing.MeshOptions			type	was Kerf.Modeling.MeshTolerances (rename spec)
 Kerf.Meshing.MeshOptions.AngularDeflection		angular	member	b123d derived (verify); was Kerf.Modeling.MeshTolerances.Angular
 Kerf.Meshing.MeshOptions.Default			member	

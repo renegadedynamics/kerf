@@ -62,7 +62,8 @@ public static class Renderer
             }
 
             Result<MeshOptions> meshing = meshOptions ?? DefaultMeshOptions(s);
-            return meshing.Bind(o => Mesher.Mesh(s, o, null, cancellationToken))
+            // A picture holds no volume: its mesh isn't compared with the solid's (decision 54001)
+            return meshing.Bind(o => Mesher.MeshUnchecked(s, o, cancellationToken))
                           .Bind(mesh => Renderer.Render(new Scene(new SceneItem(mesh, color)), camera, options, cancellationToken));
         }
     }

@@ -2742,6 +2742,7 @@ public static class Kerf.Meshing.MeshDiagnostics
   public static DiagnosticCode PointsUnshared { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode TooLarge { get; }
+  public static DiagnosticCode VolumeShort { get; }
 public sealed record Kerf.Meshing.MeshOptions : IEquatable<MeshOptions>
   public MeshOptions()
   public Angle? AngularDeflection { get; init; }

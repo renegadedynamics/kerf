@@ -127,7 +127,8 @@ public static class Mesher
         /// (<see cref="MeshDiagnostics.FacesRefused"/>) carrying the mesh of the other faces; or, if no face could be meshed, a failure
         /// (<see cref="MeshDiagnostics.Failed"/>) carrying the mesh, with its edges' polylines and no triangles. A success or a failure
         /// carrying the mesh also warns (<see cref="MeshDiagnostics.DeflectionExceeded"/>) of faces further from their surfaces than the
-        /// deflection.</returns>
+        /// deflection, and (<see cref="MeshDiagnostics.VolumeShort"/>) of closed solids whose meshes hold less than the solid by more
+        /// than 5% of its volume.</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
         public Result<ShapeMesh> Mesh(MeshOptions? options = null, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
@@ -139,11 +140,29 @@ public static class Mesher
             }
 
             // Kerf (decision 2797): watched for approximations kept past their tolerance, as every public boundary is
-            return InexactFits.Watched(() => MeshOf(input, options ?? MeshOptions.Default, progress, cancellationToken));
+            return InexactFits.Watched(() => MeshOf(input, options ?? MeshOptions.Default, progress, cancellationToken, checksVolume: true));
         }
     }
 
-    private static Result<ShapeMesh> MeshOf(Shape input, MeshOptions options, IProgress<double>? progress, CancellationToken cancellationToken)
+    /// <summary>
+    /// <see cref="Mesh"/> without its closed solids' meshes compared with the solids by volume
+    /// (<see cref="MeshDiagnostics.VolumeShort"/>): for the engine's own callers that mesh coarsely for a purpose of their own
+    /// and read no warning of it (the classifier's winding number, the fold check, a picture), which the solid's volume,
+    /// measured where it isn't kept, would only slow.
+    /// </summary>
+    internal static Result<ShapeMesh> MeshUnchecked(in Shape shape, MeshOptions options, CancellationToken cancellationToken = default)
+    {
+        Shape input = shape;
+        if (input.IsDefault)
+        {
+            throw new KernelArgumentException("The shape is null.", nameof(shape));
+        }
+
+        return InexactFits.Watched(() => MeshOf(input, options, null, cancellationToken, checksVolume: false));
+    }
+
+    private static Result<ShapeMesh> MeshOf(Shape input, MeshOptions options, IProgress<double>? progress, CancellationToken cancellationToken,
+                                            bool checksVolume)
     {
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
@@ -161,7 +180,7 @@ public static class Mesher
         Shape drawn = last is null ? input : input.Located(new Placement());
         try
         {
-            mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last), indicator.Start(),
+            mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last, checksVolume), indicator.Start(),
                                               out status, out exceeded, out int unproven, out unmeshed, out double kept);
             if (mesh is not null)
             {
@@ -200,6 +219,13 @@ public static class Mesher
         if (mesh.UnsharedEdges.Count > 0)
         {
             warnings = warnings.Add(UnsharedWarning(mesh.UnsharedEdges, null));
+        }
+
+        // Kerf (decision 54001): a closed solid's mesh holding noticeably less than the solid says so, as the deflection
+        // bounds a distance, not a volume
+        if (mesh.SolidMeshes is { Count: > 0 } solids)
+        {
+            warnings = warnings.AddRange(MeshVolumes.Warnings(input, solids, options.Linear, options.IsRelative, null, cancellationToken));
         }
         if (parameters.Budget is { RefusedFaces: > 0 and int refused })
         {
@@ -329,7 +355,7 @@ public static class Mesher
 
     // Reads the meshes while the mesher's overlay is open: target is what was meshed (the input, or it unplaced), or a copy
     // of it of the same structure; each point is placed by last
-    private static ShapeMesh Read(in Shape input, in Shape meshed, in Shape target, MeshOptions options, Transform3D? last)
+    private static ShapeMesh Read(in Shape input, in Shape meshed, in Shape target, MeshOptions options, Transform3D? last, bool checksVolume)
     {
         List<Shape> faces = MeshExtraction.Faces(target), edges = MeshExtraction.Edges(target);
         MeshBuffers buffers = MeshExtraction.Extract(target, faces, edges, options.EdgeDeflection ?? options.Linear,
@@ -357,6 +383,8 @@ public static class Mesher
             unshared = [.. unshared.Select(e => index.TryGetValue(e, out int i) ? edges[i] : e)];
         }
 
-        return new ShapeMesh(input, options, buffers, faces, edges, triangulations, placements) { UnsharedEdges = unshared };
+        // The closed solids' meshes, by volume, read while the meshes are on the faces (decision 54001)
+        List<MeshVolumes.SolidMesh>? solids = checksVolume ? MeshVolumes.Read(target, options.IsRelative ? null : options.Linear) : null;
+        return new ShapeMesh(input, options, buffers, faces, edges, triangulations, placements) { UnsharedEdges = unshared, SolidMeshes = solids };
     }
 }

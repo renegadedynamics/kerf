@@ -1245,7 +1245,7 @@ internal class SClassifier
             return 5;
         }
 
-        Result<global::Kerf.Meshing.ShapeMesh> meshed = global::Kerf.Meshing.Mesher.Mesh(solid, new global::Kerf.Meshing.MeshOptions
+        Result<global::Kerf.Meshing.ShapeMesh> meshed = global::Kerf.Meshing.Mesher.MeshUnchecked(solid, new global::Kerf.Meshing.MeshOptions
         {
             LinearDeflection = deflection, AngularDeflection = Angle.FromRadians(0.5), IsRelative = false, Parallel = false, MaxTriangles = WindingBudget,
         });

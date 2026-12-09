@@ -276,6 +276,10 @@ public sealed class ShapeMesh
     /// <summary>The edges whose points couldn't be shared between their faces (<see cref="MeshDiagnostics.PointsUnshared"/>).</summary>
     internal IReadOnlyList<Shape> UnsharedEdges { get; init; } = [];
 
+    /// <summary>Kerf (decision 54001): the closed solids' meshes by volume, read as the mesh was made, for
+    /// <see cref="MeshDiagnostics.VolumeShort"/>; null where the check wasn't asked for.</summary>
+    internal List<MeshVolumes.SolidMesh>? SolidMeshes { get; init; }
+
     /// <summary>
     /// Kerf (decision 2796): how many faces' bounds on their distance from the surface weren't proven (sampled from
     /// the surface's curvature, or not measured): a reader that relies on the deflection, as the classifier's winding

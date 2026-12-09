@@ -73,7 +73,7 @@ internal static class ExchangeTree
                 // No box to judge by: its points, meshed as the writer will mesh it. One that can't be meshed can't be judged,
                 // and fails with its meshing's error (a part on a whole plane, which can't be meshed, was refused as
                 // reaching infinity, and a writer writes a part with no triangles without a word)
-                Result<ShapeMesh> meshed = Mesher.Mesh(placed, meshing);
+                Result<ShapeMesh> meshed = Mesher.MeshUnchecked(placed, meshing);
                 if (!meshed.TryGetValue(out ShapeMesh? points))
                 {
                     return meshed.Error;
@@ -228,8 +228,9 @@ internal static class ExchangeTree
     /// <paramref name="mesh"/>, each part's shape is meshed first (the mesh formats), as drawn, its own rigid placement
     /// left to its instance (decision 2704); a mesh part is written as one face holding its triangles on its points, in
     /// its order (decision 2812). A part whose faces are meshed further from their surfaces than the deflection adds a
-    /// warning to <paramref name="warnings"/> (<c>mesh.deflection-exceeded</c>, decision 2071), and one with faces
-    /// that couldn't be meshed, so the file lacks them, <c>mesh.faces-not-meshed</c>, as the mesher and the STL writer
+    /// warning to <paramref name="warnings"/> (<c>mesh.deflection-exceeded</c>, decision 2071), one with faces
+    /// that couldn't be meshed, so the file lacks them, <c>mesh.faces-not-meshed</c>, and one with a closed solid whose
+    /// mesh holds noticeably less than it, <c>mesh.volume-short</c> (decision 54001), as the mesher and the STL writer
     /// say.
     /// </summary>
     public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null)
@@ -309,6 +310,12 @@ internal static class ExchangeTree
             if (!exceeded.IsEmpty)
             {
                 warnings?.Add(Mesher.DeflectionWarning(exceeded, mesh.IsRelative, node.Name ?? "a part"));
+            }
+
+            // A closed solid whose mesh holds noticeably less than it says so, as the mesher does (decision 54001)
+            if (warnings is not null && MeshVolumes.Read(meshed, mesh.IsRelative ? null : mesh.Linear) is { Count: > 0 } solids)
+            {
+                warnings.AddRange(MeshVolumes.Warnings(shape, solids, mesh.Linear, mesh.IsRelative, node.Name ?? "a part", default));
             }
 
             // Edges whose points the writer can't share between their faces leave its file open there: said, as the
