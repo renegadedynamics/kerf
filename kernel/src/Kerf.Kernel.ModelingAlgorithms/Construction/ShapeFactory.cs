@@ -194,9 +194,45 @@ public static class ShapeFactory
             return BuildEdge(() => new MakeEdge(c));
         }
 
-        /// <summary>The edge of an arc of <paramref name="circle"/>, between two angles.</summary>
-        public static Result<Edge> Arc(in Circle3D circle, Angle startAngle, Angle endAngle)
-            => Arc(circle, startAngle.Radians, endAngle.Radians);
+        /// <summary>
+        /// The edge of an arc of <paramref name="circle"/> between two angles, measured about its axis from its X direction:
+        /// the edge of <see cref="GeometryOperations"/>' <c>TrimmedCurve3D.Arc</c> with the same arguments, so
+        /// <paramref name="counterclockwise"/> means what it means there (decision 52009). Counter-clockwise, the arc from
+        /// <paramref name="startAngle"/> round to <paramref name="endAngle"/>; with <paramref name="counterclockwise"/> false,
+        /// that same arc reversed, running from <paramref name="endAngle"/> back to <paramref name="startAngle"/>. A clockwise
+        /// arc from a to b is <c>Arc(circle, b, a, counterclockwise: false)</c>.
+        /// </summary>
+        public static Result<Edge> Arc(in Circle3D circle, Angle startAngle, Angle endAngle, bool counterclockwise = true)
+            => counterclockwise ? Arc(circle, startAngle.Radians, endAngle.Radians) : EdgeOf(TrimmedCurve3D.Arc(circle, startAngle, endAngle, false));
+
+        /// <summary>
+        /// The edge of an arc of <paramref name="ellipse"/> between two values of its parameter (angles from its major axis):
+        /// the edge of <c>TrimmedCurve3D.Arc</c> with the same arguments, <paramref name="counterclockwise"/> meaning what it
+        /// means there, as for a circle's (decision 52009). An ellipse whose radius along a frame's Y is the larger is
+        /// <see cref="Ellipse3D.FromRadii"/>'s.
+        /// </summary>
+        public static Result<Edge> Arc(in Ellipse3D ellipse, Angle startAngle, Angle endAngle, bool counterclockwise = true)
+            => EdgeOf(TrimmedCurve3D.Arc(ellipse, startAngle, endAngle, counterclockwise));
+
+        /// <summary>
+        /// The edge of an arc of <paramref name="hyperbola"/> between two values of its parameter (u, the point
+        /// (major·cosh u, minor·sinh u) in its frame): the edge of <c>TrimmedCurve3D.Arc</c> with the same arguments, so
+        /// <paramref name="counterclockwise"/> false is that arc reversed (decision 52009).
+        /// </summary>
+        public static Result<Edge> Arc(in Hyperbola3D hyperbola, double start, double end, bool counterclockwise = true)
+            => EdgeOf(TrimmedCurve3D.Arc(hyperbola, start, end, counterclockwise));
+
+        /// <summary>
+        /// The edge of an arc of <paramref name="parabola"/> between two values of its parameter (u, the point
+        /// (u²/(4·focal), u) in its frame): the edge of <c>TrimmedCurve3D.Arc</c> with the same arguments, so
+        /// <paramref name="counterclockwise"/> false is that arc reversed (decision 52009).
+        /// </summary>
+        public static Result<Edge> Arc(in Parabola3D parabola, double start, double end, bool counterclockwise = true)
+            => EdgeOf(TrimmedCurve3D.Arc(parabola, start, end, counterclockwise));
+
+        // The edge of a curve-level arc, or its failure
+        private static Result<Edge> EdgeOf(Result<TrimmedCurve3D> arc) =>
+            arc.TryGetValue(out TrimmedCurve3D? curve) ? FromCurve(curve) : Result<Edge>.Failure(arc.Diagnostics);
 
         /// <summary>The edge of an arc of <paramref name="circle"/>, between two angles (radians).</summary>
         internal static Result<Edge> Arc(in Circle3D circle, double startAngle, double endAngle)
@@ -251,7 +287,8 @@ public static class ShapeFactory
         /// <summary>
         /// The wire the edges make in whatever order they are given, each connected where it meets the others (OCCT's
         /// <c>BRepBuilderAPI_MakeWire</c> given the list: edges meeting within their vertices' tolerances share a vertex).
-        /// <c>construction.wire-not-connected</c> or <c>construction.non-manifold-wire</c> if they don't make one wire.
+        /// <c>construction.wire-not-connected</c> (carrying the edges, decision 52009) or <c>construction.non-manifold-wire</c>
+        /// if they don't make one wire.
         /// </summary>
         /// <exception cref="ArgumentException">An edge is null.</exception>
         public static Result<Wire> FromEdgesInAnyOrder(IEnumerable<Edge> edges)
@@ -268,7 +305,17 @@ public static class ShapeFactory
                 var wire = new MakeWire();
                 wire.Add(list);
                 wire.Build();
-                return wire.IsDone ? wire.Wire() : Result<Wire>.Failure(StatusDiagnostics.ToDiagnostic(wire.Error()) ?? Failed("wire"));
+                if (wire.IsDone)
+                {
+                    return wire.Wire();
+                }
+
+                // Edges that don't all join have no one edge to blame, in any order: the failure carries them all, so a
+                // caller can show which were given (the owner's ruling, decision 52009)
+                var failure = StatusDiagnostics.ToDiagnostic(wire.Error()) ?? Failed("wire");
+                return Result<Wire>.Failure(failure.Code == ConstructionDiagnostics.WireNotConnected
+                    ? failure.WithShapes([.. list.Select(e => e)])
+                    : failure);
             });
         }
 
@@ -371,16 +418,36 @@ public static class ShapeFactory
     {
         /// <summary>The face bounded by <paramref name="wire"/>, on the surface it lies on (a plane if it can be;
         /// only a plane if <paramref name="planarOnly"/>).</summary>
-        public static Result<Face> FromWire(Wire wire, bool planarOnly = false, bool checkResult = true)
+        /// <param name="wire">The closed wire bounding the face.</param>
+        /// <param name="planarOnly">Only a plane: a wire that doesn't lie in one fails.</param>
+        /// <param name="checkResult">Check the face, and give it as an invalid result if it isn't valid.</param>
+        /// <param name="fix">Fix the wire first and the face after (ShapeFix's defaults, its orientation), as Kerf.Modeling's
+        /// faces are made (decision 52009): a wire drawn edge by edge may need its edges' tolerances and order mended.</param>
+        public static Result<Face> FromWire(Wire wire, bool planarOnly = false, bool checkResult = true, bool fix = false)
         {
             MakerOutcome.NotNull(wire, nameof(wire));
+            if (fix)
+            {
+                return Fixed(wire, [], planarOnly, checkResult);
+            }
+
             return Validity.Checked(BuildFace(() => new MakeFace(wire, planarOnly)), checkResult, "The face");
         }
 
-        /// <summary>The face bounded by <paramref name="outer"/> with <paramref name="holes"/> cut from it. The holes must
-        /// lie inside the outer wire and run the opposite way round, as OCCT requires. The face is on the surface the outer
-        /// wire lies on (a plane if it can be; only a plane if <paramref name="planarOnly"/>).</summary>
-        public static Result<Face> FromWires(Wire outer, IEnumerable<Wire> holes, bool planarOnly = false, bool checkResult = true)
+        /// <summary>
+        /// The face bounded by <paramref name="outer"/> with <paramref name="holes"/> cut from it, on the surface the outer
+        /// wire lies on (a plane if it can be; only a plane if <paramref name="planarOnly"/>). The holes must lie inside the
+        /// outer wire. <b>A face with holes needs <paramref name="fix"/></b> unless the holes already run the opposite way round
+        /// from the outer wire, as OCCT requires: a hole drawn the same way round (a circle, counterclockwise as every circle
+        /// is) makes a face that isn't valid ("Bad orientation of subshape"), and the fix turns it (decision 52009).
+        /// </summary>
+        /// <param name="outer">The closed wire bounding the face.</param>
+        /// <param name="holes">Closed wires inside it.</param>
+        /// <param name="planarOnly">Only a plane: wires that don't lie in one fail.</param>
+        /// <param name="checkResult">Check the face, and give it as an invalid result if it isn't valid.</param>
+        /// <param name="fix">Fix the wires first and the face after (ShapeFix's defaults, its orientation), as Kerf.Modeling's
+        /// faces are made: the holes are turned to run the right way round.</param>
+        public static Result<Face> FromWires(Wire outer, IEnumerable<Wire> holes, bool planarOnly = false, bool checkResult = true, bool fix = false)
         {
             MakerOutcome.NotNull(outer, nameof(outer));
             KernelArgumentNullException.ThrowIfNull(holes);
@@ -388,6 +455,11 @@ public static class ShapeFactory
             foreach (Wire hole in inner)
             {
                 MakerOutcome.NotNull(hole, nameof(holes));
+            }
+
+            if (fix)
+            {
+                return Fixed(outer, inner, planarOnly, checkResult);
             }
             return Validity.Checked(BuildFace(() =>
             {
@@ -401,6 +473,48 @@ public static class ShapeFactory
                 }
                 return face;
             }), checkResult, "The face");
+        }
+
+        // The wires fixed (ShapeFix's defaults, the result unchecked), the face on them unchecked, then the face fixed (its
+        // orientation) and checked: Kerf.Modeling's steps for a face of wires, so its faces and these are the same to the bit
+        private static Result<Face> Fixed(Wire outer, IReadOnlyList<Wire> holes, bool planarOnly, bool checkResult)
+        {
+            var options = new Kerf.Healing.FixOptions { CheckResult = false };
+            var outerFixed = Kerf.Healing.HealingOperations.Fix(outer, options);
+            if (!outerFixed.TryGetValue(out ShapeWithHistory<Shape>? fixedOuter))
+            {
+                return Result<Face>.Failure(outerFixed.Diagnostics);
+            }
+
+            var fixedHoles = new List<Wire>(holes.Count);
+            foreach (Wire hole in holes)
+            {
+                var fixedHole = Kerf.Healing.HealingOperations.Fix(hole, options);
+                if (!fixedHole.TryGetValue(out ShapeWithHistory<Shape>? one))
+                {
+                    return Result<Face>.Failure(fixedHole.Diagnostics);
+                }
+
+                fixedHoles.Add((Wire)one.Shape);
+            }
+
+            var made = FromWires((Wire)fixedOuter.Shape, fixedHoles, planarOnly, checkResult: false);
+            if (!made.TryGetValue(out Face face))
+            {
+                return made;
+            }
+
+            var fixedFace = Kerf.Healing.HealingOperations.FixFace(face, checkResult);
+            if (fixedFace.TryGetValue(out ShapeWithHistory<Shape>? built))
+            {
+                return built.Shape.Type == ShapeKind.Face
+                    ? Result<Face>.Success((Face)built.Shape, fixedFace.Diagnostics)
+                    : Result<Face>.Failure(Diagnostic.Error(ConstructionDiagnostics.Failed, $"The wires bound no single face: fixing the face made a {built.Shape.Type}."));
+            }
+
+            return fixedFace.TryGetInvalid(out ShapeWithHistory<Shape>? invalid) && invalid.Shape.Type == ShapeKind.Face
+                ? Result<Face>.Invalid((Face)invalid.Shape, fixedFace.Diagnostics)
+                : Result<Face>.Failure(fixedFace.Diagnostics);
         }
 
         /// <summary>A face on <paramref name="surface"/>: its natural bounds, <paramref name="bounds"/> of its parameters, or

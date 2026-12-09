@@ -11,7 +11,7 @@ namespace Kerf.Modeling;
 /// <remarks>
 /// <para>
 /// Each constructor that can throw it has a twin in <see cref="Operations"/> returning a <see cref="Result{T}"/>
-/// (<c>MakeSpline</c>, <c>MakeConvexPolyhedron</c>, …), for values that may not make a shape (decision 2008).
+/// (<c>Spline.Make</c>, <c>ConvexPolyhedron.Make</c>, …), for values that may not make a shape (decision 2008).
 /// </para>
 /// <para>
 /// It is an <see cref="InvalidOperationException"/>, as the layer's failures always were, so code catching that still

@@ -231,7 +231,7 @@ internal static class ConvexHullOfEdges
                 along[i] = null;
         if (along.All(s => s is not null) && along.All(s => s!.Value.From.Edge == along[0]!.Value.From.Edge))
         {
-            wire = Wire.Make(pieces[along[0]!.Value.From.Edge].Edge);   // one closed edge, all the way round
+            wire = WireExtensions.MakeWire([pieces[along[0]!.Value.From.Edge].Edge]);   // one closed edge, all the way round
             return [];
         }
 
@@ -289,7 +289,7 @@ internal static class ConvexHullOfEdges
                 var start = pieces[join.From].Curve.Evaluate(join.FromT);
                 var end = pieces[join.To].Curve.Evaluate(join.ToT);
                 if ((end - start).Magnitude > Constants.Tolerance)
-                    result.Add(Edge.MakeLine(start, end));
+                    result.Add(ShapeBuilders.LineEdge(start, end));
                 trace.Add(start);
                 trace.Add(end);
                 // Two joining lines at one sample: the hull follows the edge between where one ends and the next starts
@@ -312,7 +312,7 @@ internal static class ConvexHullOfEdges
             AddRun(result, trace, piece, t0, t1, increasing);
             step += count;
         }
-        wire = Wire.Make(result);   // already in order round the hull: sequencing them again is quadratic
+        wire = WireExtensions.MakeWireOrEmpty(result);   // already in order round the hull: sequencing them again is quadratic
         return [];
     }
 

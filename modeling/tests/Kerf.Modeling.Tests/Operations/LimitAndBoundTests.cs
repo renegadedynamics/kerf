@@ -159,8 +159,8 @@ public class LimitAndBoundTests
     public void A_freeform_faces_sampled_radius_is_a_bound()
     {
         // The least radius at the points sampled: a sharper bend between them can undercut it, so less may still fail
-        var arc = Edge.MakeSpline([.. Enumerable.Range(0, 7).Select(i => new Point3D(5 * Math.Cos(i * Math.PI / 6), 5 * Math.Sin(i * Math.PI / 6), 0))]);
-        Face face = Face.Extrude(arc, new Vector3D(0, 0, 10));
+        var arc = new Spline([.. Enumerable.Range(0, 7).Select(i => new Point3D(5 * Math.Cos(i * Math.PI / 6), 5 * Math.Sin(i * Math.PI / 6), 0))]).Edge;
+        Face face = (Face)global::Kerf.Construction.Sweeps.Extrude(arc, new Vector3D(0, 0, 10)).Value.Shape;
         var centre = face.Center();
         double inwards = face.NormalAt(centre).Dot(new Vector3D(-centre.X, -centre.Y, 0)) > 0 ? 1 : -1;
         var r = Thicken(face, 6 * inwards);

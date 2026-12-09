@@ -43,6 +43,27 @@ public readonly partial struct Ellipse3D : IEquatable<Ellipse3D>
         Refusal.ArgumentIf(!(minorRadius >= 0.0) || !(majorRadius >= minorRadius), FailureKind.ConstructionError, "gp_Elips() - invalid construction parameters");
     }
 
+    /// <summary>
+    /// The ellipse centered on <paramref name="frame"/>'s origin, in its XY plane, with radius <paramref name="xRadius"/> along
+    /// its X direction and <paramref name="yRadius"/> along its Y, in either order (decision 52009): where
+    /// <paramref name="yRadius"/> is the larger, the ellipse's major axis is the frame's Y, the frame turned a quarter turn
+    /// about its Z axis, since an ellipse's frame has its major axis as X. An angle on it (an arc's, a point's parameter) is
+    /// measured from its major axis: from the frame's Y, then.
+    /// </summary>
+    /// <exception cref="ArgumentException">A radius is negative.</exception>
+    public static Ellipse3D FromRadii(in Frame3D frame, double xRadius, double yRadius)
+    {
+        if (!(yRadius > xRadius))
+        {
+            return new Ellipse3D(frame, xRadius, yRadius);
+        }
+
+        // The quarter turn as Kerf.Modeling's Edge.MakeEllipse made it (its axis's direction normalized again), so its
+        // ellipses and these are the same to the bit
+        Direction3D z = frame.ZDirection;
+        return new Ellipse3D(frame, yRadius, xRadius).Rotated(new Axis3D(frame.Origin, new Direction3D(z.X, z.Y, z.Z)), Angle.FromRadians(90.0 * (Math.PI / 180.0)));
+    }
+
     // Copies
 
     /// <summary>A copy whose main axis is <paramref name="axis"/>. The old X direction is projected on to the new XY plane; if it is parallel to the axis, the old directions swap roles instead.</summary>

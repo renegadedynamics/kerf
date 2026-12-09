@@ -424,7 +424,7 @@ public static partial class Shape1DExtensions
             Frame3D planeFrame = frame ?? Frame3D.XY;
             var start = self.PositionAt(parameter);
             var local = Frame3D.At(start, self.TangentAt(parameter), planeFrame.ZDirection);
-            return Edge.MakeLine(start + local.YDirection * length / 2, start - local.YDirection * length / 2);
+            return ShapeBuilders.LineEdge(start + local.YDirection * length / 2, start - local.YDirection * length / 2);
         }
 
         /// <summary>
@@ -466,7 +466,7 @@ public static partial class Shape1DExtensions
                     continue;   // avoid tiny teeth
                 var onCurve = self.PositionAt(uValues[i]);
                 var kappaDir = tangents[i].Normalized().Cross(new Vector3D(0, 0, 1));
-                comb.Add(Edge.MakeLine(onCurve, onCurve + kappaDir * length));
+                comb.Add(ShapeBuilders.LineEdge(onCurve, onCurve + kappaDir * length));
             }
             return new ShapeList<Edge>(comb);
         }
@@ -501,9 +501,9 @@ public static partial class Shape1DExtensions
         {
             other = other switch
             {
-                Point3D v => Vertex.Make(v),
-                Placement l => Vertex.Make(l.Origin),
-                Axis3D a => Edge.FromAxis(a),
+                Point3D v => Vertex.VertexAt(v),
+                Placement l => Vertex.VertexAt(l.Origin),
+                Axis3D a => ShapeBuilders.AxisEdge(a),
                 _ => other,
             };
             var results = new List<Shape>();

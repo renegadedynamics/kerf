@@ -17,7 +17,7 @@ public class TolerantBoundaryDistanceTests
 {
     // An M8 flank of one turn: ruled between a helix of radius 3.2 at z 0 and one of radius 4 at z 0.4, pitch 1.25
     private static Shape Flank() =>
-        Face.MakeSurfaceFromCurves(Edge.MakeHelix(1.25, 1.25, 3.2, new Point3D(0, 0, 0)), Edge.MakeHelix(1.25, 1.25, 4, new Point3D(0, 0, 0.4)));
+        (Face)global::Kerf.Construction.Sweeps.Ruled(new Helix(1.25, 1.25, 3.2, new Point3D(0, 0, 0)).Edge, new Helix(1.25, 1.25, 4, new Point3D(0, 0, 0.4)).Edge).Value.Shape;
 
     // The review's sector: radii 3.6 to 3.8 on a plane through (0, 0, 0.9), square to the axis or tilted about X, over an
     // angle of 0.3 starting just before where the flank crosses the plane at radius 3.6. Its pcurves bound that region; its
@@ -27,7 +27,7 @@ public class TolerantBoundaryDistanceTests
     {
         const double h = 0.9, r1 = 3.6, r2 = 3.8, eta = 2e-5;
         double c = 1.25 / (2 * Math.PI);
-        Point3D q = Edge.MakeHelix(1.25, 1.25, 3.2, new Point3D(0, 0, 0)).PositionAt(0.25);
+        Point3D q = new Helix(1.25, 1.25, 3.2, new Point3D(0, 0, 0)).Edge.PositionAt(0.25);
         double sigma = Math.Atan2(q.Y, q.X) > 0 ? 1 : -1;
         // The flank's arc on z = h: the profile parameter s = (r − 3.2) / 0.8 at height 0.4 s + c θ
         Func<double, double> arc = r => sigma * (h - 0.4 * (r - 3.2) / 0.8) / c;
@@ -97,7 +97,7 @@ public class TolerantBoundaryDistanceTests
             classifier.Perform(face, new Point2D(u, v), 1e-9);
             if (classifier.State() == Containment.In)
             {
-                most = Math.Min(most, MeasureOperations.Distance(Vertex.Make(plane.Value(u, v)), flank).Value.Value);
+                most = Math.Min(most, MeasureOperations.Distance(global::Kerf.Construction.ShapeFactory.VertexAt(plane.Value(u, v)), flank).Value.Value);
             }
         }
 
@@ -206,15 +206,15 @@ public class TolerantBoundaryDistanceTests
         var shell = new Shell();
         builder.MakeShell(ref shell);
         builder.Add(shell, plate);
-        Shape box = Solid.MakeBox(1, 0.5, 1).Moved(Placement.At(new Point3D(1 + apart, 0.25, -0.5)));
-        Shape wall = Face.MakeRect(0.5, 1, Frame3D.At(new Point3D(1 + apart, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape box = global::Kerf.Construction.Primitives.Box(1, 0.5, 1).Value.Shape.Moved(Placement.At(new Point3D(1 + apart, 0.25, -0.5)));
+        Shape wall = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(1 + apart, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))))), (new Interval(-0.5 * 0.5, 0.5 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         (Shape a, Shape b) = kind switch
         {
             "face-face" => ((Shape)plate, wall),
-            "face-edge" => (plate, Edge.MakeLine(new Point3D(1 + apart, 0.5, -0.5), new Point3D(1 + apart, 0.5, 0.5))),
-            "vertex-face" => (Vertex.Make(new Point3D(1 + apart, 0.5, 0)), plate),
+            "face-edge" => (plate, global::Kerf.Construction.ShapeFactory.Line(new Point3D(1 + apart, 0.5, -0.5), new Point3D(1 + apart, 0.5, 0.5)).Value),
+            "vertex-face" => (global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1 + apart, 0.5, 0)), plate),
             "shell-solid" => (shell, box),
-            "compound-solid" => (Compound.Make([(Shape)plate, Face.MakeRect(1, 1, Frame3D.At(new Point3D(-5, 0, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)))]), box),
+            "compound-solid" => (Compound.Create([(Shape)plate, global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(-5, 0, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value]), box),
             // A wall at x = 1.002 standing on the plate's plane, its own lower side, on z = 0, off its pcurve upwards by
             // the gap: the nearest pair is between the two sides the pcurves bound, 0.002 apart, and the curves are further
             // by both gaps
@@ -240,7 +240,7 @@ public class TolerantBoundaryDistanceTests
         // The plate's side at x = 0 is off its pcurve by 1e-4, but 1 from the wall: the wall's distance, 0.002 from the exact
         // side at x = 1 in closed form, keeps its allowance
         Face plate = Plate(1e-4, side: 3);
-        Shape wall = Face.MakeRect(0.5, 1, Frame3D.At(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape wall = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))))), (new Interval(-0.5 * 0.5, 0.5 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         Result<DistanceResult> measured = MeasureOperations.Distance((Shape)plate, wall);
         Assert.Empty(measured.Diagnostics);
         Assert.Equal(0.002, measured.Value.Value, 12);
@@ -253,7 +253,7 @@ public class TolerantBoundaryDistanceTests
         // Two cubes 0.0015 apart, one of them with an edge on its far side whose tolerance is 1e-3. Decision 2751 took the
         // solids' largest tolerance wherever the value was within twice it: 2e-3, more than the gap. A vertex of the other
         // cube can be on the solid within that edge's tolerance only near it, and none is
-        Shape near = Solid.MakeBox(10, 10, 10);
+        Shape near = global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape;
         // The kernel's own box, not yet frozen, so that its edge's tolerance can be raised
         Shape far = new Kerf.Engine.Construction.Api.MakeBox(new Point3D(10.0015, 0, 0), 10, 10, 10).InternalSolid();
         Edge sloppy = far.Edges().First(e => e.PositionAt(0).X > 15 && e.PositionAt(1).X > 15);
@@ -358,9 +358,9 @@ public class TolerantBoundaryDistanceTests
         // A point and a plate below the edge's middle, where the face's own boundary is at y = −5e-5 (the pcurve's kink)
         // or 0: the truth is no more than 'below', and the value 5e-5 more (before: an allowance of 2.5e-7, unwarned)
         double boundary = kinkIn3D ? 0 : -5e-5;
-        Shape point = Vertex.Make(new Point3D(0.5, boundary - below, 0));
-        Shape plate = Face.Make(Wire.MakePolygon([new Point3D(0.2, boundary - below, -0.1), new Point3D(0.8, boundary - below, -0.1),
-                                                  new Point3D(0.8, boundary - below, 0.1), new Point3D(0.2, boundary - below, 0.1)], close: true));
+        Shape point = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0.5, boundary - below, 0));
+        Shape plate = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0.2, boundary - below, -0.1), new Point3D(0.8, boundary - below, -0.1),
+                                                  new Point3D(0.8, boundary - below, 0.1), new Point3D(0.2, boundary - below, 0.1)], closed: true).Value).Value;
         foreach (Shape other in new[] { point, plate })
         {
             foreach ((Shape x, Shape y) in new[] { (other, (Shape)face), ((Shape)face, other) })
@@ -418,7 +418,7 @@ public class TolerantBoundaryDistanceTests
         Edge sloppy = box.Edges().First(e => Math.Abs(e.PositionAt(0).Y) < 1e-9 && Math.Abs(e.PositionAt(0).Z) < 1e-9
                                              && Math.Abs(e.PositionAt(1).Y) < 1e-9 && Math.Abs(e.PositionAt(1).Z) < 1e-9);
         new BrepBuilder().UpdateEdge(sloppy, 1e-3);
-        Shape point = Vertex.Make(new Point3D(x, y, z));
+        Shape point = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(x, y, z));
         foreach ((Shape p, Shape q) in new[] { (box, point), (point, box) })
         {
             Result<DistanceResult> measured = MeasureOperations.Distance(p, q);
@@ -438,7 +438,7 @@ public class TolerantBoundaryDistanceTests
         // boundary either; the wall 0.002 beyond it. Counting an edge at the model's tolerance as nothing, the allowance was
         // 1e-7 for a value 0.002 + gap
         Face plate = Plate(gap, stated: 1e-7);
-        Shape wall = Face.MakeRect(0.5, 1, Frame3D.At(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape wall = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))))), (new Interval(-0.5 * 0.5, 0.5 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         foreach ((Shape x, Shape y) in new[] { ((Shape)plate, wall), (wall, (Shape)plate) })
         {
             Result<DistanceResult> measured = MeasureOperations.Distance(x, y);
@@ -469,7 +469,7 @@ public class TolerantBoundaryDistanceTests
     private static WeakReference MeasuredAndLetGo()
     {
         Face plate = Plate(1e-5);
-        Shape wall = Face.MakeRect(0.5, 1, Frame3D.At(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape wall = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))))), (new Interval(-0.5 * 0.5, 0.5 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         Edge side = ((Shape)plate).Edges().Single(e => Math.Abs(e.PositionAt(0.5).X - (1 - 1e-5)) < 1e-9);
         Assert.False(EdgeGaps.Keeps(side));
         Assert.True(MeasureOperations.Distance((Shape)plate, wall).IsSuccess);
@@ -532,8 +532,8 @@ public class TolerantBoundaryDistanceTests
         // 0.001995 with 1e-7
         const double bulge = 1e-5, apart = 0.002;
         Face plate = Bulging(bulge);
-        Shape wall = Face.MakeRect(0.5, 1, Frame3D.At(new Point3D(1 + apart, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
-        Shape other = Compound.Make([wall, (Shape)Vertex.Make(new Point3D(0.5, 0.5, apart - bulge / 2))]);
+        Shape wall = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(1 + apart, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))))), (new Interval(-0.5 * 0.5, 0.5 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
+        Shape other = Compound.Create([wall, (Shape)global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0.5, 0.5, apart - bulge / 2))]);
         double truth = apart - bulge;
         foreach ((Shape x, Shape y) in new[] { ((Shape)plate, other), (other, (Shape)plate) })
         {

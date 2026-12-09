@@ -1565,6 +1565,14 @@ internal sealed class PipeShell : Transient
                     signOfANewEdge = (newEdge.Orientation == Forward) ? 1 : -1;
                     int indE = _section!.IndexOfEdge(newEdge);
                     signOfIndex = (indE > 0) ? 1 : -1;
+                    // Kerf (decision 57003): NSections signs an edge's index by the edge's orientation in the law's wire
+                    // (ShapeLaw, one section, never does), which is the new edge's own, so OCCT's product below counted the
+                    // orientation twice and gave a reversed edge's two vertices each other's rail; here the index's sign
+                    // says only whether the law holds the edge the other way round from the new edge, as ShapeLaw's does
+                    if (_section is NSections)
+                    {
+                        signOfIndex *= signOfANewEdge;
+                    }
                     indE = Math.Abs(indE);
                     // For an edge generated shape is a "tape" -
                     // a shell usually containing this edge and

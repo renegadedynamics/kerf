@@ -96,7 +96,7 @@ public class ModelingLayerApiTests
         Assert.NotNull(onPlane);
         var (flat, range) = onPlane.Value;
         Assert.True(flat.Evaluate(range.Maximum).DistanceTo(new Point2D(4, 0)) < Tol);
-        Edge moved = (Edge)edge.Moved(new Placement(Transform3D.Translation(new Vector3D(0, 0, 5))));
+        Edge moved = edge.Moved(new Placement(Transform3D.Translation(new Vector3D(0, 0, 5))));
         Assert.True(moved.TryGetLocalCurve(out Curve3D? local, out Interval localRange, out Placement placement));
         Assert.True(local.Evaluate(localRange.Maximum).DistanceTo(new Point3D(4, 0, 0)) < Tol);
         Assert.Equal(5, placement.Transform.TranslationPart.Z, 12);
@@ -289,7 +289,7 @@ public class ModelingLayerApiTests
         Shape stretched = box.Transformed(GeneralTransform3D.ScaleAlong(Axis3D.ZAxis, 2), copyGeometry: true).Value.Shape;
         Assert.Equal(4000, stretched.IntegrateVolume().Value, 6);
 
-        Face profile = (Face)SquareFace(1).Moved(new Placement(Transform3D.Translation(new Vector3D(5, 0, 0))));
+        Face profile = SquareFace(1).Moved(new Placement(Transform3D.Translation(new Vector3D(5, 0, 0))));
         ShapeWithHistory<Shape> revolved = profile.Revolve(Axis3D.YAxis, Angle.FromRadians(Math.PI), copyProfile: true).Value;
         Assert.Equal(Math.PI * 5.5, revolved.Shape.IntegrateVolume().Value, 6);
         Assert.DoesNotContain(revolved.Shape.AllFaces(), f => f.IsSame(profile));
@@ -343,7 +343,7 @@ public class ModelingLayerApiTests
     public void Sewing_records_the_edges_it_merges()
     {
         Face left = SquareFace(4);
-        Face right = (Face)SquareFace(4).Moved(new Placement(Transform3D.Translation(new Vector3D(4, 0, 0))));
+        Face right = SquareFace(4).Moved(new Placement(Transform3D.Translation(new Vector3D(4, 0, 0))));
         ShapeWithHistory<Shape> sewn = HealingOperations.Sew([left, right]).Value;
         Edge leftEdge = left.AllEdges().First(e => e.ToCurve().Evaluate(e.ToCurve().Range.Minimum).X == 4 && e.ToCurve().Evaluate(e.ToCurve().Range.Maximum).X == 4);
         Assert.NotEmpty(sewn.History.Modified(leftEdge));

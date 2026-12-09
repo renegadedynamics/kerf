@@ -6,25 +6,6 @@ namespace Kerf.Modeling;
 
 public static partial class Operations
 {
-    /// <summary>
-    /// The convex hull of the points as a solid, one planar face for each flat side: <see cref="ConvexPolyhedron"/>, as
-    /// a result rather than an exception (decisions 1996 and 2008).
-    /// </summary>
-    /// <param name="points">The points; those closer than <see cref="Constants.Tolerance"/> count as one.</param>
-    /// <param name="placement">Angles to rotate it about X, Y and Z.</param>
-    /// <param name="align">How to align it; by default it isn't.</param>
-    /// <returns>
-    /// The polyhedron, or the failure <see cref="ModelingDiagnostics.HullFailed"/> saying why: the hull has no volume, a
-    /// coordinate isn't finite, or the solid wasn't valid (then carrying it, through <c>TryGetInvalid</c>).
-    /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="points"/> is null.</exception>
-    public static Result<Part> MakeConvexPolyhedron(IEnumerable<Point3D> points, Placement? placement = null, Alignment? align = null)
-    {
-        ArgumentNullException.ThrowIfNull(points);
-        // The constructor's failure, a ModelingException, is the result's (decision 2008)
-        return Failures.Try<Part>(() => new ConvexPolyhedron(points, placement, align));
-    }
-
     // ---- draft ----
 
     /// <summary>
@@ -205,14 +186,15 @@ public static partial class Operations
                 if (amount is { } a)
                 {
                     newSolids.Add(taper == 0
-                        ? Solid.Extrude(face, normal * a * sign)
-                        : SolidExtensions.ExtrudeTaperOf(face, normal * a * sign, taper, options.MaxTaperDeviation, i, rounding));
+                        ? Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(face, normal * a * sign))
+                        : SolidExtensions.ExtrudeTaperOf(face, normal * a * sign, taper, options.MaxTaperDeviation, i, rounding,
+                                                                         flipInner: !options.ReverseHoleTaper));
                 }
                 else
                 {
                     if (target!.Value.IsEmpty)
                         throw new ArgumentException("The target to extrude up to is empty.", nameof(target));
-                    newSolids.Add(Solid.ExtrudeUntil(face, target.Value, normal * sign, until!.Value));
+                    newSolids.Add(Failures.Doing(() => "extrude until", () => SolidExtensions.ExtrudeUntilCore(face, target.Value, normal * sign, until!.Value)));
                 }
             }
         }
@@ -372,8 +354,8 @@ public static partial class Operations
             Shape unrecovered = newSolid;
             try
             {
-                var recoveryFaces = newSolid.Faces().Concat(loftSections.Where(w => w.IsWire()).Select(w => Face.Make((Wire)w)));
-                newSolid = Solid.Make(Shell.Make(recoveryFaces));
+                var recoveryFaces = newSolid.Faces().Concat(loftSections.Where(w => w.IsWire()).Select(w => FaceExtensions.MakeFromWires((Wire)w, null, null)));
+                newSolid = SolidExtensions.MakeSolid(ShellExtensions.MakeFromFaces(recoveryFaces.ToList(), Constants.Tolerance));
                 if (clean)
                     newSolid = newSolid.Clean();
                 if (!newSolid.IsValid)
@@ -505,7 +487,7 @@ public static partial class Operations
         var workplane = Frame3D.At(workplaneOrigin, zDirection: projection);
 
         // Project a point off the origin to find the projected x direction
-        var screen = Face.MakeRect(1e9, 1e9, workplane);
+        var screen = ShapeBuilders.RectangleFace(1e9, 1e9, workplane);
         var xDirPointAxis = Axis3D.Through(origin + x, projection);
         var found = screen.FindIntersectionPoints(xDirPointAxis);
         if (found.Count == 0)
@@ -520,6 +502,15 @@ public static partial class Operations
         ProjectWorkplane(origin.Point, xDirection.Point.ToVector(), projectionDirection, distance);
 
     // ---- revolve ----
+
+    // A face revolved into a solid, on a copy of the profile as build123d revolves (BRepPrimAPI_MakeRevol with copy), made
+    // from it (before D3, the public Solid.Revolve, which only Revolve used)
+    private static Solid RevolvedSolid(Face section, Angle angle, Axis3D axis) =>
+        Failures.Doing(() => "revolve", () =>
+        {
+            var revolved = Failures.Get(section.Revolve(axis, angle, copyProfile: true), () => "revolve");
+            return ((Solid)revolved.Shape).MadeFrom(revolved.History, [section]);
+        });
 
     /// <summary>
     /// The faces of the profiles revolved through <paramref name="angle"/> about an axis (by default
@@ -558,7 +549,7 @@ public static partial class Operations
             throw Failures.NoFaces("revolve", profileList);
 
         var revolveAxis = axis ?? Axis3D.ZAxis;
-        var newSolids = profileFaces.Select(p => (Shape)Solid.Revolve(p, Angle.FromDegrees(angle), revolveAxis)).ToList();
+        var newSolids = profileFaces.Select(p => (Shape)RevolvedSolid(p, Angle.FromDegrees(angle), revolveAxis)).ToList();
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
 
@@ -601,7 +592,7 @@ public static partial class Operations
         maxSize = Math.Max(maxSize, 1.0);
 
         var planes = sectionBy.Select(plane =>
-            Face.MakeRect(2 * maxSize, 2 * maxSize, Frame3D.At(plane.Origin + plane.ZDirection * height, zDirection: plane.ZDirection)));
+            ShapeBuilders.RectangleFace(2 * maxSize, 2 * maxSize, Frame3D.At(plane.Origin + plane.ZDirection * height, zDirection: plane.ZDirection)));
 
         var newObjects = new List<Shape>();
         foreach (var plane in planes)
@@ -669,7 +660,9 @@ public static partial class Operations
         {
             var faceNormal = normalOverride ?? face.NormalAt();
             foreach (var sign in both ? new[] { 1, -1 } : [1])
-                newSolids.Add(Solid.Thicken(face, amount, faceNormal * sign));
+                newSolids.Add(double.IsFinite(amount) && amount != 0
+                    ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign))
+                    : throw new ArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number."));
         }
         if (newSolids.Count > 1)
             newSolids = [newSolids[0].Fuse(newSolids.Skip(1)).AfterSteps(newSolids)];

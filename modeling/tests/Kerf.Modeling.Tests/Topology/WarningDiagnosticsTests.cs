@@ -46,7 +46,7 @@ public class WarningDiagnosticsTests
         using var outer = Warnings.Capture();
         using (var inner = Warnings.Capture())
         {
-            Warnings.Note(Diagnostic.Warning(code, "inside").WithShapes(Vertex.Make(new Point3D(1, 2, 3))));
+            Warnings.Note(Diagnostic.Warning(code, "inside").WithShapes(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))));
             Assert.Equal(code, Assert.Single(inner.Diagnostics).Code);
         }
         await Task.Run(() => Warnings.Note(code, "from a task"));
@@ -68,7 +68,7 @@ public class WarningDiagnosticsTests
         using var warnings = Warnings.Capture();
         var made = Failures.TryWarned(null, () =>
         {
-            Warnings.Warn(Diagnostic.Warning(code, "went ahead").WithShapes(Vertex.Make(new Point3D(1, 2, 3))));
+            Warnings.Warn(Diagnostic.Warning(code, "went ahead").WithShapes(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))));
             return 1;
         });
         var carried = Assert.Single(made.Diagnostics);

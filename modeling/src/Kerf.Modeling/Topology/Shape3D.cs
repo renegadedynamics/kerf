@@ -99,7 +99,7 @@ public static partial class Shape3DExtensions
         /// <summary>As the other forms of <c>DraftPrism</c>.</summary>
         public Shape DraftPrism(Face? basis, IReadOnlyList<Wire> bounds, double? depth = null, Angle taper = default, Face? upToFace = null,
                             bool throughAll = true, bool additive = true) =>
-            self.DPrismCore(basis, TwoD.SortWiresByBuildOrder(bounds).Select(p => Face.Make(p[0], p.Skip(1))), depth, taper.Degrees, upToFace, throughAll, additive);
+            self.DPrismCore(basis, TwoD.SortWiresByBuildOrder(bounds).Select(p => FaceExtensions.MakeFromWires(p[0], p.Skip(1), null)), depth, taper.Degrees, upToFace, throughAll, additive);
 
         private Shape DPrismCore(Face? basis, IEnumerable<Face> faces, double? depth, double taper, Face? upToFace, bool thruAll, bool additive)
         {
@@ -475,7 +475,7 @@ public static partial class Shape3DExtensions
     // An offset that failed because a face was moved past a centre it curves about, or faces moved inwards met those facing them,
     // whose message says what fits
     // What to suggest where the kernel's offset failed: another join, unless the solid has a cone whose apex is one of its
-    // points (a rounded taper's corners are such cones, decision 2925; MakeCone(5, 0, 5) is one), which the kernel's offset
+    // points (a rounded taper's corners are such cones, decision 2925; new Cone(5, 0, 5) is one), which the kernel's offset
     // can't move with either join
     private static string OtherJoin(Shape target, bool opened, JoinKind join, string otherwise)
     {
@@ -494,7 +494,7 @@ public static partial class Shape3DExtensions
         return "The solid has a cone whose apex is one of its points, and the kernel's offset couldn't move it there.";
     }
 
-    // Whether a solid has a cone whose apex is one of its points (a rounded taper's corners are such cones; MakeCone(5, 0, 5)
+    // Whether a solid has a cone whose apex is one of its points (a rounded taper's corners are such cones; new Cone(5, 0, 5)
     // is one)
     private static bool HasConeApex(Shape target)
     {

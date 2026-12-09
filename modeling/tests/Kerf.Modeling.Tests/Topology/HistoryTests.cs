@@ -16,7 +16,7 @@ using Kerf.Modeling;
 
 public class ShapeHistoryTests
 {
-    readonly Solid _box = Solid.MakeBox(10, 10, 10);
+    readonly Solid _box = global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape;
     readonly Face _top;
 
     public ShapeHistoryTests() => _top = _box.Faces().OrderBy(Axis3D.ZAxis)[^1];
@@ -29,7 +29,7 @@ public class ShapeHistoryTests
     public void BooleanRecordsUntouchedModifiedRemovedAndGenerated()
     {
         using var log = HistoryLog.Open();
-        var cylinder = Solid.MakeCylinder(2, 5, Frame3D.At(new Point3D(5, 5, 10)));
+        var cylinder = global::Kerf.Construction.Primitives.Cylinder(2, 5, Frame3D.At(new Point3D(5, 5, 10))).Value.Shape;
         var fused = _box.Fuse(cylinder);
         var history = fused.History;
         Assert.IsType<ModelHistory>(history);
@@ -44,7 +44,7 @@ public class ShapeHistoryTests
         Assert.Empty(history.Generated(_top));
 
         // A cylinder through the box: the circles where it pierces the top and bottom are generated from those faces
-        var through = _box.Fuse(Solid.MakeCylinder(2, 20, Frame3D.At(new Point3D(5, 5, -5))));
+        var through = _box.Fuse(global::Kerf.Construction.Primitives.Cylinder(2, 20, Frame3D.At(new Point3D(5, 5, -5))).Value.Shape);
         history = through.History!;
         Assert.NotEmpty(history.Generated(_top));
         Assert.Single(history.Modified(_top));
@@ -55,7 +55,7 @@ public class ShapeHistoryTests
     public void CleanHistoryIsMergedIntoTheBoolean()
     {
         using var log = HistoryLog.Open();
-        var slab = Solid.MakeBox(10, 10, 5, Frame3D.At(new Point3D(0, 0, 10)));
+        var slab = global::Kerf.Construction.Primitives.Box(10, 10, 5, Frame3D.At(new Point3D(0, 0, 10))).Value.Shape;
         var fused = _box.Fuse(slab);   // coplanar sides are unified by the clean
         var history = fused.History!;
         var side = _box.Faces().OrderBy(Axis3D.XAxis)[0];
@@ -68,7 +68,7 @@ public class ShapeHistoryTests
     public void TraceAnswersFromTheResultSide()
     {
         using var log = HistoryLog.Open();
-        var cylinder = Solid.MakeCylinder(2, 20, Frame3D.At(new Point3D(5, 5, -5)));
+        var cylinder = global::Kerf.Construction.Primitives.Cylinder(2, 20, Frame3D.At(new Point3D(5, 5, -5))).Value.Shape;
         var fused = _box.Fuse(cylinder);
         var trace = fused.History!.TraceOf([_box]);
         int untouched = 0, modified = 0, generated = 0, other = 0;
@@ -113,7 +113,7 @@ public class ShapeHistoryTests
     public void AlgorithmHistoryFromAPrism()
     {
         using var log = HistoryLog.Open();
-        var square = Face.MakeRect(4, 4);
+        var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         var vec = new Vector3D(0, 0, 5);
         var prism = global::Kerf.Construction.Sweeps.Extrude(square, vec).Value;
         var history = ModelHistory.FromAlgorithm(s => prism.History.Modified(s), s => prism.History.Generated(s), [square], prism.Shape);
@@ -130,8 +130,8 @@ public class ShapeHistoryTests
     public void SewingHistory()
     {
         using var log = HistoryLog.Open();
-        var left = Face.MakeRect(4, 4);
-        var right = Face.MakeRect(4, 4, Frame3D.At(new Point3D(4, 0, 0)));
+        var left = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
+        var right = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(4, 0, 0))))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         var sewn = global::Kerf.Healing.HealingOperations.Sew([left, right], new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value;
         var history = ModelHistory.FromHistory(sewn.History, [left, right]);
         foreach (var face in new[] { left, right })
@@ -170,7 +170,7 @@ public class ShapeHistoryTests
         using var log = HistoryLog.Open();
         var initial = Placement.Translation(3, -5, 7) * Placement.Rotation(Angle.FromDegrees(11), Angle.FromDegrees(23), Angle.FromDegrees(37));
         Placement[] motions = [Placement.Translation(13, -7, 5), Placement.Rotation(Angle.FromDegrees(17), Angle.FromDegrees(31), Angle.FromDegrees(-23)), Placement.Translation(-4, 8, 2) * Placement.Rotation(Angle.FromDegrees(-29), Angle.FromDegrees(7), Angle.FromDegrees(41))];
-        Solid[] startingShapes = [_box, _box, ((Solid)_box.Moved(initial))];
+        Solid[] startingShapes = [_box, _box, _box.Moved(initial)];
 
         foreach (var (before, motion) in startingShapes.Zip(motions))
         {
@@ -330,7 +330,7 @@ public class ShapeHistoryTests
     public void UnrecordedAndEmptyPlacementsKeepNoHistory()
     {
         using var log = HistoryLog.Open();
-        Shape[] shapes = [CompoundObjects.Box(2, 3, 4), Vertex.Make(1, 2, 3), default(Solid)];
+        Shape[] shapes = [CompoundObjects.Box(2, 3, 4), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3)), default(Solid)];
         var location = Placement.Translation(1, 2, 3);
         foreach (var shape in shapes)
             foreach (var placed in new[] { shape.Moved(location), shape.Located(location) })
@@ -439,7 +439,7 @@ public class AlgebraSelectTests
     [Fact]
     public void JoinedLines()
     {
-        var bent = new Curve((Shape)Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))) + Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(1, 1, 0));
+        var bent = new Curve((Shape)global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value) + global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(1, 1, 0)).Value;
         Assert.Equal(2, bent.Edges().Count);
         Assert.Single(bent.Edges(Select.Last).Value);
         Assert.Empty(bent.Edges(Select.New).Value);
@@ -447,16 +447,16 @@ public class AlgebraSelectTests
         Assert.Equal(2, bent.Vertices(Select.Last).Value.Count);
         Assert.Empty(bent.Vertices(Select.New).Value);
         // collinear lines are cleaned into one edge, which still carries the record
-        var straight = new Curve((Shape)Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))) + Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(2, 0, 0));
+        var straight = new Curve((Shape)global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value) + global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(2, 0, 0)).Value;
         Assert.Single(straight.Edges());
         Assert.Single(straight.Edges(Select.Last).Value);
         Assert.Empty(straight.Vertices(Select.New).Value);
         // three edges joined into an empty curve: everything was brought in
         var chain = new Curve() + new Shape[]
         {
-            Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)),
-            Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(1, 1, 0)),
-            Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(0, 1, 0)),
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value,
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(1, 1, 0)).Value,
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 1, 0), new Point3D(0, 1, 0)).Value,
         };
         Assert.Equal(3, chain.Edges(Select.Last).Value.Count);
     }

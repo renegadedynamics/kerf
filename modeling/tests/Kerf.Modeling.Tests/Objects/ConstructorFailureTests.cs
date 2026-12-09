@@ -6,15 +6,16 @@ using Kerf.Modeling;
 
 /// <summary>
 /// Decision 2008: an object's constructor that fails on values a caller would think valid throws one exception type,
-/// <see cref="ModelingException"/>, with the error a <see cref="Result{T}"/> would carry, and has a <c>Make…</c> twin in
-/// <see cref="Operations"/> returning that result. Every public constructor of every object is walked by reflection: each
-/// must have a case here, with values that fail and values that don't.
+/// <see cref="ModelingException"/>, with the error a <see cref="Result{T}"/> would carry. Decision 52001: each object makes
+/// itself, a <c>public static Result&lt;X&gt; Make(…)</c> on its own class for each public constructor, with the same parameters,
+/// returning that result. Every public constructor of every object is walked by reflection: each must have a case here,
+/// with values that fail and values that don't, and its <c>Make</c>.
 /// </summary>
 public class ConstructorFailureTests
 {
     private static readonly object D = Type.Missing;   // the parameter's default
 
-    private static Edge LineEdge(double x0, double y0, double x1, double y1) => Edge.MakeLine(new Point3D(x0, y0, 0), new Point3D(x1, y1, 0));
+    private static Edge LineEdge(double x0, double y0, double x1, double y1) => global::Kerf.Construction.ShapeFactory.Line(new Point3D(x0, y0, 0), new Point3D(x1, y1, 0)).Value;
 
     private static readonly Point3D O = new(0, 0, 0);
     private static readonly Point3D X1 = new(1, 0, 0);
@@ -89,8 +90,8 @@ public class ConstructorFailureTests
         C<ConstrainedArcs>(NoSolution, [(Tangent)O, O, D], [(Tangent)X1, O, D]),
         C<ConstrainedArcs>(NoSolution, [(Tangent)new Point3D(0, 10, 0), 1.0, (Tangent)Axis3D.XAxis, D], [(Tangent)new Point3D(0, 1, 0), 1.0, (Tangent)Axis3D.XAxis, D]),
         C<ConstrainedLines>(NoSolution, [(Tangent)new CenterArc(O, 2, Angle.FromDegrees(0), Angle.FromDegrees(360)), (Tangent)O, D], [(Tangent)new CenterArc(O, 2, Angle.FromDegrees(0), Angle.FromDegrees(360)), (Tangent)new Point3D(5, 0, 0), D]),
-        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis3D.XAxis, A(0), D], [(Tangent)Edge.MakeCircle(1.0, Frame3D.XY), Axis3D.XAxis, A(30), D]),
-        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis3D.XAxis, Along, D], [(Tangent)Edge.MakeCircle(1.0, Frame3D.XY), Axis3D.XAxis, new Vector3D(1, 1, 0), D]),
+        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis3D.XAxis, A(0), D], [(Tangent)global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1.0)).Value, Axis3D.XAxis, A(30), D]),
+        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis3D.XAxis, Along, D], [(Tangent)global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1.0)).Value, Axis3D.XAxis, new Vector3D(1, 1, 0), D]),
         C<DoubleTangentArc>(NoSolution, [O, Along, (IShape1D)new Line(X1, X2), D], [O, new Vector3D(0, 1, 0), (IShape1D)new Line(new Point3D(3, -1, 0), new Point3D(3, 5, 0)), D]),
         C<EllipticalCenterArc>(Any, [O, -1.0, 1.0, D, D, D], [O, 2.0, 1.0, D, D, D]),
         C<EllipticalCenterArc>(NotReached, [O, 2.0, 1.0, A(0), (CurveExtent)new Point3D(9, 9, 0), D], [O, 2.0, 1.0, A(0), (CurveExtent)Axis3D.YAxis, D]),
@@ -151,16 +152,35 @@ public class ConstructorFailureTests
         }
     }
 
-    // The Make… operation beside a constructor: its name and parameters
-    private static MethodInfo MakeOf(ConstructorInfo constructor)
+    // The object's own Make beside a constructor (decision 52001): declared on the type, returning Result of the type, with
+    // the constructor's parameters (names, types, order, defaults, params and nullability)
+    private static MethodInfo MakeOf(ConstructorInfo constructor) => TwinOf(constructor, constructor.DeclaringType!, "Make");
+
+    private static MethodInfo TwinOf(MethodBase original, Type made, string name)
     {
-        var types = constructor.GetParameters().Select(p => p.ParameterType).ToArray();
-        var make = typeof(Kerf.Modeling.Operations).GetMethod("Make" + constructor.DeclaringType!.Name, BindingFlags.Public | BindingFlags.Static, types);
-        Assert.True(make is not null, $"No Kerf.Modeling.Operations.Make{constructor.DeclaringType!.Name} with the parameters of {constructor}");
-        Assert.Equal(constructor.GetParameters().Select(p => (p.Name, p.HasDefaultValue ? p.DefaultValue : "none")),
-                     make!.GetParameters().Select(p => (p.Name, p.HasDefaultValue ? p.DefaultValue : "none")));
+        var type = original.DeclaringType!;
+        var types = original.GetParameters().Select(p => p.ParameterType).ToArray();
+        var make = type.GetMethod(name, BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly, types);
+        Assert.True(make is not null, $"No {type.Name}.{name} with the parameters of {original}");
+        Assert.Equal(typeof(Result<>).MakeGenericType(made), make!.ReturnType);
+        Assert.Equal(original.GetParameters().Select(Signature), make.GetParameters().Select(Signature));
         return make;
     }
+
+    private static readonly NullabilityInfoContext Nullability = new();
+
+    private static string Signature(ParameterInfo p) =>
+        $"{p.Name} {p.ParameterType} {Nullability.Create(p).WriteState} optional={p.IsOptional} default={(p.HasDefaultValue ? p.DefaultValue ?? "null" : "none")} "
+        + $"params={p.IsDefined(typeof(ParamArrayAttribute)) || p.GetCustomAttributes().Any(a => a.GetType().Name == "ParamCollectionAttribute")}";
+
+    // The concrete objects: the public classes deriving from Part, Sketch or Curve, not those three themselves nor Assembly
+    // (which hold a shape they are given, and build nothing; decision 52001 gives them no Make, since every object derives
+    // from one and Box.Make(shape) would find Part.Make(Shape), silently a Part)
+    private static readonly Type[] Containers = [typeof(Part), typeof(Sketch), typeof(Curve), typeof(Assembly)];
+
+    private static List<Type> Objects() => typeof(ModelShape).Assembly.GetExportedTypes()
+        .Where(t => t.IsClass && !t.IsAbstract && typeof(ModelShape).IsAssignableFrom(t) && !Containers.Contains(t))
+        .ToList();
 
     // A result's parts by reflection: Result<Part>, Result<Sketch> or Result<Curve>
     private static (bool IsSuccess, Diagnostic? Error, ModelShape? Value) Read(object result)
@@ -184,21 +204,51 @@ public class ConstructorFailureTests
     [Fact]
     public void Every_public_constructor_of_an_object_has_a_case()
     {
-        // The objects: the public classes deriving from Part, Sketch or Curve, not those three themselves (which hold a shape
-        // they are given, and build nothing)
-        var objects = typeof(ModelShape).Assembly.GetExportedTypes()
-            .Where(t => t.IsClass && !t.IsAbstract && typeof(ModelShape).IsAssignableFrom(t))
-            .Where(t => t != typeof(Part) && t != typeof(Sketch) && t != typeof(Curve) && t != typeof(Assembly))
-            .ToList();
+        var objects = Objects();
         var covered = Cases.Select(ConstructorOf).ToHashSet();
         var missing = objects.SelectMany(t => t.GetConstructors()).Where(k => !covered.Contains(k)).Select(k => $"{k.DeclaringType!.Name}{k}").ToList();
         Assert.True(missing.Count == 0, "No case for: " + string.Join("; ", missing));
         Assert.Equal(67, covered.Count);
 
-        // Every Make… of an object is one of these constructors' twins
-        var makes = typeof(Kerf.Modeling.Operations).GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Where(m => m.Name.StartsWith("Make", StringComparison.Ordinal) && objects.Any(t => "Make" + t.Name == m.Name)).ToHashSet();
-        Assert.Equal(makes.OrderBy(m => m.ToString()), covered.Select(MakeOf).OrderBy(m => m.ToString()));
+        // Every Make an object declares is one of these constructors' twins, and there are 67 of them
+        var makes = objects.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)).Where(m => m.Name == "Make").ToHashSet();
+        Assert.Equal(makes.OrderBy(m => m.DeclaringType!.Name + m), covered.Select(MakeOf).OrderBy(m => m.DeclaringType!.Name + m));
+        Assert.Equal(67, makes.Count);
+    }
+
+    [Fact]
+    public void A_named_static_factory_of_an_object_has_its_Make_twin()
+    {
+        // ConstrainedArcs.CenteredOn: it can't overload Make (its parameter types are a constructor's), so MakeCenteredOn
+        var named = Objects().SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(m => m.ReturnType == m.DeclaringType && !m.IsSpecialName).ToList();
+        Assert.Equal(["ConstrainedArcs.CenteredOn"], named.Select(m => $"{m.DeclaringType!.Name}.{m.Name}"));
+        foreach (var factory in named)
+            TwinOf(factory, factory.DeclaringType!, "Make" + factory.Name);
+
+        // And nothing else on an object is named Make…
+        var others = Objects().SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(m => m.Name.StartsWith("Make", StringComparison.Ordinal) && m.Name != "Make" && !named.Any(n => "Make" + n.Name == m.Name))
+            .Select(m => $"{m.DeclaringType!.Name}.{m.Name}");
+        Assert.Empty(others);
+    }
+
+    [Fact]
+    public void The_containers_have_no_Make()
+    {
+        // Decision 52001: Part, Sketch, Curve and Assembly are what the objects derive from; a static Make on them would be
+        // found through every object's name
+        foreach (var container in Containers)
+            Assert.DoesNotContain(container.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly), m => m.Name.StartsWith("Make", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Operations_holds_operations_only()
+    {
+        // Decision 52002: no Make… in Operations; "Make" names only an object's own factory
+        var makes = typeof(Kerf.Modeling.Operations).GetMembers(BindingFlags.Public | BindingFlags.Static)
+            .Where(m => m.Name.StartsWith("Make", StringComparison.Ordinal)).Select(m => m.Name).Distinct();
+        Assert.Empty(makes);
     }
 
     [Theory]
@@ -244,9 +294,9 @@ public class ConstructorFailureTests
     {
         var failure = Assert.Throws<ModelingException>(() => ConstrainedArcs.CenteredOn(new Point3D(0, 1, 0), new Point3D(0, 1, 0), Axis3D.XAxis));
         Assert.Equal(NoSolution, failure.Error.Code.Value);
-        var result = Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(new Point3D(0, 1, 0), new Point3D(0, 1, 0), Axis3D.XAxis);
+        var result = ConstrainedArcs.MakeCenteredOn(new Point3D(0, 1, 0), new Point3D(0, 1, 0), Axis3D.XAxis);
         Assert.Equal(Said(failure.Error), Said(result.Error!));
-        var made = Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(LineEdge(-5, 0, 5, 0), new Point3D(0, 2, 0), Axis3D.YAxis);
+        var made = ConstrainedArcs.MakeCenteredOn(LineEdge(-5, 0, 5, 0), new Point3D(0, 2, 0), Axis3D.YAxis);
         Assert.Equal(ConstrainedArcs.CenteredOn(LineEdge(-5, 0, 5, 0), new Point3D(0, 2, 0), Axis3D.YAxis).Edges().Count, made.Value.Edges().Count);
     }
 
@@ -267,7 +317,7 @@ public class ConstructorFailureTests
         Assert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(4, 0, 0), -1));
         Assert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(4, 0, 0), 3, selector: _ => []));
         Assert.Throws<ArgumentNullException>(() => new ConvexPolyhedron(null!));
-        Assert.Throws<ArgumentException>(() => Kerf.Modeling.Operations.MakeWedge(-1, 10, 10, 2, 2, 8, 8));
+        Assert.Throws<ArgumentException>(() => Wedge.Make(-1, 10, 10, 2, 2, 8, 8));
     }
 
     [Fact]
@@ -275,7 +325,7 @@ public class ConstructorFailureTests
     {
         Point3D[] flat = [new(0, 0, 0), new(1, 0, 0), new(0, 1, 0), new(1, 1, 0)];
         var failure = Assert.Throws<ModelingException>(() => new ConvexPolyhedron(flat));
-        var result = Kerf.Modeling.Operations.MakeConvexPolyhedron(flat);
+        var result = ConvexPolyhedron.Make(flat);
         Assert.Equal(result.Diagnostics.Select(Said), failure.Diagnostics.Select(Said));
         Assert.Equal(Said(result.Error!), Said(failure.Error));
         Assert.False(failure.TryGetInvalid(out _));

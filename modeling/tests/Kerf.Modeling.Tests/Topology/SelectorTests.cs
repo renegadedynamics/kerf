@@ -142,7 +142,7 @@ public class SelectorTests
     {
         // Two coincident boxes side by side in a compound: either top face can't be told from the other by place alone
         var box = new Box(1, 1, 1);
-        var twins = Compound.Make([box, box.Moved(Placement.At(new Point3D(0.0, 0.0, 0.0)))]);
+        var twins = Compound.Create(((IEnumerable<Box>)[box, box.Moved(Placement.At(new Point3D(0.0, 0.0, 0.0)))]).Select(shape => ((IShape)shape).AsShape()));
         Assert.Empty(Selector.For(twins, twins.Faces().GroupBy(Axis3D.ZAxis).Last()[0]));
     }
 

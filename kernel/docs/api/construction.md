@@ -59,7 +59,11 @@ public static class ShapeFactory   // static extension members
 {
     // Vertex.At(Point3D)
     // Edge.Line(Point3D, Point3D), Edge.FromCurve(Curve3D, Interval? range = null), Edge.FromCurve(Curve2D, Surface, Interval?),
-    // Edge.Circle(Circle3D), Edge.Arc(Circle3D, double, double)                                  -> Result<Edge>
+    // Edge.Circle(Circle3D), Edge.Arc(Circle3D | Ellipse3D, Angle, Angle, bool counterclockwise = true),
+    //   Edge.Arc(Hyperbola3D | Parabola3D, double, double, bool counterclockwise = true)        -> Result<Edge>  (clockwise: the
+    //                                     counterclockwise arc from the end to the start, reversed; decision 52009)
+    // Ellipse3D.FromRadii(Frame3D, double xRadius, double yRadius)                                -> Ellipse3D     (either radius
+    //                                     larger: the major axis the frame's Y where yRadius is; decision 52009)
     // Edge.FromCurves(Curve3D, Interval, Vertex, Vertex, IEnumerable<(Curve2D, Surface)>, double tolerance)
     //                                     -> Result<Edge>  (an edge faces on those surfaces share; curves-apart; decision 2927)
     // Edge.Degenerate(Vertex, Curve2D, Surface, Interval, double tolerance)
@@ -69,7 +73,10 @@ public static class ShapeFactory   // static extension members
     //                                     the edge by its index, value `edge`, and its nearest end's distance, `gap`; decision 3000)
     // Wire.FromEdgesInAnyOrder(IEnumerable<Edge>)                                                           -> Result<Wire>   (the edges in any order)
     // Wire.Polygon(ReadOnlySpan<Point3D>, bool closed)                                           -> Result<Wire>
-    // Face.FromWire(Wire, bool onlyPlane = false), Face.FromWires(Wire outer, IEnumerable<Wire> holes)  -> Result<Face>
+    // Face.FromWire(Wire, bool planarOnly = false, bool checkResult = true, bool fix = false),
+    //   Face.FromWires(Wire outer, IEnumerable<Wire> holes, …, bool fix = false)                -> Result<Face>  (fix: the wires
+    //                                     and the face fixed, as Kerf.Modeling makes faces; a face with holes needs it, or
+    //                                     its holes must already run the other way round; decision 52009)
     // Face.FromSurface(Surface, (Interval U, Interval V)? bounds = null, Wire? boundary = null)    -> Result<Face>
     // Face.FromPlane(Plane3D, Wire? boundary = null)
     // Shell.FromSurface(Surface, …), Solid.FromShells(IEnumerable<Shell>)                       -> Result<Solid>

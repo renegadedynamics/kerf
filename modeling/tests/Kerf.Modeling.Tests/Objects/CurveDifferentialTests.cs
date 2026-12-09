@@ -88,7 +88,7 @@ public class CurveDifferentialTests
         Check.AlmostEqual(new Point3D(-1.455, -5.794785, 0), Xy(40), 6);
 
         // The common plane that follows from it
-        var plane = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).CommonPlane(new Spline([new Point3D(15, 5, 0), new Point3D(5, 0, 0), new Point3D(15, -5, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]))!.Value;
+        var plane = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.CommonPlane(new Spline([new Point3D(15, 5, 0), new Point3D(5, 0, 0), new Point3D(15, -5, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]))!.Value;
         Check.AlmostEqual(new Vector3D(0, 0, -1), plane.ZDirection);
         Check.AlmostEqual(new Vector3D(-1, 0, 0), plane.XDirection);
         Check.AlmostEqual(new Point3D(2.75, 0, 0), plane.Origin);
@@ -180,21 +180,21 @@ public class CurveDifferentialTests
     [Fact]
     public void ConstrainedArcs()
     {
-        var arcs = Edge.MakeConstrainedArcs(new Line(new Point3D(-2, 0, 0), new Point3D(2, 0, 0)), new Line(new Point3D(0, -2, 0), new Point3D(0, 2, 0)), radius: 0.5, sagitta: Sagitta.Both);
+        var arcs = new global::Kerf.Modeling.ConstrainedArcs(new Line(new Point3D(-2, 0, 0), new Point3D(2, 0, 0)), new Line(new Point3D(0, -2, 0), new Point3D(0, 2, 0)), radius: 0.5, sagitta: Sagitta.Both).Edges();
         Assert.Equal(8, arcs.Count);
         Same(arcs[0], 0.785398163397, new Point3D(-0.5, 0, 0), new Point3D(0, 0.5, 0), new Point3D(-0.225488591001, 0.0820963193159, 0));
         Same(arcs[1], 2.35619449019, new Point3D(0, 0.5, 0), new Point3D(-0.5, 0, 0), new Point3D(-0.58596455014, 0.992554663077, 0));
         Same(arcs[2], 2.35619449019, new Point3D(0.5, 0, 0), new Point3D(0, 0.5, 0), new Point3D(0.992554663077, 0.58596455014, 0));
         Same(arcs[7], 2.35619449019, new Point3D(0, -0.5, 0), new Point3D(0.5, 0, 0), new Point3D(0.58596455014, -0.992554663077, 0));
 
-        arcs = Edge.MakeConstrainedArcs(new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(60)), new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(40)), new CenterArc(new Point3D(0, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(90)),
-                                        sagitta: Sagitta.Both);
+        arcs = new global::Kerf.Modeling.ConstrainedArcs(new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(60)), new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(40)), new CenterArc(new Point3D(0, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(90)),
+                                        sagitta: Sagitta.Both).Edges();
         Assert.Equal(2, arcs.Count);
         Same(arcs[0], 1.65268331579, new Point3D(1.67819926235, 2.90672638762, 0), new Point3D(2.57115043875, 2.15745138485, 0), new Point3D(1.6741176481, 2.32208771016, 0));
         Same(arcs[1], 2.06585414474, new Point3D(2.57115043875, 2.15745138485, 0), new Point3D(1.67819926235, 2.90672638762, 0), new Point3D(2.7313913279, 2.85153093031, 0));
 
-        arcs = Edge.MakeConstrainedArcsCenteredOn(new Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0)), new Line(new Point3D(0, -10, 0), new Point3D(0, 10, 0)), new Line(new Point3D(-10, 1, 0), new Point3D(10, 1, 0)),
-                                                  Sagitta.Both);
+        arcs = global::Kerf.Modeling.ConstrainedArcs.CenteredOn(new Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0)), new Line(new Point3D(0, -10, 0), new Point3D(0, 10, 0)), new Line(new Point3D(-10, 1, 0), new Point3D(10, 1, 0)),
+                                                  Sagitta.Both).Edges();
         Assert.Equal(4, arcs.Count);
         Same(arcs[0], 4.71238898038, new Point3D(1, 0, 0), new Point3D(0, 1, 0), new Point3D(1.98510932615, 1.17192910028, 0));
         Same(arcs[1], 1.57079632679, new Point3D(0, 1, 0), new Point3D(1, 0, 0), new Point3D(0.164192638632, 0.450977182002, 0));
@@ -202,8 +202,8 @@ public class CurveDifferentialTests
         Same(arcs[3], 4.71238898038, new Point3D(0, 1, 0), new Point3D(-1, 0, 0), new Point3D(-1.17192910028, 1.98510932615, 0));
 
         // An ellipse, whose solver parameters are corrected
-        arcs = Edge.MakeConstrainedArcs(new EllipticalCenterArc(new Point3D(0, 0, 0), 4, 2, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(360)), new Line(new Point3D(5, -5, 0), new Point3D(5, 5, 0)), radius: 1,
-                                        sagitta: Sagitta.Both);
+        arcs = new global::Kerf.Modeling.ConstrainedArcs(new EllipticalCenterArc(new Point3D(0, 0, 0), 4, 2, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(360)), new Line(new Point3D(5, -5, 0), new Point3D(5, 5, 0)), radius: 1,
+                                        sagitta: Sagitta.Both).Edges();
         Assert.Equal(4, arcs.Count);
         Same(arcs[0], 4.04371028003, new Point3D(3.38005021802, -1.06949293168, 0), new Point3D(5, -1.85413442168, 0), new Point3D(3.17132228941, -2.41386047251, 0));
         Same(arcs[1], 2.23947502715, new Point3D(5, -1.85413442168, 0), new Point3D(3.38005021802, -1.06949293168, 0), new Point3D(4.67590395719, -1.11714470624, 0));
@@ -214,14 +214,14 @@ public class CurveDifferentialTests
     [Fact]
     public void ConstrainedLines()
     {
-        var lines = Edge.MakeConstrainedLines(new CenterArc(new Point3D(-5, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(new Point3D(5, 0, 0), 3, Angle.FromDegrees(0), Angle.FromDegrees(360)));
+        var lines = new global::Kerf.Modeling.ConstrainedLines(new CenterArc(new Point3D(-5, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(new Point3D(5, 0, 0), 3, Angle.FromDegrees(0), Angle.FromDegrees(360))).Edges();
         Assert.Equal(4, lines.Count);
         Same(lines[0], 9.94987437107, new Point3D(-4.6, -3.97994974843, 0), new Point3D(5.3, -2.98496231132, 0), new Point3D(-0.937, -3.6118043967, 0));
         Same(lines[1], 7.14142842854, new Point3D(-2.2, 2.85657137142, 0), new Point3D(2.9, -2.14242852856, 0), new Point3D(-0.313, 1.00694140842, 0));
         Same(lines[2], 9.94987437107, new Point3D(-4.6, 3.97994974843, 0), new Point3D(5.3, 2.98496231132, 0), new Point3D(-0.937, 3.6118043967, 0));
         Same(lines[3], 7.14142842854, new Point3D(-2.2, -2.85657137142, 0), new Point3D(2.9, 2.14242852856, 0), new Point3D(-0.313, -1.00694140842, 0));
 
-        lines = Edge.MakeConstrainedLines(new CenterArc(new Point3D(-5, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(360)), Axis3D.YAxis, angle: Angle.FromDegrees(30));
+        lines = new global::Kerf.Modeling.ConstrainedLines(new CenterArc(new Point3D(-5, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(360)), Axis3D.YAxis, angle: Angle.FromDegrees(30)).Edges();
         Assert.Equal(2, lines.Count);
         Same(lines[0], 3.07179676972, new Point3D(-1.53589838486, 2, 0), new Point3D(0, -0.660254037844, 0), new Point3D(-0.967615982463, 1.015706006, 0));
         Same(lines[1], 16.9282032303, new Point3D(-8.46410161514, -2, 0), new Point3D(0, -16.6602540378, 0), new Point3D(-5.33238401754, -7.424293994, 0));
@@ -252,7 +252,7 @@ public class CurveDifferentialTests
         Check.AlmostEqual(199.141592654, rounded.Area, 7);
         Assert.Equal(8, rounded.Edges().Count);
 
-        var polygon = Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(3, 0, 0), new Point3D(4, 2, 0), new Point3D(1, 5, 0), new Point3D(-1, 2, 0)], close: true);
+        var polygon = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(3, 0, 0), new Point3D(4, 2, 0), new Point3D(1, 5, 0), new Point3D(-1, 2, 0)], closed: true).Value;
         var filletedPolygon = polygon.Fillet2D(0.7, polygon.Vertices());
         Check.AlmostEqual(14.4588225426, filletedPolygon.Length, 7);
         Assert.Equal(10, filletedPolygon.Edges().Count);

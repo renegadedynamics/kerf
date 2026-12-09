@@ -145,7 +145,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A convex polyhedron couldn't be made: the points' hull has no volume (fewer than four distinct points, or all on
-    /// one line or in one plane), a coordinate isn't finite, or the solid wasn't valid; or <c>MakeHull</c>'s edges lie
+    /// one line or in one plane), a coordinate isn't finite, or the solid wasn't valid; or <c>ConvexHull</c>'s edges lie
     /// along one line, so their hull bounds no face: <c>modeling.hull-failed</c>.
     /// </summary>
     public static DiagnosticCode HullFailed { get; } = new("modeling.hull-failed");
@@ -163,21 +163,21 @@ public static class ModelingDiagnostics
     public static DiagnosticCode NoSolution { get; } = new("modeling.no-solution");
 
     /// <summary>
-    /// Curves given to <see cref="Operations.MakeFace(IEnumerable{Shape})"/> aren't part of the one closed loop it makes a
+    /// Curves given to <see cref="Operations.FillOutline(IEnumerable{Shape})"/> aren't part of the one closed loop it makes a
     /// face of (a line across it, a tail, a second closed curve), where build123d drops them silently; the edges left out
     /// are the diagnostic's shapes: <c>modeling.curves-left-out</c>.
     /// </summary>
     public static DiagnosticCode CurvesLeftOut { get; } = new("modeling.curves-left-out");
 
     /// <summary>
-    /// The closed loop given to <see cref="Operations.MakeFace(IEnumerable{Shape})"/> touches itself (two lobes meeting at a
-    /// corner, a notch reaching the far side), so it bounds no single face; <c>MakeRegions</c> gives a face for each region.
+    /// The closed loop given to <see cref="Operations.FillOutline(IEnumerable{Shape})"/> touches itself (two lobes meeting at a
+    /// corner, a notch reaching the far side), so it bounds no single face; <c>FindRegions</c> gives a face for each region.
     /// The loop's edges are the diagnostic's shapes: <c>modeling.loop-touches-itself</c>.
     /// </summary>
     public static DiagnosticCode LoopTouchesItself { get; } = new("modeling.loop-touches-itself");
 
     /// <summary>
-    /// The curves given to <see cref="Operations.MakeFace(IEnumerable{Shape})"/> don't close into a loop, so they bound no
+    /// The curves given to <see cref="Operations.FillOutline(IEnumerable{Shape})"/> don't close into a loop, so they bound no
     /// face; the message gives the open loop's ends, and the curves given are the diagnostic's shapes:
     /// <c>modeling.loop-not-closed</c>.
     /// </summary>
@@ -261,7 +261,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode NotMeasurable { get; } = new("modeling.not-measurable");
 
     /// <summary>
-    /// Curves that must lie in one plane to make a face (<see cref="Operations.MakeFace(IEnumerable{Shape})"/>, <c>Face.Make</c>
+    /// Curves that must lie in one plane to make a face (<see cref="Operations.FillOutline(IEnumerable{Shape})"/>, <c>Face.Make</c>
     /// with no surface) don't; the curves are the diagnostic's shapes: <c>modeling.not-planar</c>. Also a solid loft's
     /// first or last section that doesn't lie in one plane, so its end can't be capped, the section its shape.
     /// </summary>
@@ -272,6 +272,13 @@ public static class ModelingDiagnostics
     /// or don't lie on the surface, or the kernel refused them: <c>modeling.face-failed</c>, the kernel's error after it.
     /// </summary>
     public static DiagnosticCode FaceFailed { get; } = new("modeling.face-failed");
+
+    /// <summary>
+    /// Faces couldn't be sewn into a sheet (decision 52009): a face that is neither planar nor cylindrical (or a cylinder of
+    /// no radius), faces that don't sew into one connected shell, or a shell that isn't valid or has an edge shared by more
+    /// than two faces: <c>modeling.sheet-failed</c>, carrying the faces or the shell.
+    /// </summary>
+    public static DiagnosticCode SheetFailed { get; } = new("modeling.sheet-failed");
 
     /// <summary>An extrusion up to a target made nothing, or something that isn't a face or shell where it met the target:
     /// <c>modeling.extrude-failed</c>.</summary>
@@ -307,15 +314,15 @@ public static class ModelingDiagnostics
     /// file's text is ASCII and theirs isn't: <c>modeling.dxf-text-as-outlines</c>.</summary>
     public static DiagnosticCode DxfTextAsOutlines { get; } = new("modeling.dxf-text-as-outlines");
 
-    /// <summary><see cref="Operations.MakeRegions(IEnumerable{Shape}, Frame3D?)"/> was given curves that don't lie in one plane,
+    /// <summary><see cref="Operations.FindRegions(IEnumerable{Shape}, Frame3D?)"/> was given curves that don't lie in one plane,
     /// or not in the plane it was given; the message names them: <c>modeling.regions-not-planar</c>.</summary>
     public static DiagnosticCode RegionsNotPlanar { get; } = new("modeling.regions-not-planar");
 
-    /// <summary><see cref="Operations.MakeRegions(IEnumerable{Shape}, Frame3D?)"/>'s curves enclose no region:
+    /// <summary><see cref="Operations.FindRegions(IEnumerable{Shape}, Frame3D?)"/>'s curves enclose no region:
     /// <c>modeling.no-regions</c>.</summary>
     public static DiagnosticCode NoRegions { get; } = new("modeling.no-regions");
 
-    /// <summary>A warning from <see cref="Operations.MakeRegions(IEnumerable{Shape}, Frame3D?)"/>: curves that bound no region
+    /// <summary>A warning from <see cref="Operations.FindRegions(IEnumerable{Shape}, Frame3D?)"/>: curves that bound no region
     /// (tails, stray lines) were left out; they are the diagnostic's shapes, and the message gives their ends:
     /// <c>modeling.curves-enclose-nothing</c>.</summary>
     public static DiagnosticCode CurvesEncloseNothing { get; } = new("modeling.curves-enclose-nothing");

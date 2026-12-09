@@ -111,7 +111,7 @@ public class SearchCreditTests(ITestOutputHelper output)
         // Decision 2853: a vertex against an edge that is no line or circle, OCCT's sampled extrema refined, is searched
         // along the edge; its floor is no further than the curve's nearest point, and within the tolerance of it
         Point3D[] poles = [new(-1, 0, 0), new(0, 0.4, 0.3), new(1, -0.2, 0.1), new(2, 0.5, 0)];
-        Edge edge = Edge.MakeBezier(poles);
+        Edge edge = new Bezier(poles).Edge;
         var point = new Point3D(x, y, z);
         double truth = Reference.Distance(Reference.Of((_, _) => point), Reference.Of((s, _) => Casteljau(poles, s)));
         var found = PairNearest.PointFloor(point, edge, truth + 1e-3, Tolerance);
@@ -141,13 +141,13 @@ public class SearchCreditTests(ITestOutputHelper output)
         // the review's M3, misses it). Faces with curved trims: a plate's top with a round hole (twice, the second turned), the
         // hole's own side, a cylinder's side drilled
         // across (B-spline pcurves), a cylinder's side with a window, a sphere with a bite
-        Shape plate = Solid.MakeBox(4, 4, 1) - Solid.MakeCylinder(0.5, 1, Frame3D.At(new Point3D(2, 2, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Shape plate = global::Kerf.Construction.Primitives.Box(4, 4, 1).Value.Shape - global::Kerf.Construction.Primitives.Cylinder(0.5, 1, Frame3D.At(new Point3D(2, 2, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         // The hole's circle started 0.3 rad off the plate's axes, so its pieces' ends miss its extremes and an arc between
         // them bulges past its ends' box
-        Shape turned = Solid.MakeBox(4, 4, 1) - Solid.MakeCylinder(0.5, 1, Frame3D.At(new Point3D(2, 2, 0), new Vector3D(Math.Cos(0.3), Math.Sin(0.3), 0), new Vector3D(0, 0, 1)));
-        Shape drilled = Solid.MakeCylinder(1, 3) - Solid.MakeCylinder(0.3, 3, Frame3D.At(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
-        Shape windowed = Solid.MakeCylinder(1, 3) - Solid.MakeBox(1.5, 1.95, 1, Frame3D.At(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
-        Shape bitten = Solid.MakeSphere(1) - Solid.MakeBox(2, 3, 3, Frame3D.At(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Shape turned = global::Kerf.Construction.Primitives.Box(4, 4, 1).Value.Shape - global::Kerf.Construction.Primitives.Cylinder(0.5, 1, Frame3D.At(new Point3D(2, 2, 0), new Vector3D(Math.Cos(0.3), Math.Sin(0.3), 0), new Vector3D(0, 0, 1))).Value.Shape;
+        Shape drilled = global::Kerf.Construction.Primitives.Cylinder(1, 3).Value.Shape - global::Kerf.Construction.Primitives.Cylinder(0.3, 3, Frame3D.At(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))).Value.Shape;
+        Shape windowed = global::Kerf.Construction.Primitives.Cylinder(1, 3).Value.Shape - global::Kerf.Construction.Primitives.Box(1.5, 1.95, 1, Frame3D.At(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
+        Shape bitten = global::Kerf.Construction.Primitives.Sphere(1).Value.Shape - global::Kerf.Construction.Primitives.Box(2, 3, 3, Frame3D.At(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         Face[] faces =
         [
             plate.Faces().Where(f => f.GeomType == GeometryKind.Plane).OrderByDescending(f => f.Center().Z).First(),

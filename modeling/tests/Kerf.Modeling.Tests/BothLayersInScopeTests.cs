@@ -17,7 +17,7 @@ public class BothLayersInScopeTests
     [Fact]
     public void A_kernel_shapes_boxes_are_the_kernels_and_a_parts_the_modelling_layers()
     {
-        Solid solid = Solid.MakeBox(1, 2, 3);
+        Solid solid = Primitives.Box(1, 2, 3).Value.Shape;
         BoundingBox box = solid.Bounds().Value;
         ShapeBox known = solid.CheckedBounds();
         OrientedBox oriented = solid.OrientedBounds().Value;
@@ -37,7 +37,7 @@ public class BothLayersInScopeTests
     {
         // Review 2 of R1: Scaled(factor, center) on a kernel shape is the kernel's alone (a result with its history);
         // Kerf.Modeling keeps Scaled(factor) about the shape's position, and Scaled(factor, center) on its own shapes
-        Solid solid = Solid.MakeBox(1, 2, 3);
+        Solid solid = Primitives.Box(1, 2, 3).Value.Shape;
         Result<ShapeWithHistory<Shape>> about = solid.Scaled(2.0, Point3D.Origin);
         Assert.Equal(48, about.Value.Shape.Volume, 6);
         Solid itself = solid.Scaled(2.0);

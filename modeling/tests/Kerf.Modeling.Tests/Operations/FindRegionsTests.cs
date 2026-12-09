@@ -1,4 +1,4 @@
-// MakeRegions (Swarf's request 9): every bounded region of curves in a plane, as Fusion's profiles. Kerf's own; build123d
+// FindRegions (Swarf's request 9): every bounded region of curves in a plane, as Fusion's profiles. Kerf's own; build123d
 // has none.
 using Kerf.Geometry;
 using static Kerf.Modeling.Operations;
@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Operations;
 
 using Kerf.Modeling;
 
-public class MakeRegionsTests
+public class FindRegionsTests
 {
     private static Point3D P(double x, double y, double z = 0) => new(x, y, z);
 
@@ -20,7 +20,7 @@ public class MakeRegionsTests
     // or a line to a hole), and the faces in the documented order
     private static Sketch Regions(IEnumerable<Shape> curves, Frame3D? plane = null, int warnings = 0)
     {
-        var result = MakeRegions(curves, plane);
+        var result = FindRegions(curves, plane);
         Assert.True(result.IsSuccess, result.Error?.ToString());
         Assert.Equal(warnings, result.Diagnostics.Length);
         var sketch = result.Value!;
@@ -44,7 +44,7 @@ public class MakeRegionsTests
     private static double[] Areas(Sketch sketch) => [.. sketch.Faces().Select(f => f.Area)];
 
     private static Diagnostic Stray(IEnumerable<Shape> curves) =>
-        Assert.Single(MakeRegions(curves).Diagnostics, d => d.Code == ModelingDiagnostics.CurvesEncloseNothing);
+        Assert.Single(FindRegions(curves).Diagnostics, d => d.Code == ModelingDiagnostics.CurvesEncloseNothing);
 
     // The area the curves enclose all together, as one face per outer loop with its holes, to check that the regions tile it
     private static void TilesTheUnion(Sketch regions, double union) => Assert.Equal(union, Areas(regions).Sum(), 6);
@@ -55,7 +55,7 @@ public class MakeRegionsTests
     public void A_frame_a_divider_and_a_tail_make_two_regions_and_a_warning()
     {
         Curve tail = new Line(P(40, 10), P(50, 10));
-        var result = MakeRegions([Frame(), new Line(P(25, 0), P(25, 20)), tail]);
+        var result = FindRegions([Frame(), new Line(P(25, 0), P(25, 20)), tail]);
         var sketch = Regions([Frame(), new Line(P(25, 0), P(25, 20)), tail], warnings: 1);
         Assert.Equal([500, 300], Areas(sketch).Select(a => Math.Round(a, 9)));
         Assert.All(sketch.Faces(), f => Assert.Equal(4, f.Edges().Count));   // the tail's end doesn't stay as a vertex
@@ -95,7 +95,7 @@ public class MakeRegionsTests
             .ToList();
         var sketch = Regions(circles);
         Assert.True(sketch.Faces().Count > 12);
-        var discs = circles.Select(c => MakeFace(c).Value.Faces()[0]).ToList();
+        var discs = circles.Select(c => FillOutline(c).Value.Faces()[0]).ToList();
         TilesTheUnion(sketch, discs[0].Fuse(discs.Skip(1)).Area);
     }
 
@@ -283,7 +283,7 @@ public class MakeRegionsTests
 
         Assert.Equal(800, Assert.Single(Areas(Regions(Box(1e-8)))), 6);
 
-        var open = MakeRegions(Box(1e-5));
+        var open = FindRegions(Box(1e-5));
         Assert.True(open.IsFailure);
         Assert.Equal(ModelingDiagnostics.NoRegions, open.Error!.Code);
         Assert.Contains(open.Diagnostics, d => d.Code == ModelingDiagnostics.CurvesEncloseNothing && d.Shapes.Length == 4);
@@ -301,7 +301,7 @@ public class MakeRegionsTests
         Assert.All(given.Faces(), f => Assert.Equal(7, f.Center().Y, 9));
 
         // found from the curves: XZ's normal is -y, and the found plane faces +y, as it has no z to face up with
-        var found = MakeRegions(curves).Value!;
+        var found = FindRegions(curves).Value!;
         Assert.All(found.Faces(), f => Assert.True(f.NormalAt().ToDirection().IsNear(Direction3D.UnitY, Angle.FromRadians(1e-9))));
 
         // a tilted plane
@@ -313,14 +313,14 @@ public class MakeRegionsTests
     public void Curves_not_in_one_plane_fail_naming_those_off_it()
     {
         Curve off = new Line(P(10, 0, 0), P(10, 20, 5));
-        var result = MakeRegions([Frame(), off]);
+        var result = FindRegions([Frame(), off]);
         Assert.True(result.IsFailure);
         Assert.Equal(ModelingDiagnostics.RegionsNotPlanar, result.Error!.Code);
         Assert.Contains("curve 2, from (10, 0, 0) to (10, 20, 5)", result.Error.Message);
         Assert.True(Assert.Single(result.Error.Shapes).IsSame(off.Shape));
 
         // in one plane, but not the one given
-        var given = MakeRegions([Frame()], Frame3D.XY.Offset(1));
+        var given = FindRegions([Frame()], Frame3D.XY.Offset(1));
         Assert.Equal(ModelingDiagnostics.RegionsNotPlanar, given.Error!.Code);
         Assert.Contains("curve 1, closed, through (0, 0, 0)", given.Error.Message);
     }
@@ -328,25 +328,25 @@ public class MakeRegionsTests
     [Fact]
     public void Curves_that_enclose_nothing_fail()
     {
-        var one = MakeRegions([new Line(P(0, 0), P(10, 0))]);
+        var one = FindRegions([new Line(P(0, 0), P(10, 0))]);
         Assert.Equal(ModelingDiagnostics.NoRegions, one.Error!.Code);
         Assert.Contains("one line", one.Error.Message);
-        var two = MakeRegions([new Line(P(0, 0), P(10, 0)), new Line(P(10, 0), P(20, 0))]);
+        var two = FindRegions([new Line(P(0, 0), P(10, 0)), new Line(P(10, 0), P(20, 0))]);
         Assert.Equal(ModelingDiagnostics.NoRegions, two.Error!.Code);
 
-        var open = MakeRegions([new Polyline(P(0, 0), P(10, 0), P(10, 10))]);
+        var open = FindRegions([new Polyline(P(0, 0), P(10, 0), P(10, 10))]);
         Assert.Equal(ModelingDiagnostics.NoRegions, open.Error!.Code);
         Assert.Contains("enclose no region", open.Error.Message);
 
-        Assert.Equal(ModelingDiagnostics.NoRegions, MakeRegions(Array.Empty<Shape>()).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.NoRegions, FindRegions(Array.Empty<Shape>()).Error!.Code);
     }
 
     [Fact]
     public void Faces_and_nulls_are_refused()
     {
-        Assert.Throws<ArgumentException>(() => MakeRegions([new Rectangle(1, 1).Shape]));
-        Assert.Throws<ArgumentNullException>(() => MakeRegions((IEnumerable<Shape>)null!));
-        Assert.Throws<ArgumentNullException>(() => MakeRegions([default(Shape)]));
+        Assert.Throws<ArgumentException>(() => FindRegions([new Rectangle(1, 1).Shape]));
+        Assert.Throws<ArgumentNullException>(() => FindRegions((IEnumerable<Shape>)null!));
+        Assert.Throws<ArgumentNullException>(() => FindRegions([default(Shape)]));
     }
 
     // ---- order, overloads, the area check ----
@@ -374,8 +374,8 @@ public class MakeRegionsTests
     [Fact]
     public void The_overloads_take_one_shape_or_curves_of_a_type()
     {
-        Assert.Single(MakeRegions(Frame().Shape).Value!.Faces());
-        Assert.Equal(3, MakeRegions(new List<Curve> { new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(P(12, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)) }).Value!.Faces().Count);
-        Assert.Equal(2, MakeRegions([Frame().Wires()[0], Edge.MakeLine(P(25, 0), P(25, 20))]).Value!.Faces().Count);
+        Assert.Single(FindRegions(Frame().Shape).Value!.Faces());
+        Assert.Equal(3, FindRegions(new List<Curve> { new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(P(12, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)) }).Value!.Faces().Count);
+        Assert.Equal(2, FindRegions([Frame().Wires()[0], global::Kerf.Construction.ShapeFactory.Line(P(25, 0), P(25, 20)).Value]).Value!.Faces().Count);
     }
 }

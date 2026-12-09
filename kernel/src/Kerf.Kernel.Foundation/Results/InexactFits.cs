@@ -168,6 +168,7 @@ internal static class InexactFits
     /// as an error, as an <see cref="ArithmeticException"/> (decision 2990), not a programming error.</exception>
     public static void Report(double largest, double tolerance, string what)
     {
+        ScopeReports.Made();
         var innermost = AmbientScope<Ticket>.Live(Innermost.Value);
         if (innermost is null)
         {

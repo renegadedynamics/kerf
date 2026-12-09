@@ -6,14 +6,14 @@ using Kerf.Modeling;
 
 public class GroupByTests
 {
-    readonly ShapeGroups<Vertex, double> _v = Solid.MakeBox(1, 1, 1).Vertices().GroupBy(Axis3D.ZAxis);
+    readonly ShapeGroups<Vertex, double> _v = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Vertices().GroupBy(Axis3D.ZAxis);
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void FirstLast(bool reverse)
     {
-        var groups = Solid.MakeBox(1, 1, 2).Vertices().GroupBy(Axis3D.ZAxis);
+        var groups = global::Kerf.Construction.Primitives.Box(1, 1, 2).Value.Shape.Vertices().GroupBy(Axis3D.ZAxis);
         IReadOnlyList<ShapeList<Vertex>> grouped = reverse ? [.. groups.Reverse()] : groups;
         Assert.Same(grouped[0], grouped.First());
         Assert.Same(grouped[^1], grouped.Last());
@@ -24,7 +24,7 @@ public class GroupByTests
     [Fact]
     public void FirstLastSingleGroup()
     {
-        var grouped = Solid.MakeBox(1, 1, 1).Edges().GroupByValue(e => e.Length);
+        var grouped = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Edges().GroupByValue(e => e.Length);
         Assert.Same(grouped.First(), grouped.Last());
         Assert.Equal(12, grouped.First().Count);
     }
@@ -47,13 +47,13 @@ public class GroupByTests
     [Fact]
     public void NonRoundableProperty()
     {
-        var cyl = Solid.MakeCylinder(1, 2, Frame3D.At(new Point3D(0, 0, -1)));
+        var cyl = global::Kerf.Construction.Primitives.Cylinder(1, 2, Frame3D.At(new Point3D(0, 0, -1))).Value.Shape;
         var grouped = cyl.Faces().GroupByValue(f => f.MatrixOfInertia);
         Assert.Equal(2, grouped.Count);
     }
 
     private static ShapeList<Edge> TangentLines() =>
-        Edge.MakeConstrainedLines(new CenterArc(new Point3D(-5, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(new Point3D(5, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(360)));
+        new ConstrainedLines(new CenterArc(new Point3D(-5, 0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(new Point3D(5, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(360))).Edges();
 
     [Fact]
     public void Properties()

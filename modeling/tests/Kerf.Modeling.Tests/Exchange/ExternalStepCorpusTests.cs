@@ -405,9 +405,9 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
     public void AFreeVertexSurvivesTheRoundTrip()
     {
         // As CTC-01's wireframe: a compound of a curve and a point beside the solid
-        var wireframe = global::Kerf.Topology.Compound.Make([global::Kerf.Topology.Edge.MakeLine(new Point3D(0, 0, 20), new Point3D(10, 0, 20)).AsShape(),
-                                                             global::Kerf.Topology.Vertex.Make(20, 0, 0).AsShape()]);
-        var compound = global::Kerf.Topology.Compound.Make([new Box(10, 10, 10).Shape, wireframe.AsShape()]);
+        var wireframe = Compound.Create([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 20), new Point3D(10, 0, 20)).Value.AsShape(),
+                                                             global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(20, 0, 0)).AsShape()]);
+        var compound = Compound.Create([new Box(10, 10, 10).Shape, wireframe.AsShape()]);
         var stream = new MemoryStream();
         Result written = global::Kerf.Exchange.Step.Write(compound.AsShape(), stream);
         Assert.True(written.IsSuccess);

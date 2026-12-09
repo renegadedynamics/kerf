@@ -161,8 +161,8 @@ public static partial class Operations
             var down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
             return Cut(part, placements, "countersunk hole", counterSinkRadius, depth,
                        (length, back) => back > 0
-                           ? Shaft(radius, length, back).Fuse(Solid.MakeCone(counterSinkRadius, 0.0, cone, down), Shaft(counterSinkRadius, 0, back))
-                           : Shaft(radius, length, 0).Fuse(Solid.MakeCone(counterSinkRadius, 0.0, cone, down)),
+                           ? Shaft(radius, length, back).Fuse(ShapeBuilders.ConeSolid(counterSinkRadius, 0.0, cone, down), Shaft(counterSinkRadius, 0, back))
+                           : Shaft(radius, length, 0).Fuse(ShapeBuilders.ConeSolid(counterSinkRadius, 0.0, cone, down)),
                        new HeadSeat("countersink's ring (where it narrows to the hole)", (counterSinkRadius - radius) / slope, radius, Cone: true,
                                     "Give a smaller countersink or a larger angle, or start the hole where the material is thicker."));
         });
@@ -179,7 +179,7 @@ public static partial class Operations
 
     // A cylinder down the hole's axis (local −Z), from `back` behind the start plane to the depth ahead of it
     private static Shape Shaft(double radius, double depth, double back) =>
-        Solid.MakeCylinder(radius, depth + back, Frame3D.At(new Point3D(0, 0, back), zDirection: new Vector3D(0, 0, -1)));
+        ShapeBuilders.CylinderSolid(radius, depth + back, Frame3D.At(new Point3D(0, 0, back), zDirection: new Vector3D(0, 0, -1)));
 
     // Where a counterbore's or countersink's head must sit: a counterbore's floor, at its depth from the start plane between
     // the hole's radius and the head's, or a countersink's cone, which narrows to the hole's radius at its ring's depth
@@ -280,7 +280,7 @@ public static partial class Operations
             var pieces = 0;
             if (reachBehind > tolerance)
             {
-                var back = Solid.MakeCylinder(widest, reachBehind + margin, plane);
+                var back = ShapeBuilders.CylinderSolid(widest, reachBehind + margin, plane);
                 var behind = Failures.Get(part.Intersect(back), () => $"the part behind the {which}'s start").Solids();
                 pieces = behind.Count;
                 if (pieces > 0)
@@ -429,8 +429,8 @@ public static partial class Operations
                             return true;
                     }
                 // The ring as a thin solid, so that the face's part within it is a common of a face and a solid
-                ring ??= Failures.Get(new Part(Solid.MakeCylinder(widest, 2 * within, Frame3D.At(At(centre, z, within), start.X, -z)))
-                                     .Subtract(Solid.MakeCylinder(head.Inner, 4 * within, Frame3D.At(At(centre, z, 2 * within), start.X, -z))),
+                ring ??= Failures.Get(new Part(ShapeBuilders.CylinderSolid(widest, 2 * within, Frame3D.At(At(centre, z, within), start.X, -z)))
+                                     .Subtract(ShapeBuilders.CylinderSolid(head.Inner, 4 * within, Frame3D.At(At(centre, z, 2 * within), start.X, -z))),
                                       () => "the counterbore's floor").Shape;
                 var area = face.AsShape().Intersect([ring.Value]).Faces().Sum(f => f.Area);
                 if (area > 1e-9 * Math.PI * widest * widest)
@@ -545,7 +545,7 @@ public static partial class Operations
                 continue;
             if (Through(face, p, within) is not { } start)
                 continue;
-            if (on ? !face.IsInside(p, within) : face.DistanceTo(disc ??= Face.Make(Wire.MakeCircle(widest, plane))) > within)
+            if (on ? !face.IsInside(p, within) : face.DistanceTo(disc ??= FaceExtensions.MakeFromWires(ShapeBuilders.CircleWire(widest, plane), null, null)) > within)
                 continue;
             found.Add(start);
         }
@@ -903,14 +903,14 @@ public static partial class Operations
         x /= x.Magnitude;
         var y = n.Cross(x);
         var corner = At(At(At(o, x, -size), y, -size), n, -size);
-        return Solid.MakeBox(2 * size, 2 * size, size, Frame3D.At(corner, x, n));
+        return ShapeBuilders.BoxSolid(2 * size, 2 * size, size, Frame3D.At(corner, x, n));
     }
 
     // A start face's cylinder or sphere as a solid, reaching `size` along a cylinder's axis either side of the start
     private static Solid Round(StartFace f, double size) =>
         f.Kind == SurfaceKind.Cylinder
-            ? Solid.MakeCylinder(f.Radius, 2 * size, Frame3D.At(At(f.Centre, f.Axis, -size), zDirection: f.Axis))
-            : Solid.MakeSphere(f.Radius, Frame3D.At(f.Centre));
+            ? ShapeBuilders.CylinderSolid(f.Radius, 2 * size, Frame3D.At(At(f.Centre, f.Axis, -size), zDirection: f.Axis))
+            : ShapeBuilders.SphereSolid(f.Radius, Frame3D.At(f.Centre));
 
     // A kind of face, with its article
     private static string Kind(SurfaceKind kind) => kind switch
