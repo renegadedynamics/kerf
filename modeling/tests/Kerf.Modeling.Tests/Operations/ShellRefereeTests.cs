@@ -18,16 +18,16 @@ public class ShellRefereeTests
     [InlineData(JoinKind.Intersection)]
     public void A_right_shell_passes(JoinKind join)
     {
-        var box = Solid.MakeBox(30, 20, 10);
+        var box = global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape;
         var shelled = new Part(box).Hollow([Top(box)], -1, kind: join == JoinKind.Arc ? JoinKind.Arc : JoinKind.Intersection);
         Assert.Null(ShellReferee.Check(box, shelled, -1, join, [Top(box)], 1e-4));
-        var cylinder = Solid.MakeCylinder(10, 20);
+        var cylinder = global::Kerf.Construction.Primitives.Cylinder(10, 20).Value.Shape;
         var cup = new Part(cylinder).Hollow([Top(cylinder)], -2, kind: JoinKind.Arc);
         Assert.Null(ShellReferee.Check(cylinder, cup, -2, JoinKind.Arc, [Top(cylinder)], 1e-4));
     }
 
     private static Face Poly(params (double X, double Y)[] points) =>
-        Face.Make(Wire.MakePolygon([.. points.Select(p => new Point3D(p.X, p.Y, 0))], close: true));
+        global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. points.Select(p => new Point3D(p.X, p.Y, 0))], closed: true).Value).Value;
 
     public static TheoryData<string, double, JoinKind> Prisms()
     {
@@ -73,7 +73,7 @@ public class ShellRefereeTests
     public void A_shell_whose_walls_are_the_wrong_thickness_is_refused_with_how_far_off()
     {
         // The box shelled 1 thick, judged as though 1.5 were asked: each wall is 0.5 nearer than it should be
-        var box = Solid.MakeBox(30, 20, 10);
+        var box = global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape;
         var shelled = new Part(box).Hollow([Top(box)], -1, kind: JoinKind.Arc);
         var wrong = ShellReferee.Check(box, shelled, -1.5, JoinKind.Arc, [Top(box)], 1e-4);
         Assert.NotNull(wrong);
@@ -107,7 +107,7 @@ public class ShellRefereeTests
         // The re-review of b6afdc2b0: one suspect proved right waved through another no proof settled. The cheap measure
         // biased 0.5, every point of the box's right shell is a suspect; the proofs clear those they settle, and those with
         // x < 15 they can't settle, so the shell is refused as unconfirmed
-        var box = Solid.MakeBox(30, 20, 10);
+        var box = global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape;
         var shelled = new Part(box).Hollow([Top(box)], -1, kind: JoinKind.Arc);
         ShellReferee.Seams.Value = new ShellReferee.TestSeams(CheapBias: _ => 0.5);
         try
@@ -128,7 +128,7 @@ public class ShellRefereeTests
     public void A_new_face_that_cannot_be_meshed_is_refused_as_unconfirmed()
     {
         // A face the check can't sample isn't passed: the box's inner walls and floor, their meshes forced to fail
-        var box = Solid.MakeBox(30, 20, 10);
+        var box = global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape;
         var shelled = new Part(box).Hollow([Top(box)], -1, kind: JoinKind.Arc);
         ShellReferee.Seams.Value = new ShellReferee.TestSeams(MeshFails: f => f.Center().X > 0.5 && f.Center().X < 29.5 && f.Center().Y > 0.5 && f.Center().Y < 19.5 && f.Center().Z < 9.9);
         try
@@ -146,8 +146,8 @@ public class ShellRefereeTests
     [Fact]
     public void A_shell_in_two_solids_is_refused()
     {
-        var box = Solid.MakeBox(30, 20, 10);
-        var pieces = TopoUtil.MakeCompound([Solid.MakeBox(10, 20, 10), Solid.MakeBox(10, 20, 10).Moved(Placement.At(new Point3D(20, 0, 0)))]);
+        var box = global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape;
+        var pieces = TopoUtil.MakeCompound([global::Kerf.Construction.Primitives.Box(10, 20, 10).Value.Shape, global::Kerf.Construction.Primitives.Box(10, 20, 10).Value.Shape.Moved(Placement.At(new Point3D(20, 0, 0)))]);
         var wrong = ShellReferee.Check(box, pieces, -1, JoinKind.Arc, [Top(box)], 1e-4);
         Assert.NotNull(wrong);
         Assert.Contains("2 solids", wrong!.Error.Message);

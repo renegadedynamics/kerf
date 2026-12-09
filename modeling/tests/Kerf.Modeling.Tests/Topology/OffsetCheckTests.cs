@@ -24,7 +24,7 @@ public class OffsetCheckTests
     [InlineData(-2, 20.1062)]
     public void A_cone_offset_inwards_is_made_with_mitres_and_says_so(double distance, double volume)
     {
-        var cone = Solid.MakeCone(5, 0, 12);
+        var cone = global::Kerf.Construction.Primitives.Cone(5, 0, 12).Value.Shape;
 
         using var warnings = Warnings.Capture();
         var offset = cone.Offset3D(null, distance);
@@ -39,7 +39,7 @@ public class OffsetCheckTests
     [Fact]
     public void The_operation_carries_the_warning()
     {
-        var offset = Operations.Offset((Shape)Solid.MakeCone(5, 0, 12), -1);
+        var offset = Operations.Offset((Shape)global::Kerf.Construction.Primitives.Cone(5, 0, 12).Value.Shape, -1);
 
         Assert.True(offset.IsSuccess, offset.ToString());
         Assert.Equal(107.7566, offset.Value.Shape.IntegrateVolume(Measured).Value, 0.001);
@@ -54,7 +54,7 @@ public class OffsetCheckTests
     [InlineData(-1, 163.1548)]
     public void A_cone_hollowed_inwards_is_made_with_mitres(double thickness, double volume)
     {
-        var cone = Solid.MakeCone(5, 0, 12);
+        var cone = global::Kerf.Construction.Primitives.Cone(5, 0, 12).Value.Shape;
         double h = 12 + 13 * thickness / 5;
         Assert.Equal(volume, 100 * Math.PI - Math.PI * 25.0 / 144 * h * h * h / 3, 0.001);
 
@@ -73,7 +73,7 @@ public class OffsetCheckTests
     [InlineData(-0.1, JoinKind.Arc)]
     public void An_inverted_cone_offset_inwards_is_exact(double distance, JoinKind kind)
     {
-        var cone = Solid.MakeCone(0, 5, 12);
+        var cone = global::Kerf.Construction.Primitives.Cone(0, 5, 12).Value.Shape;
         var top = cone.Faces().Where(GeometryKind.Plane);
         static double Cone(double h) => Math.PI * 25.0 / 144 * h * h * h / 3;
 
@@ -89,7 +89,7 @@ public class OffsetCheckTests
     [InlineData(1)]
     public void The_inverted_cone_hollowed_outwards_with_mitres_is_its_wall(double thickness)
     {
-        var cone = Solid.MakeCone(0, 5, 12);
+        var cone = global::Kerf.Construction.Primitives.Cone(0, 5, 12).Value.Shape;
         var top = cone.Faces().Where(GeometryKind.Plane);
         static double Cone(double h) => Math.PI * 25.0 / 144 * h * h * h / 3;
         double wall = Cone(12 + 2.6 * thickness) - Cone(12);
@@ -105,7 +105,7 @@ public class OffsetCheckTests
     [InlineData(2, 1187.454)]
     public void A_cone_offset_outwards_keeps_its_round_joins(double distance, double volume)
     {
-        foreach (var cone in new[] { Solid.MakeCone(5, 0, 12), Solid.MakeCone(0, 5, 12) })
+        foreach (var cone in new[] { global::Kerf.Construction.Primitives.Cone(5, 0, 12).Value.Shape, global::Kerf.Construction.Primitives.Cone(0, 5, 12).Value.Shape })
         {
             using var warnings = Warnings.Capture();
             var offset = cone.Offset3D(null, distance);

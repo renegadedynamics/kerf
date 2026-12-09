@@ -58,11 +58,11 @@ public class PublicMemberCheckedTests
     [Fact]
     public void Curve_limits_hold_what_they_were_made_from()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var face = box.Faces()[0];
-        var shell = Shell.Make([face]);
+        var shell = Shell.Create([face]);
         var vertex = box.Vertices()[0];
-        var compound = Compound.Make([box.AsShape()]);
+        var compound = Compound.Create([box.AsShape()]);
 
         CurveExtent fromShape = box.AsShape(), fromVertex = vertex, fromFace = face, fromShell = shell, fromSolid = box, fromCompound = compound;
 
@@ -131,12 +131,12 @@ public class PublicMemberCheckedTests
     [Fact]
     public void A_model_shape_wraps_a_compound_a_shell_and_a_wire_for_their_dimensions()
     {
-        var solid = Solid.MakeBox(1, 1, 1);
-        ModelShape compound = Compound.Make([solid.AsShape()]);
+        var solid = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
+        ModelShape compound = Compound.Create([solid.AsShape()]);
         Assert.Equal(1.0, compound.Volume, 9);
-        ModelShape shell = Shell.Make([solid.Faces()[0]]);
+        ModelShape shell = Shell.Create([solid.Faces()[0]]);
         Assert.Equal(1.0, shell.Area, 9);
-        ModelShape wire = Wire.Make(new Line(new Point3D(0, 0, 0), new Point3D(2, 0, 0)));
+        ModelShape wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Line(new Point3D(0, 0, 0), new Point3D(2, 0, 0)).Edge]).Value;
         Assert.Equal(2.0, wire.Edges().Sum(e => e.Length), 9);
     }
 
@@ -164,7 +164,7 @@ public class PublicMemberCheckedTests
         Assert.Throws<InvalidOperationException>(() => box.TransformShape(doubled));
 
         // ShapeCustom_RestrictionParameters's defaults: an extrusion becomes a spline; planes and spheres stay what they are
-        ModelShape extruded = Face.Extrude(Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)]), new Vector3D(0, 0, 3));
+        ModelShape extruded = (Face)global::Kerf.Construction.Sweeps.Extrude(new Spline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)]).Edge, new Vector3D(0, 0, 3)).Value.Shape;
         Assert.Equal(GeometryKind.Extrusion, extruded.Faces()[0].GeomType);
         ModelShape splines = extruded.ToSplines(degree: 5, tolerance: 1e-4);
         Assert.Equal(GeometryKind.BSpline, splines.Faces()[0].GeomType);
@@ -179,7 +179,7 @@ public class PublicMemberCheckedTests
     [Fact]
     public void The_bounding_box_operation_on_a_shape_and_a_sketch()
     {
-        Shape box = Solid.MakeBox(1, 2, 3).AsShape();
+        Shape box = global::Kerf.Construction.Primitives.Box(1, 2, 3).Value.Shape.AsShape();
         Assert.Equal(6.0, ((Part)BoundingBox(box).Value).Volume, 9);
 
         // a circle of radius 2's box: a square of side 4
@@ -203,7 +203,7 @@ public class PublicMemberCheckedTests
         Assert.True(bottom.Center().Z < 0);
 
         // a planar face bisects as its plane does
-        Face bisector = Face.MakeRect(10, 10);
+        Face bisector = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         IShape2D shape2D = bisector;
         ModelShape byFace = Split(new Part[] { new Box(2, 2, 2) }, shape2D, Keep.Top).Value;
         Assert.Equal(4.0, byFace.Volume, 6);
@@ -214,20 +214,20 @@ public class PublicMemberCheckedTests
     {
         // along a straight path of 5: a section's area or length times 5
         Shape path = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 5)).Shape;
-        Face square = Face.MakeRect(2, 2);
+        Face square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
 
         Assert.Equal(20.0, ((Part)Sweep(new[] { new Sketch(square.AsShape()) }, path).Value).Volume, 6);
         Assert.Equal(20.0, ((Part)Sweep(new Shape[] { square.AsShape() }, path.Edges()).Value).Volume, 6);
         Assert.Equal(20.0, Sweep(new[] { new Sketch(square.AsShape()) }, path.Edges()).Value.Volume, 6);
-        Assert.Equal(20.0, Sweep(Shell.Make([square]), path).Value.Volume, 6);
+        Assert.Equal(20.0, Sweep(Shell.Create([square]), path).Value.Volume, 6);
 
         Line section = new(new Point3D(0, 0, 0), new Point3D(2, 0, 0));
         Assert.Equal(10.0, Sweep(section, path).Value.Area, 6);
-        Assert.Equal(10.0, Sweep(Wire.Make(section), path).Value.Area, 6);
+        Assert.Equal(10.0, Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([section.Edge]).Value, path).Value.Area, 6);
 
         // a line object of two straight parts, as such and as a wire: its length 2 + 2, times 5
         Polyline corner = new(new Point3D(0, 0, 0), new Point3D(2, 0, 0), new Point3D(2, 2, 0));
-        Assert.Equal(4.0, Wire.Make(corner).Edges().Sum(e => e.Length), 6);
+        Assert.Equal(4.0, corner.Wire.Edges().Sum(e => e.Length), 6);
         Assert.Equal(20.0, Sweep(corner, path).Value.Area, 6);
     }
 
@@ -260,14 +260,14 @@ public class PublicMemberCheckedTests
     public void A_curves_tangent_by_default_is_at_its_middle()
     {
         // along a quarter circle, at 45 degrees
-        var arc = Edge.MakeCircle(1, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value;
         Check.AlmostEqual(new Vector3D(-Math.Sqrt(0.5), Math.Sqrt(0.5), 0), arc.TangentAt());
     }
 
     [Fact]
     public void Shape_copies_with_a_changed_position_or_for_construction()
     {
-        Solid box = Solid.MakeBox(1, 1, 1);
+        Solid box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         Check.Near(new Point3D(5, 6, 7), box.WithPosition(new Point3D(5, 6, 7)).Placement.Origin);
         Assert.True(box.WithForConstruction().ForConstruction);
         Assert.False(box.WithForConstruction(false).ForConstruction);
@@ -276,7 +276,7 @@ public class PublicMemberCheckedTests
     [Fact]
     public void Locations_and_planes_multiply_a_shape_into_a_list()
     {
-        Solid box = Solid.MakeBox(1, 1, 1);
+        Solid box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var byLocations = new[] { Placement.At(new Point3D(1, 0, 0)), Placement.At(new Point3D(2, 0, 0)) } * box;
         Assert.Equal(2, byLocations.Count());
         Check.Near(new Point3D(2.5, 0.5, 0.5), byLocations.Last().Center());
@@ -289,8 +289,8 @@ public class PublicMemberCheckedTests
     [Fact]
     public void A_shape_less_a_list_of_its_type()
     {
-        Solid box = Solid.MakeBox(2, 2, 2);
-        Shape left = box - new[] { Solid.MakeBox(2, 2, 1) };
+        Solid box = global::Kerf.Construction.Primitives.Box(2, 2, 2).Value.Shape;
+        Shape left = box - new[] { global::Kerf.Construction.Primitives.Box(2, 2, 1).Value.Shape };
         Assert.Equal(4.0, ((ModelShape)left).Volume, 6);
     }
 
@@ -298,8 +298,8 @@ public class PublicMemberCheckedTests
     public void A_sheets_fold_lines_and_rims()
     {
         // two coplanar squares side by side: one edge is shared, and all the others are free
-        Face a = Face.MakeRect(2, 2), b = Face.MakeRect(2, 2).Translated(new Vector3D(2, 0, 0));
-        Shell sheet = Shell.Make([a, b]);
+        Face a = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value, b = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value.Translated(new Vector3D(2, 0, 0));
+        Shell sheet = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[a, b]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
         Assert.Single(sheet.FoldLines());
         Assert.Equal(6, sheet.Rims().Count());
     }
@@ -307,7 +307,7 @@ public class PublicMemberCheckedTests
     [Fact]
     public void Vertices_add_and_subtract_as_points()
     {
-        Vertex a = Vertex.Make(1, 2, 3), b = Vertex.Make(10, 20, 30);
+        Vertex a = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3)), b = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(10, 20, 30));
         Check.Near(new Point3D(11, 22, 33), (a + b).Point);
         Check.Near(new Point3D(9, 18, 27), (b - a).Point);
     }

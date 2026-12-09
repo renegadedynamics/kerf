@@ -8,7 +8,7 @@ using Kerf.Modeling;
 
 public class DraftPrismReachTests
 {
-    private static Solid Block() => Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(-0.5, -0.5, 0)));
+    private static Solid Block() => global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(-0.5, -0.5, 0))).Value.Shape;
 
     [Theory]
     [InlineData(1.5)]
@@ -17,7 +17,7 @@ public class DraftPrismReachTests
     public void A_pocket_through_all_from_a_profile_off_the_block_goes_through(double z)
     {
         // Was 0.875 from 1.5 above, and 1 (nothing cut) from 3 and from -2
-        var profile = Face.MakeRect(0.5, 0.5, Frame3D.At(new Point3D(0, 0, z)));
+        var profile = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(0, 0, z))))), (new Interval(-0.5 * 0.5, 0.5 * 0.5), new Interval(-0.5 * 0.5, 0.5 * 0.5)), checkResult: true).Value;
         var pocket = Block().DraftPrism(null, [profile], additive: false);
         Assert.True(pocket.IsValid);
         Check.AlmostEqual(1 - 0.25, pocket.Volume, 6);
@@ -32,7 +32,7 @@ public class DraftPrismReachTests
         // A square of 0.5 on the top, widening downwards by the taper with rounded corners (the profile's offset): its section
         // at depth s is 0.25 + 4·0.5·s·t + π(s·t)², so it takes 0.25 + t + π t²/3. It stopped 1 − cos(taper) short of the
         // bottom (0.0038 at 5 degrees), a floor across it
-        var profile = Face.MakeRect(0.5, 0.5, Frame3D.At(new Point3D(0, 0, 1)));
+        var profile = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(0, 0, 1))))), (new Interval(-0.5 * 0.5, 0.5 * 0.5), new Interval(-0.5 * 0.5, 0.5 * 0.5)), checkResult: true).Value;
         var pocket = Block().DraftPrism(null, [profile], taper: Angle.FromDegrees(taper), additive: false);
         Assert.True(pocket.IsValid);
         double t = Math.Tan(taper * Math.PI / 180);
@@ -45,7 +45,7 @@ public class DraftPrismReachTests
     {
         // One side asked, the draft carries it round the loop of sides and roundings tangent to it: the volume check counts
         // them all (a bound over the side asked alone would refuse it)
-        var box = Solid.MakeBox(10, 10, 10);
+        var box = global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape;
         var block = (Solid)box.Fillet(2, box.Edges().ParallelTo(Axis3D.ZAxis));
         var side = block.Faces().Where(f => Math.Abs(f.Center().X) < 1e-9).ToList();
         var drafted = block.Draft(side, Frame3D.At(new Point3D(0, 0, 0)), Angle.FromDegrees(3));

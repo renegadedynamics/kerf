@@ -8,7 +8,7 @@ namespace Kerf.Sketching.Tests;
 public class ClassicSketchTests
 {
     private static double Area(SketchSolution solution, params string[] leaveOut) =>
-        MakeFace(solution.Edges().Where(e => !leaveOut.Contains(e.Id)).Select(e => (Shape)e.Edge)).Value.Area;
+        FillOutline(solution.Edges().Where(e => !leaveOut.Contains(e.Id)).Select(e => (Shape)e.Edge)).Value.Area;
 
     [Fact]
     public void The_rectangle_solves_to_the_exact_rectangle_and_makes_a_face_of_800_mm2()
@@ -102,7 +102,7 @@ public class ClassicSketchTests
     public void A_solution_s_regions_are_one_face_for_each_closed_loop()
     {
         var solution = Solved(ClassicSketches.SlotSketch());
-        var regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge)).Value;
+        var regions = FindRegions(solution.Edges().Select(e => (Shape)e.Edge)).Value;
         Assert.Single(regions.Faces());
         Near(40 * 10 + Math.PI * 25, regions.Area, 1e-6);
     }

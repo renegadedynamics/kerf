@@ -123,6 +123,7 @@ internal static class BoxFallbacks
     /// </summary>
     public static void Report(string why)
     {
+        ScopeReports.Made();
         // Outside any face's bounding, each report is a face of its own
         object subject = s_subject ?? new object();
         for (var scope = AmbientScope<Recorder>.Live(Innermost.Value); scope is not null; scope = AmbientScope<Recorder>.Live(scope.Parent))

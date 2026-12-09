@@ -36,7 +36,7 @@ public class CurveObjectTests
         Shape[] outline = [l1, l2, a1, l3, a2, l4, a3, l5, a4, l6, s1, l7, a5];
         var edges = outline.SelectMany(s => s.Edges()).ToList();
         edges.AddRange(edges.Select(e => e.Mirrored(Frame3D.YZ)).ToList());
-        var leaf = Face.Make(Wire.Combine(edges)[0]);
+        var leaf = global::Kerf.Construction.ShapeFactory.FromWire(Operations.ConnectEdges(edges).Value[0]).Value;
         Check.AlmostEqual(0.2741600685288115, leaf.Area, 5);
     }
 
@@ -49,7 +49,7 @@ public class CurveObjectTests
         var screw = new Helix(75, 150, 15, center: new Point3D(75, 40, 15), direction: new Vector3D(-1, 0, 0));
         var s1 = new Spline([corner.PositionAt(1), screw.PositionAt(0)], tangents: [corner.TangentAt(1), screw.TangentAt(0)]);
         var s2 = new Spline([screw.PositionAt(1), new Point3D(-100, 30, 10), powerup.PositionAt(0)], tangents: [screw.TangentAt(1), powerup.TangentAt(0)]);
-        var rollerCoaster = Wire.Combine([powerup, corner, screw, s1, s2])[0];
+        var rollerCoaster = Operations.ConnectEdges([powerup, corner, screw, s1, s2]).Value[0];
         // Python's 678.9785865257071 is of the objects built in a BuildLine, and agrees; built directly, Python gave 678.99108, too few Gauss points (decision 1768)
         Check.AlmostEqual(678.9785864926869, rollerCoaster.Length, 5);
     }
@@ -157,7 +157,7 @@ public class CurveObjectTests
     public void EllipticalCenterArcLimitFromStart()
     {
         // The arc to a limit begins at the start angle, not at the x radius
-        var limit = Edge.MakeLine(new Point3D(1, -2, 0), new Point3D(1, 2, 0));
+        var limit = global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, -2, 0), new Point3D(1, 2, 0)).Value;
         var r200 = 200 * Constants.DegToRad;
         (double StartAngle, Point3D Start, double? EndY)[] cases =
         [
@@ -175,7 +175,7 @@ public class CurveObjectTests
         }
 
         // y radius larger than x radius, and a moved and rotated ellipse
-        var tall = new EllipticalCenterArc(new Point3D(0, 0, 0), 1, 2, Angle.FromDegrees(0), arcExtent: Edge.MakeLine(new Point3D(-5, 1, 0), new Point3D(0, 1, 0)));
+        var tall = new EllipticalCenterArc(new Point3D(0, 0, 0), 1, 2, Angle.FromDegrees(0), arcExtent: global::Kerf.Construction.ShapeFactory.Line(new Point3D(-5, 1, 0), new Point3D(0, 1, 0)).Value);
         Check.AlmostEqual(new Point3D(1, 0, 0), tall.PositionAt(0), 5);
         Check.AlmostEqual(new Point3D(-Math.Sqrt(0.75), 1, 0), tall.PositionAt(1), 5);
 
@@ -220,7 +220,7 @@ public class CurveObjectTests
         Point3D start = new Point3D(Math.PI * Math.PI / 32, Math.PI / 2, 0);
         foreach (var (limitX, endY) in new[] { (2.0, 4.0), (0.2, Math.Sqrt(1.6)), (3.0, Math.Sqrt(24)), (40.0, Math.Sqrt(320)) })
         {
-            var limit = Edge.MakeLine(new Point3D(limitX, 0, 0), new Point3D(limitX, 60, 0));
+            var limit = global::Kerf.Construction.ShapeFactory.Line(new Point3D(limitX, 0, 0), new Point3D(limitX, 60, 0)).Value;
             var arc = new ParabolicCenterArc(new Point3D(0, 0, 0), 2, Angle.FromDegrees(90), arcExtent: limit);
             Check.AlmostEqual(start, arc.PositionAt(0), 5);
             Check.AlmostEqual(new Point3D(limitX, endY, 0), arc.PositionAt(1), 5);
@@ -416,7 +416,7 @@ public class CurveObjectTests
         var partial = new TangentRadiusArc(start: new Point3D(0, 0, 0), tangent: new Vector3D(1, 0, 0), radius: 1, sweepAngle: Angle.FromDegrees(300));
         Assert.True(full.IsClosed);
         Assert.False(partial.IsClosed);
-        var circleFace = Face.Make(Wire.Make([full]));
+        var circleFace = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([full]).Value).Value;
         Check.AlmostEqual(Math.PI, circleFace.Area, 5);
         Check.AlmostEqual(new Point3D(0, 1, 0), circleFace.Center(), 5);
         Check.AlmostEqual(full.SingleVertex().Point, partial.Start, 5);
@@ -572,13 +572,13 @@ public class CurveObjectTests
         arc = new CenterArc(new Point3D(0, 0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360));
         Check.AlmostEqual(arc.PositionAt(0), arc.PositionAt(1), 5);
         // On BuildLine(Frame3D.XZ)
-        Assert.True(Face.Make(Wire.Make([Frame3D.XZ * arc])).IsCoplanar(Frame3D.XZ));
+        Assert.True(global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([Frame3D.XZ * arc]).Value).Value.IsCoplanar(Frame3D.XZ));
 
         arc = new CenterArc(new Point3D(-100, 0, 0), 100, Angle.FromDegrees(-45), Angle.FromDegrees(90));
         Check.AlmostEqual(new Point3D(0, 0, 0), (Frame3D.XZ * arc).PositionAt(0.5), 5);
 
         arc = new CenterArc(new Point3D(-100, 0, 0), 100, Angle.FromDegrees(0), Angle.FromDegrees(360));
-        Assert.True(Face.Make(Wire.Make([arc])).IsCoplanar(Frame3D.XY));
+        Assert.True(global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([arc]).Value).Value.IsCoplanar(Frame3D.XY));
         Check.AlmostEqual(new Point3D(0, 100, 0), arc.Bounds().Maximum, 5);
         Check.IsShape(arc);
     }

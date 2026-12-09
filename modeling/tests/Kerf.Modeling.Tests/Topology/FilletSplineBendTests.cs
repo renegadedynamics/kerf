@@ -34,7 +34,7 @@ public class FilletSplineBendTests
             new Line(new Point3D(x - rho, y, 0), new Point3D(-x + rho, y, 0)), Corner(-x + rho, y - rho, 90, rho),
             new Line(new Point3D(-x, y - rho, 0), new Point3D(-x, -y + rho, 0)), Corner(-x + rho, -y + rho, 180, rho),
         ];
-        return MakeFace(curves).Value;
+        return FillOutline(curves).Value;
     }
 
     private static readonly Part Plate = Extrude(Outline(), 20).Value;
@@ -208,7 +208,7 @@ public class FilletSplineBendTests
         Curve profile = new Curve().Add([new Polyline(new Point3D(0, 0, 10), new Point3D(0, 0, 0), new Point3D(8, 0, 0), new Point3D(8, 0, 8)),
             new ThreePointArc(new Point3D(8, 0, 8), new Point3D(8 + Math.Sqrt(2), 0, 10 - Math.Sqrt(2)), new Point3D(10, 0, 10)),
             new Line(new Point3D(10, 0, 10), new Point3D(0, 0, 10))]).Value;
-        Part disc = Revolve(MakeFace(profile).Value, Axis3D.ZAxis).Value;
+        Part disc = Revolve(FillOutline(profile).Value, Axis3D.ZAxis).Value;
         Edge rim = disc.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeomType == GeometryKind.Circle);
         Assert.InRange(disc.Shape.FilletRadiusBound([rim]).Value!.Value.Value, 0.9999, 1.0);
         Result<Part> made = Fillet(disc, rim, 0.9);
@@ -221,8 +221,8 @@ public class FilletSplineBendTests
     public void The_limits_of_a_bezier_with_a_double_end_pole_fail_loudly_rather_than_throw()
     {
         // Review 1: FilletSizeLimit and MaxFillet threw from ChFi3d's contour; Fillet itself fails loudly there
-        Edge curve = Edge.MakeBezier([new Point3D(-10, 0, 0), new Point3D(-10, 0, 0), new Point3D(0, 12, 0), new Point3D(10, 0, 0)]);
-        Part plate = Extrude(MakeFace(new IShape[] { curve, new Polyline([new Point3D(10, 0, 0), new Point3D(10, -20, 0), new Point3D(-10, -20, 0), new Point3D(-10, 0, 0)]) }).Value, 10).Value;
+        Edge curve = new Bezier([new Point3D(-10, 0, 0), new Point3D(-10, 0, 0), new Point3D(0, 12, 0), new Point3D(10, 0, 0)]).Edge;
+        Part plate = Extrude(FillOutline(new IShape[] { curve, new Polyline([new Point3D(10, 0, 0), new Point3D(10, -20, 0), new Point3D(-10, -20, 0), new Point3D(-10, 0, 0)]) }).Value, 10).Value;
         Edge[] top = [.. TopAt(plate, 10).Where(e => e.GeomType != GeometryKind.Line)];
         Assert.Null(plate.Shape.FilletRadiusBound(top).Value);
         Assert.True(plate.FindMaximumFilletRadius(top, 1e-3).IsFailure);
@@ -253,7 +253,7 @@ public class FilletSplineBendTests
     {
         Curve profile = new Curve().Add([new Polyline(new Point3D(0, 0, 10), new Point3D(0, 0, 0), new Point3D(bottom, 0, 0)), side,
                                          new Line(new Point3D(top, 0, 10), new Point3D(0, 0, 10))]).Value;
-        return Revolve(MakeFace(profile).Value, Axis3D.ZAxis).Value;
+        return Revolve(FillOutline(profile).Value, Axis3D.ZAxis).Value;
     }
 
     [Theory]

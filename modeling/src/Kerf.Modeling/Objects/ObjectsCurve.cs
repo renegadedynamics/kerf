@@ -106,8 +106,8 @@ internal static class CurveObjects
             foreach (var extent in new[] { baseExtent, 100 * baseExtent })
             {
                 Shape standIn = limit.Target is Axis3D axis
-                    ? Edge.MakeLine(anchor - axis.Direction * extent, anchor + axis.Direction * extent)
-                    : Face.MakeRect(2 * extent, 2 * extent, (Frame3D)limit.Target);
+                    ? ShapeBuilders.LineEdge(anchor - axis.Direction * extent, anchor + axis.Direction * extent)
+                    : ShapeBuilders.RectangleFace(2 * extent, 2 * extent, (Frame3D)limit.Target);
                 if (OpenConicToLimit(makeArc, angleRange, origin, size, startAngle, standIn) is { } trimmed)
                     return trimmed;
             }
@@ -178,9 +178,19 @@ internal static class CurveObjects
 /// </summary>
 public class Airfoil : BaseWireObject
 {
+    /// <summary>
+    /// <see cref="Airfoil"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Airfoil&gt;</c> holds only an Airfoil, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Airfoil> Make(string airfoilCode, int pointCount = 50, bool finiteTrailingEdge = false) =>
+        Failures.Try(() => new Airfoil(airfoilCode, pointCount, finiteTrailingEdge));
+
     /// <summary>An airfoil of <paramref name="pointCount"/> points per surface, with a finite trailing edge if <paramref name="finiteTrailingEdge"/>.</summary>
     public Airfoil(string airfoilCode, int pointCount = 50, bool finiteTrailingEdge = false)
-        : this(airfoilCode, Make(airfoilCode, pointCount, finiteTrailingEdge), finiteTrailingEdge)
+        : this(airfoilCode, BuildShape(airfoilCode, pointCount, finiteTrailingEdge), finiteTrailingEdge)
     {
     }
 
@@ -212,7 +222,7 @@ public class Airfoil : BaseWireObject
     public bool FiniteTrailingEdge { get; }
 
     /// <summary>The airfoil's camber line.</summary>
-    public Edge CamberLine => Edge.MakeSpline(_camberPoints);
+    public Edge CamberLine => ShapeBuilders.SplineEdge(_camberPoints);
 
     /// <summary>The maximum camber, its position and the thickness of a NACA 4-digit (or fractional) code.</summary>
     /// <exception cref="ArgumentException">The value isn't four digits, with or without a fraction and "NACA" before them: a five-digit code means something else.</exception>
@@ -233,7 +243,7 @@ public class Airfoil : BaseWireObject
         return (int.Parse(s[..1]) / 100.0, int.Parse(s[1..2]) / 10.0, int.Parse(s[2..]) / 100.0);
     }
 
-    private static (Wire, List<Point3D>) Make(string code, int n, bool finiteTE)
+    private static (Wire, List<Point3D>) BuildShape(string code, int n, bool finiteTE)
     {
         var (m, p, t) = ParseNaca4(code);
         return Failures.Building(() => "airfoil", () => Build(m, p, t, n, finiteTE));
@@ -278,8 +288,8 @@ public class Airfoil : BaseWireObject
         var upper = Enumerable.Range(0, n).Select(i => new Point3D(x[i] - yt[i] * Math.Sin(theta[i]), yc[i] + yt[i] * Math.Cos(theta[i]), 0));
         var lower = Enumerable.Range(0, n).Select(i => new Point3D(x[i] + yt[i] * Math.Sin(theta[i]), yc[i] - yt[i] * Math.Cos(theta[i]), 0));
         List<Point3D> unique = [.. upper.Reverse().Concat(lower).Distinct(PointComparer.Rounded)];
-        var surface = Edge.MakeSpline(unique, periodic: !finiteTE);
-        return (finiteTE ? Wire.Make([surface, Edge.MakeLine(surface.PositionAt(0), surface.PositionAt(1))]) : Wire.Make([surface]), camberPoints);
+        var surface = ShapeBuilders.SplineEdge(unique, periodic: !finiteTE);
+        return (finiteTE ? WireExtensions.MakeWireOrEmpty([surface, ShapeBuilders.LineEdge(surface.PositionAt(0), surface.PositionAt(1))]) : WireExtensions.MakeWireOrEmpty([surface]), camberPoints);
     }
 }
 
@@ -288,14 +298,46 @@ public class Airfoil : BaseWireObject
 /// </summary>
 public class Bezier : BaseEdgeObject
 {
+    // Before D3, the public Edge.MakeBezier, which only this class used
+    /// <summary>
+    /// A Bézier curve, rational if <paramref name="weights"/> (one per control point) are given. The first and last
+    /// control points are the ends of the curve.
+    /// </summary>
+    private static Edge BezierEdge(IReadOnlyList<Point3D> controlPoints, IReadOnlyList<double>? weights = null)
+    {
+        if (controlPoints.Count < 2)
+            throw new ArgumentException("Give at least two control points, the start and the end.");
+        if (controlPoints.Count > 25)
+            throw new ArgumentException("The maximum number of control points is 25");
+        if (weights is { Count: > 0 } && weights.Count != controlPoints.Count)
+            throw new ArgumentException("Give a weight for each control point.");
+        var poles = EdgeExtensions.PointArray(controlPoints);
+        BezierCurve3D curve;
+        if (weights is { Count: > 0 })
+            curve = new BezierCurve3D(poles, [.. weights]);
+        else
+            curve = new BezierCurve3D(poles);
+        return EdgeExtensions.FromCurve(curve);
+    }
+
+    /// <summary>
+    /// <see cref="Bezier"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Bezier&gt;</c> holds only a Bezier, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Bezier> Make(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = null) =>
+        Failures.Try(() => new Bezier(controlPoints, weights));
+
     /// <summary>A Bézier curve of the control points with optional weights.</summary>
     /// <exception cref="ArgumentException">Fewer than two or more than 25 control points, or not one weight for each.</exception>
     public Bezier(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = null)
-        : base(Make([.. controlPoints], weights))
+        : base(BuildShape([.. controlPoints], weights))
     {
     }
 
-    private static Edge Make(List<Point3D> controlPoints, IReadOnlyList<double>? weights)
+    private static Edge BuildShape(List<Point3D> controlPoints, IReadOnlyList<double>? weights)
     {
         // The kernel's checks, made before building, so they stay argument errors (decision 2008)
         if (controlPoints.Count < 2)
@@ -304,8 +346,18 @@ public class Bezier : BaseEdgeObject
             throw new ArgumentException("The maximum number of control points is 25");
         if (weights is { Count: > 0 } && weights.Count != controlPoints.Count)
             throw new ArgumentException("Give a weight for each control point.");
-        return Failures.Building(() => "Bézier curve", () => Edge.MakeBezier(controlPoints, weights));
+        return Failures.Building(() => "Bézier curve", () => BezierEdge(controlPoints, weights));
     }
+
+    /// <summary>
+    /// <see cref="Bezier"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Bezier&gt;</c> holds only a Bezier, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Bezier> Make(params Point3D[] controlPoints) =>
+        Failures.Try(() => new Bezier(controlPoints));
 
     /// <summary>A non-rational Bézier curve of the control points.</summary>
     public Bezier(params Point3D[] controlPoints) : this((IEnumerable<Point3D>)controlPoints) { }
@@ -318,13 +370,24 @@ public class Bezier : BaseEdgeObject
 public class BlendCurve : BaseEdgeObject
 {
     /// <summary>
+    /// <see cref="BlendCurve"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;BlendCurve&gt;</c> holds only a BlendCurve, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<BlendCurve> Make(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = null,
+                                          (double Start, double End)? tangentScalars = null) =>
+        Failures.Try(() => new BlendCurve(curve0, curve1, continuity, endPoints, tangentScalars));
+
+    /// <summary>
     /// A blend from <paramref name="curve0"/> to <paramref name="curve1"/>, joining <paramref name="endPoints"/> (each the
     /// start or end of its curve; by default the closest pair of ends) with the first derivatives scaled by
     /// <paramref name="tangentScalars"/> (by default 1) to adjust the blend's tension.
     /// </summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: an end point isn't at the start or end of its curve; or the blend
-    /// couldn't be made (<see cref="Operations.MakeBlendCurve"/> gives the same as a result).
+    /// couldn't be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = null,
                       (double Start, double End)? tangentScalars = null)
@@ -340,9 +403,9 @@ public class BlendCurve : BaseEdgeObject
 
     // The continuity checked first, as an argument the caller got wrong (ArgumentOutOfRangeException), not a failure to build
     private static Func<Edge> Blend(Edge curve0, Edge curve1, Continuity continuity, (Point3D, Point3D)? endPoints, (double Start, double End) scalars)
-        => () => Make(curve0, curve1, continuity, endPoints, scalars);
+        => () => BuildShape(curve0, curve1, continuity, endPoints, scalars);
 
-    private static Edge Make(Edge curve0, Edge curve1, Continuity continuity, (Point3D, Point3D)? endPoints, (double Start, double End) scalars)
+    private static Edge BuildShape(Edge curve0, Edge curve1, Continuity continuity, (Point3D, Point3D)? endPoints, (double Start, double End) scalars)
     {
         // The vertices to join, the closest pair if not given
         var ends = endPoints ?? Closest(curve0, curve1);
@@ -392,32 +455,93 @@ public class BlendCurve : BaseEdgeObject
 /// </summary>
 public class BSpline : BaseEdgeObject
 {
+    // Before D3, the public Edge.MakeBSpline, which only this class used
+    /// <summary>
+    /// An exact B-spline from control points and knots. Repeated knots become one knot with a multiplicity; optional
+    /// weights (one per control point) make it rational.
+    /// </summary>
+    private static Edge BSplineEdge(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree,
+                                   IEnumerable<double>? weights = null, bool periodic = false)
+    {
+        var knotList = knots.ToList();
+        if (knotList.Count == 0)
+            throw new ArgumentException("B-spline requires at least one knot");
+        var uniqueKnots = new List<double> { knotList[0] };
+        var multiplicities = new List<int> { 1 };
+        foreach (var knot in knotList.Skip(1))
+        {
+            if (Math.Abs(knot - uniqueKnots[^1]) <= Constants.Tolerance)
+                multiplicities[^1]++;
+            else
+            {
+                uniqueKnots.Add(knot);
+                multiplicities.Add(1);
+            }
+        }
+        var poles = EdgeExtensions.PointArray(controlPoints.ToList());
+        var weightList = weights?.ToList() ?? [];
+        var curve = new BSplineCurve3D(poles, [.. uniqueKnots], [.. multiplicities], degree, periodic,
+                                       weightList.ToArray());
+        return EdgeExtensions.FromCurve(curve);
+    }
+
+    /// <summary>
+    /// <see cref="BSpline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;BSpline&gt;</c> holds only a BSpline, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<BSpline> Make(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree,
+                                       IEnumerable<double>? weights = null, bool periodic = false) =>
+        Failures.Try(() => new BSpline(controlPoints, knots, degree, weights, periodic));
+
     /// <summary>A B-spline of the given degree.</summary>
     /// <exception cref="ArgumentException">No knots.</exception>
     public BSpline(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree, IEnumerable<double>? weights = null,
                    bool periodic = false)
-        : base(Make(controlPoints, [.. knots], degree, weights, periodic))
+        : base(BuildShape(controlPoints, [.. knots], degree, weights, periodic))
     {
     }
 
-    private static Edge Make(IEnumerable<Point3D> controlPoints, List<double> knots, int degree, IEnumerable<double>? weights, bool periodic)
+    private static Edge BuildShape(IEnumerable<Point3D> controlPoints, List<double> knots, int degree, IEnumerable<double>? weights, bool periodic)
     {
         // A count, checked before building so it stays an argument error; whether the knots, degree and poles agree is
         // found while building (knots within the tolerance are one), so that is a ModelingException (decision 2008)
         if (knots.Count == 0)
             throw new ArgumentException("B-spline requires at least one knot");
-        return Failures.Building(() => "B-spline", () => Edge.MakeBSpline(controlPoints, knots, degree, weights, periodic));
+        return Failures.Building(() => "B-spline", () => BSplineEdge(controlPoints, knots, degree, weights, periodic));
     }
 }
 
 /// <summary>A circular arc of a centre and radius, from a start angle over an angular size or to a limit.</summary>
 public class CenterArc : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="CenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;CenterArc&gt;</c> holds only a CenterArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<CenterArc> Make(Point3D center, double radius, Angle startAngle, Angle sweepAngle) =>
+        Failures.Try(() => new CenterArc(center, radius, startAngle, sweepAngle));
+
     /// <summary>An arc from <paramref name="startAngle"/> (from the X axis) over <paramref name="sweepAngle"/> (negative for clockwise).</summary>
     public CenterArc(Point3D center, double radius, Angle startAngle, Angle sweepAngle)
-        : base(Failures.Building(() => "arc", () => Make(center, radius, startAngle.Degrees, sweepAngle.Degrees)))
+        : base(Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, sweepAngle.Degrees)))
     {
     }
+
+    /// <summary>
+    /// <see cref="CenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;CenterArc&gt;</c> holds only a CenterArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<CenterArc> Make(Point3D center, double radius, Angle startAngle, CurveExtent arcExtent) =>
+        Failures.Try(() => new CenterArc(center, radius, startAngle, arcExtent));
 
     /// <summary>
     /// An arc from <paramref name="startAngle"/> to its first intersection with <paramref name="arcExtent"/>,
@@ -425,27 +549,27 @@ public class CenterArc : BaseEdgeObject
     /// </summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.ExtentNotReached"/>: neither way round meets the limit; or the arc couldn't be made
-    /// (<see cref="Operations.MakeCenterArc(Point3D, double, Angle, CurveExtent)"/> gives the same as a result).
+    /// (<see cref="Make(Point3D, double, Angle, CurveExtent)"/> gives the same as a result).
     /// </exception>
     public CenterArc(Point3D center, double radius, Angle startAngle, CurveExtent arcExtent)
-        : base(Failures.Building(() => "arc", () => Make(center, radius, startAngle.Degrees, arcExtent)))
+        : base(Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, arcExtent)))
     {
     }
 
-    private static Edge Make(Point3D center, double radius, double startAngle, double arcSize)
+    private static Edge BuildShape(Point3D center, double radius, double startAngle, double arcSize)
     {
         var direction = arcSize > 0 ? AngularDirection.Counterclockwise : AngularDirection.Clockwise;
         var normalized = Numerics.FloorMod(arcSize + 360.0, 360.0);
         var endAngle = startAngle + normalized;
         if (normalized == 360.0)
             startAngle = endAngle;
-        return Edge.MakeCircle(radius, Frame3D.At(center), Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle), direction);
+        return ShapeBuilders.CircularEdge(radius, Frame3D.At(center), Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle), direction);
     }
 
-    private static Edge Make(Point3D center, double radius, double startAngle, CurveExtent limit)
+    private static Edge BuildShape(Point3D center, double radius, double startAngle, CurveExtent limit)
     {
         var startRadius = new Vector3D(1, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(startAngle)) * radius;
-        var arc = Edge.MakeCircle(radius, Frame3D.At(center, startRadius, new Vector3D(0, 0, 1)));
+        var arc = ShapeBuilders.CircularEdge(radius, Frame3D.At(center, startRadius, new Vector3D(0, 0, 1)));
         return CurveObjects.ShortestTrimmed(limit, arc, arc.Reversed(reconstruct: true))
                ?? throw CurveObjects.NotReached($"CenterArc doesn't intersect arc limit {limit}");
     }
@@ -457,38 +581,133 @@ public class CenterArc : BaseEdgeObject
 /// </summary>
 public class ConstrainedArcs : BaseCurveObject
 {
+    // Before D3, the public ConstrainedLines.MakeConstrainedArcsCenteredOn, which only this class used
+    /// <summary>
+    /// The planar circular arcs on XY tangent to two objects whose centre lies on a curve (or axis): build123d's
+    /// <c>make_constrained_arcs</c> with <c>center_on</c>.
+    /// </summary>
+    private static ShapeList<Edge> ArcsCenteredOn(Tangent first, Tangent second, Tangent centerOn,
+                                                                Sagitta sagitta = Sagitta.Short) =>
+        ConstrainedSolvers.TwoTanOnArcs(EdgeExtensions.Sorted(first, second), centerOn.Resolved(), sagitta);
+
+    // Before D3, the public ConstrainedLines.MakeConstrainedArcs, which only this class used
+    /// <summary>The planar circles on XY of a radius, tangent to a curve or through a point, whose centre lies on a curve.</summary>
+    /// <exception cref="ArgumentException">The radius isn't positive.</exception>
+    private static ShapeList<Edge> Arcs(Tangent first, double radius, Tangent centerOn)
+    {
+        if (radius <= 0)
+            throw new ArgumentException("radius must be > 0.0");
+        return ConstrainedSolvers.TanOnRadArcs(first.Resolved(), centerOn.Resolved(), radius);
+    }
+
+    // Before D3, the public ConstrainedLines.MakeConstrainedArcs, which only this class used
+    /// <summary>The planar circles on XY with a fixed centre tangent to a curve or passing through a point.</summary>
+    private static ShapeList<Edge> Arcs(Tangent first, Point3D center) =>
+        ConstrainedSolvers.TanCenArcs(first.Resolved(), center);
+
+    // Before D3, the public ConstrainedLines.MakeConstrainedArcs, which only this class used
+    /// <summary>The planar circular arcs on XY tangent to three curves, between the tangency points of the first two.</summary>
+    private static ShapeList<Edge> Arcs(Tangent first, Tangent second, Tangent third, Sagitta sagitta = Sagitta.Short) =>
+        ConstrainedSolvers.ThreeTanArcs(EdgeExtensions.Sorted(first, second, third), sagitta);
+
+    // Before D3, the public ConstrainedLines.MakeConstrainedArcs, which only this class used
+    /// <summary>
+    /// The planar circular arcs on XY of <paramref name="radius"/> tangent to two curves or passing through points: of each
+    /// circle, the short arc, the long one or both between the two tangency points.
+    /// </summary>
+    /// <exception cref="ArgumentException">The radius isn't positive.</exception>
+    /// <exception cref="ModelingException">No tangent arc exists (<see cref="ModelingDiagnostics.NoSolution"/>).</exception>
+    private static ShapeList<Edge> Arcs(Tangent first, Tangent second, double radius, Sagitta sagitta = Sagitta.Short)
+    {
+        if (radius <= 0)
+            throw new ArgumentException("radius must be > 0.0");
+        return ConstrainedSolvers.TwoTanRadArcs(EdgeExtensions.Sorted(first, second), radius, sagitta);
+    }
+
+    /// <summary>
+    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedArcs&gt;</c> holds only a ConstrainedArcs, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<ConstrainedArcs> Make(Tangent first, Tangent second, double radius, Sagitta sagitta = Sagitta.Short,
+                                               Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
+        Failures.Try(() => new ConstrainedArcs(first, second, radius, sagitta, selector));
+
     /// <summary>The arcs of a radius tangent to (or through) two objects.</summary>
     public ConstrainedArcs(Tangent first, Tangent second, double radius, Sagitta sagitta = Sagitta.Short,
                            Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(Select(CurveObjects.Solved("arcs", () => Edge.MakeConstrainedArcs(first, second, radius, sagitta)), selector))
+        : base(Select(CurveObjects.Solved("arcs", () => Arcs(first, second, radius, sagitta)), selector))
     {
     }
+
+    /// <summary>
+    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedArcs&gt;</c> holds only a ConstrainedArcs, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<ConstrainedArcs> Make(Tangent first, Tangent second, Tangent third, Sagitta sagitta = Sagitta.Short,
+                                               Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
+        Failures.Try(() => new ConstrainedArcs(first, second, third, sagitta, selector));
 
     /// <summary>The arcs tangent to three objects.</summary>
     public ConstrainedArcs(Tangent first, Tangent second, Tangent third, Sagitta sagitta = Sagitta.Short,
                            Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(Select(CurveObjects.Solved("arcs", () => Edge.MakeConstrainedArcs(first, second, third, sagitta)), selector))
+        : base(Select(CurveObjects.Solved("arcs", () => Arcs(first, second, third, sagitta)), selector))
     {
     }
+
+    /// <summary>
+    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedArcs&gt;</c> holds only a ConstrainedArcs, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<ConstrainedArcs> Make(Tangent first, Point3D center, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
+        Failures.Try(() => new ConstrainedArcs(first, center, selector));
 
     /// <summary>The circles about a centre tangent to (or through) an object.</summary>
     public ConstrainedArcs(Tangent first, Point3D center, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(Select(CurveObjects.Solved("circles", () => Edge.MakeConstrainedArcs(first, center)), selector))
+        : base(Select(CurveObjects.Solved("circles", () => Arcs(first, center)), selector))
     {
     }
 
+    /// <summary>
+    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedArcs&gt;</c> holds only a ConstrainedArcs, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<ConstrainedArcs> Make(Tangent first, double radius, Tangent centerOn,
+                                               Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
+        Failures.Try(() => new ConstrainedArcs(first, radius, centerOn, selector));
+
     /// <summary>The circles of a radius tangent to (or through) an object, their centres on <paramref name="centerOn"/>.</summary>
     public ConstrainedArcs(Tangent first, double radius, Tangent centerOn, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(Select(CurveObjects.Solved("circles", () => Edge.MakeConstrainedArcs(first, radius, centerOn)), selector))
+        : base(Select(CurveObjects.Solved("circles", () => Arcs(first, radius, centerOn)), selector))
     {
     }
 
     private ConstrainedArcs(Curve arcs) : base(arcs) { }
 
+    /// <summary>
+    /// <see cref="CenteredOn"/> as a result rather than an exception (decision 52001): the arcs, or the failure it would
+    /// throw as a <see cref="ModelingException"/>, with the same error (a shape it carries is on that error's
+    /// <c>Shapes</c>, decision 52001).
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for <see cref="CenteredOn"/>.</exception>
+    public static Result<ConstrainedArcs> MakeCenteredOn(Tangent first, Tangent second, Tangent centerOn, Sagitta sagitta = Sagitta.Short, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
+        Failures.Try(() => CenteredOn(first, second, centerOn, sagitta, selector));
+
     /// <summary>The arcs tangent to (or through) two objects, their centres on <paramref name="centerOn"/>.</summary>
     public static ConstrainedArcs CenteredOn(Tangent first, Tangent second, Tangent centerOn, Sagitta sagitta = Sagitta.Short,
                                              Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
-        new(Select(CurveObjects.Solved("arcs", () => Edge.MakeConstrainedArcsCenteredOn(first, second, centerOn, sagitta)), selector));
+        new(Select(CurveObjects.Solved("arcs", () => ArcsCenteredOn(first, second, centerOn, sagitta)), selector));
 
     internal static Curve Select(ShapeList<Edge> edges, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector)
     {
@@ -505,21 +724,73 @@ public class ConstrainedArcs : BaseCurveObject
 /// </summary>
 public class ConstrainedLines : BaseCurveObject
 {
+    // Before D3, the public ConstrainedLines.MakeConstrainedLines, which only this class used
+    /// <summary>The planar lines on XY tangent to a curve in a direction (its X and Y), measured from a reference axis.</summary>
+    private static ShapeList<Edge> Lines(Tangent first, Axis3D reference, Vector3D direction) =>
+        ConstrainedSolvers.TanOrientedLines(first.Resolved(), reference, Math.Atan2(direction.Y, direction.X));
+
+    // Before D3, the public ConstrainedLines.MakeConstrainedLines, which only this class used
+    /// <summary>The planar lines on XY tangent to a curve at <paramref name="angle"/> from a reference axis.</summary>
+    private static ShapeList<Edge> Lines(Tangent first, Axis3D reference, Angle angle) =>
+        ConstrainedSolvers.TanOrientedLines(first.Resolved(), reference, angle.Degrees * Constants.DegToRad);
+
+    // Before D3, the public ConstrainedLines.MakeConstrainedLines, which only this class used
+    /// <summary>The planar lines on XY tangent to two curves, or to a curve and through a point.</summary>
+    private static ShapeList<Edge> Lines(Tangent first, Tangent second)
+    {
+        var sorted = EdgeExtensions.Sorted(first, second);
+        if (sorted[0].IsPoint)
+            throw new ArgumentException("Internal error - 1st tangency can't be an Axis | point");
+        return ConstrainedSolvers.TwoTanLines(sorted[0], sorted[1]);
+    }
+
+    /// <summary>
+    /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedLines&gt;</c> holds only a ConstrainedLines, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<ConstrainedLines> Make(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
+        Failures.Try(() => new ConstrainedLines(first, second, selector));
+
     /// <summary>The lines tangent to two curves, or to a curve and through a point.</summary>
     public ConstrainedLines(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Edge.MakeConstrainedLines(first, second)), selector))
+        : base(ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, second)), selector))
     {
     }
+
+    /// <summary>
+    /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedLines&gt;</c> holds only a ConstrainedLines, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<ConstrainedLines> Make(Tangent first, Axis3D reference, Angle angle,
+                                                Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
+        Failures.Try(() => new ConstrainedLines(first, reference, angle, selector));
 
     /// <summary>The lines tangent to a curve at <paramref name="angle"/> from a reference axis.</summary>
     public ConstrainedLines(Tangent first, Axis3D reference, Angle angle, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Edge.MakeConstrainedLines(first, reference, angle)), selector))
+        : base(ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, reference, angle)), selector))
     {
     }
 
+    /// <summary>
+    /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedLines&gt;</c> holds only a ConstrainedLines, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<ConstrainedLines> Make(Tangent first, Axis3D reference, Vector3D direction,
+                                                Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
+        Failures.Try(() => new ConstrainedLines(first, reference, direction, selector));
+
     /// <summary>The lines tangent to a curve in a direction (its X and Y) measured from a reference axis.</summary>
     public ConstrainedLines(Tangent first, Axis3D reference, Vector3D direction, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Edge.MakeConstrainedLines(first, reference, direction)), selector))
+        : base(ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, reference, direction)), selector))
     {
     }
 }
@@ -530,19 +801,29 @@ public class ConstrainedLines : BaseCurveObject
 /// </summary>
 public class DoubleTangentArc : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="DoubleTangentArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;DoubleTangentArc&gt;</c> holds only a DoubleTangentArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<DoubleTangentArc> Make(Point3D point, Vector3D tangent, IShape1D other, Keep keep = Keep.Top) =>
+        Failures.Try(() => new DoubleTangentArc(point, tangent, other, keep));
+
     /// <summary>An arc from <paramref name="point"/> along <paramref name="tangent"/>, tangent to <paramref name="other"/>.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
     /// <exception cref="ArgumentException">The keep isn't Top or Bottom.</exception>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: the objects aren't in one plane, or no arc was found; or the arc
-    /// couldn't be made (<see cref="Operations.MakeDoubleTangentArc"/> gives the same as a result).
+    /// couldn't be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public DoubleTangentArc(Point3D point, Vector3D tangent, IShape1D other, Keep keep = Keep.Top)
-        : base(Make(point, tangent, other, keep))
+        : base(BuildShape(point, tangent, other, keep))
     {
     }
 
-    private static Edge Make(Point3D arcPoint, Vector3D tangent, IShape1D other, Keep keep)
+    private static Edge BuildShape(Point3D arcPoint, Vector3D tangent, IShape1D other, Keep keep)
     {
         ArgumentNullException.ThrowIfNull(other);
         if (keep is not (Keep.Top or Keep.Bottom))
@@ -553,7 +834,7 @@ public class DoubleTangentArc : BaseEdgeObject
     private static Edge Build(Point3D arcPoint, Vector3D tangent, IShape1D other, Keep keep)
     {
         var arcTangent = tangent.Normalized();
-        var coplane = Edge.MakeLine(arcPoint, arcPoint + arcTangent).CommonPlane(other.Edges().Select(e => (IShape1D?)e))
+        var coplane = ShapeBuilders.LineEdge(arcPoint, arcPoint + arcTangent).CommonPlane(other.Edges().Select(e => (IShape1D?)e))
                       ?? throw Failures.Expected(ModelingDiagnostics.NoSolution, "DoubleTangentArc only works on a single plane");
         var workplane = coplane.Reversed();   // flipped to help with TOP/BOTTOM
         var rotationAxis = Axis3D.Through(new Point3D(0, 0, 0), workplane.ZDirection);
@@ -569,7 +850,7 @@ public class DoubleTangentArc : BaseEdgeObject
             var center = arcPoint + bisector * radius;
 
             // Check for matching tangents
-            var circle = Edge.MakeCircle(radius, Frame3D.At(center, zDirection: rotationAxis.Direction));
+            var circle = ShapeBuilders.CircularEdge(radius, Frame3D.At(center, zDirection: rotationAxis.Direction));
             var (distance, p1, p2) = other.DistanceToWithClosestPoints(circle);
             if (distance > Constants.Tolerance)
                 continue;   // they aren't touching
@@ -591,31 +872,54 @@ public class DoubleTangentArc : BaseEdgeObject
 /// <summary>An elliptical arc of a centre and x and y radii, over an angular size or to a limit, optionally rotated.</summary>
 public class EllipticalCenterArc : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="EllipticalCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;EllipticalCenterArc&gt;</c> holds only an EllipticalCenterArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<EllipticalCenterArc> Make(Point3D center, double xRadius, double yRadius, Angle startAngle = default,
+                                                   Angle? sweepAngle = null, Angle rotation = default) =>
+        Failures.Try(() => new EllipticalCenterArc(center, xRadius, yRadius, startAngle, sweepAngle, rotation));
+
     /// <summary>An arc from <paramref name="startAngle"/> over <paramref name="sweepAngle"/> (negative for clockwise), rotated by <paramref name="rotation"/>.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     public EllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = null,
                                Angle rotation = default)
-        : base(Failures.Building(() => "elliptical arc", () => Edge.MakeEllipse(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
+        : base(Failures.Building(() => "elliptical arc", () => ShapeBuilders.EllipticalEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
                                                                               angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
                                                                  .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector())))
     {
     }
 
+    /// <summary>
+    /// <see cref="EllipticalCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;EllipticalCenterArc&gt;</c> holds only an EllipticalCenterArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<EllipticalCenterArc> Make(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent,
+                                                   Angle rotation = default) =>
+        Failures.Try(() => new EllipticalCenterArc(center, xRadius, yRadius, startAngle, arcExtent, rotation));
+
     /// <summary>An arc from <paramref name="startAngle"/> to its first intersection with <paramref name="arcExtent"/>, whichever way round is shorter.</summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.ExtentNotReached"/>: neither way round meets the limit; or the arc couldn't be made
-    /// (<see cref="Operations.MakeEllipticalCenterArc(Point3D, double, double, Angle, CurveExtent, Angle)"/> gives the same
+    /// (<see cref="Make(Point3D, double, double, Angle, CurveExtent, Angle)"/> gives the same
     /// as a result).
     /// </exception>
     public EllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(Failures.Building(() => "elliptical arc", () => Make(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(Failures.Building(() => "elliptical arc", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
     {
     }
 
-    private static Edge Make(Point3D center, double xRadius, double yRadius, double startAngle, CurveExtent limit, double rotation)
+    private static Edge BuildShape(Point3D center, double xRadius, double yRadius, double startAngle, CurveExtent limit, double rotation)
     {
         // The whole ellipse, beginning and ending at the start of the arc
-        var curve = Edge.MakeEllipse(xRadius, yRadius, startAngle: Angle.FromDegrees(startAngle), endAngle: Angle.FromDegrees(startAngle + 360.0))
+        var curve = ShapeBuilders.EllipticalEdge(xRadius, yRadius, startAngle: Angle.FromDegrees(startAngle), endAngle: Angle.FromDegrees(startAngle + 360.0))
             .Rotated(Axis3D.ZAxis, Angle.FromDegrees(rotation)).Translated(center.ToVector());
         return CurveObjects.ShortestTrimmed(limit, curve, curve.Reversed(reconstruct: true))
                ?? throw CurveObjects.NotReached($"EllipticalCenterArc doesn't intersect arc limit {limit}");
@@ -629,6 +933,17 @@ public class EllipticalCenterArc : BaseEdgeObject
 public class EllipticalStartArc : BaseEdgeObject
 {
     /// <summary>
+    /// <see cref="EllipticalStartArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;EllipticalStartArc&gt;</c> holds only an EllipticalStartArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<EllipticalStartArc> Make(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, Angle sweepAngle,
+                                                  Angle? startAngle = null, Vector3D? majorAxisDirection = null) =>
+        Failures.Try(() => new EllipticalStartArc(startPoint, startTangent, xRadius, yRadius, sweepAngle, startAngle, majorAxisDirection));
+
+    /// <summary>
     /// An arc from <paramref name="startPoint"/> along <paramref name="startTangent"/> over <paramref name="sweepAngle"/>
     /// degrees (negative for clockwise); one of <paramref name="startAngle"/> (the start's angular position) or
     /// <paramref name="majorAxisDirection"/> (the ellipse's x direction) must be given.
@@ -636,11 +951,11 @@ public class EllipticalStartArc : BaseEdgeObject
     /// <exception cref="ArgumentException">Neither the start angle nor the major axis direction is given.</exception>
     public EllipticalStartArc(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, Angle sweepAngle, Angle? startAngle = null,
                               Vector3D? majorAxisDirection = null)
-        : base(Make(startPoint, startTangent, xRadius, yRadius, sweepAngle.Degrees, startAngle?.Degrees, majorAxisDirection))
+        : base(BuildShape(startPoint, startTangent, xRadius, yRadius, sweepAngle.Degrees, startAngle?.Degrees, majorAxisDirection))
     {
     }
 
-    private static Edge Make(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, double arcSize, double? startAngle,
+    private static Edge BuildShape(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, double arcSize, double? startAngle,
                              Vector3D? majorAxisDir)
     {
         if (startAngle is null && majorAxisDir is null)
@@ -687,36 +1002,73 @@ public class EllipticalStartArc : BaseEdgeObject
             throw new ArgumentException("Give a start angle or a major axis direction.");
 
         var plane = Frame3D.At(origin, xDir, normal);
-        return Edge.MakeEllipse(xRadius, yRadius, plane, Angle.FromDegrees(angle), Angle.FromDegrees(angle + arcSize), CurveObjects.DirectionOf(arcSize));
+        return ShapeBuilders.EllipticalEdge(xRadius, yRadius, plane, Angle.FromDegrees(angle), Angle.FromDegrees(angle + arcSize), CurveObjects.DirectionOf(arcSize));
     }
 }
 
 /// <summary>A parabolic arc of a vertex and focal length, over an angular size or to a limit, optionally rotated.</summary>
 public class ParabolicCenterArc : BaseEdgeObject
 {
+    // Before D3, the public Edge.MakeParabola, which only this class used
+    /// <summary>An arc of a parabola with its vertex at the plane's origin, opening along the plane's x axis.</summary>
+    /// <remarks>Left null, <paramref name="endAngle"/> 90° (π/2 radians).</remarks>
+    private static Edge ParabolaEdge(double focalLength, Frame3D? plane = null, Angle startAngle = default, Angle? endAngle = null,
+                                    AngularDirection angularDirection = AngularDirection.Counterclockwise)
+    {
+        Frame3D planeFrame = plane ?? Frame3D.XY;
+        var ax2 = planeFrame;
+        var parabola = new Parabola3D(ax2, focalLength);
+        var arc = Failures.Get(TrimmedCurve3D.Arc(parabola, startAngle.Degrees * Constants.DegToRad, (endAngle?.Degrees ?? 90.0) * Constants.DegToRad,
+                                                  angularDirection == AngularDirection.Counterclockwise), () => "arc of parabola");
+        return EdgeExtensions.FromCurve(arc);
+    }
+
+    /// <summary>
+    /// <see cref="ParabolicCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ParabolicCenterArc&gt;</c> holds only a ParabolicCenterArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<ParabolicCenterArc> Make(Point3D vertex, double focalLength, Angle startAngle = default, Angle? sweepAngle = null,
+                                                  Angle rotation = default) =>
+        Failures.Try(() => new ParabolicCenterArc(vertex, focalLength, startAngle, sweepAngle, rotation));
+
     /// <summary>An arc from <paramref name="startAngle"/> over <paramref name="sweepAngle"/> (negative for clockwise), rotated by <paramref name="rotation"/>.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     public ParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle = default, Angle? sweepAngle = null, Angle rotation = default)
-        : base(Failures.Building(() => "arc of parabola", () => Edge.MakeParabola(focalLength, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
+        : base(Failures.Building(() => "arc of parabola", () => ParabolaEdge(focalLength, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
                                                                                 angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
                                                                    .Rotated(Axis3D.ZAxis, rotation).Translated(vertex.ToVector())))
     {
     }
 
+    /// <summary>
+    /// <see cref="ParabolicCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ParabolicCenterArc&gt;</c> holds only a ParabolicCenterArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<ParabolicCenterArc> Make(Point3D vertex, double focalLength, Angle startAngle, CurveExtent arcExtent,
+                                                  Angle rotation = default) =>
+        Failures.Try(() => new ParabolicCenterArc(vertex, focalLength, startAngle, arcExtent, rotation));
+
     /// <summary>An arc from <paramref name="startAngle"/> to where it first meets <paramref name="arcExtent"/>, whichever way is shorter.</summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.ExtentNotReached"/>: neither way meets the limit; or the arc couldn't be made
-    /// (<see cref="Operations.MakeParabolicCenterArc(Point3D, double, Angle, CurveExtent, Angle)"/> gives the same as a
+    /// (<see cref="Make(Point3D, double, Angle, CurveExtent, Angle)"/> gives the same as a
     /// result).
     /// </exception>
     public ParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(Failures.Building(() => "arc of parabola", () => Make(vertex, focalLength, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(Failures.Building(() => "arc of parabola", () => BuildShape(vertex, focalLength, startAngle.Degrees, arcExtent, rotation.Degrees)))
     {
     }
 
-    private static Edge Make(Point3D vertex, double focalLength, double startAngle, CurveExtent arcLimit, double rotation) =>
+    private static Edge BuildShape(Point3D vertex, double focalLength, double startAngle, CurveExtent arcLimit, double rotation) =>
         CurveObjects.OpenConicToLimit(
-            (from, to) => Edge.MakeParabola(focalLength, startAngle: Angle.FromDegrees(from), endAngle: Angle.FromDegrees(to),
+            (from, to) => ParabolaEdge(focalLength, startAngle: Angle.FromDegrees(from), endAngle: Angle.FromDegrees(to),
                                             angularDirection: to >= from ? AngularDirection.Counterclockwise : AngularDirection.Clockwise)
                 .Rotated(Axis3D.ZAxis, Angle.FromDegrees(rotation)).Translated(vertex.ToVector()),
             // The angle is the distance along the directrix, so a point of the parabola is at least that far from the vertex
@@ -728,31 +1080,88 @@ public class ParabolicCenterArc : BaseEdgeObject
 /// <summary>A hyperbolic arc of a centre and x and y radii, over an angular size or to a limit, optionally rotated.</summary>
 public class HyperbolicCenterArc : BaseEdgeObject
 {
+    // Before D3, the public Edge.MakeHyperbola, which only this class used
+    /// <summary>A hyperbola, or an arc of one, centred on the plane's origin (default XY).</summary>
+    /// <remarks>Left null, <paramref name="startAngle"/> 360° (2π radians), <paramref name="endAngle"/> 360° (2π radians).</remarks>
+    private static Edge HyperbolaEdge(double xRadius, double yRadius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
+                                     AngularDirection angularDirection = AngularDirection.Counterclockwise)
+    {
+        Frame3D planeFrame = plane ?? Frame3D.XY;
+        var origin = planeFrame.Origin;
+        var zDir = planeFrame.ZDirection.ToDirection();
+        var ax1 = new Axis3D(origin, zDir);
+        var ax2 = planeFrame;
+        double correction;
+        Hyperbola3D hyperbola;
+        if (yRadius > xRadius)
+        {
+            correction = 90.0 * Constants.DegToRad;
+            var swapped = new Hyperbola3D(ax2, yRadius, xRadius);
+            hyperbola = swapped.Rotated(ax1, Angle.FromRadians(correction));
+        }
+        else
+        {
+            correction = 0.0;
+            hyperbola = new Hyperbola3D(ax2, xRadius, yRadius);
+        }
+        {
+            if ((startAngle?.Degrees ?? 360.0) == (endAngle?.Degrees ?? 360.0))
+                return EdgeExtensions.FromCurve(new HyperbolaCurve3D(hyperbola));
+            var arc = Failures.Get(TrimmedCurve3D.Arc(hyperbola, (startAngle?.Degrees ?? 360.0) * Constants.DegToRad - correction,
+                                                      (endAngle?.Degrees ?? 360.0) * Constants.DegToRad - correction,
+                                                      angularDirection == AngularDirection.Counterclockwise), () => "arc of hyperbola");
+            return EdgeExtensions.FromCurve(arc);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="HyperbolicCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;HyperbolicCenterArc&gt;</c> holds only a HyperbolicCenterArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<HyperbolicCenterArc> Make(Point3D center, double xRadius, double yRadius, Angle startAngle = default,
+                                                   Angle? sweepAngle = null, Angle rotation = default) =>
+        Failures.Try(() => new HyperbolicCenterArc(center, xRadius, yRadius, startAngle, sweepAngle, rotation));
+
     /// <summary>An arc from <paramref name="startAngle"/> over <paramref name="sweepAngle"/> (negative for clockwise), rotated by <paramref name="rotation"/>.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = null,
                                Angle rotation = default)
-        : base(Failures.Building(() => "arc of hyperbola", () => Edge.MakeHyperbola(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
+        : base(Failures.Building(() => "arc of hyperbola", () => HyperbolaEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
                                                                                   angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
                                                                     .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector())))
     {
     }
 
+    /// <summary>
+    /// <see cref="HyperbolicCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;HyperbolicCenterArc&gt;</c> holds only a HyperbolicCenterArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<HyperbolicCenterArc> Make(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent,
+                                                   Angle rotation = default) =>
+        Failures.Try(() => new HyperbolicCenterArc(center, xRadius, yRadius, startAngle, arcExtent, rotation));
+
     /// <summary>An arc from <paramref name="startAngle"/> to where it first meets <paramref name="arcExtent"/>, whichever way is shorter.</summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.ExtentNotReached"/>: neither way meets the limit; or the arc couldn't be made
-    /// (<see cref="Operations.MakeHyperbolicCenterArc(Point3D, double, double, Angle, CurveExtent, Angle)"/> gives the same
+    /// (<see cref="Make(Point3D, double, double, Angle, CurveExtent, Angle)"/> gives the same
     /// as a result).
     /// </exception>
     public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(Failures.Building(() => "arc of hyperbola", () => Make(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(Failures.Building(() => "arc of hyperbola", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
     {
     }
 
-    private static Edge Make(Point3D center, double xRadius, double yRadius, double startAngle, CurveExtent limit, double rotation)
+    private static Edge BuildShape(Point3D center, double xRadius, double yRadius, double startAngle, CurveExtent limit, double rotation)
     {
         Edge Hyperbola(double from, double to) =>
-            Edge.MakeHyperbola(xRadius, yRadius, startAngle: Angle.FromDegrees(from), endAngle: Angle.FromDegrees(to),
+            HyperbolaEdge(xRadius, yRadius, startAngle: Angle.FromDegrees(from), endAngle: Angle.FromDegrees(to),
                                angularDirection: to >= from ? AngularDirection.Counterclockwise : AngularDirection.Clockwise)
                 .Rotated(Axis3D.ZAxis, Angle.FromDegrees(rotation)).Translated(center.ToVector());
 
@@ -776,10 +1185,21 @@ public class HyperbolicCenterArc : BaseEdgeObject
 /// </summary>
 public class Helix : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="Helix"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Helix&gt;</c> holds only a Helix, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Helix> Make(double pitch, double height, double radius, Point3D? center = null, Vector3D? direction = null,
+                                     Angle coneAngle = default, bool leftHanded = false) =>
+        Failures.Try(() => new Helix(pitch, height, radius, center, direction, coneAngle, leftHanded));
+
     /// <summary>A helix about <paramref name="direction"/> through <paramref name="center"/>.</summary>
     public Helix(double pitch, double height, double radius, Point3D? center = null, Vector3D? direction = null, Angle coneAngle = default,
                  bool leftHanded = false)
-        : base(Failures.Building(() => "helix", () => Edge.MakeHelix(pitch, height, radius, center ?? new Point3D(0, 0, 0), direction ?? new Vector3D(0, 0, 1),
+        : base(Failures.Building(() => "helix", () => ShapeBuilders.HelixEdge(pitch, height, radius, center ?? new Point3D(0, 0, 0), direction ?? new Vector3D(0, 0, 1),
                                                                        coneAngle, leftHanded)))
     {
     }
@@ -791,21 +1211,41 @@ public class Helix : BaseEdgeObject
 /// </summary>
 public class FilletPolyline : BaseWireObject
 {
+    /// <summary>
+    /// <see cref="FilletPolyline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;FilletPolyline&gt;</c> holds only a FilletPolyline, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<FilletPolyline> Make(IEnumerable<Point3D> points, double radius, bool close = false) =>
+        Failures.Try(() => new FilletPolyline(points, radius, close));
+
     /// <summary>A polyline with every corner filleted to <paramref name="radius"/>.</summary>
     /// <exception cref="ArgumentException">Fewer than two points, or a negative radius.</exception>
     public FilletPolyline(IEnumerable<Point3D> points, double radius, bool close = false)
-        : base(Make([.. points], null, radius, close))
+        : base(BuildShape([.. points], null, radius, close))
     {
     }
+
+    /// <summary>
+    /// <see cref="FilletPolyline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;FilletPolyline&gt;</c> holds only a FilletPolyline, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<FilletPolyline> Make(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false) =>
+        Failures.Try(() => new FilletPolyline(points, radii, close));
 
     /// <summary>A polyline with each corner filleted to its own radius (one per corner, in order).</summary>
     /// <exception cref="ArgumentException">Fewer than two points, a radius count that doesn't match the corners, or a negative radius.</exception>
     public FilletPolyline(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false)
-        : base(Make([.. points], [.. radii], 0, close))
+        : base(BuildShape([.. points], [.. radii], 0, close))
     {
     }
 
-    private static Wire Make(List<Point3D> points, List<double>? radii, double radius, bool close)
+    private static Wire BuildShape(List<Point3D> points, List<double>? radii, double radius, bool close)
     {
         // Polylines closed by the user
         if (points.Count > 0 && (points[0] - points[^1]).Magnitude < Constants.Tolerance)
@@ -834,10 +1274,10 @@ public class FilletPolyline : BaseWireObject
             throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, "A closed FilletPolyline needs three or more distinct points.");
 
         // The polyline
-        var edges = Enumerable.Range(0, points.Count - 1).Select(i => Edge.MakeLine(points[i], points[i + 1])).ToList();
+        var edges = Enumerable.Range(0, points.Count - 1).Select(i => ShapeBuilders.LineEdge(points[i], points[i + 1])).ToList();
         if (close && (edges[0].PositionAt(0) - edges[^1].PositionAt(1)).Magnitude > 1e-5)
-            edges.Add(Edge.MakeLine(edges[^1].PositionAt(1), edges[0].PositionAt(0)));
-        var wireOfLines = Wire.Make(edges);
+            edges.Add(ShapeBuilders.LineEdge(edges[^1].PositionAt(1), edges[0].PositionAt(0)));
+        var wireOfLines = WireExtensions.MakeWireOrEmpty(edges);
 
         // The wire's vertices in the order of the points, so the fillets are in order
         var wireVertices = wireOfLines.Vertices();
@@ -862,8 +1302,8 @@ public class FilletPolyline : BaseWireObject
                 continue;
             }
             var others = corner.SelectMany(e => e.Vertices()).Where(ve => !ve.IsSame(vertex)).Distinct(ShapeComparer<Vertex>.Same).ToList();
-            var thirdEdge = Edge.MakeLine(others[0].Point, others[1].Point);
-            var filletFace = Face.Make(Wire.Make([.. corner, thirdEdge])).Fillet2D(currentRadius, [vertex]);
+            var thirdEdge = ShapeBuilders.LineEdge(others[0].Point, others[1].Point);
+            var filletFace = FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([.. corner, thirdEdge]), null, null).Fillet2D(currentRadius, [vertex]);
             fillets.Add(filletFace.Edges().Where(GeometryKind.Circle)[0]);
         }
 
@@ -878,7 +1318,7 @@ public class FilletPolyline : BaseWireObject
                 var current = fillets[i];
                 var start = previous is not { } before ? orderedVertices[(i - 1 + orderedVertices.Count) % orderedVertices.Count].Point : before.PositionAt(1);
                 var end = current is not { } arc ? orderedVertices[i].Point : arc.PositionAt(0);
-                interior.Add(Edge.MakeLine(start, end));
+                interior.Add(ShapeBuilders.LineEdge(start, end));
             }
         }
         else
@@ -890,36 +1330,56 @@ public class FilletPolyline : BaseWireObject
                 // + 1 as the first vertex has no fillet
                 var start = current is not { } arc ? orderedVertices[i + 1].Point : arc.PositionAt(1);
                 var end = next is not { } after ? orderedVertices[i + 2].Point : after.PositionAt(0);
-                interior.Add(Edge.MakeLine(start, end));
+                interior.Add(ShapeBuilders.LineEdge(start, end));
             }
             var startEdge = fillets[0] is { } first
-                ? Edge.MakeLine(wireOfLines.PositionAt(0), first.PositionAt(0))
-                : Edge.MakeLine(wireOfLines.PositionAt(0), orderedVertices[1].Point);
+                ? ShapeBuilders.LineEdge(wireOfLines.PositionAt(0), first.PositionAt(0))
+                : ShapeBuilders.LineEdge(wireOfLines.PositionAt(0), orderedVertices[1].Point);
             var endEdge = fillets[^1] is { } last
-                ? Edge.MakeLine(last.PositionAt(1), wireOfLines.PositionAt(1))
-                : Edge.MakeLine(orderedVertices[^2].Point, wireOfLines.PositionAt(1));
+                ? ShapeBuilders.LineEdge(last.PositionAt(1), wireOfLines.PositionAt(1))
+                : ShapeBuilders.LineEdge(orderedVertices[^2].Point, wireOfLines.PositionAt(1));
             endEdges = [startEdge, endEdge];
         }
-        return Wire.Make([.. endEdges, .. interior, .. fillets.OfType<Edge>()]);
+        return WireExtensions.MakeWireOrEmpty([.. endEdges, .. interior, .. fillets.OfType<Edge>()]);
     }
 }
 
 /// <summary>A circular arc from a start point and tangent, of a radius, over an angular size or to a limit.</summary>
 public class TangentRadiusArc : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="TangentRadiusArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;TangentRadiusArc&gt;</c> holds only a TangentRadiusArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<TangentRadiusArc> Make(Point3D start, Vector3D tangent, double radius, Angle sweepAngle) =>
+        Failures.Try(() => new TangentRadiusArc(start, tangent, radius, sweepAngle));
+
     /// <summary>An arc from <paramref name="start"/> along <paramref name="tangent"/> over <paramref name="sweepAngle"/> (negative to turn the other way).</summary>
     public TangentRadiusArc(Point3D start, Vector3D tangent, double radius, Angle sweepAngle)
-        : this(start, Failures.Building(() => "arc", () => Make(start, tangent, radius, sweepAngle.Degrees, null)))
+        : this(start, Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, sweepAngle.Degrees, null)))
     {
     }
+
+    /// <summary>
+    /// <see cref="TangentRadiusArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;TangentRadiusArc&gt;</c> holds only a TangentRadiusArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<TangentRadiusArc> Make(Point3D start, Vector3D tangent, double radius, CurveExtent arcExtent) =>
+        Failures.Try(() => new TangentRadiusArc(start, tangent, radius, arcExtent));
 
     /// <summary>An arc from <paramref name="start"/> along <paramref name="tangent"/> to its first intersection with <paramref name="arcExtent"/>, whichever way is shorter.</summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.ExtentNotReached"/>: neither way meets the limit; or the arc couldn't be made
-    /// (<see cref="Operations.MakeTangentRadiusArc(Point3D, Vector3D, double, CurveExtent)"/> gives the same as a result).
+    /// (<see cref="Make(Point3D, Vector3D, double, CurveExtent)"/> gives the same as a result).
     /// </exception>
     public TangentRadiusArc(Point3D start, Vector3D tangent, double radius, CurveExtent arcExtent)
-        : this(start, Failures.Building(() => "arc", () => Make(start, tangent, radius, 360, arcExtent)))
+        : this(start, Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, 360, arcExtent)))
     {
     }
 
@@ -940,7 +1400,7 @@ public class TangentRadiusArc : BaseEdgeObject
     /// <summary>The centre of the arc.</summary>
     public Point3D Center { get; }
 
-    private static Edge Make(Point3D start, Vector3D tangent, double radius, double arcSize, CurveExtent? limit)
+    private static Edge BuildShape(Point3D start, Vector3D tangent, double radius, double arcSize, CurveExtent? limit)
     {
         var startTangent = tangent.Normalized();
         var arcNormal = new Vector3D(0, 0, 1);
@@ -957,13 +1417,13 @@ public class TangentRadiusArc : BaseEdgeObject
         var centerPoint = start + startTangent.Rotated(normalAxis, Angle.FromDegrees(arcDirection * 90)) * Math.Abs(radius);
         var endOfArc = centerPoint + (start - centerPoint).Rotated(normalAxis, Angle.FromDegrees(arcSize));
         if (Math.Abs(arcSize) < 360)
-            return Edge.MakeTangentArc(start, startTangent, endOfArc);
+            return ShapeBuilders.TangentArcEdge(start, startTangent, endOfArc);
 
-        var arc = Edge.MakeCircle(radius, Frame3D.At(centerPoint, start - centerPoint, arcNormal));
+        var arc = ShapeBuilders.CircularEdge(radius, Frame3D.At(centerPoint, start - centerPoint, arcNormal));
         if (limit is not { } l)
             return arc;
         var centerPoint2 = start + startTangent.Rotated(normalAxis, Angle.FromDegrees(-arcDirection * 90)) * Math.Abs(radius);
-        var arc2 = Edge.MakeCircle(radius, Frame3D.At(centerPoint2, start - centerPoint2, arcNormal));
+        var arc2 = ShapeBuilders.CircularEdge(radius, Frame3D.At(centerPoint2, start - centerPoint2, arcNormal));
         if (arc2.TangentAt(0).Dot(startTangent) < 0)
             arc2 = arc2.Reversed(reconstruct: true);
         return CurveObjects.ShortestTrimmed(l, arc, arc2) ?? throw CurveObjects.NotReached($"TangentRadiusArc doesn't intersect arc limit {l}");
@@ -973,8 +1433,28 @@ public class TangentRadiusArc : BaseEdgeObject
 /// <summary>A straight line between two points.</summary>
 public class Line : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="Line"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Line&gt;</c> holds only a Line, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Line> Make(Point3D start, Point3D end) =>
+        Failures.Try(() => new Line(start, end));
+
     /// <summary>A line from <paramref name="start"/> to <paramref name="end"/>.</summary>
-    public Line(Point3D start, Point3D end) : base(Failures.Building(() => "line", () => Edge.MakeLine(start, end))) { }
+    public Line(Point3D start, Point3D end) : base(Failures.Building(() => "line", () => ShapeBuilders.LineEdge(start, end))) { }
+
+    /// <summary>
+    /// <see cref="Line"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Line&gt;</c> holds only a Line, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Line> Make(IEnumerable<Point3D> points) =>
+        Failures.Try(() => new Line(points));
 
     /// <summary>A line between two points.</summary>
     /// <exception cref="ArgumentException">Not exactly two points.</exception>
@@ -992,17 +1472,27 @@ public class Line : BaseEdgeObject
 /// <summary>A straight line from a point in a direction to where it first meets another curve.</summary>
 public class IntersectingLine : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="IntersectingLine"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;IntersectingLine&gt;</c> holds only an IntersectingLine, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<IntersectingLine> Make(Point3D start, Vector3D direction, Shape other) =>
+        Failures.Try(() => new IntersectingLine(start, direction, other));
+
     /// <summary>A line from <paramref name="start"/> along <paramref name="direction"/> to the nearest intersection with <paramref name="other"/>.</summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.ExtentNotReached"/>: the line doesn't meet the other curve; or the line couldn't be
-    /// made (<see cref="Operations.MakeIntersectingLine"/> gives the same as a result).
+    /// made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public IntersectingLine(Point3D start, Vector3D direction, Shape other)
-        : base(Failures.Building(() => "line", () => Make(start, direction, other)))
+        : base(Failures.Building(() => "line", () => BuildShape(start, direction, other)))
     {
     }
 
-    private static Edge Make(Point3D start, Vector3D direction, Shape other)
+    private static Edge BuildShape(Point3D start, Vector3D direction, Shape other)
     {
         direction = direction.Normalized();
         var axis = Axis3D.Through(start, direction);
@@ -1010,7 +1500,7 @@ public class IntersectingLine : BaseEdgeObject
         if (points.Count == 0)
             throw CurveObjects.NotReached("No intersections found");
         var length = points.Min(p => (start - p.Point).Magnitude);
-        return Edge.MakeLine(start, start + direction * length);
+        return ShapeBuilders.LineEdge(start, start + direction * length);
     }
 }
 
@@ -1020,21 +1510,42 @@ public class IntersectingLine : BaseEdgeObject
 /// </summary>
 public class PolarLine : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="PolarLine"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;PolarLine&gt;</c> holds only a PolarLine, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<PolarLine> Make(Point3D start, double length, Angle? angle = null, Vector3D? direction = null,
+                                         LengthMode lengthMode = LengthMode.Diagonal) =>
+        Failures.Try(() => new PolarLine(start, length, angle, direction, lengthMode));
+
     /// <summary>A line of <paramref name="length"/> (measured as <paramref name="lengthMode"/>) at <paramref name="angle"/> from the X axis or along <paramref name="direction"/>.</summary>
     /// <exception cref="ArgumentException">Neither the angle nor the direction is given.</exception>
     public PolarLine(Point3D start, double length, Angle? angle = null, Vector3D? direction = null, LengthMode lengthMode = LengthMode.Diagonal)
-        : base(Make(start, length, angle?.Degrees, direction, lengthMode))
+        : base(BuildShape(start, length, angle?.Degrees, direction, lengthMode))
     {
     }
+
+    /// <summary>
+    /// <see cref="PolarLine"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;PolarLine&gt;</c> holds only a PolarLine, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<PolarLine> Make(Point3D start, CurveExtent lengthExtent, Angle? angle = null, Vector3D? direction = null) =>
+        Failures.Try(() => new PolarLine(start, lengthExtent, angle, direction));
 
     /// <summary>A line at <paramref name="angle"/> from the X axis or along <paramref name="direction"/> to where it meets <paramref name="lengthExtent"/>.</summary>
     /// <exception cref="ArgumentException">Neither the angle nor the direction is given.</exception>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.ExtentNotReached"/>: the line doesn't meet the limit; or the line couldn't be made
-    /// (<see cref="Operations.MakePolarLine(Point3D, CurveExtent, Angle?, Vector3D?)"/> gives the same as a result).
+    /// (<see cref="Make(Point3D, CurveExtent, Angle?, Vector3D?)"/> gives the same as a result).
     /// </exception>
     public PolarLine(Point3D start, CurveExtent lengthExtent, Angle? angle = null, Vector3D? direction = null)
-        : base(Make(start, lengthExtent, angle?.Degrees, direction))
+        : base(BuildShape(start, lengthExtent, angle?.Degrees, direction))
     {
     }
 
@@ -1050,7 +1561,7 @@ public class PolarLine : BaseEdgeObject
         throw new ArgumentException("Give an angle or a direction.");
     }
 
-    private static Edge Make(Point3D start, double length, double? angle, Vector3D? direction, LengthMode lengthMode)
+    private static Edge BuildShape(Point3D start, double length, double? angle, Vector3D? direction, LengthMode lengthMode)
     {
         if (angle is null && direction is null)
             throw new ArgumentException("Give an angle or a direction.");
@@ -1066,10 +1577,10 @@ public class PolarLine : BaseEdgeObject
             LengthMode.Horizontal => dir * Math.Abs(length / Math.Cos(a * Constants.DegToRad)),
             _ => dir * Math.Abs(length / Math.Sin(a * Constants.DegToRad)),
         };
-        return Edge.MakeLine(start, start + lengthVector);
+        return ShapeBuilders.LineEdge(start, start + lengthVector);
     }
 
-    private static Edge Make(Point3D start, CurveExtent limit, double? angle, Vector3D? direction)
+    private static Edge BuildShape(Point3D start, CurveExtent limit, double? angle, Vector3D? direction)
     {
         if (angle is null && direction is null)
             throw new ArgumentException("Give an angle or a direction.");
@@ -1082,7 +1593,7 @@ public class PolarLine : BaseEdgeObject
         if (limit.Target is Shape shape)
         {
             var maxLength = shape.BoxWithWarnings().Including(start).Diagonal;
-            var trimmed = Edge.MakeLine(start, start + dir * maxLength).TrimToOther(shape);
+            var trimmed = ShapeBuilders.LineEdge(start, start + dir * maxLength).TrimToOther(shape);
             return trimmed.IsEmpty ? throw CurveObjects.NotReached($"Polar line doesn't intersect length limit {limit}") : trimmed;
         }
         var polarAxis = Axis3D.Through(start, dir);
@@ -1095,7 +1606,7 @@ public class PolarLine : BaseEdgeObject
         };
         // A contact point that isn't behind the start
         if (contact is Point3D point && (point - start).Dot(dir) > Constants.Tolerance)
-            return Edge.MakeLine(start, point);
+            return ShapeBuilders.LineEdge(start, point);
         throw CurveObjects.NotReached($"Polar line doesn't intersect length limit {limit}");
     }
 }
@@ -1103,14 +1614,34 @@ public class PolarLine : BaseEdgeObject
 /// <summary>Straight lines through successive points, optionally closed with an extra line.</summary>
 public class Polyline : BaseWireObject
 {
+    /// <summary>
+    /// <see cref="Polyline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Polyline&gt;</c> holds only a Polyline, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Polyline> Make(IEnumerable<Point3D> points, bool close = false) =>
+        Failures.Try(() => new Polyline(points, close));
+
     /// <summary>A polyline through the points, closed if <paramref name="close"/>.</summary>
     /// <exception cref="ArgumentException">Fewer than two points.</exception>
-    public Polyline(IEnumerable<Point3D> points, bool close = false) : base(Make([.. points], close)) { }
+    public Polyline(IEnumerable<Point3D> points, bool close = false) : base(BuildShape([.. points], close)) { }
+
+    /// <summary>
+    /// <see cref="Polyline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Polyline&gt;</c> holds only a Polyline, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Polyline> Make(params Point3D[] points) =>
+        Failures.Try(() => new Polyline(points));
 
     /// <summary>An open polyline through the points.</summary>
     public Polyline(params Point3D[] points) : this((IEnumerable<Point3D>)points) { }
 
-    private static Wire Make(List<Point3D> points, bool close)
+    private static Wire BuildShape(List<Point3D> points, bool close)
     {
         if (points.Count < 2)
             throw new ArgumentException("Polyline requires two or more pts");
@@ -1119,11 +1650,11 @@ public class Polyline : BaseWireObject
 
     private static Wire Build(List<Point3D> points, bool close)
     {
-        var edges = Enumerable.Range(0, points.Count - 1).Select(i => Edge.MakeLine(points[i], points[i + 1])).ToList();
+        var edges = Enumerable.Range(0, points.Count - 1).Select(i => ShapeBuilders.LineEdge(points[i], points[i + 1])).ToList();
         if (close && (edges[0].PositionAt(0) - edges[^1].PositionAt(1)).Magnitude > 1e-5)
-            edges.Add(Edge.MakeLine(edges[^1].PositionAt(1), edges[0].PositionAt(0)));
+            edges.Add(ShapeBuilders.LineEdge(edges[^1].PositionAt(1), edges[0].PositionAt(0)));
         // The segments run end to end, so they make one wire; were that ever not so, the rest would be lost (unit 16F)
-        var wires = Wire.Combine(edges);
+        var wires = OneD.EdgesToWires(edges.Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
         return wires.Count == 1 ? wires[0]
             : throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, $"The polyline's segments made {wires.Count} wires, not one.");
     }
@@ -1135,17 +1666,27 @@ public class Polyline : BaseWireObject
 /// </summary>
 public class RadiusArc : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="RadiusArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;RadiusArc&gt;</c> holds only a RadiusArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<RadiusArc> Make(Point3D startPoint, Point3D endPoint, double radius, bool shortSagitta = true) =>
+        Failures.Try(() => new RadiusArc(startPoint, endPoint, radius, shortSagitta));
+
     /// <summary>An arc from <paramref name="startPoint"/> to <paramref name="endPoint"/> of <paramref name="radius"/>.</summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: the radius is too small to reach the end point; or the arc couldn't
-    /// be made (<see cref="Operations.MakeRadiusArc"/> gives the same as a result).
+    /// be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public RadiusArc(Point3D startPoint, Point3D endPoint, double radius, bool shortSagitta = true)
-        : base(Failures.Building(() => "arc", () => Make(startPoint, endPoint, radius, shortSagitta)))
+        : base(Failures.Building(() => "arc", () => BuildShape(startPoint, endPoint, radius, shortSagitta)))
     {
     }
 
-    private static Edge Make(Point3D start, Point3D end, double radius, bool shortSagitta)
+    private static Edge BuildShape(Point3D start, Point3D end, double radius, bool shortSagitta)
     {
         var length = (end - start).Magnitude / 2.0;
         var root = radius * radius - length * length;
@@ -1159,13 +1700,23 @@ public class RadiusArc : BaseEdgeObject
 /// <summary>A circular arc between two points of a sagitta: the height of the arc from the chord (negative to bend the other way).</summary>
 public class SagittaArc : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="SagittaArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;SagittaArc&gt;</c> holds only a SagittaArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<SagittaArc> Make(Point3D startPoint, Point3D endPoint, double sagitta) =>
+        Failures.Try(() => new SagittaArc(startPoint, endPoint, sagitta));
+
     /// <summary>An arc from <paramref name="startPoint"/> to <paramref name="endPoint"/> of <paramref name="sagitta"/>.</summary>
     public SagittaArc(Point3D startPoint, Point3D endPoint, double sagitta)
-        : base(Failures.Building(() => "arc", () => Make(startPoint, endPoint, sagitta)))
+        : base(Failures.Building(() => "arc", () => BuildShape(startPoint, endPoint, sagitta)))
     {
     }
 
-    private static Edge Make(Point3D start, Point3D end, double sagitta)
+    private static Edge BuildShape(Point3D start, Point3D end, double sagitta)
     {
         var midPoint = ((end.ToVector() + start.ToVector()) * 0.5).ToPoint();
         var sagittaVector = ((end - start).Normalized() * Math.Abs(sagitta)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(sagitta > 0 ? 90 : -90));
@@ -1179,17 +1730,38 @@ public class SagittaArc : BaseEdgeObject
 /// </summary>
 public class Spline : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="Spline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Spline&gt;</c> holds only a Spline, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Spline> Make(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = null,
+                                      IEnumerable<double>? tangentScalars = null, bool periodic = false) =>
+        Failures.Try(() => new Spline(points, tangents, tangentScalars, periodic));
+
     /// <summary>A spline through the points, periodic (closed) if <paramref name="periodic"/>.</summary>
     public Spline(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = null, IEnumerable<double>? tangentScalars = null,
                   bool periodic = false)
-        : base(Make([.. points], tangents?.ToList(), tangentScalars?.ToList(), periodic))
+        : base(BuildShape([.. points], tangents?.ToList(), tangentScalars?.ToList(), periodic))
     {
     }
+
+    /// <summary>
+    /// <see cref="Spline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Spline&gt;</c> holds only a Spline, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Spline> Make(params Point3D[] points) =>
+        Failures.Try(() => new Spline(points));
 
     /// <summary>A spline through the points.</summary>
     public Spline(params Point3D[] points) : this((IEnumerable<Point3D>)points) { }
 
-    private static Edge Make(List<Point3D> points, List<Vector3D>? tangents, List<double>? scalars, bool periodic)
+    private static Edge BuildShape(List<Point3D> points, List<Vector3D>? tangents, List<double>? scalars, bool periodic)
     {
         // The kernel's checks of the counts, made before building, so they stay argument errors (decision 2008)
         if (points.Count < 2)
@@ -1205,19 +1777,39 @@ public class Spline : BaseEdgeObject
         var unitTangents = tangents is { Count: > 0 } ? tangents.Select(t => t.Normalized()).ToList() : null;
         var tangentScalars = tangents is not null && scalars is null ? [.. Enumerable.Repeat(1.0, tangents.Count)] : scalars ?? [];
         List<Vector3D?>? scaled = unitTangents is null ? null : [.. unitTangents.Zip(tangentScalars, (t, s) => (Vector3D?)(t * s))];
-        return Edge.MakeSpline(points, scaled, periodic, scale: scalars is null);
+        return ShapeBuilders.SplineEdge(points, scaled, periodic, scale: scalars is null);
     }
 }
 
 /// <summary>A circular arc between two points with a tangent at the first (or, flipping the arc, at the last).</summary>
 public class TangentArc : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="TangentArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;TangentArc&gt;</c> holds only a TangentArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<TangentArc> Make(Point3D start, Point3D end, Vector3D tangent, bool tangentFromFirst = true) =>
+        Failures.Try(() => new TangentArc(start, end, tangent, tangentFromFirst));
+
     /// <summary>An arc from <paramref name="start"/> to <paramref name="end"/> along <paramref name="tangent"/> at the first point, or at the last.</summary>
     public TangentArc(Point3D start, Point3D end, Vector3D tangent, bool tangentFromFirst = true)
         : base(Failures.Building(() => "tangent arc",
-                                 () => tangentFromFirst ? Edge.MakeTangentArc(start, tangent.Normalized(), end) : Edge.MakeTangentArc(end, tangent.Normalized(), start)))
+                                 () => tangentFromFirst ? ShapeBuilders.TangentArcEdge(start, tangent.Normalized(), end) : ShapeBuilders.TangentArcEdge(end, tangent.Normalized(), start)))
     {
     }
+
+    /// <summary>
+    /// <see cref="TangentArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;TangentArc&gt;</c> holds only a TangentArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<TangentArc> Make(IEnumerable<Point3D> points, Vector3D tangent, bool tangentFromFirst = true) =>
+        Failures.Try(() => new TangentArc(points, tangent, tangentFromFirst));
 
     /// <summary>An arc between two points along <paramref name="tangent"/> at the first point, or at the last.</summary>
     /// <exception cref="ArgumentException">Not exactly two points.</exception>
@@ -1241,11 +1833,31 @@ public class TangentArc : BaseEdgeObject
 /// <summary>A circular arc through three points.</summary>
 public class ThreePointArc : BaseEdgeObject
 {
+    /// <summary>
+    /// <see cref="ThreePointArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ThreePointArc&gt;</c> holds only a ThreePointArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<ThreePointArc> Make(Point3D point1, Point3D point2, Point3D point3) =>
+        Failures.Try(() => new ThreePointArc(point1, point2, point3));
+
     /// <summary>An arc from <paramref name="point1"/> through <paramref name="point2"/> to <paramref name="point3"/>.</summary>
     public ThreePointArc(Point3D point1, Point3D point2, Point3D point3)
-        : base(Failures.Building(() => "three-point arc", () => Edge.MakeThreePointArc(point1, point2, point3)))
+        : base(Failures.Building(() => "three-point arc", () => ShapeBuilders.ThreePointArcEdge(point1, point2, point3)))
     {
     }
+
+    /// <summary>
+    /// <see cref="ThreePointArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
+    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ThreePointArc&gt;</c> holds only a ThreePointArc, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<ThreePointArc> Make(IEnumerable<Point3D> points) =>
+        Failures.Try(() => new ThreePointArc(points));
 
     /// <summary>An arc through three points.</summary>
     /// <exception cref="ArgumentException">Not exactly three points.</exception>

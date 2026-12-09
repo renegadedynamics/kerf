@@ -1180,12 +1180,12 @@ public class DerivationTests
     {
         var edges = new[]
         {
-            Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0)),
-            Edge.MakeLine(new Point3D(10, 0, 0), new Point3D(10, 10, 0)),
-            Edge.MakeLine(new Point3D(10, 10, 0), new Point3D(0, 10, 0)),
-            Edge.MakeLine(new Point3D(0, 10, 0), new Point3D(0, 0, 0)),
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value,
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(10, 10, 0)).Value,
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(10, 10, 0), new Point3D(0, 10, 0)).Value,
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 10, 0), new Point3D(0, 0, 0)).Value,
         };
-        foreach (var sketch in new[] { Ops.MakeRegions(edges).Value, Ops.MakeFace(edges.Select(e => (Shape)e)).Value })
+        foreach (var sketch in new[] { Ops.FindRegions(edges).Value, Ops.FillOutline(edges.Select(e => (Shape)e)).Value })
         {
             // A sketch's face isn't made from its edges in a maker's sense: it is the sketch's own, derived from nothing
             var face = Assert.Single(sketch.Faces());
@@ -1212,15 +1212,15 @@ public class DerivationTests
         // line (a notch in the far end), by splitting the bottom line in two and deleting that line again, and by giving the
         // curves in another order,
         // "derived from the arc" gives exactly the side face swept from it, each time
-        var arc = Edge.MakeThreePointArc(new Point3D(10, 0, 0), new Point3D(15, 5, 0), new Point3D(10, 10, 0));
-        Edge L(double x0, double y0, double x1, double y1) => Edge.MakeLine(new Point3D(x0, y0, 0), new Point3D(x1, y1, 0));
+        var arc = new ThreePointArc(new Point3D(10, 0, 0), new Point3D(15, 5, 0), new Point3D(10, 10, 0)).Edge;
+        Edge L(double x0, double y0, double x1, double y1) => global::Kerf.Construction.ShapeFactory.Line(new Point3D(x0, y0, 0), new Point3D(x1, y1, 0)).Value;
         var plain = new Shape[] { L(0, 0, 10, 0), arc, L(10, 10, 0, 10), L(0, 10, 0, 0) };
         var notched = new Shape[] { L(0, 0, 10, 0), arc, L(10, 10, 0, 10), L(0, 10, 0, 7), L(0, 7, 2, 5), L(2, 5, 0, 3), L(0, 3, 0, 0) };
         var split = new Shape[] { L(0, 0, 5, 0), L(5, 0, 10, 0), arc, L(10, 10, 0, 10), L(0, 10, 0, 0) };
         var reordered = new Shape[] { L(0, 10, 0, 0), L(10, 10, 0, 10), arc, L(0, 0, 10, 0) };
         foreach (var curves in new[] { plain, notched, split, reordered })
         {
-            var sketch = how == "regions" ? Ops.MakeRegions(curves).Value : Ops.MakeFace(curves).Value;
+            var sketch = how == "regions" ? Ops.FindRegions(curves).Value : Ops.FillOutline(curves).Value;
             var sketchArc = sketch.Edges().Single(e => e.GeomType == GeometryKind.Circle);
             var part = Ops.Extrude(sketch, 5).Value;
             foreach (var directly in new[] { true, false })

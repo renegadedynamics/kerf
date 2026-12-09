@@ -44,7 +44,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
         foreach (double depth in Depths)
         {
             using var log = HistoryLog.Open();
-            var plain = Solid.Extrude(profile, profile.NormalAt() * depth);
+            var plain = (Solid)global::Kerf.Construction.Sweeps.Extrude(profile, profile.NormalAt() * depth).Value.Shape;
             bool skips = TopoUtil.NothingToCleanAfterExtruding(profile, profile.NormalAt() * depth);
             var (cleaned, record) = ShapeTransforms.Clean(plain);
             bool same = cleaned.IsSame(plain) && cleaned.Orientation == plain.Orientation;
@@ -73,15 +73,15 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
         }
     }
 
-    private static Edge L(double x1, double y1, double x2, double y2) => Edge.MakeLine(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0));
+    private static Edge L(double x1, double y1, double x2, double y2) => global::Kerf.Construction.ShapeFactory.Line(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0)).Value;
 
     private static Edge Arc(double x1, double y1, double xm, double ym, double x2, double y2) =>
-        Edge.MakeThreePointArc(new Point3D(x1, y1, 0), new Point3D(xm, ym, 0), new Point3D(x2, y2, 0));
+        new ThreePointArc(new Point3D(x1, y1, 0), new Point3D(xm, ym, 0), new Point3D(x2, y2, 0)).Edge;
 
-    private static Face FaceOf(params Edge[] edges) => Face.Make(Wire.Make(edges));
+    private static Face FaceOf(params Edge[] edges) => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(edges).Value).Value;
 
     private static Face Polygon(IEnumerable<(double X, double Y)> corners) =>
-        Face.Make(Wire.MakePolygon(corners.Select(c => new Point3D(c.X, c.Y, 0))));
+        global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. corners.Select(c => new Point3D(c.X, c.Y, 0))], closed: true).Value).Value;
 
     private static IEnumerable<(string, Face)> GeneratedProfiles()
     {
@@ -123,7 +123,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             if (mixed.IsEmpty)
                 continue;
             yield return ($"mixed {i}", mixed);
-            yield return ($"mixed {i}, placed", (Face)mixed.Moved(Placement.FromFrame(Frame3D.At(new Point3D(random.NextDouble() * 500, -300, 40), new Vector3D(random.NextDouble() - 0.5, 1, 0), new Vector3D(0.1, 0.2, 1)))));
+            yield return ($"mixed {i}, placed", mixed.Moved(Placement.FromFrame(Frame3D.At(new Point3D(random.NextDouble() * 500, -300, 40), new Vector3D(random.NextDouble() - 0.5, 1, 0), new Vector3D(0.1, 0.2, 1)))));
             if (i % 5 == 0)
                 yield return ($"mixed {i}, mirrored", mixed.Mirrored(Frame3D.YZ));
         }
@@ -145,7 +145,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
         // A circle: whole, split in two and three, from different places
         foreach (double radius in new[] { 0.01, 1, 7.5, 1000, 1e6 })
         {
-            yield return ($"circle {radius}", Face.Make(Wire.MakeCircle(radius)));
+            yield return ($"circle {radius}", global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, radius)).Value]).Value).Value);
             yield return ($"circle in two {radius}", FaceOf(Arc(radius, 0, 0, radius, -radius, 0), Arc(-radius, 0, 0, -radius, radius, 0)));
             double c = radius * Math.Cos(2 * Math.PI / 3), s = radius * Math.Sin(2 * Math.PI / 3);
             yield return ($"circle in three {radius}", FaceOf(
@@ -192,20 +192,20 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             for (int k = 1; k < 5; k++)
                 points.Add(new Point3D(k * 5, 3 * random.NextDouble(), 0));
             points.Add(new Point3D(25, 0, 0));
-            var spline = Edge.MakeSpline(points);
+            var spline = new Spline(points).Edge;
             yield return ($"spline {i}", FaceOf(spline, L(25, 0, 25, -6), L(25, -6, 0, -6), L(0, -6, 0, 0)));
         }
         {
-            var left = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(3, 1, 0), new Point3D(5, 0, 0)]);
-            var right = Edge.MakeSpline([new Point3D(5, 0, 0), new Point3D(7, -1, 0), new Point3D(10, 0, 0)]);
+            var left = new Spline([new Point3D(0, 0, 0), new Point3D(3, 1, 0), new Point3D(5, 0, 0)]).Edge;
+            var right = new Spline([new Point3D(5, 0, 0), new Point3D(7, -1, 0), new Point3D(10, 0, 0)]).Edge;
             yield return ("two splines", FaceOf(left, right, L(10, 0, 10, -6), L(10, -6, 0, -6), L(0, -6, 0, 0)));
-            var straight = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(2, 0, 0), new Point3D(5, 0, 0)]);
+            var straight = new Spline([new Point3D(0, 0, 0), new Point3D(2, 0, 0), new Point3D(5, 0, 0)]).Edge;
             yield return ("a straight spline by a line", FaceOf(straight, L(5, 0, 10, 0), L(10, 0, 10, 6), L(10, 6, 0, 6), L(0, 6, 0, 0)));
-            yield return ("a closed spline", Face.Make(Wire.Make([Edge.MakeSpline([new Point3D(5, 0, 0), new Point3D(0, 5, 0), new Point3D(-5, 0, 0), new Point3D(0, -5, 0)], periodic: true)])));
+            yield return ("a closed spline", global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Spline([new Point3D(5, 0, 0), new Point3D(0, 5, 0), new Point3D(-5, 0, 0), new Point3D(0, -5, 0)], periodic: true).Edge]).Value).Value);
         }
 
         // An ellipse, which isn't a line or a circle
-        yield return ("an ellipse", Face.Make(Wire.MakeEllipse(8, 3)));
+        yield return ("an ellipse", global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 8, 3))).Value]).Value).Value);
 
         // Holes: round, square, several, with the outside's neighbours on one line
         for (int i = 0; i < 60 * Scale; i++)
@@ -213,14 +213,14 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             double r = 1 + 3 * random.NextDouble();
             var holes = new List<Wire>
             {
-                ((Wire)Wire.MakeCircle(r).Moved(Placement.At(new Point3D(-20, 5 * random.NextDouble(), 0)))),
-                Wire.MakePolygon([new Point3D(15, -3, 0), new Point3D(19, -3, 0), new Point3D(19, 3, 0), new Point3D(15, 3, 0)]),
+                global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, r)).Value]).Value.Moved(Placement.At(new Point3D(-20, 5 * random.NextDouble(), 0))),
+                global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(15, -3, 0), new Point3D(19, -3, 0), new Point3D(19, 3, 0), new Point3D(15, 3, 0)], closed: true).Value,
             };
-            yield return ($"holes {i}", Face.Make(Wire.MakePolygon([new Point3D(-40, -20, 0), new Point3D(40, -20, 0), new Point3D(40, 20, 0), new Point3D(-40, 20, 0)]), holes));
+            yield return ($"holes {i}", global::Kerf.Construction.ShapeFactory.FromWires(global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(-40, -20, 0), new Point3D(40, -20, 0), new Point3D(40, 20, 0), new Point3D(-40, 20, 0)], closed: true).Value, holes, planarOnly: true, fix: true).Value);
         }
-        yield return ("a hole in a split circle", Face.Make(
-            Wire.Make([Arc(20, 0, 0, 20, -20, 0), Arc(-20, 0, 0, -20, 20, 0)]),
-            [Wire.MakePolygon([new Point3D(-3, -3, 0), new Point3D(3, -3, 0), new Point3D(0, 3, 0)])]));
+        yield return ("a hole in a split circle", global::Kerf.Construction.ShapeFactory.FromWires(
+            global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([Arc(20, 0, 0, 20, -20, 0), Arc(-20, 0, 0, -20, 20, 0)]).Value,
+            [global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(-3, -3, 0), new Point3D(3, -3, 0), new Point3D(0, 3, 0)], closed: true).Value], planarOnly: true, fix: true).Value);
 
         // Sketches as Bento makes them, placed anywhere, including with arithmetic that leaves a cut outline
         foreach (var (name, sketch) in new (string, Sketch)[]
@@ -241,7 +241,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             foreach (var face in sketch.Faces())
             {
                 yield return (name, face);
-                yield return (name + ", placed", (Face)face.Moved(Placement.FromFrame(Frame3D.At(new Point3D(100, -200, 50), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)))));
+                yield return (name + ", placed", face.Moved(Placement.FromFrame(Frame3D.At(new Point3D(100, -200, 50), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)))));
                 yield return (name + ", reversed", (Face)face.AsShape().Reversed());
             }
         }
@@ -287,9 +287,9 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
         Assert.False(TopoUtil.NothingToCleanAfterExtruding(Polygon([(0, 0), (5, 0), (10, 0), (10, 10), (0, 10)]), z));
         Assert.False(TopoUtil.NothingToCleanAfterExtruding(FaceOf(Arc(5, 0, 0, 5, -5, 0), Arc(-5, 0, 0, -5, 5, 0)), z));
         Assert.False(TopoUtil.NothingToCleanAfterExtruding(Polygon([(0, 0), (5, 0), (10, 1e-7), (10, 10), (0, 10)]), z));
-        Assert.False(TopoUtil.NothingToCleanAfterExtruding(Face.Make(Wire.MakeEllipse(8, 3)), z));
+        Assert.False(TopoUtil.NothingToCleanAfterExtruding(global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 8, 3))).Value]).Value).Value, z));
         Assert.True(TopoUtil.NothingToCleanAfterExtruding(Polygon([(0, 0), (10, 0), (10, 10), (0, 10)]), z));
-        Assert.True(TopoUtil.NothingToCleanAfterExtruding(Face.Make(Wire.MakeCircle(5)), z));
+        Assert.True(TopoUtil.NothingToCleanAfterExtruding(global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value).Value, z));
         // Not along the normal, which isn't a plain prism's plane and cylinder
         Assert.False(TopoUtil.NothingToCleanAfterExtruding(Polygon([(0, 0), (10, 0), (10, 10), (0, 10)]), new Vector3D(1, 0, 10)));
     }

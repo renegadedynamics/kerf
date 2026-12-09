@@ -384,7 +384,7 @@ internal static class TaperHollow
                 var sampled = (near - origin).Dot(up);
                 // (on the faces by Kerf's distance to each: a periodic surface's projection can name the parameter a turn away)
                 var point = a.S.Evaluate(x[0], x[1]);
-                bool Touches(Face face) => MeasureOperations.Distance(Vertex.Make(point), face).TryGetValue(out var d) && d.Value <= 1e-9 * scale + d.Uncertainty;
+                bool Touches(Face face) => MeasureOperations.Distance(Kerf.Construction.ShapeFactory.VertexAt(point), face).TryGetValue(out var d) && d.Value <= 1e-9 * scale + d.Uncertainty;
                 // (on any of each set's faces: a hole's side ruled in two halves meets the outline across their seam, its
                 // solve on the one half's surface carried past it: the review's off-centre hole)
                 var onBoth = ours.Any(Touches) && theirs.Any(Touches);
@@ -731,7 +731,7 @@ internal static class TaperHollow
             var from = cutBelow ? a : b - size;
             var to = cutAbove ? b : from + size;
             var frame = Frame3D.At(origin + from * up, zDirection: up);
-            var box = Solid.MakeBox(size, size, to - from, Frame3D.At(frame.Origin - 0.5 * size * frame.XDirection - 0.5 * size * frame.YDirection, frame.XDirection, up));
+            var box = ShapeBuilders.BoxSolid(size, size, to - from, Frame3D.At(frame.Origin - 0.5 * size * frame.XDirection - 0.5 * size * frame.YDirection, frame.XDirection, up));
             region = ShapeExtensions.BoolOp([region], [box], BooleanKind.Common);
         }
         return region;

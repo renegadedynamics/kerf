@@ -50,7 +50,7 @@ runs are quick.
    `.Radians` out (`part.Rotated(Axis3D.ZAxis, Angle.FromDegrees(30))`, `new Cone(10, 4, 20, Angle.FromDegrees(270))`). An
    angle reads back exactly in the unit it was made in, and the kernel's and the modelling layer's are the same type.
 3. **Operations that can fail return `Result<T>`.** Every operation in `Operations` that can fail (fillet, chamfer,
-   offset, hollow, loft, sweep, extrude, revolve, draft, thicken, split, project, `MakeFace`, `MakeHull`, `Section`,
+   offset, hollow, loft, sweep, extrude, revolve, draft, thicken, split, project, `FillOutline`, `ConvexHull`, `Section`,
    `Trace`…), the imports and exports, and a kept `Selector`'s `Apply` return a `Result`; the few that are pure
    computations on a valid shape (`Mirror`, `Scale`, `BoundingBox`, `ProjectPoints` and `ProjectWorkplane`) return the value. None throws for a failure a caller should expect. Check it
    (section 6). Only misuse throws .NET's exceptions (a null, a NaN, a size out of range, the wrong kind of shape), and
@@ -59,7 +59,7 @@ runs are quick.
    throws exactly one type for its failure, `ModelingException`, carrying the `Result`'s diagnostics: `a - b` if the
    Boolean fails, `new Triangle(…)` if no triangle has those sides, `part.Volume` if it can't be confirmed. Use the
    methods `a.Subtract(b)`, `a.Add(b)` and `a.Intersect(b)`, which return a `Result<Part>` (or `Sketch`, `Curve`), each
-   object's `Make…` twin (`MakeTriangle(…)`, `MakeSpline(…)`) and `part.Measure()`, where a failure is possible and you
+   object's own `Make` (`Triangle.Make(…)`, `Spline.Make(…)`) and `part.Measure()`, where a failure is possible and you
    want to handle it. A question a shape's kind may have no answer to is null, never a throw: a line's `Radius`, a
    solid's `Center(CenterOf.Geometry)`.
 5. **Python names become .NET names:** `fillet` → `Fillet`, `Align.MIN` → `Align.Minimum`, `edges()` → `Edges()`,
@@ -93,7 +93,7 @@ Result<Part> loft = Loft([bottom, top]);
 
 // The convex hull of points: one face for each flat side (points closer than 1e-6 count as one)
 Part hull = new ConvexPolyhedron(points);
-Result<Part> checkedHull = MakeConvexPolyhedron(points);   // modeling.hull-failed if the points are flat or too few
+Result<ConvexPolyhedron> checkedHull = ConvexPolyhedron.Make(points);   // modeling.hull-failed if the points are flat or too few
 
 // Patterns: spacing first, then counts
 Part plate = new Box(100, 60, 5) - new GridPlacements(40, 40, 3, 2) * new Cylinder(3, 5);   // six holes
@@ -101,7 +101,7 @@ Part plate = new Box(100, 60, 5) - new GridPlacements(40, 40, 3, 2) * new Cylind
 
 **Sections for a smooth loft: one parametrisation for all.** A smooth `Loft` makes its sections compatible by merging
 their knots, so each section's knots become every section's. A spline through points is parametrised by chord length
-unless you give it parameters (`Spline` and `MakeSpline` always are; `Edge.MakeSpline` takes `parameters`), so sections
+unless you give it parameters (`Spline` always is; the kernel's `BSplineCurve3D.Interpolate` takes `Parameters` in its options), so sections
 sampled differently each get knots of their own, and the loft's surface carries all of them: 28 sections of 72 points
 made a surface with 1,136 knots round it, where the same points at shared parameters made 73. Nothing fails, and the
 shape is the same to within a hair, but everything done with the loft afterwards (measuring it, cutting it, sectioning or
@@ -114,7 +114,8 @@ Sketch Section(IReadOnlyList<Point3D> points)
 {
     int n = points.Count;
     var parameters = Enumerable.Range(0, n + 1).Select(i => (double)i / n).ToList();
-    return MakeFace([Edge.MakeSpline(points, periodic: true, parameters: parameters)]).Value;
+    var spline = BSplineCurve3D.Interpolate([.. points], new InterpolationOptions { Periodic = true, Parameters = [.. parameters], Tolerance = 1e-6 });
+    return FillOutline([Kerf.Construction.ShapeFactory.FromCurve(spline.Value).Value]).Value;
 }
 ```
 
@@ -221,16 +222,16 @@ Sketch objects: `Rectangle`, `RectangleRounded`, `Circle`, `Ellipse`, `Polygon`,
 `Triangle`, the `Slot…` family, `Superellipse`. Curves: `Line`, `Polyline`, `CenterArc`, `ThreePointArc`,
 `TangentArc`, `RadiusArc`, `Spline`, `Bezier`, `Helix`, `FilletPolyline` and others, as in build123d.
 
-**`MakeFace` makes one face from one closed loop of curves,** and every curve given must be part of it. A line across
+**`FillOutline` makes one face from one closed loop of curves,** and every curve given must be part of it. A line across
 the loop, a tail or a second loop is a failure with `modeling.curves-left-out`, saying how many edges were left out and
 where the first is, the edges as the error's shapes; build123d's `make_face` drops them silently. Curves that don't
 close fail with `modeling.loop-not-closed`, saying where the loop is open. An edge given twice, or lying along the loop,
-isn't left out. For faces from any set of curves, use `MakeRegions`.
+isn't left out. For faces from any set of curves, use `FindRegions`.
 
 ```csharp
 Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
-Sketch panel = MakeFace(frame).Value;   // 800 mm²
-Result<Sketch> divided = MakeFace([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);   // modeling.curves-left-out: the divider
+Sketch panel = FillOutline(frame).Value;   // 800 mm²
+Result<Sketch> divided = FillOutline([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);   // modeling.curves-left-out: the divider
 ```
 
 **An object that can't be made from its values throws `ModelingException`,** carrying the error a `Result` would
@@ -240,8 +241,8 @@ in `Operations` returning a `Result`,** `Make` and its name, with the same param
 shape:
 
 ```csharp
-Result<Sketch> tri = MakeTriangle(sideA: 1, sideB: 1, sideC: 3);   // modeling.no-solution: No such triangle
-Result<Curve> arc = MakeRadiusArc(new Point3D(0, 0, 0), new Point3D(4, 0, 0), 1);   // modeling.no-solution
+Result<Triangle> tri = Triangle.Make(sideA: 1, sideB: 1, sideC: 3);   // modeling.no-solution: No such triangle
+Result<RadiusArc> arc = RadiusArc.Make(new Point3D(0, 0, 0), new Point3D(4, 0, 0), 1);   // modeling.no-solution
 try { var s = new Spline(points); }
 catch (ModelingException e) { Console.WriteLine(e.Error.Code); }   // modeling.spline-failed
 ```
@@ -284,7 +285,7 @@ drafted are measured against the taper's: within the tolerance it is built; past
 whose values `largest` and `mean` say how far they stray, in millimetres, for the caller to judge; past the limit, or
 with its volume more than 0.1% off, it is refused.
 
-**Rounded corners.** With `ExtrudeOptions.TaperCorners = TaperCorners.Rounded` (or `corners:` on `Solid.ExtrudeTaper`),
+**Rounded corners.** With `ExtrudeOptions.TaperCorners = TaperCorners.Rounded`,
 the section is the outline's true offset instead: each corner the taper opens out (a convex corner widening, or a
 concave one narrowing) is rounded about the face's vertex at the distance moved, so its round is a cone from the vertex
 at the taper's own angle, tangent to both its sides along their rulings, whatever those sides are; a corner the taper
@@ -319,7 +320,7 @@ the kernel's offset, as before.
 
 ### Regions: faces from any curves
 
-`MakeFace` makes one face from curves that join into one closed loop. `MakeRegions` takes any curves in one plane,
+`FillOutline` makes one face from curves that join into one closed loop. `FindRegions` takes any curves in one plane,
 open or closed, crossing, overlapping, dividing one another or with tails, and gives a `Result<Sketch>` with a face for
 every bounded region they enclose, as Fusion's profiles: a line across a frame makes two faces, two crossing circles
 three, and a closed curve inside a region a face of its own and a hole in the one round it.
@@ -328,11 +329,11 @@ three, and a closed curve inside a region a face of its own and a hole in the on
 Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
 Curve divider = new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0));
 Curve tail = new Line(new Point3D(40, 10, 0), new Point3D(50, 10, 0));
-Result<Sketch> regions = MakeRegions([frame, divider, tail]);   // 2 faces: 500 and 300
+Result<Sketch> regions = FindRegions([frame, divider, tail]);   // 2 faces: 500 and 300
 // warning modeling.curves-enclose-nothing: 1 curve encloses nothing and was left out: curve 3, from (40, 10, 0) to (50, 10, 0).
 Result<Part> left = Extrude(regions.Value.Faces().OrderBy(Axis3D.XAxis).First(), 5);   // 2500
 
-Result<Sketch> lens = MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, Angle.Zero, Angle.FullTurn),
+Result<Sketch> lens = FindRegions([new CenterArc(new Point3D(0, 0, 0), 10, Angle.Zero, Angle.FullTurn),
                                    new CenterArc(new Point3D(12, 0, 0), 10, Angle.Zero, Angle.FullTurn)]);   // 224.700, 224.700, 89.459
 ```
 
@@ -344,7 +345,7 @@ Result<Sketch> lens = MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, Angle
   message gives their ends; a curve part of which bounds a region (a line running on past a frame) isn't named. Edges
   on one line, circle or spline that meet where no other edge does are joined into one.
 - **The plane** is found from the curves, facing up (towards +y in a vertical plane, then +x), or given:
-  `MakeRegions(curves, Frame3D.XZ)` gives faces whose normal is the plane's. Curves not in it fail with
+  `FindRegions(curves, Frame3D.XZ)` gives faces whose normal is the plane's. Curves not in it fail with
   `modeling.regions-not-planar`, naming them; curves that enclose nothing fail with `modeling.no-regions`.
 - **Ends meet within the curves' own tolerances** (1e-7 for curves Kerf makes), so a gap of 1e-8 closes and one of
   1e-5 doesn't: the curve that falls short is a tail, and the warning names it.
@@ -370,15 +371,15 @@ Sketch note = new Text("Line one\nLine two", 5, "Liberation Sans", textAlign: (T
 
 // Along a path: each character upright on the curve
 Sketch arc = new Text("ROUND THE ARC", 6, "Liberation Sans", textAlign: (TextAlign.Left, TextAlign.Bottom),
-                      path: Edge.MakeCircle(30, startAngle: 0, endAngle: 180), positionOnPath: 0.05);
+                      path: new CenterArc(new Point3D(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(180)), positionOnPath: 0.05);
 ```
 
 - The size is the font's em in model units, as in build123d: a capital is about 0.7 of it.
 - Fonts are found by family among those installed for everyone and for you, on Windows, macOS and Linux, or read
   from `fontPath`. build123d's default is Arial; where Arial, or any family asked for, isn't installed, Kerf's own
   Liberation Sans stands in, which has Arial's widths, with a warning (`Warnings.Capture()`, or `font.substituted` on
-  `MakeText`'s result). Name `"Liberation Sans"` to get the same text on every machine.
-- `MakeText(…)` gives the same as a `Result<Text>`: a character the font has no glyph for fails as
+  `Text.Make`'s result). Name `"Liberation Sans"` to get the same text on every machine.
+- `Text.Make(…)` gives the same as a `Result<Text>`: a character the font has no glyph for fails as
   `font.missing-glyph`, naming it, where build123d draws an empty box; an empty text as `font.text-empty`.
 - A single-stroke engraving font (one whose family starts with "olf " or says "SingleLine") draws its strokes at
   `singleLineWidth`, 4% of the size by default.
@@ -449,7 +450,7 @@ What each operation records:
 These last keep what they were given in some form (a profile, a thickened face, a shell's walls), and their record
 must say where every vertex, edge and face of it went; one that doesn't is dropped rather than kept. So a face
 thickened both ways (it ends up inside and goes), a taper built by the loft it falls back on for any of its wires, a multi-section sweep, a
-sweep of curves, an `Offset` of a sketch or curve, `MakeFace` and `MakeRegions` (made from curves, so all their own), and an object given its shape
+sweep of curves, an `Offset` of a sketch or curve, `FillOutline` and `FindRegions` (made from curves, so all their own), and an object given its shape
 (`new Part(solid)`, an import) have no record: their `History` is null, and `Select.New` and `Select.Last` fail with
 `modeling.no-history`. Moving an object keeps its record.
 
@@ -564,7 +565,7 @@ The pieces of an edge a step splits are sub-shapes of their own. Asked about a w
 only where the history proves it: asked about one piece of a face split after something was made from the whole (a
 boss's section circle, a slot cut across the top later), where the same object is given twice, or asked of a part moved
 as a whole about what was made from it unmoved, the answer is `modeling.derivation-ambiguous`, never one chosen. A
-sketch made by `MakeFace` or `MakeRegions` is a step of its own, all of it its own and derived from nothing, so "derived
+sketch made by `FillOutline` or `FindRegions` is a step of its own, all of it its own and derived from nothing, so "derived
 from this edge of the sketch" can be asked of whatever is made from it; a `Loft`'s sides are derived from one edge of
 each section.
 
@@ -702,7 +703,7 @@ inwards by more than its radius did, fails with `offset.too-large`, carrying wha
 
 **A pointed cone's side thickened outwards.** Thickening the side of a cone that comes to a point outwards gives a thick
 cone whose outer side runs on to its own tip, the thickness divided by the sine of its half-angle beyond the first
-(1671.28 for `Solid.MakeCone(10, 0, 20)`'s side thickened by 2). The kernel's offset can't close a whole turn of a cone
+(1671.28 for `new Cone(10, 0, 20)`'s side thickened by 2). The kernel's offset can't close a whole turn of a cone
 at its tip with the sharp joins `Thicken` uses (it left the outer cone open, a solid reaching the whole space), so
 Kerf builds it in two halves split along the cone and joins them. A thickening that still comes out reaching further
 than its shape allows fails, with the kernel's `offset.cone-apex` where it was at a cone's apex, naming the face and
@@ -1149,7 +1150,7 @@ new ExportDxf(textOutput: TextOutput.Text).WithDrawing(annotated).Write("plate-t
   ASCII, so a note that isn't is written as outlines there, with a warning (`modeling.dxf-text-as-outlines`).
 - A note's size is the font's em, as `Text`'s is; `NoteStyle` sets the font, the alignment on the note's position
   (`TextAlign.Left`, `Center`, `Right`; `Bottom`, `Center`, `Top`, `TopFirstLine`) and a rotation in degrees.
-  `DrawingNote.Make` fails as `MakeText` does (`font.missing-glyph`, `font.text-empty`).
+  `DrawingNote.Make` fails as `Text.Make` does (`font.missing-glyph`, `font.text-empty`).
 - The title block's fields are plain text the caller fills: title, part number, scale (the views' own, `2:1`, or `As shown`
   when they differ, unless given), units (`mm`), date, author and sheet (`1 of 1`). Nothing reads the clock, so the same sheet is the same file.
 - A view is placed by the centre of its drawing's extent, at a scale of paper millimetres to the model's unit; a view
@@ -1298,7 +1299,7 @@ every operation on the calling thread, as on one processor. For threads:
 Kerf.Sketching is a 2D constraint solver, as a CAD program's sketcher has: you draw points, lines, circles and arcs
 roughly, each with an id you choose, say how they relate (coincident, horizontal, tangent, equal…) and how big they
 are, and the solve moves them to the nearest positions that meet every constraint. The solution comes back as numbers
-by id and as Kerf edges, which `MakeFace` and `MakeRegions` take. build123d has no solver (its sketches are built from
+by id and as Kerf edges, which `FillOutline` and `FindRegions` take. build123d has no solver (its sketches are built from
 exact positions), so nothing here has a build123d counterpart. Its own documentation is in
 [sketching/docs](../../sketching/docs/model.md).
 
@@ -1431,18 +1432,18 @@ SketchSolution wider = solution.Sketch.WithValue("width", 50).Solve().Value;   /
   `GlobalPoint(point)` (a point in space), `DrivenValues` and `Measure(id)`, `Residuals`, `MaximumResidual`,
   `Iterations` and `Diagnostics`.
 
-### Into faces: MakeFace and MakeRegions
+### Into faces: FillOutline and FindRegions
 
 `solution.Edges()` gives the lines, circles and arcs as Kerf edges in the sketch's plane, in the order they were added,
-each a `SketchEdge` with its entity's id. `MakeFace` makes one face from one closed loop; `MakeRegions` a face for
+each a `SketchEdge` with its entity's id. `FillOutline` makes one face from one closed loop; `FindRegions` a face for
 every region any set of curves encloses, holes included (section 3).
 
 ```csharp
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // the rectangle: 800 mm²
+Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // the rectangle: 800 mm²
 Part plate = Extrude(face, 5).Value;                                   // 4000
 ```
 
-A plate with a hole, placed by dimensions, gives two loops, which is `MakeRegions`' work:
+A plate with a hole, placed by dimensions, gives two loops, which is `FindRegions`' work:
 
 ```csharp
 static ConstrainedSketch Plate(Frame3D frame) => new ConstrainedSketch(frame)
@@ -1458,18 +1459,18 @@ static ConstrainedSketch Plate(Frame3D frame) => new ConstrainedSketch(frame)
     .VerticalDistance("holeY", "bottom.start", "hole.center", 10);
 
 SketchSolution solution = Plate(Frame3D.XY).Solve().Value;
-Result<Sketch> regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge));   // 721.460 (the plate), 78.540 (the hole)
+Result<Sketch> regions = FindRegions(solution.Edges().Select(e => (Shape)e.Edge));   // 721.460 (the plate), 78.540 (the hole)
 Part plate = Extrude(regions.Value.Faces()[0], 5).Value;                              // 3607.301
-// MakeFace refuses the same edges: modeling.curves-left-out, the hole being a second loop
+// FillOutline refuses the same edges: modeling.curves-left-out, the hole being a second loop
 
 SketchSolution upright = Plate(Frame3D.XZ).Solve().Value;
 Point3D corner = upright.GlobalPoint("top.start");    // (40, 0, 20): the same numbers, in the XZ plane
-Result<Sketch> uprightRegions = MakeRegions(upright.Edges().Select(e => (Shape)e.Edge), Frame3D.XZ);
+Result<Sketch> uprightRegions = FindRegions(upright.Edges().Select(e => (Shape)e.Edge), Frame3D.XZ);
 ```
 
 **Kerf.Sketching has no construction geometry the solve moves:** every line, circle, arc, ellipse and spline is an
 edge, unless it is fixed reference geometry (below). Leave guides out of what
-you give `MakeFace`, by id (the hexagon below), or give everything to `MakeRegions` and choose the faces you want.
+you give `FillOutline`, by id (the hexagon below), or give everything to `FindRegions` and choose the faces you want.
 
 ### The classic sketches
 
@@ -1537,8 +1538,8 @@ var hexagon = new ConstrainedSketch(Frame3D.XY)
     .Radius("size", "pitch", 20)
     .Distance("acrossFlats", "s1", "s4");   // driven: 34.641
 SketchSolution solution = hexagon.Solve().Value;
-Sketch face = MakeFace(solution.Edges().Where(e => e.Id != "pitch").Select(e => (Shape)e.Edge)).Value;   // 1039.230 (600√3)
-// MakeRegions of every edge: 7 faces, the hexagon and the six pieces of circle round it
+Sketch face = FillOutline(solution.Edges().Where(e => e.Id != "pitch").Select(e => (Shape)e.Edge)).Value;   // 1039.230 (600√3)
+// FindRegions of every edge: 7 faces, the hexagon and the six pieces of circle round it
 ```
 
 **A rounded rectangle:** four sides and four corner arcs, each joint coincident and tangent. A loop adds the joints,
@@ -1593,7 +1594,7 @@ var slot = new ConstrainedSketch(Frame3D.XY)
     .Distance("centres", "left.center", "right.center", 20);
 SketchSolution solution = slot.Solve().Value;                          // fully constrained: 0 freedoms
 var right = (SketchEllipseArc)solution.Entity("right");                // centre (20, 0), major (26, 0)
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // 294.248: 20 × 10 + π·6·5
+Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // 294.248: 20 × 10 + π·6·5
 Part bar = Extrude(face, 3).Value;                                     // 882.743
 ```
 
@@ -1610,7 +1611,7 @@ Part bar = Extrude(face, 3).Value;                                     // 882.74
 - **The same bits everywhere,** as before: a point is on the ellipse when it is on the circle of radius a in the
   ellipse's frame stretched along its minor axis by a/b, and a line is tangent when it is tangent to that circle there,
   all with + − × ÷ and √.
-- **The edges** are `Edge.MakeEllipse`'s, so a face of one extrudes to an elliptical cylinder of volume π·a·b·h: the
+- **The edges** are the kernel's ellipse of those radii (`Ellipse3D.FromRadii`) and its arcs, so a face of one extrudes to an elliptical cylinder of volume π·a·b·h: the
   ellipse of a = 10 and b = 4 at 30°, its face 125.664 (40π), extruded by 5 is 628.319. An elliptical arc's ends are
   the ellipse's points at its start's and end's parameters, which are its solved points within the solve's residual.
 - **A minor radius made larger than the major** is the same ellipse with its axes' roles swapped: its edge is made so,
@@ -1623,8 +1624,8 @@ spline: a B-spline of degree 3 (a cubic) unless given otherwise, from 1 to 9, cl
 control point and ends at the last, leaving and arriving along the first and last legs of its control polygon, with
 uniform knots. Its control points are ordinary points of the sketch, `id.start`, `id.p1`, `id.p2`, …, `id.end`: the
 solve moves them, and every point constraint takes them (`Coincident`, `Fix`, `Distance`, `Horizontal`, `On` a line…).
-Its edge is the kernel's B-spline of the same control points, knots and degree, so it goes into `MakeFace`,
-`MakeRegions` and `Extrude` as the other curves do. Here a rectangle's top is a spline tangent to its sides, its inner
+Its edge is the kernel's B-spline of the same control points, knots and degree, so it goes into `FillOutline`,
+`FindRegions` and `Extrude` as the other curves do. Here a rectangle's top is a spline tangent to its sides, its inner
 control points 10 above its ends, with a point on it halfway across:
 
 ```csharp
@@ -1645,7 +1646,7 @@ var sketch = new ConstrainedSketch(Frame3D.XY)
 SketchSolution solution = sketch.Solve().Value;
 var top = (SketchSpline)solution.Entity("top");   // (40, 20), (40, 30), (0, 30), (0, 20); knots 0 0 0 0 1 1 1 1
 Point2D peak = solution.Position("peak");          // (20, 27.5): the top's middle, 20 + 30·t(1 − t) at t = ½
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // 1040 mm²: 800 and 240 under the curve
+Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // 1040 mm²: 800 and 240 under the curve
 Part block = Extrude(face, 10).Value;                                   // 10400 mm³
 ```
 
@@ -1757,7 +1758,7 @@ sketch in a planar face's plane, `Frame3D.Of(face)`.
 A ring about a plate's hole and a tab in its corner, placed by the projected edges alone, then extruded onto the plate:
 
 ```csharp
-Shape plate = Solid.MakeBox(40, 30, 10).Cut(Solid.MakeCylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))));
+Shape plate = Kerf.Construction.Primitives.Box(40, 30, 10).Value.Shape.Cut(Kerf.Construction.Primitives.Cylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))).Value.Shape);
 Face top = plate.Faces().OrderBy(Axis3D.ZAxis).Last();
 Edge rim = plate.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis).First();   // the hole's rim, underneath
 Edge back = top.Edges().Where(GeometryKind.Line).OrderBy(Axis3D.YAxis).Last();
@@ -1778,7 +1779,7 @@ var sketch = ConstrainedSketch.OnFace(top)                                  // o
 
 SketchSolution solution = sketch.Solve().Value;          // DegreesOfFreedom 0; a.end at (40, 30, 10) in space
 // solution.Edges(): outer, inner, a, b, c, dd (Edges(includeReferences: true) adds the three projected)
-Sketch regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Frame).Value;   // 50, 50.265, 150.796
+Sketch regions = FindRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Frame).Value;   // 50, 50.265, 150.796
 var ring = regions.Faces().Single(f => Math.Abs(f.Area - 48 * Math.PI) < 1e-6);
 var tab = regions.Faces().Single(f => Math.Abs(f.Area - 50) < 1e-6);
 Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                                       // 12501.327, one solid

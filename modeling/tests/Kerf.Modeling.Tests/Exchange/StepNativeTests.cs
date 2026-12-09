@@ -31,9 +31,9 @@ public partial class StepNativeTests
         yield return ("cone", () => new Cone(5, 2, 8));
         yield return ("fillet", () => { var box = new Box(10, 10, 10); return Ops.Fillet(box, box.Edges(), 1).Value; });
         yield return ("loft", () => Ops.Loft([new Circle(5), new Rectangle(6, 4).Moved(Placement.At(new Point3D(0.0, 0.0, 10.0)))]).Value);
-        yield return ("face", () => Face.MakeRect(10, 6));
+        yield return ("face", () => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-6 * 0.5, 6 * 0.5)), checkResult: true).Value);
         yield return ("wire", () => new Polyline(new Point3D(0.0, 0.0, 0), new Point3D(10.0, 0.0, 0), new Point3D(10.0, 5.0, 0), new Point3D(3.0, 8.0, 0)));
-        yield return ("compound", () => Compound.Make([new Box(1, 1, 1), new Sphere(1).Moved(Placement.At(new Point3D(4.0, 0.0, 0.0)))]));
+        yield return ("compound", () => Compound.Create([new Box(1, 1, 1), new Sphere(1).Moved(Placement.At(new Point3D(4.0, 0.0, 0.0)))]));
     }
 
     public static TheoryData<string> Names()

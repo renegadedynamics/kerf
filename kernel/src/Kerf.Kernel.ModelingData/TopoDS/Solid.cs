@@ -70,10 +70,10 @@ public partial struct Solid : IEquatable<Solid>
     /// <param name="placement">The new local coordinate system.</param>
     /// <param name="throwOnInvalid">Throw if the transformation is negative; one with a scale is always refused.</param>
     /// <exception cref="ArgumentException">The placement has a scale (decision 2452).</exception>
-    public readonly Shape Located(in Placement placement, bool throwOnInvalid = false)
+    public readonly Solid Located(in Placement placement, bool throwOnInvalid = false)
     {
         RefuseScale(placement.Transform);
-        Shape shape = this;
+        Solid shape = this;
         shape.Location(placement, throwOnInvalid);
         return shape;
     }
@@ -85,9 +85,9 @@ public partial struct Solid : IEquatable<Solid>
     internal void Orient(Orientation orient) => _orient = orient;
 
     /// <summary>This shape with the given orientation.</summary>
-    public readonly Shape Oriented(Orientation orientation)
+    public readonly Solid Oriented(Orientation orientation)
     {
-        Shape shape = this;
+        Solid shape = this;
         shape.Orient(orientation);
         return shape;
     }
@@ -165,10 +165,10 @@ public partial struct Solid : IEquatable<Solid>
     /// <param name="placement">The transformation to apply.</param>
     /// <param name="throwOnInvalid">Throw if the transformation is negative; one with a scale is always refused.</param>
     /// <exception cref="ArgumentException">The placement has a scale (decision 2452).</exception>
-    public readonly Shape Moved(in Placement placement, bool throwOnInvalid = false)
+    public readonly Solid Moved(in Placement placement, bool throwOnInvalid = false)
     {
         RefuseScale(placement.Transform);
-        Shape shape = this;
+        Solid shape = this;
         shape.Move(placement, throwOnInvalid);
         return shape;
     }
@@ -188,9 +188,9 @@ public partial struct Solid : IEquatable<Solid>
     internal void Complement() => _orient = global::Kerf.Engine.Topology.TopAbs.Complement(_orient);
 
     /// <summary>This shape with the orientation complemented (TopAbs::Complement).</summary>
-    public readonly Shape WithComplementedOrientation()
+    public readonly Solid WithComplementedOrientation()
     {
-        Shape shape = this;
+        Solid shape = this;
         shape.Complement();
         return shape;
     }

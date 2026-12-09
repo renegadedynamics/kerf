@@ -25,9 +25,9 @@ public class MeshVolumeWarningTests(ITestOutputHelper output)
         {
             double t = degrees * Math.PI / 180;
             var frame = new Frame3D(new Point3D(100 * Math.Cos(t), 100 * Math.Sin(t), 0), new Direction3D(-Math.Sin(t), Math.Cos(t), 0), new Direction3D(0, 0, 1));
-            return (Shape)Wire.MakeEllipse(5, 0.5, frame);
+            return (Shape)global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(Ellipse3D.FromRadii(frame, 5, 0.5))).Value]).Value;
         }).ToList();
-        return new Part([Solid.MakeLoft(sections, ruled: true)]);
+        return new Part([(Solid)global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions { Ruled = true }).Value.Shape]);
     }
 
     [Fact]

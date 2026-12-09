@@ -128,8 +128,8 @@ public class ThickenLimitTests
     public void A_freeform_face_by_its_sampled_curvature()
     {
         // A spline through points of a circle of radius 5, extruded: its curvature is read at points of the face
-        var arc = Edge.MakeSpline([.. Enumerable.Range(0, 7).Select(i => new Point3D(5 * Math.Cos(i * Math.PI / 6), 5 * Math.Sin(i * Math.PI / 6), 0))]);
-        Face face = Face.Extrude(arc, new Vector3D(0, 0, 10));
+        var arc = new Spline([.. Enumerable.Range(0, 7).Select(i => new Point3D(5 * Math.Cos(i * Math.PI / 6), 5 * Math.Sin(i * Math.PI / 6), 0))]).Edge;
+        Face face = (Face)global::Kerf.Construction.Sweeps.Extrude(arc, new Vector3D(0, 0, 10)).Value.Shape;
         Assert.Equal(GeometryKind.Extrusion, face.GeomType);
         var centre = face.Center();
         double inwards = face.NormalAt(centre).Dot(new Vector3D(-centre.X, -centre.Y, 0)) > 0 ? 1 : -1;
@@ -183,7 +183,7 @@ public class ThickenLimitTests
     {
         // Swarf's request 68 (decision 2709): a success reaching the whole space, with a volume of 3.7e102; now the thick cone
         // with its sharp tip, the cone built in two halves where OCCT can't close it whole
-        var side = Solid.MakeCone(10, 0, 20).Faces().Single(f => f.GeomType == GeometryKind.Cone);
+        var side = global::Kerf.Construction.Primitives.Cone(10, 0, 20).Value.Shape.Faces().Single(f => f.GeomType == GeometryKind.Cone);
         var thick = Thicken(side, 2).Value;
         Assert.Equal(SharpTip(10, 20, 2), thick.Volume, 6);
         Assert.Equal(1671.27663, thick.Volume, 4);
@@ -193,12 +193,12 @@ public class ThickenLimitTests
         Assert.Equal(SharpTip(10, 20, -2), Thicken(side, -2).Value.Volume, 6);
         Assert.Equal(1168.6218053, Thicken(side, -2).Value.Volume, 6);
         // Its tip down; and one made by turning a line that meets the axis, whose normal faces the axis, so outwards is negative
-        Assert.Equal(SharpTip(10, 20, 2), Thicken(Solid.MakeCone(0, 10, 20).Faces().Single(f => f.GeomType == GeometryKind.Cone), 2).Value.Volume, 6);
-        var turned = Face.Revolve(Edge.MakeLine(new Point3D(0, 0, 10), new Point3D(6, 0, 0)), Angle.FromDegrees(360), Axis3D.ZAxis);
+        Assert.Equal(SharpTip(10, 20, 2), Thicken(global::Kerf.Construction.Primitives.Cone(0, 10, 20).Value.Shape.Faces().Single(f => f.GeomType == GeometryKind.Cone), 2).Value.Volume, 6);
+        var turned = (Face)global::Kerf.Construction.Sweeps.Revolve(global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 10), new Point3D(6, 0, 0)).Value, Axis3D.ZAxis, Angle.FromDegrees(360), copyProfile: true).Value.Shape;
         Assert.Equal(GeometryKind.Cone, turned.GeomType);
         Assert.Equal(SharpTip(6, 10, 2), Thicken(turned, -2).Value.Volume, 6);
         // The cone's shell, its faces thickened one by one and joined
-        var shell = Thicken(Shell.Make(Solid.MakeCone(10, 0, 20).Faces()), 2);
+        var shell = Thicken((Shell)global::Kerf.Healing.HealingOperations.Sew(global::Kerf.Construction.Primitives.Cone(10, 0, 20).Value.Shape.Faces().Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape, 2);
         Assert.True(shell.IsSuccess, shell.Error?.Message);
         Assert.True(shell.Value.Volume < 1e4);
     }
@@ -213,7 +213,7 @@ public class ThickenLimitTests
         double moment = 0;
         for (int i = 0; i < p.Length; i++)
             moment += (p[i].R * p[(i + 1) % 4].Z - p[(i + 1) % 4].R * p[i].Z) * (p[i].R + p[(i + 1) % 4].R) / 6;
-        var half = Solid.MakeCone(10, 0, 20, angle: Angle.FromDegrees(180)).Faces().Single(f => f.GeomType == GeometryKind.Cone);
+        var half = global::Kerf.Construction.Primitives.Cone(10, 0, 20, sweepAngle: Angle.FromDegrees(180)).Value.Shape.Faces().Single(f => f.GeomType == GeometryKind.Cone);
         var thick = Thicken(half, 2).Value;
         Assert.Equal(Math.PI * Math.Abs(moment), thick.Volume, 6);
         Assert.Equal(20 + 2 / s, thick.Bounds().Maximum.Z, 1e-5);
@@ -223,11 +223,11 @@ public class ThickenLimitTests
     public void A_hemispheres_pole_and_a_turned_face_meeting_its_axis()
     {
         // A sphere's pole is a degenerate edge as a cone's apex is, and its offset is a sphere's: it builds both ways
-        var dome = Solid.MakeSphere(5, minLatitude: Angle.FromDegrees(0)).Faces().Where(f => f.GeomType == GeometryKind.Sphere).ToList();
+        var dome = global::Kerf.Construction.Primitives.Sphere(5, new global::Kerf.Construction.SphereOptions { MinLatitude = Angle.FromDegrees(0), MaxLatitude = Angle.FromDegrees(90), SweepAngle = Angle.FromDegrees(360) }).Value.Shape.Faces().Where(f => f.GeomType == GeometryKind.Sphere).ToList();
         Assert.Equal(2.0 / 3 * Math.PI * (343 - 125), Thicken(dome, 2).Value.Volume, 6);
         Assert.Equal(2.0 / 3 * Math.PI * (125 - 27), Thicken(dome, -2).Value.Volume, 6);
         // A spline turned about an axis it meets: OCCT can't build its offset there, and says so
-        var bowl = Face.Revolve(Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(3, 0, 2), new Point3D(5, 0, 6), new Point3D(6, 0, 10)]), Angle.FromDegrees(360), Axis3D.ZAxis);
+        var bowl = (Face)global::Kerf.Construction.Sweeps.Revolve(new Spline([new Point3D(0, 0, 0), new Point3D(3, 0, 2), new Point3D(5, 0, 6), new Point3D(6, 0, 10)]).Edge, Axis3D.ZAxis, Angle.FromDegrees(360), copyProfile: true).Value.Shape;
         // Away from the axis it is built and found not valid; towards it, not built
         foreach (var t in new[] { 2, 0.5 })
             Assert.Equal(DiagnosticCode.InvalidResult, Thicken(bowl, t).Error!.Code);
@@ -240,7 +240,7 @@ public class ThickenLimitTests
     {
         // A round of a taper opening out at 10°: a quarter of a cone from the cap's corner, its apex's edge degenerate. Thickened
         // outwards its offset is carried on to its own tip, 1 / sin(10°) below the corner (the section turned a quarter turn)
-        var tapered = Extrude([Face.MakeRect(20, 20)], 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), TaperCorners = TaperCorners.Rounded }).Value;
+        var tapered = Extrude([global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value], 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), TaperCorners = TaperCorners.Rounded }).Value;
         var round = tapered.Faces().First(f => f.GeomType == GeometryKind.Cone && f.Edges().Count == 3);
         double a = Math.PI / 18, s = Math.Sin(a), c = Math.Cos(a), rim = 10 * Math.Tan(a);
         (double R, double Z)[] p = [(0, 0), (0, -1 / s), (rim + c, 10 - s), (rim, 10)];
@@ -262,7 +262,7 @@ public class ThickenLimitTests
     {
         // The kernel's thickening across a cone's apex with its split into halves turned off: the layer's failure is its error,
         // with no advice added, carrying what was made
-        var side = Solid.MakeCone(10, 0, 20).Faces().Single(f => f.GeomType == GeometryKind.Cone);
+        var side = global::Kerf.Construction.Primitives.Cone(10, 0, 20).Value.Shape.Faces().Single(f => f.GeomType == GeometryKind.Cone);
         side.AsShape().TryAs(out Kerf.Topology.Face face);
         var whole = OffsetOperations.Thickened(face, 2, new Kerf.Offsets.OffsetOptions { Tolerance = 1e-5, IntersectAllFaces = true, Join = Kerf.Geometry.JoinKind.Intersection },
                                                null, default, splitAtApexes: false);

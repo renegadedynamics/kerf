@@ -389,7 +389,7 @@ internal static class FullRoundCircle
         for (int i = 1; i < 3; i++)
         {
             var neighbour = edges[i];
-            var shared = VertexExtensions.CommonVertex(edges[0], neighbour).Point;
+            var shared = (edges[0].FindCommonVertex(neighbour) ?? default).Point;
             Point3D first = neighbour.PositionAt(0), last = neighbour.PositionAt(1);
             bool sharedAtStart = first.DistanceTo(shared) <= last.DistanceTo(shared);
             var far = sharedAtStart ? last : first;
@@ -417,7 +417,7 @@ internal static class FullRoundCircle
             }
         }
         var through = invert ? centre + (centre - feet[0]) : feet[0];
-        var arc = Edge.MakeThreePointArc(ends[0], through, ends[1]);
+        var arc = ShapeBuilders.ThreePointArcEdge(ends[0], through, ends[1]);
 
         // The arc, not the whole circle, must keep clear of the face's other edges: the circle may reach past the far end of
         // a slender face where the arc doesn't. An edge from a vertex the arc ends at meets it there; it must meet it

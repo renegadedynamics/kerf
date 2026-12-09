@@ -82,7 +82,7 @@ public class ShapeMeshTests
     [Fact]
     public void AReversedFaceIsFlipped()
     {
-        var face = Face.MakeRect(4, 4);
+        var face = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         Check.AlmostEqual(new Point3D(0, 0, 1), Node(face.Triangulate(0.1).Faces[0].Normals, 0), 6);
         Check.AlmostEqual(new Point3D(0, 0, -1), Node((-face).Triangulate(0.1).Faces[0].Normals, 0), 6);
     }
@@ -110,7 +110,7 @@ public class ShapeMeshTests
     [Fact]
     public void FreeEdgesHavePolylines()
     {
-        var mesh = Edge.MakeCircle(5).Triangulate(0.01);
+        var mesh = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value.Triangulate(0.01);
         Assert.Empty(mesh.Faces);
         var circle = Assert.Single(mesh.Edges);
         Assert.Equal(GeometryKind.Circle, circle.Kind);
@@ -122,7 +122,7 @@ public class ShapeMeshTests
     [Fact]
     public void AnEmptyShapeHasAnEmptyMesh()
     {
-        Assert.Same(ViewerMesh.Empty, Compound.Make([]).Triangulate(0.1));
+        Assert.Same(ViewerMesh.Empty, Compound.Create([]).Triangulate(0.1));
         Assert.Equal(0, new Part().Triangulate().TriangleCount);
     }
 
@@ -199,7 +199,7 @@ public class ShapeMeshTests
     public void AWireTriangulates()
     {
         // It threw until unit 10B: the binding wrapped the meshed copy as a plain shape, which a wire's edges couldn't cast
-        var wire = Wire.MakeRect(2, 4);
+        var wire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 4 / 2.0, 0))], closed: true).Value;
         var mesh = wire.Triangulate();
         Assert.Empty(mesh.Faces);
         Assert.Equal(4, mesh.Edges.Count);

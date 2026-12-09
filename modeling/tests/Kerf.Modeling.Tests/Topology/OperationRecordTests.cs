@@ -145,7 +145,7 @@ public class OperationRecordTests
             "thicken both" => Ops.Thicken(Profile, 2, new ModelThickenOptions { BothDirections = true }).Value,
             "multisection sweep" => Ops.Sweep([Profile, Placement.Translation(z: 10) * new Rectangle(6, 12)], path, new ModelSweepOptions { Multisection = true }).Value,
             "sketch offset" => Ops.Offset((Sketch)Profile, 1).Value,
-            _ => new Part(Solid.MakeBox(1, 1, 1)),
+            _ => new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape),
         };
     }
 

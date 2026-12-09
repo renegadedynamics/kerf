@@ -347,16 +347,16 @@ public static class VertexOperators
     extension(Vertex)
     {
         /// <summary>A vertex at the sum of two vertices' coordinates.</summary>
-        public static Vertex operator +(Vertex a, Vertex b) => Vertex.Make(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+        public static Vertex operator +(Vertex a, Vertex b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X + b.X, a.Y + b.Y, a.Z + b.Z));
 
         /// <summary>A vertex moved by a vector.</summary>
-        public static Vertex operator +(Vertex a, Vector3D b) => Vertex.Make(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+        public static Vertex operator +(Vertex a, Vector3D b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X + b.X, a.Y + b.Y, a.Z + b.Z));
 
         /// <summary>A vertex at the difference of two vertices' coordinates.</summary>
-        public static Vertex operator -(Vertex a, Vertex b) => Vertex.Make(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        public static Vertex operator -(Vertex a, Vertex b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X - b.X, a.Y - b.Y, a.Z - b.Z));
 
         /// <summary>A vertex moved back by a vector.</summary>
-        public static Vertex operator -(Vertex a, Vector3D b) => Vertex.Make(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        public static Vertex operator -(Vertex a, Vector3D b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X - b.X, a.Y - b.Y, a.Z - b.Z));
     }
 }
 
