@@ -226,7 +226,7 @@ internal sealed partial class TaperOutline
         {
             throw new RuledFailure($"a step of building them failed ({e.Error.Code}: {e.Error.Message})");
         }
-        catch (Exception e) when (Failures.IsKernelFailure(e))
+        catch (Exception e) when (Failures.IsFailure(e))
         {
             throw new RuledFailure($"a step of building them failed ({e.Message})");
         }

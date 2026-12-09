@@ -695,11 +695,12 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         // The notice has its own code, so a caller counting faults counts this one once (round 10)
         Assert.Equal(ModelingDiagnostics.FilletInterrupted, result.Diagnostics[1].Code);
         Assert.Single(result.Diagnostics, d => d.Code.Value == "kerf.engine-fault");
-        // An exception of a bug's kind is a bug too, by the kernel's one list, an argument out of range among them (round
-        // 2's crash in Splice threw one), and becomes a fault diagnostic
-        Assert.True(WireFillet.IsPortBug(new NullReferenceException()));
-        Assert.True(WireFillet.IsPortBug(new ArgumentOutOfRangeException("index")));
+        // A bug the kernel met and said (kerf.engine-fault) is the fillet's fault to report; a bare exception of a bug's kind,
+        // which the layer no longer turns into a failure since unit ERR (decision 60004), goes on as it was thrown, loud
+        Assert.True(WireFillet.IsPortBug(failed));
+        Assert.False(WireFillet.IsPortBug(new NullReferenceException()));
+        Assert.False(WireFillet.IsPortBug(new ArgumentOutOfRangeException("index")));
         Assert.False(WireFillet.IsOcctFailure(new NullReferenceException()));
-        Assert.Equal("kerf.engine-fault", Diagnostic.FromException(new ArgumentOutOfRangeException("index")).Code.Value);
+        Assert.Equal("kerf.engine-fault", Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(new ArgumentOutOfRangeException("index")).Code.Value);
     }
 }

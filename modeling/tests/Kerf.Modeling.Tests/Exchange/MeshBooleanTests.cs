@@ -48,7 +48,7 @@ public class MeshBooleanTests
         Assert.Equal(6000, box.Volume, 9);
         Assert.Equal(2200, box.Area, 9);
         Assert.Equal(new Point3D(5, 10, 15), box.Center());
-        Check.AlmostEqual(30, box.Bounds().Size.Z, 6);
+        Check.AlmostEqual(30, box.Bounds().Value.Size.Z, 6);
 
         Shape cut = box.Cut(global::Kerf.Construction.Primitives.Cylinder(2, 100, Frame3D.At(new Point3D(5, 10, -35))).Value.Shape);
         Assert.True(cut.IsValid);
@@ -99,10 +99,10 @@ public class MeshBooleanTests
         int[] corners = (int[])BoxCorners.Clone();
         (corners[7], corners[8]) = (corners[8], corners[7]);
         ModelShape box = Importers.ImportStl(Stl(BoxPoints, corners)).Value;
-        using (var warnings = Warnings.Capture())
+        using (var warnings = WarningLog.Open())
         {
             Assert.Equal(6000, box.Volume, 9);
-            Assert.Contains(warnings.Diagnostics, d => d.Code.Value == "mesh.flipped");
+            Assert.Contains(warnings.Raised, d => d.Code.Value == "mesh.flipped");
         }
 
         Result<Part> cut = Block().Subtract(box);

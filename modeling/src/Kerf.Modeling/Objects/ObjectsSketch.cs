@@ -11,7 +11,13 @@ public abstract class BaseSketchObject : Sketch
     /// <param name="rotation">An angle to rotate them about Z.</param>
     /// <param name="align">How to align their bounding box in X and Y; null for no alignment.</param>
     protected BaseSketchObject(Shape shape, Angle rotation = default, Alignment? align = null)
-        : base(Prepare(shape, rotation.Degrees, align).Select(f => (Shape)f))
+        : this(() => shape, rotation, align)
+    {
+    }
+
+    // A sketch object whose faces are made as its constructor's step: what making and aligning them warns is the object's
+    private protected BaseSketchObject(Func<Shape> shape, Angle rotation = default, Alignment? align = null)
+        : base(() => TopoUtil.MakeCompoundOf(Prepare(shape(), rotation.Degrees, align).Select(f => (Shape)f)))
     {
         Rotation = rotation;
         MadeFromNothing();
@@ -89,7 +95,7 @@ public class Circle : BaseSketchObject
     /// <summary>A circle of a radius; <paramref name="sweepAngle"/> below 360 makes a sector.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Circle(double radius, Angle? sweepAngle = null, Alignment? align = null)
-        : base(Failures.Building(() => "circle", () => BuildShape(radius, (sweepAngle?.Degrees ?? 360.0))), Angle.FromDegrees(0), align ?? Centered)
+        : base(() => Failures.Building(() => "circle", () => BuildShape(radius, (sweepAngle?.Degrees ?? 360.0))), Angle.FromDegrees(0), align ?? Centered)
     {
         (Radius, SweepAngle, Align) = (radius, sweepAngle ?? Angle.FromDegrees(360.0), TwoAxes(align ?? Centered));
     }
@@ -134,7 +140,7 @@ public class Ellipse : BaseSketchObject
 
     /// <summary>An ellipse, rotated by <paramref name="rotation"/>.</summary>
     public Ellipse(double xRadius, double yRadius, Angle rotation = default, Alignment? align = null)
-        : base(Failures.Building(() => "ellipse", () => FaceExtensions.MakeFromWires(EllipseWire(xRadius, yRadius), null, null)), rotation, align ?? Centered)
+        : base(() => Failures.Building(() => "ellipse", () => FaceExtensions.MakeFromWires(EllipseWire(xRadius, yRadius), null, null)), rotation, align ?? Centered)
     {
         (XRadius, YRadius, Align) = (xRadius, yRadius, TwoAxes(align ?? Centered));
     }
@@ -183,7 +189,7 @@ public class Polygon : BaseSketchObject
     public Polygon(params Point3D[] points) : this((IEnumerable<Point3D>)points) { }
 
     private Polygon(List<Point3D> pts, Angle rotation, Alignment? align)
-        : base(Failures.Building(() => "polygon", () => FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(pts), null, null)), rotation,
+        : base(() => Failures.Building(() => "polygon", () => FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(pts), null, null)), rotation,
                align ?? new Alignment(Kerf.Modeling.Align.None, Kerf.Modeling.Align.None))
     {
         (Points, Align) = (pts, TwoAxes(align ?? new Alignment(Kerf.Modeling.Align.None, Kerf.Modeling.Align.None)));
@@ -211,7 +217,7 @@ public class Rectangle : BaseSketchObject
 
     /// <summary>A rectangle, rotated by <paramref name="rotation"/>.</summary>
     public Rectangle(double width, double height, Angle rotation = default, Alignment? align = null)
-        : base(Failures.Building(() => "rectangle", () => BuildShape(width, height)), rotation, align ?? Centered)
+        : base(() => Failures.Building(() => "rectangle", () => BuildShape(width, height)), rotation, align ?? Centered)
     {
         (Width, Height, Align) = (width, height, TwoAxes(align ?? Centered));
     }
@@ -254,7 +260,7 @@ public class RectangleRounded : BaseSketchObject
     /// couldn't be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public RectangleRounded(double width, double height, double radius, Angle rotation = default, Alignment? align = null)
-        : base(BuildShape(width, height, radius), rotation, align ?? Centered)
+        : base(() => BuildShape(width, height, radius), rotation, align ?? Centered)
     {
         (Width, Height, Radius, Align) = (width, height, radius, TwoAxes(align ?? Centered));
     }
@@ -306,7 +312,7 @@ public class RegularPolygon : BaseSketchObject
     /// <summary>A regular polygon, its first vertex at <paramref name="rotation"/>.</summary>
     /// <exception cref="ArgumentException">Fewer than three sides.</exception>
     public RegularPolygon(double radius, int sideCount, bool radiusToCorners = true, Angle rotation = default, Alignment? align = null)
-        : base(BuildShape(radius, sideCount, radiusToCorners, rotation.Degrees, TwoAxes(align ?? Centered)), Angle.FromDegrees(0), null)
+        : base(() => BuildShape(radius, sideCount, radiusToCorners, rotation.Degrees, TwoAxes(align ?? Centered)), Angle.FromDegrees(0), null)
     {
         Radius = radiusToCorners ? radius : radius / Math.Cos(Math.PI / sideCount);
         Apothem = Radius * Math.Cos(Math.PI / sideCount);
@@ -361,7 +367,7 @@ public class SlotCurve : BaseSketchObject
 
     /// <summary>A slot round a curve.</summary>
     public SlotCurve(IShape1D curve, double height, Angle rotation = default)
-        : base(Failures.Building(() => "slot", () => FaceExtensions.MakeFromWires((Wire)TopoUtil.AsWire(curve).Offset2D(height / 2).AsShape(), null, null)), rotation, null)
+        : base(() => Failures.Building(() => "slot", () => FaceExtensions.MakeFromWires((Wire)TopoUtil.AsWire(curve).Offset2D(height / 2).AsShape(), null, null)), rotation, null)
     {
         (Curve, Height) = (curve, height);
     }
@@ -392,7 +398,7 @@ public class SlotCenterPoint : BaseSketchObject
     /// (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public SlotCenterPoint(Point3D center, Point3D point, double height, Angle rotation = default)
-        : base(Failures.Building(() => "slot", () => BuildShape(center, point, height)), rotation, null)
+        : base(() => Failures.Building(() => "slot", () => BuildShape(center, point, height)), rotation, null)
     {
         (SlotCenter, Point, Height) = (center, point, height);
     }
@@ -433,7 +439,7 @@ public class SlotCenterToCenter : BaseSketchObject
     /// <summary>A slot of a height (its width across).</summary>
     /// <exception cref="ArgumentException">The separation is negative.</exception>
     public SlotCenterToCenter(double centerSeparation, double height, Angle rotation = default)
-        : base(BuildShape(centerSeparation, height), rotation, null)
+        : base(() => BuildShape(centerSeparation, height), rotation, null)
     {
         (CenterSeparation, Height) = (centerSeparation, height);
     }
@@ -447,6 +453,11 @@ public class SlotCenterToCenter : BaseSketchObject
 
     private static Face Build(double separation, double height)
     {
+        // A separation the kernel can't hold apart makes edges with no curve, which it let out as its own fault before unit
+        // MOB: the layer's failure, said first (decision 60004)
+        if (separation > 0 && separation / 2 <= Constants.Tolerance)
+            throw Failures.Expected(ModelingDiagnostics.ConstructionFailed,
+                $"The centre separation {Formatting.Number(separation)} is too short to make the slot's straight sides: more than {Formatting.Number(2 * Constants.Tolerance)}, or 0 for a circle.");
         if (separation > 0)
             return FaceExtensions.MakeFromWires((Wire)WireExtensions.MakeWireOrEmpty([ShapeBuilders.LineEdge(new Point3D(-separation / 2, 0, 0), new Point3D(0, 0, 0)),
                                             ShapeBuilders.LineEdge(new Point3D(0, 0, 0), new Point3D(separation / 2, 0, 0))]).Offset2D(height / 2), null, null);
@@ -479,7 +490,7 @@ public class SlotOverall : BaseSketchObject
     /// (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public SlotOverall(double width, double height, Angle rotation = default, Alignment? align = null)
-        : base(Failures.Building(() => "slot", () => BuildShape(width, height)), rotation, align ?? Centered)
+        : base(() => Failures.Building(() => "slot", () => BuildShape(width, height)), rotation, align ?? Centered)
     {
         (Width, Height) = (width, height);
     }
@@ -521,7 +532,7 @@ public class Superellipse : BaseSketchObject
     /// <summary>A superellipse; above order 2 each quadrant is a spline through <paramref name="pointCount"/> points.</summary>
     /// <exception cref="ArgumentException">The order isn't positive.</exception>
     public Superellipse(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default, Alignment? align = null)
-        : base(BuildShape(width, height, exponent, pointCount), rotation, align ?? Centered)
+        : base(() => BuildShape(width, height, exponent, pointCount), rotation, align ?? Centered)
     {
         (Width, Height, Exponent, PointCount, Align) = (width, height, exponent, pointCount, TwoAxes(align ?? Centered));
     }
@@ -598,7 +609,7 @@ public class Trapezoid : BaseSketchObject
     /// </exception>
     public Trapezoid(double width, double height, Angle leftSideAngle, Angle? rightSideAngle = null, Angle rotation = default,
                      Alignment? align = null)
-        : base(Failures.Building(() => "trapezoid", () => BuildShape(width, height, leftSideAngle.Degrees, rightSideAngle?.Degrees is { } r && r != 0 ? r : leftSideAngle.Degrees)),
+        : base(() => Failures.Building(() => "trapezoid", () => BuildShape(width, height, leftSideAngle.Degrees, rightSideAngle?.Degrees is { } r && r != 0 ? r : leftSideAngle.Degrees)),
                rotation, align ?? Centered)
     {
         (Width, Height, LeftSideAngle, RightSideAngle, Align) =
@@ -671,7 +682,7 @@ public class Triangle : BaseSketchObject
         : this(Solve(sideA, sideB, sideC, angleA?.Degrees, angleB?.Degrees, angleC?.Degrees), align, rotation) { }
 
     private Triangle((double a, double b, double c, double angleA, double angleB, double angleC) t, Alignment? align, Angle rotation)
-        : base(Failures.Building(() => "triangle", () => BuildShape(t)), rotation, align)
+        : base(() => Failures.Building(() => "triangle", () => BuildShape(t)), rotation, align)
     {
         (SideA, SideB, SideC) = (t.a, t.b, t.c);
         (AngleA, AngleB, AngleC) = (Angle.FromDegrees(t.angleA * Constants.RadToDeg), Angle.FromDegrees(t.angleB * Constants.RadToDeg), Angle.FromDegrees(t.angleC * Constants.RadToDeg));   // in degrees, as given; the same .Degrees bits

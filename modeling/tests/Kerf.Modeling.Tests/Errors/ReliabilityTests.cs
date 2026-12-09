@@ -35,7 +35,7 @@ public class ReliabilityTests
             Assert.ThrowsAny<OperationCanceledException>(() => Ops.Fillet(shape, edges, 1));
             Assert.ThrowsAny<OperationCanceledException>(() => Ops.Chamfer(shape, edges, 1));
             Assert.ThrowsAny<OperationCanceledException>(() => Ops.Offset(shape, 1));
-            Assert.ThrowsAny<OperationCanceledException>(() => shape.Tessellate(0.1));
+            Assert.ThrowsAny<OperationCanceledException>(() => shape.Tessellate(0.1).Value);
             Assert.ThrowsAny<OperationCanceledException>(() => Exporters3D.ExportStep(shape, new MemoryStream()));
         }
 

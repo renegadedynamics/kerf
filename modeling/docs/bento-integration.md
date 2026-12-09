@@ -259,9 +259,9 @@ something:
     stays worthwhile.
 - **Memory pressure** goes on new results and meshes only. Wrappers share geometry, so adding pressure
   per wrapper would count the same memory many times over.
-- **Warnings** are per operation now (4.2). Wrap a cell's calculation in
-  `using var w = Warnings.Capture();` and show `w.Messages`. A scope follows the async flow, so concurrent
-  cells don't see each other's warnings.
+- **Warnings** are on what each operation made (0.11, unit ERR): show a cell's object's `Warnings`, which hold its
+  own step's and every earlier step's, each once, or a result's `Diagnostics`. Concurrent cells' objects carry their
+  own.
 - **Selectors** already take plain values for most cases: `FilterBy(Axis | GeomType | Plane)`,
   `SortBy(Axis | SortBy)`, `GroupBy(Axis | SortBy)`, `First`/`Last` and `Select`. Mapping strings such as
   `"Z"` to `Axis.Z` is better done in Bento's formula layer, where the vocabulary is yours.

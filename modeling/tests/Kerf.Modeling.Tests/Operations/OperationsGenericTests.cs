@@ -72,7 +72,7 @@ public class OperationsGenericTests
     public void ExtrudeBoth()
     {
         var p = Extrude(new Circle(1), 1, new ModelExtrudeOptions { BothDirections = true }).Value;
-        Check.AlmostEqual(2, p.Bounds().Size.Z, 4);
+        Check.AlmostEqual(2, p.Bounds().Value.Size.Z, 4);
     }
 
     // ---- BoundingBoxTests ----
@@ -415,7 +415,7 @@ public class OperationsGenericTests
     public void MirrorDefaultPlane()
     {
         var test = Mirror(Placement.Translation(0, 5) * new Rectangle(1, 1));
-        Check.AlmostEqual(-5, test.Bounds().Center.Y, 5);
+        Check.AlmostEqual(-5, test.Bounds().Value.Center.Y, 5);
     }
 
     [Fact]
@@ -453,7 +453,7 @@ public class OperationsGenericTests
     {
         // Issue #604
         var around = Offset(Frame3D.XZ * ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 10, 0)).Value, 1).Value;
-        Check.AlmostEqual(0, around.Bounds().Size.Y, 5);
+        Check.AlmostEqual(0, around.Bounds().Value.Size.Y, 5);
     }
 
     [Fact]

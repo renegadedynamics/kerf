@@ -436,7 +436,7 @@ public class TaperHollowTests
         var shelled = Shelled(part, top, -0.5, JoinKind.Intersection);
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
         Volume(shelled.Value.Volume, 2000 - 19 * 19 * 4.5, 1e-8);
-        Assert.Equal(5, shelled.Value.Bounds().Maximum.Z - shelled.Value.Bounds().Minimum.Z, 1e-9);
+        Assert.Equal(5, shelled.Value.Bounds().Value.Maximum.Z - shelled.Value.Bounds().Value.Minimum.Z, 1e-9);
     }
 
     // ---- Not a taper: as it always was ----

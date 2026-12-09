@@ -193,7 +193,7 @@ public static class FrameExtensions
             => frame.Plane3D.Contains(new Line3D(axis.Origin, axis.Direction), tolerance, Angle.FromRadians(tolerance));
 
         /// <summary>Where a shape meets this frame's plane (the shape's <c>Intersect</c>), empty if nowhere.</summary>
-        public ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(frame);
+        internal ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(frame);
 
         /// <summary>The intersection with an axis: the axis if it lies in the plane, the crossing point, or null.</summary>
         public IGeometry? Intersect(Axis3D axis)

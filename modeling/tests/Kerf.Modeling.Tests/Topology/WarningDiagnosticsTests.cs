@@ -3,25 +3,25 @@ namespace Kerf.Modeling.Tests.Topology;
 using Kerf.Modeling;
 
 /// <summary>
-/// A capture scope's warnings as diagnostics, with their codes and shapes (Swarf's request 14, part 1): a caller outside
-/// Kerf had only <see cref="WarningScope.Messages"/>, the words, as the codes were in an internal list.
+/// Warnings as diagnostics, with their codes and shapes (Swarf's request 14, part 1), carried by what a step makes since
+/// unit ERR: its result and its object, which agree (decision 60002).
 /// </summary>
 public class WarningDiagnosticsTests
 {
     [Fact]
-    public void A_warning_comes_with_its_code_and_its_words()
+    public void A_warning_comes_with_its_code_and_its_words_on_the_result_and_the_object()
     {
         // Two squares offset inwards by 1.5: the small one closes up and is left out, said with its code
         var squares = new Rectangle(10, 10) + Placement.Translation(20, 0, 0) * new Rectangle(2, 2);
-        using var warnings = Warnings.Capture();
         var offset = Operations.Offset(squares, -1.5);
         Assert.True(offset.IsSuccess);
-        // The result carries it, once: the scope doesn't (decision 2829)
         var warning = Assert.Single(offset.Diagnostics);
-        Assert.Empty(warnings.Diagnostics);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, warning.Code);
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.StartsWith("1 of the 2 faces close up", warning.Message, StringComparison.Ordinal);
+        // The object carries the same, as its own step's: the result's warnings and its object's agree
+        Assert.Equal<Diagnostic>(offset.Diagnostics, offset.Value.WarningHistory.Own);
+        Assert.Equal<Diagnostic>(offset.Diagnostics, offset.Value.Warnings);
     }
 
     [Fact]
@@ -31,125 +31,114 @@ public class WarningDiagnosticsTests
         // surface than that (MeshDeflectionWarningTests), and the warning names it
         var cylinder = new Cylinder(10, 40);
         var part = Operations.Fillet(cylinder, cylinder.Edges().Where(GeometryKind.Circle).GroupBy(Axis3D.ZAxis).Last(), 0.3).Value;
-        using var warnings = Warnings.Capture();
-        part.Tessellate(0.005, Angle.FromRadians(0.5));
-        var warning = Assert.Single(warnings.Diagnostics);
+        var mesh = part.Tessellate(0.005, Angle.FromRadians(0.5));
+        var warning = Assert.Single(mesh.Diagnostics);
         Assert.Equal("mesh.deflection-exceeded", warning.Code.Value);
         Assert.NotEmpty(warning.Shapes);
         Assert.All(warning.Shapes, s => Assert.Equal(ShapeKind.Face, s.Type));
     }
 
     [Fact]
-    public async Task Nested_scopes_and_tasks_see_the_same_diagnostics()
+    public async Task Nested_steps_and_tasks_keep_the_shapes()
     {
         var code = new DiagnosticCode("test.warning");
-        using var outer = Warnings.Capture();
-        using (var inner = Warnings.Capture())
+        using var outer = WarningLog.Open();
+        using (var inner = WarningLog.Open())
         {
-            Warnings.Note(Diagnostic.Warning(code, "inside").WithShapes(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))));
-            Assert.Equal(code, Assert.Single(inner.Diagnostics).Code);
+            WarningLog.Raise(Diagnostic.Warning(code, "inside").WithShapes(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))));
+            Assert.Equal(code, Assert.Single(inner.Raised).Code);
         }
-        await Task.Run(() => Warnings.Note(code, "from a task"));
-        Assert.Equal(["inside", "from a task"], outer.Diagnostics.Select(d => d.Message));
-        Assert.Single(outer.Diagnostics[0].Shapes);
-        // What a scope hands out is a copy: a later warning doesn't change it
-        var before = outer.Diagnostics;
-        Warnings.Note(code, "later");
+        await Task.Run(() => WarningLog.Raise(code, "from a task"));
+        Assert.Equal(["inside", "from a task"], outer.Raised.Select(d => d.Message));
+        Assert.Single(outer.Raised[0].Shapes);
+        // What a step hands out is a copy: a later warning doesn't change it
+        var before = outer.Raised;
+        WarningLog.Raise(code, "later");
         Assert.Equal(2, before.Count);
-        Assert.Equal(3, outer.Diagnostics.Count);
+        Assert.Equal(3, outer.Raised.Count);
     }
 
     [Fact]
-    public void A_warning_a_result_carries_doesnt_reach_the_scope()
+    public void A_results_warnings_are_its_steps_and_the_step_round_it_has_them_too()
     {
-        // Row 3(a) of the API review: an operation that returns a result puts its warnings in it, and they are its caller's
-        // only copy; the scopes round it collect what no result carries. It reached both before, so a caller saw it twice
+        // A step that returns a result puts what it raised in it; a step round it, which makes its own object from it, has
+        // them as its own too, so they are on what that one makes
         var code = new DiagnosticCode("test.for-result");
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         var made = Failures.TryWarned(null, () =>
         {
-            Warnings.Warn(Diagnostic.Warning(code, "went ahead").WithShapes(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))));
+            WarningLog.Raise(Diagnostic.Warning(code, "went ahead").WithShapes(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))));
             return 1;
         });
         var carried = Assert.Single(made.Diagnostics);
         Assert.Equal(code, carried.Code);
         Assert.Single(carried.Shapes);
-        Assert.Empty(warnings.Diagnostics);
-        // A sweep's are given under its own code in the result, and not in the scope
+        Assert.Same(carried, Assert.Single(warnings.Raised));
+        // A sweep's are given under its own code
         var swept = Failures.TryWarned(ModelingDiagnostics.SweepFrameChanged, () =>
         {
-            Warnings.Warn(Diagnostic.Warning(code, "swept"));
+            WarningLog.Raise(Diagnostic.Warning(code, "swept"));
             return 1;
         });
         Assert.Equal(ModelingDiagnostics.SweepFrameChanged, Assert.Single(swept.Diagnostics).Code);
-        Assert.Empty(warnings.Diagnostics);
     }
 
     [Fact]
-    public void What_no_result_carries_reaches_the_scope_once()
+    public void A_failure_carries_the_warnings_raised_before_it()
     {
-        var code = new DiagnosticCode("test.not-for-result");
-        using var outer = Warnings.Capture();
-        using var warnings = Warnings.Capture();
-        // A note (a shorthand's warning) isn't put on the result, so the scope has it, and so does the scope round that
-        var noted = Failures.TryWarned(null, () =>
-        {
-            Warnings.Note(code, "noted");
-            return 1;
-        });
-        Assert.Empty(noted.Diagnostics);
-        Assert.Equal(code, Assert.Single(warnings.Diagnostics).Code);
-        Assert.Single(outer.Diagnostics);
-        // An operation that fails carries no warnings, so those it raised before failing go to the scope
+        // Before unit ERR they went to the scope round it alone; now the failure, which is what the caller gets, has them
+        var code = new DiagnosticCode("test.before-failing");
         var failed = Failures.TryWarned<int>(null, () =>
         {
-            Warnings.Warn(Diagnostic.Warning(code, "before failing"));
+            WarningLog.Raise(Diagnostic.Warning(code, "before failing"));
             throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "failed");
         });
         Assert.True(failed.IsFailure);
-        Assert.DoesNotContain(failed.Diagnostics, d => d.Code == code);
-        Assert.Equal(["noted", "before failing"], warnings.Diagnostics.Select(d => d.Message));
-        Assert.Equal(2, outer.Diagnostics.Count);
+        Assert.Equal([code, ModelingDiagnostics.OffsetFailed], failed.Diagnostics.Select(d => d.Code));
+        // And a constructor's failure, thrown, has them as well
+        var thrown = Assert.Throws<ModelingException>(() => Failures.Step<int>(() =>
+        {
+            WarningLog.Raise(Diagnostic.Warning(code, "before failing"));
+            throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "failed");
+        }));
+        Assert.Equal([code, ModelingDiagnostics.OffsetFailed], thrown.Diagnostics.Select(d => d.Code));
     }
 
     [Fact]
-    public void An_operation_inside_another_hands_its_warnings_to_the_outer_result()
+    public void An_operation_inside_another_hands_its_warnings_to_the_outer_result_once()
     {
         // An operation that uses another's value and drops its result (a hole's cut uses a Boolean's) still carries what
-        // the inner one warned: on its own result, once, and not in the scope
+        // the inner one warned: on its own result, once
         var code = new DiagnosticCode("test.inner");
-        using var warnings = Warnings.Capture();
         var outer = Failures.TryWarned(null, () =>
         {
             var inner = Failures.TryWarned(null, () =>
             {
-                Warnings.Warn(Diagnostic.Warning(code, "inner"));
+                WarningLog.Raise(Diagnostic.Warning(code, "inner"));
                 return 2;
             });
             return inner.Value + 1;
         });
         Assert.Equal(3, outer.Value);
         Assert.Equal(code, Assert.Single(outer.Diagnostics).Code);
-        Assert.Empty(warnings.Diagnostics);
     }
 
     [Fact]
-    public void A_real_operations_warning_is_on_its_result_alone()
+    public void A_real_operations_warning_is_on_its_result_and_its_object_once()
     {
         // A sketch of a square and a small disc offset inwards by 2: the disc closes up and is left out, with a warning
         var sketch = new Rectangle(20, 20) + Placement.Translation(30, 0) * new Circle(1);
-        using var warnings = Warnings.Capture();
         var offset = Operations.Offset(sketch, -2);
         Assert.True(offset.IsSuccess);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, Assert.Single(offset.Diagnostics).Code);
-        Assert.Empty(warnings.Diagnostics);
+        Assert.Equal(ModelingDiagnostics.OffsetFailed, Assert.Single(offset.Value.Warnings).Code);
     }
 
     [Fact]
     public void An_error_raised_as_a_warning_is_a_warning()
     {
-        using var warnings = Warnings.Capture();
-        Warnings.Note(Diagnostic.Error(new DiagnosticCode("test.error"), "went ahead"));
-        Assert.Equal(Severity.Warning, Assert.Single(warnings.Diagnostics).Severity);
+        using var warnings = WarningLog.Open();
+        WarningLog.Raise(Diagnostic.Error(new DiagnosticCode("test.error"), "went ahead"));
+        Assert.Equal(Severity.Warning, Assert.Single(warnings.Raised).Severity);
     }
 }

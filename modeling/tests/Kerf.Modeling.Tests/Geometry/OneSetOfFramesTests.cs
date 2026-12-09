@@ -61,14 +61,14 @@ public class OneSetOfFramesTests
         Assert.True(unit.Shape.Moved(placed.Placement).IsSame(unit.Shape.Moved(p)));
         Assert.True(unit.Shape.Moved(times.Placement).IsSame(unit.Shape.Moved(p)));
         Assert.Equal(times.Volume, placed.Volume, 9);
-        Assert.True(times.Bounds().Minimum.IsNear(placed.Bounds().Minimum));
-        Assert.True(times.Bounds().Maximum.IsNear(placed.Bounds().Maximum));
+        Assert.True(times.Bounds().Value.Minimum.IsNear(placed.Bounds().Value.Minimum));
+        Assert.True(times.Bounds().Value.Maximum.IsNear(placed.Bounds().Value.Maximum));
 
         // Moved again, its placement follows; located, the placement given is replaced, as for p * box
         Placement t = Placement.Translation(1, 2, 3);
         Assert.True((t * placed).Placement.IsNear(t * p));
         Assert.True(placed.Located(t).Placement.IsNear(t));
-        Assert.True(placed.Located(t).Bounds().Center.IsNear(times.Located(t).Bounds().Center));
+        Assert.True(placed.Located(t).Bounds().Value.Center.IsNear(times.Located(t).Bounds().Value.Center));
 
         // No placement, or the identity, moves nothing
         Assert.True(new Box(4, 5, 6).Placement.IsIdentity);
@@ -79,7 +79,7 @@ public class OneSetOfFramesTests
     public void A_placement_that_translates_moves_the_part_object()
     {
         var cylinder = new Cylinder(2, 10, placement: Placement.Translation(0, 0, 50));
-        Assert.Equal(50, cylinder.Bounds().Center.Z, 9);
+        Assert.Equal(50, cylinder.Bounds().Value.Center.Z, 9);
     }
 
     public static TheoryData<string, double, double, double, double, double, double> Axes => new()

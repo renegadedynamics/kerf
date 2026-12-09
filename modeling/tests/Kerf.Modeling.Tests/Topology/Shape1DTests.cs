@@ -211,7 +211,8 @@ public class Shape1DTests
         Check.AlmostEqual(expected.Origin, Axis3D.Through(l2.Frame.Origin, l2.Frame.XDirection).Origin, 5);
         Check.AlmostEqual(expected.Direction, Axis3D.Through(l2.Frame.Origin, l2.Frame.XDirection).Direction, 5);
 
-        Assert.Throws<ArgumentException>(() => path.PlacementAt(0, xDirection: new Vector3D(1, 0, 0)));
+        // Along the tangent needs the curve to tell: a failure, not an argument exception (decision 60004)
+        Assert.Throws<ModelingException>(() => path.PlacementAt(0, xDirection: new Vector3D(1, 0, 0)));
     }
 
     [Fact]
@@ -291,7 +292,7 @@ public class Shape1DTests
             Check.AlmostEqual(new Vector3D(0, 1, 0), Axis3D.Through(loc.Frame.Origin, loc.Frame.XDirection).Direction, 5);
             Check.AlmostEqual(new Vector3D(1, 0, 0), Axis3D.Through(loc.Frame.Origin, loc.Frame.ZDirection).Direction, 5);
         }
-        Assert.Throws<ArgumentException>(() => line.Placements(deflection: 0.1, xDirection: new Vector3D(1, 0, 0)));
+        Assert.Throws<ModelingException>(() => line.Placements(deflection: 0.1, xDirection: new Vector3D(1, 0, 0)));
     }
 
     [Fact]

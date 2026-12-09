@@ -28,13 +28,13 @@ internal static class Meshes
         if (shape.IsDefault || !Parts(shape).HasMesh)
             return shape;
         // Kept for the same shape, so the same mesh asked again isn't made a solid again
-        return Failures.GetWarnedWithCodes(MeshParts.SolidOf(shape), () => "the mesh's solid (as Operations.MeshToSolid makes it)");
+        return Failures.Get(MeshParts.SolidOf(shape), () => "the mesh's solid (as Operations.MeshToSolid makes it)");
     }
 
     /// <summary>A mesh's area, or the volume it encloses, with its centre and inertia.</summary>
     /// <exception cref="ModelingException">A volume of a mesh that bounds none (<c>mesh.open</c>, …).</exception>
     internal static MassProperties Measure(TriangleMesh mesh, Dimension dimension) =>
-        Failures.GetWarnedWithCodes(mesh.Measure(dimension), () => dimension == Dimension.Volume ? "volume" : "area");
+        Failures.Get(mesh.Measure(dimension), () => dimension == Dimension.Volume ? "volume" : "area");
 
     /// <summary>
     /// The volume a shape's meshes enclose, summed, their warnings raised; a failure where one bounds none or can't be
@@ -85,6 +85,6 @@ public static partial class Operations
             throw new ArgumentException("The shape isn't a mesh: only faces of triangles with no surface, as ImportStl gives, make a solid this way.", nameof(mesh));
         // Each mesh its own solid, as in every other operation (the kernel's decisions 2809 and 2810)
         return Failures.TryWarned(null, () =>
-            parts.Meshes.Select(m => Failures.GetWarnedWithCodes(m.MakeSolid(options), () => "the mesh's solid")).ToImmutableArray());
+            parts.Meshes.Select(m => Failures.Get(m.MakeSolid(options), () => "the mesh's solid")).ToImmutableArray());
     }
 }

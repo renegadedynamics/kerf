@@ -37,7 +37,7 @@ internal static class OneD
                 {
                     sum = JoinedWire(summandEdges, [], brought);
                 }
-                catch (Exception e) when (e is ArgumentException or InvalidOperationException || Failures.IsKernelFailure(e))
+                catch (Exception e) when (e is ArgumentException or InvalidOperationException || Failures.IsFailure(e))
                 {
                     sum = summands[0].Fuse(summands.Skip(1));
                     if (sum.History is { } record)
@@ -51,7 +51,7 @@ internal static class OneD
             {
                 sum = JoinedWire([.. self.Edges(), .. summandEdges], [self], brought);
             }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException || Failures.IsKernelFailure(e))
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException || Failures.IsFailure(e))
             {
                 sum = self.Fuse(summands);
             }
@@ -525,7 +525,7 @@ public static partial class Shape1DExtensions
         public IShape1D Offset2D(double distance, JoinKind kind = JoinKind.Arc, Side side = Side.Both, bool closed = true, Frame3D? frame = null,
                                 bool asBSpline = true)
         {
-            return OneD.Offset2D(self, distance, kind, side, closed, frame, asBSpline, Warnings.Warn);
+            return OneD.Offset2D(self, distance, kind, side, closed, frame, asBSpline, WarningLog.Raise);
         }
     }
 

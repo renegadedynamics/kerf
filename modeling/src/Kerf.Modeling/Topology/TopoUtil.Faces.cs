@@ -164,8 +164,8 @@ internal static partial class TopoUtil
     /// couldn't be made, fails with <see cref="ModelingDiagnostics.NotPlanar"/>, and another that isn't valid fails, carrying
     /// it, unless <paramref name="recoverable"/>: then it's returned, for the caller to recover and check. The kernel's
     /// warnings on the loft it made (kernel decision 7901: <c>construction.loft-knots-merged</c>) are raised for the result of
-    /// the operation round it with <paramref name="forResult"/> (<see cref="Warnings.Warn(Diagnostic)"/>), else noted, as a
-    /// shorthand's are (<see cref="Warnings.Note(Diagnostic)"/>).
+    /// the operation round it with <paramref name="forResult"/> (<see cref="WarningLog.Raise(Diagnostic)"/>), else noted, as a
+    /// shorthand's are (<see cref="WarningLog.Raise(Diagnostic)"/>).
     /// </summary>
     internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false, bool recoverable = false, bool forResult = false) =>
         MakeLoft(objs, filled, ruled, recoverable, out _, forResult);
@@ -223,9 +223,9 @@ internal static partial class TopoUtil
         foreach (var diagnostic in made.Diagnostics)
             if (!diagnostic.IsError)
                 if (forResult)
-                    Warnings.Warn(diagnostic);
+                    WarningLog.Raise(diagnostic);
                 else
-                    Warnings.Note(diagnostic);
+                    WarningLog.Raise(diagnostic);
         history = result.History;
         return result.Shape;
     }

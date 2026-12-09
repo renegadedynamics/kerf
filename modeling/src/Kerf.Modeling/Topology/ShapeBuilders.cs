@@ -246,7 +246,7 @@ internal static class ShapeBuilders
         var pathWire = WireExtensions.MakeWireOrEmpty(WireExtensions.MakeWireOrEmpty(path.Edges()).OrderEdges());
         // BRepOffsetAPI_MakePipeShell's defaults (corrected Frenet), not closed into a solid
         var options = new SweepOptions { MakeSolid = false, Transition = FaceExtensions.TransitionMode(transition) };
-        var built = Failures.GetWarned(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
+        var built = Failures.Get(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
         var result = (Shell)built.Shape;
         return result.Clean();
     }

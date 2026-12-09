@@ -116,7 +116,7 @@ internal static class ShapeTransforms
     {
         if (!shape.Simplify(ShapeExtensions.CleanOptions).TryGetValue(out var built))
         {
-            Warnings.Note(Diagnostic.Warning(ModelingDiagnostics.NotCleaned, $"Unable to clean {shape.Describe()}").WithShapes(shape));
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NotCleaned, $"Unable to clean {shape.Describe()}").WithShapes(shape));
             return (shape, null);
         }
         return (TopoUtil.Downcast(built.Shape), ModelHistory.FromHistory(built.History));
@@ -155,21 +155,22 @@ public static class ShapeOperations
             if (shape.IsEmpty)
                 return shape;
             var before = HistoryLog.Current?.Find(shape.AsShape());
-            var (result, unified) = ShapeTransforms.Clean(shape.AsShape());
+            // A kernel shape can't carry what cleaning warns of (decision 60001)
+            var (result, unified) = Failures.Uncarried(() => ShapeTransforms.Clean(shape.AsShape()));
             if (unified is not null)
                 result.MadeBy(before is null ? unified : before.Merge(unified));
             return shape.Narrowed(result);
         }
 
         /// <summary>The shape fixed by the kernel's healing if it isn't valid, else this shape.</summary>
-        public T Fix() => shape.IsEmpty || shape.IsValid ? shape : shape.Narrowed(TopoUtil.Fix(shape.AsShape()));
+        public T Fix() => shape.IsEmpty || shape.IsValid ? shape : shape.Narrowed(Failures.Uncarried(() => TopoUtil.Fix(shape.AsShape())));
 
         /// <summary>A copy mirrored about <paramref name="mirrorPlane"/> (default <see cref="Frame3D.XY"/>), without the original.</summary>
         public T Mirrored(Frame3D? mirrorPlane = null)
         {
             if (shape.IsEmpty)
                 return shape;
-            var built = ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.Mirror(mirrorPlane));
+            var built = Failures.Uncarried(() => ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.Mirror(mirrorPlane)));
             // Each sub-shape of the copy is its original mirrored, which the transformation's own record says
             return shape.Narrowed(built.Shape.MadeFrom(built.History, [shape.AsShape()]));
         }
@@ -183,7 +184,7 @@ public static class ShapeOperations
             if (shape.IsEmpty)
                 return shape;
             var t = ShapeTransforms.Rotation(axis, angle.Degrees);
-            return transformGeometry ? shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), t).Shape) : shape.Moved(Placement.FromTransform(t));
+            return transformGeometry ? shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.Apply(shape.AsShape(), t).Shape)) : shape.Moved(Placement.FromTransform(t));
         }
 
         /// <summary>
@@ -195,7 +196,7 @@ public static class ShapeOperations
             if (shape.IsEmpty)
                 return shape;
             var t = ShapeTransforms.Translation(vector);
-            return transformGeometry ? shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), t).Shape) : shape.Moved(Placement.FromTransform(t));
+            return transformGeometry ? shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.Apply(shape.AsShape(), t).Shape)) : shape.Moved(Placement.FromTransform(t));
         }
 
         /// <summary>A copy scaled uniformly about the shape's position. About another center, the kernel's
@@ -208,26 +209,26 @@ public static class ShapeOperations
         /// namespaces in scope has one to call (review 2 of R1); Kerf.Modeling's own shapes have theirs.
         /// </summary>
         internal T ScaledBy(double factor, Point3D? center = null) =>
-            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.ScaleAbout(center ?? shape.Placement.Origin, factor)).Shape);
+            shape.IsEmpty ? shape : shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.ScaleAbout(center ?? shape.Placement.Origin, factor)).Shape));
 
         /// <summary>
         /// A copy scaled by separate factors in X, Y and Z about <paramref name="center"/> (default the shape's position).
         /// Non-uniform scaling may turn the geometry into splines.
         /// </summary>
         public T Scaled(Vector3D factors, Point3D? center = null) =>
-            shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.TransformGeometry(shape.AsShape(), ShapeTransforms.ScaleMatrix(shape.AsShape(), factors, center ?? shape.Placement.Origin)));
+            shape.IsEmpty ? shape : shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.TransformGeometry(shape.AsShape(), ShapeTransforms.ScaleMatrix(shape.AsShape(), factors, center ?? shape.Placement.Origin))));
 
         /// <summary>
         /// A copy with an affine transform applied to its geometry. Handles stretch and skew, at the cost of sometimes
         /// turning lines and circles into splines; <see cref="TransformShape"/> keeps the geometry types.
         /// </summary>
-        public T TransformGeometry(GeneralTransform3D matrix) => shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.TransformGeometry(shape.AsShape(), matrix));
+        public T TransformGeometry(GeneralTransform3D matrix) => shape.IsEmpty ? shape : shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.TransformGeometry(shape.AsShape(), matrix)));
 
         /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type.</summary>
-        public T TransformShape(GeneralTransform3D matrix) => shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.TransformShape(shape.AsShape(), matrix));
+        public T TransformShape(GeneralTransform3D matrix) => shape.IsEmpty ? shape : shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.TransformShape(shape.AsShape(), matrix)));
 
         /// <summary>A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary surfaces stay as they are, by ShapeCustom's defaults.</summary>
-        public T ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => shape.Narrowed(ShapeTransforms.ToSplines(shape.AsShape(), degree, tolerance, nurbs));
+        public T ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) => shape.Narrowed(Failures.Uncarried(() => ShapeTransforms.ToSplines(shape.AsShape(), degree, tolerance, nurbs)));
 
         /// <summary>A copy with its placement's origin replaced, its turn kept (build123d's <c>position</c> setter).</summary>
         public T WithPosition(Point3D position) => shape.IsEmpty ? shape : shape.Located(shape.Placement.WithOrigin(position));
@@ -273,17 +274,21 @@ public static class ModelShapeOperations
         private T MovedAs(Shape result) => (T)shape.Placed(result).AsMovedCopy();
 
         // The geometry itself transformed, and the history carried through
+        // A step (decision 60002): what the transformation warns of is the copy's
         private T Applied(Transform3D transformation)
         {
             if (shape.IsEmpty)
                 return shape;
-            var built = ShapeTransforms.Apply(shape.Shape, transformation);
-            if (shape.History is null && shape.Lineage is null)
-                return (T)shape.Rewrapped(built.Shape);
-            // The same step, moved: its record and who made what, carried through what the transformation did
-            var moved = ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s), [shape.Shape], built.Shape);
-            var record = shape.History is { } before ? ShapeTransforms.ThroughTransform(before, moved) : null;
-            return (T)shape.ThroughStep(TopoUtil.Downcast(built.Shape), record, moved, copies: true);
+            return Failures.Step(() =>
+            {
+                var built = ShapeTransforms.Apply(shape.Shape, transformation);
+                if (shape.History is null && shape.Lineage is null)
+                    return (T)shape.Rewrapped(built.Shape);
+                // The same step, moved: its record and who made what, carried through what the transformation did
+                var moved = ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s), [shape.Shape], built.Shape);
+                var record = shape.History is { } before ? ShapeTransforms.ThroughTransform(before, moved) : null;
+                return (T)shape.ThroughStep(TopoUtil.Downcast(built.Shape), record, moved, copies: true);
+            });
         }
 
         /// <summary>A copy placed at <paramref name="placement"/> in the absolute sense, sharing this object's geometry.</summary>
@@ -303,15 +308,19 @@ public static class ModelShapeOperations
         {
             if (shape.IsEmpty)
                 return shape;
-            var (cleaned, unified) = ShapeTransforms.Clean(shape.Shape);
-            if (unified is null)
-                return shape;
-            var record = shape.HistoryHere();
-            return (T)shape.ThroughStep(cleaned, record is null ? unified : record.Merge(unified), unified);
+            // A step (decision 60002): what cleaning warns of is the cleaned object's
+            return Failures.Step(() =>
+            {
+                var (cleaned, unified) = ShapeTransforms.Clean(shape.Shape);
+                if (unified is null)
+                    return shape;
+                var record = shape.HistoryHere();
+                return (T)shape.ThroughStep(cleaned, record is null ? unified : record.Merge(unified), unified);
+            });
         }
 
         /// <summary>The object fixed by the kernel's healing if it isn't valid, else this object.</summary>
-        public T Fix() => shape.IsEmpty || shape.IsValid ? shape : (T)shape.Rewrapped(TopoUtil.Fix(shape.Shape));
+        public T Fix() => shape.IsEmpty || shape.IsValid ? shape : Failures.Step(() => (T)shape.Rewrapped(TopoUtil.Fix(shape.Shape)));
 
         /// <summary>
         /// A copy mirrored about <paramref name="mirrorPlane"/> (default <see cref="Frame3D.XY"/>), without the original. A
@@ -361,10 +370,10 @@ public static class ModelShapeOperations
         /// A copy with an affine transform applied to its geometry. Handles stretch and skew, at the cost of sometimes
         /// turning lines and circles into splines; <see cref="TransformShape"/> keeps the geometry types.
         /// </summary>
-        public T TransformGeometry(GeneralTransform3D matrix) => shape.IsEmpty ? shape : (T)shape.Rewrapped(ShapeTransforms.TransformGeometry(shape.Shape, matrix));
+        public T TransformGeometry(GeneralTransform3D matrix) => shape.IsEmpty ? shape : Failures.Step(() => (T)shape.Rewrapped(ShapeTransforms.TransformGeometry(shape.Shape, matrix)));
 
         /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type.</summary>
-        public T TransformShape(GeneralTransform3D matrix) => shape.IsEmpty ? shape : (T)shape.Rewrapped(ShapeTransforms.TransformShape(shape.Shape, matrix));
+        public T TransformShape(GeneralTransform3D matrix) => shape.IsEmpty ? shape : Failures.Step(() => (T)shape.Rewrapped(ShapeTransforms.TransformShape(shape.Shape, matrix)));
 
         /// <summary>
         /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary
@@ -373,7 +382,7 @@ public static class ModelShapeOperations
         /// </summary>
         public T ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) =>
             // The record and lineage name sub-shapes this copy doesn't have, so kept they would answer wrongly
-            (T)shape.Rewrapped(ShapeTransforms.ToSplines(shape.Shape, degree, tolerance, nurbs));
+            Failures.Step(() => (T)shape.Rewrapped(ShapeTransforms.ToSplines(shape.Shape, degree, tolerance, nurbs)));
 
         /// <summary>A copy with its placement's origin replaced, its turn kept (build123d's <c>position</c> setter).</summary>
         public T WithPosition(Point3D position) => shape.IsEmpty ? shape : shape.MovedAs(shape.Shape.Located(shape.Placement.WithOrigin(position)));

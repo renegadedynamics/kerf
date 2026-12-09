@@ -51,7 +51,7 @@ public static partial class ShapeExtensions
             // The kernel made it again to close its faces' gaps, which is slow, and says why (kernel decision 7703)
             foreach (var diagnostic in engine.Diagnostics)
                 if (diagnostic.Code == BooleanDiagnostics.MadeAgainClosed)
-                    Warnings.Warn(diagnostic);
+                    WarningLog.Raise(diagnostic);
             result = TopoUtil.Downcast(built.Shape);
             history = ModelHistory.FromHistory(built.History, arg, tool);
         }
@@ -79,7 +79,7 @@ public static partial class ShapeExtensions
                 throw invalid ?? Failures.Wrong(result, wrong!);
             foreach (var diagnostic in retried.Diagnostics)
                 if (!diagnostic.IsError)
-                    Warnings.Warn(diagnostic);
+                    WarningLog.Raise(diagnostic);
             (result, history, _) = Finish(operation, arg, tool, options, TopoUtil.Downcast(again.Shape),
                                           ModelHistory.FromHistory(again.History, arg, tool), made, proved: true);
         }
@@ -94,7 +94,7 @@ public static partial class ShapeExtensions
         // way (kernel decision 42003)
         foreach (var diagnostic in turned?.Diagnostics ?? [])
             if (!diagnostic.IsError)
-                Warnings.Warn(diagnostic);
+                WarningLog.Raise(diagnostic);
         if (turned is { } turnedResult && turnedResult.TryGetValue(out var turnedBuilt))
         {
             (result, history, _) = Finish(operation, arg, tool, options, TopoUtil.Downcast(turnedBuilt.Shape),
@@ -103,7 +103,7 @@ public static partial class ShapeExtensions
 
         // Where the result's tolerance grew far past its inputs', it is said (kernel decision 2955)
         if (made && RuleOf(operation) is not null && BooleanOperations.CheckToleranceGrowth(arg, tool, result) is { } grown)
-            Warnings.Warn(grown);
+            WarningLog.Raise(grown);
 
         // Remove an unnecessary compound around a single shape
         if (result.IsCompound())
@@ -136,7 +136,7 @@ public static partial class ShapeExtensions
             // Cleaning is only tidying, so a clean that spoils a good result is left out (unit 11R: 8 of the 600 cases
             // of the Boolean suites)
             if (report is { IsValid: false } && result.Validate().IsValid)
-                Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would make its result invalid");
+                WarningLog.Raise(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would make its result invalid");
             else
             {
                 if (report is { IsValid: false })
@@ -147,7 +147,7 @@ public static partial class ShapeExtensions
         }
         else
         {
-            Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean");
+            WarningLog.Raise(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean");
             if (made)
                 result = Failures.Valid(result, what);
         }
@@ -172,7 +172,7 @@ public static partial class ShapeExtensions
             if (result.IsSame(uncleaned) || !proved && BooleanVolumes.Check(rule, arg, tool, uncleaned, options?.FuzzyTolerance ?? 0) is not null
                 || !uncleaned.Validate().IsValid)
                 return (result, history, wrong);
-            Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would change its result's volume");
+            WarningLog.Raise(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would change its result's volume");
             return (uncleaned, uncleanedHistory, null);
         }
 
@@ -194,7 +194,7 @@ public static partial class ShapeExtensions
                 double cleanedVolume = Unconfirmed(result.IntegrateVolume()), asMadeVolume = Unconfirmed(uncleaned.IntegrateVolume());
                 if (!(Math.Abs(cleanedVolume - asMadeVolume) <= 1e-6 * Math.Max(Math.Abs(cleanedVolume), Math.Abs(asMadeVolume))))
                 {
-                    Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would change its result's volume");
+                    WarningLog.Raise(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would change its result's volume");
                     return (uncleaned, uncleanedHistory, null);
                 }
             }
@@ -239,18 +239,20 @@ public static partial class ShapeExtensions
     extension<TSelf>(TSelf self) where TSelf : IShape
     {
         /// <summary>This shape with <paramref name="toCut"/> removed. The result may be of another type.</summary>
-        public Shape Cut(params IEnumerable<Shape> toCut) => BoolOp([self.AsShape()], toCut, BooleanKind.Cut);
+        // Internal since unit ERR (decision 60002): a Boolean on kernel shapes has nowhere to carry its warnings; the
+        // kernel's BooleanOperations, which return a Result, and the algebra's Part, Sketch and Curve are the public ones
+        internal Shape Cut(params IEnumerable<Shape> toCut) => BoolOp([self.AsShape()], toCut, BooleanKind.Cut);
 
         /// <summary>As the other forms of <c>Cut</c>. <paramref name="parallelVolumes"/> integrates the volumes its check measures on several threads (true) or one (false), the
         /// result the same either way; null follows <see cref="ParallelVolumes"/>, off unless a scope turns it on (decision 2092).</summary>
-        public Shape Cut<T>(IEnumerable<T> toCut, bool? parallelVolumes = null) where T : IShape
+        internal Shape Cut<T>(IEnumerable<T> toCut, bool? parallelVolumes = null) where T : IShape
         {
             using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
             return BoolOp([self.AsShape()], toCut.Select(s => s.AsShape()), BooleanKind.Cut);
         }
 
         /// <summary>As the other forms of <c>Fuse</c>.</summary>
-        public Shape Fuse<T>(IEnumerable<T> toFuse, bool coincidentFaces = false, double? tolerance = null, bool? parallelVolumes = null) where T : IShape =>
+        internal Shape Fuse<T>(IEnumerable<T> toFuse, bool coincidentFaces = false, double? tolerance = null, bool? parallelVolumes = null) where T : IShape =>
             self.Fuse(toFuse.Select(s => s.AsShape()), coincidentFaces, tolerance, parallelVolumes);
 
         /// <summary>
@@ -259,7 +261,7 @@ public static partial class ShapeExtensions
         /// <paramref name="parallelVolumes"/> integrates the volumes its check measures on several threads (true) or one (false), the
         /// result the same either way; null follows <see cref="ParallelVolumes"/>, off unless a scope turns it on (decision 2092).
         /// </summary>
-        public Shape Fuse(IEnumerable<Shape> toFuse, bool coincidentFaces = false, double? tolerance = null, bool? parallelVolumes = null)
+        internal Shape Fuse(IEnumerable<Shape> toFuse, bool coincidentFaces = false, double? tolerance = null, bool? parallelVolumes = null)
         {
             using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
             var options = new BooleanOptions
@@ -271,7 +273,7 @@ public static partial class ShapeExtensions
         }
 
         /// <summary>As the other forms of <c>Fuse</c>.</summary>
-        public Shape Fuse(params Shape[] toFuse) => self.Fuse((IEnumerable<Shape>)toFuse);
+        internal Shape Fuse(params Shape[] toFuse) => self.Fuse((IEnumerable<Shape>)toFuse);
 
         /// <summary>
         /// Where this shape's body meets (overlaps or crosses) <paramref name="toIntersect"/>: shapes or geometry objects
@@ -283,7 +285,7 @@ public static partial class ShapeExtensions
         /// boundary without interior overlap (only where solids are involved). <paramref name="parallelVolumes"/> integrates the volumes its check measures on several threads (true) or one (false), the
         /// result the same either way; null follows <see cref="ParallelVolumes"/>, off unless a scope turns it on (decision 2092).
         /// </remarks>
-        public ShapeList<Shape> Intersect(IEnumerable<CurveExtent> toIntersect, double tolerance = 1e-6, bool includeTouched = false,
+        internal ShapeList<Shape> Intersect(IEnumerable<CurveExtent> toIntersect, double tolerance = 1e-6, bool includeTouched = false,
                                           bool? parallelVolumes = null)
         {
             using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
@@ -310,10 +312,10 @@ public static partial class ShapeExtensions
         }
 
         /// <summary>As the other forms of <c>Intersect</c>.</summary>
-        public ShapeList<Shape> Intersect(params CurveExtent[] toIntersect) => self.Intersect((IEnumerable<CurveExtent>)toIntersect);
+        internal ShapeList<Shape> Intersect(params CurveExtent[] toIntersect) => self.Intersect((IEnumerable<CurveExtent>)toIntersect);
 
         /// <summary>As the other forms of <c>Intersect</c>, with shapes alone.</summary>
-        public ShapeList<Shape> Intersect(IEnumerable<Shape> toIntersect, double tolerance = 1e-6, bool includeTouched = false,
+        internal ShapeList<Shape> Intersect(IEnumerable<Shape> toIntersect, double tolerance = 1e-6, bool includeTouched = false,
                                           bool? parallelVolumes = null) =>
             self.Intersect(toIntersect.Select(s => (CurveExtent)s), tolerance, includeTouched, parallelVolumes);
 

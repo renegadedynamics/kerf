@@ -15,7 +15,8 @@ namespace Kerf.Modeling;
 public partial class Part
 {
     private Part Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name) =>
-        Finish<Part>(operation, r => new Part(r), () => new Part(), given, rule, name);
+        // A step (decision 60002): an operator's result carries the Boolean's warnings, as Add's result does
+        Failures.Step(() => Finish<Part>(operation, r => new Part(r), () => new Part(), given, rule, name));
 
     /// <summary>
     /// This part fused with <paramref name="others"/>, solids or parts, within <see cref="Constants.Tolerance"/>.
@@ -97,7 +98,7 @@ public partial class Sketch
         // a part's (Swarf's request 38)
         if (Meshes.Of(Shape) is not null)
             throw new ArgumentException("This sketch is a mesh, which is cut and joined as the solid it bounds: Operations.MeshToSolid gives that solid as a Part, whose Add, Subtract and Common these are.");
-        return Finish<Sketch>(operation, r => new Sketch(r), () => new Sketch(), given, rule, name);
+        return Failures.Step(() => Finish<Sketch>(operation, r => new Sketch(r), () => new Sketch(), given, rule, name));
     }
 
     /// <summary>
@@ -175,7 +176,7 @@ public partial class Curve
 {
     // A line or polyline holds its edge or wire, and combines into what the kernel gives: one edge or wire, or a compound
     private Curve Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name) =>
-        Finish<Curve>(operation, r => new Curve(r), () => new Curve(), given, rule, name, this is BaseEdgeObject or BaseWireObject);
+        Failures.Step(() => Finish<Curve>(operation, r => new Curve(r), () => new Curve(), given, rule, name, this is BaseEdgeObject or BaseWireObject));
 
     /// <summary>
     /// This curve joined with <paramref name="others"/>, edges, wires or curves: a wire where they connect, otherwise a
@@ -307,7 +308,8 @@ public abstract partial class ModelShape
 // is and as the Python-reference tests pin it, so these return Shape; the algebra's classes above are typed.
 
 /// <summary>build123d's operators on the kernel's shapes.</summary>
-public static class ShapeOperators
+// Internal since unit ERR (decision 60002): a Boolean on kernel shapes has nowhere to carry its warnings
+internal static class ShapeOperators
 {
     extension<T>(T) where T : struct, IShape<T>
     {
@@ -498,7 +500,7 @@ internal static class ShapeAlgebra
         var cleaned = result.Clean();
         if (cleaned.IsValid || !result.IsValid)
             return cleaned;
-        Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would make its result invalid");
+        WarningLog.Raise(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would make its result invalid");
         return result;
     }
 

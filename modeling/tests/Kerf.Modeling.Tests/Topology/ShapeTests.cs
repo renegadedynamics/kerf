@@ -189,6 +189,9 @@ public class ShapeTests
         var box = Primitives.Box(1, 1, 1).Value.Shape;
         var tool = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value;
         var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
+        // The kernel's split warns of faces it left unclassified: a kernel shape's split can't carry it, so it runs in a step
+        // (decision 60001)
+        using var step = WarningLog.Open();
         var (top, bottom) = box.SplitBoth(toolShell);
 
         Assert.NotEmpty(top);
@@ -328,7 +331,7 @@ public class ShapeTests
     public void Tessellate()
     {
         var box123 = Primitives.Box(1, 2, 3).Value.Shape;
-        var (verts, triangles) = box123.Tessellate(1e-6);
+        var (verts, triangles) = box123.Tessellate(1e-6).Value;
         Assert.Equal(24, verts.Count);
         Assert.Equal(12, triangles.Count);
     }
@@ -625,7 +628,7 @@ public class ShapeTests
         Assert.Throws<InvalidOperationException>(() => empty.DistanceTo(ShapeFactory.VertexAt(new Point3D(1, 1, 1))));
         Assert.Throws<InvalidOperationException>(() => empty.Distances(ShapeFactory.VertexAt(new Point3D(0, 0, 0)), ShapeFactory.VertexAt(new Point3D(1, 1, 1))).ToList());
         Assert.Throws<InvalidOperationException>(() => box.Distances(empty, ShapeFactory.VertexAt(new Point3D(1, 1, 1))).ToList());
-        Assert.Throws<InvalidOperationException>(() => empty.Tessellate(0.001));
+        Assert.Throws<InvalidOperationException>(() => empty.Tessellate(0.001).Value);
         Assert.Throws<InvalidOperationException>(() => empty.ToSplines());
         var emptyWire = default(Wire);
         Assert.Throws<ArgumentException>(() => box.Vertices().GroupBy(emptyWire));

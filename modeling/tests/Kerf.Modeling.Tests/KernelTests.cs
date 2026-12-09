@@ -33,7 +33,9 @@ public class KernelTests
     {
         // Through the kernel's public API: the exception is the engine's, its diagnostic Standard_ConstructionError's
         var e = Record.Exception(() => new Kerf.Geometry.Direction3D(0, 0, 0));
-        Assert.True(Kerf.Diagnostic.IsKernelFailure(e!));
-        Assert.Equal("engine.construction-error", Kerf.Diagnostic.FromException(e!).Code.Value);
+        Assert.True(Kerf.Engine.Foundation.Refusal.IsFailure(e!));
+        Assert.Equal("engine.construction-error", Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(e!).Code.Value);
+        // An argument refused is the caller's (decision 60004)
+        Assert.Equal(Whose.NotKerfs, Kerf.Diagnostic.Whose(e!));
     }
 }

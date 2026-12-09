@@ -569,35 +569,36 @@ public static partial class FaceExtensions
         /// This face with the given corners chamfered: <paramref name="distance"/> along the first edge at each corner
         /// (along <paramref name="edge"/> if given) and <paramref name="secondDistance"/> along the other.
         /// </summary>
-        public Face Chamfer2D(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null)
-        {
-            // The face's own MakeFillet2d, as build123d chamfered before it worked around OCCT's merging of a face's wires
-            // (kernel decision 1474 keeps them apart)
-            var list = vertices.Where(v => !v.IsEmpty).ToList();
-            if (list.Count == 0)
-                return self;
-            var graph = ShapeGraph.Of(self);
-            var corners = new List<(Edge, Edge)>();
-            foreach (var v in list)
+        public Face Chamfer2D(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null) =>
+            Failures.Uncarried(() =>
             {
-                var edges = graph.Ancestors(v, ShapeKind.Edge);
-                var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, ((Edge)edges.First(),
-                                                                   (Edge)edges.Last()));
-                if (!edge1.IsEmpty && !edge2.IsEmpty)
-                    corners.Add((edge1, edge2));
-            }
-            var built = Failures.Get(self.Chamfer2D(corners, distance, secondDistance, checkResult: false), () => "2D chamfer");
-            var face = Failures.Valid(built.Shape.Fix(), "The 2D chamfer's result", "Try a smaller length.");
-            if (!self.NormalAt().IsNear(face.NormalAt()))
-                face = (Face)(-face);
-            // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
-            var record = ModelHistory.FromAlgorithm(s => built.History.Modified(s), _ => [], [self], face);
-            return (Face)face.MadeBy(record.WithModified(self, face));
-        }
+                // The face's own MakeFillet2d, as build123d chamfered before it worked around OCCT's merging of a face's wires
+                // (kernel decision 1474 keeps them apart)
+                var list = vertices.Where(v => !v.IsEmpty).ToList();
+                if (list.Count == 0)
+                    return self;
+                var graph = ShapeGraph.Of(self);
+                var corners = new List<(Edge, Edge)>();
+                foreach (var v in list)
+                {
+                    var edges = graph.Ancestors(v, ShapeKind.Edge);
+                    var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, ((Edge)edges.First(),
+                                                                       (Edge)edges.Last()));
+                    if (!edge1.IsEmpty && !edge2.IsEmpty)
+                        corners.Add((edge1, edge2));
+                }
+                var built = Failures.Get(self.Chamfer2D(corners, distance, secondDistance, checkResult: false), () => "2D chamfer");
+                var face = Failures.Valid(built.Shape.Fix(), "The 2D chamfer's result", "Try a smaller length.");
+                if (!self.NormalAt().IsNear(face.NormalAt()))
+                    face = (Face)(-face);
+                // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
+                var record = ModelHistory.FromAlgorithm(s => built.History.Modified(s), _ => [], [self], face);
+                return (Face)face.MadeBy(record.WithModified(self, face));
+            });
 
         /// <summary>This face with the given corners filleted.</summary>
         public Face Fillet2D(double radius, IEnumerable<Vertex> vertices) =>
-            self.EditWires(vertices, (wire, inWire) => wire.Fillet2D(radius, inWire));
+            Failures.Uncarried(() => self.EditWires(vertices, (wire, inWire) => wire.Fillet2D(radius, inWire)));
 
         /// <summary>
         /// Fillets each wire on its own, with build123d's wire fillet, and rebuilds the face, recording the face as modified.

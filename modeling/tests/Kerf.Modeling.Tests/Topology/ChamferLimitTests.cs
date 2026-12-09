@@ -105,7 +105,7 @@ public class ChamferLimitTests
             asked.Add(d);
             return prism.Shape.Chamfer(outline, d).IsSuccess;
         }
-        double window = 2 * prism.Bounds().Diagonal;
+        double window = 2 * prism.Bounds().Value.Diagonal;
         double most = Shape3DExtensions.Largest(new SizeBound(1.7, 1e-7), Works, window, 0.1, 10, ModelingDiagnostics.ChamferFailed, "chamfer length").Value;
         Assert.Equal(prism.FindMaximumChamferDistance(outline).Value, most);
         Assert.Equal([1.7, 1.7 - 2e-7], asked);

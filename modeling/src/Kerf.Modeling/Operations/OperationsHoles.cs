@@ -963,11 +963,11 @@ public static partial class Operations
         var after = cut.Solids().Count;
         var holes = count > 1 ? $"The {kind}s" : $"The {kind}";
         if (lost > 0)
-            Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.HoleChangedSolids,
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.HoleChangedSolids,
                 $"{holes} took away {(lost == 1 ? "a whole solid" : $"{lost} whole solids")} of the part's {before.Count}, leaving {after}. " +
                 "If that isn't meant, make the hole smaller or move it."));
         if (after > before.Count - lost)
-            Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.HoleChangedSolids,
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.HoleChangedSolids,
                 $"{holes} split the part: it had {before.Count} {(before.Count == 1 ? "solid" : "solids")}, and has {after}. " +
                 "If that isn't meant, make the hole smaller or move it."));
     }

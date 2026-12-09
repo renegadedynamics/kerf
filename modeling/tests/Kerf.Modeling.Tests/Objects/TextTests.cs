@@ -43,7 +43,7 @@ public sealed class TextTests : IDisposable
 
     private static void AssertBox(ModelShape shape, double xMin, double yMin, double xMax, double yMax)
     {
-        var box = shape.Bounds();
+        var box = shape.Bounds().Value;
         Assert.Equal(xMin, box.Minimum.X, 1e-9);
         Assert.Equal(yMin, box.Minimum.Y, 1e-9);
         Assert.Equal(xMax, box.Maximum.X, 1e-9);
@@ -73,17 +73,19 @@ public sealed class TextTests : IDisposable
     [Fact]
     public void Text_resolved_font_attributes()
     {
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         var text = new Text("test", 2, font: "__missing_build123d_font__");
         Assert.Equal("Liberation Sans", text.FontName);
         Assert.Null(text.FontPath);
-        Assert.Contains("'__missing_build123d_font__' (regular) isn't installed: Liberation Sans", Assert.Single(warnings.Messages), StringComparison.Ordinal);
+        Assert.Contains("'__missing_build123d_font__' (regular) isn't installed: Liberation Sans", Assert.Single(warnings.Raised.Select(d => d.Message)), StringComparison.Ordinal);
 
         var made = Kerf.Modeling.Text.Make("test", 2, font: "__missing_build123d_font__");
         Assert.True(made.IsSuccess);
         Assert.Equal(FontDiagnostics.Substituted, Assert.Single(made.Diagnostics).Code);
-        // The result's warning is its caller's only copy: the scope still holds the constructor's alone (row 3 of the API review)
-        Assert.Single(warnings.Messages);
+        // The result and its text carry the same warning (decision 60002); a step inside another hands its warnings on to the
+        // outer one, as the outer used what it made, so the scope holds the constructor's and Make's
+        Assert.Equal<Diagnostic>(made.Diagnostics, made.Value.Warnings);
+        Assert.Equal(2, warnings.Raised.Count);
     }
 
     [Fact]
@@ -154,7 +156,7 @@ public sealed class TextTests : IDisposable
         var text = new Text("iiij%", 10, fontPath: Liberation, textAlign: (TextAlign.Left, TextAlign.Bottom), path: arc, positionOnPath: 0.2);
         Assert.Equal(11, text.Faces().Count);
         Assert.Equal(42.36591259638468, text.Faces().Sum(f => f.Area), 1e-9);
-        var box = text.Bounds();
+        var box = text.Bounds().Value;
         Assert.Equal(15.78193213263008, box.Maximum.X, 1e-9);
         Assert.Equal(20.05693017714964, box.Maximum.Y, 1e-6);   // build123d's 19.856, its dots turned apart
     }
@@ -182,11 +184,11 @@ public sealed class TextTests : IDisposable
     {
         string glyf = Path.Combine(_folder, "KerfTestGlyf.ttf");
         var upright = new Text("o", 10, "Kerf Test Glyf", glyf);
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         var italic = new Text("o", 10, "Kerf Test Glyf", glyf, FontStyle.Italic);
         Assert.Equal(upright.Faces().Sum(f => f.Area), italic.Faces().Sum(f => f.Area), 1e-9); // a shear: OCCT's is 3% smaller
-        Assert.True(italic.Bounds().Maximum.X > upright.Bounds().Maximum.X);
-        Assert.Contains("no italic style", Assert.Single(warnings.Messages), StringComparison.Ordinal);
+        Assert.True(italic.Bounds().Value.Maximum.X > upright.Bounds().Value.Maximum.X);
+        Assert.Contains("no italic style", Assert.Single(warnings.Raised.Select(d => d.Message)), StringComparison.Ordinal);
         Assert.Equal(FontStyle.Italic, italic.FontStyle);
         // A family the file hasn't is its first font, as build123d chooses
         Assert.Equal("Kerf Test Glyf", new Text("o", 10, "Another", glyf).FontName);

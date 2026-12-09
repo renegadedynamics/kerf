@@ -178,8 +178,10 @@ plainest cases as the code compiles.
   throws exactly one type for its failure: in the modelling layer `ModelingException`, carrying that result's
   diagnostics. Inside the layer a failure is never found out by catching .NET's own exception types: a step that
   can't be measured throws the layer's failure, which is caught by its type.
-- **Each warning travels with its value by one channel, and reaches a caller once:** a warning a result carries isn't
-  raised to the ambient `Warnings.Capture()` scopes as well; a scope collects what no result carries.
+- **Each warning travels with its value:** a warning is on the result of the operation that raised it and on the object
+  it made (the modelling layer's `ModelShape.Warnings`, decision 60002); a value that can't carry one (a measure, a
+  point, a kernel shape) is never given without it: the warning is thrown as the failure it would otherwise hide
+  (decision 60001).
 - **Callers who want exceptions** use the result's `Value`: it throws `InvalidOperationException` with the first
   error's code and message (a programmer's error, as `Nullable<T>.Value`'s is).
 - **Never catch and continue silently.** The engine's OCCT exceptions-as-statuses are replaced on hot paths and at the

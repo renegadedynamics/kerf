@@ -377,8 +377,8 @@ Sketch arc = new Text("ROUND THE ARC", 6, "Liberation Sans", textAlign: (TextAli
 - The size is the font's em in model units, as in build123d: a capital is about 0.7 of it.
 - Fonts are found by family among those installed for everyone and for you, on Windows, macOS and Linux, or read
   from `fontPath`. build123d's default is Arial; where Arial, or any family asked for, isn't installed, Kerf's own
-  Liberation Sans stands in, which has Arial's widths, with a warning (`Warnings.Capture()`, or `font.substituted` on
-  `Text.Make`'s result). Name `"Liberation Sans"` to get the same text on every machine.
+  Liberation Sans stands in, which has Arial's widths, with a warning, `font.substituted`, on the text (`text.Warnings`)
+  and on `Text.Make`'s result. Name `"Liberation Sans"` to get the same text on every machine.
 - `Text.Make(…)` gives the same as a `Result<Text>`: a character the font has no glyph for fails as
   `font.missing-glyph`, naming it, where build123d draws an empty box; an empty text as `font.text-empty`.
 - A single-stroke engraving font (one whose family starts with "olf " or says "SingleLine") draws its strokes at
@@ -622,7 +622,8 @@ warning `offset.approximated`: where an edge other than a line or an arc bends t
 it's offset to (text drawn out, an ellipse drawn in), the kernel puts a polyline in its place, a thousandth of the
 distance from the curve, so the offset there is up to about that far from its distance (Liberation Sans's S offset by
 0.705, 7e-4). The warning's values `largest`, `distance` and `deflection` give the figures; `Offset` carries it in its
-result, `Offset2D` raises it to `Warnings`.
+result and its object; `Offset2D`, whose kernel shape can't carry it, throws it, as any value that can't carry a
+warning does (section 6).
 
 Pass the part as the first argument (`Fillet(box, edges, r)`): the edges alone don't know which solid they came
 from. **A chamfer can't be longer than the tightest convex arc in a face beside its edges:** on that face
@@ -874,21 +875,21 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   inputs the other way round, then with a fuzzy value of ten times their largest tolerance, then a thousand times, then
   with each crossing near a vertex given a vertex of its own. A retry that passes is the result, with the warning
   `boolean.retried-with-inputs-swapped`, `boolean.retried-with-fuzzy-tolerance` (which names the value) or `boolean.retried-with-separate-crossing-vertices`: in
-  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from `Cut`, `Fuse`, `Intersect` and the
-  operators.
+  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made by them and by the operators
+  (`Warnings`).
   A retry is checked as the first attempt was, at the fuzzy value you asked for (none by default), so a fuzzy value
   that only hides what was wrong doesn't make it a success.
 - **A Boolean whose result's exact edges' tolerance grew far past its inputs' says so** with the warning `boolean.tolerance-grown`
   (kernel decision 2955), naming both tolerances: its faces meet, and its volume and area are sure, only to within it.
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
-  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from the others, as the retries' warnings are.
+  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made (`Warnings`), as the retries' warnings are.
 - **A Boolean that had to be made again to close its faces says so** with the warning `boolean.made-again-closed`
   (kernel decision 7703): its first result's faces had gaps in their boundaries inside a vertex's tolerance that its
   inputs' hadn't, so the kernel made it again with its crossings held apart, up to four ways, each checked and measured,
   which can take a minute on smooth parts. The message counts the gaps and says whether that closed them. A face crossed
   almost tangentially, as a thin band grazing a curved face, is the usual cause; moving it clear, or overlapping it
-  decisively, avoids it. It's in `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from the
-  others.
+  decisively, avoids it. It's in `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made
+  (`Warnings`).
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
   faces then bound no definite solid, and its volume depends on where it's measured from. It's made again first, as
   above, and fails with `kerf.invalid-result` only if nothing closes it; `TryGetInvalid` gives what was made. This is
@@ -901,18 +902,22 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   in about 1,600 over OCCT's test shapes, at a precision far tighter than these use. They are shorthands of
   `part.Measure()`, which returns the mass properties as a `Result` and that failure as a failed one.
 - `part.IsValid` checks any shape, as build123d's `is_valid`. Check what you import.
-- **Each warning reaches you once.** A warning an operation's `Result` carries is in its `Diagnostics` alone. Warnings
-  raised where no result can carry them (the shorthands, `Tessellate`, and an operation that then failed) go to every
-  `Warnings.Capture()` scope open on the flow: `Messages` gives their words, and `Diagnostics` each as a `Diagnostic`
-  with its code and shapes, to tell them apart. Reading both the result and the scope, you see each once.
-  **A result's warnings are on the result:** code that takes an operation's `.Value` (or `TryGetValue`) and drops the
-  result, outside an operation that returns a result of its own, drops its warnings with it; read `Diagnostics` first.
+- **An object carries its warnings.** What an operation warned of is on its `Result` (`Diagnostics`) and on the object
+  it made (`Warnings`), the same warnings; an object made from warned objects carries theirs too, earlier steps first,
+  each once, so the last part of a model says everything its steps warned of. `WarningHistory` gives them as a tree:
+  `Own`, the step's, and `Inputs`, the steps before. A warning names the sub-shapes it was about when it was raised,
+  which a later step may have cut away. A mesh carries its own (`ViewerMesh.Warnings`, `Tessellate`'s result).
+  **A warning with nowhere to go is thrown:** a measure, a point or a kernel shape can't carry one, so where one warns
+  (the volume of a mesh with a triangle turned round), it throws the warning as a `ModelingException`, never a figure
+  given without it.
 
 ```csharp
-using var warnings = Warnings.Capture();
-part.Tessellate(0.005, Angle.FromRadians(0.5));
-foreach (Diagnostic w in warnings.Diagnostics)
+var mesh = part.Tessellate(0.005, Angle.FromRadians(0.5));
+foreach (Diagnostic w in mesh.Diagnostics)
     Console.WriteLine($"{w.Code}: {w.Shapes.Length} shapes");   // mesh.deflection-exceeded: 1 shapes
+var cut = part - hole;
+foreach (Diagnostic w in cut.Warnings)                          // the Boolean's warnings, and part's and hole's
+    Console.WriteLine(w);
 ```
 
 ## 7. Meshing
@@ -962,8 +967,8 @@ var m = result.Value;                                            // Positions, N
   `proven` 1 where a point is proven past the tolerance (the mesh is off) or 0 where the bound alone couldn't confirm
   it within (it may be). A B-spline
   extrusion meshed at 0.001 mm is 0.0107 mm off, and the warning says so. The
-  exports give it in their results' `Diagnostics`; `Triangulate`, `Tessellate` and `TriangulateTree` raise it to
-  `Warnings` (section 6); the kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`.
+  exports give it in their results' `Diagnostics`; `Triangulate` and `TriangulateTree` on their meshes' `Warnings`,
+  `Tessellate` on its result (section 6); the kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`.
 
 ```csharp
 Part rod = new Cylinder(10, 40);
@@ -1260,16 +1265,15 @@ operations run at once:
   There, keep the workstation collector (the default), or try `GCNoAffinitize`.
 - `GCConserveMemory` and a heap mask over part of the processors didn't help.
 
-**Cancellation, warnings and `ParallelVolumes` follow the flow of control,** on a thread and through `await` alike (each
+**Cancellation and `ParallelVolumes` follow the flow of control,** on a thread and through `await` alike (each
 keeps its state in an `AsyncLocal`):
 
-- `using (Cancellation.Use(token)) { … }`, `using (var warnings = Warnings.Capture()) { … }` and
-  `using (ParallelVolumes.Use()) { … }` apply to the code inside: on its thread, after its `await`s, and in the tasks
+- `using (Cancellation.Use(token)) { … }` and `using (ParallelVolumes.Use()) { … }` apply to the code inside: on its thread, after its `await`s, and in the tasks
   and `Parallel` loops it starts. A token passed to an operation overrides the one in force, as `parallelVolumes` does
   the scope's. (`SkipClean`, the ambient switch for the Booleans' clean, is gone in 0.10: a Boolean always cleans, and
   an operation that offers not to takes `Clean` in its options.)
-- Other callers don't see them: two cells computed at once on two threads each collect their own warnings, and one
-  that is cancelled doesn't change the other.
+- Other callers don't see them: one of two cells computed at once on two threads that is cancelled doesn't change the
+  other, and each cell's objects carry their own warnings.
 - A scope collects the warnings of a `Parallel` loop started inside it, from every thread. A cancelled operation in
   a loop's body throws `OperationCanceledException`, which `Parallel` gathers into an `AggregateException`.
 - An `async` method's scopes end with it, even one it never disposed: its caller doesn't see them.

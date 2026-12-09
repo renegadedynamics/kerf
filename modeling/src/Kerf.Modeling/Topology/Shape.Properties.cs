@@ -8,38 +8,18 @@ namespace Kerf.Modeling;
 
 public static partial class ShapeExtensions
 {
-    // Any mesh on the shape is ignored, as it can affect the box, unless the shape has nothing else (faces holding only
-    // triangles, as STL and glTF are read). The tolerance is accepted, as build123d accepts it, but unused.
-    private static BoundingBox BoxOf(Shape shape, bool optimal)
-    {
-        if (shape.IsEmpty)
-            return BoundingBox.Empty;
-        var box = CheckedBoxOf(shape, optimal);
-        if (box.IsKnown)
-            return box.Box;
-        // Measured from a mesh where the box asked fell back (the kernel's decision 2798): a size to within its tolerance,
-        // its note (measurement.box-measured) raised each time it is asked
-        if (box.Kind == ShapeBoxKind.Measured)
-        {
-            Warnings.Note(box.Reason!);
-            return box.Box;
-        }
-        // The kernel's warning measurement.box-fallback, where a face is held by a coarser enclosure (decision 2977), raised
-        // each time the box is asked; a box that isn't finite though no face fell back is the geometry's, and not warned of
-        if (box.Reason is { } reason && reason.TryGetValue("faces", out var faces) && faces > 0)
-            Warnings.Note(reason);
-        var figure = Kerf.Measurement.MeasureOperations.Bounds(shape, optimal).ValueOrFailure();
-        return figure.IsEmpty ? shape.Bounds(optimal: false, useTriangulation: true).ValueOrFailure() : figure;
-    }
+    // The kernel's box (decision 60006) for the layer's own code: its note or warning, where the box was measured or is only
+    // an enclosure, raised into the step asking; a box not known fails the step (measurement.box-unknown). A query with no
+    // step to carry them throws them (decision 60001)
+    private static BoundingBox BoxOf(Shape shape, bool optimal) =>
+        shape.IsEmpty ? BoundingBox.Empty : Failures.Get(shape.Bounds(optimal), () => "bound the shape");
 
     // The box as far as it is known (the kernel's decision 2679), kept with the shape's geometry; by a mesh's triangles where
     // the shape has nothing else to bound, as BoxOf
     private static ShapeBox CheckedBoxOf(Shape shape, bool optimal)
     {
-        if (shape.IsEmpty)
-            return default;
-        var box = Kerf.Measurement.MeasureOperations.CheckedBounds(shape, optimal);
-        return box.TryGetBox(out var known) && known.IsEmpty ? shape.CheckedBounds(optimal: false, useTriangulation: true) : box;
+        // The kernel's, which bounds a shape holding only triangles by them (decision 60006)
+        return shape.IsEmpty ? default : Kerf.Measurement.MeasureOperations.CheckedBounds(shape, optimal);
     }
 
     extension<TSelf>(TSelf self) where TSelf : IShape
@@ -227,7 +207,7 @@ public static partial class ShapeExtensions
 
         private (double, Point3D, Point3D) DistanceToTopo(Shape other)
         {
-            var distance = Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance");
+            var distance = Failures.Get(MeasureOperations.Distance(self.AsShape(), other), () => "distance");
             var nearest = distance.Solutions[0];
             return (distance.Value, nearest.PointOnA, nearest.PointOnB);
         }
@@ -241,7 +221,7 @@ public static partial class ShapeExtensions
             {
                 if (other.IsEmpty)
                     throw new InvalidOperationException("Cannot calculate distance to or from an empty shape");
-                yield return Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
+                yield return Failures.Get(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
             }
         }
 
@@ -262,14 +242,26 @@ public static partial class ShapeExtensions
         // ---- Meshing ----
 
         /// <summary>A triangulated approximation: the vertices and the triangles as index triples into them.</summary>
+        /// <returns>The mesh, with what the mesher warned of (a face further from its surface than the deflection,
+        /// <c>mesh.deflection-exceeded</c>), or the mesher's failure. Before 0.11 it returned the mesh itself and raised its
+        /// warnings into the ambient scope (decision 60002).</returns>
         /// <remarks>Left null, <paramref name="angularDeflection"/> 0.1 radians (about 5.7°).</remarks>
-        public (IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles) Tessellate(double linearDeflection, Angle? angularDeflection = null)
+        /// <exception cref="InvalidOperationException">The shape is empty.</exception>
+        public Result<(IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles)> Tessellate(double linearDeflection, Angle? angularDeflection = null)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Cannot tessellate an empty shape");
+            var shape = self.AsShape();
+            return Failures.Try(() => TessellateCore(shape, linearDeflection, angularDeflection));
+        }
+    }
+
+    private static (IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles) TessellateCore(Shape self, double linearDeflection, Angle? angularDeflection)
+    {
+        {
             // The kernel's mesher leaves the shape alone and hands the meshes back (unit 10L3)
             var options = new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = Angle.FromRadians((angularDeflection?.Radians ?? 0.1)), IsRelative = true, Parallel = true };
-            var mesh = Failures.GetWarnedWithCodes(self.AsShape().Mesh(options), () => "tessellate");
+            var mesh = Failures.Get(self.AsShape().Mesh(options), () => "tessellate");
             var meshes = new Dictionary<Shape, global::Kerf.Meshing.FaceMesh>(ShapeComparer.Same);
             foreach (var faceMesh in mesh.Faces)
                 meshes.TryAdd(faceMesh.Face, faceMesh);
@@ -316,37 +308,29 @@ public static partial class ShapeExtensions
         // ---- Bounding boxes ----
 
         /// <summary>
-        /// The modeling layer's form of the kernel's <c>MeasureOperations.Bounds</c>: the same box, tight unless
-        /// <paramref name="optimal"/> is false, plus the measured fallback and the warnings below; a mesh is bounded only
-        /// for a shape with no geometry to bound, and an empty shape gives the empty box. (One method for both layers
-        /// waits on shapes carrying their own warnings, the unit after R1 that does so.) Where a face's surface couldn't be evaluated where the box reads
-        /// it, the box is measured from a fine mesh of that face (the kernel's decision 2798), a size to within a tolerance,
-        /// and the kernel's note <c>measurement.box-measured</c> is raised (<see cref="Warnings"/>), each time it is asked;
-        /// where it can't be measured (the mesh fails, or can't keep to its deflection) it holds that face by a coarser
-        /// enclosure, and <c>measurement.box-fallback</c> is raised. A figure even where the box isn't known (the whole space,
-        /// ±1e100, or a box larger than the shape): <see cref="CheckedBounds"/> says which.
+        /// The box aligned with the axes holding this object: the kernel's <c>MeasureOperations.Bounds</c> of its shape
+        /// (decision 60006), tight unless <paramref name="optimal"/> is false. Where the box is known, the box; where the box
+        /// asked fell back and was measured from a fine mesh, that box with the note <c>measurement.box-measured</c>; where only
+        /// an enclosure is known, the enclosure with the warning <c>measurement.box-fallback</c>; where no finite box is known
+        /// to hold it, a failure (<c>measurement.box-unknown</c>), never a figure. An empty object's box is empty. Before
+        /// 0.11 this returned the box itself, raised its warnings into the ambient scope, and gave a figure (the whole space,
+        /// ±1e100) where the box wasn't known: read <c>.Bounds().Value</c> where a box is sure to be known.
         /// </summary>
         /// <remarks>Measuring meshes the faces that fell back, once for a shape's geometry (a fraction of a second for a
         /// face, up to seconds for one whose mesh is then refused), and so can be canceled by the ambient cancellation, which
         /// a box read never could before.</remarks>
         /// <exception cref="OperationCanceledException">The ambient operation was canceled while the box was measured.</exception>
-        public BoundingBox Bounds(bool optimal = true) => BoxOf(self.Shape, optimal);
+        public Result<BoundingBox> Bounds(bool optimal = true) =>
+            self.IsEmpty ? Result<BoundingBox>.Success(BoundingBox.Empty) : self.Shape.Bounds(optimal);
 
         /// <summary>
-        /// This shape's box as far as it is known (the kernel's <see cref="ShapeBox"/>, decision 2679), tight unless
-        /// <paramref name="optimal"/> is false: <see cref="ShapeBoxKind.Known"/>, the box <see cref="Bounds"/> gives;
+        /// This object's box as far as it is known: the kernel's <c>MeasureOperations.CheckedBounds</c> of its shape
+        /// (decision 2679): <see cref="ShapeBoxKind.Known"/>, the box <see cref="Bounds"/> gives;
         /// <see cref="ShapeBoxKind.Measured"/>, measured from a fine mesh where the box asked fell back, a size to within its
-        /// <see cref="ShapeBox.Tolerance"/>, which <see cref="Bounds"/> gives with its note (decision 2798); only an
-        /// <see cref="ShapeBoxKind.Enclosure"/>, a finite box holding it but larger by an amount not known (a face held by a
-        /// coarser enclosure than asked); or <see cref="ShapeBoxKind.Unknown"/>, where no finite box is known to hold it (a
-        /// damaged face, a spline continued through a zero of its weight, an unbounded face), with the reason. Its size where
-        /// it isn't known throws (<c>measurement.box-unknown</c>): an unknown box is never a figure.
+        /// <see cref="ShapeBox.Tolerance"/> (decision 2798); only an <see cref="ShapeBoxKind.Enclosure"/>, a finite box holding
+        /// it but larger by an amount not known; or <see cref="ShapeBoxKind.Unknown"/>, where no finite box is known to hold it,
+        /// with the reason. The reason is in the value, for every reader alike. An empty object's box is known and empty.
         /// </summary>
-        /// <remarks>
-        /// Worked out once for the shape's geometry at its placement and kept with it, so a part asked again, or a moved copy
-        /// moved back, isn't bounded again; safe between threads. It raises nothing into <see cref="Warnings"/>: the reason
-        /// is in the value, for every reader alike. An empty shape's box is known and empty.
-        /// </remarks>
         public ShapeBox CheckedBounds(bool optimal = true) => CheckedBoxOf(self.Shape, optimal);
 
         /// <summary>The smallest box in any orientation containing this shape.</summary>

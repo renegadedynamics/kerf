@@ -27,7 +27,7 @@ public class SweepFramesTests
     public void Holes_turn_with_the_outside()
     {
         // A tube: the wall is the difference of two pipes in one frame, so it is the same thickness all along
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         var section = global::Kerf.Construction.ShapeFactory.FromWires(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.5)).Value]).Value], planarOnly: true, fix: true).Value;
         var tube = Sweep(section, Path(), new ModelSweepOptions { Clean = false }).Value.Solids()[0];
         var solid = Sweep(Disc(), Path(), new ModelSweepOptions { Clean = false }).Value.Solids()[0];

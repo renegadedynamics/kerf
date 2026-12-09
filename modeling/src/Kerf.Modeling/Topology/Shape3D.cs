@@ -40,53 +40,54 @@ public static partial class Shape3DExtensions
         /// double, double?, Angle?, Face?, Kerf.Fillets.ChamferOptions?)"/> returns it as a result, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>,
         /// or <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the face isn't this shape's own.
         /// </exception>
-        public Shape Chamfer(double length, double? secondLength, IEnumerable<Edge> edges, Face? face = null, Kerf.Fillets.ChamferOptions? options = null)
-        {
-            var edgeItems = edges.ToList();
-            if (options?.Timeout is { } timeLimit && timeLimit != Timeout.InfiniteTimeSpan
-                && (timeLimit <= TimeSpan.Zero || timeLimit > TimeSpan.FromMilliseconds(uint.MaxValue - 1.0)))
-                throw new ArgumentOutOfRangeException(nameof(options), timeLimit, "A chamfer's time limit must be positive and at most 49 days, or Timeout.InfiniteTimeSpan for none.");
-            // Edges or a face from another copy of the shape have no faces in this one, and the kernel would refuse them anyway
-            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreignEdges)
-                throw foreignEdges;
-            if (face is { } reference && Failures.Foreign(self.Faces().Select(f => (Shape)f), [reference], "face", "to measure the chamfer on") is { } foreignFace)
-                throw foreignFace;
-            if (face is { } onFace)
+        public Shape Chamfer(double length, double? secondLength, IEnumerable<Edge> edges, Face? face = null, Kerf.Fillets.ChamferOptions? options = null) =>
+            Failures.Uncarried(() =>
             {
-                var faceEdges = onFace.Edges();
-                if (edgeItems.Any(e => !faceEdges.Contains(e, ShapeComparer<Edge>.Same)))
-                    throw new ArgumentException("Some edgeItems are not part of the face");
-            }
-            var graph = ShapeGraph.Of(self.AsShape());
-            var distance2 = secondLength is { } l2 && l2 != 0 ? l2 : length;
-            var specs = new List<EdgeChamfer>();
-            foreach (var edge in edgeItems)
-            {
-                Face topoFace;
-                if (face is { } given)
-                    topoFace = given;
-                else
-                    topoFace = (Face)graph.Ancestors(edge, ShapeKind.Face).First();
-                // BRepFilletAPI_MakeChamfer's Add of two distances on the face
-                specs.Add(new EdgeChamfer(edge, length, distance2, ReferenceFace: topoFace));
-            }
-            var kernelOptions = options;
-            var chamfered = self.AsShape().Chamfer(specs, kernelOptions);
-            // A broken result's error already says the chamfer couldn't be built at its length (decision 1985)
-            if (!chamfered.TryGetValue(out var built))
-                throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
-                                        Shape3DExtensions.TooLargeMessage(chamfered.Diagnostics)
-                                        // Run on to a vertex whose faces meet smoothly, where another length is unlikely to help (unit 16D)
-                                        ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.TangentEnd)?.Message
-                                        // An edge it would leave sharp, named (decision 2972)
-                                        ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message
-                                        ?? (chamfered.Diagnostics.Any(d => d.Code == FilletDiagnostics.TimedOut)
-                                            ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its time limit of {Formatting.Number((options ?? Kerf.Fillets.ChamferOptions.Default).Timeout.TotalSeconds)} s; try another length, or a longer limit (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none)."
-                                            : chamfered.TryGetInvalid(out _) ? "" : $"The chamfer with a length of {Formatting.Number(length)} failed; try a smaller length."),
-                                        chamfered);
-            var result = Shape3DExtensions.Make3DResult(built.Shape);
-            return result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s), [self.AsShape()], result));
-        }
+                var edgeItems = edges.ToList();
+                if (options?.Timeout is { } timeLimit && timeLimit != Timeout.InfiniteTimeSpan
+                    && (timeLimit <= TimeSpan.Zero || timeLimit > TimeSpan.FromMilliseconds(uint.MaxValue - 1.0)))
+                    throw new ArgumentOutOfRangeException(nameof(options), timeLimit, "A chamfer's time limit must be positive and at most 49 days, or Timeout.InfiniteTimeSpan for none.");
+                // Edges or a face from another copy of the shape have no faces in this one, and the kernel would refuse them anyway
+                if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreignEdges)
+                    throw foreignEdges;
+                if (face is { } reference && Failures.Foreign(self.Faces().Select(f => (Shape)f), [reference], "face", "to measure the chamfer on") is { } foreignFace)
+                    throw foreignFace;
+                if (face is { } onFace)
+                {
+                    var faceEdges = onFace.Edges();
+                    if (edgeItems.Any(e => !faceEdges.Contains(e, ShapeComparer<Edge>.Same)))
+                        throw new ArgumentException("Some edgeItems are not part of the face");
+                }
+                var graph = ShapeGraph.Of(self.AsShape());
+                var distance2 = secondLength is { } l2 && l2 != 0 ? l2 : length;
+                var specs = new List<EdgeChamfer>();
+                foreach (var edge in edgeItems)
+                {
+                    Face topoFace;
+                    if (face is { } given)
+                        topoFace = given;
+                    else
+                        topoFace = (Face)graph.Ancestors(edge, ShapeKind.Face).First();
+                    // BRepFilletAPI_MakeChamfer's Add of two distances on the face
+                    specs.Add(new EdgeChamfer(edge, length, distance2, ReferenceFace: topoFace));
+                }
+                var kernelOptions = options;
+                var chamfered = self.AsShape().Chamfer(specs, kernelOptions);
+                // A broken result's error already says the chamfer couldn't be built at its length (decision 1985)
+                if (!chamfered.TryGetValue(out var built))
+                    throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
+                                            Shape3DExtensions.TooLargeMessage(chamfered.Diagnostics)
+                                            // Run on to a vertex whose faces meet smoothly, where another length is unlikely to help (unit 16D)
+                                            ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.TangentEnd)?.Message
+                                            // An edge it would leave sharp, named (decision 2972)
+                                            ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message
+                                            ?? (chamfered.Diagnostics.Any(d => d.Code == FilletDiagnostics.TimedOut)
+                                                ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its time limit of {Formatting.Number((options ?? Kerf.Fillets.ChamferOptions.Default).Timeout.TotalSeconds)} s; try another length, or a longer limit (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none)."
+                                                : chamfered.TryGetInvalid(out _) ? "" : $"The chamfer with a length of {Formatting.Number(length)} failed; try a smaller length."),
+                                            chamfered);
+                var result = Shape3DExtensions.Make3DResult(built.Shape);
+                return result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s), [self.AsShape()], result));
+            });
 
         /// <summary>
         /// A prismatic feature, added or subtracted, from profiles (faces, or wires grouped into faces) on an optional basis
@@ -127,48 +128,49 @@ public static partial class Shape3DExtensions
         /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
         /// when an edge isn't this shape's own.
         /// </exception>
-        public Shape Fillet(double radius, IEnumerable<Edge> edges)
-        {
-            var edgeItems = edges.Select(e => e).ToList();
-            // As a chamfer's: said as the selection's fault, not as an argument the kernel refused
-            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
-                throw foreign;
-            var filleted = self.AsShape().Fillet(edgeItems, radius);
-            if (!filleted.TryGetValue(out var built))
+        public Shape Fillet(double radius, IEnumerable<Edge> edges) =>
+            Failures.Uncarried(() =>
             {
-                string details = "";
-                try
+                var edgeItems = edges.Select(e => e).ToList();
+                // As a chamfer's: said as the selection's fault, not as an argument the kernel refused
+                if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
+                    throw foreign;
+                var filleted = self.AsShape().Fillet(edgeItems, radius);
+                if (!filleted.TryGetValue(out var built))
                 {
-                    details = Shape3DExtensions.FilletFailureDetails(filleted.Diagnostics, edgeItems);
+                    string details = "";
+                    try
+                    {
+                        details = Shape3DExtensions.FilletFailureDetails(filleted.Diagnostics, edgeItems);
+                    }
+                    catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
+                    {
+                        // Diagnostics mustn't mask the kernel's failure (nor running out of memory, nor a cancel: decision 1943)
+                    }
+                    // What doesn't fit says so, and with several edgeItems, which of them the algorithm failed on
+                    string message = Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
+                        ? edgeItems.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
+                        // An edge it would leave sharp, named (decision 2972)
+                        : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message is { } notRounded ? notRounded
+                        : $"The fillet with a radius of {Formatting.Number(radius)}{details} failed; try a smaller radius, "
+                          + "or FindMaximumFilletRadius to find the largest that works.";
+                    const string advice = "Try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";
+                    if (filleted.TryGetInvalid(out var invalid))
+                        // A result that isn't valid is described from its own report; one the kernel failed for a reason of its own (its
+                        // edgeItems cross, fillet.self-intersecting) keeps that error and its edgeItems, carrying the shape (decision 2123)
+                        throw filleted.Error!.Code == DiagnosticCode.InvalidResult
+                            ? Failures.Invalid(invalid.Shape, invalid.Shape.Validate(), $"The fillet with a radius of {Formatting.Number(radius)}", advice)
+                            : Failures.Expected(ModelingDiagnostics.FilletFailed, advice, filleted);
+                    // The edgeItems at fault, for a program to show: those of the contours the kernel says failed. Where it names none
+                    // ("there are no suitable edgeItems"), none: that the fillet concerns every edge given doesn't make each at fault, and a
+                    // program would draw innocent edgeItems as failing. Empty means not known which
+                    throw Failures.Expected(ModelingDiagnostics.FilletFailed, message, filleted.Diagnostics, Failures.Failed(filleted.Diagnostics),
+                                            Shape3DExtensions.EdgesAtFault(filleted.Diagnostics));
                 }
-                catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
-                {
-                    // Diagnostics mustn't mask the kernel's failure (nor running out of memory, nor a cancel: decision 1943)
-                }
-                // What doesn't fit says so, and with several edgeItems, which of them the algorithm failed on
-                string message = Shape3DExtensions.TooLargeMessage(filleted.Diagnostics) is { } tooLarge
-                    ? edgeItems.Count > 1 && details.Length > 0 ? $"{tooLarge} It failed{details}." : tooLarge
-                    // An edge it would leave sharp, named (decision 2972)
-                    : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message is { } notRounded ? notRounded
-                    : $"The fillet with a radius of {Formatting.Number(radius)}{details} failed; try a smaller radius, "
-                      + "or FindMaximumFilletRadius to find the largest that works.";
-                const string advice = "Try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";
-                if (filleted.TryGetInvalid(out var invalid))
-                    // A result that isn't valid is described from its own report; one the kernel failed for a reason of its own (its
-                    // edgeItems cross, fillet.self-intersecting) keeps that error and its edgeItems, carrying the shape (decision 2123)
-                    throw filleted.Error!.Code == DiagnosticCode.InvalidResult
-                        ? Failures.Invalid(invalid.Shape, invalid.Shape.Validate(), $"The fillet with a radius of {Formatting.Number(radius)}", advice)
-                        : Failures.Expected(ModelingDiagnostics.FilletFailed, advice, filleted);
-                // The edgeItems at fault, for a program to show: those of the contours the kernel says failed. Where it names none
-                // ("there are no suitable edgeItems"), none: that the fillet concerns every edge given doesn't make each at fault, and a
-                // program would draw innocent edgeItems as failing. Empty means not known which
-                throw Failures.Expected(ModelingDiagnostics.FilletFailed, message, filleted.Diagnostics, Failures.Failed(filleted.Diagnostics),
-                                        Shape3DExtensions.EdgesAtFault(filleted.Diagnostics));
-            }
-            var result = Shape3DExtensions.Make3DResult(built.Shape);
-            return result.MadeBy(ModelHistory.FromAlgorithm(s => built!.History.Modified(s), s => built!.History.Generated(s),
-                                                             [self.AsShape()], result));
-        }
+                var result = Shape3DExtensions.Make3DResult(built.Shape);
+                return result.MadeBy(ModelHistory.FromAlgorithm(s => built!.History.Modified(s), s => built!.History.Generated(s),
+                                                                 [self.AsShape()], result));
+            });
 
         /// <summary>
         /// The largest fillet radius the edgeItems take: for straight edgeItems between planes and circles between planes, cylinders and cones, what the geometry gives, if that can be
@@ -182,20 +184,21 @@ public static partial class Shape3DExtensions
         /// upper bound without trying.
         /// </returns>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
-        public Result<double> FindMaximumFilletRadius(IEnumerable<Edge> edges, double tolerance = 0.1, int maxIterations = 10)
-        {
-            if (!self.IsValid)
-                throw new ArgumentException("Invalid Shape");
-            var edgeItems = edges.Select(e => e).ToList();
-            // No edgeItems is misuse, as for FilletSizeLimit, rather than the kernel's own argument error
-            if (edgeItems.Count == 0)
-                throw new ArgumentException("No edgeItems are given.", nameof(edges));
-            // As Fillet's: the selection's failure, where the kernel refused the argument
-            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
-                return Result<double>.Failure(foreign.Diagnostics);
-            return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems).ValueOrFailure(), r => self.AsShape().Fillet(edgeItems, r).IsSuccess,
-                                             2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.FilletFailed, "fillet radius");
-        }
+        public Result<double> FindMaximumFilletRadius(IEnumerable<Edge> edges, double tolerance = 0.1, int maxIterations = 10) =>
+            Failures.Carrying(() =>
+            {
+                if (!self.IsValid)
+                    throw new ArgumentException("Invalid Shape");
+                var edgeItems = edges.Select(e => e).ToList();
+                // No edgeItems is misuse, as for FilletSizeLimit, rather than the kernel's own argument error
+                if (edgeItems.Count == 0)
+                    throw new ArgumentException("No edgeItems are given.", nameof(edges));
+                // As Fillet's: the selection's failure, where the kernel refused the argument
+                if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
+                    return Result<double>.Failure(foreign.Diagnostics);
+                return Shape3DExtensions.Largest(self.AsShape().FilletRadiusBound(edgeItems).ValueOrFailure(), r => self.AsShape().Fillet(edgeItems, r).IsSuccess,
+                                                 2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.FilletFailed, "fillet radius");
+            });
 
         /// <summary>
         /// The largest chamfer length the edgeItems take, as one length on both faces: what the geometry gives (the tightest convex arc
@@ -211,18 +214,19 @@ public static partial class Shape3DExtensions
         /// upper bound without trying.
         /// </returns>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
-        public Result<double> FindMaximumChamferDistance(IEnumerable<Edge> edges, double tolerance = 0.1, int maxIterations = 10)
-        {
-            if (!self.IsValid)
-                throw new ArgumentException("Invalid Shape");
-            var edgeItems = edges.Select(e => e).ToList();
-            if (edgeItems.Count == 0)
-                throw new ArgumentException("No edgeItems are given.", nameof(edges));
-            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreign)
-                return Result<double>.Failure(foreign.Diagnostics);
-            return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edgeItems).ValueOrFailure(), d => self.AsShape().Chamfer(edgeItems, d).IsSuccess,
-                                             2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.ChamferFailed, "chamfer length");
-        }
+        public Result<double> FindMaximumChamferDistance(IEnumerable<Edge> edges, double tolerance = 0.1, int maxIterations = 10) =>
+            Failures.Carrying(() =>
+            {
+                if (!self.IsValid)
+                    throw new ArgumentException("Invalid Shape");
+                var edgeItems = edges.Select(e => e).ToList();
+                if (edgeItems.Count == 0)
+                    throw new ArgumentException("No edgeItems are given.", nameof(edges));
+                if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreign)
+                    return Result<double>.Failure(foreign.Diagnostics);
+                return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edgeItems).ValueOrFailure(), d => self.AsShape().Chamfer(edgeItems, d).IsSuccess,
+                                                 2 * self.BoxWithWarnings().Diagonal, tolerance, maxIterations, ModelingDiagnostics.ChamferFailed, "chamfer length");
+            });
 
         /// <summary>
         /// This shape shelled to a <paramref name="thickness"/> (positive outwards, negative inwards), the given faces removed to
@@ -235,74 +239,75 @@ public static partial class Shape3DExtensions
         /// <exception cref="ModelingException">The shell can't be built (<see cref="ModelingDiagnostics.OffsetFailed"/>, or the
         /// kernel's <c>offset.too-large</c> or <c>offset.faces-meet</c>, saying what fits); or a face isn't this shape's own
         /// (<see cref="ModelingDiagnostics.ForeignSelection"/>).</exception>
-        public Shape Hollow(IEnumerable<Face>? faces, double thickness, double tolerance = 0.0001, JoinKind kind = JoinKind.Arc)
-        {
-            // Nothing to hollow, or a thickness that isn't one, is misuse, checked before any geometry
-            self.NeedsGeometry("shell to hollow");
-            if (!double.IsFinite(thickness) || thickness == 0)
-                throw new ArgumentOutOfRangeException(nameof(thickness), thickness, "A hollow's thickness must be a non-zero number.");
-            var faceList = faces?.ToList() ?? [];
-            if (kind is not (JoinKind.Arc or JoinKind.Intersection))
-                throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection.");
-            var join = kind == JoinKind.Arc ? JoinKind.Arc : JoinKind.Intersection;
-            // As Offset's openings: the selection's failure, where the kernel refused the argument
-            if (Failures.Foreign(self.Faces().Select(f => (Shape)f), faceList, "face", "to leave open") is { } foreign)
-                throw foreign;
-            // BRepOffsetAPI_MakeThickSolid by join (the skin, the only mode it builds), with intersections. An object holds its
-            // solid in a compound, whose thick solid with no openings the kernel's check reads as "from a solid it made a
-            // Shell": the one solid itself is hollowed, as a bare solid always was
-            var options = new OffsetOptions { Tolerance = tolerance, IntersectAllFaces = true, Join = join };
-            var target = self.AsShape();
-            var solids = self.Solids();
-            // Only solids are hollowed: a part holding loose faces, shells or curves beside them would lose them without a word
-            if (target.Type != ShapeKind.Solid && solids.Count > 0 && TopoUtil.TopLevelShapes(TopoUtil.Downcast(target)).Any(t => t.Type != ShapeKind.Solid))
-                throw Failures.MixedDimensions("hollow", target);
-            // An opening that is no solid's face (a loose face's) would open nothing
-            var solidFaces = new HashSet<Shape>(solids.SelectMany(solid => solid.Faces()).Select(f => (Shape)f), ShapeComparer.Same);
-            Shape[] stray = [.. faceList.Where(f => !solidFaces.Contains(f)).Select(f => (Shape)f)];
-            if (stray.Length > 0)
-                throw Failures.Expected(ModelingDiagnostics.ForeignSelection,
-                    stray.Length == 1 ? "The face to leave open isn't a face of any of the shape's solids, so it would open nothing."
-                                      : $"{stray.Length} of the faces to leave open aren't faces of any of the shape's solids, so they would open nothing.",
-                    shapes: stray);
-            if (target.Type != ShapeKind.Solid && solids.Count > 1)
+        public Shape Hollow(IEnumerable<Face>? faces, double thickness, double tolerance = 0.0001, JoinKind kind = JoinKind.Arc) =>
+            Failures.Uncarried(() =>
             {
-                // A part of several solids: each hollowed as it would be alone, with its own openings, the results together
-                var hollowed = solids.Select(solid => (Shape)solid.Hollow(faceList.Where(f => solid.Faces().Any(o => o.IsSame(f))), thickness, tolerance, kind)).ToList();
-                return TopoUtil.MakeCompoundOf(hollowed);
-            }
-            if (target.Type != ShapeKind.Solid && solids.Count == 1)
-                target = solids[0];
-            // A tapered extrusion is shelled exactly, its other side its own sides moved, with no 3D offset (decision 2940);
-            // any other solid as it always was
-            if (TaperHollow.Shell((Solid)target, faceList, thickness, join) is { } exact)
-                return exact;
-            var made = ThickSolid(target, faceList, thickness, options, "The hollow solid");
-            if (made.TryGetInvalid(out _))
-                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made);
-            if (made.IsFailure && PassedACentre(made))
-                throw Failures.Failed(made.Diagnostics);
-            // OCCT can report success and still hand back a null shape
-            if (!made.TryGetValue(out var thick) || thick.Shape.IsDefault)
-            {
-                // The kernel made nothing, or only "couldn't be built": where a round face would be moved past its centre, say so,
-                // with the most that fits as the limit (Kerf's own, from the face's radius)
-                if (Shape3DExtensions.PastACentre(self.AsShape(), thickness) is { } past)
-                    throw Failures.Failed([past, .. made.IsFailure ? made.Diagnostics : []]);
-                throw made.IsFailure
-                    ? Failures.Expected(ModelingDiagnostics.OffsetFailed, OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made)
-                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, "The hollow solid couldn't be built: the kernel made no shape. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."));
-            }
-            var shellShape = thick.Shape;
-            if (faceList.Count > 0)
-                return Refereed(target, shellShape, thickness, join, faceList, tolerance);
-            // With no faces removed, make a watertight solid of the two shells
-            var shell1 = (shellShape).Shells()[0];
-            var shell2 = target.Shells()[0];
-            // The first can be the outer or inner shell depending on the thickness's sign
-            var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [shell1, shell2] : [shell2, shell1], checkResult: false), () => "solid");
-            return Refereed(target, Failures.Valid(solid.Fix(), "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, tolerance);
-        }
+                // Nothing to hollow, or a thickness that isn't one, is misuse, checked before any geometry
+                self.NeedsGeometry("shell to hollow");
+                if (!double.IsFinite(thickness) || thickness == 0)
+                    throw new ArgumentOutOfRangeException(nameof(thickness), thickness, "A hollow's thickness must be a non-zero number.");
+                var faceList = faces?.ToList() ?? [];
+                if (kind is not (JoinKind.Arc or JoinKind.Intersection))
+                    throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection.");
+                var join = kind == JoinKind.Arc ? JoinKind.Arc : JoinKind.Intersection;
+                // As Offset's openings: the selection's failure, where the kernel refused the argument
+                if (Failures.Foreign(self.Faces().Select(f => (Shape)f), faceList, "face", "to leave open") is { } foreign)
+                    throw foreign;
+                // BRepOffsetAPI_MakeThickSolid by join (the skin, the only mode it builds), with intersections. An object holds its
+                // solid in a compound, whose thick solid with no openings the kernel's check reads as "from a solid it made a
+                // Shell": the one solid itself is hollowed, as a bare solid always was
+                var options = new OffsetOptions { Tolerance = tolerance, IntersectAllFaces = true, Join = join };
+                var target = self.AsShape();
+                var solids = self.Solids();
+                // Only solids are hollowed: a part holding loose faces, shells or curves beside them would lose them without a word
+                if (target.Type != ShapeKind.Solid && solids.Count > 0 && TopoUtil.TopLevelShapes(TopoUtil.Downcast(target)).Any(t => t.Type != ShapeKind.Solid))
+                    throw Failures.MixedDimensions("hollow", target);
+                // An opening that is no solid's face (a loose face's) would open nothing
+                var solidFaces = new HashSet<Shape>(solids.SelectMany(solid => solid.Faces()).Select(f => (Shape)f), ShapeComparer.Same);
+                Shape[] stray = [.. faceList.Where(f => !solidFaces.Contains(f)).Select(f => (Shape)f)];
+                if (stray.Length > 0)
+                    throw Failures.Expected(ModelingDiagnostics.ForeignSelection,
+                        stray.Length == 1 ? "The face to leave open isn't a face of any of the shape's solids, so it would open nothing."
+                                          : $"{stray.Length} of the faces to leave open aren't faces of any of the shape's solids, so they would open nothing.",
+                        shapes: stray);
+                if (target.Type != ShapeKind.Solid && solids.Count > 1)
+                {
+                    // A part of several solids: each hollowed as it would be alone, with its own openings, the results together
+                    var hollowed = solids.Select(solid => (Shape)solid.Hollow(faceList.Where(f => solid.Faces().Any(o => o.IsSame(f))), thickness, tolerance, kind)).ToList();
+                    return TopoUtil.MakeCompoundOf(hollowed);
+                }
+                if (target.Type != ShapeKind.Solid && solids.Count == 1)
+                    target = solids[0];
+                // A tapered extrusion is shelled exactly, its other side its own sides moved, with no 3D offset (decision 2940);
+                // any other solid as it always was
+                if (TaperHollow.Shell((Solid)target, faceList, thickness, join) is { } exact)
+                    return exact;
+                var made = ThickSolid(target, faceList, thickness, options, "The hollow solid");
+                if (made.TryGetInvalid(out _))
+                    throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made);
+                if (made.IsFailure && PassedACentre(made))
+                    throw Failures.Failed(made.Diagnostics);
+                // OCCT can report success and still hand back a null shape
+                if (!made.TryGetValue(out var thick) || thick.Shape.IsDefault)
+                {
+                    // The kernel made nothing, or only "couldn't be built": where a round face would be moved past its centre, say so,
+                    // with the most that fits as the limit (Kerf's own, from the face's radius)
+                    if (Shape3DExtensions.PastACentre(self.AsShape(), thickness) is { } past)
+                        throw Failures.Failed([past, .. made.IsFailure ? made.Diagnostics : []]);
+                    throw made.IsFailure
+                        ? Failures.Expected(ModelingDiagnostics.OffsetFailed, OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made)
+                        : Failures.Expected(ModelingDiagnostics.OffsetFailed, "The hollow solid couldn't be built: the kernel made no shape. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."));
+                }
+                var shellShape = thick.Shape;
+                if (faceList.Count > 0)
+                    return Refereed(target, shellShape, thickness, join, faceList, tolerance);
+                // With no faces removed, make a watertight solid of the two shells
+                var shell1 = (shellShape).Shells()[0];
+                var shell2 = target.Shells()[0];
+                // The first can be the outer or inner shell depending on the thickness's sign
+                var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [shell1, shell2] : [shell2, shell1], checkResult: false), () => "solid");
+                return Refereed(target, Failures.Valid(solid.Fix(), "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, tolerance);
+            });
 
         /// <summary>Whether a point is inside the solid (or on its surface) within a tolerance.</summary>
         /// <exception cref="ModelingException">It couldn't be decided (<see cref="MeasurementDiagnostics.ClassificationUnknown"/>):
@@ -437,7 +442,7 @@ public static partial class Shape3DExtensions
                                      });
         if (made.IsSuccess)
             foreach (var warning in made.Diagnostics)
-                Warnings.Warn(warning);
+                WarningLog.Raise(warning);
         return made;
     }
 

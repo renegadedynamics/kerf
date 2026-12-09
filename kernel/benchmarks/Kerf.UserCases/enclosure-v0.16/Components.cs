@@ -191,7 +191,7 @@ public static partial class Bumper
     public static Protrusion Protrusion() => new(
         Stern: BodyTopZ() + P.BUMPER_T + P.BUMPER_CLR - P.SHAFT_D / 2,
         Under: P.CLAMP_BOTTOM - P.SHAFT_D / 2,
-        WidthOverBumpers: Off(ArchHull(), P.WALL + P.BUMPER_T + P.BUMPER_CLR).Bounds().Size.X);
+        WidthOverBumpers: Off(ArchHull(), P.WALL + P.BUMPER_T + P.BUMPER_CLR).Bounds().Value.Size.X);
 
     // ---------------------------------------------------------------- outputs
 
@@ -205,7 +205,7 @@ public static partial class Bumper
         else if (name == "saddle")
             part = Placement.Rotation(Angle.FromDegrees(180), Angle.FromDegrees(0), Angle.FromDegrees(0)) * part;   // plate face down
         // the boot and its tower print together: both placed by the tower, which surrounds the boot
-        var bb = (name is "boot" or "boot_tower" ? Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * BootTower() : part).Bounds();
+        var bb = (name is "boot" or "boot_tower" ? Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * BootTower() : part).Bounds().Value;
         return Placement.Translation(-bb.Center.X, -bb.Center.Y, -bb.Minimum.Z) * part;
     }
 

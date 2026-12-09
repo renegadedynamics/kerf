@@ -194,7 +194,12 @@ internal sealed class HistoryLog : IDisposable
     internal void Bring(IShape? input)
     {
         if (input is ModelShape model)
+        {
+            // Taken in by the step running, so what it makes carries the object's warnings among its inputs' (decision
+            // 60002), though the operation was given its kernel shape
+            model.TakeIn();
             (_inputs ??= []).Add(model);
+        }
     }
 
     /// <summary>Notes the objects among the operation's inputs (see <see cref="Bring(IShape?)"/>).</summary>

@@ -33,7 +33,7 @@ public static partial class Shape2DExtensions
             {
                 sum = ShellExtensions.MakeFromFaces(faces.ToList(), Constants.Tolerance);
             }
-            catch (Exception e) when (Failures.IsKernelFailure(e) || e is ArgumentException or InvalidOperationException)
+            catch (Exception e) when (Failures.IsFailure(e) || e is ArgumentException or InvalidOperationException)
             {
                 throw new ArgumentException(
                     "Unable to sew faces into a single connected Shell - faces must meet along shared edges, "
@@ -329,6 +329,6 @@ public static class Shape2DOperations
         /// <summary>
         /// The face or shell offset along its own normals (see <see cref="IShape2D"/>): a positive amount follows the normal.
         /// </summary>
-        public T Offset(double amount) => TopoUtil.Rewrap(shape, shape.OffsetCore(amount));
+        public T Offset(double amount) => Failures.Step(() => TopoUtil.Rewrap(shape, shape.OffsetCore(amount)));
     }
 }

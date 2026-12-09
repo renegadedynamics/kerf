@@ -383,7 +383,7 @@ internal static partial class TopoUtil
     {
         // BoolOp checks what comes out of the clean, once
         var o = options is null ? Unsimplified : options with { Simplify = false, CheckResult = false };
-        return operation switch
+        var result = operation switch
         {
             BooleanKind.Fuse => BooleanOperations.Fuse(args, tools, o),
             BooleanKind.Cut => BooleanOperations.Cut(args, tools, o),
@@ -392,6 +392,11 @@ internal static partial class TopoUtil
             BooleanKind.Split => BooleanOperations.Split(args, tools, o),
             _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };
+        // The kernel's boolean.empty-result restates the value: the layer gives an empty result as what it is (a typed zero,
+        // an empty list, "these don't meet"), so it is read as the value says it, not raised (decision 60003)
+        return result.TryGetValue(out var built) && result.Diagnostics.Any(d => d.Code == BooleanDiagnostics.EmptyResult)
+            ? Result<ShapeWithHistory<Shape>>.Success(built, [.. result.Diagnostics.Where(d => d.Code != BooleanDiagnostics.EmptyResult)])
+            : result;
     }
 
     private static readonly BooleanOptions Unsimplified = new() { Simplify = false, SectionCurvesOnFaces = false, CheckResult = false };

@@ -31,7 +31,7 @@ public class ShapeBoxTests
     private static void AssertUnknownThrown(Func<BoundingBox> read)
     {
         var e = Assert.ThrowsAny<InvalidOperationException>(() => read());
-        Diagnostic d = Diagnostic.FromException(e);
+        Diagnostic d = Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(e);
         Assert.Equal(MeasurementDiagnostics.BoxUnknown, d.Code);
         Assert.True(d.IsError);
         Assert.Contains("isn't known", d.Message, StringComparison.Ordinal);

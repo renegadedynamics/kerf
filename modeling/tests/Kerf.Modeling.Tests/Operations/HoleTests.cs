@@ -39,10 +39,10 @@ public class HoleTests
     // A success with no warnings, its volume as worked. Kernel decision 7703's word that the cut was made again to close its
     // faces' gaps says only that it took longer: a tilted hole at a step's edge or a tube's bore has a crossing in a vertex's
     // tolerance, which the kernel closes
-    private static Part Cut(Result<Part> result, double volume, double relative = 1e-7)
+    private static Part Cut(Result<Part> result, double volume, double relative = 1e-7, DiagnosticCode? alsoWarned = null)
     {
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error!.Message : "");
-        Assert.Empty(result.Diagnostics.Where(static d => d.Code != BooleanDiagnostics.MadeAgainClosed));
+        Assert.Empty(result.Diagnostics.Where(d => d.Code != BooleanDiagnostics.MadeAgainClosed && d.Code != alsoWarned));
         Near(volume, result.Value.Volume, relative);
         Assert.True(result.Value.IsValid);
         return result.Value;
@@ -551,7 +551,9 @@ public class HoleTests
             var w = Math.Sqrt(9 - z * z);
             return 2 * (Math.Sqrt(Math.Pow(10 + w, 2) - y * y) - Math.Sqrt(Math.Pow(10 - w, 2) - y * y));
         }, 0, 1);
-        Cut(CutHole(torus, [At(13, 0, 0, zx: 1, zz: 0)], 1), 180 * Math.PI * Math.PI - removed, 1e-6);
+        // The cut on the torus is kept uncleaned, as cleaning would make it invalid: the warning is the result's since unit
+        // ERR (decision 60003), where it went to the ambient scope alone
+        Cut(CutHole(torus, [At(13, 0, 0, zx: 1, zz: 0)], 1), 180 * Math.PI * Math.PI - removed, 1e-6, ModelingDiagnostics.NotCleaned);
         // Tilted 30 degrees, the tube stands behind the start plane inside the outline, and on a torus what lies between them
         // can't be told soundly (a line can cross it four times): refused
         Fails(CutHole(torus, [At(13, 0, 0, zx: Cos30, zz: 0.5)], 1), "starts on a toroidal face");

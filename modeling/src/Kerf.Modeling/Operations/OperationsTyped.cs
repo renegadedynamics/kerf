@@ -6,31 +6,31 @@ namespace Kerf.Modeling;
 public static partial class Operations
 {
     /// <summary>The part mirrored about a plane (by default Frame3D.XZ).</summary>
-    public static Part Mirror(Part shape, Frame3D? about = null) => MirrorCore([(Shape)shape], [shape], about).As<Part>();
+    public static Part Mirror(Part shape, Frame3D? about = null) => Failures.Step(() => MirrorCore([(Shape)shape], [shape], about).As<Part>());
 
     /// <summary>The sketch mirrored about a plane (by default Frame3D.XZ).</summary>
-    public static Sketch Mirror(Sketch shape, Frame3D? about = null) => MirrorCore([(Shape)shape], [shape], about).As<Sketch>();
+    public static Sketch Mirror(Sketch shape, Frame3D? about = null) => Failures.Step(() => MirrorCore([(Shape)shape], [shape], about).As<Sketch>());
 
     /// <summary>The curve mirrored about a plane (by default Frame3D.XZ).</summary>
-    public static Curve Mirror(Curve shape, Frame3D? about = null) => MirrorCore([(Shape)shape], [shape], about).As<Curve>();
+    public static Curve Mirror(Curve shape, Frame3D? about = null) => Failures.Step(() => MirrorCore([(Shape)shape], [shape], about).As<Curve>());
 
     /// <summary>The part scaled by a factor about <paramref name="center"/> or, by default, its placement.</summary>
-    public static Part Scale(Part shape, double by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Part>();
+    public static Part Scale(Part shape, double by, Point3D? center = null) => Failures.Step(() => Scale([(Shape)shape], by, center).As<Part>());
 
     /// <summary>The sketch scaled by a factor about <paramref name="center"/> or, by default, its placement.</summary>
-    public static Sketch Scale(Sketch shape, double by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Sketch>();
+    public static Sketch Scale(Sketch shape, double by, Point3D? center = null) => Failures.Step(() => Scale([(Shape)shape], by, center).As<Sketch>());
 
     /// <summary>The curve scaled by a factor about <paramref name="center"/> or, by default, its placement.</summary>
-    public static Curve Scale(Curve shape, double by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Curve>();
+    public static Curve Scale(Curve shape, double by, Point3D? center = null) => Failures.Step(() => Scale([(Shape)shape], by, center).As<Curve>());
 
     /// <summary>The part scaled by a factor along each axis.</summary>
-    public static Part Scale(Part shape, Vector3D by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Part>();
+    public static Part Scale(Part shape, Vector3D by, Point3D? center = null) => Failures.Step(() => Scale([(Shape)shape], by, center).As<Part>());
 
     /// <summary>The sketch scaled by a factor along each axis.</summary>
-    public static Sketch Scale(Sketch shape, Vector3D by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Sketch>();
+    public static Sketch Scale(Sketch shape, Vector3D by, Point3D? center = null) => Failures.Step(() => Scale([(Shape)shape], by, center).As<Sketch>());
 
     /// <summary>The curve scaled by a factor along each axis.</summary>
-    public static Curve Scale(Curve shape, Vector3D by, Point3D? center = null) => Scale([(Shape)shape], by, center).As<Curve>();
+    public static Curve Scale(Curve shape, Vector3D by, Point3D? center = null) => Failures.Step(() => Scale([(Shape)shape], by, center).As<Curve>());
 
     /// <summary>The part split by a plane (by default Frame3D.XZ), keeping the pieces <paramref name="keep"/> says.</summary>
     public static Result<Part> Split(Part shape, Frame3D? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)shape], bisectBy, keep).Narrowed<Part>();

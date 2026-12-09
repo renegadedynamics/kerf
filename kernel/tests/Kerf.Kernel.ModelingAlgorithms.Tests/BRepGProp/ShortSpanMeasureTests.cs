@@ -209,7 +209,7 @@ public class ShortSpanMeasureTests
         {
             measured = measure();
         }
-        catch (ArithmeticException e) when (Diagnostic.FromException(e).Code == MeasurementDiagnostics.AccuracyUnconfirmed)
+        catch (ArithmeticException e) when (Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(e).Code == MeasurementDiagnostics.AccuracyUnconfirmed)
         {
             return;
         }

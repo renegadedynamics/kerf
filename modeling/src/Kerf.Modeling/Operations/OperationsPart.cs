@@ -158,16 +158,9 @@ public static partial class Operations
         // Only the direction is read, so a face's centre of mass isn't worked out
         var normals = new List<Direction3D>();
         foreach (var face in faces)
-        {
-            try
-            {
+            // A non-planar face has no normal
+            if (face.TryGetPlane(out _))
                 normals.Add(FrameExtensions.NormalOf(face));
-            }
-            catch (ArgumentException e) when (!Diagnostic.IsKernelFailure(e))
-            {
-                // A non-planar face
-            }
-        }
 
         if (dir is { } direction)
             // Override in the provided direction

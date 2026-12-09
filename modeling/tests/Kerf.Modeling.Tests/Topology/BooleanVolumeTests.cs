@@ -17,7 +17,7 @@ public class BooleanVolumeTests
 
     private static (Shape Part, Shape Tool) Thread() => BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0);
 
-    private static DiagnosticCode? Raised(WarningScope warnings, DiagnosticCode code) =>
+    private static DiagnosticCode? Raised(WarningLog.Collector warnings, DiagnosticCode code) =>
         warnings.Raised.Select(r => r.Code).FirstOrDefault(c => c == code);
 
     // The check measures against the result's own tolerance, so a clean that raised it could pass a wrong result: a cut of equal
@@ -73,21 +73,20 @@ public class BooleanVolumeTests
         Assert.NotNull(BooleanVolumes.Check(global::Kerf.Booleans.BooleanKind.Cut, [cylinder], [tool], cleaned, 0));
 
         var history = new ModelHistory([cylinder], [tool]);
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         (Shape result, _, Diagnostic? wrong) = ShapeExtensions.Checked(BooleanKind.Cut, [cylinder], [tool], null, cleaned, history, made, history, made: true, proved: true);
         Assert.Null(wrong);
         Assert.True(result.IsSame(made));
         Assert.Single(warnings.Raised);
         // With a code of its own (Swarf's request 14), and still not one for a result's diagnostics
-        Assert.Equal(ModelingDiagnostics.NotCleaned, Assert.Single(warnings.Diagnostics).Code);
-        Assert.Null(warnings.Raised[0].Code);
+        Assert.Equal(ModelingDiagnostics.NotCleaned, Assert.Single(warnings.Raised).Code);
     }
 
     [Fact]
     public void A_cut_with_a_solid_inside_out_is_made_again_with_a_fuzzy_value()
     {
         (Shape part, Shape tool) = Thread();
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         Shape cut = part.Cut(tool);
         Assert.Equal(ThreadCut, Assert.Single(cut.Solids()).Volume, 3);
         Assert.NotNull(Raised(warnings, BooleanDiagnostics.RetriedWithFuzzyTolerance));
@@ -97,7 +96,7 @@ public class BooleanVolumeTests
     public void An_empty_common_inside_the_faces_is_made_again_with_a_fuzzy_value()
     {
         (Shape part, Shape tool) = Thread();
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         Assert.Equal(ThreadCommon, part.Intersect(tool).Sum(s => s.Volume), 3);
         Assert.NotNull(Raised(warnings, BooleanDiagnostics.RetriedWithFuzzyTolerance));
     }
@@ -123,7 +122,7 @@ public class BooleanVolumeTests
     {
         // OCCT #1643
         (Shape body, Shape lip) = BooleanIssueShapes.Lofts();
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         Shape common = ShapeExtensions.BoolOp([body], [lip], BooleanKind.Common);
         Assert.True(common.Volume > 0.5 * Math.Min(body.Volume, lip.Volume));
         Assert.NotNull(Raised(warnings, BooleanDiagnostics.RetriedWithInputsSwapped));
@@ -133,7 +132,7 @@ public class BooleanVolumeTests
     public void A_good_Boolean_raises_no_warning_of_a_second_attempt()
     {
         (Shape part, Shape tool) = BooleanIssueShapes.Thread(7.5, 0.7, 1.65, 2.0, 20.0, 15.0);
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         Assert.True(part.Cut(tool).Volume < part.Volume);
         Assert.Empty(warnings.Raised);
     }

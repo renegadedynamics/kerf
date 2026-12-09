@@ -135,14 +135,38 @@ public static class MeasureOperations
         /// A box aligned with the axes containing the shape: tight by default (OCCT's <c>BRepBndLib::AddOptimal</c>), loose
         /// and faster when <paramref name="optimal"/> is false (<c>BRepBndLib::Add</c>), enlarged by the shape's tolerances
         /// either way. Before 0.11 the default was the loose box.
-        /// A stored mesh is used where a face or edge has one only with <paramref name="useTriangulation"/>; a shape
-        /// with nothing to bound gives the empty box.
+        /// A stored mesh is used where a face or edge has one only with <paramref name="useTriangulation"/>, or where the
+        /// shape has nothing else to bound (faces holding only triangles, as STL and glTF are read); a shape with nothing to
+        /// bound gives the empty box.
         /// </summary>
-        /// <returns>The box, an approximation kept past its tolerance on the way its warning (decision 2797); before 0.11 such
-        /// an approximation threw (decision 42001).</returns>
+        /// <returns>
+        /// The box <see cref="CheckedBounds"/> works out (decision 60006): where it is known, the box, to the bit; where the
+        /// box asked fell back and was measured from a fine mesh (decision 2798), that box, a size to within its tolerance,
+        /// with the note <see cref="MeasurementDiagnostics.BoxMeasured"/>; where only an enclosure is known (a face held by a
+        /// coarser enclosure than asked, decision 2977, or a tight box that isn't finite where the loose one is), the
+        /// enclosure, with the warning <see cref="MeasurementDiagnostics.BoxFallback"/> saying why. Where no finite box is
+        /// known to hold the shape (a face on a whole plane, a spline continued through a zero of its weight, a fit kept past
+        /// its tolerance on the way) it fails with <see cref="MeasurementDiagnostics.BoxUnknown"/>, saying why: an unknown
+        /// box is never a figure. Before 0.11 such a box was the whole space, ±1e100, or a fit kept past its tolerance its
+        /// warning, and Kerf.Modeling's own <c>Bounds</c> gave the measured box and the fallback's warnings (one method for
+        /// both layers since unit ERR).
+        /// </returns>
+        /// <remarks>Measuring meshes the faces that fell back, once for a shape's geometry (a fraction of a second for a
+        /// face, up to seconds for one whose mesh is then refused), and so can be canceled by the ambient cancellation.</remarks>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public Result<BoundingBox> Bounds(bool optimal = true, bool useTriangulation = false) =>
-            ExpectedFailures.Run((shape, optimal, useTriangulation), static a => a.shape.BoundsOrThrow(a.optimal, a.useTriangulation));
+        /// <exception cref="OperationCanceledException">The ambient operation was canceled while the box was measured.</exception>
+        public Result<BoundingBox> Bounds(bool optimal = true, bool useTriangulation = false)
+        {
+            ShapeBox box = shape.CheckedBounds(optimal, useTriangulation);
+            return box.Kind switch
+            {
+                ShapeBoxKind.Known => Result<BoundingBox>.Success(box.Box),
+                ShapeBoxKind.Measured => Result<BoundingBox>.Success(box.Box, [box.Reason!]),
+                ShapeBoxKind.Enclosure => Result<BoundingBox>.Success(box.Enclosure, [box.Reason!]),
+                _ => Result<BoundingBox>.Failure(Diagnostic.Error(MeasurementDiagnostics.BoxUnknown,
+                    $"The shape's box isn't known: {box.Reason!.Message}")),
+            };
+        }
 
         // The throwing form, for the engine's own callers (decision 42001)
         internal BoundingBox BoundsOrThrow(bool optimal = true, bool useTriangulation = false)
@@ -192,8 +216,16 @@ public static class MeasureOperations
         /// asked falls back; a cancellation inside it keeps nothing.
         /// </remarks>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public ShapeBox CheckedBounds(bool optimal = true, bool useTriangulation = false) =>
-            ShapeBoxes.Of(NotNull(shape.AsShape()), optimal, useTriangulation);
+        public ShapeBox CheckedBounds(bool optimal = true, bool useTriangulation = false)
+        {
+            Shape s = NotNull(shape.AsShape());
+            ShapeBox box = ShapeBoxes.Of(s, optimal, useTriangulation);
+            // A shape with nothing to bound but its stored meshes (faces holding only triangles, as STL and glTF are read)
+            // is bounded by its triangles, as Kerf.Modeling bounded it before unit ERR (decision 60006)
+            return !useTriangulation && box.TryGetBox(out BoundingBox known) && known.IsEmpty
+                ? ShapeBoxes.Of(s, optimal: false, useTriangulation: true)
+                : box;
+        }
 
         /// <summary>
         /// A box in the orientation that fits the shape (OCCT's <c>BRepBndLib::AddOBB</c>): from the shape's points

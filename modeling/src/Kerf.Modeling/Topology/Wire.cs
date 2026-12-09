@@ -190,34 +190,35 @@ public static partial class WireExtensions
         /// This planar wire with the given corners chamfered: <paramref name="distance"/> along the first edge at each corner
         /// (along <paramref name="edge"/> if given) and <paramref name="secondDistance"/> along the other.
         /// </summary>
-        public Wire Chamfer2D(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null)
-        {
-            if (self.IsEmpty)
-                throw new InvalidOperationException("Can't chamfer empty wire");
-            var unchamfered = TopoUtil.MakeFaceFromWires(self, checkResult: false);
-            var graph = ShapeGraph.Of(unchamfered);
-            var corners = new List<(Edge, Edge)>();
-            foreach (var v in vertices)
+        public Wire Chamfer2D(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null) =>
+            Failures.Uncarried(() =>
             {
-                if (v.IsEmpty)
-                    continue;
-                var list = graph.Ancestors(v, ShapeKind.Edge);
-                var pair = ((Edge)list.First(), (Edge)list.Last());
-                var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, pair);
-                if (!edge1.IsEmpty && !edge2.IsEmpty)
-                    corners.Add((edge1, edge2));
-            }
-            var built = Failures.Get(unchamfered.Chamfer2D(corners, distance, secondDistance, checkResult: false), () => "2D chamfer");
-            var chamfered = built.Shape;
-            // The chamfered face shares the wire's other edges, which ShapeFix leaves untouched (it edits in a working
-            // overlay)
-            var fixedShape = TopoUtil.Downcast(TopoUtil.Fix(chamfered));
-            if (!fixedShape.IsFace())
-                throw new InvalidOperationException("An internal error occured creating the chamfer");
-            var result = ((Face)fixedShape).OuterWire().ValueOrFailure();
-            // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
-            return (Wire)result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), _ => [], [self], result));
-        }
+                if (self.IsEmpty)
+                    throw new InvalidOperationException("Can't chamfer empty wire");
+                var unchamfered = TopoUtil.MakeFaceFromWires(self, checkResult: false);
+                var graph = ShapeGraph.Of(unchamfered);
+                var corners = new List<(Edge, Edge)>();
+                foreach (var v in vertices)
+                {
+                    if (v.IsEmpty)
+                        continue;
+                    var list = graph.Ancestors(v, ShapeKind.Edge);
+                    var pair = ((Edge)list.First(), (Edge)list.Last());
+                    var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, pair);
+                    if (!edge1.IsEmpty && !edge2.IsEmpty)
+                        corners.Add((edge1, edge2));
+                }
+                var built = Failures.Get(unchamfered.Chamfer2D(corners, distance, secondDistance, checkResult: false), () => "2D chamfer");
+                var chamfered = built.Shape;
+                // The chamfered face shares the wire's other edges, which ShapeFix leaves untouched (it edits in a working
+                // overlay)
+                var fixedShape = TopoUtil.Downcast(TopoUtil.Fix(chamfered));
+                if (!fixedShape.IsFace())
+                    throw new InvalidOperationException("An internal error occured creating the chamfer");
+                var result = ((Face)fixedShape).OuterWire().ValueOrFailure();
+                // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
+                return (Wire)result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), _ => [], [self], result));
+            });
 
         /// <summary>This wire with its very short edges (below <paramref name="tolerance"/>) and gaps fixed.</summary>
         public Wire FixDegenerateEdges(double tolerance)
@@ -418,7 +419,7 @@ public static partial class WireExtensions
             switch (made.Error!.Code.Value)
             {
                 case "construction.non-manifold-wire":
-                    Warnings.Note(made.Error! with { Severity = Severity.Warning, Message = "Wire is non manifold (e.g. branching, self intersecting)" });
+                    WarningLog.Raise(made.Error! with { Severity = Severity.Warning, Message = "Wire is non manifold (e.g. branching, self intersecting)" });
                     break;
                 case "construction.empty-wire":
                     throw new InvalidOperationException("Wire is empty");
