@@ -183,7 +183,7 @@ public static class Mesher
         Shape drawn = last is null ? input : input.Located(new Placement());
         // The solids' coarse volumes, measured beside the mesher where it meshes in parallel (decision 54002): begun before
         // its working overlay opens, so read from the shapes as they are; a serial mesh measures them after, on this thread
-        Task<MeshVolumes.CoarseFigure?[]>? coarse = checksVolume && options.Parallel ? MeshVolumes.StartCoarse(input, cancellationToken) : null;
+        using MeshVolumes.CoarseMeasure? coarse = checksVolume && options.Parallel ? MeshVolumes.StartCoarse(input, cancellationToken) : null;
         try
         {
             mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target =>

@@ -168,6 +168,47 @@ public class MeshVolumeWarningTests
         Assert.Equal(measured, KeptVolumes.s_measured);
     }
 
+    // The fine path (the re-review): a mesh whose shortfall is within the coarse figure's band of the line, 5e-5 of 95% of
+    // the volume either side of it, is judged by the volume measured to the default and kept. A torus of 20 x 2, fresh,
+    // nothing kept; its volume 2 pi^2 R r^2 by its closed form, so the test measures nothing itself. Its faces are
+    // elementary, their confirmed doubt nought, so the band is the floor's, 2e-4 of the volume, and 4.75e-5 is inside it
+    [Theory]
+    [InlineData(+1, false)]
+    [InlineData(-1, true)]
+    public void A_shortfall_within_the_coarse_band_is_judged_by_the_fine_volume_which_is_kept(int side, bool warns)
+    {
+        Shape torus = new MakeTorus(20, 2).Shape();
+        Shape solid = new Explorer(torus, ShapeKind.Solid).Current();
+        double volume = 2 * Math.PI * Math.PI * 20 * 2 * 2;
+        Assert.False(KeptVolumes.TryKept(solid, out _));
+        int measured = KeptVolumes.s_measured;
+        var mesh = new MeshVolumes.SolidMesh(0, 0.95 * volume * (1 + side * 5e-5), 1, 0);
+        var warnings = MeshVolumes.Warnings(torus, [mesh], 0.1, false, null, default);
+        Assert.Equal(measured + 1, KeptVolumes.s_measured);
+        Assert.True(KeptVolumes.TryKept(solid, out double kept));
+        Assert.Equal(volume, kept, 6);
+        Assert.Equal(warns, warnings.Any(d => d.Code == MeshDiagnostics.VolumeShort));
+    }
+
+    [Fact]
+    public void A_coarse_figure_that_failed_falls_back_to_the_fine_volume()
+    {
+        // A coarse figure that couldn't be had (a face not confirmed, a fit past its tolerance), as the measure beside the
+        // mesher hands it over: the volume is measured to the default and kept, and the verdict taken from it
+        Shape torus = new MakeTorus(20, 2).Shape();
+        Shape solid = new Explorer(torus, ShapeKind.Solid).Current();
+        double volume = 2 * Math.PI * Math.PI * 20 * 2 * 2;
+        using var failed = new MeshVolumes.CoarseMeasure(
+            Task.FromResult<MeshVolumes.CoarseFigure?[]>([new MeshVolumes.CoarseFigure(double.NaN, double.NaN, true)]), new CancellationTokenSource());
+        int measured = KeptVolumes.s_measured;
+        var warnings = MeshVolumes.Warnings(torus, [new MeshVolumes.SolidMesh(0, 0.8 * volume, 1, 0)], 0.1, false, null, default, failed);
+        Assert.Equal(measured + 1, KeptVolumes.s_measured);
+        Assert.True(KeptVolumes.TryKept(solid, out _));
+        Diagnostic warning = Assert.Single(warnings);
+        Assert.True(warning.TryGetValue("shortfall", out double shortfall));
+        Assert.Equal(0.2, shortfall, 6);
+    }
+
     [Fact]
     public void A_fit_reported_in_an_isolated_scope_doesnt_reach_the_scopes_round_it()
     {

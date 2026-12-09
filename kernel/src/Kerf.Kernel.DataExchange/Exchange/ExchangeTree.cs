@@ -270,7 +270,7 @@ internal static class ExchangeTree
             Placement own = shape.Placement;
             bool rigid = !own.IsIdentity && Math.Abs(own.Transform.ScaleFactor) == 1.0;
             // The solids' coarse volumes, measured beside the mesher, as the mesher's own check does (decision 54002)
-            var coarse = warnings is not null && mesh.Parallel ? MeshVolumes.StartCoarse(shape, Cancellation.Current) : null;
+            using MeshVolumes.CoarseMeasure? coarse = warnings is not null && mesh.Parallel ? MeshVolumes.StartCoarse(shape, Cancellation.Current) : null;
             Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded,
                                                   out int status, out ImmutableArray<UnmeshedFace> unmeshed);
             part = rigid ? meshed.Located(own) : meshed;

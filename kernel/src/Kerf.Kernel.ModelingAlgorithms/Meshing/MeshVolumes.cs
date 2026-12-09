@@ -155,14 +155,14 @@ internal static class MeshVolumes
     /// mesher, by the solids' places; null to measure them here.
     /// </summary>
     internal static ImmutableArray<Diagnostic> Warnings(in Shape input, List<SolidMesh> meshes, double deflection, bool relative, string? part,
-                                                        CancellationToken cancellationToken, Task<CoarseFigure?[]>? started = null)
+                                                        CancellationToken cancellationToken, CoarseMeasure? started = null)
     {
         if (meshes.Count == 0)
         {
             return [];
         }
 
-        CoarseFigure?[]? coarse = started?.GetAwaiter().GetResult();
+        CoarseFigure?[]? coarse = started?.Figures;
 
         var solids = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(input, ShapeKind.Solid, solids);
@@ -263,7 +263,7 @@ internal static class MeshVolumes
     /// opens its working overlay, so it reads the shapes as they are, which the mesher never writes; each figure in a scope of
     /// its own (review 1's F3). By the solids' places, as <see cref="Read"/> gives them; a kept solid's entry is null.
     /// </summary>
-    internal static Task<CoarseFigure?[]>? StartCoarse(in Shape input, CancellationToken cancellationToken)
+    internal static CoarseMeasure? StartCoarse(in Shape input, CancellationToken cancellationToken)
     {
         var solids = new IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(input, ShapeKind.Solid, solids);
@@ -273,20 +273,38 @@ internal static class MeshVolumes
         }
 
         Shape[] homes = [.. solids.Select(s => Home(s))];
+        // Its own token, linked to the caller's, so a mesh that ends without reading the figures (a failure, a refusal)
+        // stops it at the next solid when the measure is disposed (the re-review's nit)
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationToken token = stop.Token;
         Task<CoarseFigure?[]> task = Task.Run(() =>
         {
             var figures = new CoarseFigure?[homes.Length];
             for (int i = 0; i < homes.Length; i++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                token.ThrowIfCancellationRequested();
                 figures[i] = KeptVolumes.TryKept(homes[i], out _) ? null : Coarse(homes[i]);
             }
 
             return figures;
-        }, cancellationToken);
+        }, token);
         // A mesh that fails or is cancelled never waits for it: what it threw is observed here, not left to the finalizer
         _ = task.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-        return task;
+        return new CoarseMeasure(task, stop);
+    }
+
+    /// <summary>The coarse figures being measured beside the mesher (<see cref="StartCoarse"/>): disposed when the mesh is
+    /// done with them, which stops the measure at its next solid where they weren't read.</summary>
+    internal sealed class CoarseMeasure(Task<CoarseFigure?[]> task, CancellationTokenSource stop) : IDisposable
+    {
+        /// <summary>The figures, by the solids' places; waits for them.</summary>
+        public CoarseFigure?[] Figures => task.GetAwaiter().GetResult();
+
+        public void Dispose()
+        {
+            stop.Cancel();
+            stop.Dispose();
+        }
     }
 
     // The coarse figure: the faces integrated to CoarseTolerance, each confirmed, with the sum of their confirmed doubts; null
