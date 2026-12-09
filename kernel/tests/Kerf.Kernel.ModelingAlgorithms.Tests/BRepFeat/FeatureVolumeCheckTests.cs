@@ -380,12 +380,12 @@ public class FeatureVolumeCheckTests
         // (decision 51001, placeholder). Right is the Boolean with a cone primitive of the same shape, 889.7722 at every
         // height (the frustum's common part with the torus integrated apart: 889.7721 to 889.7726), made by the engine itself
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
-        var centre = new Point3D(7.80000006, -6.500000049999999, -6.000000099999999);
-        var made = torus.ExtrudeUntil(Disc(centre.X, centre.Y, centre.Z, 0.5, true), new Face(), Angle.FromDegrees(4),
+        var center = new Point3D(7.80000006, -6.500000049999999, -6.000000099999999);
+        var made = torus.ExtrudeUntil(Disc(center.X, center.Y, center.Z, 0.5, true), new Face(), Angle.FromDegrees(4),
                                       new ExtrudeUntilOptions { Until = ExtrudeExtent.Height, Height = height });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == FeatureDiagnostics.HistoryIncomplete);
-        Shape cone = Primitives.Cone(0.5, 0.5 - (height * Math.Tan(4 * Deg)), height, new Frame3D(centre, Direction3D.UnitZ)).Value.Shape;
+        Shape cone = Primitives.Cone(0.5, 0.5 - (height * Math.Tan(4 * Deg)), height, new Frame3D(center, Direction3D.UnitZ)).Value.Shape;
         double right = Volume(BooleanOperations.Fuse([torus], [cone]).Value.Shape);
         Assert.Equal(889.7722, right, 1e-4);
         Assert.Equal(right, Volume(made.Value.Shape), 1e-6 * 888);
@@ -400,15 +400,15 @@ public class FeatureVolumeCheckTests
         // the right cuts through all and to the end at (7.8, −6.5, −6) (decision 51002, placeholder). Assembled out of the overlay,
         // it is the solid valid, its common part with the torus the cone primitive's
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
-        var centre = new Point3D(7.80000006, -6.500000049999999, -6.000000099999999);
-        var prism = new Kerf.Engine.Features.MakeDraftPrism(torus, Disc(centre.X, centre.Y, centre.Z, 0.5, true), new Face(), 4 * Deg, 1, false)
+        var center = new Point3D(7.80000006, -6.500000049999999, -6.000000099999999);
+        var prism = new Kerf.Engine.Features.MakeDraftPrism(torus, Disc(center.X, center.Y, center.Z, 0.5, true), new Face(), 4 * Deg, 1, false)
         {
             ReachPastShape = true,
         };
         prism.Perform(4);
         Shape tool = prism.Prism;
         Assert.True(tool.Validate().IsValid);
-        Shape cone = Primitives.Cone(0.5, 0.5 - (4 * Math.Tan(4 * Deg)), 4, new Frame3D(centre, Direction3D.UnitZ)).Value.Shape;
+        Shape cone = Primitives.Cone(0.5, 0.5 - (4 * Math.Tan(4 * Deg)), 4, new Frame3D(center, Direction3D.UnitZ)).Value.Shape;
         Assert.Equal(Volume(cone), Volume(tool), 1e-9);
         double common = Volume(BooleanOperations.Intersect([torus], [tool]).Value.Shape);
         Assert.Equal(Volume(BooleanOperations.Intersect([torus], [cone]).Value.Shape), common, 1e-6);
