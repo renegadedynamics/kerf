@@ -148,7 +148,7 @@ internal static class MeshVolumes
     /// (<paramref name="meshes"/>, read by <see cref="Read"/>) hold less than the solid by more than <see cref="Threshold"/>
     /// of its volume, of the part named <paramref name="part"/> if given. The solid's volume is the one kept for it where it
     /// is (decision 7701), at its home placement, so a mirrored instance reads it too; where none is, it is measured coarsely
-    /// (<see cref="Coarse"/>) and not kept, and again finely only where the coarse figure's error could move the verdict
+    /// (<see cref="Coarse"/>) and not kept, and again to the default, that figure kept, only where the coarse one's error could move the verdict
     /// (<see cref="SolidVolume"/>). A solid whose volume can't be measured, or has none, is passed over, as there is nothing
     /// to compare its mesh with.
     /// </summary>
@@ -189,13 +189,15 @@ internal static class MeshVolumes
     }
 
     /// <summary>
-    /// The tolerances a volume not kept is measured to, coarsest first (review 1's F2): a relative 1e-2, then 1e-3, then the
-    /// default 1e-6, each only where the one before can't decide. The default alone, kept, cost up to 35 ms on an imported
-    /// loft whatever the deflection, seven times a coarse mesh of it; 1e-2 costs about a sixth of that. A figure confirmed
-    /// to a relative <c>t</c> moves the shortfall by at most about <c>t</c> of the volume, so a shortfall more than
-    /// <see cref="Band"/> times <c>t</c> from the threshold is decided by it, whichever way the error goes.
+    /// The tolerances a volume not kept is measured to (review 1's F2): a relative 1e-2, not kept, and only where that can't
+    /// decide, the default 1e-6, kept (decision 7701's table). The default alone, kept, cost up to 35 ms on an imported loft
+    /// whatever the deflection, seven times a coarse mesh of it; 1e-2 costs about a sixth of that. A figure confirmed to a
+    /// relative <c>t</c> moves the shortfall by at most about <c>t</c> of the volume, so a shortfall more than
+    /// <see cref="Band"/> times <c>t</c> from the threshold is decided by it, whichever way the error goes. No step between:
+    /// a 1e-3 figure, which the table can't hold, decided the imported loft at 4.3% short on every mesh at twice its cost;
+    /// the default's, kept, is paid once.
     /// </summary>
-    internal static readonly MassOptions[] Coarse = [new() { Tolerance = 1e-2 }, new() { Tolerance = 1e-3 }, MassOptions.Default];
+    internal static readonly MassOptions[] Coarse = [new() { Tolerance = 1e-2 }, MassOptions.Default];
 
     // How many times a figure's tolerance a shortfall must be from the threshold to be decided by that figure: its error
     // moves the shortfall by at most about the tolerance (by (1 - shortfall) of it), so twice is room enough
@@ -205,8 +207,9 @@ internal static class MeshVolumes
     /// The solid's volume, unsigned, for the verdict on a mesh holding <paramref name="meshVolume"/>, or null where it can't
     /// be had. The figure kept for its <c>TShape</c> at home (no placement, forward: a volume's size doesn't change under a
     /// motion or a mirror, so a mirrored instance reads it as a moved one does, review 1's F7), read and nothing measured.
-    /// Otherwise measured to <see cref="Coarse"/>'s tolerances in turn, none kept, until one is far enough from the
-    /// threshold to decide (<see cref="Band"/>), or the finest. Each measure runs in a scope of its own that keeps its fits
+    /// Otherwise measured to <see cref="Coarse"/>'s tolerances in turn until one is far enough from the threshold to decide
+    /// (<see cref="Band"/>), or the finest: the coarse figures not kept, the default's kept (decision 7701), so no solid
+    /// pays for the fine measure twice. Each measure runs in a scope of its own that keeps its fits
     /// from the mesh's result (review 1's F3), and one whose integration kept a fit past its tolerance, or failed, gives
     /// nothing: the mesh's warnings are about the mesh.
     /// </summary>
@@ -222,7 +225,7 @@ internal static class MeshVolumes
         double? volume = null;
         foreach (MassOptions options in Coarse)
         {
-            if (Measure(home, options) is not { } measured)
+            if (Measure(home, options, keep: options == MassOptions.Default) is not { } measured)
             {
                 return null;
             }
@@ -238,15 +241,17 @@ internal static class MeshVolumes
         return volume;
     }
 
-    // The unsigned volume to the options' tolerance, not kept, in a scope of its own; null where it failed, kept a fit past
-    // its tolerance, or is none
-    private static double? Measure(in Shape shape, MassOptions options)
+    // The unsigned volume to the options' tolerance, in a scope of its own; null where it failed, kept a fit past its
+    // tolerance, or is none. Kept (decision 7701's table, KeptVolumes.OfCheck, which keeps no figure with a fit past its
+    // tolerance) where asked: the default's figure, so a solid whose verdict needed it pays for it once, and every later
+    // mesh of it, and its Booleans' checks, read it. The coarse figures aren't kept: the table holds the default's only
+    private static double? Measure(in Shape shape, MassOptions options, bool keep)
     {
         using InexactFits.Scope fits = InexactFits.WatchIsolated();
         double volume;
         try
         {
-            volume = MeasureOperations.IntegratedVolume(shape, options);
+            volume = keep ? KeptVolumes.OfCheck(shape) : MeasureOperations.IntegratedVolume(shape, options);
         }
         catch (Exception e) when (e is not OperationCanceledException && (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e)))
         {

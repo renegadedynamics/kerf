@@ -234,7 +234,7 @@ succeeds with these warnings:
   5 × 0.5 over a ring of 100, meshed at 0.15, has every point within 0.90 of the deflection and holds 7.86% less (12.8% at
   Kerf.Modeling's default). Each closed solid's mesh volume, a sum over its triangles, is compared with the solid's, the
   one kept for it (decision 7701; a mirrored instance reads its home figure), or, where none is, measured to a relative
-  1e-2 (finer only where that figure can't decide the verdict) and not kept. Only forward and reversed faces count, in the
+  1e-2 and not kept, or, where that figure can't decide the verdict, to the default and kept. Only forward and reversed faces count, in the
   mesh as in the solid's volume: an internal or external shell bounds nothing. The warning names the solid (`Shapes`, its place
   among the shape's solids where there are several), the shortfall as a percentage, the solid's and the mesh's volumes
   and the deflection, and suggests a finer one; its values are `shortfall` (a share), `volume`, `mesh-volume`,
