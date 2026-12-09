@@ -136,7 +136,8 @@ internal static class InexactFits
     /// <summary>
     /// Opens a scope that records what's reported inside it until it is disposed, and keeps it from the scopes round it:
     /// for a figure worked out on the side of an operation, whose fits are that figure's to judge, not the operation's
-    /// result's to warn of (the mesh's volume check, decision 54001).
+    /// result's to warn of (the mesh's volume check, decision 54001). The isolation is the scope's and ends with it: once
+    /// it is disposed, a report made on the flow (one from work that outlived it) reaches the scopes round it as any does.
     /// </summary>
     public static Scope WatchIsolated() => Open(isolates: true);
 

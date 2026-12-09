@@ -90,7 +90,7 @@ public static class MeshDiagnostics
     /// A closed solid's mesh holds less than the solid by more than 5% of its volume: <c>mesh.volume-short</c> (decision
     /// 54001), a warning naming the solid (<c>Shapes</c>) and giving the shortfall as a share of the solid's volume, the
     /// deflection, and a finer one to try, with its values <c>shortfall</c> (a share: 0.0786 for 7.86%), <c>volume</c> (the
-    /// solid's), <c>mesh-volume</c>, <c>deflection</c> (relative where the mesh's is), <c>bound</c> (the mesh's area times
+    /// solid's: the kept figure, or the coarse one where that decided, within about 1e-2 of it by its tolerance), <c>mesh-volume</c>, <c>deflection</c> (relative where the mesh's is), <c>bound</c> (the mesh's area times
     /// each face's deflection, as a share of the solid's volume: about the most a mesh within its deflection can lose) and
     /// <c>solid</c> (its place among the shape's solids, from 0). The mesher bounds a distance, not a volume: a deflection
     /// coarse against a part's thin features keeps every point within it and still loses much of the volume (a ruled loft of

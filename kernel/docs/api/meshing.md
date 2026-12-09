@@ -237,7 +237,7 @@ succeeds with these warnings:
   1e-2 and not kept, or, where that figure can't decide the verdict, to the default and kept. Only forward and reversed faces count, in the
   mesh as in the solid's volume: an internal or external shell bounds nothing. The warning names the solid (`Shapes`, its place
   among the shape's solids where there are several), the shortfall as a percentage, the solid's and the mesh's volumes
-  and the deflection, and suggests a finer one; its values are `shortfall` (a share), `volume`, `mesh-volume`,
+  and the deflection, and suggests a finer one; its values are `shortfall` (a share), `volume` (the coarse figure where that decided, within about 1e-2), `mesh-volume`,
   `deflection`, `bound` and `solid`. `bound` is the mesh's area times each face's deflection, as a share of the solid's
   volume: about the most a mesh kept within its deflection can lose. A shortfall within it means the deflection is coarse
   for the solid's thickness; one past it, that the mesh is off its surface (the message says which). Ordinary parts and the
