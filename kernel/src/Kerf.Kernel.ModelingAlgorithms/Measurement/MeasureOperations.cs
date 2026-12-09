@@ -38,7 +38,8 @@ public static class MeasureOperations
         /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<double> IntegrateVolume(MassOptions? options = null) =>
-            ExpectedFailures.Run((shape, options), static a => a.shape.IntegrateVolumeOrThrow(a.options));
+            Warned(ExpectedFailures.Run((shape, options), static a =>
+                (a.shape.IntegrateVolumeOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Volume))));
 
         // The throwing form, for the engine's own callers, which catch its failure or run inside an operation's boundary
         // (decision 42001)
@@ -59,7 +60,8 @@ public static class MeasureOperations
         /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<double> IntegrateArea(MassOptions? options = null) =>
-            ExpectedFailures.Run((shape, options), static a => a.shape.IntegrateAreaOrThrow(a.options));
+            Warned(ExpectedFailures.Run((shape, options), static a =>
+                (a.shape.IntegrateAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area))));
 
         // The throwing form, for the engine's own callers (decision 42001)
         internal double IntegrateAreaOrThrow(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Area, options, massOnly: true).Mass();
@@ -73,7 +75,8 @@ public static class MeasureOperations
         /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<Point3D> CenterOfArea(MassOptions? options = null) =>
-            ExpectedFailures.Run((shape, options), static a => a.shape.CenterOfAreaOrThrow(a.options));
+            Warned(ExpectedFailures.Run((shape, options), static a =>
+                (a.shape.CenterOfAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area))));
 
         // The throwing form, for the engine's own callers (decision 42001)
         internal Point3D CenterOfAreaOrThrow(MassOptions? options = null)
@@ -128,7 +131,11 @@ public static class MeasureOperations
         {
             Shape s = NotNull(shape.AsShape());
             // Kerf (decision 42003): watched for approximations kept past their tolerance, as every public boundary is
-            return InexactFits.Watched(() => MeasureCore(s, dimension, options));
+            return InexactFits.Watched(() =>
+            {
+                Result<MassProperties> measured = MeasureCore(s, dimension, options);
+                return measured.IsSuccess && UncheckedWarning(s, options, dimension) is { } warning ? measured.WithWarning(warning) : measured;
+            });
         }
 
         /// <summary>
@@ -259,6 +266,100 @@ public static class MeasureOperations
 
             return ExpectedFailures.Run((given, line, tolerance), static a => Crossings(a.given, a.line, a.tolerance));
         }
+    }
+
+    // A public member's value with the warning its work found, if any (decision 61004)
+    private static Result<T> Warned<T>(Result<(T Value, Diagnostic? Warning)> result)
+    {
+        Result<T> value = result.Map(static r => r.Value);
+        return result.TryGetValue(out (T Value, Diagnostic? Warning) r) && r.Warning is { } warning ? value.WithWarning(warning) : value;
+    }
+
+    // Kerf (decision 61004): an area, volume or centre asked for at Tolerance 0 is OCCT's fixed Gauss points, unchecked; where a
+    // face measured so isn't a plane, cylinder, cone, sphere or torus, or is bounded by a spline, the figure, the same to the
+    // bit, carries this warning. Worked out after the measure, inside the public member's boundary (reading a face's arcs can
+    // meet what the measure did); null where there's nothing to warn of
+    private static Diagnostic? UncheckedWarning(in Shape shape, MassOptions? options, Dimension dimension)
+    {
+        if (options is not { Tolerance: 0 } || dimension == Dimension.Length)
+        {
+            return null;
+        }
+
+        List<(Face Face, int Index, bool Spline)> faces = FacesUnchecked(shape, options.UseTriangulation);
+        if (faces.Count == 0)
+        {
+            return null;
+        }
+
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        (Face first, int index, bool spline) = faces[0];
+        Surface? surface = Engine.Topology.Brep.Tool.Surface(first, out _);
+        string which = spline
+            ? $"face {index} (a {surface!.Kind}) is bounded by a B-spline or Bézier edge"
+            : $"face {index} (a {(surface is null ? "face" : surface.Kind.ToString())}) isn't a plane, cylinder, cone, sphere or torus";
+        string others = faces.Count == 1 ? "" : string.Create(culture, $" ({faces.Count} faces in all are so)");
+        string what = dimension == Dimension.Area ? "area" : "volume";
+        return Diagnostic.Warning(MeasurementDiagnostics.AccuracyUnchecked, string.Create(culture,
+                $"The {what} is OCCT's fixed Gauss points (a tolerance of 0), unchecked, and {which}{others}: such a figure can be several per cent out (more than 20% where a spline has a short span). Give a tolerance above 0 for a figure confirmed to it."))
+            .WithValue("faces", faces.Count).WithValue("tolerance", 0.0).WithShapes(faces.Select(static f => (Shape)f.Face));
+    }
+
+    // The faces a measure at Tolerance 0 integrates by fixed points (not on a mesh) that aren't elementary or are bounded by a
+    // B-spline or Bézier edge, each once, with its place among the faces integrated (counted from 1; the shape's, less any mesh
+    // part's)
+    private static List<(Face Face, int Index, bool Spline)> FacesUnchecked(in Shape shape, bool useTriangulation)
+    {
+        var found = new List<(Face, int, bool)>();
+        Shape integrated = shape;
+        MeshParts parts = MeshParts.Of(shape);
+        if (parts.HasMesh)
+        {
+            // A mesh's triangles are measured in closed form (decision 2807); only the rest is integrated
+            if (parts.Remainder.IsDefault)
+            {
+                return found;
+            }
+
+            integrated = parts.Remainder;
+        }
+
+        var seen = new HashSet<Shape>(Engine.Topology.ShapeHasher.Instance);
+        var integrand = new FaceIntegrand();
+        var domain = new Domain();
+        int index = 0;
+        foreach (Face face in integrated.AllFaces())
+        {
+            index++;
+            if (Engine.Topology.Brep.Tool.Surface(face, out _) is null
+                || (useTriangulation && Engine.Topology.Brep.Tool.Triangulation(face, out _) is { NodeCount: > 0, TriangleCount: > 0 }))
+            {
+                continue;
+            }
+
+            integrand.Load(face);
+            bool spline = false;
+            if (integrand.IsElementary)
+            {
+                domain.Init(face);
+                for (; domain.More() && !spline; domain.Next())
+                {
+                    spline = integrand.Load(domain.Value()) && integrand.ArcIsSpline;
+                }
+
+                if (!spline)
+                {
+                    continue;
+                }
+            }
+
+            if (seen.Add(face))
+            {
+                found.Add((face, index, spline));
+            }
+        }
+
+        return found;
     }
 
     // Measure's work, inside its scope

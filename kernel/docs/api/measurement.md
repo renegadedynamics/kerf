@@ -121,7 +121,10 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   So do `Bounds`, `OrientedBounds`, `Intersect`, `Classify` and `ClassifyPoint`, for what they can meet (a mesh that bounds
   no solid; a fit kept past its tolerance, their warning). The kernel's checks fail on it, never pass. `Tolerance = 0` still asks for
   OCCT's fixed points, unchecked, which miss a short span or an extreme weight's turn as the integration did (a conic
-  of weight 1e8 measured 76% low; decision 2983).
+  of weight 1e8 measured 76% low; decision 2983). The figure is the same, but where a face measured so isn't a plane,
+  cylinder, cone, sphere or torus, or is bounded by a B-spline or Bézier edge, the result carries the warning
+  `measurement.accuracy-unchecked` (`MeasurementDiagnostics.AccuracyUnchecked`), with the values `faces` and `tolerance`
+  and the faces (decision 61004).
 - A frozen shape's volume with the default options, at no placement, is kept with its shape and read back by the next
   `IntegrateVolume` of it with those options, and by the Boolean check (decision 7701): the same integration of the same
   faces, so the same bits, and a Boolean's result, which its check measured, isn't integrated again. The check takes a

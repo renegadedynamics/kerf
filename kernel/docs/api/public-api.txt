@@ -2703,6 +2703,7 @@ public static class Kerf.Measurement.MeasureOperations
   public static ShapeBox CheckedBounds<TShape>(this TShape shape, bool optimal = true, bool useTriangulation = false) where TShape : struct, IShape<TShape>
   public static double? LengthAlong(this Edge edge, Vertex from, Point3D point)
 public static class Kerf.Measurement.MeasurementDiagnostics
+  public static DiagnosticCode AccuracyUnchecked { get; }
   public static DiagnosticCode AccuracyUnconfirmed { get; }
   public static DiagnosticCode BoxFallback { get; }
   public static DiagnosticCode BoxMeasured { get; }

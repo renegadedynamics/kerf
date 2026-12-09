@@ -667,6 +667,10 @@ internal sealed class FaceIntegrand
     /// is a line or a conic, which has no spans of its own and no V spans to cross, so nothing need be made.</summary>
     public bool LKnotsSuffice => IsElementary && _curve.GetType() is Line or Circle or Ellipse or Hyperbola or Parabola;
 
+    /// <summary>Whether the current arc is a B-spline or Bézier curve on the face, which OCCT's fixed Gauss points integrate
+    /// whole, whatever its spans (decision 61004).</summary>
+    public bool ArcIsSpline => _curve.GetType() is BSplineCurve or BezierCurve;
+
     /// <summary>
     /// The bounds of the current boundary arc's subintervals for the adaptive integration (decision 2978): <see cref="LKnots"/>,
     /// the arc's own knots and graded rational spans, and the parameters where it crosses one of the surface's V spans, so
