@@ -86,10 +86,6 @@ public class EdgeTests
                               new ApproximationOptions { Smoothing = (1.0, 5.0, 10.0), MaxDegree = 6, Continuity = Continuity.C2, Tolerance = 1e-3 });
         Check.AlmostEqual(new Point3D(3, 0, 0), spline.EndPoint(), 5);
 
-        // smoothing needs degree 6 for C2; the factory raised a lower max_deg (3 here) to suit rather than fail the approximation
-        spline = Approximated([.. Enumerable.Range(0, 8).Select(i => new Point3D(i, i % 3 * 1.5, 0))],
-                              new ApproximationOptions { Smoothing = (1.0, 1.0, 1.0), MaxDegree = 6, Continuity = Continuity.C2, Tolerance = 1e-3 });
-        Check.AlmostEqual(new Point3D(7, 1.5, 0), spline.EndPoint(), 5);
     }
 
     [Fact]
@@ -803,7 +799,10 @@ internal static class CurveObjects
         var circle = new Circle3D(Frame3D.At(center), radius);
         return startAngle == endAngle
             ? ShapeFactory.Circle(circle).Value
-            : ShapeFactory.Arc(circle, Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle), counterclockwise).Value;
+            : counterclockwise
+                ? ShapeFactory.Arc(circle, Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle)).Value
+                // Clockwise from start to end: the arc from end to start, reversed (decision 52009)
+                : ShapeFactory.Arc(circle, Angle.FromDegrees(endAngle), Angle.FromDegrees(startAngle), counterclockwise: false).Value;
     }
 
     /// <summary>EllipticalCenterArc(center, x_radius, y_radius, start_angle, arc_size, rotation) with a numeric arc size.</summary>
@@ -819,7 +818,9 @@ internal static class CurveObjects
             end += counterclockwise ? 360 : -360;
         var edge = arcSize == 0
             ? ShapeFactory.FromCurve(new EllipseCurve3D(ellipse)).Value
-            : ShapeFactory.Arc(ellipse, Angle.FromDegrees(start), Angle.FromDegrees(end), counterclockwise).Value;
+            : counterclockwise
+                ? ShapeFactory.Arc(ellipse, Angle.FromDegrees(start), Angle.FromDegrees(end)).Value
+                : ShapeFactory.Arc(ellipse, Angle.FromDegrees(end), Angle.FromDegrees(start), counterclockwise: false).Value;
         return edge
             .Rotated(Axis3D.ZAxis, Angle.FromDegrees(rotation)).Translated(center);
     }

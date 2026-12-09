@@ -79,7 +79,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 
 | Python | .NET |
 |---|---|
-| `Shape`, `Vertex`, `Edge`, `Wire`, `Face`, `Shell`, `Solid`, `Compound` | The kernel's `Kerf.Topology` structs, with extension members; constructors are `Vertex.Make(…)`, `Wire.Make(…)`… (unit 10Q) |
+| `Shape`, `Vertex`, `Edge`, `Wire`, `Face`, `Shell`, `Solid`, `Compound` | The kernel's `Kerf.Topology` structs, with extension members; they are made by the kernel's factories, `ShapeFactory.VertexAt(…)`, `ShapeFactory.FromEdges(…)`… (unit 10Q; 0.11, decision 52003) |
 | `Mixin1D`, `Mixin2D`, `Mixin3D` | The kernel's `IShape1D`, `IShape2D`, `IShape3D` |
 | `Part`, `Sketch`, `Curve` | `Part`, `Sketch`, `Curve`, over `ModelShape` |
 | `Line`, `Polyline`… (an `Edge`, a `Wire`) | `Line`, `Polyline`… (a `Curve` holding one) |
@@ -117,16 +117,16 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `SkipClean()` context | `using (new SkipClean()) { … }` |
 | (none: OCP integrates on one thread) | `using (ParallelVolumes.Use()) { … }`, or `parallelVolumes: true` on `cut`, `fuse`, `intersect` and `compute_volume`: volumes integrated on several threads, the same figures (guide, section 9) |
 | `warnings.warn` | `using var w = Warnings.Capture();` then `w.Messages`: per operation, not global |
-| `topo_explore_connected_edges`, `edges_to_wires`, … | `edge.ConnectedEdges`, `edge.ConnectedFaces`, `Wire.Combine`, …; `Vertex.CommonVertex` |
+| `topo_explore_connected_edges`, `edges_to_wires`, … | `edge.ConnectedEdges`, `edge.ConnectedFaces`, `Operations.ConnectEdges`, …; `edge.FindCommonVertex(other)` |
 | `topo_distance_to(shapes)` | Internal |
 | `show_topology("Face")` | `ShowTopology(ShapeKind.Face)` |
 | `filter_by_value(Edge.length, 3)` | `WithValue(e => e.Length, 3)` or `WithValue(ShapeKey.Length, 3)`; `WithoutValue(…)` for the rest |
 | `ShapeHistory.merge` (in place), on `ModelHistory` | `Merge` returns a new record |
 | `shape.mesh(tol)` (in place) | Not ported: a shape holds no mesh; `Triangulate` gives one (unit 10M1) |
 | (ocp-tessellate, for viewers) | `Triangulate(…)` returns a `ShapeMesh` (faces, edges and vertices in the shape's order); `TriangulateTree()` a `MeshNode` tree for assemblies |
-| `make_constrained_arcs(a, b, radius=r)`, `(a, b, c)`, `(a, center=p)`, `(a, radius=r, center_on=c)` | `Edge.MakeConstrainedArcs(…)` overloads, each target a `Tangent` (from an `Edge`, `Axis`, `Vector` or `Vertex`, or `new Tangent(edge, Tangency.Enclosing)`) |
-| `make_constrained_arcs(a, b, center_on=c)` | `Edge.MakeConstrainedArcsCenteredOn(a, b, c)`: three targets would be ambiguous with the three-tangent form |
-| `make_constrained_lines(a, b)`, `(a, axis, angle=…)`, `(a, axis, direction=…)` | `Edge.MakeConstrainedLines(…)` overloads |
+| `make_constrained_arcs(a, b, radius=r)`, `(a, b, c)`, `(a, center=p)`, `(a, radius=r, center_on=c)` | `new ConstrainedArcs(…)` (`ConstrainedArcs.Make(…)` as a result), its constructors, each target a `Tangent` (from an `Edge`, `Axis`, `Vector` or `Vertex`, or `new Tangent(edge, Tangency.Enclosing)`) |
+| `make_constrained_arcs(a, b, center_on=c)` | `ConstrainedArcs.CenteredOn(a, b, c)` (`MakeCenteredOn` as a result): three targets would be ambiguous with the three-tangent form |
+| `make_constrained_lines(a, b)`, `(a, axis, angle=…)`, `(a, axis, direction=…)` | `new ConstrainedLines(…)` (`ConstrainedLines.Make(…)`), its constructors |
 
 ## Objects
 
@@ -142,10 +142,10 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `GridLocations(…) * Circle(1)`, `Locations(…)` | `new GridPlacements(…) * new Circle(1)`, `new PlacementList(…)`: the word is Placement |
 | `Text(txt, font_size, font=, font_path=, font_style=, text_align=(h, v), align=, path=, position_on_path=, single_line_width=, rotation=)` | `new Text(txt, fontSize, font, fontPath, fontStyle, textAlign: (h, v), align, path, positionOnPath, singleLineWidth, rotation)`; `Operations.MakeText(…)` for a `Result<Text>` (unit 13E) |
 | `text.txt`, `.font_size`, `.font`, `.font_path`, `.text_path`, … | `Content`, `FontSize`, `Font`, `FontPath`, `TextPath`, …: the font and path used, as build123d resolves them (`FontPath` null for Kerf's own Liberation Sans) |
-| `Compound.make_text(…)` | `Operations.MakeText(…).Value.Shape`: the text's compound |
+| `Compound.make_text(…)` | `Text.Make(…).Value.Shape`: the text's compound |
 | `FontManager().available_fonts()`, `find_font(name, style)`, `register_font(path)` | The kernel's `FontLibrary.System.Fonts`, `FontLibrary.System.Find(name, style)`, `FontLibrary.Scan(folders)` or `Font.Read(stream)` (`Kerf.Fonts`) |
 | An object that can't be made from its values (`ValueError`, `RuntimeError`, an OCCT error: `Triangle(a=1, b=1, c=3)`, `RadiusArc` too small, a `Spline` through points too close) | `ModelingException` (an `InvalidOperationException`), carrying the error a `Result` would: `Error`, with its `Code`, and `Diagnostics`. An argument wrong on its own (a null, too few points, a missing angle) stays an `ArgumentException` (kernel decision 2013) |
-| (none: a Kerf addition) | Each object's constructor as an operation returning a `Result`: `Operations.MakeBox(…)`, `MakeSpline(…)`, `MakeTriangle(…)`, …, `Make` and the class's name, with the constructor's parameters; `ConstrainedArcs.CenteredOn` is `MakeConstrainedArcsCenteredOn`. A `Result<Part>`, `Result<Sketch>` or `Result<Curve>`, holding the object |
+| (none: a Kerf addition) | Each object's constructor as a factory returning its `Result`: `Box.Make(…)`, `Spline.Make(…)`, `Triangle.Make(…)`, …, with the constructor's parameters (0.11, decision 52001); `ConstrainedArcs.CenteredOn` is `MakeConstrainedArcsCenteredOn`. A `Result<Part>`, `Result<Sketch>` or `Result<Curve>`, holding the object |
 
 ## Operations
 
@@ -163,10 +163,10 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `chamfer`/`fillet` of edges, of vertices | `Part`, and `ModelShape` (a `Sketch` or `Curve`) |
 | (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { TightCorners = TightCorners.Collapse })`: a chamfer past corners tighter than its length, collapsing them to points (the kernel's `docs/chamfer-corners.md`) |
 | (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { Timeout = TimeSpan.FromMinutes(2) })`: the time Kerf's own construction may take where OCCT's chamfer fails (20 s by default; `Timeout.InfiniteTimeSpan` for none; the guide's section 5) |
-| (none: build123d has no equivalent; a Kerf addition) | `MakeRegions(curves, frame)`: a face for every bounded region of curves in one plane, crossing, overlapping or with tails, as Fusion's profiles, in a stable order; a `Result<Sketch>` warning of curves that enclose nothing (the guide's section 3) |
-| (none: build123d has no constraint solver; a Kerf addition) | `Kerf.Sketching`, a package of its own over Kerf.Modeling: `new ConstrainedSketch(frame)`, its points, lines, circles and arcs drawn roughly with ids, constraints and driving or driven dimensions, then `Solve()`, a `Result<SketchSolution>` whose `Edges()` `MakeFace` and `MakeRegions` take (the guide's section 10) |
+| (none: build123d has no equivalent; a Kerf addition) | `FindRegions(curves, frame)`: a face for every bounded region of curves in one plane, crossing, overlapping or with tails, as Fusion's profiles, in a stable order; a `Result<Sketch>` warning of curves that enclose nothing (the guide's section 3) |
+| (none: build123d has no constraint solver; a Kerf addition) | `Kerf.Sketching`, a package of its own over Kerf.Modeling: `new ConstrainedSketch(frame)`, its points, lines, circles and arcs drawn roughly with ids, constraints and driving or driven dimensions, then `Solve()`, a `Result<SketchSolution>` whose `Edges()` `FillOutline` and `FindRegions` take (the guide's section 10) |
 | `project(points, workplane)` | `ProjectPoints(points, workplane)`, returning the points |
-| `make_face(edges)` | `MakeFace(edges)`: one face from one closed loop; a curve given that isn't part of the face (a line across it, a tail, a second loop) throws `ModelingException` with `modeling.curves-left-out`, where build123d keeps the first wire and drops the rest silently (decision 2471). Faces from any set of curves: `MakeRegions` |
+| `make_face(edges)` | `FillOutline(edges)`: one face from one closed loop; a curve given that isn't part of the face (a line across it, a tail, a second loop) throws `ModelingException` with `modeling.curves-left-out`, where build123d keeps the first wire and drops the rest silently (decision 2471). Faces from any set of curves: `FindRegions` |
 | `full_round` (scipy's Voronoi) | `FullRound`: the exact circle touching the edge and both neighbours (closed form for lines and arcs, Newton's method from the Voronoi estimate for other curves), where build123d's is the Voronoi estimate itself; refused with `modeling.no-solution` where no such circle fits (kernel decision 2749) |
 | `insert`, `add`, `make_brake_formed`, sheet-metal `thicken` | Not yet ported (builder mode; sheet metal in phase 7) |
 
@@ -240,7 +240,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 - `ConvexPolyhedron` merges points closer than 1e-6, leaves out a corner within 1e-6 of the hull of the others where
   it would make a face thinner than that, and builds each flat side (corners within 5e-8 of one plane) as one face;
   build123d makes a face of each of Qhull's triangles and cleans. A set with no volume throws `ModelingException`
-  (`modeling.hull-failed`), where SciPy raises `QhullError`. `Operations.MakeConvexPolyhedron` gives the same as a
+  (`modeling.hull-failed`), where SciPy raises `QhullError`. `ConvexPolyhedron.Make` gives the same as a
   `Result<Part>` (kernel decisions 1993, 1996 and 2013).
 - `Hole`, `CounterBoreHole` and `CounterSinkHole` always take a depth: build123d's go through the builder's part when
   given none, and Kerf has no builders, so a hole given none threw `ArgumentException` "No depth provided", as
@@ -252,11 +252,11 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
   face's surface or in a concave corner, points into it, removes nothing, has no seat for its head or removes it all
   fails with `modeling.hole-failed`; and `CutCounterSinkHole`'s angle has no default and
   comes before the depth, where build123d's `CounterSinkHole` defaults it to 82 after the depth (decision 2946).
-- `Wire.MakePolygon(…, close: true)` closes a polygon whose ends are 1e-7 to 1e-6 apart, which build123d leaves open
+- `Polygon` (the object) closes a polygon whose ends are 1e-7 to 1e-6 apart, which build123d leaves open
   (kernel decision 1994).
-- `Wire.MakeConvexHull` samples curves to a deflection, not 2 / tolerance points an edge, and makes each joining line
+- `Operations.ConvexHull` samples curves to a deflection, not 2 / tolerance points an edge, and makes each joining line
   touch its curves, so its hull is exact where build123d's is within half a sample's spacing (kernel decision 1997).
-- `MakeFace` fails, with `modeling.curves-left-out`, when an edge it was given isn't part of the face it makes;
+- `FillOutline` fails, with `modeling.curves-left-out`, when an edge it was given isn't part of the face it makes;
   build123d's `make_face` takes the first wire the edges join into and drops the rest without a word, so which face
   comes out depends on the order. An edge given twice, or lying along the loop, isn't left out (decision 2471).
 - `Extrude`, `Revolve`, `Sweep` and `Thicken` of something that has no faces but isn't empty (a sketch of points, a

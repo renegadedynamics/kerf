@@ -3863,6 +3863,7 @@ Kerf.Modeling.ModelingDiagnostics.OffsetFailed		offset_failed	diagnostic	code mo
 Kerf.Modeling.ModelingDiagnostics.PathNotJoined		path_not_joined	diagnostic	code modeling.path-not-joined; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.RegionsNotPlanar		regions_not_planar	diagnostic	code modeling.regions-not-planar; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SelectorNotApplicable		selector_not_applicable	diagnostic	code modeling.selector-not-applicable; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.SheetFailed			diagnostic	code modeling.sheet-failed; decision 52009 (Operations.Sew, was Shell.MakeSheet's ArgumentException)
 Kerf.Modeling.ModelingDiagnostics.SplineFailed		spline_failed	diagnostic	code modeling.spline-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SweepFrameChanged		sweep_warning	diagnostic	code modeling.sweep-frame-changed; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.SweepWarning
 Kerf.Modeling.ModelingDiagnostics.TaperApproximate		taper_approximate	diagnostic	code modeling.taper-approximate; b123d derived (verify)

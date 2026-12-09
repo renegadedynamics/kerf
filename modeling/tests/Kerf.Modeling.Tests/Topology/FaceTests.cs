@@ -519,10 +519,8 @@ public class FaceTests
         Check.AlmostEqual(10, shifted.Bounds().Value.Center.X, 5);
         Check.AlmostEqual(band.Area, shifted.Area, 5);
 
-        // An empty surface and a wire off the surface: the factory refused them (ArgumentException, and ModelingException
-        // FaceFailed, the face not being valid); the empty face has no surface, and the face of the wire isn't valid. Its
-        // refusal of an open wire (ArgumentException) was its own check, with no public route (decision 52003)
-        Assert.Throws<InvalidOperationException>(() => default(Face).TryGetSurface(out _));
+        // A wire off the surface: the factory refused it (ModelingException FaceFailed, the face not being valid); the face
+        // of the wire isn't valid. Its refusals of an empty surface and of an open wire were its own checks (decision 52003)
         Assert.False(FacedOn(wall, ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(7), 3)).Value]).Value).IsValid);
     }
 

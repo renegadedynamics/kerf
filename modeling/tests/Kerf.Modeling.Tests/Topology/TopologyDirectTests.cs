@@ -204,8 +204,9 @@ public class TopologyDirectTests
         Assert.Empty(Operations.ConnectEdges(new List<IShape1D>()).Value);
     }
 
-    // Wire.OrderChamferEdges and Shell.MakeSheet have no public route (decision 52003): the reference edge's order is
-    // FaceTests' Chamfer2DReference, Chamfer2DReferenceInverted and Chamfer2DErrorChecking
+    // Wire.OrderChamferEdges has no public route (decision 52003): the reference edge's order is FaceTests'
+    // Chamfer2DReference, Chamfer2DReferenceInverted and Chamfer2DErrorChecking. Shell.MakeSheet is Operations.Sew
+    // (decision 52009), PublicRoutesTests' sheet tests
 
     [Fact]
     public void A_sweep_through_wires_blends_between_them()

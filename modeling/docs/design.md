@@ -242,7 +242,7 @@ with no native code, and calls its types directly (unit 10B).
   open difference.
 - **Differences from native OCCT.** OCCT.NET never writes a caller's shape. Where OCCT adds pcurves to a profile it was
   given, OCCT.NET's result holds a copy instead, so the prism of a circular face doesn't share the face.
-  `Solid.ExtrudeUntil` then finds the piece that holds the profile by place.
+  The extrusion up to a target then finds the piece that holds the profile by place.
 - **The differential run** (units 9D2 and 10A) went in unit 10Q: its log hooked each new wrapper, and there are no wrappers.
 - **Packaging.** `Build123d` and OCCT.NET's four assemblies load and unload through a collectible
   `AssemblyLoadContext` with no native library (`ExtensionLoadTests` in the packaging tests, given the build output
@@ -408,7 +408,7 @@ Result<Part> pocketed =
   read; returning the kernel's `Built<T>` beside it would say the same twice, so no operation does.
 - **Options left as parameters:** the primitives' and objects' geometric parameters (a sphere's three angles, a
   triangle's sides and angles), the exporters' (STEP's unit, pcurves, precision and time stamp; glTF's), and the
-  topology factories (`Edge.MakeSpline`, `Offset2D`, `Solid.Sweep`); none has more than five. The exporters
+  topology code (a spline's, `Offset2D`, a sweep's); none has more than five. The exporters
   still return `true` on success, as build123d's do, and throw on failure.
 - **Schematiq.Collections** went in unit 10P1 (plan 2.6): `ShapeList<T>` is over `ImmutableArray<T>`, and exposes only the
   .NET read-only interfaces.

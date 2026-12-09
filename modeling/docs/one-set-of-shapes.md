@@ -80,9 +80,9 @@ Topological code uses the kernel's structs, and says what it means:
 
 ```csharp
 // Before                                           // After
-Solid s = Solid.MakeBox(1, 2, 3);                   Solid s = Solid.MakeBox(1, 2, 3);        // the kernel's Solid
-Face f = new Face(outer, [hole]);                   Face f = Face.Make(outer, [hole]);       // no extension constructors
-Vertex v = new Vertex(1, 2, 3);                     Vertex v = Vertex.Make(1, 2, 3);
+Solid s = Solid.MakeBox(1, 2, 3);                   Solid s = Primitives.Box(1, 2, 3).Value.Shape;   // the kernel's factories (0.11, D3)
+Face f = new Face(outer, [hole]);                   Face f = ShapeFactory.FromWires(outer, [hole], fix: true).Value;
+Vertex v = new Vertex(1, 2, 3);                     Vertex v = ShapeFactory.VertexAt(new Point3D(1, 2, 3));
 Edge e = s.Edges().OrderBy(Axis.Z).Last();          Edge e = s.Edges().OrderBy(Axis3D.ZAxis).Last();   // Axis3D since 0.11
 Convexity c = e.Convexity;                          Convexity c = s.ConvexityOf(e);
 s.WithLabel("bracket").WithColor(red);              s.WithLabel("bracket").WithColor(red);   // now a Part

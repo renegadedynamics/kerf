@@ -375,7 +375,10 @@ public class OperationsPartTests
             // A rotation edge, and the start tangent normal to the profile
             // A whole turn, where the end comes round to the start, is the whole circle
             var circle = new Circle3D(Frame3D.YZ, 1);
-            var edge = PyMod(size, 360) == 0 ? ShapeFactory.Circle(circle).Value : ShapeFactory.Arc(circle, Angle.FromDegrees(0), Angle.FromDegrees(PyMod(size, 360)), counterclockwise: size > 0).Value;
+            var edge = PyMod(size, 360) == 0 ? ShapeFactory.Circle(circle).Value : size > 0
+                ? ShapeFactory.Arc(circle, Angle.FromDegrees(0), Angle.FromDegrees(PyMod(size, 360))).Value
+                // Clockwise from 0: the arc from the end to 0, reversed (decision 52009)
+                : ShapeFactory.Arc(circle, Angle.FromDegrees(PyMod(size, 360)), Angle.FromDegrees(0), counterclockwise: false).Value;
             var sign = edge.TangentAt(0).Z;
 
             var expected = PyMod(size, sign * 360);

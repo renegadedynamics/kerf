@@ -285,8 +285,8 @@ public class PublicMemberTests
         Assert.Equal(4, edges.NotParallelTo(Frame3D.XY).Count);
         Assert.True(box.Faces().OrderByDescending(Axis3D.ZAxis)[0].Center().Z > 0);
 
-        // Shell.MakeSheet has no public route (decision 52003): the sheet cut is a shell of the one face
-        var sheet = Shell.Create([new Rectangle(4, 4).Faces()[0]]);
+        // A sheet of one face, sewn (Shell.MakeSheet, decision 52009), then cut
+        var sheet = Kerf.Modeling.Operations.Sew([new Rectangle(4, 4).Faces()[0]]).Value.Shells()[0];
         Assert.Equal(16, sheet.Area, 6);
         Assert.True(sheet.CutSheet([new Box(2, 2, 2)]).Area < 16);
 

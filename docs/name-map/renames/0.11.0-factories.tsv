@@ -54,7 +54,7 @@ member	Kerf.Modeling.Operations.MakeTriangle(*)	Triangle.Make({arguments})	decis
 member	Kerf.Modeling.Operations.MakeWedge(*)	Wedge.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
 member	Kerf.Modeling.EdgeExtensions.MakeLine(*)	ShapeFactory.Line({p:point1}, {p:point2}).Value	decision 52003: the kernel's (P2: the same BRep)
 member	Kerf.Modeling.EdgeExtensions.MakeCircle(*)	[absent:startAngle,endAngle,angularDirection] ShapeFactory.Circle(new Circle3D({p:plane!Frame3D.XY}, {p:radius})).Value || [given:startAngle,endAngle][absent:angularDirection] ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D({p:plane!Frame3D.XY}, {p:radius}), {p:startAngle}, {p:endAngle}).Value).Value || HAND	the kernel's (P2); a clockwise arc, or one with an end left out, by hand
-member	Kerf.Modeling.EdgeExtensions.MakeEllipse(*)	[absent:startAngle,endAngle,angularDirection] ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D({p:plane!Frame3D.XY}, {p:xRadius}, {p:yRadius}))).Value || HAND	the kernel's (P2), for xRadius >= yRadius (else the kernel refuses: by hand, turned a quarter); arcs by hand (the arc objects place theirs otherwise)
+member	Kerf.Modeling.EdgeExtensions.MakeEllipse(*)	[absent:startAngle,endAngle,angularDirection] ShapeFactory.FromCurve(new EllipseCurve3D(Ellipse3D.FromRadii({p:plane!Frame3D.XY}, {p:xRadius}, {p:yRadius}))).Value || HAND	the kernel's (P2): FromRadii takes the radii in either order, turned a quarter where y is the larger, as the factory; arcs by hand: ShapeFactory.Arc(Ellipse3D.FromRadii(…), a, b, …), its angles from the major axis (less 90° where y is the larger)
 member	Kerf.Modeling.EdgeExtensions.MakeHyperbola(*)	HAND	kernel: ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Hyperbola3D(…), …))
 member	Kerf.Modeling.EdgeExtensions.MakeParabola(*)	HAND	kernel: ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Parabola3D(…), …))
 member	Kerf.Modeling.EdgeExtensions.MakeHelix(*)	new Helix({args:pitch,height,radius,center,normal=direction,coneAngle,leftHanded}).Edge	the object (P2)
@@ -78,13 +78,13 @@ member	Kerf.Modeling.WireExtensions.Make(BaseWireObject)	{pp:curve}.Wire	the obj
 member	Kerf.Modeling.WireExtensions.Combine(IEnumerable<IShape1D>,double)	Operations.ConnectEdges({args:wires=curves,tolerance}).Value	decision 52004
 member	Kerf.Modeling.WireExtensions.Combine(IEnumerable<Edge>,double)	Operations.ConnectEdges({arguments}).Value	decision 52004
 member	Kerf.Modeling.WireExtensions.MakeCircle(*)	ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D({p:plane!Frame3D.XY}, {p:radius})).Value]).Value	the kernel's (P2)
-member	Kerf.Modeling.WireExtensions.MakeEllipse(*)	[absent:startAngle,endAngle,angularDirection,closed] ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D({p:plane!Frame3D.XY}, {p:xRadius}, {p:yRadius}))).Value]).Value || HAND	the kernel's, for xRadius >= yRadius; arcs by hand
-member	Kerf.Modeling.WireExtensions.MakePolygon(*)	[absent:close] ShapeFactory.Polygon([.. {p:vertices}], closed: true).Value || ShapeFactory.Polygon([.. {p:vertices}], closed: {p:close}).Value	the kernel's (P2)
+member	Kerf.Modeling.WireExtensions.MakeEllipse(*)	[absent:startAngle,endAngle,angularDirection,closed] ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(Ellipse3D.FromRadii({p:plane!Frame3D.XY}, {p:xRadius}, {p:yRadius}))).Value]).Value || HAND	the kernel's, as Edge.MakeEllipse's; arcs by hand
+member	Kerf.Modeling.WireExtensions.MakePolygon(*)	[absent:close] ShapeFactory.Polygon([.. {p:vertices}], closed: true).Value || ShapeFactory.Polygon([.. {p:vertices}], closed: {p:close}).Value	the kernel's (P2); not decision 1994's snap: the factory closed ends between 1e-7 and 1e-6 apart on the first point, Polygon(closed: true) adds a short closing edge there
 member	Kerf.Modeling.WireExtensions.MakeRect(*)	ShapeFactory.Polygon([{pp:plane!Frame3D.XY}.FromLocalCoordinates(new Point3D({pp:width} / 2.0, {pp:height} / 2.0, 0)), {pp:plane!Frame3D.XY}.FromLocalCoordinates(new Point3D({pp:width} / 2.0, {pp:height} / -2.0, 0)), {pp:plane!Frame3D.XY}.FromLocalCoordinates(new Point3D({pp:width} / -2.0, {pp:height} / -2.0, 0)), {pp:plane!Frame3D.XY}.FromLocalCoordinates(new Point3D({pp:width} / -2.0, {pp:height} / 2.0, 0))], closed: true).Value	the kernel's (P2): the rectangle's corners as the factory placed them
 member	Kerf.Modeling.WireExtensions.MakeConvexHull(*)	HAND	Operations.ConvexHull(edges) (a Sketch), its outer wire
 member	Kerf.Modeling.WireExtensions.OrderChamferEdges(*)	HAND	no public route (decision 52003): tested through Chamfer2D
 member	Kerf.Modeling.WireExtensions.Extrude(*)	HAND	it only threw
-member	Kerf.Modeling.FaceExtensions.Make(*)	[absent:innerWires,surface] ShapeFactory.FromWire({p:outerWire}).Value || HAND	the kernel's (P2); with holes the factory's fixes are needed: by hand
+member	Kerf.Modeling.FaceExtensions.Make(*)	[absent:innerWires,surface] ShapeFactory.FromWire({p:outerWire}, planarOnly: true, fix: true).Value || [given:innerWires][absent:surface] ShapeFactory.FromWires({p:outerWire}, {p:innerWires}, planarOnly: true, fix: true).Value || HAND	the kernel's (P2, PublicRoutesTests): fix: true is the factory's steps to the bit; a face on a surface by hand (ShapeFactory.FromSurface(surface, boundary, holes) then Fix)
 member	Kerf.Modeling.FaceExtensions.MakeRect(*)	ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem({p:plane!Frame3D.XY}))), (new Interval(-{pp:width} * 0.5, {pp:width} * 0.5), new Interval(-{pp:height} * 0.5, {pp:height} * 0.5)), checkResult: true).Value	the kernel's (P2)
 member	Kerf.Modeling.FaceExtensions.FromPlane(*)	ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem({p:plane}))).Value	the kernel's (P2)
 member	Kerf.Modeling.FaceExtensions.Extrude(*)	{cast}Sweeps.Extrude({p:shape}, {p:direction}).Value.Shape	the kernel's (P2)
@@ -98,7 +98,7 @@ member	Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints(*)	HAND	kernel:
 member	Kerf.Modeling.FaceExtensions.SewFaces(*)	HAND	kernel: HealingOperations.Sew
 member	Kerf.Modeling.FaceExtensions.Sweep(*)	HAND	Operations.Sweep, or kernel Sweeps.Sweep
 member	Kerf.Modeling.ShellExtensions.Make(Face)	Shell.Create([{p:face}])	the kernel's (P2)
-member	Kerf.Modeling.ShellExtensions.Make(IEnumerable<Face>,double)	(Shell)HealingOperations.Sew({pp:faces}.Select(face => (Shape)face), new SewOptions { Tolerance = {p:tolerance!1e-6} }).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.ShellExtensions.Make(IEnumerable<Face>,double)	HAND	one face: Shell.Create([face]); several: (Shell)HealingOperations.Sew(faces, new SewOptions { Tolerance = tolerance }).Value.Shape (one face sews to a Face, so the cast fails); a tolerance not positive is refused by SewOptions
 member	Kerf.Modeling.ShellExtensions.Extrude(*)	{cast}Sweeps.Extrude({p:shape}, {p:direction}).Value.Shape	the kernel's
 member	Kerf.Modeling.ShellExtensions.MakeLoft(*)	HAND	kernel: Sweeps.Loft
 member	Kerf.Modeling.ShellExtensions.Revolve(*)	HAND	kernel: Revolve
@@ -117,7 +117,7 @@ member	Kerf.Modeling.SolidExtensions.Make(Shell)	HealingOperations.MakeSolid({p:
 member	Kerf.Modeling.SolidExtensions.Extrude(Face,Vector3D)	(Solid)Sweeps.Extrude({p:shape}, {p:direction}).Value.Shape	the kernel's (P2)
 member	Kerf.Modeling.SolidExtensions.Revolve(Face,Angle,Axis3D)	(Solid)Sweeps.Revolve({p:section}, {p:axis}, {p:angle}, copyProfile: true).Value.Shape	the kernel's (P2)
 member	Kerf.Modeling.SolidExtensions.Revolve(Wire,Angle,Axis3D,IEnumerable<Wire>?)	HAND	a face of the wire, revolved
-member	Kerf.Modeling.SolidExtensions.Thicken(*)	[absent:normalOverride] Operations.Thicken({p:surface}, {p:depth}).Value.Solids()[0] || HAND	the operation (P2)
+member	Kerf.Modeling.SolidExtensions.Thicken(*)	Operations.Thicken({p:surface}, {p:depth}, new ModelThickenOptions { «NormalOverride = {p:normalOverride}, »Clean = false }).Value.Solids()[0]	the operation (P2), not cleaned, as the factory
 member	Kerf.Modeling.SolidExtensions.ExtrudeTaper(*)	HAND	Operations.Extrude with a taper
 member	Kerf.Modeling.SolidExtensions.ExtrudeUntil(*)	HAND	Operations.Extrude(…, Until, target)
 member	Kerf.Modeling.SolidExtensions.Sweep(*)	HAND	Operations.Sweep
@@ -126,7 +126,7 @@ member	Kerf.Modeling.SolidExtensions.FromBoundingBox(*)	HAND	kernel: Primitives.
 member	Kerf.Modeling.SolidExtensions.ExtrudeLinearWithRotation(*)	ShapeBuilders.TwistedExtrusion({arguments})	owner's Q3: no public route until K14; Kerf.Modeling.Tests only (InternalsVisibleTo), the guard's one exception
 member	Kerf.Modeling.VertexExtensions.Make(Point3D)	ShapeFactory.VertexAt({p:point})	the kernel's (P2)
 member	Kerf.Modeling.VertexExtensions.Make(double,double,double)	ShapeFactory.VertexAt(new Point3D({p:x}, {p:y}, {p:z!0}))	the kernel's (P2)
-member	Kerf.Modeling.VertexExtensions.CommonVertex(*)	({p:edge1}.FindCommonVertex({p:edge2}) ?? default)	decision 52007
+member	Kerf.Modeling.VertexExtensions.CommonVertex(*)	({pp:edge1}.FindCommonVertex({p:edge2}) ?? default)	decision 52007
 member	Kerf.Modeling.CompoundExtensions.Make(IEnumerable<Shape>)	Compound.Create({p:shapes})	the kernel's (P2)
 member	Kerf.Modeling.CompoundExtensions.Make(IEnumerable<T>)	Compound.Create({pp:shapes}.Select(shape => ((IShape)shape).AsShape()))	the kernel's (P2)
 member	Kerf.Modeling.CompoundExtensions.Extrude(*)	HAND	kernel: shell.Extrude(direction)

@@ -101,7 +101,7 @@ Part plate = new Box(100, 60, 5) - new GridPlacements(40, 40, 3, 2) * new Cylind
 
 **Sections for a smooth loft: one parametrisation for all.** A smooth `Loft` makes its sections compatible by merging
 their knots, so each section's knots become every section's. A spline through points is parametrised by chord length
-unless you give it parameters (`Spline` and `MakeSpline` always are; `Edge.MakeSpline` takes `parameters`), so sections
+unless you give it parameters (`Spline` always is; the kernel's `BSplineCurve3D.Interpolate` takes `Parameters` in its options), so sections
 sampled differently each get knots of their own, and the loft's surface carries all of them: 28 sections of 72 points
 made a surface with 1,136 knots round it, where the same points at shared parameters made 73. Nothing fails, and the
 shape is the same to within a hair, but everything done with the loft afterwards (measuring it, cutting it, sectioning or
@@ -285,7 +285,7 @@ drafted are measured against the taper's: within the tolerance it is built; past
 whose values `largest` and `mean` say how far they stray, in millimetres, for the caller to judge; past the limit, or
 with its volume more than 0.1% off, it is refused.
 
-**Rounded corners.** With `ExtrudeOptions.TaperCorners = TaperCorners.Rounded` (or `corners:` on `Solid.ExtrudeTaper`),
+**Rounded corners.** With `ExtrudeOptions.TaperCorners = TaperCorners.Rounded`,
 the section is the outline's true offset instead: each corner the taper opens out (a convex corner widening, or a
 concave one narrowing) is rounded about the face's vertex at the distance moved, so its round is a cone from the vertex
 at the taper's own angle, tangent to both its sides along their rulings, whatever those sides are; a corner the taper
@@ -1611,7 +1611,7 @@ Part bar = Extrude(face, 3).Value;                                     // 882.74
 - **The same bits everywhere,** as before: a point is on the ellipse when it is on the circle of radius a in the
   ellipse's frame stretched along its minor axis by a/b, and a line is tangent when it is tangent to that circle there,
   all with + − × ÷ and √.
-- **The edges** are `Edge.MakeEllipse`'s, so a face of one extrudes to an elliptical cylinder of volume π·a·b·h: the
+- **The edges** are the kernel's ellipse of those radii (`Ellipse3D.FromRadii`) and its arcs, so a face of one extrudes to an elliptical cylinder of volume π·a·b·h: the
   ellipse of a = 10 and b = 4 at 30°, its face 125.664 (40π), extruded by 5 is 628.319. An elliptical arc's ends are
   the ellipse's points at its start's and end's parameters, which are its solved points within the solve's residual.
 - **A minor radius made larger than the major** is the same ellipse with its axes' roles swapped: its edge is made so,

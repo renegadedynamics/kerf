@@ -312,7 +312,7 @@ public static partial class Operations
     /// <param name="tolerance">How far apart two ends may be and still join.</param>
     /// <returns>The wires, or the kernel's failure.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="curves"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, infinite or not a number.</exception>
     public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<IShape1D> curves, double tolerance = 1e-9)
     {
         ArgumentNullException.ThrowIfNull(curves);
