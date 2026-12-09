@@ -308,8 +308,24 @@ internal static partial class TopoUtil
         {
             ShapeKind.Edge or ShapeKind.Wire => self.AsShape().IntegrateLength().ValueOrFailure(),
             ShapeKind.Face or ShapeKind.Shell => self.AsShape().IntegrateArea(Measured).ValueOrFailure(),
-            _ => self.AsShape().IntegrateVolume(Measured).ValueOrFailure(),
+            _ => VolumeAtHome(self.AsShape()),
         });
+    }
+
+    /// <summary>
+    /// A solid's or a compound's volume (kernel decision 55101): at a rigid placement, forward or reversed, its <c>TShape</c>'s
+    /// in its own frame (no placement, forward), negative where it's reversed: the figure the kernel keeps for a frozen shape
+    /// and its Boolean check reads at any rigid placement (decision 7701), so a moved or turned copy isn't integrated again.
+    /// It differs from integrating the copy where it is by rounding: up to 99 ulps, 2e-14 relative, measured at a move of
+    /// 1.6e4 mm. A placement with a mirror, or another orientation, is measured as placed. Inside a <see cref="ParallelVolumes"/>
+    /// scope the kernel integrates the shape at home on several threads, the same bits.
+    /// </summary>
+    internal static double VolumeAtHome(Shape shape)
+    {
+        if (shape.Placement.Transform.ScaleFactor != 1.0 || shape.Orientation is not (Orientation.Forward or Orientation.Reversed))
+            return shape.IntegrateVolume(Measured).ValueOrFailure();
+        double home = shape.Located(Placement.Identity).Oriented(Orientation.Forward).IntegrateVolume(Measured).ValueOrFailure();
+        return shape.Orientation == Orientation.Reversed ? -home : home;
     }
 
     /// <summary>The kernel's <c>Measure</c>, its failure thrown as the layer's failure, for <see cref="Measuring"/> to say.</summary>

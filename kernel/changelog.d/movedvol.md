@@ -1,0 +1,1 @@
+- Kerf.Modeling's `Volume` of a moved or turned copy now reads the volume kept for its shape in its own frame, as the Boolean check does, so it may differ by a few ulps from 0.10.0's (decision 55101; the kernel's `IntegrateVolume` is unchanged).
