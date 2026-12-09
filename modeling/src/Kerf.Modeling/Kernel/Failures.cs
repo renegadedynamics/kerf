@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Kerf.Booleans;
 using Kerf.Healing;
 using Kerf.Measurement;
 
@@ -479,6 +480,9 @@ internal static class Failures
     // The operation's value, or its failure as a result
     private static Result<T> TryCore<T>(Func<T> operation)
     {
+        // The Booleans' checks an operation makes share their faces' work, for the operation alone (the kernel's decision 56201,
+        // placeholder)
+        using var checks = BooleanChecks.Use();
         try
         {
             return Result<T>.Success(operation());
@@ -512,6 +516,8 @@ internal static class Failures
     /// </summary>
     internal static T Building<T>(Func<string> what, Func<T> build)
     {
+        // As in Try: the checks of the Booleans it makes share their faces' work, for this alone
+        using var checks = BooleanChecks.Use();
         try
         {
             return build();

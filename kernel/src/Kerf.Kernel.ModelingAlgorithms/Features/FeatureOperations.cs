@@ -186,7 +186,25 @@ public static class FeatureOperations
             // Inside one scope: the checks after a try (the extrusion's bound of Kerf's own Boolean, its agreement with the
             // common part) bound faces outside the tries' own operations, and a fit kept past its tolerance there is the
             // result's warning, as every public boundary's (decision 2797; A1b-K, the merge of VOLCHK)
+            // Once the first try is refused, the tries after it (Kerf's Boolean, made up to seven ways, their common part, the
+            // longer prisms) check the same shape, and the first try's prism, at the same points again and again, so the
+            // distances their checks search for are kept from then until the last try is done: those of Kerf's Boolean's ways,
+            // of the common part's, and of each longer prism's BooleanProblem; the engine's validity check and the extrusion's
+            // bound measure none. A right first try keeps nothing (decision 58001, placeholder)
+            KeptDistances.Scope? distances = null;
             return InexactFits.Watched(() =>
+            {
+                try
+                {
+                    return Tried();
+                }
+                finally
+                {
+                    distances?.Dispose();
+                }
+            });
+
+            Result<ShapeWithHistory<Shape>> Tried()
             {
                 Result<ShapeWithHistory<Shape>> first = default;
                 // Where the result is the Boolean of the shape and the prism, and both the engine's and Kerf's own Boolean of the prism
@@ -207,7 +225,7 @@ public static class FeatureOperations
                     }
                 }
                 return first;
-            });
+            }
 
             // The draft prism run this far past the shape, and, where its result is the Boolean of the shape and the prism and the
             // engine's failed or was refused, Kerf's own Boolean of the same prism, checked as every Boolean is and by the
@@ -256,6 +274,7 @@ public static class FeatureOperations
                 {
                     return (made, kind);
                 }
+                distances ??= KeptDistances.Keep();
                 Shape prismShape = built.Prism;
                 Result<ShapeWithHistory<Shape>> again = kind == BooleanKind.Cut
                     ? BooleanOperations.Cut([s], [prismShape])

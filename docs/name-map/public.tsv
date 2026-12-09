@@ -1,4 +1,8 @@
 kerf	occt	build123d	kind	note
+Kerf.Booleans.BooleanChecks			type	
+Kerf.Booleans.BooleanChecks.Scope			type	
+Kerf.Booleans.BooleanChecks.Scope.Dispose			member	
+Kerf.Booleans.BooleanChecks.Use			member	
 Kerf.Booleans.BooleanDiagnostics			type	
 Kerf.Booleans.BooleanDiagnostics.EmptyResult			diagnostic	code boolean.empty-result; was Kerf.Booleans.BooleanOperations.EmptyResult
 Kerf.Booleans.BooleanDiagnostics.Failed			diagnostic	code boolean.failed; was Kerf.Booleans.BooleanOperations.Failed
