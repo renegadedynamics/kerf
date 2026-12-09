@@ -25,13 +25,21 @@ namespace Kerf.Engine.Classification;
 /// (<see cref="Gate"/>, a plain object, decision 2476), taken by their owner round each point it classifies: a second thread
 /// waits for the first, and as each point's answer doesn't depend on what came before it, waiting changes no answer. The set is
 /// held by its owner alone and dropped with it: nothing is kept past that (the owner's ruling for the bottle lane, that a face's
-/// classifiers live only as long as one check).
+/// classifiers live only as long as one check). Kerf (decision 56201, placeholder): a check made inside an operation's scope
+/// (<see cref="Kerf.Booleans.BooleanChecks"/>) is given that scope's work (<paramref name="work"/>): a face's intersector an
+/// earlier check of the operation put back is taken from it, before one is made, and what the set held that may be handed on
+/// (<see cref="Keepable"/>) goes back to it when the check ends cleanly.
 /// </para>
 /// </remarks>
-internal sealed class FaceIntersectors
+/// <param name="work">The work of the operation the check is made in, which fits it (<see cref="CheckWork.Fits"/>); null for
+/// none.</param>
+internal sealed class FaceIntersectors(CheckWork? work = null)
 {
     // IsEqual: the same TShape, placement and orientation
     private readonly Dictionary<Shape, CurveSurfaceIntersector> _byFace = new(EqualityComparer<Shape>.Default);
+
+    // Of those, the ones that may be handed on to the operation's next check: taken from its work, or made for a frozen face
+    private Dictionary<Shape, CurveSurfaceIntersector>? _keepable;
 
     /// <summary>The lock its explorers are used under, one point at a time (a plain object, never a Lock: decision 2476).</summary>
     internal object Gate { get; } = new();
@@ -43,7 +51,30 @@ internal sealed class FaceIntersectors
     [ThreadStatic]
     internal static int s_shared;
 
-    /// <summary>The intersector of <paramref name="face"/>: the one made for it earlier, or a new one, kept.</summary>
+    /// <summary>The intersectors taken from an operation's work on this thread, for the tests.</summary>
+    [ThreadStatic]
+    internal static int s_taken;
+
+    /// <summary>
+    /// Whether a classification with these intersectors failed: what it made on the way may be part made, so none of it is
+    /// handed on (decision 56201, placeholder).
+    /// </summary>
+    internal bool Failed { get; private set; }
+
+    /// <summary>Marks a classification with these intersectors failed; false, for an exception filter that lets it go on.</summary>
+    internal bool Fail()
+    {
+        Failed = true;
+        return false;
+    }
+
+    /// <summary>What the set holds that may be handed on to the operation's next check; empty for none.</summary>
+    internal Dictionary<Shape, CurveSurfaceIntersector> Keepable => _keepable ?? new(EqualityComparer<Shape>.Default);
+
+    /// <summary>
+    /// The intersector of <paramref name="face"/>: the one made for it earlier, or one an earlier check of the operation handed
+    /// on, or a new one, kept.
+    /// </summary>
     internal CurveSurfaceIntersector Of(in Face face)
     {
         if (_byFace.TryGetValue(face, out CurveSurfaceIntersector? kept))
@@ -51,9 +82,24 @@ internal sealed class FaceIntersectors
             s_shared++;
             return kept;
         }
-        s_made++;
-        CurveSurfaceIntersector made = SolidExplorer.NewIntersector(face);
+        CurveSurfaceIntersector made;
+        if (work?.Take(face) is { } taken)
+        {
+            s_taken++;
+            made = taken;
+        }
+        else
+        {
+            s_made++;
+            made = SolidExplorer.NewIntersector(face);
+            if (work is null || !CheckWork.Keepable(face))
+            {
+                _byFace[face] = made;
+                return made;
+            }
+        }
         _byFace[face] = made;
+        (_keepable ??= new(EqualityComparer<Shape>.Default))[face] = made;
         return made;
     }
 }

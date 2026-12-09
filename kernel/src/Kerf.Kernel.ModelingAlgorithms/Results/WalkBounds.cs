@@ -82,6 +82,7 @@ internal static class WalkBounds
     /// <summary>Reports a walk that went to its bound, and whether it was cut to its first round, to every scope open on this flow.</summary>
     public static void Report(bool cut)
     {
+        ScopeReports.Made();
         for (var scope = AmbientScope<Recorder>.Live(Innermost.Value); scope is not null; scope = AmbientScope<Recorder>.Live(scope.Parent))
         {
             scope.Value.Add(cut);

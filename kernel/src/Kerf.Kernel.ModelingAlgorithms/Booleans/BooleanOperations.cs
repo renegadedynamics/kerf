@@ -113,6 +113,8 @@ public static class BooleanOperations
         }
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+        // Its checks share their faces' work (decision 56201, placeholder)
+        using BooleanChecks.Scope checks = BooleanChecks.Use();
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
         if (made.IsFailure)
         {
@@ -517,6 +519,8 @@ public static class BooleanOperations
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         // The check and the attempts made again obey the operation's token, as the Boolean itself does (decision 1855)
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+        // The check and those of the attempts made again share their faces' work (decision 56201, placeholder)
+        using BooleanChecks.Scope checks = BooleanChecks.Use();
         operation.SetTools(List(tools, nameof(tools)));
         Result<ShapeWithHistory<Shape>> result = Run((BuilderAlgo)operation, arguments, options, progress, cancellationToken);
         if (result.IsFailure && result.Error?.Code == MeasurementDiagnostics.ClassificationUnknown)
@@ -730,6 +734,8 @@ public static class BooleanOperations
         KernelArgumentNullException.ThrowIfNull(tools);
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
+        // Its checks share their faces' work (decision 56201, placeholder)
+        using BooleanChecks.Scope checks = BooleanChecks.Use();
         return InexactFits.Watched(() => Again(kind, arguments, tools, options, cancellationToken) is { } again
             ? ClosedAtTheSource(kind, arguments, tools, options, again, cancellationToken)
             : Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(BooleanDiagnostics.Failed,
