@@ -42,8 +42,14 @@ A case that uses a later API is compiled only from the version that has it, by t
 neither enclosure is built (the release check says it has no baseline); before 0.5.0, which
 brought text, the shaft gauges aren't either (`KERF_0_5_OR_LATER`). The v0.16 enclosure is a library of its own
 (`enclosure-v0.16/Kerf.UserCases.EnclosureV016.csproj`), referred to by the alias `v016`, as its types have the v0.11
-model's names; it builds against the same Kerf as the cases. When a release changes an API the cases use, the
-change goes in the same way, with a symbol for the new version, so the cases still build against the last release.
+model's names; it builds against the same Kerf as the cases.
+
+When a release changes an API the cases use, the cases here are changed to the new API, and nothing more: the release
+check builds the last release's side from these files as they were at its tag (`v0.10.0`, say), written for its API,
+and the candidate's from the tree (decision 48001). So a change here keeps every case's name, description, data and
+numbers, or the check refuses until it's named: a new case with `-Added`, a dropped one with `-Removed`, and changed
+inputs with `-InputsChanged`. The tags before 0.5.0 don't hold the cases; a check against one of those releases names,
+with `-LastSource`, a commit whose cases build against it by the symbols above (v0.5.0's, say).
 
 By hand, from the kernel folder: `dotnet run -c Release --project benchmarks/Kerf.UserCases -- check` runs each once
 against its fixed result; `Program.cs` lists the other modes.

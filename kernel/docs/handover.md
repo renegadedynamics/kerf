@@ -71,7 +71,9 @@ As 0.4.0 was prepared (decision 2002), with the release check since unit 13C (de
    and on the new ones, JIT against JIT as the two may carry different builds (decision 2540; `-ReadyToRun` compares
    them published ReadyToRun), and exits non-zero naming any case more than 20% slower or giving a different result
    ([performance.md](performance.md#the-release-check-unit-13c)). The release waits until it passes, or until each case it
-   names is explained in a decision and given to it with `-Explained`.
+   names is explained in a decision and given to it with `-Explained`. The last release's side is built from the cases
+   as they were at its tag (`v<version>`, decision 48001), so the tag must exist locally; a case added or removed since,
+   or whose inputs changed, is refused until it's named with its reason (`-Added`, `-Removed`, `-InputsChanged`).
 6. **The owner** tests the packages and publishes them.
 
 ## Remaining units

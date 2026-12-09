@@ -1676,6 +1676,14 @@ differs from the last release's, from its fixed result or between runs; the scri
 decision explains is passed with `-Explained`. A case the last release can't run (a later API) has no baseline, and is
 checked against its fixed result only. The release steps are in [handover.md](handover.md#releasing).
 
+**Across a rename** (decision 48001, from 0.11.0): each side's program is built from its own source, the last release's
+from the cases as they were at its tag, written for its API, and the candidate's from the tree, so the cases can follow
+a renamed API without being kept compilable against the release before. The check refuses, before running anything, if
+the two sources don't define the same cases on the same inputs: the same names and descriptions, the same data files
+(line endings aside) and the same numbers in each `.cs` file, in order, comments aside, which a rename doesn't touch;
+a difference passes only named with its reason (`-Added`, `-Removed`, `-InputsChanged`). The sources' whole
+difference is written beside the builds for a reader.
+
 **It would have stopped 0.4.0.** 0.3.0 against 0.4.0, both from nuget.org, on a loaded machine (9% total CPU at the start,
 60% at the end; the sides share it alike), times in ms:
 
