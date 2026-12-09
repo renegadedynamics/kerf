@@ -209,7 +209,7 @@ public static class ShapeOperations
             return transformGeometry ? shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), t).Shape) : shape.Moved(new Location(t));
         }
 
-        /// <summary>A copy scaled uniformly about the shape's position. About another centre, the kernel's
+        /// <summary>A copy scaled uniformly about the shape's position. About another center, the kernel's
         /// <c>Scaled(factor, center)</c> (<c>Kerf.Construction</c>), or <c>Operations.Scale(shape, factor, center)</c>.</summary>
         public T Scaled(double factor) => shape.ScaledBy(factor);
 

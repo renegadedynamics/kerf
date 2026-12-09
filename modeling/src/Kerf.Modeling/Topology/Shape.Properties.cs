@@ -307,9 +307,9 @@ public static partial class ShapeExtensions
         }
     }
 
-    // The boxes only on the modelling layer's own shapes: on the kernel's value shapes the kernel's MeasureOperations
+    // The boxes only on the modeling layer's own shapes: on the kernel's value shapes the kernel's MeasureOperations
     // members are the ones, so code with both namespaces in scope has one Bounds to call (review 1 of R1)
-    // The modelling layer's boxes for its own code on any shape (the kernel's value shapes too), with the measured
+    // The modeling layer's boxes for its own code on any shape (the kernel's value shapes too), with the measured
     // fallback and its warnings as Bounds and CheckedBounds give them on a ModelShape; internal, so a consumer's
     // solid.Bounds() is the kernel's alone
     extension<TSelf>(TSelf self) where TSelf : IShape
@@ -326,7 +326,7 @@ public static partial class ShapeExtensions
         // ---- Bounding boxes ----
 
         /// <summary>
-        /// The modelling layer's form of the kernel's <c>MeasureOperations.Bounds</c>: the same box, tight unless
+        /// The modeling layer's form of the kernel's <c>MeasureOperations.Bounds</c>: the same box, tight unless
         /// <paramref name="optimal"/> is false, plus the measured fallback and the warnings below; a mesh is bounded only
         /// for a shape with no geometry to bound, and an empty shape gives the empty box. (One method for both layers
         /// waits on shapes carrying their own warnings, the unit after R1 that does so.) Where a face's surface couldn't be evaluated where the box reads
@@ -337,9 +337,9 @@ public static partial class ShapeExtensions
         /// ±1e100, or a box larger than the shape): <see cref="CheckedBounds"/> says which.
         /// </summary>
         /// <remarks>Measuring meshes the faces that fell back, once for a shape's geometry (a fraction of a second for a
-        /// face, up to seconds for one whose mesh is then refused), and so can be cancelled by the ambient cancellation, which
+        /// face, up to seconds for one whose mesh is then refused), and so can be canceled by the ambient cancellation, which
         /// a box read never could before.</remarks>
-        /// <exception cref="OperationCanceledException">The ambient operation was cancelled while the box was measured.</exception>
+        /// <exception cref="OperationCanceledException">The ambient operation was canceled while the box was measured.</exception>
         public BoundingBox Bounds(bool optimal = true) => BoxOf(self.Shape, optimal);
 
         /// <summary>

@@ -297,7 +297,7 @@ internal static partial class TopoUtil
 
     /// <summary>
     /// The measure OCCT computes for the shape's kind: length, area or volume (build123d's <c>compute_volume</c>, public
-    /// before 0.11, now Volume, Length or Area by kind); for the centre of mass's weights.
+    /// before 0.11, now Volume, Length or Area by kind); for the center of mass's weights.
     /// </summary>
     internal static double KindMeasure(IShape self, bool? parallelVolumes = null)
     {

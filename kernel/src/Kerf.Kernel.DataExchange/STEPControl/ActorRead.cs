@@ -818,7 +818,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
 
     /// <summary>
     /// Kerf (decision 8002): a curve, point or surface placed straight among the items of a product's shape
-    /// representation, not in a geometric set, is no shape the reader makes (OCCT recognises none, and nor does Kerf),
+    /// representation, not in a geometric set, is no shape the reader makes (OCCT recognizes none, and nor does Kerf),
     /// and went missing without a word, alone or beside a solid. It is named, as an element of a geometric set that makes
     /// nothing is (decision 2957). A placement there is a frame, not geometry left out, and isn't named; nor are the items
     /// of a representation of a property rather than of a product's shape (<see cref="RepresentsAProperty"/>).
@@ -831,7 +831,7 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
     /// <summary>
     /// Kerf (decision 8002): whether the representation is that of a property, not of a product's shape: one that a
     /// property's definition that isn't a product's shape refers to (a validation property's centroid, a datum's or a
-    /// shape aspect's geometry), or a product shape's that characterises a shape aspect. Its items are geometry of the
+    /// shape aspect's geometry), or a product shape's that characterizes a shape aspect. Its items are geometry of the
     /// product's shape referred to again, or values, not shapes left out.
     /// </summary>
     private static bool RepresentsAProperty(StepShapeRepresentation sr, TransientProcess tp)

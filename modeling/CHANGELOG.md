@@ -14,20 +14,20 @@ name in kebab case. **Nothing that is persisted changes:** no file format holds 
 The full list, old to new, is `docs/name-map/renames/0.11.0.tsv` (parameters included); the table below has this package's
 types, members, enum members and codes. Every public name is in `docs/name-map/public.tsv`, with OCCT's and build123d's.
 
-What changes behaviour, not only a name:
+What changes behavior, not only a name:
 
 - **Kerf.Modeling's twins of kernel types are gone** for the kernel's: `ContinuityLevel` (`Continuity`; G1, G2, C3 and CN
   are refused where C0, C1 or C2 were taken), `FrameMethod` (`CurveFrameMode`), `Kind` (`JoinKind`), `PrecisionMode`
   (`StepUncertainty`), `TightCorners`, `Transition` (`TransitionMode`, `Right`/`Round` now `RightCorner`/`RoundCorner`),
   `Unit` (`LengthUnit`; the mass units go), `ImportLimits` (`ReadLimits`), the export options (`StlWriteOptions`,
   `GltfWriteOptions`, `ThreeMfWriteOptions`, `StepWriteOptions`), `Operations.ChamferOptions` (the kernel's, whose `Mode` and
-  `CheckResult` are now honoured), `MeshTolerances` (`MeshOptions`, `MeshOptions.For(shape)`) and `OrientedBoundBox`
+  `CheckResult` are now honored), `MeshTolerances` (`MeshOptions`, `MeshOptions.For(shape)`) and `OrientedBoundBox`
   (`OrientedBox`, with `DistinctCorners`, `Plane` and `Location` from Kerf.Modeling).
-- **An export's `Unit` is the shapes' unit**, as the kernel's: the modelling layer's shapes are millimetres, so another
+- **An export's `Unit` is the shapes' unit**, as the kernel's: the modeling layer's shapes are millimeters, so another
   `Unit` is refused, naming `FileUnit`, which is the file's unit (before, `Unit` was the file's). Exports without options
-  keep the modelling layer's settings (0.01 mm, 0.1 rad, "Kerf.Modeling", JSON glTF), and so do options given for
-  what they leave unset (below). glTF too refuses a `Unit` other than millimetres (before, it scaled the model).
-- **A field left unset is the modelling layer's**: the merged records' tolerances, `Producer` and glTF's `Binary` are
+  keep the modeling layer's settings (0.01 mm, 0.1 rad, "Kerf.Modeling", JSON glTF), and so do options given for
+  what they leave unset (below). glTF too refuses a `Unit` other than millimeters (before, it scaled the model).
+- **A field left unset is the modeling layer's**: the merged records' tolerances, `Producer` and glTF's `Binary` are
   nullable, null meaning not set, and each layer fills in its own default. So `new StlWriteOptions { Ascii = true }`
   given to Kerf.Modeling writes the file 0.10.0 wrote with `Ascii` set (0.01 mm, 0.1 rad, "Kerf.Modeling"), and a
   glTF given only a tolerance is JSON, its `.bin` beside it, as before; `Triangulate(new MeshOptions { … })` takes
@@ -46,15 +46,15 @@ What changes behaviour, not only a name:
 - **On a kernel shape, `Scaled(factor, center)` is the kernel's** (`Kerf.Construction`, a `Result` with the history), so
   code with both namespaces in scope has one to call; Kerf.Modeling keeps `Scaled(factor)` (about the shape's position)
   on kernel shapes, `Scaled(factor, center)` on its own, and `Operations.Scale(shape, factor, center)` for any.
-- `Scaled` and `Scale` name their centre `center` (was `about`), as the kernel's `Scaled(factor, center)`;
+- `Scaled` and `Scale` name their center `center` (was `about`), as the kernel's `Scaled(factor, center)`;
   `MeshOptions.For(shape, percentOfDiagonal, angularDeflection)` (was `deviation`, `angular`): the first is a percentage of
   the diagonal, not a deflection.
 - **Angles stay in degrees, under names that say so** (`AngleInDegreesTo`, `SignedAngleInDegreesTo`), beside the kernel's
   radians (`AngleTo`, `SignedAngleTo`). These names are interim: the `Angle` unit of 0.11 replaces them.
-- `Bounds` stays the modelling layer's form of the kernel's (tight, with the measured fallback and its warnings); the
+- `Bounds` stays the modeling layer's form of the kernel's (tight, with the measured fallback and its warnings); the
   kernel's is tight by default too now.
 - Removed, one member per job: `Cross` (the kernel's `Cross`; for a `Direction3D`, `ToVector().Cross(v)` keeps the
-  unnormalised vector), `Distance` (`DistanceTo`), `ComputeVolume` (`Volume`, `Length` or `Area` by kind), `ShapeOf(IShape)`,
+  unnormalized vector), `Distance` (`DistanceTo`), `ComputeVolume` (`Volume`, `Length` or `Area` by kind), `ShapeOf(IShape)`,
   the public `ModelShape.AsShape()` (`Shape`), and `Center()` on a point or a box (the point; the box's `Center`).
 - `FaceExtensions.IsPlanar` is `TryGetPlane(out Plane)`; the DXF builder's and `ModelHistory`'s copies are `With…` and
   `[Pure]`; the options records left `Operations` (`ModelExtrudeOptions`, …).
