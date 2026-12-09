@@ -70,12 +70,20 @@ internal static class TwinRewriter
             var namespaces = new HashSet<string>(StringComparer.Ordinal);
 
             bool IsTwin(ITypeSymbol? t) => t is not null && types.ContainsKey(Full(t.OriginalDefinition));
-            string? TwinIn(ITypeSymbol? t) => t switch
+            // The twins whose equality changes (rounded before, exact after): not the enums, whose equality doesn't
+            bool RoundedTwin(INamedTypeSymbol t) => IsTwin(t) && t.TypeKind != TypeKind.Enum && t.Name != "RotationOrder";
+            string? TwinIn(ITypeSymbol? t) => TwinInDepth(t, 0);
+            string? TwinInDepth(ITypeSymbol? t, int depth) => depth > 3 ? null : t switch
             {
                 null => null,
-                INamedTypeSymbol n when IsTwin(n) => n.Name,
-                INamedTypeSymbol n when n.IsGenericType => n.TypeArguments.Select(TwinIn).FirstOrDefault(x => x is not null),
-                IArrayTypeSymbol a => TwinIn(a.ElementType),
+                INamedTypeSymbol n when RoundedTwin(n) => n.Name,
+                INamedTypeSymbol n when n.IsTupleType => n.TupleElements.Select(e => TwinInDepth(e.Type, depth + 1)).FirstOrDefault(x => x is not null),
+                INamedTypeSymbol n when n.IsGenericType && n.TypeArguments.Select(a => TwinInDepth(a, depth + 1)).FirstOrDefault(x => x is not null) is { } inArgument => inArgument,
+                // A record, or a type equal by its values, that holds one: its equality is the twin's
+                INamedTypeSymbol n when (n.IsRecord || n.AllInterfaces.Any(i => i.Name == "IEquatable")) && n.Locations.Any(l => l.IsInSource)
+                    && n.GetMembers().Select(m => m switch { IFieldSymbol { IsStatic: false } f => f.Type, _ => null })
+                        .Select(mt => TwinInDepth(mt, depth + 1)).FirstOrDefault(x => x is not null) is { } held => $"{n.Name} (holding a {held})",
+                IArrayTypeSymbol a => TwinInDepth(a.ElementType, depth + 1),
                 _ => null,
             };
 
@@ -122,33 +130,13 @@ internal static class TwinRewriter
                     continue;
                 }
 
-                // Equality on the merged types: listed
-                if (node is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.EqualsExpression or (int)SyntaxKind.NotEqualsExpression } equality
-                    && model.GetSymbolInfo(equality, ct).Symbol is IMethodSymbol { ContainingType: var opType } && IsTwin(opType))
-                {
-                    Notice(equality, $"equality of {opType.Name}, rounded before, exact after (IsNear keeps the rounding)");
-                }
-                else if (node is InvocationExpressionSyntax call && model.GetSymbolInfo(call, ct).Symbol is IMethodSymbol called)
-                {
-                    if (called.Name is "Equals" or "GetHashCode" && (TwinIn(called.ContainingType) ?? TwinIn(call.Expression is MemberAccessExpressionSyntax ma ? model.GetTypeInfo(ma.Expression, ct).Type : null)) is { } eq)
-                    {
-                        Notice(call, $"{called.Name} of {eq}, rounded before, exact after");
-                    }
-                    else if (called.Name is "Equal" or "NotEqual" or "Contains" or "DoesNotContain" or "Distinct" or "ToHashSet" or "GroupBy" or "IndexOf" or "Single"
-                             && called.TypeArguments.Select(TwinIn).FirstOrDefault(x => x is not null) is { } generic)
-                    {
-                        Notice(call, $"{called.ContainingType.Name}.{called.Name} compares {generic}s, rounded before, exact after");
-                    }
-                }
+                // Equality on the merged types, and the uses whose meaning a type rewrite changes: listed
+                Listed(node);
 
                 switch (node)
                 {
                     case BaseObjectCreationExpressionSyntax creation when model.GetSymbolInfo(creation, ct).Symbol is IMethodSymbol ctor && IsTwin(ctor.ContainingType):
                         Member(creation, ctor, null, model.GetOperation(creation, ct) is IObjectCreationOperation c ? c.Arguments : []);
-                        break;
-                    case BaseObjectCreationExpressionSyntax hashed when model.GetTypeInfo(hashed, ct).Type is INamedTypeSymbol { IsGenericType: true, Name: "HashSet" or "Dictionary" or "ConcurrentDictionary" } hashType
-                                                                  && TwinIn(hashType.TypeArguments[0]) is { } key:
-                        Notice(hashed, $"{hashType.Name} keyed by {key}: rounded before, exact after (PlacementComparer.Near keeps the rounding)");
                         break;
                     case InvocationExpressionSyntax captured when model.GetSymbolInfo(captured, ct).Symbol is IMethodSymbol extension && !IsTwin(extension.ContainingType)
                                                                 && extension.Parameters.Any(p => TwinIn(p.Type) is not null)
@@ -168,12 +156,14 @@ internal static class TwinRewriter
                         }
 
                         break;
-                    case InvocationExpressionSyntax invocation when model.GetSymbolInfo(invocation, ct).Symbol is IMethodSymbol method && IsTwin(method.ContainingType):
+                    case InvocationExpressionSyntax invocation when model.GetSymbolInfo(invocation, ct).Symbol is IMethodSymbol method
+                                                                   && (IsTwin(method.ContainingType) || members.ContainsKey(KeyOf(method))):
                         Member(invocation, method, invocation.Expression is MemberAccessExpressionSyntax calledAccess ? calledAccess.Expression : null,
                                model.GetOperation(invocation, ct) is IInvocationOperation inv ? inv.Arguments : []);
                         break;
                     case MemberAccessExpressionSyntax access when access.Parent is not InvocationExpressionSyntax { Expression: var e } || e != access:
-                        if (model.GetSymbolInfo(access, ct).Symbol is { Kind: SymbolKind.Property or SymbolKind.Field } property && IsTwin(property.ContainingType))
+                        if (model.GetSymbolInfo(access, ct).Symbol is { Kind: SymbolKind.Property or SymbolKind.Field } property
+                            && (IsTwin(property.ContainingType) || members.ContainsKey(KeyOf(property))))
                         {
                             Member(access, property, property.IsStatic ? null : access.Expression, []);
                         }
@@ -186,7 +176,12 @@ internal static class TwinRewriter
                     case PrefixUnaryExpressionSyntax unary when model.GetSymbolInfo(unary, ct).Symbol is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } op && IsTwin(op.ContainingType):
                         Operator(unary, op, [unary.Operand]);
                         break;
-                    case IdentifierNameSyntax name when name.Parent is not QualifiedNameSyntax
+                    case MemberBindingExpressionSyntax binding when model.GetSymbolInfo(binding, ct).Symbol is { } bound
+                                                                && (IsTwin(bound.ContainingType) || members.ContainsKey(KeyOf(bound)))
+                                                                && members.GetValueOrDefault(KeyOf(bound)) is not (null or "KEEP"):
+                        Notice(binding, $"{KeyOf(bound)} after ?., by hand");
+                        break;
+                    case IdentifierNameSyntax name when !name.IsVar && name.Parent is not QualifiedNameSyntax
                                                      && model.GetSymbolInfo(name, ct).Symbol is INamedTypeSymbol type && IsTwin(type):
                         TypeReference(name, type);
                         break;
@@ -237,6 +232,101 @@ internal static class TwinRewriter
             results.Add((document.FilePath!, newText, edits.Count));
             return;
 
+            // Whether an expression reads the same however often it is evaluated, with no effect
+            bool Settled(ExpressionSyntax expression) => expression switch
+            {
+                ParenthesizedExpressionSyntax p => Settled(p.Expression),
+                LiteralExpressionSyntax or ThisExpressionSyntax => true,
+                PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression or (int)SyntaxKind.UnaryPlusExpression } u => Settled(u.Operand),
+                BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AddExpression or (int)SyntaxKind.SubtractExpression or (int)SyntaxKind.MultiplyExpression or (int)SyntaxKind.DivideExpression } b
+                    when model.GetSymbolInfo(b, ct).Symbol is null or IMethodSymbol { MethodKind: MethodKind.BuiltinOperator } => Settled(b.Left) && Settled(b.Right),
+                IdentifierNameSyntax or MemberAccessExpressionSyntax when model.GetSymbolInfo(expression, ct).Symbol is ILocalSymbol or IParameterSymbol
+                    or IFieldSymbol { IsReadOnly: true } or IFieldSymbol { IsConst: true } or IFieldSymbol { IsStatic: false } =>
+                    expression is not MemberAccessExpressionSyntax m || Settled(m.Expression) || model.GetSymbolInfo(m.Expression, ct).Symbol is ITypeSymbol,
+                ObjectCreationExpressionSyntax { ArgumentList: { } list, Initializer: null } o when model.GetTypeInfo(o, ct).Type is { IsValueType: true } =>
+                    list.Arguments.All(a => Settled(a.Expression)),
+                _ => false,
+            };
+
+            // A rewrite's text, parenthesized where it isn't a primary expression and its place could bind into it
+            static string Placed(SyntaxNode node, string written)
+            {
+                ExpressionSyntax parsed = SyntaxFactory.ParseExpression(written);
+                bool primary = parsed is IdentifierNameSyntax or GenericNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax
+                    or ElementAccessExpressionSyntax or BaseObjectCreationExpressionSyntax or LiteralExpressionSyntax or ParenthesizedExpressionSyntax
+                    or ThisExpressionSyntax or TypeOfExpressionSyntax or DefaultExpressionSyntax or AliasQualifiedNameSyntax or QualifiedNameSyntax
+                    or CollectionExpressionSyntax or TupleExpressionSyntax;
+                bool free = node.Parent is ArgumentSyntax or EqualsValueClauseSyntax or ReturnStatementSyntax or ArrowExpressionClauseSyntax
+                    or ParenthesizedExpressionSyntax or ExpressionElementSyntax or ExpressionStatementSyntax or InitializerExpressionSyntax
+                    or AnonymousFunctionExpressionSyntax or YieldStatementSyntax or ThrowStatementSyntax
+                    || node.Parent is AssignmentExpressionSyntax assignment && assignment.Right == node;
+                return primary || free ? written : $"({written})";
+            }
+
+            void Listed(SyntaxNode node)
+            {
+                switch (node)
+                {
+                    case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.EqualsExpression or (int)SyntaxKind.NotEqualsExpression } equality:
+                    {
+                        string? held = model.GetSymbolInfo(equality, ct).Symbol is IMethodSymbol { ContainingType: var opType } && TwinIn(opType) is { } t ? t
+                            : TwinIn(model.GetTypeInfo(equality.Left, ct).Type) ?? TwinIn(model.GetTypeInfo(equality.Right, ct).Type);
+                        if (held is not null && equality.Right is not LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression })
+                            Notice(equality, $"== on {held}: rounded before, exact after (IsNear keeps the rounding)");
+                        break;
+                    }
+
+                    case InvocationExpressionSyntax call when model.GetSymbolInfo(call, ct).Symbol is IMethodSymbol called:
+                    {
+                        ITypeSymbol? receiverType = call.Expression is MemberAccessExpressionSyntax ma ? model.GetTypeInfo(ma.Expression, ct).Type : null;
+                        if (called.ContainingType?.ToDisplayString() == "System.Enum"
+                            && (called.TypeArguments.Any(IsTwin) || call.ArgumentList.Arguments.Any(a => a.Expression is TypeOfExpressionSyntax to && IsTwin(model.GetTypeInfo(to.Type, ct).Type))))
+                        {
+                            Notice(call, "Enum's members on a merged enum: EulerSequence has 24 members, in another order");
+                            break;
+                        }
+
+                        if (call.Expression is IdentifierNameSyntax { Identifier.Text: "nameof" } && call.ArgumentList.Arguments.Any(a => a.Expression.DescendantNodesAndSelf().Any(n => model.GetSymbolInfo(n, ct).Symbol is INamedTypeSymbol t && IsTwin(t))))
+                        {
+                            Notice(call, "nameof a merged type: the name written changes");
+                            break;
+                        }
+
+                        if (called.Name is "Equals" or "GetHashCode" or "ReferenceEquals" or "Equal" or "NotEqual" or "Contains" or "DoesNotContain" or "Distinct"
+                                or "DistinctBy" or "ToHashSet" or "GroupBy" or "IndexOf" or "LastIndexOf" or "Remove" or "Single" or "ToDictionary" or "ToLookup"
+                                or "SequenceEqual" or "Except" or "ExceptBy" or "Union" or "UnionBy" or "Intersect" or "IntersectBy" or "ContainsKey" or "TryAdd"
+                                or "Add" or "Equivalent" or "CountBy" or "AggregateBy"
+                            && (called.Name is not ("Add" or "TryAdd" or "Remove") || receiverType?.Name is "HashSet" or "Dictionary" or "ConcurrentDictionary" or "SortedSet" or "ISet" or "IDictionary"
+                                || called.ContainingType?.Name is "HashSet" or "Dictionary" or "ConcurrentDictionary" or "ISet" or "IDictionary")
+                            && (called.TypeArguments.Select(TwinIn).FirstOrDefault(x => x is not null)
+                                ?? TwinIn(called.ContainingType) ?? TwinIn(receiverType)
+                                ?? called.Parameters.Select(p => TwinIn(p.Type)).FirstOrDefault(x => x is not null)
+                                ?? call.ArgumentList.Arguments.Select(a => TwinIn(model.GetTypeInfo(a.Expression, ct).Type)).FirstOrDefault(x => x is not null)) is { } compared)
+                        {
+                            Notice(call, $"{called.ContainingType?.Name}.{called.Name} compares {compared} by its equality: rounded before, exact after");
+                        }
+
+                        break;
+                    }
+
+                    case MemberAccessExpressionSyntax { Name.Identifier.Text: "Default" } comparer when model.GetTypeInfo(comparer.Expression, ct).Type is INamedTypeSymbol { Name: "EqualityComparer" } ec
+                                                                                                  && TwinIn(ec) is { } compared:
+                        Notice(comparer, $"EqualityComparer of {compared}: rounded before, exact after");
+                        break;
+                    case BaseObjectCreationExpressionSyntax or CollectionExpressionSyntax when model.GetTypeInfo(node, ct).ConvertedType is INamedTypeSymbol { IsGenericType: true } made
+                                                                                           && made.Name is "HashSet" or "Dictionary" or "ConcurrentDictionary" or "SortedSet" or "SortedDictionary" or "ImmutableHashSet" or "ImmutableDictionary" or "FrozenSet" or "FrozenDictionary"
+                                                                                           && TwinIn(made.TypeArguments[0]) is { } key:
+                        Notice(node, $"{made.Name} keyed by {key}: rounded before, exact after (PlacementComparer.Near keeps the rounding)");
+                        break;
+                    case CastExpressionSyntax cast when IsTwin(model.GetTypeInfo(cast.Type, ct).Type):
+                        Notice(cast, "a cast to a merged type: an enum's numbers aren't EulerSequence's; a conversion may not exist");
+                        break;
+                    case TypeOfExpressionSyntax typeOf when IsTwin(model.GetTypeInfo(typeOf.Type, ct).Type):
+                        Notice(typeOf, "typeof a merged type: it is the survivor's now (its assembly is the kernel's)");
+                        break;
+                }
+            }
+
             void TypeReference(SimpleNameSyntax name, INamedTypeSymbol type)
             {
                 string survivor = types[Full(type)];
@@ -274,12 +364,12 @@ internal static class TwinRewriter
                 }
 
                 int position = node.SpanStart;
-                edits.Add(new Edit(node.Span, render => Scoped(Placeholder.Replace(template, m => m.Groups["kind"].Value switch
+                edits.Add(new Edit(node.Span, render => Placed(node, Scoped(Placeholder.Replace(template, m => m.Groups["kind"].Value switch
                 {
                     "0" => Primary(operands[0], render),
                     "1" => Primary(operands[1], render),
                     var k => throw new FormatException($"rewrite-twins: {k} in an operator's template: {template}"),
-                }), position), key));
+                }), position)), key));
             }
 
             void Member(ExpressionSyntax node, ISymbol symbol, ExpressionSyntax? receiver, IEnumerable<IArgumentOperation> arguments)
@@ -318,8 +408,27 @@ internal static class TwinRewriter
 
                 var given = arguments.Where(a => a.ArgumentKind != ArgumentKind.DefaultValue && a.Parameter is not null && a.Syntax is ArgumentSyntax)
                                      .ToDictionary(a => a.Parameter!.Name, a => ((ArgumentSyntax)a.Syntax).Expression);
+
+                // A placeholder the template writes more than once evaluates its expression as often: only a value that
+                // reads the same each time (a local, a parameter, a literal, a field, a new point of those) is written so
+                if (receiver is not null && Placeholder.Matches(template).Count(m => m.Groups["kind"].Value == "this") > 1 && !Settled(receiver))
+                {
+                    Notice(node, $"{key} writes its receiver more than once: hoist it to a local, by hand");
+                    return;
+                }
+
+                foreach (var repeated in Placeholder.Matches(template).Where(m => m.Groups["kind"].Value is "p" or "pp" or "deg")
+                             .GroupBy(m => m.Groups["arg"].Value.Split('!')[0]).Where(g => g.Count() > 1))
+                {
+                    if (given.TryGetValue(repeated.Key, out ExpressionSyntax? argument) && !Settled(argument))
+                    {
+                        Notice(node, $"{key} writes its {repeated.Key} more than once: hoist it to a local, by hand");
+                        return;
+                    }
+                }
+
                 int position = node.SpanStart;
-                edits.Add(new Edit(node.Span, render => Scoped(Fill(template, given, receiver, render), position), key));
+                edits.Add(new Edit(node.Span, render => Placed(node, Scoped(Fill(template, given, receiver, render), position)), key));
             }
         });
 
@@ -432,39 +541,28 @@ internal static class TwinRewriter
     /// <summary>An expression's text, parenthesised unless a member access after it binds to all of it.</summary>
     private static string Primary(ExpressionSyntax expression, Func<TextSpan, string> render)
     {
+        // As written, rewrites inside it included: a member access after it binds to all of it only if it is primary
         string text = render(expression.Span);
-        return expression is IdentifierNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax or ParenthesizedExpressionSyntax
-            or ElementAccessExpressionSyntax or ThisExpressionSyntax or BaseObjectCreationExpressionSyntax or LiteralExpressionSyntax
-            && !text.StartsWith("new ", StringComparison.Ordinal) || text.StartsWith('(') && text.EndsWith(')') && Balanced(text[1..^1])
+        ExpressionSyntax parsed = SyntaxFactory.ParseExpression(text);
+        return parsed is IdentifierNameSyntax or GenericNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax or ParenthesizedExpressionSyntax
+            or ElementAccessExpressionSyntax or ThisExpressionSyntax or LiteralExpressionSyntax or QualifiedNameSyntax or AliasQualifiedNameSyntax
+            && !text.StartsWith("new ", StringComparison.Ordinal) && !parsed.ContainsDiagnostics
             ? text : $"({text})";
-    }
-
-    private static bool Balanced(string text)
-    {
-        int depth = 0;
-        foreach (char c in text)
-        {
-            depth += c == '(' ? 1 : c == ')' ? -1 : 0;
-            if (depth < 0)
-            {
-                return false;
-            }
-        }
-
-        return depth == 0;
     }
 
     /// <summary>A member's key: its type's full name and its name, with its parameters' types for a method or constructor.</summary>
     private static string KeyOf(ISymbol symbol)
     {
+        // An extension block's member under its static class, as the baselines print it
+        static string Owner(INamedTypeSymbol type) => Full(type.IsExtension ? type.ContainingType : type);
         if (symbol is IMethodSymbol method)
         {
             method = (method.ReducedFrom ?? method).OriginalDefinition;
             string name = method.MethodKind == MethodKind.Constructor ? method.ContainingType.Name : method.Name;
-            return $"{Full(method.ContainingType)}.{name}({string.Join(",", method.Parameters.Select(p => p.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)))})";
+            return $"{Owner(method.ContainingType)}.{name}({string.Join(",", method.Parameters.Select(p => p.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)))})";
         }
 
-        return Full(symbol.ContainingType) + "." + symbol.Name;
+        return symbol.ContainingType is { } owner ? Owner(owner) + "." + symbol.Name : symbol.Name;
     }
 
     private static bool InNamespace(SemanticModel model, int position, string name)

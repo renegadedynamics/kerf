@@ -1,5 +1,6 @@
 # Unit R2: Kerf.Modeling's twins merged into the kernel's Placement, Frame3D, Axis3D and EulerSequence. The table of
-# kerf-rename rewrite-twins (README, "Twins: rewrite-twins"): a type row sends references to the survivor; a member row is
+# kerf-rename rewrite-twins (README, "Twins: rewrite-twins"): a type row sends references to the survivor; a member row (of a
+# twin or of another type whose use changes with them) is
 # how a use is written (KEEP: the survivor has it by that name; HAND: listed for hand work). Bound on the code before R2.
 kind	old	new	note
 type	Kerf.Modeling.Location	Kerf.Topology.Placement	decision 5, ruling 6: datum identity kept
@@ -199,3 +200,11 @@ member	Kerf.Modeling.RotationOrder.Intrinsic	HAND
 member	Kerf.Modeling.RotationOrder.Extrinsic	HAND	
 member	Kerf.Modeling.RotationOrder.ToString()	HAND	
 member	Kerf.Modeling.RotationOrder.ToOcct()	{this}	
+member	Kerf.Modeling.ShapeOperations.WithOrientation(Vector3D)	{this}.WithEulerAngles(Angle.FromDegrees({pp:orientation}.X), Angle.FromDegrees({pp:orientation}.Y), Angle.FromDegrees({pp:orientation}.Z))	R2: three Angles
+member	Kerf.Modeling.ShapeOperations.WithLocation(Location)	{this}.Located({p:location})	R2: the same job
+member	Kerf.Modeling.ShapeOperations.Transformed(Vector3D?,Vector3D?)	HAND	R2: the kernel's Transformed(in Transform3D, copyGeometry) with (Placement.Translation(offset) * Placement.Rotation(…)).Transform
+member	Kerf.Modeling.ModelShapeOperations.WithOrientation(Vector3D)	{this}.WithEulerAngles(Angle.FromDegrees({pp:orientation}.X), Angle.FromDegrees({pp:orientation}.Y), Angle.FromDegrees({pp:orientation}.Z))	R2: three Angles
+member	Kerf.Modeling.ModelShapeOperations.WithLocation(Location)	{this}.Located({p:location})	R2: the same job
+member	Kerf.Modeling.ModelShapeOperations.Transformed(Vector3D?,Vector3D?)	HAND	R2: the kernel's Transformed(in Transform3D, copyGeometry) with (Placement.Translation(offset) * Placement.Rotation(…)).Transform
+member	Kerf.Modeling.ShapeExtensions.OrientationAngles	HAND	R2: shape.Placement.ToEulerAngles() gives three Angles
+member	Kerf.Modeling.BasePartObject.Rotation	{this}.Placement	R2: the object's own placement (ruling 10)
