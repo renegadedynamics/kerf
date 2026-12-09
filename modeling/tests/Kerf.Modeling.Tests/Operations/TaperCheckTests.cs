@@ -123,7 +123,7 @@ public class TaperCheckTests
         // after it; under K3d the P's hole was ruled right and the a's, which the kernel offsets at the far end but not
         // along the length, failed as taper-not-offset. Its outline is now followed exactly with no kernel offset
         // (decision 2937), so every wire is ruled and the plate is built clean
-        var (p, a) = (TaperProfiles.Letters("P")[0].OuterWire(), TaperProfiles.Letters("a")[0].InnerWires()[0]);
+        var (p, a) = (TaperProfiles.Letters("P")[0].OuterWire().Value, TaperProfiles.Letters("a")[0].InnerWires()[0]);
         var (pc, ac) = (p.Center(), a.Center());
         var plate = Face.MakeRect(40, 20).MakeHoles([p.Moved(new Location(new Point3D(-10 - pc.X, -pc.Y, 0))),
                                                      a.Moved(new Location(new Point3D(10 - ac.X, -ac.Y, 0)))]);
@@ -195,7 +195,7 @@ public class TaperCheckTests
     {
         var t = Math.Tan(taper * Math.PI / 180);
         double volume = 0, perimeters = 0;
-        foreach (var (wire, sign) in new[] { (face.OuterWire(), -1.0) }.Concat(face.InnerWires().Select(w => (w, 1.0))))
+        foreach (var (wire, sign) in new[] { (face.OuterWire().Value, -1.0) }.Concat(face.InnerWires().Select(w => (w, 1.0))))
         {
             var (area, perimeter, far) = (Face.Make(wire).Area, wire.Length, sign * length * t);
             var held = length * (area + perimeter * far / 2 + Math.PI * far * far / 3);
@@ -402,7 +402,7 @@ public class TaperCheckTests
         // Steiner's formula for a smooth convex outline drawn in by d: A − P·d + π·d²
         var ellipse = Face.Make(Wire.Make(Edge.MakeEllipse(8, 4)));
         var e = Tapered(ellipse, 5, 10).Value;
-        var p = ellipse.OuterWire().Length;
+        var p = ellipse.OuterWire().Value.Length;
         Assert.Equal(ellipse.Area * 5 - p * t * 25 / 2 + Math.PI * t * t * 125 / 3, e.Volume, 5);
     }
 }

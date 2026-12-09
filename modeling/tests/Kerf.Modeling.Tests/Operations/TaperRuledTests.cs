@@ -437,7 +437,7 @@ public class TaperRuledTests
         var profile = TaperProfiles.HalfDisc();
         var outline = new TaperOutline(profile, new Vector3D(0, 0, 5.5), -60, true);
         var pieces = outline.Ruled(0);
-        var wire = profile.OuterWire();
+        var wire = profile.OuterWire().Value;
         var whole = outline.RuledRecord(0, pieces, wire, profile)!;
         Assert.True(whole.KeepsAllOf([profile], pieces.Solid, everyPiece: true));
         var first = pieces.Modified.Keys.First(k => k.Type == ShapeKind.Edge);

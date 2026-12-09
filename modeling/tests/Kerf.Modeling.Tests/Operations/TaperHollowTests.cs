@@ -25,7 +25,7 @@ public class TaperHollowTests
     private static List<Face> Top(Part part, Face face, double length)
     {
         var up = face.NormalAt().Normalized();
-        var origin = face.OuterWire().Edges()[0].PositionAt(0);
+        var origin = face.OuterWire().Value.Edges()[0].PositionAt(0);
         return [.. part.Faces().Where(f => f.GeomType == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - length) < 1e-6)];
     }
 

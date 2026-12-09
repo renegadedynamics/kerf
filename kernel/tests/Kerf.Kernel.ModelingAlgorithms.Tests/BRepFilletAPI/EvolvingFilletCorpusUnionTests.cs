@@ -156,9 +156,9 @@ public class EvolvingFilletCorpusUnionTests(ITestOutputHelper output)
         (int lunes, int creases) = asBuilt.InternalBuilder().EnvelopeCornersMade;
         // Its area, beside the script's (OCCT's, whose sections aren't the envelope's: decision 2232) and beside that of
         // the same fillet with every corner tilted, which a corner a few hundredths wide should hardly move
-        double area = built ? fillet.Shape().IntegrateArea(new MassOptions { Tolerance = 1e-9 }) : double.NaN;
+        double area = built ? fillet.Shape().IntegrateArea(new MassOptions { Tolerance = 1e-9 }).Value : double.NaN;
         MakeFillet allTilted = built ? Fillet(script.Shape, script.Laws, script.Sorted, refused: false, meet: true) : fillet;
-        double tilted = allTilted.IsDone ? allTilted.Shape().IntegrateArea(new MassOptions { Tolerance = 1e-9 }) : double.NaN;
+        double tilted = allTilted.IsDone ? allTilted.Shape().IntegrateArea(new MassOptions { Tolerance = 1e-9 }).Value : double.NaN;
         text.AppendLine(string.Create(CultureInfo.InvariantCulture,
             $"AREA\t{name}\t{area:G9}\tOCCT's {script.Area:G9}\t{(area - script.Area) / script.Area:E2}\ttilted {tilted:G9}\t{(area - tilted) / tilted:E2}"));
         text.AppendLine(string.Create(CultureInfo.InvariantCulture,

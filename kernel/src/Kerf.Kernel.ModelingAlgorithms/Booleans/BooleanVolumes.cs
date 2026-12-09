@@ -134,7 +134,10 @@ public static class BooleanVolumes
     /// <param name="result">What it made.</param>
     /// <param name="fuzzyTolerance">Its fuzzy value, which widens the margin.</param>
     public static Diagnostic? Check(BooleanKind kind, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyTolerance = 0) =>
-        Checked(kind, arguments, tools, result, fuzzyTolerance, remade: false);
+        // Any other expected failure on the way (a fit kept past its tolerance where nothing watches) is the verdict too, an
+        // error (decision 42001)
+        ExpectedFailures.Verdict((kind, arguments, tools, result, fuzzyTolerance),
+            static a => Checked(a.kind, a.arguments, a.tools, a.result, a.fuzzyTolerance, remade: false));
 
     /// <summary>
     /// <see cref="Check(BooleanKind, IReadOnlyList{Shape}, IReadOnlyList{Shape}, Shape, double)"/> of a result made again:
@@ -386,7 +389,7 @@ public static class BooleanVolumes
             }
             foreach (Face face in own.AllFaces())
             {
-                if (face.Bounds(optimal: false) is var faceBox && (faceBox.IsEmpty || !faceBox.Intersects(otherBox)
+                if (face.BoundsOrThrow(optimal: false) is var faceBox && (faceBox.IsEmpty || !faceBox.Intersects(otherBox)
                                                           || !(faceBox.Minimum.DistanceTo(faceBox.Maximum) <= UnboundedFace)))
                 {
                     continue;
@@ -503,7 +506,7 @@ public static class BooleanVolumes
                 bool kept = boundary.Has(face);
                 try
                 {
-                    BoundingBox faceBox = face.Bounds(optimal: false);
+                    BoundingBox faceBox = face.BoundsOrThrow(optimal: false);
                     bool clear = !other.Intersects(faceBox);
                     if (faceBox.IsEmpty || !(faceBox.Minimum.DistanceTo(faceBox.Maximum) <= UnboundedFace) || (outsideIsOut && clear))
                     {
@@ -876,7 +879,7 @@ public static class BooleanVolumes
                     continue;
                 }
                 double area = MeasureOperations.AreaOrNaN(shell, Measured);
-                double volume = Math.Abs(shell.IntegrateVolume(Measured));
+                double volume = Math.Abs(shell.IntegrateVolumeOrThrow(Measured));
                 if (area > 0 && volume < 1e-6 * Math.Pow(area, 1.5))
                 {
                     return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
@@ -1009,7 +1012,7 @@ public static class BooleanVolumes
         {
             return null;
         }
-        BoundingBox box = result.Bounds(optimal: false);
+        BoundingBox box = result.BoundsOrThrow(optimal: false);
         double size = box.IsEmpty ? 0 : box.Minimum.DistanceTo(box.Maximum);
         if (!(grown >= GrownOfSize * size))
         {
@@ -1049,7 +1052,7 @@ public static class BooleanVolumes
         {
             return null;
         }
-        BoundingBox box = result.Bounds(optimal: true);
+        BoundingBox box = result.BoundsOrThrow(optimal: true);
         double size = box.IsEmpty ? 0 : box.Minimum.DistanceTo(box.Maximum);
         if (!(tolerance > LooseOfSize * size))
         {
@@ -1335,7 +1338,7 @@ public static class BooleanVolumes
         {
             bool ofInput = found >= 0 && !result.AllFaces().Contains(face);
             // Its own bounds, from its wires; a face with none, such as an infinite plane, has nothing to sample
-            if (face.Bounds(optimal: false) is var faceBox && (faceBox.IsEmpty || !(faceBox.Minimum.DistanceTo(faceBox.Maximum) <= UnboundedFace)))
+            if (face.BoundsOrThrow(optimal: false) is var faceBox && (faceBox.IsEmpty || !(faceBox.Minimum.DistanceTo(faceBox.Maximum) <= UnboundedFace)))
             {
                 continue;
             }
@@ -1422,7 +1425,7 @@ public static class BooleanVolumes
         {
             // Its own bounds, from its wires; a face with none, such as an infinite plane, has nothing to sample
             if (boundary.Has(face)
-                || (face.Bounds(optimal: false) is var faceBox && (faceBox.IsEmpty || !(faceBox.Minimum.DistanceTo(faceBox.Maximum) <= UnboundedFace))))
+                || (face.BoundsOrThrow(optimal: false) is var faceBox && (faceBox.IsEmpty || !(faceBox.Minimum.DistanceTo(faceBox.Maximum) <= UnboundedFace))))
             {
                 continue;
             }
@@ -1652,7 +1655,7 @@ public static class BooleanVolumes
                 // Its own bounds, from its wires; a face with none, such as an infinite plane, has nothing to sample. A face
                 // wholly outside the other's box has no point inside it
                 if (boundary.Has(face)
-                    || (face.Bounds(optimal: false) is var faceBox && (faceBox.IsEmpty || !(faceBox.Minimum.DistanceTo(faceBox.Maximum) <= UnboundedFace)
+                    || (face.BoundsOrThrow(optimal: false) is var faceBox && (faceBox.IsEmpty || !(faceBox.Minimum.DistanceTo(faceBox.Maximum) <= UnboundedFace)
                                                               || (inside && !faceBox.Intersects(otherBox)))))
                 {
                     continue;
@@ -2035,7 +2038,7 @@ public static class BooleanVolumes
                         double tolerance = Engine.Topology.Brep.Tool.Tolerance(ShapeCasts.Edge(explorer.Current()));
                         if (tolerance > faces)
                         {
-                            raised.Add((explorer.Current(), tolerance, explorer.Current().Bounds(optimal: false).Enlarged(MarginOfTolerance * tolerance)));
+                            raised.Add((explorer.Current(), tolerance, explorer.Current().BoundsOrThrow(optimal: false).Enlarged(MarginOfTolerance * tolerance)));
                         }
                     }
                     for (var explorer = new Explorer(input, ShapeKind.Vertex); explorer.More(); explorer.Next())
@@ -2160,7 +2163,7 @@ public static class BooleanVolumes
         // Its classifier destroyed, if one was made, and not asked again
         public void Destroy() => _classifier?.Destroy();
 
-        public BoundingBox Box => _box ??= shape.Bounds(optimal: false);
+        public BoundingBox Box => _box ??= shape.BoundsOrThrow(optimal: false);
 
         public Containment StateOf(in Point3D point) => BooleanVolumes.StateOf(_classifier ??= new SolidClassifier(shape), point);
 
@@ -2373,7 +2376,7 @@ public static class BooleanVolumes
             }
             foreach (Solid solid in shape.SubShapes<Solid>())
             {
-                BoundingBox box = solid.Bounds(optimal: false);
+                BoundingBox box = solid.BoundsOrThrow(optimal: false);
                 Vector3D size = box.Maximum - box.Minimum;
                 double room = Math.Abs(size.X * size.Y * size.Z);
                 if (!double.IsFinite(room) || room >= 1e60 || VolumeOf(solid) < room * SmallestOfBox)

@@ -176,7 +176,7 @@ public class ChamferMeetTests
         {
             Face[] same = [.. result.AllFaces().Where(f => face.AllVertices().All(v => OnSurface(f, v.Point)))];
             Assert.Single(same);
-            Assert.True(same[0].IntegrateArea() > face.IntegrateArea() * (1 + 1e-4), $"{same[0].IntegrateArea()} against {face.IntegrateArea()}");
+            Assert.True(same[0].IntegrateArea().Value > face.IntegrateArea().Value * (1 + 1e-4), $"{same[0].IntegrateArea().Value} against {face.IntegrateArea().Value}");
         }
     }
 
@@ -214,7 +214,7 @@ public class ChamferMeetTests
         // What's taken off is the prism of the two distances along the edge and the one that runs on from it to the foot,
         // 0.5805 long together (5.2244e-4), less what the earlier chamfer's material keeps of it over the last 0.069 at the foot
         var exact = new MassOptions { Tolerance = 1e-8 };
-        double removed = MeasureOperations.IntegrateVolume(shape, exact) - MeasureOperations.IntegrateVolume(result, exact);
+        double removed = MeasureOperations.IntegrateVolume(shape, exact).Value - MeasureOperations.IntegrateVolume(result, exact).Value;
         Assert.Equal(5.01745e-4, removed, 1e-8);
     }
 
@@ -266,7 +266,7 @@ public class ChamferMeetTests
         Assert.All(contacts.Cast<int>(), static n => Assert.InRange(n, 15, 19));
         Assert.Null(EdgeCrossings.Problem(shape, result, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
         var exact = new MassOptions { Tolerance = 1e-8 };
-        Assert.Equal(removed, MeasureOperations.IntegrateVolume(shape, exact) - MeasureOperations.IntegrateVolume(result, exact), 2e-9);
+        Assert.Equal(removed, MeasureOperations.IntegrateVolume(shape, exact).Value - MeasureOperations.IntegrateVolume(result, exact).Value, 2e-9);
     }
 
     // The same solid's long top edge chamfered alone, 0.01 on the top and 0.006 on the side: ChFi3d builds it, valid, with its
@@ -349,7 +349,7 @@ public class ChamferMeetTests
         pyramid.Build();
         Shape lost = pyramid.Shape();
         Assert.True(lost.Validate().IsValid);
-        Assert.Equal(400 + (500.0 / 3), MeasureOperations.IntegrateVolume(lost, new MassOptions { Tolerance = 1e-8 }), 1e-6);
+        Assert.Equal(400 + (500.0 / 3), MeasureOperations.IntegrateVolume(lost, new MassOptions { Tolerance = 1e-8 }).Value, 1e-6);
         EdgeChamfer[] six = Top(6);
         Assert.False(ChamferMeet.Proved(cube, lost, six, References(six), Native(cube, six), 1e-4));
 
@@ -502,7 +502,7 @@ public class ChamferMeetTests
         Assert.Equal(faces, made.AllFaces().Length);
         Assert.True(ChamferMeet.Proved(loft, made, specs, references, native, 1e-4));
         Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
-        Assert.Equal(volume, Kerf.Measurement.MeasureOperations.IntegrateVolume(made, new Kerf.Measurement.MassOptions { Tolerance = 1e-8 }), 1e-5);
+        Assert.Equal(volume, Kerf.Measurement.MeasureOperations.IntegrateVolume(made, new Kerf.Measurement.MassOptions { Tolerance = 1e-8 }).Value, 1e-5);
     }
 
     // From 0.0162 to 0.0171 ChFi3d's result is self-intersecting and one of its side stripes is off its length by just more than
@@ -527,7 +527,7 @@ public class ChamferMeetTests
         Assert.True(made.Validate().IsValid);
         Assert.True(ChamferMeet.Proved(loft, made, specs, references, native, 1e-4));
         Assert.Null(EdgeCrossings.Problem(loft, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting));
-        Assert.Equal(740.956950, Kerf.Measurement.MeasureOperations.IntegrateVolume(made, new Kerf.Measurement.MassOptions { Tolerance = 1e-8 }), 1e-5);
+        Assert.Equal(740.956950, Kerf.Measurement.MeasureOperations.IntegrateVolume(made, new Kerf.Measurement.MassOptions { Tolerance = 1e-8 }).Value, 1e-5);
     }
 
     // The volume proves a solid only where what it allows is a small part of what the chamfers take off (unit 15AP): a
@@ -744,7 +744,7 @@ public class ChamferMeetTests
         Assert.True(made.Validate().IsValid);
         Assert.Equal(22, made.AllFaces().Length);
         var exact = new MassOptions { Tolerance = 1e-8 };
-        Assert.Equal(removed, MeasureOperations.IntegrateVolume(box, exact) - MeasureOperations.IntegrateVolume(made, exact), 1e-3);
+        Assert.Equal(removed, MeasureOperations.IntegrateVolume(box, exact).Value - MeasureOperations.IntegrateVolume(made, exact).Value, 1e-3);
     }
 
     // No stripe set aside is dropped: with the bottom edges asked too, their stripes are ChFi3d's and the vertical ones are set

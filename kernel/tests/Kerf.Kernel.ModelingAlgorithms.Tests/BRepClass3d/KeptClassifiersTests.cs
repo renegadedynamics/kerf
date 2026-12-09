@@ -64,7 +64,7 @@ public class KeptClassifiersTests
         int inside = 0, on = 0;
         foreach (Point3D point in Points())
         {
-            Containment state = part.ClassifyPoint(point, 1e-7);
+            Containment state = part.ClassifyPoint(point, 1e-7).Value;
             Assert.Equal(Fresh(part, point), state);
             Assert.Equal(state == Containment.On, part.IsOnFace(point, 1e-7).Value);
             inside += state == Containment.In ? 1 : 0;
@@ -83,7 +83,7 @@ public class KeptClassifiersTests
         List<Point3D> points = Points();
         Containment[] expected = [.. points.Select(p => Fresh(part, p))];
         var states = new Containment[points.Count];
-        Parallel.For(0, points.Count, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i => states[i] = part.ClassifyPoint(points[i], 1e-7));
+        Parallel.For(0, points.Count, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i => states[i] = part.ClassifyPoint(points[i], 1e-7).Value);
         Assert.Equal(expected, states);
     }
 
@@ -92,19 +92,57 @@ public class KeptClassifiersTests
     {
         Shape part = Part();
         var point = new Point3D(3, 3, 3);
-        Assert.Equal(Containment.In, part.ClassifyPoint(point));
+        Assert.Equal(Containment.In, part.ClassifyPoint(point).Value);
         KeptClassifiers.s_made = 0;
         KeptClassifiers.s_lent = 0;
         using (WorkingOverlay.Begin(part))
         {
-            Assert.Equal(Containment.In, part.ClassifyPoint(point));
+            Assert.Equal(Containment.In, part.ClassifyPoint(point).Value);
         }
         Assert.Equal((1, 0), (KeptClassifiers.s_made, KeptClassifiers.s_lent));
 
         // Moved off the point: a classifier of its own, kept for the next point there
         Shape moved = Moved(part, 100, 0, 0);
-        Assert.Equal(Containment.Out, moved.ClassifyPoint(point));
-        Assert.Equal(Containment.In, moved.ClassifyPoint(new Point3D(103, 3, 3)));
+        Assert.Equal(Containment.Out, moved.ClassifyPoint(point).Value);
+        Assert.Equal(Containment.In, moved.ClassifyPoint(new Point3D(103, 3, 3)).Value);
         Assert.Equal((2, 1), (KeptClassifiers.s_made, KeptClassifiers.s_lent));
+    }
+
+    // A1b-K review 1: a classifier is put back only where its work for the point ended, and kept no fit past its tolerance
+    // (decision 7701 for kept volumes): one whose point couldn't be decided threw part made and isn't read again; the next
+    // point gets a new one. A fit kept past its tolerance inside a classification has no input known to make it (decision
+    // 42003), so that branch is read here only as never taken on these points
+    [Fact]
+    public void A_classifier_that_threw_isnt_put_back_and_one_that_kept_no_fit_is()
+    {
+        Shape plate;
+        using (Stream stream = typeof(KeptClassifiersTests).Assembly.GetManifestResourceStream("BRepClass3d.Issues.swarf43-tapped-plate.bbrep")!)
+        {
+            Kerf.Engine.Exchange.Brep.Binary.BinTools.Read(out plate, stream);
+        }
+        var far = new Point3D(0, 0, 500);
+        Assert.Equal(Containment.Out, plate.ClassifyPoint(far).Value);
+        KeptClassifiers.s_made = 0;
+        KeptClassifiers.s_lent = 0;
+        KeptClassifiers.s_unkept = 0;
+        Assert.Equal(Containment.Out, plate.ClassifyPoint(far).Value);
+        Assert.Equal((0, 1), (KeptClassifiers.s_made, KeptClassifiers.s_lent));
+
+        int budget = SClassifier.s_pointBudget;
+        SClassifier.s_pointBudget = 10;
+        try
+        {
+            Assert.ThrowsAny<ArithmeticException>(() => KeptClassifiers.Decided(plate, new Point3D(0, 2.59, -3.84), 1e-6));
+        }
+        finally
+        {
+            SClassifier.s_pointBudget = budget;
+        }
+        Assert.Equal((0, 2), (KeptClassifiers.s_made, KeptClassifiers.s_lent));
+
+        // Not put back: the next point makes a new one, kept in turn
+        Assert.Equal(Containment.Out, plate.ClassifyPoint(far).Value);
+        Assert.Equal(Containment.Out, plate.ClassifyPoint(far).Value);
+        Assert.Equal((1, 3, 0), (KeptClassifiers.s_made, KeptClassifiers.s_lent, KeptClassifiers.s_unkept));
     }
 }

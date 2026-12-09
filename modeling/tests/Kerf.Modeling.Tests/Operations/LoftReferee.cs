@@ -378,7 +378,7 @@ internal static class LoftMeasure
         var lateral = new List<Face>();
         foreach (var f in all)
         {
-            var fs = f.ToSurface();
+            var fs = f.ToSurface().Value;
             if (!closed && fs.TryGetPlane(out var plane))
             {
                 var n = V3.Of(plane.Axis.Direction);
@@ -397,8 +397,8 @@ internal static class LoftMeasure
         for (int fi = 0; fi < lateral.Count; fi++)
         {
             var face = lateral[fi];
-            var fs = face.ToSurface();
-            var (ub, vb) = face.UVBounds;
+            var fs = face.ToSurface().Value;
+            var (ub, vb) = face.UVBounds().Value;
             bool acrossV = OnSections(fs, ub, vb, true, secs), acrossU = !acrossV && OnSections(fs, ub, vb, false, secs);
             if (!acrossV && !acrossU)
             {
@@ -507,8 +507,8 @@ internal static class LoftMeasure
                 var (uv, gap) = face.ParametersOf(from);
                 if (gap >= bestGap)
                     continue;
-                var fs = face.ToSurface();
-                var (ub, vb) = face.UVBounds;
+                var fs = face.ToSurface().Value;
+                var (ub, vb) = face.UVBounds().Value;
                 bool acrossV = OnSections(fs, ub, vb, true, secs), acrossU = !acrossV && OnSections(fs, ub, vb, false, secs);
                 if (!acrossV && !acrossU)
                     continue;
@@ -567,7 +567,7 @@ internal static class LoftMeasure
                         var (uv, gap) = f.ParametersOf(c.Point.ToPoint());
                         if (gap > 1e-6 * Math.Max(1, secs[s].Size))
                             continue;
-                        var fn = V3.Of(f.ToSurface().Normal(uv.X, uv.Y));
+                        var fn = V3.Of(f.ToSurface().Value.Normal(uv.X, uv.Y));
                         angle = Math.Min(angle, Math.Atan2(c.SurfaceNormal.Cross(fn).Length, Math.Abs(c.SurfaceNormal.Dot(fn))));
                     }
                 }
@@ -578,8 +578,8 @@ internal static class LoftMeasure
 
         var patches = lateral.Select(f =>
         {
-            var fs = f.ToSurface();
-            var (ub, vb) = f.UVBounds;
+            var fs = f.ToSurface().Value;
+            var (ub, vb) = f.UVBounds().Value;
             return new Patch((u, v) => fs.Derivatives(u, v, 1), ub, vb);
         }).ToList();
         return new LoftFigures

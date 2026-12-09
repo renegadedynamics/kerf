@@ -177,7 +177,7 @@ public static class Mesher
         {
             return Result<ShapeMesh>.Failure(Diagnostic.Error(MeshDiagnostics.TooLarge, e.Message));
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || ExpectedFailures.Is(e))
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<ShapeMesh>.Failure(OperationDiagnostics.FromException(e));

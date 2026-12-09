@@ -55,8 +55,8 @@ public static class Sweeps
 
         try
         {
-            double area = shape.IntegrateArea();
-            double volume = shape.IntegrateVolume();
+            double area = shape.IntegrateAreaOrThrow();
+            double volume = shape.IntegrateVolumeOrThrow();
             if (!(area > 0 && Math.Abs(volume) > 1e-10 * Math.Pow(area, 1.5)))
             {
                 return Diagnostic.Error(ConstructionDiagnostics.NoVolume, $"{what} encloses no volume.");
@@ -101,6 +101,12 @@ public static class Sweeps
         /// <summary>The profile extruded along <paramref name="direction"/> (its length the distance): vertices give
         /// edges, edges faces, faces solids.</summary>
         public Result<ShapeWithHistory<Shape>> Extrude(Vector3D direction, ExtrudeOptions? options = null,
+                                            IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+            // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+            // failure and a fit kept past its tolerance its warning, never a throw
+            InexactFits.Watched(() => profile.ExtrudeWatched(direction, options, progress, cancellationToken));
+
+        private Result<ShapeWithHistory<Shape>> ExtrudeWatched(Vector3D direction, ExtrudeOptions? options = null,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
             options ??= ExtrudeOptions.Default;
@@ -242,6 +248,12 @@ public static class Sweeps
     /// <exception cref="ArgumentException">No profiles, a profile that isn't a wire or a vertex, or a frame option
     /// missing its value.</exception>
     public static Result<ShapeWithHistory<Shape>> Sweep(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options = null,
+                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // failure and a fit kept past its tolerance its warning, never a throw
+        InexactFits.Watched(() => SweepWatched(profiles, path, options, progress, cancellationToken));
+
+    private static Result<ShapeWithHistory<Shape>> SweepWatched(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options = null,
                                              IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         options ??= SweepOptions.Default;

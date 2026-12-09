@@ -108,21 +108,21 @@ public class ThreadedRodTests
         double phase = 68.434 + step * Pitch / 12;
         (Shape rod, Shape flats) = Build(phase);
         (double rodVolume, double inFlats) = Worked(phase);
-        Assert.Equal(rodVolume, rod.IntegrateVolume(Measured), 0.001);
+        Assert.Equal(rodVolume, rod.IntegrateVolume(Measured).Value, 0.001);
 
         Result<ShapeWithHistory<Shape>> cut = rod.Cut(flats), common = rod.Intersect(flats);
 
         Assert.True(cut.IsSuccess, cut.Error?.Message);
         Assert.True(common.IsSuccess, common.Error?.Message);
         Shape cutShape = cut.Value.Shape, commonShape = common.Value.Shape;
-        Assert.Equal(rodVolume - inFlats, cutShape.IntegrateVolume(Measured), 0.001);
-        Assert.Equal(inFlats, commonShape.IntegrateVolume(Measured), 0.001);
+        Assert.Equal(rodVolume - inFlats, cutShape.IntegrateVolume(Measured).Value, 0.001);
+        Assert.Equal(inFlats, commonShape.IntegrateVolume(Measured).Value, 0.001);
         foreach (Point3D point in new[] { new Point3D(100, 2.95, 0), new Point3D(100, -2.95, 0) })
         {
-            Assert.Equal(Containment.Out, cutShape.ClassifyPoint(point));
-            Assert.Equal(Containment.In, commonShape.ClassifyPoint(point));
+            Assert.Equal(Containment.Out, cutShape.ClassifyPoint(point).Value);
+            Assert.Equal(Containment.In, commonShape.ClassifyPoint(point).Value);
         }
-        Assert.Equal(Containment.In, cutShape.ClassifyPoint(new Point3D(100, 0, 2.95)));
+        Assert.Equal(Containment.In, cutShape.ClassifyPoint(new Point3D(100, 0, 2.95)).Value);
         Assert.True(cutShape.Validate(new ValidationOptions { Exact = true }).IsValid);
         Assert.True(commonShape.Validate(new ValidationOptions { Exact = true }).IsValid);
     }

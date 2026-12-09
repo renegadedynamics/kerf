@@ -50,4 +50,32 @@ public class WarningsTests
 
     [Fact]
     public void AWarningOutsideAnyScopeGoesOnlyToTheTrace() => Warn("nobody is listening");
+
+    // A1b-K review 1: a kernel result the modelling layer reads for its value raises the warning it carries, as GetWarned
+    // does, so a fit kept past its tolerance (decision 2797) reaches the caller's scope. Real geometry: the join of an offset
+    // of a bumped circle, approximated within 1e-4 and missing it (ExpectedFailureFormsTests)
+    [Fact]
+    public void AKernelResultsWarningIsRaisedWhereItsValueIsRead()
+    {
+        var points = new List<Point3D>();
+        for (int k = 0; k < 32; k++)
+        {
+            double a = 2 * Math.PI * (k + 0.5) / 32, r = 50 + (k == 0 ? 6 : 0);
+            points.Add(new Point3D(r * Math.Cos(a), r * Math.Sin(a), 0));
+        }
+        var middle = new Point3D((points[0].X + points[^1].X) / 2, (points[0].Y + points[^1].Y) / 2, 0);
+        List<Point3D> poles = [middle, .. points, middle];
+        int spans = poles.Count - 3;
+        double[] knots = [.. Enumerable.Range(0, spans + 1).Select(i => (double)i)];
+        int[] mults = [.. knots.Select((_, i) => i == 0 || i == spans ? 4 : 1)];
+        var offset = new OffsetCurve3D(new BSplineCurve3D([.. poles], knots, mults, 3), 3, Direction3D.UnitZ);
+
+        using var warnings = Warnings.Capture();
+        BSplineCurve3D joined = BSplineCurve3D.Join([new TrimmedCurve3D(offset, offset.FirstParameter, offset.LastParameter)]).ValueOrFailure();
+        Assert.NotNull(joined);
+        var (raised, _) = Assert.Single(warnings.RaisedWithKind);
+        Assert.Equal("geometry.conversion-inexact", raised.Code.Value);
+        Assert.False(raised.IsError);
+        Assert.Contains("past its tolerance of 0.0001", raised.Message, StringComparison.Ordinal);
+    }
 }

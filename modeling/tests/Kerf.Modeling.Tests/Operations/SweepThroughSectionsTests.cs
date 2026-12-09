@@ -127,7 +127,7 @@ public class SweepThroughSectionsTests
         // At a tolerance of 1e-8 the swept surface's own approximation is further than that from the circles (5.6e-8), which
         // the kernel's sweep says with its figures
         var line = HandleLine();
-        var wires = Enumerable.Range(0, 5).Select(i => (Shape)(i % 2 == 0 ? line.LocationAt(i / 4.0) * new Circle(1) : Rounded(line.LocationAt(i / 4.0))).Faces()[0].OuterWire()).ToList();
+        var wires = Enumerable.Range(0, 5).Select(i => (Shape)(i % 2 == 0 ? line.LocationAt(i / 4.0) * new Circle(1) : Rounded(line.LocationAt(i / 4.0))).Faces()[0].OuterWire().Value).ToList();
         var swept = global::Kerf.Construction.Sweeps.Sweep(wires, Wire.Make(line.Edges()), new global::Kerf.Construction.SweepOptions { Tolerance = 1e-8 });
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         var misses = Assert.Single(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepMissesSection);
@@ -198,7 +198,7 @@ public class SweepThroughSectionsTests
         Wire guide = Wire.Make([Edge.MakeSpline([P(-10, 3, 0), P(0, 3, 5), P(10, 3, 0)])]);
         pipe.SetMode(guide, true, global::Kerf.Engine.Construction.Filling.TypeOfContact.Contact);
         foreach (Shape section in HandleSections(line).Take(3))
-            pipe.Add(section.Faces()[0].OuterWire());
+            pipe.Add(section.Faces()[0].OuterWire().Value);
         var refused = Assert.ThrowsAny<Exception>(() => pipe.Build());
         Assert.Contains("guide kept in contact isn't supported", refused.Message, StringComparison.Ordinal);
     }
@@ -404,7 +404,7 @@ public class SweepThroughSectionsTests
         // measured nought (decision 2913, round 2)
         var plane = new global::Kerf.Geometry.Plane3D();
         Shape patch = new global::Kerf.Engine.Construction.Api.MakeFace(plane, 0, 1, 0, 1).Face();
-        Wire rim = patch.Faces()[0].OuterWire();
+        Wire rim = patch.Faces()[0].OuterWire().Value;
         Shape rest = new global::Kerf.Engine.Construction.Api.MakeFace(plane, (Wire)rim.Reversed(), false).Face();
         Assert.True(global::Kerf.Construction.SectionDeviation.CoversItsBox(patch.Faces()[0]));
         Assert.False(global::Kerf.Construction.SectionDeviation.CoversItsBox(rest.Faces()[0]));

@@ -307,12 +307,17 @@ public sealed partial class TriangleMesh
                 return kept.Value;
             }
 
-            var made = new System.Runtime.CompilerServices.StrongBox<Result<MeshSolid>>(Solid(options, cancellationToken));
+            var made = new System.Runtime.CompilerServices.StrongBox<Result<MeshSolid>>(Watched(options, cancellationToken));
             return (Interlocked.CompareExchange(ref _solid, made, null) ?? made).Value;
         }
 
-        return Solid(options, cancellationToken);
+        return Watched(options, cancellationToken);
     }
+
+    // Kerf (decision 42003): the solid made inside the scope every public boundary opens, so that a fit kept past its
+    // tolerance is its warning and a measure its check couldn't confirm its failure, never a throw
+    private Result<MeshSolid> Watched(MeshSolidOptions options, CancellationToken cancellationToken) =>
+        InexactFits.Watched(() => Solid(options, cancellationToken));
 
     // A result is a value, so it is kept in a box that can be swapped in once
     private System.Runtime.CompilerServices.StrongBox<Result<MeshSolid>>? _solid;

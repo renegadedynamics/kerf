@@ -51,4 +51,8 @@ public sealed class ModelingException : InvalidOperationException
     internal string? Operation { get; set; }
 
     internal ImmutableArray<Diagnostic>? Cause { get; set; }
+
+    // A kernel member's failed result, not yet said in context (Failures.ValueOrFailure, kernel decision 42001): the
+    // operation round it says it in its own words, as it said the kernel's exception before 0.11
+    internal bool Unsaid { get; init; }
 }

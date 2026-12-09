@@ -68,16 +68,16 @@ public class FilletHollowSphereRimTests
     public void The_floors_outer_rim_alone_is_rounded_right(double radius)
     {
         Shape body = Hollow(0);
-        double whole = body.IntegrateVolume(Precise);
+        double whole = body.IntegrateVolume(Precise).Value;
         Result<ShapeWithHistory<Shape>> made = body.Fillet([Rim(body, -3, outer: true)], radius);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.Shape.Validate().IsValid);
-        Assert.Equal(whole - Removed(radius), made.Value.Shape.IntegrateVolume(Precise), 1e-4);
+        Assert.Equal(whole - Removed(radius), made.Value.Shape.IntegrateVolume(Precise).Value, 1e-4);
 
         // As ChFi3d makes it on the same solid with its seams clear of the window
         Shape clear = Hollow(3 * Math.PI / 4);
-        Assert.Equal(clear.Fillet([Rim(clear, -3, outer: true)], radius).Value.Shape.IntegrateVolume(Precise),
-                     made.Value.Shape.IntegrateVolume(Precise), 1e-6);
+        Assert.Equal(clear.Fillet([Rim(clear, -3, outer: true)], radius).Value.Shape.IntegrateVolume(Precise).Value,
+                     made.Value.Shape.IntegrateVolume(Precise).Value, 1e-6);
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public class FilletHollowSphereRimTests
         Edge rim = Rim(body, -3, outer: true);
         Shape chfi3d = body.Fillet([rim], 1.6, new FilletOptions { CheckResult = false }).Value.Shape;
         Assert.True(chfi3d.Validate().IsValid);
-        Assert.Equal(505.76138, chfi3d.IntegrateVolume(Precise), 1e-4);
+        Assert.Equal(505.76138, chfi3d.IntegrateVolume(Precise).Value, 1e-4);
         Diagnostic? wrong = FilletLimits.VolumeChangeProblem(body, chfi3d, FilletLimits.FilletReaches(body, [new EdgeFillet(rim, 1.6)], FilletOptions.Default),
                                                               "The fillet's result", "a fillet of these radii");
         Assert.NotNull(wrong);
@@ -129,8 +129,8 @@ public class FilletHollowSphereRimTests
             Result<ShapeWithHistory<Shape>> made = body.Fillet([Rim(body, z, outer)], radius);
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.True(made.Value.Shape.Validate().IsValid);
-            Assert.Equal(clear.Fillet([Rim(clear, z, outer)], radius).Value.Shape.IntegrateVolume(Precise),
-                         made.Value.Shape.IntegrateVolume(Precise), 1e-6);
+            Assert.Equal(clear.Fillet([Rim(clear, z, outer)], radius).Value.Shape.IntegrateVolume(Precise).Value,
+                         made.Value.Shape.IntegrateVolume(Precise).Value, 1e-6);
         }
     }
 
@@ -144,7 +144,7 @@ public class FilletHollowSphereRimTests
         Edge rim = Rim(body, -3, outer: true);
         Shape chfi3d = body.Chamfer([rim], length, new ChamferOptions { CheckResult = false }).Value.Shape;
         Assert.True(chfi3d.Validate().IsValid);
-        Assert.Equal(wrongVolume, chfi3d.IntegrateVolume(Precise), 1e-4);
+        Assert.Equal(wrongVolume, chfi3d.IntegrateVolume(Precise).Value, 1e-4);
         Result<ShapeWithHistory<Shape>> made = body.Chamfer([rim], length);
         Assert.False(made.IsSuccess);
         Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);

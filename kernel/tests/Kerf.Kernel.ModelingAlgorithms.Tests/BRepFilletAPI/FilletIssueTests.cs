@@ -37,7 +37,7 @@ public class FilletIssueTests
         Assert.Equal(2, edges.Length);
 
         Shape filleted = solid.Fillet(edges, 2.0).Value.Shape;
-        Assert.Equal(29799.8675, filleted.IntegrateVolume(new MassOptions { Tolerance = 1e-6 }), 3);
+        Assert.Equal(29799.8675, filleted.IntegrateVolume(new MassOptions { Tolerance = 1e-6 }).Value, 3);
         Assert.All(filleted.AllEdges(), static e => Assert.True(Tool.Tolerance(e) < 1e-5));
     }
 

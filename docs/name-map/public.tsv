@@ -3460,7 +3460,6 @@ Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints		make_surface_from_arr
 Kerf.Modeling.FaceExtensions.MakeSurfaceFromCurves		make_surface_from_curves	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.MakeSurfacePatch		make_surface_patch	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.NormalAt		normal_at	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.OuterWire		outer_wire	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.ParameterAtPoint		param_at_point	member	b123d derived (verify); was Kerf.Modeling.FaceExtensions.ParamAtPoint
 Kerf.Modeling.FaceExtensions.PositionAt		position_at	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.ProjectToShape		project_to_shape	member	b123d derived (verify)
@@ -5068,8 +5067,8 @@ Kerf.Topology.Edge.ToCurve			member
 Kerf.Topology.Edge.ToString			member	to fill
 Kerf.Topology.Edge.Tolerance			member	
 Kerf.Topology.Edge.TryGetCurve			member	
-Kerf.Topology.Edge.TryGetCurveOnFace			member	
-Kerf.Topology.Edge.TryGetCurveOnPlane			member	
+Kerf.Topology.Edge.CurveOnFace	BRep_Tool::CurveOnSurface		member	was TryGetCurveOnFace (decision 42002)
+Kerf.Topology.Edge.CurveOnPlane	BRep_Tool::CurveOnPlane		member	was TryGetCurveOnPlane (decision 42002)
 Kerf.Topology.Edge.TryGetLocalCurve			member	
 Kerf.Topology.Edge.Type	TopoDS_Edge::ShapeType		member	
 Kerf.Topology.Edge.WithComplementedOrientation			member	was Kerf.Topology.Edge.Complemented
@@ -5111,7 +5110,7 @@ Kerf.Topology.Face.Located			member
 Kerf.Topology.Face.Moved			member	
 Kerf.Topology.Face.Orientation	TopoDS_Face::Orientation		member	
 Kerf.Topology.Face.Oriented			member	
-Kerf.Topology.Face.OuterWire			member	
+Kerf.Topology.Face.OuterWire	BRepTools::OuterWire	outer_wire	member	a method since 0.11 (decision 42002); Kerf.Modeling's extension of the name merged into it
 Kerf.Topology.Face.Placement	TopoDS_Face::Location		member	
 Kerf.Topology.Face.Reversed			member	
 Kerf.Topology.Face.SharesGeometryWith			member	was Kerf.Topology.Face.IsPartner

@@ -183,25 +183,31 @@ public static class FeatureOperations
                     throw new KernelArgumentOutOfRangeException(nameof(options), options.Until, "An unknown limit.");
             }
             double? height = options.Until == ExtrudeExtent.Height ? options.Height : null;
-            Result<ShapeWithHistory<Shape>> first = default;
-            // Where the result is the Boolean of the shape and the prism, and both the engine's and Kerf's own Boolean of the prism
-            // fail or are refused, the prism is run again a little further past the shape: which lengths the Booleans go wrong at
-            // moves with the length (the hollow sphere's cut through all at (−6, 6), wrong a tenth of its box's diagonal past the
-            // box and right at 0.15). Kerf's Boolean is tried with the first length only, as it costs most where it fails. The
-            // first try's failure stands if none is right (decision 43002, placeholder)
-            foreach (double margin in (ReadOnlySpan<double>)[0.1, 0.15, 0.3, 0.5])
+            // Inside one scope: the checks after a try (the extrusion's bound of Kerf's own Boolean, its agreement with the
+            // common part) bound faces outside the tries' own operations, and a fit kept past its tolerance there is the
+            // result's warning, as every public boundary's (decision 2797; A1b-K, the merge of VOLCHK)
+            return InexactFits.Watched(() =>
             {
-                (Result<ShapeWithHistory<Shape>> made, BooleanKind? kind) = Prismed(margin, withBoolean: margin == 0.1);
-                if (made.IsSuccess || kind is null)
+                Result<ShapeWithHistory<Shape>> first = default;
+                // Where the result is the Boolean of the shape and the prism, and both the engine's and Kerf's own Boolean of the prism
+                // fail or are refused, the prism is run again a little further past the shape: which lengths the Booleans go wrong at
+                // moves with the length (the hollow sphere's cut through all at (−6, 6), wrong a tenth of its box's diagonal past the
+                // box and right at 0.15). Kerf's Boolean is tried with the first length only, as it costs most where it fails. The
+                // first try's failure stands if none is right (decision 43002, placeholder)
+                foreach (double margin in (ReadOnlySpan<double>)[0.1, 0.15, 0.3, 0.5])
                 {
-                    return made;
+                    (Result<ShapeWithHistory<Shape>> made, BooleanKind? kind) = Prismed(margin, withBoolean: margin == 0.1);
+                    if (made.IsSuccess || kind is null)
+                    {
+                        return made;
+                    }
+                    if (margin == 0.1)
+                    {
+                        first = made;
+                    }
                 }
-                if (margin == 0.1)
-                {
-                    first = made;
-                }
-            }
-            return first;
+                return first;
+            });
 
             // The draft prism run this far past the shape, and, where its result is the Boolean of the shape and the prism and the
             // engine's failed or was refused, Kerf's own Boolean of the same prism, checked as every Boolean is and by the

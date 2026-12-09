@@ -41,9 +41,9 @@ public class OperationsDirectTests
     {
         Solid cone = Solid.Cone(r1, r2, h, Up, Angle.FromRadians(angle)).Value;
         Assert.True(cone.Validate().IsValid);
-        Assert.Equal(Math.PI * h / 3 * (r1 * r1 + r1 * r2 + r2 * r2) * angle / (2 * Math.PI), cone.IntegrateVolume(), 6);
-        Assert.Equal(3, cone.Bounds(optimal: true).Minimum.Z, 6);
-        Assert.Equal(6, cone.Bounds(optimal: true).Maximum.Z, 6);
+        Assert.Equal(Math.PI * h / 3 * (r1 * r1 + r1 * r2 + r2 * r2) * angle / (2 * Math.PI), cone.IntegrateVolume().Value, 6);
+        Assert.Equal(3, cone.Bounds(optimal: true).Value.Minimum.Z, 6);
+        Assert.Equal(6, cone.Bounds(optimal: true).Value.Maximum.Z, 6);
     }
 
     [Fact]
@@ -64,18 +64,18 @@ public class OperationsDirectTests
 
         const double r = 2;
         double whole = 4.0 / 3 * Math.PI * r * r * r;
-        Assert.Equal(whole, Solid.Sphere(r, Up, new SphereOptions()).Value.Shape.IntegrateVolume(), 6);
+        Assert.Equal(whole, Solid.Sphere(r, Up, new SphereOptions()).Value.Shape.IntegrateVolume().Value, 6);
         // a hemisphere, then a quarter of it
-        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { MinLatitude = Angle.FromRadians(0) }).Value.Shape.IntegrateVolume(), 6);
-        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { MaxLatitude = Angle.FromRadians(0) }).Value.Shape.IntegrateVolume(), 6);
-        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { SweepAngle = Angle.FromRadians(Math.PI) }).Value.Shape.IntegrateVolume(), 6);
+        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { MinLatitude = Angle.FromRadians(0) }).Value.Shape.IntegrateVolume().Value, 6);
+        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { MaxLatitude = Angle.FromRadians(0) }).Value.Shape.IntegrateVolume().Value, 6);
+        Assert.Equal(whole / 2, Solid.Sphere(r, Up, d with { SweepAngle = Angle.FromRadians(Math.PI) }).Value.Shape.IntegrateVolume().Value, 6);
         Solid quarter = Solid.Sphere(r, Up, d with { MinLatitude = Angle.FromRadians(0), SweepAngle = Angle.FromRadians(Math.PI / 2) }).Value;
-        Assert.Equal(whole / 8, quarter.IntegrateVolume(), 6);
+        Assert.Equal(whole / 8, quarter.IntegrateVolume().Value, 6);
         Assert.True(quarter.Validate().IsValid);
         // a band: pi h (3 r^2 - h^2 ...) by the slices' integral, pi (r^2 z - z^3 / 3)
         double a = Math.Sin(-0.5) * r, b = Math.Sin(0.5) * r;
         double band = Math.PI * (r * r * (b - a) - (b * b * b - a * a * a) / 3);
-        Assert.Equal(band, Solid.Sphere(r, Up, d with { MinLatitude = Angle.FromRadians(-0.5), MaxLatitude = Angle.FromRadians(0.5) }).Value.Shape.IntegrateVolume(), 6);
+        Assert.Equal(band, Solid.Sphere(r, Up, d with { MinLatitude = Angle.FromRadians(-0.5), MaxLatitude = Angle.FromRadians(0.5) }).Value.Shape.IntegrateVolume().Value, 6);
     }
 
     [Fact]
@@ -98,8 +98,8 @@ public class OperationsDirectTests
 
         const double big = 5, small = 1;
         double whole = 2 * Math.PI * Math.PI * big * small * small;
-        Assert.Equal(whole, Solid.Torus(big, small, Up, new TorusOptions()).Value.Shape.IntegrateVolume(), 5);
-        Assert.Equal(whole / 2, Solid.Torus(big, small, Up, d with { MajorAngle = Angle.FromRadians(Math.PI) }).Value.Shape.IntegrateVolume(), 5);
+        Assert.Equal(whole, Solid.Torus(big, small, Up, new TorusOptions()).Value.Shape.IntegrateVolume().Value, 5);
+        Assert.Equal(whole / 2, Solid.Torus(big, small, Up, d with { MajorAngle = Angle.FromRadians(Math.PI) }).Value.Shape.IntegrateVolume().Value, 5);
     }
 
     // A slice's volume by Pappus: the section's area, times the way its centroid travels
@@ -125,13 +125,13 @@ public class OperationsDirectTests
         const double big = 5, small = 1;
         var options = new TorusOptions { MinorStartAngle = Angle.FromRadians(start), MinorEndAngle = Angle.FromRadians(end), MajorAngle = Angle.FromRadians(angle) };
         Solid slice = Solid.Torus(big, small, Up, options).Value;
-        Assert.Equal(SliceVolume(big, small, start, end, angle), slice.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }), 6);
+        Assert.Equal(SliceVolume(big, small, start, end, angle), slice.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value, 6);
         Assert.True(slice.Validate().IsValid);
         // Inside the tube and within the arc's side of the chord
         double middle = (start + end) / 2;
         double reach = big + small * 0.9 * Math.Cos(middle);
         var inside = new Point3D(1 + reach * Math.Cos(angle / 2), 2 + reach * Math.Sin(angle / 2), 3 + small * 0.9 * Math.Sin(middle));
-        Assert.Equal(Containment.In, slice.Classify(inside));
+        Assert.Equal(Containment.In, slice.Classify(inside).Value);
     }
 
     [Fact]
@@ -139,10 +139,10 @@ public class OperationsDirectTests
     {
         var options = new TorusOptions { MinorStartAngle = Angle.FromRadians(-Math.PI / 2), MinorEndAngle = Angle.FromRadians(Math.PI / 2) };
         // Pappus: 2 pi (R + 4 r / 3 pi) pi r^2 / 2, and not the 210.6 of the solid under the arc
-        Assert.Equal(53.54, Solid.Torus(5, 1, options).Value.Shape.IntegrateVolume(), 2);
+        Assert.Equal(53.54, Solid.Torus(5, 1, options).Value.Shape.IntegrateVolume().Value, 2);
         // A whole circle, however it's asked for, is the torus
         double whole = 2 * Math.PI * Math.PI * 5;
-        Assert.Equal(whole, Solid.Torus(5, 1, new TorusOptions { MinorStartAngle = Angle.FromRadians(-Math.PI), MinorEndAngle = Angle.FromRadians(Math.PI) }).Value.Shape.IntegrateVolume(), 5);
+        Assert.Equal(whole, Solid.Torus(5, 1, new TorusOptions { MinorStartAngle = Angle.FromRadians(-Math.PI), MinorEndAngle = Angle.FromRadians(Math.PI) }).Value.Shape.IntegrateVolume().Value, 5);
     }
 
     [Fact]
@@ -164,15 +164,15 @@ public class OperationsDirectTests
         Assert.Null(byLength.TopMaximum);
         // base 4 x 2, height 3, a top 1 long by 2: the mean of the sections through x
         Solid first = Solid.Wedge(4, 3, 2, byLength, Up).Value;
-        Assert.Equal((4 + 1) / 2.0 * 3 * 2, first.IntegrateVolume(), 7);
-        Assert.Equal(1, first.Bounds(optimal: true).Minimum.X, 6);
+        Assert.Equal((4 + 1) / 2.0 * 3 * 2, first.IntegrateVolume().Value, 7);
+        Assert.Equal(1, first.Bounds(optimal: true).Value.Minimum.X, 6);
 
         // Base 4 x 2 in X and Z; top from (1, 0.5) to (3, 1.5): the prismatoid's h / 6 (A1 + 4 Am + A2)
         var byRectangle = new WedgeOptions { TopMinimum = (1, 0.5), TopMaximum = (3, 1.5) };
         Assert.Equal((1, 0.5), byRectangle.TopMinimum);
         Assert.Equal((3, 1.5), byRectangle.TopMaximum);
         Solid second = Solid.Wedge(4, 3, 2, byRectangle).Value;
-        Assert.Equal(3.0 / 6 * (8 + 4 * (3 * 1.5) + 2), second.IntegrateVolume(), 7);
+        Assert.Equal(3.0 / 6 * (8 + 4 * (3 * 1.5) + 2), second.IntegrateVolume().Value, 7);
         Assert.True(second.Validate().IsValid);
         // the top's extent
         Vertex[] top = second.AllVertices().Where(v => Math.Abs(v.Point.Y - 3) < 1e-9).ToArray();
@@ -196,12 +196,12 @@ public class OperationsDirectTests
         Shape[] tools = [Box(1), Box(11)];
         BooleanOptions d = BooleanOptions.Default;
         // two pairs, each overlapping by half a box
-        Assert.Equal(2 * 12, BooleanOperations.Fuse(arguments, tools, d, null, default).Value.Shape.IntegrateVolume(), 7);
-        Assert.Equal(2 * 4, BooleanOperations.Cut(arguments, tools, d, null, default).Value.Shape.IntegrateVolume(), 7);
-        Assert.Equal(2 * 4, BooleanOperations.Intersect(arguments, tools, d, null, default).Value.Shape.IntegrateVolume(), 7);
+        Assert.Equal(2 * 12, BooleanOperations.Fuse(arguments, tools, d, null, default).Value.Shape.IntegrateVolume().Value, 7);
+        Assert.Equal(2 * 4, BooleanOperations.Cut(arguments, tools, d, null, default).Value.Shape.IntegrateVolume().Value, 7);
+        Assert.Equal(2 * 4, BooleanOperations.Intersect(arguments, tools, d, null, default).Value.Shape.IntegrateVolume().Value, 7);
         // the law: a + b = fuse + common
-        double sum = arguments.Concat(tools).Sum(s => s.IntegrateVolume());
-        Assert.Equal(sum, BooleanOperations.Fuse(arguments, tools).Value.Shape.IntegrateVolume() + BooleanOperations.Intersect(arguments, tools).Value.Shape.IntegrateVolume(), 7);
+        double sum = arguments.Concat(tools).Sum(s => s.IntegrateVolume().Value);
+        Assert.Equal(sum, BooleanOperations.Fuse(arguments, tools).Value.Shape.IntegrateVolume().Value + BooleanOperations.Intersect(arguments, tools).Value.Shape.IntegrateVolume().Value, 7);
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public class OperationsDirectTests
         Assert.Equal(2, BooleanOperations.Fuse(a, b).Value.Shape.AllSolids().Length);
         Shape fuzzy = BooleanOperations.Fuse(a, b, new BooleanOptions { FuzzyTolerance = 0.01 }).Value.Shape;
         Assert.Single(fuzzy.AllSolids());
-        Assert.Equal(16, fuzzy.IntegrateVolume(), 1);
+        Assert.Equal(16, fuzzy.IntegrateVolume().Value, 1);
     }
 
     [Theory]
@@ -242,7 +242,7 @@ public class OperationsDirectTests
     public void Glue_gives_the_same_answer_for_boxes_that_only_touch(CoincidentFaces glue)
     {
         Shape fused = BooleanOperations.Fuse(Box(0), Box(2), new BooleanOptions { CoincidentFaces = glue }).Value.Shape;
-        Assert.Equal(16, fused.IntegrateVolume(), 7);
+        Assert.Equal(16, fused.IntegrateVolume().Value, 7);
         Assert.Single(fused.AllSolids());
     }
 
@@ -305,11 +305,11 @@ public class OperationsDirectTests
         Wire high = Wire.Polygon([new Point3D(0, 0, 3), new Point3D(2, 0, 3), new Point3D(2, 2, 3), new Point3D(0, 2, 3)], closed: true).Value;
         Shape solid = Sweeps.Loft([low, high], new LoftOptions { Ruled = true }).Value.Shape;
         Assert.Single(solid.AllSolids());
-        Assert.Equal(12, solid.IntegrateVolume(), 7);
+        Assert.Equal(12, solid.IntegrateVolume().Value, 7);
         Shape skin = Sweeps.Loft([low, high], new LoftOptions { Ruled = true, MakeSolid = false }).Value.Shape;
         Assert.Empty(skin.AllSolids());
         // four sides and no caps
-        Assert.Equal(4 * 2 * 3, skin.IntegrateArea(), 7);
+        Assert.Equal(4 * 2 * 3, skin.IntegrateArea().Value, 7);
     }
 
     [Fact]
@@ -321,16 +321,16 @@ public class OperationsDirectTests
 
         Shape blended = Sweeps.Sweep([low, high], path, Kerf.Construction.SweepOptions.Default, null, default).Value.Shape;
         // an approximated pipe: within its tolerance's reach of the prism
-        Assert.Equal(16, blended.IntegrateVolume(), 2);
+        Assert.Equal(16, blended.IntegrateVolume().Value, 2);
 
         var withFrame = new Kerf.Construction.SweepOptions { Frame = SweepFrame.Fixed, FixedFrame = new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ), TurnProfileNormalToPath = true };
         Assert.NotNull(withFrame.FixedFrame);
         Assert.True(withFrame.TurnProfileNormalToPath);
-        Assert.Equal(16, Sweeps.Sweep(low, path, withFrame).Value.Shape.IntegrateVolume(), 2);
+        Assert.Equal(16, Sweeps.Sweep(low, path, withFrame).Value.Shape.IntegrateVolume().Value, 2);
 
         var spine = new Kerf.Construction.SweepOptions { Frame = SweepFrame.Auxiliary, AuxiliaryPath = Wire.FromEdges([Edge.Line(new Point3D(5, 0, 0), new Point3D(5, 0, 4)).Value]).Value, MatchAuxiliaryPathByLength = true };
         Assert.NotNull(spine.AuxiliaryPath);
-        Assert.Equal(16, Sweeps.Sweep(low, path, spine).Value.Shape.IntegrateVolume(), 2);
+        Assert.Equal(16, Sweeps.Sweep(low, path, spine).Value.Shape.IntegrateVolume().Value, 2);
     }
 
     // ---- Fillets' options and specs ----
@@ -366,11 +366,11 @@ public class OperationsDirectTests
         Assert.Null(spec.EndRadius);
         // a long edge's square corner, less a quarter circle
         double taken = (1 - Math.PI / 4) * 4;
-        Assert.Equal(64 - taken, box.Fillet([spec]).Value.Shape.IntegrateVolume(), 4);
+        Assert.Equal(64 - taken, box.Fillet([spec]).Value.Shape.IntegrateVolume().Value, 4);
 
         var evolving = new EdgeFillet(edge, 0.5, 1);
         Assert.Equal(1, evolving.EndRadius);
-        double between = box.Fillet([evolving]).Value.Shape.IntegrateVolume();
+        double between = box.Fillet([evolving]).Value.Shape.IntegrateVolume().Value;
         Assert.InRange(between, 64 - taken, 64 - taken / 4);
     }
 
@@ -386,17 +386,17 @@ public class OperationsDirectTests
         Assert.Null(even.SecondDistance);
         Assert.Null(even.Angle?.Radians);
         Assert.Null(even.ReferenceFace);
-        Assert.Equal(64 - 0.5 * 1 * 1 * 4, box.Chamfer([even]).Value.Shape.IntegrateVolume(), 6);
+        Assert.Equal(64 - 0.5 * 1 * 1 * 4, box.Chamfer([even]).Value.Shape.IntegrateVolume().Value, 6);
 
         var pair = new EdgeChamfer(edge, 1, 2, null, face);
         Assert.Equal(2, pair.SecondDistance);
         Assert.Equal(face, pair.ReferenceFace);
-        Assert.Equal(64 - 0.5 * 1 * 2 * 4, box.Chamfer([pair]).Value.Shape.IntegrateVolume(), 6);
+        Assert.Equal(64 - 0.5 * 1 * 2 * 4, box.Chamfer([pair]).Value.Shape.IntegrateVolume().Value, 6);
 
         // 45 degrees is the even chamfer
         var angled = new EdgeChamfer(edge, 1, null, Angle.FromRadians(Math.PI / 4), face);
         Assert.Equal(Math.PI / 4, angled.Angle?.Radians);
-        Assert.Equal(64 - 0.5 * 1 * 1 * 4, box.Chamfer([angled]).Value.Shape.IntegrateVolume(), 6);
+        Assert.Equal(64 - 0.5 * 1 * 1 * 4, box.Chamfer([angled]).Value.Shape.IntegrateVolume().Value, 6);
     }
 
     [Fact]
@@ -479,7 +479,7 @@ public class OperationsDirectTests
         // whatever is merged, the volume stays
         foreach (Shape s in new[] { onlyEdges, onlyFaces, neither })
         {
-            Assert.Equal(16, s.IntegrateVolume(), 7);
+            Assert.Equal(16, s.IntegrateVolume().Value, 7);
         }
     }
 
@@ -532,13 +532,13 @@ public class OperationsDirectTests
         Solid box = Solid.Box(2, 2, 2).Value;
         Face face = box.AllFaces()[0];
         Compound twice = Compound.Create([face, face]);
-        Assert.Equal(8, twice.IntegrateArea(), 7);
-        Assert.Equal(4, twice.IntegrateArea(new MassOptions { CountSharedSubShapesOnce = true }), 7);
+        Assert.Equal(8, twice.IntegrateArea().Value, 7);
+        Assert.Equal(4, twice.IntegrateArea(new MassOptions { CountSharedSubShapesOnce = true }).Value, 7);
 
         // the open skin of a box, without one face
         Shape open = Shell.Create(box.AllFaces().Skip(1));
-        Assert.Equal(0, open.IntegrateVolume(new MassOptions { ClosedShellsOnly = true }), 9);
-        Assert.Equal(8, box.IntegrateVolume(new MassOptions { ClosedShellsOnly = true }), 7);
+        Assert.Equal(0, open.IntegrateVolume(new MassOptions { ClosedShellsOnly = true }).Value, 9);
+        Assert.Equal(8, box.IntegrateVolume(new MassOptions { ClosedShellsOnly = true }).Value, 7);
     }
 
     [Fact]
@@ -567,7 +567,7 @@ public class OperationsDirectTests
     public void A_line_hit_names_the_face_it_struck()
     {
         Solid box = Solid.Box(2, 2, 2).Value;
-        ImmutableArray<LineHit> hits = box.Intersect(new Line3D(new Point3D(1, 1, -5), Direction3D.UnitZ));
+        ImmutableArray<LineHit> hits = box.Intersect(new Line3D(new Point3D(1, 1, -5), Direction3D.UnitZ)).Value;
         Assert.Equal(2, hits.Length);
         foreach (LineHit hit in hits)
         {

@@ -146,10 +146,10 @@ public class MeasuredBoxTests(ITestOutputHelper output)
         ShapeBox loose = face.CheckedBounds(optimal: false);
         Assert.Equal(ShapeBoxKind.Known, loose.Kind);
         Assert.Equal(0.0, loose.Tolerance);
-        Assert.Equal(face.Bounds(optimal: false), loose.Box);
+        Assert.Equal(face.Bounds(optimal: false).Value, loose.Box);
         ShapeBox sphere = Sphere().CheckedBounds(optimal: true);
         Assert.True(sphere.IsKnown);
-        Assert.Equal(Sphere().Bounds(optimal: true), sphere.Box);
+        Assert.Equal(Sphere().Bounds(optimal: true).Value, sphere.Box);
     }
 
     // Where the mesh can't keep to its deflection, or fails, the box stays as it was: an enclosure or unknown, refused as a size

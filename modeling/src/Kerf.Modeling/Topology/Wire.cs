@@ -27,7 +27,7 @@ public static partial class WireExtensions
                 return new ShapeList<Edge>([], origin);
             var edges = new List<Edge>();
             var explored = new HashSet<Shape>(ShapeComparer.Same);
-            foreach (var edge in self.OrderedEdges())
+            foreach (var edge in self.OrderedEdges().ValueOrFailure())
             {
                 explored.Add(edge);
                 edges.Add((Edge)edge);
@@ -58,7 +58,7 @@ public static partial class WireExtensions
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't get geom adaptor of empty wire");
-            return self.ToCurve();
+            return self.ToCurve().ValueOrFailure();
         }
 
         internal ShapeCurve CurveOfWire() => new(self.AsCurve());
@@ -125,7 +125,7 @@ public static partial class WireExtensions
                     : adaptor.LengthBetween(closestParam, paramMax);
             }
             // The lengths of the edges before the closest one
-            foreach (var edge in self.OrderedEdges())
+            foreach (var edge in self.OrderedEdges().ValueOrFailure())
             {
                 if (edge.IsDegenerate)
                     continue;
@@ -214,7 +214,7 @@ public static partial class WireExtensions
             var fixedShape = TopoUtil.Downcast(TopoUtil.Fix(chamfered));
             if (!fixedShape.IsFace())
                 throw new InvalidOperationException("An internal error occured creating the chamfer");
-            var result = ((Face)fixedShape).OuterWire;
+            var result = ((Face)fixedShape).OuterWire().ValueOrFailure();
             // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
             return (Wire)result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), _ => [], [self], result));
         }
@@ -255,7 +255,7 @@ public static partial class WireExtensions
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't convert an empty wire");
             var curves = new List<BoundedCurve3D>();
-            foreach (var edge in self.OrderedEdges())
+            foreach (var edge in self.OrderedEdges().ValueOrFailure())
             {
                 if (edge.IsDegenerate)
                     continue;

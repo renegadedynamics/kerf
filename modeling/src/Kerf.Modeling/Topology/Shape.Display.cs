@@ -147,7 +147,7 @@ internal static class SurfaceIntersection
         var line = new Line3D(ax1);
         var plane = new Plane(axis);
         var found = new List<(Face Face, Point3D Point, double Distance)>();
-        foreach (var hit in MeasureOperations.Intersect(shape, in line, tolerance))
+        foreach (var hit in MeasureOperations.Intersect(shape, in line, tolerance).ValueOrFailure())
         {
             var point = hit.Point;
             found.Add((hit.Face, point, plane.ToLocalCoordinates(point).Z));

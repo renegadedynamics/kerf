@@ -98,7 +98,7 @@ public class TaperRunOnTests
         // widened 20°; round its circle of curvature it is under (0.1 − κ)·d²
         var cubic = QuarterDisc(2);
         var straight = Extrude([cubic], 4).Value.Volume - Extrude([QuarterDisc(0)], 4).Value.Volume;
-        var longer = cubic.OuterWire().Edges().Single(e => e.GeomType != GeometryKind.Line).Length - 5 * Math.PI;
+        var longer = cubic.OuterWire().Value.Edges().Single(e => e.GeomType != GeometryKind.Line).Length - 5 * Math.PI;
         Assert.InRange(longer, 2.1e-3, 2.3e-3);
         // A cubic's curvature at its start is (2/3)·|P1 − P0 × P2 − P1| / |P1 − P0|³: here (2/3)·100k(1 − k) / (10k)³
         var curvature = 2.0 / 3 * 100 * Kappa * (1 - Kappa) / Math.Pow(10 * Kappa, 3);
@@ -155,7 +155,7 @@ public class TaperRunOnTests
     // before or after) there, each edge read as the wire runs
     private static (Point3D P, (double X, double Y) In, (double X, double Y) Out, double Kappa) Corner(Wire wire, Point3D at, bool curvedAfter)
     {
-        var edges = wire.OrderedEdges().ToList();
+        var edges = wire.OrderedEdges().Value.ToList();
         (double X, double Y, double Tx, double Ty, double K) End(Edge e, bool atEnd)
         {
             Assert.True(e.TryGetCurve(out var c, out var r));
@@ -196,7 +196,7 @@ public class TaperRunOnTests
         // the 4 and 11 microns for the y, where the circle and the line's offset stop meeting (Parting). Past it rule C
         // has no corner, and Kerf doesn't fall back on the tangent
         var face = Letter(letter);
-        var wire = hole ? face.InnerWires().Single() : face.OuterWire();
+        var wire = hole ? face.InnerWires().Single() : face.OuterWire().Value;
         var corner = Corner(wire, P(x, y), curvedAfter);
         var (line, curve) = curvedAfter ? (corner.In, corner.Out) : (corner.Out, corner.In);
         var parts = Parting(line, curve, corner.Kappa);
@@ -273,9 +273,9 @@ public class TaperRunOnTests
         "scallops" => Scalloped(120, 0.05),
         "scallops in" => Scalloped(120, -0.05),
         // Two free-form holes 1 apart, one 0.5 from the outer wall, a small one, and an o 0.3 from the wall
-        "two holes" => Face.MakeRect(40, 20).MakeHoles([RoundHole(-4, 0, 3).OuterWire(), RoundHole(4, 0, 3).OuterWire()]),
-        "hole by wall" => Face.MakeRect(40, 20).MakeHoles([RoundHole(16, 0, 3).OuterWire()]),
-        "small hole" => Face.MakeRect(40, 20).MakeHoles([RoundHole(0, 0, 0.5).OuterWire()]),
+        "two holes" => Face.MakeRect(40, 20).MakeHoles([RoundHole(-4, 0, 3).OuterWire().Value, RoundHole(4, 0, 3).OuterWire().Value]),
+        "hole by wall" => Face.MakeRect(40, 20).MakeHoles([RoundHole(16, 0, 3).OuterWire().Value]),
+        "small hole" => Face.MakeRect(40, 20).MakeHoles([RoundHole(0, 0, 0.5).OuterWire().Value]),
         "letter hole by wall" => LetterHoleByWall(),
         // A line meeting, 1e-4 rad off tangent, a Bézier whose radius by the corner (0.1) is less than the move
         "tight near-tangent" => Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)),
@@ -292,8 +292,8 @@ public class TaperRunOnTests
 
     private static Face LetterHoleByWall()
     {
-        var o = Letter("o").OuterWire();
-        var (c, box) = (o.Center(), o.Bounds());
+        var o = Letter("o").OuterWire().Value;
+        var (c, box) = (o.Center(), o.Bounds().Value);
         return Face.MakeRect(20, 20).MakeHoles([o.Moved(new Location(new Point3D(10 - 0.3 - box.Maximum.X, -c.Y, 0)))]);
     }
 

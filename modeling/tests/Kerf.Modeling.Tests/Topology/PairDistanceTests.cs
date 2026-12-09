@@ -159,7 +159,7 @@ public class PairDistanceTests
         Shape body = Solid.MakeCylinder(30, 2, new Plane(new Point3D(0, 0, -2))) + Solid.MakeCylinder(5, 10);
         Edge baseEdge = body.Edges().First(e =>
         {
-            BoundingBox b = Kerf.Measurement.MeasureOperations.Bounds(e, optimal: false);
+            BoundingBox b = Kerf.Measurement.MeasureOperations.Bounds(e, optimal: false).Value;
             return Math.Abs(b.Maximum.Z) < 1e-6 && Math.Abs(b.Minimum.Z) < 1e-6 && b.Maximum.X < 5.5 && b.Maximum.X > 4.5;
         });
         Shape part = Operations.Fillet(body, baseEdge, 2).Value;

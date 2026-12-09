@@ -225,7 +225,12 @@ public static class Stl
     /// or a part's meshing failure; or a failure (<c>exchange.write-failed</c>) for a model without triangles.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
-    public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
+    public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default) =>
+        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // failure and a fit kept past its tolerance its warning, never a throw
+        ExpectedFailures.Watched(() => WriteWatched(model, stream, options, cancellationToken));
+
+    private static Result WriteWatched(ModelNode model, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(model);
         KernelArgumentNullException.ThrowIfNull(stream);
@@ -445,7 +450,12 @@ public static class Gltf
     /// a failure (<c>exchange.malformed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
-    public static Result<ModelNode> Read(Stream stream, GltfReadOptions? options = null, CancellationToken cancellationToken = default)
+    public static Result<ModelNode> Read(Stream stream, GltfReadOptions? options = null, CancellationToken cancellationToken = default) =>
+        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // failure and a fit kept past its tolerance its warning, never a throw
+        InexactFits.Watched(() => ReadWatched(stream, options, cancellationToken));
+
+    private static Result<ModelNode> ReadWatched(Stream stream, GltfReadOptions? options = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(stream);
         options ??= GltfReadOptions.Default;
@@ -602,6 +612,12 @@ public static class Gltf
     }
 
     private static Result WriteCore(ModelNode model, Stream stream, Stream? buffer, string? bufferUri, GltfWriteOptions options,
+                                CancellationToken cancellationToken) =>
+        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // failure and a fit kept past its tolerance its warning, never a throw
+        ExpectedFailures.Watched(() => WriteCoreWatched(model, stream, buffer, bufferUri, options, cancellationToken));
+
+    private static Result WriteCoreWatched(ModelNode model, Stream stream, Stream? buffer, string? bufferUri, GltfWriteOptions options,
                                 CancellationToken cancellationToken)
     {
         cancellationToken = Cancellation.Effective(cancellationToken);
@@ -690,7 +706,12 @@ public static class ThreeMf
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">An item is null, or there are none.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
-    public static Result Write(IReadOnlyList<ModelNode> items, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
+    public static Result Write(IReadOnlyList<ModelNode> items, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default) =>
+        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // failure and a fit kept past its tolerance its warning, never a throw
+        ExpectedFailures.Watched(() => WriteWatched(items, stream, options, cancellationToken));
+
+    private static Result WriteWatched(IReadOnlyList<ModelNode> items, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(items);
         KernelArgumentNullException.ThrowIfNull(stream);
@@ -775,6 +796,12 @@ public static class Obj
     /// <exception cref="ArgumentNullException"><paramref name="model"/> or <paramref name="obj"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(ModelNode model, Stream obj, Stream? materials = null, string materialsName = "model.mtl",
+                               ObjWriteOptions? options = null, CancellationToken cancellationToken = default) =>
+        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // failure and a fit kept past its tolerance its warning, never a throw
+        ExpectedFailures.Watched(() => WriteWatched(model, obj, materials, materialsName, options, cancellationToken));
+
+    private static Result WriteWatched(ModelNode model, Stream obj, Stream? materials = null, string materialsName = "model.mtl",
                                ObjWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(model);

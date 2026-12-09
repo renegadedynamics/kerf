@@ -51,7 +51,7 @@ public class InexactFitWarningTests
         Result written = Step.Write(face, stream);
         Assert.True(written.IsSuccess, written.Error?.Message);
         Assert.Empty(written.Diagnostics);
-        Face read = Assert.Single(Step.Read(new MemoryStream(stream.ToArray())).Value.ToShape().AllFaces());
+        Face read = Assert.Single(Step.Read(new MemoryStream(stream.ToArray())).Value.ToShape().Value.AllFaces());
         Assert.True(read.TryGetSurface(out Surface? back));
         double worst = 0;
         for (int i = 0; i <= 10; i++)

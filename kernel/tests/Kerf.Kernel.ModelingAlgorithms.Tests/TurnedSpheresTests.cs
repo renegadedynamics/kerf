@@ -35,7 +35,7 @@ public class TurnedSpheresTests
         foreach ((Shape before, Shape after) in new[] { (a, arguments[0]), (b, tools[0]) })
         {
             Assert.True(after.Validate().IsValid);
-            Assert.Equal(before.IntegrateVolume(), after.IntegrateVolume(), 1e-9 * before.IntegrateVolume());
+            Assert.Equal(before.IntegrateVolume().Value, after.IntegrateVolume().Value, 1e-9 * before.IntegrateVolume().Value);
             Assert.True(Axis(after).IsParallel(Direction3D.UnitX, Angle.FromRadians(1e-12)), Axis(after).ToString());
             Face face = after.SubShapes<Face>().Single();
             Assert.Equal(2, face.SubShapes<Edge>().Count(e => Tool.Degenerated(e)));
@@ -57,8 +57,8 @@ public class TurnedSpheresTests
         foreach ((Shape before, Shape after) in new[] { (a, arguments[0]), (b, tools[0]) })
         {
             Assert.True(after.Validate().IsValid);
-            Assert.Equal(before.IntegrateVolume(), after.IntegrateVolume(), 1e-9 * before.IntegrateVolume());
-            Assert.Equal(before.IntegrateArea(), after.IntegrateArea(), 1e-9 * before.IntegrateArea());
+            Assert.Equal(before.IntegrateVolume().Value, after.IntegrateVolume().Value, 1e-9 * before.IntegrateVolume().Value);
+            Assert.Equal(before.IntegrateArea().Value, after.IntegrateArea().Value, 1e-9 * before.IntegrateArea().Value);
             Assert.True(Axis(after).IsParallel(Direction3D.UnitX, Angle.FromRadians(1e-12)));
             Assert.True(after.SubShapes<Edge>().All(e => e.Tolerance <= 1e-7));
         }

@@ -94,7 +94,7 @@ internal static class Refusal
     /// .NET forms of an access violation, a bad cast, an index or argument out of range and an integer division by zero:
     /// in the port, which raises its own failures as <see cref="FailureException"/>s, one that isn't such a failure is a
     /// bug in the port. The one list of them, which the engine's catches (<c>ModelAlgo.IsCaughtFailure</c>) and the
-    /// classification of a bug (<c>Diagnostic.IsKernelBug</c>) share, so that the two can't drift apart.
+    /// classification of a bug (<c>FailureDiagnostics.IsBug</c>) share, so that the two can't drift apart.
     /// </summary>
     public static bool IsBugKind(Exception exception) =>
         exception is NullReferenceException or InvalidCastException or IndexOutOfRangeException or ArgumentOutOfRangeException or DivideByZeroException;

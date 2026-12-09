@@ -38,7 +38,7 @@ public class ThickeningReachTests
         Assert.Equal(Math.Sqrt(3), OffsetLimits.ThickeningReach(box, 1, JoinKind.Intersection), 9);
         // Two faces meeting at a sharp edge: 1 / cos(φ / 2)
         Solid wedge = Solid.Wedge(100, 0.1, 10, new WedgeOptions { TopLengthX = 0 }).Value.Shape;
-        var big = wedge.AllFaces().OrderByDescending(f => f.IntegrateArea()).Take(2).Select(f => (Shape)f);
+        var big = wedge.AllFaces().OrderByDescending(f => f.IntegrateArea().Value).Take(2).Select(f => (Shape)f);
         Shell two = Kerf.Healing.HealingOperations.Sew(big).Value.Shape.AllShells().Single();
         double mitre = 1 / Math.Sin(Math.Atan(0.1 / 100) / 2);
         Assert.Equal(mitre, OffsetLimits.ThickeningReach(two, 1, JoinKind.Intersection), 1e-6 * mitre);
@@ -111,7 +111,7 @@ public class ThickeningReachTests
                      + "thickening of 2 can. A thick cone can be made as one cone less another.", whole.Error.Message);
         Assert.True(whole.Error.Shapes.Single().IsSame(side));
         Assert.True(whole.TryGetInvalid(out ShapeWithHistory<Solid>? made));
-        Assert.True(made.Shape.IntegrateVolume() > 1e100);
+        Assert.True(made.Shape.IntegrateVolume().Value > 1e100);
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class ThickeningReachTests
         // A wedge's floor and slope 1e-4 apart over 100: folded so nearly flat back that the mitre, 2e6 times the thickness,
         // isn't well fixed; the fallback, a thousand, stands for it
         Solid wedge = Solid.Wedge(100, 1e-4, 10, new WedgeOptions { TopLengthX = 0 }).Value.Shape;
-        var big = wedge.AllFaces().OrderByDescending(f => f.IntegrateArea()).Take(2).Select(f => (Shape)f);
+        var big = wedge.AllFaces().OrderByDescending(f => f.IntegrateArea().Value).Take(2).Select(f => (Shape)f);
         Shell two = Kerf.Healing.HealingOperations.Sew(big).Value.Shape.AllShells().Single();
         Assert.Equal(1000, OffsetLimits.ThickeningReach(two, 1, JoinKind.Intersection), 9);
     }

@@ -146,14 +146,14 @@ public class FilletConvexFirstEndsTests
                 Assert.True(alone);
                 Assert.Empty(EdgeCrossings.All(input, chfi3d.Shape()));
                 Assert.True(WorstTurn(chfi3d.Shape(), NewFaces(input, chfi3d.Shape(), made.Junctions), betweenNew: true) > 0.1);
-                Assert.True(Math.Abs(chfi3d.Shape().IntegrateVolume(Precise) - expected) > 5e-4);
+                Assert.True(Math.Abs(chfi3d.Shape().IntegrateVolume(Precise).Value - expected) > 5e-4);
                 Assert.True(FilletLimits.s_convexFirstInstead > instead);
                 break;
             default:
                 // ChFi3d's own is kept, and is right; then the stage asked alone
                 Assert.True(alone);
                 Assert.Equal(instead, FilletLimits.s_convexFirstInstead);
-                Assert.Equal(chfi3d.Shape().IntegrateVolume(Precise), shape.IntegrateVolume(Precise), 1e-9);
+                Assert.Equal(chfi3d.Shape().IntegrateVolume(Precise).Value, shape.IntegrateVolume(Precise).Value, 1e-9);
                 Proved(made, shape, expected);
                 built = FilletLimits.s_convexFirstBuilt;
                 shape = FilletLimits.AfterAlgorithm(input, [.. made.Edges.Select(e => new EdgeFillet(e, Ball))], FilletOptions.Default)!.Value.Shape();
@@ -168,7 +168,7 @@ public class FilletConvexFirstEndsTests
     private static double Expected(Case made)
     {
         double Outside(V p) => made.Junctions.Max(j => j.Distance(p));
-        return made.Input.IntegrateVolume(Precise) - FilletJunctionIntegral.Ring(Main, Top, Ball, Outside)
+        return made.Input.IntegrateVolume(Precise).Value - FilletJunctionIntegral.Ring(Main, Top, Ball, Outside)
                + made.Junctions.Sum(j => FilletJunctionIntegral.Added(Core, j.Distance, Ball, j.Near, Ball / 40));
     }
 
@@ -187,8 +187,8 @@ public class FilletConvexFirstEndsTests
         Assert.True(turn < 1e-3, $"a new face turns by {turn} across an edge");
 
         // The volume, to a tenth of what the approximation moves the new faces by over their area
-        double area = blends.Sum(f => ((Shape)f).IntegrateArea(Precise));
-        Assert.Equal(expected, shape.IntegrateVolume(Precise), 0.1 * Approximation * area);
+        double area = blends.Sum(f => ((Shape)f).IntegrateArea(Precise).Value);
+        Assert.Equal(expected, shape.IntegrateVolume(Precise).Value, 0.1 * Approximation * area);
     }
 
     [Fact]

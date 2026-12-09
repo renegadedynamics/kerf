@@ -236,7 +236,7 @@ public class CrossingsApartTests
         Shape made = cylinder.Cut(tool).Value.Shape;
         Assert.Equal(0, Gaps(made));
         Assert.True(made.Validate().IsValid);
-        double read = made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 });
+        double read = made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value;
         Assert.Equal(read, AsOcct(made), 1e-9 * read);
         Assert.Equal(0.0020677179, read, 1e-9);
     }
@@ -271,6 +271,6 @@ public class CrossingsApartTests
         double expected = fuse ? 3 * one - common : one - common;
         Assert.True(made.Validate().IsValid);
         Assert.Null(BooleanVolumes.Check(fuse ? BooleanKind.Fuse : BooleanKind.Cut, [cylinder], [tool], made, 0));
-        Assert.Equal(expected, made.IntegrateVolume(new MassOptions { Tolerance = 1e-8 }), 1e-10 * expected);
+        Assert.Equal(expected, made.IntegrateVolume(new MassOptions { Tolerance = 1e-8 }).Value, 1e-10 * expected);
     }
 }

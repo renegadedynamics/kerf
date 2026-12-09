@@ -19,7 +19,8 @@ namespace Kerf.Measurement;
 /// A frozen <c>TShape</c>, its children and their geometry never change again, and the integration is a function of them and
 /// the options, so a figure kept is the one a fresh integration gives. Nothing is read or kept inside an open working overlay,
 /// where a frozen <c>TShape</c> can read as its working copy, nor for a shape that isn't frozen. A figure that couldn't be
-/// confirmed throws and isn't kept, so it's measured again, and throws again, each time it's asked.
+/// confirmed throws and isn't kept, so it's measured again, and throws again, each time it's asked; nor is one whose
+/// integration kept a fit past its tolerance, so each reader is warned of it (decision 42003).
 /// <para>Threads: the table is safe between threads, and a figure is published whole (<see cref="Volatile"/>); two threads
 /// measuring one shape at once both measure it, and keep the same bits.</para>
 /// </remarks>
@@ -60,8 +61,11 @@ internal static class KeptVolumes
             return home.Volume;
         }
         s_measured++;
-        double volume = integrate(shape, options);
-        Volatile.Write(ref kept.Home, new Figure(volume));
+        double volume = Measured(shape, options, integrate, out bool inexact);
+        if (!inexact)
+        {
+            Volatile.Write(ref kept.Home, new Figure(volume));
+        }
         return volume;
     }
 
@@ -108,9 +112,30 @@ internal static class KeptVolumes
             return placed;
         }
         s_measured++;
-        placed = MeasureOperations.IntegratedVolume(shape, Options);
-        kept.Add(shape, placed);
+        placed = Measured(shape, Options, MeasureOperations.IntegratedVolume, out bool inexact);
+        if (!inexact)
+        {
+            kept.Add(shape, placed);
+        }
         return placed;
+    }
+
+    // Kerf (decision 42003): a figure whose integration kept a fit past its tolerance (decision 2793) is that call's, with
+    // its warning, and isn't kept, so whoever asks again measures it again and is warned too, never handed the figure
+    // silently. Watched for here only where a scope is open already: where none is, the fit is refused, as it was, and
+    // nothing is kept either
+    private static double Measured(in Shape shape, MassOptions? options, Func<Shape, MassOptions?, double> integrate, out bool inexact)
+    {
+        if (!InexactFits.IsWatched)
+        {
+            inexact = false;
+            return integrate(shape, options);
+        }
+
+        using InexactFits.Scope fits = InexactFits.Watch();
+        double volume = integrate(shape, options);
+        inexact = fits.Recorded.Count > 0;
+        return volume;
     }
 
     // At most this many placements with a scale or a mirror, and orientations other than forward and reversed, of one TShape

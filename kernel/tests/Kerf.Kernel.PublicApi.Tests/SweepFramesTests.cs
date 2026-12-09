@@ -39,12 +39,12 @@ public class SweepFramesTests
         Shape frenet = Sweeps.Sweep(section, spine, new SweepOptions { Frame = SweepFrame.Frenet }).Value.Shape;
         Shape swept = Sweeps.Sweep(section, spine).Value.Shape;
         var precise = new MassOptions { Tolerance = 1e-7 };
-        Assert.Equal(frenet.IntegrateVolume(precise), swept.IntegrateVolume(precise), 9);
+        Assert.Equal(frenet.IntegrateVolume(precise).Value, swept.IntegrateVolume(precise).Value, 9);
         // Pipe of the circle: its side, 217.81, as discrete gives too, and the two ends
         double ends = 2 * Math.PI;
-        Assert.Equal(217.81 + ends, swept.IntegrateArea(precise), 1);
+        Assert.Equal(217.81 + ends, swept.IntegrateArea(precise).Value, 1);
         Shape discrete = Sweeps.Sweep(section, spine, new SweepOptions { Frame = SweepFrame.Discrete }).Value.Shape;
-        Assert.Equal(217.81 + ends, discrete.IntegrateArea(precise), 1);
+        Assert.Equal(217.81 + ends, discrete.IntegrateArea(precise).Value, 1);
     }
 
     [Fact]

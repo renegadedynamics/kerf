@@ -19,7 +19,7 @@ public class TextShapesTests
 
     private static void AssertBox(Shape shape, double xMin, double yMin, double xMax, double yMax)
     {
-        BoundingBox box = shape.Bounds(optimal: true);
+        BoundingBox box = shape.Bounds(optimal: true).Value;
         Assert.Equal(xMin, box.Minimum.X, 1e-9);
         Assert.Equal(yMin, box.Minimum.Y, 1e-9);
         Assert.Equal(xMax, box.Maximum.X, 1e-9);
@@ -32,7 +32,7 @@ public class TextShapesTests
         Shape hello = TextShapes.Make(Regular, "Hello", 10, Aligned(TextAlign.Left, TextAlign.Bottom)).Value;
         Assert.Equal(5, hello.AllFaces().Length);
         Assert.Equal(53, hello.AllEdges().Length);
-        Assert.Equal(51.986900965372726, hello.IntegrateArea(), 1e-9);
+        Assert.Equal(51.986900965372726, hello.IntegrateArea().Value, 1e-9);
         AssertBox(hello, 0.8203125, -0.09765635, 22.3681641625, 7.24609375);
         // Facing +Z: forward on a plane whose normal is +Z
         Assert.All(hello.AllFaces(), f =>
@@ -47,12 +47,12 @@ public class TextShapesTests
     {
         Shape text = TextShapes.Make(Regular, "B8%@&ABDOPQRabdegopq0469", 10, Aligned(TextAlign.Center, TextAlign.Center)).Value;
         Assert.Equal(26, text.AllFaces().Length);
-        Assert.Equal(378.16643714904797, text.IntegrateArea(), 1e-9);
+        Assert.Equal(378.16643714904797, text.IntegrateArea().Value, 1e-9);
         AssertBox(text, -76.52587900625, -5.37841806875, 76.87255869375, 3.94287119375);
         // B: its outline and two holes; 8 too
         Face b = text.AllFaces()[0];
         Assert.Equal(3, b.AllWires().Length);
-        Assert.True(b.IntegrateArea() > 0);
+        Assert.True(b.IntegrateArea().Value > 0);
     }
 
     [Theory]
@@ -63,7 +63,7 @@ public class TextShapesTests
     {
         Shape text = TextShapes.Make(Regular, "Line one\nsecond line\n3", 10, Aligned(horizontal, vertical)).Value;
         Assert.Equal(20, text.AllFaces().Length);
-        Assert.Equal(186.85000936190286, text.IntegrateArea(), 1e-9);
+        Assert.Equal(186.85000936190286, text.IntegrateArea().Value, 1e-9);
         AssertBox(text, xMin, yMin, xMax, yMax);
     }
 
@@ -74,7 +74,7 @@ public class TextShapesTests
         AssertBox(text, -25.01708994375, -23.095703225, 24.85107431875, 7.24609375);
         // Carriage returns and the other controls OCCT skips are skipped
         Shape same = TextShapes.Make(Regular, "Line one\r\nsecond line\a\n3\n", 10, Aligned(TextAlign.Center, TextAlign.TopFirstLine)).Value;
-        Assert.Equal(text.IntegrateArea(), same.IntegrateArea(), 1e-12);
+        Assert.Equal(text.IntegrateArea().Value, same.IntegrateArea().Value, 1e-12);
     }
 
     [Fact]
@@ -82,8 +82,8 @@ public class TextShapesTests
     {
         Shape kerned = TextShapes.Make(Regular, "AV", 10).Value;
         Shape plain = TextShapes.Make(Regular, "AV", 10, new TextOptions { Kerning = false }).Value;
-        double kernedWidth = kerned.Bounds(optimal: true).Maximum.X;
-        double plainWidth = plain.Bounds(optimal: true).Maximum.X;
+        double kernedWidth = kerned.Bounds(optimal: true).Value.Maximum.X;
+        double plainWidth = plain.Bounds(optimal: true).Value.Maximum.X;
         Assert.Equal(-152.0 / 2048 * 10, kernedWidth - plainWidth, 1e-12);
     }
 
@@ -92,12 +92,12 @@ public class TextShapesTests
     {
         double Advance(char c) => Regular.AdvanceWidth(Regular.GlyphIndex(c)) / 2048.0 * 10;
         double space = Advance(' ');
-        double at = TextShapes.Make(Regular, "\tl", 10).Value.Bounds(optimal: true).Minimum.X;
-        double after = TextShapes.Make(Regular, "ab\tl", 10).Value.AllFaces()[^1].Bounds(optimal: true).Minimum.X;
-        double l = TextShapes.Make(Regular, "l", 10).Value.Bounds(optimal: true).Minimum.X;
+        double at = TextShapes.Make(Regular, "\tl", 10).Value.Bounds(optimal: true).Value.Minimum.X;
+        double after = TextShapes.Make(Regular, "ab\tl", 10).Value.AllFaces()[^1].Bounds(optimal: true).Value.Minimum.X;
+        double l = TextShapes.Make(Regular, "l", 10).Value.Bounds(optimal: true).Value.Minimum.X;
         Assert.Equal(8 * space + l, at, 1e-9);                                   // the first stop: 8 spaces, not OCCT's 9
         Assert.Equal(Advance('a') + Advance('b') + 6 * space + l, after, 1e-9);  // stops count characters, as OCCT's do
-        Assert.Equal(4 * space + l, TextShapes.Make(Regular, "\tl", 10, new TextOptions { TabSize = 4 }).Value.Bounds(optimal: true).Minimum.X, 1e-9);
+        Assert.Equal(4 * space + l, TextShapes.Make(Regular, "\tl", 10, new TextOptions { TabSize = 4 }).Value.Bounds(optimal: true).Value.Minimum.X, 1e-9);
     }
 
     [Fact]
@@ -105,10 +105,10 @@ public class TextShapesTests
     {
         Shape upright = TextShapes.Make(Regular, "l", 10).Value;
         Shape slanted = TextShapes.Make(Regular, "l", 10, new TextOptions { Slant = Angle.FromDegrees(10) }).Value;
-        BoundingBox a = upright.Bounds(optimal: true), b = slanted.Bounds(optimal: true);
+        BoundingBox a = upright.Bounds(optimal: true).Value, b = slanted.Bounds(optimal: true).Value;
         Assert.Equal(a.Maximum.Y, b.Maximum.Y, 1e-12);                     // a shear: heights unchanged, as OCCT's isn't
         Assert.Equal(a.Maximum.X + a.Maximum.Y * Math.Tan(Math.PI / 18), b.Maximum.X, 1e-9);
-        Assert.Equal(upright.IntegrateArea(), slanted.IntegrateArea(), 1e-9);
+        Assert.Equal(upright.IntegrateArea().Value, slanted.IntegrateArea().Value, 1e-9);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class TextShapesTests
         Assert.Empty(text.AllFaces());
         Assert.Equal(1 + 2 + 4, text.AllEdges().Length); // each stroke without the line its close would draw
         // I 7, L 7 + 3.5, N 7 + its curve + 4.03 + 7, at 10 to the em of 1000 units
-        Assert.Equal(40.060756209619, text.IntegrateLength(), 1e-9);
+        Assert.Equal(40.060756209619, text.IntegrateLength().Value, 1e-9);
         // Read as outlines, a stroke closes on itself and encloses nothing
         Assert.Equal(FontDiagnostics.TextEmpty, TextShapes.Make(strokes, "I", 10).Error!.Code);
     }
@@ -200,10 +200,10 @@ public class TextShapesTests
     [Fact]
     public void Text_is_the_same_from_many_threads()
     {
-        double expected = TextShapes.Make(Regular, "Parallel 0123", 7).Value.IntegrateArea();
+        double expected = TextShapes.Make(Regular, "Parallel 0123", 7).Value.IntegrateArea().Value;
         double[] areas = new double[16];
         Parallel.For(0, areas.Length, new ParallelOptions { MaxDegreeOfParallelism = 2 },
-            i => areas[i] = TextShapes.Make(FontLibrary.Default(), "Parallel 0123", 7).Value.IntegrateArea());
+            i => areas[i] = TextShapes.Make(FontLibrary.Default(), "Parallel 0123", 7).Value.IntegrateArea().Value);
         Assert.All(areas, a => Assert.Equal(expected, a));
     }
 }

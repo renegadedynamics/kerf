@@ -43,7 +43,12 @@ public sealed class FaceParameterClassifier
     /// Whether the point of the face's surface at <paramref name="parameters"/> (u, v) is inside the face, outside it or on its
     /// boundary within <see cref="Tolerance"/>, as <see cref="MeasureOperations.Classify(Face, Point2D, double)"/> says.
     /// </summary>
-    public Containment Classify(Point2D parameters)
+    /// <returns>Where the point is, an approximation kept past its tolerance on the way its warning (decision 2797); before
+    /// 0.11 such an approximation threw (decision 42001).</returns>
+    public Result<Containment> Classify(Point2D parameters) =>
+        ExpectedFailures.Run((this, parameters), static a => a.Item1.ClassifyOrThrow(a.parameters));
+
+    private Containment ClassifyOrThrow(Point2D parameters)
     {
         lock (_lock)
         {
