@@ -35,6 +35,13 @@ public static class GeometryDiagnostics
     /// <summary>A solver that failed: <c>geometry.tangents-failed</c>.</summary>
     public static DiagnosticCode TangentsFailed { get; } = new("geometry.tangents-failed");
 
+    /// <summary>
+    /// A warning: an intersection's walk went to its bound of 250,000 points without seeing its line close (decision 51003):
+    /// <c>geometry.walk-at-bound</c>, with the walks cut to their first round, where they came back on their own start, as
+    /// its value <c>cut</c>, and those kept as they were, a line far longer than it should be, as <c>kept</c>.
+    /// </summary>
+    public static DiagnosticCode WalkAtBound { get; } = new("geometry.walk-at-bound");
+
     /// <summary>A warning: the curve lies in the surface, so they meet along it, not at points: <c>geometry.curve-in-surface</c>.</summary>
     public static DiagnosticCode CurveInSurface { get; } = new("geometry.curve-in-surface");
 

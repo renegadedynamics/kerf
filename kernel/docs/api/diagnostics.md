@@ -345,6 +345,7 @@ own. Those a program is likely to test for are static properties of the operatio
 | `geometry.conversion-failed` | `ToBSpline`, `ToCurve2D`, `Join` | The curve can't be converted |
 | `geometry.conversion-inexact` | `ToBSpline` | No approximation within the tolerance, checked densely, even piece by piece; values `largest`, `tolerance` (decision 2700) |
 | `geometry.intersection-failed` | `Intersect` | The intersection couldn't be computed |
+| `geometry.walk-at-bound` | Any operation (warning) | An intersection's walk went to its bound of 250,000 points without seeing its line close: cut to its first round where it was retracing its own start, else kept as OCCT keeps it, a line far longer than it should be, which the result may be wrong or slow on; values `cut`, `kept` (decision 51003) |
 | `geometry.curve-in-surface`, `geometry.curves-overlap` | `Intersect` (warnings) | A stretch in common, which isn't a point |
 | `construction.failed` | `Primitives`, `ShapeFactory` | A primitive or shape the engine couldn't build, with no status |
 | `construction.piece-too-short` | `Step.Read` (warning) | An edge of the file spans less of its periodic curve's parameter than the kernel resolves; the model holds it as the file gives it (decision 2859) |

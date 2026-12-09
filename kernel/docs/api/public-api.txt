@@ -2426,6 +2426,7 @@ public static class Kerf.Geometry.GeometryDiagnostics
   public static DiagnosticCode IntersectionFailed { get; }
   public static DiagnosticCode NotConnected { get; }
   public static DiagnosticCode TangentsFailed { get; }
+  public static DiagnosticCode WalkAtBound { get; }
 public static class Kerf.Geometry.GeometryOperations
   public static Curve3D ToCurve3D(this Curve2D curve, in Plane3D plane)
   public static ImmutableArray<CurveFrame> Frames(this EdgeCurve curve, ReadOnlySpan<double> parameters, CurveFrameMode law = CurveFrameMode.Frenet)
