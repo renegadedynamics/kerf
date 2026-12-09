@@ -138,7 +138,7 @@ public static class FeatureOperations
                     ? null
                     : Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, DraftFailure(draft.Status())).WithShapes(draft.ProblematicShape()));
             }, Failure, checkedAs: "The draft's result",
-                // And by volume, against the region between each drafted face's surface and its new one, the tangent neighbours
+                // And by volume, against the region between each drafted face's surface and its new one, the tangent neighbors
                 // drafted with those asked counted (decision 43002, placeholder)
                 alsoCheck: made => FeatureVolumes.DraftProblem(s, made, done!.DraftedSurfaces()));
         }

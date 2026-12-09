@@ -243,6 +243,15 @@ public static partial class WireExtensions
             // BRepBuilderAPI_MakeWire given each wire in turn: their edges added one by one
             var made = Wire.FromEdges([.. self.Children.Select(e => (Edge)e),
                                                              .. other.Children.Select(e => (Edge)e)]);
+            // The kernel's advice names its own calls: said in this layer's
+            const string kernelAdvice = " Wire.FromEdges takes the edges in the order given, each meeting the wire so far; "
+                                        + "Wire.FromEdgesInAnyOrder takes them in any order.";
+            if (made.Error is { Code.Value: "construction.wire-not-connected" } error && error.Message.EndsWith(kernelAdvice, StringComparison.Ordinal))
+                made = Result<Wire>.Failure(made.Diagnostics.Replace(error, error with
+                {
+                    Message = error.Message[..^kernelAdvice.Length]
+                              + " Stitch adds this wire's edges, then the other's, each meeting the wire so far; Wire.Make takes edges in any order.",
+                }));
             return (Wire)(Failures.Get(made, () => "stitch"));
         }
 

@@ -33,7 +33,7 @@ internal static class FeatureVolumes
     /// <summary>
     /// A failure if <paramref name="made"/>, the draft of <paramref name="shape"/>, changed its volume by more than the region
     /// between each drafted face's surface and its new one (<paramref name="drafted"/>: every face the draft moved, those asked
-    /// and the tangent neighbours drafted with them) can hold, within the box of the shape and the result; null if not, or if a
+    /// and the tangent neighbors drafted with them) can hold, within the box of the shape and the result; null if not, or if a
     /// drafted surface isn't one the bound knows (a plane, or a cylinder or cone made a coaxial cone or cylinder), when the whole
     /// check is skipped, as leaving its share out would refuse right results.
     /// </summary>

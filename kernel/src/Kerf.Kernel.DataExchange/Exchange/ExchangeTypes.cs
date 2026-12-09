@@ -487,17 +487,17 @@ public sealed record StlWriteOptions
 
     /// <summary>
     /// The most a shape's mesh may stand off its surface, a distance in the model's units (decision 2705); only for parts
-    /// given as shapes. Null (the default) for the caller's default: the kernel's 0.001, or the modelling layer's 0.01 mm.
+    /// given as shapes. Null (the default) for the caller's default: the kernel's 0.001, or the modeling layer's 0.01 mm.
     /// </summary>
     public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
     /// <summary>The largest angle between neighbouring facets of a shape's mesh; null (the default) for the caller's
-    /// default: the kernel's 0.5 radians (about 28.6°), or the modelling layer's 0.1 radians (about 5.7°).</summary>
+    /// default: the kernel's 0.5 radians (about 28.6°), or the modeling layer's 0.1 radians (about 5.7°).</summary>
     public Angle? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
     /// <summary>
     /// The writer's mark (decision 2706): the binary header's text (padded with zeros), or the name after <c>solid</c>
-    /// in ASCII; empty for none, null (the default) for the caller's default: the kernel's "Kerf", or the modelling
+    /// in ASCII; empty for none, null (the default) for the caller's default: the kernel's "Kerf", or the modeling
     /// layer's "Kerf.Modeling". Printable ASCII, at most 80 characters, and not beginning "solid", which would make a
     /// binary file look like text to readers that judge by its first word.
     /// </summary>
@@ -531,23 +531,23 @@ public sealed record GltfWriteOptions
 
     /// <summary>Binary (<c>.glb</c>); otherwise JSON with the buffer embedded as a <c>data:</c> URI, since one stream
     /// can't carry the <c>.bin</c> file beside it. Null (the default) for the caller's default: binary in the kernel, JSON in
-    /// the modelling layer.</summary>
+    /// the modeling layer.</summary>
     public bool? Binary { get; init; }
 
     /// <summary>The shapes' unit (glTF is in metres).</summary>
     public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
 
     /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 2705); meshes
-    /// are written as they are; null (the default) for the caller's default: the kernel's 0.001, or the modelling layer's
+    /// are written as they are; null (the default) for the caller's default: the kernel's 0.001, or the modeling layer's
     /// 0.01 mm.</summary>
     public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
     /// <summary>The largest angle between neighbouring facets of a part's mesh; null (the default) for the caller's
-    /// default: the kernel's 0.5 radians (about 28.6°), or the modelling layer's 0.1 radians (about 5.7°).</summary>
+    /// default: the kernel's 0.5 radians (about 28.6°), or the modeling layer's 0.1 radians (about 5.7°).</summary>
     public Angle? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
     /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 2706); empty for none, null (the default) for
-    /// the caller's default: the kernel's "Kerf", or the modelling layer's "Kerf.Modeling". Printable ASCII, at most 80
+    /// the caller's default: the kernel's "Kerf", or the modeling layer's "Kerf.Modeling". Printable ASCII, at most 80
     /// characters; another throws as it is set.</summary>
     public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); }
 }
@@ -568,16 +568,16 @@ public sealed record ThreeMfWriteOptions
     public LengthUnit? FileUnit { get; init; }
 
     /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 2705); meshes
-    /// are written as they are; null (the default) for the caller's default: the kernel's 0.001, or the modelling layer's
+    /// are written as they are; null (the default) for the caller's default: the kernel's 0.001, or the modeling layer's
     /// 0.01 mm.</summary>
     public double? LinearDeflection { get; init => field = WriteTolerances.Checked(value, nameof(LinearDeflection)); }
 
     /// <summary>The largest angle between neighbouring facets of a part's mesh; null (the default) for the caller's
-    /// default: the kernel's 0.5 radians (about 28.6°), or the modelling layer's 0.1 radians (about 5.7°).</summary>
+    /// default: the kernel's 0.5 radians (about 28.6°), or the modeling layer's 0.1 radians (about 5.7°).</summary>
     public Angle? AngularDeflection { get; init => field = WriteTolerances.Checked(value, nameof(AngularDeflection)); }
 
     /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 2706); empty for none, null (the default)
-    /// for the caller's default: the kernel's "Kerf", or the modelling layer's "Kerf.Modeling". Printable ASCII, at most 80
+    /// for the caller's default: the kernel's "Kerf", or the modeling layer's "Kerf.Modeling". Printable ASCII, at most 80
     /// characters; another throws as it is set.</summary>
     public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); }
 }

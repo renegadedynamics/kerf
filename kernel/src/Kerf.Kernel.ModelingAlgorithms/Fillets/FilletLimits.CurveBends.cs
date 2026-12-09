@@ -18,7 +18,7 @@ namespace Kerf.Fillets;
 /// in by r, and closes to a cusp at the edge's own radius of curvature; beside a cone about the normal it closes at ρ/k, as for a
 /// circle; beside a cylinder the ball cuts into it past its radius. These are exact. Beside any other wall the ball is found where
 /// it touches the wall (<see cref="WallJudge"/>), and what stops a larger one is proved there (the ball cutting into the wall, its
-/// path turning back) or is a guard for what Kerf can confirm (its contact on the plane passing the edge's centre of curvature).
+/// path turning back) or is a guard for what Kerf can confirm (its contact on the plane passing the edge's center of curvature).
 /// </summary>
 internal static partial class FilletLimits
 {
@@ -27,7 +27,7 @@ internal static partial class FilletLimits
     /// plane (a B-spline or Bézier curve by <see cref="PlanarCurvature"/>, a circle or an ellipse by its own form), beside a
     /// wall of any kind, one bend for each limit that holds there (a sphere about the normal has two). None where it doesn't
     /// bend towards the plane, or where the curve's kind isn't one of those (an offset curve, a parabola, a hyperbola: never
-    /// made by Kerf's modelling, and left to the algorithm as before).
+    /// made by Kerf's modeling, and left to the algorithm as before).
     /// </summary>
     private static List<FilletBend> CurveBend(Neighbours neighbours, Edge edge, Face plane, Face wall, Direction3D up, int contour)
     {
@@ -103,7 +103,7 @@ internal static partial class FilletLimits
         return bends;
     }
 
-    // A cylinder's radius where its axis lies on the ball's side of the wall at the point (the ball's centre is towards it),
+    // A cylinder's radius where its axis lies on the ball's side of the wall at the point (the ball's center is towards it),
     // infinity where it lies on the other side; null for any other wall (a sphere's is the judge's: decision 56105)
     private static double? BallSideRadius(SurfaceAdaptorBase surface, Point3D at, Vector3D towardsBall)
     {
@@ -118,7 +118,7 @@ internal static partial class FilletLimits
         return toCentre.Dot(towardsBall) > 0 ? cylinder.Radius : double.PositiveInfinity;
     }
 
-    // The circle's curvature anywhere, or the ellipse's tightest on the edge, where the centre is on the face's side
+    // The circle's curvature anywhere, or the ellipse's tightest on the edge, where the center is on the face's side
     private static List<PlanarCurvature.Peak> ConicPeaks(EdgeCurveAdaptor curve, double first, double last, Direction3D side)
     {
         double middle = (first + last) / 2;
@@ -245,9 +245,9 @@ internal static partial class FilletLimits
         surface.GetType() == SurfaceKind.Cone && Math.Abs(Math.Abs(surface.Cone().CoordinateSystem.ZDirection.Dot(up)) - 1) <= 1e-9;
 
     /// <summary>A wall of revolution about the plane's normal whose meridian may curve: a sphere (about the line through its
-    /// centre square to the plane), a torus or a revolved curve about it. The contact is the same all round, so the judge's
+    /// center square to the plane), a torus or a revolved curve about it. The contact is the same all round, so the judge's
     /// measured contact is exact there (decision 56105). Round 1 took a sphere's limit as ρ/k and its radius, both past the truth
-    /// for a sphere cut off its centre: a ball inside a sphere of radius R, under a plane h above its centre, touches both only up
+    /// for a sphere cut off its center: a ball inside a sphere of radius R, under a plane h above its center, touches both only up
     /// to (R + h)/2.</summary>
     private static bool RevolvedAbout(SurfaceAdaptorBase surface, Direction3D up)
     {
@@ -265,13 +265,13 @@ internal static partial class FilletLimits
     internal enum WallReason
     {
         /// <summary>The ball cuts into the wall: the wall curves on the ball's side more tightly than the radius at its contact,
-        /// or comes nearer its centre than the radius along the section. Proved: no fillet of the radius is there.</summary>
+        /// or comes nearer its center than the radius along the section. Proved: no fillet of the radius is there.</summary>
         CutsIn,
 
-        /// <summary>The ball's centres turn back along the edge: the fillet of one radius would fold. Proved.</summary>
+        /// <summary>The ball's centers turn back along the edge: the fillet of one radius would fold. Proved.</summary>
         TurnsBack,
 
-        /// <summary>The ball's contact on the plane would pass the edge's centre of curvature, measured or as the corner at the
+        /// <summary>The ball's contact on the plane would pass the edge's center of curvature, measured or as the corner at the
         /// edge puts it: there ChFi3d's sections, square to the edge, cross before they reach it. A guard for what Kerf can
         /// confirm, not a proof: fillets past it do exist, and ChFi3d builds some of them right (decision 56105).</summary>
         Overhang,
@@ -287,15 +287,15 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// Where a ball of radius r touching the plane beside an edge touches a wall of any kind beside it, and what stops a larger
-    /// one (decisions 56103 and 56105). Its centre is at depth r from the plane (on the material's side for a convex edge, the other
+    /// one (decisions 56103 and 56105). Its center is at depth r from the plane (on the material's side for a convex edge, the other
     /// for a concave one) and at distance r from the wall, the first such point from the edge along the wall's section: its
     /// parameter line that crosses the edge there, carried on across a tangent seam onto the next face of the same smooth wall
     /// (a wall split in two by its storage), and ended at a sharp edge or a free end. The earliest of these binds:
     /// <list type="bullet">
     /// <item>the ball cuts into the wall (proved): r times the wall's principal curvature on the ball's side at the contact past 1,
-    /// or the wall nearer the centre than r along the section;</item>
-    /// <item>the centres turn back along the edge (proved);</item>
-    /// <item>a guard, not a proof: the contact on the plane past the edge's centre of curvature, measured, and, beside a wall that
+    /// or the wall nearer the center than r along the section;</item>
+    /// <item>the centers turn back along the edge (proved);</item>
+    /// <item>a guard, not a proof: the contact on the plane past the edge's center of curvature, measured, and, beside a wall that
     /// isn't one of revolution about the plane's normal, also as the corner at the edge puts it (r·k, decision 2974's ρ/k). Past
     /// it ChFi3d's sections, square to the edge, cross before they reach the contact, and ChFi3d has built valid solids there
     /// that were wrong (a loft pinched below its top, review 1 of this lane), as well as some that were right: Kerf can't confirm
@@ -400,9 +400,9 @@ internal static partial class FilletLimits
                 }
             }
 
-            // The centres' speed along the edge, from one point to the next, seen in the plane, against the edge's: where it
-            // falls to nothing the centres turn back (points closer than a thousandth of the mean step aren't paired: there the
-            // centres' difference is their rounding)
+            // The centers' speed along the edge, from one point to the next, seen in the plane, against the edge's: where it
+            // falls to nothing the centers turn back (points closer than a thousandth of the mean step aren't paired: there the
+            // centers' difference is their rounding)
             Vector3D up = new(_up);
             double mean = 0;
             for (int i = 0; i + 1 < _points.Length; i++)
@@ -520,7 +520,7 @@ internal static partial class FilletLimits
 
         /// <summary>
         /// How far short of the radius found the limit is taken, relatively: two forms of the contact search gave the same taper's
-        /// limit 1.4e-6 apart, and ChFi3d can be wrong by whole cubic millimetres just past a limit (review 1 of lane U4: 2.1 mm³
+        /// limit 1.4e-6 apart, and ChFi3d can be wrong by whole cubic millimeters just past a limit (review 1 of lane U4: 2.1 mm³
         /// at 1e-7 past), so the found radius is not trusted to its last digits. A radius in the margin is refused, loud.
         /// </summary>
         public const double Margin = 1e-5;
@@ -593,7 +593,7 @@ internal static partial class FilletLimits
             public (double U, double V) At(double w) => VariesV ? (Fixed, w) : (w, Fixed);
         }
 
-        // The ball for the edge's point t: the first point along the wall's section, from the edge, where the ball's centre is at
+        // The ball for the edge's point t: the first point along the wall's section, from the edge, where the ball's center is at
         // depth r. The depth's residual, of the ball's side's sign at the edge, changes sign there: bracketed in 32 steps a face
         // and closed by regula falsi. Where the section leaves its face without one, it's carried on across the edge it leaves by
         // onto the next face, if the two are tangent there (a smooth wall stored as two faces; review 2: a ruled draft through a
@@ -750,7 +750,7 @@ internal static partial class FilletLimits
             return Located.Failed;
         }
 
-        // The ball against the wall along the stretches of its section walked: the least distance from its centre, by 16 samples
+        // The ball against the wall along the stretches of its section walked: the least distance from its center, by 16 samples
         // a stretch and golden section about the nearest; where a wall pinched below the contact would meet it again
         private static double Nearest(List<Stretch> walked, Point3D centre)
         {
@@ -900,6 +900,10 @@ internal static partial class FilletLimits
 
         private readonly Dictionary<Shape, bool> _natural = new(ShapeHasher.Instance);
         private FaceClassifier? _classifier;
+        // What the classifier said, by face (and its orientation) and point, bit for bit: the walk asks the same points at every
+        // radius the search tries, as its steps along a section don't depend on the radius (a torus tilted 2°: 149,000 asks of
+        // 4,900 points, 95% of FilletLimit's time)
+        private readonly Dictionary<Shape, Dictionary<(long U, long V), bool>> _classified = new(ShapeComparer.Equal);
 
         private bool Inside(Face face, (double U, double V) at) => Inside(face, at.U, at.V);
 
@@ -954,14 +958,25 @@ internal static partial class FilletLimits
             {
                 return true;
             }
-            _classifier ??= new FaceClassifier();
-            _classifier.Perform(face, new Point2D(u, v), Tool.Tolerance(face));
-            return _classifier.State() is Containment.In or Containment.On;
+            if (!_classified.TryGetValue(face, out Dictionary<(long U, long V), bool>? said))
+            {
+                said = [];
+                _classified[face] = said;
+            }
+            (long U, long V) key = (BitConverter.DoubleToInt64Bits(u), BitConverter.DoubleToInt64Bits(v));
+            if (!said.TryGetValue(key, out bool inside))
+            {
+                _classifier ??= new FaceClassifier();
+                _classifier.Perform(face, new Point2D(u, v), Tool.Tolerance(face));
+                inside = _classifier.State() is Containment.In or Containment.On;
+                said[key] = inside;
+            }
+            return inside;
         }
 
         private readonly record struct ContactPoint(Point3D Centre, double BallCurvature);
 
-        // The ball's centre for the wall's point (u, v), and the wall's largest principal curvature on the ball's side there. Null
+        // The ball's center for the wall's point (u, v), and the wall's largest principal curvature on the ball's side there. Null
         // where the wall's normal isn't defined
         private ContactPoint? Contact(Stretch on, double u, double v, double sr)
         {
@@ -973,7 +988,7 @@ internal static partial class FilletLimits
                 return null;
             }
             Vector3D n = cross * (on.Outward / length);
-            // The centre: the material's side for a convex edge, the other for a concave one
+            // The center: the material's side for a convex edge, the other for a concave one
             Point3D centre = p.Translated(n * -sr);
 
             // Principal curvatures against the outward normal, from the fundamental forms

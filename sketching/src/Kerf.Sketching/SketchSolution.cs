@@ -32,11 +32,11 @@ public static partial class SketchingDiagnostics
 
 /// <summary>A dimension's value, measured on the solved geometry: a distance or an angle, the other null.</summary>
 /// <param name="Id">The dimension's id.</param>
-/// <param name="Distance">A distance, length, radius or diameter in millimetres (never negative); null for an angle.</param>
+/// <param name="Distance">A distance, length, radius or diameter in millimeters (never negative); null for an angle.</param>
 /// <param name="Angle">An angle, in (-180°, 180°], or a sweep, in [0°, 360°), held in degrees as the solver measures it; null for a distance.</param>
 public sealed record SketchMeasure(string Id, double? Distance, Kerf.Geometry.Angle? Angle)
 {
-    // The solver's number for a constraint: degrees for an angle's, millimetres otherwise
+    // The solver's number for a constraint: degrees for an angle's, millimeters otherwise
     internal static SketchMeasure Of(SketchConstraint constraint, double value)
         => constraint.IsAngular ? new(constraint.Id, null, Kerf.Geometry.Angle.FromDegrees(value)) : new(constraint.Id, value, null);
 }

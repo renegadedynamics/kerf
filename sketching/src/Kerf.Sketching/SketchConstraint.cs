@@ -153,7 +153,7 @@ public sealed record SketchConstraint
 
     /// <summary>
     /// A driving dimension's distance, length, radius or diameter, or an <see cref="SketchConstraintKind.Offset"/>'s
-    /// distance (a fixed value the solve never moves), in millimetres; null for an angle's and otherwise.
+    /// distance (a fixed value the solve never moves), in millimeters; null for an angle's and otherwise.
     /// </summary>
     public double? Distance => IsAngular ? null : Value;
 
