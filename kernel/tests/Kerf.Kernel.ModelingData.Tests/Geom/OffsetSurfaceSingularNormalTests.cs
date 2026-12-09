@@ -73,7 +73,7 @@ public class OffsetSurfaceSingularNormalTests
         // is the plane y = 0 folded onto itself at u = 0 (the section's tangent turns back through z there), so its
         // normal is ±y, each side's by continuity: offset -0.2 to y = 0.2 for u > 0 and -0.2 for u < 0. Where the two
         // first derivatives are nearly parallel but neither is under 1e-9 (1.2e-5 ≲ |u| ≲ 1e-3), the offset was on the
-        // other side for u > 0 (y = -0.2 from 1.5e-5 to 3e-4)
+        // other side for u > 0 (y = -0.2 from about 1.3e-5 to 4e-4)
         var hyperbola = new HyperbolaCurve3D(new Frame3D(new Point3D(12, 0, 0), new Direction3D(0, -1, 0), new Direction3D(1, 0, 0)), 2, 1);
         var s = new OffsetSurface(new ExtrusionSurface(new OffsetCurve3D(hyperbola, -0.5, new Direction3D(0, 1, 0)), new Direction3D(0, 0, 1)), -0.2);
         foreach (double magnitude in new[] { 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2 })
@@ -88,6 +88,43 @@ public class OffsetSurfaceSingularNormalTests
                     Assert.True(Math.Abs(p.X - 14.5) < 1e-4, $"at u = {u}: x = {p.X}");
                 }
             }
+        }
+    }
+
+    [Theory]
+    [InlineData(1.3e-5)]
+    [InlineData(2e-5)]
+    [InlineData(3e-5)]
+    [InlineData(1e-4)]
+    public void Its_folded_twin_trimmed_just_past_the_fold_keeps_each_sides_own_normal(double end)
+    {
+        // Decision 60101 (its review 1): the folded twin's basis trimmed to u in [-end, 1], so the search for a regular
+        // neighbour below a point of the band runs out of range, and the one neighbour above lies across the fold. Taking
+        // its side put the point on the u > 0 side's sheet (y = 0.2 instead of -0.2, 0.4 off, with no word): at
+        // -end <= u <= -1.3e-5 once decision 60101 searched there, and within about 1e-5 of the fold under decision
+        // 57002's own one-sided search (from -1.15e-5 to the fold). The point's own N, where not zero, now keeps its side.
+        // Within about 1e-9 of the fold the basis's first derivative rounds to zero, so N is exactly zero and nothing at
+        // the point tells its side: there the lone neighbour's is taken (the offset of a fold jumps between its sheets at
+        // the fold itself), and those points aren't asked for here
+        var hyperbola = new HyperbolaCurve3D(new Frame3D(new Point3D(12, 0, 0), new Direction3D(0, -1, 0), new Direction3D(1, 0, 0)), 2, 1);
+        var extrusion = new ExtrusionSurface(new OffsetCurve3D(hyperbola, -0.5, new Direction3D(0, 1, 0)), new Direction3D(0, 0, 1));
+        var s = new OffsetSurface(new TrimmedSurface(extrusion, -end, 1, -3, 3), -0.2);
+        var us = new List<double> { -end };
+        foreach (double magnitude in new[] { 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2 })
+        {
+            foreach (double m in new[] { 1.0, 1.15, 1.3, 1.5, 2.0, 3.0, 5.0, 7.0 })
+            {
+                us.Add(m * magnitude);
+                if (m * magnitude < end)
+                {
+                    us.Add(-m * magnitude);
+                }
+            }
+        }
+        foreach (double u in us)
+        {
+            Point3D p = s.Evaluate(u, 0);
+            Assert.True(Math.Abs(p.Y - 0.2 * Math.Sign(u)) < 1e-9, $"trimmed from {-end}, at u = {u}: y = {p.Y}");
         }
     }
 

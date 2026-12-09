@@ -539,8 +539,10 @@ internal static class OffsetSurfaceUtils
     /// parallel, as all through that band past 1.15e-5), along the parameter whose derivative is shorter, then the other;
     /// the step doubling from PConfusion, at most 32 times, and not searched when the furthest of them both ways is
     /// singular too (a pole, a collapsed edge). Both agreeing, the normal is theirs; disagreeing (a true fold), the point's own
-    /// N, when not zero, chooses the side it is on; else, with no neighbour (a pole, a collapsed edge), or with both
-    /// derivatives zero, CSLib's normal is kept, and <paramref name="sided"/> is false.
+    /// N, when not zero, chooses the side it is on; one only (the range ends inside the band), its normal, turned to the
+    /// side of the point's own N when that isn't zero, as a fold may lie between them; else, with no neighbour (a pole, a
+    /// collapsed edge), or with both derivatives zero, or an osculating surface (the callers'), CSLib's normal is kept, and
+    /// <paramref name="sided"/> is false.
     /// </summary>
     internal static double SideFactor<TBasis>(double u,
                                               double v,
@@ -690,6 +692,15 @@ internal static class OffsetSurfaceUtils
         if (hasBelow || hasAbove)
         {
             chosen = hasBelow ? below : above;
+            // Kerf (decision 60101, review 1): the range ends inside the band on the other side, so a fold may lie between
+            // the point and its lone neighbour (a basis trimmed just past one): the point's own N, where not zero, keeps
+            // its side, as between disagreeing neighbours
+            Vector3D ownLone = d1U.Cross(d1V);
+            if (ownLone.MagnitudeSquared > 0.0 && ownLone.Dot(chosen) < 0.0)
+            {
+                chosen = chosen.Reversed();
+            }
+
             return true;
         }
 
