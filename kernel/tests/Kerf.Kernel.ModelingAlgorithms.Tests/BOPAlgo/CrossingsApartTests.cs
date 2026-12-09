@@ -222,6 +222,71 @@ public class CrossingsApartTests
         Assert.DoesNotContain(Solid.Box(10, 10, 10).Value.Shape.Cut(plain).Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
     }
 
+    private static (double Exact, double Gaps, double InputGaps, double GapsLeft) Values(Diagnostic said)
+    {
+        Assert.True(said.TryGetValue("exact", out double exact));
+        Assert.True(said.TryGetValue("gaps", out double gaps));
+        Assert.True(said.TryGetValue("input-gaps", out double inputGaps));
+        Assert.True(said.TryGetValue("gaps-left", out double gapsLeft));
+        return (exact, gaps, inputGaps, gapsLeft);
+    }
+
+    // Decision 64001: a result made again and closed says it's exact, and is: closed, valid, passing the check, the geometry's
+    // volume to 1e-9 for each rule, and the cut the same volume as the first result OCCT made, read across its gaps
+    [Fact]
+    public void A_result_made_again_exact_is_the_geometrys_and_says_so()
+    {
+        const double Radius = 500, Offset = 1e-10;
+        (Shape cylinder, Shape tool) = Inputs(Radius, Offset);
+        double one = Math.PI * Radius * Radius * 2 * Radius, common = 8.0 / 3 * Radius * Radius * Radius;
+        foreach ((Result<ShapeWithHistory<Shape>> made, BooleanKind kind, double expected) in new[]
+                 {
+                     (cylinder.Cut(tool), BooleanKind.Cut, one - common),
+                     (cylinder.Intersect(tool), BooleanKind.Intersect, common),
+                     (cylinder.Fuse(tool), BooleanKind.Fuse, 3 * one - common),
+                 })
+        {
+            Assert.True(made.IsSuccess);
+            (double exact, double gaps, double inputGaps, double gapsLeft) = Values(Assert.Single(made.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed));
+            Assert.Equal(1, exact);
+            Assert.True(gaps > 0);
+            Assert.Equal(0, inputGaps);
+            Assert.Equal(0, gapsLeft);
+
+            Shape shape = made.Value.Shape;
+            Assert.Equal(0, Gaps(shape));
+            Assert.True(shape.Validate().IsValid);
+            Assert.Null(BooleanVolumes.Check(kind, [cylinder], [tool], shape, 0));
+            Assert.Equal(expected, shape.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value, 1e-9 * expected);
+        }
+
+        Shape first = Cut(Radius, Offset, 0);
+        Assert.True(Gaps(first) > 0);
+        double firstVolume = first.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value;
+        Assert.Equal(firstVolume, cylinder.Cut(tool).Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value, 1e-9 * firstVolume);
+    }
+
+    // Decision 64001: where none of the ways made again leaves fewer gaps, the first result stands with its gaps and says it
+    // isn't exact: radius 5000, 1e-12 past crossing, each rule. Lane MADEAGAIN's sweep of this family (6 radii, 13 offsets, the
+    // tool turned either way, 468 Booleans) made 407 again, 401 exact; these 6 were the rest
+    [Fact]
+    public void A_result_whose_gaps_stay_says_it_isnt_exact()
+    {
+        (Shape cylinder, Shape tool) = Inputs(5000, 1e-12);
+        foreach (Result<ShapeWithHistory<Shape>> made in new[] { cylinder.Cut(tool), cylinder.Intersect(tool), cylinder.Fuse(tool) })
+        {
+            Assert.True(made.IsSuccess);
+            Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
+            Assert.Contains("the first stands", said.Message);
+            (double exact, double gaps, double inputGaps, double gapsLeft) = Values(said);
+            Assert.Equal(0, exact);
+            Assert.True(gaps > 0);
+            Assert.Equal(0, inputGaps);
+            Assert.Equal(gaps, gapsLeft);
+            Assert.Equal(gapsLeft, Gaps(made.Value.Shape));
+        }
+    }
+
     // The cut of radius 0.1, 2e-7 off, which decision 2228 failed and decision 2258 passed as right read through its vertex:
     // five gaps, 2.8e-4 apart as OCCT read it. The cylinders' sections there are the ellipses of crossing axes, a little off
     // the faces' edges; their curves on the faces now end where the edges do, and it's closed, OCCT's reading the public one

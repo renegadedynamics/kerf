@@ -695,10 +695,13 @@ public static class BooleanOperations
                 }
             }
         }
-        // Kerf (decision 7703, the owner's perf decision 5): it says so, as this is slow, and its author may want to know why
+        // Kerf (decision 7703, the owner's perf decision 5): it says so, as this is slow, and its author may want to know why.
+        // Its values say what the words do, for a program (decision 64001): exact is 1 only where a way was kept and its faces
+        // have no gap at all, as a count equal to the inputs' can't tell their gaps from new ones
         return best.TryGetValue(out ShapeWithHistory<Shape>? kept) && kept is not null
             ? Result<ShapeWithHistory<Shape>>.Success(kept, [.. best.Diagnostics, Diagnostic.Warning(BooleanDiagnostics.MadeAgainClosed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"The first result had {Count(gaps, "gap")} in its faces' boundaries inside a vertex's tolerance, where its inputs had {given}, so it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; {(remade ? $"one of those ways left {open}, was valid, passed the check and had the first's volume and area, and is the result" : refused ? "a way that left fewer wasn't valid, failed the check or hadn't the first's volume or area, so the first stands" : "none of those ways left fewer, so the first stands")}. A face crossed almost tangentially, as a thin feature grazing a curved face, is the usual cause."))])
+                $"The first result had {Count(gaps, "gap")} in its faces' boundaries inside a vertex's tolerance, where its inputs had {given}, so it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; {(remade ? $"one of those ways left {open}, was valid, passed the check and had the first's volume and area, and is the result" : refused ? "a way that left fewer wasn't valid, failed the check or hadn't the first's volume or area, so the first stands" : "none of those ways left fewer, so the first stands")}. A face crossed almost tangentially, as a thin feature grazing a curved face, is the usual cause."))
+                .WithValue("exact", remade && open == 0 ? 1 : 0).WithValue("gaps", gaps).WithValue("input-gaps", given).WithValue("gaps-left", open)])
             : best;
     }
 

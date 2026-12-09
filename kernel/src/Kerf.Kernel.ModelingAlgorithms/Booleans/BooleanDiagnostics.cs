@@ -16,7 +16,10 @@ public static class BooleanDiagnostics
     /// it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; the message
     /// says how many gaps, and whether one of those ways closed them or the first result stands (decision 7703):
     /// <c>boolean.made-again-closed</c>. A face crossed almost tangentially, as a thin feature grazing a curved face, is the
-    /// usual cause.
+    /// usual cause. Its values (decision 64001): <c>exact</c>, 1 where one of those ways is the result and its faces have no
+    /// gap at all (made from the inputs as given, valid, checked, with the first's volume and area to 1e-6: as sure as a
+    /// Boolean never made again), else 0 (the first stands, or gaps remain); <c>gaps</c>, the first result's gaps;
+    /// <c>input-gaps</c>, its inputs'; <c>gaps-left</c>, the result's.
     /// </summary>
     public static DiagnosticCode MadeAgainClosed { get; } = new("boolean.made-again-closed");
 
