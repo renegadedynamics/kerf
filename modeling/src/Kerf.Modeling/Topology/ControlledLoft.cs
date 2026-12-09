@@ -32,8 +32,10 @@ internal static partial class ControlledLoft
     private const double EdgeTolerance = 1e-7;
     // How closely a tangent end must follow its faces' tangent planes, in radians
     private const double AngularTolerance = 1e-7;
-    // The pairing's tolerance, as a share of a face's width (decision 62001): a face whose sections' exact curves pair
-    // further apart is reparametrized until they don't, and the loft warns (modeling.loft-pairing-approximate) only where
+    // The pairing departure past which the loft warns (modeling.loft-pairing-approximate), as a share of a face's width
+    private const double PairingWarning = 1e-3;
+    // The pairing's tolerance by arc length throughout, as a share of a face's width (decisions 62001 and 62104): a face
+    // whose sections' exact curves pair further apart is reparametrized until they don't, and the loft warns only where
     // that can't be done
     private const double PairingTolerance = 1e-5;
     // How many times a tangent end's direction may be refined before the loft is refused
@@ -58,10 +60,14 @@ internal static partial class ControlledLoft
 
     internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options)
     {
-        // Paired evenly where the sections' curves don't run evenly together (decision 62001). Where that loft can't be
-        // shown free of folds and crossings, the loft as its curves were made is built instead, warned of as uneven: a
-        // reparametrized section's weights, against its neighbors', can bend the surface between them more sharply
         var evened = false;
+        // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 62104)
+        if (options.Pairing != LoftPairing.ArcLengthThroughout)
+            return Build(given, options, false, ref evened);
+        // By arc length throughout, paired evenly where the sections' curves don't run evenly together (decision 62001).
+        // Where that loft can't be shown free of folds and crossings, the loft as its curves were made is built instead,
+        // warned of as uneven: a reparametrized section's weights, against its neighbors', can bend the surface between
+        // them more sharply
         try
         {
             return Build(given, options, true, ref evened);
@@ -77,7 +83,10 @@ internal static partial class ControlledLoft
     {
         var k = given.Count;
         var closed = options.Closed;
-        var pairing = options.Pairing;
+        // By arc length throughout is by arc length between the joined points; within the faces it differs only in what
+        // the curves are made to (decision 62104)
+        var throughout = options.Pairing == LoftPairing.ArcLengthThroughout;
+        var pairing = Between(options.Pairing);
         var sections = given.Select(ReadSection).ToList();
 
         // Each section turned so the loft runs anticlockwise round it about the loft's way there
@@ -182,10 +191,14 @@ internal static partial class ControlledLoft
                         [("largest", fit), ("tolerance", EdgeTolerance)], sections[s].Given);
             }
 
-        // How far the pairing within each face strays from the rule, said where it is past the tolerance: where the
-        // sections' curves couldn't be reparametrized to meet it
+        // How far the pairing within each face strays from the rule, said where it is more than a thousandth of a face; by
+        // arc length throughout, where it is past the tolerance: where the sections' curves couldn't be reparametrized
         var departure = PairingDeparture(sections, columns, pairing, closed);
-        if (departure.Largest > PairingTolerance)
+        if (!throughout && departure.Largest > PairingWarning)
+            Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
+                $"In face {departure.Face + 1}, sections {departure.Section + 1} and {(departure.Section + 1) % k + 1} are paired up to {departure.Largest:P1} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}: their exact curves don't run evenly together there. Connectors place points exactly where they matter."))
+                .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section));
+        if (throughout && departure.Largest > PairingTolerance)
             Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
                 $"In face {departure.Face + 1}, sections {departure.Section + 1} and {(departure.Section + 1) % k + 1} are paired up to {departure.Largest:P3} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}, past {PairingTolerance:G1}: their exact curves couldn't be made to run evenly together there. Connectors place points exactly where they matter."))
                 .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section));
@@ -254,7 +267,7 @@ internal static partial class ControlledLoft
         var part = (Part)new Part([solid]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
         return new LoftedPart(part, new LoftReport
         {
-            Pairing = pairing,
+            Pairing = options.Pairing,
             Seams = [.. sections.Select(x => x.AtFraction(0, pairing))],
             Connectors = [.. c.Connectors],
             Twists = [.. Twists(sections, c, pairing)],
@@ -412,14 +425,21 @@ internal static partial class ControlledLoft
     // Where Newton's method starts for section s's parameter at u across a column: the straight guess, or a reparametrized
     // curve's own
     private static double Start(Column column, int s, double u) =>
-        column.Guess.Length > s && column.Guess[s] is { } guess ? guess(u) : column.TA[s] + (column.TB[s] - column.TA[s]) * u;
+        column.Guess.Length > s && column.Guess[s] is { } guess
+            ? Math.Clamp(guess(u), Math.Min(column.TA[s], column.TB[s]), Math.Max(column.TA[s], column.TB[s]))
+            : column.TA[s] + (column.TB[s] - column.TA[s]) * u;
+
+    /// <summary>
+    /// The pairing between the joined points: by arc length throughout is by arc length there (decision 62104).
+    /// </summary>
+    internal static LoftPairing Between(LoftPairing pairing) => pairing == LoftPairing.ArcLengthThroughout ? LoftPairing.ArcLength : pairing;
 
     // The section's parameter at the point p of its curve in a column: from a start, by Newton's method on the squared
     // distance, kept within the column's part of the piece
     private static double Matching(Piece piece, double ta, double tb, double start, Point3D p)
     {
         var (lo, hi) = (Math.Min(ta, tb), Math.Max(ta, tb));
-        var t = Math.Clamp(start, lo, hi);
+        var t = start;
         for (int iteration = 0; iteration < 30; iteration++)
         {
             var d = piece.Curve.Derivatives(t, 2);

@@ -40,7 +40,10 @@ public sealed record ModelLoftOptions
             : value;
     } = [];
 
-    /// <summary>How the sections' points are paired between those joined: by arc length (the default) or parameter.</summary>
+    /// <summary>
+    /// How the sections' points are paired between those joined: by arc length (the default), parameter, or arc length
+    /// throughout each face too (<see cref="LoftPairing.ArcLengthThroughout"/>, at a cost).
+    /// </summary>
     public LoftPairing Pairing { get; init; } = LoftPairing.ArcLength;
 
     /// <summary>How the loft leaves its first section: free (the default), square to it, or tangent to faces.</summary>
@@ -92,7 +95,8 @@ public static partial class Operations
     /// </para>
     /// <para>
     /// A success may warn with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>, where the sections' exact curves
-    /// pair more than 1e-5 of a face away from the rule and couldn't be reparametrized to meet it.
+    /// pair more than a thousandth of a face away from the rule (by <see cref="LoftPairing.ArcLengthThroughout"/>, more than
+    /// 1e-5, where they couldn't be reparametrized to meet it).
     /// </para>
     /// <para>Not yet: vertices as sections, faces with holes, open sections, conditions on middle sections, and G2 ends.</para>
     /// </remarks>

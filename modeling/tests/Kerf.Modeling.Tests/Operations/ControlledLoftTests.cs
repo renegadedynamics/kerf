@@ -135,6 +135,11 @@ public class ControlledLoftTests
         };
     }
 
+    // By arc length throughout (decision 62104), the option that reparametrizes the sections' curves to pair evenly
+    private static readonly ModelLoftOptions Throughout = new() { Pairing = LoftPairing.ArcLengthThroughout };
+
+    private static Case AskedThroughout(Case c) => c with { Options = c.Options with { Pairing = LoftPairing.ArcLengthThroughout } };
+
     private static LoftedPart Built(Case c)
     {
         var result = ControlledLoft(c.Sections.Select(w => (Shape)w), c.Options);
@@ -173,11 +178,9 @@ public class ControlledLoftTests
     [InlineData("duct, connectors, by parameter", 5721.736509054348, 5, 0.0, false)]
     [InlineData("duct, quadrants to corners", 5159.183886262558, 4, 45.0, false)]
     // The handle and the ring at the figures every precision gives since the integration breaks where a boundary crosses the
-    // surface's knots: 4931.015011241718 and 15406.985779733835 before, the default's alone (decision 2978). The handle's
-    // ellipses now pair with its circles by arc length exactly (decision 62001): 4931.0084026063305 and 6434.393090935633
-    // when they were paired by their parameters, 3.1% of a face from it
-    [InlineData("handle, tangent both ends", 4967.9052729170126, 2, 0.0, true)]
-    [InlineData("handle, free", 6347.6090785291963, 2, 0.0, true)]
+    // surface's knots: 4931.015011241718 and 15406.985779733835 before, the default's alone (decision 2978)
+    [InlineData("handle, tangent both ends", 4931.0084026063305, 2, 0.0, true)]
+    [InlineData("handle, free", 6434.393090935633, 2, 0.0, true)]
     [InlineData("twisted rectangles, connectors", 4000.0, 4, 90.0, false)]
     [InlineData("twisted rectangles, automatic", 6500.0, 4, 0.0, true)]
     [InlineData("twisted rectangles, connectors, normal both ends", 4493.496437401836, 4, 90.0, false)]
@@ -390,7 +393,8 @@ public class ControlledLoftTests
     }
 
     // Two 12 x 4 ellipses a quarter turn apart and an ellipse to a circle: their curves as made pair 28.7% and 7.2% of a face
-    // from equal arc length (the review's figures, decision 2718); reparametrized, within the tolerance (decision 62001)
+    // from equal arc length (the review's figures, decision 2718); by arc length throughout, reparametrized, within the
+    // tolerance (decisions 62001 and 62104)
     private static Wire E(double z, double degrees, double a = 12, double b = 4, double far = 0) =>
         ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(At(P(far, 2 * far, z), new Vector3D(Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180), 0), new Vector3D(0, 0, 1)), a, b))).Value]).Value;
 
@@ -435,7 +439,7 @@ public class ControlledLoftTests
     [InlineData("slot to ellipse", 0.1017, 6648.064775617573)]
     [InlineData("blob to turned ellipse", 0.1781, 4980.940597730086)]
     [InlineData("turned ellipses, far from the origin", 0.2869, 3334.0703183687974)]
-    public void Sections_that_don_t_run_evenly_are_reparametrized_to_pair_by_arc_length(string name, double before, double volume)
+    public void By_arc_length_throughout_sections_that_don_t_run_evenly_are_reparametrized(string name, double before, double volume)
     {
         List<Wire> sections = name switch
         {
@@ -447,10 +451,11 @@ public class ControlledLoftTests
             "turned ellipses, far from the origin" => [E(0, 0, far: 1e5), E(20, 90, far: 1e5)],
             _ => throw new ArgumentException(name),
         };
-        var result = ControlledLoft(sections.Select(w => (Shape)w));
+        var result = ControlledLoft(sections.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
         var made = result.Value;
+        Assert.Equal(LoftPairing.ArcLengthThroughout, made.Report.Pairing);
         var solid = made.Part.Solids().Single();
         Assert.True(solid.IsValid);
         Assert.Equal(volume, solid.Volume, volume * 1e-8);
@@ -469,11 +474,37 @@ public class ControlledLoftTests
     }
 
     [Fact]
-    public void Several_sections_and_end_conditions_pair_by_arc_length_too()
+    public void A_pairing_that_strays_from_the_rule_is_measured_between_sections_and_warned_of()
+    {
+        // Two 12 x 4 ellipses a quarter turn apart: by arc length each strays from even, and against each other twice as
+        // far, 28.7% of a face (the review's figure); an ellipse to a circle 7.2%
+        Wire E(double z, Vector3D x) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(At(P(0, 0, z), x, new Vector3D(0, 0, 1)), 12, 4))).Value]).Value;
+        foreach (var (sections, expected) in new[] { (new[] { E(0, new Vector3D(1, 0, 0)), E(20, new Vector3D(0, 1, 0)) }, 0.2869), (new[] { E(0, new Vector3D(1, 0, 0)), Circle(8, 20) }, 0.0722) })
+        {
+            var result = ControlledLoft(sections.Select(w => (Shape)w));
+            Assert.True(result.IsSuccess, result.Error?.Message);
+            Assert.Equal(expected, result.Value.Report.PairingDeviation, 1e-3);
+            var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
+            Assert.Equal(result.Value.Report.PairingDeviation, warning.Values.Single(x => x.Name == "largest").Value);
+            Assert.Equal(0, warning.Values.Single(x => x.Name == "section").Value);
+            Assert.InRange(warning.Values.Single(x => x.Name == "face").Value, 0, result.Value.Report.LateralFaceCount - 1);
+        }
+        // Lines, circles and a duct of both: within a thousandth, so no warning
+        foreach (var name in new[] { "duct, connectors", "twisted rectangles, connectors", "ring, closed", "square to triangle, automatic" })
+        {
+            var c = Spike(name);
+            var result = ControlledLoft(c.Sections.Select(w => (Shape)w), c.Options);
+            Assert.InRange(result.Value.Report.PairingDeviation, 0, 1e-6);
+            Assert.DoesNotContain(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
+        }
+    }
+
+    [Fact]
+    public void Several_sections_and_end_conditions_pair_by_arc_length_throughout_too()
     {
         // A vase of circles and turned ellipses, free and square to its ends; the handle's tangent ends (the spike's cases)
         List<Wire> vase = [Circle(10, 0), E(15, 45, 12, 7), Circle(6, 30), E(45, 0, 9, 6)];
-        foreach (var (options, volume) in new[] { (new ModelLoftOptions(), 9203.841692887394), (new ModelLoftOptions { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() }, 9276.736517400896) })
+        foreach (var (options, volume) in new[] { (Throughout, 9203.841692887394), (Throughout with { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() }, 9276.736517400896) })
         {
             var result = ControlledLoft(vase.Select(w => (Shape)w), options);
             Assert.True(result.IsSuccess, result.Error?.Message);
@@ -486,9 +517,20 @@ public class ControlledLoftTests
             if (options.Start is LoftEnd.Normal)
                 Assert.InRange(result.Value.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         }
-        var handle = Built(Spike("handle, tangent both ends")).Report;
-        Assert.InRange(handle.PairingDeviation, 0, 1e-5);
-        Assert.InRange(handle.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
+        // The handle's ellipses pair with its circles by arc length throughout: 4931.0084026063305 and 6434.393090935633 by
+        // arc length, 3.1% of a face from it
+        foreach (var (name, volume) in new[] { ("handle, tangent both ends", 4967.9052729170126), ("handle, free", 6347.6090785291963) })
+        {
+            var c = AskedThroughout(Spike(name));
+            var made = Built(c);
+            var solid = made.Part.Solids().Single();
+            Assert.True(solid.IsValid);
+            Assert.Equal(volume, solid.Volume, volume * 1e-8);
+            Assert.InRange(made.Report.PairingDeviation, 0, 1e-5);
+            Assert.InRange(FacesOffEnds(solid, c.Sections), 0, 1e-11);
+            if (c.Options.Start is LoftEnd.Tangent)
+                Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
+        }
     }
 
     [Fact]
@@ -500,7 +542,7 @@ public class ControlledLoftTests
             var points = Enumerable.Range(0, 9).Select(i => OnCircle(8 + 3 * Math.Cos(3 * i * 40 * Math.PI / 180), i * 40 + turn, z)).Append(OnCircle(11, turn, z)).ToArray();
             return ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new BezierCurve3D(points)).Value]).Value;
         }
-        var result = ControlledLoft([Loop(0, 0), Loop(20, 25)]);
+        var result = ControlledLoft([Loop(0, 0), Loop(20, 25)], Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
         var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
         Assert.True(result.Value.Report.PairingDeviation > 1e-5);
@@ -511,7 +553,7 @@ public class ControlledLoftTests
         // A ring of ellipses whose reparametrized loft can't be shown not to run into itself: the loft as made, as before
         // this change (its volume then), warned of
         List<Wire> ring = [Ellipse(RingPlane(0), 6, 3), Ellipse(RingPlane(90), 5, 4), ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(RingPlane(180), 4)).Value]).Value, Ellipse(RingPlane(270), 7, 2.5)];
-        var closed = ControlledLoft(ring.Select(w => (Shape)w), new ModelLoftOptions { Closed = true });
+        var closed = ControlledLoft(ring.Select(w => (Shape)w), Throughout with { Closed = true });
         Assert.True(closed.IsSuccess, closed.Error?.Message);
         Assert.Single(closed.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
         Assert.Equal(0.0691, closed.Value.Report.PairingDeviation, 1e-3);
@@ -520,7 +562,7 @@ public class ControlledLoftTests
         // Lines, circles and a duct of both pair within the tolerance as made, so they are as they were, and unwarned
         foreach (var name in new[] { "duct, connectors", "twisted rectangles, connectors", "ring, closed", "square to triangle, automatic" })
         {
-            var c = Spike(name);
+            var c = AskedThroughout(Spike(name));
             var made = ControlledLoft(c.Sections.Select(w => (Shape)w), c.Options);
             Assert.InRange(made.Value.Report.PairingDeviation, 0, 1e-6);
             Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
@@ -530,11 +572,11 @@ public class ControlledLoftTests
     [Theory]
     [InlineData(1e-3)]
     [InlineData(1e3)]
-    public void Tiny_or_huge_turned_ellipses_pair_alike(double scale)
+    public void Tiny_or_huge_turned_ellipses_pair_alike_by_arc_length_throughout(double scale)
     {
         Wire S(Wire w) => w.Scaled(scale);
         List<Wire> sections = [S(E(0, 0)), S(E(20, 90))];
-        var result = ControlledLoft(sections.Select(w => (Shape)w));
+        var result = ControlledLoft(sections.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
         Assert.InRange(result.Value.Report.PairingDeviation, 0, 1e-5);
@@ -655,14 +697,17 @@ public class ControlledLoftTests
         var blob = ShapeFactory.FromEdgesInAnyOrder([new Spline([P(10, 0, 0), P(3, 6, 0), P(-8, 7, 0), P(-6, -2, 0), P(2, -9, 0)], periodic: true).Edge]).Value;
         var byLength = Built(Make([blob, Circle(8, 25)], new ModelLoftOptions()));
         var byParameter = Built(Make([blob, Circle(8, 25)], new ModelLoftOptions { Pairing = LoftPairing.Parameter }));
-        // A B-spline's parameter isn't its arc length: within each face its exact curve, paired by its parameter, strays
-        // from equal arc length by 5.1% of the face, so it is reparametrized (decision 62001; 5272.159975168117 before);
-        // by parameter it is exact as made
-        Assert.InRange(byLength.Report.PairingDeviation, 0, 1e-5);
+        var throughout = Built(Make([blob, Circle(8, 25)], Throughout));
+        // A B-spline's parameter isn't its arc length: within each face the exact curve is paired by its parameter, which
+        // strays from equal arc length by about 5% of the face here, and is said; by parameter it is exact; by arc length
+        // throughout it is reparametrized to pair within the tolerance (decisions 62001 and 62104)
+        Assert.Equal(0.0509, byLength.Report.PairingDeviation, 1e-3);
         Assert.InRange(byParameter.Report.PairingDeviation, 0, 1e-4);
-        Assert.Equal(5249.05566807618, byLength.Part.Solids().Single().Volume, 1e-6);
+        Assert.InRange(throughout.Report.PairingDeviation, 0, 1e-5);
+        Assert.Equal(5272.159975168117, byLength.Part.Solids().Single().Volume, 1e-6);
         Assert.Equal(5273.816744994884, byParameter.Part.Solids().Single().Volume, 1e-6);
-        foreach (var made in new[] { byLength, byParameter })
+        Assert.Equal(5249.05566807618, throughout.Part.Solids().Single().Volume, 1e-6);
+        foreach (var made in new[] { byLength, byParameter, throughout })
             Assert.InRange(FacesOffEnds(made.Part.Solids().Single(), [blob, Circle(8, 25)]), 0, 1e-11);
     }
 
@@ -791,6 +836,7 @@ public class ControlledLoftTests
     [Theory]
     [InlineData("duct, connectors")]
     [InlineData("duct, connectors, normal both ends")]
+    [InlineData("handle, tangent both ends")]
     [InlineData("twisted rectangles, connectors")]
     [InlineData("square to triangle, connectors")]
     [InlineData("ring, closed")]
@@ -812,13 +858,13 @@ public class ControlledLoftTests
     }
 
     [Fact]
-    public void An_evenly_paired_handle_costs_what_was_measured()
+    public void A_handle_by_arc_length_throughout_costs_what_was_measured()
     {
         // The handle's ellipses reparametrized to pair with its circles (decision 62001) raise its faces from degree 6 and 7
         // poles across to degree 12 and 263: 63 times today's loft's bytes with the fold proof as it was (88 MB against
-        // 1.4 MB), 25 times once the proof keeps its patches' boxes and halves (decision 62102), where the owner's bar is
-        // twice (decisions 62005 and 62103 put it to the owner). Held here so a change to it is seen
-        var c = Spike("handle, tangent both ends");
+        // 1.4 MB), 25 times once the proof keeps its patches' boxes and halves (decision 62102), past the owner's bar of
+        // twice, so it is asked for (decisions 62005, 62103 and 62104). Held here so a change to it is seen
+        var c = AskedThroughout(Spike("handle, tangent both ends"));
         Shape Today() => (Solid)Sweeps.Loft([.. c.Sections.Select(shape => ((IShape)shape).AsShape())]).Value.Shape;
         _ = Today();
         _ = Built(c);

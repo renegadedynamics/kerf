@@ -93,7 +93,7 @@ internal static partial class ControlledLoft
     private static Correspondence Correspond(List<Section> sections, ModelLoftOptions options)
     {
         var k = sections.Count;
-        var pairing = options.Pairing;
+        var pairing = Between(options.Pairing);
         var closed = options.Closed;
         var pairs = closed ? k : k - 1;
         // The connectors given, by pair, each end a coordinate round its section

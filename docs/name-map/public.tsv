@@ -3643,6 +3643,7 @@ Kerf.Modeling.LoftEnd.Tangent.Weight		weight	member	b123d derived (verify)
 Kerf.Modeling.LoftEnd.ToString			member	to fill
 Kerf.Modeling.LoftPairing			enum	
 Kerf.Modeling.LoftPairing.ArcLength		arc_length	enum-member	b123d derived (verify)
+Kerf.Modeling.LoftPairing.ArcLengthThroughout			enum-member	new in 0.11.0 (decision 62104)
 Kerf.Modeling.LoftPairing.Parameter		parameter	enum-member	b123d derived (verify)
 Kerf.Modeling.LoftReport			type	
 Kerf.Modeling.LoftReport.Connector			type	

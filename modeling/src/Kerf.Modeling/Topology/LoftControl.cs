@@ -119,15 +119,26 @@ public enum LoftPairing
 {
     /// <summary>
     /// By arc length: between two joined points (vertices, connectors and seams), equal fractions of each section's length
-    /// are paired, within 1e-5 of a face's width. Where the sections' own exact curves don't run evenly together (an
-    /// ellipse, a B-spline), some are reparametrized: the same curves, of a higher degree and more knots.
-    /// <see cref="LoftReport.PairingDeviation"/> says how far the pairing is, and where 1e-5 can't be met the loft warns
-    /// with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>. Connectors place points exactly where it matters.
+    /// are paired. Within each face the sections' own exact curves are paired by their parameters, which for a line is its
+    /// length and for a circular arc its angle; elsewhere (an ellipse, a B-spline) that strays from equal arc length:
+    /// <see cref="LoftReport.PairingDeviation"/> says how far, and past a thousandth of a face the loft warns with
+    /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>. Connectors place points exactly where it matters.
     /// </summary>
     ArcLength,
 
     /// <summary>By each edge's own parameter: equal fractions of the edges' parameter ranges, summed round the section.</summary>
     Parameter,
+
+    /// <summary>
+    /// By arc length throughout, asked for: as <see cref="ArcLength"/> between the joined points, and within each face too,
+    /// to 1e-5 of the face's width. Where the sections' own exact curves don't run evenly together (an ellipse, a
+    /// B-spline), some are reparametrized: the same curves, of three times their degree and with more knots. That costs:
+    /// roughly 4 to 36 times the time and memory of the same loft by <see cref="ArcLength"/>, and later Booleans on the
+    /// result up to 75 times as long. Where it can't be done (a composed degree past 25, a curve approximated, or faces so
+    /// made not shown free of folds), the faces are as by <see cref="ArcLength"/>, and past 1e-5 the loft warns with
+    /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>.
+    /// </summary>
+    ArcLengthThroughout,
 }
 
 /// <summary>
@@ -173,9 +184,10 @@ public sealed record LoftReport
     /// <summary>
     /// The largest share of a face's width by which the pairing within it strays from <see cref="Pairing"/>'s equal
     /// fractions: at a ruling across a face, the difference between two consecutive sections' fractions of their parts
-    /// there. Under 1e-5, the pairing's tolerance, where the sections' curves are reparametrized to meet it (two 12 × 4
-    /// ellipses a quarter turn apart: 2.4e-6, where their curves as made pair 0.287 apart). Past 1e-5 the loft warns,
-    /// with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>.
+    /// there. 0 for lines, under 1e-5 for circular arcs, more for ellipses and B-splines by arc length (two 12 × 4
+    /// ellipses a quarter turn apart: 0.287). Past 1e-3 the loft warns, with
+    /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>. By <see cref="LoftPairing.ArcLengthThroughout"/>, under
+    /// 1e-5 where the curves can be reparametrized (the two ellipses: 2.4e-6), and the loft warns past 1e-5.
     /// </summary>
     public required double PairingDeviation { get; init; }
 
