@@ -58,9 +58,11 @@ public class BooleanDistancesKeptTests
             foreach (Point3D point in points)
             {
                 long fresh = Bits(Fresh(shell, point));
-                // The first searches and keeps it, the second reads it back
-                Assert.Equal(fresh, Bits(KeptDistances.From(point, shell)!.Value));
-                Assert.Equal(fresh, Bits(KeptDistances.From(point, shell)!.Value));
+                // The first searches and keeps it, the second reads it back; the least it is proved to be too (decision 63001)
+                long least = Bits(KeptDistances.Reach.Of(shell.Distance(Vertex.VertexAt(point)))!.Value.Least);
+                KeptDistances.Reach searchedNow = KeptDistances.From(point, shell)!.Value, readBack = KeptDistances.From(point, shell)!.Value;
+                Assert.Equal((fresh, least), (Bits(searchedNow.Found), Bits(searchedNow.Least)));
+                Assert.Equal((fresh, least), (Bits(readBack.Found), Bits(readBack.Least)));
             }
         }
         Assert.Equal(shells.Length * points.Length, KeptDistances.s_searched - searched);
@@ -74,8 +76,8 @@ public class BooleanDistancesKeptTests
         var point = new Point3D(1, 2, 3);
         long fresh = Bits(Fresh(shell, point));
         int searched = KeptDistances.s_searched, read = KeptDistances.s_read;
-        Assert.Equal(fresh, Bits(KeptDistances.From(point, shell)!.Value));
-        Assert.Equal(fresh, Bits(KeptDistances.From(point, shell)!.Value));
+        Assert.Equal(fresh, Bits(KeptDistances.From(point, shell)!.Value.Found));
+        Assert.Equal(fresh, Bits(KeptDistances.From(point, shell)!.Value.Found));
 
         // One not frozen, which an algorithm may still change, is searched for each time
         Shape open = TestCopies.ExactCopyForWrite(shell.AsShape(), out _);
@@ -83,8 +85,8 @@ public class BooleanDistancesKeptTests
         Shell copy = open.SubShapes<Shell>().First();
         using (KeptDistances.Keep())
         {
-            Assert.Equal(fresh, Bits(KeptDistances.From(point, copy)!.Value));
-            Assert.Equal(fresh, Bits(KeptDistances.From(point, copy)!.Value));
+            Assert.Equal(fresh, Bits(KeptDistances.From(point, copy)!.Value.Found));
+            Assert.Equal(fresh, Bits(KeptDistances.From(point, copy)!.Value.Found));
         }
         Assert.Equal(searched, KeptDistances.s_searched);
         Assert.Equal(read, KeptDistances.s_read);
@@ -102,15 +104,15 @@ public class BooleanDistancesKeptTests
             {
                 _ = KeptDistances.From(point, shell);
             }
-            Assert.Equal(Bits(Fresh(shell, point)), Bits(KeptDistances.From(point, shell)!.Value));
+            Assert.Equal(Bits(Fresh(shell, point)), Bits(KeptDistances.From(point, shell)!.Value.Found));
             Assert.Equal(1, KeptDistances.s_searched - searched);
             Assert.Equal(1, KeptDistances.s_read - read);
 
             // The same TShape moved, or reversed, is another key, searched for itself
             Shell moved = (Shell)shell.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0.5, 0, 0))));
-            Assert.Equal(Bits(Fresh(moved, point)), Bits(KeptDistances.From(point, moved)!.Value));
+            Assert.Equal(Bits(Fresh(moved, point)), Bits(KeptDistances.From(point, moved)!.Value.Found));
             Shell reversed = (Shell)shell.Reversed();
-            Assert.Equal(Bits(Fresh(reversed, point)), Bits(KeptDistances.From(point, reversed)!.Value));
+            Assert.Equal(Bits(Fresh(reversed, point)), Bits(KeptDistances.From(point, reversed)!.Value.Found));
             Assert.Equal(3, KeptDistances.s_searched - searched);
         }
         // Once the scope is gone, nothing is read
@@ -137,7 +139,7 @@ public class BooleanDistancesKeptTests
         using BoxFallbacks.Scope watch = BoxFallbacks.Watch();
         using InexactFits.Scope fits = InexactFits.Watch();
         int searched = KeptDistances.s_searched, read = KeptDistances.s_read;
-        double? first, second;
+        KeptDistances.Reach? first, second;
         int heardFirst, heardSecond;
         using (KeptDistances.Keep())
         {
