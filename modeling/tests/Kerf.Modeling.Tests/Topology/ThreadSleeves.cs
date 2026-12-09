@@ -128,7 +128,7 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
         profile.AddRange(side);
         profile.Add((Inner, top));
         double centre = Bottom + P / 2 + start * P;
-        Edge Turn(double r, double z) => Edge.MakeHelix(Lead, Lead, r, new Point3D(0, 0, z), leftHanded: LeftHanded);
+        Edge Turn(double r, double z) => new Helix(Lead, Lead, r, new Point3D(0, 0, z), leftHanded: LeftHanded).Edge;
         var faces = new List<Face>();
         for (int t = 0; t < Turns; t++)
         {
@@ -136,26 +136,26 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
             var helices = side.Select(p => Turn(p.R, z + p.Z)).ToList();
             for (int k = 0; k + 1 < helices.Count; k++)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(helices[k], helices[k + 1]));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(helices[k], helices[k + 1]).Value.Shape);
             }
 
             Edge low = Turn(Inner, z - P / 2), high = Turn(Inner, z + top);
-            faces.Add(Face.MakeSurfaceFromCurves(low, high));
+            faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(low, high).Value.Shape);
             if (t == 0)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(low, helices[0]));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(low, helices[0]).Value.Shape);
             }
 
             if (t == Turns - 1)
             {
-                faces.Add(Face.MakeSurfaceFromCurves(helices[^1], high));
+                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(helices[^1], high).Value.Shape);
             }
         }
 
-        Face end = Face.Make(Wire.MakePolygon(profile.Select(p => new Point3D(p.R, 0, centre + p.Z))));
+        Face end = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. profile.Select(p => new Point3D(p.R, 0, centre + p.Z))], closed: true).Value).Value;
         faces.Add(end);
         faces.Add(end.Moved(Placement.Translation(new Vector3D(0, 0, Turns * Lead))));
-        return Solid.Make(Shell.Make(faces, 1e-6));
+        return global::Kerf.Healing.HealingOperations.MakeSolid((Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).Value.Shape;
     }
 
     // The side's radius at the height h of the profile, from its foot at -P/2 to its top

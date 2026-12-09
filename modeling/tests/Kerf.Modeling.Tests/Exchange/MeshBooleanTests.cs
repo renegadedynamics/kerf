@@ -50,7 +50,7 @@ public class MeshBooleanTests
         Assert.Equal(new Point3D(5, 10, 15), box.Center());
         Check.AlmostEqual(30, box.Bounds().Size.Z, 6);
 
-        Shape cut = box.Cut(Solid.MakeCylinder(2, 100, Frame3D.At(new Point3D(5, 10, -35))));
+        Shape cut = box.Cut(global::Kerf.Construction.Primitives.Cylinder(2, 100, Frame3D.At(new Point3D(5, 10, -35))).Value.Shape);
         Assert.True(cut.IsValid);
         Assert.Equal(6000 - Math.PI * 4 * 30, cut.Volume, 5);
 
@@ -85,7 +85,7 @@ public class MeshBooleanTests
         Assert.Equal(2100, open.Area, 9);
         var volume = Assert.Throws<ModelingException>(() => open.Volume);
         Assert.Equal("mesh.open", volume.Error.Code.Value);
-        var cut = Assert.Throws<ModelingException>(() => open.Cut(Solid.MakeCylinder(2, 100)));
+        var cut = Assert.Throws<ModelingException>(() => open.Cut(global::Kerf.Construction.Primitives.Cylinder(2, 100).Value.Shape));
         Assert.Contains(cut.Diagnostics, d => d.Code.Value == "mesh.open");
         Result<Part> subtracted = Block().Subtract(open);
         Assert.False(subtracted.IsSuccess);
@@ -118,7 +118,7 @@ public class MeshBooleanTests
         ModelShape inches = Importers.ImportStl(Stl(BoxPoints, BoxCorners, 0.1), LengthUnit.Inch).Value;
         double side = 25.4;
         Assert.Equal(6 * side * side * side, inches.Volume, 6);
-        Shape cut = inches.Cut(Solid.MakeCylinder(2, 200, Frame3D.At(new Point3D(25.4 / 2, 25.4, -50))));
+        Shape cut = inches.Cut(global::Kerf.Construction.Primitives.Cylinder(2, 200, Frame3D.At(new Point3D(25.4 / 2, 25.4, -50))).Value.Shape);
         Assert.Equal(6 * side * side * side - Math.PI * 4 * 3 * side, cut.Volume, 4);
     }
 
@@ -132,11 +132,11 @@ public class MeshBooleanTests
     public void A_compound_holding_an_stl_beside_a_part_counts_the_stls_volume()
     {
         Part cube = new Box(5, 5, 5);
-        Shape mixed = Compound.Make([cube.Shape, BoxStl().Shape]);
+        Shape mixed = Compound.Create([cube.Shape, BoxStl().Shape]);
         Assert.Equal(125 + 6000, mixed.Volume, 6);
         // An open one beside it fails, never counting as nothing
         ModelShape open = Importers.ImportStl(Stl(BoxPoints, BoxCorners[3..])).Value;
-        Shape withOpen = Compound.Make([cube.Shape, open.Shape]);
+        Shape withOpen = Compound.Create([cube.Shape, open.Shape]);
         var failed = Assert.Throws<ModelingException>(() => withOpen.Volume);
         Assert.Equal("mesh.open", failed.Error.Code.Value);
     }

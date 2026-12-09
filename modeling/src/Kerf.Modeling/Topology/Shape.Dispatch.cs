@@ -171,7 +171,7 @@ public static partial class Shape1DExtensions
         {
             ShapeKind.Edge => edge((Edge)shape),
             ShapeKind.Wire => wire((Wire)shape),
-            _ => wire(Wire.Make(shape.Edges())),
+            _ => wire(WireExtensions.MakeWireOrEmpty(shape.Edges())),
         };
     }
 }

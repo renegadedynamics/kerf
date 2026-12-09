@@ -308,10 +308,10 @@ public class SplineTests
         Near(10400, solid.Volume, 1e-5);
 
         // The same spline built directly by Kerf.Modeling, from the same control points, knots and degree
-        var top = Edge.MakeBSpline([new Point3D(40, 20, 0), new Point3D(40, 30, 0), new Point3D(0, 30, 0), new Point3D(0, 20, 0)],
-                                   [0, 0, 0, 0, 1, 1, 1, 1], 3);
-        var direct = FillOutline([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(40, 0, 0)), Edge.MakeLine(new Point3D(40, 0, 0), new Point3D(40, 20, 0)),
-                               top, Edge.MakeLine(new Point3D(0, 20, 0), new Point3D(0, 0, 0))]).Value;
+        var top = new BSpline([new Point3D(40, 20, 0), new Point3D(40, 30, 0), new Point3D(0, 30, 0), new Point3D(0, 20, 0)],
+                                   [0, 0, 0, 0, 1, 1, 1, 1], 3).Edge;
+        var direct = FillOutline([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(40, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(40, 0, 0), new Point3D(40, 20, 0)).Value,
+                               top, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 20, 0), new Point3D(0, 0, 0)).Value]).Value;
         Near(Extrude(direct, 10).Value.Volume, solid.Volume, 1e-9);
     }
 

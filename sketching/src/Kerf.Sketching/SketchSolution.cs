@@ -187,16 +187,16 @@ public sealed partial class SketchSolution
         switch (entity)
         {
             case SketchLine line:
-                return Kerf.Topology.Edge.MakeLine(Global(Frame, line.Start), Global(Frame, line.End));
+                return global::Kerf.Construction.ShapeFactory.Line(Global(Frame, line.Start), Global(Frame, line.End)).Value;
             case SketchCircle circle:
-                return Kerf.Topology.Edge.MakeCircle(circle.Radius, Frame.WithOrigin(Global(Frame, circle.Center)));
+                return global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame.WithOrigin(Global(Frame, circle.Center)), circle.Radius)).Value;
             case SketchEllipse ellipse:
                 return MakeEllipse(ellipse, null);
             case SketchEllipseArc ellipseArc:
                 return MakeEllipse(ellipseArc, ellipseArc);
             case SketchSpline spline:
                 // The kernel's B-spline of the same control points, knots and degree: the same curve (unit 19D2)
-                return Kerf.Topology.Edge.MakeBSpline(spline.ControlPoints.Select(p => Global(Frame, p)), spline.Knots, spline.Degree);
+                return new BSpline(spline.ControlPoints.Select(p => Global(Frame, p)), spline.Knots, spline.Degree).Edge;
             default:
             {
                 // Through the middle of the counter-clockwise arc: the centre plus the radius along the chord's clockwise
@@ -205,23 +205,36 @@ public sealed partial class SketchSolution
                 double qx = arc.End.X - arc.Start.X, qy = arc.End.Y - arc.Start.Y;
                 double chord = Math.Sqrt(qx * qx + qy * qy), r = arc.Radius;
                 var middle = new Point2D(arc.Center.X + r * qy / chord, arc.Center.Y - r * qx / chord);
-                return Kerf.Topology.Edge.MakeThreePointArc(Global(Frame, arc.Start), Global(Frame, middle), Global(Frame, arc.End));
+                return new ThreePointArc(Global(Frame, arc.Start), Global(Frame, middle), Global(Frame, arc.End)).Edge;
             }
         }
     }
 
-    // Edge.MakeEllipse in the plane at the centre with its x axis along the major axis (it turns the ellipse a quarter
-    // turn itself if the minor radius is the larger); an arc from its start's parameter to its end's, counter-clockwise,
-    // the parameter of P being the angle of (X/a, Y/b), X and Y its coordinates along the axes
+    // Kerf.Modeling's degrees to radians (its Constants.DegToRad), as the factory multiplied by it
+    private const double DegToRad = Math.PI / 180.0;
+
+    // The ellipse in the plane at the centre with its x axis along the major axis, turned a quarter turn where the minor
+    // radius is the larger (the kernel's ellipse takes its major radius first); an arc from its start's parameter to its
+    // end's, counter-clockwise, the parameter of P being the angle of (X/a, Y/b), X and Y its coordinates along the axes.
+    // Before D3 this was Kerf.Modeling's Edge.MakeEllipse, which D3 deleted (decision 52003): the same steps, in the
+    // kernel's public calls, so the same edge to the bit.
     private Edge MakeEllipse(IEllipse ellipse, SketchEllipseArc? arc)
     {
         double mx = ellipse.MajorAxisEnd.X - ellipse.Center.X, my = ellipse.MajorAxisEnd.Y - ellipse.Center.Y;
         double a = Math.Sqrt(mx * mx + my * my), b = ellipse.MinorRadius;
         var xDir = Frame.XDirection * (mx / a) + Frame.YDirection * (my / a);
         var plane = Frame3D.At(Global(Frame, ellipse.Center), xDir, Frame.ZDirection);
-        if (arc is null)
-            return Kerf.Topology.Edge.MakeEllipse(a, b, plane);
-        return Kerf.Topology.Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(Parameter(arc.Start)), Angle.FromDegrees(Parameter(arc.End)));
+        double correction = b > a ? 90.0 * DegToRad : 0.0;
+        var curve = b > a
+            ? new Ellipse3D(plane, b, a).Rotated(new Axis3D(plane.Origin, plane.ZDirection.ToDirection()), Angle.FromRadians(correction))
+            : new Ellipse3D(plane, a, b);
+        // A full ellipse, as the factory made one where the arc's ends are at one parameter
+        if (arc is null || Parameter(arc.Start) == Parameter(arc.End))
+            return global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(curve)).Value;
+        double start = Parameter(arc.Start) * DegToRad - correction, end = Parameter(arc.End) * DegToRad - correction;
+        if (end <= start)
+            end += 2 * Math.PI;
+        return global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(curve, Angle.FromRadians(start), Angle.FromRadians(end), true).Value).Value;
 
         double Parameter(Point2D p)
         {

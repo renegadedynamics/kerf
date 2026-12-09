@@ -42,10 +42,10 @@ public static partial class VertexExtensions
             switch (other)
             {
                 case Point3D v:
-                    other = Vertex.Make(v);
+                    other = Vertex.VertexAt(v);
                     break;
                 case Placement l:
-                    other = Vertex.Make(l.Origin);
+                    other = Vertex.VertexAt(l.Origin);
                     break;
                 case Axis3D axis:
                     return axis.Intersect(self.Center()) is not null ? [self] : null;
@@ -153,37 +153,6 @@ public static partial class VertexExtensions
             };
         }
     }
-
-    extension(Vertex)
-    {
-
-        /// <summary>The vertex the two edges share, or the empty Vertex if they share none.</summary>
-        public static Vertex CommonVertex(Edge edge1, Edge edge2)
-        {
-            foreach (var vertex1 in edge1.SubShapes<Vertex>())
-                foreach (var vertex2 in edge2.SubShapes<Vertex>())
-                    if (vertex1.IsSame(vertex2))
-                        return vertex1;
-            return default;
-        }
-    }
-
-
-
-    extension(Vertex)
-    {
-        /// <summary>A vertex at a point.</summary>
-        public static Vertex Make(double x, double y, double z = 0) => Vertex.Make(new Point3D(x, y, z));
-    }
-
-
-    extension(Vertex)
-    {
-        /// <summary>A vertex at a point.</summary>
-        public static Vertex Make(Point3D point) => Vertex.VertexAt(point);
-    }
-
-
 
     /// <summary>How <paramref name="parent"/> sits around a vertex of it (see <c>ConvexityOf</c>).</summary>
     internal static Convexity ConvexityIn(Vertex vertex, Shape parent, Face? through)

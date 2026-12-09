@@ -391,7 +391,7 @@ public class PlaneTests
     public void AVertexOffThePlaneIsNamedByWhereItIs()
     {
         // The vertex's own text ("VERTEX FORWARD") was the message (K-39)
-        var e = Assert.Throws<ArgumentException>(() => Frame3D.XY.ShiftOrigin(Vertex.Make(1, 2, 3)));
+        var e = Assert.Throws<ArgumentException>(() => Frame3D.XY.ShiftOrigin(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))));
         Assert.StartsWith("The vertex at (1, 2, 3) isn't in the plane, so the plane's origin can't be moved to it.", e.Message);
     }
 }

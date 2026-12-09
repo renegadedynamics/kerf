@@ -112,7 +112,7 @@ internal sealed partial class TaperOutline
             }
             _corners[i] = corners.Count;
             _quadratic[i] = _rounds[i] is not null ? RoundedQuadratic(i) : corners.All(c => c.Straight);
-            _areas[i] = Face.Make(_wires[i]).Area;
+            _areas[i] = FaceExtensions.MakeFromWires(_wires[i], null, null).Area;
             _perimeters[i] = _wires[i].Length;
         }
     }
@@ -260,7 +260,7 @@ internal sealed partial class TaperOutline
         if (sample.Outcome != Outcome.Same)
             throw Failure(i, 1, sample);
         var fitted = OneD.OffsetCurvesToBSplines(sample.Wire!.Value);
-        return Wire.Make(_plane.FromLocalCoordinates(fitted).Edges()).Moved(Placement.Translation(_direction));
+        return WireExtensions.MakeWireOrEmpty(_plane.FromLocalCoordinates(fitted).Edges()).Moved(Placement.Translation(_direction));
     }
 
     /// <summary>
@@ -637,7 +637,7 @@ internal sealed partial class TaperOutline
             var corners = _mitred[i] is null ? Corners(offset).Count : _corners[i];
             if (corners != _corners[i])
                 return new(Outcome.Changed, offset, double.NaN, $"has {corners} corners where the profile's has {_corners[i]}", null);
-            return new(Outcome.Same, offset, Face.Make(offset).Area, "", null);
+            return new(Outcome.Same, offset, FaceExtensions.MakeFromWires(offset, null, null).Area, "", null);
         }
         catch (ModelingException e)
         {

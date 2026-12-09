@@ -10,17 +10,17 @@ public class ArcLengthLawTests
 
     private static Edge Make(string name) => name switch
     {
-        "ellipse 10:1" => Edge.MakeEllipse(10, 1),
-        "ellipse 3:1" => Edge.MakeEllipse(3, 1),
+        "ellipse 10:1" => global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 10, 1))).Value,
+        "ellipse 3:1" => global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 3, 1))).Value,
         "ellipse arc" => Edge.MakeEllipse(1, 3, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(250)),
-        "parabola bezier" => Edge.MakeBezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(2, 0, 0)),
-        "steep bezier" => Edge.MakeBezier(new Point3D(0, 0, 0), new Point3D(1, 20, 0), new Point3D(2, 0, 0)),
-        "rational bezier" => Edge.MakeBezier([new Point3D(0, 0, 0), new Point3D(20, 20, 0), new Point3D(40, 0, 0), new Point3D(0, -40, 0)], [1, 1, 2, 3]),
-        "spline" => Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0), new Point3D(3, 2, 0)]),
-        "helix" => Edge.MakeHelix(2, 6, 3),
+        "parabola bezier" => new Bezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(2, 0, 0)).Edge,
+        "steep bezier" => new Bezier(new Point3D(0, 0, 0), new Point3D(1, 20, 0), new Point3D(2, 0, 0)).Edge,
+        "rational bezier" => new Bezier([new Point3D(0, 0, 0), new Point3D(20, 20, 0), new Point3D(40, 0, 0), new Point3D(0, -40, 0)], [1, 1, 2, 3]).Edge,
+        "spline" => new Spline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0), new Point3D(3, 2, 0)]).Edge,
+        "helix" => new Helix(2, 6, 3).Edge,
         "parabola" => Edge.MakeParabola(2, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(60)),
-        "circle" => Edge.MakeCircle(2, startAngle: Angle.FromDegrees(30), endAngle: Angle.FromDegrees(200)),
-        _ => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(3, 4, 0)),
+        "circle" => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 2), Angle.FromDegrees(30), Angle.FromDegrees(200)).Value).Value,
+        _ => global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(3, 4, 0)).Value,
     };
 
     // The length of a polygon on the curve between two parameters
@@ -66,10 +66,10 @@ public class ArcLengthLawTests
     [Fact]
     public void Half_way_along_a_symmetric_curve_is_its_middle()
     {
-        Check.Near(new Point3D(1, 1, 0), Edge.MakeBezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(2, 0, 0)).PositionAt(0.5));
-        Check.Near(new Point3D(-10, 0, 0), Edge.MakeEllipse(10, 1).PositionAt(0.5));
+        Check.Near(new Point3D(1, 1, 0), new Bezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(2, 0, 0)).Edge.PositionAt(0.5));
+        Check.Near(new Point3D(-10, 0, 0), global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 10, 1))).Value.PositionAt(0.5));
         // a quarter of the way round an ellipse is the end of its minor axis
-        Check.Near(new Point3D(0, 1, 0), Edge.MakeEllipse(10, 1).PositionAt(0.25));
+        Check.Near(new Point3D(0, 1, 0), global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 10, 1))).Value.PositionAt(0.25));
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class ArcLengthLawTests
     public void A_wire_s_length_is_its_edges_and_a_fraction_of_it_lands_on_the_right_edge()
     {
         Edge ellipse = Edge.MakeEllipse(10, 1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
-        Wire wire = Wire.Make([ellipse, Edge.MakeLine(new Point3D(-10, 0, 0), new Point3D(-10, 0, 20))]);
+        Wire wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([ellipse, global::Kerf.Construction.ShapeFactory.Line(new Point3D(-10, 0, 0), new Point3D(-10, 0, 20)).Value]).Value;
         Assert.Equal(ellipse.Length + 20, wire.Length, 7);
         // half way along the whole lies on the line or the arc, by how long each is
         double half = wire.Length / 2;

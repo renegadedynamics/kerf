@@ -18,13 +18,13 @@ public class OffsetApproximateTests
         double worst = 0;
         foreach (var edge in offset.Edges())
             for (int i = 0; i <= 128; i++)
-                worst = Math.Max(worst, Math.Abs(((Shape)wire).DistanceTo(Vertex.Make(edge.PositionAt(i / 128.0))) - Math.Abs(distance)));
+                worst = Math.Max(worst, Math.Abs(((Shape)wire).DistanceTo(global::Kerf.Construction.ShapeFactory.VertexAt(edge.PositionAt(i / 128.0))) - Math.Abs(distance)));
         return worst;
     }
 
     private static Wire S() => Text.Make("S", 10, "Liberation Sans").Value.Faces()[0].OuterWire().Value;
 
-    private static Wire Ellipse() => Wire.Make(Edge.MakeEllipse(20, 2));
+    private static Wire Ellipse() => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 20, 2))).Value]).Value;
 
     [Theory]
     [InlineData("S", 0.705)]
@@ -48,7 +48,7 @@ public class OffsetApproximateTests
     [Fact]
     public void The_operation_carries_the_warning()
     {
-        var made = Offset([Face.Make(Ellipse())], -0.705);
+        var made = Offset([global::Kerf.Construction.ShapeFactory.FromWire(Ellipse()).Value], -0.705);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Contains(made.Diagnostics, d => d.Code.Value == Code && !d.IsError);
     }
@@ -59,7 +59,7 @@ public class OffsetApproximateTests
     public void An_offset_face_whose_outline_comes_out_open_fails_with_a_code(double distance)
     {
         // It threw Face.Make's ArgumentException out of an operation that returns a result
-        var made = Offset([Face.Make(S())], distance);
+        var made = Offset([global::Kerf.Construction.ShapeFactory.FromWire(S()).Value], distance);
         Assert.True(made.IsFailure);
         Assert.Equal("modeling.offset-failed", made.Error!.Code.Value);
     }
@@ -74,9 +74,9 @@ public class OffsetApproximateTests
         // Lines and circles offset exactly, and so does a curve offset to the side it doesn't bend tighter than the distance to
         Wire wire = name switch
         {
-            "circle" => Wire.MakeCircle(10),
-            "rectangle" => Wire.MakeRect(20, 10),
-            "ellipse" => Wire.Make(Edge.MakeEllipse(10, 5)),
+            "circle" => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value,
+            "rectangle" => global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(20 / 2, 10 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(20 / 2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(20 / -2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(20 / -2, 10 / 2, 0))], closed: true).Value,
+            "ellipse" => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 10, 5))).Value]).Value,
             _ => S(),
         };
         using var warnings = Warnings.Capture();

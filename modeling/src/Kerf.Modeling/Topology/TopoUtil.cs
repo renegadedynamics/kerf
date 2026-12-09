@@ -32,7 +32,7 @@ internal static partial class TopoUtil
     internal static Wire AsWire(IShape1D curve)
     {
         var shape = curve.AsShape();
-        return shape.IsWire() ? (Wire)shape : shape.IsEdge() ? Wire.Make((Edge)shape) : Wire.Make(shape.Edges());
+        return shape.IsWire() ? (Wire)shape : shape.IsEdge() ? WireExtensions.MakeWire([(Edge)shape]) : WireExtensions.MakeWireOrEmpty(shape.Edges());
     }
 
     /// <summary>The shape as its one-dimensional type.</summary>

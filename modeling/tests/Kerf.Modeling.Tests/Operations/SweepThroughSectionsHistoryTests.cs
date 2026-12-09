@@ -38,7 +38,7 @@ public class SweepThroughSectionsHistoryTests
 
     private static (Shape Swept, ShapeHistory History) Swept(Curve path, List<Wire> sections)
     {
-        var built = global::Kerf.Construction.Sweeps.Sweep([.. sections.Select(s => (Shape)s)], Wire.Make(path.Edges()),
+        var built = global::Kerf.Construction.Sweeps.Sweep([.. sections.Select(s => (Shape)s)], global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(path.Edges()).Value,
                                                            new global::Kerf.Construction.SweepOptions { MakeSolid = true });
         Assert.True(built.IsSuccess, built.Error?.Message);
         return (built.Value.Shape, built.Value.History);

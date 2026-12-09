@@ -128,8 +128,8 @@ public class ForeignSelectionTests
     public void A_sheets_fillet_of_another_copys_vertices_fails()
     {
         // Threw ArgumentException "A sheet's fillet vertices must be on the free boundary of one face."
-        var sheet = new Sketch((Shape)Shell.Make([Face.MakeRect(10, 10)]));
-        var copy = new Sketch((Shape)Shell.Make([Face.MakeRect(10, 10)]));
+        var sheet = new Sketch((Shape)((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape));
+        var copy = new Sketch((Shape)((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape));
         Assert.True(sheet.Shape.IsShell());
         Foreign(Fillet(sheet, copy.Vertices(), 1),
                 "The 4 vertices to fillet aren't the shape's own: they were taken from another shape, or from another copy of this one. Select them from the shape itself.",
@@ -170,7 +170,7 @@ public class ForeignSelectionTests
         Assert.Equal(5, Fillet(curve, curve.Edges()[1].Vertices(), 1).Value.Edges().Count);
         Assert.Equal(5, Fillet(curve, curve.Wires()[0].Vertices(), 1).Value.Edges().Count);
         Assert.Equal(5, Fillet(curve, curve.Wires()[0].Vertices(), 1).Value.Edges().Count);
-        var made = Wire.Make(curve.Edges());
+        var made = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(curve.Edges()).Value;
         Assert.All(made.Vertices(), v => Assert.Contains(curve.Vertices(), o => o.IsSame(v)));
         Assert.Equal(5, Fillet(curve, made.Vertices(), 1).Value.Edges().Count);
         // Another polyline's, equal but not the same, are not

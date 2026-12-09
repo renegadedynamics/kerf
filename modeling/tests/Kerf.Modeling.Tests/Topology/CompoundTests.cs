@@ -18,20 +18,20 @@ internal static class CompoundObjects
 {
     /// <summary>build123d's Box(l, w, h): a Part of a box centred on the origin.</summary>
     public static Part Box(double l, double w, double h) =>
-        new([Solid.MakeBox(l, w, h).Moved(Placement.At(new Point3D(-l / 2, -w / 2, -h / 2)))]);
+        new([global::Kerf.Construction.Primitives.Box(l, w, h).Value.Shape.Moved(Placement.At(new Point3D(-l / 2, -w / 2, -h / 2)))]);
 
     /// <summary>build123d's Cylinder(r, h): a Part of a cylinder centred on the origin, or standing on it (<paramref name="onBase"/>).</summary>
     public static Part Cylinder(double r, double h, bool onBase = false) =>
-        new([onBase ? Solid.MakeCylinder(r, h) : Solid.MakeCylinder(r, h).Moved(Placement.At(new Point3D(0, 0, -h / 2)))]);
+        new([onBase ? global::Kerf.Construction.Primitives.Cylinder(r, h).Value.Shape : global::Kerf.Construction.Primitives.Cylinder(r, h).Value.Shape.Moved(Placement.At(new Point3D(0, 0, -h / 2)))]);
 
     /// <summary>build123d's Sphere(r): a Part of a sphere centred on the origin.</summary>
-    public static Part Sphere(double r) => new([Solid.MakeSphere(r)]);
+    public static Part Sphere(double r) => new([global::Kerf.Construction.Primitives.Sphere(r).Value.Shape]);
 
     /// <summary>build123d's Rectangle(w, h): a Sketch of a rectangle centred on the origin.</summary>
-    public static Sketch Rectangle(double w, double h) => new([Face.MakeRect(w, h)]);
+    public static Sketch Rectangle(double w, double h) => new([global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-w * 0.5, w * 0.5), new Interval(-h * 0.5, h * 0.5)), checkResult: true).Value]);
 
     /// <summary>build123d's Circle(r): a Sketch of a disc.</summary>
-    public static Sketch Circle(double r) => new([Face.Make(Wire.MakeCircle(r))]);
+    public static Sketch Circle(double r) => new([global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, r)).Value]).Value).Value]);
 
     /// <summary>GridLocations(10, 10, 2, 2) * Circle(1) added to an empty Sketch.</summary>
     public static Shape GridOfCircles()
@@ -46,12 +46,12 @@ public class CompoundTests
     [Fact]
     public void Fuse()
     {
-        var box1 = Solid.MakeBox(1, 1, 1);
-        var box2 = Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(1, 0, 0)));
-        var combined = Compound.Make([box1]).Fuse(new Shape[] { box2 }, coincidentFaces: true);
+        var box1 = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
+        var box2 = global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(1, 0, 0))).Value.Shape;
+        var combined = Compound.Create(((IEnumerable<Solid>)[box1]).Select(shape => ((IShape)shape).AsShape())).Fuse(new Shape[] { box2 }, coincidentFaces: true);
         Assert.True(combined.IsValid);
         Check.AlmostEqual(2, combined.Volume, 5);
-        var fuzzy = Compound.Make([box1]).Fuse(new Shape[] { box2 }, tolerance: 1e-6);
+        var fuzzy = Compound.Create(((IEnumerable<Solid>)[box1]).Select(shape => ((IShape)shape).AsShape())).Fuse(new Shape[] { box2 }, tolerance: 1e-6);
         Assert.True(fuzzy.IsValid);
         Check.AlmostEqual(2, fuzzy.Volume, 5);
     }
@@ -59,18 +59,17 @@ public class CompoundTests
     [Fact]
     public void Repr()
     {
-        var assembly = new Assembly([Solid.MakeBox(1, 1, 1)], label: "test");
+        var assembly = new Assembly([global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape], label: "test");
         Assert.EndsWith("label(test), #children(1)", assembly.ToString());
     }
 
     [Fact]
     public void Center()
     {
-        var testCompound = Compound.Make(
-        [
-            Solid.MakeBox(2, 2, 2).Located(Placement.At(new Point3D(-1, -1, -1))),
-            Solid.MakeBox(1, 1, 1).Located(Placement.At(new Point3D(8.5, -0.5, -0.5))),
-        ]);
+        var testCompound = Compound.Create(((IEnumerable<Solid>)[
+            global::Kerf.Construction.Primitives.Box(2, 2, 2).Value.Shape.Located(Placement.At(new Point3D(-1, -1, -1))),
+            global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Located(Placement.At(new Point3D(8.5, -0.5, -0.5))),
+        ]).Select(shape => ((IShape)shape).AsShape()));
         Check.AlmostEqual(new Point3D(1, 0, 0), testCompound.Center(CenterOf.Mass)!.Value, 5);
         Check.AlmostEqual(new Point3D(4.25, 0, 0), testCompound.Center(CenterOf.BoundingBox)!.Value, 5);
         Assert.Null(testCompound.Center(CenterOf.Geometry));
@@ -79,13 +78,13 @@ public class CompoundTests
     [Fact]
     public void Volume()
     {
-        var e = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0));
+        var e = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 1, 0)).Value;
         Check.AlmostEqual(0, e.Volume, 5);
 
-        var f = Face.MakeRect(1, 1);
+        var f = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         Check.AlmostEqual(0, f.Volume, 5);
 
-        var b = Solid.MakeBox(1, 1, 1);
+        var b = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         Check.AlmostEqual(1, b.Volume, 5);
 
         var bb = CompoundObjects.Box(1, 1, 1);
@@ -110,7 +109,7 @@ public class CompoundTests
     [Fact]
     public void Volume_counts_solids_at_any_depth()
     {
-        Shape box = Solid.MakeBox(1, 2, 3);
+        Shape box = global::Kerf.Construction.Primitives.Box(1, 2, 3).Value.Shape;
         Check.AlmostEqual(6, box.Volume, 9);
         Shape nested = box;
         for (int depth = 1; depth <= 64; depth++)
@@ -153,7 +152,7 @@ public class CompoundTests
 
         var comp1 = Check.Is<Compound>(default(Compound).Unwrap());
         Assert.Equal(0, comp1.Count);
-        var comp2 = new Assembly([Face.MakeRect(1, 1)]);
+        var comp2 = new Assembly([global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value]);
         var comp3 = new Assembly([comp2]);
         Assert.Equal(1, comp3.Count);
         Check.Is<Compound>(comp3.Children[0]);
@@ -188,7 +187,7 @@ public class CompoundAlgebraTests
     [Fact]
     public void AddNoneReturnsSelf()
     {
-        var part = new Part(Solid.MakeBox(1, 1, 1));
+        var part = new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape);
         Check.Same(part, part + Array.Empty<Shape>());
         Assert.Throws<ArgumentNullException>(() => part + (ModelShape)null!);
     }
@@ -197,8 +196,8 @@ public class CompoundAlgebraTests
     [Fact]
     public void Adding1dContentThatFusesToOneEdge()
     {
-        var collinear = Compound.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]);
-        var result = collinear + Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(2, 0, 0));
+        var collinear = Compound.Create(((IEnumerable<Edge>)[global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value]).Select(shape => ((IShape)shape).AsShape()));
+        var result = collinear + global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(2, 0, 0)).Value;
 
         Check.Is<Compound>(result);
         Assert.Single(result.Edges());
@@ -208,16 +207,16 @@ public class CompoundAlgebraTests
     [Fact]
     public void Adding1dContentThatStaysApart()
     {
-        var separate = Compound.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]);
-        var result = separate + Edge.MakeLine(new Point3D(5, 5, 0), new Point3D(6, 5, 0));
+        var separate = Compound.Create(((IEnumerable<Edge>)[global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value]).Select(shape => ((IShape)shape).AsShape()));
+        var result = separate + global::Kerf.Construction.ShapeFactory.Line(new Point3D(5, 5, 0), new Point3D(6, 5, 0)).Value;
         Assert.Equal(2, result.Edges().Count);
     }
 
     [Fact]
     public void IntersectionWithNoOverlapIsEmpty()
     {
-        var left = Compound.Make([Solid.MakeBox(1, 1, 1)]);
-        var right = Compound.Make([Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(10, 0, 0)))]);
+        var left = Compound.Create(((IEnumerable<Solid>)[global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape]).Select(shape => ((IShape)shape).AsShape()));
+        var right = Compound.Create(((IEnumerable<Solid>)[global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(10, 0, 0))).Value.Shape]).Select(shape => ((IShape)shape).AsShape()));
         var result = left & right;
 
         Check.Is<Compound>(result);
@@ -230,7 +229,7 @@ public class CompoundAccessorsTests
     [Fact]
     public void CompoundAndCompounds()
     {
-        var wrapped = Compound.Make([Solid.MakeBox(1, 1, 1)]);
+        var wrapped = Compound.Create(((IEnumerable<Solid>)[global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape]).Select(shape => ((IShape)shape).AsShape()));
         Assert.Single(wrapped.Compounds());
         Check.Is<Compound>(wrapped.SingleCompound());
     }
@@ -239,7 +238,7 @@ public class CompoundAccessorsTests
     [Fact]
     public void NoCompoundsWhenNotWrappingOne()
     {
-        var part = new Part(Solid.MakeBox(1, 1, 1));
+        var part = new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape);
         Assert.Empty(part.Compounds());
         var error = Assert.Throws<InvalidOperationException>(() => part.SingleCompound());
         Assert.Contains("found 0", error.Message);
@@ -252,7 +251,7 @@ public class DoChildrenIntersectTests
     public void OverlappingChildren()
     {
         var overlapping = new Assembly(
-            [Solid.MakeBox(1, 1, 1), Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(0.5, 0, 0)))], label: "asm");
+            [global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(0.5, 0, 0))).Value.Shape], label: "asm");
         var (intersects, _, volume) = overlapping.FindIntersectingChildren();
         Assert.True(intersects);
         Assert.True(volume > 0);
@@ -262,7 +261,7 @@ public class DoChildrenIntersectTests
     public void ChildrenThatStayApart()
     {
         var apart = new Assembly(
-            [Solid.MakeBox(1, 1, 1), Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0)))], label: "asm");
+            [global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0))).Value.Shape], label: "asm");
         Assert.False(apart.FindIntersectingChildren().Intersect);
     }
 
@@ -272,9 +271,9 @@ public class DoChildrenIntersectTests
     {
         var assembly = new Assembly(
         [
-            Solid.MakeBox(1, 1, 1),
-            Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0))),
-            Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(5.5, 0, 0))),
+            global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape,
+            global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0))).Value.Shape,
+            global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(5.5, 0, 0))).Value.Shape,
         ], label: "asm");
         var (intersects, pair, _) = assembly.FindIntersectingChildren();
         Assert.True(intersects);
@@ -289,7 +288,7 @@ public class DoChildrenIntersectTests
     public void IncludingTheParent()
     {
         var assembly = new Assembly(
-            [Solid.MakeBox(1, 1, 1), Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0)))], label: "asm");
+            [global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0))).Value.Shape], label: "asm");
         Assert.False(assembly.FindIntersectingChildren().Intersect);
 
         var (intersects, pair, _) = assembly.FindIntersectingChildren(includeParent: true);
@@ -303,8 +302,8 @@ public class DoChildrenIntersectTests
     {
         var assembly = new Assembly(
         [
-            new Assembly([Solid.MakeBox(1, 1, 1)], label: "a"),
-            new Assembly([Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0)))], label: "b"),
+            new Assembly([global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape], label: "a"),
+            new Assembly([global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0))).Value.Shape], label: "b"),
         ], label: "asm");
         Assert.False(assembly.FindIntersectingChildren().Intersect);
     }
@@ -313,8 +312,8 @@ public class DoChildrenIntersectTests
     [Fact]
     public void NestedPartsThatOverlapAfterPlacement()
     {
-        var partA = Solid.MakeBox(1, 1, 1);
-        var partB = Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0)));
+        var partA = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
+        var partB = global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0))).Value.Shape;
         var subAssembly = new Assembly([partB], label: "b").Located(Placement.At(new Point3D(-4.5, 0, 0)));
         var assembly = new Assembly([new Assembly([partA], label: "a"), subAssembly], label: "asm");
 
@@ -328,10 +327,10 @@ public class DoChildrenIntersectTests
     [Fact]
     public void NestedPartsApartAfterPlacement()
     {
-        var subAssembly = new Assembly([Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(0.5, 0, 0)))], label: "b")
+        var subAssembly = new Assembly([global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(0.5, 0, 0))).Value.Shape], label: "b")
             .Located(Placement.At(new Point3D(5, 0, 0)));
         var assembly = new Assembly(
-            [new Assembly([Solid.MakeBox(1, 1, 1)], label: "a"), subAssembly], label: "asm");
+            [new Assembly([global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape], label: "a"), subAssembly], label: "asm");
         Assert.False(assembly.FindIntersectingChildren().Intersect);
     }
 }
@@ -340,7 +339,7 @@ public class DoChildrenIntersectTests
 public class CurveOperatorsTests
 {
     // BuildLine with Polyline((0, 0), (5, 0), (5, 5)): the builder's line is a Curve of the two edges
-    readonly Curve _curve = new([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0)), Edge.MakeLine(new Point3D(5, 0, 0), new Point3D(5, 5, 0))]);
+    readonly Curve _curve = new([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(5, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(5, 0, 0), new Point3D(5, 5, 0)).Value]);
 
     [Fact]
     public void LocationOperator()

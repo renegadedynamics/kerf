@@ -11,7 +11,7 @@ using Kerf.Modeling;
 
 public class OperationsDirectTests
 {
-    private static Solid Cube(double size = 2) => Solid.MakeBox(size, size, size);
+    private static Solid Cube(double size = 2) => Primitives.Box(size, size, size).Value.Shape;
 
     // ---- BoundingBox ----
 
@@ -44,7 +44,7 @@ public class OperationsDirectTests
     public void The_bounding_box_of_a_sketch_stays_at_the_sketchs_height()
     {
         // on the plane the sketch is on, not on the world's XY
-        Face f = Face.MakeRect(2, 4, Frame3D.XY.Offset(5));
+        Face f = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY.Offset(5)))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         var box = BoundingBox(new List<Shape> { f }).Value;
         Assert.Equal(8, box.Area, 7);
         Assert.Equal(5, box.Bounds().Minimum.Z, 7);
@@ -54,7 +54,7 @@ public class OperationsDirectTests
     [Fact]
     public void The_bounding_box_of_a_sketch_out_of_XY_is_a_rectangle_in_its_plane()
     {
-        Face f = Face.MakeRect(2, 4, Frame3D.XZ);
+        Face f = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XZ))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         var box = BoundingBox(new List<Shape> { f }).Value;
         Assert.Equal(8, box.Area, 7);
         Assert.Equal(0, box.Bounds().Size.Y, 7);
@@ -63,17 +63,17 @@ public class OperationsDirectTests
     [Fact]
     public void The_bounding_box_of_a_straight_edge_is_refused_as_it_has_no_volume_to_make()
     {
-        Edge line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
+        Edge line = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
         Assert.Throws<ArgumentException>(() => BoundingBox(new List<Shape> { line }));
         // a curve with extent along every axis is boxed
-        Edge slanted = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 2, 3));
+        Edge slanted = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 2, 3)).Value;
         Assert.Equal(6, BoundingBox(new List<Shape> { slanted }).Value.Volume, 6);
     }
 
     [Fact]
     public void The_bounding_box_of_a_tilted_sketch_is_a_solid_with_its_depth()
     {
-        Face tilted = Face.MakeRect(2, 2, Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1)));
+        Face tilted = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1))))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
         var box = BoundingBox(new List<Shape> { tilted }).Value;
         Assert.IsType<Part>(box);
         Assert.Equal(2 * 2 * Math.Sqrt(0.5) * 2 * Math.Sqrt(0.5), box.Volume, 6);
@@ -181,8 +181,8 @@ public class OperationsDirectTests
     [Fact]
     public void A_split_by_a_face_keeps_the_side_asked_for()
     {
-        Solid cube = Solid.MakeBox(2, 2, 2, Frame3D.At(new Point3D(-1, -1, -1)));
-        Face cutter = Face.MakeRect(10, 10, Frame3D.XY);
+        Solid cube = Primitives.Box(2, 2, 2, Frame3D.At(new Point3D(-1, -1, -1))).Value.Shape;
+        Face cutter = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         ModelShape top = Split(new List<Shape> { cube }, cutter, Keep.Top).Value;
         ModelShape bottom = Split(new List<Shape> { cube }, cutter, Keep.Bottom).Value;
         ModelShape both = Split(new List<Shape> { cube }, cutter, Keep.Both).Value;
@@ -198,8 +198,8 @@ public class OperationsDirectTests
     [Fact]
     public void A_split_by_a_face_that_misses_keeps_all_on_its_side()
     {
-        Solid cube = Solid.MakeBox(2, 2, 2);
-        Face below = Face.MakeRect(10, 10, Frame3D.XY.Offset(-5));
+        Solid cube = Primitives.Box(2, 2, 2).Value.Shape;
+        Face below = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY.Offset(-5)))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         Assert.Equal(8, Split(new List<Shape> { cube }, below, Keep.Top).Value.Volume, 6);
         Assert.True(Split(new List<Shape> { cube }, below, Keep.Bottom).Value.IsEmpty);
     }
@@ -209,7 +209,7 @@ public class OperationsDirectTests
     [Fact]
     public void A_full_revolution_of_a_rectangle_is_a_ring_by_Pappus()
     {
-        Face square = Face.MakeRect(1, 1, Frame3D.At(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0)));
+        Face square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         Result<Part> ring = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(360.0), true);
         // Pappus: area times the path of its centroid
         Assert.Equal(1 * 2 * Math.PI * 3, ring.Value.Volume, 5);
@@ -224,7 +224,7 @@ public class OperationsDirectTests
     [Fact]
     public void Revolving_a_whole_number_of_turns_is_one_and_no_arc_is_refused()
     {
-        Face square = Face.MakeRect(1, 1, Frame3D.At(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0)));
+        Face square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         Result<Part> over = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(720.0), true);
         Assert.Equal(2 * Math.PI * 3, over.Value.Volume, 5);
         Assert.Equal(2 * Math.PI * 3, Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-360.0), true).Value.Volume, 5);
@@ -236,7 +236,7 @@ public class OperationsDirectTests
     [Fact]
     public void A_vertex_fillet_on_a_target_takes_off_the_corner_by_its_formula()
     {
-        Face plate = Face.MakeRect(4, 4);
+        Face plate = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         Vertex corner = plate.Vertices()[0];
         Result<ModelShape> filleted = Fillet((Shape)plate, new List<Vertex> { corner }, 1.0);
         // the square's corner less a quarter circle: 1 - pi/4
@@ -246,7 +246,7 @@ public class OperationsDirectTests
     [Fact]
     public void A_vertex_chamfer_on_a_target_takes_off_its_triangle()
     {
-        Face plate = Face.MakeRect(4, 4);
+        Face plate = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         Vertex corner = plate.Vertices()[0];
         Result<ModelShape> even = Chamfer((Shape)plate, new List<Vertex> { corner }, 1.0);
         Assert.Equal(16 - 0.5, even.Value.Area, 6);
@@ -257,7 +257,7 @@ public class OperationsDirectTests
     [Fact]
     public void A_vertex_fillet_of_no_vertices_or_too_large_a_radius_fails()
     {
-        Face plate = Face.MakeRect(4, 4);
+        Face plate = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         Vertex corner = plate.Vertices()[0];
         Result<ModelShape> tooLarge = Fillet((Shape)plate, new List<Vertex> { corner }, 100.0);
         Assert.True(tooLarge.IsFailure);
@@ -302,7 +302,7 @@ public class OperationsDirectTests
 
         // straight along Z, a prism whichever frame it takes
         var section = new Rectangle(1, 1);
-        Edge path = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 3));
+        Edge path = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 3)).Value;
         Assert.Equal(3, Sweep(section, path, d).Value.Volume, 6);
         Assert.Equal(3, Sweep(section, path, d with { IsFrenet = true }).Value.Volume, 6);
         Assert.Equal(3, Sweep(section, path, d with { Normal = new Vector3D(0, 0, 1) }).Value.Volume, 6);
@@ -332,7 +332,7 @@ public class OperationsDirectTests
         Assert.False(d.BothDirections);
         Assert.True(d.Clean);
 
-        Face plate = Face.MakeRect(2, 2);
+        Face plate = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
         Part up = (Part)Thicken(plate, 1, d).Value;
         Assert.Equal(4, up.Volume, 6);
         Assert.Equal(1, up.Bounds().Maximum.Z, 6);
@@ -382,7 +382,7 @@ public class OperationsDirectTests
     public void A_list_of_the_wrong_dimension_is_refused()
     {
         Part a = new Box(2, 2, 2);
-        Assert.Throws<ArgumentException>(() => a - new List<Shape> { Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)) }.AsEnumerable());
+        Assert.Throws<ArgumentException>(() => a - new List<Shape> { ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value }.AsEnumerable());
     }
 
     // ---- Objects' constructors and accessors ----
@@ -390,13 +390,13 @@ public class OperationsDirectTests
     [Fact]
     public void A_curve_of_wires_or_shapes_keeps_their_length_label_and_colour()
     {
-        Wire w = Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], close: false);
+        Wire w = ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], closed: false).Value;
         var ofWires = new Curve(new List<Wire> { w }, "w", new Color(1, 0, 0));
         Assert.Equal(2, ofWires.Edges().Sum(e => e.Length), 7);
         Assert.Equal("w", ofWires.Label);
         Assert.Equal(new Color(1, 0, 0), ofWires.Color);
 
-        var ofShapes = new Curve(new List<Shape> { w, Edge.MakeLine(new Point3D(5, 5, 0), new Point3D(6, 5, 0)) }, "s", null);
+        var ofShapes = new Curve(new List<Shape> { w, ShapeFactory.Line(new Point3D(5, 5, 0), new Point3D(6, 5, 0)).Value }, "s", null);
         Assert.Equal(3, ofShapes.Edges().Sum(e => e.Length), 7);
         Assert.Null(ofShapes.Color);
     }

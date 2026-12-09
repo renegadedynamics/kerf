@@ -236,12 +236,12 @@ public class Text : BaseSketchObject
         foreach (var edge in strokes.AllEdges())
         {
             var outline = edge.Offset2D(width / 2);
-            var wires = Wire.Combine(outline.Edges());
+            var wires = OneD.EdgesToWires(outline.Edges().Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
             // One stroke's outline is one loop; any more and part of the stroke would be lost (unit 16F)
             if (wires.Count != 1)
                 throw Failures.Expected(ModelingDiagnostics.TextFailed,
                     $"single_line_width ({width}) is too large for the text: a stroke's outline came out in {wires.Count} pieces. Try a smaller width");
-            var face = Face.Make(wires[0]);
+            var face = FaceExtensions.MakeFromWires(wires[0], null, null);
             faces.Add(face.NormalAt().Z < 0 ? face.Reversed() : face);
         }
 

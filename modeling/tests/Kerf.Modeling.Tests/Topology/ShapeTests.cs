@@ -25,9 +25,9 @@ using Kerf.Modeling;
 
 file static class Objects
 {
-    public static Solid Box(double l, double w, double h) => Solid.MakeBox(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2)));
+    public static Solid Box(double l, double w, double h) => Primitives.Box(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2))).Value.Shape;
 
-    public static Solid Cylinder(double r, double h) => Solid.MakeCylinder(r, h, Frame3D.At(new Point3D(0, 0, -h / 2)));
+    public static Solid Cylinder(double r, double h) => Primitives.Cylinder(r, h, Frame3D.At(new Point3D(0, 0, -h / 2))).Value.Shape;
 }
 
 public class ShapeTests
@@ -35,13 +35,13 @@ public class ShapeTests
     [Fact]
     public void Mirror()
     {
-        var boxBb = Solid.MakeBox(1, 1, 1).Mirrored(Frame3D.XZ).Bounds().Value;
+        var boxBb = Primitives.Box(1, 1, 1).Value.Shape.Mirrored(Frame3D.XZ).Bounds().Value;
         Check.AlmostEqual(0, boxBb.Minimum.X, 5);
         Check.AlmostEqual(1, boxBb.Maximum.X, 5);
         Check.AlmostEqual(-1, boxBb.Minimum.Y, 5);
         Check.AlmostEqual(0, boxBb.Maximum.Y, 5);
 
-        boxBb = Solid.MakeBox(1, 1, 1).Mirrored().Bounds().Value;
+        boxBb = Primitives.Box(1, 1, 1).Value.Shape.Mirrored().Bounds().Value;
         Check.AlmostEqual(-1, boxBb.Minimum.Z, 5);
         Check.AlmostEqual(0, boxBb.Maximum.Z, 5);
     }
@@ -49,10 +49,10 @@ public class ShapeTests
     [Fact]
     public void CombinedCenter()
     {
-        var objs = new[] { -2, 1 }.Select(x => Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(x, 0, 0)))).ToList();
+        var objs = new[] { -2, 1 }.Select(x => Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(x, 0, 0))).Value.Shape).ToList();
         Check.AlmostEqual(new Point3D(0, 0.5, 0.5), Shape.CombinedCenter(objs, CenterOf.Mass), 5);
 
-        objs = new[] { -2, 1 }.Select(x => Solid.MakeSphere(1, Frame3D.At(new Point3D(x, 0, 0)))).ToList();
+        objs = new[] { -2, 1 }.Select(x => Primitives.Sphere(1, Frame3D.At(new Point3D(x, 0, 0))).Value.Shape).ToList();
         Check.AlmostEqual(new Point3D(-0.5, 0, 0), Shape.CombinedCenter(objs, CenterOf.BoundingBox), 5);
         Assert.Throws<ArgumentException>(() => Shape.CombinedCenter(objs, CenterOf.Geometry));
     }
@@ -63,9 +63,9 @@ public class ShapeTests
     [Fact]
     public void Scale()
     {
-        Check.AlmostEqual(Math.Pow(2, 3), Solid.MakeBox(1, 1, 1).Scaled(2).Volume, 5);
+        Check.AlmostEqual(Math.Pow(2, 3), Primitives.Box(1, 1, 1).Value.Shape.Scaled(2).Volume, 5);
 
-        var locatedBox = Solid.MakeBox(1, 1, 1).Located(Placement.At(new Point3D(10, 0, 0)));
+        var locatedBox = Primitives.Box(1, 1, 1).Value.Shape.Located(Placement.At(new Point3D(10, 0, 0)));
         var scaledBox = locatedBox.Scaled(2);
         Check.AlmostEqual(Math.Pow(2, 3), scaledBox.Volume, 5);
         Check.AlmostEqual(11, scaledBox.Center().X, 5);
@@ -81,8 +81,8 @@ public class ShapeTests
     [Fact]
     public void Fuse()
     {
-        var box1 = Solid.MakeBox(1, 1, 1);
-        var box2 = Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(1, 0, 0)));
+        var box1 = Primitives.Box(1, 1, 1).Value.Shape;
+        var box2 = Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(1, 0, 0))).Value.Shape;
         var combined = box1.Fuse([box2], coincidentFaces: true);
         Assert.True(combined.IsValid);
         Check.AlmostEqual(2, combined.Volume, 5);
@@ -94,7 +94,7 @@ public class ShapeTests
     [Fact]
     public void BooleanZeroCut()
     {
-        var box = Solid.MakeBox(1, 2, 3);
+        var box = Primitives.Box(1, 2, 3).Value.Shape;
         var zero = default(Solid);
 
         var result = box.Cut(zero);
@@ -111,7 +111,7 @@ public class ShapeTests
     [Fact]
     public void BooleanZeroFuse()
     {
-        var box = Solid.MakeBox(1, 2, 3);
+        var box = Primitives.Box(1, 2, 3).Value.Shape;
         var zero = default(Solid);
 
         foreach (var result in new[] { box.Fuse(zero), zero.Fuse(box), box + zero, zero + box })
@@ -125,7 +125,7 @@ public class ShapeTests
     [Fact]
     public void FacesIntersectedByAxis()
     {
-        var box = Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(0, 0, 1)));
+        var box = Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(0, 0, 1))).Value.Shape;
         var intersectedFaces = box.FacesIntersectedByAxis(Axis3D.ZAxis);
         Assert.Contains(box.Faces().OrderBy(Axis3D.ZAxis)[0], intersectedFaces);
         Assert.Contains(box.Faces().OrderBy(Axis3D.ZAxis).Last(), intersectedFaces);
@@ -144,8 +144,8 @@ public class ShapeTests
         Check.Is<Solid>(Assert.Single(splitShape));
         Check.AlmostEqual(0.5, splitShape[0].Volume, 5);
 
-        var s = Solid.MakeCone(1, 0.5, 2, Frame3D.YZ.Offset(10));
-        var tool = Solid.MakeSphere(11).Rotated(Axis3D.ZAxis, Angle.FromDegrees(90)).SingleFace();
+        var s = Primitives.Cone(1, 0.5, 2, Frame3D.YZ.Offset(10)).Value.Shape;
+        var tool = Primitives.Sphere(11).Value.Shape.Rotated(Axis3D.ZAxis, Angle.FromDegrees(90)).SingleFace();
         var s2 = s.Split(tool, Keep.Top).Sum(p => p.Volume);
         Assert.True(s2 < s.Volume);
         Assert.True(s2 > 0.0);
@@ -156,12 +156,12 @@ public class ShapeTests
     {
         // Issue #1035: a small piece of a curved face lies on one side of the plane while the middle of its surface
         // lies on the other
-        var spine = Edge.MakeLine(new Point3D(0, -2, 0), new Point3D(0, 2, 0));
+        var spine = ShapeFactory.Line(new Point3D(0, -2, 0), new Point3D(0, 2, 0)).Value;
         double[] sizes = [1, 2, 2, 1], twists = [10, 0, 0, -10], positions = [0, 0.33, 0.66, 1];
         var sections = Enumerable.Range(0, 4)
             .Select(i => Placement.FromFrame(spine.PlacementAt(positions[i]).Frame) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(twists[i])) * Wire.MakeRect(sizes[i], sizes[i]))
             .ToList();
-        var solid = Solid.MakeLoft(sections);
+        var solid = (Solid)Sweeps.Loft([.. sections.Select(shape => ((IShape)shape).AsShape())]).Value.Shape;
         var edge = solid.Edges().GroupByValue(e => e.Length, digits: 6).Last().OrderBy(Axis3D.XAxis)[^2..].OrderBy(Axis3D.ZAxis).Last();
         var faces = solid.Faces().Where(f => f.Edges().Any(e => edge.IsSame(e))).ToList();
         Assert.Equal(2, faces.Count);
@@ -185,9 +185,9 @@ public class ShapeTests
     [Fact]
     public void SplitByNonPlanarFace()
     {
-        var box = Solid.MakeBox(1, 1, 1);
-        var tool = Wire.MakeCircle(1);
-        var toolShell = Shell.Extrude(tool, new Vector3D(0, 0, 1));
+        var box = Primitives.Box(1, 1, 1).Value.Shape;
+        var tool = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value;
+        var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
         var (top, bottom) = box.SplitBoth(toolShell);
 
         Assert.NotEmpty(top);
@@ -198,9 +198,9 @@ public class ShapeTests
     [Fact]
     public void SplitByShell()
     {
-        var box = Solid.MakeBox(5, 5, 1);
-        var tool = Wire.MakeRect(4, 4);
-        var toolShell = Shell.Extrude(tool, new Vector3D(0, 0, 1));
+        var box = Primitives.Box(5, 5, 1).Value.Shape;
+        var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 4 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 4 / 2, 0))], closed: true).Value;
+        var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
         var split = box.Split(toolShell, Keep.Top);
         const double innerVol = 2 * 2;
         const double outerVol = 5 * 5;
@@ -218,9 +218,9 @@ public class ShapeTests
     [Fact]
     public void SplitEdgeByShell()
     {
-        var edge = Edge.MakeLine(new Point3D(-5, 0, 0), new Point3D(5, 0, 0));
-        var tool = Wire.MakeRect(4, 4);
-        var toolShell = Shell.Extrude(tool, new Vector3D(0, 0, 1));
+        var edge = ShapeFactory.Line(new Point3D(-5, 0, 0), new Point3D(5, 0, 0)).Value;
+        var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 4 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 4 / 2, 0))], closed: true).Value;
+        var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
         var top = edge.Split(toolShell, Keep.Top);
         Assert.Equal(2, top.Count);
         Check.AlmostEqual(3, ((Edge)top[0]).Length, 5);
@@ -236,17 +236,17 @@ public class ShapeTests
     [Fact]
     public void Distance()
     {
-        var sphere1 = Solid.MakeSphere(1, Frame3D.At(new Point3D(-5, 0, 0)));
-        var sphere2 = Solid.MakeSphere(1, Frame3D.At(new Point3D(5, 0, 0)));
+        var sphere1 = Primitives.Sphere(1, Frame3D.At(new Point3D(-5, 0, 0))).Value.Shape;
+        var sphere2 = Primitives.Sphere(1, Frame3D.At(new Point3D(5, 0, 0))).Value.Shape;
         Check.AlmostEqual(8, sphere1.DistanceTo(sphere2), 5);
     }
 
     [Fact]
     public void Distances()
     {
-        var sphere1 = Solid.MakeSphere(1, Frame3D.At(new Point3D(-5, 0, 0)));
-        var sphere2 = Solid.MakeSphere(1, Frame3D.At(new Point3D(5, 0, 0)));
-        var sphere3 = Solid.MakeSphere(1, Frame3D.At(new Point3D(-5, 0, 5)));
+        var sphere1 = Primitives.Sphere(1, Frame3D.At(new Point3D(-5, 0, 0))).Value.Shape;
+        var sphere2 = Primitives.Sphere(1, Frame3D.At(new Point3D(5, 0, 0))).Value.Shape;
+        var sphere3 = Primitives.Sphere(1, Frame3D.At(new Point3D(-5, 0, 5))).Value.Shape;
         double[] distances = [8, 3];
         var found = sphere1.Distances(sphere2, sphere3).ToList();
         Assert.Equal(2, found.Count);
@@ -257,7 +257,7 @@ public class ShapeTests
     [Fact]
     public void MaxFillet()
     {
-        Solid[] testSolids = [Solid.MakeBox(10, 8, 2), Solid.MakeCone(5, 3, 8)];
+        Solid[] testSolids = [Primitives.Box(10, 8, 2).Value.Shape, Primitives.Cone(5, 3, 8).Value.Shape];
         // build123d's were 0.96 and 3.84, from its search: the box's true limit, half its thinnest side, is now built (decision 1909)
         double[] maxValues = [1, 3.84];
         for (int i = 0; i < testSolids.Length; i++)
@@ -265,19 +265,19 @@ public class ShapeTests
             var max = testSolids[i].FindMaximumFilletRadius(testSolids[i].Edges()).Value;
             Check.AlmostEqual(maxValues[i], max, 2);
         }
-        var noLimit = Solid.MakeSphere(5);
+        var noLimit = Primitives.Sphere(5).Value.Shape;
         // No radius found within the halvings is a failure with the fillet's code, not a throw
         var notFound = noLimit.FindMaximumFilletRadius(noLimit.Edges(), tolerance: 1e-6, maxIterations: 1);
         Assert.Equal(ModelingDiagnostics.FilletFailed, notFound.Error!.Code);
         Assert.Contains("No fillet radius that builds was found", notFound.Error.Message);
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = Primitives.Box(1, 1, 1).Value.Shape;
         Assert.Equal(ModelingDiagnostics.FilletFailed, Failures.Try(() => box.Fillet(0.75, box.Edges())).Error!.Code);
     }
 
     [Fact]
     public void LocateBb()
     {
-        var boundingBox = Solid.MakeCone(1, 2, 1).Bounds().Value;
+        var boundingBox = Primitives.Cone(1, 2, 1).Value.Shape.Bounds().Value;
         var relocatedBoundingBox = Frame3D.XZ.FromLocalCoordinates(boundingBox);
         Check.AlmostEqual(-2, relocatedBoundingBox.Minimum.X, 5);
         Check.AlmostEqual(2, relocatedBoundingBox.Maximum.X, 5);
@@ -291,42 +291,42 @@ public class ShapeTests
     public void LocatedVertex()
     {
         // Located() replaces a vertex's location rather than adding to it
-        var moved = Vertex.Make(0, 0, 0).Moved(Placement.Translation(-2.5, 0, 0));
+        var moved = ShapeFactory.VertexAt(new Point3D(0, 0, 0)).Moved(Placement.Translation(-2.5, 0, 0));
         Check.AlmostEqual(1, moved.Located(Placement.Translation(1, 0, 0)).X, 5);
 
-        var extracted = Compound.Make([moved]).Vertices()[0];
+        var extracted = Compound.Create(((IEnumerable<Vertex>)[moved]).Select(shape => ((IShape)shape).AsShape())).Vertices()[0];
         Check.AlmostEqual(1, extracted.Located(Placement.Translation(1, 0, 0)).X, 5);
 
-        var box = Solid.MakeBox(1, 1, 1).Moved(Placement.Translation(-2.5, 0, 0));
+        var box = Primitives.Box(1, 1, 1).Value.Shape.Moved(Placement.Translation(-2.5, 0, 0));
         Check.AlmostEqual(1, box.Located(Placement.Translation(1, 0, 0)).Bounds().Value.Minimum.X, 5);
     }
 
     [Fact]
     public void IsEqual()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = Primitives.Box(1, 1, 1).Value.Shape;
         Assert.True(box.IsSameAndOriented(box));
     }
 
     [Fact]
     public void Equal()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = Primitives.Box(1, 1, 1).Value.Shape;
         Check.Same(box, box);
     }
 
     [Fact]
     public void NotEqual()
     {
-        var box = Solid.MakeBox(1, 1, 1);
-        var diff = Solid.MakeBox(1, 2, 3);
+        var box = Primitives.Box(1, 1, 1).Value.Shape;
+        var diff = Primitives.Box(1, 2, 3).Value.Shape;
         Check.NotSame(box, diff);
     }
 
     [Fact]
     public void Tessellate()
     {
-        var box123 = Solid.MakeBox(1, 2, 3);
+        var box123 = Primitives.Box(1, 2, 3).Value.Shape;
         var (verts, triangles) = box123.Tessellate(1e-6);
         Assert.Equal(24, verts.Count);
         Assert.Equal(12, triangles.Count);
@@ -342,8 +342,8 @@ public class ShapeTests
         var offset = new Vector3D(Uniform(0, 50), Uniform(0, 50), Uniform(0, 50));
         var predictedLocation = Placement.Translation(offset) * Placement.Rotation(Angle.FromDegrees(rotation.X), Angle.FromDegrees(rotation.Y), Angle.FromDegrees(rotation.Z));
         // The geometry itself transformed (build123d's transformed), against the box placed there
-        var shape = Kerf.Construction.ShapeTransforms.Transformed((Shape)Solid.MakeBox(1, 1, 1), predictedLocation.Transform, copyGeometry: true).Value.Shape;
-        var locatedShape = Solid.MakeBox(1, 1, 1).Located(predictedLocation);
+        var shape = Kerf.Construction.ShapeTransforms.Transformed((Shape)Primitives.Box(1, 1, 1).Value.Shape, predictedLocation.Transform, copyGeometry: true).Value.Shape;
+        var locatedShape = Primitives.Box(1, 1, 1).Value.Shape.Located(predictedLocation);
         var intersect = shape.Intersect(locatedShape);
         var volume = intersect.Solids().Sum(s => s.Volume);
         Check.AlmostEqual(1, volume, 5);
@@ -352,7 +352,7 @@ public class ShapeTests
     [Fact]
     public void PositionAndOrientation()
     {
-        var box = Solid.MakeBox(1, 1, 1).Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)));
+        var box = Primitives.Box(1, 1, 1).Value.Shape.Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)));
         Check.AlmostEqual(new Point3D(1, 2, 3), box.Position, 5);
         Check.AlmostEqual(new Vector3D(10, 20, 30), box.Placement.Orientation, 5);
     }
@@ -360,8 +360,8 @@ public class ShapeTests
     [Fact]
     public void DistanceToWithClosestPoints()
     {
-        var s0 = Solid.MakeSphere(1).Located(Placement.At(new Point3D(0, 2.1, 0)));
-        var s1 = Solid.MakeSphere(1);
+        var s0 = Primitives.Sphere(1).Value.Shape.Located(Placement.At(new Point3D(0, 2.1, 0)));
+        var s1 = Primitives.Sphere(1).Value.Shape;
         var (distance, pnt0, pnt1) = s0.DistanceToWithClosestPoints(s1);
         Check.AlmostEqual(0.1, distance, 5);
         Check.AlmostEqual(new Point3D(0, 1.1, 0), pnt0, 5);
@@ -371,8 +371,8 @@ public class ShapeTests
     [Fact]
     public void ClosestPoints()
     {
-        var c0 = Edge.MakeCircle(1).Located(Placement.At(new Point3D(0, 2.1, 0)));
-        var c1 = Edge.MakeCircle(1);
+        var c0 = ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.Located(Placement.At(new Point3D(0, 2.1, 0)));
+        var c1 = ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value;
         var closest = c0.ClosestPoints(c1);
         Check.AlmostEqual(c0.PositionAt(0.75), closest.OnThis, 5);
         Check.AlmostEqual(c1.PositionAt(0.25), closest.OnOther, 5);
@@ -381,15 +381,15 @@ public class ShapeTests
     [Fact]
     public void DistanceTo()
     {
-        var c0 = Edge.MakeCircle(1).Located(Placement.At(new Point3D(0, 2.1, 0)));
-        var c1 = Edge.MakeCircle(1);
+        var c0 = ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.Located(Placement.At(new Point3D(0, 2.1, 0)));
+        var c1 = ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value;
         Check.AlmostEqual(0.1, c0.DistanceTo(c1), 5);
     }
 
     [Fact]
     public void Intersection()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = Primitives.Box(1, 1, 1).Value.Shape;
         var intersections = box.Intersect(Axis3D.Through(new Point3D(0.5, 0.5, 4), new Vector3D(0, 0, -1))).Vertices().OrderBy(Axis3D.ZAxis);
         Check.AlmostEqual(new Point3D(0.5, 0.5, 0), intersections[0].Point, 5);
         Check.AlmostEqual(new Point3D(0.5, 0.5, 1), intersections[1].Point, 5);
@@ -398,7 +398,7 @@ public class ShapeTests
     [Fact]
     public void BooleanZeroIntersection()
     {
-        var box = Solid.MakeBox(1, 2, 3);
+        var box = Primitives.Box(1, 2, 3).Value.Shape;
         var zero = default(Solid);
 
         Assert.Empty(box.Intersect(zero));
@@ -410,8 +410,8 @@ public class ShapeTests
     {
         // Here to alert build123d to changes in bad OCCT clean behaviour with spheres or hemispheres. The extra edge
         // in a sphere seems to be the cause of this.
-        var sphere = Solid.MakeSphere(1);
-        var divider = Solid.MakeBox(0.1, 3, 3, Frame3D.At(new Point3D(-0.05, -1.5, -1.5)));
+        var sphere = Primitives.Sphere(1).Value.Shape;
+        var divider = Primitives.Box(0.1, 3, 3, Frame3D.At(new Point3D(-0.05, -1.5, -1.5))).Value.Shape;
         var halves = sphere.Cut(divider).Solids().Select(s => s.Clean()).ToList();
         Assert.Equal(2, halves.Count);
         Assert.True(Math.Abs(halves[0].Volume - halves[1].Volume) > 0);
@@ -427,36 +427,36 @@ public class ShapeTests
     [Fact]
     public void Vertex_()
     {
-        var v = Edge.MakeCircle(1).SingleVertex();
+        var v = ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.SingleVertex();
         Check.Is<Vertex>(v);
-        var e = Assert.Throws<InvalidOperationException>(() => Wire.MakeRect(1, 1).SingleVertex());
+        var e = Assert.Throws<InvalidOperationException>(() => ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value.SingleVertex());
         Assert.Contains("Expected exactly one vertex", e.Message);
     }
 
     [Fact]
     public void Edge_()
     {
-        var edge = Edge.MakeCircle(1).SingleEdge();
+        var edge = ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.SingleEdge();
         Check.Is<Edge>(edge);
-        var e = Assert.Throws<InvalidOperationException>(() => Wire.MakeRect(1, 1).SingleEdge());
+        var e = Assert.Throws<InvalidOperationException>(() => ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value.SingleEdge());
         Assert.Contains("Expected exactly one edge", e.Message);
     }
 
     [Fact]
     public void Wire_()
     {
-        var w = Wire.MakeCircle(1).SingleWire();
+        var w = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.SingleWire();
         Check.Is<Wire>(w);
-        var e = Assert.Throws<InvalidOperationException>(() => Solid.MakeBox(1, 1, 1).SingleWire());
+        var e = Assert.Throws<InvalidOperationException>(() => Primitives.Box(1, 1, 1).Value.Shape.SingleWire());
         Assert.Contains("Expected exactly one wire", e.Message);
     }
 
     [Fact]
     public void Face_()
     {
-        var f = Face.MakeRect(1, 1);
+        var f = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         Check.Is<Face>(f);
-        var e = Assert.Throws<InvalidOperationException>(() => Solid.MakeBox(1, 1, 1).SingleFace());
+        var e = Assert.Throws<InvalidOperationException>(() => Primitives.Box(1, 1, 1).Value.Shape.SingleFace());
         Assert.Contains("Expected exactly one face", e.Message);
     }
 
@@ -464,38 +464,38 @@ public class ShapeTests
     public void Shell_()
     {
         // The error case extrudes text, which isn't ported yet
-        var s = Solid.MakeSphere(1).SingleShell();
+        var s = Primitives.Sphere(1).Value.Shape.SingleShell();
         Check.Is<Shell>(s);
     }
 
     [Fact]
     public void Solid_()
     {
-        var s = Solid.MakeSphere(1).SingleSolid();
+        var s = Primitives.Sphere(1).Value.Shape.SingleSolid();
         Check.Is<Solid>(s);
-        var (top, bottom) = Solid.MakeSphere(1).SplitBoth(Frame3D.XY);
-        var e = Assert.Throws<InvalidOperationException>(() => Compound.Make([.. top, .. bottom]).SingleSolid());
+        var (top, bottom) = Primitives.Sphere(1).Value.Shape.SplitBoth(Frame3D.XY);
+        var e = Assert.Throws<InvalidOperationException>(() => Compound.Create([.. top, .. bottom]).SingleSolid());
         Assert.Contains("Expected exactly one solid", e.Message);
     }
 
     [Fact]
     public void Manifold()
     {
-        Assert.True(Solid.MakeBox(1, 1, 1).IsManifold);
-        Assert.True(Solid.MakeBox(1, 1, 1).SingleShell().IsManifold);
-        Assert.False(Solid.MakeBox(1, 1, 1).SingleShell().Cut(Solid.MakeBox(0.5, 0.5, 0.5)).IsManifold);
-        Assert.True(new Assembly([Solid.MakeBox(1, 1, 1), Solid.MakeCylinder(1, 1)]).IsManifold);
+        Assert.True(Primitives.Box(1, 1, 1).Value.Shape.IsManifold);
+        Assert.True(Primitives.Box(1, 1, 1).Value.Shape.SingleShell().IsManifold);
+        Assert.False(Primitives.Box(1, 1, 1).Value.Shape.SingleShell().Cut(Primitives.Box(0.5, 0.5, 0.5).Value.Shape).IsManifold);
+        Assert.True(new Assembly([Primitives.Box(1, 1, 1).Value.Shape, Primitives.Cylinder(1, 1).Value.Shape]).IsManifold);
     }
 
     [Fact]
     public void ManifoldDegenerateEdges()
     {
         // The poles of a sphere and the apex of a cone are edges of one face
-        var box = Solid.MakeBox(4, 4, 4);
-        Assert.True(Solid.MakeSphere(1).IsManifold);
-        Assert.True(Solid.MakeCone(2, 0, 3).IsManifold);
+        var box = Primitives.Box(4, 4, 4).Value.Shape;
+        Assert.True(Primitives.Sphere(1).Value.Shape.IsManifold);
+        Assert.True(Primitives.Cone(2, 0, 3).Value.Shape.IsManifold);
         Assert.True(box.Fillet(0.5, box.Edges()).IsManifold);
-        Check.AlmostEqual(Solid.MakeSphere(1).Volume, Solid.MakeSphere(1).SingleShell().Volume, 5);
+        Check.AlmostEqual(Primitives.Sphere(1).Value.Shape.Volume, Primitives.Sphere(1).Value.Shape.SingleShell().Volume, 5);
     }
 
     [Fact]
@@ -503,12 +503,12 @@ public class ShapeTests
     {
         // Issue #855: a sweep that folds over itself has two faces on every edge, but they are not consistently
         // oriented
-        var path = Wire.MakePolygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], close: false);
+        var path = ShapeFactory.Polygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], closed: false).Value;
         var start = Frame3D.At(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0));
-        Assert.True(Failures.Try(() => (Shape)Solid.Sweep(start * Face.MakeRect(40, 40), path, transition: TransitionMode.RoundCorner)).TryGetInvalid(out var folded));
+        Assert.True(Failures.Try(() => (Shape)Solid.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-40 * 0.5, 40 * 0.5)), checkResult: true).Value, path, transition: TransitionMode.RoundCorner)).TryGetInvalid(out var folded));
         Assert.False(folded.IsValid);
         Assert.False(folded.IsManifold);
-        var unfolded = Solid.Sweep(start * Face.MakeRect(30, 30), path, transition: TransitionMode.RoundCorner);
+        var unfolded = Solid.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-30 * 0.5, 30 * 0.5)), checkResult: true).Value, path, transition: TransitionMode.RoundCorner);
         Assert.True(unfolded.IsValid);
         Assert.True(unfolded.IsManifold);
     }
@@ -530,29 +530,29 @@ public class ShapeTests
     public void OcpSection()
     {
         // Vertex
-        var (verts, edges) = Vertex.Make(1, 2, 0).OcpSection(Vertex.Make(1, 2, 0));
+        var (verts, edges) = ShapeFactory.VertexAt(new Point3D(1, 2, 0)).OcpSection(ShapeFactory.VertexAt(new Point3D(1, 2, 0)));
         Assert.Single(verts);
         Assert.Empty(edges);
         Check.AlmostEqual(new Point3D(1, 2, 0), verts[0].Point, 5);
 
-        (verts, edges) = Vertex.Make(1, 2, 0).OcpSection(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(2, 4, 0)));
+        (verts, edges) = ShapeFactory.VertexAt(new Point3D(1, 2, 0)).OcpSection(ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(2, 4, 0)).Value);
         Assert.Single(verts);
         Assert.Empty(edges);
         Check.AlmostEqual(new Point3D(1, 2, 0), verts[0].Point, 5);
 
-        (verts, edges) = Vertex.Make(1, 2, 0).OcpSection(Face.MakeRect(5, 5));
+        (verts, edges) = ShapeFactory.VertexAt(new Point3D(1, 2, 0)).OcpSection(ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value);
         Check.AlmostEqual(new Point3D(1, 2, 0), verts[0].Point, 5);
         Assert.Empty(edges);
 
-        (verts, edges) = Vertex.Make(1, 2, 0).OcpSection(Face.FromPlane(Frame3D.XY));
+        (verts, edges) = ShapeFactory.VertexAt(new Point3D(1, 2, 0)).OcpSection(ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(Frame3D.XY))).Value);
         Check.AlmostEqual(new Point3D(1, 2, 0), verts[0].Point, 5);
         Assert.Empty(edges);
 
-        var cylinder = Face.Extrude(Edge.MakeCircle(5, Frame3D.XY.Offset(-10)), new Vector3D(0, 0, 20));
-        var cylinder2 = Face.Extrude(Edge.MakeCircle(5, Frame3D.YZ.Offset(-10)), new Vector3D(20, 0, 0));
+        var cylinder = (Face)Sweeps.Extrude(ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(-10), 5)).Value, new Vector3D(0, 0, 20)).Value.Shape;
+        var cylinder2 = (Face)Sweeps.Extrude(ShapeFactory.Circle(new Circle3D(Frame3D.YZ.Offset(-10), 5)).Value, new Vector3D(20, 0, 0)).Value.Shape;
         var pln = Frame3D.XY;
 
-        var vEdge = Edge.MakeLine(new Point3D(-5, 0, -20), new Point3D(-5, 0, 20));
+        var vEdge = ShapeFactory.Line(new Point3D(-5, 0, -20), new Point3D(-5, 0, 20)).Value;
         var (vertices1, edges1) = cylinder.OcpSection(vEdge);
         vertices1 = vertices1.OrderBy(Axis3D.ZAxis);
         Assert.Equal(2, vertices1.Count);
@@ -562,7 +562,7 @@ public class ShapeTests
         Assert.Single(edges1);
         Check.AlmostEqual(20, edges1[0].Length, 5);
 
-        var (vertices2, edges2) = cylinder.OcpSection(Face.FromPlane(pln));
+        var (vertices2, edges2) = cylinder.OcpSection(ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(pln))).Value);
         Assert.Single(vertices2);
         Assert.Single(edges2);
         Check.AlmostEqual(new Point3D(5, 0, 0), vertices2[0].Point, 5);
@@ -585,7 +585,7 @@ public class ShapeTests
     public void EmptyShape()
     {
         var empty = default(Solid);
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = Primitives.Box(1, 1, 1).Value.Shape;
         Assert.Throws<InvalidOperationException>(() => Check.LocationOf(empty));
         Assert.Throws<InvalidOperationException>(() => empty.Position);
         Assert.False(empty.IsManifold);
@@ -617,13 +617,13 @@ public class ShapeTests
         Assert.True(empty.Moved(Placement.At(new Point3D(1, 2, 3))).IsEmpty);
         Assert.Throws<InvalidOperationException>(() => empty.DistanceTo(new Point3D(1, 1, 1)));
         Assert.Throws<InvalidOperationException>(() => empty.DistanceToWithClosestPoints(new Point3D(1, 1, 1)));
-        var (sectionVertices, sectionEdges) = empty.OcpSection(Vertex.Make(1, 1, 1));
+        var (sectionVertices, sectionEdges) = empty.OcpSection(ShapeFactory.VertexAt(new Point3D(1, 1, 1)));
         Assert.Empty(sectionVertices);
         Assert.Empty(sectionEdges);
         Assert.Empty(empty.FacesIntersectedByAxis(Axis3D.ZAxis));
-        Assert.Throws<InvalidOperationException>(() => empty.DistanceTo(Vertex.Make(1, 1, 1)));
-        Assert.Throws<InvalidOperationException>(() => empty.Distances(Vertex.Make(0, 0, 0), Vertex.Make(1, 1, 1)).ToList());
-        Assert.Throws<InvalidOperationException>(() => box.Distances(empty, Vertex.Make(1, 1, 1)).ToList());
+        Assert.Throws<InvalidOperationException>(() => empty.DistanceTo(ShapeFactory.VertexAt(new Point3D(1, 1, 1))));
+        Assert.Throws<InvalidOperationException>(() => empty.Distances(ShapeFactory.VertexAt(new Point3D(0, 0, 0)), ShapeFactory.VertexAt(new Point3D(1, 1, 1))).ToList());
+        Assert.Throws<InvalidOperationException>(() => box.Distances(empty, ShapeFactory.VertexAt(new Point3D(1, 1, 1))).ToList());
         Assert.Throws<InvalidOperationException>(() => empty.Tessellate(0.001));
         Assert.Throws<InvalidOperationException>(() => empty.ToSplines());
         var emptyWire = default(Wire);
@@ -634,20 +634,20 @@ public class ShapeTests
     [Fact]
     public void EmptySelectors()
     {
-        Assert.Empty(Vertex.Make(1, 1, 1).Edges());
-        Assert.Empty(Vertex.Make(1, 1, 1).Wires());
-        Assert.Empty(Vertex.Make(1, 1, 1).Faces());
-        Assert.Empty(Vertex.Make(1, 1, 1).Shells());
-        Assert.Empty(Vertex.Make(1, 1, 1).Solids());
-        Assert.Empty(Vertex.Make(1, 1, 1).Compounds());
+        Assert.Empty(ShapeFactory.VertexAt(new Point3D(1, 1, 1)).Edges());
+        Assert.Empty(ShapeFactory.VertexAt(new Point3D(1, 1, 1)).Wires());
+        Assert.Empty(ShapeFactory.VertexAt(new Point3D(1, 1, 1)).Faces());
+        Assert.Empty(ShapeFactory.VertexAt(new Point3D(1, 1, 1)).Shells());
+        Assert.Empty(ShapeFactory.VertexAt(new Point3D(1, 1, 1)).Solids());
+        Assert.Empty(ShapeFactory.VertexAt(new Point3D(1, 1, 1)).Compounds());
         (Func<Shape> Single, string Name)[] cases =
         [
-            (() => Vertex.Make(1, 1, 1).SingleEdge(), "edge"),
-            (() => Vertex.Make(1, 1, 1).SingleWire(), "wire"),
-            (() => Vertex.Make(1, 1, 1).SingleFace(), "face"),
-            (() => Vertex.Make(1, 1, 1).SingleShell(), "shell"),
-            (() => Vertex.Make(1, 1, 1).SingleSolid(), "solid"),
-            (() => Vertex.Make(1, 1, 1).SingleCompound(), "compound"),
+            (() => ShapeFactory.VertexAt(new Point3D(1, 1, 1)).SingleEdge(), "edge"),
+            (() => ShapeFactory.VertexAt(new Point3D(1, 1, 1)).SingleWire(), "wire"),
+            (() => ShapeFactory.VertexAt(new Point3D(1, 1, 1)).SingleFace(), "face"),
+            (() => ShapeFactory.VertexAt(new Point3D(1, 1, 1)).SingleShell(), "shell"),
+            (() => ShapeFactory.VertexAt(new Point3D(1, 1, 1)).SingleSolid(), "solid"),
+            (() => ShapeFactory.VertexAt(new Point3D(1, 1, 1)).SingleCompound(), "compound"),
         ];
         foreach (var (single, name) in cases)
         {
@@ -659,7 +659,7 @@ public class ShapeTests
     [Fact]
     public void Rotate()
     {
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
+        var line = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
         var rotatedLine = line.Rotated(Axis3D.Through(new Point3D(1, 0, 0), new Vector3D(0, 0, 1)), Angle.FromDegrees(45));
         var root2O2 = Math.Sqrt(2) / 2;
         Check.AlmostEqual(new Point3D(1 - root2O2, -root2O2, 0), rotatedLine.PositionAt(0));
@@ -678,7 +678,7 @@ public class ShapeTests
     [Fact]
     public void Translate()
     {
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
+        var line = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
         var translatedLine = line.Translated(new Vector3D(0, 1, 0));
         Check.AlmostEqual(new Point3D(0, 1, 0), translatedLine.PositionAt(0));
         Check.AlmostEqual(new Point3D(1, 1, 0), translatedLine.PositionAt(1));
@@ -709,7 +709,7 @@ public class ShapeCastTests
             (typeof(Face), _box.Faces()[0]),
             (typeof(Shell), _box.Shells()[0]),
             (typeof(Solid), _box.Solids()[0]),
-            (typeof(Compound), Compound.Make([_box])),
+            (typeof(Compound), Compound.Create(((IEnumerable<Solid>)[_box]).Select(shape => ((IShape)shape).AsShape()))),
         ];
         foreach (var (expected, shape) in samples)
             Assert.IsType(expected, TopoUtil.Typed(shape));
@@ -737,7 +737,7 @@ public class TransformShapeTests
     [Fact]
     public void RigidTransformKeepsTypeAndSize()
     {
-        var box = Solid.MakeBox(1, 2, 3);
+        var box = Primitives.Box(1, 2, 3).Value.Shape;
         var matrix = new GeneralTransform3D().Rotated(Axis3D.ZAxis, Angle.FromDegrees(90));
         var rotated = box.TransformShape(matrix);
 
@@ -750,7 +750,7 @@ public class TransformShapeTests
     [Fact]
     public void OriginalIsLeftAlone()
     {
-        var box = Solid.MakeBox(1, 2, 3);
+        var box = Primitives.Box(1, 2, 3).Value.Shape;
         var matrix = new GeneralTransform3D().Rotated(Axis3D.ZAxis, Angle.FromDegrees(90));
         var rotated = box.TransformShape(matrix);
 
@@ -765,7 +765,7 @@ public class ShapeAlgebraEdgesTests
     public void AddNoneReturnsSelf()
     {
         // Compound overrides Add, so exercise the Shape implementation with a shape that does not: a bare Solid
-        var solid = Solid.MakeBox(1, 1, 1);
+        var solid = Primitives.Box(1, 1, 1).Value.Shape;
         Check.Same(solid, solid + Array.Empty<Shape>());
         Assert.Throws<ArgumentNullException>(() => solid + (ModelShape)null!);
     }
@@ -793,19 +793,19 @@ public class AsShapeTests
     [Fact]
     public void GeometryTypesConvert()
     {
-        Check.Is<Vertex>(ShapeExtensions.ShapeOf(new Point3D(1, 2, 3)));
-        Check.Is<Vertex>(ShapeExtensions.ShapeOf(Placement.At(new Point3D(1, 2, 3))));
+        Check.Is<Vertex>((Shape)ShapeFactory.VertexAt(new Point3D(1, 2, 3)));
+        Check.Is<Vertex>((Shape)ShapeFactory.VertexAt(Placement.At(new Point3D(1, 2, 3)).Origin));
         Check.Is<Edge>(ShapeExtensions.ShapeOf(Axis3D.XAxis));
-        Check.Is<Face>(ShapeExtensions.ShapeOf(Frame3D.XY));
+        Check.Is<Face>((Shape)ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(Frame3D.XY))).Value);
     }
 
     [Fact]
     public void LocationSubclassesConvertLikeLocation()
     {
         // Pos and Rotation derive from Location, so an exact-type lookup would miss them
-        Check.Is<Vertex>(ShapeExtensions.ShapeOf(Placement.Translation(1, 2, 3)));
-        Check.Is<Vertex>(ShapeExtensions.ShapeOf(Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(45))));
-        var center = ShapeExtensions.ShapeOf(Placement.Translation(1, 2, 3)).Center();
+        Check.Is<Vertex>((Shape)ShapeFactory.VertexAt(Placement.Translation(1, 2, 3).Origin));
+        Check.Is<Vertex>((Shape)ShapeFactory.VertexAt(Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(45)).Origin));
+        var center = ((Shape)ShapeFactory.VertexAt(Placement.Translation(1, 2, 3).Origin)).Center();
         Assert.Equal((1.0, 2.0, 3.0), (center.X, center.Y, center.Z));
     }
 

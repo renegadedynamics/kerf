@@ -16,7 +16,7 @@ public class OperationsSketchTests
     [Fact]
     public void FilletedFaceIsUpsideDown()
     {
-        var f1 = Face.Make(Wire.MakePolygon([new Point3D(1, 0, 0), new Point3D(1.5, 0.5, 0), new Point3D(1, 2, 0), new Point3D(3, 1, 0), new Point3D(2, 0, 0), new Point3D(1, 0, 0)]));
+        var f1 = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(1, 0, 0), new Point3D(1.5, 0.5, 0), new Point3D(1, 2, 0), new Point3D(3, 1, 0), new Point3D(2, 0, 0), new Point3D(1, 0, 0)], closed: true).Value).Value;
         var f = ((Sketch)Fillet(f1, f1.Vertices()[2..4], 0.2).Value - Placement.Translation(1.8, 1.2, 0) * new Rectangle(0.2, 0.4)
                  - Placement.Translation(2, 0.5, 0) * new Circle(0.2)).Faces()[0];
         Assert.True(f.NormalAt().Z < 0);   // Up-side-down, as the face it came from
@@ -34,7 +34,7 @@ public class OperationsSketchTests
     [Fact]
     public void MakeFaceFlipped()
     {
-        var wire = Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)]);
+        var wire = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)], closed: true).Value;
         var sketch = FillOutline(wire.Edges()).Value;
         Assert.True(sketch.Faces()[0].NormalAt().Z > 0);
     }
@@ -58,10 +58,10 @@ public class OperationsSketchTests
     {
         double length = 80.0, width = 60.0;
         var lines = new Curve([
-            Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(length, 0, 0)),
-            Edge.MakeLine(new Point3D(length, 0, 0), new Point3D(length, width, 0)),
-            Edge.MakeThreePointArc(new Point3D(length, width, 0), new Point3D(width, width * 1.5, 0), new Point3D(0.0, width, 0)),
-            Edge.MakeLine(new Point3D(0.0, width, 0), new Point3D(0.0, 0.0, 0)),
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(length, 0, 0)).Value,
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(length, 0, 0), new Point3D(length, width, 0)).Value,
+            new ThreePointArc(new Point3D(length, width, 0), new Point3D(width, width * 1.5, 0), new Point3D(0.0, width, 0)).Edge,
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(0.0, width, 0), new Point3D(0.0, 0.0, 0)).Value,
         ]);
         var sketch = FillOutline(lines).Value;
         Assert.IsType<Sketch>(sketch);
@@ -73,7 +73,7 @@ public class OperationsSketchTests
     {
         Edge[] edges =
         [
-            Edge.MakeCircle(1), Edge.MakeCircle(0.5, Frame3D.At(new Point3D(1, 1.5, 0))), Edge.MakeLine(new Point3D(0.0, 2, 0), new Point3D(-1, 3.0, 0)),
+            global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value, global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(1, 1.5, 0)), 0.5)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0.0, 2, 0), new Point3D(-1, 3.0, 0)).Value,
         ];
         Check.AlmostEqual(7.2582, ConvexHull(edges).Value.Area, 4);
 
@@ -84,19 +84,19 @@ public class OperationsSketchTests
 
         Assert.Throws<ArgumentNullException>(() => ConvexHull((IEnumerable<Edge>)null!));
         // A hull of a single straight edge bounds no face: a failure, not a throw
-        Assert.True(ConvexHull(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))).IsFailure);
+        Assert.True(ConvexHull(global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value).IsFailure);
     }
 
     [Fact]
     public void TraceLines()
     {
-        var test = Trace(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0)), lineWidth: 1).Value;
+        var test = Trace(global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value, lineWidth: 1).Value;
         Assert.Single(test.Faces());
         Check.AlmostEqual(10, test.Area, 5);
 
         Assert.Throws<ArgumentNullException>(() => Trace((IEnumerable<Shape>)null!));
 
-        var line = Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(10, 10, 0), new Point3D(20, 10, 0)], close: false);
+        var line = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(10, 10, 0), new Point3D(20, 10, 0)], closed: false).Value;
         Assert.Single(Trace(line, 4).Value.Faces());
     }
 
@@ -110,11 +110,11 @@ public class OperationsSketchTests
         // Geometry that takes no full round is a failure with a code, not a throw
         Assert.Equal(ModelingDiagnostics.NoSolution, FullRound(trap.Edges().OrderBy(Axis3D.XAxis)[^1], trap).Error!.Code);
         Assert.Equal(ModelingDiagnostics.NoSolution,
-                     FullRound(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))).Error!.Code);
+                     FullRound(global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value).Error!.Code);
 
         var l1 = Edge.MakeSpline([new Point3D(-1, 0, 0), new Point3D(1, 0, 0)], tangents: [new Vector3D(0, -8, 0), new Vector3D(0, 8, 0)], scale: true);
-        var l2 = Edge.MakeLine(l1.PositionAt(0), l1.PositionAt(1));
-        var face = Face.Make(Wire.Make([l1, l2]));
+        var l2 = global::Kerf.Construction.ShapeFactory.Line(l1.PositionAt(0), l1.PositionAt(1)).Value;
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([l1, l2]).Value).Value;
         var twoEdges = FullRound(face.Edges()[0], face);
         Assert.Equal(ModelingDiagnostics.NoSolution, twoEdges.Error!.Code);
         Assert.Contains("this one has 1", twoEdges.Error.Message);
@@ -146,7 +146,7 @@ public class OperationsSketchTests
         Check.AlmostEqual(25 * Math.Sqrt(3) / 4 + 25.0 / 6 * (4 * Math.PI / 3 + Math.Sqrt(3) / 2), triRound.Area, 10);
 
         // Flipping the face
-        var flipped = (Face)(-Face.MakeRect(34, 10));
+        var flipped = (Face)(-global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-34 * 0.5, 34 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value);
         var rounded = FullRound(flipped.Edges().GroupBy(Axis3D.XAxis).First()[0], flipped).Value.SingleFace();
         Assert.Equal(flipped.NormalAt(), rounded.NormalAt());
     }

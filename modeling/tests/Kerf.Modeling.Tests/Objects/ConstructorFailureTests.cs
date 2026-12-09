@@ -15,7 +15,7 @@ public class ConstructorFailureTests
 {
     private static readonly object D = Type.Missing;   // the parameter's default
 
-    private static Edge LineEdge(double x0, double y0, double x1, double y1) => Edge.MakeLine(new Point3D(x0, y0, 0), new Point3D(x1, y1, 0));
+    private static Edge LineEdge(double x0, double y0, double x1, double y1) => global::Kerf.Construction.ShapeFactory.Line(new Point3D(x0, y0, 0), new Point3D(x1, y1, 0)).Value;
 
     private static readonly Point3D O = new(0, 0, 0);
     private static readonly Point3D X1 = new(1, 0, 0);
@@ -90,8 +90,8 @@ public class ConstructorFailureTests
         C<ConstrainedArcs>(NoSolution, [(Tangent)O, O, D], [(Tangent)X1, O, D]),
         C<ConstrainedArcs>(NoSolution, [(Tangent)new Point3D(0, 10, 0), 1.0, (Tangent)Axis3D.XAxis, D], [(Tangent)new Point3D(0, 1, 0), 1.0, (Tangent)Axis3D.XAxis, D]),
         C<ConstrainedLines>(NoSolution, [(Tangent)new CenterArc(O, 2, Angle.FromDegrees(0), Angle.FromDegrees(360)), (Tangent)O, D], [(Tangent)new CenterArc(O, 2, Angle.FromDegrees(0), Angle.FromDegrees(360)), (Tangent)new Point3D(5, 0, 0), D]),
-        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis3D.XAxis, A(0), D], [(Tangent)Edge.MakeCircle(1.0, Frame3D.XY), Axis3D.XAxis, A(30), D]),
-        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis3D.XAxis, Along, D], [(Tangent)Edge.MakeCircle(1.0, Frame3D.XY), Axis3D.XAxis, new Vector3D(1, 1, 0), D]),
+        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis3D.XAxis, A(0), D], [(Tangent)global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1.0)).Value, Axis3D.XAxis, A(30), D]),
+        C<ConstrainedLines>(NoSolution, [(Tangent)LineEdge(0, 0, 1, 0), Axis3D.XAxis, Along, D], [(Tangent)global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1.0)).Value, Axis3D.XAxis, new Vector3D(1, 1, 0), D]),
         C<DoubleTangentArc>(NoSolution, [O, Along, (IShape1D)new Line(X1, X2), D], [O, new Vector3D(0, 1, 0), (IShape1D)new Line(new Point3D(3, -1, 0), new Point3D(3, 5, 0)), D]),
         C<EllipticalCenterArc>(Any, [O, -1.0, 1.0, D, D, D], [O, 2.0, 1.0, D, D, D]),
         C<EllipticalCenterArc>(NotReached, [O, 2.0, 1.0, A(0), (CurveExtent)new Point3D(9, 9, 0), D], [O, 2.0, 1.0, A(0), (CurveExtent)Axis3D.YAxis, D]),

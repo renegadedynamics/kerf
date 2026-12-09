@@ -1,0 +1,46 @@
+# Unit D3: Kerf.Modeling's own calls of the topology factories it deleted (decision 52003), for kerf-rename rewrite-twins run
+# on Kerf.Modeling's project alone (its tests, Kerf.Sketching and everything outside take the public routes of
+# 0.11.0-factories.tsv). A factory more than one object or operation uses is ShapeBuilders', named for what it makes; one
+# that only fronted an existing internal helper (or a kernel call) is that helper. Factories with one user were inlined
+# into it by hand, so they have no row. Bound on the code before D3. A lane that adds Kerf.Modeling code runs this table
+# on Kerf.Modeling's project (d3-lane.sh).
+kind	old	new	note
+member	Kerf.Modeling.EdgeExtensions.MakeLine(*)	ShapeBuilders.LineEdge({arguments})	shared
+member	Kerf.Modeling.EdgeExtensions.MakeCircle(*)	ShapeBuilders.CircularEdge({arguments})	shared
+member	Kerf.Modeling.EdgeExtensions.MakeEllipse(*)	ShapeBuilders.EllipticalEdge({arguments})	shared
+member	Kerf.Modeling.EdgeExtensions.MakeSpline(*)	ShapeBuilders.SplineEdge({arguments})	shared
+member	Kerf.Modeling.EdgeExtensions.MakeThreePointArc(*)	ShapeBuilders.ThreePointArcEdge({arguments})	shared
+member	Kerf.Modeling.EdgeExtensions.MakeTangentArc(*)	ShapeBuilders.TangentArcEdge({arguments})	shared
+member	Kerf.Modeling.EdgeExtensions.MakeHelix(*)	ShapeBuilders.HelixEdge({arguments})	shared
+member	Kerf.Modeling.EdgeExtensions.FromAxis(*)	ShapeBuilders.AxisEdge({arguments})	shared
+member	Kerf.Modeling.WireExtensions.MakeCircle(*)	ShapeBuilders.CircleWire({arguments})	shared
+member	Kerf.Modeling.WireExtensions.MakePolygon(*)	ShapeBuilders.PolygonWire({arguments})	shared
+member	Kerf.Modeling.WireExtensions.OrderChamferEdges(*)	ShapeBuilders.ChamferEdgesInOrder({arguments})	shared
+member	Kerf.Modeling.FaceExtensions.MakeRect(*)	ShapeBuilders.RectangleFace({arguments})	shared
+member	Kerf.Modeling.ShellExtensions.Sweep(*)	ShapeBuilders.SweptShell({arguments})	shared
+member	Kerf.Modeling.SolidExtensions.MakeBox(*)	ShapeBuilders.BoxSolid({arguments})	shared
+member	Kerf.Modeling.SolidExtensions.MakeCone(*)	ShapeBuilders.ConeSolid({arguments})	shared
+member	Kerf.Modeling.SolidExtensions.MakeCylinder(*)	ShapeBuilders.CylinderSolid({arguments})	shared
+member	Kerf.Modeling.SolidExtensions.MakeSphere(*)	ShapeBuilders.SphereSolid({arguments})	shared
+member	Kerf.Modeling.SolidExtensions.ExtrudeLinearWithRotation(*)	ShapeBuilders.TwistedExtrusion({arguments})	owner's Q3: no public route until K14
+member	Kerf.Modeling.WireExtensions.Make(Edge)	WireExtensions.MakeWire([{p:edge}])	an existing helper
+member	Kerf.Modeling.WireExtensions.Make(IEnumerable<Edge>,bool)	WireExtensions.MakeWireOrEmpty({arguments})	an existing helper: an empty wire for no edges, as Wire.Make
+member	Kerf.Modeling.WireExtensions.Make(Curve)	WireExtensions.MakeWire({pp:curve}.Edges())	an existing helper
+member	Kerf.Modeling.WireExtensions.Make(BaseEdgeObject)	WireExtensions.MakeWire([{pp:curve}.Edge])	an existing helper
+member	Kerf.Modeling.WireExtensions.Make(BaseWireObject)	{pp:curve}.Wire
+member	Kerf.Modeling.FaceExtensions.Make(*)	FaceExtensions.MakeFromWires({args:outerWire,innerWires!null,surface!null})	an existing helper
+member	Kerf.Modeling.CompoundExtensions.Make(IEnumerable<Shape>)	TopoUtil.MakeCompoundOf({p:shapes})	an existing helper
+member	Kerf.Modeling.CompoundExtensions.Make(IEnumerable<T>)	TopoUtil.MakeCompoundOf({pp:shapes}.Select(shape => ((IShape)shape).AsShape()))	an existing helper
+member	Kerf.Modeling.ShellExtensions.Make(Face)	ShellExtensions.MakeFromFaces([{p:face}], Constants.Tolerance)	an existing helper
+member	Kerf.Modeling.ShellExtensions.Make(IEnumerable<Face>,double)	ShellExtensions.MakeFromFaces({pp:faces}.ToList(), {p:tolerance!Constants.Tolerance})	an existing helper
+member	Kerf.Modeling.SolidExtensions.Make(Shell)	SolidExtensions.MakeSolid({p:shell})	an existing helper
+member	Kerf.Modeling.SolidExtensions.Extrude(Face,Vector3D)	Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude({p:shape}, {p:direction}))	an existing helper
+member	Kerf.Modeling.SolidExtensions.MakeLoft(IEnumerable<Shape>,bool)	Failures.Doing(() => "loft", () => (Solid)TopoUtil.MakeLoft({p:shapes}, true, {p:ruled!false}))	an existing helper
+member	Kerf.Modeling.SolidExtensions.MakeLoft(IEnumerable<T>,bool)	Failures.Doing(() => "loft", () => (Solid)TopoUtil.MakeLoft({pp:shapes}.Select(shape => ((IShape)shape).AsShape()), true, {p:ruled!false}))	an existing helper
+member	Kerf.Modeling.ShellExtensions.MakeLoft(*)	(Shell)TopoUtil.MakeLoft({p:shapes}, false, {p:ruled!false})	an existing helper
+member	Kerf.Modeling.VertexExtensions.Make(Point3D)	ShapeFactory.VertexAt({p:point})	the kernel's
+member	Kerf.Modeling.VertexExtensions.Make(double,double,double)	ShapeFactory.VertexAt(new Point3D({p:x}, {p:y}, {p:z!0}))	the kernel's
+member	Kerf.Modeling.FaceExtensions.FromPlane(*)	ShapeExtensions.MakePlaneFace({p:plane})	an existing helper
+member	Kerf.Modeling.WireExtensions.MakeConvexHull(*)	ConvexHullOfEdges.Make({p:edges}, {p:tolerance!1e-3})	an existing helper
+member	Kerf.Modeling.WireExtensions.Combine(IEnumerable<IShape1D>,double)	OneD.EdgesToWires({pp:wires}.SelectMany(w => w.Edges()), {p:tolerance!1e-9})	an existing helper (Operations.ConnectEdges outside)
+member	Kerf.Modeling.WireExtensions.Combine(IEnumerable<Edge>,double)	OneD.EdgesToWires({pp:edges}.Select(e => (IShape1D)e).SelectMany(w => w.Edges()), {p:tolerance!1e-9})	an existing helper (Operations.ConnectEdges outside)

@@ -30,7 +30,13 @@ namespace Kerf.Tools.Rename;
 /// back to the type the use had (<c>(Face)</c>), where a survivor's member returns the kernel's Shape (nothing where it was
 /// Shape already); <c>{arguments}</c> the call's argument list as written (names and all, rewritten inside). A member row's key
 /// <c>Type.Name(*)</c> stands for every overload without a row of its own (unit D3: <c>Operations.MakeBox(*)</c>, written
-/// <c>Box.Make({arguments})</c>).
+/// <c>Box.Make({arguments})</c>). The kernel's classes of Kerf.Construction and Kerf.Healing a template names
+/// (<c>ShapeFactory.Line</c>, <c>Sweeps.Extrude(x, d)</c>) are written in full where their names aren't in scope, never
+/// imported: a <c>using</c> of those namespaces would bring their extension methods (<c>Mirrored</c>, <c>Scaled</c>) in
+/// beside Kerf.Modeling's, and calls elsewhere in the file could bind to them. A spread of a collection expression,
+/// <c>[.. [a, b]]</c>, is written <c>[a, b]</c>.
+/// A row may give alternatives, <c>[given:a][absent:b] template || … || HAND</c>: the first whose conditions the call's
+/// arguments meet is written (see <see cref="Choose"/>).
 /// Arguments are rewritten first, so nested uses compose. Equality on the merged types (<c>==</c>, <c>Equals</c>,
 /// <c>Assert.Equal</c>, hash sets, records holding them) is listed, never changed: rounded equality may be exact now.
 /// </summary>
@@ -58,8 +64,14 @@ internal static class TwinRewriter
         ["GeometryOperations"] = "Kerf.Geometry.GeometryOperations", ["Circle3D"] = "Kerf.Geometry.Circle3D", ["Ellipse3D"] = "Kerf.Geometry.Ellipse3D",
         ["LineCurve3D"] = "Kerf.Geometry.LineCurve3D", ["PlaneSurface"] = "Kerf.Geometry.PlaneSurface", ["Plane3D"] = "Kerf.Geometry.Plane3D",
         ["Interval"] = "Kerf.Geometry.Interval", ["BezierSurface"] = "Kerf.Geometry.BezierSurface", ["BSplineSurface"] = "Kerf.Geometry.BSplineSurface",
-        ["BSplineCurve3D"] = "Kerf.Geometry.BSplineCurve3D",
+        ["BSplineCurve3D"] = "Kerf.Geometry.BSplineCurve3D", ["ShapeFactory"] = "Kerf.Construction.ShapeFactory",
+        ["Primitives"] = "Kerf.Construction.Primitives", ["SphereOptions"] = "Kerf.Construction.SphereOptions",
+        ["TorusOptions"] = "Kerf.Construction.TorusOptions", ["LoftOptions"] = "Kerf.Construction.LoftOptions", ["SewOptions"] = "Kerf.Healing.SewOptions",
+        ["EllipseCurve3D"] = "Kerf.Geometry.EllipseCurve3D", ["TrimmedCurve3D"] = "Kerf.Geometry.TrimmedCurve3D",
     };
+
+    // Namespaces whose types a template writes in full where they aren't in scope, rather than importing them
+    private static readonly string[] NeverImported = ["Kerf.Construction", "Kerf.Healing"];
 
     private static readonly Regex WrittenNames = new(
         @"(?<![\w.])(Placement|Frame3D|Axis3D|EulerSequence|Angle|Point3D|Vector3D|Direction3D|Transform3D|CoordinateSystem|Constants|FrameExtensions|"
@@ -137,6 +149,11 @@ internal static class TwinRewriter
 
                 if (found.Length == 0 && !InNamespace(model, position, ns))
                 {
+                    if (NeverImported.Contains(ns))
+                    {
+                        return "global::" + fullName;
+                    }
+
                     namespaces.Add(ns);
                 }
 
@@ -471,6 +488,17 @@ internal static class TwinRewriter
                 }
 
                 used.AddOrUpdate(key, 1, (_, n) => n + 1);
+                var given = arguments.Where(a => a.ArgumentKind != ArgumentKind.DefaultValue && a.Parameter is not null && a.Syntax is ArgumentSyntax)
+                                     .ToDictionary(a => a.Parameter!.Name, a => ((ArgumentSyntax)a.Syntax).Expression);
+
+                // Alternatives, the first whose conditions the call meets: [given:a,b] (each given), [absent:c] (none given)
+                if (Choose(template, given.Keys) is not { } chosen)
+                {
+                    Notice(node, $"{key}: no alternative fits the arguments given ({string.Join(", ", given.Keys)}), by hand");
+                    return;
+                }
+
+                template = chosen;
                 if (template == "KEEP")
                 {
                     return;
@@ -478,7 +506,7 @@ internal static class TwinRewriter
 
                 if (template == "HAND")
                 {
-                    Notice(node, $"{key}, by hand");
+                    Notice(node, $"{key}{(given.Count > 0 ? $" ({string.Join(", ", given.Keys)})" : "")}, by hand");
                     return;
                 }
 
@@ -495,8 +523,10 @@ internal static class TwinRewriter
                     return;
                 }
 
-                var given = arguments.Where(a => a.ArgumentKind != ArgumentKind.DefaultValue && a.Parameter is not null && a.Syntax is ArgumentSyntax)
-                                     .ToDictionary(a => a.Parameter!.Name, a => ((ArgumentSyntax)a.Syntax).Expression);
+                // A collection expression has no type of its own: where a template reads a member of one ({pp:…}), it is
+                // cast to the parameter's type
+                var typed = arguments.Where(a => a.Parameter is not null && a.Syntax is ArgumentSyntax { Expression: CollectionExpressionSyntax })
+                                     .ToDictionary(a => a.Parameter!.Name, a => a.Parameter!.Type.ToMinimalDisplayString(model, node.SpanStart));
 
                 // A placeholder the template writes more than once evaluates its expression as often: only a value that
                 // reads the same each time (a local, a parameter, a literal, a field, a new point of those) is written so
@@ -519,7 +549,7 @@ internal static class TwinRewriter
                 int position = node.SpanStart;
                 string cast = model.GetTypeInfo(node, ct).Type is { Name: not ("" or "Shape") } had ? $"({had.ToMinimalDisplayString(model, position)})" : "";
                 TextSpan? written = argumentList is null ? null : TextSpan.FromBounds(argumentList.OpenParenToken.Span.End, argumentList.CloseParenToken.SpanStart);
-                edits.Add(new Edit(node.Span, render => Placed(node, Fill(Scoped(template, position), given, receiver, render, cast, written)), key));
+                edits.Add(new Edit(node.Span, render => Placed(node, Fill(Scoped(template, position), given, receiver, render, cast, written, typed)), key));
             }
         });
 
@@ -567,7 +597,39 @@ internal static class TwinRewriter
 
     /// <summary>A template filled from a call's arguments (by parameter name) and receiver.</summary>
     private static string Fill(string template, Dictionary<string, ExpressionSyntax> given, ExpressionSyntax? receiver, Func<TextSpan, string> render, string cast,
-                               TextSpan? arguments = null)
+                               TextSpan? arguments = null, Dictionary<string, string>? typed = null)
+        => Unspread(FillTemplate(template, given, receiver, render, cast, arguments, typed));
+
+    /// <summary><c>[.. [a, b]]</c>, a spread of a collection expression into one, as <c>[a, b]</c>: the inner has no type of its own.</summary>
+    private static string Unspread(string text)
+    {
+        int at;
+        while ((at = text.IndexOf("[.. [", StringComparison.Ordinal)) >= 0)
+        {
+            int depth = 0, end = -1;
+            for (int i = at + 4; i < text.Length; i++)
+            {
+                depth += text[i] switch { '[' or '(' or '{' => 1, ']' or ')' or '}' => -1, _ => 0 };
+                if (depth == 0)
+                {
+                    end = i;
+                    break;
+                }
+            }
+
+            if (end < 0 || end + 1 >= text.Length || text[end + 1] != ']')
+            {
+                break;
+            }
+
+            text = text[..at] + text[(at + 4)..(end + 1)] + text[(end + 2)..];
+        }
+
+        return text;
+    }
+
+    private static string FillTemplate(string template, Dictionary<string, ExpressionSyntax> given, ExpressionSyntax? receiver, Func<TextSpan, string> render, string cast,
+                                       TextSpan? arguments, Dictionary<string, string>? typed)
     {
         // «…»: written only if every argument named in it was given
         template = Regex.Replace(template, "«(?<body>[^«»]*)»", m =>
@@ -626,6 +688,7 @@ internal static class TwinRewriter
             return kind switch
             {
                 "p" => render(argument.Span),
+                "pp" when typed?.TryGetValue(pair[0], out string? type) == true => $"(({type}){render(argument.Span)})",
                 "pp" => Primary(argument, render),
                 "deg" => Convert(render(argument.Span), "deg"),
                 _ => throw new FormatException("rewrite-twins: " + m.Value),
@@ -651,6 +714,34 @@ internal static class TwinRewriter
             or BaseObjectCreationExpressionSyntax
             && !parsed.ContainsDiagnostics
             ? text : $"({text})";
+    }
+
+    /// <summary>
+    /// A row's template for a call: the first of its alternatives (<c> || </c>) whose conditions the call meets, each
+    /// <c>[given:a,b]</c> (those arguments given) and <c>[absent:c,d]</c> (none of those given); null where none does.
+    /// </summary>
+    private static string? Choose(string template, IEnumerable<string> given)
+    {
+        var names = given.ToHashSet(StringComparer.Ordinal);
+        foreach (string alternative in template.Split(" || "))
+        {
+            string text = alternative;
+            bool fits = true;
+            Match condition;
+            while ((condition = Regex.Match(text, @"^\[(?<kind>given|absent):(?<names>[\w,]+)\]\s*")).Success)
+            {
+                var listed = condition.Groups["names"].Value.Split(',');
+                fits &= condition.Groups["kind"].Value == "given" ? listed.All(names.Contains) : !listed.Any(names.Contains);
+                text = text[condition.Length..];
+            }
+
+            if (fits)
+            {
+                return text;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The row a member has: its own key's, or its owner's <c>Type.Name(*)</c> for a method (every overload), or none.</summary>

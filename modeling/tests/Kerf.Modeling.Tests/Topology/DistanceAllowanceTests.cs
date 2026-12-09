@@ -26,12 +26,12 @@ public class DistanceAllowanceTests
         var at = (double x, double y, double z) => Placement.At(new Point3D(x, y, z));
         (Shape a, Shape b, double expected) = name switch
         {
-            "pin in a hole" => ((Shape)(Solid.MakeBox(20, 20, 10).Moved(at(-10, -10, 0)) - Solid.MakeCylinder(3, 12).Moved(at(0, 0, -1))),
-                                (Shape)Solid.MakeCylinder(2.8, 14).Moved(at(0, 0, -2)), 0.2),
-            "cubes" => (Solid.MakeBox(10, 10, 10), Solid.MakeBox(10, 10, 10).Moved(at(10.2, 0, 0)), 0.2),
-            "line and plane" => (Edge.MakeLine(new Point3D(0, 0, 3), new Point3D(5, 2, 3)), Face.MakeRect(10, 10), 3.0),
-            "sphere and plane" => (Solid.MakeSphere(2).Moved(at(1, 1, 2.2)), Face.MakeRect(10, 10), 0.2),
-            _ => (Solid.MakeCylinder(1, 5), Solid.MakeCylinder(1, 5).Moved(at(2.2, 0, 0)), 0.2),
+            "pin in a hole" => ((Shape)(global::Kerf.Construction.Primitives.Box(20, 20, 10).Value.Shape.Moved(at(-10, -10, 0)) - global::Kerf.Construction.Primitives.Cylinder(3, 12).Value.Shape.Moved(at(0, 0, -1))),
+                                (Shape)global::Kerf.Construction.Primitives.Cylinder(2.8, 14).Value.Shape.Moved(at(0, 0, -2)), 0.2),
+            "cubes" => (global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape, global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape.Moved(at(10.2, 0, 0)), 0.2),
+            "line and plane" => (global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 3), new Point3D(5, 2, 3)).Value, global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value, 3.0),
+            "sphere and plane" => (global::Kerf.Construction.Primitives.Sphere(2).Value.Shape.Moved(at(1, 1, 2.2)), global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value, 0.2),
+            _ => (global::Kerf.Construction.Primitives.Cylinder(1, 5).Value.Shape, global::Kerf.Construction.Primitives.Cylinder(1, 5).Value.Shape.Moved(at(2.2, 0, 0)), 0.2),
         };
         DistanceResult result = Measured(a, b);
         Assert.Equal(expected, result.Value, 9);
@@ -45,7 +45,7 @@ public class DistanceAllowanceTests
         // iterates to: right here, but not proved, so they are searched over both circles, which proves them to the
         // tolerance (decision 2853; it was the share, decision 2795 as amended)
         var at = (double x, double y, double z) => Placement.At(new Point3D(x, y, z));
-        DistanceResult result = Measured(Solid.MakeBox(10, 10, 10).Moved(at(-5, -5, -10)) - Solid.MakeSphere(3), Solid.MakeSphere(2.8));
+        DistanceResult result = Measured(global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape.Moved(at(-5, -5, -10)) - global::Kerf.Construction.Primitives.Sphere(3).Value.Shape, global::Kerf.Construction.Primitives.Sphere(2.8).Value.Shape);
         Assert.Equal(0.2, result.Value, 9);
         // The tolerance, and the edges' proved gaps from their pcurves, which the pair's proof doesn't take in (decision
         // 2949): 1e-8 here, their proofs' sampling
@@ -57,12 +57,12 @@ public class DistanceAllowanceTests
     {
         // A spline peg in its offset hole: reached all along the curve, settled to a thousandth of the gap (decision 2721)
         // and tightened only as far as its budget goes (decision 2854): about a third of the share
-        Edge profile = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(6, -1, 0), new Point3D(9, 4, 0), new Point3D(4, 8, 0), new Point3D(-1, 5, 0)], periodic: true);
-        Wire wire = Wire.Make([profile]);
+        Edge profile = new Spline([new Point3D(0, 0, 0), new Point3D(6, -1, 0), new Point3D(9, 4, 0), new Point3D(4, 8, 0), new Point3D(-1, 5, 0)], periodic: true).Edge;
+        Wire wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([profile]).Value;
         var outer = (Wire)wire.Offset2D(0.2).AsShape();
-        Shape peg = Solid.Extrude(Face.Make(wire), new Vector3D(0, 0, 14)).Moved(Placement.At(new Point3D(0, 0, -2)));
-        Shape hole = Solid.Extrude(Face.Make(outer), new Vector3D(0, 0, 12)).Moved(Placement.At(new Point3D(0, 0, -1)));
-        Shape block = Solid.MakeBox(20, 20, 10).Moved(Placement.At(new Point3D(-5, -5, 0))) - hole;
+        Shape peg = ((Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromWire(wire).Value, new Vector3D(0, 0, 14)).Value.Shape).Moved(Placement.At(new Point3D(0, 0, -2)));
+        Shape hole = ((Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromWire(outer).Value, new Vector3D(0, 0, 12)).Value.Shape).Moved(Placement.At(new Point3D(0, 0, -1)));
+        Shape block = global::Kerf.Construction.Primitives.Box(20, 20, 10).Value.Shape.Moved(Placement.At(new Point3D(-5, -5, 0))) - hole;
         DistanceResult result = Measured(block, peg);
         Assert.Equal(0.2, result.Value, 6);
         // What was proved, and the edges' proved gaps from their pcurves (decision 2949): 1.3e-7 here, the offset's

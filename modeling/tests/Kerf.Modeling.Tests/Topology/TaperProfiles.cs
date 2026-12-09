@@ -15,44 +15,44 @@ internal static class TaperProfiles
 
     /// <summary>A 20 × 10 rectangle with its top corners cut off at 45°, leaving a 2 mm top and two 1 mm sides (area 119).</summary>
     public static Face ChamferedRectangle() =>
-        Face.Make(Wire.MakePolygon([P(-10, 0), P(10, 0), P(10, 1), P(1, 10), P(-1, 10), P(-10, 1)]));
+        ShapeFactory.FromWire(ShapeFactory.Polygon([P(-10, 0), P(10, 0), P(10, 1), P(1, 10), P(-1, 10), P(-10, 1)], closed: true).Value).Value;
 
     /// <summary>A 20 × 20 square with a slot 2 wide and 10 deep in from its side (area 380).</summary>
     public static Face SlottedSquare() =>
-        Face.Make(Wire.MakePolygon([P(0, 0), P(20, 0), P(20, 9), P(10, 9), P(10, 11), P(20, 11), P(20, 20), P(0, 20)]));
+        ShapeFactory.FromWire(ShapeFactory.Polygon([P(0, 0), P(20, 0), P(20, 9), P(10, 9), P(10, 11), P(20, 11), P(20, 20), P(0, 20)], closed: true).Value).Value;
 
     /// <summary>Two discs of radius 3 with centres 5 apart, joined: a peanut.</summary>
     public static Face Peanut()
     {
-        var disc = Face.Make(Wire.MakeCircle(3));
+        var disc = ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value).Value;
         return (disc + disc.Moved(Placement.At(P(5, 0)))).SingleFace();
     }
 
     /// <summary>The upper half of a disc of radius 10.</summary>
     public static Face HalfDisc() =>
-        Face.Make(Wire.Make([Edge.MakeThreePointArc(P(10, 0), P(0, 10), P(-10, 0)), Edge.MakeLine(P(-10, 0), P(10, 0))]));
+        ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([new ThreePointArc(P(10, 0), P(0, 10), P(-10, 0)).Edge, ShapeFactory.Line(P(-10, 0), P(10, 0)).Value]).Value).Value;
 
     /// <summary>A D-shaft's section: a disc of radius 2.5 with a flat 2 from its centre.</summary>
     public static Face DShaft() =>
-        Face.Make(Wire.Make([Edge.MakeThreePointArc(P(1.5, 2), P(0, -2.5), P(-1.5, 2)), Edge.MakeLine(P(-1.5, 2), P(1.5, 2))]));
+        ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([new ThreePointArc(P(1.5, 2), P(0, -2.5), P(-1.5, 2)).Edge, ShapeFactory.Line(P(-1.5, 2), P(1.5, 2)).Value]).Value).Value;
 
     /// <summary>An L 10 × 10, its arms 3 wide, its inner corner rounded at 1.</summary>
     public static Face RoundedL()
     {
-        var l = Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 3), P(3, 3), P(3, 10), P(0, 10)]));
+        var l = ShapeFactory.FromWire(ShapeFactory.Polygon([P(0, 0), P(10, 0), P(10, 3), P(3, 3), P(3, 10), P(0, 10)], closed: true).Value).Value;
         return l.Fillet2D(1, [new ShapeList<Vertex>(l.Vertices()).OrderByDistanceTo(new Point3D(3, 3, 0))[0]]);
     }
 
     /// <summary>A plate 30 × 20 with a D-shaft's section as its hole.</summary>
-    public static Face PlateWithDHole() => Face.MakeRect(30, 20).MakeHoles([DShaft().OuterWire().Value]);
+    public static Face PlateWithDHole() => ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([DShaft().OuterWire().Value]);
 
     /// <summary>A 20 × 10 rectangle whose bottom is two edges on one line, split 2 from a corner.</summary>
     public static Face SplitRectangle() =>
-        Face.Make(Wire.MakePolygon([P(-10, 0), P(-8, 0), P(10, 0), P(10, 10), P(-10, 10)]));
+        ShapeFactory.FromWire(ShapeFactory.Polygon([P(-10, 0), P(-8, 0), P(10, 0), P(10, 10), P(-10, 10)], closed: true).Value).Value;
 
     /// <summary>A cubic Bézier arch, (0, 0), (10, 20), (30, 20), (40, 0), closed by the line back (area 420).</summary>
     public static Face Arch() =>
-        Face.Make(Wire.Make([Edge.MakeBezier(P(0, 0), P(10, 20), P(30, 20), P(40, 0)), Edge.MakeLine(P(40, 0), P(0, 0))]));
+        ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([new Bezier(P(0, 0), P(10, 20), P(30, 20), P(40, 0)).Edge, ShapeFactory.Line(P(40, 0), P(0, 0)).Value]).Value).Value;
 
     /// <summary>
     /// A closed cubic B-spline through its control points as Swarf's Spline tool makes one: clamped, uniform, starting and
@@ -70,7 +70,7 @@ internal static class TaperProfiles
         for (int i = 0; i <= spans; i++)
             knots.Add(i);
         knots.AddRange([spans, spans, spans]);
-        return Face.Make(Wire.Make([Edge.MakeBSpline(poles, knots, 3)]));
+        return ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([new BSpline(poles, knots, 3).Edge]).Value).Value;
     }
 
     /// <summary>The smallest of request 31's badly wrong lofts: an eight-point blob.</summary>
@@ -88,7 +88,7 @@ internal static class TaperProfiles
         var spline = (BSplineCurve3D)basis!;
         var cut = range.Minimum + (range.Maximum - range.Minimum) * fraction;
         var joined = BSplineCurve3D.Join([spline.Segmented(cut, range.Maximum), spline.Segmented(range.Minimum, cut)]).Value;
-        return Face.Make(Wire.Make([Edge.FromCurve(joined).Value]));
+        return ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([Edge.FromCurve(joined).Value]).Value).Value;
     }
 
     /// <summary>
@@ -106,7 +106,7 @@ internal static class TaperProfiles
         ];
         double[] knots = [2.0234375, 3, 4, 5, 6.000000000000001, 7.000000000000001, 8.000000000000002, 9.000000000000002, 9.023437500000002];
         int[] mults = [4, 1, 1, 1, 1, 2, 1, 1, 4];
-        return Face.Make(Wire.Make([Edge.FromCurve(new BSplineCurve3D(poles, knots, mults, 3)).Value]));
+        return ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([Edge.FromCurve(new BSplineCurve3D(poles, knots, mults, 3)).Value]).Value).Value;
     }
 
     /// <summary>The parameter fraction of <paramref name="face"/>'s one outline curve nearest <paramref name="point"/>.</summary>

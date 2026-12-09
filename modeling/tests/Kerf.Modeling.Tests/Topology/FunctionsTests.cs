@@ -12,9 +12,9 @@ public class FunctionsTests
     [Fact]
     public void EdgesToWires()
     {
-        var squareEdges = Face.MakeRect(1, 1).Edges();
-        var rectangleEdges = Face.MakeRect(2, 1, Frame3D.At(new Point3D(5, 0, 0))).Edges();
-        var wires = Wire.Combine(squareEdges.AddRange(rectangleEdges), 1e-6);
+        var squareEdges = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.Edges();
+        var rectangleEdges = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(5, 0, 0))))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.Edges();
+        var wires = Operations.ConnectEdges(squareEdges.AddRange(rectangleEdges), 1e-6).Value;
         Assert.Equal(2, wires.Count);
         Check.AlmostEqual(4, wires[0].Length, 5);
         Check.AlmostEqual(6, wires[1].Length, 5);
@@ -31,8 +31,8 @@ public class FunctionsTests
     [Fact]
     public void NewEdges()
     {
-        var c = Solid.MakeCylinder(1, 5);
-        var s = Solid.MakeSphere(2);
+        var c = global::Kerf.Construction.Primitives.Cylinder(1, 5).Value.Shape;
+        var s = global::Kerf.Construction.Primitives.Sphere(2).Value.Shape;
         var sMinusC = s - c;
         var seams = TopologyUtils.NewEdges([c, s], sMinusC);
         Assert.Single(seams);
@@ -42,9 +42,9 @@ public class FunctionsTests
     [Fact]
     public void Delta()
     {
-        var cyl = Solid.MakeCylinder(1, 5);
-        var sph = Solid.MakeSphere(2);
-        var con = Solid.MakeCone(2, 1, 2);
+        var cyl = global::Kerf.Construction.Primitives.Cylinder(1, 5).Value.Shape;
+        var sph = global::Kerf.Construction.Primitives.Sphere(2).Value.Shape;
+        var con = global::Kerf.Construction.Primitives.Cone(2, 1, 2).Value.Shape;
         var plug = TopologyUtils.Delta([cyl, sph, con], [sph, con]);
         Assert.Single(plug);
         Assert.True(plug[0] == cyl);
@@ -56,17 +56,17 @@ public class FunctionsTests
         // Complex Compound
         var b1 = CompoundObjects.Box(1, 1, 1).SingleSolid();
         var b2 = CompoundObjects.Box(2, 2, 2).SingleSolid();
-        var c1 = Compound.Make([b1, b2]);
-        var c2 = Compound.Make([b1, c1]);
-        var c3 = Compound.Make([c2]);
-        var c4 = Compound.Make([c3]);
+        var c1 = Compound.Create(((IEnumerable<Solid>)[b1, b2]).Select(shape => ((IShape)shape).AsShape()));
+        var c2 = Compound.Create([b1, c1]);
+        var c3 = Compound.Create(((IEnumerable<Compound>)[c2]).Select(shape => ((IShape)shape).AsShape()));
+        var c4 = Compound.Create(((IEnumerable<Compound>)[c3]).Select(shape => ((IShape)shape).AsShape()));
         Assert.Equal(1, c4.ChildCount);
         var c5 = (Compound)(TopoUtil.UnwrapCompound(((Compound)c4), false));
         Assert.Equal(2, c5.ChildCount);
 
         // unwrap fully
-        var c0 = Compound.Make([b1]);
-        c1 = Compound.Make([c0]);
+        var c0 = Compound.Create(((IEnumerable<Solid>)[b1]).Select(shape => ((IShape)shape).AsShape()));
+        c1 = Compound.Create(((IEnumerable<Compound>)[c0]).Select(shape => ((IShape)shape).AsShape()));
         var result = (TopoUtil.UnwrapCompound(((Compound)c1), true));
         Check.Is<Solid>(result);
 
@@ -81,9 +81,9 @@ public class FunctionsTests
 /// </summary>
 public class MakeTopodsFaceFromWiresTests
 {
-    readonly Wire _outer = Wire.MakeRect(10, 10);
-    readonly Wire _inner = Wire.MakeCircle(0.5);
-    readonly Wire _openWire = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0)), Edge.MakeLine(new Point3D(5, 0, 0), new Point3D(5, 5, 0))]);
+    readonly Wire _outer = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / 2, 0))], closed: true).Value;
+    readonly Wire _inner = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.5)).Value]).Value;
+    readonly Wire _openWire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(5, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(5, 0, 0), new Point3D(5, 5, 0)).Value]).Value;
 
     [Fact]
     public void OpenOuterWire()
@@ -109,14 +109,14 @@ public class UnwrappedShapetypeTests
     [Fact]
     public void UniformCompound()
     {
-        var compound = Compound.Make([CompoundObjects.Box(1, 1, 1).SingleSolid(), CompoundObjects.Box(2, 2, 2).SingleSolid()]);
+        var compound = Compound.Create(((IEnumerable<Solid>)[CompoundObjects.Box(1, 1, 1).SingleSolid(), CompoundObjects.Box(2, 2, 2).SingleSolid()]).Select(shape => ((IShape)shape).AsShape()));
         Assert.Equal(ShapeKind.Solid, TopoUtil.UnwrappedShapeType(compound));
     }
 
     [Fact]
     public void MixedCompound()
     {
-        var compound = Compound.Make([CompoundObjects.Box(1, 1, 1).SingleSolid(), Edge.MakeLine(new Point3D(5, 0, 0), new Point3D(6, 0, 0))]);
+        var compound = Compound.Create([CompoundObjects.Box(1, 1, 1).SingleSolid(), global::Kerf.Construction.ShapeFactory.Line(new Point3D(5, 0, 0), new Point3D(6, 0, 0)).Value]);
         Assert.Equal(ShapeKind.Compound, TopoUtil.UnwrappedShapeType(compound));
     }
 }

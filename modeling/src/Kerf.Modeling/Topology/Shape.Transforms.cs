@@ -84,7 +84,7 @@ internal static class ShapeTransforms
     /// <summary>The shape with the matrix applied keeping every geometry type.</summary>
     internal static Shape TransformShape(Shape shape, GeneralTransform3D matrix) =>
         shape.TryAs(out Vertex vertex) && shape.IsVertex()
-            ? Vertex.Make(matrix * vertex.Point)
+            ? Vertex.VertexAt(matrix * vertex.Point)
             : Failures.Get(shape.Transformed(Rigid(matrix.ToTransform())), () => "transform").Shape;
 
     // The kernel's ToTransform takes a similarity given as a matrix since its decision 1931; keeping the geometry needs it rigid

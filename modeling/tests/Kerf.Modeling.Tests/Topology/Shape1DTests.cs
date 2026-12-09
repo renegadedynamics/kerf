@@ -19,38 +19,38 @@ public class Shape1DTests
     [Fact]
     public void PositionAt()
     {
-        Check.AlmostEqual(new Point3D(0.5, 0.5, 0.5), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).PositionAt(0.5), 5);
+        Check.AlmostEqual(new Point3D(0.5, 0.5, 0.5), global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).Value.PositionAt(0.5), 5);
         // Not sure what PARAMETER mode returns - but it's in the ballpark
-        var point = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).PositionAt(0.5, PositionMode.Parameter);
+        var point = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).Value.PositionAt(0.5, PositionMode.Parameter);
         Assert.All(Check.Of(point), v => Assert.True(v > 0.0 && v < 1.0));
 
-        var wire = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0))]);
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value]).Value;
         Check.AlmostEqual(new Point3D(3, 0, 0), wire.PositionAt(0.3), 5);
         Check.AlmostEqual(new Point3D(3, 0, 0), wire.PositionAt(3, PositionMode.Length), 5);
         Check.AlmostEqual(new Point3D(3, 0, 0), wire.SingleEdge().PositionAt(0.3), 5);
         Check.AlmostEqual(new Point3D(3, 0, 0), wire.SingleEdge().PositionAt(3, PositionMode.Length), 5);
 
-        var circleWire = Wire.Make([
-            Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)),
-            Edge.MakeCircle(1, startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(360)),
-        ]);
+        var circleWire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([
+            global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value,
+            global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(180), Angle.FromDegrees(360)).Value).Value,
+        ]).Value;
         var p1 = circleWire.PositionAt(Math.PI, PositionMode.Length);
         var p2 = circleWire.PositionAt(Math.PI / circleWire.Length);
         Check.AlmostEqual(new Point3D(-1, 0, 0), p1, 14);
         Check.AlmostEqual(new Point3D(-1, 0, 0), p2, 14);
         Check.AlmostEqual(p1, p2, 14);
 
-        var circleEdge = Edge.MakeCircle(1);
+        var circleEdge = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value;
         var p3 = circleEdge.PositionAt(Math.PI, PositionMode.Length);
         var p4 = circleEdge.PositionAt(Math.PI / circleEdge.Length);
         Check.AlmostEqual(new Point3D(-1, 0, 0), p3, 14);
         Check.AlmostEqual(new Point3D(-1, 0, 0), p4, 14);
         Check.AlmostEqual(p3, p4, 14);
 
-        var circle = Wire.Make([
-            Edge.MakeCircle(2, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)),
-            Edge.MakeCircle(2, startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(360)),
-        ]);
+        var circle = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([
+            global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 2), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value,
+            global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 2), Angle.FromDegrees(180), Angle.FromDegrees(360)).Value).Value,
+        ]).Value;
         Check.AlmostEqual(new Point3D(-2, 0, 0), circle.PositionAt(0.5), 5);
         Check.AlmostEqual(new Point3D(-2, 0, 0), circle.PositionAt(2 * Math.PI, PositionMode.Length), 5);
     }
@@ -58,7 +58,7 @@ public class Shape1DTests
     [Fact]
     public void PositionsWithDistances()
     {
-        var e = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1));
+        var e = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).Value;
         var distances = Enumerable.Range(0, 3).Select(i => i / 4.0);
         var pts = e.Positions(distances);
         for (int i = 0; i < pts.Count; i++)
@@ -69,7 +69,7 @@ public class Shape1DTests
     public void PositionsDeflectionLine()
     {
         // Deflection sampling on a straight line yields exactly 2 points
-        var e = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0));
+        var e = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value;
         var pts = e.Positions(deflection: 0.1);
 
         Assert.Equal(2, pts.Count);
@@ -81,7 +81,7 @@ public class Shape1DTests
     public void PositionsDeflectionCircle()
     {
         // Deflection on a C2 curve (circle) produces multiple points
-        var e = Edge.MakeCircle(5);
+        var e = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value;
 
         var pts = e.Positions(deflection: 0.1);
 
@@ -100,7 +100,7 @@ public class Shape1DTests
     public void PositionsDeflectionResolution()
     {
         // A smaller deflection tolerance produces more points
-        var e = Edge.MakeCircle(10);
+        var e = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value;
 
         var ptsCoarse = e.Positions(deflection: 0.5);
         var ptsFine = e.Positions(deflection: 0.05);
@@ -121,21 +121,21 @@ public class Shape1DTests
     [Fact]
     public void TangentAt()
     {
-        Check.AlmostEqual(new Vector3D(-1, 0, 0), Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)).TangentAt(1.0), 5);
-        var tangent = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)).TangentAt(0.0, PositionMode.Parameter);
+        Check.AlmostEqual(new Vector3D(-1, 0, 0), global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value.TangentAt(1.0), 5);
+        var tangent = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value.TangentAt(0.0, PositionMode.Parameter);
         Assert.All(Check.Of(tangent), v => Assert.InRange(v, 0.0, 1.0));
 
         Check.AlmostEqual(new Vector3D(-1, 0, 0),
-                          Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)).TangentAt(Math.PI / 2, PositionMode.Length), 5);
+                          global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value.TangentAt(Math.PI / 2, PositionMode.Length), 5);
     }
 
     [Fact]
     public void TangentAtPoint()
     {
-        var circle = Wire.Make([
-            Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180)),
-            Edge.MakeCircle(1, startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(360)),
-        ]);
+        var circle = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([
+            global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value,
+            global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(180), Angle.FromDegrees(360)).Value).Value,
+        ]).Value;
         var pntOnCircle = new Point3D(Math.Cos(Math.PI / 4), Math.Sin(Math.PI / 4), 0);
         var tan = circle.TangentAt(pntOnCircle);
         Check.AlmostEqual(new Vector3D(-Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), tan, 5);
@@ -144,7 +144,7 @@ public class Shape1DTests
     [Fact]
     public void TangentAtByLength()
     {
-        var circle = Edge.MakeCircle(1);
+        var circle = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value;
         var tan = circle.TangentAt(circle.Length * 0.5, PositionMode.Length);
         Check.AlmostEqual(new Vector3D(0, -1, 0), tan, 5);
     }
@@ -153,13 +153,12 @@ public class Shape1DTests
     public void Normal()
     {
         Check.AlmostEqual(new Vector3D(1, 0, 0),
-                          Edge.MakeCircle(1, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 0, 0)), startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(60)).Normal()!.Value, 5);
+                          global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 0, 0)), 1), Angle.FromDegrees(0), Angle.FromDegrees(60)).Value).Value.Normal()!.Value, 5);
         Check.AlmostEqual(new Vector3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0),
                           Edge.MakeEllipse(1, 0.5, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 1, 0)), startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)).Normal()!.Value, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1),
-                          Edge.MakeSpline([new Point3D(1, 0, 0), new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), new Point3D(0, 1, 0)],
-                                          tangents: [new Vector3D(0, 1, 0), new Vector3D(-1, 0, 0)]).Normal()!.Value, 5);
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1));
+                          new Spline([new Point3D(1, 0, 0), new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), new Point3D(0, 1, 0)], [new Vector3D(0, 1, 0), new Vector3D(-1, 0, 0)]).Edge.Normal()!.Value, 5);
+        var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).Value;
         // A line lies in no single plane: no normal, null rather than a throw; an empty edge is still misuse
         Assert.Null(line.Normal());
         line = default(Edge);
@@ -169,7 +168,7 @@ public class Shape1DTests
     [Fact]
     public void Center()
     {
-        var c = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
+        var c = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value;
         Check.AlmostEqual(new Point3D(0, 1, 0), c.Center(), 5);
         Check.AlmostEqual(new Point3D(0, 0.6366197723675814, 0), c.Center(CenterOf.Mass)!.Value, 5);
         Check.AlmostEqual(new Point3D(0, 0.5, 0), c.Center(CenterOf.BoundingBox)!.Value, 5);
@@ -180,11 +179,11 @@ public class Shape1DTests
     [Fact]
     public void LocationAt()
     {
-        var loc = Edge.MakeCircle(1).PlacementAt(0.25);
+        var loc = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.PlacementAt(0.25);
         Check.AlmostEqual(new Point3D(0, 1, 0), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, -90, -90), loc.Orientation, 5);
 
-        loc = Edge.MakeCircle(1).PlacementAt(Math.PI / 2, PositionMode.Length);
+        loc = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.PlacementAt(Math.PI / 2, PositionMode.Length);
         Check.AlmostEqual(new Point3D(0, 1, 0), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, -90, -90), loc.Orientation, 5);
 
@@ -218,7 +217,7 @@ public class Shape1DTests
     [Fact]
     public void Locations()
     {
-        var locs = Edge.MakeCircle(1).Placements(Enumerable.Range(0, 4).Select(i => i / 4.0));
+        var locs = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.Placements(Enumerable.Range(0, 4).Select(i => i / 4.0));
         Check.AlmostEqual(new Point3D(1, 0, 0), locs[0].Origin, 5);
         Check.AlmostEqual(new Vector3D(-90, 0, -180), locs[0].Orientation, 5);
         Check.AlmostEqual(new Point3D(0, 1, 0), locs[1].Origin, 5);
@@ -233,7 +232,7 @@ public class Shape1DTests
     public void LocationsDeflectionEdge()
     {
         // Deflection locations on a circle sit on it, framed by its tangent and normal
-        var circle = Edge.MakeCircle(10);
+        var circle = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value;
         var locs = circle.Placements(deflection: 0.1);
         var pts = circle.Positions(deflection: 0.1);
         Assert.Equal(pts.Count, locs.Count);
@@ -252,8 +251,8 @@ public class Shape1DTests
         // A wire of many edges is located in one pass over its composite curve
         const double radius = 10;
         const int edgeCount = 64;
-        var wire = Wire.Make(Enumerable.Range(0, edgeCount)
-            .Select(i => CurveObjects.CenterArc(new Point3D(0, 0, 0), radius, 360.0 * i / edgeCount, 360.0 / edgeCount)));
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(Enumerable.Range(0, edgeCount)
+            .Select(i => CurveObjects.CenterArc(new Point3D(0, 0, 0), radius, 360.0 * i / edgeCount, 360.0 / edgeCount))).Value;
         var locs = wire.Placements(deflection: 0.1);
         Assert.Equal(wire.Positions(deflection: 0.1).Count, locs.Count);
         Assert.True(locs.Count > edgeCount);
@@ -282,7 +281,7 @@ public class Shape1DTests
     [Fact]
     public void LocationsDeflectionXDir()
     {
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0));
+        var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value;
         var locs = line.Placements(deflection: 0.1, xDirection: new Vector3D(0, 1, 0));
         Assert.Equal(2, locs.Count);
         Check.AlmostEqual(new Point3D(0, 0, 0), locs[0].Origin, 5);
@@ -299,7 +298,7 @@ public class Shape1DTests
     public void LocationsDeflectionReversed()
     {
         // A reversed edge is framed as LocationAt frames it
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(4, 0, 0)).Reversed();
+        var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(4, 0, 0)).Value.Reversed();
         var locs = line.Placements(deflection: 0.1);
         Assert.Equal(2, locs.Count);
         var (first, last) = (locs[0], locs[1]);
@@ -351,8 +350,8 @@ public class Shape1DTests
     [Fact]
     public void Project()
     {
-        var target = Face.MakeRect(10, 10, Frame3D.XY.Rotated(Angle.FromDegrees(0), Angle.FromDegrees(45), Angle.FromDegrees(0)));
-        var circle = Edge.MakeCircle(1).Located(Placement.At(new Point3D(0, 0, 10)));
+        var target = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY.Rotated(Angle.FromDegrees(0), Angle.FromDegrees(45), Angle.FromDegrees(0))))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
+        var circle = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.Located(Placement.At(new Point3D(0, 0, 10)));
         var ellipse = circle.Project(target, new Vector3D(0, 0, -1))[0];
         var bbox = ellipse.BoxWithWarnings();
         Check.AlmostEqual(new Point3D(-1, -1, -1), bbox.Minimum, 5);
@@ -364,7 +363,7 @@ public class Shape1DTests
     [Fact]
     public void Project2()
     {
-        var target = Solid.MakeCylinder(1, 10, Frame3D.At(new Point3D(0, 0, -5))).Faces().WhereNot(GeometryKind.Plane)[0];
+        var target = global::Kerf.Construction.Primitives.Cylinder(1, 10, Frame3D.At(new Point3D(0, 0, -5))).Value.Shape.Faces().WhereNot(GeometryKind.Plane)[0];
         var square = Wire.MakeRect(1, 1, Frame3D.YZ).Located(Placement.At(new Point3D(10, 0, 0)));
         var projections = square.Project(target, direction: new Vector3D(-1, 0, 0), closest: false);
         Assert.Equal(2, projections.Count);
@@ -373,8 +372,8 @@ public class Shape1DTests
     [Fact]
     public void IsForward()
     {
-        var plate = Solid.MakeBox(10, 10, 1, Frame3D.At(new Point3D(-5, -5, -0.5)))
-                    - Solid.MakeCylinder(1, 1, Frame3D.At(new Point3D(0, 0, -0.5)));
+        var plate = global::Kerf.Construction.Primitives.Box(10, 10, 1, Frame3D.At(new Point3D(-5, -5, -0.5))).Value.Shape
+                    - global::Kerf.Construction.Primitives.Cylinder(1, 1, Frame3D.At(new Point3D(0, 0, -0.5))).Value.Shape;
         var holeEdges = plate.Edges().Where(GeometryKind.Circle);
         Assert.True(holeEdges.OrderBy(Axis3D.ZAxis).Last().IsForward);
         Assert.False(holeEdges.OrderBy(Axis3D.ZAxis)[0].IsForward);
@@ -385,7 +384,7 @@ public class Shape1DTests
     [Fact]
     public void Offset2D()
     {
-        var baseWire = Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], close: false);
+        var baseWire = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], closed: false).Value;
         var corner = baseWire.Vertices().GroupBy(Axis3D.YAxis)[0].OrderBy(Axis3D.XAxis)[^1];
         baseWire = baseWire.Fillet2D(0.4, [corner]);
         var offsetWire = baseWire.Offset2D(0.1, side: Side.Left);
@@ -399,7 +398,7 @@ public class Shape1DTests
     [Fact]
     public void EdgesTopoParent()
     {
-        var phoneCasePlan = Face.MakeRect(80, 150) - Face.MakeRect(25, 25, Frame3D.At(new Point3D(-20, 55, 0)));
+        var phoneCasePlan = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-80 * 0.5, 80 * 0.5), new Interval(-150 * 0.5, 150 * 0.5)), checkResult: true).Value - global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(-20, 55, 0))))), (new Interval(-25 * 0.5, 25 * 0.5), new Interval(-25 * 0.5, 25 * 0.5)), checkResult: true).Value;
         var phoneCase = Ops.Extrude(phoneCasePlan, 2).Value;
         var windowEdges = phoneCase.Faces().OrderBy(Axis3D.ZAxis)[^1].InnerWires()[0].Edges();
         var phoneCaseF = Ops.Fillet(phoneCase, windowEdges, 1).Value;
@@ -460,16 +459,16 @@ public class Shape1DTests
     public void Offset2DStraightLine()
     {
         // Issue #604: a straight line is offset in the plane it was made on
-        var onXz = Frame3D.XZ * Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 10, 0));
+        var onXz = Frame3D.XZ * global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 10, 0)).Value;
         var around = onXz.Offset2D(1);
         Check.AlmostEqual(2 * Math.Sqrt(200) + 2 * Math.PI, around.Length, 5);
         Check.AlmostEqual(0, around.BoxWithWarnings().Size.Y, 5);
 
-        var left = (Frame3D.XZ * Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0))).Offset2D(1, side: Side.Left, closed: false);
+        var left = (Frame3D.XZ * global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value).Offset2D(1, side: Side.Left, closed: false);
         Check.AlmostEqual(new Point3D(5, 0, 1), left.PositionAt(0.5), 5);
 
         // a line with nothing to say which plane it is in takes one
-        var inSpace = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 10));
+        var inSpace = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 10)).Value;
         var given = inSpace.Offset2D(1, frame: Frame3D.XZ);
         Check.AlmostEqual(0, given.BoxWithWarnings().Size.Y, 5);
         // without one the kernel picks the plane, as it always has
@@ -484,37 +483,37 @@ public class Shape1DTests
     public void CommonPlane()
     {
         // Straight and circular lines
-        var l = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0));
-        var c = Edge.MakeCircle(2, Frame3D.XZ, Angle.FromDegrees(-90), Angle.FromDegrees(90));
+        var l = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(5, 0, 0)).Value;
+        var c = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XZ, 2), Angle.FromDegrees(-90), Angle.FromDegrees(90)).Value).Value;
         var common = l.CommonPlane(c)!.Value;
         Check.AlmostEqual(0, common.ZDirection.X, 5);
         Check.AlmostEqual(1, Math.Abs(common.ZDirection.Y), 5);   // the direction isn't known
         Check.AlmostEqual(0, common.ZDirection.Z, 5);
 
         // Co-axial straight lines
-        var l1 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0));
-        var l2 = Edge.MakeLine(new Point3D(0.25, 0.25, 0), new Point3D(0.75, 0.75, 0));
+        var l1 = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 1, 0)).Value;
+        var l2 = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0.25, 0.25, 0), new Point3D(0.75, 0.75, 0)).Value;
         common = l1.CommonPlane(l2)!.Value;
         // the z_dir isn't know
         Check.AlmostEqual(0, common.XDirection.Z, 5);
 
         // Parallel lines
-        l1 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        l2 = Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(1, 1, 0));
+        l1 = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
+        l2 = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 1, 0), new Point3D(1, 1, 0)).Value;
         common = l1.CommonPlane(l2)!.Value;
         Check.AlmostEqual(0, common.ZDirection.X, 5);
         Check.AlmostEqual(0, common.ZDirection.Y, 5);
         Check.AlmostEqual(1, Math.Abs(common.ZDirection.Z), 5);   // the direction isn't known
 
         // Many lines
-        var edges = Wire.MakeRect(10, 10).Edges();
+        var edges = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / 2, 0))], closed: true).Value.Edges();
         common = edges[0].CommonPlane(edges[1..])!.Value;
         Check.AlmostEqual(0, common.ZDirection.X, 5);
         Check.AlmostEqual(0, common.ZDirection.Y, 5);
         Check.AlmostEqual(1, Math.Abs(common.ZDirection.Z), 5);   // the direction isn't known
 
         // Wire and Edges
-        var circle = Wire.MakeCircle(1, Frame3D.YZ);
+        var circle = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.YZ, 1)).Value]).Value;
         var lines = Wire.MakeRect(2, 2, Frame3D.YZ).Edges();
         common = circle.CommonPlane(lines)!.Value;
         Check.AlmostEqual(1, Math.Abs(common.ZDirection.X), 5);   // the direction isn't known
@@ -525,21 +524,21 @@ public class Shape1DTests
     [Fact]
     public void EdgeVolume()
     {
-        var edge = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0));
+        var edge = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 1, 0)).Value;
         Check.AlmostEqual(0, edge.Volume, 5);
     }
 
     [Fact]
     public void WireVolume()
     {
-        var wire = Wire.MakeRect(1, 1);
+        var wire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value;
         Check.AlmostEqual(0, wire.Volume, 5);
     }
 
     [Fact]
     public void Edges()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var topX = box.Faces().OrderBy(Axis3D.ZAxis).Last().Edges().OrderBy(Axis3D.XAxis).Last();
         Check.Same(box, box.Edges().Origin!);
         Check.Is<Edge>(topX);
@@ -551,7 +550,7 @@ public class Shape1DTests
     {
         // An extracted shape records the whole route it was selected by, so an edge knows the face it was picked off
         // as well as the solid
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var face = box.Faces().OrderBy(Axis3D.XAxis).Last();
         var edges = face.Edges().OrderBy(Axis3D.YAxis);
         Check.Same(face, edges.Origin!);
@@ -564,9 +563,9 @@ public class Shape1DTests
     [Fact]
     public void IsClosed()
     {
-        Assert.True(Edge.MakeCircle(1).IsClosed);
-        Assert.True(Face.MakeRect(1, 1).OuterWire().Value.IsClosed);
-        Assert.False(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).IsClosed);
+        Assert.True(global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.IsClosed);
+        Assert.True(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.OuterWire().Value.IsClosed);
+        Assert.False(global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.IsClosed);
         var e = default(Edge);
         Assert.Throws<InvalidOperationException>(() => e.IsClosed);
     }
@@ -574,7 +573,7 @@ public class Shape1DTests
     [Fact]
     public void Add()
     {
-        var e = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
+        var e = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
         var ePlus = e + Array.Empty<Shape>();
         Assert.True(e.IsSame(ePlus.Edges()[0]));
         Assert.Throws<ArgumentNullException>(() => e + (ModelShape)null!);
@@ -582,7 +581,7 @@ public class Shape1DTests
 
     [Fact]
     public void DerivativeAt() =>
-        Check.AlmostEqual(new Vector3D(0, 0, 0), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).DerivativeAt(new Point3D(0, 0, 0), 2), 5);
+        Check.AlmostEqual(new Vector3D(0, 0, 0), global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.DerivativeAt(new Point3D(0, 0, 0), 2), 5);
 
     [Fact]
     public void Split()
@@ -592,7 +591,7 @@ public class Shape1DTests
         var (top, bottom) = default(Edge).SplitBoth(Frame3D.XZ.Offset(0.5));
         Assert.True(top.Count == 0 && bottom.Count == 0);
         Assert.Empty(default(Edge).Split(Frame3D.XZ.Offset(0.5), Keep.All));
-        var e = Assert.Throws<ArgumentException>(() => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Split(default(Face)));
+        var e = Assert.Throws<ArgumentException>(() => global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.Split(default(Face)));
         Assert.Contains("empty tool", e.Message);
     }
 
@@ -600,7 +599,7 @@ public class Shape1DTests
     public void Extrude()
     {
         var pnt = default(Vertex);
-        Assert.Throws<ArgumentException>(() => Edge.Extrude(pnt, new Vector3D(0, 0, 1)));
+        Assert.Throws<ArgumentException>(() => (Edge)global::Kerf.Construction.Sweeps.Extrude(pnt, new Vector3D(0, 0, 1)).Value.Shape);
     }
 }
 
@@ -655,7 +654,7 @@ public class CurvatureCombTests
     public void LineNearZeroTeethAndCount()
     {
         // Straight segment in XY: curvature is 0 everywhere
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0));
+        var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value;
 
         var comb = line.CurvatureComb(count: 25, maxToothSize: 3.0);
 

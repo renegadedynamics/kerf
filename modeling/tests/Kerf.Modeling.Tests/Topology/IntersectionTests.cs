@@ -16,13 +16,13 @@ using Kerf.Modeling;
 /// <summary>build123d's objects, made with the direct API.</summary>
 file static class B
 {
-    public static Solid Box(double l, double w, double h) => Solid.MakeBox(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2)));
-    public static Solid BoxMin(double l, double w, double h) => Solid.MakeBox(l, w, h);
-    public static Solid Cylinder(double r, double h) => Solid.MakeCylinder(r, h, Frame3D.At(new Point3D(0, 0, -h / 2)));
-    public static Solid Sphere(double r) => Solid.MakeSphere(r);
-    public static Face Rectangle(double w, double h) => Face.MakeRect(w, h);
-    public static Face Circle(double r) => Face.Make(Wire.MakeCircle(r));
-    public static Edge Line(Point3D a, Point3D b) => Edge.MakeLine(a, b);
+    public static Solid Box(double l, double w, double h) => global::Kerf.Construction.Primitives.Box(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2))).Value.Shape;
+    public static Solid BoxMin(double l, double w, double h) => global::Kerf.Construction.Primitives.Box(l, w, h).Value.Shape;
+    public static Solid Cylinder(double r, double h) => global::Kerf.Construction.Primitives.Cylinder(r, h, Frame3D.At(new Point3D(0, 0, -h / 2))).Value.Shape;
+    public static Solid Sphere(double r) => global::Kerf.Construction.Primitives.Sphere(r).Value.Shape;
+    public static Face Rectangle(double w, double h) => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-w * 0.5, w * 0.5), new Interval(-h * 0.5, h * 0.5)), checkResult: true).Value;
+    public static Face Circle(double r) => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, r)).Value]).Value).Value;
+    public static Edge Line(Point3D a, Point3D b) => global::Kerf.Construction.ShapeFactory.Line(a, b).Value;
 
     /// <summary>CenterArc(center, radius, start_angle, arc_size) for a positive arc size.</summary>
     public static Edge CenterArc(Vector3D center, double radius, double startAngle, double arcSize)
@@ -31,7 +31,7 @@ file static class B
         var endAngle = startAngle + normalized;
         if (normalized == 360.0)
             startAngle = endAngle;
-        return Edge.MakeCircle(radius, Frame3D.At(center.ToPoint()), Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle));
+        return global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.At(center.ToPoint()), radius), Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle)).Value).Value;
     }
 
     /// <summary>RadiusArc(start, end, radius, short_sagitta), through SagittaArc and ThreePointArc as in build123d.</summary>
@@ -45,7 +45,7 @@ file static class B
             sagitta = -sagitta;
         var midPoint = ((end.ToVector() + start.ToVector()) * 0.5).ToPoint();
         var sagittaVector = ((end - start).Normalized() * Math.Abs(sagitta)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(sagitta > 0 ? 90 : -90));
-        return Edge.MakeThreePointArc(start, midPoint + sagittaVector, end);
+        return new ThreePointArc(start, midPoint + sagittaVector, end).Edge;
     }
 
     /// <summary>EllipticalCenterArc(center, x_radius, y_radius, start_angle, arc_size=…) for a positive arc size.</summary>
@@ -235,8 +235,8 @@ public class IntersectionTests
 
     // ---- 0D shapes ----
 
-    static readonly Vertex Vt1 = Vertex.Make(2, 0, 0);
-    static readonly Vertex Vt2 = Vertex.Make(2, 0, 5);
+    static readonly Vertex Vt1 = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(2, 0, 0));
+    static readonly Vertex Vt2 = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(2, 0, 5));
 
     static readonly Case[] Shape0dMatrix =
     [
@@ -269,9 +269,9 @@ public class IntersectionTests
     static readonly Edge Ed4 = B.CenterArc(new Vector3D(3, 1, 0), 2, 0, 360);
     static readonly Edge Ed5 = B.CenterArc(new Vector3D(3, 1, 0), 5, 0, 360);
 
-    static readonly Edge Ed6 = Edge.MakeLine(new Point3D(0, -1, 0), new Point3D(2, 1, 0));
-    static readonly Edge Ed7 = Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(2, -1, 0));
-    static readonly Edge Ed8 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(2, 0, 0));
+    static readonly Edge Ed6 = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, -1, 0), new Point3D(2, 1, 0)).Value;
+    static readonly Edge Ed7 = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 1, 0), new Point3D(2, -1, 0)).Value;
+    static readonly Edge Ed8 = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(2, 0, 0)).Value;
 
     static readonly Wire Wi1 = B.WireOf(B.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), B.RadiusArc(new Point3D(1, 0, 0), new Point3D(3, 1.5, 0), 2));
     static readonly Wire Wi2 = Check.Is<Wire>(Wi1 + B.Line(new Point3D(3, 1.5, 0), new Point3D(3, -1, 0)));
@@ -334,24 +334,22 @@ public class IntersectionTests
     static readonly Face Fc5 = Placement.Translation(2.5, 2.5, 2.5) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90)) * B.Rectangle(5, 5);
     static readonly Face Fc6 = Placement.Translation(2.5, 2.5) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(45), EulerSequence.ExtrinsicXYZ) * B.Rectangle(5, 5);
     static readonly Face Fc7 = (Placement.Rotation(Angle.FromDegrees(90)) * B.Cylinder(2, 4)).Faces().Where(GeometryKind.Cylinder)[0];
-    static readonly Face Fc8 = Face.Make(Wire.MakePolygon(
-        [new Point3D(-1.5, 1, 1), new Point3D(-1.5, -1, 1), new Point3D(3.5, -1, -1), new Point3D(3.5, 1, -1), new Point3D(-1.5, 1, 1)], close: false));   // make_face(Polyline(…))
+    static readonly Face Fc8 = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(-1.5, 1, 1), new Point3D(-1.5, -1, 1), new Point3D(3.5, -1, -1), new Point3D(3.5, 1, -1), new Point3D(-1.5, 1, 1)], closed: false).Value).Value;   // make_face(Polyline(…))
     static readonly Face Fc9 = Placement.Translation(-2) * Fc8.Mirrored(Frame3D.XY);
 
     static readonly Face Fc11 = B.Rectangle(4, 4);
     // sweep(Rot(90) * CenterArc((0, 0), 2, 0, 180), Line((0, 2), (0, -2))): the faces of the swept shell, cleaned
-    static readonly Shell Fc22 = Shell.Sweep(Placement.Rotation(Angle.FromDegrees(90)) * B.CenterArc(new Vector3D(0, 0, 0), 2, 0, 180), Wire.Make(B.Line(new Point3D(0, 2, 0), new Point3D(0, -2, 0)))).Clean();
-    static readonly Shell Sh1 = Shell.Make([Placement.Translation(-4) * Fc11, .. Fc22.Faces()]);
+    static readonly Shell Fc22 = Shell.Sweep(Placement.Rotation(Angle.FromDegrees(90)) * B.CenterArc(new Vector3D(0, 0, 0), 2, 0, 180), global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([B.Line(new Point3D(0, 2, 0), new Point3D(0, -2, 0))]).Value).Clean();
+    static readonly Shell Sh1 = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[Placement.Translation(-4) * Fc11, .. Fc22.Faces()]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
     static readonly Shell Sh2 = Placement.Translation(z: 1) * Sh1;
-    static readonly Shell Sh3 = Shell.Make([Placement.Translation(-4) * Fc11, .. Fc22.Faces(), Placement.Translation(2, 0, -2) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90)) * Fc11]);
-    static readonly Shell Sh4 = Shell.Make([Placement.Translation(-4) * Fc11, .. Fc22.Faces(), Placement.Translation(4) * Fc11]);
-    static readonly Shell Sh5 = Placement.Translation(z: 1) * Shell.Make(
-        [Placement.Translation(-2, 0, -2) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(-90)) * Fc11, .. Fc22.Faces(), Placement.Translation(2, 0, -2) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90)) * Fc11]);
+    static readonly Shell Sh3 = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[Placement.Translation(-4) * Fc11, .. Fc22.Faces(), Placement.Translation(2, 0, -2) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90)) * Fc11]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+    static readonly Shell Sh4 = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[Placement.Translation(-4) * Fc11, .. Fc22.Faces(), Placement.Translation(4) * Fc11]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+    static readonly Shell Sh5 = Placement.Translation(z: 1) * ((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[Placement.Translation(-2, 0, -2) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(-90)) * Fc11, .. Fc22.Faces(), Placement.Translation(2, 0, -2) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90)) * Fc11]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape);
     static readonly Shell Sh6 = B.Box(2, 2, 2).SingleShell();
 
     // Shell tangent touch objects (half spheres)
     static readonly Shape HalfSphereSolid = B.Sphere(1) & Placement.Translation(0, 0, 0.5) * B.Box(3, 3, 2);
-    static readonly Shell Sh7 = Shell.Make(HalfSphereSolid.Faces());
+    static readonly Shell Sh7 = (Shell)global::Kerf.Healing.HealingOperations.Sew(HalfSphereSolid.Faces().Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
     static readonly Shell Sh8 = Placement.Translation(2, 0, 0) * Sh7;   // tangent at (1, 0, 0)
     static readonly Face Fc10 = Placement.Translation(1, 0, 0) * (Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * B.Rectangle(2, 2));   // tangent to the sphere at x=1
 
@@ -431,7 +429,7 @@ public class IntersectionTests
 
     static readonly Edge L1 = Sl3.Faces().OrderBy(Axis3D.ZAxis).Last().Edges()[0].Trim(0.3, 0.4);
     static readonly Edge L2 = L1.Trim(2, 3);
-    static readonly Wire Wi7 = Wire.Make([L1, L2, B.RadiusArc(L1.PositionAt(1), L2.PositionAt(0), 1, shortSagitta: false)]);
+    static readonly Wire Wi7 = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([L1, L2, B.RadiusArc(L1.PositionAt(1), L2.PositionAt(0), 1, shortSagitta: false)]).Value;
 
     static readonly Case[] Shape3dMatrix =
     [
@@ -520,12 +518,12 @@ public class IntersectionTests
 
     // ---- Compounds ----
 
-    static readonly Compound Cp1 = Compound.Make(B.Grid2(5, Vertex.Make(0, 0, 0)));
-    static readonly Compound Cp2 = Compound.Make(B.Grid2(5, B.Line(new Point3D(0, -1, 0), new Point3D(0, 1, 0))));
-    static readonly Compound Cp3 = Compound.Make(B.Grid2(5, B.Rectangle(2, 2)));
-    static readonly Compound Cp4 = Compound.Make(B.Grid2(5, B.Box(2, 2, 2)));
-    static readonly Compound Cp5 = Compound.Make([Fc8, Fc9]);
-    static readonly Compound Cp6 = Compound.Make(B.Grid2(4, B.Rectangle(2, 2)));
+    static readonly Compound Cp1 = Compound.Create(B.Grid2(5, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0))));
+    static readonly Compound Cp2 = Compound.Create(B.Grid2(5, B.Line(new Point3D(0, -1, 0), new Point3D(0, 1, 0))));
+    static readonly Compound Cp3 = Compound.Create(B.Grid2(5, B.Rectangle(2, 2)));
+    static readonly Compound Cp4 = Compound.Create(B.Grid2(5, B.Box(2, 2, 2)));
+    static readonly Compound Cp5 = Compound.Create(((IEnumerable<Face>)[Fc8, Fc9]).Select(shape => ((IShape)shape).AsShape()));
+    static readonly Compound Cp6 = Compound.Create(B.Grid2(4, B.Rectangle(2, 2)));
 
     static readonly Shape Cv1 = new Curve() + new Shape[] { Ed1, Ed2, Ed3 };
     static readonly Shape Sk1 = new Sketch() + new Shape[] { Fc1, Fc2, Fc3 };
@@ -585,12 +583,12 @@ public class IntersectionTests
     public void CompoundIntersectionWithLocatedVertexChildren()
     {
         // Intersection must not apply an extracted vertex's location twice
-        var vertex = Vertex.Make(0, 0, 0);
-        var extractedVertex = Compound.Make(B.Grid2(5, vertex)).ElementsOfType<Vertex>()[0];
+        var vertex = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0));
+        var extractedVertex = Compound.Create(B.Grid2(5, vertex)).ElementsOfType<Vertex>()[0];
         Assert.Equal(-2.5, extractedVertex.X);
         Assert.Equal(-2.5, Check.LocationOf(extractedVertex).Origin.X);
 
-        var result = new Assembly([Solid.MakeBox(1, 1, 1).Moved(Placement.Translation(-2.5, 0, 0))])
+        var result = new Assembly([global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Moved(Placement.Translation(-2.5, 0, 0))])
             .Intersect(new Assembly([extractedVertex]));
         Check.Is<Vertex>(Assert.Single(result));
     }
@@ -599,14 +597,14 @@ public class IntersectionTests
     public void CompoundIntersectionAfterMovingParent()
     {
         // Intersection uses a compound child's pose after moving its parent
-        var assembly = new Assembly([Solid.MakeBox(1, 1, 1)]);
+        var assembly = new Assembly([global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape]);
         var movedAssembly = assembly.Moved(Placement.At(new Point3D(10, 0, 0)));
         Assert.Equal(10, movedAssembly.Bounds().Minimum.X);
         Assert.Equal(0, movedAssembly.Children[0].Bounds().Minimum.X);
 
-        var probe = Solid.MakeBox(1, 1, 1).Moved(Placement.At(new Point3D(10, 0, 0)));
+        var probe = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Moved(Placement.At(new Point3D(10, 0, 0)));
         Assert.NotEmpty(movedAssembly.Intersect(probe));
-        Assert.Empty(movedAssembly.Intersect(Solid.MakeBox(1, 1, 1)));
+        Assert.Empty(movedAssembly.Intersect(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape));
     }
 
     [Fact]
@@ -684,9 +682,9 @@ public class IntersectionTests
     static readonly Edge Ln = B.Line(new Point3D(-20, 0, 0), new Point3D(20, 0, 0));   // Line(-20, 20)
     static readonly Face Fa = B.Rectangle(10, 10);
     static readonly Face Fb = Frame3D.XZ * Fa;
-    static readonly Edge Ie1 = Edge.MakeLine(new Point3D(-1, 0, 0), new Point3D(1, 0, 0));
-    static readonly Wire Iw1 = Wire.MakeCircle(0.5);
-    static readonly Face If1 = Face.Make(Wire.MakeCircle(0.5));
+    static readonly Edge Ie1 = global::Kerf.Construction.ShapeFactory.Line(new Point3D(-1, 0, 0), new Point3D(1, 0, 0)).Value;
+    static readonly Wire Iw1 = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.5)).Value]).Value;
+    static readonly Face If1 = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.5)).Value]).Value).Value;
 
     static readonly Case[] IssuesMatrix =
     [
@@ -713,35 +711,35 @@ public class TouchMethodTests
     [Fact]
     public void SolidVertexTouchOnFace()
     {
-        var result = B.Box(2, 2, 2).Touch(Vertex.Make(0, 0, 1));
+        var result = B.Box(2, 2, 2).Touch(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 1)));
         Check.Is<Vertex>(Assert.Single(result));
     }
 
     [Fact]
     public void SolidVertexTouchOnEdge()
     {
-        var result = B.Box(2, 2, 2).Touch(Vertex.Make(1, 0, 1));
+        var result = B.Box(2, 2, 2).Touch(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 0, 1)));
         Check.Is<Vertex>(Assert.Single(result));
     }
 
     [Fact]
     public void SolidVertexTouchOnCorner()
     {
-        var result = B.Box(2, 2, 2).Touch(Vertex.Make(1, 1, 1));
+        var result = B.Box(2, 2, 2).Touch(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 1, 1)));
         Check.Is<Vertex>(Assert.Single(result));
     }
 
     [Fact]
-    public void SolidVertexTouchNotTouching() => Assert.Empty(B.Box(2, 2, 2).Touch(Vertex.Make(5, 5, 5)));
+    public void SolidVertexTouchNotTouching() => Assert.Empty(B.Box(2, 2, 2).Touch(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(5, 5, 5))));
 
     [Fact]
-    public void SolidVertexTouchInside() => Assert.Empty(B.Box(2, 2, 2).Touch(Vertex.Make(0, 0, 0)));   // inside isn't a touch
+    public void SolidVertexTouchInside() => Assert.Empty(B.Box(2, 2, 2).Touch(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0))));   // inside isn't a touch
 
     [Fact]
     public void ShellTangentTouch()
     {
-        var shell = Shell.Make([B.Sphere(1).Faces()[0]]);
-        var tangentFace = Face.FromPlane(Frame3D.XY.Offset(-1));
+        var shell = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[B.Sphere(1).Faces()[0]]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+        var tangentFace = global::Kerf.Construction.ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(Frame3D.XY.Offset(-1)))).Value;
         var result = shell.Touch(tangentFace);
         Assert.NotEmpty(result);
         Assert.NotEmpty(result.OfType<Vertex>());
@@ -774,8 +772,8 @@ public class ShapeListExpandTests
     [Fact]
     public void ExpandNestedCompound()
     {
-        var inner = Compound.Make([B.Box(1, 1, 1), Placement.Translation(3, 0, 0) * B.Box(1, 1, 1)]);
-        var outer = Compound.Make([inner, Placement.Translation(0, 3, 0) * B.Box(1, 1, 1)]);
+        var inner = Compound.Create(((IEnumerable<Solid>)[B.Box(1, 1, 1), Placement.Translation(3, 0, 0) * B.Box(1, 1, 1)]).Select(shape => ((IShape)shape).AsShape()));
+        var outer = Compound.Create([inner, Placement.Translation(0, 3, 0) * B.Box(1, 1, 1)]);
         var expanded = new ShapeList<Shape>([outer]).Expand();
         Assert.Equal(3, expanded.OfType<Solid>().Count());
     }
@@ -805,7 +803,7 @@ public class ShapeListExpandTests
         // Without Python's Vector: a ShapeList holds only shapes
         var wire = B.Rectangle(2, 2).SingleWire();
         var solid = B.Box(1, 1, 1);
-        var compound = Compound.Make([Placement.Translation(5, 0, 0) * B.Box(1, 1, 1)]);
+        var compound = Compound.Create(((IEnumerable<Solid>)[Placement.Translation(5, 0, 0) * B.Box(1, 1, 1)]).Select(shape => ((IShape)shape).AsShape()));
         var expanded = new ShapeList<Shape>([wire, solid, compound]).Expand();
         Assert.Equal(4, expanded.OfType<Edge>().Count());
         Assert.Equal(2, expanded.OfType<Solid>().Count());   // the original and the one from the compound
@@ -815,7 +813,7 @@ public class ShapeListExpandTests
 /// <summary>Shell tangent touches, which find the face of a shell holding the contact point.</summary>
 public class ShellTangentTouchCoverageTests
 {
-    static Shell HalfSphere() => Shell.Make((B.Sphere(1) & Placement.Translation(0, 0, 0.5) * B.Box(3, 3, 2)).Faces());
+    static Shell HalfSphere() => (Shell)global::Kerf.Healing.HealingOperations.Sew((B.Sphere(1) & Placement.Translation(0, 0, 0.5) * B.Box(3, 3, 2)).Faces().Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
 
     [Fact]
     public void ShellSelfTangentTouchMultipleFaces()
@@ -839,7 +837,7 @@ public class ShellTangentTouchCoverageTests
     public void ShellShellTangentTouchMultipleFaces()
     {
         var shell1 = HalfSphere();
-        var shell2 = Shell.Make((Placement.Translation(2, 0, 0) * (B.Sphere(1) & Placement.Translation(0, 0, 0.5) * B.Box(3, 3, 2))).Faces());
+        var shell2 = (Shell)global::Kerf.Healing.HealingOperations.Sew((Placement.Translation(2, 0, 0) * (B.Sphere(1) & Placement.Translation(0, 0, 0.5) * B.Box(3, 3, 2))).Faces().Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
         var result = shell1.Touch(shell2);
         Assert.NotEmpty(result);
         Assert.NotEmpty(result.OfType<Vertex>());
@@ -858,7 +856,7 @@ public class ShellTangentTouchCoverageTests
     [Fact]
     public void InteriorTangentContactShellFace()
     {
-        var shell = Shell.Make(B.Sphere(2).Faces());
+        var shell = (Shell)global::Kerf.Healing.HealingOperations.Sew(B.Sphere(2).Faces().Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
         var result = shell.Touch(SmallTangentFace());
         Assert.NotEmpty(result);
         Assert.NotEmpty(result.OfType<Vertex>());
@@ -867,7 +865,7 @@ public class ShellTangentTouchCoverageTests
     [Fact]
     public void InteriorTangentContactFaceShell()
     {
-        var shell = Shell.Make(B.Sphere(2).Faces());
+        var shell = (Shell)global::Kerf.Healing.HealingOperations.Sew(B.Sphere(2).Faces().Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
         var result = SmallTangentFace().Touch(shell);
         Assert.NotEmpty(result);
         Assert.NotEmpty(result.OfType<Vertex>());
@@ -880,14 +878,14 @@ public class SolidEdgeTangentTouchTests
     [Fact]
     public void EdgeTangentToCylinder()
     {
-        var tangentEdge = Edge.MakeLine(new Point3D(1, -2, 1), new Point3D(1, 2, 1));
+        var tangentEdge = global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, -2, 1), new Point3D(1, 2, 1)).Value;
         Assert.NotEmpty(B.Cylinder(1, 2).Touch(tangentEdge).OfType<Vertex>());
     }
 
     [Fact]
     public void EdgeTangentToSphere()
     {
-        var tangentEdge = Edge.MakeLine(new Point3D(1, 0, -2), new Point3D(1, 0, 2));
+        var tangentEdge = global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, -2), new Point3D(1, 0, 2)).Value;
         Assert.NotEmpty(B.Sphere(1).Touch(tangentEdge).OfType<Vertex>());
     }
 }

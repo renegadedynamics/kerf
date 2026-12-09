@@ -27,7 +27,7 @@ public class MeshToleranceTests
         List<Point3D> poles = [middle, .. points.Select(p => P(p.X, p.Y)), middle];
         int spans = poles.Count - 3;
         List<double> knots = [0, 0, 0, .. Enumerable.Range(0, spans + 1).Select(i => (double)i), spans, spans, spans];
-        return Wire.Make([Edge.MakeBSpline(poles, knots, 3)]);
+        return global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline(poles, knots, 3).Edge]).Value;
     }
 
     private static Result<ShapeMesh> Meshed(Shape shape, double tolerance) =>
@@ -62,7 +62,7 @@ public class MeshToleranceTests
         return worst;
     }
 
-    private static double ToFace(FaceMesh face, Point3D p) => ((Shape)face.Face).DistanceTo(Vertex.Make(p));
+    private static double ToFace(FaceMesh face, Point3D p) => ((Shape)face.Face).DistanceTo(global::Kerf.Construction.ShapeFactory.VertexAt(p));
 
     private static double Value(Diagnostic warning, string name) => warning.Values.Single(v => v.Name == name).Value;
 
@@ -72,11 +72,11 @@ public class MeshToleranceTests
     [InlineData(0.001)]
     public void A_B_spline_extrusion_that_misses_its_tolerance_warns_with_how_far(double tolerance)
     {
-        var made = Meshed(Extrude([Face.Make(Blob())], 5).Value.Shape, tolerance);
+        var made = Meshed(Extrude([global::Kerf.Construction.ShapeFactory.FromWire(Blob()).Value], 5).Value.Shape, tolerance);
         Assert.True(made.IsSuccess);
         // The side's distance from its surface is the distance across from the blob, its points at any height
         var blob = (Shape)Blob();
-        double worst = Worst(made.Value, (_, p) => blob.DistanceTo(Vertex.Make(new Point3D(p.X, p.Y, 0))));
+        double worst = Worst(made.Value, (_, p) => blob.DistanceTo(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(p.X, p.Y, 0))));
         Assert.True(worst > tolerance, $"The extrusion now keeps to {tolerance}: {worst}");
         var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
         Assert.Equal(tolerance, Value(warning, "tolerance"), 15);
@@ -100,10 +100,10 @@ public class MeshToleranceTests
 
     private static Shape Vase()
     {
-        var profile = Wire.Make([Edge.MakeSpline([new Point3D(5, 0, 0), new Point3D(8, 0, 5), new Point3D(4, 0, 12), new Point3D(6, 0, 20)]),
-            Edge.MakeLine(new Point3D(6, 0, 20), new Point3D(0, 0, 20)), Edge.MakeLine(new Point3D(0, 0, 20), new Point3D(0, 0, 0)),
-            Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0))]);
-        return Revolve([Face.Make(profile)], Axis3D.ZAxis, Angle.FromDegrees(360)).Value.Shape;
+        var profile = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Spline([new Point3D(5, 0, 0), new Point3D(8, 0, 5), new Point3D(4, 0, 12), new Point3D(6, 0, 20)]).Edge,
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(6, 0, 20), new Point3D(0, 0, 20)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 20), new Point3D(0, 0, 0)).Value,
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(5, 0, 0)).Value]).Value;
+        return Revolve([global::Kerf.Construction.ShapeFactory.FromWire(profile).Value], Axis3D.ZAxis, Angle.FromDegrees(360)).Value.Shape;
     }
 
     // The review's cases, meshed at Swarf's angle of 0.1: two over their tolerance by a little, between the seven points the
@@ -117,7 +117,7 @@ public class MeshToleranceTests
     public void A_mesh_a_little_over_between_samples_warns(string name, double tolerance)
     {
         Shape shape = name == "duct"
-            ? Solid.MakeLoft([Wire.MakeCircle(10), Wire.MakePolygon([new Point3D(8, 8, 20), new Point3D(-8, 8, 20), new Point3D(-8, -8, 20), new Point3D(8, -8, 20)])])
+            ? ((Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value, global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(8, 8, 20), new Point3D(-8, 8, 20), new Point3D(-8, -8, 20), new Point3D(8, -8, 20)], closed: true).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape)
             : FilletedCylinder();
         var made = Fine(shape, tolerance);
         double worst = Worst(made.Value, ToFace, Math.Max(1, made.Value.TriangleCount / 20000));
@@ -138,10 +138,10 @@ public class MeshToleranceTests
         static Point3D Q(double x, double y, double z) => new(x, y, z);
         double[] knots = [0, 0, 0, 0, 1, 1.01, 1.02, 2, 2, 2, 2];
         Shape shape = name == "duct"
-            ? Solid.MakeLoft([Wire.MakeCircle(10), Wire.MakePolygon([Q(8, 8, 20), Q(-8, 8, 20), Q(-8, -8, 20), Q(8, -8, 20)])])
+            ? ((Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value, global::Kerf.Construction.ShapeFactory.Polygon([Q(8, 8, 20), Q(-8, 8, 20), Q(-8, -8, 20), Q(8, -8, 20)], closed: true).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape)
             : Shell.MakeLoft([
-                Wire.Make([Edge.MakeBSpline([Q(-10, 0, 0), Q(-5, 0, 0), Q(-0.05, 0, 0), Q(0, 3, 0), Q(0.05, 0, 0), Q(5, 0, 0), Q(10, 0, 0)], knots, 3)]),
-                Wire.Make([Edge.MakeBSpline([Q(-10, 0, 10), Q(-5, 0, 10), Q(-0.5, 0, 10), Q(0, 1, 10), Q(0.5, 0, 10), Q(5, 0, 10), Q(10, 0, 10)], knots, 3)])]);
+                global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline([Q(-10, 0, 0), Q(-5, 0, 0), Q(-0.05, 0, 0), Q(0, 3, 0), Q(0.05, 0, 0), Q(5, 0, 0), Q(10, 0, 0)], knots, 3).Edge]).Value,
+                global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline([Q(-10, 0, 10), Q(-5, 0, 10), Q(-0.5, 0, 10), Q(0, 1, 10), Q(0.5, 0, 10), Q(5, 0, 10), Q(10, 0, 10)], knots, 3).Edge]).Value]);
         var made = Fine(shape, tolerance);
         var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
         Assert.Equal(proven, Value(warning, "proven"));
@@ -289,18 +289,18 @@ public class MeshToleranceTests
     public void A_rational_arcs_bound_from_its_poles_holds(string how, double weight, double tolerance)
     {
         bool extruded = how == "extruded";
-        var arc = extruded ? Edge.MakeBezier([P(-10, 0), P(0, 10), P(10, 0)], [1, weight, 1])
-                           : Edge.MakeBezier([new Point3D(2, 0, 0), new Point3D(12, 0, 10), new Point3D(2, 0, 20)], [1, weight, 1]);
+        var arc = extruded ? new Bezier([P(-10, 0), P(0, 10), P(10, 0)], [1, weight, 1]).Edge
+                           : new Bezier([new Point3D(2, 0, 0), new Point3D(12, 0, 10), new Point3D(2, 0, 20)], [1, weight, 1]).Edge;
         Shape shape = extruded
-            ? Extrude([Face.Make(Wire.Make([arc, Edge.MakeLine(P(10, 0), P(-10, 0))]))], 5).Value.Shape
-            : Revolve([Face.Make(Wire.Make([arc, Edge.MakeLine(new Point3D(2, 0, 20), new Point3D(0, 0, 20)), Edge.MakeLine(new Point3D(0, 0, 20), new Point3D(0, 0, 0)),
-                Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(2, 0, 0))]))], Axis3D.ZAxis, Angle.FromDegrees(360)).Value.Shape;
+            ? Extrude([global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([arc, global::Kerf.Construction.ShapeFactory.Line(P(10, 0), P(-10, 0)).Value]).Value).Value], 5).Value.Shape
+            : Revolve([global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([arc, global::Kerf.Construction.ShapeFactory.Line(new Point3D(2, 0, 20), new Point3D(0, 0, 20)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 20), new Point3D(0, 0, 0)).Value,
+                global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(2, 0, 0)).Value]).Value).Value], Axis3D.ZAxis, Angle.FromDegrees(360)).Value.Shape;
         var made = Fine(shape, tolerance);
         // The arc's face's distance in closed form from the arc: across the extrusion, or in the point's half-plane through
         // the axis of the revolution
         var profile = (Shape)arc;
         double worst = Worst(made.Value, (face, p) => face.Kind is SurfaceKind.SurfaceOfExtrusion or SurfaceKind.SurfaceOfRevolution
-            ? profile.DistanceTo(Vertex.Make(extruded ? new Point3D(p.X, p.Y, 0) : new Point3D(Math.Sqrt(p.X * p.X + p.Y * p.Y), 0, p.Z)))
+            ? profile.DistanceTo(global::Kerf.Construction.ShapeFactory.VertexAt(extruded ? new Point3D(p.X, p.Y, 0) : new Point3D(Math.Sqrt(p.X * p.X + p.Y * p.Y), 0, p.Z)))
             : 0, Math.Max(1, made.Value.TriangleCount / 4000));
         if (made.Diagnostics.FirstOrDefault(d => d.Code.Value == Code) is not { } warning)
         {

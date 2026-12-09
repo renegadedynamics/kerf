@@ -12,11 +12,11 @@ using Kerf.Modeling;
 /// </summary>
 public class NoFacesTests
 {
-    private static readonly Sketch s_points = new([(Shape)Vertex.Make(new Point3D(2, 2, 0))]);
-    private static readonly Curve s_curve = new([(Shape)Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]);
-    private static readonly Edge s_path = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 10));
+    private static readonly Sketch s_points = new([(Shape)global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(2, 2, 0))]);
+    private static readonly Curve s_curve = new([(Shape)global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value]);
+    private static readonly Edge s_path = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value;
 
-    private static Sketch Mixed() => new([.. new Rectangle(10, 10).Faces().Select(f => (Shape)f), Vertex.Make(new Point3D(2, 2, 0))]);
+    private static Sketch Mixed() => new([.. new Rectangle(10, 10).Faces().Select(f => (Shape)f), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(2, 2, 0))]);
 
     private static void NoFaces<T>(Result<T> result, string message, int shapes = 1)
     {
@@ -39,8 +39,8 @@ public class NoFacesTests
     {
         NoFaces(Extrude((Shape)s_curve, 5), "There's nothing to extrude: no faces were given, only 1 edge.");
         NoFaces(Extrude(s_points, Until.Next, new Box(10, 10, 10)), "There's nothing to extrude: no faces were given, only 1 vertex.");
-        var several = new Sketch([(Shape)Vertex.Make(new Point3D(1, 1, 0)), Vertex.Make(new Point3D(2, 2, 0)),
-                                  Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]);
+        var several = new Sketch([(Shape)global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 1, 0)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(2, 2, 0)),
+                                  global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value]);
         NoFaces(Extrude(several, 5), "There's nothing to extrude: no faces were given, only 2 vertices and 1 edge.", 3);
     }
 

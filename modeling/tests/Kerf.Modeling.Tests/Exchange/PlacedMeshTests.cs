@@ -22,8 +22,8 @@ public class PlacedMeshTests
 
     // Request 47's part: a Join of two boxes each moved before the Boolean, so its faces carry placements of their own
     private static Shape Part47() =>
-        (new Part(Solid.MakeBox(40, 20, 10).Moved(Placement.Translation(new Vector3D(-20, -10, 0)))) +
-         (Shape)Solid.MakeBox(5, 5, 5).Moved(Placement.Translation(new Vector3D(12.5, 2.5, 10)))).Shape;
+        (new Part(global::Kerf.Construction.Primitives.Box(40, 20, 10).Value.Shape.Moved(Placement.Translation(new Vector3D(-20, -10, 0)))) +
+         (Shape)global::Kerf.Construction.Primitives.Box(5, 5, 5).Value.Shape.Moved(Placement.Translation(new Vector3D(12.5, 2.5, 10)))).Shape;
 
     private static readonly Vector3D Up = new(0, 0, 10);
 
@@ -79,7 +79,7 @@ public class PlacedMeshTests
     {
         // The turned placements are carried inside the result, on its faces: the solid's own placement can't mend it
         Shape placed = Placed(Part47(), placement);
-        Shape box = Solid.MakeBox(5, 5, 5).Moved(Placement.Translation(new Vector3D(-2.5, -2.5, -2.5)));
+        Shape box = global::Kerf.Construction.Primitives.Box(5, 5, 5).Value.Shape.Moved(Placement.Translation(new Vector3D(-2.5, -2.5, -2.5)));
         AssertClosed(Mesher.Mesh((new Part(placed) + new Part(box)).Shape, Options).Value, placement + ", joined");
         AssertClosed(Mesher.Mesh((new Part(placed) - new Part(box)).Shape, Options).Value, placement + ", cut");
     }

@@ -100,7 +100,7 @@ public sealed class TextTests : IDisposable
     [Fact]
     public void Make_text_along_an_arc()
     {
-        var arc = Edge.MakeThreePointArc(new Point3D(-50, 0, 0), new Point3D(0, 20, 0), new Point3D(50, 0, 0));
+        var arc = new ThreePointArc(new Point3D(-50, 0, 0), new Point3D(0, 20, 0), new Point3D(50, 0, 0)).Edge;
         Assert.Equal(4, new Text("test", 10, path: arc).Faces().Count);
         Assert.Equal(4, new Text("test", 10, align: new Alignment(Align.Maximum, Align.Maximum), path: arc).Faces().Count);
     }
@@ -130,7 +130,7 @@ public sealed class TextTests : IDisposable
     [Fact]
     public void Text_follows_a_path_as_build123ds_does()
     {
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(100, 50, 0));
+        var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(100, 50, 0)).Value;
         var onLine = new Text("On a line", 10, fontPath: Liberation, textAlign: (TextAlign.Left, TextAlign.Bottom), path: line, positionOnPath: 0.1);
         Assert.Equal(8, onLine.Faces().Count);
         Assert.Equal(75.03941853841145, onLine.Faces().Sum(f => f.Area), 1e-9);
@@ -138,7 +138,7 @@ public sealed class TextTests : IDisposable
         Assert.Equal(0.1, onLine.PositionOnPath);
         Assert.NotNull(onLine.TextPath);
 
-        var arc = Edge.MakeCircle(40, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
+        var arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 40), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value;
         var onArc = new Text("Round the arc", 10, fontPath: Liberation, textAlign: (TextAlign.Left, TextAlign.Bottom), path: arc);
         Assert.Equal(11, onArc.Faces().Count);
         Assert.Equal(124.15964603424071, onArc.Faces().Sum(f => f.Area), 1e-9);
@@ -150,7 +150,7 @@ public sealed class TextTests : IDisposable
     {
         // build123d places each face of a character on its own (the dot of an i at its own centre's tangent); Kerf places
         // the character (decision 2024): the dots stay over their stems
-        var arc = Edge.MakeCircle(20, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
+        var arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 20), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value;
         var text = new Text("iiij%", 10, fontPath: Liberation, textAlign: (TextAlign.Left, TextAlign.Bottom), path: arc, positionOnPath: 0.2);
         Assert.Equal(11, text.Faces().Count);
         Assert.Equal(42.36591259638468, text.Faces().Sum(f => f.Area), 1e-9);

@@ -48,15 +48,15 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
     {
         double half = degrees * Math.PI / 360, r = 5;
         Point3D a = P(r * Math.Cos(-half), r * Math.Sin(-half)), b = P(r * Math.Cos(half), r * Math.Sin(half)), p = P(-30, 0);
-        var arc = Edge.MakeThreePointArc(a, P(r, 0), b);
-        var wire = Wire.Make([arc, Edge.MakeLine(b, p), Edge.MakeLine(p, a)]);
+        var arc = new ThreePointArc(a, P(r, 0), b).Edge;
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([arc, global::Kerf.Construction.ShapeFactory.Line(b, p).Value, global::Kerf.Construction.ShapeFactory.Line(p, a).Value]).Value;
         return new(string.Create(CultureInfo.InvariantCulture, $"arc of {degrees}°"), wire, arc, [a, b], CircleAlong(Point3D.Origin, r, _ => p, P(-1, 0)));
     }
 
     private static Case Semicircle()
     {
-        var arc = Edge.MakeThreePointArc(P(10, 10), P(5, 15), P(0, 10));
-        var wire = Wire.Make([Edge.MakeLine(P(0, 0), P(10, 0)), Edge.MakeLine(P(10, 0), P(10, 10)), arc, Edge.MakeLine(P(0, 10), P(0, 0))]);
+        var arc = new ThreePointArc(P(10, 10), P(5, 15), P(0, 10)).Edge;
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(10, 0), P(10, 10)).Value, arc, global::Kerf.Construction.ShapeFactory.Line(P(0, 10), P(0, 0)).Value]).Value;
         return new("semicircle on a square", wire, arc, [P(10, 10), P(0, 10)],
                    CircleAlong(P(5, 10), 5, at => at.X > 5 ? P(10, 0) : P(0, 0), P(5, 5)));
     }
@@ -108,14 +108,14 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
     private static Case Ellipse()
     {
         var ellipse = Edge.MakeEllipse(10, 5, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
-        var wire = Wire.Make([ellipse, Edge.MakeLine(P(-10, 0), P(10, 0))]);
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([ellipse, global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(10, 0)).Value]).Value;
         return new("ellipse arc", wire, ellipse, [P(10, 0), P(-10, 0)], SolvedAlong(wire, ellipse));
     }
 
     private static Case Spline()
     {
-        var spline = Edge.MakeSpline([P(10, 0), P(5, 3), P(-4, 3.5), P(-10, 0)]);
-        var wire = Wire.Make([spline, Edge.MakeLine(P(-10, 0), P(10, 0))]);
+        var spline = new global::Kerf.Modeling.Spline([P(10, 0), P(5, 3), P(-4, 3.5), P(-10, 0)]).Edge;
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([spline, global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(10, 0)).Value]).Value;
         return new("B-spline", wire, spline, [P(10, 0), P(-10, 0)], SolvedAlong(wire, spline));
     }
 

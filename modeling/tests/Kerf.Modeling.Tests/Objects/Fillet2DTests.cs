@@ -32,18 +32,18 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     /// <summary>build123d's make_face of the edges.</summary>
-    private static Face MakeFace(params Shape[] curves) => Face.Make(Wire.Combine(curves.SelectMany(c => c.Edges()))[0]);
+    private static Face MakeFace(params Shape[] curves) => global::Kerf.Construction.ShapeFactory.FromWire(Operations.ConnectEdges(curves.SelectMany(c => c.Edges())).Value[0]).Value;
 
     // ---- test_wire.py ----
 
     [Fact]
     public void WireFillet2D()
     {
-        var square = Wire.MakeRect(1, 1);
+        var square = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value;
         var squaroid = square.Fillet2D(0.1, square.Vertices());
         Check.AlmostEqual(4 * (1 - 2 * 0.1) + 2 * Math.PI * 0.1, squaroid.Length, 5);
 
-        var straightWire = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(2, 0, 0))]);
+        var straightWire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(2, 0, 0)).Value]).Value;
         var straightVertex = straightWire.Vertices().OrderByDistanceTo(new Point3D(1, 0, 0))[0];
         var unmodifiedWire = straightWire.Fillet2D(0.1, [straightVertex]);
         Check.AlmostEqual(straightWire.Length, unmodifiedWire.Length, 5);
@@ -55,7 +55,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void FilletNonPlanar()
     {
-        var wire = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(1, 1, 0)), Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(0, 0, 1))]);
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(1, 1, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 1, 0), new Point3D(0, 0, 1)).Value]).Value;
         var e = Assert.Throws<ArgumentException>(() => wire.Fillet2D(0.1, [wire.Vertices()[1]]));
         Assert.Equal("The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.", e.Message);
     }
@@ -63,8 +63,8 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void BadVertex()
     {
-        var rect = Face.MakeRect(2, 2).SingleWire();
-        Assert.Throws<ArgumentException>(() => rect.Fillet2D(0.2, [Vertex.Make(0, 0, 0)]));
+        var rect = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value.SingleWire();
+        Assert.Throws<ArgumentException>(() => rect.Fillet2D(0.2, [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0))]));
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         var filletedLoc = wireLoc.Fillet2D(0.2, wireLoc.Vertices());
         Assert.Equal(4, filletedLoc.Edges().Where(GeometryKind.Circle).Count);
 
-        var wireFace = Face.MakeRect(2, 2, Frame3D.XZ).SingleWire();
+        var wireFace = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XZ))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value.SingleWire();
         var filletedFace = wireFace.Fillet2D(0.2, wireFace.Vertices());
         Assert.Equal(4, filletedFace.Edges().Where(GeometryKind.Circle).Count);
     }
@@ -82,22 +82,22 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void Fillet2DVertexNotOnWire()
     {
-        var wire = Wire.MakeRect(10, 10);
-        var e = Assert.Throws<ArgumentException>(() => wire.Fillet2D(1, [Vertex.Make(100, 100, 0)]));
+        var wire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / 2, 0))], closed: true).Value;
+        var e = Assert.Throws<ArgumentException>(() => wire.Fillet2D(1, [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(100, 100, 0))]));
         Assert.Equal("There is no vertex of the wire at (100, 100, 0), so there's no corner there to fillet.", e.Message);
     }
 
     [Fact]
     public void AnalyzeWireFilletCornerMissingVertex()
     {
-        var e = Assert.Throws<ArgumentException>(() => WireFillet.Analyze(Wire.MakeRect(1, 1), Vertex.Make(10, 10, 0)));
+        var e = Assert.Throws<ArgumentException>(() => WireFillet.Analyze(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(10, 10, 0))));
         Assert.Equal("The vertex at (10, 10, 0) isn't one of the wire's, so there's no corner there to fillet.", e.Message);
     }
 
     [Fact]
     public void SolveWireFilletCornerNoSolution()
     {
-        var wire = Wire.MakeRect(1, 1);
+        var wire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value;
         var corner = WireFillet.Analyze(wire, wire.Vertices()[0]);
         Assert.Null(WireFillet.Solve(corner, 10));
     }
@@ -105,7 +105,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void WireFilletCornerIsTangentContinuousStraightWire()
     {
-        var wire = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(2, 0, 0))]);
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(2, 0, 0)).Value]).Value;
         var corner = WireFillet.Analyze(wire, wire.Vertices().OrderByDistanceTo(new Point3D(1, 0, 0))[0]);
         Assert.True(WireFillet.IsTangentContinuous(corner));
     }
@@ -208,7 +208,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void OffsetBaseWire()
     {
-        var baseWire = Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], close: false);
+        var baseWire = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], closed: false).Value;
         var corner = baseWire.Vertices().GroupBy(Axis3D.YAxis)[0].OrderBy(Axis3D.XAxis)[^1];
         baseWire = baseWire.Fillet2D(0.4, [corner]);
         Assert.Equal(3, baseWire.Edges().Count);
@@ -326,19 +326,19 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         using var log = HistoryLog.Open();
         // The filleted vertex is removed (its arc counts as new), the edges beside it are modified and the rest untouched
-        var w = Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(3, 0, 0), new Point3D(4, 2, 0), new Point3D(1, 5, 0), new Point3D(-1, 2, 0)], close: true);
+        var w = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(3, 0, 0), new Point3D(4, 2, 0), new Point3D(1, 5, 0), new Point3D(-1, 2, 0)], closed: true).Value;
         Assert.Equal("100 001 100 100 100 100 100 100 100 100 new 011000010000", Record(w, w.Fillet2D(0.7, [w.Vertices()[1]])));
         Assert.Equal("001 001 001 001 001 100 100 100 100 100 new 11111111110101010101", Record(w, w.Fillet2D(0.7, w.Vertices())));
 
         // A whole edge consumed: it is removed
         var ln1 = new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 20, Angle.FromDegrees(90));
         var ln2 = new TangentRadiusArc(new Point3D(0, 10, 0), new Vector3D(1, 0, 0), 10, Angle.FromDegrees(90));
-        var w2 = Wire.Combine([ln1, ln2, new Line(ln1.PositionAt(1), ln2.PositionAt(1)), new Line(ln1.PositionAt(0), ln2.PositionAt(0))])[0];
+        var w2 = Operations.ConnectEdges([ln1, ln2, new Line(ln1.PositionAt(1), ln2.PositionAt(1)), new Line(ln1.PositionAt(0), ln2.PositionAt(0))]).Value[0];
         Assert.Equal("100 001 001 100 100 001 100 100 new 0111001100", Record(w2, w2.Fillet2D(5, w2.Vertices().OrderBy(Axis3D.YAxis).TakeLast(2))));
 
         // A face's: as its wire's, the sides trimmed aren't new, now that the face's record starts from the face (it started
         // from nothing, and called them new)
-        var face = Face.MakeRect(4, 3);
+        var face = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-3 * 0.5, 3 * 0.5)), checkResult: true).Value;
         Assert.Equal("001 001 001 001 100 100 100 100 new 1111111101010101", Record(face, face.Fillet2D(0.5, face.Vertices())));
 
         // The record of a single corner keeps what the vertex generated as well as its removal
@@ -398,7 +398,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void ACircleIsLeftAsItIsAtItsSeam()
     {
         // A closed edge meets only itself at its seam: it was refused as "an end of the open wire"
-        var circle = Wire.MakeCircle(5);
+        var circle = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value;
         var filleted = circle.Fillet2D(1, [circle.Vertices()[0]]);
         Assert.Single(filleted.Edges());
         Check.AlmostEqual(circle.Length, filleted.Length, 9);
@@ -426,7 +426,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void AClosedSplinesKinkedSeamSaysItHasOnlyTheOneEdge()
     {
         // A closed spline that isn't periodic turns a corner at its seam; a fillet joins two edges, and here there's one
-        var spline = Wire.Make([Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(5, 8, 0), new Point3D(0, 0, 0)])]);
+        var spline = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Spline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(5, 8, 0), new Point3D(0, 0, 0)]).Edge]).Value;
         var e = Assert.Throws<ModelingException>(() => spline.Fillet2D(1, spline.Vertices()));
         Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
         Assert.Equal("The vertex at (0, 0, 0) is the seam of a closed edge, which meets itself there at a corner; a 2D fillet rounds a corner between "
@@ -494,7 +494,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
                      + "uses the edge up exactly, or leaves more of it, may build.", e.Error.Message);
 
         // At every corner of a 10 square, 5 meets the next fillet at each side's middle and builds; a ten-millionth either side doesn't
-        var centred = Wire.MakeRect(10, 10);
+        var centred = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / 2, 0))], closed: true).Value;
         Assert.Equal(4, centred.Fillet2D(5, centred.Vertices()).Edges().Count);
         e = Assert.Throws<ModelingException>(() => centred.Fillet2D(4.9999999, centred.Vertices()));
         Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);

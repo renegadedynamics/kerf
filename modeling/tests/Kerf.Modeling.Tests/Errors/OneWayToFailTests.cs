@@ -22,11 +22,11 @@ public class OneWayToFailTests
     public void An_edge_that_isnt_a_circle_has_a_null_radius()
     {
         // Threw InvalidOperationException "Shape could not be reduced to a circle"
-        Assert.Null(Edge.MakeLine(P(0, 0), P(10, 0)).Radius);
-        Assert.Equal(3, Edge.MakeCircle(3).Radius!.Value, 12);
+        Assert.Null(global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value.Radius);
+        Assert.Equal(3, global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value.Radius!.Value, 12);
         // A wire's is its first edge's
-        Assert.Equal(2, Wire.MakeCircle(2).Radius!.Value, 12);
-        Assert.Null(Wire.MakePolygon([P(0, 0), P(1, 0), P(1, 1)]).Radius);
+        Assert.Equal(2, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value.Radius!.Value, 12);
+        Assert.Null(global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(1, 0), P(1, 1)], closed: true).Value.Radius);
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public class OneWayToFailTests
         var side = new Cylinder(5, 10).Faces().Where(GeometryKind.Cylinder)[0];
         Assert.Null(side.Length);
         Assert.Null(side.Width);
-        Assert.Equal(10, Face.MakeRect(10, 4).Length!.Value, 9);
+        Assert.Equal(10, global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value.Length!.Value, 9);
     }
 
     [Fact]
@@ -48,9 +48,9 @@ public class OneWayToFailTests
         Assert.Null(box.Shells()[0].Center(CenterOf.Mass));
         Assert.NotNull(box.Shells()[0].Center(CenterOf.BoundingBox));
         // A vertex's centre is its point; a compound of vertices' centre of mass is their mean, where both threw NotSupportedException
-        var vertex = Vertex.Make(new Point3D(1, 2, 3));
+        var vertex = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3));
         Assert.Equal(new Point3D(1, 2, 3), vertex.Center(CenterOf.Mass)!.Value);
-        var points = Compound.Make([Vertex.Make(new Point3D(0, 0, 0)), Vertex.Make(new Point3D(2, 4, 6))]);
+        var points = Compound.Create(((IEnumerable<Vertex>)[global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(2, 4, 6))]).Select(shape => ((IShape)shape).AsShape()));
         Assert.Equal(new Point3D(1, 2, 3), points.Center());
         // An empty shape is still misuse
         Assert.Throws<InvalidOperationException>(() => new Part().Center(CenterOf.Mass));
@@ -80,7 +80,7 @@ public class OneWayToFailTests
         Assert.Equal(100 * Math.PI, section.Value.Area, 5);
         Assert.True(Section(new Part(), Frame3D.XY).Value.IsEmpty);
         Assert.Throws<ArgumentNullException>(() => Section(sphere, (IEnumerable<Frame3D>)null!));
-        Result<Sketch> traced = Trace(Edge.MakeLine(P(0, 0), P(10, 0)), 1);
+        Result<Sketch> traced = Trace(global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value, 1);
         Assert.Equal(10, traced.Value.Area, 5);
     }
 
@@ -143,13 +143,13 @@ public class OneWayToFailTests
     public void A_hull_of_collinear_edges_fails_with_its_code()
     {
         // Two or three lines along one line made a closed there-and-back hull, a "valid" face of no area
-        Edge[] two = [Edge.MakeLine(P(0, 0), P(5, 0)), Edge.MakeLine(P(6, 0), P(10, 0))];
-        Edge[] three = [.. two, Edge.MakeLine(P(-3, 0), P(-1, 0))];
+        Edge[] two = [global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(5, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(6, 0), P(10, 0)).Value];
+        Edge[] three = [.. two, global::Kerf.Construction.ShapeFactory.Line(P(-3, 0), P(-1, 0)).Value];
         Assert.Equal(ModelingDiagnostics.HullFailed, ConvexHull(two).Error!.Code);
         Assert.Equal(ModelingDiagnostics.HullFailed, ConvexHull(three).Error!.Code);
         Assert.Equal(3, ConvexHull(three).Error!.Shapes.Length);
         // An edge of next to no size: the hull's code, not the kernel's null object
-        Assert.Equal(ModelingDiagnostics.HullFailed, ConvexHull(Edge.MakeLine(P(0, 0), P(1e-9, 0))).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.HullFailed, ConvexHull(global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(1e-9, 0)).Value).Error!.Code);
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class OneWayToFailTests
         Assert.Equal(ModelingDiagnostics.NotPlanar, made.Error!.Code);
         Assert.Equal("modeling.not-planar", made.Error.Code.Value);
         // The shorthand throws the same, as the layer's one exception
-        Assert.Equal(ModelingDiagnostics.NotPlanar, Assert.Throws<ModelingException>(() => Face.Make(bent.Wires()[0])).Error.Code);
+        Assert.Equal(ModelingDiagnostics.NotPlanar, Assert.Throws<ModelingException>(() => global::Kerf.Construction.ShapeFactory.FromWire(bent.Wires()[0]).Value).Error.Code);
     }
 
     [Fact]
@@ -175,7 +175,7 @@ public class OneWayToFailTests
     [Fact]
     public void A_sweep_along_edges_that_dont_join_is_a_failed_result()
     {
-        Edge[] apart = [Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 10)), Edge.MakeLine(new Point3D(0, 0, 20), new Point3D(0, 0, 30))];
+        Edge[] apart = [global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 20), new Point3D(0, 0, 30)).Value];
         var swept = Sweep([new Circle(1)], apart);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, swept.Error!.Code);
     }
@@ -183,15 +183,15 @@ public class OneWayToFailTests
     [Fact]
     public void Queries_with_no_answer_are_null()
     {
-        Assert.Null(Edge.MakeLine(P(0, 0), P(1, 0)).ArcCenter);
-        Assert.Equal(new Point3D(0, 0, 0), Edge.MakeCircle(2).ArcCenter!.Value);
+        Assert.Null(global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(1, 0)).Value.ArcCenter);
+        Assert.Equal(new Point3D(0, 0, 0), global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value.ArcCenter!.Value);
         Assert.Empty(new Cylinder(5, 10).Faces().Where(GeometryKind.Cylinder)[0].AxesOfSymmetry);
-        var sheet = Face.MakeRect(10, 10);
+        var sheet = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         Assert.Null(sheet.ConvexityOf(sheet.Edges()[0]));
         var cube = new Box(1, 1, 1);
         Assert.Equal(Convexity.Convex, cube.ConvexityOf(cube.Edges()[0]));
         Assert.Null(new Helix(10, 20, 3).Edges()[0].Normal());
-        Assert.NotNull(Edge.MakeCircle(2).Normal());
+        Assert.NotNull(global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value.Normal());
         // An empty edge is misuse, as its centre is
         Assert.Throws<InvalidOperationException>(() => new Edge().Radius);
         Assert.Throws<InvalidOperationException>(() => new Edge().Center(CenterOf.Mass));
@@ -200,9 +200,9 @@ public class OneWayToFailTests
     [Fact]
     public void Vertices_in_common_are_the_vertex_where_they_meet()
     {
-        var a = Vertex.Make(new Point3D(1, 2, 3));
-        Assert.True(((Shape)(a & Vertex.Make(new Point3D(1, 2, 3)))).IsSame(a));
-        Assert.True(TopoUtilIsNothing(a & Vertex.Make(new Point3D(5, 2, 3))));
+        var a = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3));
+        Assert.True(((Shape)(a & global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3)))).IsSame(a));
+        Assert.True(TopoUtilIsNothing(a & global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(5, 2, 3))));
     }
 
     private static bool TopoUtilIsNothing(Shape shape) => shape.IsDefault || shape.IsEmpty;
@@ -214,7 +214,7 @@ public class OneWayToFailTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, double.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, 0));
         Assert.Throws<InvalidOperationException>(() => Hollow(new Part(), -1));
-        var line = Edge.MakeLine(P(0, 0), P(10, 0));
+        var line = global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value;
         Assert.Throws<ArgumentOutOfRangeException>(() => Trace(line, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => Trace(line, -1));
         // Another copy's edges are the selection's failure, as Fillet's are
@@ -225,8 +225,8 @@ public class OneWayToFailTests
 
     // ---- round 3: gaps said once, Split and Project results, quiet results made loud ----
 
-    private static Curve Gapped => new Curve([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 10)),
-                                             Edge.MakeLine(new Point3D(0, 0, 11), new Point3D(0, 0, 20))]);
+    private static Curve Gapped => new Curve([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value,
+                                             global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 11), new Point3D(0, 0, 20)).Value]);
 
     [Fact]
     public void Edges_that_dont_join_fail_the_same_in_every_form()
@@ -235,9 +235,9 @@ public class OneWayToFailTests
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], gapped).Error!.Code);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep(new Circle(1), gapped).Error!.Code);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], Gapped.Edges()).Error!.Code);
-        var flat = new Curve([Edge.MakeLine(P(0, 0), P(10, 0)), Edge.MakeLine(P(11, 0), P(20, 0))]);
+        var flat = new Curve([global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(11, 0), P(20, 0)).Value]);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Offset(flat, 1).Error!.Code);
-        var thrown = Assert.Throws<ModelingException>(() => Wire.Make(Gapped.Edges()));
+        var thrown = Assert.Throws<ModelingException>(() => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(Gapped.Edges()).Value);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, thrown.Error.Code);
         Assert.Equal(2, thrown.Error.Shapes.Length);
     }
@@ -250,7 +250,7 @@ public class OneWayToFailTests
         Assert.Equal(500, halved.Value.Volume, 6);
         // The box wholly on one side of a finite face's surface: kept, or left out, by that side, as before, but said, where
         // it was quiet
-        var above = Face.MakeRect(5, 5, Frame3D.XY.Offset(100));
+        var above = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY.Offset(100)))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value;
         var missed = Split(box, above, Keep.Bottom);
         Assert.Equal(1000, missed.Value.Volume, 6);
         var warning = Assert.Single(missed.Diagnostics);
@@ -270,7 +270,7 @@ public class OneWayToFailTests
         // asked, where Top gave nothing and Bottom and All the whole box, each silently
         _ = where;
         var box = new Box(10, 10, 10);
-        var splitter = Placement.Translation(x, y, 0) * Face.MakeRect(size, size);
+        var splitter = Placement.Translation(x, y, 0) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-size * 0.5, size * 0.5), new Interval(-size * 0.5, size * 0.5)), checkResult: true).Value;
         foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both, Keep.All })
         {
             var split = Split(box, splitter, keep);
@@ -303,8 +303,8 @@ public class OneWayToFailTests
         Assert.True(hollowed.Error.TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(5, most, 6);
         Assert.Contains("to or past its centre", hollowed.Error.Message, StringComparison.Ordinal);
-        Assert.Throws<ArgumentOutOfRangeException>(() => Thicken(Face.MakeRect(5, 5), 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.Thicken(Face.MakeRect(5, 5), double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Thicken(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Operations.Thicken(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value, double.NaN).Value.Solids()[0]);
     }
 
     [Fact]
@@ -338,7 +338,7 @@ public class OneWayToFailTests
         // and the plane passes through it, so no side of it can be kept, where Top quietly dropped it
         var part = TwoBoxes;
         Assert.Equal(2, part.Solids().Count);
-        var face = Placement.Translation(x, 0, 0) * Face.MakeRect(width, 12);
+        var face = Placement.Translation(x, 0, 0) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-width * 0.5, width * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value;
         foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both, Keep.All })
         {
             var asPart = Split(part, face, keep);
@@ -347,7 +347,7 @@ public class OneWayToFailTests
             Assert.Equal(ModelingDiagnostics.NotSplit, asList.Error!.Code);
         }
         // A face right across both divides both
-        Assert.Equal(1000, Split(part, Placement.Translation(15, 0, 0) * Face.MakeRect(50, 12), Keep.Top).Value.Volume, 6);
+        Assert.Equal(1000, Split(part, Placement.Translation(15, 0, 0) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-50 * 0.5, 50 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, Keep.Top).Value.Volume, 6);
     }
 
     [Fact]
@@ -402,7 +402,7 @@ public class OneWayToFailTests
     public void A_failed_split_names_which_solid_of_the_part()
     {
         // A face across the first box only: the second isn't divided
-        var split = Split(TwoBoxes, Face.MakeRect(12, 12), Keep.Top);
+        var split = Split(TwoBoxes, global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-12 * 0.5, 12 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value, Keep.Top);
         // Named by where it is, and carried, so a maker can find it: the box at x = 30
         Assert.Contains("the solid at (30, 0, 0) of the part", split.Error!.Message, StringComparison.Ordinal);
         Assert.Equal(30, split.Error.Shapes[0].Center().X, 6);
@@ -411,13 +411,13 @@ public class OneWayToFailTests
     [Fact]
     public void A_hollow_refuses_loose_shapes_and_openings_on_no_solid()
     {
-        var loose = Placement.Translation(60, 0, 0) * Face.MakeRect(4, 4);
+        var loose = Placement.Translation(60, 0, 0) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         var part = new Part([.. TwoBoxes.Solids().Select(s => (Shape)s), loose]);
         Assert.Equal(ModelingDiagnostics.MixedDimensions, Hollow(part, -2).Error!.Code);
         var single = new Part([new Box(10, 10, 10).SingleSolid(), loose]);
         Assert.Equal(ModelingDiagnostics.MixedDimensions, Hollow(single, -2).Error!.Code);
         // An opening that is no solid's face would open nothing
-        var stray = Hollow(TwoBoxes, -2, new ModelOffsetOptions { Openings = [Face.MakeRect(4, 4)] });
+        var stray = Hollow(TwoBoxes, -2, new ModelOffsetOptions { Openings = [global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value] });
         Assert.Equal(ModelingDiagnostics.ForeignSelection, stray.Error!.Code);
     }
 }

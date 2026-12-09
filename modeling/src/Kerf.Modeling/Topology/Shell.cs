@@ -1,4 +1,3 @@
-using Kerf.Construction;
 using Kerf.Healing;
 using Kerf.Measurement;
 
@@ -103,94 +102,7 @@ public static partial class ShellExtensions
         }
     }
 
-    extension(Shell)
-    {
-
-        // ---- Factories ----
-
-        /// <summary>A wire extruded into a shell.</summary>
-        public static Shell Extrude(Wire shape, Vector3D direction) => (Shell)TopoUtil.Extrude(shape, direction);
-
-        /// <summary>
-        /// A loft through wires (open or closed), optionally starting or ending with a vertex; ruled (stepped) or smooth.
-        /// </summary>
-        public static Shell MakeLoft(IEnumerable<Shape> shapes, bool ruled = false) => (Shell)TopoUtil.MakeLoft(shapes, false, ruled);
-
-        /// <summary>A 1D profile revolved through <paramref name="angle"/> about an axis.</summary>
-        public static Shell Revolve(Shape profile, Angle angle, Axis3D axis)
-        {
-            var wire = Wire.Make(profile.Edges());
-            var ax1 = axis;
-            // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
-            var revolved = Failures.Get(wire.Revolve(ax1, angle, copyProfile: true), () => "revolve");
-            return (Shell)revolved.Shape;
-        }
-
-        /// <summary>A shell swept through a sequence of profiles (wires) along a path, not closed into a solid.</summary>
-        public static Shell SweepMulti(IEnumerable<Wire> profiles, IShape1D path, bool isFrenet = false, SweepGuide? guide = null) =>
-            Failures.Doing(() => "multi-section sweep", () =>
-                TopoUtil.Downcast(SolidExtensions.SweepMultiCore(profiles, path, false, isFrenet, guide)).TryAs(out Shell shell)
-                    ? shell
-                    : throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The multi-section sweep didn't make one shell."));
-
-        /// <summary>A 1D profile swept along a 1D path.</summary>
-        public static Shell Sweep(Shape profile, Shape path, TransitionMode transition = TransitionMode.Transformed)
-        {
-            var profileWire = Wire.Make(profile.Edges());
-            var pathWire = Wire.Make(Wire.Make(path.Edges()).OrderEdges());
-            // BRepOffsetAPI_MakePipeShell's defaults (corrected Frenet), not closed into a solid
-            var options = new SweepOptions { MakeSolid = false, Transition = FaceExtensions.TransitionMode(transition) };
-            var built = Failures.GetWarned(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
-            var result = (Shell)built.Shape;
-            return result.Clean();
-        }
-
-        /// <summary>
-        /// Faces sewn into a sheet metal reference shell: planar and cylindrical faces sewn into one connected, manifold, valid
-        /// shell. With <paramref name="mergeCoplanar"/> touching coplanar faces are joined first; by default a seam between
-        /// coplanar faces is kept, as on a sheet it may be a fold line.
-        /// </summary>
-        /// <exception cref="ArgumentException">A face isn't planar or cylindrical, or the faces don't sew into a valid manifold shell.</exception>
-        public static Shell MakeSheet(IEnumerable<Face> faces, bool mergeCoplanar = false)
-        {
-            var list = faces.ToList();
-            if (mergeCoplanar)
-                list = TwoD.MergeCoplanarFaces(list).Faces;
-            return ShellExtensions.SewnSheet(list, list.Select(f => ModelHistory.Of([f])).OfType<ModelHistory>().ToList());
-        }
-
-        /// <summary>
-        /// <see cref="MakeSheet(IEnumerable{Face}, bool)"/> joining only the touching coplanar pairs that include one of
-        /// <paramref name="newFaces"/>: what has just arrived merges into what it touches, while seams already in the sheet stay.
-        /// </summary>
-        public static Shell MakeSheet(IEnumerable<Face> faces, IEnumerable<Face> newFaces)
-        {
-            var list = TwoD.MergeCoplanarFaces(faces.ToList(), newFaces).Faces;
-            return ShellExtensions.SewnSheet(list, list.Select(f => ModelHistory.Of([f])).OfType<ModelHistory>().ToList());
-        }
-    }
-
-
-
-    extension(Shell)
-    {
-        /// <summary>A shell of one face.</summary>
-        public static Shell Make(Face face) => ShellExtensions.MakeFromFaces([face], Constants.Tolerance);
-    }
-
-
-    extension(Shell)
-    {
-        /// <summary>
-        /// A shell of faces sewn where their edges coincide. Edges further apart than <paramref name="tolerance"/> stay
-        /// separate, so faces whose shared edges were built independently may need a tolerance above their approximation error.
-        /// </summary>
-        /// <exception cref="ArgumentException">The tolerance isn't positive, or the faces don't sew into one shell.</exception>
-        public static Shell Make(IEnumerable<Face> faces, double tolerance = Constants.Tolerance) => ShellExtensions.MakeFromFaces(faces.ToList(), tolerance);
-    }
-
-
-    private static Shell MakeFromFaces(IReadOnlyList<Face> faces, double tolerance)
+    internal static Shell MakeFromFaces(IReadOnlyList<Face> faces, double tolerance)
     {
         if (tolerance <= 0)
             throw new ArgumentException("tolerance must be positive");
@@ -203,7 +115,7 @@ public static partial class ShellExtensions
     /// Faces sewn into a sheet, the sheet invariant checked, and the sewing recorded after the records of whatever
     /// booleans made the faces.
     /// </summary>
-    private static Shell SewnSheet(List<Face> faces, List<ModelHistory> records)
+    internal static Shell SewnSheet(List<Face> faces, List<ModelHistory> records)
     {
         if (faces.Count == 0)
             return default(Shell);
@@ -218,7 +130,7 @@ public static partial class ShellExtensions
         // the faces it dropped
         var sewing = Failures.Get(HealingOperations.Sew(faces.Select(f => (Shape)f), new SewOptions { CheckResult = false }), () => "sew");
         var sewn = TopoUtil.Downcast(sewing.Shape);
-        var shell = sewn.IsFace() ? Shell.Make((Face)sewn)   // one face is a sheet of one face
+        var shell = sewn.IsFace() ? ShellExtensions.MakeFromFaces([(Face)sewn], Constants.Tolerance)   // one face is a sheet of one face
             : sewn.IsShell() ? (Shell)sewn
             : throw new ArgumentException("Sheet faces must sew into one connected shell");
         if (!shell.IsValid)
@@ -243,7 +155,7 @@ internal static class TwoD
         if (wires.Count < 2)
             return [wires];
         // This may make a compound of faces
-        var faces = Face.Make(wires[0], wires.Skip(1));
+        var faces = FaceExtensions.MakeFromWires(wires[0], wires.Skip(1), null);
         return [.. faces.Faces().Select(f => (IReadOnlyList<Wire>)[f.OuterWire().ValueOrFailure(), .. f.InnerWires()])];
     }
 

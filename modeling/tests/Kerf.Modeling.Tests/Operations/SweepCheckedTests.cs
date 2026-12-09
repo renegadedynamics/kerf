@@ -13,10 +13,10 @@ public class SweepCheckedTests
     private static Point3D P(double x, double y, double z = 0) => new(x, y, z);
 
     // A bend of radius 3, from (0, 0, 0) through (3, 3, 0) to (6, 0, 0)
-    private static Wire Bend() => Wire.Make([Edge.MakeThreePointArc(P(0, 0), P(3, 3), P(6, 0))]);
+    private static Wire Bend() => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new ThreePointArc(P(0, 0), P(3, 3), P(6, 0)).Edge]).Value;
 
     // A circle of radius 4.5 square to the bend's start
-    private static Wire Wide() => Wire.MakeCircle(4.5, Frame3D.At(P(0, 0), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0)));
+    private static Wire Wide() => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0)), 4.5)).Value]).Value;
 
     private const string Folds = "construction.sweep-folds";
 
@@ -38,7 +38,7 @@ public class SweepCheckedTests
     [Fact]
     public void The_sweep_operation_says_it_folds()
     {
-        var made = Sweep([Face.Make(Wide())], Bend());
+        var made = Sweep([global::Kerf.Construction.ShapeFactory.FromWire(Wide()).Value], Bend());
         Assert.True(made.IsFailure);
         Assert.Equal(Folds, made.Error!.Code.Value);
     }
@@ -47,7 +47,7 @@ public class SweepCheckedTests
     public void A_profile_that_fits_the_bend_is_swept()
     {
         // Radius 2 round the bend of radius 3: Pappus, the area times the length of the centre's path
-        var swept = (Solid)Solid.Sweep(Wire.MakeCircle(2, Frame3D.At(P(0, 0), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0))), Bend());
+        var swept = (Solid)Solid.Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0)), 2)).Value]).Value, Bend());
         Assert.True(swept.IsValid);
         Assert.Equal(Math.PI * 4 * 3 * Math.PI, swept.Volume, 6);
     }
@@ -55,8 +55,8 @@ public class SweepCheckedTests
     [Fact]
     public void A_multi_section_sweep_made_a_shell_is_a_shell()
     {
-        var path = Wire.Make([Edge.MakeLine(P(0, 0), P(0, 0, 10))]);
-        Wire[] profiles = [Wire.MakeCircle(2), Wire.MakeCircle(3, Frame3D.XY.Offset(10))];
+        var path = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(0, 0, 10)).Value]).Value;
+        Wire[] profiles = [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(10), 3)).Value]).Value];
         var shell = Shell.SweepMulti(profiles, path);
         Assert.True(shell.IsValid);
         Assert.Throws<ArgumentException>(() => Solid.SweepMulti(profiles, path, makeSolid: false));
@@ -65,7 +65,7 @@ public class SweepCheckedTests
     // Both corners of a short side of a 10 by 2 rectangle
     private static (Wire Rectangle, List<Vertex> Corners) Rectangle()
     {
-        var rectangle = Wire.MakeRect(10, 2);
+        var rectangle = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 2 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 2 / 2, 0))], closed: true).Value;
         return (rectangle, rectangle.Vertices().Where(v => v.Center().X > 0).ToList());
     }
 
@@ -80,7 +80,7 @@ public class SweepCheckedTests
         // At 2.5 it came back a valid face of the rectangle's area, its corners outside it
         var (rectangle, corners) = Rectangle();
         Assert.Equal("fillet.too-large", Assert.Throws<ModelingException>(() => rectangle.Chamfer2D(length, length, corners)).Diagnostics[0].Code.Value);
-        Assert.Equal("fillet.too-large", Assert.Throws<ModelingException>(() => Face.Make(rectangle).Chamfer2D(length, length, corners)).Diagnostics[0].Code.Value);
+        Assert.Equal("fillet.too-large", Assert.Throws<ModelingException>(() => global::Kerf.Construction.ShapeFactory.FromWire(rectangle).Value.Chamfer2D(length, length, corners)).Diagnostics[0].Code.Value);
     }
 
     [Theory]
@@ -89,7 +89,7 @@ public class SweepCheckedTests
     public void A_2D_chamfer_that_fits_is_made(double length)
     {
         var (rectangle, corners) = Rectangle();
-        Assert.Equal(20 - length * length, Face.Make(rectangle.Chamfer2D(length, length, corners)).Area, 9);
-        Assert.Equal(20 - length * length, Face.Make(rectangle).Chamfer2D(length, length, corners).Area, 9);
+        Assert.Equal(20 - length * length, global::Kerf.Construction.ShapeFactory.FromWire(rectangle.Chamfer2D(length, length, corners)).Value.Area, 9);
+        Assert.Equal(20 - length * length, global::Kerf.Construction.ShapeFactory.FromWire(rectangle).Value.Chamfer2D(length, length, corners).Area, 9);
     }
 }

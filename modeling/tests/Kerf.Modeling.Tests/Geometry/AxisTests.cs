@@ -195,7 +195,7 @@ public class AxisTests
     public void ADegenerateEdgeGivesNoAxisAndSaysWhy()
     {
         // A cone's apex is an edge with no curve in space; the message was the edge's own text, "EDGE FORWARD" (K-39)
-        var apex = Solid.MakeCone(1, 0, 2).SubShapes<Edge>().Where(edge => !edge.TryGetCurve(out _, out _)).ToList();
+        var apex = global::Kerf.Construction.Primitives.Cone(1, 0, 2).Value.Shape.SubShapes<Edge>().Where(edge => !edge.TryGetCurve(out _, out _)).ToList();
         Assert.NotEmpty(apex);
         var e = Assert.Throws<ArgumentException>(() => Axis3D.Of(apex[0]));
         Assert.Equal("The edge has no curve in space (it is degenerate, a point), so it gives no axis.", e.Message);

@@ -9,10 +9,10 @@ using Kerf.Modeling;
 public class PublicMemberDirectTests
 {
     private static Edge Segment(double x1, double y1, double x2, double y2) =>
-        Edge.MakeLine(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0));
+        global::Kerf.Construction.ShapeFactory.Line(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0)).Value;
 
     // A quarter of the unit circle in XY, from (1, 0) to (0, 1)
-    private static Edge Quarter() => Edge.MakeCircle(1, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
+    private static Edge Quarter() => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value;
 
     [Fact]
     public void The_tangent_angle_of_a_line_and_a_quarter_circle()
@@ -146,7 +146,7 @@ public class PublicMemberDirectTests
     public void A_position_on_a_curve_can_be_a_parameter_a_point_or_a_vertex()
     {
         Edge aSegment = Segment(0, 0, 4, 0);
-        CurvePosition aParameter = 0.25, aPoint = new Point3D(1, 0, 0), aVertex = Vertex.Make(new Point3D(1, 0, 0));
+        CurvePosition aParameter = 0.25, aPoint = new Point3D(1, 0, 0), aVertex = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 0, 0));
         Check.Near(new Vector3D(1, 0, 0), aSegment.TangentAt(aParameter));
         Check.Near(new Vector3D(1, 0, 0), aSegment.TangentAt(aPoint));
         Check.Near(new Vector3D(1, 0, 0), aSegment.TangentAt(aVertex));

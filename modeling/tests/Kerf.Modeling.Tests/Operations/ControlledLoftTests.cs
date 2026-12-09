@@ -20,16 +20,16 @@ public class ControlledLoftTests
     private static Point3D OnCircle(double r, double degrees, double z) =>
         P(r * Math.Cos(degrees * Math.PI / 180), r * Math.Sin(degrees * Math.PI / 180), z);
 
-    private static Wire Circle(double r, double z) => Wire.MakeCircle(r, At(P(0, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+    private static Wire Circle(double r, double z) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(At(P(0, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), r)).Value]).Value;
 
     private static Wire Square(double side, double z, double turn = 0) =>
-        Wire.MakePolygon([.. new[] { 45.0, 135, 225, 315 }.Select(a => OnCircle(side / Math.Sqrt(2), a + turn, z))]);
+        ShapeFactory.Polygon([.. new[] { 45.0, 135, 225, 315 }.Select(a => OnCircle(side / Math.Sqrt(2), a + turn, z))], closed: true).Value;
 
     private static Wire Rect(double w, double h, double z, bool turned) => turned
-        ? Wire.MakePolygon([P(-h / 2, w / 2, z), P(-h / 2, -w / 2, z), P(h / 2, -w / 2, z), P(h / 2, w / 2, z)])
-        : Wire.MakePolygon([P(w / 2, h / 2, z), P(-w / 2, h / 2, z), P(-w / 2, -h / 2, z), P(w / 2, -h / 2, z)]);
+        ? ShapeFactory.Polygon([P(-h / 2, w / 2, z), P(-h / 2, -w / 2, z), P(h / 2, -w / 2, z), P(h / 2, w / 2, z)], closed: true).Value
+        : ShapeFactory.Polygon([P(w / 2, h / 2, z), P(-w / 2, h / 2, z), P(-w / 2, -h / 2, z), P(w / 2, -h / 2, z)], closed: true).Value;
 
-    private static Wire Triangle(double r, double z) => Wire.MakePolygon([OnCircle(r, 90, z), OnCircle(r, 210, z), OnCircle(r, 330, z)]);
+    private static Wire Triangle(double r, double z) => ShapeFactory.Polygon([OnCircle(r, 90, z), OnCircle(r, 210, z), OnCircle(r, 330, z)], closed: true).Value;
 
     // The handle: four sections on an arch of radius 40 in the XZ plane, each square to it, with 15° cone bosses below
     // both ends, narrowing towards the handle
@@ -45,12 +45,12 @@ public class ControlledLoftTests
 
     private static Face ConeFace(double x)
     {
-        var cone = Solid.MakeCone(ConeBottom, ConeTop, 10, At(P(x, 0, -10), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1)));
+        var cone = Primitives.Cone(ConeBottom, ConeTop, 10, At(P(x, 0, -10), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1))).Value.Shape;
         return cone.Faces().First(f => f.ToSurface().Value.TryGetCone(out _));
     }
 
     private static List<Wire> Handle() =>
-        [Wire.MakeCircle(ConeTop, ArchPlane(180)), Wire.MakeEllipse(4.5, 3, ArchPlane(120)), Wire.MakeEllipse(4.5, 3, ArchPlane(60)), Wire.MakeCircle(ConeTop, ArchPlane(0))];
+        [ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(ArchPlane(180), ConeTop)).Value]).Value, ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(ArchPlane(120), 4.5, 3))).Value]).Value, ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(ArchPlane(60), 4.5, 3))).Value]).Value, ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(ArchPlane(0), ConeTop)).Value]).Value];
 
     // Four sections about the Z axis at radius 30, each square to the circle round it
     private static Frame3D RingPlane(double degrees)
@@ -60,7 +60,7 @@ public class ControlledLoftTests
     }
 
     private static List<Wire> Ring() =>
-        [Wire.MakeCircle(5, RingPlane(0)), Wire.MakeRect(9, 9, RingPlane(90)), Wire.MakeCircle(6, RingPlane(180)), Wire.MakeRect(8, 8, RingPlane(270))];
+        [ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(RingPlane(0), 5)).Value]).Value, Wire.MakeRect(9, 9, RingPlane(90)), ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(RingPlane(180), 6)).Value]).Value, Wire.MakeRect(8, 8, RingPlane(270))];
 
     private static List<Wire> RingOfThree() =>
         [Wire.MakeRect(9, 9, RingPlane(0)), Wire.MakeRect(9, 9, RingPlane(120)), Wire.MakeRect(9, 9, RingPlane(240))];
@@ -232,7 +232,7 @@ public class ControlledLoftTests
     public void Todays_loft_misses_the_connectors_the_controlled_loft_lands_on()
     {
         var c = Spike("duct, quadrants to corners");
-        var today = Solid.MakeLoft(c.Sections);
+        var today = (Solid)Sweeps.Loft([.. c.Sections.Select(shape => ((IShape)shape).AsShape())]).Value.Shape;
         var figures = LoftMeasure.Measure(today, c.Sections, false, c.Conditions, c.Connectors);
         Assert.All(figures.ConnectorMiss, miss => Assert.InRange(miss, 7.9, 8.1));
         var controlled = LoftMeasure.Measure(Built(c).Part.Solids().Single(), c.Sections, false, c.Conditions, c.Connectors);
@@ -278,7 +278,7 @@ public class ControlledLoftTests
         "duct normal, weight 4" => ([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new LoftEnd.Normal(4), End = new LoftEnd.Normal(4) }, ConstructionDiagnostics.LoftFolds),
         "duct normal, weight 8" => ([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new LoftEnd.Normal(8), End = new LoftEnd.Normal(8) }, ConstructionDiagnostics.LoftFolds),
         "tangent to a face the section isn't on" => (Handle(), new ModelLoftOptions { Start = new LoftEnd.Tangent([ConeFace(ArchRadius)]) }, ModelingDiagnostics.LoftFaceOffSection),
-        "normal to a section that isn't planar" => ([Wire.MakePolygon([P(10, 10, 0), P(-10, 10, 1), P(-10, -10, 0), P(10, -10, 1)]), Square(16, 20)],
+        "normal to a section that isn't planar" => ([ShapeFactory.Polygon([P(10, 10, 0), P(-10, 10, 1), P(-10, -10, 0), P(10, -10, 1)], closed: true).Value, Square(16, 20)],
             new ModelLoftOptions { Start = new LoftEnd.Normal() }, ModelingDiagnostics.NotPlanar),
         "a vertex that isn't there" => ([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Seams = [new SectionPoint.Vertex(7), new SectionPoint.Vertex(0)] },
             ModelingDiagnostics.LoftNoSuchVertex),
@@ -387,7 +387,7 @@ public class ControlledLoftTests
     {
         // Two 12 x 4 ellipses a quarter turn apart: by arc length each strays from even, and against each other twice as
         // far, 28.7% of a face (the review's figure); an ellipse to a circle 7.2%
-        Wire E(double z, Vector3D x) => Wire.MakeEllipse(12, 4, At(P(0, 0, z), x, new Vector3D(0, 0, 1)));
+        Wire E(double z, Vector3D x) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(At(P(0, 0, z), x, new Vector3D(0, 0, 1)), 12, 4))).Value]).Value;
         foreach (var (sections, expected) in new[] { (new[] { E(0, new Vector3D(1, 0, 0)), E(20, new Vector3D(0, 1, 0)) }, 0.2869), (new[] { E(0, new Vector3D(1, 0, 0)), Circle(8, 20) }, 0.0722) })
         {
             var result = ControlledLoft(sections.Select(w => (Shape)w));
@@ -476,9 +476,9 @@ public class ControlledLoftTests
     public void A_tangent_end_at_a_sections_corners_follows_both_faces()
     {
         // A box's top, carried on up its sides: at every corner along the box's own edge
-        var box = Solid.MakeBox(20, 20, 10, At(P(-10, -10, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        var box = Primitives.Box(20, 20, 10, At(P(-10, -10, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         var sides = box.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 1e-9).ToList();
-        var top = Wire.MakePolygon([P(10, 10, 10), P(-10, 10, 10), P(-10, -10, 10), P(10, -10, 10)]);
+        var top = ShapeFactory.Polygon([P(10, 10, 10), P(-10, 10, 10), P(-10, -10, 10), P(10, -10, 10)], closed: true).Value;
         var c = Make([top, Square(10, 30)], new ModelLoftOptions { Start = new LoftEnd.Tangent(sides) }, new() { [0] = new EndCondition.TangentTo(sides) });
         var made = Built(c);
         Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
@@ -486,7 +486,7 @@ public class ControlledLoftTests
         Assert.InRange(LoftMeasure.Measure(made.Part.Solids().Single(), c.Sections, false, c.Conditions, []).EndAngle[0], 0, 1e-9);
 
         // A frustum's slanted sides, and every face of it given (its caps hold the section too, and are passed over)
-        var frustum = Solid.MakeLoft([Square(30, -10), Square(20, 0)], ruled: true);
+        var frustum = (Solid)Sweeps.Loft([.. ((IEnumerable<Wire>)[Square(30, -10), Square(20, 0)]).Select(shape => ((IShape)shape).AsShape())], new LoftOptions { Ruled = true }).Value.Shape;
         var slants = frustum.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 0.99).ToList();
         foreach (var faces in new[] { slants, [.. frustum.Faces()] })
         {
@@ -502,9 +502,9 @@ public class ControlledLoftTests
     [Fact]
     public void A_cap_face_alone_is_refused_as_carrying_on_within_the_section()
     {
-        var box = Solid.MakeBox(20, 20, 10, At(P(-10, -10, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        var box = Primitives.Box(20, 20, 10, At(P(-10, -10, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         var cap = box.Faces().Where(f => f.NormalAt().Z > 0.5).ToList();
-        var top = Wire.MakePolygon([P(10, 10, 10), P(-10, 10, 10), P(-10, -10, 10), P(10, -10, 10)]);
+        var top = ShapeFactory.Polygon([P(10, 10, 10), P(-10, 10, 10), P(-10, -10, 10), P(10, -10, 10)], closed: true).Value;
         var result = ControlledLoft([top, Square(10, 30)], new ModelLoftOptions { Start = new LoftEnd.Tangent(cap) });
         Assert.Equal(ModelingDiagnostics.LoftFaceInSection, result.Error!.Code);
     }
@@ -512,7 +512,7 @@ public class ControlledLoftTests
     [Fact]
     public void A_spline_section_pairs_by_arc_length_or_parameter_and_says_how_far_off()
     {
-        var blob = Wire.Make([Edge.MakeSpline([P(10, 0, 0), P(3, 6, 0), P(-8, 7, 0), P(-6, -2, 0), P(2, -9, 0)], periodic: true)]);
+        var blob = ShapeFactory.FromEdgesInAnyOrder([new Spline([P(10, 0, 0), P(3, 6, 0), P(-8, 7, 0), P(-6, -2, 0), P(2, -9, 0)], periodic: true).Edge]).Value;
         var byLength = Built(Make([blob, Circle(8, 25)], new ModelLoftOptions()));
         var byParameter = Built(Make([blob, Circle(8, 25)], new ModelLoftOptions { Pairing = LoftPairing.Parameter }));
         // A B-spline's parameter isn't its arc length: within each face the exact curve is paired by its parameter, which
@@ -528,21 +528,21 @@ public class ControlledLoftTests
     [Fact]
     public void Lines_and_arcs_together_stay_exact()
     {
-        var slot = Wire.Make([Edge.MakeLine(P(-10, -5, 0), P(10, -5, 0)), Edge.MakeThreePointArc(P(10, -5, 0), P(15, 0, 0), P(10, 5, 0)),
-                              Edge.MakeLine(P(10, 5, 0), P(-10, 5, 0)), Edge.MakeThreePointArc(P(-10, 5, 0), P(-15, 0, 0), P(-10, -5, 0))]);
+        var slot = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(-10, -5, 0), P(10, -5, 0)).Value, new ThreePointArc(P(10, -5, 0), P(15, 0, 0), P(10, 5, 0)).Edge,
+                              ShapeFactory.Line(P(10, 5, 0), P(-10, 5, 0)).Value, new ThreePointArc(P(-10, 5, 0), P(-15, 0, 0), P(-10, -5, 0)).Edge]).Value;
         var made = Built(Make([slot, Circle(8, 25)], new ModelLoftOptions { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() }));
         Assert.Equal(6052.805775535298, made.Part.Solids().Single().Volume, 1e-6);
         Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         Assert.InRange(FacesOffEnds(made.Part.Solids().Single(), [slot, Circle(8, 25)]), 0, 1e-11);
         // A dodecagon to a triangle: every vertex of each splits the other, 15 faces round
-        var dodecagon = Wire.MakePolygon([.. Enumerable.Range(0, 12).Select(i => OnCircle(10, 30 * i + 15, 0))]);
+        var dodecagon = ShapeFactory.Polygon([.. Enumerable.Range(0, 12).Select(i => OnCircle(10, 30 * i + 15, 0))], closed: true).Value;
         Assert.Equal(15, Built(Make([dodecagon, Triangle(8, 20)], new ModelLoftOptions())).Report.LateralFaceCount);
     }
 
     [Fact]
     public void A_middle_section_needn_t_be_planar_and_is_passed_through()
     {
-        var saddle = Wire.MakePolygon([P(8, 8, 9), P(-8, 8, 11), P(-8, -8, 9), P(8, -8, 11)]);
+        var saddle = ShapeFactory.Polygon([P(8, 8, 9), P(-8, 8, 11), P(-8, -8, 9), P(8, -8, 11)], closed: true).Value;
         var solid = Built(Make([Square(16, 0), saddle, Square(16, 20)], new ModelLoftOptions())).Part.Solids().Single();
         Assert.Equal(5120, solid.Volume, 1e-6);
         foreach (var edge in saddle.Edges())
@@ -553,7 +553,7 @@ public class ControlledLoftTests
     [Fact]
     public void A_loft_that_runs_into_itself_is_refused_and_one_clear_of_itself_builds()
     {
-        Wire C(Point3D at, Vector3D x, Vector3D z) => Wire.MakeCircle(3, At(at, x, z));
+        Wire C(Point3D at, Vector3D x, Vector3D z) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(At(at, x, z), 3)).Value]).Value;
         var start = new[] { C(P(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), C(P(20, 0, 20), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), C(P(0, 0, 40), new Vector3D(0, 1, 0), new Vector3D(-1, 0, 0)) };
         // Its last section inside the tube's first part
         var through = ControlledLoft([.. start.Select(w => (Shape)w), C(P(5, 0, 2), new Vector3D(1, 0, 0), new Vector3D(0, 0, -1))]);
@@ -590,13 +590,13 @@ public class ControlledLoftTests
         Assert.Equal(ModelingDiagnostics.LoftPointOffSection, off.Error!.Code);
         Assert.Equal(8, off.Error.Values.Single(x => x.Name == "distance").Value, 1e-9);
         // An open wire
-        var open = ControlledLoft([Wire.MakePolygon([P(0, 0, 0), P(10, 0, 0), P(10, 10, 0)], close: false), Square(16, 20)]);
+        var open = ControlledLoft([ShapeFactory.Polygon([P(0, 0, 0), P(10, 0, 0), P(10, 10, 0)], closed: false).Value, Square(16, 20)]);
         Assert.Equal(ModelingDiagnostics.LoopNotClosed, open.Error!.Code);
         // A section edge on to the loft's way
         var sideOn = ControlledLoft([Square(16, 0), Wire.MakeRect(10, 10, At(P(0, 0, 20), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)))]);
         Assert.Equal(ModelingDiagnostics.LoftSectionEdgeOn, sideOn.Error!.Code);
         // An end that isn't planar can't be capped
-        var bent = ControlledLoft([Wire.MakePolygon([P(10, 10, 0), P(-10, 10, 1), P(-10, -10, 0), P(10, -10, 1)]), Square(16, 20)]);
+        var bent = ControlledLoft([ShapeFactory.Polygon([P(10, 10, 0), P(-10, 10, 1), P(-10, -10, 0), P(10, -10, 1)], closed: true).Value, Square(16, 20)]);
         Assert.Equal(ModelingDiagnostics.NotPlanar, bent.Error!.Code);
     }
 
@@ -607,7 +607,7 @@ public class ControlledLoftTests
         Assert.Throws<ArgumentException>(() => ControlledLoft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Closed = true }));
         Assert.Throws<ArgumentException>(() => ControlledLoft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Seams = [new SectionPoint.Vertex(0)] }));
         Assert.Throws<ArgumentException>(() => ControlledLoft(RingOfThree().Select(w => (Shape)w), new ModelLoftOptions { Closed = true, Start = new LoftEnd.Normal() }));
-        Assert.Throws<ArgumentException>(() => ControlledLoft([Square(16, 0), Edge.MakeLine(P(0, 0, 20), P(1, 0, 20))]));
+        Assert.Throws<ArgumentException>(() => ControlledLoft([Square(16, 0), ShapeFactory.Line(P(0, 0, 20), P(1, 0, 20)).Value]));
         Assert.Throws<ArgumentOutOfRangeException>(() => new LoftEnd.Normal(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => new LoftEnd.Normal(double.NaN));
         Assert.Throws<ArgumentException>(() => new LoftEnd.Tangent([]));
@@ -640,7 +640,7 @@ public class ControlledLoftTests
             Assert.Single(history.Generated(vertex), g => g.IsEdge());
         }
         // A face given as a section became its cap
-        var faces = new Shape[] { Face.MakeRect(10, 10), Face.MakeRect(6, 6, At(P(0, 0, 10), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))) };
+        var faces = new Shape[] { ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value, ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(At(P(0, 0, 10), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))))), (new Interval(-6 * 0.5, 6 * 0.5), new Interval(-6 * 0.5, 6 * 0.5)), checkResult: true).Value };
         var lofted = ControlledLoft(faces).Value.Part;
         Assert.All(faces, f => Assert.Single(lofted.History!.Modified(f), m => m.IsFace()));
     }
@@ -659,7 +659,7 @@ public class ControlledLoftTests
         // Counted, not timed, against today's loft of the same sections in the same process. On this branch the ratios were
         // 0.67, 0.73, 1.46, 0.64, 0.33 and 0.70
         var c = Spike(name);
-        Shape Today() => c.Options.Closed ? Solid.MakeLoft([.. c.Sections, c.Sections[0]]) : Solid.MakeLoft(c.Sections);
+        Shape Today() => c.Options.Closed ? ((Solid)Sweeps.Loft([.. ((IEnumerable<Wire>)[.. c.Sections, c.Sections[0]]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape) : ((Solid)Sweeps.Loft([.. c.Sections.Select(shape => ((IShape)shape).AsShape())]).Value.Shape);
         _ = Today();
         _ = Built(c);
         long before = GC.GetAllocatedBytesForCurrentThread();

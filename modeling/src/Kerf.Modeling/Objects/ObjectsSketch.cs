@@ -65,6 +65,16 @@ public abstract class BaseSketchObject : Sketch
 /// <summary>A circle, or a sector of one; centred by default.</summary>
 public class Circle : BaseSketchObject
 {
+    // Before D3, the public Face.Revolve, which only this class used
+    /// <summary>An edge revolved through <paramref name="angle"/> about an axis.</summary>
+    private static Face RevolvedFace(Edge profile, Angle angle, Axis3D axis)
+    {
+        var ax1 = axis;
+        // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
+        var revolved = Failures.Get(Kerf.Construction.Sweeps.Revolve(profile, ax1, angle, copyProfile: true), () => "revolve");
+        return (Face)revolved.Shape;
+    }
+
     /// <summary>
     /// <see cref="Circle"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error.
@@ -83,7 +93,7 @@ public class Circle : BaseSketchObject
     }
 
     private static Face BuildShape(double radius, double arcSize) =>
-        arcSize == 360.0 ? Face.Make(Wire.MakeCircle(radius)) : Face.Revolve(Edge.MakeLine(new Point3D(radius, 0, 0), new Point3D(0, 0, 0)), Angle.FromDegrees(arcSize), Axis3D.ZAxis);
+        arcSize == 360.0 ? FaceExtensions.MakeFromWires(ShapeBuilders.CircleWire(radius), null, null) : RevolvedFace(ShapeBuilders.LineEdge(new Point3D(radius, 0, 0), new Point3D(0, 0, 0)), Angle.FromDegrees(arcSize), Axis3D.ZAxis);
 
     /// <summary>The radius.</summary>
     public double Radius { get; }
@@ -98,6 +108,18 @@ public class Circle : BaseSketchObject
 /// <summary>An ellipse of an x and y radius; centred by default.</summary>
 public class Ellipse : BaseSketchObject
 {
+    // Before D3, the public Wire.MakeEllipse, which only this class used
+    /// <summary>An ellipse centred on the plane's origin (default XY); an arc is closed with a line unless <paramref name="closed"/> is false.</summary>
+    /// <remarks>Left null, <paramref name="startAngle"/> 360° (2π radians), <paramref name="endAngle"/> 360° (2π radians).</remarks>
+    private static Wire EllipseWire(double xRadius, double yRadius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
+                                   AngularDirection angularDirection = AngularDirection.Counterclockwise, bool closed = true)
+    {
+        var ellipse = ShapeBuilders.EllipticalEdge(xRadius, yRadius, plane, Angle.FromDegrees((startAngle?.Degrees ?? 360.0)), Angle.FromDegrees((endAngle?.Degrees ?? 360.0)), angularDirection);
+        if ((startAngle?.Degrees ?? 360.0) != (endAngle?.Degrees ?? 360.0) && closed)
+            return WireExtensions.MakeWireOrEmpty([ellipse, ShapeBuilders.LineEdge(ellipse.EndPoint(), ellipse.StartPoint())]);
+        return WireExtensions.MakeWireOrEmpty([ellipse]);
+    }
+
     /// <summary>
     /// <see cref="Ellipse"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error.
@@ -108,7 +130,7 @@ public class Ellipse : BaseSketchObject
 
     /// <summary>An ellipse, rotated by <paramref name="rotation"/>.</summary>
     public Ellipse(double xRadius, double yRadius, Angle rotation = default, Alignment? align = null)
-        : base(Failures.Building(() => "ellipse", () => Face.Make(Wire.MakeEllipse(xRadius, yRadius))), rotation, align ?? Centered)
+        : base(Failures.Building(() => "ellipse", () => FaceExtensions.MakeFromWires(EllipseWire(xRadius, yRadius), null, null)), rotation, align ?? Centered)
     {
         (XRadius, YRadius, Align) = (xRadius, yRadius, TwoAxes(align ?? Centered));
     }
@@ -153,7 +175,7 @@ public class Polygon : BaseSketchObject
     public Polygon(params Point3D[] points) : this((IEnumerable<Point3D>)points) { }
 
     private Polygon(List<Point3D> pts, Angle rotation, Alignment? align)
-        : base(Failures.Building(() => "polygon", () => Face.Make(Wire.MakePolygon(pts))), rotation,
+        : base(Failures.Building(() => "polygon", () => FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(pts), null, null)), rotation,
                align ?? new Alignment(Kerf.Modeling.Align.None, Kerf.Modeling.Align.None))
     {
         (Points, Align) = (pts, TwoAxes(align ?? new Alignment(Kerf.Modeling.Align.None, Kerf.Modeling.Align.None)));
@@ -188,7 +210,7 @@ public class Rectangle : BaseSketchObject
     // success (decisions 1742 and 2008)
     private static Face BuildShape(double width, double height) =>
         width > 0 && height > 0
-            ? Face.MakeRect(width, height)
+            ? ShapeBuilders.RectangleFace(width, height)
             : throw Failures.Expected(DiagnosticCode.InvalidArgument,
                                       $"rectangle {Formatting.Number(width)} × {Formatting.Number(height)} failed: The value must be a positive number.");
 
@@ -233,7 +255,7 @@ public class RectangleRounded : BaseSketchObject
         {
             if (width <= 2 * radius || height <= 2 * radius)
                 throw Failures.Expected(ModelingDiagnostics.NoSolution, "width and height must be > 2*radius");
-            var face = Face.MakeRect(width, height);
+            var face = ShapeBuilders.RectangleFace(width, height);
             // A radius of 0 is the rectangle, which the 2D fillet refuses (decision 1999)
             return radius == 0 ? face : face.Fillet2D(radius, face.Vertices());
         });
@@ -294,7 +316,7 @@ public class RegularPolygon : BaseSketchObject
         var byX = pts.OrderBy(p => p.X).ToList();
         var byY = pts.OrderBy(p => p.Y).ToList();
         var offset = align.Offset(new Point3D(byX[0].X, byY[0].Y, 0), new Point3D(byX[^1].X, byY[^1].Y, 0), new Point3D(0, 0, 0));
-        return Face.Make(Wire.MakePolygon(pts.Select(p => p + offset)));
+        return FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(pts.Select(p => p + offset)), null, null);
     }
 
     /// <summary>The radius of the circumscribed circle (the major radius).</summary>
@@ -323,7 +345,7 @@ public class SlotCurve : BaseSketchObject
 
     /// <summary>A slot round a curve.</summary>
     public SlotCurve(IShape1D curve, double height, Angle rotation = default)
-        : base(Failures.Building(() => "slot", () => Face.Make((Wire)TopoUtil.AsWire(curve).Offset2D(height / 2).AsShape())), rotation, null)
+        : base(Failures.Building(() => "slot", () => FaceExtensions.MakeFromWires((Wire)TopoUtil.AsWire(curve).Offset2D(height / 2).AsShape(), null, null)), rotation, null)
     {
         (Curve, Height) = (curve, height);
     }
@@ -363,8 +385,8 @@ public class SlotCenterPoint : BaseSketchObject
         if (halfLine.Magnitude <= 0)
             throw Failures.Expected(ModelingDiagnostics.NoSolution,
                 $"Distance between center and point must be greater than 0 Got: distance = {Formatting.Number(halfLine.Magnitude)} (computed)");
-        var wires = Wire.Combine([Edge.MakeLine(point, center), Edge.MakeLine(center, center - halfLine)]);
-        return Face.Make((Wire)wires[0].Offset2D(height / 2));
+        var wires = OneD.EdgesToWires(((IEnumerable<Edge>)[ShapeBuilders.LineEdge(point, center), ShapeBuilders.LineEdge(center, center - halfLine)]).Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
+        return FaceExtensions.MakeFromWires((Wire)wires[0].Offset2D(height / 2), null, null);
     }
 
     /// <summary>The centre of the slot.</summary>
@@ -406,8 +428,8 @@ public class SlotCenterToCenter : BaseSketchObject
     private static Face Build(double separation, double height)
     {
         if (separation > 0)
-            return Face.Make((Wire)Wire.Make([Edge.MakeLine(new Point3D(-separation / 2, 0, 0), new Point3D(0, 0, 0)),
-                                            Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(separation / 2, 0, 0))]).Offset2D(height / 2));
+            return FaceExtensions.MakeFromWires((Wire)WireExtensions.MakeWireOrEmpty([ShapeBuilders.LineEdge(new Point3D(-separation / 2, 0, 0), new Point3D(0, 0, 0)),
+                                            ShapeBuilders.LineEdge(new Point3D(0, 0, 0), new Point3D(separation / 2, 0, 0))]).Offset2D(height / 2), null, null);
         return new Circle(height / 2).SingleFace();
     }
 
@@ -445,8 +467,8 @@ public class SlotOverall : BaseSketchObject
         if (width < height)
             throw Failures.Expected(ModelingDiagnostics.NoSolution, $"Slot requires that width > height. Got: width={Formatting.Number(width)}, height={Formatting.Number(height)}");
         if (width > height)
-            return Face.Make((Wire)Wire.Make([Edge.MakeLine(new Point3D(-width / 2 + height / 2, 0, 0), new Point3D(0, 0, 0)),
-                                            Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(width / 2 - height / 2, 0, 0))]).Offset2D(height / 2));
+            return FaceExtensions.MakeFromWires((Wire)WireExtensions.MakeWireOrEmpty([ShapeBuilders.LineEdge(new Point3D(-width / 2 + height / 2, 0, 0), new Point3D(0, 0, 0)),
+                                            ShapeBuilders.LineEdge(new Point3D(0, 0, 0), new Point3D(width / 2 - height / 2, 0, 0))]).Offset2D(height / 2), null, null);
         return new Circle(width / 2).SingleFace();
     }
 
@@ -491,9 +513,9 @@ public class Superellipse : BaseSketchObject
     {
         Edge topRight;
         if (order == 1)
-            topRight = Edge.MakeLine(new Point3D(width / 2, 0, 0), new Point3D(0, height / 2, 0));
+            topRight = ShapeBuilders.LineEdge(new Point3D(width / 2, 0, 0), new Point3D(0, height / 2, 0));
         else if (order == 2)
-            topRight = Edge.MakeEllipse(width / 2, height / 2, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90));
+            topRight = ShapeBuilders.EllipticalEdge(width / 2, height / 2, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90));
         else
         {
             var points = new List<Point3D> { new(width / 2, 0.0, 0) };
@@ -506,10 +528,10 @@ public class Superellipse : BaseSketchObject
                 points.Add(new Point3D(x, y, 0));
             }
             points.Add(new Point3D(0.0, height / 2, 0));
-            topRight = Edge.MakeSpline(points);
+            topRight = ShapeBuilders.SplineEdge(points);
         }
         var topLeft = topRight.Mirrored(Frame3D.YZ).Reversed();
-        return Face.Make(Wire.Make([topRight, topLeft, topLeft.Mirrored(Frame3D.XZ).Reversed(), topRight.Mirrored(Frame3D.XZ).Reversed()]));
+        return FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([topRight, topLeft, topLeft.Mirrored(Frame3D.XZ).Reversed(), topRight.Mirrored(Frame3D.XZ).Reversed()]), null, null);
     }
 
     /// <summary>The width.</summary>
@@ -575,7 +597,7 @@ public class Trapezoid : BaseSketchObject
         if (topLeft + topRight < 0)
             throw Failures.Expected(ModelingDiagnostics.NoSolution, "Trapezoid top invalid - change angles");
         Point3D[] pts = [new(-botLeft, -height / 2, 0), new(botRight, -height / 2, 0), new(topRight, height / 2, 0), new(-topLeft, height / 2, 0), new(-botLeft, -height / 2, 0)];
-        return Face.Make(Wire.MakePolygon(pts));
+        return FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(pts), null, null);
     }
 
     /// <summary>The major (bottom) width.</summary>
@@ -629,9 +651,9 @@ public class Triangle : BaseSketchObject
         EdgeA = Side(edges, t.a, null);
         EdgeB = Side(edges, t.b, EdgeA);
         EdgeC = edges.First(e => e != EdgeA && e != EdgeB);
-        VertexA = (Vertex)Vertex.CommonVertex(EdgeB, EdgeC);
-        VertexB = (Vertex)Vertex.CommonVertex(EdgeA, EdgeC);
-        VertexC = (Vertex)Vertex.CommonVertex(EdgeA, EdgeB);
+        VertexA = EdgeB.FindCommonVertex(EdgeC) ?? throw new InvalidOperationException("A triangle's sides B and C share no vertex.");
+        VertexB = EdgeA.FindCommonVertex(EdgeC) ?? throw new InvalidOperationException("A triangle's sides A and C share no vertex.");
+        VertexC = EdgeA.FindCommonVertex(EdgeB) ?? throw new InvalidOperationException("A triangle's sides A and B share no vertex.");
     }
 
     // The edge of a side's length: the first within the tolerance, as build123d finds it, or else the nearest, as a
@@ -656,7 +678,7 @@ public class Triangle : BaseSketchObject
 
     private static Face BuildShape((double a, double b, double c, double angleA, double angleB, double angleC) t)
     {
-        var triangle = Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(t.a, 0, 0), new Vector3D(t.c, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(t.angleB * Constants.RadToDeg)).ToPoint()]));
+        var triangle = FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire([new Point3D(0, 0, 0), new Point3D(t.a, 0, 0), new Vector3D(t.c, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(t.angleB * Constants.RadToDeg)).ToPoint()]), null, null);
         // A side under the tolerance joins its corners, and the face has two edges (decision 2029)
         if (triangle.Edges().Count != 3)
             throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, $"A side is too short to make: the triangle has {triangle.Edges().Count} edges, not 3.");

@@ -60,7 +60,7 @@ public class TaperRoundedTests
     // piece run with the region on its left, by 10-point Gauss–Legendre on 16 pieces of each stretch kept
     internal static double TrueArea(Face face, double d)
     {
-        var boundary = Compound.Make(face.Wires().Select(w => (Shape)w));
+        var boundary = Compound.Create(face.Wires().Select(w => (Shape)w));
         var size = Math.Max(1, face.Bounds().Value.Diagonal);
         var gap = Math.Abs(d);
         double total = 0;
@@ -202,7 +202,7 @@ public class TaperRoundedTests
     // it lies on its face: its distance from the profile's boundary, slid back by the slant, against the distance moved
     internal static double FurthestFromTrueOffset(Part part, Face profile, Vector3D direction, double taper)
     {
-        var boundary = Compound.Make(profile.Wires().Select(w => (Shape)w));
+        var boundary = Compound.Create(profile.Wires().Select(w => (Shape)w));
         var up = profile.NormalAt().Normalized();
         var origin = profile.OuterWire().Value.Edges()[0].PositionAt(0);
         var height = direction.Dot(up);
@@ -290,13 +290,13 @@ public class TaperRoundedTests
             "arch" => TaperProfiles.Arch(),
             "blob" => TaperProfiles.Blob(),
             "half disc" => TaperProfiles.HalfDisc(),
-            "plate near hole" => Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(1.5).Moved(Placement.At(new Point3D(0, 4, 0)))]),
-            "near-tangent" => Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)), Edge.MakeBezier(P(0, 0), P(5, 5 * Math.Tan(1e-5)), P(10, 5), P(10, 10)),
-                                                   Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))])),
-            "run-on square" => Face.Make(Wire.Make([Edge.MakeLine(P(-10, 10), P(-10, 0)), Edge.MakeLine(P(-10, 0), P(0, 0)),
-                                                    Edge.MakeBezier(P(0, 0), P(6, 2), P(10, 6), P(10, 10)), Edge.MakeLine(P(10, 10), P(-10, 10))])),
+            "plate near hole" => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1.5)).Value]).Value.Moved(Placement.At(new Point3D(0, 4, 0)))]),
+            "near-tangent" => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value, new Bezier(P(0, 0), P(5, 5 * Math.Tan(1e-5)), P(10, 5), P(10, 10)).Edge,
+                                                   global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value]).Value).Value,
+            "run-on square" => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value,
+                                                    new Bezier(P(0, 0), P(6, 2), P(10, 6), P(10, 10)).Edge, global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value]).Value).Value,
             "chamfered rectangle" => TaperProfiles.ChamferedRectangle(),
-            "ellipse" => Face.Make(Wire.Make(Edge.MakeEllipse(20, 2))),
+            "ellipse" => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 20, 2))).Value]).Value).Value,
             _ => Letter(name),
         };
         foreach (var made in new[] { Extrude([face], length, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper) }), Tapered(face, length, taper, TaperCorners.Sharp) })
@@ -324,7 +324,7 @@ public class TaperRoundedTests
     public void A_square_widening_rounds_each_corner_with_a_cone_from_its_vertex(double taper, double length)
     {
         // Widened by d a square of side a holds a² + 4a·d + π·d²: its sides moved out, and a quarter disc at each corner
-        var square = Face.MakeRect(10, 10);
+        var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var part = Built(square, length, taper);
         Assert.Equal(4, Rounds(part).Count);
         var tan = Math.Tan(-taper * Math.PI / 180);
@@ -341,7 +341,7 @@ public class TaperRoundedTests
     public void A_square_narrowing_keeps_its_corners_sharp_and_is_the_sharp_taper_exactly()
     {
         // Every corner closes as it narrows: no corner rounds, so the taper is built as with sharp corners, to the bit
-        var square = Face.MakeRect(10, 10);
+        var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var (rounded, sharp) = (Built(square, 2, 10), Tapered(square, 2, 10, TaperCorners.Sharp).Value);
         Assert.Empty(Rounds(rounded));
         Assert.Equal(sharp.Volume, rounded.Volume);
@@ -359,7 +359,7 @@ public class TaperRoundedTests
         // positive) it holds 51 + 40·d + c·d², each corner adding to c tan 45° = 1 where it stays sharp (a convex corner
         // narrowing, d < 0, or the concave one widening, as −1) and a quarter turn's π/4 where it rounds (the five convex
         // ones widening, or the concave one narrowing, as −π/4)
-        var l = Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 3), P(3, 3), P(3, 10), P(0, 10)]));
+        var l = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(10, 0), P(10, 3), P(3, 3), P(3, 10), P(0, 10)], closed: true).Value).Value;
         var part = Built(l, length, taper);
         var widening = taper < 0;
         Assert.Equal(widening ? 5 : 1, Rounds(part).Count);
@@ -401,7 +401,7 @@ public class TaperRoundedTests
     public void A_slanted_taper_rounds_with_oblique_cones()
     {
         // Along (1, 0, 4) each section is the true offset slid by the slant: a round is the oblique cone from the vertex
-        var square = Face.MakeRect(10, 10);
+        var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var slant = new Vector3D(1, 0, 4);
         var part = Built(square, slant.Magnitude, -10, slant);
         var tan = Math.Tan(10 * Math.PI / 180);
@@ -416,7 +416,7 @@ public class TaperRoundedTests
         // A 20 × 20 plate with a 6 × 6 hole, narrowing: its outline's corners close (sharp), its hole widens with it (flipped)
         // and the hole's corners, concave for the plate, round. The section is the plate's region moved in by d:
         // (400 − 80·d + 4·d²) less (36 + 24·d + π·d²)
-        var plate = Face.MakeRect(20, 20).MakeHoles([Wire.MakeRect(6, 6)]);
+        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(6 / 2, 6 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / 2, 6 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / -2, 6 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / -2, 6 / 2, 0))], closed: true).Value]);
         var part = Built(plate, 3, 10);
         Assert.Equal(4, Rounds(part).Count);
         var expected = Volume(d => 400 - 80 * d + 4 * d * d - (36 + 24 * d + Math.PI * d * d), 3, 3 * Math.Tan(10 * Math.PI / 180));
@@ -480,8 +480,8 @@ public class TaperRoundedTests
     {
         // A sharp spike between two Béziers, its tip about 1° (the K3e review's): widened, its tip's sides carried on part
         // after a move of 0.00103 with sharp corners; rounded, the tip turns nearly a half turn about its vertex
-        var spike = Face.Make(Wire.Make([Edge.MakeBezier(P(-5, 0), P(-2, 3), P(-0.05, 8), P(0, 10)),
-                                         Edge.MakeBezier(P(0, 10), P(0.05, 8), P(2, 3), P(5, 0)), Edge.MakeLine(P(5, 0), P(-5, 0))]));
+        var spike = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Bezier(P(-5, 0), P(-2, 3), P(-0.05, 8), P(0, 10)).Edge,
+                                         new Bezier(P(0, 10), P(0.05, 8), P(2, 3), P(5, 0)).Edge, global::Kerf.Construction.ShapeFactory.Line(P(5, 0), P(-5, 0)).Value]).Value).Value;
         Assert.Equal(ModelingDiagnostics.TaperCornerGap, Tapered(spike, 1, taper, TaperCorners.Sharp).Error!.Code);
         var part = Built(spike, 1, taper);
         Assert.Equal(3, Rounds(part).Count);
@@ -535,7 +535,7 @@ public class TaperRoundedTests
     public void Only_the_vertices_named_are_rounded()
     {
         // A square widening with one corner named: that one a quarter disc, the other three sharp (each adding d²)
-        var square = Face.MakeRect(10, 10);
+        var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var corner = square.Vertices().MaxBy(v => v.X + 2 * v.Y);
         var part = Built(square, 2, -10, at: [corner]);
         var round = Assert.Single(Rounds(part));
@@ -547,10 +547,10 @@ public class TaperRoundedTests
     [Fact]
     public void Vertices_named_with_sharp_corners_or_off_the_profile_are_refused()
     {
-        var square = Face.MakeRect(10, 10);
+        var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var corner = square.Vertices()[0];
         Assert.Throws<ArgumentException>(() => Tapered(square, 2, -10, TaperCorners.Sharp, at: [corner]));
-        Assert.Throws<ArgumentException>(() => Tapered(square, 2, -10, at: [Vertex.Make(new Point3D(1, 2, 3))]));
+        Assert.Throws<ArgumentException>(() => Tapered(square, 2, -10, at: [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))]));
         Assert.Throws<ArgumentException>(() => Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), Angle.FromDegrees(-10), roundedAt: [corner]));
         Assert.Throws<ArgumentOutOfRangeException>(() => Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), Angle.FromDegrees(-10), corners: (TaperCorners)7));
     }
@@ -558,7 +558,7 @@ public class TaperRoundedTests
     [Fact]
     public void A_default_array_of_vertices_rounds_every_corner()
     {
-        var square = Face.MakeRect(10, 10);
+        var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var made = Extrude([square], 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), TaperCorners = TaperCorners.Rounded, RoundedCorners = default });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(4, Rounds(made.Value).Count);
@@ -567,7 +567,7 @@ public class TaperRoundedTests
     [Fact]
     public void The_shorthand_rounds_as_the_option_does()
     {
-        var square = Face.MakeRect(10, 10);
+        var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var made = Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), Angle.FromDegrees(-10), corners: TaperCorners.Rounded);
         Assert.Equal(Built(square, 2, -10).Volume, made.Volume);
     }
@@ -575,7 +575,7 @@ public class TaperRoundedTests
     // The square's corners as the cap at its far end has them, each's distance from the profile's boundary against the move
     private static double FurthestCorner(Part part, Face profile, double far)
     {
-        var boundary = Compound.Make(profile.Wires().Select(w => (Shape)w));
+        var boundary = Compound.Create(profile.Wires().Select(w => (Shape)w));
         var top = part.Faces().Where(f => f.GeomType == GeometryKind.Plane).MaxBy(f => f.Center().Z);
         return top.Vertices().Max(v => Math.Abs(boundary.DistanceTo(new Point3D(v.X, v.Y, 0)) - Math.Abs(far)));
     }
@@ -588,7 +588,7 @@ public class TaperRoundedTests
         // A square widened by s: its sharp corner lies s·(sec 45° − 1) from its round, which is the edges' tolerance, 1e-7,
         // at s = 2.41421e-7 (a taper of 1.38324e-5° over 1). Just short of it the corners are kept sharp, within the
         // tolerance of the true offset; just past it they are rounded, on it (decision 2924)
-        var square = Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)]));
+        var square = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], closed: true).Value).Value;
         var limit = 1e-7 / (Math.Sqrt(2) - 1);
         var far = times * limit;
         var part = Built(square, 1, -Math.Atan(far) * 180 / Math.PI);
@@ -602,7 +602,7 @@ public class TaperRoundedTests
     {
         // The review's: widened −3.644e-5° over 1 its corners were kept sharp, 2.634e-7 mm off the true offset, and said
         // nothing; its rounds, of radius 6.36e-7 at the far end, are built
-        var square = Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)]));
+        var square = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], closed: true).Value).Value;
         var part = Built(square, 1, -3.644e-5);
         Assert.Equal(4, Rounds(part).Count);
         Assert.InRange(FurthestCorner(part, square, Math.Tan(3.644e-5 * Math.PI / 180)), 0, 1e-12);
@@ -613,8 +613,8 @@ public class TaperRoundedTests
     {
         // A spike's tip turning 177° widened 1e-6° over 1: its sharp corner would lie 6.9e-7 mm from its round, past the
         // tolerance, and the round, of radius 1.75e-8 at the far end, can't be an edge; so the taper is refused, saying so
-        var spike = Face.Make(Wire.Make([Edge.MakeBezier(P(-5, 0), P(-2, 3), P(-0.05, 8), P(0, 10)),
-                                         Edge.MakeBezier(P(0, 10), P(0.05, 8), P(2, 3), P(5, 0)), Edge.MakeLine(P(5, 0), P(-5, 0))]));
+        var spike = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Bezier(P(-5, 0), P(-2, 3), P(-0.05, 8), P(0, 10)).Edge,
+                                         new Bezier(P(0, 10), P(0.05, 8), P(2, 3), P(5, 0)).Edge, global::Kerf.Construction.ShapeFactory.Line(P(5, 0), P(-5, 0)).Value]).Value).Value;
         var made = Tapered(spike, 1, -1e-6);
         Assert.Equal(ModelingDiagnostics.TaperNotOffset, made.Error!.Code);
         Assert.Contains("too small to be an edge", made.Error.Message);
@@ -630,7 +630,7 @@ public class TaperRoundedTests
     {
         // The square widening: its 4 sides, 4 rounds and its top new; each round, its arc at the top and its two rulings the
         // vertex's making; each profile edge the bottom's, rebuilt, and made its side
-        var square = Face.MakeRect(10, 10);
+        var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var part = Built(square, 2, -10);
         Assert.NotNull(part.History);
         Assert.Equal(9, part.Faces(Select.New).Value.Count);
@@ -658,7 +658,7 @@ public class TaperRoundedTests
         // Offset whole, a rounded taper is the kernel's offset's, which mostly fails at each round's apex with either join,
         // as at a cone's, and sometimes builds (decision 2925): what it builds is checked as a shell is (decision 2922),
         // and a failure says why, not that another join may work. The review's square at (0, 0) to (10, 10), and centred
-        foreach (var square in new[] { Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)])), Face.MakeRect(10, 10) })
+        foreach (var square in new[] { global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], closed: true).Value).Value, global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value })
         {
             var part = Built(square, 5, -10);
             var offset = Offset(part, thickness, new ModelOffsetOptions { Join = kind });
@@ -681,7 +681,7 @@ public class TaperRoundedTests
         double Section(double z) => 100 + 40 * (z * tan + grown) + Math.PI * Math.Pow(z * tan + grown, 2);
         double exact = (5 + 2 * t) / 6 * (Section(-t) + 4 * Section(2.5) + Section(5 + t));
         Assert.Equal(738.1854214, exact, 6);
-        foreach (var square in new[] { Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)])), Face.MakeRect(10, 10) })
+        foreach (var square in new[] { global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], closed: true).Value).Value, global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value })
         {
             // It fails, saying why; were it ever built, it would have to be the exact solid, and this test would change
             var offset = Offset(Built(square, 5, -10), t, new ModelOffsetOptions { Join = JoinKind.Intersection });
@@ -700,7 +700,7 @@ public class TaperRoundedTests
         double Section(double z) => 100 + 40 * (z * tan + grown) + Math.PI * Math.Pow(z * tan + grown, 2);
         double offsetExact = (5 + 2 * t) / 6 * (Section(-t) + 4 * Section(2.5) + Section(5 + t));
         var mitred = new Kerf.Offsets.OffsetOptions { Tolerance = 1e-5, IntersectAllFaces = true, Join = Kerf.Geometry.JoinKind.Intersection, RemoveInternalEdges = true };
-        foreach (var square in new[] { Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)])), Face.MakeRect(10, 10) })
+        foreach (var square in new[] { global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], closed: true).Value).Value, global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value })
         {
             Kerf.Topology.Shape part = Built(square, 5, -10);
             double exact = offsetExact - Kerf.Measurement.MeasureOperations.IntegrateVolume(part).Value;
@@ -756,7 +756,7 @@ public class TaperRoundedTests
         // The square widening 10° over 5, rounded, shelled 0.5 inwards open at its top: recognised as the rounded taper, its
         // inside the taper carried on and moved, rounded where it opens (above the moved apex) and sharp below it, where
         // the corner closes. The inside's section at height z is the square moved out by z·tan α − t / cos α
-        var square = Face.MakeRect(10, 10);
+        var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var part = Built(square, 5, -10);
         var taper = TaperHollow.Recognise(part.Solids()[0]);
         Assert.NotNull(taper);

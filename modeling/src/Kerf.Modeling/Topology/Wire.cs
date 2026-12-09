@@ -85,7 +85,7 @@ public static partial class WireExtensions
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find point on empty wire");
-            var vertex = Vertex.Make(point);
+            var vertex = Vertex.VertexAt(point);
             var separation = self.DistanceTo(point);
             if (!TopologyUtils.IsCloseB(separation, 0, absTol: Constants.Tolerance))
                 throw new ArgumentException($"point ({point.Describe()}) is {separation} from wire");
@@ -183,7 +183,7 @@ public static partial class WireExtensions
         {
             if (self.IsClosed)
                 return self;
-            return Wire.Combine([self, Edge.MakeLine(self.EndPoint(), self.StartPoint())])[0];
+            return OneD.EdgesToWires(((IEnumerable<IShape1D>)[self, ShapeBuilders.LineEdge(self.EndPoint(), self.StartPoint())]).SelectMany(w => w.Edges()), 1e-9)[0];
         }
 
         /// <summary>
@@ -203,7 +203,7 @@ public static partial class WireExtensions
                     continue;
                 var list = graph.Ancestors(v, ShapeKind.Edge);
                 var pair = ((Edge)list.First(), (Edge)list.Last());
-                var (edge1, edge2) = Wire.OrderChamferEdges(edge, pair);
+                var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, pair);
                 if (!edge1.IsEmpty && !edge2.IsEmpty)
                     corners.Add((edge1, edge2));
             }
@@ -279,7 +279,7 @@ public static partial class WireExtensions
                 // The edges of a reversed wire run against its positions, so turn each around
                 ordered = new ShapeList<Edge>(ordered.Select(e => e.Reversed()));
             if (ordered.Count == 1)
-                return Wire.Make([ordered[0].Trim(startU, endU)]);
+                return WireExtensions.MakeWireOrEmpty([ordered[0].Trim(startU, endU)]);
 
             var total = self.Length;
             var startLen = startU * total;
@@ -307,7 +307,7 @@ public static partial class WireExtensions
                         trimmed.Add(edge.Trim(u0, u1));
                 }
             }
-            return Wire.Make(trimmed);
+            return WireExtensions.MakeWireOrEmpty(trimmed);
         }
 
         /// <summary>
@@ -376,125 +376,11 @@ public static partial class WireExtensions
         }
     }
 
-    extension(Wire)
-    {
-
-        // ---- Factories ----
-
-        /// <summary>The wires made by connecting the edges of the given wires and edges.</summary>
-        public static ShapeList<Wire> Combine(IEnumerable<Edge> edges, double tolerance = 1e-9) => Wire.Combine(edges.Select(e => (IShape1D)e), tolerance);
-
-        /// <inheritdoc cref="Combine(IEnumerable{IShape1D}, double)"/>
-        public static ShapeList<Wire> Combine(IEnumerable<IShape1D> wires, double tolerance = 1e-9) =>
-            OneD.EdgesToWires(wires.SelectMany(w => w.Edges()), tolerance);
-
-        /// <summary>A circle centred on the plane's origin (default XY).</summary>
-        public static Wire MakeCircle(double radius, Frame3D? plane = null) => Wire.Make([Edge.MakeCircle(radius, plane)]);
-
-        /// <summary>An ellipse centred on the plane's origin (default XY); an arc is closed with a line unless <paramref name="closed"/> is false.</summary>
-        /// <remarks>Left null, <paramref name="startAngle"/> 360° (2π radians), <paramref name="endAngle"/> 360° (2π radians).</remarks>
-        public static Wire MakeEllipse(double xRadius, double yRadius, Frame3D? plane = null, Angle? startAngle = null, Angle? endAngle = null,
-                                       AngularDirection angularDirection = AngularDirection.Counterclockwise, bool closed = true)
-        {
-            var ellipse = Edge.MakeEllipse(xRadius, yRadius, plane, Angle.FromDegrees((startAngle?.Degrees ?? 360.0)), Angle.FromDegrees((endAngle?.Degrees ?? 360.0)), angularDirection);
-            if ((startAngle?.Degrees ?? 360.0) != (endAngle?.Degrees ?? 360.0) && closed)
-                return Wire.Make([ellipse, Edge.MakeLine(ellipse.EndPoint(), ellipse.StartPoint())]);
-            return Wire.Make([ellipse]);
-        }
-
-        /// <summary>A polygon through points, closed unless <paramref name="close"/> is false.</summary>
-        public static Wire MakePolygon(IEnumerable<Point3D> vertices, bool close = true)
-        {
-            var vectors = vertices.ToList();
-            var gap = (vectors[0] - vectors[^1]).Magnitude;
-            if (gap > Constants.Tolerance && close)
-                vectors.Add(vectors[0]);
-            else if (gap > 0 && close && vectors.Count > 2)
-                vectors[^1] = vectors[0];   // ends within tolerance close at the first point, not left open (decision 1994)
-            var points = vectors.Select(v => v).ToArray();
-            return Failures.Get(Wire.Polygon(points), () => "polygon");
-        }
-
-        /// <summary>A rectangle centred on the plane's origin (default XY).</summary>
-        public static Wire MakeRect(double width, double height, Frame3D? plane = null)
-        {
-            Frame3D planeFrame = plane ?? Frame3D.XY;
-            (double, double)[] corners = [(width / 2, height / 2), (width / 2, height / -2), (width / -2, height / -2), (width / -2, height / 2)];
-            return Wire.MakePolygon(corners.Select(c => planeFrame.FromLocalCoordinates(new Point3D(c.Item1, c.Item2, 0))), close: true);
-        }
-
-        /// <summary>
-        /// The shortest wire enclosing the edges (which mustn't overlap), in the XY plane: their convex hull, built of
-        /// trimmed pieces of the edges and lines joining them.
-        /// </summary>
-        /// <remarks>
-        /// A line adds its two ends; any other edge is sampled so that the polygon through its samples is within
-        /// <paramref name="tolerance"/> times its length of it, so the hull of the samples is within that of the edges'
-        /// hull. Each joining line is then moved to touch the curves it joins (Newton's method on the tangency, to
-        /// 1e-12 of the parameter), and bumps the samples missed are added, so the hull is exact where it converges;
-        /// where it doesn't, the samples' hull, within the bound, is kept (decision 1997).
-        /// </remarks>
-        /// <param name="edges">The edges to enclose.</param>
-        /// <param name="tolerance">The allowable error, as a fraction of each edge's length.</param>
-        public static Wire MakeConvexHull(IEnumerable<Edge> edges, double tolerance = 1e-3) => ConvexHullOfEdges.Make(edges, tolerance);
-
-        /// <summary>A wire extruded: not possible.</summary>
-        public static Wire Extrude(Shape shape, Vector3D direction) => throw new ArgumentException("Wires can't be created by extrusion");
-
-        /// <summary>The two edges at a chamfered corner, the reference edge first if there is one.</summary>
-        public static (Edge, Edge) OrderChamferEdges(Edge? referenceEdge, (Edge, Edge) edges)
-        {
-            if (referenceEdge is null)
-                return edges;
-            var (edge1, edge2) = edges;
-            if (referenceEdge is { } r1 && edge1.IsSame(r1))
-                return (edge1, edge2);
-            if (referenceEdge is { } r2 && edge2.IsSame(r2))
-                return (edge2, edge1);
-            throw new ArgumentException("reference edge not in edges");
-        }
-    }
-
-
-
-
-
-    extension(Wire)
-    {
-        /// <summary>A wire of one edge.</summary>
-        public static Wire Make(Edge edge) => WireExtensions.MakeWire([edge]);
-    }
-
-
-    extension(Wire)
-    {
-        /// <summary>A wire of a curve's edges.</summary>
-        public static Wire Make(BaseEdgeObject curve) => Wire.Make(curve.Edge);
-
-        /// <inheritdoc cref="Make(Edge)"/>
-        public static Wire Make(BaseWireObject curve) => curve.Wire;
-
-        /// <inheritdoc cref="Make(Edge)"/>
-        public static Wire Make(Curve curve) => WireExtensions.MakeWire(curve.Edges());
-    }
-
-
-    extension(Wire)
-    {
-        /// <summary>
-        /// A wire of edges. With <paramref name="sequenced"/> the edges are first put in order, the end of each at the start
-        /// of the next (which is slow).
-        /// </summary>
-        /// <exception cref="ModelingException">The edges don't join end to end (<see cref="ModelingDiagnostics.PathNotJoined"/>,
-        /// carrying them).</exception>
-        public static Wire Make(IEnumerable<Edge> edges, bool sequenced = false) => WireExtensions.MakeWireOrNull(edges, sequenced) ?? default;
-    }
-
-
-    private static Wire? MakeWireOrNull(IEnumerable<Edge> edges, bool sequenced)
+    /// <summary>The wire of the edges (<see cref="MakeWire"/>), or an empty wire where there are none.</summary>
+    internal static Wire MakeWireOrEmpty(IEnumerable<Edge> edges, bool sequenced = false)
     {
         var list = edges.ToList();
-        return list.Count == 0 ? null : WireExtensions.MakeWire(list, sequenced);
+        return list.Count == 0 ? default : WireExtensions.MakeWire(list, sequenced);
     }
 
     /// <summary>An OCCT wire of edges, put in order first with <paramref name="sequenced"/>.</summary>
@@ -509,7 +395,7 @@ public static partial class WireExtensions
             var unplaced = list.Skip(1).ToList();
             while (unplaced.Count > 0)
             {
-                var target = Wire.Make(placed).PositionAt(1);
+                var target = WireExtensions.MakeWireOrEmpty(placed).PositionAt(1);
                 var next = unplaced.OrderBy(e => Math.Min((target - e.PositionAt(0)).Magnitude, (target - e.PositionAt(1)).Magnitude)).First();
                 unplaced.Remove(next);
                 placed.Add(next);

@@ -82,7 +82,7 @@ public static partial class Operations
 
         ModelShape built;
         if (objectList.All(o => o.Dim == 2) && boxes.All(b => b is { } box && IsFlat(box)))
-            built = new Sketch(boxes.Select(b => (Shape)Face.Make(Wire.MakePolygon(BoundsRectangle(b!.Value)))).ToList());
+            built = new Sketch(boxes.Select(b => (Shape)FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(BoundsRectangle(b!.Value)), null, null)).ToList());
         else
         {
             var newObjects = new List<Shape>();
@@ -94,7 +94,7 @@ public static partial class Operations
                     throw new ArgumentException($"A box needs extent along every axis, and this {objectList[i].ShapeType} has nothing to bound: its box is empty.");
                 if (IsFlat(bbox))
                     throw new ArgumentException($"A box needs extent along every axis, and this {objectList[i].ShapeType} has {bbox.Size.X} x {bbox.Size.Y} x {bbox.Size.Z}.");
-                newObjects.Add(Solid.MakeBox(bbox.Size.X, bbox.Size.Y, bbox.Size.Z, Frame3D.At(bbox.Minimum)));
+                newObjects.Add(ShapeBuilders.BoxSolid(bbox.Size.X, bbox.Size.Y, bbox.Size.Z, Frame3D.At(bbox.Minimum)));
             }
             built = new Part(newObjects);
         }
@@ -270,6 +270,14 @@ public static partial class Operations
     public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? secondLength = null, Angle? angle = null, Edge? reference = null) =>
         Failures.Try(() => ChamferCore(Given(target), vertices.Select(v => (Shape)v), length, secondLength, angle?.Degrees, reference, null, target as ModelShape));
 
+    // A sheet of faces sewn into one shell, each face's record kept (before D3, the public Shell.MakeSheet, which only the
+    // 2D fillet and chamfer of a sheet used)
+    private static Shell SewnSheet(IEnumerable<Face> faces)
+    {
+        var list = faces.ToList();
+        return ShellExtensions.SewnSheet(list, list.Select(f => ModelHistory.Of([f])).OfType<ModelHistory>().ToList());
+    }
+
     /// <inheritdoc cref="Chamfer(IShape, IEnumerable{Vertex}, double, double?, Angle?, Edge?)"/>
     public static Result<ModelShape> Chamfer(IShape target, Vertex vertex, double length, double? secondLength = null, Angle? angle = null, Edge? reference = null) =>
         Chamfer(target, [vertex], length, secondLength, angle, reference);
@@ -304,7 +312,7 @@ public static partial class Operations
         {
             var newFaces = EditSheetFaces(target, objectList, "chamfer",
                                           (face, inFace) => face.Chamfer2D(length, distance2, inFace, referenceEdge));
-            var sheet = Shell.MakeSheet(newFaces);
+            var sheet = SewnSheet(newFaces);
             return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Chamfer");
         }
 
@@ -395,7 +403,7 @@ public static partial class Operations
 
         if (target.IsShell())
         {
-            var sheet = Shell.MakeSheet(EditSheetFaces(target, objectList, "fillet", (face, inFace) => face.Fillet2D(radius, inFace)));
+            var sheet = SewnSheet(EditSheetFaces(target, objectList, "fillet", (face, inFace) => face.Fillet2D(radius, inFace)));
             return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Fillet");
         }
 
@@ -548,7 +556,7 @@ public static partial class Operations
     /// </summary>
     private static ModelShape OfInputDimension(IReadOnlyList<Shape> inputs, IEnumerable<Shape> results)
     {
-        var compound = Compound.Make(results);
+        var compound = TopoUtil.MakeCompoundOf(results);
         if (inputs.All(o => o.Dim == 3))
             return new Part(compound);
         if (inputs.All(o => o.Dim == 2))
@@ -664,14 +672,14 @@ public static partial class Operations
             foreach (var outerWire in outerWires)
             {
                 // Inner wires may go beyond the outer wire, so they're cut away as faces
-                var newFace = Face.Make(outerWire);
+                var newFace = FaceExtensions.MakeFromWires(outerWire, null, null);
                 if ((newFace.NormalAt() - face.NormalAt()).Magnitude > 0.001)
                     newFace = (Face)(-newFace);
                 if (innerWires.Count > 0)
                 {
                     // build123d would fail here on a cut into several pieces (it asks the face, not the result, to unwrap
                     // itself); the pieces are kept instead, and a cut that leaves nothing leaves no face
-                    var subtraction = newFace.Cut(innerWires.Select(w => Face.Make(w)));
+                    var subtraction = newFace.Cut(innerWires.Select(w => FaceExtensions.MakeFromWires(w, null, null)));
                     newFaces.AddRange(subtraction.Faces().Select(f => (Shape)f));
                 }
                 else
@@ -696,7 +704,7 @@ public static partial class Operations
             // The line itself is offset, not a copy made from its ends: its placement says which plane it was drawn on
             var offsetLine = edges.Count == 1 && edges[0].GeomType == GeometryKind.Line
                 ? edges[0].Offset2D(amount, kind, side, closed)
-                : Wire.Make(edges).Offset2D(amount, kind, side, closed);
+                : WireExtensions.MakeWireOrEmpty(edges).Offset2D(amount, kind, side, closed);
             newWires.Add(minEdgeLength is { } min ? AsWire(offsetLine.AsShape()).FixDegenerateEdges(min) : offsetLine.AsShape());
         }
 
@@ -813,7 +821,7 @@ public static partial class Operations
     }
 
     /// <summary>A 2D offset as a wire: a single-edge offset comes back as its edge.</summary>
-    private static Wire AsWire(Shape offset) => offset.IsWire() ? (Wire)offset : Wire.Make((Edge)offset);
+    private static Wire AsWire(Shape offset) => offset.IsWire() ? (Wire)offset : WireExtensions.MakeWire([(Edge)offset]);
 
     // ---- project ----
 
@@ -849,8 +857,8 @@ public static partial class Operations
 
         // The size of the object determines the size of the target projection screen, as the screen is normal to the
         // direction of parallel projection
-        var objectSize = Compound.Make(objectList).BoxWithWarnings(optimal: false).Diagonal;
-        var target = Face.MakeRect(3 * objectSize, 3 * objectSize, workplane);
+        var objectSize = TopoUtil.MakeCompoundOf(objectList).BoxWithWarnings(optimal: false).Diagonal;
+        var target = ShapeBuilders.RectangleFace(3 * objectSize, 3 * objectSize, workplane);
         if (target.IsEmpty)
             throw new ArgumentException("A target object could not be determined");
 
@@ -877,7 +885,7 @@ public static partial class Operations
                 + string.Join(", ", objectList.Where(o => !TopoUtil.IsNothing(o)).Select(o => TopoUtil.KindName(o)).Distinct())
                 + ". Project a part's or a sketch's faces.",
                 shapes: [.. objectList.Where(o => !TopoUtil.IsNothing(o))]);
-        var result = Compound.Make(projectedShapes);
+        var result = TopoUtil.MakeCompoundOf(projectedShapes);
         if (objectList.All(o => o.Dim == 2))
             return new Sketch(result);
         if (objectList.All(o => o.Dim == 1))
@@ -1156,7 +1164,7 @@ public static partial class Operations
         // result is combined with mode
         if (path.IsEmpty)
             throw new ArgumentException("Can't sweep along an empty path.", nameof(path));
-        var pathWire = path.IsWire() ? (Wire)path : Wire.Make(path.Edges());
+        var pathWire = path.IsWire() ? (Wire)path : WireExtensions.MakeWireOrEmpty(path.Edges());
         return SweepCore(sections, pathWire, options ?? ModelSweepOptions.Default, given);
     }
 
@@ -1171,7 +1179,7 @@ public static partial class Operations
     internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, IEnumerable<Edge> path, ModelSweepOptions? options, IEnumerable<IShape>? given = null)
     {
         // Edges that don't join fail in Wire.Make with modeling.path-not-joined, as for every operation that joins edges
-        return SweepCore(sections, Wire.Make(path), options ?? ModelSweepOptions.Default, given);
+        return SweepCore(sections, WireExtensions.MakeWireOrEmpty(path), options ?? ModelSweepOptions.Default, given);
     }
 
     /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/>
@@ -1248,17 +1256,18 @@ public static partial class Operations
                 ? binormal.AsShape().IsEdge() ? (Edge)binormal.AsShape() : (Wire)binormal.AsShape()
                 : normal is { } n ? n : null;
             if (multisection)
-                newSolids.Add(Solid.SweepMulti(faceList.Select(f => f.OuterWire().ValueOrFailure()), pathWire, true, isFrenet, binormalMode));
+                newSolids.Add(Failures.Doing(() => "multi-section sweep",
+                    () => (Solid)SolidExtensions.SweepMultiCore(faceList.Select(f => f.OuterWire().ValueOrFailure()), pathWire, true, isFrenet, binormalMode)));
             else
-                newSolids.AddRange(faceList.Select(face => Solid.Sweep(face, pathWire, makeSolid: true, isFrenet: isFrenet,
-                                                                       guide: binormalMode, transition: transition)));
+                newSolids.AddRange(faceList.Select(face => SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), pathWire, true,
+                                                                                    isFrenet, binormalMode, transition, face)));
         }
 
         // Sweep to create faces, kept together in the shell each section sweeps out
         var newShells = new List<Shape>();
         if (edgeList.Count > 0)
             foreach (var sec in sectionList)
-                newShells.Add(Shell.Sweep(sec, pathWire, transition));
+                newShells.Add(ShapeBuilders.SweptShell(sec, pathWire, transition));
 
         if (clean)
         {

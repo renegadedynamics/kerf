@@ -99,7 +99,7 @@ public static partial class Shape3DExtensions
         /// <summary>As the other forms of <c>DraftPrism</c>.</summary>
         public Shape DraftPrism(Face? basis, IReadOnlyList<Wire> bounds, double? depth = null, Angle taper = default, Face? upToFace = null,
                             bool throughAll = true, bool additive = true) =>
-            self.DPrismCore(basis, TwoD.SortWiresByBuildOrder(bounds).Select(p => Face.Make(p[0], p.Skip(1))), depth, taper.Degrees, upToFace, throughAll, additive);
+            self.DPrismCore(basis, TwoD.SortWiresByBuildOrder(bounds).Select(p => FaceExtensions.MakeFromWires(p[0], p.Skip(1), null)), depth, taper.Degrees, upToFace, throughAll, additive);
 
         private Shape DPrismCore(Face? basis, IEnumerable<Face> faces, double? depth, double taper, Face? upToFace, bool thruAll, bool additive)
         {

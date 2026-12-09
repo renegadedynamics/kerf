@@ -46,7 +46,7 @@ public class CheckedBoundsTests
         }
 
         Assert.True(new Box(1, 1, 1).Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))).CheckedBox().IsKnown);
-        Assert.True(Compound.Make([]).CheckedBox().Box.IsEmpty);
+        Assert.True(Compound.Create([]).CheckedBox().Box.IsEmpty);
     }
 
     [Theory]
@@ -136,7 +136,7 @@ public class CheckedBoundsTests
     {
         Shape line = ShapeFactory.FromCurve(new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0))).Value;
         Shape cube = new Box(10, 20, 30);
-        Shape cubeAndLine = Compound.Make([cube, line]);
+        Shape cubeAndLine = Compound.Create([cube, line]);
         Assert.Equal(ShapeBoxKind.Unknown, cubeAndLine.CheckedBox().Kind);
         using (var warnings = Warnings.Capture())
         {
@@ -149,7 +149,7 @@ public class CheckedBoundsTests
             Assert.Equal(12, cubeAndLine.Triangulate().TriangleCount);
         }
 
-        Shape bowlAndLine = Compound.Make([DamagedBowl(), line]);
+        Shape bowlAndLine = Compound.Create([DamagedBowl(), line]);
         using (var warnings = Warnings.Capture())
         {
             double bowlAlone = MeshOptions.For(DamagedBowl()).LinearDeflection!.Value;
@@ -158,7 +158,7 @@ public class CheckedBoundsTests
         }
 
         // Nothing but the line: nothing to estimate from
-        var e = Assert.Throws<ModelingException>(() => MeshOptions.For(Compound.Make([line])));
+        var e = Assert.Throws<ModelingException>(() => MeshOptions.For(Compound.Create([line])));
         Assert.Equal("mesh.deflection-unknown", e.Error.Code.Value);
         Assert.Contains("no edge of it has a finite box", e.Error.Message, StringComparison.Ordinal);
     }

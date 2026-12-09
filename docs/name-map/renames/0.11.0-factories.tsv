@@ -52,3 +52,85 @@ member	Kerf.Modeling.Operations.MakeTorus(*)	Torus.Make({arguments})	decision 52
 member	Kerf.Modeling.Operations.MakeTrapezoid(*)	Trapezoid.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
 member	Kerf.Modeling.Operations.MakeTriangle(*)	Triangle.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
 member	Kerf.Modeling.Operations.MakeWedge(*)	Wedge.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.EdgeExtensions.MakeLine(*)	ShapeFactory.Line({p:point1}, {p:point2}).Value	decision 52003: the kernel's (P2: the same BRep)
+member	Kerf.Modeling.EdgeExtensions.MakeCircle(*)	[absent:startAngle,endAngle,angularDirection] ShapeFactory.Circle(new Circle3D({p:plane!Frame3D.XY}, {p:radius})).Value || [given:startAngle,endAngle][absent:angularDirection] ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D({p:plane!Frame3D.XY}, {p:radius}), {p:startAngle}, {p:endAngle}).Value).Value || HAND	the kernel's (P2); a clockwise arc, or one with an end left out, by hand
+member	Kerf.Modeling.EdgeExtensions.MakeEllipse(*)	[absent:startAngle,endAngle,angularDirection] ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D({p:plane!Frame3D.XY}, {p:xRadius}, {p:yRadius}))).Value || HAND	the kernel's (P2), for xRadius >= yRadius (else the kernel refuses: by hand, turned a quarter); arcs by hand (the arc objects place theirs otherwise)
+member	Kerf.Modeling.EdgeExtensions.MakeHyperbola(*)	HAND	kernel: ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Hyperbola3D(…), …))
+member	Kerf.Modeling.EdgeExtensions.MakeParabola(*)	HAND	kernel: ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Parabola3D(…), …))
+member	Kerf.Modeling.EdgeExtensions.MakeHelix(*)	new Helix({args:pitch,height,radius,center,normal=direction,coneAngle,leftHanded}).Edge	the object (P2)
+member	Kerf.Modeling.EdgeExtensions.MakeSpline(*)	[absent:parameters,scale,tolerance] new Spline({args:points,tangents}«, periodic: {p:periodic}»).Edge || HAND	the object (P2); parameters, scale or tolerance: the kernel's BSplineCurve3D.Interpolate, by hand
+member	Kerf.Modeling.EdgeExtensions.MakeBezier(*)	new Bezier({arguments}).Edge	the object (P2)
+member	Kerf.Modeling.EdgeExtensions.MakeBSpline(*)	new BSpline({arguments}).Edge	the object (P2)
+member	Kerf.Modeling.EdgeExtensions.MakeThreePointArc(*)	new ThreePointArc({arguments}).Edge	the object (P2)
+member	Kerf.Modeling.EdgeExtensions.MakeTangentArc(*)	new TangentArc({p:start}, {p:end}, {p:tangent}).Edge	the object (P2)
+member	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs(*)	new ConstrainedArcs({arguments}).Edges()	the object
+member	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcsCenteredOn(*)	ConstrainedArcs.CenteredOn({arguments}).Edges()	the object
+member	Kerf.Modeling.EdgeExtensions.MakeConstrainedLines(*)	new ConstrainedLines({arguments}).Edges()	the object
+member	Kerf.Modeling.EdgeExtensions.FromAxis(*)	ShapeFactory.FromCurve(new LineCurve3D({pp:axis}.Origin, {pp:axis}.Direction)).Value	the kernel's (P2)
+member	Kerf.Modeling.EdgeExtensions.Extrude(*)	{cast}Sweeps.Extrude({p:shape}, {p:direction}).Value.Shape	the kernel's
+member	Kerf.Modeling.EdgeExtensions.MakeMidWay(*)	HAND	no public route (decision 52003): tested through its operation
+member	Kerf.Modeling.EdgeExtensions.MakeSplineApprox(*)	HAND	kernel: ShapeFactory.FromCurve(BSplineCurve3D.Approximate(points, options).Value)
+member	Kerf.Modeling.WireExtensions.Make(Edge)	ShapeFactory.FromEdgesInAnyOrder([{p:edge}]).Value	the kernel's (P2)
+member	Kerf.Modeling.WireExtensions.Make(IEnumerable<Edge>,bool)	[absent:sequenced] ShapeFactory.FromEdgesInAnyOrder({p:edges}).Value || HAND	the kernel's (P2); sequenced by hand
+member	Kerf.Modeling.WireExtensions.Make(Curve)	ShapeFactory.FromEdgesInAnyOrder({pp:curve}.Edges()).Value	the kernel's
+member	Kerf.Modeling.WireExtensions.Make(BaseEdgeObject)	ShapeFactory.FromEdgesInAnyOrder([{pp:curve}.Edge]).Value	the kernel's
+member	Kerf.Modeling.WireExtensions.Make(BaseWireObject)	{pp:curve}.Wire	the object's
+member	Kerf.Modeling.WireExtensions.Combine(IEnumerable<IShape1D>,double)	Operations.ConnectEdges({args:wires=curves,tolerance}).Value	decision 52004
+member	Kerf.Modeling.WireExtensions.Combine(IEnumerable<Edge>,double)	Operations.ConnectEdges({arguments}).Value	decision 52004
+member	Kerf.Modeling.WireExtensions.MakeCircle(*)	ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D({p:plane!Frame3D.XY}, {p:radius})).Value]).Value	the kernel's (P2)
+member	Kerf.Modeling.WireExtensions.MakeEllipse(*)	[absent:startAngle,endAngle,angularDirection,closed] ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D({p:plane!Frame3D.XY}, {p:xRadius}, {p:yRadius}))).Value]).Value || HAND	the kernel's, for xRadius >= yRadius; arcs by hand
+member	Kerf.Modeling.WireExtensions.MakePolygon(*)	[absent:close] ShapeFactory.Polygon([.. {p:vertices}], closed: true).Value || ShapeFactory.Polygon([.. {p:vertices}], closed: {p:close}).Value	the kernel's (P2)
+member	Kerf.Modeling.WireExtensions.MakeRect(*)	ShapeFactory.Polygon([{pp:plane!Frame3D.XY}.FromLocalCoordinates(new Point3D({pp:width} / 2, {pp:height} / 2, 0)), {pp:plane!Frame3D.XY}.FromLocalCoordinates(new Point3D({pp:width} / 2, {pp:height} / -2, 0)), {pp:plane!Frame3D.XY}.FromLocalCoordinates(new Point3D({pp:width} / -2, {pp:height} / -2, 0)), {pp:plane!Frame3D.XY}.FromLocalCoordinates(new Point3D({pp:width} / -2, {pp:height} / 2, 0))], closed: true).Value	the kernel's (P2): the rectangle's corners as the factory placed them
+member	Kerf.Modeling.WireExtensions.MakeConvexHull(*)	HAND	Operations.ConvexHull(edges) (a Sketch), its outer wire
+member	Kerf.Modeling.WireExtensions.OrderChamferEdges(*)	HAND	no public route (decision 52003): tested through Chamfer2D
+member	Kerf.Modeling.WireExtensions.Extrude(*)	HAND	it only threw
+member	Kerf.Modeling.FaceExtensions.Make(*)	[absent:innerWires,surface] ShapeFactory.FromWire({p:outerWire}).Value || HAND	the kernel's (P2); with holes the factory's fixes are needed: by hand
+member	Kerf.Modeling.FaceExtensions.MakeRect(*)	ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem({p:plane!Frame3D.XY}))), (new Interval(-{pp:width} * 0.5, {pp:width} * 0.5), new Interval(-{pp:height} * 0.5, {pp:height} * 0.5)), checkResult: true).Value	the kernel's (P2)
+member	Kerf.Modeling.FaceExtensions.FromPlane(*)	ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem({p:plane}))).Value	the kernel's (P2)
+member	Kerf.Modeling.FaceExtensions.Extrude(*)	{cast}Sweeps.Extrude({p:shape}, {p:direction}).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.FaceExtensions.Revolve(*)	{cast}Sweeps.Revolve({p:profile}, {p:axis}, {p:angle}, copyProfile: true).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.FaceExtensions.MakeSurfaceFromCurves(Edge,Edge)	(Face)Sweeps.Ruled({p:edge1}, {p:edge2}).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.FaceExtensions.MakeSurfaceFromCurves(Wire,Wire)	(Shape)Sweeps.Ruled({p:wire1}, {p:wire2}).Value.Shape	the kernel's
+member	Kerf.Modeling.FaceExtensions.MakeBezierSurface(*)	HAND	kernel: ShapeFactory.FromSurface(new BezierSurface(grid))
+member	Kerf.Modeling.FaceExtensions.MakeSurface(*)	HAND	kernel: Surfaces.Fill
+member	Kerf.Modeling.FaceExtensions.MakeSurfacePatch(*)	HAND	kernel: Surfaces.Fill
+member	Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints(*)	HAND	kernel: ShapeFactory.FromSurface(BSplineSurface.Approximate(grid, options))
+member	Kerf.Modeling.FaceExtensions.SewFaces(*)	HAND	kernel: HealingOperations.Sew
+member	Kerf.Modeling.FaceExtensions.Sweep(*)	HAND	Operations.Sweep, or kernel Sweeps.Sweep
+member	Kerf.Modeling.ShellExtensions.Make(Face)	Shell.Create([{p:face}])	the kernel's (P2)
+member	Kerf.Modeling.ShellExtensions.Make(IEnumerable<Face>,double)	(Shell)HealingOperations.Sew({pp:faces}.Select(face => (Shape)face), new SewOptions { Tolerance = {p:tolerance!1e-6} }).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.ShellExtensions.Extrude(*)	{cast}Sweeps.Extrude({p:shape}, {p:direction}).Value.Shape	the kernel's
+member	Kerf.Modeling.ShellExtensions.MakeLoft(*)	HAND	kernel: Sweeps.Loft
+member	Kerf.Modeling.ShellExtensions.Revolve(*)	HAND	kernel: Revolve
+member	Kerf.Modeling.ShellExtensions.Sweep(*)	HAND	Operations.Sweep
+member	Kerf.Modeling.ShellExtensions.SweepMulti(*)	HAND	Operations.Sweep (sections)
+member	Kerf.Modeling.ShellExtensions.MakeSheet(*)	HAND	no public route (decision 52003): tested through the operations on sheets
+member	Kerf.Modeling.SolidExtensions.MakeBox(*)	Primitives.Box({p:length}, {p:width}, {p:height}«, {p:plane}»).Value.Shape	the kernel's (P2): its corner at the origin, as before (never Box, which is centred)
+member	Kerf.Modeling.SolidExtensions.MakeCylinder(*)	Primitives.Cylinder({p:radius}, {p:height}«, {p:plane}»«, sweepAngle: {p:angle}»).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.SolidExtensions.MakeCone(*)	Primitives.Cone({p:bottomRadius}, {p:topRadius}, {p:height}«, {p:plane}»«, sweepAngle: {p:angle}»).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.SolidExtensions.MakeSphere(*)	[absent:minLatitude,maxLatitude,sweepAngle] Primitives.Sphere({p:radius}«, {p:plane}»).Value.Shape || Primitives.Sphere({p:radius}«, {p:plane}», new SphereOptions { MinLatitude = {p:minLatitude!Angle.FromDegrees(-90)}, MaxLatitude = {p:maxLatitude!Angle.FromDegrees(90)}, SweepAngle = {p:sweepAngle!Angle.FromDegrees(360)} }).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.SolidExtensions.MakeTorus(*)	[absent:startAngle,endAngle,majorAngle] Primitives.Torus({p:majorRadius}, {p:minorRadius}«, {p:plane}»).Value.Shape || HAND	the kernel's (P2); partial tori by hand (TorusOptions)
+member	Kerf.Modeling.SolidExtensions.MakeWedge(*)	HAND	kernel: Solid.Wedge(…, WedgeOptions)
+member	Kerf.Modeling.SolidExtensions.MakeLoft(IEnumerable<Shape>,bool)	(Solid)Sweeps.Loft([.. {p:shapes}]«, new LoftOptions { Ruled = {p:ruled} }»).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.SolidExtensions.MakeLoft(IEnumerable<T>,bool)	(Solid)Sweeps.Loft([.. {pp:shapes}.Select(shape => ((IShape)shape).AsShape())]«, new LoftOptions { Ruled = {p:ruled} }»).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.SolidExtensions.Make(Shell)	HealingOperations.MakeSolid({p:shell}).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.SolidExtensions.Extrude(Face,Vector3D)	(Solid)Sweeps.Extrude({p:shape}, {p:direction}).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.SolidExtensions.Revolve(Face,Angle,Axis3D)	(Solid)Sweeps.Revolve({p:section}, {p:axis}, {p:angle}, copyProfile: true).Value.Shape	the kernel's (P2)
+member	Kerf.Modeling.SolidExtensions.Revolve(Wire,Angle,Axis3D,IEnumerable<Wire>?)	HAND	a face of the wire, revolved
+member	Kerf.Modeling.SolidExtensions.Thicken(*)	[absent:normalOverride] Operations.Thicken({p:surface}, {p:depth}).Value.Solids()[0] || HAND	the operation (P2)
+member	Kerf.Modeling.SolidExtensions.ExtrudeTaper(*)	HAND	Operations.Extrude with a taper
+member	Kerf.Modeling.SolidExtensions.ExtrudeUntil(*)	HAND	Operations.Extrude(…, Until, target)
+member	Kerf.Modeling.SolidExtensions.Sweep(*)	HAND	Operations.Sweep
+member	Kerf.Modeling.SolidExtensions.SweepMulti(*)	HAND	Operations.Sweep (sections)
+member	Kerf.Modeling.SolidExtensions.FromBoundingBox(*)	HAND	kernel: Primitives.Box(minimum, maximum), built in place (not located)
+member	Kerf.Modeling.SolidExtensions.ExtrudeLinearWithRotation(*)	ShapeBuilders.TwistedExtrusion({arguments})	owner's Q3: no public route until K14; Kerf.Modeling.Tests only (InternalsVisibleTo), the guard's one exception
+member	Kerf.Modeling.VertexExtensions.Make(Point3D)	ShapeFactory.VertexAt({p:point})	the kernel's (P2)
+member	Kerf.Modeling.VertexExtensions.Make(double,double,double)	ShapeFactory.VertexAt(new Point3D({p:x}, {p:y}, {p:z!0}))	the kernel's (P2)
+member	Kerf.Modeling.VertexExtensions.CommonVertex(*)	({p:edge1}.FindCommonVertex({p:edge2}) ?? default)	decision 52007
+member	Kerf.Modeling.CompoundExtensions.Make(IEnumerable<Shape>)	Compound.Create({p:shapes})	the kernel's (P2)
+member	Kerf.Modeling.CompoundExtensions.Make(IEnumerable<T>)	Compound.Create({pp:shapes}.Select(shape => ((IShape)shape).AsShape()))	the kernel's (P2)
+member	Kerf.Modeling.CompoundExtensions.Extrude(*)	HAND	kernel: shell.Extrude(direction)
+member	Kerf.Modeling.ShapeExtensions.ShapeOf(Point3D)	(Shape)ShapeFactory.VertexAt({p:point})	the kernel's
+member	Kerf.Modeling.ShapeExtensions.ShapeOf(Placement)	(Shape)ShapeFactory.VertexAt({pp:placement}.Origin)	the kernel's
+member	Kerf.Modeling.ShapeExtensions.ShapeOf(Axis3D)	(Shape)ShapeFactory.FromCurve(new LineCurve3D({pp:axis}.Origin, {pp:axis}.Direction)).Value	the kernel's
+member	Kerf.Modeling.ShapeExtensions.ShapeOf(Frame3D)	(Shape)ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem({p:frame}))).Value	the kernel's

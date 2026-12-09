@@ -100,7 +100,7 @@ public partial class ExchangeTests
     [Fact]
     public void StepOfSeveralShapesIsACompound()
     {
-        var two = Compound.Make([new Box(1, 1, 1), new Box(1, 1, 1).Moved(Placement.At(new Point3D(5.0, 0.0, 0.0)))]);
+        var two = Compound.Create(((IEnumerable<Box>)[new Box(1, 1, 1), new Box(1, 1, 1).Moved(Placement.At(new Point3D(5.0, 0.0, 0.0)))]).Select(shape => ((IShape)shape).AsShape()));
         var stream = new MemoryStream();
         Exporters3D.ExportStep(two, stream);
         stream.Position = 0;

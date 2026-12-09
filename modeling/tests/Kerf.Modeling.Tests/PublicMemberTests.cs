@@ -114,12 +114,12 @@ public class PublicMemberTests
         Assert.Equal((4.0, 2.0), (byCentres.CenterSeparation, byCentres.Height));
         Assert.Equal(4 * 2 + Math.PI, byCentres.Area, 6);
 
-        Edge line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(4, 0, 0));
+        Edge line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(4, 0, 0)).Value;
         var along = new SlotCurve(line, 2);
         Assert.Equal(2, along.Height);
         Assert.Equal(4, ((Edge)along.Curve).Length, 6);
 
-        Edge arc = Edge.MakeCircle(5, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        Edge arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value;
         var onArc = new SlotCurve(arc, 2);
         Assert.Equal(Math.PI * 5 / 2, ((Edge)onArc.Curve).Length, 6);
 
@@ -168,7 +168,7 @@ public class PublicMemberTests
         Assert.Equal(Frame3D.XY.Origin.Z, new CoordinateSystem(Frame3D.XY).Origin.Z, 9);
         Assert.Equal(5, Frame3D.XY.PlacementTo(Frame3D.XY.Offset(5)).Origin.ToVector().Magnitude, 9);
 
-        var (x, y, z) = Vertex.Make(1, 2, 3);
+        var (x, y, z) = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3));
         Assert.Equal((1.0, 2.0, 3.0), (x, y, z));
 
         Assert.Equal(["µm", "mm", "cm", "m", "in", "ft"],
@@ -194,7 +194,7 @@ public class PublicMemberTests
     [Fact]
     public void Curves_combine()
     {
-        var curve = new Curve([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0))]);
+        var curve = new Curve([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value]);
         var cutter = new Box(2, 2, 2);
         Assert.Equal(2, Len(curve.Intersect([cutter.Moved(Placement.At(new Point3D(5, 0, 0)))]).Value), 6);
         Assert.Equal(8, Len(curve.Subtract([cutter.Moved(Placement.At(new Point3D(5, 0, 0)))]).Value), 6);
@@ -227,26 +227,26 @@ public class PublicMemberTests
         var target = new Box(10, 10, 1).Moved(Placement.At(new Point3D(0, 0, 5)));
         Assert.Equal(4 * 4.5, Extrude([square], Until.Next, target).Value.Volume, 3);
 
-        var curve = new Curve([Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(3, 0, 0))]);
+        var curve = new Curve([global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(3, 0, 0)).Value]);
         Assert.Equal(-3, Mirror(curve, Frame3D.YZ).Bounds().Minimum.X, 6);
         Assert.Equal(2, Len(Split(curve, Frame3D.XZ.Offset(10), Keep.Bottom).Value), 6);
         Assert.True(Offset(curve, 1, new ModelOffsetOptions { Closed = false }).IsSuccess);
 
         Face cutter = new Rectangle(20, 20).Faces()[0];
         Assert.Equal(4, Split((Shape)box, cutter, Keep.Top).Value.Volume, 6);
-        Assert.Equal(2, Len(Split(new Curve([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 2))]), cutter, Keep.Top).Value), 6);
+        Assert.Equal(2, Len(Split(new Curve([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 2)).Value]), cutter, Keep.Top).Value), 6);
         Sketch vertical = Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * (Sketch)new Rectangle(2, 2);
         Assert.Equal(2, Split(vertical, Frame3D.XY, Keep.Top).Value.Area, 6);
         Assert.Equal(2, Split(vertical, cutter, Keep.Top).Value.Area, 6);
 
-        Edge path = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 4));
+        Edge path = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 4)).Value;
         Assert.Equal(4 * 4, Sweep((Shape)new Rectangle(2, 2), path, new ModelSweepOptions { IsFrenet = true }).Value.Volume, 3);
-        Assert.Equal(2 * 4, Sweep(new Curve([Edge.MakeLine(new Point3D(-1, 0, 0), new Point3D(1, 0, 0))]), path).Value.Area, 3);
+        Assert.Equal(2 * 4, Sweep(new Curve([global::Kerf.Construction.ShapeFactory.Line(new Point3D(-1, 0, 0), new Point3D(1, 0, 0)).Value]), path).Value.Area, 3);
 
-        Check.Near(new Point3D(1, 1, 0), ProjectPoints([Vertex.Make(1, 1, 5)], Frame3D.XY)[0]);
-        Frame3D projected = ProjectWorkplane(Vertex.Make(0, 0, 0), Vertex.Make(1, 0, 0), new Vector3D(0, 0, 1), 5);
+        Check.Near(new Point3D(1, 1, 0), ProjectPoints([global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 1, 5))], Frame3D.XY)[0]);
+        Frame3D projected = ProjectWorkplane(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 0, 0)), new Vector3D(0, 0, 1), 5);
         Assert.Equal(5, projected.Origin.Z, 6);
-        Assert.True(ConvexHull(Edge.MakeCircle(2)).Value.Area > 12);
+        Assert.True(ConvexHull(global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value).Value.Area > 12);
 
         Part flat = box;
         // The rectangle's own vertex: another copy's left the corner as it was, and now fails (Swarf's request 14)
@@ -273,7 +273,7 @@ public class PublicMemberTests
         Assert.Equal(side.Center(), side.Center(CenterOf.Mass)!.Value);
         Assert.Empty(side.Touch(side.Moved(Placement.At(new Point3D(100, 0, 0)))));
         // what the base class answers: no choice of centre, nothing touched
-        var vertex = Vertex.Make(1, 2, 3);
+        var vertex = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3));
         Assert.Equal(vertex.Center(), vertex.Center(CenterOf.Mass));   // a vertex's centre is its point, whichever is asked
         Assert.Empty(vertex.Touch(box));
 
@@ -299,12 +299,12 @@ public class PublicMemberTests
         // onto a flat side, reached from a circle around the box (on a curved surface the projection is a shell, which
         // ProjectFaces doesn't handle yet)
         var box = new Box(10, 10, 10);
-        Edge path = Edge.MakeCircle(20);
+        Edge path = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 20)).Value;
         Face square = new Rectangle(1, 1).Faces()[0];
         Face projected = Assert.Single(box.ProjectFaces([square], path));
         Assert.Equal(1, projected.Area, 3);
         Assert.Equal(5, projected.Center().X, 3);
-        Assert.Single(box.ProjectFaces(Compound.Make([square]), path));
+        Assert.Single(box.ProjectFaces(Compound.Create(((IEnumerable<Face>)[square]).Select(shape => ((IShape)shape).AsShape())), path));
     }
 
     [Fact]
@@ -340,7 +340,7 @@ public class PublicMemberTests
         Check.Near(new Point3D(0, 2, 0), arc.Center);
         Assert.True((arc.End - new Point3D(2, 2, 0)).Magnitude < 1e-6);
 
-        Edge circle = Edge.MakeCircle(1, Frame3D.At(new Point3D(3, 0, 0)));
+        Edge circle = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(3, 0, 0)), 1)).Value;
         var lines = new ConstrainedLines(new Tangent(circle, Tangency.Any), Axis3D.XAxis, Angle.FromDegrees(45), null);
         Assert.NotEmpty(lines.Edges());
         Assert.Equal(Axis3D.XAxis, new Tangent(Axis3D.XAxis, Tangency.Any).Axis);

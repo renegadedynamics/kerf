@@ -177,7 +177,7 @@ internal static class ShellReferee
     {
         if (Seams.Value?.Unprovable?.Invoke(p) == true)
             return null;
-        var got = MeasureOperations.Distance(Vertex.Make(p), face);
+        var got = MeasureOperations.Distance(Kerf.Construction.ShapeFactory.VertexAt(p), face);
         if (!got.TryGetValue(out var distance) || distance.Solutions.IsDefaultOrEmpty)
             return null;
         var nearest = distance.Solutions[0];

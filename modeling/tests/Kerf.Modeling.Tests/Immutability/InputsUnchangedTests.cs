@@ -24,13 +24,13 @@ public class InputsUnchangedTests
     private static readonly Box MovedBox = Box.Moved(Placement.At(new Point3D(3.0, 3.0, 3.0)));
     private static readonly Cylinder Cylinder = new(3, 14);
     private static readonly Sphere Sphere = new(4);
-    private static readonly Face Plate = Face.MakeRect(10, 6);
+    private static readonly Face Plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-6 * 0.5, 6 * 0.5)), checkResult: true).Value;
     private static readonly Circle Circle = new(2);
-    private static readonly Wire RectWire = Wire.MakeRect(8, 4);
-    private static readonly Edge Spline = Edge.MakeSpline([new Point3D(0.0, 0.0, 0), new Point3D(3.0, 2.0, 0), new Point3D(6.0, -1.0, 0), new Point3D(9.0, 1.0, 0)]);
-    private static readonly Edge Path = Edge.MakeThreePointArc(new Point3D(0, 0, 0), new Point3D(5, 0, 5), new Point3D(10, 0, 0));
-    private static readonly Edge ArcEdge = Edge.MakeCircle(3);
-    private static readonly Edge LineEdge = Edge.MakeLine(new Point3D(-5, 1, 0), new Point3D(5, 1, 0));
+    private static readonly Wire RectWire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(8 / 2, 4 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(8 / 2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(8 / -2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(8 / -2, 4 / 2, 0))], closed: true).Value;
+    private static readonly Edge Spline = new global::Kerf.Modeling.Spline([new Point3D(0.0, 0.0, 0), new Point3D(3.0, 2.0, 0), new Point3D(6.0, -1.0, 0), new Point3D(9.0, 1.0, 0)]).Edge;
+    private static readonly Edge Path = new ThreePointArc(new Point3D(0, 0, 0), new Point3D(5, 0, 5), new Point3D(10, 0, 0)).Edge;
+    private static readonly Edge ArcEdge = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value;
+    private static readonly Edge LineEdge = global::Kerf.Construction.ShapeFactory.Line(new Point3D(-5, 1, 0), new Point3D(5, 1, 0)).Value;
     private static readonly Part Fused = (Part)(Box + Cylinder);
     private static readonly SlotOverall Slot = new(10, 4);
 
@@ -88,8 +88,8 @@ public class InputsUnchangedTests
             C("face chamfer 2d", [Plate], () => Plate.Chamfer2D(1, 1, Plate.Vertices())),
             C("wire fillet 2d", [RectWire], () => RectWire.Fillet2D(1, RectWire.Vertices())),
             C("wire offset 2d", [RectWire], () => RectWire.Offset2D(1)),
-            C("constrained arcs", [ArcEdge, LineEdge], () => Edge.MakeConstrainedArcs(ArcEdge, LineEdge, 1.0)),
-            C("constrained lines", [ArcEdge], () => Edge.MakeConstrainedLines(ArcEdge, new Point3D(6, 6, 0))),
+            C("constrained arcs", [ArcEdge, LineEdge], () => new ConstrainedArcs(ArcEdge, LineEdge, 1.0).Edges()),
+            C("constrained lines", [ArcEdge], () => new ConstrainedLines(ArcEdge, new Point3D(6, 6, 0)).Edges()),
             C("fillet polyline", [], () => new FilletPolyline([new Point3D(0.0, 0.0, 0), new Point3D(5.0, 0.0, 0), new Point3D(5.0, 5.0, 0)], 1)),
             C("rounded rectangle", [], () => new RectangleRounded(6, 4, 1)),
             // Curves
@@ -182,7 +182,7 @@ public class InputsUnchangedTests
     [Fact]
     public void NoParameterlessMemberChangesItsShape()
     {
-        Shape[] shapes = [Box, MovedBox, Fused, Plate, Circle, RectWire, Spline, ArcEdge, Vertex.Make(1, 2, 3), Box.Shells()[0], Slot];
+        Shape[] shapes = [Box, MovedBox, Fused, Plate, Circle, RectWire, Spline, ArcEdge, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3)), Box.Shells()[0], Slot];
         var failures = new List<string>();
         foreach (var shape in shapes)
         {

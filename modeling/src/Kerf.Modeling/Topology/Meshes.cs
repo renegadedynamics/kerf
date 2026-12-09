@@ -67,7 +67,7 @@ public static partial class Operations
     public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = null) =>
         MeshToSolids(mesh, options).Select(solids => solids.Length == 1
             ? (mesh is ModelShape one ? new Part(solids[0].Solid, one.Label, one.Color) : new Part(solids[0].Solid))
-            : mesh is ModelShape model ? new Part(Compound.Make(solids.Select(s => s.Solid)), model.Label, model.Color) : new Part(Compound.Make(solids.Select(s => s.Solid))));
+            : mesh is ModelShape model ? new Part(TopoUtil.MakeCompoundOf(solids.Select(s => s.Solid)), model.Label, model.Color) : new Part(TopoUtil.MakeCompoundOf(solids.Select(s => s.Solid))));
 
     /// <summary>
     /// The solids a mesh's meshes bound, each with what merging its flat triangles did (the kernel's <c>MeshSolid</c>:

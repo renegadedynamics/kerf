@@ -36,11 +36,11 @@ file static class Zeros
         (typeof(Curve), () => new Curve(), 1),
     ];
 
-    public static Solid Box(double l, double w, double h) => Solid.MakeBox(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2)));
+    public static Solid Box(double l, double w, double h) => global::Kerf.Construction.Primitives.Box(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2))).Value.Shape;
 
     public static Part BoxPart(double l, double w, double h) => new([Box(l, w, h)]);
 
-    public static Sketch Rectangle(double w, double h) => new([Face.MakeRect(w, h)]);
+    public static Sketch Rectangle(double w, double h) => new([global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-w * 0.5, w * 0.5), new Interval(-h * 0.5, h * 0.5)), checkResult: true).Value]);
 }
 
 public class EmptyShapeDefinitionTests
@@ -72,8 +72,8 @@ public class EmptyShapeDefinitionTests
     public void VertexZeroIsNotTheOrigin()
     {
         Assert.True(default(Vertex).IsEmpty);
-        Assert.False(Vertex.Make(0, 0, 0).IsEmpty);
-        Assert.Equal(0, Vertex.Make(0, 0, 0).X);
+        Assert.False(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0)).IsEmpty);
+        Assert.Equal(0, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0)).X);
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public class EmptyShapeDefinitionTests
     [Fact]
     public void AKernelEmptyIsTheZeroOfAnyClass()
     {
-        var empty = (Solid.MakeBox(1, 1, 1) - Solid.MakeBox(1, 1, 1));
+        var empty = (global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape - global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape);
         Assert.True((empty).IsEmpty);
         Check.Is<Solid>((empty));
         Assert.True((empty).IsEmpty);
@@ -117,7 +117,7 @@ public class EmptyShapeEqualityTests
     [Fact]
     public void AZeroIsNotAShape()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         Check.NotSame(default(Solid), box);
         Check.NotSame(box, default(Solid));
     }
@@ -208,7 +208,7 @@ public class EmptyShapeQueriesTests
     [Fact]
     public void BoundingBoxIsEmpty()
     {
-        var box = Solid.MakeBox(1, 1, 1).BoxWithWarnings();
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.BoxWithWarnings();
         static (double, double, double) Size(BoundingBox b) => (b.Size.X, b.Size.Y, b.Size.Z);
         foreach (var (_, make, _) in Zeros.Classes)
         {
@@ -240,14 +240,14 @@ public class EmptyShapeAlgebraTests
 
     private static (Type Class, Func<Shape> Zero, Shape Other)[] Others() =>
     [
-        (typeof(Vertex), () => default(Vertex), Vertex.Make(1, 2, 3)),
-        (typeof(Edge), () => default(Edge), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))),
-        (typeof(Wire), () => default(Wire), Wire.MakeRect(1, 1)),
-        (typeof(Face), () => default(Face), Face.MakeRect(1, 1)),
-        (typeof(Solid), () => default(Solid), Solid.MakeBox(1, 1, 1)),
+        (typeof(Vertex), () => default(Vertex), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))),
+        (typeof(Edge), () => default(Edge), global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value),
+        (typeof(Wire), () => default(Wire), global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value),
+        (typeof(Face), () => default(Face), global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value),
+        (typeof(Solid), () => default(Solid), global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape),
         (typeof(Part), () => new Part(), Zeros.BoxPart(1, 1, 1)),
         (typeof(Sketch), () => new Sketch(), Zeros.Rectangle(1, 1)),
-        (typeof(Curve), () => new Curve(), new Curve() + Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))),
+        (typeof(Curve), () => new Curve(), new Curve() + global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value),
     ];
 
     private static (double, double, double) Size(Shape shape) =>
@@ -305,9 +305,9 @@ public class EmptyShapeAlgebraTests
         [
             (box - box, typeof(Part), 3),
             (box & apart, typeof(Part), 3),
-            (Solid.MakeBox(1, 1, 1) - Solid.MakeBox(1, 1, 1), typeof(Shape), null),
+            (global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape - global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, typeof(Shape), null),
             (Zeros.Rectangle(1, 1) - Zeros.Rectangle(1, 1), typeof(Sketch), 2),
-            (Face.MakeRect(1, 1) & Placement.Translation(5, 0, 0) * Face.MakeRect(1, 1), typeof(Shape), null),
+            (global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value & Placement.Translation(5, 0, 0) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, typeof(Shape), null),
         ];
         foreach (var (result, cls, dim) in cases)
         {
@@ -324,8 +324,8 @@ public class EmptyShapeAlgebraTests
     [Fact]
     public void IntersectFindsNothingAsAnEmptyList()
     {
-        var box = Solid.MakeBox(1, 1, 1);
-        var apart = Placement.Translation(5, 0, 0) * Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
+        var apart = Placement.Translation(5, 0, 0) * global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         Assert.Empty(box.Intersect(apart));
         Assert.Empty(box.Intersect(default(Solid)));
         Assert.Empty(default(Solid).Intersect(box));
@@ -336,7 +336,7 @@ public class EmptyShapeAlgebraTests
     [Fact]
     public void FuseCutAndIntersectMethods()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         Check.Same(box, box.Fuse(default(Solid)));
         Check.Same(box, box.Cut(default(Solid)));
         Check.Same(box, default(Solid).Fuse(box));
@@ -387,7 +387,7 @@ public class EmptyShapeGeometryQueriesTests
     [Fact]
     public void NothingMeetsNothing()
     {
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
+        var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
         foreach (var zero in new Shape[] { default(Edge), default(Wire), default(Face), default(Shell) })
         {
             Assert.Empty(zero.Intersect(line));
@@ -402,7 +402,7 @@ public class EmptyShapeGeometryQueriesTests
         Assert.True(box.IsEmpty);
         Assert.Equal((0.0, 0.0, 0.0), (box.Size.X, box.Size.Y, box.Size.Z));
         Assert.Equal(Frame3D.XY, box.Frame);
-        Assert.False(Solid.MakeBox(1, 1, 1).OrientedBounds().Value.IsEmpty);
+        Assert.False(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.OrientedBounds().Value.IsEmpty);
     }
 }
 
@@ -413,7 +413,7 @@ public class EmptyShapeOperationsTests
     [Fact]
     public void OperationsOnAZero()
     {
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
+        var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
         (string Name, Func<IShape> Operation, Type Class)[] cases =
         [
             ("extrude", () => Ops.Extrude(new Sketch(), 1).Value, typeof(Part)),
@@ -454,13 +454,13 @@ public class EmptyShapeOperationsTests
     {
         Assert.Contains("empty path", Assert.Throws<ArgumentException>(() => Ops.Sweep(new Rectangle(1, 1), new Curve())).Message);
         Assert.Contains("empty tool",
-                        Assert.Throws<ArgumentException>(() => Solid.MakeBox(1, 1, 1).Split(default(Face))).Message);
+                        Assert.Throws<ArgumentException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Split(default(Face))).Message);
     }
 
     [Fact]
     public void SplitSidesThatHaveNothing()
     {
-        var box = Solid.MakeBox(1, 1, 1);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var beyond = Frame3D.XY.Offset(5);
         Assert.Empty(box.Split(beyond));
         var (top, bottom) = box.SplitBoth(beyond);
@@ -473,20 +473,20 @@ public class EmptyShapeOperationsTests
     [Fact]
     public void SplitByPerimeterOutsideTheFace()
     {
-        var face = Face.MakeRect(4, 4);
-        var elsewhere = Placement.Translation(10, 0, 0) * Wire.MakeRect(1, 1);
+        var face = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
+        var elsewhere = Placement.Translation(10, 0, 0) * global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value;
         Assert.True(face.SplitByPerimeter(elsewhere, Keep.Inside).IsEmpty);
-        Assert.True(default(Face).SplitByPerimeter(Wire.MakeRect(1, 1), Keep.Inside).IsEmpty);
+        Assert.True(default(Face).SplitByPerimeter(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value, Keep.Inside).IsEmpty);
     }
 
     [Fact]
     public void TrimAndCommonVertexFindNothing()
     {
-        var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        var apart = Edge.MakeLine(new Point3D(0, 5, 0), new Point3D(1, 5, 0));
+        var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
+        var apart = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 5, 0), new Point3D(1, 5, 0)).Value;
         Assert.True(line.TrimToOther(apart).IsEmpty);
         Assert.True(default(Edge).TrimToOther(line).IsEmpty);
-        Assert.True(Vertex.CommonVertex(line, apart).IsEmpty);
+        Assert.True((line.FindCommonVertex(apart) ?? default).IsEmpty);
     }
 }
 
@@ -495,16 +495,16 @@ public class EmptyShapeContainersTests
     [Fact]
     public void ACompoundOfNothingIsNothing()
     {
-        Assert.True(Compound.Make([]).IsEmpty);
-        Assert.True(Compound.Make([default(Solid), default(Face)]).IsEmpty);
+        Assert.True(Compound.Create([]).IsEmpty);
+        Assert.True(Compound.Create([default(Solid), default(Face)]).IsEmpty);
         Assert.True(new Assembly([]).IsEmpty);
     }
 
     [Fact]
     public void ZerosAddNothingToACompound()
     {
-        var box = Solid.MakeBox(1, 1, 1);
-        var mixed = Compound.Make([default(Solid), box, default(Face)]);
+        var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
+        var mixed = Compound.Create([default(Solid), box, default(Face)]);
         Assert.False(mixed.IsEmpty);
         Assert.Single(mixed.Solids());
         Check.AlmostEqual(1, mixed.Volume, 5);

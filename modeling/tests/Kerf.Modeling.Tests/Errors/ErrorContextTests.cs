@@ -38,7 +38,7 @@ public class ErrorContextTests
         [
             Assert.Throws<ModelingException>(() => new Box(0, 1, 1)).InnerException!,                     // ArgumentOutOfRangeException
             Assert.Throws<ModelingException>(() => new Cone(0, 0, 1)).InnerException!,                    // ArgumentException
-            Assert.Throws<ModelingException>(() => Solid.Extrude(Face.MakeRect(1, 1), new Vector3D(0, 0, 0))).InnerException!,
+            Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 0)).Value.Shape).InnerException!,
             new Kerf.Engine.Foundation.KernelArgumentNullException("profile"),                            // ArgumentNullException
         ];
         foreach (var refusal in refusals)
@@ -77,7 +77,7 @@ public class ErrorContextTests
             () => new Torus(1, 1),
             () => new Circle(1, Angle.FromDegrees(0)),
             () => new Bezier([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0)], [1, -1, 1]),
-            () => Solid.Extrude(Face.MakeRect(1, 1), new Vector3D(0, 0, 0)),
+            () => (Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 0)).Value.Shape,
         ];
         var watch = System.Diagnostics.Stopwatch.StartNew();
         int runs = 0;
@@ -102,10 +102,10 @@ public class ErrorContextTests
     {
         Func<Shape> make = feature switch
         {
-            "extrude" => () => Solid.Extrude(Face.MakeRect(1, 1), new Vector3D(0, 0, 0)),
-            "loft" => () => Solid.MakeLoft([Wire.MakeRect(1, 1), Wire.MakeRect(1, 1)]),
-            "revolve" => () => Solid.Revolve(Face.MakeRect(1, 1).Moved(Placement.At(new Point3D(5.0, 0.0, 0.0))), Angle.FromDegrees(0), Axis3D.YAxis),
-            _ => () => Solid.Sweep(Wire.MakeCircle(1), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 1e-9))),
+            "extrude" => () => (Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 0)).Value.Shape,
+            "loft" => () => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape,
+            "revolve" => () => (Solid)global::Kerf.Construction.Sweeps.Revolve(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.Moved(Placement.At(new Point3D(5.0, 0.0, 0.0))), Axis3D.YAxis, Angle.FromDegrees(0), copyProfile: true).Value.Shape,
+            _ => () => Solid.Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 1e-9)).Value),
         };
         var failed = Failures.Try(make);
         Assert.StartsWith($"{feature} failed: ", failed.Error!.Message);

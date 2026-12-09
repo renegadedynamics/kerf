@@ -221,7 +221,7 @@ public class FilletSplineBendTests
     public void The_limits_of_a_bezier_with_a_double_end_pole_fail_loudly_rather_than_throw()
     {
         // Review 1: FilletSizeLimit and MaxFillet threw from ChFi3d's contour; Fillet itself fails loudly there
-        Edge curve = Edge.MakeBezier([new Point3D(-10, 0, 0), new Point3D(-10, 0, 0), new Point3D(0, 12, 0), new Point3D(10, 0, 0)]);
+        Edge curve = new Bezier([new Point3D(-10, 0, 0), new Point3D(-10, 0, 0), new Point3D(0, 12, 0), new Point3D(10, 0, 0)]).Edge;
         Part plate = Extrude(FillOutline(new IShape[] { curve, new Polyline([new Point3D(10, 0, 0), new Point3D(10, -20, 0), new Point3D(-10, -20, 0), new Point3D(-10, 0, 0)]) }).Value, 10).Value;
         Edge[] top = [.. TopAt(plate, 10).Where(e => e.GeomType != GeometryKind.Line)];
         Assert.Null(plate.Shape.FilletRadiusBound(top).Value);

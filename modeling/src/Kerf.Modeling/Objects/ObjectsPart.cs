@@ -49,7 +49,7 @@ public class Box : BasePartObject
 
     /// <summary>A box; <paramref name="align"/> defaults to centred.</summary>
     public Box(double length, double width, double height, Placement? placement = null, Alignment? align = null)
-        : base(Failures.Building(() => "box", () => Solid.MakeBox(length, width, height)), placement, align ?? Centered)
+        : base(Failures.Building(() => "box", () => ShapeBuilders.BoxSolid(length, width, height)), placement, align ?? Centered)
     {
         (Length, Width, Height) = (length, width, height);
     }
@@ -81,7 +81,7 @@ public class Cone : BasePartObject
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Cone(double bottomRadius, double topRadius, double height, Angle? sweepAngle = null, Placement? placement = null,
                 Alignment? align = null)
-        : base(Failures.Building(() => "cone", () => Solid.MakeCone(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
+        : base(Failures.Building(() => "cone", () => ShapeBuilders.ConeSolid(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
     {
         (BottomRadius, TopRadius, Height, SweepAngle, Align) = (bottomRadius, topRadius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
@@ -117,7 +117,7 @@ public class Cylinder : BasePartObject
     /// <summary>A cylinder; <paramref name="sweepAngle"/> is its angular size.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Cylinder(double radius, double height, Angle? sweepAngle = null, Placement? placement = null, Alignment? align = null)
-        : base(Failures.Building(() => "cylinder", () => Solid.MakeCylinder(radius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
+        : base(Failures.Building(() => "cylinder", () => ShapeBuilders.CylinderSolid(radius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
     {
         (Radius, Height, SweepAngle, Align) = (radius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
@@ -152,7 +152,7 @@ public class Sphere : BasePartObject
     /// <remarks>Left null, <paramref name="minLatitude"/> -90° (−π/2 radians), <paramref name="maxLatitude"/> 90° (π/2 radians), <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Sphere(double radius, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null, Placement? placement = null,
                   Alignment? align = null)
-        : base(Failures.Building(() => "sphere", () => Solid.MakeSphere(radius, minLatitude: Angle.FromDegrees((minLatitude?.Degrees ?? -90)), maxLatitude: Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), sweepAngle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement,
+        : base(Failures.Building(() => "sphere", () => ShapeBuilders.SphereSolid(radius, minLatitude: Angle.FromDegrees((minLatitude?.Degrees ?? -90)), maxLatitude: Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), sweepAngle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement,
                align ?? Centered)
     {
         (Radius, MinLatitude, MaxLatitude, SweepAngle, Align) = (radius, minLatitude ?? Angle.FromDegrees(-90), maxLatitude ?? Angle.FromDegrees(90), sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
@@ -177,6 +177,23 @@ public class Sphere : BasePartObject
 /// <summary>A full or partial torus of a major and minor radius; centred by default.</summary>
 public class Torus : BasePartObject
 {
+    // Before D3, the public Solid.MakeTorus, which only this class used
+    /// <summary>A full or partial torus centred on the plane's origin (default XY).</summary>
+    /// <remarks>Left null, <paramref name="endAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
+    private static Solid TorusSolid(double majorRadius, double minorRadius, Frame3D? plane = null, Angle startAngle = default,
+                                  Angle? endAngle = null, Angle? majorAngle = null) =>
+        Failures.Doing(() => $"torus of radii {Formatting.Number(majorRadius)} and {Formatting.Number(minorRadius)}", () =>
+        {
+            var ax2 = (plane ?? Frame3D.XY);
+            var options = new TorusOptions
+            {
+                MinorStartAngle = startAngle,
+                MinorEndAngle = Angle.FromDegrees((endAngle?.Degrees ?? 360)),
+                MajorAngle = Angle.FromDegrees((majorAngle?.Degrees ?? 360)),
+            };
+            return Failures.Get(Solid.Torus(majorRadius, minorRadius, ax2, options), () => "torus").Shape;
+        });
+
     /// <summary>
     /// <see cref="Torus"/> as a result rather than an exception (decision 52001): the part, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error.
@@ -191,7 +208,7 @@ public class Torus : BasePartObject
     /// <remarks>Left null, <paramref name="minorEndAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
     public Torus(double majorRadius, double minorRadius, Angle minorStartAngle = default, Angle? minorEndAngle = null, Angle? majorAngle = null,
                  Placement? placement = null, Alignment? align = null)
-        : base(Failures.Building(() => "torus", () => Solid.MakeTorus(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: Angle.FromDegrees((minorEndAngle?.Degrees ?? 360)),
+        : base(Failures.Building(() => "torus", () => TorusSolid(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: Angle.FromDegrees((minorEndAngle?.Degrees ?? 360)),
                                                                    majorAngle: Angle.FromDegrees((majorAngle?.Degrees ?? 360)))),
                placement, align ?? Centered)
     {
@@ -224,6 +241,17 @@ public class Torus : BasePartObject
 /// </summary>
 public class Wedge : BasePartObject
 {
+    // Before D3, the public Solid.MakeWedge, which only this class used
+    /// <summary>A wedge on the plane (default XY).</summary>
+    private static Solid WedgeSolid(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ,
+                                  Frame3D? plane = null) =>
+        Failures.Doing(() => "wedge", () =>
+        {
+            var ax2 = (plane ?? Frame3D.XY);
+            var options = new WedgeOptions { TopMinimum = (minimumX, minimumZ), TopMaximum = (maximumX, maximumZ) };
+            return Failures.Get(Solid.Wedge(xSize, ySize, zSize, options, ax2), () => "wedge").Shape;
+        });
+
     /// <summary>
     /// <see cref="Wedge"/> as a result rather than an exception (decision 52001): the part, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error.
@@ -246,7 +274,7 @@ public class Wedge : BasePartObject
     {
         if (xsize <= 0 || ysize <= 0 || zsize <= 0)
             throw new ArgumentException("xsize, ysize & zsize must all be greater than zero");
-        return Failures.Building(() => "wedge", () => Solid.MakeWedge(xsize, ysize, zsize, xmin, zmin, xmax, zmax));
+        return Failures.Building(() => "wedge", () => WedgeSolid(xsize, ysize, zsize, xmin, zmin, xmax, zmax));
     }
 
 #pragma warning disable CS1591 // The constructor's parameters
@@ -322,7 +350,7 @@ public class ConvexPolyhedron : BasePartObject
         // The faces share their corners and edges as built, so nothing is sewn
         var polygons = hull.Sides.Select(s => (new Plane3D(s.Origin, new Direction3D(s.Normal)), s.Corners));
         var shell = Failures.Get(Shell.FromPolygons(hull.Points, polygons), () => "convex polyhedron: shell");
-        var solid = Solid.Make(shell);
+        var solid = SolidExtensions.MakeSolid(shell);
         var report = solid.Validate();
         if (!report.IsValid || solid.Volume <= 0)
             throw Failures.Invalid(solid, report, "The convex polyhedron");
@@ -366,8 +394,8 @@ public class CounterBoreHole : BaseHole
     }
 
     private static Shape BuildShape(double radius, double counterBoreRadius, double counterBoreDepth, double depth) =>
-        Solid.MakeCylinder(radius, depth, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))
-            .Fuse(Solid.MakeCylinder(counterBoreRadius, counterBoreDepth + depth, Frame3D.At(new Point3D(0, 0, -counterBoreDepth))));
+        ShapeBuilders.CylinderSolid(radius, depth, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))
+            .Fuse(ShapeBuilders.CylinderSolid(counterBoreRadius, counterBoreDepth + depth, Frame3D.At(new Point3D(0, 0, -counterBoreDepth))));
 
 #pragma warning disable CS1591 // The constructor's parameters
     public double Radius { get; }
@@ -404,8 +432,8 @@ public class CounterSinkHole : BaseHole
     {
         var coneHeight = counterSinkRadius / Math.Tan(angle / 2.0 * Constants.DegToRad);
         var down = Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1));
-        return Solid.MakeCylinder(radius, depth, down)
-            .Fuse(Solid.MakeCone(counterSinkRadius, 0.0, coneHeight, down), Solid.MakeCylinder(counterSinkRadius, depth));
+        return ShapeBuilders.CylinderSolid(radius, depth, down)
+            .Fuse(ShapeBuilders.ConeSolid(counterSinkRadius, 0.0, coneHeight, down), ShapeBuilders.CylinderSolid(counterSinkRadius, depth));
     }
 
 #pragma warning disable CS1591 // The constructor's parameters
@@ -432,7 +460,7 @@ public class Hole : BaseHole
     /// curved face it starts on). For one right through a part, use <see cref="Operations.CutHole"/> with no depth.
     /// </summary>
     public Hole(double radius, double depth)
-        : base(Failures.Building(() => "hole", () => Solid.MakeCylinder(radius, 2 * depth, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))),
+        : base(Failures.Building(() => "hole", () => ShapeBuilders.CylinderSolid(radius, 2 * depth, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))),
                Centered)
     {
         (Radius, HoleDepth) = (radius, 2 * depth);

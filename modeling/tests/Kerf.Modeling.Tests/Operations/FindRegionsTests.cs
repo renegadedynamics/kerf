@@ -376,6 +376,6 @@ public class FindRegionsTests
     {
         Assert.Single(FindRegions(Frame().Shape).Value!.Faces());
         Assert.Equal(3, FindRegions(new List<Curve> { new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)), new CenterArc(P(12, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(360)) }).Value!.Faces().Count);
-        Assert.Equal(2, FindRegions([Frame().Wires()[0], Edge.MakeLine(P(25, 0), P(25, 20))]).Value!.Faces().Count);
+        Assert.Equal(2, FindRegions([Frame().Wires()[0], global::Kerf.Construction.ShapeFactory.Line(P(25, 0), P(25, 20)).Value]).Value!.Faces().Count);
     }
 }

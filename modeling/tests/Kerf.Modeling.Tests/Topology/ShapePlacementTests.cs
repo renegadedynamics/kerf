@@ -27,22 +27,22 @@ public class ShapePlacementTests
     // same shape relocated to another
     static readonly (string Name, Func<global::Kerf.Topology.Placement, Shape> Make)[] Kinds =
     [
-        ("vertex", loc => Vertex.Make(1, 2, 3).Moved(loc)),
+        ("vertex", loc => global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3)).Moved(loc)),
         ("vertex of a moved wire", loc =>
-            Wire.MakePolygon(new Point3D[] { new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0) }, close: false).Moved(loc).Vertices()[1]),
-        ("edge", loc => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Moved(loc)),
-        ("edge of a moved face", loc => Face.MakeRect(2, 1).Moved(loc).Edges()[0]),
-        ("wire", loc => Wire.MakePolygon(new Point3D[] { new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0) }).Moved(loc)),
-        ("face", loc => Face.MakeRect(2, 1).Moved(loc)),
-        ("face with a hole", loc => Face.MakeRect(4, 4).MakeHoles([Wire.MakeCircle(1)]).Moved(loc)),
-        ("shell", loc => Solid.MakeBox(1, 2, 3).Shells()[0].Moved(loc)),
-        ("solid", loc => Solid.MakeBox(1, 2, 3).Moved(loc)),
-        ("labelled solid", loc => Solid.MakeBox(1, 2, 3).Moved(loc).WithLabel("brick")),
-        ("compound", loc => Compound.Make([Solid.MakeBox(1, 1, 1), Solid.MakeSphere(0.5).Moved(global::Kerf.Topology.Placement.Translation(3, 0, 0))]).Moved(loc)),
+            global::Kerf.Construction.ShapeFactory.Polygon([.. new Point3D[] { new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0) }], closed: false).Value.Moved(loc).Vertices()[1]),
+        ("edge", loc => global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.Moved(loc)),
+        ("edge of a moved face", loc => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.Moved(loc).Edges()[0]),
+        ("wire", loc => global::Kerf.Construction.ShapeFactory.Polygon([.. new Point3D[] { new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0) }], closed: true).Value.Moved(loc)),
+        ("face", loc => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.Moved(loc)),
+        ("face with a hole", loc => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value]).Moved(loc)),
+        ("shell", loc => global::Kerf.Construction.Primitives.Box(1, 2, 3).Value.Shape.Shells()[0].Moved(loc)),
+        ("solid", loc => global::Kerf.Construction.Primitives.Box(1, 2, 3).Value.Shape.Moved(loc)),
+        ("labelled solid", loc => global::Kerf.Construction.Primitives.Box(1, 2, 3).Value.Shape.Moved(loc).WithLabel("brick")),
+        ("compound", loc => Compound.Create(((IEnumerable<Solid>)[global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, global::Kerf.Construction.Primitives.Sphere(0.5).Value.Shape.Moved(global::Kerf.Topology.Placement.Translation(3, 0, 0))]).Select(shape => ((IShape)shape).AsShape())).Moved(loc)),
         ("assembly", loc => MakeAssembly(loc)),
         ("part", loc => loc * CompoundObjects.Box(1, 2, 3)),
         ("sketch", loc => loc * CompoundObjects.Rectangle(1, 2)),
-        ("curve", loc => loc * Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))),
+        ("curve", loc => loc * global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value),
     ];
 
     static double R4(double value) => Math.Round(value, 4) + 0.0;   // + 0.0 turns -0 into 0
@@ -127,7 +127,7 @@ public class ShapePlacementTests
     public void RelocatedCopiesKeepTheirProvenance()
     {
         var cross = (CompoundObjects.Rectangle(8, 2) + CompoundObjects.Rectangle(2, 8)).SingleFace();
-        var solid = Solid.Extrude(cross, new Vector3D(0, 0, 2));   // extrude(cross, 2)
+        var solid = (Solid)global::Kerf.Construction.Sweeps.Extrude(cross, new Vector3D(0, 0, 2)).Value.Shape;   // extrude(cross, 2)
         foreach (var (name, relocated) in new[] { ("located", solid.Located(Elsewhere)), ("moved", solid.Moved(Elsewhere)) })
         {
             var interior = relocated.Edges().Where(Convexity.Concave);

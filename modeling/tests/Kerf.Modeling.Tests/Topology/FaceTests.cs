@@ -36,11 +36,11 @@ using Kerf.Modeling;
 /// <summary>Direct-API stand-ins for build123d's centred objects.</summary>
 file static class Obj
 {
-    public static Solid Box(double l, double w, double h) => Solid.MakeBox(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2)));
-    public static Solid Cylinder(double r, double h) => Solid.MakeCylinder(r, h, Frame3D.At(new Point3D(0, 0, -h / 2)));
-    public static Solid Cone(double bottom, double top, double h) => Solid.MakeCone(bottom, top, h, Frame3D.At(new Point3D(0, 0, -h / 2)));
-    public static Face Circle(double r) => Face.Make(Wire.MakeCircle(r));
-    public static Face Rectangle(double w, double h) => Face.MakeRect(w, h);
+    public static Solid Box(double l, double w, double h) => Primitives.Box(l, w, h, Frame3D.At(new Point3D(-l / 2, -w / 2, -h / 2))).Value.Shape;
+    public static Solid Cylinder(double r, double h) => Primitives.Cylinder(r, h, Frame3D.At(new Point3D(0, 0, -h / 2))).Value.Shape;
+    public static Solid Cone(double bottom, double top, double h) => Primitives.Cone(bottom, top, h, Frame3D.At(new Point3D(0, 0, -h / 2))).Value.Shape;
+    public static Face Circle(double r) => ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, r)).Value]).Value).Value;
+    public static Face Rectangle(double w, double h) => ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-w * 0.5, w * 0.5), new Interval(-h * 0.5, h * 0.5)), checkResult: true).Value;
 
     /// <summary>PolarLocations(radius, count): evenly spaced round a circle, each rotated to face outward.</summary>
     public static IEnumerable<Placement> PolarLocations(double radius, int count) =>
@@ -59,14 +59,14 @@ public class FaceTests
     {
         var bottomEdge = Edge.MakeCircle(1, endAngle: Angle.FromDegrees(90));
         var topEdge = Edge.MakeCircle(1, Frame3D.At(new Point3D(0, 0, 1)), endAngle: Angle.FromDegrees(90));
-        var curved = Face.MakeSurfaceFromCurves(bottomEdge, topEdge);
+        var curved = (Face)Sweeps.Ruled(bottomEdge, topEdge).Value.Shape;
         Assert.True(curved.IsValid);
         Check.AlmostEqual(Math.PI / 2, curved.Area, 5);
         Check.AlmostEqual(new Vector3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), curved.NormalAt(), 5);
 
-        var bottomWire = Wire.MakeCircle(1);
-        var topWire = Wire.MakeCircle(1, Frame3D.At(new Point3D(0, 0, 1)));
-        var curvedShape = Face.MakeSurfaceFromCurves(bottomWire, topWire);
+        var bottomWire = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value;
+        var topWire = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(0, 0, 1)), 1)).Value]).Value;
+        var curvedShape = (Shape)Sweeps.Ruled(bottomWire, topWire).Value.Shape;
         Assert.True(curvedShape.IsValid);
         Check.AlmostEqual(2 * Math.PI, curvedShape.Area, 5);
     }
@@ -74,13 +74,13 @@ public class FaceTests
     [Fact]
     public void Center()
     {
-        var testFace = Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0), new Point3D(0, 0, 0)]));
+        var testFace = ShapeFactory.FromWire(ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0), new Point3D(0, 0, 0)], closed: true).Value).Value;
         Check.AlmostEqual(new Point3D(2.0 / 3, 1.0 / 3, 0), testFace.Center(CenterOf.Mass)!.Value, 1);
         Check.AlmostEqual(new Point3D(0.5, 0.5, 0), testFace.Center(CenterOf.BoundingBox)!.Value, 5);
     }
 
     [Fact]
-    public void FaceVolume() => Check.AlmostEqual(0, Face.MakeRect(1, 1).Volume, 5);
+    public void FaceVolume() => Check.AlmostEqual(0, ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.Volume, 5);
 
     static double AreaOf(IEnumerable<Face> faces) => faces.Sum(f => f.Area);
 
@@ -88,7 +88,7 @@ public class FaceTests
     public void SplitByPerimeter()
     {
         // Test 0 - extract a spherical cap from a Face
-        var sphere = Solid.MakeSphere(10).Rotated(Axis3D.ZAxis, Angle.FromDegrees(90));
+        var sphere = Primitives.Sphere(10).Value.Shape.Rotated(Axis3D.ZAxis, Angle.FromDegrees(90));
         var target0 = sphere.Faces()[0];
         var circle = Frame3D.YZ.Offset(15) * Obj.Circle(5);
         var circleProjected = circle.ProjectToShape(sphere, new Vector3D(-1, 0, 0))[0];
@@ -106,7 +106,7 @@ public class FaceTests
 
         // Test 2 - extract multiple faces from a Shell
         var target2 = Obj.Box(1, 10, 10).SingleShell();
-        var square = Face.MakeRect(3, 3, Frame3D.At(new Point3D(12, 0, 0), zDirection: new Vector3D(1, 0, 0)));
+        var square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(12, 0, 0), zDirection: new Vector3D(1, 0, 0))))), (new Interval(-3 * 0.5, 3 * 0.5), new Interval(-3 * 0.5, 3 * 0.5)), checkResult: true).Value;
         var squareProjected = (Face)square.ProjectToShape(target2, new Vector3D(-1, 0, 0))[0];
         var outside2 = target2.SplitByPerimeter(squareProjected.OuterWire().Value, Keep.Outside);
         Check.Is<Shell>(outside2);
@@ -114,12 +114,11 @@ public class FaceTests
         Check.Is<Face>(inside2);
 
         // Test 3 - split a spherical face with a single edge crossing the seam
-        sphere = Solid.MakeSphere(10);
+        sphere = Primitives.Sphere(10).Value.Shape;
         var target3 = sphere.SingleFace();
         circle = Frame3D.YZ.Offset(15) * Obj.Circle(5);
-        var projectedWire = Wire.Make(circle.ProjectToShape(sphere, new Vector3D(-1, 0, 0))[0].Edges().GroupBy(Axis3D.XAxis)[0]);
-        var perimeter = Edge.MakeCircle(projectedWire.Edges()[0].Radius!.Value,
-                                        Frame3D.At(projectedWire.Edges()[0].ArcCenter!.Value, zDirection: new Vector3D(1, 0, 0)));
+        var projectedWire = ShapeFactory.FromEdgesInAnyOrder(circle.ProjectToShape(sphere, new Vector3D(-1, 0, 0))[0].Edges().GroupBy(Axis3D.XAxis)[0]).Value;
+        var perimeter = ShapeFactory.Circle(new Circle3D(Frame3D.At(projectedWire.Edges()[0].ArcCenter!.Value, zDirection: new Vector3D(1, 0, 0)), projectedWire.Edges()[0].Radius!.Value)).Value;
 
         Assert.True(target3.Seams[0].DistanceTo(perimeter) < 1e-5);
         var (inside3, outside3) = target3.SplitByPerimeter(perimeter);
@@ -129,14 +128,14 @@ public class FaceTests
         Check.AlmostEqual(target3.Area, AreaOf(inside3) + AreaOf(outside3), 3);
 
         // Test 4 - invalid inputs
-        Assert.Throws<ArgumentException>(() => target2.SplitByPerimeter(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))));
-        Assert.Throws<ArgumentException>(() => target2.SplitByPerimeter(Edge.MakeCircle(1), Keep.Top));
+        Assert.Throws<ArgumentException>(() => target2.SplitByPerimeter(ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value));
+        Assert.Throws<ArgumentException>(() => target2.SplitByPerimeter(ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value, Keep.Top));
     }
 
     [Fact]
     public void SplitByPerimeterStandaloneSphericalFaceWithoutSeamCrossing()
     {
-        var sphere = Solid.MakeSphere(10).Rotated(Axis3D.ZAxis, Angle.FromDegrees(90));
+        var sphere = Primitives.Sphere(10).Value.Shape.Rotated(Axis3D.ZAxis, Angle.FromDegrees(90));
         var sphericalFace = sphere.Faces()[0];
         var circle = Frame3D.YZ.Offset(15) * Obj.Circle(5);
         var perimeter = circle.ProjectToShape(sphere, new Vector3D(-1, 0, 0))[0].SingleEdge();
@@ -153,7 +152,7 @@ public class FaceTests
     [Fact]
     public void Chamfer2D()
     {
-        var testFace = Face.MakeRect(10, 10);
+        var testFace = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         testFace = testFace.Chamfer2D(1, 2, testFace.Vertices());
         Check.AlmostEqual(100 - 4 * 0.5 * 1 * 2, testFace.Area);
     }
@@ -161,7 +160,7 @@ public class FaceTests
     [Fact]
     public void Chamfer2DReference()
     {
-        var testFace = Face.MakeRect(10, 10);
+        var testFace = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var edge = testFace.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
         testFace = testFace.Chamfer2D(1, 2, [vertex], edge);
@@ -173,7 +172,7 @@ public class FaceTests
     [Fact]
     public void Chamfer2DReferenceInverted()
     {
-        var testFace = Face.MakeRect(10, 10);
+        var testFace = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var edge = testFace.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
         testFace = testFace.Chamfer2D(2, 1, [vertex], edge);
@@ -185,14 +184,14 @@ public class FaceTests
     [Fact]
     public void Chamfer2DErrorChecking()
     {
-        var testFace = Face.MakeRect(10, 10);
+        var testFace = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var edge = testFace.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
         var otherEdge = testFace.Edges().OrderBy(Axis3D.YAxis).Last();
         Assert.Throws<ArgumentException>(() => testFace.Chamfer2D(1, 2, [vertex], otherEdge));
     }
 
-    static Face HoleFace() => (Face.MakeRect(20, 20) - Face.MakeRect(5, 5)).SingleFace();
+    static Face HoleFace() => (ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value - ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value).SingleFace();
 
     [Fact]
     public void Chamfer2DWithHole()
@@ -219,7 +218,7 @@ public class FaceTests
     [Fact]
     public void Chamfer2DNoVertices()
     {
-        var face = Face.MakeRect(20, 20);
+        var face = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value;
         Check.Same(face, face.Chamfer2D(2, 2, []));
     }
 
@@ -234,12 +233,12 @@ public class FaceTests
     }
 
     [Fact]
-    public void PlaneAsFace() => Check.AlmostEqual(new Vector3D(0, 0, 1), Face.FromPlane(Frame3D.XY).NormalAt(), 5);
+    public void PlaneAsFace() => Check.AlmostEqual(new Vector3D(0, 0, 1), ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(Frame3D.XY))).Value.NormalAt(), 5);
 
     [Fact]
     public void LengthWidth()
     {
-        var testFace = Face.MakeRect(8, 10, Frame3D.XZ);
+        var testFace = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XZ))), (new Interval(-8 * 0.5, 8 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         Check.AlmostEqual(8, testFace.Length!.Value, 5);
         Check.AlmostEqual(10, testFace.Width!.Value, 5);
     }
@@ -247,7 +246,7 @@ public class FaceTests
     [Fact]
     public void LengthIsNoneForOtherSurfaces()
     {
-        var sphere = Solid.MakeSphere(5).Faces()[0];
+        var sphere = Primitives.Sphere(5).Value.Shape.Faces()[0];
         Assert.Null(sphere.Length);
         Assert.Null(sphere.Width);
     }
@@ -255,34 +254,33 @@ public class FaceTests
     [Fact]
     public void Geometry()
     {
-        var box = Solid.MakeBox(1, 1, 2);
+        var box = Primitives.Box(1, 1, 2).Value.Shape;
         Assert.Equal("SQUARE", box.Faces().OrderBy(Axis3D.ZAxis).Last().Geometry);
         Assert.Equal("RECTANGLE", box.Faces().OrderBy(Axis3D.YAxis).Last().Geometry);
         // RegularPolygon(1, 3) extruded by 1
         var triangle = Enumerable.Range(0, 3)
             .Select(i => new Point3D(Math.Cos(i * 2 * Math.PI / 3) - 0.25, Math.Sin(i * 2 * Math.PI / 3), 0));
-        var prism = Solid.Extrude(Face.Make(Wire.MakePolygon(triangle)), new Vector3D(0, 0, 1));
+        var prism = (Solid)Sweeps.Extrude(ShapeFactory.FromWire(ShapeFactory.Polygon([.. triangle], closed: true).Value).Value, new Vector3D(0, 0, 1)).Value.Shape;
         Assert.Equal("POLYGON", prism.Faces().OrderBy(Axis3D.ZAxis).Last().Geometry);
     }
 
     [Fact]
     public void IsPlanar()
     {
-        Assert.True(Face.MakeRect(1, 1).TryGetPlane(out _));
-        Assert.False(Solid.MakeCylinder(1, 1).Faces().Where(GeometryKind.Cylinder)[0].TryGetPlane(out _));
+        Assert.True(ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.TryGetPlane(out _));
+        Assert.False(Primitives.Cylinder(1, 1).Value.Shape.Faces().Where(GeometryKind.Cylinder)[0].TryGetPlane(out _));
         // Some of these faces have geom_type BSPLINE but are planar
-        var mount = Solid.MakeLoft(
-        [
+        var mount = (Solid)Sweeps.Loft([.. ((IEnumerable<Wire>)[
             Wire.MakeRect(1 + 16 + 4, 20, Frame3D.At(new Point3D(10.5, 0, 0))),
             Placement.Translation(1, 0, 4) * Wire.MakeRect(16, 20, Frame3D.At(new Point3D(8, 0, 0))),
-        ]);
+        ]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape;
         Assert.All(mount.Faces(), f => Assert.True(f.TryGetPlane(out _)));
     }
 
     [Fact]
     public void Negate()
     {
-        var square = Face.MakeRect(1, 1);
+        var square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         Check.AlmostEqual(new Vector3D(0, 0, 1), square.NormalAt(), 5);
         var flippedSquare = (Face)(-square);
         Check.AlmostEqual(new Vector3D(0, 0, -1), flippedSquare.NormalAt(), 5);
@@ -317,7 +315,7 @@ public class FaceTests
     [Fact]
     public void Offset()
     {
-        var bbox = Face.MakeRect(2, 2, Frame3D.XY).Offset(5).Bounds().Value;
+        var bbox = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value.Offset(5).Bounds().Value;
         Check.AlmostEqual(new Point3D(-1, -1, 5), bbox.Minimum, 5);
         Check.AlmostEqual(new Point3D(1, 1, 5), bbox.Maximum, 5);
     }
@@ -325,24 +323,24 @@ public class FaceTests
     [Fact]
     public void MakeFromWires()
     {
-        var outer = Wire.MakeCircle(10);
+        var outer = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value;
         Wire[] inners =
         [
-            Wire.MakeCircle(1).Located(Placement.At(new Point3D(-2, 2, 0))),
-            Wire.MakeCircle(1).Located(Placement.At(new Point3D(2, 2, 0))),
+            ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.Located(Placement.At(new Point3D(-2, 2, 0))),
+            ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.Located(Placement.At(new Point3D(2, 2, 0))),
         ];
         var happy = Face.Make(outer, inners);
         Check.AlmostEqual(Math.PI * (Math.Pow(10, 2) - 2), happy.Area, 5);
 
-        outer = Wire.Make(Edge.MakeCircle(10, endAngle: Angle.FromDegrees(180)));
+        outer = ShapeFactory.FromEdgesInAnyOrder([Edge.MakeCircle(10, endAngle: Angle.FromDegrees(180))]).Value;
         Assert.Throws<ArgumentException>(() => Face.Make(outer, inners));
-        Assert.Throws<ModelingException>(() => Face.Make(Wire.MakeCircle(10, Frame3D.XZ), inners));
+        Assert.Throws<ModelingException>(() => Face.Make(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XZ, 10)).Value]).Value, inners));
 
-        outer = Wire.MakeCircle(10);
+        outer = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value;
         inners =
         [
-            Wire.MakeCircle(1).Located(Placement.At(new Point3D(-2, 2, 0))),
-            Wire.Make(Edge.MakeCircle(1, endAngle: Angle.FromDegrees(180))).Located(Placement.At(new Point3D(2, 2, 0))),
+            ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.Located(Placement.At(new Point3D(-2, 2, 0))),
+            ShapeFactory.FromEdgesInAnyOrder([Edge.MakeCircle(1, endAngle: Angle.FromDegrees(180))]).Value.Located(Placement.At(new Point3D(2, 2, 0))),
         ];
         Assert.Throws<ArgumentException>(() => Face.Make(outer, inners));
     }
@@ -353,7 +351,7 @@ public class FaceTests
         var patches = (from x in Enumerable.Range(0, 2)
                        from y in Enumerable.Range(0, 2)
                        from z in Enumerable.Range(0, 3)
-                       select Face.MakeRect(1, 1, Frame3D.At(new Point3D(x, y, z)))).ToArray();
+                       select ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(x, y, z))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value).ToArray();
         new Random(1).Shuffle(patches);
         var sheets = Face.SewFaces(patches);
         Assert.Equal(3, sheets.Count);
@@ -404,10 +402,10 @@ public class FaceTests
     public void Thicken()
     {
         var surface = Face.MakeSurfaceFromArrayOfPoints(WavePoints());
-        var solid = Solid.Thicken(surface, 1);
+        var solid = Operations.Thicken(surface, 1).Value.Solids()[0];
         Check.AlmostEqual(101.59, solid.Volume, 2);
 
-        var square = Face.MakeRect(10, 10);
+        var square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var bbox = Solid.Thicken(square, 1, normalOverride: new Vector3D(0, 0, -1)).Bounds().Value;
         Check.AlmostEqual(new Point3D(-5, -5, -1), bbox.Minimum, 5);
         Check.AlmostEqual(new Point3D(5, 5, 0), bbox.Maximum, 5);
@@ -417,18 +415,18 @@ public class FaceTests
     public void FaceOnSurface()
     {
         // a band of a cylinder between two circles: the seam comes from the fix
-        var wall = Solid.MakeCylinder(2, 10).Faces().Where(GeometryKind.Cylinder)[0];
-        var top = Wire.Make(Edge.MakeCircle(2, Frame3D.XY.Offset(7)));
-        var bottom = Wire.Make(Edge.MakeCircle(2, Frame3D.XY.Offset(3)));
+        var wall = Primitives.Cylinder(2, 10).Value.Shape.Faces().Where(GeometryKind.Cylinder)[0];
+        var top = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(7), 2)).Value]).Value;
+        var bottom = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(3), 2)).Value]).Value;
         var band = Face.Make(top, [bottom], surface: wall);
         Assert.True(band.IsValid);
         Assert.Equal(GeometryKind.Cylinder, band.GeomType);
         Check.AlmostEqual(2 * Math.PI * 2 * 4, band.Area, 5);
 
         // a frustum of a cone, on a cone face of a different extent
-        var cone = Solid.MakeCone(4, 0, 4).Faces().Where(GeometryKind.Cone)[0];
-        var outer = Wire.Make(Edge.MakeCircle(3, Frame3D.XY.Offset(1)));
-        var inner = Wire.Make(Edge.MakeCircle(1, Frame3D.XY.Offset(3)));
+        var cone = Primitives.Cone(4, 0, 4).Value.Shape.Faces().Where(GeometryKind.Cone)[0];
+        var outer = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(1), 3)).Value]).Value;
+        var inner = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(3), 1)).Value]).Value;
         var frustum = Face.Make(outer, [inner], surface: cone);
         Assert.True(frustum.IsValid);
         Assert.Equal(GeometryKind.Cone, frustum.GeomType);
@@ -436,8 +434,8 @@ public class FaceTests
 
         // a planar surface gives the planar face
         var square = Obj.Rectangle(4, 4).OuterWire().Value;
-        var onPlane = Face.Make(square, surface: Face.MakeRect(1, 1));
-        Check.AlmostEqual(Face.Make(square).Area, onPlane.Area, 5);
+        var onPlane = Face.Make(square, surface: ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value);
+        Check.AlmostEqual(ShapeFactory.FromWire(square).Value.Area, onPlane.Area, 5);
 
         // the surface's placement is applied
         var shift = Placement.Translation(10, 0, 0);
@@ -446,8 +444,8 @@ public class FaceTests
         Check.AlmostEqual(band.Area, shifted.Area, 5);
 
         Assert.Throws<ArgumentException>(() => Face.Make(top, [bottom], surface: default(Face)));
-        Assert.Throws<ArgumentException>(() => Face.Make(Wire.Make(Edge.MakeLine(new Point3D(0, 0, 7), new Point3D(2, 0, 7))), surface: wall));
-        Assert.Throws<ModelingException>(() => Face.Make(Wire.Make(Edge.MakeCircle(3, Frame3D.XY.Offset(7))), surface: wall));
+        Assert.Throws<ArgumentException>(() => Face.Make(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(new Point3D(0, 0, 7), new Point3D(2, 0, 7)).Value]).Value, surface: wall));
+        Assert.Throws<ModelingException>(() => Face.Make(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(7), 3)).Value]).Value, surface: wall));
     }
 
     [Fact]
@@ -456,13 +454,13 @@ public class FaceTests
         double radius = 10;
         var circumference = 2 * Math.PI * radius;
         var hexDiagonal = 4 * (circumference / 10) / 3;
-        var cylinder = Solid.MakeCylinder(radius, hexDiagonal * 5);
+        var cylinder = Primitives.Cylinder(radius, hexDiagonal * 5).Value.Shape;
         var cylinderWall = cylinder.Faces().WhereNot(GeometryKind.Plane)[0];
         // BuildSketch(Frame3D.XZ.offset(radius)) with Locations((0, hex_diagonal)): RegularPolygon(hex_diagonal * 0.4, 6)
         var r = hexDiagonal * 0.4;
-        var hex = Wire.MakePolygon(Enumerable.Range(0, 6)
-            .Select(i => new Point3D(r * Math.Cos(i * Math.PI / 3), hexDiagonal + r * Math.Sin(i * Math.PI / 3), 0)));
-        var hexWireVertical = (Frame3D.XZ.Offset(radius) * Face.Make(hex)).OuterWire().Value;
+        var hex = ShapeFactory.Polygon([.. Enumerable.Range(0, 6)
+            .Select(i => new Point3D(r * Math.Cos(i * Math.PI / 3), hexDiagonal + r * Math.Sin(i * Math.PI / 3), 0))], closed: true).Value;
+        var hexWireVertical = (Frame3D.XZ.Offset(radius) * ShapeFactory.FromWire(hex).Value).OuterWire().Value;
 
         var projectedWire = hexWireVertical.ProjectToShape(cylinder, center: new Point3D(0, 0, hexWireVertical.Center().Z))[0];
         var projectedWires =
@@ -477,7 +475,7 @@ public class FaceTests
     [Fact]
     public void IsInside()
     {
-        var square = Face.MakeRect(10, 10);
+        var square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         Assert.True(square.IsInside(new Point3D(1, 1, 0)));
         Assert.False(square.IsInside(new Point3D(20, 1, 0)));
     }
@@ -485,18 +483,18 @@ public class FaceTests
     [Fact]
     public void IsCoplanar()
     {
-        var square = Face.MakeRect(1, 1, Frame3D.XZ);
+        var square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XZ))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         Assert.True(square.IsCoplanar(Frame3D.XZ));
         Assert.True(((Face)(-square)).IsCoplanar(Frame3D.XZ));
         Assert.False(square.IsCoplanar(Frame3D.XY));
-        var surface = Solid.MakeSphere(1).Faces()[0];
+        var surface = Primitives.Sphere(1).Value.Shape.Faces()[0];
         Assert.False(surface.IsCoplanar(Frame3D.XY));
     }
 
     [Fact]
     public void CenterLocation()
     {
-        var square = Face.MakeRect(1, 1, Frame3D.XZ);
+        var square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XZ))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         var cl = square.CenterPlacement;
         Check.AlmostEqual(new Point3D(0, 0, 0), cl.Origin, 5);
         Check.AlmostEqual(Frame3D.XZ.ZDirection, cl.Frame.ZDirection, 5);
@@ -505,7 +503,7 @@ public class FaceTests
     [Fact]
     public void PositionAt()
     {
-        var square = Face.MakeRect(2, 2, Frame3D.XZ.Offset(1));
+        var square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XZ.Offset(1)))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
         Check.AlmostEqual(new Point3D(-0.5, -1.0, 0.5), square.PositionAt(0.25, 0.75), 5);
     }
 
@@ -514,8 +512,8 @@ public class FaceTests
     {
         // normalized parameters invert position_at, on a moved face too
         var cylinder = Obj.Cylinder(5, 10).Faces().Where(GeometryKind.Cylinder)[0];
-        var torus = Solid.MakeTorus(10, 2).SingleFace();
-        var patch = Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(30), Angle.FromDegrees(40), Angle.FromDegrees(50)) * Face.MakeRect(4, 2);
+        var torus = Primitives.Torus(10, 2).Value.Shape.SingleFace();
+        var patch = Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(30), Angle.FromDegrees(40), Angle.FromDegrees(50)) * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
         foreach (var face in new[] { cylinder, torus, patch, Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(25)) * torus })
             foreach (var (u, v) in new[] { (0.1, 0.2), (0.5, 0.5), (0.9, 0.7) })
             {
@@ -552,7 +550,7 @@ public class FaceTests
     {
         // normalized derivatives are those of position_at, by central differences
         var cylinder = Obj.Cylinder(5, 10).Faces().Where(GeometryKind.Cylinder)[0];
-        var torus = Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(25)) * Solid.MakeTorus(10, 2).SingleFace();
+        var torus = Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(25)) * Primitives.Torus(10, 2).Value.Shape.SingleFace();
         const double h = 1e-4;
         foreach (var face in new[] { cylinder, torus })
         {
@@ -583,15 +581,14 @@ public class FaceTests
     public void MakeSurface()
     {
         Point3D[] corners = [.. from x in new[] { -50.5, 50.5 } from y in new[] { -24.5, 24.5 } select new Point3D(x, y, 0)];
-        var netExterior = Wire.Make(
-        [
-            Edge.MakeLine(corners[3], corners[1]),
-            Edge.MakeLine(corners[1], corners[0]),
-            Edge.MakeLine(corners[0], corners[2]),
-            Edge.MakeThreePointArc(corners[2], ((corners[2].ToVector() + corners[3].ToVector()) / 2 - new Vector3D(0, 0, 3)).ToPoint(), corners[3]),
-        ]);
+        var netExterior = ShapeFactory.FromEdgesInAnyOrder([
+            ShapeFactory.Line(corners[3], corners[1]).Value,
+            ShapeFactory.Line(corners[1], corners[0]).Value,
+            ShapeFactory.Line(corners[0], corners[2]).Value,
+            new ThreePointArc(corners[2], ((corners[2].ToVector() + corners[3].ToVector()) / 2 - new Vector3D(0, 0, 3)).ToPoint(), corners[3]).Edge,
+        ]).Value;
         var surface = Face.MakeSurface(netExterior, surfacePoints: [new Point3D(0, 0, -5)]);
-        var holeFlat = Wire.MakeCircle(10);
+        var holeFlat = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value;
         var hole = holeFlat.ProjectToShape(surface, new Vector3D(0, 0, -1))[0];
         surface = Face.MakeSurface(netExterior, surfacePoints: [new Point3D(0, 0, -5)], interiorWires: [hole]);
         Assert.True(surface.IsValid);
@@ -621,7 +618,7 @@ public class FaceTests
         AtTheBoundary(bbox.Maximum, boundary.Maximum, 1);
 
         // Exterior Edge
-        surface = Face.MakeSurface([Edge.MakeCircle(50)], surfacePoints: [new Point3D(0, 0, -5)]);
+        surface = Face.MakeSurface([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 50)).Value], surfacePoints: [new Point3D(0, 0, -5)]);
         bbox = surface.Bounds().Value;
         Check.AlmostEqual(new Point3D(-50, -50, -5), bbox.Minimum, 5);
         Check.AlmostEqual(new Point3D(50, 50, 0), bbox.Maximum, 5);
@@ -662,38 +659,38 @@ public class FaceTests
     [Fact]
     public void MakeSurfaceErrorChecking()
     {
-        Assert.Throws<ModelingException>(() => Face.MakeSurface([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]));
+        Assert.Throws<ModelingException>(() => Face.MakeSurface([ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value]));
         Assert.Throws<ModelingException>(() =>
-            Face.MakeSurface([Edge.MakeCircle(50)], surfacePoints: [new Point3D(0, 0, -50), new Point3D(0, 0, 50)]));
+            Face.MakeSurface([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 50)).Value], surfacePoints: [new Point3D(0, 0, -50), new Point3D(0, 0, 50)]));
         Assert.Throws<ModelingException>(() =>
-            Face.MakeSurface([Edge.MakeCircle(50)], interiorWires: [Wire.MakeCircle(5, Frame3D.XZ)]));
+            Face.MakeSurface([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 50)).Value], interiorWires: [ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XZ, 5)).Value]).Value]));
     }
 
     [Fact]
     public void Sweep()
     {
-        var edge = Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(2, 0, 0));
-        var path = Wire.MakeCircle(1);
+        var edge = ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(2, 0, 0)).Value;
+        var path = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value;
         var circleWithHole = Face.Sweep(edge, path);
         Check.Is<Face>(circleWithHole);
         Check.AlmostEqual(Math.PI * (Math.Pow(2, 2) - 1), circleWithHole.Area, 5);
-        var polyline = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0.1, 0, 0)), Edge.MakeLine(new Point3D(0.1, 0, 0), new Point3D(0.2, 0.1, 0))]);
+        var polyline = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0.1, 0, 0)).Value, ShapeFactory.Line(new Point3D(0.1, 0, 0), new Point3D(0.2, 0.1, 0)).Value]).Value;
         Assert.Throws<ArgumentException>(() => Face.Sweep(edge, polyline));
     }
 
     [Fact]
     public void MakeSurfacePatch()
     {
-        var m1 = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(10, 0, -10)]);
-        var m2 = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(0, 1, 0), new Point3D(0, 10, -10)]);
-        var m3 = Edge.MakeSpline([m1.PositionAt(1), new Point3D(7, 7, -10), m2.PositionAt(1)]);
+        var m1 = new Spline([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(10, 0, -10)]).Edge;
+        var m2 = new Spline([new Point3D(0, 0, 0), new Point3D(0, 1, 0), new Point3D(0, 10, -10)]).Edge;
+        var m3 = new Spline([m1.PositionAt(1), new Point3D(7, 7, -10), m2.PositionAt(1)]).Edge;
 
         var patch = Face.MakeSurfacePatch(edgeConstraints: [m1, m2, m3]);
         Check.AlmostEqual(157.186, patch.Area, 3);
 
-        var f1 = Face.Extrude(m1, new Vector3D(0, -1, 0));
-        var f2 = Face.Extrude(m2, new Vector3D(-1, 0, 0));
-        var f3 = Face.Extrude(m3, new Vector3D(0, 0, -1));
+        var f1 = (Face)Sweeps.Extrude(m1, new Vector3D(0, -1, 0)).Value.Shape;
+        var f2 = (Face)Sweeps.Extrude(m2, new Vector3D(-1, 0, 0)).Value.Shape;
+        var f3 = (Face)Sweeps.Extrude(m3, new Vector3D(0, 0, -1)).Value.Shape;
 
         var patch2 = Face.MakeSurfacePatch(edgeFaceConstraints:
         [
@@ -728,13 +725,13 @@ public class FaceTests
     [Fact]
     public void MakeSurfacePatchErrorChecking()
     {
-        Assert.Throws<ModelingException>(() => Face.MakeSurfacePatch(edgeConstraints: [Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]));
+        Assert.Throws<ModelingException>(() => Face.MakeSurfacePatch(edgeConstraints: [ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value]));
         Assert.Throws<ArgumentException>(() => Face.MakeSurfacePatch(edgeConstraints: []));   // nothing to fill: misuse
         Assert.Throws<ModelingException>(() =>
-            Face.MakeSurfacePatch(edgeConstraints: [Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 1, 0))]));
+            Face.MakeSurfacePatch(edgeConstraints: [ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value, ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 1, 0)).Value]));
     }
 
-    static Face Frame() => (Face.MakeRect(1, 1) - Face.MakeRect(0.5, 0.5)).SingleFace();
+    static Face Frame() => (ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value - ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-0.5 * 0.5, 0.5 * 0.5), new Interval(-0.5 * 0.5, 0.5 * 0.5)), checkResult: true).Value).SingleFace();
 
     [Fact]
     public void OuterWire() => Check.AlmostEqual(4, Frame().OuterWire().Value.Length, 5);
@@ -746,13 +743,13 @@ public class FaceTests
         var face = Frame();
         var e = Assert.Throws<InvalidOperationException>(() => face.SingleWire());
         Assert.Contains("Expected exactly one wire, found 2", e.Message);
-        Check.AlmostEqual(4, Face.MakeRect(1, 1).SingleWire().Length, 5);
+        Check.AlmostEqual(4, ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.SingleWire().Length, 5);
     }
 
     [Fact]
     public void NormalAt()
     {
-        var face = Face.MakeRect(1, 1);
+        var face = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         Check.AlmostEqual(new Vector3D(0, 0, 1), face.NormalAt(0, 0), 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), face.NormalAt(face.PositionAt(0, 0)), 5);
         face = Obj.Cylinder(1, 1).Faces().Where(GeometryKind.Cylinder)[0];
@@ -762,7 +759,7 @@ public class FaceTests
     [Fact]
     public void LocationAt()
     {
-        var face = Face.MakeRect(1, 1);
+        var face = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
 
         // Default center (u=0, v=0)
         var loc = face.PlacementAt(0, 0);
@@ -786,7 +783,7 @@ public class FaceTests
         Check.AlmostEqual(new Vector3D(-1, 0, 0), Axis3D.Through(loc4.Frame.Origin, loc4.Frame.ZDirection).Direction, 5);
 
         // Reversed face: z-direction must follow the orientation flag (#1007)
-        var rect = Face.MakeRect(34, 10);
+        var rect = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-34 * 0.5, 34 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var rectFlipped = (Face)(-rect);
         Check.AlmostEqual(new Vector3D(0, 0, 1), Axis3D.Through(rect.PlacementAt().Frame.Origin, rect.PlacementAt().Frame.ZDirection).Direction, 5);
         Check.AlmostEqual(new Vector3D(0, 0, -1), Axis3D.Through(rectFlipped.PlacementAt().Frame.Origin, rectFlipped.PlacementAt().Frame.ZDirection).Direction, 5);
@@ -807,7 +804,7 @@ public class FaceTests
         Assert.Throws<InvalidOperationException>(() => default(Face).WithoutHoles());
 
         // No holes
-        var rect = Face.MakeRect(1, 1);
+        var rect = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         Check.Same(rect, rect.WithoutHoles());
 
         // Non-planar test
@@ -830,11 +827,11 @@ public class FaceTests
         Assert.Throws<InvalidOperationException>(() => default(Face).AxesOfSymmetry);
 
         // Non planar
-        var cylinder = Solid.MakeCylinder(1, 2).Faces().Where(GeometryKind.Cylinder)[0];
+        var cylinder = Primitives.Cylinder(1, 2).Value.Shape.Faces().Where(GeometryKind.Cylinder)[0];
         Assert.Empty(cylinder.AxesOfSymmetry);   // no answer for a curved face: empty, not a throw
 
         // Test a variety of shapes
-        var rectMin = Face.MakeRect(1, 2, Frame3D.At(new Point3D(0.5, 1, 0)));
+        var rectMin = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(0.5, 1, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
         var rectMinWithHole = (rectMin - Placement.Translation(0.5, 0.75) * Obj.Circle(0.2)).SingleFace();
         IEnumerable<Shape> Circles(Placement at) => Obj.PolarLocations(1, 3).Select(l => (Shape)(at * l * Obj.Circle(0.3)));
         (Face Face, int Axes)[] shapes =
@@ -845,14 +842,14 @@ public class FaceTests
             (rectMinWithHole, 1),
             (rectMinWithHole.Rotated(Axis3D.ZAxis, Angle.FromDegrees(10)), 1),
             // Triangle(a=1, b=0.5, C=90)
-            (Face.Make(Wire.MakePolygon([new Point3D(-2.0 / 3, -1.0 / 6, 0), new Point3D(1.0 / 3, -1.0 / 6, 0), new Point3D(1.0 / 3, 1.0 / 3, 0)])), 0),
+            (ShapeFactory.FromWire(ShapeFactory.Polygon([new Point3D(-2.0 / 3, -1.0 / 6, 0), new Point3D(1.0 / 3, -1.0 / 6, 0), new Point3D(1.0 / 3, 1.0 / 3, 0)], closed: true).Value).Value, 0),
             ((Obj.Circle(2) - Placement.Translation(0.1) * Obj.Rectangle(0.5, 0.5)).SingleFace(), 1),
             ((Obj.Circle(2) - Placement.Translation(0.1, 0.1) * Obj.Rectangle(0.5, 0.5)).SingleFace(), 1),
             ((Obj.Circle(2) - Circles(Placement.Translation(0.1, 0.1))).SingleFace(), 0),
             ((Obj.Circle(2) - Circles(Placement.Translation(0.5))).SingleFace(), 1),
             ((Obj.Circle(2) - Circles(Placement.Identity)).SingleFace(), 3),
             // Ellipse(1, 2, rotation=10)
-            (Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(10)) * Face.Make(Wire.MakeEllipse(1, 2)), 2),
+            (Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(10)) * ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 1, 2))).Value]).Value).Value, 2),
         ];
         for (int i = 0; i < shapes.Length; i++)
         {
@@ -861,23 +858,22 @@ public class FaceTests
         }
 
         // Fast abort code paths
-        var s1 = Edge.MakeSpline(
-        [
+        var s1 = new Spline([
             new Point3D(0.0293923441471, 1.9478225275438, 0),
             new Point3D(0.0293923441471, 1.2810839877038, 0),
             new Point3D(0, -0.0521774724562, 0),
             new Point3D(0.0293923441471, -1.3158620329962, 0),
             new Point3D(0.0293923441471, -1.9478180575162, 0),
-        ]);
-        var l1 = Edge.MakeLine(s1.PositionAt(1), s1.PositionAt(0));
+        ]).Edge;
+        var l1 = ShapeFactory.Line(s1.PositionAt(1), s1.PositionAt(0)).Value;
         // The spline overshoots the line, so the face isn't valid: Face.Make refuses it, and this path takes one anyway
-        Assert.Throws<ModelingException>(() => Face.Make(Wire.Make([s1, l1])));
-        Assert.Empty(TopoUtil.MakeFaceFromWires(Wire.Make([s1, l1]), checkResult: false).AxesOfSymmetry);
+        Assert.Throws<ModelingException>(() => ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([s1, l1]).Value).Value);
+        Assert.Empty(TopoUtil.MakeFaceFromWires(ShapeFactory.FromEdgesInAnyOrder([s1, l1]).Value, checkResult: false).AxesOfSymmetry);
 
         // BuildLine + make_face
-        static Edge L(double x1, double y1, double x2, double y2) => Edge.MakeLine(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0));
+        static Edge L(double x1, double y1, double x2, double y2) => ShapeFactory.Line(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0)).Value;
         static Edge A(double x1, double y1, double x2, double y2, double x3, double y3) =>
-            Edge.MakeThreePointArc(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0), new Point3D(x3, y3, 0));
+            new ThreePointArc(new Point3D(x1, y1, 0), new Point3D(x2, y2, 0), new Point3D(x3, y3, 0)).Edge;
         Edge[] edges =
         [
             L(-13.186467340991, 2.3737403364651, -5.1864673409911, 2.3737403364651),
@@ -921,15 +917,15 @@ public class FaceTests
             A(-4.1864673409911, -3.4506956262169, -4.8935741221777, -3.1578024074034, -5.1864673409911, -2.4506956262169),
             L(-5.1864673409911, 2.3737403364651, -5.1864673409911, -2.4506956262169),
         ];
-        var outline = Assert.Single(Wire.Combine(edges));
-        Assert.Empty(Face.Make(outline).AxesOfSymmetry);
+        var outline = Assert.Single(Operations.ConnectEdges(edges).Value);
+        Assert.Empty(ShapeFactory.FromWire(outline).Value.AxesOfSymmetry);
     }
 
     [Fact]
     public void RadiusProperty()
     {
         var c = Obj.Cylinder(1.5, 2).Faces().Where(GeometryKind.Cylinder)[0];
-        var s = Solid.MakeSphere(3).Faces().Where(GeometryKind.Sphere)[0];
+        var s = Primitives.Sphere(3).Value.Shape.Faces().Where(GeometryKind.Sphere)[0];
         var b = Obj.Box(1, 1, 1).Faces()[0];
         Check.AlmostEqual(1.5, c.Radius!.Value, 5);
         Check.AlmostEqual(3, s.Radius!.Value, 5);
@@ -940,7 +936,7 @@ public class FaceTests
     public void AxisOfRotationProperty()
     {
         // CONE
-        var cone = Solid.MakeCone(2, 1, 2).Faces().Where(GeometryKind.Cone)[0];
+        var cone = Primitives.Cone(2, 1, 2).Value.Shape.Faces().Where(GeometryKind.Cone)[0];
         Check.AlmostEqual(new Vector3D(0, 0, 1), cone.AxisOfRotation!.Value.Direction, 5);
         Check.AlmostEqual(new Point3D(0, 0, 0), cone.AxisOfRotation!.Value.Origin, 5);
 
@@ -950,17 +946,17 @@ public class FaceTests
         Check.AlmostEqual(new Point3D(0, 1, 0), cyl.AxisOfRotation!.Value.Origin, 5);
 
         // REVOLUTION
-        var r = Face.Revolve(Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 0, 0.5), new Point3D(1, 0, 2)]), Angle.FromDegrees(90), Axis3D.ZAxis);
+        var r = (Face)Sweeps.Revolve(new Spline([new Point3D(0, 0, 0), new Point3D(1, 0, 0.5), new Point3D(1, 0, 2)]).Edge, Axis3D.ZAxis, Angle.FromDegrees(90), copyProfile: true).Value.Shape;
         Check.AlmostEqual(new Vector3D(0, 0, 1), r.AxisOfRotation!.Value.Direction, 5);
         Check.AlmostEqual(new Point3D(0, 0, 0), r.AxisOfRotation!.Value.Origin, 5);
 
         // SPHERE
-        var s = Solid.MakeSphere(3).Faces().Where(GeometryKind.Sphere)[0];
+        var s = Primitives.Sphere(3).Value.Shape.Faces().Where(GeometryKind.Sphere)[0];
         Check.AlmostEqual(new Vector3D(0, 0, 1), s.AxisOfRotation!.Value.Direction, 5);
         Check.AlmostEqual(new Point3D(0, 0, 0), s.AxisOfRotation!.Value.Origin, 5);
 
         // TORUS
-        var t = (Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * Solid.MakeTorus(4, 1)).Faces().Where(GeometryKind.Torus)[0];
+        var t = (Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * Primitives.Torus(4, 1).Value.Shape).Faces().Where(GeometryKind.Torus)[0];
         Check.AlmostEqual(new Vector3D(0, -1, 0), t.AxisOfRotation!.Value.Direction, 5);
         Check.AlmostEqual(new Point3D(0, 0, 0), t.AxisOfRotation!.Value.Origin, 5);
 
@@ -982,7 +978,7 @@ public class FaceTests
         Check.AlmostEqual(new Point3D(0, 0, 0), offFace.AxisOfRotation!.Value.Origin, 5);
 
         // Invalid
-        Assert.Null(Face.MakeRect(1, 1).AxisOfRotation);
+        Assert.Null(ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.AxisOfRotation);
     }
 
     [Fact]
@@ -993,35 +989,35 @@ public class FaceTests
         Assert.Equal(Convexity.Convex, boss.Convexity);
         var hole = (Obj.Box(10, 10, 5) - Obj.Cylinder(2, 10)).Faces().Where(GeometryKind.Cylinder)[0];
         Assert.Equal(Convexity.Concave, hole.Convexity);
-        Assert.Equal(Convexity.Convex, Solid.MakeSphere(5).Faces()[0].Convexity);
-        var cavity = (Obj.Box(20, 20, 20) - Solid.MakeSphere(5)).Faces().Where(GeometryKind.Sphere)[0];
+        Assert.Equal(Convexity.Convex, Primitives.Sphere(5).Value.Shape.Faces()[0].Convexity);
+        var cavity = (Obj.Box(20, 20, 20) - Primitives.Sphere(5).Value.Shape).Faces().Where(GeometryKind.Sphere)[0];
         Assert.Equal(Convexity.Concave, cavity.Convexity);
         // the inner half of a torus bends the other way to the outer half
-        Assert.Equal(Convexity.Saddle, Solid.MakeTorus(10, 3).Faces()[0].Convexity);
+        Assert.Equal(Convexity.Saddle, Primitives.Torus(10, 3).Value.Shape.Faces()[0].Convexity);
         Assert.Contains("empty face", Assert.Throws<InvalidOperationException>(() => default(Face).Convexity).Message);
     }
 
     [Fact]
     public void Radii()
     {
-        var t = Solid.MakeTorus(5, 1).SingleFace();
+        var t = Primitives.Torus(5, 1).Value.Shape.SingleFace();
         var radii = t.Radii!.Value;
         Check.AlmostEqual(5, radii.Major, 5);
         Check.AlmostEqual(1, radii.Minor, 5);
-        Assert.Null(Solid.MakeSphere(1).SingleFace().Radii);
+        Assert.Null(Primitives.Sphere(1).Value.Shape.SingleFace().Radii);
     }
 
     [Fact]
     public void Revolve()
     {
-        var l1 = Edge.MakeLine(new Point3D(3, 0, 0), new Point3D(3, 2, 0));
-        var revolved = Face.Revolve(l1, Angle.FromDegrees(360), Axis3D.YAxis);
+        var l1 = ShapeFactory.Line(new Point3D(3, 0, 0), new Point3D(3, 2, 0)).Value;
+        var revolved = (Face)Sweeps.Revolve(l1, Axis3D.YAxis, Angle.FromDegrees(360), copyProfile: true).Value.Shape;
         Check.Is<Face>(revolved);
         Check.AlmostEqual(2 * Math.PI * 3 * 2, revolved.Area, 5);
 
         // TangentRadiusArc(l1 @ 1, l1 % 1, 1, 90): a quarter circle about (2, 2) from (3, 2) to (2, 3)
-        var l2 = Edge.MakeThreePointArc(l1.PositionAt(1), new Point3D(2 + Math.Sqrt(0.5), 2 + Math.Sqrt(0.5), 0), new Point3D(2, 3, 0));
-        var w1 = Wire.Make([l1, l2]);
+        var l2 = new ThreePointArc(l1.PositionAt(1), new Point3D(2 + Math.Sqrt(0.5), 2 + Math.Sqrt(0.5), 0), new Point3D(2, 3, 0)).Edge;
+        var w1 = ShapeFactory.FromEdgesInAnyOrder([l1, l2]).Value;
         var revolvedShell = Shell.Revolve(w1, Angle.FromDegrees(180), Axis3D.YAxis);
         Check.Is<Shell>(revolvedShell);
         Check.AlmostEqual(2, revolvedShell.Edges().OrderBy(Axis3D.YAxis).Last().Radius!.Value, 5);
@@ -1030,22 +1026,21 @@ public class FaceTests
     [Fact]
     public void OpenWire()
     {
-        var perimeter = Wire.Make(
-        [
-            Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)),
-            Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(1, 1, 0)),
-            Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(0, 1, 0)),
-        ]);
-        Assert.Throws<ArgumentException>(() => Face.Make(perimeter));
-        Assert.Throws<ArgumentException>(() => Face.Make(Wire.MakeCircle(5), [perimeter]));
+        var perimeter = ShapeFactory.FromEdgesInAnyOrder([
+            ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value,
+            ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(1, 1, 0)).Value,
+            ShapeFactory.Line(new Point3D(1, 1, 0), new Point3D(0, 1, 0)).Value,
+        ]).Value;
+        Assert.Throws<ArgumentException>(() => ShapeFactory.FromWire(perimeter).Value);
+        Assert.Throws<ArgumentException>(() => Face.Make(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value, [perimeter]));
     }
 
     [Fact]
     public void Seams()
     {
-        Assert.Empty(Face.MakeRect(1, 1).Seams);
-        Assert.Single(Solid.MakeSphere(1).SingleFace().Seams);
-        Assert.Equal(2, Solid.MakeTorus(4, 1).SingleFace().Seams.Count);
+        Assert.Empty(ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.Seams);
+        Assert.Single(Primitives.Sphere(1).Value.Shape.SingleFace().Seams);
+        Assert.Equal(2, Primitives.Torus(4, 1).Value.Shape.SingleFace().Seams.Count);
     }
 }
 
@@ -1053,13 +1048,13 @@ public class FaceTests
 public class SurfaceOffsetTests
 {
     static Face QuarterCylinder(double radius = 5.0) =>
-        Face.Extrude(Edge.MakeCircle(radius, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(90)), new Vector3D(0, 0, 10));
+        (Face)Sweeps.Extrude(ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, radius), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value, new Vector3D(0, 0, 10)).Value.Shape;
 
     [Fact]
     public void PlanarFaceTranslates()
     {
         // For a plane, offsetting is a translation, as it always was
-        var face = Face.MakeRect(10, 10);
+        var face = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         foreach (var amount in new[] { 2.0, -2.0 })
         {
             var moved = face.Offset(amount);
@@ -1086,7 +1081,7 @@ public class SurfaceOffsetTests
     public void PositiveFollowsTheNormal()
     {
         // A sphere's normal points outward, so a positive offset grows it
-        var sphere = Solid.MakeSphere(5).Faces()[0];
+        var sphere = Primitives.Sphere(5).Value.Shape.Faces()[0];
         Check.AlmostEqual(4 * Math.PI * 36, sphere.Offset(1).Area, 4);
         Check.AlmostEqual(4 * Math.PI * 16, sphere.Offset(-1).Area, 4);
     }
@@ -1094,7 +1089,7 @@ public class SurfaceOffsetTests
     [Fact]
     public void ShellStaysAShell()
     {
-        var boxShell = Solid.MakeBox(10, 10, 10).Shells()[0];
+        var boxShell = Primitives.Box(10, 10, 10).Value.Shape.Shells()[0];
         var bigger = boxShell.Offset(0.5);
         Check.Is<Shell>(bigger);
         Assert.Equal(6, bigger.Faces().Count);
@@ -1104,7 +1099,7 @@ public class SurfaceOffsetTests
     [Fact]
     public void ZeroOffsetReturnsACopy()
     {
-        var face = Face.MakeRect(10, 10);
+        var face = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var same = face.Offset(0);
         Check.Is<Face>(same);
         Check.AlmostEqual(face.Area, same.Area, 6);
@@ -1122,7 +1117,7 @@ public class SurfaceOffsetTests
     public void AttributesAreCarriedOver()
     {
         // A kernel face has no attributes; an object placed or offset keeps its own
-        var plate = new Sketch(Face.MakeRect(10, 10)).WithLabel("plate");
+        var plate = new Sketch(ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value).WithLabel("plate");
         Assert.Equal("plate", plate.Moved(Placement.At(new Point3D(1, 0, 0))).Label);
     }
 }
@@ -1133,17 +1128,17 @@ public class FaceValidationTests
     [Fact]
     public void ExtrudeRejectsAnEmptyObject() =>
         Assert.Contains("Can't extrude empty object",
-                        Assert.Throws<ArgumentException>(() => Face.Extrude(default(Edge), new Vector3D(0, 0, 1))).Message);
+                        Assert.Throws<ArgumentException>(() => (Face)Sweeps.Extrude(default(Edge), new Vector3D(0, 0, 1)).Value.Shape).Message);
 
     [Fact]
     public void SurfaceExteriorRejectsEmptyEdges() =>
         Assert.Contains("exterior contains empty edges",
-                        Assert.Throws<ArgumentException>(() => Face.MakeSurface([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), default(Edge)])).Message);
+                        Assert.Throws<ArgumentException>(() => Face.MakeSurface([ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value, default(Edge)])).Message);
 
     [Fact]
     public void SurfaceInteriorRejectsAnEmptyWire()
     {
-        var exterior = Wire.MakeRect(10, 10);
+        var exterior = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / 2, 0))], closed: true).Value;
         Assert.Contains("inner wire is empty",
                         Assert.Throws<ArgumentException>(() => Face.MakeSurface(exterior, interiorWires: [default(Wire)])).Message);
     }
@@ -1151,9 +1146,9 @@ public class FaceValidationTests
     [Fact]
     public void ProjectToAVertexIsUnsupported()
     {
-        var face = Face.MakeRect(2, 2);
+        var face = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
         Assert.Contains("projection to a vertex",
-                        Assert.Throws<ArgumentException>(() => face.ProjectToShape(Vertex.Make(0, 0, 5), new Vector3D(0, 0, -1))).Message);
+                        Assert.Throws<ArgumentException>(() => face.ProjectToShape(ShapeFactory.VertexAt(new Point3D(0, 0, 5)), new Vector3D(0, 0, -1))).Message);
     }
 }
 
@@ -1162,8 +1157,8 @@ public class SortWiresByBuildOrderTests
     [Fact]
     public void OuterWireFirstThenHoles()
     {
-        var outer = Wire.MakeRect(10, 10);
-        Wire[] holes = [Wire.MakeCircle(1, Frame3D.At(new Point3D(-2, 0, 0))), Wire.MakeCircle(1, Frame3D.At(new Point3D(2, 0, 0)))];
+        var outer = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / 2, 0))], closed: true).Value;
+        Wire[] holes = [ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(-2, 0, 0)), 1)).Value]).Value, ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(2, 0, 0)), 1)).Value]).Value];
         var groups = TwoD.SortWiresByBuildOrder([outer, .. holes]);
 
         var group = Assert.Single(groups);
@@ -1176,7 +1171,7 @@ public class SortWiresByBuildOrderTests
     [Fact]
     public void ASingleWireIsReturnedAsIs()
     {
-        var outer = Wire.MakeRect(10, 10);
+        var outer = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / 2, 0))], closed: true).Value;
         var group = Assert.Single(TwoD.SortWiresByBuildOrder([outer]));
         Check.Same(outer, Assert.Single(group));
     }
@@ -1254,7 +1249,7 @@ public class ShellValidationTests
     [Fact]
     public void RejectsAnEmptyFace() =>
         Assert.Contains("Can't create a Shell from empty Face",
-                        Assert.Throws<ArgumentException>(() => Shell.Make(default(Face))).Message);
+                        Assert.Throws<ArgumentException>(() => Shell.Create([default(Face)])).Message);
 
     [Fact]
     public void NegateRejectsAnEmptyFace() =>

@@ -10,7 +10,7 @@ using Kerf.Modeling;
 
 public class ConvexHullOfEdgesTests
 {
-    private static double Area(IEnumerable<Edge> edges) => Face.Make(Wire.MakeConvexHull(edges)).Area;
+    private static double Area(IEnumerable<Edge> edges) => global::Kerf.Construction.ShapeFactory.FromWire(Wire.MakeConvexHull(edges)).Value.Area;
 
     [Fact]
     public void TwoCircles_IsTheClosedForm()
@@ -19,7 +19,7 @@ public class ConvexHullOfEdgesTests
         double r1 = 10, r2 = 7, d = 20, a = Math.PI / 2 - Math.Asin((r1 - r2) / d);
         double trapezoid = (r1 * Math.Sin(a) + r2 * Math.Sin(a)) * (d + r2 * Math.Cos(a) - r1 * Math.Cos(a));
         double segments = r1 * r1 / 2 * (2 * Math.PI - 2 * a - Math.Sin(2 * Math.PI - 2 * a)) + r2 * r2 / 2 * (2 * a - Math.Sin(2 * a));
-        Edge[] edges = [Edge.MakeCircle(r1, Frame3D.At(new Point3D(-10, 0, 0))), Edge.MakeCircle(r2, Frame3D.At(new Point3D(10, 0, 0)))];
+        Edge[] edges = [global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(-10, 0, 0)), r1)).Value, global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(10, 0, 0)), r2)).Value];
         Assert.Equal(trapezoid + segments, Area(edges), 1e-9);
     }
 
@@ -29,8 +29,8 @@ public class ConvexHullOfEdgesTests
         // Two arcs of radius 10 meeting at (10, 0), and a line: the hull's corners are the arcs' far ends
         Edge[] edges =
         [
-            Edge.MakeCircle(10, endAngle: Angle.FromDegrees(45)), Edge.MakeCircle(10, startAngle: Angle.FromDegrees(315), endAngle: Angle.FromDegrees(360)),
-            Edge.MakeLine(new Point3D(-10, 10, 0), new Point3D(-10, -10, 0)),
+            Edge.MakeCircle(10, endAngle: Angle.FromDegrees(45)), global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(315), Angle.FromDegrees(360)).Value).Value,
+            global::Kerf.Construction.ShapeFactory.Line(new Point3D(-10, 10, 0), new Point3D(-10, -10, 0)).Value,
         ];
         double c = 10 * Math.Sqrt(0.5);
         Point3D[] corners = [new(-10, -10, 0), new(c, -c, 0), new(c, c, 0), new(-10, 10, 0)];
@@ -42,7 +42,7 @@ public class ConvexHullOfEdgesTests
     public void PointAndCircle_TouchesExactly()
     {
         // A line's end 30 from a circle of radius 10's centre: the tangents from it meet the circle at acos(1/3)
-        var hull = Wire.MakeConvexHull([Edge.MakeCircle(10), Edge.MakeLine(new Point3D(30, 0, 0), new Point3D(30, 0.5, 0))]);
+        var hull = Wire.MakeConvexHull([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(30, 0, 0), new Point3D(30, 0.5, 0)).Value]);
         double angle = Math.Acos(10.0 / 30);
         foreach (var edge in hull.Edges().Where(e => e.GeomType == GeometryKind.Line && e.Length > 1))
         {
@@ -58,11 +58,11 @@ public class ConvexHullOfEdgesTests
     public void ManyLines_IsTheirPolygon()
     {
         var ring = Enumerable.Range(0, 120).Select(i => new Point3D(100 * Math.Cos(i * Math.PI / 60), 60 * Math.Sin(i * Math.PI / 60), 0)).ToList();
-        var lines = Enumerable.Range(0, 120).Select(i => Edge.MakeLine(ring[i], ring[(i + 1) % 120])).ToList();
+        var lines = Enumerable.Range(0, 120).Select(i => global::Kerf.Construction.ShapeFactory.Line(ring[i], ring[(i + 1) % 120]).Value).ToList();
         double polygon = 0.5 * Enumerable.Range(0, 120).Sum(i => ring[i].X * ring[(i + 1) % 120].Y - ring[(i + 1) % 120].X * ring[i].Y);
         var hull = Wire.MakeConvexHull(lines);
         Assert.Equal(120, hull.Edges().Count);
-        Assert.Equal(polygon, Face.Make(hull).Area, 1e-9);
+        Assert.Equal(polygon, global::Kerf.Construction.ShapeFactory.FromWire(hull).Value.Area, 1e-9);
     }
 
     private static (double Area, double Perimeter) DenseHull(List<Edge> edges, double deflection)
@@ -96,10 +96,10 @@ public class ConvexHullOfEdgesTests
                 var p = i > 0 && random.Next(2) == 0 ? edges[^1].PositionAt(1) : R();
                 edges.Add(random.Next(4) switch
                 {
-                    0 => Edge.MakeCircle(1 + random.NextDouble() * 20, Frame3D.At(p)),
-                    1 => Edge.MakeThreePointArc(p, R(), R()),
-                    2 => Edge.MakeLine(p, R()),
-                    _ => Edge.MakeSpline([p, R(), R(), R()]),
+                    0 => global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(p), 1 + random.NextDouble() * 20)).Value,
+                    1 => new ThreePointArc(p, R(), R()).Edge,
+                    2 => global::Kerf.Construction.ShapeFactory.Line(p, R()).Value,
+                    _ => new Spline([p, R(), R(), R()]).Edge,
                 });
             }
             all.Add(edges);

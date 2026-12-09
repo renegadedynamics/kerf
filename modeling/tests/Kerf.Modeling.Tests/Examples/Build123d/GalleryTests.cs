@@ -326,7 +326,7 @@ public class GalleryTests(ITestOutputHelper output)
         var l6 = new TangentRadiusArc(l1.PositionAt(0), -l1.TangentAt(0), hookd / 2, Angle.FromDegrees(170));
         var l7 = new PolarLine(l6.PositionAt(1), hookx, direction: l6.TangentAt(1));
         Curve profile = new Curve().Add([l1, l2, l3, l4, l5, l6, l7]).Value;
-        Wire path = Wire.Combine(profile.Edges())[0];
+        Wire path = Operations.ConnectEdges(profile.Edges()).Value[0];
         Part main = Sweep(Frame3D.YZ * new Circle(maind / 2), path).Value;
         main += Sweep(Frame3D.XZ * new Circle(midd / 2), new Line(P(0, 0), P(0, midx + maind / 2))).Value;
         main = Split(main, Frame3D.At(P(0, 0, -splitz))).Value;

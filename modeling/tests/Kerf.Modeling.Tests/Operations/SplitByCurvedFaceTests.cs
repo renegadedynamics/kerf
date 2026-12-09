@@ -14,7 +14,7 @@ public class SplitByCurvedFaceTests
 
     // A face that crosses a box of 20 right through: a cylinder's arc, its center at (0, -20) in XZ and radius 25
     private static Face Arc() =>
-        Face.Extrude(Edge.MakeThreePointArc(new Point3D(-20, -12, -5), new Point3D(0, -12, 5), new Point3D(20, -12, -5)), new Vector3D(0, 24, 0));
+        (Face)global::Kerf.Construction.Sweeps.Extrude(new ThreePointArc(new Point3D(-20, -12, -5), new Point3D(0, -12, 5), new Point3D(20, -12, -5)).Edge, new Vector3D(0, 24, 0)).Value.Shape;
 
     [Theory]
     [InlineData(Keep.Inside)]
@@ -24,7 +24,7 @@ public class SplitByCurvedFaceTests
         var box = new Box(20, 20, 20);
         var byFace = Assert.Throws<ArgumentException>(() => Split(box, Arc(), keep));
         Assert.Contains($"{keep} is invalid", byFace.Message, StringComparison.Ordinal);
-        var byShell = Assert.Throws<ArgumentException>(() => Split(box, Shell.Make([Arc()]), keep));
+        var byShell = Assert.Throws<ArgumentException>(() => Split(box, (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[Arc()]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape, keep));
         Assert.Contains($"{keep} is invalid", byShell.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => Split(box, Frame3D.XY, keep));
 

@@ -167,7 +167,7 @@ public class CurvesLeftOutTests
     {
         Assert.Equal(ModelingDiagnostics.CurvesLeftOut, Failed(FillOutline([Frame, Tail])).Code);
         Assert.Throws<ArgumentNullException>(() => FillOutline((IEnumerable<Shape>)null!));
-        Assert.Throws<ArgumentException>(() => FillOutline([Vertex.Make(P(0, 0))]));
+        Assert.Throws<ArgumentException>(() => FillOutline([global::Kerf.Construction.ShapeFactory.VertexAt(P(0, 0))]));
     }
 
     // Every use of FillOutline in the tests (the introductory examples, the revolve and offset tests): the same face as
@@ -241,13 +241,13 @@ public class CurvesLeftOutTests
         },
         ["line offset"] = () =>
         {
-            var l1 = Edge.MakeLine(P(0, 0), P(1, 0));
-            var l2 = Edge.MakeLine(l1.PositionAt(1), P(1, 1));
+            var l1 = global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(1, 0)).Value;
+            var l2 = global::Kerf.Construction.ShapeFactory.Line(l1.PositionAt(1), P(1, 1)).Value;
             return [Offset([l1, l2], 1).Value];
         },
         ["periodic spline"] = () => [new Spline([P(0, 0), P(10, -3), P(20, 2), P(15, 12), P(4, 10)], periodic: true)],
         ["arc and chord"] = () => [new RadiusArc(P(5, 0), P(-5, 0), 15) + new Line(P(5, 0), P(-5, 0))],
-        ["upside-down triangle"] = () => [.. Wire.MakePolygon([P(0, 0), P(1, 1), P(2, 0)]).Edges().Select(e => (Shape)e)],
+        ["upside-down triangle"] = () => [.. global::Kerf.Construction.ShapeFactory.Polygon([P(0, 0), P(1, 1), P(2, 0)], closed: true).Value.Edges().Select(e => (Shape)e)],
     };
 
     [Theory]
@@ -257,7 +257,7 @@ public class CurvesLeftOutTests
         var curves = Uses[use]();
         var made = FillOutline(curves).Value;
 
-        var old = Face.Make(Wire.Combine(curves.SelectMany(c => c.Edges()))[0]);
+        var old = global::Kerf.Construction.ShapeFactory.FromWire(Operations.ConnectEdges(curves.SelectMany(c => c.Edges())).Value[0]).Value;
         if (old.NormalAt().Z < 0)
             old = (Face)(-old);
         var face = Assert.Single(made.Faces());

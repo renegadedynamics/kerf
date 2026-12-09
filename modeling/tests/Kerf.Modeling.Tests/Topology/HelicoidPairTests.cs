@@ -15,13 +15,13 @@ public class HelicoidPairTests
     // An M8 flank of one turn: ruled between a helix of radius 3.2 at z 0 and one of radius 4 at z 0.4, pitch 1.25; its
     // highest point is the upper helix's end, at z 1.65 and radius 4
     private static Shape Flank() =>
-        Face.MakeSurfaceFromCurves(Edge.MakeHelix(1.25, 1.25, 3.2, new Point3D(0, 0, 0)), Edge.MakeHelix(1.25, 1.25, 4, new Point3D(0, 0, 0.4)));
+        (Face)global::Kerf.Construction.Sweeps.Ruled(new Helix(1.25, 1.25, 3.2, new Point3D(0, 0, 0)).Edge, new Helix(1.25, 1.25, 4, new Point3D(0, 0, 0.4)).Edge).Value.Shape;
 
     // An annulus square to the axis at a height, radii 0.5 to 5.9: its edges are two circles far from the flank
     private static Shape Annulus(double z)
     {
         var plane = Frame3D.At(new Point3D(0, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
-        return Face.Make(Wire.Make([Edge.MakeCircle(5.9, plane)]), [Wire.Make([Edge.MakeCircle(0.5, plane)])]);
+        return Face.Make(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(plane, 5.9)).Value]).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(plane, 0.5)).Value]).Value]);
     }
 
     // What the outcome proves no pair nearer than
@@ -37,7 +37,7 @@ public class HelicoidPairTests
     {
         // A helix of radius 3.6 from z 'from' to 'to': at 0.6 it crosses the annulus inside it, meeting neither of its
         // circles; at 1.3, 0.4 above its top. The old bound, from the annulus's circles against the whole helix, was positive
-        Shape helix = Edge.MakeHelix(1.25, to - from, 3.6, new Point3D(0, 0, from));
+        Shape helix = new Helix(1.25, to - from, 3.6, new Point3D(0, 0, from)).Edge;
         Shape annulus = Annulus(height);
         double ends = Math.Min(Math.Abs(height - from), Math.Abs(height - to));
         foreach (double limit in new[] { ends, ends / 2 + truth / 2 })
@@ -90,7 +90,7 @@ public class HelicoidPairTests
         // Decision 2752: a plane along the axis 10 from it, its nearest point to the flank the flank's outermost (radius 4,
         // at angle 0, which it faces): 6
         var side = Frame3D.At(new Point3D(10, 0, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
-        Shape wall = Face.MakeRect(20, 20, side);
+        Shape wall = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(side))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value;
         // Searched up to the flank's boundary's distance, 6 (its nearest is on its outer helix's middle): proved no nearer
         // than it to the tolerance, by the plane's distance from the flank's strip, and never further
         PairNearest.Outcome outcome = PairNearest.Search(Flank(), wall, 6, Tolerance, 0);
@@ -106,10 +106,10 @@ public class HelicoidPairTests
         // upper curve (a boundary). Searched up to limits within that, what its bounds proved is at least the limit less the
         // share (it found nothing nearer). It bounds the pairs inside both that could be the nearest, whatever the limit
         // (decision 2852), so here, where the nearest is on the boundary, it may be further than 4
-        Edge a = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, -1, 0)]);
-        Edge b = Edge.MakeSpline([new Point3D(0, 0, 1), new Point3D(2, -1, 1), new Point3D(4, 1, 1)]);
-        Shape ruled = Face.MakeSurfaceFromCurves(a, b);
-        Shape plate = Face.MakeRect(20, 20, Frame3D.At(new Point3D(2, 0, 5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Edge a = new Spline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, -1, 0)]).Edge;
+        Edge b = new Spline([new Point3D(0, 0, 1), new Point3D(2, -1, 1), new Point3D(4, 1, 1)]).Edge;
+        Shape ruled = (Face)global::Kerf.Construction.Sweeps.Ruled(a, b).Value.Shape;
+        Shape plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(2, 0, 5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value;
         foreach (double limit in new[] { 2.0, 3.0, 4.0 })
         {
             PairNearest.Outcome outcome = PairNearest.Search(ruled, plate, limit, Tolerance, 0);

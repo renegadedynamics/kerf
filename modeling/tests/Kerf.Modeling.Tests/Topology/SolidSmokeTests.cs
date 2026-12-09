@@ -12,8 +12,8 @@ public class SolidSmokeTests
     [Fact]
     public void BoxMinusCylinder()
     {
-        var box = Solid.MakeBox(10, 10, 10, Frame3D.At(new Point3D(-5, -5, -5)));
-        var cylinder = Solid.MakeCylinder(3, 10, Frame3D.At(new Point3D(0, 0, -5)));
+        var box = global::Kerf.Construction.Primitives.Box(10, 10, 10, Frame3D.At(new Point3D(-5, -5, -5))).Value.Shape;
+        var cylinder = global::Kerf.Construction.Primitives.Cylinder(3, 10, Frame3D.At(new Point3D(0, 0, -5))).Value.Shape;
         var block = new Part(box) - cylinder;
         Check.AlmostEqual(BlockVolume, block.Volume, 6);
         Check.Is<Solid>(block.SingleSolid());
@@ -33,7 +33,7 @@ public class SolidSmokeTests
     [Fact]
     public void FilletTheTopEdges()
     {
-        var box = Solid.MakeBox(10, 10, 10);
+        var box = global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape;
         var topEdges = box.Edges().GroupBy(Axis3D.ZAxis).Last();
         Assert.Equal(4, topEdges.Count);
         var filleted = box.Fillet(1, topEdges);
@@ -46,7 +46,7 @@ public class SolidSmokeTests
     [Fact]
     public void PocketEdgesAreConcave()
     {
-        var pocket = Solid.MakeBox(20, 20, 10) - Solid.MakeBox(10, 10, 10, Frame3D.At(new Point3D(5, 5, 5)));
+        var pocket = global::Kerf.Construction.Primitives.Box(20, 20, 10).Value.Shape - global::Kerf.Construction.Primitives.Box(10, 10, 10, Frame3D.At(new Point3D(5, 5, 5))).Value.Shape;
         // Four round the pocket's floor and four up its walls
         var concave = pocket.Edges().Where(Convexity.Concave);
         Assert.Equal(8, concave.Count);
@@ -56,7 +56,7 @@ public class SolidSmokeTests
     [Fact]
     public void BoundingBoxesAndCenters()
     {
-        var box = Solid.MakeBox(1, 2, 3);
+        var box = global::Kerf.Construction.Primitives.Box(1, 2, 3).Value.Shape;
         var bb = box.Bounds().Value;
         Check.AlmostEqual(new Point3D(0, 0, 0), bb.Minimum, 5);
         Check.AlmostEqual(new Point3D(1, 2, 3), bb.Maximum, 5);
@@ -68,8 +68,8 @@ public class SolidSmokeTests
     [Fact]
     public void FusedBoxesMakeAPartWhenDisjoint()
     {
-        var a = Solid.MakeBox(1, 1, 1);
-        var b = Solid.MakeBox(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0)));
+        var a = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
+        var b = global::Kerf.Construction.Primitives.Box(1, 1, 1, Frame3D.At(new Point3D(5, 0, 0))).Value.Shape;
         var both = a + b;
         Check.AlmostEqual(2, both.Volume);
         Assert.Equal(2, both.Solids().Count);
@@ -78,7 +78,7 @@ public class SolidSmokeTests
     [Fact]
     public void SplitByAPlane()
     {
-        var box = Solid.MakeBox(2, 2, 2);
+        var box = global::Kerf.Construction.Primitives.Box(2, 2, 2).Value.Shape;
         var (top, bottom) = box.SplitBoth(Frame3D.At(new Point3D(0, 0, 0.5)));
         Check.AlmostEqual(6, top.Sum(s => s.Volume));
         Check.AlmostEqual(2, bottom.Sum(s => s.Volume));
@@ -87,8 +87,8 @@ public class SolidSmokeTests
     [Fact]
     public void ForkingIsPlainAssignment()
     {
-        var base_ = new Part(Solid.MakeBox(10, 10, 10)).WithLabel("base");
-        var forkA = base_ - Solid.MakeCylinder(2, 10);
+        var base_ = new Part(global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape).WithLabel("base");
+        var forkA = base_ - global::Kerf.Construction.Primitives.Cylinder(2, 10).Value.Shape;
         var forkB = base_.Moved(Placement.At(new Point3D(20, 0, 0)));
         Check.AlmostEqual(1000, base_.Volume);
         Assert.True(forkA.Volume < 1000);
@@ -100,13 +100,13 @@ public class SolidSmokeTests
     [Fact]
     public void ShellAndFaceFromWires()
     {
-        var face = Face.Make(Wire.MakeRect(4, 2));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 2 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 2 / 2, 0))], closed: true).Value).Value;
         Check.AlmostEqual(8, face.Area);
         Assert.True(face.TryGetPlane(out _));
         Check.AlmostEqual(4, face.Length!.Value);
         Check.AlmostEqual(2, face.Width!.Value);
         Assert.Equal("RECTANGLE", face.Geometry);
-        var prism = Solid.Extrude(face, new Vector3D(0, 0, 3));
+        var prism = (Solid)global::Kerf.Construction.Sweeps.Extrude(face, new Vector3D(0, 0, 3)).Value.Shape;
         Check.AlmostEqual(24, prism.Volume);
         var axes = face.AxesOfSymmetry;
         Assert.Equal(2, axes.Count);

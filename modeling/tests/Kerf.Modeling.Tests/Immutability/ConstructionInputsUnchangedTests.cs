@@ -44,7 +44,7 @@ public class ConstructionInputsUnchangedTests
         Shape result = Untouched(part, () => Ops.Extrude(top, 3, new ModelExtrudeOptions { Clean = false }).Value);
         Assert.True(Holds(result, top));
         Assert.All(top.Edges(), e => Assert.True(Holds(result, e)));
-        Shape solid = Untouched(part, () => Solid.Extrude(top, new Vector3D(0, 0, 3)));
+        Shape solid = Untouched(part, () => (Solid)global::Kerf.Construction.Sweeps.Extrude(top, new Vector3D(0, 0, 3)).Value.Shape);
         Assert.True(Holds(solid, top));
     }
 
@@ -62,7 +62,7 @@ public class ConstructionInputsUnchangedTests
     {
         Box part = Part();
         Face top = Top(part);
-        Edge path = Edge.MakeThreePointArc(new Point3D(5, 3, 4), new Point3D(5, 8, 9), new Point3D(5, 13, 4));
+        Edge path = new ThreePointArc(new Point3D(5, 3, 4), new Point3D(5, 8, 9), new Point3D(5, 13, 4)).Edge;
         Untouched(part, () => Ops.Sweep(top, path, new ModelSweepOptions { Clean = false }).Value);
     }
 

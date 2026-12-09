@@ -101,7 +101,7 @@ public static partial class FaceExtensions
                     if (shapeEdges.Any(e => e.GeomType != GeometryKind.Line))
                     {
                         var corners = (self.IsEmpty ? OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self, optimal: false).ValueOrFailure()).DistinctCorners;
-                        edges = edges.Concat(Enumerable.Range(0, 4).Select(i => Edge.MakeLine(corners[i], corners[(i + 1) % 4])));
+                        edges = edges.Concat(Enumerable.Range(0, 4).Select(i => ShapeBuilders.LineEdge(corners[i], corners[(i + 1) % 4])));
                     }
                     crossDirs = [.. edges.SelectMany(e => new[] { 0.0, 0.5, 1.0 }.Select(p => (e.PositionAt(p) - cog).Normalized()))];
                 }
@@ -593,7 +593,7 @@ public static partial class FaceExtensions
             foreach (var v in list)
             {
                 var edges = graph.Ancestors(v, ShapeKind.Edge);
-                var (edge1, edge2) = Wire.OrderChamferEdges(edge, ((Edge)edges.First(),
+                var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, ((Edge)edges.First(),
                                                                    (Edge)edges.Last()));
                 if (!edge1.IsEmpty && !edge2.IsEmpty)
                     corners.Add((edge1, edge2));
@@ -635,7 +635,7 @@ public static partial class FaceExtensions
                 else
                     wires.Add(wire);
             }
-            var face = Face.Make(wires[0], wires.Skip(1));
+            var face = FaceExtensions.MakeFromWires(wires[0], wires.Skip(1), null);
             if (!self.NormalAt().IsNear(face.NormalAt()))
                 face = (Face)(-face);
             return (Face)face.MadeBy(record.WithModified(self, face));
@@ -669,194 +669,7 @@ public static partial class FaceExtensions
         }
     }
 
-    extension(Face)
-    {
-
-        /// <summary>A face on the plane, as large as OCCT's defaults allow (an infinite plane).</summary>
-        public static Face FromPlane(Frame3D plane) => ShapeExtensions.MakePlaneFace(plane);
-
-        // ---- Factories ----
-
-        /// <summary>An edge extruded into a face.</summary>
-        public static Face Extrude(Edge shape, Vector3D direction)
-        {
-            if (shape.IsEmpty)
-                throw new ArgumentException("Can't extrude empty object");
-            return (Face)TopoUtil.Extrude(shape, direction);
-        }
-
-        /// <summary>A Bézier surface from a 2D array of control points (up to 25 each way), rational with weights.</summary>
-        public static Face MakeBezierSurface(IReadOnlyList<IReadOnlyList<Point3D>> points, IReadOnlyList<IReadOnlyList<double>>? weights = null)
-        {
-            if (points.Count < 2 || points[0].Count < 2)
-                throw new ArgumentException("Give at least two control points, the start and the end.");
-            if (points.Count > 25 || points[0].Count > 25)
-                throw new ArgumentException("The maximum number of control points is 25");
-            if (weights is { Count: > 0 } && (points.Count != weights.Count || points[0].Count != weights[0].Count))
-                throw new ArgumentException("Give a weight for each control point.");
-            var poles = FaceExtensions.Grid(points, p => p);
-            BezierSurface bezier = weights is { Count: > 0 } ? new BezierSurface(poles, FaceExtensions.Grid(weights, w => w)) : new BezierSurface(poles);
-            return Failures.Get(Face.FromSurface(bezier), () => "Bezier face");
-        }
-
-        /// <summary>A rectangle centred on the plane's origin (default XY).</summary>
-        public static Face MakeRect(double width, double height, Frame3D? plane = null)
-        {
-            Frame3D planeFrame = plane ?? Frame3D.XY;
-            var pln = new Plane3D(new CoordinateSystem(planeFrame));
-            var bounds = (new Interval(-width * 0.5, width * 0.5), new Interval(-height * 0.5, height * 0.5));
-            return Failures.Get(Face.FromSurface(new PlaneSurface(pln), bounds), () => "rectangle");
-        }
-
-        /// <summary>
-        /// A possibly non-planar face bounded by a wire (or edges), optionally refined by points on the surface, with holes.
-        /// </summary>
-        /// <exception cref="ArgumentException">An edge of the exterior is empty, or there are none.</exception>
-        /// <exception cref="ModelingException">The face can't be built, or isn't valid (<see cref="ModelingDiagnostics.FaceFailed"/>).</exception>
-        public static Face MakeSurface(IEnumerable<Edge> exterior, IEnumerable<Point3D>? surfacePoints = null, IEnumerable<Wire>? interiorWires = null)
-        {
-            var edges = exterior.ToList();
-            if (edges.Any(e => e.IsEmpty))
-                throw new ArgumentException("exterior contains empty edges");
-            // BRepOffsetAPI_MakeFilling(3, 15, 2, false, 1e-5, 1e-4, 0.01, 0.1, 8, 9): OCCT's defaults
-            var boundaries = edges.Select(edge => new FillConstraint(edge, Continuity.C0)).ToList();
-            var face = FaceExtensions.BuildFilling(boundaries, FillOptions.Default, "Error building non-planar face with provided exterior");
-            var points = surfacePoints?.ToList();
-            if (points is { Count: > 0 })
-                face = FaceExtensions.BuildFilling(boundaries, FillOptions.Default with { Points = [.. points.Select(p => p)] },
-                                    "Error building non-planar face with provided surface_points");
-            if (interiorWires is not null)
-            {
-                var wires = interiorWires.ToList();
-                if (wires.Count > 0)
-                    face = FaceExtensions.AddSurfaceHoles(face, wires);
-            }
-            face = face.Fix();
-            if (!face.IsValid)
-                throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The non-planar face made from the exterior isn't valid.", shapes: face);
-            return face;
-        }
-
-        /// <inheritdoc cref="MakeSurface(IEnumerable{Edge}, IEnumerable{Point3D}?, IEnumerable{Wire}?)"/>
-        public static Face MakeSurface(Wire exterior, IEnumerable<Point3D>? surfacePoints = null, IEnumerable<Wire>? interiorWires = null) =>
-            Face.MakeSurface(exterior.Edges(), surfacePoints, interiorWires);
-
-        /// <summary>
-        /// A spline surface approximating a 2D array of points: the first index is v, the second u, in the face's parameters.
-        /// <paramref name="smoothing"/> weights raise the maximum degree to at least 6.
-        /// </summary>
-        public static Face MakeSurfaceFromArrayOfPoints(IReadOnlyList<IReadOnlyList<Point3D>> points, double tolerance = 1e-2,
-                                                        (double, double, double)? smoothing = null, int minDegree = 1, int maxDegree = 3)
-        {
-            var array = FaceExtensions.Grid(points, p => p);
-            var options = smoothing is var (w1, w2, w3)
-                // The smoothing asks for C2, whose Jacobi basis needs a degree of at least 6 (OCCT 8)
-                ? new ApproximationOptions { Smoothing = (w1, w2, w3), MaxDegree = Math.Max(maxDegree, 6), Continuity = Continuity.C2, Tolerance = tolerance }
-                : new ApproximationOptions { MinDegree = minDegree, MaxDegree = maxDegree, Continuity = Continuity.C2, Tolerance = tolerance };
-            if (!BSplineSurface.Approximate(array, options).TryGetValue(out var surface))
-                throw Failures.Expected(ModelingDiagnostics.SplineFailed, "No B-spline surface approximates the points.");
-            return Failures.Get(Face.FromSurface(surface), () => "B-spline face");
-        }
-
-        /// <summary>A ruled surface between two edges.</summary>
-        public static Face MakeSurfaceFromCurves(Edge edge1, Edge edge2) =>
-            (Face)(Failures.Get(Sweeps.Ruled(edge1, edge2), () => "ruled surface").Shape);
-
-        /// <summary>A ruled surface between two wires with the same number of edges: a face, or a shell of several.</summary>
-        public static Shape MakeSurfaceFromCurves(Wire wire1, Wire wire2) =>
-            (Failures.Get(Sweeps.Ruled(wire1, wire2), () => "ruled surface").Shape);
-
-        /// <summary>
-        /// A possibly non-planar patch bounded by edges, each optionally tangent (or curvature) continuous with a support face,
-        /// optionally refined by points on the surface.
-        /// </summary>
-        /// <exception cref="ArgumentException">No edge constraints are given.</exception>
-        /// <exception cref="ModelingException">The patch can't be built, or isn't valid (<see cref="ModelingDiagnostics.FaceFailed"/>).</exception>
-        public static Face MakeSurfacePatch(IEnumerable<(Edge Edge, Face Face, Continuity Continuity)>? edgeFaceConstraints = null,
-                                            IEnumerable<Edge>? edgeConstraints = null, IEnumerable<Point3D>? pointConstraints = null)
-        {
-            // The modelling layer's levels, C0, C1 and C2, as the fill's: positional, tangent and curvature (before 0.11
-            // Kerf.Modeling's own ContinuityLevel; the others are refused)
-            static Continuity Continuity(Continuity c) => ContinuityLevels.Checked(c, "edgeFaceConstraints") switch
-            {
-                Kerf.Geometry.Continuity.C0 => global::Kerf.Geometry.Continuity.C0,
-                Kerf.Geometry.Continuity.C1 => global::Kerf.Geometry.Continuity.G1,
-                _ => global::Kerf.Geometry.Continuity.G2,
-            };
-            var boundaries = new List<FillConstraint>();
-            foreach (var (edge, face, continuity) in edgeFaceConstraints ?? [])
-                boundaries.Add(new FillConstraint(edge, Continuity(continuity)) { AdjacentFace = face });
-            foreach (var edge in edgeConstraints ?? [])
-                boundaries.Add(new FillConstraint(edge, global::Kerf.Geometry.Continuity.C0));
-            var options = FillOptions.Default with { Points = [.. (pointConstraints ?? []).Select(p => p)] };
-            var result = FaceExtensions.BuildFilling(boundaries, options, "Error building non-planar face with provided constraints").Fix();
-            if (!result.IsValid || result.IsEmpty)
-                throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The non-planar face made from the constraints isn't valid, or is empty.");
-            return result;
-        }
-
-        /// <summary>An edge revolved through <paramref name="angle"/> about an axis.</summary>
-        public static Face Revolve(Edge profile, Angle angle, Axis3D axis)
-        {
-            var ax1 = axis;
-            // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
-            var revolved = Failures.Get(profile.Revolve(ax1, angle, copyProfile: true), () => "revolve");
-            return (Face)revolved.Shape;
-        }
-
-        /// <summary>The faces sewn together, as groups of contiguous faces.</summary>
-        public static IReadOnlyList<ShapeList<Face>> SewFaces(IEnumerable<Face> faces)
-        {
-            var sewn = TopoUtil.SewFaces(faces.Select(f => (Shape)f));
-            var groups = new List<ShapeList<Face>>();
-            foreach (var top in TopoUtil.TopLevelShapes(sewn))
-            {
-                groups.Add(top.Type switch
-                {
-                    ShapeKind.Face => [(Face)top],
-                    ShapeKind.Shell => top.Faces(),
-                    ShapeKind.Solid => new ShapeList<Face>(TopoUtil.Entities(top, ShapeKind.Face).Select(f => (Face)f)),
-                    _ => throw Failures.Expected(ModelingDiagnostics.FaceFailed, $"Sewing the faces made a {TopoUtil.TypeName(top)}, not faces or shells.", shapes: top),
-                });
-            }
-            return groups;
-        }
-
-        /// <summary>A one-edge profile swept along a one-edge path (see <c>Shell.Sweep</c> for more edges).</summary>
-        public static Face Sweep(Shape profile, Shape path, TransitionMode transition = Kerf.Construction.TransitionMode.Transformed)
-        {
-            if (profile.Edges().Count != 1 || path.Edges().Count != 1)
-                throw new ArgumentException("Use Shell.sweep for multi Edge objects");
-            var profileWire = Wire.Make([profile.SingleEdge()]);
-            var pathWire = Wire.Make([path.SingleEdge()]);
-            // BRepOffsetAPI_MakePipeShell's defaults (corrected Frenet), not closed into a solid
-            var options = new SweepOptions { MakeSolid = false, Transition = FaceExtensions.TransitionMode(transition) };
-            var built = Failures.GetWarned(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
-            // The pipe builds a shell holding the one face
-            var swept = TopoUtil.Downcast(built.Shape);
-            var result = swept.IsFace() ? (Face)swept
-                                        : (Face)TopoUtil.Entities(swept, ShapeKind.Face).Single();
-            return result.Clean();
-        }
-    }
-
-
-
-    extension(Face)
-    {
-        /// <summary>
-        /// A face bounded by a closed wire, with optional holes. It lies on <paramref name="surface"/>'s surface (used
-        /// untrimmed, where that face places it), or on the plane the wires lie in when no surface is given. The wires must
-        /// lie on the surface; they aren't projected onto it.
-        /// </summary>
-        /// <exception cref="ArgumentException">A wire isn't closed, or the surface is empty.</exception>
-        /// <exception cref="ModelingException">The wires aren't planar (without a surface), <see cref="ModelingDiagnostics.NotPlanar"/>;
-        /// or they bound no single face, or don't lie on the surface, <see cref="ModelingDiagnostics.FaceFailed"/>.</exception>
-        public static Face Make(Wire outerWire, IEnumerable<Wire>? innerWires = null, Face? surface = null) => FaceExtensions.MakeFromWires(outerWire, innerWires, surface);
-    }
-
-
-    private static Face MakeFromWires(Wire outerWire, IEnumerable<Wire>? innerWires, Face? surface)
+    internal static Face MakeFromWires(Wire outerWire, IEnumerable<Wire>? innerWires, Face? surface)
     {
         var inner = innerWires?.Select(w => w).ToList() ?? [];
         if (!outerWire.IsClosed || inner.Any(w => !w.IsClosed))
@@ -869,45 +682,6 @@ public static partial class FaceExtensions
     }
 
     internal static Face FromTopoFace(Face face) => face;
-
-    // Rows of values as a grid, each row as long as the first
-    private static Grid<TOut> Grid<TIn, TOut>(IReadOnlyList<IReadOnlyList<TIn>> rows, Func<TIn, TOut> convert)
-    {
-        int columns = rows[0].Count;
-        var values = new TOut[rows.Count * columns];
-        for (int i = 0; i < rows.Count; i++)
-            for (int j = 0; j < rows[i].Count; j++)
-                values[i * columns + j] = convert(rows[i][j]);
-        return new Grid<TOut>(values, rows.Count, columns);
-    }
-
-    private static Face BuildFilling(IReadOnlyList<FillConstraint> boundaries, FillOptions options, string error)
-    {
-        // OCCT's filling of no boundary isn't done; the kernel's refuses the argument
-        if (boundaries.Count == 0)
-            throw new ArgumentException(error);
-        // The callers fix the face and check it
-        var filled = Surfaces.Fill(boundaries, options with { CheckResult = false });
-        if (!filled.TryGetValue(out var face))
-            throw Failures.Expected(ModelingDiagnostics.FaceFailed, error, filled.Diagnostics);
-        return face.Shape;
-    }
-
-    private static Face AddSurfaceHoles(Face surfaceFace, IEnumerable<Wire> interiorWires)
-    {
-        var holes = new List<Wire>();
-        foreach (var wire in interiorWires)
-        {
-            if (wire.IsEmpty)
-                throw new ArgumentException("An inner wire is empty.");
-            holes.Add(wire);
-        }
-        // The caller fixes the face and checks it
-        var made = surfaceFace.WithHoles(holes, checkResult: false);
-        if (!made.TryGetValue(out var face))
-            throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The inner wires can't be added as holes to the non-planar face.", made);
-        return face;
-    }
 
     internal static global::Kerf.Construction.TransitionMode TransitionMode(TransitionMode transition) => transition switch
     {

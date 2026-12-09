@@ -28,11 +28,11 @@ public class TaperRunOnTests
         var r = 10.0;
         Edge arc = how switch
         {
-            0 => Edge.MakeThreePointArc(P(r, 0), P(r / Math.Sqrt(2), r / Math.Sqrt(2)), P(0, r)),
-            1 => Edge.MakeBezier([P(r, 0), P(r, r), P(0, r)], [1, Math.Sqrt(0.5), 1]),
-            _ => Edge.MakeBezier(P(r, 0), P(r, r * Kappa), P(r * Kappa, r), P(0, r)),
+            0 => new ThreePointArc(P(r, 0), P(r / Math.Sqrt(2), r / Math.Sqrt(2)), P(0, r)).Edge,
+            1 => new Bezier([P(r, 0), P(r, r), P(0, r)], [1, Math.Sqrt(0.5), 1]).Edge,
+            _ => new Bezier(P(r, 0), P(r, r * Kappa), P(r * Kappa, r), P(0, r)).Edge,
         };
-        return Face.Make(Wire.Make([Edge.MakeLine(P(0, 0), P(r, 0)), arc, Edge.MakeLine(P(0, r), P(0, 0))]));
+        return global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(r, 0)).Value, arc, global::Kerf.Construction.ShapeFactory.Line(P(0, r), P(0, 0)).Value]).Value).Value;
     }
 
     // The quarter disc's section moved out by s (in by −s), worked out by hand: the lines are y = −s and x = −s, meeting
@@ -134,9 +134,9 @@ public class TaperRunOnTests
         var s = -4 * Math.Tan(taper * Math.PI / 180);
         foreach (var theta in (ReadOnlySpan<double>)[1e-2, 1e-3, 1e-4, 1e-6, 0])
         {
-            var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)),
-                                            Edge.MakeBezier(P(0, 0), P(5 * Math.Cos(theta), 5 * Math.Sin(theta)), P(10, 5), P(10, 10)),
-                                            Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
+            var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value,
+                                            new Bezier(P(0, 0), P(5 * Math.Cos(theta), 5 * Math.Sin(theta)), P(10, 5), P(10, 10)).Edge,
+                                            global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value]).Value).Value;
             var result = Tapered(face, 4, taper);
             Assert.True(result.IsSuccess, result.Error?.Message);
             var smooth = new Point3D(0, -s, 4);
@@ -220,7 +220,7 @@ public class TaperRunOnTests
     public void A_corner_that_parts_names_the_face_it_is_on()
     {
         // The 4 beside a square, each a face of one Extrude: the corner is the second face's, and said so
-        var square = Face.MakeRect(4, 4).Moved(Placement.At(new Point3D(-10, 0, 0)));
+        var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value.Moved(Placement.At(new Point3D(-10, 0, 0)));
         var result = Extrude([square, Letter("4")], 1, new ModelExtrudeOptions { Taper = Angle.FromDegrees(1) });
         Assert.False(result.IsSuccess);
         Assert.Equal(ModelingDiagnostics.TaperCornerGap, result.Error!.Code);
@@ -244,7 +244,7 @@ public class TaperRunOnTests
         for (int k = 0; k <= spans; k++)
             knots.Add(k);
         knots.AddRange([spans, spans, spans]);
-        return Face.Make(Wire.Make([Edge.MakeBSpline(poles, knots, 3)]));
+        return global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline(poles, knots, 3).Edge]).Value).Value;
     }
 
     private static Face RoundHole(double cx, double cy, double r) => ClosedSpline((cx + r, cy), (cx, cy + r), (cx - r, cy), (cx, cy - r));
@@ -260,31 +260,31 @@ public class TaperRunOnTests
             var (ox, oy) = (bulge * Math.Cos(am), bulge * Math.Sin(am));
             var p1 = P(p0.X + (p3.X - p0.X) / 3 + ox, p0.Y + (p3.Y - p0.Y) / 3 + oy);
             var p2 = P(p0.X + 2 * (p3.X - p0.X) / 3 + ox, p0.Y + 2 * (p3.Y - p0.Y) / 3 + oy);
-            edges.Add(Edge.MakeBezier(p0, p1, p2, p3));
+            edges.Add(new Bezier(p0, p1, p2, p3).Edge);
         }
-        return Face.Make(Wire.Make(edges));
+        return global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(edges).Value).Value;
     }
 
     private static Face ReviewProfile(string name) => name switch
     {
         // A sharp spike between two Béziers, its tip about 1°
-        "spike" => Face.Make(Wire.Make([Edge.MakeBezier(P(-5, 0), P(-2, 3), P(-0.05, 8), P(0, 10)),
-                                        Edge.MakeBezier(P(0, 10), P(0.05, 8), P(2, 3), P(5, 0)), Edge.MakeLine(P(5, 0), P(-5, 0))])),
+        "spike" => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Bezier(P(-5, 0), P(-2, 3), P(-0.05, 8), P(0, 10)).Edge,
+                                        new Bezier(P(0, 10), P(0.05, 8), P(2, 3), P(5, 0)).Edge, global::Kerf.Construction.ShapeFactory.Line(P(5, 0), P(-5, 0)).Value]).Value).Value,
         "scallops" => Scalloped(120, 0.05),
         "scallops in" => Scalloped(120, -0.05),
         // Two free-form holes 1 apart, one 0.5 from the outer wall, a small one, and an o 0.3 from the wall
-        "two holes" => Face.MakeRect(40, 20).MakeHoles([RoundHole(-4, 0, 3).OuterWire().Value, RoundHole(4, 0, 3).OuterWire().Value]),
-        "hole by wall" => Face.MakeRect(40, 20).MakeHoles([RoundHole(16, 0, 3).OuterWire().Value]),
-        "small hole" => Face.MakeRect(40, 20).MakeHoles([RoundHole(0, 0, 0.5).OuterWire().Value]),
+        "two holes" => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([RoundHole(-4, 0, 3).OuterWire().Value, RoundHole(4, 0, 3).OuterWire().Value]),
+        "hole by wall" => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([RoundHole(16, 0, 3).OuterWire().Value]),
+        "small hole" => global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([RoundHole(0, 0, 0.5).OuterWire().Value]),
         "letter hole by wall" => LetterHoleByWall(),
         // A line meeting, 1e-4 rad off tangent, a Bézier whose radius by the corner (0.1) is less than the move
-        "tight near-tangent" => Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)),
-                                                     Edge.MakeBezier(P(0, 0), P(0.1, 0.1 * Math.Tan(1e-4)), P(0.2, 0.15), P(10, 10)),
-                                                     Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))])),
+        "tight near-tangent" => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value,
+                                                     new Bezier(P(0, 0), P(0.1, 0.1 * Math.Tan(1e-4)), P(0.2, 0.15), P(10, 10)).Edge,
+                                                     global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value]).Value).Value,
         // A Bézier meeting a line at a reflex corner, its run-on reaching across a notch 0.6 wide
-        "notch" => Face.Make(Wire.Make([Edge.MakeLine(P(-10, -10), P(10, -10)), Edge.MakeLine(P(10, -10), P(10, 10)), Edge.MakeLine(P(10, 10), P(0.3, 10)),
-                                        Edge.MakeBezier(P(0.3, 10), P(0.3, 5), P(0.2, 1), P(0, 0)), Edge.MakeBezier(P(0, 0), P(-0.2, 1), P(-0.3, 5), P(-0.3, 10)),
-                                        Edge.MakeLine(P(-0.3, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, -10))])),
+        "notch" => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, -10), P(10, -10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(10, -10), P(10, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(0.3, 10)).Value,
+                                        new Bezier(P(0.3, 10), P(0.3, 5), P(0.2, 1), P(0, 0)).Edge, new Bezier(P(0, 0), P(-0.2, 1), P(-0.3, 5), P(-0.3, 10)).Edge,
+                                        global::Kerf.Construction.ShapeFactory.Line(P(-0.3, 10), P(-10, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, -10)).Value]).Value).Value,
         // A letter at size 1000, for the outline's allowances relative to size
         "large e" => Letter("e", 1000),
         _ => Letter(name),
@@ -294,7 +294,7 @@ public class TaperRunOnTests
     {
         var o = Letter("o").OuterWire().Value;
         var (c, box) = (o.Center(), o.Bounds().Value);
-        return Face.MakeRect(20, 20).MakeHoles([o.Moved(Placement.At(new Point3D(10 - 0.3 - box.Maximum.X, -c.Y, 0)))]);
+        return global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([o.Moved(Placement.At(new Point3D(10 - 0.3 - box.Maximum.X, -c.Y, 0)))]);
     }
 
     [Theory]
@@ -384,8 +384,8 @@ public class TaperRunOnTests
         // thirty times, settles wherever a crossing lies near the one before), so the failure is forced, past halfway, at
         // the run-on square's first corner, which its sides' offsets go on meeting at. It must not be said as the corner's
         // sides parting (taper-corner-unmet, with an early bound) nor as a change of shape: Kerf couldn't follow the outline
-        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 10), P(-10, 0)), Edge.MakeLine(P(-10, 0), P(0, 0)),
-                                        Edge.MakeBezier(P(0, 0), P(6, 2), P(10, 6), P(10, 10)), Edge.MakeLine(P(10, 10), P(-10, 10))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-10, 10), P(-10, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value,
+                                        new Bezier(P(0, 0), P(6, 2), P(10, 6), P(10, 10)).Edge, global::Kerf.Construction.ShapeFactory.Line(P(10, 10), P(-10, 10)).Value]).Value).Value;
         var far = 4 * Math.Tan(10 * Math.PI / 180);
         TaperOutline.UnsolvedForTests.Value = (k, s) => k == 1 && Math.Abs(s) > far / 2;
         Result<Part> result;
@@ -416,9 +416,9 @@ public class TaperRunOnTests
         // neighbours' corner was once allowed a ten-thousandth of the part's size, 0.1 mm here, inside which this
         // meeting 0.049 from it fell
         var hover = new[] { P(0, 0), P(0.006, 0.0104), P(-0.02, 0.0005), P(-0.06, 0.0025) };
-        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-1000, 0), P(0, 0)), Edge.MakeBezier(hover[0], hover[1], hover[2], hover[3]),
-                                        Edge.MakeBezier(P(-0.06, 0.0025), P(-0.08, 0.003), P(-0.12, 0.02), P(-0.15, 0.02)),
-                                        Edge.MakeLine(P(-0.15, 0.02), P(-1000, 0.02)), Edge.MakeLine(P(-1000, 0.02), P(-1000, 0))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(-1000, 0), P(0, 0)).Value, new Bezier(hover[0], hover[1], hover[2], hover[3]).Edge,
+                                        new Bezier(P(-0.06, 0.0025), P(-0.08, 0.003), P(-0.12, 0.02), P(-0.15, 0.02)).Edge,
+                                        global::Kerf.Construction.ShapeFactory.Line(P(-0.15, 0.02), P(-1000, 0.02)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-1000, 0.02), P(-1000, 0)).Value]).Value).Value;
         double Height(double t)
         {
             var m = 1 - t;

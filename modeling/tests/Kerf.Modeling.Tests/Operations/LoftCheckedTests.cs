@@ -22,10 +22,10 @@ public class LoftCheckedTests
         [.. angles.Select(a => (Shape)section(RingPlane(a))), section(RingPlane(angles[0]))];
 
     private static Wire Square(double side, double z) =>
-        Wire.MakePolygon([P(side / 2, side / 2, z), P(-side / 2, side / 2, z), P(-side / 2, -side / 2, z), P(side / 2, -side / 2, z)]);
+        global::Kerf.Construction.ShapeFactory.Polygon([P(side / 2, side / 2, z), P(-side / 2, side / 2, z), P(-side / 2, -side / 2, z), P(side / 2, -side / 2, z)], closed: true).Value;
 
     // A square 20 wide with two opposite corners raised 1 mm, at the height given
-    private static Wire Warped(double z) => Wire.MakePolygon([P(10, 10, z), P(-10, 10, z + 1), P(-10, -10, z), P(10, -10, z + 1)]);
+    private static Wire Warped(double z) => global::Kerf.Construction.ShapeFactory.Polygon([P(10, 10, z), P(-10, 10, z + 1), P(-10, -10, z), P(10, -10, z + 1)], closed: true).Value;
 
     private static string CodeOf(Action loft) => Assert.Single(Assert.Throws<ModelingException>(loft).Diagnostics, d => d.IsError).Code.Value;
 
@@ -35,8 +35,8 @@ public class LoftCheckedTests
     public void A_closed_loft_of_three_squares_that_folds_fails(bool ruled)
     {
         // It came back valid at 4,294.75 mm³ where its sections hold about 13,258: straight segments alone hold 12,627
-        var sections = Ring(p => Wire.MakeRect(9, 9, p), 0, 120, 240);
-        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(sections, ruled));
+        var sections = Ring(p => global::Kerf.Construction.ShapeFactory.Polygon([p.FromLocalCoordinates(new Point3D(9 / 2, 9 / 2, 0)), p.FromLocalCoordinates(new Point3D(9 / 2, 9 / -2, 0)), p.FromLocalCoordinates(new Point3D(9 / -2, 9 / -2, 0)), p.FromLocalCoordinates(new Point3D(9 / -2, 9 / 2, 0))], closed: true).Value, 0, 120, 240);
+        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions { Ruled = ruled }).Value.Shape);
         Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
         Assert.Contains("folds back on itself", failure.Message);
         // The folded loft is carried, to look at
@@ -47,14 +47,14 @@ public class LoftCheckedTests
     public void A_closed_loft_of_four_squares_that_folds_fails()
     {
         // 8,323 where straight segments hold 13,746
-        Assert.Equal("construction.loft-folds", Assert.Throws<ModelingException>(() => Solid.MakeLoft(Ring(p => Wire.MakeRect(9, 9, p), 0, 90, 180, 270))).Diagnostics[0].Code.Value);
+        Assert.Equal("construction.loft-folds", Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. Ring(p => global::Kerf.Construction.ShapeFactory.Polygon([p.FromLocalCoordinates(new Point3D(9 / 2, 9 / 2, 0)), p.FromLocalCoordinates(new Point3D(9 / 2, 9 / -2, 0)), p.FromLocalCoordinates(new Point3D(9 / -2, 9 / -2, 0)), p.FromLocalCoordinates(new Point3D(9 / -2, 9 / 2, 0))], closed: true).Value, 0, 90, 180, 270)]).Value.Shape).Diagnostics[0].Code.Value);
     }
 
     [Fact]
     public void The_operation_says_the_loft_folds()
     {
         // The first face again at the end closes the ring
-        List<Shape> faces = [.. new[] { 0.0, 120, 240 }.Select(a => (Shape)Face.Make(Wire.MakeRect(9, 9, RingPlane(a))))];
+        List<Shape> faces = [.. new[] { 0.0, 120, 240 }.Select(a => (Shape)global::Kerf.Construction.ShapeFactory.FromWire(Wire.MakeRect(9, 9, RingPlane(a))).Value)];
         var made = Loft([.. faces, faces[0]]);
         Assert.True(made.IsFailure);
         Assert.Equal("construction.loft-folds", made.Error!.Code.Value);
@@ -62,7 +62,7 @@ public class LoftCheckedTests
 
     // Five regular hexagons of radius 5 round the ring, each in its plane square to the circle
     private static Wire Hexagon(Frame3D plane) =>
-        Wire.MakePolygon([.. Enumerable.Range(0, 6).Select(k => plane.FromLocalCoordinates(P(5 * Math.Cos(k * Math.PI / 3), 5 * Math.Sin(k * Math.PI / 3), 0)))]);
+        global::Kerf.Construction.ShapeFactory.Polygon([.. Enumerable.Range(0, 6).Select(k => plane.FromLocalCoordinates(P(5 * Math.Cos(k * Math.PI / 3), 5 * Math.Sin(k * Math.PI / 3), 0)))], closed: true).Value;
 
     [Theory]
     [InlineData(false)]
@@ -72,14 +72,14 @@ public class LoftCheckedTests
         // Smooth it was valid at a volume of -2,670, ruled at 1,853, where straight segments hold about 12,243: inside out where
         // it crosses itself, and crossing itself without folding (decision 2866). Ruled, it was still valid on Windows, where the
         // crossing test's samples met only at their edges: the sections are matched mirror-wise (decision 2989)
-        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(Ring(Hexagon, 0, 72, 144, 216, 288), ruled));
+        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. Ring(Hexagon, 0, 72, 144, 216, 288)], new global::Kerf.Construction.LoftOptions { Ruled = ruled }).Value.Shape);
         Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
     }
 
     // A regular polygon of radius 5 with the given sides, its first corner turned by the given degrees from the plane's X
     private static Wire RegularPolygon(Frame3D plane, int sides, double degrees) =>
-        Wire.MakePolygon([.. Enumerable.Range(0, sides).Select(k => plane.FromLocalCoordinates(
-            P(5 * Math.Cos(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 5 * Math.Sin(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 0)))]);
+        global::Kerf.Construction.ShapeFactory.Polygon([.. Enumerable.Range(0, sides).Select(k => plane.FromLocalCoordinates(
+            P(5 * Math.Cos(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 5 * Math.Sin(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 0)))], closed: true).Value;
 
     [Theory]
     [InlineData(6, 5, true, 0)]
@@ -97,7 +97,7 @@ public class LoftCheckedTests
         // Which check names the fold first may differ by platform (the sampled ones run first); the code may not
         List<Shape> sections = [.. Enumerable.Range(0, count).Select(k => (Shape)RegularPolygon(RingPlane(360.0 * k / count), sides, turned))];
         sections.Add(sections[0]);
-        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(sections, ruled));
+        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions { Ruled = ruled }).Value.Shape);
         Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
     }
 
@@ -118,7 +118,7 @@ public class LoftCheckedTests
         {
             sections.Add(sections[0]);
         }
-        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(sections, ruled));
+        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions { Ruled = ruled }).Value.Shape);
         Assert.Equal("construction.no-volume", failure.Diagnostics[0].Code.Value);
         Assert.DoesNotContain("mirror-wise", failure.Message);
     }
@@ -133,7 +133,7 @@ public class LoftCheckedTests
     {
         List<Shape> sections = [.. Enumerable.Range(0, count).Select(k => (Shape)RegularPolygon(RingPlane(360.0 * k / count), sides, 0))];
         sections.Add(sections[0]);
-        Assert.True(Solid.MakeLoft(sections, ruled: true).IsValid);
+        Assert.True(((Solid)global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions { Ruled = true }).Value.Shape).IsValid);
     }
 
     [Fact]
@@ -141,8 +141,8 @@ public class LoftCheckedTests
     {
         // Circles of radius 5 at heights 0 and 20, then moved 12 across at 20.5 and 40: a fold within half a millimetre, finer
         // than an even grid's cells, which sampling each knot span finds
-        static Wire At(double x, double z) => Wire.MakeCircle(5, Frame3D.At(P(x, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
-        Assert.Equal("construction.loft-folds", CodeOf(() => Solid.MakeLoft([At(0, 0), At(0, 20), At(12, 20.5), At(12, 40)])));
+        static Wire At(double x, double z) => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(P(x, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), 5)).Value]).Value;
+        Assert.Equal("construction.loft-folds", CodeOf(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[At(0, 0), At(0, 20), At(12, 20.5), At(12, 40)]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape));
     }
 
     [Theory]
@@ -151,8 +151,8 @@ public class LoftCheckedTests
     public void A_section_warped_by_less_than_its_tolerance_fails_as_not_planar(double lift)
     {
         // Planar to its edges' tolerance, so the cap was made, and invalid: it's the warp that did it
-        var warped = Wire.MakePolygon([P(10, 10, 0), P(-10, 10, lift), P(-10, -10, 0), P(10, -10, lift)]);
-        Assert.Equal("modeling.not-planar", Assert.Throws<ModelingException>(() => Solid.MakeLoft([warped, Square(16, 20)])).Diagnostics[0].Code.Value);
+        var warped = global::Kerf.Construction.ShapeFactory.Polygon([P(10, 10, 0), P(-10, 10, lift), P(-10, -10, 0), P(10, -10, lift)], closed: true).Value;
+        Assert.Equal("modeling.not-planar", Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[warped, Square(16, 20)]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape).Diagnostics[0].Code.Value);
     }
 
     [Fact]
@@ -161,11 +161,11 @@ public class LoftCheckedTests
         // Kernel decision 44002: these failed engine.no-such-object (the history's walk along the seams). Four circles of
         // radius 5 round the ring of 30: each piece a slanted cylinder over the chord of 30 * sqrt(2), its sections at 45
         // degrees to it, so pi * 25 * 30 * sqrt(2) * cos 45 = 750 pi a piece
-        var ring = Solid.MakeLoft(Ring(p => Wire.MakeCircle(5, p), 0, 90, 180, 270), ruled: true);
+        var ring = (Solid)global::Kerf.Construction.Sweeps.Loft([.. Ring(p => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(p, 5)).Value]).Value, 0, 90, 180, 270)], new global::Kerf.Construction.LoftOptions { Ruled = true }).Value.Shape;
         Assert.True(ring.IsValid);
         Assert.Equal(3000 * Math.PI, ring.Volume, 1e-6);
-        List<Shape> arc = [.. new[] { 0.0, 60, 120, 180 }.Select(a => (Shape)Wire.MakeEllipse(5, 3, RingPlane(a)))];
-        var open = Solid.MakeLoft(arc, ruled: true);
+        List<Shape> arc = [.. new[] { 0.0, 60, 120, 180 }.Select(a => (Shape)global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(RingPlane(a), 5, 3))).Value]).Value)];
+        var open = (Solid)global::Kerf.Construction.Sweeps.Loft([.. arc], new global::Kerf.Construction.LoftOptions { Ruled = true }).Value.Shape;
         Assert.True(open.IsValid);
         Assert.Equal(3672.944, open.Volume, 0.001); // the divergence theorem over its faces, integrated apart from Kerf
     }
@@ -174,7 +174,7 @@ public class LoftCheckedTests
     public void A_closed_loft_of_circles_is_built()
     {
         // Three circles of radius 5 round the ring: between the 12,243 of straight segments and the 14,804 of a torus
-        var loft = Solid.MakeLoft(Ring(p => Wire.MakeCircle(5, p), 0, 120, 240));
+        var loft = (Solid)global::Kerf.Construction.Sweeps.Loft([.. Ring(p => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(p, 5)).Value]).Value, 0, 120, 240)]).Value.Shape;
         Assert.True(loft.IsValid);
         Assert.Equal(12396.19, loft.Volume, 0.01);
     }
@@ -182,7 +182,7 @@ public class LoftCheckedTests
     [Fact]
     public void A_loft_whose_first_section_isnt_planar_fails_as_not_planar()
     {
-        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft([Warped(0), Square(16, 20)]));
+        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[Warped(0), Square(16, 20)]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape);
         Assert.Equal("modeling.not-planar", failure.Diagnostics[0].Code.Value);
         Assert.Contains("first section", failure.Message);
     }
@@ -192,7 +192,7 @@ public class LoftCheckedTests
     [InlineData(true)]
     public void A_loft_whose_last_section_isnt_planar_fails_as_not_planar(bool ruled)
     {
-        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft([Square(16, 0), Warped(20)], ruled));
+        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[Square(16, 0), Warped(20)]).Select(shape => ((IShape)shape).AsShape())], new global::Kerf.Construction.LoftOptions { Ruled = ruled }).Value.Shape);
         Assert.Equal("modeling.not-planar", failure.Diagnostics[0].Code.Value);
         Assert.Contains("last section", failure.Message);
     }
@@ -208,7 +208,7 @@ public class LoftCheckedTests
     [Fact]
     public void A_section_that_isnt_planar_between_two_that_are_is_lofted()
     {
-        var loft = Solid.MakeLoft([Square(16, 0), Warped(10), Square(16, 20)]);
+        var loft = (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[Square(16, 0), Warped(10), Square(16, 20)]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape;
         Assert.True(loft.IsValid);
         Assert.Equal(7000.13, loft.Volume, 0.01);
     }
@@ -217,7 +217,7 @@ public class LoftCheckedTests
     public void A_ruled_loft_to_a_vertex_is_built()
     {
         // The cone's apex, where the derivatives vanish, isn't a fold
-        var loft = Solid.MakeLoft([Wire.MakeCircle(10), Wire.MakeCircle(6, Frame3D.XY.Offset(10)), Vertex.Make(0, 0, 20)], ruled: true);
+        var loft = (Solid)global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(10), 6)).Value]).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 20))], new global::Kerf.Construction.LoftOptions { Ruled = true }).Value.Shape;
         Assert.True(loft.IsValid);
         Assert.Equal(2429.50, loft.Volume, 0.01);
     }
@@ -236,13 +236,13 @@ public class LoftCheckedTests
         }
         List<Shape> sections = name switch
         {
-            "duct" => [Wire.MakeCircle(10), Wire.MakePolygon([P(8, 8, 20), P(-8, 8, 20), P(-8, -8, 20), P(8, -8, 20)])],
-            "twisted rectangles" => [Wire.MakePolygon([P(10, 5, 0), P(-10, 5, 0), P(-10, -5, 0), P(10, -5, 0)]),
-                                     Wire.MakePolygon([P(-5, 10, 30), P(-5, -10, 30), P(5, -10, 30), P(5, 10, 30)])],
-            "three circles" => [Wire.MakeCircle(10), Wire.MakeCircle(1, Frame3D.XY.Offset(10)), Wire.MakeCircle(10, Frame3D.XY.Offset(20))],
-            _ => [Wire.MakeCircle(5, Arch(180)), Wire.MakeEllipse(4.5, 3, Arch(120)), Wire.MakeEllipse(4.5, 3, Arch(60)), Wire.MakeCircle(5, Arch(0))],
+            "duct" => [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value, global::Kerf.Construction.ShapeFactory.Polygon([P(8, 8, 20), P(-8, 8, 20), P(-8, -8, 20), P(8, -8, 20)], closed: true).Value],
+            "twisted rectangles" => [global::Kerf.Construction.ShapeFactory.Polygon([P(10, 5, 0), P(-10, 5, 0), P(-10, -5, 0), P(10, -5, 0)], closed: true).Value,
+                                     global::Kerf.Construction.ShapeFactory.Polygon([P(-5, 10, 30), P(-5, -10, 30), P(5, -10, 30), P(5, 10, 30)], closed: true).Value],
+            "three circles" => [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(10), 1)).Value]).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(20), 10)).Value]).Value],
+            _ => [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Arch(180), 5)).Value]).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Arch(120), 4.5, 3))).Value]).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Arch(60), 4.5, 3))).Value]).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Arch(0), 5)).Value]).Value],
         };
-        var loft = Solid.MakeLoft(sections);
+        var loft = (Solid)global::Kerf.Construction.Sweeps.Loft([.. sections]).Value.Shape;
         Assert.True(loft.IsValid);
         Assert.Equal(volume, loft.Volume, 0.01);
     }
@@ -281,7 +281,7 @@ public class LoftCheckedTests
             return P(r * Math.Cos(a), r * Math.Sin(a), z);
         }).ToList();
         poles[^1] = poles[0];
-        return FillOutline([Edge.MakeBSpline(poles, knots, 3)]).Value;
+        return FillOutline([new BSpline(poles, knots, 3).Edge]).Value;
     }
 
     // Kernel decision 7901: sections whose knots differ loft into a surface with all of them, which Loft says, on its result

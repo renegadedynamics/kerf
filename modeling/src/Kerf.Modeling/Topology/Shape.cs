@@ -82,16 +82,16 @@ public static partial class ShapeExtensions
     }
 
     /// <summary>A vertex at the point.</summary>
-    public static Shape ShapeOf(Point3D point) => Vertex.Make(point);
+    public static Shape ShapeOf(Point3D point) => Kerf.Construction.ShapeFactory.VertexAt(point);
 
     /// <summary>A vertex at the placement's position.</summary>
-    public static Shape ShapeOf(Placement placement) => Vertex.Make(placement.Origin);
+    public static Shape ShapeOf(Placement placement) => Kerf.Construction.ShapeFactory.VertexAt(placement.Origin);
 
     /// <summary>An edge along the axis.</summary>
-    public static Shape ShapeOf(Axis3D axis) => Edge.FromAxis(axis);
+    public static Shape ShapeOf(Axis3D axis) => ShapeBuilders.AxisEdge(axis);
 
     /// <summary>A face on the plane.</summary>
-    public static Shape ShapeOf(Frame3D frame) => Face.FromPlane(frame);
+    public static Shape ShapeOf(Frame3D frame) => ShapeExtensions.MakePlaneFace(frame);
 
     /// <summary>The shape equivalent of what <c>Intersect</c> was given: one of the forms of <c>ShapeOf</c>.</summary>
     /// <exception cref="ArgumentException">It has no shape equivalent.</exception>

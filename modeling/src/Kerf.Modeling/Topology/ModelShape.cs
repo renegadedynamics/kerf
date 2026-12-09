@@ -1248,12 +1248,12 @@ public partial class Curve : ModelShape, IShape1D
     internal override ModelShape MakeZero() => new Curve();
 
     /// <summary>The wires made from the curve's edges.</summary>
-    public override ShapeList<Wire> Wires() => Shape.Type == ShapeKind.Wire ? base.Wires() : Wire.Combine(Edges());
+    public override ShapeList<Wire> Wires() => Shape.Type == ShapeKind.Wire ? base.Wires() : OneD.EdgesToWires(Edges().Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
 
     /// <summary>The wires made from the edges <paramref name="select"/> picks.</summary>
-    public override Result<ShapeList<Wire>> Wires(Select select) => Edges(select).Map(edges => Wire.Combine(edges));
+    public override Result<ShapeList<Wire>> Wires(Select select) => Edges(select).Map(edges => OneD.EdgesToWires(edges.Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9));
 
-    private Wire AsWire() => Shape.TryAs(out Wire wire) && !Shape.IsDefault ? wire : Wire.Make(Edges());
+    private Wire AsWire() => Shape.TryAs(out Wire wire) && !Shape.IsDefault ? wire : WireExtensions.MakeWireOrEmpty(Edges());
 
     /// <summary>The point at a parameter along the curve, which must be continuous.</summary>
     public Point3D PositionAt(double position) => Shape.TryAs(out Edge edge) && !Shape.IsDefault ? edge.PositionAt(position) : AsWire().PositionAt(position);
@@ -1420,9 +1420,11 @@ public class Assembly : ModelShape
         if (includeParent)
         {
             children.Insert(0, this);
-            placed.Insert(0, placed.Count > 0 ? Compound.Make(placed) : this);
+            placed.Insert(0, placed.Count > 0 ? TopoUtil.MakeCompoundOf(placed) : this);
         }
-        var boxes = placed.Select(p => Solid.FromBoundingBox(p.BoxWithWarnings())).ToList();
+        // Each child's box as a solid, located at its corner (before D3, the public Solid.FromBoundingBox)
+        var boxes = placed.Select(p => p.BoxWithWarnings())
+                          .Select(box => ShapeBuilders.BoxSolid(box.Size.X, box.Size.Y, box.Size.Z).Located(Placement.At(box.Minimum))).ToList();
         for (int i = 0; i < children.Count; i++)
             for (int j = i + 1; j < children.Count; j++)
             {

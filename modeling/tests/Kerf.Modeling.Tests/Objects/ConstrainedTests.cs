@@ -43,14 +43,14 @@ public class ConstrainedArcsTests
     [Fact]
     public void AsGccArgEmptyEdge()
     {
-        var e = Assert.Throws<ArgumentException>(() => Edge.MakeConstrainedArcs(default(Edge), new Point3D(1, 0, 0), radius: 0.5));
+        var e = Assert.Throws<ArgumentException>(() => new ConstrainedArcs(default(Edge), new Point3D(1, 0, 0), radius: 0.5).Edges());
         Assert.Contains("Can't create a qualified curve from empty edge", e.Message);
     }
 
     [Fact]
     public void ArgProcessing()
     {
-        Assert.Throws<ArgumentException>(() => Edge.MakeConstrainedArcs(new Point3D(0, 0, 0), new Point3D(0, 0.5, 0), radius: -0.5));
+        Assert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(0, 0.5, 0), radius: -0.5).Edges());
     }
 
     [Fact]
@@ -59,9 +59,9 @@ public class ConstrainedArcsTests
         // 2 edges & radius
         var e1 = new Line(new Point3D(-2, 0, 0), new Point3D(2, 0, 0));
         var e2 = new Line(new Point3D(0, -2, 0), new Point3D(0, 2, 0));
-        Assert.Equal(8, Edge.MakeConstrainedArcs(e1, e2, radius: 0.5, sagitta: Sagitta.Both).Count);
-        Assert.Equal(4, Edge.MakeConstrainedArcs(e1, e2, radius: 0.5).Count);
-        var edges = Edge.MakeConstrainedArcs(new Tangent(e1, Tangency.Any), new Tangent(e2, Tangency.Any), radius: 0.5);
+        Assert.Equal(8, new ConstrainedArcs(e1, e2, radius: 0.5, sagitta: Sagitta.Both).Edges().Count);
+        Assert.Equal(4, new ConstrainedArcs(e1, e2, radius: 0.5).Edges().Count);
+        var edges = new ConstrainedArcs(new Tangent(e1, Tangency.Any), new Tangent(e2, Tangency.Any), radius: 0.5).Edges();
         Assert.Equal(4, edges.Count);
         Assert.True(Have3DCurves(edges));
     }
@@ -71,7 +71,7 @@ public class ConstrainedArcsTests
     {
         var e1 = new CenterArc(new Point3D(0, 0, 0), 1, Angle.FromDegrees(0), Angle.FromDegrees(90));
         var e2 = new Line(new Point3D(1, 0, 0), new Point3D(2, 0, 0));
-        var edges = Edge.MakeConstrainedArcs(e1, e2, radius: 0.5);
+        var edges = new ConstrainedArcs(e1, e2, radius: 0.5).Edges();
         Assert.Single(edges);
         Assert.True(Have3DCurves(edges));
     }
@@ -80,9 +80,9 @@ public class ConstrainedArcsTests
     public void Tan2RadArcs3()
     {
         // 2 points & radius
-        Assert.Equal(2, Edge.MakeConstrainedArcs(new Point3D(0, 0, 0), new Point3D(0, 0.5, 0), radius: 0.5).Count);
-        Assert.Equal(2, Edge.MakeConstrainedArcs(Vertex.Make(0, 0, 0), Vertex.Make(0, 0.5, 0), radius: 0.5).Count);
-        var edges = Edge.MakeConstrainedArcs(new Point3D(0, 0, 0), new Point3D(0, 0.5, 0), radius: 0.5);
+        Assert.Equal(2, new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(0, 0.5, 0), radius: 0.5).Edges().Count);
+        Assert.Equal(2, new ConstrainedArcs(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0.5, 0)), radius: 0.5).Edges().Count);
+        var edges = new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(0, 0.5, 0), radius: 0.5).Edges();
         Assert.Equal(2, edges.Count);
         Assert.True(Have3DCurves(edges));
     }
@@ -92,7 +92,7 @@ public class ConstrainedArcsTests
     {
         // An edge, a point and a radius: the point is moved after the edge
         var e1 = new Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        var edges = Edge.MakeConstrainedArcs(new Point3D(0, 0.5, 0), e1, radius: 0.5);
+        var edges = new ConstrainedArcs(new Point3D(0, 0.5, 0), e1, radius: 0.5).Edges();
         Assert.Single(edges);
         Assert.True(Have3DCurves(edges));
     }
@@ -101,7 +101,7 @@ public class ConstrainedArcsTests
     public void Tan2RadArcs5()
     {
         // No solution
-        var e = Assert.Throws<ModelingException>(() => Edge.MakeConstrainedArcs(new Point3D(0, 0, 0), new Point3D(10, 0, 0), radius: 2));
+        var e = Assert.Throws<ModelingException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(10, 0, 0), radius: 2).Edges());
         Assert.Contains("Unable to find a tangent arc", e.Message);
     }
 
@@ -111,7 +111,7 @@ public class ConstrainedArcsTests
         var c1 = new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(-20), lengthMode: LengthMode.Horizontal);
         var c2 = new Line(new Point3D(4, -2, 0), new Point3D(4, 2, 0));
         var c3CenterOn = new Line(new Point3D(3, -2, 0), new Point3D(3, 2, 0));
-        var edges = Edge.MakeConstrainedArcsCenteredOn(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), c3CenterOn);
+        var edges = ConstrainedArcs.CenteredOn(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), c3CenterOn).Edges();
         Assert.Single(edges);
         Assert.True(Have3DCurves(edges));
     }
@@ -119,7 +119,7 @@ public class ConstrainedArcsTests
     [Fact]
     public void Tan2CenterOn2()
     {
-        var edges = Edge.MakeConstrainedArcsCenteredOn(new Point3D(0, 3, 0), new Point3D(5, 0, 0), new Line(new Point3D(0, -5, 0), new Point3D(0, 5, 0)));
+        var edges = ConstrainedArcs.CenteredOn(new Point3D(0, 3, 0), new Point3D(5, 0, 0), new Line(new Point3D(0, -5, 0), new Point3D(0, 5, 0))).Edges();
         Assert.Single(edges);
         Assert.True(Have3DCurves(edges));
     }
@@ -127,7 +127,7 @@ public class ConstrainedArcsTests
     [Fact]
     public void Tan2CenterOn3()
     {
-        var edges = Edge.MakeConstrainedArcsCenteredOn(new Line(new Point3D(-5, 3, 0), new Point3D(5, 3, 0)), new Point3D(5, 0, 0), new Line(new Point3D(0, -5, 0), new Point3D(0, 5, 0)));
+        var edges = ConstrainedArcs.CenteredOn(new Line(new Point3D(-5, 3, 0), new Point3D(5, 3, 0)), new Point3D(5, 0, 0), new Line(new Point3D(0, -5, 0), new Point3D(0, 5, 0))).Edges();
         Assert.Single(edges);
         Assert.True(Have3DCurves(edges));
     }
@@ -135,7 +135,7 @@ public class ConstrainedArcsTests
     [Fact]
     public void Tan2CenterOn4()
     {
-        var edges = Edge.MakeConstrainedArcsCenteredOn(new Line(new Point3D(-5, 3, 0), new Point3D(5, 3, 0)), new Point3D(5, 0, 0), Axis3D.YAxis);
+        var edges = ConstrainedArcs.CenteredOn(new Line(new Point3D(-5, 3, 0), new Point3D(5, 3, 0)), new Point3D(5, 0, 0), Axis3D.YAxis).Edges();
         Assert.Single(edges);
         Assert.True(Have3DCurves(edges));
     }
@@ -143,8 +143,7 @@ public class ConstrainedArcsTests
     [Fact]
     public void Tan2CenterOn5()
     {
-        var e = Assert.Throws<ModelingException>(() => Edge.MakeConstrainedArcsCenteredOn(
-            new Line(new Point3D(-5, 3, 0), new Point3D(5, 3, 0)), new Line(new Point3D(-5, 0, 0), new Point3D(5, 0, 0)), new Line(new Point3D(-5, -1, 0), new Point3D(5, -1, 0))));
+        var e = Assert.Throws<ModelingException>(() => ConstrainedArcs.CenteredOn(new Line(new Point3D(-5, 3, 0), new Point3D(5, 3, 0)), new Line(new Point3D(-5, 0, 0), new Point3D(5, 0, 0)), new Line(new Point3D(-5, -1, 0), new Point3D(5, -1, 0))).Edges());
         Assert.Contains("Unable to find a tangent arc with center_on constraint", e.Message);
     }
 
@@ -154,7 +153,7 @@ public class ConstrainedArcsTests
         var l1 = new Line(new Point3D(0, 0, 0), new Point3D(5, 0, 0));
         var l2 = new Line(new Point3D(0, 0, 0), new Point3D(0, 5, 0));
         var l3 = new Line(new Point3D(20, 20, 0), new Point3D(22, 22, 0));
-        var e = Assert.Throws<ModelingException>(() => Edge.MakeConstrainedArcsCenteredOn(l1, l2, l3));
+        var e = Assert.Throws<ModelingException>(() => ConstrainedArcs.CenteredOn(l1, l2, l3).Edges());
         Assert.Contains("Unable to find a tangent arc with center_on constraint", e.Message);
     }
 
@@ -165,7 +164,7 @@ public class ConstrainedArcsTests
         var c1 = new Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0));
         var c2 = new Line(new Point3D(0, -10, 0), new Point3D(0, 10, 0));
         var centerOn = new Line(new Point3D(-10, 1, 0), new Point3D(10, 1, 0));
-        var arcs = Edge.MakeConstrainedArcsCenteredOn(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Both);
+        var arcs = ConstrainedArcs.CenteredOn(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Both).Edges();
         Assert.True(arcs.Count >= 2);
         Assert.True(Have3DCurves(arcs));
     }
@@ -176,8 +175,8 @@ public class ConstrainedArcsTests
         var c1 = new Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0));
         var c2 = new Line(new Point3D(0, -10, 0), new Point3D(0, 10, 0));
         var centerOn = new Line(new Point3D(3, -10, 0), new Point3D(3, 10, 0));
-        var shortArc = Edge.MakeConstrainedArcsCenteredOn(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Short);
-        var longArc = Edge.MakeConstrainedArcsCenteredOn(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Long);
+        var shortArc = ConstrainedArcs.CenteredOn(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Short).Edges();
+        var longArc = ConstrainedArcs.CenteredOn(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Long).Edges();
         Assert.Equal(2, shortArc.Count);
         Assert.Equal(2, longArc.Count);
         Assert.True(longArc[0].Length > shortArc[0].Length);
@@ -191,7 +190,7 @@ public class ConstrainedArcsTests
         var tinyFirst = new Line(new Point3D(0.0, 0.0, 0), new Point3D(0.01, 0.0, 0));
         var c2 = new Line(new Point3D(10.0, -10.0, 0), new Point3D(10.0, 10.0, 0));
         var centerOn = new Line(new Point3D(5.0, -10.0, 0), new Point3D(5.0, 10.0, 0));
-        Assert.Empty(Edge.MakeConstrainedArcsCenteredOn(new Tangent(tinyFirst, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Short));
+        Assert.Empty(ConstrainedArcs.CenteredOn(new Tangent(tinyFirst, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Short).Edges());
     }
 
     [Fact]
@@ -200,7 +199,7 @@ public class ConstrainedArcsTests
         // Through (0, 2), tangent to x = 10 and centred on y = 2: the tangency at y = 2 is outside the tiny segment
         var tinySecond = new Line(new Point3D(10.0, -0.005, 0), new Point3D(10.0, 0.005, 0));
         var centerOn = new Line(new Point3D(-10.0, 2.0, 0), new Point3D(10.0, 2.0, 0));
-        Assert.Empty(Edge.MakeConstrainedArcsCenteredOn(new Point3D(0.0, 2.0, 0), new Tangent(tinySecond, Tangency.Any), centerOn, Sagitta.Short));
+        Assert.Empty(ConstrainedArcs.CenteredOn(new Point3D(0.0, 2.0, 0), new Tangent(tinySecond, Tangency.Any), centerOn, Sagitta.Short).Edges());
     }
 
     [Fact]
@@ -209,7 +208,7 @@ public class ConstrainedArcsTests
         var c1 = new Line(new Point3D(-20, 0, 0), new Point3D(20, 0, 0));
         var c2 = new Line(new Point3D(0, -20, 0), new Point3D(0, 20, 0));
         var centerOn = new Line(new Point3D(-20, -2, 0), new Point3D(20, -2, 0));
-        var arcs = Edge.MakeConstrainedArcsCenteredOn(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Both);
+        var arcs = ConstrainedArcs.CenteredOn(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), centerOn, Sagitta.Both).Edges();
         Assert.True(arcs.Count >= 2);
         Assert.True(Have3DCurves(arcs));
     }
@@ -218,7 +217,7 @@ public class ConstrainedArcsTests
     public void TanCenterOn1()
     {
         var c5 = new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(60));
-        var tanCenter = Edge.MakeConstrainedArcs(new Tangent(c5, Tangency.Any), center: new Point3D(2, 1, 0));
+        var tanCenter = new ConstrainedArcs(new Tangent(c5, Tangency.Any), center: new Point3D(2, 1, 0)).Edges();
         Assert.Single(tanCenter);
         Assert.True(tanCenter[0].IsClosed);
         Assert.True(Have3DCurves(tanCenter));
@@ -227,7 +226,7 @@ public class ConstrainedArcsTests
     [Fact]
     public void TanCenterOn2()
     {
-        var tanCenter = Edge.MakeConstrainedArcs(Axis3D.XAxis, center: new Point3D(2, 1, 5));
+        var tanCenter = new ConstrainedArcs(Axis3D.XAxis, center: new Point3D(2, 1, 5)).Edges();
         Assert.Single(tanCenter);
         Assert.True(tanCenter[0].IsClosed);
         Assert.True(Have3DCurves(tanCenter));
@@ -237,7 +236,7 @@ public class ConstrainedArcsTests
     public void TanCenterOn3()
     {
         var l1 = new CenterArc(new Point3D(0, 0, 0), 1, Angle.FromDegrees(180), Angle.FromDegrees(5));
-        var tanCenter = Edge.MakeConstrainedArcs(l1, center: new Point3D(2, 0, 0));
+        var tanCenter = new ConstrainedArcs(l1, center: new Point3D(2, 0, 0)).Edges();
         Assert.Single(tanCenter);
         Assert.True(tanCenter[0].IsClosed);
         Assert.True(Have3DCurves(tanCenter));
@@ -246,12 +245,12 @@ public class ConstrainedArcsTests
     [Fact]
     public void PntCenter1()
     {
-        var pntCenter = Edge.MakeConstrainedArcs(new Point3D(-2.5, 1.5, 0), center: new Point3D(-2, 1, 0));
+        var pntCenter = new ConstrainedArcs(new Point3D(-2.5, 1.5, 0), center: new Point3D(-2, 1, 0)).Edges();
         Assert.Single(pntCenter);
         Assert.True(pntCenter[0].IsClosed);
         Assert.True(Have3DCurves(pntCenter));
 
-        pntCenter = Edge.MakeConstrainedArcs(new Point3D(-2.5, 1.5, 0), center: Vertex.Make(-2, 1, 0).Point);
+        pntCenter = new ConstrainedArcs(new Point3D(-2.5, 1.5, 0), center: global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(-2, 1, 0)).Point).Edges();
         Assert.Single(pntCenter);
         Assert.True(pntCenter[0].IsClosed);
     }
@@ -260,7 +259,7 @@ public class ConstrainedArcsTests
     public void TanCenArcsCenterEqualsPointReturnsEmpty()
     {
         // The centre on the point: a zero radius, so no circle
-        Assert.Empty(Edge.MakeConstrainedArcs(new Point3D(0, 0, 0), center: new Point3D(0, 0, 0)));
+        Assert.Empty(new ConstrainedArcs(new Point3D(0, 0, 0), center: new Point3D(0, 0, 0)).Edges());
     }
 
     [Fact]
@@ -268,7 +267,7 @@ public class ConstrainedArcsTests
     {
         var c1 = new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(-20), lengthMode: LengthMode.Horizontal);
         var c3CenterOn = new Line(new Point3D(3, -2, 0), new Point3D(3, 2, 0));
-        var tanRadOn = Edge.MakeConstrainedArcs(new Tangent(c1, Tangency.Any), radius: 1, centerOn: c3CenterOn);
+        var tanRadOn = new ConstrainedArcs(new Tangent(c1, Tangency.Any), radius: 1, centerOn: c3CenterOn).Edges();
         Assert.Single(tanRadOn);
         Assert.True(tanRadOn[0].IsClosed);
         Assert.True(Have3DCurves(tanRadOn));
@@ -278,7 +277,7 @@ public class ConstrainedArcsTests
     public void TanRadCenterOn2()
     {
         var c1 = new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(-20), lengthMode: LengthMode.Horizontal);
-        var tanRadOn = Edge.MakeConstrainedArcs(c1, radius: 1, centerOn: Axis3D.XAxis);
+        var tanRadOn = new ConstrainedArcs(c1, radius: 1, centerOn: Axis3D.XAxis).Edges();
         Assert.Single(tanRadOn);
         Assert.True(tanRadOn[0].IsClosed);
         Assert.True(Have3DCurves(tanRadOn));
@@ -289,14 +288,14 @@ public class ConstrainedArcsTests
     {
         // The centre on a point rather than a curve (Python passes a Face, a TypeError)
         var c1 = new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(-20), lengthMode: LengthMode.Horizontal);
-        Assert.Throws<ArgumentException>(() => Edge.MakeConstrainedArcs(c1, radius: 1, centerOn: new Point3D(0, 0, 0)));
+        Assert.Throws<ArgumentException>(() => new ConstrainedArcs(c1, radius: 1, centerOn: new Point3D(0, 0, 0)).Edges());
     }
 
     [Fact]
     public void TanRadCenterOn4()
     {
         var c1 = new Line(new Point3D(0, 10, 0), new Point3D(10, 10, 0));
-        Assert.Throws<ModelingException>(() => Edge.MakeConstrainedArcs(c1, radius: 1, centerOn: Axis3D.XAxis));
+        Assert.Throws<ModelingException>(() => new ConstrainedArcs(c1, radius: 1, centerOn: Axis3D.XAxis).Edges());
     }
 
     [Fact]
@@ -306,11 +305,11 @@ public class ConstrainedArcsTests
         var c5 = new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(60));
         var c6 = new PolarLine(new Point3D(0, 0, 0), 4, Angle.FromDegrees(40));
         var c7 = new CenterArc(new Point3D(0, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(90));
-        var tan3 = Edge.MakeConstrainedArcs(new Tangent(c5, Tangency.Any), new Tangent(c6, Tangency.Any), new Tangent(c7, Tangency.Any));
+        var tan3 = new ConstrainedArcs(new Tangent(c5, Tangency.Any), new Tangent(c6, Tangency.Any), new Tangent(c7, Tangency.Any)).Edges();
         Assert.Single(tan3);
         Assert.False(tan3[0].IsClosed);
 
-        var tan3b = Edge.MakeConstrainedArcs(c5, c6, c7, sagitta: Sagitta.Both);
+        var tan3b = new ConstrainedArcs(c5, c6, c7, sagitta: Sagitta.Both).Edges();
         Assert.Equal(2, tan3b.Count);
         Assert.True(Have3DCurves(tan3b));
     }
@@ -320,7 +319,7 @@ public class ConstrainedArcsTests
     {
         try
         {
-            Assert.Empty(Edge.MakeConstrainedArcs(new Line(new Point3D(0, 0, 0), new Point3D(0, 1, 0)), new Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), new Line(new Point3D(0, 0, 0), new Point3D(0, -1, 0))));
+            Assert.Empty(new ConstrainedArcs(new Line(new Point3D(0, 0, 0), new Point3D(0, 1, 0)), new Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), new Line(new Point3D(0, 0, 0), new Point3D(0, -1, 0))).Edges());
         }
         catch (InvalidOperationException e)
         {
@@ -334,7 +333,7 @@ public class ConstrainedArcsTests
         var l1 = new Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0));
         var l2 = new Line(new Point3D(0, 2, 0), new Point3D(10, 2, 0));
         var l3 = new Line(new Point3D(0, 5, 0), new Point3D(10, 5, 0));
-        var e = Assert.Throws<ModelingException>(() => Edge.MakeConstrainedArcs(l1, l2, l3));
+        var e = Assert.Throws<ModelingException>(() => new ConstrainedArcs(l1, l2, l3).Edges());
         Assert.Contains("Unable to find a circle tangent to all three objects", e.Message);
     }
 
@@ -344,7 +343,7 @@ public class ConstrainedArcsTests
         var l1 = new Line(new Point3D(-1, 0, 0), new Point3D(-1, 2, 0));
         var l2 = new Line(new Point3D(1, 0, 0), new Point3D(1, 2, 0));
         var l3 = new Line(new Point3D(-1, 0, 0), new Point3D(-0.75, 0, 0));
-        Assert.Empty(Edge.MakeConstrainedArcs(l1, l2, l3));
+        Assert.Empty(new ConstrainedArcs(l1, l2, l3).Edges());
     }
 
     [Fact]
@@ -357,7 +356,7 @@ public class ConstrainedArcsTests
         var c3 = new RadiusArc(c1.PositionAt(1), c2.PositionAt(1), 10);
         foreach (Edge el in new Edge[] { ln1, c3 })
         {
-            var tan3 = Edge.MakeConstrainedArcs(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), new Tangent(el, Tangency.Any), Sagitta.Short);
+            var tan3 = new ConstrainedArcs(new Tangent(c1, Tangency.Any), new Tangent(c2, Tangency.Any), new Tangent(el, Tangency.Any), Sagitta.Short).Edges();
             Assert.NotEmpty(el.Intersect(tan3[0]));
         }
     }
@@ -380,19 +379,19 @@ public class ConstrainedArcsTests
         double rLeft = 0.75, rRight = 1.0, rBottom = 6, rTop = 8;
         var conCircleLeft = new CenterArc(new Point3D(-2, 0, 0), rLeft, Angle.FromDegrees(0), Angle.FromDegrees(360));
         var conCircleRight = new CenterArc(new Point3D(2, 0, 0), rRight, Angle.FromDegrees(0), Angle.FromDegrees(360));
-        var eggBottom = Edge.MakeConstrainedArcs(new Tangent(conCircleRight, Tangency.Outside), new Tangent(conCircleLeft, Tangency.Outside), radius: rBottom)
+        var eggBottom = new ConstrainedArcs(new Tangent(conCircleRight, Tangency.Outside), new Tangent(conCircleLeft, Tangency.Outside), radius: rBottom).Edges()
             .OrderBy(Axis3D.YAxis)[0];
-        var eggTop = Edge.MakeConstrainedArcs(new Tangent(conCircleRight, Tangency.Enclosing), new Tangent(conCircleLeft, Tangency.Enclosing), radius: rTop)
+        var eggTop = new ConstrainedArcs(new Tangent(conCircleRight, Tangency.Enclosing), new Tangent(conCircleLeft, Tangency.Enclosing), radius: rTop).Edges()
             .OrderBy(Axis3D.YAxis)[^1];
         var eggRight = new ThreePointArc(eggBottom.Vertices().OrderBy(Axis3D.XAxis)[^1].Point, conCircleRight.PositionAt(0),
                                          eggTop.Vertices().OrderBy(Axis3D.XAxis)[^1].Point);
         var eggLeft = new ThreePointArc(eggBottom.Vertices().OrderBy(Axis3D.XAxis)[0].Point, conCircleLeft.PositionAt(0.5),
                                         eggTop.Vertices().OrderBy(Axis3D.XAxis)[0].Point);
 
-        var eggPlant = Wire.Make([eggLeft, eggTop, eggRight, eggBottom]);
+        var eggPlant = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([eggLeft, eggTop, eggRight, eggBottom]).Value;
         Assert.True(eggPlant.IsClosed);
         var edges = eggPlant.Edges().OrderBy(eggPlant);
-        Assert.Equal(4, Enumerable.Range(0, 4).Count(i => !Vertex.CommonVertex(edges[i], edges[(i + 1) % 4]).IsEmpty));
+        Assert.Equal(4, Enumerable.Range(0, 4).Count(i => !(edges[i].FindCommonVertex(edges[(i + 1) % 4]) ?? default).IsEmpty));
 
         // C1 continuity
         Assert.All(Enumerable.Range(0, 4), i => Assert.True(((edges[i]).TangentAt(1) - (edges[(i + 1) % 4]).TangentAt(0)).Magnitude < Constants.Tolerance));
@@ -402,7 +401,7 @@ public class ConstrainedArcsTests
     [Fact]
     public void HigherLevelConstrainedArcs()
     {
-        var unitCircle = Edge.MakeCircle(1.0, Frame3D.XY);
+        var unitCircle = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1.0)).Value;
         var lines = new ConstrainedArcs(unitCircle, Axis3D.YAxis, radius: 1);
         Assert.Equal(4, lines.Edges().Count);
 
@@ -418,7 +417,7 @@ public class ConstrainedArcsTests
 
 public class ConstrainedLinesTests
 {
-    private static Edge UnitCircle() => Edge.MakeCircle(1.0, Frame3D.XY);
+    private static Edge UnitCircle() => global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1.0)).Value;
 
     [Fact]
     public void EdgeFromLine()
@@ -545,7 +544,7 @@ public class ConstrainedLinesTests
     public void MakeConstrainedLines0()
     {
         var unitCircle = UnitCircle();
-        var lines = Edge.MakeConstrainedLines(unitCircle, unitCircle.Translated(new Vector3D(3, 0, 0)));
+        var lines = new ConstrainedLines(unitCircle, unitCircle.Translated(new Vector3D(3, 0, 0))).Edges();
         Assert.Equal(4, lines.Count);
         Assert.All(lines, ln => Assert.True(unitCircle.DistanceTo(ln) < 1e-6));
         Assert.True(ConstrainedArcsTests.Have3DCurves(lines));
@@ -555,7 +554,7 @@ public class ConstrainedLinesTests
     public void MakeConstrainedLines1()
     {
         var unitCircle = UnitCircle();
-        var lines = Edge.MakeConstrainedLines(unitCircle, new Point3D(3, 0, 0));
+        var lines = new ConstrainedLines(unitCircle, new Point3D(3, 0, 0)).Edges();
         Assert.Equal(2, lines.Count);
         Assert.All(lines, ln => Assert.True(unitCircle.DistanceTo(ln) < 1e-6));
         Assert.True(ConstrainedArcsTests.Have3DCurves(lines));
@@ -565,7 +564,7 @@ public class ConstrainedLinesTests
     public void MakeConstrainedLines3()
     {
         var unitCircle = UnitCircle();
-        var lines = Edge.MakeConstrainedLines(unitCircle, Axis3D.XAxis, angle: Angle.FromDegrees(30));
+        var lines = new ConstrainedLines(unitCircle, Axis3D.XAxis, angle: Angle.FromDegrees(30)).Edges();
         Assert.Equal(2, lines.Count);
         foreach (var ln in lines)
         {
@@ -579,7 +578,7 @@ public class ConstrainedLinesTests
     public void MakeConstrainedLines4()
     {
         var unitCircle = UnitCircle();
-        var lines = Edge.MakeConstrainedLines(unitCircle, Axis3D.YAxis, angle: Angle.FromDegrees(30));
+        var lines = new ConstrainedLines(unitCircle, Axis3D.YAxis, angle: Angle.FromDegrees(30)).Edges();
         Assert.Equal(2, lines.Count);
         foreach (var ln in lines)
         {
@@ -593,7 +592,7 @@ public class ConstrainedLinesTests
     public void MakeConstrainedLines5()
     {
         var unitCircle = UnitCircle();
-        var lines = Edge.MakeConstrainedLines(new Tangent(unitCircle, Tangency.Enclosing), Axis3D.YAxis, angle: Angle.FromDegrees(30));
+        var lines = new ConstrainedLines(new Tangent(unitCircle, Tangency.Enclosing), Axis3D.YAxis, angle: Angle.FromDegrees(30)).Edges();
         Assert.Single(lines);
         Assert.All(lines, ln => Assert.True(unitCircle.DistanceTo(ln) < 1e-6));
         Assert.True(ConstrainedArcsTests.Have3DCurves(lines));
@@ -603,7 +602,7 @@ public class ConstrainedLinesTests
     public void MakeConstrainedLines6()
     {
         var unitCircle = UnitCircle();
-        var lines = Edge.MakeConstrainedLines(new Tangent(unitCircle, Tangency.Enclosing), Axis3D.YAxis, direction: new Vector3D(1, 1, 0));
+        var lines = new ConstrainedLines(new Tangent(unitCircle, Tangency.Enclosing), Axis3D.YAxis, direction: new Vector3D(1, 1, 0)).Edges();
         Assert.Single(lines);
         Assert.All(lines, ln => Assert.True(unitCircle.DistanceTo(ln) < 1e-6));
         Assert.True(ConstrainedArcsTests.Have3DCurves(lines));
@@ -612,7 +611,7 @@ public class ConstrainedLinesTests
     [Fact]
     public void MakeConstrainedLinesRaises()
     {
-        var e = Assert.Throws<ModelingException>(() => Edge.MakeConstrainedLines(Axis3D.XAxis, Axis3D.YAxis));
+        var e = Assert.Throws<ModelingException>(() => new ConstrainedLines(Axis3D.XAxis, Axis3D.YAxis).Edges());
         Assert.Contains("Unable to find common tangent line(s)", e.Message);
     }
 
