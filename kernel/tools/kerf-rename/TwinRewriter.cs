@@ -186,11 +186,17 @@ internal static class TwinRewriter
                     return known;
                 }
 
+                // A name reached through an alias (a global using Selector = …;, as Swarf's tests have) or declared in
+                // the file's own namespace or one enclosing it is found before any namespace a using imports: it can't
+                // be made ambiguous (SWA's ThreadCarryTests, re-run 9 December 2026)
+                string fileNamespace = root.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().FirstOrDefault()?.Name.ToString() ?? "";
                 usedTypes ??= root.DescendantNodes().OfType<IdentifierNameSyntax>()
                     .Where(n => n.Parent is not QualifiedNameSyntax q || q.Left == n)
+                    .Where(n => model.GetAliasInfo(n, ct) is null)
                     .Select(n => model.GetSymbolInfo(n, ct).Symbol as INamedTypeSymbol)
                     .Where(t => t is not null)
                     .Select(t => (t!.Name, t.ContainingNamespace?.ToDisplayString() ?? ""))
+                    .Where(u => u.Item2.Length > 0 && fileNamespace != u.Item2 && !fileNamespace.StartsWith(u.Item2 + ".", StringComparison.Ordinal))
                     .ToHashSet();
                 INamespaceSymbol? target = model.Compilation.GlobalNamespace;
                 foreach (string part in ns.Split('.'))
