@@ -1071,6 +1071,60 @@ internal partial class PWalking
             } // 009 end processing line (else if myIntersectionOn2S.IsDone())
         } // 010 end if first departure point allows marching  while (!Arrive)
 
+        // Kerf: a walk stopped by the bound on its points that went round a closed line again and again is cut to its first
+        // round, closed (decision 51003, placeholder)
+        if (rejectIndex >= rejectIndexMAX && !_close)
+        {
+            CutToFirstRound();
+        }
         _done = true;
+    }
+
+    /// <summary>
+    /// Kerf: where the line comes back to its first point, within its longest step, after going more than four of them away,
+    /// it is cut there and closed on its first point, as the walk closes a line it sees close (decision 51003, placeholder).
+    /// OCCT's walk closes a line where it comes back within 1e-7 of its first point or the parameters say so (TestArret); along
+    /// the closed line where two B-spline sides of lofts of 12 sections 0.5 apart cross, 45.6 long, neither happened, and the
+    /// walk went round 47.7 times, to its bound of 250,000 points: a line 2,175.7 long, its curve 17,952 poles, which every step
+    /// after it measured and projected on at its resolution of 1e-18, for 100 s each time the Boolean was made.
+    /// </summary>
+    private void CutToFirstRound()
+    {
+        int count = _line.PointCount;
+        if (count < 4)
+        {
+            return;
+        }
+        Point3D first = _line.Value(1).Value();
+        double longest = 0.0;
+        for (int i = 2; i <= count; i++)
+        {
+            longest = Math.Max(longest, _line.Value(i).Value().DistanceTo(_line.Value(i - 1).Value()));
+        }
+        bool away = false;
+        for (int i = 2; i <= count; i++)
+        {
+            double d = _line.Value(i).Value().DistanceTo(first);
+            if (!away)
+            {
+                away = d > 4.0 * longest;
+                continue;
+            }
+            if (d > longest)
+            {
+                continue;
+            }
+            // The nearest point of this pass, and the line cut before it, closed on the first point
+            while (i < count && _line.Value(i + 1).Value().DistanceTo(first) < d)
+            {
+                i++;
+                d = _line.Value(i).Value().DistanceTo(first);
+            }
+            _ = _line.Split(i);
+            _tangentIdx = Math.Min(_tangentIdx, _line.PointCount);
+            AddAPoint(_line.Value(1));
+            _close = true;
+            return;
+        }
     }
 }
