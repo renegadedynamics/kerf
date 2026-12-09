@@ -27,7 +27,7 @@
 # (r1-lane.sh, ang-lane.sh and their hand work done). Kerf's members are metadata there, so step 1's renames (LocationAt
 # as PlacementAt, sketch.Plane as sketch.Frame) break the calls against the packages before R2, and rewrite-twins, bound
 # after them, missed what those calls touched (SWA, 9 December 2026: 10 Swarf sites); rewrite-twins runs first, on the
-# tree that builds, and apply-tsv after it (it binds a broken call by its candidates).
+# tree that builds, and apply-tsv after it (it binds a broken call by its candidates). There it renames NEAR's rows too.
 # Then merge R2 as the README's "A lane, Swarf or Bento before R2" says: three ways, against the merge-base rewritten by this
 # same script, leaving out what R2 deleted; build with warnings as errors; and do the hand work both reports list, above all
 # every equality on the merged types (rounded before, exact after: IsNear is the tolerant test, PlacementComparer.Rounded keeps
@@ -67,7 +67,13 @@ git -C "$kerf" show "$r2:docs/name-map/renames/0.11.0-twins.tsv" > "$out/twins.t
 { printf 'kind\told\tnew\tnote\n'
   git -C "$kerf" show "$r2:docs/name-map/renames/0.11.0.tsv" | awk -F'\t' '$4 ~ / R2$/ && $3 != "(remove)" && $2 !~ /IsSkew|WithOrientation|ShapeExtensions.Location$/ &&
     ($1=="type" || $1=="member" || $1=="parameter")'; } > "$out/r2-renames.tsv"
-echo "R2's rename rows: $(($(wc -l < "$out/r2-renames.tsv") - 1))"
+if [ "$solution" != Kerf.slnx ]; then
+  # NEAR's renames too (IsEqual as IsNear, decision 53001): another repository builds next on the packages after R2, A1b-K
+  # and NEAR, and r1-lane.sh left them out (R1's packages have no IsNear)
+  git -C "$kerf" show "$r2:docs/name-map/renames/0.11.0.tsv" | tr -d '\r' \
+    | awk -F'\t' '$4 ~ /^\[NEAR\]/ && ($1=="member" || $1=="parameter")' >> "$out/r2-renames.tsv"
+fi
+echo "Rename rows: $(($(wc -l < "$out/r2-renames.tsv") - 1))"
 
 # The tool from R2's branch (it has rewrite-twins), with the props it builds by
 tool="$out/kerf-rename-src"; rm -rf "$tool"; mkdir -p "$tool"
@@ -86,6 +92,6 @@ if [ "$solution" = Kerf.slnx ]; then
 else
   run dotnet "$dll" rewrite-twins --solution "$solution" --table "$out/twins.tsv" $dry --report "$out/twins-report.txt"
   run dotnet "$dll" apply-tsv --solution "$solution" --tsv "$out/r2-renames.tsv" --map "$out/r2.map" \
-    --assembly Kerf.Modeling --assembly Kerf.Sketching $dry --report "$out/renames-report.txt"
+    --assembly Kerf.Kernel.Foundation --assembly Kerf.Modeling --assembly Kerf.Sketching $dry --report "$out/renames-report.txt"
 fi
 echo "Reports: $out/renames-report.txt (with r2.resolution.txt) and $out/twins-report.txt (hand work at the end)"

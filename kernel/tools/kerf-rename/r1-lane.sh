@@ -15,7 +15,8 @@
 #
 # The 0.11.0 lanes run in this order, each on a tree that builds on the packages of the unit before it (README, "Another
 # repository: the order"): R1, ANG, R2, A1b-K, D3. A table read from a later commit holds the later units' rows too: this
-# lane applies R1's alone (not the rows marked ANG, R2 or D3, which their lanes apply).
+# lane applies R1's alone (not the rows marked ANG, R2 or D3, which their lanes apply, nor NEAR's: its IsNear came after
+# R2, so r2-lane.sh renames NEAR's rows in another repository, which builds on the packages after R2 and NEAR next).
 #
 # Another repository takes Kerf as packages, so R1's diagnostic rows (codes moved to their areas' holders, which the
 # packages from before R1 don't have) stay unresolved here: build on R1's packages, then run r1-diagnostics.py with the
@@ -54,8 +55,9 @@ export DOTNET_GCHeapHardLimit=${DOTNET_GCHeapHardLimit:-0x180000000}
 export MSBUILDDISABLENODEREUSE=1                                       # no build server left behind
 run() { slot || { echo "No slot free: stopping"; exit 1; }; "$@"; }
 
-# R1's rows: not the later units', which their lanes apply in their turn (ANG's wrap-angles, R2's and D3's tables)
-git -C "$kerf" show "$r1:docs/name-map/renames/0.11.0.tsv" | tr -d '\r' | awk -F'\t' '$4 !~ /ANG|R2$|D3$/' > "$out/0.11.0.tsv"
+# R1's rows: not the later units', which their lanes apply in their turn (ANG's wrap-angles, R2's and D3's tables, and
+# NEAR's renames with R2's)
+git -C "$kerf" show "$r1:docs/name-map/renames/0.11.0.tsv" | tr -d '\r' | awk -F'\t' '$4 !~ /ANG|R2$|D3$|\[NEAR\]/' > "$out/0.11.0.tsv"
 
 if [ "$kerf" = "$top" ] && [ "$solution" = Kerf.slnx ]; then
   # R1 renamed the internal exchange status bridge (Kerf.Engine.Foundation.ExchangeDiagnostics) to
