@@ -191,8 +191,19 @@ public static class BooleanVolumes
         }
         var outcome = new Measure();
         outcome.Add(result);
-        // Its classifiers are destroyed when it's done, so their extrema's nodes go back to the budget at once (decision 7704)
-        using var shared = new Shared(arguments, tools, result, remade);
+        // Its classifiers are destroyed when it's done, so their extrema's nodes go back to the budget at once (decision 7704);
+        // what it built for its faces goes on to the operation's next check only where it was done to the end (decision 56201,
+        // placeholder)
+        using var shared = new Shared(arguments, tools, result, remade, BooleanChecks.ForACheck());
+        Diagnostic? verdict = Judging(rule, arguments, tools, result, fuzzyValue, outcome, shared);
+        shared.Done();
+        return verdict;
+    }
+
+    // What Judged decides once it has measured the result, with what the check learns of its shapes
+    private static Diagnostic? Judging(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
+                                       Measure outcome, Shared shared)
+    {
         // A common that made nothing breaks no rule of volume, so nothing need be measured: only a point in both can prove it wrong
         if (rule == BooleanKind.Intersect && outcome.Count == 0)
         {
@@ -552,6 +563,8 @@ public static class BooleanVolumes
                 }
                 catch (Exception failed)
                 {
+                    // What a face's classifier made before it failed may be part made: not handed on (decision 56201, placeholder)
+                    shared.Fail();
                     points.Add((default, isArgument, failed));
                     pointSides.Add(other);
                     pointHeld.Add(false);
@@ -1276,6 +1289,7 @@ public static class BooleanVolumes
             }
             catch (Exception e)
             {
+                shared.Fail();
                 sides[k] = (Containment.Unknown, Containment.Unknown, e);
             }
             finally
@@ -1976,10 +1990,22 @@ public static class BooleanVolumes
     // would. Held by the check and dropped with it, nothing kept after (the owner's ruling for the bottle lane). One thread's:
     // the check asks its 2D classifiers on its own thread, and another thread asking is given a new one of its own, unshared,
     // which answers as the shared one would
-    internal sealed class FaceClassifiers
+    // Kerf (decision 56201, placeholder): inside an operation's scope (BooleanChecks) a check is given the operation's work, and
+    // a face's classifier an earlier check of the operation handed on is taken from it before one is made; those that may be
+    // handed on go back to it when the check ends cleanly
+    internal sealed class FaceClassifiers(CheckWork? work = null)
     {
         private readonly Dictionary<Shape, FaceClassifier2D> _byFace = new(EqualityComparer<Shape>.Default);
         private readonly int _thread = Environment.CurrentManagedThreadId;
+
+        // Of those, the ones that may be handed on: taken from the operation's work, or made for a frozen face
+        private Dictionary<Shape, FaceClassifier2D>? _keepable;
+
+        // The classifiers taken from an operation's work on this thread, for the tests
+        [ThreadStatic]
+        internal static int s_taken;
+
+        public Dictionary<Shape, FaceClassifier2D> Keepable => _keepable ?? new(EqualityComparer<Shape>.Default);
 
         // The classifiers made, and those given again, on this thread, for the tests
         [ThreadStatic]
@@ -1999,9 +2025,24 @@ public static class BooleanVolumes
                 s_shared++;
                 return kept;
             }
-            s_made++;
-            var made = new FaceClassifier2D(face, Tolerances.Linear);
+            FaceClassifier2D made;
+            if (work?.Take2D(face) is { } taken)
+            {
+                s_taken++;
+                made = taken;
+            }
+            else
+            {
+                s_made++;
+                made = new FaceClassifier2D(face, Tolerances.Linear);
+                if (work is null || !CheckWork.Keepable(face))
+                {
+                    _byFace[face] = made;
+                    return made;
+                }
+            }
             _byFace[face] = made;
+            (_keepable ??= new(EqualityComparer<Shape>.Default))[face] = made;
             return made;
         }
     }
@@ -2009,7 +2050,7 @@ public static class BooleanVolumes
     // What one check has learnt of its shapes, each part made when a question first needs it and kept for the questions after
     // (unit 13K): a classifier fills its trees on its first point, about 3 ms on the door, and validating an input is a check of
     // the whole shape, so a check asking several questions of one input and one tool makes each once. One check's, on its thread
-    private sealed class Shared(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, bool remade) : IDisposable
+    private sealed class Shared(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, bool remade, CheckWork? work) : IDisposable
     {
         // The classifiers made, destroyed when the check is done with them: their explorers give back the nodes of the extrema
         // they kept at once, rather than when collected, so the next check's have the room (review 2 of lane P10, R2-3)
@@ -2022,7 +2063,26 @@ public static class BooleanVolumes
             {
                 tool.Destroy();
             }
+            // Kerf (decision 56201, placeholder): what it built for its faces, to the operation's next check, where the check ran
+            // to its end, no classification failed, nothing was reported to the scopes an operation warns from meanwhile, and
+            // the settings are still those the work was made under
+            if (_work is { } work && _done && !_failed && !_intersectors.Failed && ScopeReports.Count == _reports && work.Fits())
+            {
+                work.Keep(_intersectors.Keepable, FaceClassifiers.Keepable);
+            }
         }
+
+        // Kerf (decision 56201, placeholder): the work of the operation the check is made in (BooleanChecks), where it fits; the
+        // reports made before the check; whether the check ran to its end, and whether a classification failed in it
+        private readonly CheckWork? _work = work;
+        private readonly long _reports = ScopeReports.Count;
+        private bool _done, _failed;
+
+        // The check ran to its end: what it built may be handed on
+        public void Done() => _done = true;
+
+        // A classification failed, and what it made on the way may be part made: nothing is handed on
+        public void Fail() => _failed = true;
 
         private Classified? _argument, _tool, _result;
         private ResultBoundary? _boundary;
@@ -2050,9 +2110,9 @@ public static class BooleanVolumes
 
         // Kerf (decisions 47001 and 47002): the faces' intersectors its classifiers share, and its faces' 2D classifiers, made
         // as they're asked and dropped with the check
-        private readonly FaceIntersectors _intersectors = new();
+        private readonly FaceIntersectors _intersectors = new(work);
 
-        public FaceClassifiers FaceClassifiers { get; } = new();
+        public FaceClassifiers FaceClassifiers { get; } = new(work);
 
         // The result's own largest tolerance: what a point must be clear of to be judged against it, and, where its inputs don't
         // explain it, what makes the check refuse as unable to tell (decisions 1924, 2822)
@@ -2218,7 +2278,15 @@ public static class BooleanVolumes
         {
             lock (intersectors.Gate)
             {
-                return BooleanVolumes.StateOf(_classifier ??= new SolidClassifier(shape, intersectors), point);
+                try
+                {
+                    return BooleanVolumes.StateOf(_classifier ??= new SolidClassifier(shape, intersectors), point);
+                }
+                catch (Exception) when (intersectors.Fail())
+                {
+                    // Never: the filter marks the intersectors and lets the exception go on (decision 56201, placeholder)
+                    throw;
+                }
             }
         }
 

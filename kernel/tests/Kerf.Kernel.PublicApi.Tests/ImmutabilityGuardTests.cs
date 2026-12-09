@@ -15,6 +15,10 @@ public class ImmutabilityGuardTests
     /// <summary>What the guard finds and is accepted, by key (<c>Type.Member</c>), each with the reason.</summary>
     private static readonly Dictionary<string, string> Accepted = new()
     {
+        ["Kerf.Booleans.BooleanChecks.s_work"] =
+            "Private and [ThreadStatic]: the operation's scope open on this thread, whose checks hand each other their faces' work "
+            + "(decision 56201, placeholder); set by Share and cleared when the scope ends. No result reads or holds it, and every "
+            + "result is the same, to the bit, with it or without it.",
         ["Kerf.Booleans.BooleanVolumes.s_pointsAsked"] =
             "Internal and [ThreadStatic]: the points this thread's checks have classified, read by the tests that hold the checks' "
             + "cost down (unit 13A). Nothing reads it to decide a result.",
