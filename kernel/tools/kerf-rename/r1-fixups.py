@@ -24,7 +24,9 @@ def main():
         print('usage: r1-fixups.py <0.11.0.tsv> <root>', file=sys.stderr)
         return 2
     rules = []
-    receiver = r'((?:[\w\]\)]|\?\.)+(?:\[[^\]]*\])?)'
+    # A receiver: names, calls without arguments and indexers, joined by . or ?. (x.f, faces[0], a?.Face())
+    part = r'\w+(?:\(\))?(?:\[[^\]]*\])?'
+    receiver = r'(?<![\w.])(' + part + r'(?:\??\.' + part + r')*)'
     rules.append((re.compile(receiver + r'\.TryGetPlane\s+is\s+null\b'), r'!\1.TryGetPlane(out _)'))
     rules.append((re.compile(receiver + r'\.TryGetPlane\s+is\s+not\s+null\b'), r'\1.TryGetPlane(out _)'))
     rules.append((re.compile(receiver + r'\.TryGetPlane\s+is\s+(?:\{\s*\}|Plane|Frame3D)\s+(\w+)'), r'\1.TryGetPlane(out var \2)'))

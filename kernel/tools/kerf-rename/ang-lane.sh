@@ -26,7 +26,7 @@
 # (it binds a broken call by its candidates). No --internal-callers there.
 # Then merge ANG as the README's "A lane branched before ANG" says: each file the lane changed three ways, its base the
 # merge-base of the lane and ANG; build with warnings as errors; what's left is hand work the wrap report lists (a
-# default or null given for an angle, a compound assignment, a name an Angle captures, and every
+# default or null given for an angle, a compound assignment, and every
 # ConstrainedSketch.WithValue(id, number), refused at run time if the constraint is an angle's).
 #
 # DRY_RUN=1 reports what would change and writes nothing. SLOT (default the machine's slot.sh, when it exists) is sourced
@@ -87,7 +87,7 @@ echo "Reports: $out/rename-report.txt and $out/wrap-report.txt (hand work at the
 if [ "$solution" != Kerf.slnx ]; then
   cat <<EOF
 Then, on ANG's packages: build, and do the hand work the wrap report lists and ANG's PR body's "For another repository"
-(SketchConstraint.Value and SketchMeasure as Distance or Angle; Angle written in full where a member called Angle captures
-the name; every angle in exported code as Angle.FromDegrees(…): old-strings.py can't see those).
+(SketchConstraint.Value and SketchMeasure as Distance or Angle; every angle in exported code as Angle.FromDegrees(…):
+old-strings.py can't see those).
 EOF
 fi

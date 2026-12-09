@@ -159,7 +159,7 @@ internal static class AngleWrapper
                 needsAngle.Add(declaration.SpanStart);
                 if (declaration.Default is null || (parameter.HasExplicitDefaultValue && parameter.ExplicitDefaultValue is double d && d == 0 && !double.IsNegative(d)))
                 {
-                    edits.Add(new Edit(declaration.Type.SpanStart, declaration.Type.Span.Length, nullableBefore ? "Angle?" : "Angle", 0));
+                    edits.Add(new Edit(declaration.Type.SpanStart, declaration.Type.Span.Length, AngleAt(model, declaration.SpanStart) + (nullableBefore ? "?" : ""), 0));
                     if (declaration.Default is not null)
                     {
                         edits.Add(new Edit(declaration.Default.Value.SpanStart, declaration.Default.Value.Span.Length, "default", 0));
@@ -322,12 +322,12 @@ internal static class AngleWrapper
                 // x * DegToRad given in radians: Angle.FromDegrees(x) is the same multiplication
                 if (!row.Degrees && inner is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.MultiplyExpression } times && IsFactor(times.Right, toRadians: true))
                 {
-                    edits.Add(new Edit(expression.SpanStart, inner.SpanStart - expression.SpanStart, "Angle.FromDegrees(", -1000 - expression.Span.Length));
+                    edits.Add(new Edit(expression.SpanStart, inner.SpanStart - expression.SpanStart, AngleAt(model, expression.SpanStart) + ".FromDegrees(", -1000 - expression.Span.Length));
                     edits.Add(new Edit(times.Left.Span.End, expression.Span.End - times.Left.Span.End, ")", 1000 - expression.Span.Length));
                     return;
                 }
 
-                string factory = row.Degrees ? "Angle.FromDegrees(" : "Angle.FromRadians(";
+                string factory = AngleAt(model, expression.SpanStart) + (row.Degrees ? ".FromDegrees(" : ".FromRadians(");
                 edits.Add(new Edit(expression.SpanStart, 0, factory, -1000 - expression.Span.Length));
                 edits.Add(new Edit(expression.Span.End, 0, ")", 1000 + expression.Span.Length));
             }
@@ -459,6 +459,25 @@ internal static class AngleWrapper
     private static bool IsDeclarationOrNameOf(SimpleNameSyntax name)
         => name.Parent is NameColonSyntax or NameEqualsSyntax
            || name.Ancestors().Any(a => a is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "nameof" } } or XmlCrefAttributeSyntax);
+
+    // How Kerf.Geometry's Angle is written here: in full where the simple name means something else at that point (a
+    // member, local or parameter called Angle, or another type of the name: SWA's SketchDerived.cs, where a string
+    // property Angle captured Angle.FromDegrees), else Angle.
+    private static string AngleAt(SemanticModel model, int position)
+        => model.LookupSymbols(position, name: "Angle").Any(s => !IsKerfAngle(s switch
+            {
+                INamedTypeSymbol type => type,
+                IPropertySymbol property => property.Type,   // Color Color: a member Angle of type Angle still finds the type
+                IFieldSymbol field => field.Type,
+                ILocalSymbol local => local.Type,
+                IParameterSymbol parameter => parameter.Type,
+                _ => null,
+            }))
+            ? "Kerf.Geometry.Angle"
+            : "Angle";
+
+    private static bool IsKerfAngle(ITypeSymbol? type)
+        => type is INamedTypeSymbol { Name: "Angle", ContainingNamespace: { } ns } && ns.ToDisplayString() == "Kerf.Geometry";
 
     // Whether Kerf.Geometry's Angle needs no using here: the type is in scope (a tree with ANG), or the namespace is (a
     // tree before ANG, where the type doesn't exist yet): imported by the file, its namespace or a global using, or the

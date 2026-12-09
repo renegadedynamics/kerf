@@ -19,7 +19,7 @@
 # R2, so r2-lane.sh renames NEAR's rows in another repository, which builds on the packages after R2 and NEAR next).
 #
 # Another repository takes Kerf as packages, so R1's diagnostic rows (codes moved to their areas' holders, which the
-# packages from before R1 don't have) stay unresolved here: build on R1's packages, then run r1-diagnostics.py with the
+# packages from before R1 don't have) stay unresolved here: build on R1's packages, then run r1-build-fixes.py with the
 # build's output. The lane also lists, in the report folder, what no build sees: diagnostic codes compared as strings
 # (codes.txt; old-strings.py codes) and C# held in string literals (strings.txt; old-strings.py names).
 #
@@ -123,7 +123,8 @@ if [ "$solution" != Kerf.slnx ]; then
   python "$k/old-strings.py" names "$scripts/docs/name-map/renames" . > "$out/strings.txt"
   cat <<EOF
 Then, on R1's packages (the README's "Another repository"):
-  1. Build, and give the build's output to: python $k/r1-diagnostics.py $out/0.11.0.tsv <build log>; build again
+  1. Build, and give the build's output to: python $k/r1-build-fixes.py $out/0.11.0.tsv <build log>; build again, and
+     again while it rewrites lines (diagnostic codes moved to their holders, AsShape(), Center(), the merged records)
   2. python $k/r1-fixups.py $out/0.11.0.tsv .   (IsPlanar's tests as TryGetPlane, a moved nested type's old qualifier)
   3. Codes compared as strings: read $out/codes.txt, then python $k/old-strings.py codes $out/0.11.0.tsv . --apply
      rewrites the literals that are exactly an old code; the rest are by hand
