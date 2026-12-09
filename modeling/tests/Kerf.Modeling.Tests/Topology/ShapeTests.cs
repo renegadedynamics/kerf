@@ -159,7 +159,8 @@ public class ShapeTests
         var spine = ShapeFactory.Line(new Point3D(0, -2, 0), new Point3D(0, 2, 0)).Value;
         double[] sizes = [1, 2, 2, 1], twists = [10, 0, 0, -10], positions = [0, 0.33, 0.66, 1];
         var sections = Enumerable.Range(0, 4)
-            .Select(i => Placement.FromFrame(spine.PlacementAt(positions[i]).Frame) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(twists[i])) * Wire.MakeRect(sizes[i], sizes[i]))
+            .Select(i => Placement.FromFrame(spine.PlacementAt(positions[i]).Frame) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(twists[i]))
+                         * ShapeFactory.Polygon([new Point3D(sizes[i] / 2, sizes[i] / 2, 0), new Point3D(sizes[i] / 2, sizes[i] / -2, 0), new Point3D(sizes[i] / -2, sizes[i] / -2, 0), new Point3D(sizes[i] / -2, sizes[i] / 2, 0)], closed: true).Value)
             .ToList();
         var solid = (Solid)Sweeps.Loft([.. sections.Select(shape => ((IShape)shape).AsShape())]).Value.Shape;
         var edge = solid.Edges().GroupByValue(e => e.Length, digits: 6).Last().OrderBy(Axis3D.XAxis)[^2..].OrderBy(Axis3D.ZAxis).Last();
@@ -199,7 +200,7 @@ public class ShapeTests
     public void SplitByShell()
     {
         var box = Primitives.Box(5, 5, 1).Value.Shape;
-        var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 4 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 4 / 2, 0))], closed: true).Value;
+        var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
         var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
         var split = box.Split(toolShell, Keep.Top);
         const double innerVol = 2 * 2;
@@ -219,7 +220,7 @@ public class ShapeTests
     public void SplitEdgeByShell()
     {
         var edge = ShapeFactory.Line(new Point3D(-5, 0, 0), new Point3D(5, 0, 0)).Value;
-        var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 4 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 4 / 2, 0))], closed: true).Value;
+        var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
         var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
         var top = edge.Split(toolShell, Keep.Top);
         Assert.Equal(2, top.Count);
@@ -429,7 +430,7 @@ public class ShapeTests
     {
         var v = ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.SingleVertex();
         Check.Is<Vertex>(v);
-        var e = Assert.Throws<InvalidOperationException>(() => ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value.SingleVertex());
+        var e = Assert.Throws<InvalidOperationException>(() => ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value.SingleVertex());
         Assert.Contains("Expected exactly one vertex", e.Message);
     }
 
@@ -438,7 +439,7 @@ public class ShapeTests
     {
         var edge = ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.SingleEdge();
         Check.Is<Edge>(edge);
-        var e = Assert.Throws<InvalidOperationException>(() => ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value.SingleEdge());
+        var e = Assert.Throws<InvalidOperationException>(() => ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value.SingleEdge());
         Assert.Contains("Expected exactly one edge", e.Message);
     }
 
@@ -505,10 +506,10 @@ public class ShapeTests
         // oriented
         var path = ShapeFactory.Polygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], closed: false).Value;
         var start = Frame3D.At(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0));
-        Assert.True(Failures.Try(() => (Shape)Solid.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-40 * 0.5, 40 * 0.5)), checkResult: true).Value, path, transition: TransitionMode.RoundCorner)).TryGetInvalid(out var folded));
+        Assert.True(Operations.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-40 * 0.5, 40 * 0.5)), checkResult: true).Value, path, new ModelSweepOptions { Transition = TransitionMode.RoundCorner, Clean = false }).TryGetInvalid(out var folded));
         Assert.False(folded.IsValid);
         Assert.False(folded.IsManifold);
-        var unfolded = Solid.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-30 * 0.5, 30 * 0.5)), checkResult: true).Value, path, transition: TransitionMode.RoundCorner);
+        var unfolded = Operations.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-30 * 0.5, 30 * 0.5)), checkResult: true).Value, path, new ModelSweepOptions { Transition = TransitionMode.RoundCorner, Clean = false }).Value.Solids()[0];
         Assert.True(unfolded.IsValid);
         Assert.True(unfolded.IsManifold);
     }
@@ -795,7 +796,7 @@ public class AsShapeTests
     {
         Check.Is<Vertex>((Shape)ShapeFactory.VertexAt(new Point3D(1, 2, 3)));
         Check.Is<Vertex>((Shape)ShapeFactory.VertexAt(Placement.At(new Point3D(1, 2, 3)).Origin));
-        Check.Is<Edge>(ShapeExtensions.ShapeOf(Axis3D.XAxis));
+        Check.Is<Edge>((Shape)ShapeFactory.FromCurve(new LineCurve3D(Axis3D.XAxis.Origin, Axis3D.XAxis.Direction)).Value);
         Check.Is<Face>((Shape)ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(Frame3D.XY))).Value);
     }
 

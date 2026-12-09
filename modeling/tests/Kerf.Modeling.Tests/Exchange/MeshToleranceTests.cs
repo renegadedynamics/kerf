@@ -139,9 +139,10 @@ public class MeshToleranceTests
         double[] knots = [0, 0, 0, 0, 1, 1.01, 1.02, 2, 2, 2, 2];
         Shape shape = name == "duct"
             ? ((Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value, global::Kerf.Construction.ShapeFactory.Polygon([Q(8, 8, 20), Q(-8, 8, 20), Q(-8, -8, 20), Q(8, -8, 20)], closed: true).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape)
-            : Shell.MakeLoft([
+            : global::Kerf.Construction.Sweeps.Loft([
                 global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline([Q(-10, 0, 0), Q(-5, 0, 0), Q(-0.05, 0, 0), Q(0, 3, 0), Q(0.05, 0, 0), Q(5, 0, 0), Q(10, 0, 0)], knots, 3).Edge]).Value,
-                global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline([Q(-10, 0, 10), Q(-5, 0, 10), Q(-0.5, 0, 10), Q(0, 1, 10), Q(0.5, 0, 10), Q(5, 0, 10), Q(10, 0, 10)], knots, 3).Edge]).Value]);
+                global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline([Q(-10, 0, 10), Q(-5, 0, 10), Q(-0.5, 0, 10), Q(0, 1, 10), Q(0.5, 0, 10), Q(5, 0, 10), Q(10, 0, 10)], knots, 3).Edge]).Value],
+                new global::Kerf.Construction.LoftOptions { MakeSolid = false }).Value.Shape;
         var made = Fine(shape, tolerance);
         var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
         Assert.Equal(proven, Value(warning, "proven"));
@@ -252,9 +253,9 @@ public class MeshToleranceTests
     [Fact]
     public void A_point_that_cant_be_footed_isnt_said_as_its_distance()
     {
-        IReadOnlyList<IReadOnlyList<Point3D>> poles =
-            [[new(-10, -10, 0), new(0, -10, 0), new(10, -10, 0)], [new(-10, 0, 0), new(0, 0, 10), new(10, 0, 0)], [new(-10, 10, 0), new(0, 10, 0), new(10, 10, 0)]];
-        var dome = Face.MakeBezierSurface(poles, [[1, 1, 1], [1, 30, 1], [1, 1, 1]]);
+        Point3D[] poles = [new(-10, -10, 0), new(0, -10, 0), new(10, -10, 0), new(-10, 0, 0), new(0, 0, 10), new(10, 0, 0), new(-10, 10, 0), new(0, 10, 0), new(10, 10, 0)];
+        double[] weights = [1, 1, 1, 1, 30, 1, 1, 1, 1];
+        var dome = global::Kerf.Construction.ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(poles, 3, 3), new Grid<double>(weights, 3, 3)), checkResult: true).Value;
         var made = Fine(dome, 0.1);
         var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
         Assert.Contains("a point that couldn't be footed on the surface is at most 2.55 from it", warning.Message);

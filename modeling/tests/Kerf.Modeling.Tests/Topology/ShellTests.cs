@@ -9,6 +9,17 @@ using Kerf.Modeling;
 
 public class ShellTests
 {
+    // Shell.Sweep, deleted (decision 52003): the profile's edges swept along the path's, each as one wire, the path's in its
+    // order, not closed into a solid, cleaned
+    private static Shell Swept(IShape profile, IShape path)
+    {
+        var profileWire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(profile.AsShape().Edges()).Value;
+        var pathWire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(
+            global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(path.AsShape().Edges()).Value.OrderEdges()).Value;
+        var swept = global::Kerf.Construction.Sweeps.Sweep(profileWire, pathWire, new global::Kerf.Construction.SweepOptions { MakeSolid = false });
+        return ((Shell)swept.Value.Shape).Clean();
+    }
+
     [Fact]
     public void ShellInit()
     {
@@ -31,12 +42,13 @@ public class ShellTests
         // the lid sits 1e-5 above the box's sides: too far for the default tolerance, within reach of a larger one
         var sorted = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Faces().OrderBy(Axis3D.ZAxis);
         Face[] faces = [.. sorted.Take(sorted.Count - 1), sorted.Last().Moved(Placement.Translation(0, 0, 1e-5))];
-        Assert.Throws<ArgumentException>(() => (Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape);
-        Assert.Throws<ArgumentException>(() => (Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape);
+        // At the default tolerance (1e-6) the lid isn't sewn on: the sew isn't one shell, which Shell.Make (deleted, decision
+        // 52003) refused
+        Assert.NotEqual(ShapeKind.Shell, global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape.Type);
         var sewn = (Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-4 }).Value.Shape;
         Assert.True(sewn.IsManifold);
         Assert.True(global::Kerf.Healing.HealingOperations.MakeSolid(sewn).Value.Shape.IsValid);
-        Assert.Throws<ArgumentException>(() => (Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 0 }).Value.Shape);
+        Assert.ThrowsAny<ArgumentException>(() => new global::Kerf.Healing.SewOptions { Tolerance = 0 });
     }
 
     [Fact]
@@ -65,10 +77,10 @@ public class ShellTests
     public void Constructor()
     {
         var xSection = Placement.Rotation(Angle.FromDegrees(90)) * new Spline([new Point3D(0, -5, 0), new Point3D(-3, -2, 0), new Point3D(-2, 0, 0), new Point3D(-3, 2, 0), new Point3D(0, 5, 0)]).Edge;
-        var surface = Shell.Sweep(xSection, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value);
+        var surface = Swept(xSection, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value);
         var singleFace = Shell.Create([surface.SingleFace()]);
         Assert.True(singleFace.IsValid);
-        singleFace = (Shell)global::Kerf.Healing.HealingOperations.Sew(surface.Faces().Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+        singleFace = Shell.Create(surface.Faces());
         Assert.True(singleFace.IsValid);
     }
 
@@ -85,11 +97,11 @@ public class ShellTests
         var sectionC2 = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0.1, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0.1, 0, 0), new Point3D(0.2, 0.1, 0)).Value]).Value;
         var sectionW = sectionC2;
 
-        var sweepEW = Shell.Sweep((pathW.PlacementAt(0)) * sectionE, pathW);
-        var sweepWE = Shell.Sweep((pathE.PlacementAt(0)) * sectionW, pathE);
-        var sweepWW = Shell.Sweep((pathW.PlacementAt(0)) * sectionW, pathW);
-        var sweepC2C1 = Shell.Sweep((pathC1.PlacementAt(0)) * sectionC2, pathC1);
-        var sweepC2C2 = Shell.Sweep((pathC2.PlacementAt(0)) * sectionC2, pathC2);
+        var sweepEW = Swept((pathW.PlacementAt(0)) * sectionE, pathW);
+        var sweepWE = Swept((pathE.PlacementAt(0)) * sectionW, pathE);
+        var sweepWW = Swept((pathW.PlacementAt(0)) * sectionW, pathW);
+        var sweepC2C1 = Swept((pathC1.PlacementAt(0)) * sectionC2, pathC1);
+        var sweepC2C2 = Swept((pathC2.PlacementAt(0)) * sectionC2, pathC2);
 
         Assert.Equal(2, sweepEW.Faces().Count);
         Assert.Equal(2, sweepWE.Faces().Count);
@@ -102,7 +114,8 @@ public class ShellTests
     public void MakeLoft()
     {
         const double r = 3, h = 2;
-        var loft = Shell.MakeLoft([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(0, 0, h)), r)).Value]).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, r)).Value]).Value]);
+        var loft = (Shell)global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(0, 0, h)), r)).Value]).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, r)).Value]).Value],
+                                                                new global::Kerf.Construction.LoftOptions { MakeSolid = false }).Value.Shape;
         Assert.Equal(0, loft.Volume);   // A shell has no volume
         var cylinderArea = 2 * Math.PI * r * h;
         Check.AlmostEqual(cylinderArea, loft.Area);
@@ -111,9 +124,16 @@ public class ShellTests
     [Fact]
     public void Thicken()
     {
-        var rect = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 5 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 5 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 5 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 5 / 2, 0))], closed: true).Value;
+        var rect = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 5.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 5.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 5.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 5.0 / 2.0, 0))], closed: true).Value;
         var shell = (Shell)global::Kerf.Construction.Sweeps.Extrude(rect, new Vector3D(0, 0, 3)).Value.Shape;
-        var thick = Operations.Thicken(shell, 1).Value.Solids()[0];
+        // Solid.Thicken of a shell, deleted (decision 52003): the kernel's thickening of the whole shell, with the factory's options
+        var thick = global::Kerf.Offsets.OffsetOperations.Thicken(shell, 1, new global::Kerf.Offsets.OffsetOptions
+        {
+            Tolerance = 1.0e-5,
+            IntersectAllFaces = true,
+            Join = JoinKind.Intersection,
+            RemoveInternalEdges = true,
+        }).Value.Shape;
 
         Check.Is<Solid>(thick);
         var innerVol = 3 * 10 * 5;
@@ -148,7 +168,7 @@ public class ShellTests
     [Fact]
     public void BendsAndFlatsIgnoreOtherSurfaces()
     {
-        var sphere = (Shell)global::Kerf.Healing.HealingOperations.Sew(global::Kerf.Construction.Primitives.Sphere(5).Value.Shape.Faces().Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+        var sphere = Shell.Create(global::Kerf.Construction.Primitives.Sphere(5).Value.Shape.Faces());
         Assert.Empty(sphere.Bends());
         Assert.Empty(sphere.Flats());
     }
@@ -177,19 +197,19 @@ public class ShellAddTests
     }
 
     [Fact]
-    public void ShellPlusFace() => AssertSewn(((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + _wall, 2);
+    public void ShellPlusFace() => AssertSewn((Shell.Create([_base])) + _wall, 2);
 
     [Fact]
-    public void FacePlusShell() => AssertSewn(_wall + ((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape), 2);
+    public void FacePlusShell() => AssertSewn(_wall + (Shell.Create([_base])), 2);
 
     [Fact]
-    public void ShellPlusShell() => AssertSewn(((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + ((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_wall]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape), 2);
+    public void ShellPlusShell() => AssertSewn((Shell.Create([_base])) + (Shell.Create([_wall])), 2);
 
     [Fact]
-    public void ShellPlusSketch() => AssertSewn(((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + SketchWall(), 2);
+    public void ShellPlusSketch() => AssertSewn((Shell.Create([_base])) + SketchWall(), 2);
 
     [Fact]
-    public void ShellPlusIterable() => AssertSewn(((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + new Shape[] { _wall, FarWall() }, 3);
+    public void ShellPlusIterable() => AssertSewn((Shell.Create([_base])) + new Shape[] { _wall, FarWall() }, 3);
 
     [Fact]
     public void AugmentedAssignment()
@@ -204,12 +224,12 @@ public class ShellAddTests
     public void EmptyShellOperands()
     {
         AssertSewn(default(Shell) + _base, 1);
-        AssertSewn(((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + Array.Empty<Shape>(), 1);
+        AssertSewn((Shell.Create([_base])) + Array.Empty<Shape>(), 1);
         AssertSewn(new[] { _base, _wall }.Aggregate(default(Shell), (sum, f) => (Shell)(sum + f)), 2);
     }
 
     [Fact]
-    public void AreaPreserved() => Check.AlmostEqual(600, (((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + _wall).Area, 5);
+    public void AreaPreserved() => Check.AlmostEqual(600, ((Shell.Create([_base])) + _wall).Area, 5);
 
     [Fact]
     public void CoplanarFacesMergeWhenCleaned()
@@ -217,7 +237,7 @@ public class ShellAddTests
         // clean() removes the seam between coplanar faces, as BuildSheet does
         var left = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var right = Placement.Translation(10, 0, 0) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
-        AssertSewn(((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[left]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + right, 1);
+        AssertSewn((Shell.Create([left])) + right, 1);
     }
 
     [Fact]
@@ -226,8 +246,8 @@ public class ShellAddTests
         // Silently returning a Compound would make the result type depend on the geometry, so an unsewable operand is
         // an error
         var far = Placement.Translation(80, 0, 0) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value;
-        Assert.Throws<ArgumentException>(() => ((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + far);
-        Assert.Throws<ArgumentException>(() => _base + ((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[far]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape));
+        Assert.Throws<ArgumentException>(() => (Shell.Create([_base])) + far);
+        Assert.Throws<ArgumentException>(() => _base + (Shell.Create([far])));
     }
 
     [Fact]
@@ -242,14 +262,14 @@ public class ShellAddTests
     public void ResultIsAlwaysAShell()
     {
         // Adding to a Shell either yields a Shell or raises, never a Compound
-        var chained = ((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + _wall + FarWall();
+        var chained = (Shell.Create([_base])) + _wall + FarWall();
         AssertSewn(chained, 3);
     }
 
     [Fact]
     public void AttributesCarriedToResult()
     {
-        var shell = new Sketch((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).WithLabel("sheet").WithColor(Color.Parse("red"));
+        var shell = new Sketch(Shell.Create([_base])).WithLabel("sheet").WithColor(Color.Parse("red"));
         var result = shell + _wall;
         Assert.Equal("sheet", result.Label);
         Assert.NotNull(result.Color);
@@ -258,8 +278,8 @@ public class ShellAddTests
     [Fact]
     public void MismatchedDimensionsRaise()
     {
-        Assert.Throws<ArgumentException>(() => ((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value);
-        Assert.Throws<ArgumentException>(() => ((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape);
+        Assert.Throws<ArgumentException>(() => (Shell.Create([_base])) + global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value);
+        Assert.Throws<ArgumentException>(() => (Shell.Create([_base])) + global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape);
     }
 
     [Fact]
@@ -276,7 +296,7 @@ public class ShellAddTests
     public void SketchOnTheLeftIsUnchanged()
     {
         // A Sketch keeps its own operator, so its type never changes
-        var result = SketchWall() + ((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape);
+        var result = SketchWall() + (Shell.Create([_base]));
         Check.IsShape(result);
         Assert.IsNotType<Shell>(result);
     }

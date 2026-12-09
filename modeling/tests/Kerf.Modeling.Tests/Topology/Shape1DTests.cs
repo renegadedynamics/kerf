@@ -155,7 +155,7 @@ public class Shape1DTests
         Check.AlmostEqual(new Vector3D(1, 0, 0),
                           global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 0, 0)), 1), Angle.FromDegrees(0), Angle.FromDegrees(60)).Value).Value.Normal()!.Value, 5);
         Check.AlmostEqual(new Vector3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0),
-                          Edge.MakeEllipse(1, 0.5, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 1, 0)), startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90)).Normal()!.Value, 5);
+                          global::Kerf.Construction.ShapeFactory.Arc(new Ellipse3D(Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 1, 0)), 1, 0.5), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value.Normal()!.Value, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1),
                           new Spline([new Point3D(1, 0, 0), new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), new Point3D(0, 1, 0)], [new Vector3D(0, 1, 0), new Vector3D(-1, 0, 0)]).Edge.Normal()!.Value, 5);
         var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).Value;
@@ -364,7 +364,7 @@ public class Shape1DTests
     public void Project2()
     {
         var target = global::Kerf.Construction.Primitives.Cylinder(1, 10, Frame3D.At(new Point3D(0, 0, -5))).Value.Shape.Faces().WhereNot(GeometryKind.Plane)[0];
-        var square = Wire.MakeRect(1, 1, Frame3D.YZ).Located(Placement.At(new Point3D(10, 0, 0)));
+        var square = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.YZ.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.YZ.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.YZ.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.YZ.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value.Located(Placement.At(new Point3D(10, 0, 0)));
         var projections = square.Project(target, direction: new Vector3D(-1, 0, 0), closest: false);
         Assert.Equal(2, projections.Count);
     }
@@ -506,7 +506,7 @@ public class Shape1DTests
         Check.AlmostEqual(1, Math.Abs(common.ZDirection.Z), 5);   // the direction isn't known
 
         // Many lines
-        var edges = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / 2, 0))], closed: true).Value.Edges();
+        var edges = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 10 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 10 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 10 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 10 / 2.0, 0))], closed: true).Value.Edges();
         common = edges[0].CommonPlane(edges[1..])!.Value;
         Check.AlmostEqual(0, common.ZDirection.X, 5);
         Check.AlmostEqual(0, common.ZDirection.Y, 5);
@@ -514,7 +514,7 @@ public class Shape1DTests
 
         // Wire and Edges
         var circle = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.YZ, 1)).Value]).Value;
-        var lines = Wire.MakeRect(2, 2, Frame3D.YZ).Edges();
+        var lines = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.YZ.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), Frame3D.YZ.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), Frame3D.YZ.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), Frame3D.YZ.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value.Edges();
         common = circle.CommonPlane(lines)!.Value;
         Check.AlmostEqual(1, Math.Abs(common.ZDirection.X), 5);   // the direction isn't known
         Check.AlmostEqual(0, common.ZDirection.Y, 5);
@@ -531,7 +531,7 @@ public class Shape1DTests
     [Fact]
     public void WireVolume()
     {
-        var wire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value;
+        var wire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value;
         Check.AlmostEqual(0, wire.Volume, 5);
     }
 
@@ -599,7 +599,7 @@ public class Shape1DTests
     public void Extrude()
     {
         var pnt = default(Vertex);
-        Assert.Throws<ArgumentException>(() => (Edge)global::Kerf.Construction.Sweeps.Extrude(pnt, new Vector3D(0, 0, 1)).Value.Shape);
+        Assert.ThrowsAny<ArgumentException>(() => (Edge)global::Kerf.Construction.Sweeps.Extrude(pnt, new Vector3D(0, 0, 1)).Value.Shape);
     }
 }
 

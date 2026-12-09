@@ -25,14 +25,17 @@ public class SweepCheckedTests
     [InlineData(false)]
     public void A_sweep_round_a_bend_tighter_than_its_profile_fails(bool makeSolid)
     {
-        var failure = Assert.Throws<ModelingException>(() => Solid.Sweep(Wide(), Bend(), makeSolid: makeSolid));
-        Assert.Equal(Folds, failure.Diagnostics[0].Code.Value);
+        // Solid.Sweep of a wire, deleted (decision 52003): the kernel's sweep, as the factory asked for it
+        var failure = global::Kerf.Construction.Sweeps.Sweep(Wide(), Bend(), new global::Kerf.Construction.SweepOptions { MakeSolid = makeSolid });
+        Assert.Equal(Folds, failure.Error!.Code.Value);
     }
 
     [Fact]
     public void A_shell_swept_round_a_bend_tighter_than_its_profile_fails()
     {
-        Assert.Equal(Folds, Assert.Throws<ModelingException>(() => Shell.Sweep(Wide(), Bend())).Diagnostics[0].Code.Value);
+        var made = Sweep(Wide(), Bend(), new ModelSweepOptions { Clean = false });
+        Assert.True(made.IsFailure);
+        Assert.Equal(Folds, made.Error!.Code.Value);
     }
 
     [Fact]
@@ -47,7 +50,7 @@ public class SweepCheckedTests
     public void A_profile_that_fits_the_bend_is_swept()
     {
         // Radius 2 round the bend of radius 3: Pappus, the area times the length of the centre's path
-        var swept = (Solid)Solid.Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0)), 2)).Value]).Value, Bend());
+        var swept = (Solid)global::Kerf.Construction.Sweeps.Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0)), 2)).Value]).Value, Bend()).Value.Shape;
         Assert.True(swept.IsValid);
         Assert.Equal(Math.PI * 4 * 3 * Math.PI, swept.Volume, 6);
     }
@@ -57,15 +60,15 @@ public class SweepCheckedTests
     {
         var path = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(0, 0, 10)).Value]).Value;
         Wire[] profiles = [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(10), 3)).Value]).Value];
-        var shell = Shell.SweepMulti(profiles, path);
+        // Shell.SweepMulti, deleted (decision 52003): the kernel's sweep through the profiles, not closed into a solid
+        var shell = (Shell)global::Kerf.Construction.Sweeps.Sweep([.. profiles], path, new global::Kerf.Construction.SweepOptions { MakeSolid = false }).Value.Shape;
         Assert.True(shell.IsValid);
-        Assert.Throws<ArgumentException>(() => Solid.SweepMulti(profiles, path, makeSolid: false));
     }
 
     // Both corners of a short side of a 10 by 2 rectangle
     private static (Wire Rectangle, List<Vertex> Corners) Rectangle()
     {
-        var rectangle = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 2 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 2 / 2, 0))], closed: true).Value;
+        var rectangle = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 2 / 2.0, 0))], closed: true).Value;
         return (rectangle, rectangle.Vertices().Where(v => v.Center().X > 0).ToList());
     }
 

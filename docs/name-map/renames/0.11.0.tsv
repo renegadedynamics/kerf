@@ -1917,3 +1917,156 @@ returns	Kerf.Healing.HealingOperations.OpenBoundaries	Result<ImmutableArray<Wire
 returns	Kerf.Healing.HealingOperations.ConnectEdges	Result<ImmutableArray<Wire>>	[A1b-K] as Bounds
 returns	Kerf.Exchange.ModelNode.ToShape	Result<Shape>	[A1b-K] as Bounds
 remove	Kerf.Modeling.FaceExtensions.OuterWire	Kerf.Topology.Face.OuterWire().Value	[A1b-K] decision 42002: the kernel's method of the name hides it; one name per concept
+member	Kerf.Modeling.Operations.MakeFace	FillOutline	[V9] decision 52005: a verb; "Make" names only an object's own factory D3
+member	Kerf.Modeling.Operations.MakeHull	ConvexHull	[V9] decision 52005 D3
+member	Kerf.Modeling.Operations.MakeRegions	FindRegions	[V9] decision 52005 D3
+member	Kerf.Modeling.Operations.MakeMeshSolids	MeshToSolids	[V9] decision 52005: beside MeshToSolid D3
+remove	Kerf.Modeling.Operations.MakeAirfoil	Kerf.Modeling.Airfoil.Make (Result<Airfoil>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeBSpline	Kerf.Modeling.BSpline.Make (Result<BSpline>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeBezier	Kerf.Modeling.Bezier.Make (Result<Bezier>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeBlendCurve	Kerf.Modeling.BlendCurve.Make (Result<BlendCurve>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeBox	Kerf.Modeling.Box.Make (Result<Box>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeCenterArc	Kerf.Modeling.CenterArc.Make (Result<CenterArc>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeCircle	Kerf.Modeling.Circle.Make (Result<Circle>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeCone	Kerf.Modeling.Cone.Make (Result<Cone>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeConstrainedArcs	Kerf.Modeling.ConstrainedArcs.Make (Result<ConstrainedArcs>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn	Kerf.Modeling.ConstrainedArcs.MakeCenteredOn (Result<ConstrainedArcs>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeConstrainedLines	Kerf.Modeling.ConstrainedLines.Make (Result<ConstrainedLines>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeConvexPolyhedron	Kerf.Modeling.ConvexPolyhedron.Make (Result<ConvexPolyhedron>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeCounterBoreHole	Kerf.Modeling.CounterBoreHole.Make (Result<CounterBoreHole>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeCounterSinkHole	Kerf.Modeling.CounterSinkHole.Make (Result<CounterSinkHole>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeCylinder	Kerf.Modeling.Cylinder.Make (Result<Cylinder>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeDoubleTangentArc	Kerf.Modeling.DoubleTangentArc.Make (Result<DoubleTangentArc>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeEllipse	Kerf.Modeling.Ellipse.Make (Result<Ellipse>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeEllipticalCenterArc	Kerf.Modeling.EllipticalCenterArc.Make (Result<EllipticalCenterArc>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeEllipticalStartArc	Kerf.Modeling.EllipticalStartArc.Make (Result<EllipticalStartArc>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeFilletPolyline	Kerf.Modeling.FilletPolyline.Make (Result<FilletPolyline>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeHelix	Kerf.Modeling.Helix.Make (Result<Helix>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeHole	Kerf.Modeling.Hole.Make (Result<Hole>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeHyperbolicCenterArc	Kerf.Modeling.HyperbolicCenterArc.Make (Result<HyperbolicCenterArc>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeIntersectingLine	Kerf.Modeling.IntersectingLine.Make (Result<IntersectingLine>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeLine	Kerf.Modeling.Line.Make (Result<Line>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeParabolicCenterArc	Kerf.Modeling.ParabolicCenterArc.Make (Result<ParabolicCenterArc>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakePolarLine	Kerf.Modeling.PolarLine.Make (Result<PolarLine>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakePolygon	Kerf.Modeling.Polygon.Make (Result<Polygon>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakePolyline	Kerf.Modeling.Polyline.Make (Result<Polyline>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeRadiusArc	Kerf.Modeling.RadiusArc.Make (Result<RadiusArc>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeRectangle	Kerf.Modeling.Rectangle.Make (Result<Rectangle>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeRectangleRounded	Kerf.Modeling.RectangleRounded.Make (Result<RectangleRounded>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeRegularPolygon	Kerf.Modeling.RegularPolygon.Make (Result<RegularPolygon>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeSagittaArc	Kerf.Modeling.SagittaArc.Make (Result<SagittaArc>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeSlotCenterPoint	Kerf.Modeling.SlotCenterPoint.Make (Result<SlotCenterPoint>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeSlotCenterToCenter	Kerf.Modeling.SlotCenterToCenter.Make (Result<SlotCenterToCenter>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeSlotCurve	Kerf.Modeling.SlotCurve.Make (Result<SlotCurve>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeSlotOverall	Kerf.Modeling.SlotOverall.Make (Result<SlotOverall>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeSphere	Kerf.Modeling.Sphere.Make (Result<Sphere>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeSpline	Kerf.Modeling.Spline.Make (Result<Spline>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeSuperellipse	Kerf.Modeling.Superellipse.Make (Result<Superellipse>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeTangentArc	Kerf.Modeling.TangentArc.Make (Result<TangentArc>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeTangentRadiusArc	Kerf.Modeling.TangentRadiusArc.Make (Result<TangentRadiusArc>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeText	Kerf.Modeling.Text.Make (Result<Text>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeThreePointArc	Kerf.Modeling.ThreePointArc.Make (Result<ThreePointArc>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeTorus	Kerf.Modeling.Torus.Make (Result<Torus>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeTrapezoid	Kerf.Modeling.Trapezoid.Make (Result<Trapezoid>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeTriangle	Kerf.Modeling.Triangle.Make (Result<Triangle>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.Operations.MakeWedge	Kerf.Modeling.Wedge.Make (Result<Wedge>)	[V9] decision 52002: the object's own Make (52001), the constructor's parameters D3
+remove	Kerf.Modeling.CompoundExtensions.Extrude	kernel: shell.Extrude(direction)	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.CompoundExtensions.Make	Compound.Create(shapes)	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.Extrude	Sweeps.Extrude(shape, direction).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.FromAxis	ShapeFactory.FromCurve(new LineCurve3D(axis.Origin, axis.Direction)).Value	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.MakeBSpline	new BSpline(…).Edge	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.MakeBezier	new Bezier(…).Edge	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.MakeCircle	ShapeFactory.Circle(new Circle3D(plane, radius)).Value; an arc ShapeFactory.Arc(circle, start, end, counterclockwise).Value (or the CenterArc object)	[V9] decisions 52003, 52009: an end left out was 360°; give both D3
+remove	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs	new ConstrainedArcs(…).Edges()	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.MakeConstrainedArcsCenteredOn	ConstrainedArcs.CenteredOn(…).Edges()	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.MakeConstrainedLines	new ConstrainedLines(…).Edges()	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.MakeEllipse	ShapeFactory.FromCurve(new EllipseCurve3D(Ellipse3D.FromRadii(plane, xRadius, yRadius))).Value; an arc ShapeFactory.Arc(ellipse, start, end, counterclockwise).Value (or EllipticalCenterArc)	[V9] decisions 52003, 52009: FromRadii takes the radii in either order; angles on a turned ellipse are from its major axis D3
+remove	Kerf.Modeling.EdgeExtensions.MakeHelix	new Helix(…).Edge	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.MakeHyperbola	ShapeFactory.Arc(new Hyperbola3D(…), start, end, counterclockwise).Value (or HyperbolicCenterArc)	[V9] decisions 52003, 52009 D3
+remove	Kerf.Modeling.EdgeExtensions.MakeLine	ShapeFactory.Line(point1, point2).Value	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.MakeMidWay	Kerf.Modeling.Operations.Interpolate(first, second, fraction).Value (Result<Line>)	[V9] decisions 52003, 52009 D3
+remove	Kerf.Modeling.EdgeExtensions.MakeParabola	ShapeFactory.Arc(new Parabola3D(…), start, end, counterclockwise).Value (or ParabolicCenterArc)	[V9] decisions 52003, 52009 D3
+remove	Kerf.Modeling.EdgeExtensions.MakeSpline	new Spline(…«, periodic: periodic»).Edge	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.MakeSplineApprox	kernel: ShapeFactory.FromCurve(BSplineCurve3D.Approximate(points, options).Value)	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.MakeTangentArc	new TangentArc(start, end, tangent).Edge	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.EdgeExtensions.MakeThreePointArc	new ThreePointArc(…).Edge	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.Extrude	Sweeps.Extrude(shape, direction).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.FromPlane	ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(plane))).Value	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.Make	ShapeFactory.FromWire(outer, planarOnly: true, fix: true).Value; with holes ShapeFactory.FromWires(outer, holes, planarOnly: true, fix: true).Value	[V9] decisions 52003, 52009: fix: true is the factory's steps; a face with holes needs it D3
+remove	Kerf.Modeling.FaceExtensions.MakeBezierSurface	kernel: ShapeFactory.FromSurface(new BezierSurface(grid))	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.MakeRect	ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(plane))), (new Interval(-width * 0.5, width * 0.5), new Interval(-height * 0.5, height * 0.5)), checkResult: true).Value	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.MakeSurface	kernel: Surfaces.Fill	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints	kernel: ShapeFactory.FromSurface(BSplineSurface.Approximate(grid, options))	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.MakeSurfaceFromCurves	(Face)Sweeps.Ruled(edge1, edge2).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.MakeSurfacePatch	kernel: Surfaces.Fill	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.Revolve	Sweeps.Revolve(profile, axis, angle, copyProfile: true).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.SewFaces	kernel: HealingOperations.Sew	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.FaceExtensions.Sweep	Operations.Sweep, or kernel Sweeps.Sweep	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.ShapeExtensions.ShapeOf	(Shape)ShapeFactory.VertexAt(point)	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.ShellExtensions.Extrude	Sweeps.Extrude(shape, direction).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.ShellExtensions.Make	Shell.Create()	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.ShellExtensions.MakeLoft	kernel: Sweeps.Loft	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.ShellExtensions.MakeSheet	Kerf.Modeling.Operations.Sew(faces, mergeCoplanar).Value (Result<Sketch>)	[V9] decisions 52003, 52009 D3
+remove	Kerf.Modeling.ShellExtensions.Revolve	kernel: Revolve	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.ShellExtensions.Sweep	Operations.Sweep	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.ShellExtensions.SweepMulti	Operations.Sweep (sections)	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.Extrude	(Solid)Sweeps.Extrude(shape, direction).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.ExtrudeLinearWithRotation	none in 0.11.0 (K14 makes a twist an Extrude option)	[V9] decision 52008 D3
+remove	Kerf.Modeling.SolidExtensions.ExtrudeTaper	Kerf.Modeling.Operations.Extrude(face, amount, new ModelExtrudeOptions { Taper, Direction, MaxTaperDeviation, TaperCorners, RoundedCorners, ReverseHoleTaper = !flipInner, Clean = false })	[V9] decisions 52003, 52009 D3
+remove	Kerf.Modeling.SolidExtensions.ExtrudeUntil	Operations.Extrude(…, Until, target)	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.FromBoundingBox	kernel: Primitives.Box(minimum, maximum), built in place (not located)	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.Make	HealingOperations.MakeSolid(shell).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeBox	Primitives.Box(length, width, height«, plane»).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeCone	Primitives.Cone(bottomRadius, topRadius, height«, plane»«, sweepAngle: angle»).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeCylinder	Primitives.Cylinder(radius, height«, plane»«, sweepAngle: angle»).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeLoft	(Solid)Sweeps.Loft(«, new LoftOptions { Ruled = ruled }»).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeSphere	Primitives.Sphere(radius«, plane»).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeTorus	Primitives.Torus(majorRadius, minorRadius«, plane»).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.MakeWedge	kernel: Solid.Wedge(…, WedgeOptions)	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.Revolve	(Solid)Sweeps.Revolve(section, axis, angle, copyProfile: true).Value.Shape	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.Sweep	Operations.Sweep	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.SweepMulti	Operations.Sweep (sections)	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.SolidExtensions.Thicken	Operations.Thicken(surface, depth).Value.Solids()	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.VertexExtensions.Make	ShapeFactory.VertexAt(point)	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.WireExtensions.Extrude	it only threw	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.WireExtensions.Make	ShapeFactory.FromEdgesInAnyOrder().Value	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.WireExtensions.MakeCircle	ShapeFactory.FromEdgesInAnyOrder().Value	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.WireExtensions.MakeConvexHull	Operations.ConvexHull(edges) (a Sketch), its outer wire	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.WireExtensions.MakeEllipse	ShapeFactory.FromEdgesInAnyOrder().Value	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.WireExtensions.MakePolygon	ShapeFactory.Polygon(, closed: true).Value	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.WireExtensions.MakeRect	ShapeFactory.Polygon(, closed: true).Value	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.WireExtensions.OrderChamferEdges	no public route (decision 52003): tested through Chamfer2D	[V9] decision 52003: a public route D3
+remove	Kerf.Modeling.WireExtensions.Combine	Kerf.Modeling.Operations.ConnectEdges(…).Value (Result<ShapeList<Wire>>)	[V9,N6] decision 52004 D3
+remove	Kerf.Modeling.VertexExtensions.CommonVertex	edge.FindCommonVertex(other) (Vertex?)	[V9] decision 52007: an instance query on Edge D3
+returns	Kerf.Topology.Vertex.Moved	Vertex	decision 52006: was Shape; a cast to Vertex is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Vertex.Located	Vertex	decision 52006: was Shape; a cast to Vertex is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Vertex.Oriented	Vertex	decision 52006: was Shape; a cast to Vertex is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Vertex.WithComplementedOrientation	Vertex	decision 52006: was Shape; a cast to Vertex is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Edge.Moved	Edge	decision 52006: was Shape; a cast to Edge is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Edge.Located	Edge	decision 52006: was Shape; a cast to Edge is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Edge.Oriented	Edge	decision 52006: was Shape; a cast to Edge is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Edge.WithComplementedOrientation	Edge	decision 52006: was Shape; a cast to Edge is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Wire.Moved	Wire	decision 52006: was Shape; a cast to Wire is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Wire.Located	Wire	decision 52006: was Shape; a cast to Wire is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Wire.Oriented	Wire	decision 52006: was Shape; a cast to Wire is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Wire.WithComplementedOrientation	Wire	decision 52006: was Shape; a cast to Wire is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Face.Moved	Face	decision 52006: was Shape; a cast to Face is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Face.Located	Face	decision 52006: was Shape; a cast to Face is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Face.Oriented	Face	decision 52006: was Shape; a cast to Face is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Face.WithComplementedOrientation	Face	decision 52006: was Shape; a cast to Face is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Shell.Moved	Shell	decision 52006: was Shape; a cast to Shell is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Shell.Located	Shell	decision 52006: was Shape; a cast to Shell is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Shell.Oriented	Shell	decision 52006: was Shape; a cast to Shell is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Shell.WithComplementedOrientation	Shell	decision 52006: was Shape; a cast to Shell is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Solid.Moved	Solid	decision 52006: was Shape; a cast to Solid is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Solid.Located	Solid	decision 52006: was Shape; a cast to Solid is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Solid.Oriented	Solid	decision 52006: was Shape; a cast to Solid is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Solid.WithComplementedOrientation	Solid	decision 52006: was Shape; a cast to Solid is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.CompositeSolid.Moved	CompositeSolid	decision 52006: was Shape; a cast to CompositeSolid is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.CompositeSolid.Located	CompositeSolid	decision 52006: was Shape; a cast to CompositeSolid is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.CompositeSolid.Oriented	CompositeSolid	decision 52006: was Shape; a cast to CompositeSolid is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.CompositeSolid.WithComplementedOrientation	CompositeSolid	decision 52006: was Shape; a cast to CompositeSolid is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Compound.Moved	Compound	decision 52006: was Shape; a cast to Compound is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Compound.Located	Compound	decision 52006: was Shape; a cast to Compound is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Compound.Oriented	Compound	decision 52006: was Shape; a cast to Compound is redundant (kerf-rename strip-casts) D3
+returns	Kerf.Topology.Compound.WithComplementedOrientation	Compound	decision 52006: was Shape; a cast to Compound is redundant (kerf-rename strip-casts) D3

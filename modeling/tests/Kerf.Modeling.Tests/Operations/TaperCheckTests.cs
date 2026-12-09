@@ -313,14 +313,6 @@ public class TaperCheckTests
     }
 
     [Fact]
-    public void The_shorthand_throws_the_same_failure()
-    {
-        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(TaperProfiles.ChamferedRectangle(), new Vector3D(0, 0, 2), Angle.FromDegrees(45)));
-        Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
-        Assert.StartsWith("tapered extrude failed: ", e.Message);
-    }
-
-    [Fact]
     public void A_side_split_in_two_is_one_side()
     {
         // A 20 × 10 rectangle whose bottom is two edges on one line, split 2 from a corner: the piece of 2 doesn't shrink

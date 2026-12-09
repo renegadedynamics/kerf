@@ -187,7 +187,8 @@ public static partial class Operations
                 {
                     newSolids.Add(taper == 0
                         ? Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(face, normal * a * sign))
-                        : SolidExtensions.ExtrudeTaperOf(face, normal * a * sign, taper, options.MaxTaperDeviation, i, rounding));
+                        : SolidExtensions.ExtrudeTaperOf(face, normal * a * sign, taper, options.MaxTaperDeviation, i, rounding,
+                                                                         flipInner: !options.ReverseHoleTaper));
                 }
                 else
                 {

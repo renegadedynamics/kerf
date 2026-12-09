@@ -21,7 +21,7 @@ public class HelicoidPairTests
     private static Shape Annulus(double z)
     {
         var plane = Frame3D.At(new Point3D(0, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
-        return Face.Make(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(plane, 5.9)).Value]).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(plane, 0.5)).Value]).Value]);
+        return global::Kerf.Construction.ShapeFactory.FromWires(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(plane, 5.9)).Value]).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(plane, 0.5)).Value]).Value], planarOnly: true, fix: true).Value;
     }
 
     // What the outcome proves no pair nearer than

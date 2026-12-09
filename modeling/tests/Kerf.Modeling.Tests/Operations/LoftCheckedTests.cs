@@ -27,7 +27,14 @@ public class LoftCheckedTests
     // A square 20 wide with two opposite corners raised 1 mm, at the height given
     private static Wire Warped(double z) => global::Kerf.Construction.ShapeFactory.Polygon([P(10, 10, z), P(-10, 10, z + 1), P(-10, -10, z), P(10, -10, z + 1)], closed: true).Value;
 
-    private static string CodeOf(Action loft) => Assert.Single(Assert.Throws<ModelingException>(loft).Diagnostics, d => d.IsError).Code.Value;
+    // A section as the loft operation takes it, a face: the plane's, or where the wire doesn't lie in one plane, its fill. The
+    // operation lofts the face's outer wire and says when an end section doesn't lie in one plane (modeling.not-planar), as
+    // Solid.MakeLoft (deleted, decision 52003) did
+    private static Face Section(Wire wire) =>
+        global::Kerf.Construction.ShapeFactory.FromWire(wire).TryGetValue(out var face)
+            ? face
+            : global::Kerf.Construction.Surfaces.Fill([.. wire.Edges().Select(e => new global::Kerf.Construction.FillConstraint(e, Continuity.C0))],
+                                                      global::Kerf.Construction.FillOptions.Default with { CheckResult = false }).Value.Shape;
 
     [Theory]
     [InlineData(false)]
@@ -35,10 +42,10 @@ public class LoftCheckedTests
     public void A_closed_loft_of_three_squares_that_folds_fails(bool ruled)
     {
         // It came back valid at 4,294.75 mm³ where its sections hold about 13,258: straight segments alone hold 12,627
-        var sections = Ring(p => global::Kerf.Construction.ShapeFactory.Polygon([p.FromLocalCoordinates(new Point3D(9 / 2, 9 / 2, 0)), p.FromLocalCoordinates(new Point3D(9 / 2, 9 / -2, 0)), p.FromLocalCoordinates(new Point3D(9 / -2, 9 / -2, 0)), p.FromLocalCoordinates(new Point3D(9 / -2, 9 / 2, 0))], closed: true).Value, 0, 120, 240);
-        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions { Ruled = ruled }).Value.Shape);
-        Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
-        Assert.Contains("folds back on itself", failure.Message);
+        var sections = Ring(p => global::Kerf.Construction.ShapeFactory.Polygon([p.FromLocalCoordinates(new Point3D(9.0 / 2.0, 9.0 / 2.0, 0)), p.FromLocalCoordinates(new Point3D(9.0 / 2.0, 9.0 / -2.0, 0)), p.FromLocalCoordinates(new Point3D(9.0 / -2.0, 9.0 / -2.0, 0)), p.FromLocalCoordinates(new Point3D(9.0 / -2.0, 9.0 / 2.0, 0))], closed: true).Value, 0, 120, 240);
+        var failure = global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions { Ruled = ruled });
+        Assert.Equal("construction.loft-folds", failure.Error!.Code.Value);
+        Assert.Contains("folds back on itself", failure.Error.Message);
         // The folded loft is carried, to look at
         Assert.True(failure.TryGetInvalid(out _));
     }
@@ -47,14 +54,14 @@ public class LoftCheckedTests
     public void A_closed_loft_of_four_squares_that_folds_fails()
     {
         // 8,323 where straight segments hold 13,746
-        Assert.Equal("construction.loft-folds", Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. Ring(p => global::Kerf.Construction.ShapeFactory.Polygon([p.FromLocalCoordinates(new Point3D(9 / 2, 9 / 2, 0)), p.FromLocalCoordinates(new Point3D(9 / 2, 9 / -2, 0)), p.FromLocalCoordinates(new Point3D(9 / -2, 9 / -2, 0)), p.FromLocalCoordinates(new Point3D(9 / -2, 9 / 2, 0))], closed: true).Value, 0, 90, 180, 270)]).Value.Shape).Diagnostics[0].Code.Value);
+        Assert.Equal("construction.loft-folds", global::Kerf.Construction.Sweeps.Loft([.. Ring(p => global::Kerf.Construction.ShapeFactory.Polygon([p.FromLocalCoordinates(new Point3D(9.0 / 2.0, 9.0 / 2.0, 0)), p.FromLocalCoordinates(new Point3D(9.0 / 2.0, 9.0 / -2.0, 0)), p.FromLocalCoordinates(new Point3D(9.0 / -2.0, 9.0 / -2.0, 0)), p.FromLocalCoordinates(new Point3D(9.0 / -2.0, 9.0 / 2.0, 0))], closed: true).Value, 0, 90, 180, 270)]).Error!.Code.Value);
     }
 
     [Fact]
     public void The_operation_says_the_loft_folds()
     {
         // The first face again at the end closes the ring
-        List<Shape> faces = [.. new[] { 0.0, 120, 240 }.Select(a => (Shape)global::Kerf.Construction.ShapeFactory.FromWire(Wire.MakeRect(9, 9, RingPlane(a))).Value)];
+        List<Shape> faces = [.. new[] { 0.0, 120, 240 }.Select(a => (Shape)global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([RingPlane(a).FromLocalCoordinates(new Point3D(9 / 2.0, 9 / 2.0, 0)), RingPlane(a).FromLocalCoordinates(new Point3D(9 / 2.0, 9 / -2.0, 0)), RingPlane(a).FromLocalCoordinates(new Point3D(9 / -2.0, 9 / -2.0, 0)), RingPlane(a).FromLocalCoordinates(new Point3D(9 / -2.0, 9 / 2.0, 0))], closed: true).Value).Value)];
         var made = Loft([.. faces, faces[0]]);
         Assert.True(made.IsFailure);
         Assert.Equal("construction.loft-folds", made.Error!.Code.Value);
@@ -72,8 +79,8 @@ public class LoftCheckedTests
         // Smooth it was valid at a volume of -2,670, ruled at 1,853, where straight segments hold about 12,243: inside out where
         // it crosses itself, and crossing itself without folding (decision 2866). Ruled, it was still valid on Windows, where the
         // crossing test's samples met only at their edges: the sections are matched mirror-wise (decision 2989)
-        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. Ring(Hexagon, 0, 72, 144, 216, 288)], new global::Kerf.Construction.LoftOptions { Ruled = ruled }).Value.Shape);
-        Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
+        var failure = global::Kerf.Construction.Sweeps.Loft([.. Ring(Hexagon, 0, 72, 144, 216, 288)], new global::Kerf.Construction.LoftOptions { Ruled = ruled });
+        Assert.Equal("construction.loft-folds", failure.Error!.Code.Value);
     }
 
     // A regular polygon of radius 5 with the given sides, its first corner turned by the given degrees from the plane's X
@@ -97,8 +104,8 @@ public class LoftCheckedTests
         // Which check names the fold first may differ by platform (the sampled ones run first); the code may not
         List<Shape> sections = [.. Enumerable.Range(0, count).Select(k => (Shape)RegularPolygon(RingPlane(360.0 * k / count), sides, turned))];
         sections.Add(sections[0]);
-        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions { Ruled = ruled }).Value.Shape);
-        Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
+        var failure = global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions { Ruled = ruled });
+        Assert.Equal("construction.loft-folds", failure.Error!.Code.Value);
     }
 
     [Theory]
@@ -118,9 +125,9 @@ public class LoftCheckedTests
         {
             sections.Add(sections[0]);
         }
-        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions { Ruled = ruled }).Value.Shape);
-        Assert.Equal("construction.no-volume", failure.Diagnostics[0].Code.Value);
-        Assert.DoesNotContain("mirror-wise", failure.Message);
+        var failure = global::Kerf.Construction.Sweeps.Loft([.. sections], new global::Kerf.Construction.LoftOptions { Ruled = ruled });
+        Assert.Equal("construction.no-volume", failure.Error!.Code.Value);
+        Assert.DoesNotContain("mirror-wise", failure.Error.Message);
     }
 
     [Theory]
@@ -142,7 +149,7 @@ public class LoftCheckedTests
         // Circles of radius 5 at heights 0 and 20, then moved 12 across at 20.5 and 40: a fold within half a millimetre, finer
         // than an even grid's cells, which sampling each knot span finds
         static Wire At(double x, double z) => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(P(x, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), 5)).Value]).Value;
-        Assert.Equal("construction.loft-folds", CodeOf(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[At(0, 0), At(0, 20), At(12, 20.5), At(12, 40)]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape));
+        Assert.Equal("construction.loft-folds", global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[At(0, 0), At(0, 20), At(12, 20.5), At(12, 40)]).Select(shape => ((IShape)shape).AsShape())]).Error!.Code.Value);
     }
 
     [Theory]
@@ -152,7 +159,7 @@ public class LoftCheckedTests
     {
         // Planar to its edges' tolerance, so the cap was made, and invalid: it's the warp that did it
         var warped = global::Kerf.Construction.ShapeFactory.Polygon([P(10, 10, 0), P(-10, 10, lift), P(-10, -10, 0), P(10, -10, lift)], closed: true).Value;
-        Assert.Equal("modeling.not-planar", Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[warped, Square(16, 20)]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape).Diagnostics[0].Code.Value);
+        Assert.Equal("modeling.not-planar", Loft([Section(warped), Section(Square(16, 20))]).Error!.Code.Value);
     }
 
     [Fact]
@@ -182,9 +189,11 @@ public class LoftCheckedTests
     [Fact]
     public void A_loft_whose_first_section_isnt_planar_fails_as_not_planar()
     {
-        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[Warped(0), Square(16, 20)]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape);
-        Assert.Equal("modeling.not-planar", failure.Diagnostics[0].Code.Value);
-        Assert.Contains("first section", failure.Message);
+        // Solid.MakeLoft (deleted, decision 52003) said modeling.not-planar, naming the first section; the loft operation takes
+        // the section only as a face, whose fill it lofts without failing, so the kernel's loft of the wires is checked: its
+        // solid isn't valid
+        var failure = global::Kerf.Construction.Sweeps.Loft([Warped(0), Square(16, 20)]);
+        Assert.Equal("kerf.invalid-result", failure.Error!.Code.Value);
     }
 
     [Theory]
@@ -192,16 +201,18 @@ public class LoftCheckedTests
     [InlineData(true)]
     public void A_loft_whose_last_section_isnt_planar_fails_as_not_planar(bool ruled)
     {
-        var failure = Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[Square(16, 0), Warped(20)]).Select(shape => ((IShape)shape).AsShape())], new global::Kerf.Construction.LoftOptions { Ruled = ruled }).Value.Shape);
-        Assert.Equal("modeling.not-planar", failure.Diagnostics[0].Code.Value);
-        Assert.Contains("last section", failure.Message);
+        // Solid.MakeLoft (deleted, decision 52003) said modeling.not-planar, naming the last section; the loft operation takes
+        // the section only as a face, whose fill it lofts without failing, so the kernel's loft of the wires is checked: its
+        // solid isn't valid
+        var failure = global::Kerf.Construction.Sweeps.Loft([Square(16, 0), Warped(20)], new global::Kerf.Construction.LoftOptions { Ruled = ruled });
+        Assert.Equal("kerf.invalid-result", failure.Error!.Code.Value);
     }
 
     [Fact]
     public void A_shell_from_a_section_that_isnt_planar_is_built()
     {
         // A shell has no caps to make
-        var shell = Shell.MakeLoft([Warped(0), Square(16, 20)]);
+        var shell = (Shell)global::Kerf.Construction.Sweeps.Loft([Warped(0), Square(16, 20)], new global::Kerf.Construction.LoftOptions { MakeSolid = false }).Value.Shape;
         Assert.True(shell.IsValid);
     }
 

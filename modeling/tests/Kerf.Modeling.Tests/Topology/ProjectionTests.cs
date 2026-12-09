@@ -66,7 +66,7 @@ public class ProjectionTests
     public void ProjectCleanWire()
     {
         double radiusX = 45, radiusY = 30, width = 25, openingAngle = 80;
-        var centerArc = Edge.MakeEllipse(radiusX, radiusY, startAngle: Angle.FromDegrees(270 + openingAngle / 2), endAngle: Angle.FromDegrees(270 - openingAngle / 2));
+        var centerArc = global::Kerf.Construction.ShapeFactory.Arc(new Ellipse3D(Frame3D.XY, radiusX, radiusY), Angle.FromDegrees(270 + openingAngle / 2), Angle.FromDegrees(270 - openingAngle / 2 + 360)).Value;
         var centerSurface = (Face)(-((Face)global::Kerf.Construction.Sweeps.Extrude(centerArc, new Vector3D(0, 0, 2 * width)).Value.Shape).Moved(Placement.At(new Point3D(0, 0, -width), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(180))));
         var tipCenterLoc = centerSurface.PlacementAt(centerArc.PositionAt(1), xDirection: new Vector3D(1, 0, 0));
         var normalAtTipCenter = Axis3D.Through(tipCenterLoc.Frame.Origin, tipCenterLoc.Frame.ZDirection).Direction;

@@ -209,8 +209,9 @@ public static partial class SolidExtensions
     /// <see cref="ExtrudeTaperCore"/> of the face at <paramref name="index"/> among those an <c>Extrude</c> was given, its
     /// taper diagnostics carrying that index as their value <c>face</c> (decision 2933).
     /// </summary>
-    internal static Solid ExtrudeTaperOf(Face profile, Vector3D direction, double taper, double deviationLimit, int index, TaperOutline.Rounding? rounding = null) =>
-        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, true, deviationLimit, index, rounding: rounding));
+    internal static Solid ExtrudeTaperOf(Face profile, Vector3D direction, double taper, double deviationLimit, int index, TaperOutline.Rounding? rounding = null,
+                                         bool flipInner = true) =>
+        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, flipInner, deviationLimit, index, rounding: rounding));
 
     /// <summary>
     /// The corners a taper rounds, from <see cref="ModelExtrudeOptions.TaperCorners"/> and the vertices to round

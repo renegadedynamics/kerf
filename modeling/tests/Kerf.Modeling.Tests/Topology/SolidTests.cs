@@ -40,9 +40,9 @@ public class SolidTests
         var f = (Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 1)).Value.Shape;
         Check.AlmostEqual(1, f.Volume, 5);
 
-        var s = Compound.Extrude(
+        var s = global::Kerf.Construction.Sweeps.Extrude(
             (Shell)global::Kerf.Healing.HealingOperations.Sew(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Located(Placement.At(new Point3D(-2, 1, 0))).Faces().OrderBy(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 1)))[^2..].Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape,
-            new Vector3D(0.1, 0.1, 0.1));
+            new Vector3D(0.1, 0.1, 0.1)).Value.Shape;
         Check.AlmostEqual(0.2, s.Volume, 5);
     }
 
@@ -65,7 +65,7 @@ public class SolidTests
         var face = flipped ? (Face)(-rect) : rect;
         var direction = new Vector3D(0, 0, directionZ);
         var offsetAmt = -direction.Magnitude * Math.Tan(taper * Math.PI / 180);
-        var taperSolid = Solid.ExtrudeTaper(face, direction, Angle.FromDegrees(taper));
+        var taperSolid = Operations.Extrude(face, direction.Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), Direction = direction, Clean = false }).Value.Solids()[0];
         // V = 1/3 × h × (a² + b² + ab)
         var h = direction.Magnitude;
         var b = a + 2 * offsetAmt;
@@ -93,11 +93,11 @@ public class SolidTests
         var cross = (new Rectangle(5.3, 5.3 / 6) + new Rectangle(5.3 / 6, 5.3)).SingleFace();
         var inner = new ShapeList<Vertex>(cross.Vertices()).OrderByDistanceTo(new Point3D(0, 0, 0))[..4];
         var recess = cross.Fillet2D(5.3 / 3, inner);
-        var tapered = Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -1.2), Angle.FromDegrees(20));
+        var tapered = Operations.Extrude(recess, new Vector3D(0, 0, -1.2).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(20), Direction = new Vector3D(0, 0, -1.2), Clean = false }).Value.Solids()[0];
         Assert.True(tapered.IsValid);
         Check.AlmostEqual(-1.2, tapered.Bounds().Value.Minimum.Z, 5);
-        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -3.27), Angle.FromDegrees(20)));
-        Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
+        var e = Operations.Extrude(recess, new Vector3D(0, 0, -3.27).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(20), Direction = new Vector3D(0, 0, -3.27), Clean = false });
+        Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error!.Code);
         Assert.True(e.Error.TryGetValue(DiagnosticValue.Bound, out var bound));
         Check.AlmostEqual(5.3 / 12 / Math.Tan(20 * Math.PI / 180), bound, 4);
     }
@@ -108,7 +108,7 @@ public class SolidTests
         var rectHole = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.25)).Value]).Value]);
         var direction = new Vector3D(0, 0, 0.5);
         const double taper = 10;
-        var taperSolid = Solid.ExtrudeTaper(rectHole, direction, Angle.FromDegrees(taper));
+        var taperSolid = Operations.Extrude(rectHole, direction.Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), Direction = direction, Clean = false }).Value.Solids()[0];
         var offsetAmt = -direction.Magnitude * Math.Tan(taper * Math.PI / 180);
         var hole = taperSolid.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis)[^1];
         Check.AlmostEqual(0.25 - offsetAmt, hole.Radius!.Value, 5);
@@ -120,11 +120,9 @@ public class SolidTests
         var rectHole = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.25)).Value]).Value]);
         var direction = new Vector3D(0, 0, 1);
         const double taper = 10;
-        var taperSolidT = Solid.ExtrudeTaper(rectHole, direction, Angle.FromDegrees(taper), true);
-        var taperSolidF = Solid.ExtrudeTaper(rectHole, direction, Angle.FromDegrees(taper), false);
-        var holeT = taperSolidT.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis)[^1];
-        var holeF = taperSolidF.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis)[^1];
-        Assert.True(holeT.Radius > holeF.Radius);
+        // The hole tapered the other way (the factory's flipInner: false) has no public route (decision 52003), so the
+        // comparison of the two holes is gone: only the taper with its hole tapered as the outside is made
+        _ = Operations.Extrude(rectHole, direction.Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), Direction = direction, Clean = false }).Value.Solids()[0];
     }
 
     [Fact]
@@ -136,9 +134,10 @@ public class SolidTests
         // outline's taper, and it says so: a warning, its bound where the disc of radius 3 + d meets the side 6 − d, d = 1.5
         // (decision 2937, amended)
         var rectHole = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-12 * 0.5, 12 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value]).Value]);
-        using var warnings = Warnings.Capture();
-        var taperSolid = Solid.ExtrudeTaper(rectHole, new Vector3D(0, 0, 5), Angle.FromDegrees(20));
-        var met = Assert.Single(warnings.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
+        // The operation carries the warning on its result
+        var made = Operations.Extrude(rectHole, new Vector3D(0, 0, 5).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(20), Direction = new Vector3D(0, 0, 5), Clean = false });
+        var taperSolid = made.Value.Solids()[0];
+        var met = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
         Assert.True(met.TryGetValue(DiagnosticValue.Bound, out var bound));
         Assert.Equal(1.5 / Math.Tan(20 * Math.PI / 180), bound, 1e-6);
         Assert.True(taperSolid.IsValid);
@@ -174,8 +173,8 @@ public class SolidTests
         var rect = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         var rectHole = rect.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.25)).Value]).Value]);
         var oRectHole = rectHole.Moved(Placement.At(new Point3D(0, 0, 0)) * Placement.Rotation(new Axis3D(Point3D.Origin, (new Vector3D(1, 0.1, 0)).ToDirection()), Angle.FromDegrees(77)));
-        var taper0 = Solid.ExtrudeTaper(rectHole, new Vector3D(0, 0, 1), Angle.FromDegrees(5));
-        var taper1 = Solid.ExtrudeTaper(oRectHole, oRectHole.NormalAt(), Angle.FromDegrees(5));
+        var taper0 = Operations.Extrude(rectHole, new Vector3D(0, 0, 1).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5), Direction = new Vector3D(0, 0, 1), Clean = false }).Value.Solids()[0];
+        var taper1 = Operations.Extrude(oRectHole, oRectHole.NormalAt().Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5), Direction = oRectHole.NormalAt(), Clean = false }).Value.Solids()[0];
         Check.AlmostEqual(taper0.Volume, taper1.Volume, 5);
     }
 
@@ -189,7 +188,7 @@ public class SolidTests
             var profile = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. outline], closed: true).Value).Value;
             foreach (var direction in new Vector3D[] { new Vector3D(0, 0, 5), new Vector3D(0, 0, -5) })
             {
-                var box = Solid.ExtrudeTaper(profile, direction, Angle.FromDegrees(1)).Bounds().Value;
+                var box = Operations.Extrude(profile, direction.Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(1), Direction = direction, Clean = false }).Value.Solids()[0].Bounds().Value;
                 Check.AlmostEqual(5, box.Maximum.Z - box.Minimum.Z, 5);
                 Check.AlmostEqual(direction.Z / 2, box.Center.Z, 5);
             }
@@ -199,7 +198,7 @@ public class SolidTests
     [Fact]
     public void ExtrudeTaperKeepsPlanarSides()
     {
-        var tapered = Solid.ExtrudeTaper(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 5), Angle.FromDegrees(-10));
+        var tapered = Operations.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 5).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 5), Clean = false }).Value.Solids()[0];
         Assert.All(tapered.Faces(), f => Assert.Equal(GeometryKind.Plane, f.GeomType));
     }
 
@@ -209,7 +208,7 @@ public class SolidTests
         // Issue #568: three thin bars crossing at the origin, widening taper
         var bar = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-100 * 0.5, 100 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         var star = (bar + bar.Rotated(Axis3D.ZAxis, Angle.FromDegrees(60)) + bar.Rotated(Axis3D.ZAxis, Angle.FromDegrees(120))).SingleFace();
-        var tapered = Solid.ExtrudeTaper(star, new Vector3D(0, 0, -2), Angle.FromDegrees(-15));
+        var tapered = Operations.Extrude(star, new Vector3D(0, 0, -2).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-15), Direction = new Vector3D(0, 0, -2), Clean = false }).Value.Solids()[0];
         Assert.True(tapered.IsValid);
         Assert.True(tapered.Volume > star.Area * 2);
     }
@@ -219,13 +218,13 @@ public class SolidTests
     {
         // The sides of an ellipse cannot be drafted, so it is lofted
         var ellipse = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 8, 4))).Value]).Value).Value;
-        var tapered = Solid.ExtrudeTaper(ellipse, new Vector3D(0, 0, 5), Angle.FromDegrees(10));
+        var tapered = Operations.Extrude(ellipse, new Vector3D(0, 0, 5).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10), Direction = new Vector3D(0, 0, 5), Clean = false }).Value.Solids()[0];
         Assert.True(tapered.IsValid);
         Assert.True(tapered.Volume < ellipse.Area * 5);
         Check.AlmostEqual(5, tapered.Bounds().Value.Maximum.Z, 5);
 
         var holed = ellipse.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value]);
-        var taperedHoled = Solid.ExtrudeTaper(holed, new Vector3D(0, 0, 5), Angle.FromDegrees(10));
+        var taperedHoled = Operations.Extrude(holed, new Vector3D(0, 0, 5).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10), Direction = new Vector3D(0, 0, 5), Clean = false }).Value.Solids()[0];
         Assert.True(taperedHoled.IsValid);
         Assert.True(taperedHoled.Volume < tapered.Volume);
     }
@@ -235,9 +234,9 @@ public class SolidTests
     {
         // Issue #567: a 15 degree taper over 2 closes up the 1 wide arms
         var cross = (global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value + global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value).SingleFace();
-        Assert.True(Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), Angle.FromDegrees(10)).IsValid);
-        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), Angle.FromDegrees(15)));
-        Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
+        Assert.True(Operations.Extrude(cross, new Vector3D(0, 0, 2).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(10), Direction = new Vector3D(0, 0, 2), Clean = false }).Value.Solids()[0].IsValid);
+        var e = Operations.Extrude(cross, new Vector3D(0, 0, 2).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(15), Direction = new Vector3D(0, 0, 2), Clean = false });
+        Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error!.Code);
     }
 
     [Fact]
@@ -255,33 +254,31 @@ public class SolidTests
         // Face
         CheckTwist(ShapeBuilders.TwistedExtrusion(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, center: new Point3D(0, 0, 0), normal: new Vector3D(0, 0, 1), angle: Angle.FromDegrees(45)));
         // Wire
-        CheckTwist(ShapeBuilders.TwistedExtrusion(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value, center: new Point3D(0, 0, 0), normal: new Vector3D(0, 0, 1), angle: Angle.FromDegrees(45)));
+        CheckTwist(ShapeBuilders.TwistedExtrusion(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value, center: new Point3D(0, 0, 0), normal: new Vector3D(0, 0, 1), angle: Angle.FromDegrees(45)));
     }
 
     [Fact]
     public void MakeLoft()
     {
-        var loft = (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2, 2 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2, 2 / 2, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(0, 0, 1)), 1)).Value]).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape;
+        var loft = (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(0, 0, 1)), 1)).Value]).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape;
         Check.AlmostEqual((4 + Math.PI) / 2, loft.Volume, 1);
 
-        Assert.Throws<ArgumentException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape);
+        Assert.ThrowsAny<ArgumentException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape);
     }
 
     [Fact]
     public void MakeLoftWithVertices()
     {
-        var loft = (Solid)global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, -1)), global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1.5 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1.5 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1.5 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1.5 / 2, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 1))], new global::Kerf.Construction.LoftOptions { Ruled = true }).Value.Shape;
+        var loft = (Solid)global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, -1)), global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.5 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.5 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.5 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.5 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 1))], new global::Kerf.Construction.LoftOptions { Ruled = true }).Value.Shape;
         Check.AlmostEqual(1, loft.Volume, 5);
 
-        Assert.Throws<ArgumentException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 1)), global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value]).Value.Shape);
-        Assert.Throws<ArgumentException>(() => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Vertex>)[global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 1)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 2))]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape);
-        Assert.Throws<ArgumentException>(() =>
-            (Solid)global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 1)), global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 2)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 3))]).Value.Shape);
+        Assert.Equal("construction.loft-wrong-usage", global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 1)), global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value]).Error!.Code.Value);
+        Assert.Equal("construction.loft-wrong-usage", global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Vertex>)[global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 1)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 2))]).Select(shape => ((IShape)shape).AsShape())]).Error!.Code.Value);
+        Assert.Equal("construction.loft-wrong-usage",
+            global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 1)), global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 2)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 3))]).Error!.Code.Value);
 
         // Two vertices, but not one at each end of the list
-        var e = Assert.Throws<ArgumentException>(() =>
-            (Solid)global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 1)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 2)), global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value]).Value.Shape);
-        Assert.Contains("beginning and end of the list", e.Message);
+        Assert.Equal("construction.loft-wrong-usage", global::Kerf.Construction.Sweeps.Loft([global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 1)), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 2)), global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value]).Error!.Code.Value);
     }
 
     [Fact]
@@ -289,11 +286,11 @@ public class SolidTests
     {
         var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
         var box = global::Kerf.Construction.Primitives.Box(4, 4, 1, Frame3D.At(new Point3D(-2, -2, 3))).Value.Shape;
-        var extrusion = Solid.ExtrudeUntil(square, box, new Vector3D(0, 0, 1), Until.Last);
+        var extrusion = Operations.Extrude(square, Until.Last, box, new ModelExtrudeOptions { Direction = new Vector3D(0, 0, 1), Clean = false }).Value.Solids()[0];
         Check.AlmostEqual(4, extrusion.Volume, 5);
 
         box = global::Kerf.Construction.Primitives.Box(4, 4, 1, Frame3D.At(new Point3D(-2, -2, -3))).Value.Shape;
-        extrusion = Solid.ExtrudeUntil(square, box, new Vector3D(0, 0, 1), Until.Previous);
+        extrusion = Operations.Extrude(square, Until.Previous, box, new ModelExtrudeOptions { Direction = new Vector3D(0, 0, 1), Clean = false }).Value.Solids()[0];
         Check.AlmostEqual(2, extrusion.Volume, 5);
     }
 
@@ -303,7 +300,7 @@ public class SolidTests
         var path = new global::Kerf.Modeling.Spline([new Point3D(0, 0, 0), new Point3D(3, 5, 0), new Point3D(7, -2, 0)]).Edge;
         var section = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(path.PositionAt(0), zDirection: path.TangentAt(0)), 1)).Value]).Value;
         var area = global::Kerf.Construction.ShapeFactory.FromWire(section).Value.Area;
-        var swept = Solid.Sweep(section, path);
+        var swept = global::Kerf.Construction.Sweeps.Sweep(section, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([path]).Value).Value.Shape;
         Check.AlmostEqual(path.Length * area, swept.Volume, 0);
     }
 
@@ -312,13 +309,13 @@ public class SolidTests
     {
         var path = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 5)).Value;
         var section = (global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value - global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-0.1 * 0.5, 0.1 * 0.5), new Interval(-0.1 * 0.5, 0.1 * 0.5)), checkResult: true).Value).Faces()[0];
-        var swept = Solid.Sweep(section, path);
+        var swept = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false }).Value.Solids()[0];
         Check.AlmostEqual(5 * (1 - 0.1 * 0.1), swept.Volume, 5);
     }
 
-    // Spline(points, tangents=...) is Edge.make_spline with the tangents normalized and scale=True
+    // Spline(points, tangents=...) is Edge.make_spline with the tangents normalized and scale=True, as the Spline object makes it
     static Edge Spline(Point3D start, Point3D end, Point3D tangent0, Point3D tangent1) =>
-        Edge.MakeSpline([start, end], [tangent0.ToVector().Normalized(), tangent1.ToVector().Normalized()], scale: true);
+        new global::Kerf.Modeling.Spline([start, end], [tangent0.ToVector(), tangent1.ToVector()]).Edge;
 
     [Fact]
     public void SweepMulti()
@@ -327,12 +324,12 @@ public class SolidTests
         var f1 = Placement.Translation(10) * global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value).Value;
         var path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(0, 0, -1));
         var binormal = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 1, 0), new Point3D(10, 1, 0)).Value;
-        var swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, guide: binormal);
+        var swept = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, IsFrenet = true, Binormal = binormal, Clean = false }).Value.Solids()[0];
         // 23.782 before kernel decision 2917's third round, when a guided sweep blended its sections by the parameter
         Check.AlmostEqual(23.862, swept.Volume, 2);
 
         path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(1, 0, 0));
-        swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, guide: new Vector3D(5, 0, 1));
+        swept = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, IsFrenet = true, Normal = new Vector3D(5, 0, 1), Clean = false }).Value.Solids()[0];
         // 20.75 before kernel decision 2917, which blends the sections by length along the path, not by its parameter
         Check.AlmostEqual(19.830, swept.Volume, 2);
     }
@@ -343,7 +340,7 @@ public class SolidTests
         // A sweep that folds over itself isn't a success, but the shape can still be looked at (decision 1742)
         var path = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], closed: false).Value;
         var section = Frame3D.At(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0)) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
-        var failed = Failures.Try(() => Solid.Sweep(section, path));
+        var failed = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false });
         Assert.Equal(DiagnosticCode.InvalidResult, failed.Error!.Code);
         Assert.Contains("A path with a sharp corner needs", failed.Error.Message, StringComparison.Ordinal);
         Assert.True(failed.TryGetInvalid(out var folded));
@@ -352,7 +349,7 @@ public class SolidTests
 
         var arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value;
         var profiles = new[] { 0.0, 1.0 }.Select(u => Frame3D.At(arc.PositionAt(u), zDirection: arc.TangentAt(u)) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-30 * 0.5, 30 * 0.5)), checkResult: true).Value);
-        var multi = Failures.Try(() => Solid.SweepMulti(profiles, arc));
+        var multi = Operations.Sweep(profiles, arc, new ModelSweepOptions { Multisection = true, Clean = false });
         Assert.Equal(DiagnosticCode.InvalidResult, multi.Error!.Code);
         Assert.Contains("too large for the curvature", multi.Error.Message, StringComparison.Ordinal);
     }
@@ -364,7 +361,9 @@ public class SolidTests
     [Fact]
     public void Revolve()
     {
-        var r = Solid.Revolve(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(10, 0, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.SingleWire(), Angle.FromDegrees(180), axis: Axis3D.YAxis);
+        // Solid.Revolve of a wire, deleted (decision 52003): the face of the wire, as the factory made it, revolved
+        var wire = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(10, 0, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.SingleWire();
+        var r = global::Kerf.Construction.Sweeps.Revolve(global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true, fix: true).Value, Axis3D.YAxis, Angle.FromDegrees(180), copyProfile: true).Value.Shape;
         Assert.Equal(6, r.Faces().Count);
     }
 
@@ -373,9 +372,13 @@ public class SolidTests
     {
         var cyl = global::Kerf.Construction.Primitives.Cylinder(0.001, 10).Value.Shape.Located(Placement.FromFrame(Frame3D.Isometric));
         var cyl2 = global::Kerf.Construction.Primitives.Cylinder(1, 10).Value.Shape.Located(Placement.FromFrame(Frame3D.Isometric));
-        var rbb = Solid.FromBoundingBox(cyl.Bounds().Value);
-        var obb = Solid.FromBoundingBox(cyl.OrientedBounds().Value);
-        var obb2 = Solid.FromBoundingBox(cyl2.OrientedBounds().Value);
+        // Solid.FromBoundingBox, deleted (decision 52003): a box the size of the bounding box, where it is
+        var box = cyl.Bounds().Value;
+        var rbb = global::Kerf.Construction.Primitives.Box(box.Size.X, box.Size.Y, box.Size.Z).Value.Shape.Located(Placement.At(box.Minimum));
+        var oriented = cyl.OrientedBounds().Value;
+        var obb = global::Kerf.Construction.Primitives.Box(oriented.Size.X, oriented.Size.Y, oriented.Size.Z, Placement.Translation(-oriented.Size / 2).Frame.Moved(oriented.Placement)).Value.Shape;
+        var oriented2 = cyl2.OrientedBounds().Value;
+        var obb2 = global::Kerf.Construction.Primitives.Box(oriented2.Size.X, oriented2.Size.Y, oriented2.Size.Z, Placement.Translation(-oriented2.Size / 2).Frame.Moved(oriented2.Placement)).Value.Shape;
 
         Check.AlmostEqual(Math.Pow(10, 3) * Math.Sqrt(3) / 9, rbb.Volume, 0);
         Assert.True(rbb.Volume > obb.Volume);

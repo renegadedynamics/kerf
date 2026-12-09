@@ -317,7 +317,8 @@ public class FullRoundTests(ITestOutputHelper output)
     {
         const double x0 = 2, a = 1, b = 2;
         var plane = Frame3D.At(new Point3D(x0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
-        var end = Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(-30), Angle.FromDegrees(30));
+        // b > a: the ellipse's angles are from its major axis, the plane's y, a quarter turn on
+        var end = global::Kerf.Construction.ShapeFactory.Arc(Ellipse3D.FromRadii(plane, a, b), Angle.FromDegrees(-30 - 90), Angle.FromDegrees(30 - 90)).Value;
         var (p1, p2) = (end.PositionAt(0), end.PositionAt(1));
         var face = FillOutline([end, global::Kerf.Construction.ShapeFactory.Line(p2, P(0, p2.Y)).Value, global::Kerf.Construction.ShapeFactory.Line(P(0, p2.Y), P(0, p1.Y)).Value, global::Kerf.Construction.ShapeFactory.Line(P(0, p1.Y), p1).Value]).Value;
         var rounded = FullRound(face.Edges().Where(GeometryKind.Ellipse)[0], face).Value;
@@ -455,7 +456,7 @@ public class FullRoundTests(ITestOutputHelper output)
     public void Holes_the_round_would_cut_away_are_refused()
     {
         var outer = global::Kerf.Construction.ShapeFactory.Polygon([P(-17, -5), P(17, -5), P(17, 5), P(-17, 5)], closed: true).Value;
-        Sketch With(Point3D center, double radius) => new([Face.Make(outer, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(center), radius)).Value]).Value.Reversed()])]);
+        Sketch With(Point3D center, double radius) => new([global::Kerf.Construction.ShapeFactory.FromWires(outer, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(center), radius)).Value]).Value.Reversed()], planarOnly: true, fix: true).Value]);
         Edge End(Sketch f) => f.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().X + 17) < 1e-9);
 
         var corner = With(new Point3D(-16.5, 4.5, 0), 0.2);
@@ -547,13 +548,13 @@ public class FullRoundTests(ITestOutputHelper output)
         var outer = global::Kerf.Construction.ShapeFactory.Polygon([P(-10, -10), P(10, -10), P(10, 10), P(-10, 10)], closed: true).Value;
         var holeWire = global::Kerf.Construction.ShapeFactory.Polygon([P(-4, -4), P(-1, -4), P(-1, 0), P(1, 0), P(1, -4), P(4, -4), P(4, 4), P(-4, 4)], closed: true).Value.Reversed();
         Edge Tip(Sketch f) => f.Edges().Where(GeometryKind.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12 && Math.Abs(e.Center().X) < 1e-12);
-        var f = new Sketch([Face.Make(outer, [holeWire])]);
+        var f = new Sketch([global::Kerf.Construction.ShapeFactory.FromWires(outer, [holeWire], planarOnly: true, fix: true).Value]);
         var rounded = FullRound(Tip(f), f).Value;
         AssertCircle(rounded, 0, -1, 1, 20);
         Assert.Equal(f.Area - (2 - Math.PI / 2), rounded.Area, 1e-9);
 
         var second = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(0.9, -0.1, 0)), 0.05)).Value]).Value.Reversed();
-        var g = new Sketch([Face.Make(outer, [holeWire, second])]);
+        var g = new Sketch([global::Kerf.Construction.ShapeFactory.FromWires(outer, [holeWire, second], planarOnly: true, fix: true).Value]);
         var cut = FullRound(Tip(g), g);
         Assert.Equal(ModelingDiagnostics.NoSolution, cut.Error!.Code);
         Assert.Contains("cut away a hole", cut.Error.Message);
@@ -683,7 +684,9 @@ public class FullRoundTests(ITestOutputHelper output)
                 double a = 5 * s, b = 7 * s, yc = -2.5 * s, yt = 2.5 * s, yb = yc + delta;
                 var plane = Frame3D.At(new Point3D(0, yc, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
                 double tt = Math.Asin((yt - yc) / b) * 180 / Math.PI, tb = Math.Asin((yb - yc) / b) * 180 / Math.PI;
-                return (Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(tb), Angle.FromDegrees(tt)), Edge.MakeEllipse(a, b, plane, Angle.FromDegrees(180 - tt), Angle.FromDegrees(180 - tb)));
+                // b > a: the ellipse's angles are from its major axis, the plane's y, a quarter turn on
+                var ellipse = Ellipse3D.FromRadii(plane, a, b);
+                return (global::Kerf.Construction.ShapeFactory.Arc(ellipse, Angle.FromDegrees(tb - 90), Angle.FromDegrees(tt - 90)).Value, global::Kerf.Construction.ShapeFactory.Arc(ellipse, Angle.FromDegrees(180 - tt - 90), Angle.FromDegrees(180 - tb - 90)).Value);
             }, 5 * s, offsets);
             AssertNearFarEnds($"circular sides at {s}", delta =>
             {

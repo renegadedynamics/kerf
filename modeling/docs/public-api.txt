@@ -11,6 +11,7 @@ public class Kerf.Modeling.Airfoil : BaseWireObject, IEquatable<ModelShape>, ISh
   public double Thickness { get; }
   public string Code { get; }
   public static (double MaximumCamber, double CamberPosition, double Thickness) ParseNaca4(string value)
+  public static Result<Airfoil> Make(string airfoilCode, int pointCount = 50, bool finiteTrailingEdge = false)
 public enum Kerf.Modeling.Align
   Minimum = 0
   Center = 1
@@ -52,6 +53,7 @@ public static class Kerf.Modeling.AxisExtensions
   public static bool IsSkew(this Axis3D axis, Axis3D other, Angle angularTolerance, double linearTolerance)
 public class Kerf.Modeling.BSpline : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public BSpline(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree, IEnumerable<double>? weights = default, bool periodic = false)
+  public static Result<BSpline> Make(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree, IEnumerable<double>? weights = default, bool periodic = false)
 public abstract class Kerf.Modeling.BaseCurveObject : Curve, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   protected BaseCurveObject(Curve curve)
 public abstract class Kerf.Modeling.BaseEdgeObject : Curve, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
@@ -76,8 +78,11 @@ public enum Kerf.Modeling.BendPosition
 public class Kerf.Modeling.Bezier : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public Bezier(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = default)
   public Bezier(params Point3D[] controlPoints)
+  public static Result<Bezier> Make(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = default)
+  public static Result<Bezier> Make(params Point3D[] controlPoints)
 public class Kerf.Modeling.BlendCurve : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? tangentScalars = default)
+  public static Result<BlendCurve> Make(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? tangentScalars = default)
 public static class Kerf.Modeling.BoundingBoxExtensions
   public static Vector3D AlignmentOffset(this BoundingBox box, Alignment align)
   public static bool Contains(this BoundingBox box, BoundingBox other, double tolerance = 1E-06)
@@ -97,6 +102,7 @@ public class Kerf.Modeling.Box : BasePartObject, IEquatable<ModelShape>, IShape,
   public double Height { get; }
   public double Length { get; }
   public double Width { get; }
+  public static Result<Box> Make(double length, double width, double height, Placement? placement = default, Alignment? align = default)
 public readonly record struct Kerf.Modeling.BoxCorners : IEquatable<BoxCorners>
   public BoxCorners(Point3D Minimum, Point3D Maximum)
   public Point3D Maximum { get; init; }
@@ -105,6 +111,8 @@ public readonly record struct Kerf.Modeling.BoxCorners : IEquatable<BoxCorners>
 public class Kerf.Modeling.CenterArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public CenterArc(Point3D center, double radius, Angle startAngle, Angle sweepAngle)
   public CenterArc(Point3D center, double radius, Angle startAngle, CurveExtent arcExtent)
+  public static Result<CenterArc> Make(Point3D center, double radius, Angle startAngle, Angle sweepAngle)
+  public static Result<CenterArc> Make(Point3D center, double radius, Angle startAngle, CurveExtent arcExtent)
 public enum Kerf.Modeling.CenterOf
   Geometry = 0
   Mass = 1
@@ -114,6 +122,7 @@ public class Kerf.Modeling.Circle : BaseSketchObject, IEquatable<ModelShape>, IS
   public Alignment Align { get; }
   public Angle SweepAngle { get; }
   public double Radius { get; }
+  public static Result<Circle> Make(double radius, Angle? sweepAngle = default, Alignment? align = default)
 public static class Kerf.Modeling.ColorExtensions
   public static Color FromCode(int colorCode, int alpha = 255)
   public static Color Parse(string name, double alpha = 1)
@@ -135,9 +144,6 @@ public enum Kerf.Modeling.ColorIndex
   Gray = 8
   LightGray = 9
 public static class Kerf.Modeling.CompoundExtensions
-  public static Compound Extrude(Shell shape, Vector3D direction)
-  public static Compound Make(IEnumerable<Shape> shapes)
-  public static Compound Make<T>(IEnumerable<T> shapes) where T : IShape
   public static IEnumerable<Shape> ChildShapes<TSelf>(this TSelf self) where TSelf : IShape3D
   public static Shape Unwrap<TSelf>(this TSelf self, bool fully = true) where TSelf : IShape3D
   public static ShapeList<Compound> Compounds<TSelf>(this TSelf self) where TSelf : IShape
@@ -150,6 +156,7 @@ public class Kerf.Modeling.Cone : BasePartObject, IEquatable<ModelShape>, IShape
   public double BottomRadius { get; }
   public double Height { get; }
   public double TopRadius { get; }
+  public static Result<Cone> Make(double bottomRadius, double topRadius, double height, Angle? sweepAngle = default, Placement? placement = default, Alignment? align = default)
 public static class Kerf.Modeling.Constants
   public const double LooseTolerance = 0.01
   public const double Tolerance = 1E-06
@@ -161,12 +168,21 @@ public class Kerf.Modeling.ConstrainedArcs : BaseCurveObject, IEquatable<ModelSh
   public ConstrainedArcs(Tangent first, Tangent second, double radius, Sagitta sagitta = Sagitta.Short, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
   public ConstrainedArcs(Tangent first, double radius, Tangent centerOn, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
   public static ConstrainedArcs CenteredOn(Tangent first, Tangent second, Tangent centerOn, Sagitta sagitta = Sagitta.Short, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
+  public static Result<ConstrainedArcs> Make(Tangent first, Point3D center, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
+  public static Result<ConstrainedArcs> Make(Tangent first, Tangent second, Tangent third, Sagitta sagitta = Sagitta.Short, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
+  public static Result<ConstrainedArcs> Make(Tangent first, Tangent second, double radius, Sagitta sagitta = Sagitta.Short, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
+  public static Result<ConstrainedArcs> Make(Tangent first, double radius, Tangent centerOn, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
+  public static Result<ConstrainedArcs> MakeCenteredOn(Tangent first, Tangent second, Tangent centerOn, Sagitta sagitta = Sagitta.Short, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
 public class Kerf.Modeling.ConstrainedLines : BaseCurveObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public ConstrainedLines(Tangent first, Axis3D reference, Angle angle, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
   public ConstrainedLines(Tangent first, Axis3D reference, Vector3D direction, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
   public ConstrainedLines(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
+  public static Result<ConstrainedLines> Make(Tangent first, Axis3D reference, Angle angle, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
+  public static Result<ConstrainedLines> Make(Tangent first, Axis3D reference, Vector3D direction, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
+  public static Result<ConstrainedLines> Make(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
 public class Kerf.Modeling.ConvexPolyhedron : BasePartObject, IEquatable<ModelShape>, IShape, IShape3D
   public ConvexPolyhedron(IEnumerable<Point3D> points, Placement? placement = default, Alignment? align = default)
+  public static Result<ConvexPolyhedron> Make(IEnumerable<Point3D> points, Placement? placement = default, Alignment? align = default)
 public enum Kerf.Modeling.Convexity
   Convex = 0
   Concave = 1
@@ -178,12 +194,14 @@ public class Kerf.Modeling.CounterBoreHole : BaseHole, IEquatable<ModelShape>, I
   public double CounterBoreRadius { get; }
   public double HoleDepth { get; }
   public double Radius { get; }
+  public static Result<CounterBoreHole> Make(double radius, double counterBoreRadius, double counterBoreDepth, double depth)
 public class Kerf.Modeling.CounterSinkHole : BaseHole, IEquatable<ModelShape>, IShape, IShape3D
   public CounterSinkHole(double radius, double counterSinkRadius, double depth, Angle? counterSinkAngle = default)
   public Angle CounterSinkAngle { get; }
   public double CounterSinkRadius { get; }
   public double HoleDepth { get; }
   public double Radius { get; }
+  public static Result<CounterSinkHole> Make(double radius, double counterSinkRadius, double depth, Angle? counterSinkAngle = default)
 public class Kerf.Modeling.Curve : ModelShape, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public Curve()
   public Curve(IEnumerable<Edge> edges, string label = "", Color? color = default)
@@ -241,6 +259,7 @@ public class Kerf.Modeling.Cylinder : BasePartObject, IEquatable<ModelShape>, IS
   public Angle SweepAngle { get; }
   public double Height { get; }
   public double Radius { get; }
+  public static Result<Cylinder> Make(double radius, double height, Angle? sweepAngle = default, Placement? placement = default, Alignment? align = default)
 public enum Kerf.Modeling.DerivationKind
   FromSameKind = 0
   FromOtherKind = 1
@@ -248,6 +267,7 @@ public enum Kerf.Modeling.DerivationKind
   BetweenShapes = 3
 public class Kerf.Modeling.DoubleTangentArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public DoubleTangentArc(Point3D point, Vector3D tangent, IShape1D other, Keep keep = Keep.Top)
+  public static Result<DoubleTangentArc> Make(Point3D point, Vector3D tangent, IShape1D other, Keep keep = Keep.Top)
 public sealed record Kerf.Modeling.DxfLayer : IEquatable<DxfLayer>
   public DxfLayer(string Name, ColorIndex? Color, double? LineWeight, LineType? LineType)
   public ColorIndex? Color { get; init; }
@@ -258,22 +278,6 @@ public enum Kerf.Modeling.DxfVersion
   R12 = 12
   R2013 = 2013
 public static class Kerf.Modeling.EdgeExtensions
-  public static Edge Extrude(Vertex shape, Vector3D direction)
-  public static Edge FromAxis(Axis3D axis)
-  public static Edge MakeBSpline(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree, IEnumerable<double>? weights = default, bool periodic = false)
-  public static Edge MakeBezier(IReadOnlyList<Point3D> controlPoints, IReadOnlyList<double>? weights = default)
-  public static Edge MakeBezier(params Point3D[] controlPoints)
-  public static Edge MakeCircle(double radius, Frame3D? plane = default, Angle? startAngle = default, Angle? endAngle = default, AngularDirection angularDirection = AngularDirection.Counterclockwise)
-  public static Edge MakeEllipse(double xRadius, double yRadius, Frame3D? plane = default, Angle? startAngle = default, Angle? endAngle = default, AngularDirection angularDirection = AngularDirection.Counterclockwise)
-  public static Edge MakeHelix(double pitch, double height, double radius, Point3D? center = default, Vector3D? normal = default, Angle coneAngle = default, bool leftHanded = false)
-  public static Edge MakeHyperbola(double xRadius, double yRadius, Frame3D? plane = default, Angle? startAngle = default, Angle? endAngle = default, AngularDirection angularDirection = AngularDirection.Counterclockwise)
-  public static Edge MakeLine(Point3D point1, Point3D point2)
-  public static Edge MakeMidWay(Edge first, Edge second, double middle = 0.5)
-  public static Edge MakeParabola(double focalLength, Frame3D? plane = default, Angle startAngle = default, Angle? endAngle = default, AngularDirection angularDirection = AngularDirection.Counterclockwise)
-  public static Edge MakeSpline(IReadOnlyList<Point3D> points, IReadOnlyList<Vector3D?>? tangents = default, bool periodic = false, IReadOnlyList<double>? parameters = default, bool scale = true, double tolerance = 1E-06)
-  public static Edge MakeSplineApprox(IReadOnlyList<Point3D> points, double tolerance = 0.001, (double, double, double)? smoothing = default, int minDegree = 1, int maxDegree = 6)
-  public static Edge MakeTangentArc(Point3D start, Vector3D tangent, Point3D end)
-  public static Edge MakeThreePointArc(Point3D point1, Point3D point2, Point3D point3)
   public static Edge Reversed(this Edge self, bool reconstruct)
   public static Edge Trim(this Edge self, CurvePosition start, CurvePosition end)
   public static Edge TrimInfinite(this Edge self, double halfLength)
@@ -287,19 +291,12 @@ public static class Kerf.Modeling.EdgeExtensions
   public static IShape1D Close(this Edge self)
   public static Point3D? get_ArcCenter(Edge self)
   public static ShapeList<Edge> ConnectedEdges(this Edge self, Shape parent, Continuity continuity = Continuity.C0)
-  public static ShapeList<Edge> MakeConstrainedArcs(Tangent first, Point3D center)
-  public static ShapeList<Edge> MakeConstrainedArcs(Tangent first, Tangent second, Tangent third, Sagitta sagitta = Sagitta.Short)
-  public static ShapeList<Edge> MakeConstrainedArcs(Tangent first, Tangent second, double radius, Sagitta sagitta = Sagitta.Short)
-  public static ShapeList<Edge> MakeConstrainedArcs(Tangent first, double radius, Tangent centerOn)
-  public static ShapeList<Edge> MakeConstrainedArcsCenteredOn(Tangent first, Tangent second, Tangent centerOn, Sagitta sagitta = Sagitta.Short)
-  public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis3D reference, Angle angle)
-  public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Axis3D reference, Vector3D direction)
-  public static ShapeList<Edge> MakeConstrainedLines(Tangent first, Tangent second)
   public static ShapeList<Edge> ProjectToShape(this Edge self, Shape targetObject, Vector3D? direction = default, Point3D? center = default)
   public static ShapeList<Face> ConnectedFaces(this Edge self, Shape parent)
   public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, Axis3D other, double tolerance = 1E-06)
   public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, Edge other, double tolerance = 1E-06)
   public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, double tolerance = 1E-06)
+  public static Vertex? FindCommonVertex(this Edge self, Edge other)
   public static bool IsGeometricallyEqual(this Edge self, Edge other, double tolerance = 1E-06, int interpolationPointCount = 5)
   public static bool MeetsSmoothly(this Edge self, Edge other)
   public static bool get_IsInfinite(Edge self)
@@ -308,11 +305,15 @@ public class Kerf.Modeling.Ellipse : BaseSketchObject, IEquatable<ModelShape>, I
   public Alignment Align { get; }
   public double XRadius { get; }
   public double YRadius { get; }
+  public static Result<Ellipse> Make(double xRadius, double yRadius, Angle rotation = default, Alignment? align = default)
 public class Kerf.Modeling.EllipticalCenterArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public EllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = default, Angle rotation = default)
   public EllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
+  public static Result<EllipticalCenterArc> Make(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = default, Angle rotation = default)
+  public static Result<EllipticalCenterArc> Make(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
 public class Kerf.Modeling.EllipticalStartArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public EllipticalStartArc(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, Angle sweepAngle, Angle? startAngle = default, Vector3D? majorAxisDirection = default)
+  public static Result<EllipticalStartArc> Make(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, Angle sweepAngle, Angle? startAngle = default, Vector3D? majorAxisDirection = default)
 public abstract class Kerf.Modeling.Export2D
   public const ColorIndex DefaultColorIndex = ColorIndex.Black
   public const LineType DefaultLineType = LineType.Continuous
@@ -368,28 +369,14 @@ public static class Kerf.Modeling.FaceExtensions
   public static Axis3D? get_AxisOfRotation(Face self)
   public static Convexity get_Convexity(Face self)
   public static Face Chamfer2D(this Face self, double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = default)
-  public static Face Extrude(Edge shape, Vector3D direction)
   public static Face Fillet2D(this Face self, double radius, IEnumerable<Vertex> vertices)
-  public static Face FromPlane(Frame3D plane)
-  public static Face Make(Wire outerWire, IEnumerable<Wire>? innerWires = default, Face? surface = default)
-  public static Face MakeBezierSurface(IReadOnlyList<IReadOnlyList<Point3D>> points, IReadOnlyList<IReadOnlyList<double>>? weights = default)
   public static Face MakeHoles(this Face self, IEnumerable<Wire> interiorWires)
-  public static Face MakeRect(double width, double height, Frame3D? plane = default)
-  public static Face MakeSurface(IEnumerable<Edge> exterior, IEnumerable<Point3D>? surfacePoints = default, IEnumerable<Wire>? interiorWires = default)
-  public static Face MakeSurface(Wire exterior, IEnumerable<Point3D>? surfacePoints = default, IEnumerable<Wire>? interiorWires = default)
-  public static Face MakeSurfaceFromArrayOfPoints(IReadOnlyList<IReadOnlyList<Point3D>> points, double tolerance = 0.01, (double, double, double)? smoothing = default, int minDegree = 1, int maxDegree = 3)
-  public static Face MakeSurfaceFromCurves(Edge edge1, Edge edge2)
-  public static Face MakeSurfacePatch(IEnumerable<(Edge Edge, Face Face, Continuity Continuity)>? edgeFaceConstraints = default, IEnumerable<Edge>? edgeConstraints = default, IEnumerable<Point3D>? pointConstraints = default)
-  public static Face Revolve(Edge profile, Angle angle, Axis3D axis)
-  public static Face Sweep(Shape profile, Shape path, TransitionMode transition = TransitionMode.Transformed)
   public static Face WithoutHoles(this Face self)
   public static IReadOnlyList<Axis3D> get_AxesOfSymmetry(Face self)
-  public static IReadOnlyList<ShapeList<Face>> SewFaces(IEnumerable<Face> faces)
   public static Placement PlacementAt(this Face self, Point3D? surfacePoint = default, Vector3D? xDirection = default)
   public static Placement PlacementAt(this Face self, double u, double v, Vector3D? xDirection = default)
   public static Placement get_CenterPlacement(Face self)
   public static Point3D PositionAt(this Face self, double u, double v)
-  public static Shape MakeSurfaceFromCurves(Wire wire1, Wire wire2)
   public static ShapeList<Edge> get_Seams(Face self)
   public static ShapeList<IShape2D> ProjectToShape(this Face self, Shape targetObject, Vector3D direction)
   public static ShapeList<Wire> InnerWires(this Face self)
@@ -410,6 +397,8 @@ public static class Kerf.Modeling.FaceExtensions
 public class Kerf.Modeling.FilletPolyline : BaseWireObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public FilletPolyline(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false)
   public FilletPolyline(IEnumerable<Point3D> points, double radius, bool close = false)
+  public static Result<FilletPolyline> Make(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false)
+  public static Result<FilletPolyline> Make(IEnumerable<Point3D> points, double radius, bool close = false)
 public static class Kerf.Modeling.FrameExtensions
   public static BoxCorners FromLocalCoordinates(this Frame3D frame, BoundingBox box)
   public static BoxCorners ToLocalCoordinates(this Frame3D frame, BoundingBox box)
@@ -480,6 +469,7 @@ public enum Kerf.Modeling.HeadKind
   Filleted = 2
 public class Kerf.Modeling.Helix : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public Helix(double pitch, double height, double radius, Point3D? center = default, Vector3D? direction = default, Angle coneAngle = default, bool leftHanded = false)
+  public static Result<Helix> Make(double pitch, double height, double radius, Point3D? center = default, Vector3D? direction = default, Angle coneAngle = default, bool leftHanded = false)
 public enum Kerf.Modeling.HemKind
   Flat = 0
   Open = 1
@@ -498,9 +488,12 @@ public class Kerf.Modeling.Hole : BaseHole, IEquatable<ModelShape>, IShape, ISha
   public Hole(double radius, double depth)
   public double HoleDepth { get; }
   public double Radius { get; }
+  public static Result<Hole> Make(double radius, double depth)
 public class Kerf.Modeling.HyperbolicCenterArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = default, Angle rotation = default)
   public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
+  public static Result<HyperbolicCenterArc> Make(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = default, Angle rotation = default)
+  public static Result<HyperbolicCenterArc> Make(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
 public sealed record Kerf.Modeling.ImportOptions : IEquatable<ImportOptions>
   public ImportOptions()
   public ReadLimits Limits { get; init; }
@@ -525,6 +518,7 @@ public static class Kerf.Modeling.Importers
   public static Task<Result<ModelShape>> ImportStlAsync(string path, LengthUnit modelUnit = LengthUnit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
 public class Kerf.Modeling.IntersectingLine : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public IntersectingLine(Point3D start, Vector3D direction, Shape other)
+  public static Result<IntersectingLine> Make(Point3D start, Vector3D direction, Shape other)
 public enum Kerf.Modeling.Keep
   All = 0
   Bottom = 1
@@ -543,6 +537,8 @@ public enum Kerf.Modeling.LengthMode
 public class Kerf.Modeling.Line : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public Line(IEnumerable<Point3D> points)
   public Line(Point3D start, Point3D end)
+  public static Result<Line> Make(IEnumerable<Point3D> points)
+  public static Result<Line> Make(Point3D start, Point3D end)
 public enum Kerf.Modeling.LineType
   Continuous = 0
   Border = 1
@@ -659,6 +655,7 @@ public sealed record Kerf.Modeling.ModelExtrudeOptions : IEquatable<ModelExtrude
   public Vector3D? Direction { get; init; }
   public bool BothDirections { get; init; }
   public bool Clean { get; init; }
+  public bool ReverseHoleTaper { get; init; }
   public double MaxTaperDeviation { get; init; }
   public static ModelExtrudeOptions Default { get; }
 public sealed class Kerf.Modeling.ModelHistory
@@ -879,53 +876,11 @@ public static class Kerf.Modeling.Operations
   public static Part Mirror(Part shape, Frame3D? about = default)
   public static Part Scale(Part shape, Vector3D by, Point3D? center = default)
   public static Part Scale(Part shape, double by, Point3D? center = default)
-  public static Result<Curve> MakeAirfoil(string airfoilCode, int pointCount = 50, bool finiteTrailingEdge = false)
-  public static Result<Curve> MakeBSpline(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree, IEnumerable<double>? weights = default, bool periodic = false)
-  public static Result<Curve> MakeBezier(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = default)
-  public static Result<Curve> MakeBezier(params Point3D[] controlPoints)
-  public static Result<Curve> MakeBlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? tangentScalars = default)
-  public static Result<Curve> MakeCenterArc(Point3D center, double radius, Angle startAngle, Angle sweepAngle)
-  public static Result<Curve> MakeCenterArc(Point3D center, double radius, Angle startAngle, CurveExtent arcExtent)
-  public static Result<Curve> MakeConstrainedArcs(Tangent first, Point3D center, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
-  public static Result<Curve> MakeConstrainedArcs(Tangent first, Tangent second, Tangent third, Sagitta sagitta = Sagitta.Short, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
-  public static Result<Curve> MakeConstrainedArcs(Tangent first, Tangent second, double radius, Sagitta sagitta = Sagitta.Short, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
-  public static Result<Curve> MakeConstrainedArcs(Tangent first, double radius, Tangent centerOn, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
-  public static Result<Curve> MakeConstrainedArcsCenteredOn(Tangent first, Tangent second, Tangent centerOn, Sagitta sagitta = Sagitta.Short, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
-  public static Result<Curve> MakeConstrainedLines(Tangent first, Axis3D reference, Angle angle, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
-  public static Result<Curve> MakeConstrainedLines(Tangent first, Axis3D reference, Vector3D direction, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
-  public static Result<Curve> MakeConstrainedLines(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
-  public static Result<Curve> MakeDoubleTangentArc(Point3D point, Vector3D tangent, IShape1D other, Keep keep = Keep.Top)
-  public static Result<Curve> MakeEllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = default, Angle rotation = default)
-  public static Result<Curve> MakeEllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-  public static Result<Curve> MakeEllipticalStartArc(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, Angle sweepAngle, Angle? startAngle = default, Vector3D? majorAxisDirection = default)
-  public static Result<Curve> MakeFilletPolyline(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false)
-  public static Result<Curve> MakeFilletPolyline(IEnumerable<Point3D> points, double radius, bool close = false)
-  public static Result<Curve> MakeHelix(double pitch, double height, double radius, Point3D? center = default, Vector3D? direction = default, Angle coneAngle = default, bool leftHanded = false)
-  public static Result<Curve> MakeHyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = default, Angle rotation = default)
-  public static Result<Curve> MakeHyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-  public static Result<Curve> MakeIntersectingLine(Point3D start, Vector3D direction, Shape other)
-  public static Result<Curve> MakeLine(IEnumerable<Point3D> points)
-  public static Result<Curve> MakeLine(Point3D start, Point3D end)
-  public static Result<Curve> MakeParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle = default, Angle? sweepAngle = default, Angle rotation = default)
-  public static Result<Curve> MakeParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-  public static Result<Curve> MakePolarLine(Point3D start, CurveExtent lengthExtent, Angle? angle = default, Vector3D? direction = default)
-  public static Result<Curve> MakePolarLine(Point3D start, double length, Angle? angle = default, Vector3D? direction = default, LengthMode lengthMode = LengthMode.Diagonal)
-  public static Result<Curve> MakePolyline(IEnumerable<Point3D> points, bool close = false)
-  public static Result<Curve> MakePolyline(params Point3D[] points)
-  public static Result<Curve> MakeRadiusArc(Point3D startPoint, Point3D endPoint, double radius, bool shortSagitta = true)
-  public static Result<Curve> MakeSagittaArc(Point3D startPoint, Point3D endPoint, double sagitta)
-  public static Result<Curve> MakeSpline(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = default, IEnumerable<double>? tangentScalars = default, bool periodic = false)
-  public static Result<Curve> MakeSpline(params Point3D[] points)
-  public static Result<Curve> MakeTangentArc(IEnumerable<Point3D> points, Vector3D tangent, bool tangentFromFirst = true)
-  public static Result<Curve> MakeTangentArc(Point3D start, Point3D end, Vector3D tangent, bool tangentFromFirst = true)
-  public static Result<Curve> MakeTangentRadiusArc(Point3D start, Vector3D tangent, double radius, Angle sweepAngle)
-  public static Result<Curve> MakeTangentRadiusArc(Point3D start, Vector3D tangent, double radius, CurveExtent arcExtent)
-  public static Result<Curve> MakeThreePointArc(IEnumerable<Point3D> points)
-  public static Result<Curve> MakeThreePointArc(Point3D point1, Point3D point2, Point3D point3)
   public static Result<Curve> Offset(Curve shape, double amount, ModelOffsetOptions? options = default)
   public static Result<Curve> Split(Curve shape, Frame3D? bisectBy = default, Keep keep = Keep.Top)
   public static Result<Curve> Split(Curve shape, IShape2D bisectBy, Keep keep = Keep.Top)
-  public static Result<ImmutableArray<MeshSolid>> MakeMeshSolids(IShape mesh, MeshSolidOptions? options = default)
+  public static Result<ImmutableArray<MeshSolid>> MeshToSolids(IShape mesh, MeshSolidOptions? options = default)
+  public static Result<Line> Interpolate(Edge first, Edge second, double fraction = 0.5)
   public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = default)
   public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = default) where T : IShape
   public static Result<ModelShape> BoundingBox(IEnumerable<Shape> shapes)
@@ -971,16 +926,6 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Hollow(Part target, double thickness, ModelOffsetOptions? options = default)
   public static Result<Part> Loft(IEnumerable<IShape> sections, bool ruled = false, bool clean = true)
   public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
-  public static Result<Part> MakeBox(double length, double width, double height, Placement? placement = default, Alignment? align = default)
-  public static Result<Part> MakeCone(double bottomRadius, double topRadius, double height, Angle? sweepAngle = default, Placement? placement = default, Alignment? align = default)
-  public static Result<Part> MakeConvexPolyhedron(IEnumerable<Point3D> points, Placement? placement = default, Alignment? align = default)
-  public static Result<Part> MakeCounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double depth)
-  public static Result<Part> MakeCounterSinkHole(double radius, double counterSinkRadius, double depth, Angle? counterSinkAngle = default)
-  public static Result<Part> MakeCylinder(double radius, double height, Angle? sweepAngle = default, Placement? placement = default, Alignment? align = default)
-  public static Result<Part> MakeHole(double radius, double depth)
-  public static Result<Part> MakeSphere(double radius, Angle? minLatitude = default, Angle? maxLatitude = default, Angle? sweepAngle = default, Placement? placement = default, Alignment? align = default)
-  public static Result<Part> MakeTorus(double majorRadius, double minorRadius, Angle minorStartAngle = default, Angle? minorEndAngle = default, Angle? majorAngle = default, Placement? placement = default, Alignment? align = default)
-  public static Result<Part> MakeWedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ, Placement? placement = default, Alignment? align = default)
   public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = default)
   public static Result<Part> Offset(Part shape, double amount, ModelOffsetOptions? options = default)
   public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis3D? axis = default, Angle? angle = default, bool clean = true)
@@ -993,32 +938,21 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Sweep(Sketch section, Shape path, ModelSweepOptions? options = default)
   public static Result<Part> Thicken(IEnumerable<Face> toThicken, double amount, ModelThickenOptions? options = default)
   public static Result<Part> Thicken(IShape toThicken, double amount, ModelThickenOptions? options = default)
+  public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<Edge> edges, double tolerance = 1E-09)
+  public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<IShape1D> curves, double tolerance = 1E-09)
+  public static Result<Sketch> ConvexHull(Edge edge)
+  public static Result<Sketch> ConvexHull(IEnumerable<Edge> edges)
+  public static Result<Sketch> FillOutline(IEnumerable<Shape> edges)
+  public static Result<Sketch> FillOutline(Shape edges)
+  public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : IShape
+  public static Result<Sketch> FindRegions(IEnumerable<Shape> curves, Frame3D? frame = default)
+  public static Result<Sketch> FindRegions(Shape curves, Frame3D? frame = default)
+  public static Result<Sketch> FindRegions<T>(IEnumerable<T> curves, Frame3D? frame = default) where T : IShape
   public static Result<Sketch> FullRound(Edge edge, Shape parent, bool invert = false, int voronoiPointCount = 100)
-  public static Result<Sketch> MakeCircle(double radius, Angle? sweepAngle = default, Alignment? align = default)
-  public static Result<Sketch> MakeEllipse(double xRadius, double yRadius, Angle rotation = default, Alignment? align = default)
-  public static Result<Sketch> MakeFace(IEnumerable<Shape> edges)
-  public static Result<Sketch> MakeFace(Shape edges)
-  public static Result<Sketch> MakeFace<T>(IEnumerable<T> edges) where T : IShape
-  public static Result<Sketch> MakeHull(Edge edge)
-  public static Result<Sketch> MakeHull(IEnumerable<Edge> edges)
-  public static Result<Sketch> MakePolygon(IEnumerable<Point3D> points, Angle rotation = default, Alignment? align = default)
-  public static Result<Sketch> MakePolygon(params Point3D[] points)
-  public static Result<Sketch> MakeRectangle(double width, double height, Angle rotation = default, Alignment? align = default)
-  public static Result<Sketch> MakeRectangleRounded(double width, double height, double radius, Angle rotation = default, Alignment? align = default)
-  public static Result<Sketch> MakeRegions(IEnumerable<Shape> curves, Frame3D? frame = default)
-  public static Result<Sketch> MakeRegions(Shape curves, Frame3D? frame = default)
-  public static Result<Sketch> MakeRegions<T>(IEnumerable<T> curves, Frame3D? frame = default) where T : IShape
-  public static Result<Sketch> MakeRegularPolygon(double radius, int sideCount, bool radiusToCorners = true, Angle rotation = default, Alignment? align = default)
-  public static Result<Sketch> MakeSlotCenterPoint(Point3D center, Point3D point, double height, Angle rotation = default)
-  public static Result<Sketch> MakeSlotCenterToCenter(double centerSeparation, double height, Angle rotation = default)
-  public static Result<Sketch> MakeSlotCurve(IShape1D curve, double height, Angle rotation = default)
-  public static Result<Sketch> MakeSlotOverall(double width, double height, Angle rotation = default, Alignment? align = default)
-  public static Result<Sketch> MakeSuperellipse(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default, Alignment? align = default)
-  public static Result<Sketch> MakeTrapezoid(double width, double height, Angle leftSideAngle, Angle? rightSideAngle = default, Angle rotation = default, Alignment? align = default)
-  public static Result<Sketch> MakeTriangle(double? sideA = default, double? sideB = default, double? sideC = default, Angle? angleA = default, Angle? angleB = default, Angle? angleC = default, Alignment? align = default, Angle rotation = default)
   public static Result<Sketch> Offset(Sketch shape, double amount, ModelOffsetOptions? options = default)
   public static Result<Sketch> Section(Shape shape, Frame3D? sectionBy = default, double height = 0, bool clean = true)
   public static Result<Sketch> Section(Shape shape, IEnumerable<Frame3D> sectionBy, double height = 0, bool clean = true)
+  public static Result<Sketch> Sew(IEnumerable<Face> faces, bool mergeCoplanar = false)
   public static Result<Sketch> Split(Sketch shape, Frame3D? bisectBy = default, Keep keep = Keep.Top)
   public static Result<Sketch> Split(Sketch shape, IShape2D bisectBy, Keep keep = Keep.Top)
   public static Result<Sketch> Sweep(BaseEdgeObject section, Shape path, ModelSweepOptions? options = default)
@@ -1029,7 +963,6 @@ public static class Kerf.Modeling.Operations
   public static Result<Sketch> Trace(IEnumerable<Shape> lines, double lineWidth = 1)
   public static Result<Sketch> Trace(Shape lines, double lineWidth = 1)
   public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : IShape
-  public static Result<Text> MakeText(string text, double fontSize, string font = "Arial", string? fontPath = default, FontStyle fontStyle = FontStyle.Regular, (TextAlign Horizontal, TextAlign Vertical)? textAlign = default, Alignment? align = default, IShape1D? path = default, double positionOnPath = 0, double? singleLineWidth = default, Angle rotation = default)
   public static Sketch Mirror(Sketch shape, Frame3D? about = default)
   public static Sketch Scale(Sketch shape, Vector3D by, Point3D? center = default)
   public static Sketch Scale(Sketch shape, double by, Point3D? center = default)
@@ -1040,6 +973,8 @@ public static class Kerf.Modeling.OrientedBoxExtensions
 public class Kerf.Modeling.ParabolicCenterArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public ParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle = default, Angle? sweepAngle = default, Angle rotation = default)
   public ParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
+  public static Result<ParabolicCenterArc> Make(Point3D vertex, double focalLength, Angle startAngle = default, Angle? sweepAngle = default, Angle rotation = default)
+  public static Result<ParabolicCenterArc> Make(Point3D vertex, double focalLength, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
 public class Kerf.Modeling.Part : ModelShape, IEquatable<ModelShape>, IShape, IShape3D
   public Part()
   public Part(IEnumerable<Shape> shapes, string label = "", Color? color = default)
@@ -1122,6 +1057,8 @@ public static class Kerf.Modeling.PointExtensions
 public class Kerf.Modeling.PolarLine : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public PolarLine(Point3D start, CurveExtent lengthExtent, Angle? angle = default, Vector3D? direction = default)
   public PolarLine(Point3D start, double length, Angle? angle = default, Vector3D? direction = default, LengthMode lengthMode = LengthMode.Diagonal)
+  public static Result<PolarLine> Make(Point3D start, CurveExtent lengthExtent, Angle? angle = default, Vector3D? direction = default)
+  public static Result<PolarLine> Make(Point3D start, double length, Angle? angle = default, Vector3D? direction = default, LengthMode lengthMode = LengthMode.Diagonal)
 public class Kerf.Modeling.PolarPlacements : PlacementList, IEnumerable, IEnumerable<Placement>, IReadOnlyCollection<Placement>, IReadOnlyList<Placement>
   public PolarPlacements(double radius, int count, Angle startAngle = default, Angle? sweepAngle = default, bool rotate = true, bool endpoint = false)
 public class Kerf.Modeling.Polygon : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
@@ -1129,31 +1066,39 @@ public class Kerf.Modeling.Polygon : BaseSketchObject, IEquatable<ModelShape>, I
   public Polygon(params Point3D[] points)
   public Alignment Align { get; }
   public IReadOnlyList<Point3D> Points { get; }
+  public static Result<Polygon> Make(IEnumerable<Point3D> points, Angle rotation = default, Alignment? align = default)
+  public static Result<Polygon> Make(params Point3D[] points)
 public class Kerf.Modeling.Polyline : BaseWireObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public Polyline(IEnumerable<Point3D> points, bool close = false)
   public Polyline(params Point3D[] points)
+  public static Result<Polyline> Make(IEnumerable<Point3D> points, bool close = false)
+  public static Result<Polyline> Make(params Point3D[] points)
 public enum Kerf.Modeling.PositionMode
   Length = 0
   Parameter = 1
 public class Kerf.Modeling.RadiusArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public RadiusArc(Point3D startPoint, Point3D endPoint, double radius, bool shortSagitta = true)
+  public static Result<RadiusArc> Make(Point3D startPoint, Point3D endPoint, double radius, bool shortSagitta = true)
 public class Kerf.Modeling.Rectangle : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public Rectangle(double width, double height, Angle rotation = default, Alignment? align = default)
   public Alignment Align { get; }
   public double Height { get; }
   public double Width { get; }
+  public static Result<Rectangle> Make(double width, double height, Angle rotation = default, Alignment? align = default)
 public class Kerf.Modeling.RectangleRounded : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public RectangleRounded(double width, double height, double radius, Angle rotation = default, Alignment? align = default)
   public Alignment Align { get; }
   public double Height { get; }
   public double Radius { get; }
   public double Width { get; }
+  public static Result<RectangleRounded> Make(double width, double height, double radius, Angle rotation = default, Alignment? align = default)
 public class Kerf.Modeling.RegularPolygon : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public RegularPolygon(double radius, int sideCount, bool radiusToCorners = true, Angle rotation = default, Alignment? align = default)
   public Alignment Align { get; }
   public double Apothem { get; }
   public double Radius { get; }
   public int SideCount { get; }
+  public static Result<RegularPolygon> Make(double radius, int sideCount, bool radiusToCorners = true, Angle rotation = default, Alignment? align = default)
 public enum Kerf.Modeling.ReliefKind
   Round = 0
   Square = 1
@@ -1165,6 +1110,7 @@ public enum Kerf.Modeling.Sagitta
   Both = 1
 public class Kerf.Modeling.SagittaArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public SagittaArc(Point3D startPoint, Point3D endPoint, double sagitta)
+  public static Result<SagittaArc> Make(Point3D startPoint, Point3D endPoint, double sagitta)
 public abstract record Kerf.Modeling.SectionPoint : IEquatable<SectionPoint>
 public sealed record Kerf.Modeling.SectionPoint.Near : SectionPoint, IEquatable<SectionPoint.Near>, IEquatable<SectionPoint>
   public Near(Point3D Point)
@@ -1356,10 +1302,6 @@ public static class Kerf.Modeling.ShapeExtensions
   public static Shape Fuse<TSelf, T>(this TSelf self, IEnumerable<T> toFuse, bool coincidentFaces = false, double? tolerance = default, bool? parallelVolumes = default) where TSelf : IShape where T : IShape
   public static Shape Fuse<TSelf>(this TSelf self, IEnumerable<Shape> toFuse, bool coincidentFaces = false, double? tolerance = default, bool? parallelVolumes = default) where TSelf : IShape
   public static Shape Fuse<TSelf>(this TSelf self, params Shape[] toFuse) where TSelf : IShape
-  public static Shape ShapeOf(Axis3D axis)
-  public static Shape ShapeOf(Frame3D frame)
-  public static Shape ShapeOf(Placement placement)
-  public static Shape ShapeOf(Point3D point)
   public static ShapeBox CheckedBounds(this ModelShape self, bool optimal = true)
   public static ShapeKind get_ShapeType<TSelf>(TSelf self) where TSelf : struct, IShape<TSelf>
   public static ShapeList<Edge> Edges<TSelf>(this TSelf self) where TSelf : IShape
@@ -1528,15 +1470,6 @@ public static class Kerf.Modeling.ShellExtensions
   public static ShapeList<Face> Bends(this Shell self)
   public static ShapeList<Face> Flats(this Shell self)
   public static Shell CutSheet(this Shell self, params IEnumerable<Shape> cutters)
-  public static Shell Extrude(Wire shape, Vector3D direction)
-  public static Shell Make(Face face)
-  public static Shell Make(IEnumerable<Face> faces, double tolerance = 1E-06)
-  public static Shell MakeLoft(IEnumerable<Shape> shapes, bool ruled = false)
-  public static Shell MakeSheet(IEnumerable<Face> faces, IEnumerable<Face> newFaces)
-  public static Shell MakeSheet(IEnumerable<Face> faces, bool mergeCoplanar = false)
-  public static Shell Revolve(Shape profile, Angle angle, Axis3D axis)
-  public static Shell Sweep(Shape profile, Shape path, TransitionMode transition = TransitionMode.Transformed)
-  public static Shell SweepMulti(IEnumerable<Wire> profiles, IShape1D path, bool isFrenet = false, SweepGuide? guide = default)
 public enum Kerf.Modeling.Side
   Left = 0
   Right = 1
@@ -1569,43 +1502,24 @@ public class Kerf.Modeling.SlotCenterPoint : BaseSketchObject, IEquatable<ModelS
   public Point3D Point { get; }
   public Point3D SlotCenter { get; }
   public double Height { get; }
+  public static Result<SlotCenterPoint> Make(Point3D center, Point3D point, double height, Angle rotation = default)
 public class Kerf.Modeling.SlotCenterToCenter : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public SlotCenterToCenter(double centerSeparation, double height, Angle rotation = default)
   public double CenterSeparation { get; }
   public double Height { get; }
+  public static Result<SlotCenterToCenter> Make(double centerSeparation, double height, Angle rotation = default)
 public class Kerf.Modeling.SlotCurve : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public SlotCurve(IShape1D curve, double height, Angle rotation = default)
   public IShape1D Curve { get; }
   public double Height { get; }
+  public static Result<SlotCurve> Make(IShape1D curve, double height, Angle rotation = default)
 public class Kerf.Modeling.SlotOverall : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public SlotOverall(double width, double height, Angle rotation = default, Alignment? align = default)
   public double Height { get; }
   public double Width { get; }
+  public static Result<SlotOverall> Make(double width, double height, Angle rotation = default, Alignment? align = default)
 public static class Kerf.Modeling.SolidExtensions
-  public static Shape Sweep(IShape2D section, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepGuide? guide = default, TransitionMode transition = TransitionMode.Transformed)
-  public static Shape Sweep(Wire section, IShape1D path, IEnumerable<Wire>? innerWires = default, bool makeSolid = true, bool isFrenet = false, SweepGuide? guide = default, TransitionMode transition = TransitionMode.Transformed)
   public static Solid Draft(this Solid self, IEnumerable<Face> faces, Frame3D neutralPlane, Angle angle)
-  public static Solid Extrude(Face shape, Vector3D direction)
-  public static Solid ExtrudeLinearWithRotation(IShape2D section, Point3D center, Vector3D normal, Angle angle)
-  public static Solid ExtrudeLinearWithRotation(Wire section, Point3D center, Vector3D normal, Angle angle, IEnumerable<Wire>? innerWires = default)
-  public static Solid ExtrudeTaper(Face profile, Vector3D direction, Angle taper, bool flipInner = true, double maxDeviation = 0.05, TaperCorners corners = TaperCorners.Sharp, IEnumerable<Vertex>? roundedAt = default)
-  public static Solid ExtrudeUntil(Face profile, Shape target, Vector3D direction, Until until = Until.Next)
-  public static Solid FromBoundingBox(BoundingBox box)
-  public static Solid FromBoundingBox(OrientedBox box)
-  public static Solid Make(Shell shell)
-  public static Solid MakeBox(double length, double width, double height, Frame3D? plane = default)
-  public static Solid MakeCone(double bottomRadius, double topRadius, double height, Frame3D? plane = default, Angle? angle = default)
-  public static Solid MakeCylinder(double radius, double height, Frame3D? plane = default, Angle? angle = default)
-  public static Solid MakeLoft(IEnumerable<Shape> shapes, bool ruled = false)
-  public static Solid MakeLoft<T>(IEnumerable<T> shapes, bool ruled = false) where T : IShape
-  public static Solid MakeSphere(double radius, Frame3D? plane = default, Angle? minLatitude = default, Angle? maxLatitude = default, Angle? sweepAngle = default)
-  public static Solid MakeTorus(double majorRadius, double minorRadius, Frame3D? plane = default, Angle startAngle = default, Angle? endAngle = default, Angle? majorAngle = default)
-  public static Solid MakeWedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ, Frame3D? plane = default)
-  public static Solid Revolve(Face section, Angle angle, Axis3D axis)
-  public static Solid Revolve(Wire section, Angle angle, Axis3D axis, IEnumerable<Wire>? innerWires = default)
-  public static Solid SweepMulti(IEnumerable<Face> profiles, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepGuide? guide = default)
-  public static Solid SweepMulti(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepGuide? guide = default)
-  public static Solid Thicken(IShape2D surface, double depth, Vector3D? normalOverride = default)
 public class Kerf.Modeling.Sphere : BasePartObject, IEquatable<ModelShape>, IShape, IShape3D
   public Sphere(double radius, Angle? minLatitude = default, Angle? maxLatitude = default, Angle? sweepAngle = default, Placement? placement = default, Alignment? align = default)
   public Alignment Align { get; }
@@ -1613,9 +1527,12 @@ public class Kerf.Modeling.Sphere : BasePartObject, IEquatable<ModelShape>, ISha
   public Angle MinLatitude { get; }
   public Angle SweepAngle { get; }
   public double Radius { get; }
+  public static Result<Sphere> Make(double radius, Angle? minLatitude = default, Angle? maxLatitude = default, Angle? sweepAngle = default, Placement? placement = default, Alignment? align = default)
 public class Kerf.Modeling.Spline : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public Spline(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = default, IEnumerable<double>? tangentScalars = default, bool periodic = false)
   public Spline(params Point3D[] points)
+  public static Result<Spline> Make(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = default, IEnumerable<double>? tangentScalars = default, bool periodic = false)
+  public static Result<Spline> Make(params Point3D[] points)
 public class Kerf.Modeling.Superellipse : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public Superellipse(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default, Alignment? align = default)
   public Alignment Align { get; }
@@ -1623,6 +1540,7 @@ public class Kerf.Modeling.Superellipse : BaseSketchObject, IEquatable<ModelShap
   public double Height { get; }
   public double Width { get; }
   public int PointCount { get; }
+  public static Result<Superellipse> Make(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default, Alignment? align = default)
 public sealed class Kerf.Modeling.SweepGuide
   public static SweepGuide op_Implicit(Direction3D direction)
   public static SweepGuide op_Implicit(Edge spine)
@@ -1643,12 +1561,16 @@ public readonly record struct Kerf.Modeling.Tangent : IEquatable<Tangent>
 public class Kerf.Modeling.TangentArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public TangentArc(IEnumerable<Point3D> points, Vector3D tangent, bool tangentFromFirst = true)
   public TangentArc(Point3D start, Point3D end, Vector3D tangent, bool tangentFromFirst = true)
+  public static Result<TangentArc> Make(IEnumerable<Point3D> points, Vector3D tangent, bool tangentFromFirst = true)
+  public static Result<TangentArc> Make(Point3D start, Point3D end, Vector3D tangent, bool tangentFromFirst = true)
 public class Kerf.Modeling.TangentRadiusArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public TangentRadiusArc(Point3D start, Vector3D tangent, double radius, Angle sweepAngle)
   public TangentRadiusArc(Point3D start, Vector3D tangent, double radius, CurveExtent arcExtent)
   public Point3D Center { get; }
   public Point3D End { get; }
   public Point3D Start { get; }
+  public static Result<TangentRadiusArc> Make(Point3D start, Vector3D tangent, double radius, Angle sweepAngle)
+  public static Result<TangentRadiusArc> Make(Point3D start, Vector3D tangent, double radius, CurveExtent arcExtent)
 public enum Kerf.Modeling.TaperCorners
   Sharp = 0
   Rounded = 1
@@ -1664,9 +1586,12 @@ public class Kerf.Modeling.Text : BaseSketchObject, IEquatable<ModelShape>, ISha
   public string Content { get; }
   public string FontName { get; }
   public string? FontPath { get; }
+  public static Result<Text> Make(string text, double fontSize, string font = "Arial", string? fontPath = default, FontStyle fontStyle = FontStyle.Regular, (TextAlign Horizontal, TextAlign Vertical)? textAlign = default, Alignment? align = default, IShape1D? path = default, double positionOnPath = 0, double? singleLineWidth = default, Angle rotation = default)
 public class Kerf.Modeling.ThreePointArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public ThreePointArc(IEnumerable<Point3D> points)
   public ThreePointArc(Point3D point1, Point3D point2, Point3D point3)
+  public static Result<ThreePointArc> Make(IEnumerable<Point3D> points)
+  public static Result<ThreePointArc> Make(Point3D point1, Point3D point2, Point3D point3)
 public class Kerf.Modeling.Torus : BasePartObject, IEquatable<ModelShape>, IShape, IShape3D
   public Torus(double majorRadius, double minorRadius, Angle minorStartAngle = default, Angle? minorEndAngle = default, Angle? majorAngle = default, Placement? placement = default, Alignment? align = default)
   public Alignment Align { get; }
@@ -1675,6 +1600,7 @@ public class Kerf.Modeling.Torus : BasePartObject, IEquatable<ModelShape>, IShap
   public Angle MinorStartAngle { get; }
   public double MajorRadius { get; }
   public double MinorRadius { get; }
+  public static Result<Torus> Make(double majorRadius, double minorRadius, Angle minorStartAngle = default, Angle? minorEndAngle = default, Angle? majorAngle = default, Placement? placement = default, Alignment? align = default)
 public static class Kerf.Modeling.TransformExtensions
   public static (GeneralTransform3D Left, Vector3D Scales, GeneralTransform3D Right) SingularValueDecomposition(this GeneralTransform3D transform)
   public static GeneralTransform3D Compose(this GeneralTransform3D transform, GeneralTransform3D other)
@@ -1690,6 +1616,7 @@ public class Kerf.Modeling.Trapezoid : BaseSketchObject, IEquatable<ModelShape>,
   public Angle RightSideAngle { get; }
   public double Height { get; }
   public double Width { get; }
+  public static Result<Trapezoid> Make(double width, double height, Angle leftSideAngle, Angle? rightSideAngle = default, Angle rotation = default, Alignment? align = default)
 public class Kerf.Modeling.Triangle : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public Triangle(double? sideA = default, double? sideB = default, double? sideC = default, Angle? angleA = default, Angle? angleB = default, Angle? angleC = default, Alignment? align = default, Angle rotation = default)
   public Angle AngleA { get; }
@@ -1704,15 +1631,13 @@ public class Kerf.Modeling.Triangle : BaseSketchObject, IEquatable<ModelShape>, 
   public double SideA { get; }
   public double SideB { get; }
   public double SideC { get; }
+  public static Result<Triangle> Make(double? sideA = default, double? sideB = default, double? sideC = default, Angle? angleA = default, Angle? angleB = default, Angle? angleC = default, Alignment? align = default, Angle rotation = default)
 public enum Kerf.Modeling.Until
   Next = 0
   Last = 1
   Previous = 2
   First = 3
 public static class Kerf.Modeling.VertexExtensions
-  public static Vertex CommonVertex(Edge edge1, Edge edge2)
-  public static Vertex Make(Point3D point)
-  public static Vertex Make(double x, double y, double z = 0)
   public static double get_X(Vertex self)
   public static double get_Y(Vertex self)
   public static double get_Z(Vertex self)
@@ -1757,27 +1682,14 @@ public class Kerf.Modeling.Wedge : BasePartObject, IEquatable<ModelShape>, IShap
   public double ZMax { get; }
   public double ZMin { get; }
   public double ZSize { get; }
+  public static Result<Wedge> Make(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ, Placement? placement = default, Alignment? align = default)
 public static class Kerf.Modeling.WireExtensions
-  public static (Edge, Edge) OrderChamferEdges(Edge? referenceEdge, (Edge, Edge) edges)
   public static ShapeList<Edge> OrderEdges(this Wire self)
-  public static ShapeList<Wire> Combine(IEnumerable<Edge> edges, double tolerance = 1E-09)
-  public static ShapeList<Wire> Combine(IEnumerable<IShape1D> wires, double tolerance = 1E-09)
   public static ShapeList<Wire> ProjectToShape(this Wire self, Shape targetObject, Vector3D? direction = default, Point3D? center = default)
   public static Wire Chamfer2D(this Wire self, double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = default)
   public static Wire Close(this Wire self)
-  public static Wire Extrude(Shape shape, Vector3D direction)
   public static Wire Fillet2D(this Wire self, double radius, IEnumerable<Vertex> vertices)
   public static Wire FixDegenerateEdges(this Wire self, double tolerance)
-  public static Wire Make(BaseEdgeObject curve)
-  public static Wire Make(BaseWireObject curve)
-  public static Wire Make(Curve curve)
-  public static Wire Make(Edge edge)
-  public static Wire Make(IEnumerable<Edge> edges, bool sequenced = false)
-  public static Wire MakeCircle(double radius, Frame3D? plane = default)
-  public static Wire MakeConvexHull(IEnumerable<Edge> edges, double tolerance = 0.001)
-  public static Wire MakeEllipse(double xRadius, double yRadius, Frame3D? plane = default, Angle? startAngle = default, Angle? endAngle = default, AngularDirection angularDirection = AngularDirection.Counterclockwise, bool closed = true)
-  public static Wire MakePolygon(IEnumerable<Point3D> vertices, bool close = true)
-  public static Wire MakeRect(double width, double height, Frame3D? plane = default)
   public static Wire Stitch(this Wire self, Wire other)
   public static Wire Trim(this Wire self, CurvePosition start, CurvePosition end)
   public static WireCurve AsCurve(this Wire self)

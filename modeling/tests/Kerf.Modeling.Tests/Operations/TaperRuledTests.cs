@@ -375,7 +375,7 @@ public class TaperRuledTests
     {
         // A plate with a square window, drafted, and the blob standing in the window as a face of its own, ruled: refused at
         // a limit of 1e-9, naming the blob by its place among the faces given
-        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-60 * 0.5, 60 * 0.5), new Interval(-60 * 0.5, 60 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(40 / 2, 44 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / 2, 44 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / -2, 44 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / -2, 44 / 2, 0))], closed: true).Value]);
+        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-60 * 0.5, 60 * 0.5), new Interval(-60 * 0.5, 60 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(40 / 2.0, 44 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / 2.0, 44 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / -2.0, 44 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(40 / -2.0, 44 / 2.0, 0))], closed: true).Value]);
         var blob = TaperProfiles.Blob();
         var options = new ModelExtrudeOptions { Taper = Angle.FromDegrees(10), MaxTaperDeviation = 1e-9 };
         Assert.Equal(1, FaceOf(Extrude([plate, blob], 4, options)));
@@ -383,7 +383,7 @@ public class TaperRuledTests
     }
 
     [Fact]
-    public void The_warning_names_its_face_too_and_the_shorthand_names_none()
+    public void The_warning_names_its_face_too()
     {
         var deviation = new TaperOutline.Deviation(2e-5, 1e-5, 0.5);
         var how = "Kerf lofted its sides";
@@ -392,8 +392,7 @@ public class TaperRuledTests
         Assert.Equal(2, face);
         var alone = new TaperOutline(TaperProfiles.Arch(), new Vector3D(0, 0, 4), 20, true);
         Assert.False(alone.Approximate(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, 0, deviation, 1e-6, 0.05, how, ruled: false).TryGetValue("face", out _));
-        var shorthand = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(TaperProfiles.Letters("t")[0], new Vector3D(0, 0, 1), Angle.FromDegrees(1), maxDeviation: 1e-9));
-        Assert.False(shorthand.Error.TryGetValue("face", out _));
+        // The shorthand, Solid.ExtrudeTaper, which named no face, has no public route (decision 52003)
     }
 
     // ---- The record (decision 2930) ----

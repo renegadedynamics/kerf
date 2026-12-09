@@ -17,7 +17,7 @@ public class EdgeTests
     [Fact]
     public void Close()
     {
-        Check.AlmostEqual(Math.PI + 2, Edge.MakeCircle(1, endAngle: Angle.FromDegrees(180)).Close().Length, 5);
+        Check.AlmostEqual(Math.PI + 2, ShapeFactory.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value.Close().Length, 5);
         Check.AlmostEqual(2 * Math.PI, ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.Close().Length, 5);
     }
 
@@ -40,7 +40,7 @@ public class EdgeTests
     [Fact]
     public void MakeClockwiseHalfCircle()
     {
-        var halfCircle = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(0), angularDirection: AngularDirection.Clockwise);
+        var halfCircle = ShapeFactory.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(180), Angle.FromDegrees(0), counterclockwise: false).Value;
         Check.AlmostEqual(new Point3D(1, 0, 0), halfCircle.EndPoint(), 3);
         Check.AlmostEqual(new Point3D(-1, 0, 0), halfCircle.StartPoint(), 3);
     }
@@ -48,7 +48,7 @@ public class EdgeTests
     [Fact]
     public void MakeClockwiseHalfCircle2()
     {
-        var halfCircle = Edge.MakeCircle(1, startAngle: Angle.FromDegrees(90), endAngle: Angle.FromDegrees(-90), angularDirection: AngularDirection.Clockwise);
+        var halfCircle = ShapeFactory.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(90), Angle.FromDegrees(-90), counterclockwise: false).Value;
         Check.AlmostEqual(new Point3D(0, 1, 0), halfCircle.StartPoint(), 3);
         Check.AlmostEqual(new Point3D(0, -1, 0), halfCircle.EndPoint(), 3);
     }
@@ -63,23 +63,32 @@ public class EdgeTests
     [Fact]
     public void SplineWithParameters()
     {
-        var spline = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)], parameters: [0.0, 0.4, 1.0]);
+        // Edge.MakeSpline with parameters, deleted (decision 52003): the kernel's interpolation, as the factory asked for it
+        var spline = ShapeFactory.FromCurve(BSplineCurve3D.Interpolate([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)],
+                                                                       new InterpolationOptions { Parameters = [0.0, 0.4, 1.0], Tolerance = 1e-6 }).Value).Value;
         Check.AlmostEqual(new Point3D(2, 0, 0), spline.EndPoint(), 5);
-        Assert.Throws<ArgumentException>(() => Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)], parameters: [0.0, 1.0]));
+        Assert.ThrowsAny<ArgumentException>(() => BSplineCurve3D.Interpolate([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)],
+                                                                          new InterpolationOptions { Parameters = [0.0, 1.0], Tolerance = 1e-6 }));
         Assert.Throws<ArgumentException>(() => new Spline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)], [new Vector3D(1, 1, 0)]).Edge);
     }
 
     [Fact]
     public void SplineApprox()
     {
-        var spline = Edge.MakeSplineApprox([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 1, 0), new Point3D(3, 0, 0)]);
+        // Edge.MakeSplineApprox, deleted (decision 52003): the kernel's approximation with the factory's options, the smoothing
+        // raising the maximum degree to 6
+        static Edge Approximated(Point3D[] points, ApproximationOptions options) =>
+            ShapeFactory.FromCurve(BSplineCurve3D.Approximate(points, options).Value).Value;
+        var spline = Approximated([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 1, 0), new Point3D(3, 0, 0)],
+                                  new ApproximationOptions { MinDegree = 1, MaxDegree = 6, Continuity = Continuity.C2, Tolerance = 1e-3 });
         Check.AlmostEqual(new Point3D(3, 0, 0), spline.EndPoint(), 5);
-        spline = Edge.MakeSplineApprox([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 1, 0), new Point3D(3, 0, 0)], smoothing: (1.0, 5.0, 10.0));
+        spline = Approximated([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 1, 0), new Point3D(3, 0, 0)],
+                              new ApproximationOptions { Smoothing = (1.0, 5.0, 10.0), MaxDegree = 6, Continuity = Continuity.C2, Tolerance = 1e-3 });
         Check.AlmostEqual(new Point3D(3, 0, 0), spline.EndPoint(), 5);
 
-        // smoothing needs degree 6 for C2; a lower max_deg is raised to suit rather than failing the approximation
-        spline = Edge.MakeSplineApprox([.. Enumerable.Range(0, 8).Select(i => new Point3D(i, i % 3 * 1.5, 0))],
-                                       smoothing: (1.0, 1.0, 1.0), maxDegree: 3);
+        // smoothing needs degree 6 for C2; the factory raised a lower max_deg (3 here) to suit rather than fail the approximation
+        spline = Approximated([.. Enumerable.Range(0, 8).Select(i => new Point3D(i, i % 3 * 1.5, 0))],
+                              new ApproximationOptions { Smoothing = (1.0, 1.0, 1.0), MaxDegree = 6, Continuity = Continuity.C2, Tolerance = 1e-3 });
         Check.AlmostEqual(new Point3D(7, 1.5, 0), spline.EndPoint(), 5);
     }
 
@@ -131,8 +140,8 @@ public class EdgeTests
     {
         Edge[] edges =
         [
-            Edge.MakeCircle(1, plane: Frame3D.At(new Point3D(1, 2, 3)), endAngle: Angle.FromDegrees(30)),
-            Edge.MakeEllipse(1, 0.5, plane: Frame3D.At(new Point3D(1, 2, 3)), endAngle: Angle.FromDegrees(30)),
+            ShapeFactory.Arc(new Circle3D(Frame3D.At(new Point3D(1, 2, 3)), 1), Angle.FromDegrees(0), Angle.FromDegrees(30)).Value,
+            ShapeFactory.Arc(new Ellipse3D(Frame3D.At(new Point3D(1, 2, 3)), 1, 0.5), Angle.FromDegrees(0), Angle.FromDegrees(30)).Value,
         ];
         foreach (var edge in edges)
             Check.AlmostEqual(new Point3D(1, 2, 3), edge.ArcCenter!.Value, 5);
@@ -333,42 +342,6 @@ public class EdgeTests
     }
 
     [Fact]
-    public void MidWay()
-    {
-        var mid = Edge.MakeMidWay(ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 1, 0)).Value, ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(1, 1, 0)).Value, 0.25);
-        Check.AlmostEqual(new Point3D(0.25, 0, 0), mid.PositionAt(0), 5);
-        Check.AlmostEqual(new Point3D(0.25, 1, 0), mid.PositionAt(1), 5);
-    }
-
-    [Fact]
-    public void MidWayReversedEdges()
-    {
-        // Issue #1038: the ends are paired by the way each edge runs, whether that comes from how it was built or
-        // from a reversed orientation
-        var first = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value;
-        var second = ShapeFactory.Line(new Point3D(1, 5, 0), new Point3D(9, 5, 0)).Value;
-        var opposite = ShapeFactory.Line(new Point3D(9, 5, 0), new Point3D(1, 5, 0)).Value;
-        (Edge, Edge)[] cases =
-        [
-            (first, second),                         // same direction
-            (first, opposite),                       // built in opposite directions
-            (first, second.Reversed()),              // second reversed
-            (first, opposite.Reversed()),            // second built opposite and reversed
-            (first.Reversed(), second),              // first reversed
-            (first.Reversed(), second.Reversed()),   // both reversed
-        ];
-        foreach (var (a, b) in cases)
-        {
-            var mid = Edge.MakeMidWay(a, b);
-            Check.AlmostEqual(9, mid.Length, 5);
-            Check.AlmostEqual(new Point3D(5, 2.5, 0), mid.PositionAt(0.5), 5);
-            var ends = new[] { mid.PositionAt(0).X, mid.PositionAt(1).X }.Order().ToArray();
-            Check.AlmostEqual(0.5, ends[0], 5);
-            Check.AlmostEqual(9.5, ends[1], 5);
-        }
-    }
-
-    [Fact]
     public void DistributeLocations2()
     {
         Assert.Throws<ArgumentException>(() => ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value.DistributePlacements(1));
@@ -451,7 +424,7 @@ public class EdgeTests
             ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 20, 0)).Value,
             new ThreePointArc(new Point3D(4, 3, 0), new Point3D(3, 5, 0), new Point3D(1, 5, 0)).Edge,
             new Spline([new Point3D(0, 0, 0), new Point3D(2, 3, 0), new Point3D(5, 1, 0), new Point3D(7, 4, 0)]).Edge,
-            Edge.MakeEllipse(5, 2, startAngle: Angle.FromDegrees(20), endAngle: Angle.FromDegrees(200)),
+            ShapeFactory.Arc(new Ellipse3D(Frame3D.XY, 5, 2), Angle.FromDegrees(20), Angle.FromDegrees(200)).Value,
         ];
         foreach (var forwardEdge in edges)
         {
@@ -646,7 +619,7 @@ public class EdgeParamAtTests
         [
             ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value,
             ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value,
-            Edge.MakeEllipse(5, 2, startAngle: Angle.FromDegrees(30), endAngle: Angle.FromDegrees(220)),
+            ShapeFactory.Arc(new Ellipse3D(Frame3D.XY, 5, 2), Angle.FromDegrees(30), Angle.FromDegrees(220)).Value,
             new Spline([new Point3D(0, 0, 0), new Point3D(2, 3, 0), new Point3D(5, 1, 0), new Point3D(7, 4, 0)]).Edge,
         ];
         foreach (var edge in edges)
@@ -779,7 +752,7 @@ public class EdgeParamAtTests
     public void ParamAtEllipseIsNotLinearInParameter()
     {
         // On an ellipse, a naive linear parameter map does NOT follow arc length: ParamAt uses arc length
-        var edge = Edge.MakeEllipse(4.0, 2.0, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(180));
+        var edge = ShapeFactory.Arc(new Ellipse3D(Frame3D.XY, 4.0, 2.0), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value;
         // Arc-length quarter point (0.25 of length)
         var uLen = edge.ParameterAt(0.25);
         var ptLen = Evaluate(edge, uLen);
@@ -823,20 +796,31 @@ internal static class CurveObjects
     /// <summary>CenterArc(center, radius, start_angle, arc_size) with a numeric arc size.</summary>
     public static Edge CenterArc(Point3D center, double radius, double startAngle, double arcSize)
     {
-        var direction = arcSize > 0 ? AngularDirection.Counterclockwise : AngularDirection.Clockwise;
+        var counterclockwise = arcSize > 0;
         var normalizedArcSize = ((arcSize + 360.0) % 360.0 + 360.0) % 360.0;   // Python's modulo
         var endAngle = startAngle + normalizedArcSize;
         startAngle = normalizedArcSize == 360.0 ? endAngle : startAngle;
-        return Edge.MakeCircle(radius, Frame3D.At(center), Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle), direction);
+        var circle = new Circle3D(Frame3D.At(center), radius);
+        return startAngle == endAngle
+            ? ShapeFactory.Circle(circle).Value
+            : ShapeFactory.Arc(circle, Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle), counterclockwise).Value;
     }
 
     /// <summary>EllipticalCenterArc(center, x_radius, y_radius, start_angle, arc_size, rotation) with a numeric arc size.</summary>
     public static Edge EllipticalCenterArc(Vector3D center, double xRadius, double yRadius, double startAngle = 0.0,
                                            double arcSize = 90.0, double rotation = 0.0)
     {
-        var direction = arcSize >= 0 ? AngularDirection.Counterclockwise : AngularDirection.Clockwise;
-        return Edge.MakeEllipse(xRadius, yRadius, startAngle: Angle.FromDegrees(startAngle), endAngle: Angle.FromDegrees(startAngle + arcSize),
-                                angularDirection: direction)
+        // The angles are from the ellipse's major axis, a quarter turn on where y is the larger; an end at or before the start
+        // (after it, clockwise) goes on round
+        var ellipse = Ellipse3D.FromRadii(Frame3D.XY, xRadius, yRadius);
+        double turn = yRadius > xRadius ? 90 : 0, start = startAngle - turn, end = startAngle + arcSize - turn;
+        bool counterclockwise = arcSize >= 0;
+        if (counterclockwise ? end <= start : end >= start)
+            end += counterclockwise ? 360 : -360;
+        var edge = arcSize == 0
+            ? ShapeFactory.FromCurve(new EllipseCurve3D(ellipse)).Value
+            : ShapeFactory.Arc(ellipse, Angle.FromDegrees(start), Angle.FromDegrees(end), counterclockwise).Value;
+        return edge
             .Rotated(Axis3D.ZAxis, Angle.FromDegrees(rotation)).Translated(center);
     }
 

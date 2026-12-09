@@ -242,7 +242,7 @@ public class EmptyShapeAlgebraTests
     [
         (typeof(Vertex), () => default(Vertex), global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))),
         (typeof(Edge), () => default(Edge), global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value),
-        (typeof(Wire), () => default(Wire), global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value),
+        (typeof(Wire), () => default(Wire), global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value),
         (typeof(Face), () => default(Face), global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value),
         (typeof(Solid), () => default(Solid), global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape),
         (typeof(Part), () => new Part(), Zeros.BoxPart(1, 1, 1)),
@@ -474,9 +474,9 @@ public class EmptyShapeOperationsTests
     public void SplitByPerimeterOutsideTheFace()
     {
         var face = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
-        var elsewhere = Placement.Translation(10, 0, 0) * global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value;
+        var elsewhere = Placement.Translation(10, 0, 0) * global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value;
         Assert.True(face.SplitByPerimeter(elsewhere, Keep.Inside).IsEmpty);
-        Assert.True(default(Face).SplitByPerimeter(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value, Keep.Inside).IsEmpty);
+        Assert.True(default(Face).SplitByPerimeter(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value, Keep.Inside).IsEmpty);
     }
 
     [Fact]
@@ -495,8 +495,9 @@ public class EmptyShapeContainersTests
     [Fact]
     public void ACompoundOfNothingIsNothing()
     {
-        Assert.True(Compound.Create([]).IsEmpty);
-        Assert.True(Compound.Create([default(Solid), default(Face)]).IsEmpty);
+        // Compound.Make, deleted (decision 52003), skipped empty shapes; a Part's compound does the same
+        Assert.True(new Part(new List<Shape>()).IsEmpty);
+        Assert.True(new Part(new List<Shape> { default(Solid), default(Face) }).IsEmpty);
         Assert.True(new Assembly([]).IsEmpty);
     }
 
@@ -504,7 +505,8 @@ public class EmptyShapeContainersTests
     public void ZerosAddNothingToACompound()
     {
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
-        var mixed = Compound.Create([default(Solid), box, default(Face)]);
+        // Compound.Make, deleted (decision 52003), skipped empty shapes; a Part's compound does the same
+        var mixed = new Part(new List<Shape> { default(Solid), box, default(Face) });
         Assert.False(mixed.IsEmpty);
         Assert.Single(mixed.Solids());
         Check.AlmostEqual(1, mixed.Volume, 5);

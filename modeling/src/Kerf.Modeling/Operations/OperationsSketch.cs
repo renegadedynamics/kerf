@@ -332,6 +332,41 @@ public static partial class Operations
         return ConnectEdges(edges.Select(e => (IShape1D)e), tolerance);
     }
 
+    // ---- interpolate (Kerf's; was Edge.MakeMidWay) ----
+
+    /// <summary>
+    /// The straight line between two edges: from the point <paramref name="fraction"/> of the way from
+    /// <paramref name="first"/>'s start to <paramref name="second"/>'s matching end, to the point as far from
+    /// <paramref name="first"/>'s end to <paramref name="second"/>'s other end (decision 52009). It interpolates the two
+    /// edges' end points along straight lines, not the edges themselves: the result is a line whatever the edges' shape.
+    /// The ends are paired by the way each edge runs, so two edges drawn opposite ways pair start with end. A fraction of
+    /// 0.5 is midway; 0 gives the line joining <paramref name="first"/>'s ends, 1 <paramref name="second"/>'s. It was
+    /// <c>Edge.MakeMidWay</c>.
+    /// </summary>
+    /// <param name="first">The first edge.</param>
+    /// <param name="second">The second edge.</param>
+    /// <param name="fraction">How far from the first edge to the second, 0 to 1.</param>
+    /// <returns>The line, or the failure: its two points coincide.</returns>
+    /// <exception cref="ArgumentException">An edge is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fraction"/> isn't between 0 and 1.</exception>
+    public static Result<Line> Interpolate(Edge first, Edge second, double fraction = 0.5)
+    {
+        if (first.IsEmpty || second.IsEmpty)
+            throw new ArgumentException("An edge to interpolate between is empty.", first.IsEmpty ? nameof(first) : nameof(second));
+        if (!(fraction >= 0 && fraction <= 1))
+            throw new ArgumentOutOfRangeException(nameof(fraction), fraction, "A fraction must be from 0 to 1.");
+        return Failures.Try(() =>
+        {
+            // The ends are paired by the way each edge runs, which PositionAt follows
+            var firstRun = first.PositionAt(1) - first.PositionAt(0);
+            var secondRun = second.PositionAt(1) - second.PositionAt(0);
+            bool flip = firstRun.Dot(secondRun) < 0;
+            var points = new[] { 0, 1 }
+                .Select(i => ShapeBuilders.LineEdge(first.PositionAt(i), second.PositionAt(flip ? 1 - i : i)).PositionAt(fraction)).ToArray();
+            return new Line(points[0], points[1]);
+        });
+    }
+
     // ---- make_face ----
 
     /// <summary>

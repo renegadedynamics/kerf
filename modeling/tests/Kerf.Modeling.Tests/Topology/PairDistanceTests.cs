@@ -13,9 +13,10 @@ public class PairDistanceTests
     private static Solid Vase()
     {
         var profile = new Spline([new Point3D(3, 0, 0), new Point3D(5, 0, 4), new Point3D(2, 0, 9), new Point3D(3.5, 0, 14)]).Edge;
-        return Solid.Revolve(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(3, 0, 0)).Value, profile,
-                                        global::Kerf.Construction.ShapeFactory.Line(new Point3D(3.5, 0, 14), new Point3D(0, 0, 14)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 14), new Point3D(0, 0, 0)).Value]).Value,
-                             Angle.FromDegrees(360), Axis3D.ZAxis);
+        // Solid.Revolve of a wire, deleted (decision 52003): the face of the wire, as Face.Make made it, revolved
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(3, 0, 0)).Value, profile,
+                                  global::Kerf.Construction.ShapeFactory.Line(new Point3D(3.5, 0, 14), new Point3D(0, 0, 14)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 14), new Point3D(0, 0, 0)).Value]).Value, planarOnly: true, fix: true).Value;
+        return (Solid)global::Kerf.Construction.Sweeps.Revolve(face, Axis3D.ZAxis, Angle.FromDegrees(360), copyProfile: true).Value.Shape;
     }
 
     // A ball of radius r a gap off the vase's side at the face's parameters (u, v), along its outward normal
@@ -144,7 +145,8 @@ public class PairDistanceTests
     public void Lofts_side_by_side_on_a_bed_are_their_gap_apart()
     {
         // Their bottoms in one plane, as parts sit on a print bed: the spline edges along the other's bottom face
-        Shape loft = (Solid)global::Kerf.Construction.Sweeps.Loft([.. new Shape[] { global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 10 / 2, 0))], closed: true).Value.AsShape(), global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(0, 0, 10)), 4)).Value]).Value.AsShape(), Wire.MakeRect(6, 6, Frame3D.At(new Point3D(0, 0, 20))).AsShape() }]).Value.Shape;
+        var top = Frame3D.At(new Point3D(0, 0, 20));
+        Shape loft = (Solid)global::Kerf.Construction.Sweeps.Loft([.. new Shape[] { global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 10 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 10 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 10 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 10 / 2.0, 0))], closed: true).Value.AsShape(), global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(0, 0, 10)), 4)).Value]).Value.AsShape(), global::Kerf.Construction.ShapeFactory.Polygon([top.FromLocalCoordinates(new Point3D(6 / 2.0, 6 / 2.0, 0)), top.FromLocalCoordinates(new Point3D(6 / 2.0, 6 / -2.0, 0)), top.FromLocalCoordinates(new Point3D(6 / -2.0, 6 / -2.0, 0)), top.FromLocalCoordinates(new Point3D(6 / -2.0, 6 / 2.0, 0))], closed: true).Value.AsShape() }]).Value.Shape;
         AssertDistance(loft, loft.Moved(Placement.Translation(new Vector3D(10.3, 0, 0))), 0.3);
     }
 

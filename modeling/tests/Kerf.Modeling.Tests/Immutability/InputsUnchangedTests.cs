@@ -26,7 +26,7 @@ public class InputsUnchangedTests
     private static readonly Sphere Sphere = new(4);
     private static readonly Face Plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-6 * 0.5, 6 * 0.5)), checkResult: true).Value;
     private static readonly Circle Circle = new(2);
-    private static readonly Wire RectWire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(8 / 2, 4 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(8 / 2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(8 / -2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(8 / -2, 4 / 2, 0))], closed: true).Value;
+    private static readonly Wire RectWire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(8 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(8 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(8 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(8 / -2.0, 4 / 2.0, 0))], closed: true).Value;
     private static readonly Edge Spline = new global::Kerf.Modeling.Spline([new Point3D(0.0, 0.0, 0), new Point3D(3.0, 2.0, 0), new Point3D(6.0, -1.0, 0), new Point3D(9.0, 1.0, 0)]).Edge;
     private static readonly Edge Path = new ThreePointArc(new Point3D(0, 0, 0), new Point3D(5, 0, 5), new Point3D(10, 0, 0)).Edge;
     private static readonly Edge ArcEdge = global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 3)).Value;

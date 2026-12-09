@@ -256,6 +256,7 @@ public class OneSetOfShapesTests
         Assert.Equal(part.Placement.Orientation, solid.Placement.Orientation);
         Assert.Equal(Orientation.Forward, solid.Orientation);
         Assert.False(global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.IsInfinite);
-        Assert.True(Edge.FromAxis(Axis3D.Through(Point3D.Origin, new Vector3D(1, 0, 0))).IsInfinite);
+        var axis = Axis3D.Through(Point3D.Origin, new Vector3D(1, 0, 0));
+        Assert.True(global::Kerf.Construction.ShapeFactory.FromCurve(new LineCurve3D(axis.Origin, axis.Direction)).Value.IsInfinite);
     }
 }

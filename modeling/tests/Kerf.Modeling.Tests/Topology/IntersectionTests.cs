@@ -31,6 +31,9 @@ file static class B
         var endAngle = startAngle + normalized;
         if (normalized == 360.0)
             startAngle = endAngle;
+        // A full circle where the angles are equal, as Edge.MakeCircle made it (deleted, decision 52003)
+        if (startAngle == endAngle)
+            return global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(center.ToPoint()), radius)).Value;
         return global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.At(center.ToPoint()), radius), Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle)).Value).Value;
     }
 
@@ -49,9 +52,19 @@ file static class B
     }
 
     /// <summary>EllipticalCenterArc(center, x_radius, y_radius, start_angle, arc_size=…) for a positive arc size.</summary>
-    public static Edge EllipticalCenterArc(Point3D center, double xRadius, double yRadius, double startAngle, double arcSize) =>
-        Edge.MakeEllipse(xRadius, yRadius, startAngle: Angle.FromDegrees(startAngle), endAngle: Angle.FromDegrees(startAngle + arcSize))
-            .Rotated(Axis3D.ZAxis, Angle.FromDegrees(0)).Translated(center.ToVector());
+    public static Edge EllipticalCenterArc(Point3D center, double xRadius, double yRadius, double startAngle, double arcSize)
+    {
+        // The angles are from the ellipse's major axis, a quarter turn on where y is the larger; an end at or before the start
+        // goes on round, and no arc at all is the whole ellipse
+        var ellipse = Ellipse3D.FromRadii(Frame3D.XY, xRadius, yRadius);
+        double turn = yRadius > xRadius ? 90 : 0, start = startAngle - turn, end = startAngle + arcSize - turn;
+        if (end <= start)
+            end += 360;
+        var edge = arcSize == 0
+            ? global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(ellipse)).Value
+            : global::Kerf.Construction.ShapeFactory.Arc(ellipse, Angle.FromDegrees(start), Angle.FromDegrees(end)).Value;
+        return edge.Rotated(Axis3D.ZAxis, Angle.FromDegrees(0)).Translated(center.ToVector());
+    }
 
     /// <summary>GridLocations(spacing, 0, 2, 1) * shape: two copies along X.</summary>
     public static Shape[] Grid2(double spacing, Shape shape) => [Placement.Translation(-spacing / 2) * shape, Placement.Translation(spacing / 2) * shape];
@@ -339,7 +352,11 @@ public class IntersectionTests
 
     static readonly Face Fc11 = B.Rectangle(4, 4);
     // sweep(Rot(90) * CenterArc((0, 0), 2, 0, 180), Line((0, 2), (0, -2))): the faces of the swept shell, cleaned
-    static readonly Shell Fc22 = Shell.Sweep(Placement.Rotation(Angle.FromDegrees(90)) * B.CenterArc(new Vector3D(0, 0, 0), 2, 0, 180), global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([B.Line(new Point3D(0, 2, 0), new Point3D(0, -2, 0))]).Value).Clean();
+    // (Shell.Sweep, deleted (decision 52003): the kernel's sweep of the arc, not closed into a solid, cleaned as the factory did)
+    static readonly Shell Fc22 = ((Shell)global::Kerf.Construction.Sweeps.Sweep(
+        global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([Placement.Rotation(Angle.FromDegrees(90)) * B.CenterArc(new Vector3D(0, 0, 0), 2, 0, 180)]).Value,
+        global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([B.Line(new Point3D(0, 2, 0), new Point3D(0, -2, 0))]).Value,
+        new global::Kerf.Construction.SweepOptions { MakeSolid = false }).Value.Shape).Clean().Clean();
     static readonly Shell Sh1 = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[Placement.Translation(-4) * Fc11, .. Fc22.Faces()]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
     static readonly Shell Sh2 = Placement.Translation(z: 1) * Sh1;
     static readonly Shell Sh3 = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[Placement.Translation(-4) * Fc11, .. Fc22.Faces(), Placement.Translation(2, 0, -2) * Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90)) * Fc11]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
@@ -738,7 +755,7 @@ public class TouchMethodTests
     [Fact]
     public void ShellTangentTouch()
     {
-        var shell = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[B.Sphere(1).Faces()[0]]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+        var shell = Shell.Create([B.Sphere(1).Faces()[0]]);
         var tangentFace = global::Kerf.Construction.ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(Frame3D.XY.Offset(-1)))).Value;
         var result = shell.Touch(tangentFace);
         Assert.NotEmpty(result);
@@ -856,7 +873,7 @@ public class ShellTangentTouchCoverageTests
     [Fact]
     public void InteriorTangentContactShellFace()
     {
-        var shell = (Shell)global::Kerf.Healing.HealingOperations.Sew(B.Sphere(2).Faces().Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+        var shell = Shell.Create(B.Sphere(2).Faces());
         var result = shell.Touch(SmallTangentFace());
         Assert.NotEmpty(result);
         Assert.NotEmpty(result.OfType<Vertex>());
@@ -865,7 +882,7 @@ public class ShellTangentTouchCoverageTests
     [Fact]
     public void InteriorTangentContactFaceShell()
     {
-        var shell = (Shell)global::Kerf.Healing.HealingOperations.Sew(B.Sphere(2).Faces().Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
+        var shell = Shell.Create(B.Sphere(2).Faces());
         var result = SmallTangentFace().Touch(shell);
         Assert.NotEmpty(result);
         Assert.NotEmpty(result.OfType<Vertex>());

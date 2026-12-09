@@ -214,7 +214,7 @@ public sealed partial class SketchSolution
     private const double DegToRad = Math.PI / 180.0;
 
     // The ellipse in the plane at the centre with its x axis along the major axis, turned a quarter turn where the minor
-    // radius is the larger (the kernel's ellipse takes its major radius first); an arc from its start's parameter to its
+    // radius is the larger (Ellipse3D.FromRadii); an arc from its start's parameter to its
     // end's, counter-clockwise, the parameter of P being the angle of (X/a, Y/b), X and Y its coordinates along the axes.
     // Before D3 this was Kerf.Modeling's Edge.MakeEllipse, which D3 deleted (decision 52003): the same steps, in the
     // kernel's public calls, so the same edge to the bit.
@@ -225,9 +225,7 @@ public sealed partial class SketchSolution
         var xDir = Frame.XDirection * (mx / a) + Frame.YDirection * (my / a);
         var plane = Frame3D.At(Global(Frame, ellipse.Center), xDir, Frame.ZDirection);
         double correction = b > a ? 90.0 * DegToRad : 0.0;
-        var curve = b > a
-            ? new Ellipse3D(plane, b, a).Rotated(new Axis3D(plane.Origin, plane.ZDirection.ToDirection()), Angle.FromRadians(correction))
-            : new Ellipse3D(plane, a, b);
+        var curve = Ellipse3D.FromRadii(plane, a, b);   // turned a quarter where b is the larger: angles on it less the correction
         // A full ellipse, as the factory made one where the arc's ends are at one parameter
         if (arc is null || Parameter(arc.Start) == Parameter(arc.End))
             return global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(curve)).Value;

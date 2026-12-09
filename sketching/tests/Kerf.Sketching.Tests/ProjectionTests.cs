@@ -323,7 +323,7 @@ public class ProjectionTests
         Assert.True(o.MinorRadius <= o.MajorRadius);
 
         // An arc of it, counter-clockwise seen from above as its normal is upward
-        var arc = Edge.MakeEllipse(6, 3, Frame3D.At(new Point3D(1, 2, 3), new Vector3D(4, 0, -1), normal), Angle.FromDegrees(30), Angle.FromDegrees(160));
+        var arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Ellipse3D(Frame3D.At(new Point3D(1, 2, 3), new Vector3D(4, 0, -1), normal), 6, 3), Angle.FromDegrees(30), Angle.FromDegrees(160)).Value).Value;
         sketch = new ConstrainedSketch(Frame3D.XY).Project("oa", arc);
         var oa = Assert.IsType<SketchEllipseArc>(sketch.Entity("oa"));
         OnProjection(sketch, "oa", arc, 1e-12);
@@ -354,7 +354,7 @@ public class ProjectionTests
         Assert.Equal((-3.0, 3.0), (Math.Min(across.Start.X, across.End.X), Math.Max(across.Start.X, across.End.X)), new Tolerance());
 
         // A quarter of the first, from its major axis's end (6, 0, 0) to its minor's (0, 0, 3): x from 0 to 6
-        var quarter = Edge.MakeEllipse(6, 3, Frame3D.XZ, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var quarter = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Ellipse3D(Frame3D.XZ, 6, 3), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value;
         var part = (SketchLine)new ConstrainedSketch(Frame3D.XY).Project("q", quarter).Entity("q");
         Assert.Equal((0.0, 6.0), (Math.Min(part.Start.X, part.End.X), Math.Max(part.Start.X, part.End.X)), new Tolerance());
         Assert.Contains("an elliptical arc seen edge-on", Assert.Single(Solved(new ConstrainedSketch(Frame3D.XY).Project("q", quarter)).Diagnostics).Message);

@@ -1697,6 +1697,7 @@ Kerf.Geometry.Ellipse3D.FocalDistance	gp_Elips::Focal		member	was Kerf.Geometry.
 Kerf.Geometry.Ellipse3D.Focus1	gp_Elips::Focus1		member	
 Kerf.Geometry.Ellipse3D.Focus2	gp_Elips::Focus2		member	
 Kerf.Geometry.Ellipse3D.Frame	gp_Elips::Position		member	was Kerf.Geometry.Ellipse3D.Position
+Kerf.Geometry.Ellipse3D.FromRadii			member	decision 52009
 Kerf.Geometry.Ellipse3D.GetHashCode			member	to fill
 Kerf.Geometry.Ellipse3D.MajorRadius	gp_Elips::MajorRadius		member	
 Kerf.Geometry.Ellipse3D.MinorRadius	gp_Elips::MinorRadius		member	
@@ -3158,6 +3159,7 @@ Kerf.Modeling.Airfoil.CamberLine		camber_line	member	b123d derived (verify)
 Kerf.Modeling.Airfoil.CamberPosition		camber_pos	member	b123d derived (verify); was Kerf.Modeling.Airfoil.CamberPos
 Kerf.Modeling.Airfoil.Code		code	member	b123d derived (verify)
 Kerf.Modeling.Airfoil.FiniteTrailingEdge		finite_te	member	b123d derived (verify); was Kerf.Modeling.Airfoil.FiniteTE
+Kerf.Modeling.Airfoil.Make		Airfoil	member	decision 52001: the object's own Make; was Operations.MakeAirfoil
 Kerf.Modeling.Airfoil.MaximumCamber		max_camber	member	b123d derived (verify); was Kerf.Modeling.Airfoil.MaxCamber
 Kerf.Modeling.Airfoil.ParseNaca4		parse_naca4	member	b123d derived (verify)
 Kerf.Modeling.Airfoil.Thickness		thickness	member	b123d derived (verify)
@@ -3195,6 +3197,7 @@ Kerf.Modeling.AxisExtensions.Of			member	R2: new
 Kerf.Modeling.AxisExtensions.Through			member	R2: new
 Kerf.Modeling.AxisExtensions.WithDirection		with_direction	member	R2: was Axis.WithDirection; b123d derived (verify)
 Kerf.Modeling.BSpline			type	
+Kerf.Modeling.BSpline.Make		BSpline	member	decision 52001: the object's own Make; was Operations.MakeBSpline
 Kerf.Modeling.BaseCurveObject			type	
 Kerf.Modeling.BaseEdgeObject			type	
 Kerf.Modeling.BaseEdgeObject.Edge		edge	member	b123d derived (verify)
@@ -3210,7 +3213,9 @@ Kerf.Modeling.BendPosition.Center		center	enum-member	b123d derived (verify)
 Kerf.Modeling.BendPosition.MaterialInside		material_inside	enum-member	b123d derived (verify)
 Kerf.Modeling.BendPosition.MaterialOutside		material_outside	enum-member	b123d derived (verify)
 Kerf.Modeling.Bezier			type	
+Kerf.Modeling.Bezier.Make		Bezier	member	decision 52001: the object's own Make; was Operations.MakeBezier
 Kerf.Modeling.BlendCurve			type	
+Kerf.Modeling.BlendCurve.Make		BlendCurve	member	decision 52001: the object's own Make; was Operations.MakeBlendCurve
 Kerf.Modeling.BoundingBoxExtensions		BoundBox	type	name-map.md
 Kerf.Modeling.BoundingBoxExtensions.AlignmentOffset		to_align_offset	member	b123d derived (verify); was Kerf.Modeling.BoundingBoxExtensions.ToAlignOffset
 Kerf.Modeling.BoundingBoxExtensions.Contains		find_outside_box_2d	member	b123d name-map.md
@@ -3228,6 +3233,7 @@ Kerf.Modeling.BoundingBoxExtensions.get_Measure			member	to fill
 Kerf.Modeling.Box			type	
 Kerf.Modeling.Box.Height		box_height	member	b123d name-map.md
 Kerf.Modeling.Box.Length		LENGTH	member	b123d name-map.md
+Kerf.Modeling.Box.Make		Box	member	decision 52001: the object's own Make; was Operations.MakeBox
 Kerf.Modeling.Box.Width		width	member	b123d derived (verify)
 Kerf.Modeling.BoxCorners			type	
 Kerf.Modeling.BoxCorners.Deconstruct			member	to fill
@@ -3238,12 +3244,14 @@ Kerf.Modeling.BoxCorners.Minimum		min	member	b123d derived (verify); was Kerf.Mo
 Kerf.Modeling.BoxCorners.ToBoundingBox		to_bounding_box	member	b123d derived (verify)
 Kerf.Modeling.BoxCorners.ToString			member	to fill
 Kerf.Modeling.CenterArc			type	
+Kerf.Modeling.CenterArc.Make		CenterArc	member	decision 52001: the object's own Make; was Operations.MakeCenterArc
 Kerf.Modeling.CenterOf			enum	
 Kerf.Modeling.CenterOf.BoundingBox		BoundBox	enum-member	b123d name-map.md
 Kerf.Modeling.CenterOf.Geometry		geometry	enum-member	b123d derived (verify)
 Kerf.Modeling.CenterOf.Mass		mass	enum-member	b123d derived (verify)
 Kerf.Modeling.Circle			type	
 Kerf.Modeling.Circle.Align		Align3D	member	b123d name-map.md
+Kerf.Modeling.Circle.Make		Circle	member	decision 52001: the object's own Make; was Operations.MakeCircle
 Kerf.Modeling.Circle.Radius		radius	member	b123d derived (verify)
 Kerf.Modeling.Circle.SweepAngle			member	to fill
 Kerf.Modeling.ColorExtensions			type	
@@ -3268,14 +3276,13 @@ Kerf.Modeling.CompoundExtensions			type
 Kerf.Modeling.CompoundExtensions.ChildShapes		child_shapes	member	b123d derived (verify)
 Kerf.Modeling.CompoundExtensions.Compounds		compounds	member	b123d derived (verify)
 Kerf.Modeling.CompoundExtensions.ElementsOfType		elements_of_type	member	b123d derived (verify)
-Kerf.Modeling.CompoundExtensions.Extrude		extrude	member	b123d name-map.md
-Kerf.Modeling.CompoundExtensions.Make		Vertex	member	b123d name-map.md
 Kerf.Modeling.CompoundExtensions.Unwrap		unwrap	member	b123d derived (verify)
 Kerf.Modeling.CompoundExtensions.get_Count		count	member	b123d derived (verify)
 Kerf.Modeling.Cone			type	
 Kerf.Modeling.Cone.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Cone.BottomRadius		bottom_radius	member	b123d derived (verify)
 Kerf.Modeling.Cone.Height		box_height	member	b123d name-map.md
+Kerf.Modeling.Cone.Make		Cone	member	decision 52001: the object's own Make; was Operations.MakeCone
 Kerf.Modeling.Cone.SweepAngle			member	to fill
 Kerf.Modeling.Cone.TopRadius		top_radius	member	b123d derived (verify)
 Kerf.Modeling.Constants			type	
@@ -3285,8 +3292,12 @@ Kerf.Modeling.Constants.Tolerance		TOLERANCE	member	b123d name-map.md
 Kerf.Modeling.Constants.ToleranceDigits		tolerance_digits	member	b123d derived (verify)
 Kerf.Modeling.ConstrainedArcs			type	
 Kerf.Modeling.ConstrainedArcs.CenteredOn		centered_on	member	b123d derived (verify)
+Kerf.Modeling.ConstrainedArcs.Make		ConstrainedArcs	member	decision 52001: the object's own Make; was Operations.MakeConstrainedArcs
+Kerf.Modeling.ConstrainedArcs.MakeCenteredOn			member	decision 52001: CenteredOn as a result
 Kerf.Modeling.ConstrainedLines			type	
+Kerf.Modeling.ConstrainedLines.Make		ConstrainedLines	member	decision 52001: the object's own Make; was Operations.MakeConstrainedLines
 Kerf.Modeling.ConvexPolyhedron			type	
+Kerf.Modeling.ConvexPolyhedron.Make		ConvexPolyhedron	member	decision 52001: the object's own Make; was Operations.MakeConvexPolyhedron
 Kerf.Modeling.Convexity		convexity	enum	name-map.md
 Kerf.Modeling.Convexity.Concave		concave	enum-member	b123d derived (verify)
 Kerf.Modeling.Convexity.Convex		convex	enum-member	b123d derived (verify)
@@ -3296,11 +3307,13 @@ Kerf.Modeling.CounterBoreHole			type
 Kerf.Modeling.CounterBoreHole.CounterBoreDepth		counter_bore_depth	member	b123d derived (verify)
 Kerf.Modeling.CounterBoreHole.CounterBoreRadius		counter_bore_radius	member	b123d derived (verify)
 Kerf.Modeling.CounterBoreHole.HoleDepth		hole_depth	member	b123d derived (verify)
+Kerf.Modeling.CounterBoreHole.Make		CounterBoreHole	member	decision 52001: the object's own Make; was Operations.MakeCounterBoreHole
 Kerf.Modeling.CounterBoreHole.Radius		radius	member	b123d derived (verify)
 Kerf.Modeling.CounterSinkHole			type	
 Kerf.Modeling.CounterSinkHole.CounterSinkAngle		counter_sink_angle	member	b123d derived (verify)
 Kerf.Modeling.CounterSinkHole.CounterSinkRadius		counter_sink_radius	member	b123d derived (verify)
 Kerf.Modeling.CounterSinkHole.HoleDepth		hole_depth	member	b123d derived (verify)
+Kerf.Modeling.CounterSinkHole.Make		CounterSinkHole	member	decision 52001: the object's own Make; was Operations.MakeCounterSinkHole
 Kerf.Modeling.CounterSinkHole.Radius		radius	member	b123d derived (verify)
 Kerf.Modeling.Curve		Curve	type	name-map.md
 Kerf.Modeling.Curve.Add		add	member	b123d derived (verify)
@@ -3322,6 +3335,7 @@ Kerf.Modeling.CurvePosition.Value		value	member	b123d derived (verify)
 Kerf.Modeling.Cylinder			type	
 Kerf.Modeling.Cylinder.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Cylinder.Height		box_height	member	b123d name-map.md
+Kerf.Modeling.Cylinder.Make		Cylinder	member	decision 52001: the object's own Make; was Operations.MakeCylinder
 Kerf.Modeling.Cylinder.Radius		radius	member	b123d derived (verify)
 Kerf.Modeling.Cylinder.SweepAngle			member	to fill
 Kerf.Modeling.DerivationKind			enum	
@@ -3330,6 +3344,7 @@ Kerf.Modeling.DerivationKind.FromOtherKind		of_another_kind	enum-member	b123d de
 Kerf.Modeling.DerivationKind.FromSameKind		of_its_kind	enum-member	b123d derived (verify); was Kerf.Modeling.DerivationKind.OfItsKind
 Kerf.Modeling.DerivationKind.Intersection		intersection	enum-member	b123d derived (verify)
 Kerf.Modeling.DoubleTangentArc			type	
+Kerf.Modeling.DoubleTangentArc.Make		DoubleTangentArc	member	decision 52001: the object's own Make; was Operations.MakeDoubleTangentArc
 Kerf.Modeling.DxfLayer			type	
 Kerf.Modeling.DxfLayer.Color		color	member	b123d derived (verify)
 Kerf.Modeling.DxfLayer.Deconstruct			member	to fill
@@ -3347,27 +3362,10 @@ Kerf.Modeling.EdgeExtensions.AsCurve		as_curve	member	b123d derived (verify)
 Kerf.Modeling.EdgeExtensions.Close		close	member	b123d derived (verify)
 Kerf.Modeling.EdgeExtensions.ConnectedEdges		topo_explore_connected_edges	member	b123d name-map.md
 Kerf.Modeling.EdgeExtensions.ConnectedFaces		edges_to_wires	member	b123d name-map.md
-Kerf.Modeling.EdgeExtensions.Extrude		extrude	member	b123d name-map.md
+Kerf.Modeling.EdgeExtensions.FindCommonVertex			member	decision 52007; was Vertex.CommonVertex
 Kerf.Modeling.EdgeExtensions.FindIntersectionPoints		find_intersection_points	member	b123d derived (verify)
 Kerf.Modeling.EdgeExtensions.FindIntersections		find_intersections	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.FromAxis		from_axis	member	b123d derived (verify)
 Kerf.Modeling.EdgeExtensions.IsGeometricallyEqual		geom_equal	member	b123d derived (verify); was Kerf.Modeling.EdgeExtensions.GeomEqual
-Kerf.Modeling.EdgeExtensions.MakeBSpline		make_bspline	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeBezier		make_bezier	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeCircle		make_circle	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeConstrainedArcs		make_constrained_arcs	member	b123d name-map.md
-Kerf.Modeling.EdgeExtensions.MakeConstrainedArcsCenteredOn		make_constrained_arcs	member	b123d name-map.md
-Kerf.Modeling.EdgeExtensions.MakeConstrainedLines		make_constrained_lines	member	b123d name-map.md
-Kerf.Modeling.EdgeExtensions.MakeEllipse		make_ellipse	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeHelix		make_helix	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeHyperbola		make_hyperbola	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeLine		make_line	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeMidWay		make_mid_way	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeParabola		make_parabola	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeSpline		make_spline	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeSplineApprox		make_spline_approx	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeTangentArc		make_tangent_arc	member	b123d derived (verify)
-Kerf.Modeling.EdgeExtensions.MakeThreePointArc		make_three_point_arc	member	b123d derived (verify)
 Kerf.Modeling.EdgeExtensions.MeetsSmoothly		meets_smoothly	member	b123d derived (verify)
 Kerf.Modeling.EdgeExtensions.ParametersWithTangentAngle		find_tangent	member	b123d derived (verify); was Kerf.Modeling.EdgeExtensions.FindTangent
 Kerf.Modeling.EdgeExtensions.ProjectToShape		project_to_shape	member	b123d derived (verify)
@@ -3380,10 +3378,13 @@ Kerf.Modeling.EdgeExtensions.get_ArcCenter		arc_center	member	b123d derived (ver
 Kerf.Modeling.EdgeExtensions.get_IsInfinite		is_infinite	member	b123d derived (verify)
 Kerf.Modeling.Ellipse			type	
 Kerf.Modeling.Ellipse.Align		Align3D	member	b123d name-map.md
+Kerf.Modeling.Ellipse.Make		Ellipse	member	decision 52001: the object's own Make; was Operations.MakeEllipse
 Kerf.Modeling.Ellipse.XRadius		xradius	member	b123d derived (verify)
 Kerf.Modeling.Ellipse.YRadius		yradius	member	b123d derived (verify)
 Kerf.Modeling.EllipticalCenterArc			type	
+Kerf.Modeling.EllipticalCenterArc.Make		EllipticalCenterArc	member	decision 52001: the object's own Make; was Operations.MakeEllipticalCenterArc
 Kerf.Modeling.EllipticalStartArc			type	
+Kerf.Modeling.EllipticalStartArc.Make		EllipticalStartArc	member	decision 52001: the object's own Make; was Operations.MakeEllipticalStartArc
 Kerf.Modeling.Export2D			type	
 Kerf.Modeling.Export2D.DefaultColorIndex		default_color_index	member	b123d derived (verify)
 Kerf.Modeling.Export2D.DefaultLineType		default_line_type	member	b123d derived (verify)
@@ -3422,28 +3423,16 @@ Kerf.Modeling.FaceExtensions			type
 Kerf.Modeling.FaceExtensions.AsSurface		as_surface	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.Chamfer2D		chamfer2_d	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.DerivativeAt		derivative_at	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.Extrude		extrude	member	b123d name-map.md
 Kerf.Modeling.FaceExtensions.Fillet2D		fillet2_d	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.FromPlane		from_plane	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.InnerWires		inner_wires	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.IsCoplanar		is_coplanar	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.IsInside		is_inside	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.Make		Vertex	member	b123d name-map.md
-Kerf.Modeling.FaceExtensions.MakeBezierSurface		make_bezier_surface	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.MakeHoles		make_holes	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.MakeRect		make_rect	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.MakeSurface		make_surface	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.MakeSurfaceFromArrayOfPoints		make_surface_from_array_of_points	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.MakeSurfaceFromCurves		make_surface_from_curves	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.MakeSurfacePatch		make_surface_patch	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.NormalAt		normal_at	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.ParameterAtPoint		param_at_point	member	b123d derived (verify); was Kerf.Modeling.FaceExtensions.ParamAtPoint
 Kerf.Modeling.FaceExtensions.PlacementAt		location_at	member	R2: was FaceExtensions.LocationAt; b123d derived (verify)
 Kerf.Modeling.FaceExtensions.PositionAt		position_at	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.ProjectToShape		project_to_shape	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.Revolve		revolve	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.SewFaces		sew_faces	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.Sweep		sweep	member	b123d name-map.md
 Kerf.Modeling.FaceExtensions.TryGetPlane			member	to fill
 Kerf.Modeling.FaceExtensions.WithoutHoles		without_holes	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_AreaWithoutHoles		area_without_holes	member	b123d derived (verify)
@@ -3461,6 +3450,7 @@ Kerf.Modeling.FaceExtensions.get_Seams		seams	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_SemiAngle		semi_angle	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_Width		width	member	b123d derived (verify)
 Kerf.Modeling.FilletPolyline			type	
+Kerf.Modeling.FilletPolyline.Make		FilletPolyline	member	decision 52001: the object's own Make; was Operations.MakeFilletPolyline
 Kerf.Modeling.FrameExtensions			type	R2: was Plane
 Kerf.Modeling.FrameExtensions.At			member	R2: new
 Kerf.Modeling.FrameExtensions.Contains		find_outside_box_2d	member	R2: was Plane.Contains; b123d name-map.md
@@ -3514,6 +3504,7 @@ Kerf.Modeling.HeadKind.Curved		curved	enum-member	b123d derived (verify); was Ke
 Kerf.Modeling.HeadKind.Filleted		filleted	enum-member	b123d derived (verify); was Kerf.Modeling.HeadType.Filleted
 Kerf.Modeling.HeadKind.Straight		straight	enum-member	b123d derived (verify); was Kerf.Modeling.HeadType.Straight
 Kerf.Modeling.Helix			type	
+Kerf.Modeling.Helix.Make		Helix	member	decision 52001: the object's own Make; was Operations.MakeHelix
 Kerf.Modeling.HemKind			enum	was Kerf.Modeling.HemType (rename spec)
 Kerf.Modeling.HemKind.Flat		flat	enum-member	b123d derived (verify); was Kerf.Modeling.HemType.Flat
 Kerf.Modeling.HemKind.Open		open	enum-member	b123d derived (verify); was Kerf.Modeling.HemType.Open
@@ -3529,8 +3520,10 @@ Kerf.Modeling.HexPlacements.XCount		xcount	member	R2: was HexLocations.XCount; b
 Kerf.Modeling.HexPlacements.YCount		ycount	member	R2: was HexLocations.YCount; b123d derived (verify)
 Kerf.Modeling.Hole			type	
 Kerf.Modeling.Hole.HoleDepth		hole_depth	member	b123d derived (verify)
+Kerf.Modeling.Hole.Make		Hole	member	decision 52001: the object's own Make; was Operations.MakeHole
 Kerf.Modeling.Hole.Radius		radius	member	b123d derived (verify)
 Kerf.Modeling.HyperbolicCenterArc			type	
+Kerf.Modeling.HyperbolicCenterArc.Make		HyperbolicCenterArc	member	decision 52001: the object's own Make; was Operations.MakeHyperbolicCenterArc
 Kerf.Modeling.ImportOptions			type	
 Kerf.Modeling.ImportOptions.Default		default	member	b123d derived (verify)
 Kerf.Modeling.ImportOptions.Equals			member	to fill
@@ -3548,6 +3541,7 @@ Kerf.Modeling.Importers.ImportStepAsync		import_step_async	member	b123d derived 
 Kerf.Modeling.Importers.ImportStl		import_stl	member	b123d name-map.md
 Kerf.Modeling.Importers.ImportStlAsync		import_stl_async	member	b123d derived (verify)
 Kerf.Modeling.IntersectingLine			type	
+Kerf.Modeling.IntersectingLine.Make		IntersectingLine	member	decision 52001: the object's own Make; was Operations.MakeIntersectingLine
 Kerf.Modeling.Keep			enum	
 Kerf.Modeling.Keep.All		all	enum-member	b123d derived (verify)
 Kerf.Modeling.Keep.Both		both	enum-member	b123d derived (verify)
@@ -3564,6 +3558,7 @@ Kerf.Modeling.LengthMode.Diagonal		diagonal	enum-member	b123d derived (verify)
 Kerf.Modeling.LengthMode.Horizontal		horizontal	enum-member	b123d derived (verify)
 Kerf.Modeling.LengthMode.Vertical		vertical	enum-member	b123d derived (verify)
 Kerf.Modeling.Line		Line	type	name-map.md
+Kerf.Modeling.Line.Make		Line	member	decision 52001: the object's own Make; was Operations.MakeLine
 Kerf.Modeling.LineType			enum	
 Kerf.Modeling.LineType.Border		border	enum-member	b123d derived (verify)
 Kerf.Modeling.LineType.Border2		border2	enum-member	b123d derived (verify)
@@ -3706,6 +3701,7 @@ Kerf.Modeling.ModelExtrudeOptions.Direction		direction	member	b123d derived (ver
 Kerf.Modeling.ModelExtrudeOptions.Equals			member	to fill
 Kerf.Modeling.ModelExtrudeOptions.GetHashCode			member	to fill
 Kerf.Modeling.ModelExtrudeOptions.MaxTaperDeviation		taper_deviation_limit	member	b123d derived (verify); was Kerf.Modeling.Operations.ExtrudeOptions.TaperDeviationLimit
+Kerf.Modeling.ModelExtrudeOptions.ReverseHoleTaper			member	decision 52009; was ExtrudeTaper(flipInner: false)
 Kerf.Modeling.ModelExtrudeOptions.RoundedCorners		rounded_corners	member	b123d derived (verify); was Kerf.Modeling.Operations.ExtrudeOptions.RoundedCorners
 Kerf.Modeling.ModelExtrudeOptions.Taper		taper	member	b123d derived (verify); was Kerf.Modeling.Operations.ExtrudeOptions.Taper
 Kerf.Modeling.ModelExtrudeOptions.TaperCorners		taper_corners	member	b123d derived (verify); was Kerf.Modeling.Operations.ExtrudeOptions.TaperCorners
@@ -3883,70 +3879,23 @@ Kerf.Modeling.NumberDisplay.Fraction		fraction	enum-member	b123d derived (verify
 Kerf.Modeling.Operations			type	
 Kerf.Modeling.Operations.BoundingBox		BoundBox	member	b123d name-map.md
 Kerf.Modeling.Operations.Chamfer		chamfer	member	b123d derived (verify)
+Kerf.Modeling.Operations.ConnectEdges		Wire.combine	member	decision 52004; was Wire.Combine
 Kerf.Modeling.Operations.ControlledLoft		controlled_loft	member	b123d derived (verify)
+Kerf.Modeling.Operations.ConvexHull		make_hull	member	decision 52005; was MakeHull
 Kerf.Modeling.Operations.CutCounterBoreHole		cut_counter_bore_hole	member	b123d derived (verify)
 Kerf.Modeling.Operations.CutCounterSinkHole		cut_counter_sink_hole	member	b123d derived (verify)
 Kerf.Modeling.Operations.CutHole		cut_hole	member	b123d derived (verify)
 Kerf.Modeling.Operations.Draft		draft	member	b123d derived (verify)
 Kerf.Modeling.Operations.Extrude		extrude	member	b123d name-map.md
+Kerf.Modeling.Operations.FillOutline		make_face	member	decision 52005; was MakeFace
 Kerf.Modeling.Operations.Fillet		fillet	member	b123d name-map.md
+Kerf.Modeling.Operations.FindRegions			member	decision 52005; was MakeRegions (Kerf's own)
 Kerf.Modeling.Operations.FullRound		full_round	member	b123d name-map.md
 Kerf.Modeling.Operations.Hollow		hollow	member	b123d derived (verify)
+Kerf.Modeling.Operations.Interpolate			member	decision 52009; was Edge.MakeMidWay
 Kerf.Modeling.Operations.Loft		loft	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeAirfoil		make_airfoil	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeBSpline		make_bspline	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeBezier		make_bezier	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeBlendCurve		make_blend_curve	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeBox		make_box	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeCenterArc		make_center_arc	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeCircle		make_circle	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeCone		make_cone	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeConstrainedArcs		make_constrained_arcs	member	b123d name-map.md
-Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn		make_constrained_arcs	member	b123d name-map.md
-Kerf.Modeling.Operations.MakeConstrainedLines		make_constrained_lines	member	b123d name-map.md
-Kerf.Modeling.Operations.MakeConvexPolyhedron		make_convex_polyhedron	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeCounterBoreHole		make_counter_bore_hole	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeCounterSinkHole		make_counter_sink_hole	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeCylinder		make_cylinder	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeDoubleTangentArc		make_double_tangent_arc	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeEllipse		make_ellipse	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeEllipticalCenterArc		make_elliptical_center_arc	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeEllipticalStartArc		make_elliptical_start_arc	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeFace		make_face	member	b123d name-map.md
-Kerf.Modeling.Operations.MakeFilletPolyline		make_fillet_polyline	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeHelix		make_helix	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeHole		make_hole	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeHull		make_hull	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeHyperbolicCenterArc		make_hyperbolic_center_arc	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeIntersectingLine		make_intersecting_line	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeLine		make_line	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeMeshSolids		make_mesh_solids	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeParabolicCenterArc		make_parabolic_center_arc	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakePolarLine		make_polar_line	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakePolygon		make_polygon	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakePolyline		make_polyline	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeRadiusArc		make_radius_arc	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeRectangle		make_rectangle	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeRectangleRounded		make_rectangle_rounded	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeRegions		make_regions	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeRegularPolygon		make_regular_polygon	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeSagittaArc		make_sagitta_arc	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeSlotCenterPoint		make_slot_center_point	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeSlotCenterToCenter		make_slot_center_to_center	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeSlotCurve		make_slot_curve	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeSlotOverall		make_slot_overall	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeSphere		make_sphere	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeSpline		make_spline	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeSuperellipse		make_superellipse	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeTangentArc		make_tangent_arc	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeTangentRadiusArc		make_jern_arc	member	b123d derived (verify); was MakeJernArc
-Kerf.Modeling.Operations.MakeText		make_text	member	b123d name-map.md
-Kerf.Modeling.Operations.MakeThreePointArc		make_three_point_arc	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeTorus		make_torus	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeTrapezoid		make_trapezoid	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeTriangle		make_triangle	member	b123d derived (verify)
-Kerf.Modeling.Operations.MakeWedge		make_wedge	member	b123d derived (verify)
 Kerf.Modeling.Operations.MeshToSolid		mesh_to_solid	member	b123d derived (verify)
+Kerf.Modeling.Operations.MeshToSolids			member	decision 52005; was MakeMeshSolids
 Kerf.Modeling.Operations.Mirror		fix	member	b123d name-map.md
 Kerf.Modeling.Operations.Offset		to_align_offset	member	b123d name-map.md
 Kerf.Modeling.Operations.Project		project	member	b123d derived (verify)
@@ -3955,6 +3904,7 @@ Kerf.Modeling.Operations.ProjectWorkplane		project_workplane	member	b123d derive
 Kerf.Modeling.Operations.Revolve		revolve	member	b123d derived (verify)
 Kerf.Modeling.Operations.Scale		rotate	member	b123d name-map.md
 Kerf.Modeling.Operations.Section		section	member	b123d derived (verify)
+Kerf.Modeling.Operations.Sew			member	decision 52009; was Shell.MakeSheet
 Kerf.Modeling.Operations.Split		split	member	b123d name-map.md
 Kerf.Modeling.Operations.Sweep		sweep	member	b123d name-map.md
 Kerf.Modeling.Operations.Thicken		thicken	member	b123d name-map.md
@@ -3964,6 +3914,7 @@ Kerf.Modeling.OrientedBoxExtensions.get_DistinctCorners			member	to fill
 Kerf.Modeling.OrientedBoxExtensions.get_Frame			member	R2: was OrientedBoxExtensions.get_Plane
 Kerf.Modeling.OrientedBoxExtensions.get_Placement			member	R2: was OrientedBoxExtensions.get_Location
 Kerf.Modeling.ParabolicCenterArc			type	
+Kerf.Modeling.ParabolicCenterArc.Make		ParabolicCenterArc	member	decision 52001: the object's own Make; was Operations.MakeParabolicCenterArc
 Kerf.Modeling.Part		Part	type	name-map.md
 Kerf.Modeling.Part.Add		add	member	b123d derived (verify)
 Kerf.Modeling.Part.ChamferDistanceBound		chamfer_size_limit	member	b123d derived (verify); was Kerf.Modeling.Part.ChamferSizeLimit
@@ -4004,27 +3955,34 @@ Kerf.Modeling.PointExtensions.ToPoint		to_pnt	member	b123d name-map.md
 Kerf.Modeling.PointExtensions.ToVector		wrapped	member	b123d name-map.md
 Kerf.Modeling.PointExtensions.Transformed		transform	member	b123d derived (verify); was Kerf.Modeling.PointExtensions.Transform
 Kerf.Modeling.PolarLine			type	
+Kerf.Modeling.PolarLine.Make		PolarLine	member	decision 52001: the object's own Make; was Operations.MakePolarLine
 Kerf.Modeling.PolarPlacements			type	R2: was PolarLocations
 Kerf.Modeling.Polygon			type	
 Kerf.Modeling.Polygon.Align		Align3D	member	b123d name-map.md
+Kerf.Modeling.Polygon.Make		Polygon	member	decision 52001: the object's own Make; was Operations.MakePolygon
 Kerf.Modeling.Polygon.Points		points	member	b123d derived (verify)
 Kerf.Modeling.Polyline		Polyline	type	name-map.md
+Kerf.Modeling.Polyline.Make		Polyline	member	decision 52001: the object's own Make; was Operations.MakePolyline
 Kerf.Modeling.PositionMode			enum	
 Kerf.Modeling.PositionMode.Length		LENGTH	enum-member	b123d name-map.md
 Kerf.Modeling.PositionMode.Parameter		parameter	enum-member	b123d derived (verify)
 Kerf.Modeling.RadiusArc			type	
+Kerf.Modeling.RadiusArc.Make		RadiusArc	member	decision 52001: the object's own Make; was Operations.MakeRadiusArc
 Kerf.Modeling.Rectangle			type	
 Kerf.Modeling.Rectangle.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Rectangle.Height		box_height	member	b123d name-map.md
+Kerf.Modeling.Rectangle.Make		Rectangle	member	decision 52001: the object's own Make; was Operations.MakeRectangle
 Kerf.Modeling.Rectangle.Width		width	member	b123d derived (verify)
 Kerf.Modeling.RectangleRounded			type	
 Kerf.Modeling.RectangleRounded.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.RectangleRounded.Height		box_height	member	b123d name-map.md
+Kerf.Modeling.RectangleRounded.Make		RectangleRounded	member	decision 52001: the object's own Make; was Operations.MakeRectangleRounded
 Kerf.Modeling.RectangleRounded.Radius		radius	member	b123d derived (verify)
 Kerf.Modeling.RectangleRounded.Width		width	member	b123d derived (verify)
 Kerf.Modeling.RegularPolygon			type	
 Kerf.Modeling.RegularPolygon.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.RegularPolygon.Apothem		apothem	member	b123d derived (verify)
+Kerf.Modeling.RegularPolygon.Make		RegularPolygon	member	decision 52001: the object's own Make; was Operations.MakeRegularPolygon
 Kerf.Modeling.RegularPolygon.Radius		radius	member	b123d derived (verify)
 Kerf.Modeling.RegularPolygon.SideCount		side_count	member	b123d derived (verify)
 Kerf.Modeling.ReliefKind			enum	was Kerf.Modeling.ReliefType (rename spec)
@@ -4037,6 +3995,7 @@ Kerf.Modeling.Sagitta.Both		both	enum-member	b123d derived (verify)
 Kerf.Modeling.Sagitta.Long		long	enum-member	b123d derived (verify)
 Kerf.Modeling.Sagitta.Short		short	enum-member	b123d derived (verify)
 Kerf.Modeling.SagittaArc			type	
+Kerf.Modeling.SagittaArc.Make		SagittaArc	member	decision 52001: the object's own Make; was Operations.MakeSagittaArc
 Kerf.Modeling.SectionPoint			type	
 Kerf.Modeling.SectionPoint.Equals			member	to fill
 Kerf.Modeling.SectionPoint.GetHashCode			member	to fill
@@ -4248,7 +4207,6 @@ Kerf.Modeling.ShapeExtensions.IsSame		same_as	member	b123d derived (verify); was
 Kerf.Modeling.ShapeExtensions.OrientedBounds		oriented_bounding_box	member	b123d derived (verify); was Kerf.Modeling.ShapeExtensions.OrientedBoundingBox
 Kerf.Modeling.ShapeExtensions.ProjectFaces		project_faces	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.RadiusOfGyration		radius_of_gyration	member	b123d derived (verify)
-Kerf.Modeling.ShapeExtensions.ShapeOf		shape_of	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.Shells		shells	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.ShowTopology		show_topology	member	b123d name-map.md
 Kerf.Modeling.ShapeExtensions.SingleCompound		wire	member	b123d name-map.md
@@ -4379,17 +4337,10 @@ Kerf.Modeling.SheetSurface.Outside		outside	enum-member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions			type	
 Kerf.Modeling.ShellExtensions.Bends		bends	member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions.CutSheet		cut_sheet	member	b123d derived (verify)
-Kerf.Modeling.ShellExtensions.Extrude		extrude	member	b123d name-map.md
 Kerf.Modeling.ShellExtensions.Flats		flats	member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions.FoldLines		fold_lines	member	b123d derived (verify)
-Kerf.Modeling.ShellExtensions.Make		Vertex	member	b123d name-map.md
-Kerf.Modeling.ShellExtensions.MakeLoft		make_loft	member	b123d derived (verify)
-Kerf.Modeling.ShellExtensions.MakeSheet		make_sheet	member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions.PlacementAt		location_at	member	R2: was ShellExtensions.LocationAt; b123d derived (verify)
-Kerf.Modeling.ShellExtensions.Revolve		revolve	member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions.Rims		rims	member	b123d derived (verify)
-Kerf.Modeling.ShellExtensions.Sweep		sweep	member	b123d name-map.md
-Kerf.Modeling.ShellExtensions.SweepMulti		sweep_multi	member	b123d derived (verify)
 Kerf.Modeling.Side			enum	
 Kerf.Modeling.Side.Both		both	enum-member	b123d derived (verify)
 Kerf.Modeling.Side.Left		left	enum-member	b123d derived (verify)
@@ -4400,47 +4351,37 @@ Kerf.Modeling.Sketch.Intersect		common	member	b123d derived (verify); was Kerf.M
 Kerf.Modeling.Sketch.Subtract		subtract	member	b123d derived (verify)
 Kerf.Modeling.SlotCenterPoint			type	
 Kerf.Modeling.SlotCenterPoint.Height		box_height	member	b123d name-map.md
+Kerf.Modeling.SlotCenterPoint.Make		SlotCenterPoint	member	decision 52001: the object's own Make; was Operations.MakeSlotCenterPoint
 Kerf.Modeling.SlotCenterPoint.Point		Vector	member	b123d name-map.md
 Kerf.Modeling.SlotCenterPoint.SlotCenter		slot_center	member	b123d derived (verify)
 Kerf.Modeling.SlotCenterToCenter			type	
 Kerf.Modeling.SlotCenterToCenter.CenterSeparation		center_separation	member	b123d derived (verify)
 Kerf.Modeling.SlotCenterToCenter.Height		box_height	member	b123d name-map.md
+Kerf.Modeling.SlotCenterToCenter.Make		SlotCenterToCenter	member	decision 52001: the object's own Make; was Operations.MakeSlotCenterToCenter
 Kerf.Modeling.SlotCurve			type	
 Kerf.Modeling.SlotCurve.Curve		Curve	member	b123d name-map.md
 Kerf.Modeling.SlotCurve.Height		box_height	member	b123d name-map.md
+Kerf.Modeling.SlotCurve.Make		SlotCurve	member	decision 52001: the object's own Make; was Operations.MakeSlotCurve
 Kerf.Modeling.SlotOverall			type	
 Kerf.Modeling.SlotOverall.Height		box_height	member	b123d name-map.md
+Kerf.Modeling.SlotOverall.Make		SlotOverall	member	decision 52001: the object's own Make; was Operations.MakeSlotOverall
 Kerf.Modeling.SlotOverall.Width		width	member	b123d derived (verify)
 Kerf.Modeling.SolidExtensions			type	
 Kerf.Modeling.SolidExtensions.Draft		draft	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.Extrude		extrude	member	b123d name-map.md
-Kerf.Modeling.SolidExtensions.ExtrudeLinearWithRotation		extrude_linear_with_rotation	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.ExtrudeTaper		extrude_taper	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.ExtrudeUntil		extrude_until	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.FromBoundingBox		from_bounding_box	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.Make		Vertex	member	b123d name-map.md
-Kerf.Modeling.SolidExtensions.MakeBox		make_box	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.MakeCone		make_cone	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.MakeCylinder		make_cylinder	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.MakeLoft		make_loft	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.MakeSphere		make_sphere	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.MakeTorus		make_torus	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.MakeWedge		make_wedge	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.Revolve		revolve	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.Sweep		sweep	member	b123d name-map.md
-Kerf.Modeling.SolidExtensions.SweepMulti		sweep_multi	member	b123d derived (verify)
-Kerf.Modeling.SolidExtensions.Thicken		thicken	member	b123d name-map.md
 Kerf.Modeling.Sphere			type	
 Kerf.Modeling.Sphere.Align		Align3D	member	b123d name-map.md
+Kerf.Modeling.Sphere.Make		Sphere	member	decision 52001: the object's own Make; was Operations.MakeSphere
 Kerf.Modeling.Sphere.MaxLatitude		arc_size2	member	b123d derived (verify); was Kerf.Modeling.Sphere.ArcSize2
 Kerf.Modeling.Sphere.MinLatitude		arc_size1	member	b123d derived (verify); was Kerf.Modeling.Sphere.ArcSize1
 Kerf.Modeling.Sphere.Radius		radius	member	b123d derived (verify)
 Kerf.Modeling.Sphere.SweepAngle		arc_size3	member	b123d derived (verify); was Kerf.Modeling.Sphere.ArcSize3
 Kerf.Modeling.Spline			type	
+Kerf.Modeling.Spline.Make		Spline	member	decision 52001: the object's own Make; was Operations.MakeSpline
 Kerf.Modeling.Superellipse			type	
 Kerf.Modeling.Superellipse.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Superellipse.Exponent		super_order	member	b123d derived (verify); was Kerf.Modeling.Superellipse.SuperOrder
 Kerf.Modeling.Superellipse.Height		box_height	member	b123d name-map.md
+Kerf.Modeling.Superellipse.Make		Superellipse	member	decision 52001: the object's own Make; was Operations.MakeSuperellipse
 Kerf.Modeling.Superellipse.PointCount		point_count	member	b123d derived (verify)
 Kerf.Modeling.Superellipse.Width		width	member	b123d derived (verify)
 Kerf.Modeling.SweepGuide			type	was Kerf.Modeling.SweepMode (rename spec)
@@ -4453,9 +4394,11 @@ Kerf.Modeling.Tangent.Point		Vector	member	b123d name-map.md
 Kerf.Modeling.Tangent.Tangency		tangency	member	b123d derived (verify)
 Kerf.Modeling.Tangent.ToString			member	to fill
 Kerf.Modeling.TangentArc			type	
+Kerf.Modeling.TangentArc.Make		TangentArc	member	decision 52001: the object's own Make; was Operations.MakeTangentArc
 Kerf.Modeling.TangentRadiusArc		Axis	type	name-map.md; was Kerf.Modeling.JernArc (rename spec)
 Kerf.Modeling.TangentRadiusArc.Center		center_point	member	b123d derived (verify); was Kerf.Modeling.JernArc.CenterPoint
 Kerf.Modeling.TangentRadiusArc.End		end_of_arc	member	b123d derived (verify); was Kerf.Modeling.JernArc.EndOfArc
+Kerf.Modeling.TangentRadiusArc.Make		TangentRadiusArc	member	decision 52001: the object's own Make; was Operations.MakeTangentRadiusArc
 Kerf.Modeling.TangentRadiusArc.Start		start	member	b123d derived (verify); was Kerf.Modeling.JernArc.Start
 Kerf.Modeling.TaperCorners			enum	
 Kerf.Modeling.TaperCorners.Rounded		rounded	enum-member	b123d derived (verify)
@@ -4467,15 +4410,18 @@ Kerf.Modeling.Text.FontName		font	member	b123d name-map.md; was Kerf.Modeling.Te
 Kerf.Modeling.Text.FontPath		font_path	member	b123d name-map.md
 Kerf.Modeling.Text.FontSize		font_size	member	b123d name-map.md
 Kerf.Modeling.Text.FontStyle		font_style	member	b123d derived (verify)
+Kerf.Modeling.Text.Make		Text	member	decision 52001: the object's own Make; was Operations.MakeText
 Kerf.Modeling.Text.PositionOnPath		position_on_path	member	b123d derived (verify)
 Kerf.Modeling.Text.SingleLineWidth		single_line_width	member	b123d derived (verify)
 Kerf.Modeling.Text.TextAlign		text_align	member	b123d derived (verify)
 Kerf.Modeling.Text.TextPath		text_path	member	b123d name-map.md
 Kerf.Modeling.ThreePointArc			type	
+Kerf.Modeling.ThreePointArc.Make		ThreePointArc	member	decision 52001: the object's own Make; was Operations.MakeThreePointArc
 Kerf.Modeling.Torus			type	
 Kerf.Modeling.Torus.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Torus.MajorAngle		major_angle	member	b123d derived (verify)
 Kerf.Modeling.Torus.MajorRadius		major_radius	member	b123d derived (verify)
+Kerf.Modeling.Torus.Make		Torus	member	decision 52001: the object's own Make; was Operations.MakeTorus
 Kerf.Modeling.Torus.MinorEndAngle		minor_end_angle	member	b123d derived (verify)
 Kerf.Modeling.Torus.MinorRadius		minor_radius	member	b123d derived (verify)
 Kerf.Modeling.Torus.MinorStartAngle		minor_start_angle	member	b123d derived (verify)
@@ -4491,6 +4437,7 @@ Kerf.Modeling.Trapezoid			type
 Kerf.Modeling.Trapezoid.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Trapezoid.Height		box_height	member	b123d name-map.md
 Kerf.Modeling.Trapezoid.LeftSideAngle		left_side_angle	member	b123d derived (verify)
+Kerf.Modeling.Trapezoid.Make		Trapezoid	member	decision 52001: the object's own Make; was Operations.MakeTrapezoid
 Kerf.Modeling.Trapezoid.RightSideAngle		right_side_angle	member	b123d derived (verify)
 Kerf.Modeling.Trapezoid.Width		width	member	b123d derived (verify)
 Kerf.Modeling.Triangle			type	
@@ -4500,6 +4447,7 @@ Kerf.Modeling.Triangle.AngleC		angle_c	member	b123d derived (verify)
 Kerf.Modeling.Triangle.EdgeA		edge_a	member	b123d derived (verify)
 Kerf.Modeling.Triangle.EdgeB		edge_b	member	b123d derived (verify)
 Kerf.Modeling.Triangle.EdgeC		edge_c	member	b123d derived (verify)
+Kerf.Modeling.Triangle.Make		Triangle	member	decision 52001: the object's own Make; was Operations.MakeTriangle
 Kerf.Modeling.Triangle.SideA		side_a	member	b123d derived (verify)
 Kerf.Modeling.Triangle.SideB		side_b	member	b123d derived (verify)
 Kerf.Modeling.Triangle.SideC		side_c	member	b123d derived (verify)
@@ -4512,9 +4460,7 @@ Kerf.Modeling.Until.Last		last	enum-member	b123d name-map.md
 Kerf.Modeling.Until.Next		next	enum-member	b123d derived (verify)
 Kerf.Modeling.Until.Previous		previous	enum-member	b123d derived (verify)
 Kerf.Modeling.VertexExtensions			type	
-Kerf.Modeling.VertexExtensions.CommonVertex		common_vertex	member	b123d derived (verify)
 Kerf.Modeling.VertexExtensions.Deconstruct			member	to fill
-Kerf.Modeling.VertexExtensions.Make		Vertex	member	b123d name-map.md
 Kerf.Modeling.VertexExtensions.get_X		x	member	b123d derived (verify)
 Kerf.Modeling.VertexExtensions.get_Y		y	member	b123d derived (verify)
 Kerf.Modeling.VertexExtensions.get_Z		z	member	b123d derived (verify)
@@ -4548,6 +4494,7 @@ Kerf.Modeling.Warnings			type
 Kerf.Modeling.Warnings.Capture		warn	member	b123d name-map.md
 Kerf.Modeling.Wedge			type	
 Kerf.Modeling.Wedge.Align		Align3D	member	b123d name-map.md
+Kerf.Modeling.Wedge.Make		Wedge	member	decision 52001: the object's own Make; was Operations.MakeWedge
 Kerf.Modeling.Wedge.XMax		xmax	member	b123d derived (verify)
 Kerf.Modeling.Wedge.XMin		xmin	member	b123d derived (verify)
 Kerf.Modeling.Wedge.XSize		xsize	member	b123d derived (verify)
@@ -4559,18 +4506,9 @@ Kerf.Modeling.WireExtensions			type
 Kerf.Modeling.WireExtensions.AsCurve		as_curve	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.Chamfer2D		chamfer2_d	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.Close		close	member	b123d derived (verify)
-Kerf.Modeling.WireExtensions.Combine		combine	member	b123d derived (verify)
-Kerf.Modeling.WireExtensions.Extrude		extrude	member	b123d name-map.md
 Kerf.Modeling.WireExtensions.Fillet2D		fillet2_d	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.FixDegenerateEdges		fix_degenerate_edges	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.IsGeometricallyEqual		geom_equal	member	b123d derived (verify); was Kerf.Modeling.WireExtensions.GeomEqual
-Kerf.Modeling.WireExtensions.Make		Vertex	member	b123d name-map.md
-Kerf.Modeling.WireExtensions.MakeCircle		make_circle	member	b123d derived (verify)
-Kerf.Modeling.WireExtensions.MakeConvexHull		make_convex_hull	member	b123d derived (verify)
-Kerf.Modeling.WireExtensions.MakeEllipse		make_ellipse	member	b123d derived (verify)
-Kerf.Modeling.WireExtensions.MakePolygon		make_polygon	member	b123d derived (verify)
-Kerf.Modeling.WireExtensions.MakeRect		make_rect	member	b123d derived (verify)
-Kerf.Modeling.WireExtensions.OrderChamferEdges		order_chamfer_edges	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.OrderEdges		order_edges	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.ProjectToShape		project_to_shape	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.Stitch		stitch	member	b123d derived (verify)
@@ -4962,6 +4900,8 @@ Kerf.Topology.Containment.Unknown			enum-member
 Kerf.Topology.Edge	TopoDS_Edge		type	
 Kerf.Topology.Edge.AsShape			member	
 Kerf.Topology.Edge.ChildCount	TopoDS_Edge::NbChildren		member	
+Kerf.Topology.Edge.CurveOnFace	BRep_Tool::CurveOnSurface		member	was TryGetCurveOnFace (decision 42002)
+Kerf.Topology.Edge.CurveOnPlane	BRep_Tool::CurveOnPlane		member	was TryGetCurveOnPlane (decision 42002)
 Kerf.Topology.Edge.Equals			member	to fill
 Kerf.Topology.Edge.FirstVertex			member	
 Kerf.Topology.Edge.GetHashCode			member	to fill
@@ -4985,8 +4925,6 @@ Kerf.Topology.Edge.ToCurve			member
 Kerf.Topology.Edge.ToString			member	to fill
 Kerf.Topology.Edge.Tolerance			member	
 Kerf.Topology.Edge.TryGetCurve			member	
-Kerf.Topology.Edge.CurveOnFace	BRep_Tool::CurveOnSurface		member	was TryGetCurveOnFace (decision 42002)
-Kerf.Topology.Edge.CurveOnPlane	BRep_Tool::CurveOnPlane		member	was TryGetCurveOnPlane (decision 42002)
 Kerf.Topology.Edge.TryGetLocalCurve			member	
 Kerf.Topology.Edge.Type	TopoDS_Edge::ShapeType		member	
 Kerf.Topology.Edge.WithComplementedOrientation			member	was Kerf.Topology.Edge.Complemented

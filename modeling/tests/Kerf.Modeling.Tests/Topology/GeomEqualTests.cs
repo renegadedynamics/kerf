@@ -187,7 +187,7 @@ public class EdgeGeomEqualEllipseTests
 public class EdgeGeomEqualHyperbolaTests
 {
     private static Edge Hyperbola(double xRadius, double yRadius, Frame3D? plane = null) =>
-        Edge.MakeHyperbola(xRadius, yRadius, plane: plane, startAngle: Angle.FromDegrees(-45), endAngle: Angle.FromDegrees(45));
+        global::Kerf.Construction.ShapeFactory.Arc(new Hyperbola3D(plane ?? Frame3D.XY, xRadius, yRadius), Angle.FromDegrees(-45).Radians, Angle.FromDegrees(45).Radians).Value;
 
     [Fact]
     public void SameHyperbola()
@@ -222,7 +222,7 @@ public class EdgeGeomEqualHyperbolaTests
 public class EdgeGeomEqualParabolaTests
 {
     private static Edge Parabola(double focalLength, Frame3D? plane = null) =>
-        Edge.MakeParabola(focalLength, plane: plane, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(60));
+        global::Kerf.Construction.ShapeFactory.Arc(new Parabola3D(plane ?? Frame3D.XY, focalLength), Angle.FromDegrees(0).Radians, Angle.FromDegrees(60).Radians).Value;
 
     [Fact]
     public void SameParabola()
@@ -485,8 +485,8 @@ public class EdgeGeomEqualArcVariationsTests
     [Fact]
     public void ArcSameEndpointsDifferentDirection()
     {
-        var e1 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(90), angularDirection: AngularDirection.Counterclockwise);
-        var e2 = Edge.MakeCircle(10, startAngle: Angle.FromDegrees(90), endAngle: Angle.FromDegrees(0), angularDirection: AngularDirection.Clockwise);
+        var e1 = global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(0), Angle.FromDegrees(90), counterclockwise: true).Value;
+        var e2 = global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(90), Angle.FromDegrees(0), counterclockwise: false).Value;
         // These trace different paths (short arc vs long arc)
         Assert.False(e1.IsGeometricallyEqual(e2));
     }

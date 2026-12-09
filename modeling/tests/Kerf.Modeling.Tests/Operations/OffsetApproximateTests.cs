@@ -75,7 +75,7 @@ public class OffsetApproximateTests
         Wire wire = name switch
         {
             "circle" => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value,
-            "rectangle" => global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(20 / 2, 10 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(20 / 2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(20 / -2, 10 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(20 / -2, 10 / 2, 0))], closed: true).Value,
+            "rectangle" => global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(20 / 2.0, 10 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(20 / 2.0, 10 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(20 / -2.0, 10 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(20 / -2.0, 10 / 2.0, 0))], closed: true).Value,
             "ellipse" => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 10, 5))).Value]).Value,
             _ => S(),
         };

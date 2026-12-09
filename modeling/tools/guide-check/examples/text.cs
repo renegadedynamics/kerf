@@ -19,7 +19,7 @@ Sketch note = new Text("Line one\nLine two", 5, "Liberation Sans", textAlign: (T
 
 // Along a path: each character upright on the curve
 Sketch arc = new Text("ROUND THE ARC", 6, "Liberation Sans", textAlign: (TextAlign.Left, TextAlign.Bottom),
-                      path: Edge.MakeCircle(30, startAngle: 0, endAngle: 180), positionOnPath: 0.05);
+                      path: new CenterArc(new Point3D(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(180)), positionOnPath: 0.05);
 Console.WriteLine($"label area {label.Area:F3} faces {label.Faces().Count}; embossed {embossed.Volume:F3} valid {embossed.IsValid}; engraved {engraved.Volume:F3} valid {engraved.IsValid}");
 Console.WriteLine($"note bbox {note.Bounds()} ; arc faces {arc.Faces().Count} bbox {arc.Bounds()}");
 var H1 = new Text("H", 10, "Liberation Sans").Bounds();

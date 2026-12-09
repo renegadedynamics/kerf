@@ -114,7 +114,8 @@ Sketch Section(IReadOnlyList<Point3D> points)
 {
     int n = points.Count;
     var parameters = Enumerable.Range(0, n + 1).Select(i => (double)i / n).ToList();
-    return FillOutline([Edge.MakeSpline(points, periodic: true, parameters: parameters)]).Value;
+    var spline = BSplineCurve3D.Interpolate([.. points], new InterpolationOptions { Periodic = true, Parameters = [.. parameters], Tolerance = 1e-6 });
+    return FillOutline([Kerf.Construction.ShapeFactory.FromCurve(spline.Value).Value]).Value;
 }
 ```
 
@@ -370,7 +371,7 @@ Sketch note = new Text("Line one\nLine two", 5, "Liberation Sans", textAlign: (T
 
 // Along a path: each character upright on the curve
 Sketch arc = new Text("ROUND THE ARC", 6, "Liberation Sans", textAlign: (TextAlign.Left, TextAlign.Bottom),
-                      path: Edge.MakeCircle(30, startAngle: 0, endAngle: 180), positionOnPath: 0.05);
+                      path: new CenterArc(new Point3D(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(180)), positionOnPath: 0.05);
 ```
 
 - The size is the font's em in model units, as in build123d: a capital is about 0.7 of it.
@@ -702,7 +703,7 @@ inwards by more than its radius did, fails with `offset.too-large`, carrying wha
 
 **A pointed cone's side thickened outwards.** Thickening the side of a cone that comes to a point outwards gives a thick
 cone whose outer side runs on to its own tip, the thickness divided by the sine of its half-angle beyond the first
-(1671.28 for `Solid.MakeCone(10, 0, 20)`'s side thickened by 2). The kernel's offset can't close a whole turn of a cone
+(1671.28 for `new Cone(10, 0, 20)`'s side thickened by 2). The kernel's offset can't close a whole turn of a cone
 at its tip with the sharp joins `Thicken` uses (it left the outer cone open, a solid reaching the whole space), so
 Kerf builds it in two halves split along the cone and joins them. A thickening that still comes out reaching further
 than its shape allows fails, with the kernel's `offset.cone-apex` where it was at a cone's apex, naming the face and
@@ -1757,7 +1758,7 @@ sketch in a planar face's plane, `Frame3D.Of(face)`.
 A ring about a plate's hole and a tab in its corner, placed by the projected edges alone, then extruded onto the plate:
 
 ```csharp
-Shape plate = Solid.MakeBox(40, 30, 10).Cut(Solid.MakeCylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))));
+Shape plate = Kerf.Construction.Primitives.Box(40, 30, 10).Value.Shape.Cut(Kerf.Construction.Primitives.Cylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))).Value.Shape);
 Face top = plate.Faces().OrderBy(Axis3D.ZAxis).Last();
 Edge rim = plate.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis).First();   // the hole's rim, underneath
 Edge back = top.Edges().Where(GeometryKind.Line).OrderBy(Axis3D.YAxis).Last();

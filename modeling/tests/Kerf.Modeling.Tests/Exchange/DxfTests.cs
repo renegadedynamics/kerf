@@ -30,13 +30,13 @@ public class DxfTests
         ["plate_with_hole"] = () => new Rectangle(50, 20) - new Circle(4),
         ["circle_moved"] = () => Placement.Translation(15, 5) * new Circle(3),
         ["arc_ccw"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromDegrees(10), Angle.FromDegrees(100)).Value).Value,
-        ["arc_cw"] = () => Edge.MakeCircle(5, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(100), angularDirection: AngularDirection.Clockwise),
+        ["arc_cw"] = () => global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromDegrees(10), Angle.FromDegrees(100), counterclockwise: false).Value,
         ["arc_placed"] = () => Placement.At(new Point3D(2, 3, 0), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(30)) * global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 4), Angle.FromDegrees(200), Angle.FromDegrees(350)).Value).Value,
         ["arc_flipped"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Flipped, 5), Angle.FromDegrees(20), Angle.FromDegrees(120)).Value).Value,
         ["arc_wrapping"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 3), Angle.FromDegrees(300), Angle.FromDegrees(60)).Value).Value,
         ["ellipse"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 6, 3))).Value,
-        ["ellipse_arc"] = () => Edge.MakeEllipse(6, 3, startAngle: Angle.FromDegrees(30), endAngle: Angle.FromDegrees(200)),
-        ["ellipse_arc_flipped"] = () => Edge.MakeEllipse(6, 3, Flipped, startAngle: Angle.FromDegrees(30), endAngle: Angle.FromDegrees(200)),
+        ["ellipse_arc"] = () => global::Kerf.Construction.ShapeFactory.Arc(new Ellipse3D(Frame3D.XY, 6, 3), Angle.FromDegrees(30), Angle.FromDegrees(200)).Value,
+        ["ellipse_arc_flipped"] = () => global::Kerf.Construction.ShapeFactory.Arc(new Ellipse3D(Flipped, 6, 3), Angle.FromDegrees(30), Angle.FromDegrees(200)).Value,
         ["ellipse_sketch_rotated"] = () => Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(40)) * new Ellipse(8, 3),
         ["spline"] = () => Spline(),
         ["spline_periodic"] = () => new global::Kerf.Modeling.Spline([new(0, 0, 0), new(5, 3, 0), new(9, -1, 0), new(4, -4, 0)], periodic: true).Edge,
@@ -281,8 +281,8 @@ public class DxfTests
         // An offset curve, a parabola and a hyperbola: LWPOLYLINE in 2013, POLYLINE in R12, within the tolerance
         var curves = new IShape[]
         {
-            Edge.MakeParabola(2, startAngle: Angle.FromDegrees(-40), endAngle: Angle.FromDegrees(60)),
-            Edge.MakeHyperbola(3, 2, startAngle: Angle.FromDegrees(-30), endAngle: Angle.FromDegrees(40)),
+            global::Kerf.Construction.ShapeFactory.Arc(new Parabola3D(Frame3D.XY, 2), Angle.FromDegrees(-40).Radians, Angle.FromDegrees(60).Radians).Value,
+            global::Kerf.Construction.ShapeFactory.Arc(new Hyperbola3D(Frame3D.XY, 3, 2), Angle.FromDegrees(-30).Radians, Angle.FromDegrees(40).Radians).Value,
             new OffsetCurve3DEdge().Make(),
         };
         foreach (DxfVersion version in new[] { DxfVersion.R2013, DxfVersion.R12 })
@@ -551,8 +551,8 @@ public class DxfTests
                 (e, t) => e.WithLayer(t.ToString(), ColorIndex.Green, 0.5, t).WithShape(Placement.Translation((int)t * 3, 0) * new Circle(1), t.ToString()));
             Assert.True(all.Write(Path.Combine(folder, "line_types" + suffix + ".dxf")).IsSuccess);
             var others = new ExportDxf(version)
-                .WithShape(Edge.MakeParabola(2, startAngle: Angle.FromDegrees(-40), endAngle: Angle.FromDegrees(60)))
-                .WithShape(Edge.MakeHyperbola(3, 2, startAngle: Angle.FromDegrees(-30), endAngle: Angle.FromDegrees(40)))
+                .WithShape(global::Kerf.Construction.ShapeFactory.Arc(new Parabola3D(Frame3D.XY, 2), Angle.FromDegrees(-40).Radians, Angle.FromDegrees(60).Radians).Value)
+                .WithShape(global::Kerf.Construction.ShapeFactory.Arc(new Hyperbola3D(Frame3D.XY, 3, 2), Angle.FromDegrees(-30).Radians, Angle.FromDegrees(40).Radians).Value)
                 .WithShape(new OffsetCurve3DEdge().Make())
                 .WithShape(Placement.Rotation(Angle.FromDegrees(60), Angle.FromDegrees(0), Angle.FromDegrees(0)) * global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 4)).Value)
                 .WithShape(new Box(10, 10, 10));

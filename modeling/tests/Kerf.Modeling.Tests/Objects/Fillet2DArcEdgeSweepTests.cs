@@ -107,7 +107,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
 
     private static Case Ellipse()
     {
-        var ellipse = Edge.MakeEllipse(10, 5, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180));
+        var ellipse = global::Kerf.Construction.ShapeFactory.Arc(new Ellipse3D(Frame3D.XY, 10, 5), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value;
         var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([ellipse, global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(10, 0)).Value]).Value;
         return new("ellipse arc", wire, ellipse, [P(10, 0), P(-10, 0)], SolvedAlong(wire, ellipse));
     }

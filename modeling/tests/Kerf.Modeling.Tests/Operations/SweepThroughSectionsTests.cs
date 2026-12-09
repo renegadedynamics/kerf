@@ -158,7 +158,7 @@ public class SweepThroughSectionsTests
         // radius 1: 1e-2 off at its knots, where the waves peak, but 25 points evenly along the edge all fall where the
         // wave crosses the cylinder, and measured 1.2e-15. Each knot span is now sampled
         Wire path = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, 0, 0), P(0, 0, 10)).Value]).Value;
-        var cylinder = Solid.SweepMulti(new List<Wire> { ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value, ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(10), 1)).Value]).Value }, path);
+        var cylinder = (Solid)global::Kerf.Construction.Sweeps.Sweep(new List<Shape> { ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value, ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(10), 1)).Value]).Value }, path).Value.Shape;
         const int count = 480;
         var points = Enumerable.Range(0, count + 1).Select(i =>
         {
@@ -240,7 +240,7 @@ public class SweepThroughSectionsTests
         // A side of a square sweep, y = 1, with a section edge of a degree-25 Bézier, y = 1 + e·∏(u − k/24): it is on the side
         // at 25 even samples and 1e-3 off between them, and measured 3.2e-5 at those 25
         Wire path = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, 0, 0), P(0, 0, 10)).Value]).Value;
-        var box = Solid.SweepMulti(new List<Wire> { ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2, 2 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2, 2 / 2, 0))], closed: true).Value, Wire.MakeRect(2, 2, Frame3D.XY.Offset(10)) }, path);
+        var box = (Solid)global::Kerf.Construction.Sweeps.Sweep(new List<Shape> { ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value, ShapeFactory.Polygon([Frame3D.XY.Offset(10).FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), Frame3D.XY.Offset(10).FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), Frame3D.XY.Offset(10).FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), Frame3D.XY.Offset(10).FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value }, path).Value.Shape;
         const int degree = 25;
         var power = new double[degree + 1];
         power[0] = 1;

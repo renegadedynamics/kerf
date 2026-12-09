@@ -204,41 +204,18 @@ public class TopologyDirectTests
         Assert.Empty(Operations.ConnectEdges(new List<IShape1D>()).Value);
     }
 
-    [Fact]
-    public void The_reference_edge_comes_first_at_a_chamfered_corner()
-    {
-        Edge a = Segment(0, 0, 1, 0);
-        Edge b = Segment(1, 0, 1, 1);
-        Assert.Equal((a, b), Wire.OrderChamferEdges(null, (a, b)));
-        Assert.Equal((a, b), Wire.OrderChamferEdges(a, (a, b)));
-        Assert.Equal((b, a), Wire.OrderChamferEdges(b, (a, b)));
-        Assert.Throws<ArgumentException>(() => Wire.OrderChamferEdges(Segment(7, 7, 8, 8), (a, b)));
-    }
-
-    [Fact]
-    public void Faces_sew_into_a_sheet_and_loose_or_curved_faces_are_refused()
-    {
-        Face left = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
-        Face right = left.Moved(Placement.At(new Point3D(2, 0, 0)));
-        Shell keeping = Shell.MakeSheet(new List<Face> { left, right });
-        Assert.Equal(2, keeping.Faces().Count);
-        Assert.Equal(8, keeping.Area, 7);
-        Shell merged = Shell.MakeSheet(new List<Face> { left, right }, mergeCoplanar: true);
-        Assert.Single(merged.Faces());
-        Assert.Equal(8, merged.Area, 7);
-
-        Face far = left.Moved(Placement.At(new Point3D(50, 0, 0)));
-        Assert.Throws<ArgumentException>(() => Shell.MakeSheet(new List<Face> { left, far }));
-        Assert.Throws<ArgumentException>(() => Shell.MakeSheet(new List<Face> { global::Kerf.Construction.Primitives.Sphere(1).Value.Shape.Faces()[0] }));
-    }
+    // Wire.OrderChamferEdges and Shell.MakeSheet have no public route (decision 52003): the reference edge's order is
+    // FaceTests' Chamfer2DReference, Chamfer2DReferenceInverted and Chamfer2DErrorChecking
 
     [Fact]
     public void A_sweep_through_wires_blends_between_them()
     {
-        Wire low = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2, 2 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2, 2 / 2, 0))], closed: true).Value;
-        Wire high = Wire.MakeRect(2, 2, Frame3D.XY.Offset(4));
+        Wire low = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value;
+        var top = Frame3D.XY.Offset(4);
+        Wire high = global::Kerf.Construction.ShapeFactory.Polygon([top.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), top.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), top.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), top.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value;
         Edge path = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 4)).Value;
-        Solid swept = Solid.SweepMulti(new List<Wire> { low, high }, path);
+        // Solid.SweepMulti of wires, deleted (decision 52003): the kernel's sweep through them, as the factory asked for it
+        Solid swept = (Solid)global::Kerf.Construction.Sweeps.Sweep([low, high], global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([path]).Value).Value.Shape;
         Assert.Equal(16, swept.Volume, 2);
     }
 

@@ -100,7 +100,7 @@ public class SolidSmokeTests
     [Fact]
     public void ShellAndFaceFromWires()
     {
-        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 2 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 2 / 2, 0))], closed: true).Value).Value;
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 2 / 2.0, 0))], closed: true).Value).Value;
         Check.AlmostEqual(8, face.Area);
         Assert.True(face.TryGetPlane(out _));
         Check.AlmostEqual(4, face.Length!.Value);

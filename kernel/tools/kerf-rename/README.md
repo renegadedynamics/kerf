@@ -293,6 +293,68 @@ Build with warnings as errors, and do the hand work both reports list: above all
 (rounded before, exact after; `IsNear` or `PlacementComparer.Near` keeps the rounding). Swarf and Bento run `r2-lane.sh`
 with `SOLUTION` set, before taking 0.11.0; Kerf's members are metadata there, so only their call sites change.
 
+## Factories: `rewrite-twins` tables and `strip-casts` (unit D3)
+
+0.11.0 gives each object its own `Make` (`Box.Make(…)`, a `Result<Box>`), takes the object factories out of `Operations`,
+and deletes the static factories Kerf.Modeling put on the kernel's shapes (`Solid.MakeBox`, `Edge.MakeLine`, …): each has
+a public route (decisions 52001 to 52005). The call sites are rewritten with `rewrite-twins` and two tables, bound on the
+code before D3:
+
+- `docs/name-map/renames/0.11.0-factories.tsv`, for everything but Kerf.Modeling's own code: `Operations.MakeX(…)` as
+  `X.Make(…)`, and each factory as its public route, chosen by a probe of each against the factory (decision 52003).
+- `docs/name-map/renames/0.11.0-factories-internal.tsv`, for Kerf.Modeling's own code: the factories' shared code is
+  `ShapeBuilders`' (internal), and a factory that fronted a helper is that helper. A factory with one user was inlined
+  into it by hand and has no row: a lane's new code calling one is hand work.
+
+D3 added to the table's template language:
+
+- A row keyed `Type.Name(*)` stands for every overload without a row of its own; `{arguments}` is the call's argument
+  list as written.
+- **Alternatives:** `[given:a,b][absent:c] template || … || HAND`, the first whose conditions the call's arguments meet.
+  `Edge.MakeCircle` is a kernel circle where no angle is given, a kernel arc where both are, and hand work otherwise.
+- **The kernel's Kerf.Construction and Kerf.Healing classes are written through their class** (`ShapeFactory.Line(a, b)`,
+  `Sweeps.Extrude(x, d)`), in full where their names aren't in scope, never imported. A `using Kerf.Construction;` would
+  bring the kernel's extension methods (`Mirrored`, `Scaled`) in beside Kerf.Modeling's, and other calls in the file
+  could bind to them. Calling a C# 14 static extension member through its class is allowed.
+- A collection expression read as a receiver (`{pp:shapes}.Select(…)`) is cast to the parameter's type, and
+  `[.. [a, b]]` is written `[a, b]`.
+- `--only-project <name>` and `--skip-project <name>` limit the documents rewritten.
+
+`strip-casts` removes the casts R2 wrote round a typed shape's `Moved` or `Located` (`(Face)face.Moved(p)`), which are
+identity conversions since the kernel's typed shapes return their own type (decision 52006). It compiles the solution a
+second time with those members returning `Shape` (in memory) and lists every call, operator, indexer and inferred type that
+binds differently; the target is none:
+
+```sh
+dotnet $TOOL strip-casts --solution Kerf.slnx [--dry-run] --report report.txt
+```
+
+### A lane, Swarf or Bento before D3
+
+`d3-lane.sh` rewrites a tree that builds before D3:
+
+1. `apply-tsv` with D3's rename rows (the four verbs: `MakeFace` is `FillOutline`, and so on);
+2. on Kerf's tree, the internal table on Kerf.Modeling's project;
+3. the public table on the rest.
+
+`SOLUTION` names Swarf's or Bento's solution, which have no Kerf.Modeling project, so only the public table applies.
+
+```sh
+bash <(git show rename/d3:kernel/tools/kerf-rename/d3-lane.sh)     # report into kerf-tools/work/d3-lane-<branch>-<time>
+```
+
+Then merge D3 three ways, file by file, as for R2 above: the base is the merge-base rewritten by the same script (in a
+second worktree, its `kernel/.deps` linked), and what D3 deleted (`Operations/OperationsObjects.cs`) stays deleted.
+
+After that:
+
+1. Build with warnings as errors.
+2. Do the hand work the reports list; the routes are in D3's changelog fragment.
+3. Run `strip-casts`.
+
+`Result<Part> r = Operations.MakeBox(…)` becomes `Result<Part> r = Box.Make(…)`, which doesn't compile (`Result<Box>`):
+the compiler lists each such site.
+
 ## The map
 
 A text file, one entry per line, sorted by kind and id, so a review is a diff. `#` starts a comment.

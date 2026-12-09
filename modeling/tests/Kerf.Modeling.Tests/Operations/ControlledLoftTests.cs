@@ -17,6 +17,11 @@ public class ControlledLoftTests
 
     private static Frame3D At(Point3D origin, Vector3D xDir, Vector3D zDir) => Frame3D.At(origin, xDir, zDir);
 
+    // Wire.MakeRect, deleted (decision 52003): the closed polygon of the rectangle's corners on the plane
+    private static Wire Rect(double width, double height, Frame3D plane) =>
+        ShapeFactory.Polygon([plane.FromLocalCoordinates(new Point3D(width / 2.0, height / 2.0, 0)), plane.FromLocalCoordinates(new Point3D(width / 2.0, height / -2.0, 0)),
+                              plane.FromLocalCoordinates(new Point3D(width / -2.0, height / -2.0, 0)), plane.FromLocalCoordinates(new Point3D(width / -2.0, height / 2.0, 0))], closed: true).Value;
+
     private static Point3D OnCircle(double r, double degrees, double z) =>
         P(r * Math.Cos(degrees * Math.PI / 180), r * Math.Sin(degrees * Math.PI / 180), z);
 
@@ -60,10 +65,10 @@ public class ControlledLoftTests
     }
 
     private static List<Wire> Ring() =>
-        [ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(RingPlane(0), 5)).Value]).Value, Wire.MakeRect(9, 9, RingPlane(90)), ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(RingPlane(180), 6)).Value]).Value, Wire.MakeRect(8, 8, RingPlane(270))];
+        [ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(RingPlane(0), 5)).Value]).Value, Rect(9, 9, RingPlane(90)), ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(RingPlane(180), 6)).Value]).Value, Rect(8, 8, RingPlane(270))];
 
     private static List<Wire> RingOfThree() =>
-        [Wire.MakeRect(9, 9, RingPlane(0)), Wire.MakeRect(9, 9, RingPlane(120)), Wire.MakeRect(9, 9, RingPlane(240))];
+        [Rect(9, 9, RingPlane(0)), Rect(9, 9, RingPlane(120)), Rect(9, 9, RingPlane(240))];
 
     private static SectionPoint Near(Point3D p) => new SectionPoint.Near(p);
 
@@ -593,7 +598,7 @@ public class ControlledLoftTests
         var open = ControlledLoft([ShapeFactory.Polygon([P(0, 0, 0), P(10, 0, 0), P(10, 10, 0)], closed: false).Value, Square(16, 20)]);
         Assert.Equal(ModelingDiagnostics.LoopNotClosed, open.Error!.Code);
         // A section edge on to the loft's way
-        var sideOn = ControlledLoft([Square(16, 0), Wire.MakeRect(10, 10, At(P(0, 0, 20), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)))]);
+        var sideOn = ControlledLoft([Square(16, 0), Rect(10, 10, At(P(0, 0, 20), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)))]);
         Assert.Equal(ModelingDiagnostics.LoftSectionEdgeOn, sideOn.Error!.Code);
         // An end that isn't planar can't be capped
         var bent = ControlledLoft([ShapeFactory.Polygon([P(10, 10, 0), P(-10, 10, 1), P(-10, -10, 0), P(10, -10, 1)], closed: true).Value, Square(16, 20)]);

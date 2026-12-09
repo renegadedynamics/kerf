@@ -216,11 +216,11 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
                 global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, r)).Value]).Value.Moved(Placement.At(new Point3D(-20, 5 * random.NextDouble(), 0))),
                 global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(15, -3, 0), new Point3D(19, -3, 0), new Point3D(19, 3, 0), new Point3D(15, 3, 0)], closed: true).Value,
             };
-            yield return ($"holes {i}", Face.Make(global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(-40, -20, 0), new Point3D(40, -20, 0), new Point3D(40, 20, 0), new Point3D(-40, 20, 0)], closed: true).Value, holes));
+            yield return ($"holes {i}", global::Kerf.Construction.ShapeFactory.FromWires(global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(-40, -20, 0), new Point3D(40, -20, 0), new Point3D(40, 20, 0), new Point3D(-40, 20, 0)], closed: true).Value, holes, planarOnly: true, fix: true).Value);
         }
-        yield return ("a hole in a split circle", Face.Make(
+        yield return ("a hole in a split circle", global::Kerf.Construction.ShapeFactory.FromWires(
             global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([Arc(20, 0, 0, 20, -20, 0), Arc(-20, 0, 0, -20, 20, 0)]).Value,
-            [global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(-3, -3, 0), new Point3D(3, -3, 0), new Point3D(0, 3, 0)], closed: true).Value]));
+            [global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(-3, -3, 0), new Point3D(3, -3, 0), new Point3D(0, 3, 0)], closed: true).Value], planarOnly: true, fix: true).Value);
 
         // Sketches as Bento makes them, placed anywhere, including with arithmetic that leaves a cut outline
         foreach (var (name, sketch) in new (string, Sketch)[]

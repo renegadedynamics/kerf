@@ -26,15 +26,16 @@ public class WireTests
     public void EllipseArc()
     {
         var fullEllipse = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 2, 1))).Value]).Value;
-        var halfEllipse = Wire.MakeEllipse(2, 1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180), closed: true);
+        var arc = global::Kerf.Construction.ShapeFactory.Arc(new Ellipse3D(Frame3D.XY, 2, 1), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value;
+        var halfEllipse = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([arc, global::Kerf.Construction.ShapeFactory.Line(arc.EndPoint(), arc.StartPoint()).Value]).Value;
         Check.AlmostEqual(fullEllipse.Area / 2, halfEllipse.Area, 5);
     }
 
     [Fact]
     public void Stitch()
     {
-        var halfEllipse1 = Wire.MakeEllipse(2, 1, startAngle: Angle.FromDegrees(0), endAngle: Angle.FromDegrees(180), closed: false);
-        var halfEllipse2 = Wire.MakeEllipse(2, 1, startAngle: Angle.FromDegrees(180), endAngle: Angle.FromDegrees(360), closed: false);
+        var halfEllipse1 = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Arc(new Ellipse3D(Frame3D.XY, 2, 1), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value]).Value;
+        var halfEllipse2 = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Arc(new Ellipse3D(Frame3D.XY, 2, 1), Angle.FromDegrees(180), Angle.FromDegrees(360)).Value]).Value;
         var ellipse = halfEllipse1.Stitch(halfEllipse2);
         Assert.Single(ellipse.Wires());
     }
@@ -72,7 +73,7 @@ public class WireTests
     [Fact]
     public void Chamfer2D()
     {
-        var square = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value;
+        var square = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value;
         var squaroid = square.Chamfer2D(0.1, 0.1, square.Vertices());
         Check.AlmostEqual(4 * (1 - 2 * 0.1 + 0.1 * Math.Sqrt(2)), squaroid.Length, 5);
         // An empty vertex is skipped
@@ -94,7 +95,7 @@ public class WireTests
     [Fact]
     public void Chamfer2DEdge()
     {
-        var square = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value;
+        var square = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value;
         var edge = square.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
         square = square.Chamfer2D(distance: 0.1, secondDistance: 0.2, vertices: [vertex], edge: edge);
@@ -106,11 +107,11 @@ public class WireTests
     {
         Edge[] adjoiningEdges =
         [
-            Edge.MakeCircle(10, endAngle: Angle.FromDegrees(45)),
+            global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(0), Angle.FromDegrees(45)).Value,
             global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(315), Angle.FromDegrees(360)).Value).Value,
             global::Kerf.Construction.ShapeFactory.Line(new Point3D(-10, 10, 0), new Point3D(-10, -10, 0)).Value,
         ];
-        var hullWire = Wire.MakeConvexHull(adjoiningEdges);
+        var hullWire = Ops.ConvexHull(adjoiningEdges).Value.Faces()[0].OuterWire().Value;
         Check.AlmostEqual(319.9612, global::Kerf.Construction.ShapeFactory.FromWire(hullWire).Value.Area, 4);
     }
 
@@ -122,11 +123,13 @@ public class WireTests
     [InlineData(1e-6)]
     public void MakePolygon_EndsWithinToleranceClose(double gap)
     {
-        // Decision 1994: ends 1e-7 to 1e-6 apart were taken as closed but not closed, so the wire was open
-        var wire = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(0, 1, 0), new Point3D(gap, 0, 0)], closed: true).Value;
+        // Decision 1994: ends 1e-7 to 1e-6 apart were taken as closed but not closed, so the wire was open. Wire.MakePolygon
+        // was deleted (decision 52003); the Polygon object's outline is the same polygon wire
+        var polygon = new global::Kerf.Modeling.Polygon(new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(0, 1, 0), new Point3D(gap, 0, 0)).Faces()[0];
+        var wire = polygon.OuterWire().Value;
         Assert.True(wire.IsClosed);
         Assert.Equal(3, wire.Edges().Count);
-        Assert.Equal(0.5, global::Kerf.Construction.ShapeFactory.FromWire(wire).Value.Area, 12);
+        Assert.Equal(0.5, polygon.Area, 12);
         // Not closed when asked not to be
         Assert.False(global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(0, 1, 0), new Point3D(0.5, 0.5, 0)], closed: false).Value.IsClosed);
     }
@@ -161,7 +164,9 @@ public class WireTests
         var w2 = w0.Trim(0, new Point3D(0.5, 1, 0));
         Check.AlmostEqual(new Point3D(0.5, 1, 0), w2.PositionAt(1), 5);
 
-        var spline = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(0, 10, 0)], tangents: [new Vector3D(0, 0, 2), new Vector3D(0, 0, -2)], scale: false);
+        // Edge.MakeSpline with unscaled tangents, deleted (decision 52003): the kernel's interpolation, as the factory asked for it
+        var spline = global::Kerf.Construction.ShapeFactory.FromCurve(BSplineCurve3D.Interpolate([new Point3D(0, 0, 0), new Point3D(0, 10, 0)],
+            new InterpolationOptions { Tangents = [new Vector3D(0, 0, 2), new Vector3D(0, 0, -2)], ScaleTangents = false, Tolerance = 1e-6 }).Value).Value;
         var half = spline.Trim(0.5, 1);
         Check.AlmostEqual(spline.PositionAt(0.5), half.PositionAt(0), 4);
         Check.AlmostEqual(spline.PositionAt(1), half.PositionAt(1), 4);
@@ -231,7 +236,7 @@ public class WireTests
     [Fact]
     public void ParamAtPointNativeParameterOnMultiedgeAndReversedWires()
     {
-        var wire = Wire.Make([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(10, 10, 0)).Value], sequenced: true);
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(10, 10, 0)).Value]).Value;
         var reversedWire = ((Wire)wire.Reversed());
 
         foreach (var candidate in new[] { wire, reversedWire })
@@ -272,12 +277,11 @@ public class WireTests
     public void LocationAtReversedWire()
     {
         // LocationAt agrees with PositionAt on a reversed wire
-        var wire = Wire.Make(
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(
             [
                 global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value,
                 global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.At(new Point3D(10, 5, 0)), 5), Angle.FromDegrees(270), Angle.FromDegrees(360)).Value).Value,
-            ],
-            sequenced: true);
+            ]).Value;
         var reversedWire = ((Wire)wire.Reversed());
         Assert.False(reversedWire.IsForward);
         foreach (var position in new[] { 0.0, 0.25, 0.6, 1.0 })
@@ -427,7 +431,7 @@ public class WireTests
     public void Offset2DFitsSplinesToOffsetCurves()
     {
         // Issue #1073: the kernel's own offset curves cannot be written to STEP
-        var ellipse = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 50, 100))).Value]).Value;
+        var ellipse = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(Ellipse3D.FromRadii(Frame3D.XY, 50, 100))).Value]).Value;
         foreach (Placement placement in new[] { Placement.Identity, Placement.At(new Point3D(5, 6, 7), Angle.FromDegrees(30), Angle.FromDegrees(0), Angle.FromDegrees(0)) })
         {
             var placed = placement * ellipse;
@@ -446,7 +450,7 @@ public class WireTests
     [Fact]
     public void Offset2DWithoutCurvesIsUnchanged()
     {
-        var grown = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 5 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2, 5 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 5 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2, 5 / 2, 0))], closed: true).Value.Offset2D(1);
+        var grown = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 5.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 5.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 5.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 5.0 / 2.0, 0))], closed: true).Value.Offset2D(1);
         var kinds = grown.Edges().Select(e => e.GeomType).ToHashSet();
         Assert.Equal(new HashSet<GeometryKind> { GeometryKind.Line, GeometryKind.Circle }, kinds);
     }
@@ -632,13 +636,6 @@ public class WireValidationTests
             global::Kerf.Construction.ShapeFactory.Line(new Point3D(10, 10, 0), new Point3D(0, 10, 0)).Value,
             global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 10, 0), new Point3D(0, 0, 0)).Value,
         ]).Value;
-
-    [Fact]
-    public void ExtrudeIsInvalid()
-    {
-        var ex = Assert.Throws<ArgumentException>(() => Wire.Extrude(global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value, new Vector3D(0, 0, 1)));
-        Assert.Contains("can't be created by extrusion", ex.Message);
-    }
 
     [Fact]
     public void ProjectToShapeEmptyTarget()

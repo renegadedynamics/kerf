@@ -9,7 +9,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
 // A 40 × 30 × 10 plate with a hole of radius 4 through it at (20, 15)
-Shape plate = Solid.MakeBox(40, 30, 10).Cut(Solid.MakeCylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))));
+Shape plate = Kerf.Construction.Primitives.Box(40, 30, 10).Value.Shape.Cut(Kerf.Construction.Primitives.Cylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))).Value.Shape);
 Face top = plate.Faces().OrderBy(Axis3D.ZAxis).Last();
 Edge rim = plate.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis).First();     // the hole's rim, underneath
 Edge back = top.Edges().Where(GeometryKind.Line).OrderBy(Axis3D.YAxis).Last();
@@ -56,6 +56,6 @@ var below = new ConstrainedSketch(Frame3D.XY).Project("post", post);
 Console.WriteLine($"7 {below.Entity("post").GetType().Name}; " + string.Join("; ", below.Solve().Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
 
 // A circle at an angle projects to an ellipse: radius 5 tilted 60° about x, radii 5 along x and 2.5 across
-var tilted = Edge.MakeCircle(5, Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -Math.Sqrt(3), 1)));
+var tilted = Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -Math.Sqrt(3), 1)), 5)).Value;
 var seen = (SketchEllipse)new ConstrainedSketch(Frame3D.XY).Project("t", tilted).Entity("t");
 Console.WriteLine($"8 the tilted circle: {seen.GetType().Name}, radii {seen.MajorRadius:F6} and {seen.MinorRadius:F6}, major axis's end ({seen.MajorAxisEnd.X:F6}, {seen.MajorAxisEnd.Y:F6}) (guide: 5, 2.5; (5, 0))");

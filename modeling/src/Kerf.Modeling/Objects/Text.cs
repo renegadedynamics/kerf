@@ -29,7 +29,9 @@ public class Text : BaseSketchObject
     /// <c>font.missing-glyph</c> naming the characters, <c>font.text-empty</c>, <c>kerf.invalid-input</c> for a size that isn't
     /// positive, <c>font.malformed</c> or <c>font.limit-exceeded</c> for a font file that can't be read, <c>kerf.invalid-result</c>
     /// carrying the text where a glyph's face isn't valid, or <see cref="ModelingDiagnostics.TextFailed"/>; a font replaced by
-    /// Liberation Sans is a success with the warning <c>font.substituted</c>.
+    /// Liberation Sans is a success with the warning <c>font.substituted</c>. A text carried by a failure (one whose face
+    /// isn't valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Text&gt;</c> holds only a Text, so
+    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <param name="text">The text; line feeds break it into lines.</param>
     /// <param name="fontSize">The font's size: an em, in model units.</param>

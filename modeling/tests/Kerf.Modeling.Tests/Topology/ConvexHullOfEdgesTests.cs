@@ -1,4 +1,4 @@
-// Wire.MakeConvexHull (decision 1997): lines add their ends, curves are sampled to tolerance times their length, and each
+// The convex hull of edges, Operations.ConvexHull (decision 1997; before D3 also the factory Wire.MakeConvexHull): lines add their ends, curves are sampled to tolerance times their length, and each
 // joining line is made to touch its curves. Checked against closed forms, and on random edges against a bracket that
 // doesn't depend on how the hull was built: it holds the hull of 4,000 points along each edge, and lies within that
 // hull grown by its sampling's sagitta.
@@ -10,7 +10,10 @@ using Kerf.Modeling;
 
 public class ConvexHullOfEdgesTests
 {
-    private static double Area(IEnumerable<Edge> edges) => global::Kerf.Construction.ShapeFactory.FromWire(Wire.MakeConvexHull(edges)).Value.Area;
+    // The hull's wire: the outer wire of the operation's face
+    private static Wire Hull(IEnumerable<Edge> edges) => Operations.ConvexHull(edges).Value.Faces()[0].OuterWire().Value;
+
+    private static double Area(IEnumerable<Edge> edges) => global::Kerf.Construction.ShapeFactory.FromWire(Hull(edges)).Value.Area;
 
     [Fact]
     public void TwoCircles_IsTheClosedForm()
@@ -29,7 +32,7 @@ public class ConvexHullOfEdgesTests
         // Two arcs of radius 10 meeting at (10, 0), and a line: the hull's corners are the arcs' far ends
         Edge[] edges =
         [
-            Edge.MakeCircle(10, endAngle: Angle.FromDegrees(45)), global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(315), Angle.FromDegrees(360)).Value).Value,
+            global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(0), Angle.FromDegrees(45)).Value, global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(315), Angle.FromDegrees(360)).Value).Value,
             global::Kerf.Construction.ShapeFactory.Line(new Point3D(-10, 10, 0), new Point3D(-10, -10, 0)).Value,
         ];
         double c = 10 * Math.Sqrt(0.5);
@@ -42,7 +45,7 @@ public class ConvexHullOfEdgesTests
     public void PointAndCircle_TouchesExactly()
     {
         // A line's end 30 from a circle of radius 10's centre: the tangents from it meet the circle at acos(1/3)
-        var hull = Wire.MakeConvexHull([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(30, 0, 0), new Point3D(30, 0.5, 0)).Value]);
+        var hull = Hull([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(30, 0, 0), new Point3D(30, 0.5, 0)).Value]);
         double angle = Math.Acos(10.0 / 30);
         foreach (var edge in hull.Edges().Where(e => e.GeomType == GeometryKind.Line && e.Length > 1))
         {
@@ -60,7 +63,7 @@ public class ConvexHullOfEdgesTests
         var ring = Enumerable.Range(0, 120).Select(i => new Point3D(100 * Math.Cos(i * Math.PI / 60), 60 * Math.Sin(i * Math.PI / 60), 0)).ToList();
         var lines = Enumerable.Range(0, 120).Select(i => global::Kerf.Construction.ShapeFactory.Line(ring[i], ring[(i + 1) % 120]).Value).ToList();
         double polygon = 0.5 * Enumerable.Range(0, 120).Sum(i => ring[i].X * ring[(i + 1) % 120].Y - ring[(i + 1) % 120].X * ring[i].Y);
-        var hull = Wire.MakeConvexHull(lines);
+        var hull = Hull(lines);
         Assert.Equal(120, hull.Edges().Count);
         Assert.Equal(polygon, global::Kerf.Construction.ShapeFactory.FromWire(hull).Value.Area, 1e-9);
     }

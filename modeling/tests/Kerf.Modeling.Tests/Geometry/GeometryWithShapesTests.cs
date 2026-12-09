@@ -46,7 +46,7 @@ public class AxisWithShapesTests
     [Fact]
     public void AxisAsEdge()
     {
-        var edge = Edge.FromAxis(Axis3D.XAxis);
+        var edge = global::Kerf.Construction.ShapeFactory.FromCurve(new LineCurve3D(Axis3D.XAxis.Origin, Axis3D.XAxis.Direction)).Value;
         Check.Is<Edge>(edge);
         var common = (edge & global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value).SingleEdge();
         Check.AlmostEqual(1, common.Length, 5);

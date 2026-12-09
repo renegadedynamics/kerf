@@ -96,7 +96,7 @@ public class EdgeWireSmokeTests
     [Fact]
     public void RectangleWireHasFourEdgesInOrder()
     {
-        var rect = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 2 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 2 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2, 2 / 2, 0))], closed: true).Value;
+        var rect = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 2 / 2.0, 0))], closed: true).Value;
         var edges = rect.Edges();
         Assert.Equal(4, edges.Count);
         Assert.True(rect.IsClosed);

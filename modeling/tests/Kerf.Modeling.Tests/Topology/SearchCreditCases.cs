@@ -204,7 +204,7 @@ internal static class SearchCreditCases
 
     // A torus, turned through `turn` degrees about its axis and its tube from `from` to `to` degrees; only its torus patch
     private static (Func<Shape>, Reference) Ring(Frame f, double big, double small, double turn = 360, double from = 0, double to = 360) =>
-        (() => Solid.MakeTorus(big, small, f.Plane, Angle.FromDegrees(from), Angle.FromDegrees(to), Angle.FromDegrees(turn)),
+        (() => global::Kerf.Construction.Primitives.Torus(big, small, f.Plane, new global::Kerf.Construction.TorusOptions { MinorStartAngle = Angle.FromDegrees(from), MinorEndAngle = Angle.FromDegrees(to), MajorAngle = Angle.FromDegrees(turn) }).Value.Shape,
          Reference.Of((s, t) =>
          {
              double u = turn * Math.PI / 180 * s, v = (from + (to - from) * t) * Math.PI / 180;
@@ -269,7 +269,7 @@ internal static class SearchCreditCases
 
     // A Bézier patch by its control grid, evaluated by de Casteljau's algorithm
     private static (Func<Shape>, Reference) Patch(Point3D[][] grid) =>
-        (() => Face.MakeBezierSurface(grid.Select(r => (IReadOnlyList<Point3D>)r).ToList()),
+        (() => global::Kerf.Construction.ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(grid.SelectMany(r => r).ToArray(), grid.Length, grid[0].Length)), checkResult: true).Value,
          Reference.Of((s, t) => Casteljau(grid.Select(row => Casteljau(row, t)).ToArray(), s)));
 
     private static (Func<Shape>, Reference) Bezier(params Point3D[] poles) =>

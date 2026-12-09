@@ -38,7 +38,7 @@ public class ErrorContextTests
         [
             Assert.Throws<ModelingException>(() => new Box(0, 1, 1)).InnerException!,                     // ArgumentOutOfRangeException
             Assert.Throws<ModelingException>(() => new Cone(0, 0, 1)).InnerException!,                    // ArgumentException
-            Assert.Throws<ModelingException>(() => (Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 0)).Value.Shape).InnerException!,
+            Assert.ThrowsAny<ArgumentException>(() => (Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 0)).Value.Shape),   // the kernel's own refusal, Solid.Extrude being deleted (decision 52003)
             new Kerf.Engine.Foundation.KernelArgumentNullException("profile"),                            // ArgumentNullException
         ];
         foreach (var refusal in refusals)
@@ -93,25 +93,8 @@ public class ErrorContextTests
         }
     }
 
-    [Theory]
-    [InlineData("extrude")]
-    [InlineData("loft")]
-    [InlineData("revolve")]
-    [InlineData("sweep")]
-    public void AFeatureSaysWhichItWas(string feature)
-    {
-        Func<Shape> make = feature switch
-        {
-            "extrude" => () => (Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 0)).Value.Shape,
-            "loft" => () => (Solid)global::Kerf.Construction.Sweeps.Loft([.. ((IEnumerable<Wire>)[global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / 2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1 / -2, 1 / 2, 0))], closed: true).Value]).Select(shape => ((IShape)shape).AsShape())]).Value.Shape,
-            "revolve" => () => (Solid)global::Kerf.Construction.Sweeps.Revolve(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.Moved(Placement.At(new Point3D(5.0, 0.0, 0.0))), Axis3D.YAxis, Angle.FromDegrees(0), copyProfile: true).Value.Shape,
-            _ => () => Solid.Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 1e-9)).Value),
-        };
-        var failed = Failures.Try(make);
-        Assert.StartsWith($"{feature} failed: ", failed.Error!.Message);
-        // The kernel's code: an engine failure's, a refused argument's or the operation's own (construction.sweep-failed)
-        Assert.Matches(@"^[a-z0-9-]+\.[a-z0-9-]+$", failed.Error.Code.Value);
-    }
+    // AFeatureSaysWhichItWas, the shorthands' extrude, loft, revolve and sweep saying which failed, went with them
+    // (decision 52003): their routes are the kernel's own, which say what failed without the layer's context
 
     [Fact]
     public void ANestedOperationSaysBoth()

@@ -1,0 +1,70 @@
+#!/bin/bash
+# d3-lane.sh [report folder] - rewrites a tree from before D3 (each object's own Make; Operations' object factories and
+# Kerf.Modeling's topology factories gone; MakeFace & co. given verb names) as D3 rewrote Kerf, so that merging D3 (or taking
+# 0.11.0) afterwards meets its code in D3's names. Run from the tree's worktree, on a tree that builds, before merging D3:
+#
+#   bash <(git show rename/d3:kernel/tools/kerf-rename/d3-lane.sh)     # report into kerf-tools/work/d3-lane-<branch>-<time>
+#
+# SOLUTION names another solution (Swarf's, Bento's) than Kerf.slnx; SLOT (default the machine's slot.sh, when it exists) is
+# sourced and its `slot` run before each dotnet command, with DOTNET_GCHeapHardLimit set, as the machine's rule says.
+# 1. apply-tsv with D3's rename rows (the 0.11.0.tsv member rows marked D3: MakeFace -> FillOutline, MakeHull ->
+#    ConvexHull, MakeRegions -> FindRegions, MakeMeshSolids -> MeshToSolids), first, while the tree compiles.
+# 2. rewrite-twins with D3's internal table (docs/name-map/renames/0.11.0-factories-internal.tsv) on Kerf.Modeling's own code
+#    alone, where Kerf's tree has it: a lane's new Kerf.Modeling code calls the deleted factories' shared code
+#    (ShapeBuilders) or the helpers they fronted, so the objects keep building the same shapes. Not for Swarf or Bento.
+# 3. rewrite-twins with D3's public table (0.11.0-factories.tsv) on everything else: Operations.MakeX(...) as X.Make(...),
+#    each topology factory as its public route (the kernel's call it made, or the object whose constructor makes it),
+#    Wire.Combine as Operations.ConnectEdges, Vertex.CommonVertex as FindCommonVertex. Calls whose route the table can't
+#    write (a clockwise arc, a face with holes, a tapered or swept solid…) are listed as hand work: the routes are in
+#    D3's changelog fragment and decision 52003.
+# The tree doesn't compile after it (D3's merge brings X.Make, ConnectEdges, FindCommonVertex, ShapeBuilders and the verbs).
+# Then merge D3 as the README's "A lane, Swarf or Bento before D3" says, build with warnings as errors, do the hand work the
+# reports list, and run `kerf-rename strip-casts`: R2's casts round a typed shape's Moved/Located are redundant since D3.
+set -eu
+top="$(git rev-parse --show-toplevel)"
+cd "$top"
+d3=${D3_REF:-rename/d3}
+solution=${SOLUTION:-Kerf.slnx}
+branch="$(git rev-parse --abbrev-ref HEAD)"
+[ "$branch" = HEAD ] && branch="$(git rev-parse --short HEAD)"
+common="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)"
+out="${1:-$common/kerf-tools/work/d3-lane-${branch//\//-}-$(date +%Y%m%d-%H%M%S)}"
+mkdir -p "$out"
+echo "Report folder: $out"
+
+# The machine's rule: wait for a slot and cap the heap before each dotnet command
+slotsh="${SLOT:-$HOME/.claude/projects/c--Users-jpdca-source-swarf/offline/win/slot.sh}"
+if [ -f "$slotsh" ]; then
+  # shellcheck disable=SC1090
+  source "$slotsh"
+else
+  slot() { :; }
+fi
+export DOTNET_GCHeapHardLimit=${DOTNET_GCHeapHardLimit:-0x180000000}
+export MSBUILDDISABLENODEREUSE=1                                       # no build server left behind
+run() { slot || { echo "No slot free: stopping"; exit 1; }; "$@"; }
+
+git show "$d3:docs/name-map/renames/0.11.0-factories.tsv" > "$out/factories.tsv"
+git show "$d3:docs/name-map/renames/0.11.0-factories-internal.tsv" > "$out/factories-internal.tsv"
+{ printf 'kind\told\tnew\tnote\n'
+  git show "$d3:docs/name-map/renames/0.11.0.tsv" | tr -d '\r' | awk -F'\t' '$4 ~ / D3$/ && $1=="member"'; } > "$out/d3-renames.tsv"
+echo "D3's rename rows: $(($(wc -l < "$out/d3-renames.tsv") - 1))"
+
+# The tool from D3's branch (it has the tables' alternatives and the project filters), with the props it builds by
+tool="$out/kerf-rename-src"; rm -rf "$tool"; mkdir -p "$tool"
+git archive "$d3" global.json .editorconfig kernel/Directory.Build.props kernel/tools/kerf-rename | tar -x -C "$tool"
+run dotnet build "$tool/kernel/tools/kerf-rename" -c Release -nodeReuse:false -p:NuGetAudit=false > "$out/tool-build.log" \
+  || { echo "The tool did not build: $out/tool-build.log"; exit 1; }
+dll="$(ls "$tool"/kernel/tools/kerf-rename/bin/Release/net10.0/kerf-rename.dll)"
+run dotnet restore "$solution" -nodeReuse:false -p:NuGetAudit=false > "$out/restore.log" \
+  || { echo "The solution did not restore: $out/restore.log"; exit 1; }
+
+run dotnet "$dll" apply-tsv --solution "$solution" --tsv "$out/d3-renames.tsv" --map "$out/d3.map" \
+  --assembly Kerf.Modeling --verify --report "$out/renames-report.txt"
+if [ -f modeling/src/Kerf.Modeling/Kerf.Modeling.csproj ]; then
+  run dotnet "$dll" rewrite-twins --solution "$solution" --table "$out/factories-internal.tsv" --only-project Kerf.Modeling \
+    --report "$out/internal-report.txt"
+fi
+run dotnet "$dll" rewrite-twins --solution "$solution" --table "$out/factories.tsv" --skip-project Kerf.Modeling \
+  --report "$out/factories-report.txt"
+echo "Reports: $out/renames-report.txt, $out/internal-report.txt (Kerf's tree) and $out/factories-report.txt (hand work at the end)"

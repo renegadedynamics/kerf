@@ -81,27 +81,18 @@ public static partial class ShapeExtensions
         return $"{name} at {shape.Placement}";
     }
 
-    /// <summary>A vertex at the point.</summary>
-    public static Shape ShapeOf(Point3D point) => Kerf.Construction.ShapeFactory.VertexAt(point);
-
-    /// <summary>A vertex at the placement's position.</summary>
-    public static Shape ShapeOf(Placement placement) => Kerf.Construction.ShapeFactory.VertexAt(placement.Origin);
-
-    /// <summary>An edge along the axis.</summary>
-    public static Shape ShapeOf(Axis3D axis) => ShapeBuilders.AxisEdge(axis);
-
-    /// <summary>A face on the plane.</summary>
-    public static Shape ShapeOf(Frame3D frame) => ShapeExtensions.MakePlaneFace(frame);
-
-    /// <summary>The shape equivalent of what <c>Intersect</c> was given: one of the forms of <c>ShapeOf</c>.</summary>
+    /// <summary>
+    /// The shape equivalent of what <c>Intersect</c> was given: a shape itself, a vertex at a point or a placement's position,
+    /// an edge along an axis, or a face on a plane (before D3 the public <c>ShapeOf</c>, decision 52003).
+    /// </summary>
     /// <exception cref="ArgumentException">It has no shape equivalent.</exception>
     internal static Shape ShapeOfAny(object obj) => obj switch
     {
         IShape s => s.AsShape(),
-        Point3D v => ShapeOf(v),
-        Placement l => ShapeOf(l),
-        Axis3D a => ShapeOf(a),
-        Frame3D p => ShapeOf(p),
+        Point3D v => Kerf.Construction.ShapeFactory.VertexAt(v),
+        Placement l => Kerf.Construction.ShapeFactory.VertexAt(l.Origin),
+        Axis3D a => ShapeBuilders.AxisEdge(a),
+        Frame3D p => ShapeExtensions.MakePlaneFace(p),
         _ => throw new ArgumentException($"{obj.GetType().Name} has no shape equivalent"),
     };
 

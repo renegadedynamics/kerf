@@ -199,7 +199,7 @@ public class ShapeMeshTests
     public void AWireTriangulates()
     {
         // It threw until unit 10B: the binding wrapped the meshed copy as a plain shape, which a wire's edges couldn't cast
-        var wire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2, 4 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2, 4 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2, 4 / 2, 0))], closed: true).Value;
+        var wire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(2 / -2.0, 4 / 2.0, 0))], closed: true).Value;
         var mesh = wire.Triangulate();
         Assert.Empty(mesh.Faces);
         Assert.Equal(4, mesh.Edges.Count);

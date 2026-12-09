@@ -416,7 +416,7 @@ public class TaperRoundedTests
         // A 20 × 20 plate with a 6 × 6 hole, narrowing: its outline's corners close (sharp), its hole widens with it (flipped)
         // and the hole's corners, concave for the plate, round. The section is the plate's region moved in by d:
         // (400 − 80·d + 4·d²) less (36 + 24·d + π·d²)
-        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(6 / 2, 6 / 2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / 2, 6 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / -2, 6 / -2, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / -2, 6 / 2, 0))], closed: true).Value]);
+        var plate = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(6 / 2.0, 6 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / 2.0, 6 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / -2.0, 6 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(6 / -2.0, 6 / 2.0, 0))], closed: true).Value]);
         var part = Built(plate, 3, 10);
         Assert.Equal(4, Rounds(part).Count);
         var expected = Volume(d => 400 - 80 * d + 4 * d * d - (36 + 24 * d + Math.PI * d * d), 3, 3 * Math.Tan(10 * Math.PI / 180));
@@ -551,8 +551,8 @@ public class TaperRoundedTests
         var corner = square.Vertices()[0];
         Assert.Throws<ArgumentException>(() => Tapered(square, 2, -10, TaperCorners.Sharp, at: [corner]));
         Assert.Throws<ArgumentException>(() => Tapered(square, 2, -10, at: [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))]));
-        Assert.Throws<ArgumentException>(() => Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), Angle.FromDegrees(-10), roundedAt: [corner]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), Angle.FromDegrees(-10), corners: (TaperCorners)7));
+        Assert.Throws<ArgumentException>(() => Extrude(square, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 2), RoundedCorners = [corner], Clean = false }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Extrude(square, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 2), TaperCorners = (TaperCorners)7, Clean = false }));
     }
 
     [Fact]
@@ -568,7 +568,7 @@ public class TaperRoundedTests
     public void The_shorthand_rounds_as_the_option_does()
     {
         var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
-        var made = Solid.ExtrudeTaper(square, new Vector3D(0, 0, 2), Angle.FromDegrees(-10), corners: TaperCorners.Rounded);
+        var made = Extrude(square, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 2), TaperCorners = TaperCorners.Rounded, Clean = false }).Value.Solids()[0];
         Assert.Equal(Built(square, 2, -10).Volume, made.Volume);
     }
 

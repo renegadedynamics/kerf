@@ -373,8 +373,9 @@ public class OperationsPartTests
             var solid = Revolve(profile, axis: ax, angle: Angle.FromDegrees(size)).Value;
 
             // A rotation edge, and the start tangent normal to the profile
-            var edge = Edge.MakeCircle(1, Frame3D.YZ, Angle.FromDegrees(0), Angle.FromDegrees(PyMod(size, 360)),
-                                       size > 0 ? AngularDirection.Counterclockwise : AngularDirection.Clockwise);
+            // A whole turn, where the end comes round to the start, is the whole circle
+            var circle = new Circle3D(Frame3D.YZ, 1);
+            var edge = PyMod(size, 360) == 0 ? ShapeFactory.Circle(circle).Value : ShapeFactory.Arc(circle, Angle.FromDegrees(0), Angle.FromDegrees(PyMod(size, 360)), counterclockwise: size > 0).Value;
             var sign = edge.TangentAt(0).Z;
 
             var expected = PyMod(size, sign * 360);

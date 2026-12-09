@@ -351,8 +351,7 @@ Unit 10M2 redesigned the layer's public API for .NET users (kernel decisions 157
   failure's `Value` is misuse too (`InvalidOperationException`). Messages are .NET sentences: no snake_case names,
   `None` or builder names.
 - **The shorthands.** The operators (`+ - &`), the objects' constructors (`new Box(…)`), the properties (`Volume`,
-  `Area`) and the topological shapes' own methods (`solid.Fillet(…)`, `Solid.Sweep(…)`, `Face.MakeSurface(…)`,
-  `part.Hollow(…)`) can't return a result (a constructor, an operator that must chain, a property) or are the layer's
+  `Area`) and the topological shapes' own methods (`solid.Fillet(…)`, `part.Hollow(…)`) can't return a result (a constructor, an operator that must chain, a property) or are the layer's
   lower level. Each is a documented shorthand of a member that returns a result, and throws exactly one type for its
   failure, `ModelingException` (an `InvalidOperationException`), carrying that result's diagnostics and, where one was
   made, its invalid shape (`TryGetInvalid`): they are for inputs known to work, as `plate -= holes` is. A query that may

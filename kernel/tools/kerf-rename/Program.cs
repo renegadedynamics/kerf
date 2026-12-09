@@ -8,7 +8,8 @@
 //                     [--report report.txt] [--applied applied.map] [--rename-files] [--dry-run] [-p:Name=Value ...]
 //   kerf-rename wrap-angles --solution Kerf.slnx --table angles.tsv [--internal-callers <assembly> ...] [--renames 0.11.0.tsv] [--report report.txt]
 //                     [--dry-run]: the call sites of members whose angles become Kerf.Geometry.Angle (unit ANG; AngleWrapper)
-//   kerf-rename rewrite-twins --solution Kerf.slnx --table 0.11.0-twins.tsv [--report report.txt] [--dry-run]: types merged into
+//   kerf-rename rewrite-twins --solution Kerf.slnx --table 0.11.0-twins.tsv [--only-project <name>...] [--skip-project <name>...]
+//                     [--report report.txt] [--dry-run]: types merged into
 //                     survivors with other constructors and members, every site rewritten from a table (unit R2; TwinRewriter)
 //   kerf-rename strip-casts --solution Kerf.slnx [--report report.txt] [--dry-run]: the casts round a typed shape's Moved/Located that
 //                     are identity conversions since the kernel's typed shapes return their own type (unit D3; CastStripper)
@@ -73,6 +74,18 @@ internal static class Program
         {
             string table = One("--table") ?? throw new ArgumentException("--table is required");
             Loaded twins = await Loaded.OpenAsync([.. inputs.Select(Path.GetFullPath)], properties, Console.Out);
+            // --only-project / --skip-project: the documents of those projects alone, or of all but those (unit D3: a table
+            // for Kerf.Modeling's own code, another for the rest)
+            List<string> only = Get("--only-project"), skip = Get("--skip-project");
+            if (only.Count > 0 || skip.Count > 0)
+            {
+                twins = new Loaded
+                {
+                    Solution = twins.Solution, Compilations = twins.Compilations, Workspace = twins.Workspace,
+                    Documents = [.. twins.Documents.Where(d => (only.Count == 0 || only.Contains(d.Project.Name)) && !skip.Contains(d.Project.Name))],
+                };
+            }
+
             return await TwinRewriter.RunAsync(twins, table, options.ContainsKey("--dry-run"), One("--report"), Console.Out);
         }
 

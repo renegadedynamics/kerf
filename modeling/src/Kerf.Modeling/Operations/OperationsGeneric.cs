@@ -270,11 +270,33 @@ public static partial class Operations
     public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? secondLength = null, Angle? angle = null, Edge? reference = null) =>
         Failures.Try(() => ChamferCore(Given(target), vertices.Select(v => (Shape)v), length, secondLength, angle?.Degrees, reference, null, target as ModelShape));
 
-    // A sheet of faces sewn into one shell, each face's record kept (before D3, the public Shell.MakeSheet, which only the
-    // 2D fillet and chamfer of a sheet used)
-    private static Shell SewnSheet(IEnumerable<Face> faces)
+    /// <summary>
+    /// Faces sewn into one sheet, a shell, each face's record kept; with <paramref name="mergeCoplanar"/>, the faces lying in
+    /// one plane and touching merged into one first (decision 52009). It was <c>Shell.MakeSheet</c>. The kernel's
+    /// <c>HealingOperations.Sew</c> sews any shapes; this one makes a sheet of faces, as the 2D fillet and chamfer of a
+    /// sheet do.
+    /// </summary>
+    /// <param name="faces">The faces, meeting edge to edge.</param>
+    /// <param name="mergeCoplanar">Merge the faces in one plane that touch, first.</param>
+    /// <returns>The sheet, or the failure: the faces don't sew into one connected shell.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
+    public static Result<Sketch> Sew(IEnumerable<Face> faces, bool mergeCoplanar = false)
+    {
+        ArgumentNullException.ThrowIfNull(faces);
+        var list = faces.ToList();
+        return Failures.Try(() =>
+        {
+            var sheet = SewnSheet(list, mergeCoplanar);
+            return (Sketch)new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Sew");
+        });
+    }
+
+    // A sheet of faces sewn into one shell, each face's record kept (before D3, the public Shell.MakeSheet)
+    private static Shell SewnSheet(IEnumerable<Face> faces, bool mergeCoplanar = false)
     {
         var list = faces.ToList();
+        if (mergeCoplanar)
+            list = TwoD.MergeCoplanarFaces(list).Faces;
         return ShellExtensions.SewnSheet(list, list.Select(f => ModelHistory.Of([f])).OfType<ModelHistory>().ToList());
     }
 
