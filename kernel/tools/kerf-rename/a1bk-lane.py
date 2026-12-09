@@ -5,7 +5,9 @@
 # instead, which this can't judge); `face.OuterWire` and `face.UVBounds` become `face.OuterWire().Value` and
 # `face.UVBounds().Value`. Only lines the build flags are touched, round after round, until the build is clean or a round
 # changes nothing; what is left is printed for hand work (TryGetCurveOnFace and TryGetCurveOnPlane, which are now
-# CurveOnFace and CurveOnPlane returning Result<(Curve2D Curve, Interval Range)?>, are always hand work).
+# CurveOnFace and CurveOnPlane returning Result<(Curve2D Curve, Interval Range)?>, are always hand work). In another
+# repository, where R2 reaches the same build, a member read on a nullable Frame3D, Placement or Axis3D (R2's twins, now
+# structs: `sketch.Frame!.Origin`) is written `sketch.Frame!.Value.Origin` too.
 #
 #   python kernel/tools/kerf-rename/a1bk-lane.py <project or solution> [extra dotnet build arguments...]
 #
@@ -24,7 +26,7 @@ PROPERTIES = ['OuterWire', 'UVBounds']
 READ = ('.Value', '.TryGetValue', '.IsSuccess', '.IsFailure', '.Error', '.Diagnostics', '.Map(', '.Bind(', '.Select(',
         '.GetValueOrDefault', '.Match(', '.TryGetInvalid')
 SUFFIX = '.Value'
-FLAGGED = re.compile(r'^(.+?\.cs)\((\d+),\d+\): error (CS\d+)')
+FLAGGED = re.compile(r'^(?:\s*\d+>)?\s*(.+?\.cs)\((\d+),\d+\): error (CS\d+)')   # a parallel build's lines start '14>'
 
 
 def close(line, open_at):
@@ -74,7 +76,7 @@ def build(target, extra):
     for text in lines:
         m = FLAGGED.match(text.strip())
         if m:
-            flagged.setdefault(m.group(1), {}).setdefault(int(m.group(2)), text.strip())
+            flagged.setdefault(m.group(1), {}).setdefault(int(m.group(2)), re.sub(r'^\d+>', '', re.sub(r' \[[^\]]*\]$', '', text.strip())))
     return flagged
 
 
@@ -106,6 +108,18 @@ def main():
             ends = '\r\n' if '\r\n' in raw else '\n'
             src = raw.split(ends)
             for n, text in lines.items():
+                # R2's twin classes that became structs (Frame3D, Placement, Axis3D): a member read on a nullable one
+                # (`sketch.Frame!.Origin`, CS1061 at the member) is read through .Value, which throws on null as the
+                # class's null did (SWA, 9 December 2026); in another repository R2 and A1b-K reach the same build
+                nullable = re.search(r"error CS1061: '(?:Frame3D|Placement|Axis3D)\?' does not contain a definition for '\w+'", text)
+                where = re.match(r'^.+?\.cs\(\d+,(\d+)\)', text)
+                if nullable and where:
+                    at = int(where.group(1)) - 1
+                    line = src[n - 1]
+                    if 0 < at < len(line) and line[at - 1] == '.' and not line[:at - 1].endswith('?'):
+                        src[n - 1] = line[:at] + 'Value.' + line[at:]
+                        changed += 1
+                        continue
                 new = rewrite(src[n - 1])
                 if new != src[n - 1]:
                     src[n - 1] = new
@@ -140,7 +154,8 @@ def main():
                     print('  ' + text)
             print("Then read every .Value it wrote (README, 'Results'): .Value drops a success's warnings, and a failure's "
                   "InvalidOperationException carries no diagnostic (until ERR): where the warnings or the code matter, read "
-                  "the Result instead")
+                  "the Result instead. A project that failed stops the projects that reference it from compiling: do the "
+                  "hand work above and run this again, until the build is clean (on Swarf, a second run took 200 more)")
             return 1
     return 1
 

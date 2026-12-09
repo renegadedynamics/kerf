@@ -77,6 +77,10 @@ internal static class TwinRewriter
         @"(?<![\w.])(Placement|Frame3D|Axis3D|EulerSequence|Angle|Point3D|Vector3D|Direction3D|Transform3D|CoordinateSystem|Constants|FrameExtensions|"
         + string.Join("|", ModelingTypes.Concat(KernelTypes.Keys)) + @")(?=[.(\s<])", RegexOptions.CultureInvariant);
 
+    // Kerf.Modeling's static extension members on the survivors (AxisExtensions, FrameExtensions): a template calling one
+    // needs Kerf.Modeling in scope
+    private static readonly Regex ModelingStatics = new(@"\bAxis3D\.(?:Through|FromPoints|Of)\(|\bFrame3D\.(?:At|Of|FromXAndYDirections|ThroughPoints)\(", RegexOptions.CultureInvariant);
+
     private static readonly Regex Placeholder = new(@"\{(?<kind>this|0|1|p|pp|deg|args|arguments|cast)(?::(?<arg>[^{}]*))?\}", RegexOptions.CultureInvariant);
 
     public static async Task<int> RunAsync(Loaded loaded, string tablePath, bool dryRun, string? reportPath, TextWriter log)
@@ -622,6 +626,20 @@ internal static class TwinRewriter
                 {
                     Notice(node, $"{key}: {string.Join(", ", unbound)} not bound, by hand");
                     return;
+                }
+
+                // A template that calls one of Kerf.Modeling's static extension members on a survivor (Axis3D.Through,
+                // Frame3D.At, Frame3D.Of, …) needs Kerf.Modeling imported, as KEEP does: a file that wrote the twin in full
+                // (new Kerf.Modeling.Axis(…)) had no using of it (SWA's ThreadCarryTests, re-run 9 December 2026)
+                if (ModelingStatics.IsMatch(template) && !Imported("Kerf.Modeling", node.SpanStart))
+                {
+                    if (Collides("Kerf.Modeling"))
+                    {
+                        Notice(node, $"{key}'s template calls Kerf.Modeling's extension member, and a using of Kerf.Modeling would make a name here ambiguous: by hand");
+                        return;
+                    }
+
+                    namespaces.Add("Kerf.Modeling");
                 }
 
                 // A collection expression has no type of its own: where a template reads a member of one ({pp:…}), it is
