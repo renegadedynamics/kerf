@@ -83,9 +83,10 @@ public sealed class TextTests : IDisposable
         Assert.True(made.IsSuccess);
         Assert.Equal(FontDiagnostics.Substituted, Assert.Single(made.Diagnostics).Code);
         // The result and its text carry the same warning (decision 60002); a step inside another hands its warnings on to the
-        // outer one, as the outer used what it made, so the scope holds the constructor's and Make's
+        // outer one, as the outer used what it made, so the scope holds the constructor's and Make's: alike, one warning met
+        // twice (the owner's ruling on review 1's finding 8)
         Assert.Equal<Diagnostic>(made.Diagnostics, made.Value.Warnings);
-        Assert.Equal(2, warnings.Raised.Count);
+        Assert.Equal(2, Assert.Single(warnings.Raised).Count);
     }
 
     [Fact]
