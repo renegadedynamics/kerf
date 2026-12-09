@@ -419,7 +419,7 @@ lane takes its own rows), on the tree as it builds on the release before 0.11.0:
 | R1 | `r1-lane.sh` | after R1 | `r1-build-fixes.py` with each build's output, until it changes nothing; `r1-fixups.py`; `old-strings.py codes … --apply` |
 | ANG | `ang-lane.sh` | after ANG | the wrap report's list |
 | R2 (and NEAR) | `r2-lane.sh` | after R2 | the reports' lists: equalities and null tests on the merged types |
-| A1b-K | `a1bk-lane.py <solution>` | after R2 | `resultscan/scan.sh <solution> <out> --no-restore` |
+| A1b-K | `a1bk-lane.py <solution>` | after R2 | its list; run it again after that hand work (a failed project hides the projects behind it); `resultscan/scan.sh <solution> <out> --no-restore` |
 | D3 | `d3-lane.sh` | the release | the factories report's list; then `strip-casts` |
 
 Why the order inside a lane differs from Kerf's: in Kerf's tree a rename changes the declaration too, so the tree still
@@ -429,6 +429,15 @@ after it misses what that call held (SWA: R2's renames broke 10 Swarf sites befo
 before the factories table). So there the binding step runs first, on the tree that builds, and `apply-tsv` after it:
 it binds a call the first step broke by its candidates. `r1-lane.sh` leaves NEAR's renames (`IsEqual` as `IsNear`) to
 `r2-lane.sh`, whose tree builds next on packages that have them.
+
+Re-run on a fresh copy of Swarf at ca791bf3 (9 December 2026), the lanes and scripts left these compile errors for hand
+work, each kind in the lane's PR body: R1, about 15 lines in 10 files (`LinearDeflection` reads, `MassProperties`,
+`shape.Shape.Bounds()` in a `Func<ModelShape, …>`); ANG, 6 files of `SketchConstraint.Value` and `SketchMeasure`; R2
+and A1b-K, 8 lines (a Result that flows on before it is read, a `Frame3D?` given where a `Frame3D` is taken); D3, 4
+files (arcs whose angles are worked out at run time, `Shell.Make` as `Sew`, `BuiltIn.Holes`' switch). Mechanically each
+lane matched SWA's own run, less what SWA then did by hand. What was left against SWA's finished tree is what no build
+sees (below): exported C# text, `Warned.Kept`, the Results SWA reads instead of catching, and how names are written
+(qualified or imported).
 
 ### What no build sees
 
