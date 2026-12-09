@@ -66,6 +66,8 @@ internal static partial class Bounds
                     // sample) has no finite box that is proved: its box is the whole space, said (BoxFallbacks), so the shape's
                     // box holds it, coarser, never short: classifiers and searches read boxes with no scope to say it to. Only
                     // an undefined value or derivative is caught: any other failure is a fault, and throws
+                    // The face being bounded is this thread's (decision 46006): no parallel loop or task, and no await, while it's
+                    // bounded, or its reports from another thread would each count as a face of their own
                     using BoxFallbacks.SubjectScope about = BoxFallbacks.About(f.TShape()!);
                     Box fb = new();
                     try
@@ -281,6 +283,8 @@ internal static partial class Bounds
         {
             Face f = ShapeCasts.Face(ex.Current());
             // What a face's box reports, however deep, counts the face once (BoxFallbacks)
+            // The face being bounded is this thread's (decision 46006): no parallel loop or task, and no await, while it's
+            // bounded, or its reports from another thread would each count as a face of their own
             using BoxFallbacks.SubjectScope about = BoxFallbacks.About(f.TShape()!);
             t = Tool.Triangulation(f, out l);
             Box locBox = new();
@@ -344,6 +348,8 @@ internal static partial class Bounds
 
         foreach (Face f in (analytic ?? []).Concat(searched ?? []))
         {
+            // The face being bounded is this thread's (decision 46006): no parallel loop or task, and no await, while it's
+            // bounded, or its reports from another thread would each count as a face of their own
             using BoxFallbacks.SubjectScope about = BoxFallbacks.About(f.TShape()!);
             try
             {

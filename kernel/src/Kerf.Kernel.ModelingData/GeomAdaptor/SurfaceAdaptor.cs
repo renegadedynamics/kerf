@@ -101,16 +101,31 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         /// Kerf: where the adaptor keeps its spans' caches (<see cref="KeepsSpans"/>), the caches built so far, by their knot
         /// spans, <see cref="Cache"/> among them once another span is asked for (decision 46001). A cache's coefficients
         /// depend only on its spans, so going back to a span takes up the cache built for it instead of building it again:
-        /// the same bits, without the rebuild. At most <see cref="MostKeptSpans"/>, then started again.
+        /// the same bits, without the rebuild. At most <see cref="MostKept"/>; once that many are kept, none is kept any more
+        /// (<see cref="KeptFull"/>) and the current cache is rebuilt in place, as without kept spans.
         /// </summary>
         public Dictionary<(int U, int V), SurfaceCache>? Kept;
+
+        /// <summary>Kerf (decision 46001): the kept caches reached <see cref="MostKept"/> and were let go.</summary>
+        public bool KeptFull;
 
         /// <summary>Evaluation representation descriptor (shared with the surface: don't modify).</summary>
         public RepSurfaceDesc.Base? EvalRep;
     }
 
-    // Kerf: the most span caches a B-spline adaptor keeps (decision 46001); a kilobyte or so each
+    // Kerf (decision 46001): the most span caches a B-spline adaptor keeps, and the most bytes they may take (review 1, F2:
+    // a cache is (max degree + 1) × (min degree + 1) coefficients of 3 or 4 doubles, a kilobyte at bicubic-by-septic,
+    // 21 kB at degree 25 both ways)
     private const int MostKeptSpans = 2048;
+    private const int MostKeptBytes = 2 << 20;
+
+    // How many span caches of this surface are kept: 2,048, fewer where they'd take more than 2 MB
+    private static int MostKept(global::Kerf.Geometry.BSplineSurface surface)
+    {
+        int low = Math.Min(surface.UDegree, surface.VDegree), high = Math.Max(surface.UDegree, surface.VDegree);
+        long bytes = 8L * (high + 1) * (low + 1) * (surface.InternalWeights() is null ? 3 : 4);
+        return (int)Math.Clamp(MostKeptBytes / bytes, 1, MostKeptSpans);
+    }
 
     /// <summary>
     /// Kerf (decision 46001): whether a B-spline surface's span caches are kept, so going back to a span doesn't build its
@@ -1038,7 +1053,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             // Create cache for B-spline
             BSplineData bSplData = (BSplineData)_surfaceData!;
             global::Kerf.Geometry.BSplineSurface bSpl = bSplData.Surface;
-            if (KeepsSpans && bSplData.Cache is { } current)
+            if (KeepsSpans && !bSplData.KeptFull && bSplData.Cache is { } current)
             {
                 // Kerf: a span already built is taken up as it was built, and a new one gets a cache of its own, as the
                 // current one is kept (decision 46001)
@@ -1051,12 +1066,17 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                     return;
                 }
 
-                if (kept.Count >= MostKeptSpans)
+                if (kept.Count >= MostKept(bSpl))
                 {
-                    kept.Clear();
+                    // Full: a walk over more spans than are kept would build every one again anyway; none is kept from
+                    // here on and the current cache is rebuilt in place below, as without kept spans (review 1, F7)
+                    bSplData.Kept = null;
+                    bSplData.KeptFull = true;
                 }
-
-                bSplData.Cache = null;
+                else
+                {
+                    bSplData.Cache = null;
+                }
             }
 
             if (bSplData.Cache is null)
