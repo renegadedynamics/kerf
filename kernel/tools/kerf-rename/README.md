@@ -348,8 +348,10 @@ dotnet $TOOL strip-casts --solution Kerf.slnx [--dry-run] --report report.txt
 `d3-lane.sh` rewrites a tree that builds before D3:
 
 1. `apply-tsv` with D3's rename rows (the four verbs: `MakeFace` is `FillOutline`, and so on);
-2. on Kerf's tree, the internal table on Kerf.Modeling's project;
-3. the public table on the rest.
+2. the public table on all but Kerf.Modeling's project, bound while the tree still compiles;
+3. on Kerf's tree, the internal table on Kerf.Modeling's project (which then doesn't compile until D3's merge).
+
+A call whose arguments a template needs but the binder didn't match is listed as hand work, never guessed.
 
 `SOLUTION` names Swarf's or Bento's solution, which have no Kerf.Modeling project, so only the public table applies.
 

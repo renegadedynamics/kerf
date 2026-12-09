@@ -523,6 +523,17 @@ internal static class TwinRewriter
                     return;
                 }
 
+                // An argument a template needs (a placeholder with no default) that the call doesn't bind (code that doesn't
+                // compile, an argument the binder couldn't match): by hand, never a guess
+                var unbound = Placeholder.Matches(Regex.Replace(template, "«[^«»]*»", ""))
+                    .Where(m => m.Groups["kind"].Value is "p" or "pp" or "deg" && !m.Groups["arg"].Value.Contains('!'))
+                    .Select(m => m.Groups["arg"].Value).Where(name => !given.ContainsKey(name)).Distinct().ToList();
+                if (unbound.Count > 0)
+                {
+                    Notice(node, $"{key}: {string.Join(", ", unbound)} not bound, by hand");
+                    return;
+                }
+
                 // A collection expression has no type of its own: where a template reads a member of one ({pp:…}), it is
                 // cast to the parameter's type
                 var typed = arguments.Where(a => a.Parameter is not null && a.Syntax is ArgumentSyntax { Expression: CollectionExpressionSyntax })

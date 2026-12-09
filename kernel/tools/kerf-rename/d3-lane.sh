@@ -9,14 +9,14 @@
 # sourced and its `slot` run before each dotnet command, with DOTNET_GCHeapHardLimit set, as the machine's rule says.
 # 1. apply-tsv with D3's rename rows (the 0.11.0.tsv member rows marked D3: MakeFace -> FillOutline, MakeHull ->
 #    ConvexHull, MakeRegions -> FindRegions, MakeMeshSolids -> MeshToSolids), first, while the tree compiles.
-# 2. rewrite-twins with D3's internal table (docs/name-map/renames/0.11.0-factories-internal.tsv) on Kerf.Modeling's own code
-#    alone, where Kerf's tree has it: a lane's new Kerf.Modeling code calls the deleted factories' shared code
-#    (ShapeBuilders) or the helpers they fronted, so the objects keep building the same shapes. Not for Swarf or Bento.
-# 3. rewrite-twins with D3's public table (0.11.0-factories.tsv) on everything else: Operations.MakeX(...) as X.Make(...),
+# 2. rewrite-twins with D3's public table (0.11.0-factories.tsv) on all but Kerf.Modeling's code: Operations.MakeX(...) as X.Make(...),
 #    each topology factory as its public route (the kernel's call it made, or the object whose constructor makes it),
 #    Wire.Combine as Operations.ConnectEdges, Vertex.CommonVertex as FindCommonVertex. Calls whose route the table can't
 #    write (a clockwise arc, a face with holes, a tapered or swept solid…) are listed as hand work: the routes are in
 #    D3's changelog fragment and decision 52003.
+# 3. rewrite-twins with D3's internal table (docs/name-map/renames/0.11.0-factories-internal.tsv) on Kerf.Modeling's own code
+#    alone, where Kerf's tree has it: a lane's new Kerf.Modeling code calls the deleted factories' shared code
+#    (ShapeBuilders) or the helpers they fronted, so the objects keep building the same shapes. Not for Swarf or Bento.
 # The tree doesn't compile after it (D3's merge brings X.Make, ConnectEdges, FindCommonVertex, ShapeBuilders and the verbs).
 # Then merge D3 as the README's "A lane, Swarf or Bento before D3" says, build with warnings as errors, do the hand work the
 # reports list, and run `kerf-rename strip-casts`: R2's casts round a typed shape's Moved/Located are redundant since D3.
@@ -61,10 +61,11 @@ run dotnet restore "$solution" -nodeReuse:false -p:NuGetAudit=false > "$out/rest
 
 run dotnet "$dll" apply-tsv --solution "$solution" --tsv "$out/d3-renames.tsv" --map "$out/d3.map" \
   --assembly Kerf.Modeling --verify --report "$out/renames-report.txt"
+# The public table first, bound on a tree that compiles; then Kerf.Modeling's own (after which it doesn't)
+run dotnet "$dll" rewrite-twins --solution "$solution" --table "$out/factories.tsv" --skip-project Kerf.Modeling \
+  --report "$out/factories-report.txt"
 if [ -f modeling/src/Kerf.Modeling/Kerf.Modeling.csproj ]; then
   run dotnet "$dll" rewrite-twins --solution "$solution" --table "$out/factories-internal.tsv" --only-project Kerf.Modeling \
     --report "$out/internal-report.txt"
 fi
-run dotnet "$dll" rewrite-twins --solution "$solution" --table "$out/factories.tsv" --skip-project Kerf.Modeling \
-  --report "$out/factories-report.txt"
 echo "Reports: $out/renames-report.txt, $out/internal-report.txt (Kerf's tree) and $out/factories-report.txt (hand work at the end)"
