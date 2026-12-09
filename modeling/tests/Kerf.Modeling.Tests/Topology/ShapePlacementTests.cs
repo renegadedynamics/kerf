@@ -17,8 +17,8 @@ using Kerf.Modeling;
 public class ShapePlacementTests
 {
     // Where every shape under test is built, and where it is sent
-    static readonly global::Kerf.Topology.Placement Placed = global::Kerf.Topology.Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees((new Vector3D(0, 0, 90)).X), Angle.FromDegrees((new Vector3D(0, 0, 90)).Y), Angle.FromDegrees((new Vector3D(0, 0, 90)).Z));
-    static readonly global::Kerf.Topology.Placement Elsewhere = global::Kerf.Topology.Placement.At(new Point3D(-5, 1, 2), Angle.FromDegrees((new Vector3D(90, 0, 0)).X), Angle.FromDegrees((new Vector3D(90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(90, 0, 0)).Z));
+    static readonly global::Kerf.Topology.Placement Placed = global::Kerf.Topology.Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90));
+    static readonly global::Kerf.Topology.Placement Elsewhere = global::Kerf.Topology.Placement.At(new Point3D(-5, 1, 2), Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0));
 
     static Assembly MakeAssembly(global::Kerf.Topology.Placement location) =>
         new Assembly([CompoundObjects.Box(1, 1, 1), global::Kerf.Topology.Placement.Translation(4, 0, 0) * CompoundObjects.Box(1, 1, 1)]).Located(location);

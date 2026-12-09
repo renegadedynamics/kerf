@@ -129,7 +129,7 @@ public class ShapeMeshTests
     [Fact]
     public void PositionsAreLocated()
     {
-        var box = new Box(2, 2, 2).Moved(Placement.At(new Point3D(10.0, 20.0, 30.0), Angle.FromDegrees((new Vector3D(0.0, 0.0, 45.0)).X), Angle.FromDegrees((new Vector3D(0.0, 0.0, 45.0)).Y), Angle.FromDegrees((new Vector3D(0.0, 0.0, 45.0)).Z)));
+        var box = new Box(2, 2, 2).Moved(Placement.At(new Point3D(10.0, 20.0, 30.0), Angle.FromDegrees(0.0), Angle.FromDegrees(0.0), Angle.FromDegrees(45.0)));
         var mesh = box.Triangulate(0.1);
         var points = mesh.Faces.SelectMany(f => Enumerable.Range(0, f.NodeCount).Select(i => Node(f.NodePositions, i))).ToList();
         var bounds = box.Bounds();

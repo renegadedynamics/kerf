@@ -93,7 +93,7 @@ public class TopologyReferenceTests
             ["scale_box_xyz"] = () => Box(1, 2, 3).Scaled(new Vector3D(1, 2, 3)),
             // build123d's transformed(rotate, offset): its geometry turned about X, Y then Z and moved (the kernel's Transformed)
             ["transformed_box"] = () => Kerf.Construction.ShapeTransforms.Transformed((Shape)Box(1, 2, 3), (Placement.Translation(1, 2, 3) * Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30))).Transform, copyGeometry: true).Value.Shape,
-            ["located_cylinder"] = () => Solid.MakeCylinder(1, 2).Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(30, 0, 45)).X), Angle.FromDegrees((new Vector3D(30, 0, 45)).Y), Angle.FromDegrees((new Vector3D(30, 0, 45)).Z))),
+            ["located_cylinder"] = () => Solid.MakeCylinder(1, 2).Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(30), Angle.FromDegrees(0), Angle.FromDegrees(45))),
             // Splits
             ["split_top"] = () => Box(2, 2, 2).Split(Frame3D.At(new Point3D(0, 0, 0.5)))[0],
             ["split_bottom"] = () => Box(2, 2, 2).Split(Frame3D.At(new Point3D(0, 0, 0.5)), Keep.Bottom)[0],

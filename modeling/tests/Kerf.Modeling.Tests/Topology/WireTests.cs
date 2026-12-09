@@ -431,7 +431,7 @@ public class WireTests
     {
         // Issue #1073: the kernel's own offset curves cannot be written to STEP
         var ellipse = Wire.Make([Edge.MakeEllipse(50, 100)]);
-        foreach (Placement placement in new[] { Placement.Identity, Placement.At(new Point3D(5, 6, 7), Angle.FromDegrees((new Vector3D(30, 0, 0)).X), Angle.FromDegrees((new Vector3D(30, 0, 0)).Y), Angle.FromDegrees((new Vector3D(30, 0, 0)).Z)) })
+        foreach (Placement placement in new[] { Placement.Identity, Placement.At(new Point3D(5, 6, 7), Angle.FromDegrees(30), Angle.FromDegrees(0), Angle.FromDegrees(0)) })
         {
             var placed = placement * ellipse;
             var grown = placed.Offset2D(50);

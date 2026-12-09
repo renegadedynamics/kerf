@@ -119,18 +119,18 @@ public class LocationTests
     {
         Check.AlmostEqual(new Point3D(10, 20, 30), Placement.At(new Point3D(10, 20, 30)).Origin, 5);
 
-        var loc = Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees((new Vector3D(10, 20, 30)).X), Angle.FromDegrees((new Vector3D(10, 20, 30)).Y), Angle.FromDegrees((new Vector3D(10, 20, 30)).Z));
+        var loc = Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30));
         Check.AlmostEqual(new Point3D(10, 20, 30), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(10, 20, 30), loc.Orientation, 5);
 
-        loc = Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees((new Vector3D(10, 20, 30)).X), Angle.FromDegrees((new Vector3D(10, 20, 30)).Y), Angle.FromDegrees((new Vector3D(10, 20, 30)).Z), EulerSequence.IntrinsicXYZ);
+        loc = Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30), EulerSequence.IntrinsicXYZ);
         Check.AlmostEqual(new Vector3D(10, 20, 30), loc.Orientation, 5);
 
-        loc = Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees((new Vector3D(30, 20, 10)).X), Angle.FromDegrees((new Vector3D(30, 20, 10)).Y), Angle.FromDegrees((new Vector3D(30, 20, 10)).Z), EulerSequence.ExtrinsicZYX);
+        loc = Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees(30), Angle.FromDegrees(20), Angle.FromDegrees(10), EulerSequence.ExtrinsicZYX);
         Check.AlmostEqual(new Point3D(10, 20, 30), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(10, 20, 30), loc.Orientation, 5);
 
-        loc = Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees((new Vector3D(90, 0, 90)).X), Angle.FromDegrees((new Vector3D(90, 0, 90)).Y), Angle.FromDegrees((new Vector3D(90, 0, 90)).Z), EulerSequence.ExtrinsicXYZ);
+        loc = Placement.At(new Point3D(10, 20, 30), Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(90), EulerSequence.ExtrinsicXYZ);
         Check.AlmostEqual(new Vector3D(0, 90, 90), loc.Orientation, 5);
 
         loc = Placement.FromFrame(Frame3D.Isometric);
@@ -168,7 +168,7 @@ public class LocationTests
     [Fact]
     public void WithOrientation()
     {
-        var loc = Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(90, 0, 0)).X), Angle.FromDegrees((new Vector3D(90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(90, 0, 0)).Z)).WithEulerAngles(Angle.FromDegrees((new Vector3D(-90, 0, 0)).X), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Z));
+        var loc = Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)).WithEulerAngles(Angle.FromDegrees(-90), Angle.FromDegrees(0), Angle.FromDegrees(0));
         Check.AlmostEqual(new Point3D(1, 2, 3), loc.Origin, 6);
         Check.AlmostEqual(new Vector3D(-90, 0, 0), loc.Orientation, 6);
     }
@@ -176,23 +176,23 @@ public class LocationTests
     [Fact]
     public void Equality()
     {
-        Assert.Equal(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(4, 5, 6)).X), Angle.FromDegrees((new Vector3D(4, 5, 6)).Y), Angle.FromDegrees((new Vector3D(4, 5, 6)).Z)), Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(4, 5, 6)).X), Angle.FromDegrees((new Vector3D(4, 5, 6)).Y), Angle.FromDegrees((new Vector3D(4, 5, 6)).Z)));
+        Assert.Equal(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(4), Angle.FromDegrees(5), Angle.FromDegrees(6)), Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(4), Angle.FromDegrees(5), Angle.FromDegrees(6)));
 
-        var loc = Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(40, 50, 60)).X), Angle.FromDegrees((new Vector3D(40, 50, 60)).Y), Angle.FromDegrees((new Vector3D(40, 50, 60)).Z));
-        Assert.NotEqual(loc, Placement.At(new Point3D(3, 2, 1), Angle.FromDegrees((new Vector3D(40, 50, 60)).X), Angle.FromDegrees((new Vector3D(40, 50, 60)).Y), Angle.FromDegrees((new Vector3D(40, 50, 60)).Z)));
-        Assert.NotEqual(loc, Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(60, 50, 40)).X), Angle.FromDegrees((new Vector3D(60, 50, 40)).Y), Angle.FromDegrees((new Vector3D(60, 50, 40)).Z)));
+        var loc = Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(40), Angle.FromDegrees(50), Angle.FromDegrees(60));
+        Assert.NotEqual(loc, Placement.At(new Point3D(3, 2, 1), Angle.FromDegrees(40), Angle.FromDegrees(50), Angle.FromDegrees(60)));
+        Assert.NotEqual(loc, Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(60), Angle.FromDegrees(50), Angle.FromDegrees(40)));
         Assert.False(loc.Equals(new object()));
     }
 
     [Fact]
     public void EqualLocationsHashAlike()
     {
-        var l0 = Placement.At(new Point3D(0, 1, 2), Angle.FromDegrees((new Vector3D(3, 4, 5)).X), Angle.FromDegrees((new Vector3D(3, 4, 5)).Y), Angle.FromDegrees((new Vector3D(3, 4, 5)).Z));
+        var l0 = Placement.At(new Point3D(0, 1, 2), Angle.FromDegrees(3), Angle.FromDegrees(4), Angle.FromDegrees(5));
         for (int i = 1; i < 8; i++)
         {
             for (int j = 1; j < 8; j++)
             {
-                var l1 = Placement.At(new Point3D(l0.Origin.X + 1.0 / Math.Pow(10, i), l0.Origin.Y, l0.Origin.Z), Angle.FromDegrees((new Vector3D(l0.Orientation.X + 1.0 / Math.Pow(10, j), l0.Orientation.Y, l0.Orientation.Z)).X), Angle.FromDegrees((new Vector3D(l0.Orientation.X + 1.0 / Math.Pow(10, j), l0.Orientation.Y, l0.Orientation.Z)).Y), Angle.FromDegrees((new Vector3D(l0.Orientation.X + 1.0 / Math.Pow(10, j), l0.Orientation.Y, l0.Orientation.Z)).Z));
+                var l1 = Placement.At(new Point3D(l0.Origin.X + 1.0 / Math.Pow(10, i), l0.Origin.Y, l0.Origin.Z), Angle.FromDegrees(l0.Orientation.X + 1.0 / Math.Pow(10, j)), Angle.FromDegrees(l0.Orientation.Y), Angle.FromDegrees(l0.Orientation.Z));
                 // The layer's equality, rounded to five places (IsNear), and its comparer agree
                 Assert.Equal(l0.IsNear(l1) ? 1 : 2, new HashSet<Placement>(PlacementComparer.Near) { l0, l1 }.Count);
             }
@@ -203,7 +203,7 @@ public class LocationTests
     public void Negate()
     {
         // A placement turned over: the same origin, Z reversed (was the unary minus of Location)
-        var negated = Turned(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(0, 35, 127)).X), Angle.FromDegrees((new Vector3D(0, 35, 127)).Y), Angle.FromDegrees((new Vector3D(0, 35, 127)).Z)));
+        var negated = Turned(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(0), Angle.FromDegrees(35), Angle.FromDegrees(127)));
         Check.AlmostEqual(new Point3D(1, 2, 3), negated.Origin, 5);
         Check.AlmostEqual(new Vector3D(180, -35, -127), negated.Orientation, 5);
     }
@@ -220,7 +220,7 @@ public class LocationTests
         Check.AlmostEqual(new Point3D(1, 1, 1), Assert.IsType<Point3D>(l1.Intersect(new Point3D(1, 1, 1))), 5);
         Assert.Equal(l1, Assert.IsType<Placement>(l1.Intersect(Axis3D.Through(new Point3D(0.5, 0.5, 0.5), new Vector3D(1, 1, 1)))));
 
-        var p = Frame3D.XY.Rotated(Angle.FromDegrees((new Vector3D(45, 0, 0)).X), Angle.FromDegrees((new Vector3D(45, 0, 0)).Y), Angle.FromDegrees((new Vector3D(45, 0, 0)).Z)).ShiftOrigin(new Point3D(1, 0, 0));
+        var p = Frame3D.XY.Rotated(Angle.FromDegrees(45), Angle.FromDegrees(0), Angle.FromDegrees(0)).ShiftOrigin(new Point3D(1, 0, 0));
         var l = Placement.At(new Point3D(1, 0, 0)) * Placement.Rotation(new Axis3D(Point3D.Origin, (new Vector3D(1, 0, 0)).ToDirection()), Angle.FromDegrees(45));
         var i = Assert.IsType<Placement>(l.Intersect(p));
         Check.AlmostEqual(new Point3D(1, 0, 0), i.Origin, 5);
@@ -237,12 +237,12 @@ public class LocationTests
     }
 
     [Fact]
-    public void Center() => Check.Near(new Point3D(2, 4, 8), Placement.At(new Point3D(2, 4, 8), Angle.FromDegrees((new Vector3D(1, 2, 3)).X), Angle.FromDegrees((new Vector3D(1, 2, 3)).Y), Angle.FromDegrees((new Vector3D(1, 2, 3)).Z)).Origin);
+    public void Center() => Check.Near(new Point3D(2, 4, 8), Placement.At(new Point3D(2, 4, 8), Angle.FromDegrees(1), Angle.FromDegrees(2), Angle.FromDegrees(3)).Origin);
 
     [Fact]
     public void Mirror()
     {
-        var mirrored = Placement.At(new Point3D(10, 0, 5), Angle.FromDegrees((new Vector3D(30, 45, 60)).X), Angle.FromDegrees((new Vector3D(30, 45, 60)).Y), Angle.FromDegrees((new Vector3D(30, 45, 60)).Z)).Mirrored(Frame3D.YZ);
+        var mirrored = Placement.At(new Point3D(10, 0, 5), Angle.FromDegrees(30), Angle.FromDegrees(45), Angle.FromDegrees(60)).Mirrored(Frame3D.YZ);
         Check.Near(new Point3D(-10, 0, 5), mirrored.Origin);
 
         // Still right-handed
@@ -272,10 +272,10 @@ public class RotationTests
         Check.AlmostEqual(new Vector3D(10, 20, 30), Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)).Orientation, 5);
         Check.AlmostEqual(new Vector3D(10, 20, 30), Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)).Orientation, 5);
         Check.AlmostEqual(new Vector3D(10, 20, 30), Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30), EulerSequence.IntrinsicXYZ).Orientation, 5);
-        Check.AlmostEqual(new Vector3D(10, 20, 30), Placement.Rotation(Angle.FromDegrees((new Vector3D(10, 20, 30)).X), Angle.FromDegrees((new Vector3D(10, 20, 30)).Y), Angle.FromDegrees((new Vector3D(10, 20, 30)).Z)).Orientation, 5);
+        Check.AlmostEqual(new Vector3D(10, 20, 30), Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)).Orientation, 5);
         Check.AlmostEqual(new Vector3D(10, 20, 30), Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30), EulerSequence.IntrinsicXYZ).Orientation, 5);
-        Check.AlmostEqual(new Vector3D(10, 20, 30), Placement.Rotation(Angle.FromDegrees((new Vector3D(30, 20, 10)).X), Angle.FromDegrees((new Vector3D(30, 20, 10)).Y), Angle.FromDegrees((new Vector3D(30, 20, 10)).Z), EulerSequence.ExtrinsicZYX).Orientation, 5);
-        Check.AlmostEqual(new Vector3D(10, 20, 30), Placement.Rotation(Angle.FromDegrees((new Vector3D(30, 20, 10)).X), Angle.FromDegrees((new Vector3D(30, 20, 10)).Y), Angle.FromDegrees((new Vector3D(30, 20, 10)).Z), EulerSequence.ExtrinsicZYX).Orientation, 5);
+        Check.AlmostEqual(new Vector3D(10, 20, 30), Placement.Rotation(Angle.FromDegrees(30), Angle.FromDegrees(20), Angle.FromDegrees(10), EulerSequence.ExtrinsicZYX).Orientation, 5);
+        Check.AlmostEqual(new Vector3D(10, 20, 30), Placement.Rotation(Angle.FromDegrees(30), Angle.FromDegrees(20), Angle.FromDegrees(10), EulerSequence.ExtrinsicZYX).Orientation, 5);
     }
 
     [Fact]

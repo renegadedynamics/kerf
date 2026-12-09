@@ -67,7 +67,7 @@ public class ProjectionTests
     {
         double radiusX = 45, radiusY = 30, width = 25, openingAngle = 80;
         var centerArc = Edge.MakeEllipse(radiusX, radiusY, startAngle: Angle.FromDegrees(270 + openingAngle / 2), endAngle: Angle.FromDegrees(270 - openingAngle / 2));
-        var centerSurface = (Face)(-(Face)Face.Extrude(centerArc, new Vector3D(0, 0, 2 * width)).Moved(Placement.At(new Point3D(0, 0, -width), Angle.FromDegrees((new Vector3D(0, 0, 180)).X), Angle.FromDegrees((new Vector3D(0, 0, 180)).Y), Angle.FromDegrees((new Vector3D(0, 0, 180)).Z))));
+        var centerSurface = (Face)(-(Face)Face.Extrude(centerArc, new Vector3D(0, 0, 2 * width)).Moved(Placement.At(new Point3D(0, 0, -width), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(180))));
         var tipCenterLoc = centerSurface.PlacementAt(centerArc.PositionAt(1), xDirection: new Vector3D(1, 0, 0));
         var normalAtTipCenter = Axis3D.Through(tipCenterLoc.Frame.Origin, tipCenterLoc.Frame.ZDirection).Direction;
 

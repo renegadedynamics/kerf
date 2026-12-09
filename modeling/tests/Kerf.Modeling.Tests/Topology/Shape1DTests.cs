@@ -351,7 +351,7 @@ public class Shape1DTests
     [Fact]
     public void Project()
     {
-        var target = Face.MakeRect(10, 10, Frame3D.XY.Rotated(Angle.FromDegrees((new Vector3D(0, 45, 0)).X), Angle.FromDegrees((new Vector3D(0, 45, 0)).Y), Angle.FromDegrees((new Vector3D(0, 45, 0)).Z)));
+        var target = Face.MakeRect(10, 10, Frame3D.XY.Rotated(Angle.FromDegrees(0), Angle.FromDegrees(45), Angle.FromDegrees(0)));
         var circle = (Edge)Edge.MakeCircle(1).Located(Placement.At(new Point3D(0, 0, 10)));
         var ellipse = circle.Project(target, new Vector3D(0, 0, -1))[0];
         var bbox = ellipse.BoxWithWarnings();
@@ -414,7 +414,7 @@ public class Shape1DTests
     {
         // Left and right are those of the plane the wire was made on: the inside of a left turn is on the left
         var corner = CurveObjects.Polyline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 8, 0));
-        var tilted = Frame3D.XY.Rotated(Angle.FromDegrees((new Vector3D(30, 20, 0)).X), Angle.FromDegrees((new Vector3D(30, 20, 0)).Y), Angle.FromDegrees((new Vector3D(30, 20, 0)).Z)).Offset(5);
+        var tilted = Frame3D.XY.Rotated(Angle.FromDegrees(30), Angle.FromDegrees(20), Angle.FromDegrees(0)).Offset(5);
         foreach (Frame3D plane in new[] { Frame3D.XY, Frame3D.XZ, Frame3D.YZ, tilted })
         {
             var placed = plane * corner;

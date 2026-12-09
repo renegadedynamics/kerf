@@ -131,7 +131,7 @@ public class GalleryTests(ITestOutputHelper output)
     internal static Part KeyCap()
     {
         Part cap = Extrude(new Rectangle(18, 18), 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(15) }).Value;
-        cap -= Placement.At(P(0, -3, 47), Angle.FromDegrees((new Vector3D(90, 0, 0)).X), Angle.FromDegrees((new Vector3D(90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(90, 0, 0)).Z)) * new Sphere(40);
+        cap -= Placement.At(P(0, -3, 47), Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * new Sphere(40);
         cap = Fillet(cap, cap.Edges().Between(Axis3D.ZAxis, 0, 30, includeMinimum: false), 1).Value;
         cap -= Scale(cap, new Vector3D(0.925, 0.925, 0.85));
         Face section = Section(cap, Frame3D.XY.Offset(4)).Value.Faces()[0];

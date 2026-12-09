@@ -48,7 +48,7 @@ public class AxisTests
     [Fact]
     public void Located()
     {
-        var yAxis = Axis3D.ZAxis.Located(Placement.At(new Point3D(0, 0, 1), Angle.FromDegrees((new Vector3D(-90, 0, 0)).X), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Z)));
+        var yAxis = Axis3D.ZAxis.Located(Placement.At(new Point3D(0, 0, 1), Angle.FromDegrees(-90), Angle.FromDegrees(0), Angle.FromDegrees(0)));
         Check.AlmostEqual(new Point3D(0, 0, 1), yAxis.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 1, 0), yAxis.Direction, 5);
     }
@@ -56,7 +56,7 @@ public class AxisTests
     [Fact]
     public void FromLocation()
     {
-        var axis = Axis3D.ZAxis.Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(-90, 0, 0)).X), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(-90, 0, 0)).Z)));
+        var axis = Axis3D.ZAxis.Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(-90), Angle.FromDegrees(0), Angle.FromDegrees(0)));
         Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 6);
         Check.AlmostEqual(new Vector3D(0, 1, 0), axis.Direction, 6);
     }
@@ -138,7 +138,7 @@ public class AxisTests
         Check.AlmostEqual(onAxis.Orientation, location.Orientation, 5);
 
         // On the axis but pointing elsewhere: just the position
-        Assert.IsType<Point3D>(Axis3D.ZAxis.Intersect(Placement.At(new Point3D(0, 0, 1), Angle.FromDegrees((new Vector3D(0, 90, 0)).X), Angle.FromDegrees((new Vector3D(0, 90, 0)).Y), Angle.FromDegrees((new Vector3D(0, 90, 0)).Z))));
+        Assert.IsType<Point3D>(Axis3D.ZAxis.Intersect(Placement.At(new Point3D(0, 0, 1), Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0))));
         Assert.Null(Axis3D.ZAxis.Intersect(Placement.At(new Point3D(1, 0, 2))));
     }
 

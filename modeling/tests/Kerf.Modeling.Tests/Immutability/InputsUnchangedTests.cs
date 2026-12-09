@@ -57,7 +57,7 @@ public class InputsUnchangedTests
             C("intersect edge", [ArcEdge, LineEdge], () => ArcEdge.Intersect(LineEdge)),
             C("split plane", [Box], () => Box.Split(Frame3D.XY)),
             C("split both", [Sphere], () => Sphere.SplitBoth(Frame3D.XZ)),
-            C("split by face", [Box, Plate], () => Box.Split(Plate.Moved(Placement.At(new Point3D(0.0, 0.0, 0.0), Angle.FromDegrees((new Vector3D(90.0, 0.0, 0.0)).X), Angle.FromDegrees((new Vector3D(90.0, 0.0, 0.0)).Y), Angle.FromDegrees((new Vector3D(90.0, 0.0, 0.0)).Z))))),
+            C("split by face", [Box, Plate], () => Box.Split(Plate.Moved(Placement.At(new Point3D(0.0, 0.0, 0.0), Angle.FromDegrees(90.0), Angle.FromDegrees(0.0), Angle.FromDegrees(0.0))))),
             C("touch", [Box, MovedBox], () => ((Solid)Box.Solids()[0]).Touch(MovedBox)),
             C("section", [Box], () => Ops.Section(Box).Value),
             // Features

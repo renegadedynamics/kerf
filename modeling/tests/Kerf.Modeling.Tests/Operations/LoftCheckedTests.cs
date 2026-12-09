@@ -256,7 +256,7 @@ public class LoftCheckedTests
         Placement At(double x, double y, double z) => Placement.At(new Point3D(x, y, z));
         Sketch slot = new SlotCenterToCenter(10, 10);
         Sketch circle = new Circle(3);
-        var sections = new List<IShape> { slot, At(50, 0, 15) * Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees((new Vector3D(0, 90, 0)).X), Angle.FromDegrees((new Vector3D(0, 90, 0)).Y), Angle.FromDegrees((new Vector3D(0, 90, 0)).Z)) * circle, At(90, 0, 0) * slot, slot };
+        var sections = new List<IShape> { slot, At(50, 0, 15) * Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * circle, At(90, 0, 0) * slot, slot };
 
         var made = Loft(sections);
 

@@ -169,7 +169,7 @@ public class CompoundTests
         {
             var angle = i * 360.0 / 20;
             var (x, y) = TopologyUtils.Polar(15, angle);
-            return Placement.At(new Point3D(x, y, 0), Angle.FromDegrees((new Vector3D(0, 0, angle)).X), Angle.FromDegrees((new Vector3D(0, 0, angle)).Y), Angle.FromDegrees((new Vector3D(0, 0, angle)).Z));
+            return Placement.At(new Point3D(x, y, 0), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(angle));
         });
         var baseShapes = new Assembly(locations.Select(l => (ModelShape)(l * CompoundObjects.Box(4, 4, 4))));
         var fls = baseShapes.TopLevelShapes();
@@ -361,7 +361,7 @@ public class CurveOperatorsTests
 /// <summary>Changing the children of an assembly leaves the assembly where it is.</summary>
 public class CompoundTreeLocationTests
 {
-    static readonly Placement Placed = Placement.At(new Point3D(10, 0, 0), Angle.FromDegrees((new Vector3D(0, 0, 90)).X), Angle.FromDegrees((new Vector3D(0, 0, 90)).Y), Angle.FromDegrees((new Vector3D(0, 0, 90)).Z));
+    static readonly Placement Placed = Placement.At(new Point3D(10, 0, 0), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90));
 
     /// <summary>An assembly at x=10 turned by 90°, with a marker child at x=4 in it.</summary>
     static (Assembly Assembly, Part Marker) MovedAssembly()

@@ -188,7 +188,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         // build123d takes the plane's x direction from the face's surface, which OCCT leaves to how the face was made; the
         // drawing's rib, and the script's passing its mass check, need it along -X, so the port gives it
         Frame3D pln = kerfsOwnXDir ? Frame3D.Of(ceiling) : Frame3D.Of(ceiling, new Vector3D(-1, 0, 0));
-        pln = pln.WithOrigin(pln.Origin + new Vector3D(20.0 / 2, 0, 0)).Rotated(Angle.FromDegrees((new Vector3D(0, 45, 0)).X), Angle.FromDegrees((new Vector3D(0, 45, 0)).Y), Angle.FromDegrees((new Vector3D(0, 45, 0)).Z)).Offset(-25 + 3 + 0.10);
+        pln = pln.WithOrigin(pln.Origin + new Vector3D(20.0 / 2, 0, 0)).Rotated(Angle.FromDegrees(0), Angle.FromDegrees(45), Angle.FromDegrees(0)).Offset(-25 + 3 + 0.10);
         Part rib = Extrude(pln * new Rectangle((73 - 35) / 2.0 * 1.414 + 5, 3), 15, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-20.0 / 2) }).Value;
         rib = Split(rib, Frame3D.XY.Offset(25)).Value;
         rib = Split(rib, Frame3D.YZ.Offset(35.0 / 2 - 1)).Value;

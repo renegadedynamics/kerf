@@ -48,7 +48,7 @@ file static class Obj
         {
             var angle = i * 360.0 / count;
             var a = angle * Math.PI / 180;
-            return Placement.At(new Point3D(radius * Math.Cos(a), radius * Math.Sin(a), 0), Angle.FromDegrees((new Vector3D(0, 0, angle)).X), Angle.FromDegrees((new Vector3D(0, 0, angle)).Y), Angle.FromDegrees((new Vector3D(0, 0, angle)).Z));
+            return Placement.At(new Point3D(radius * Math.Cos(a), radius * Math.Sin(a), 0), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(angle));
         });
 }
 

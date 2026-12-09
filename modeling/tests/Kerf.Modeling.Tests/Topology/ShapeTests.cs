@@ -352,7 +352,7 @@ public class ShapeTests
     [Fact]
     public void PositionAndOrientation()
     {
-        var box = (Solid)Solid.MakeBox(1, 1, 1).Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(10, 20, 30)).X), Angle.FromDegrees((new Vector3D(10, 20, 30)).Y), Angle.FromDegrees((new Vector3D(10, 20, 30)).Z)));
+        var box = (Solid)Solid.MakeBox(1, 1, 1).Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)));
         Check.AlmostEqual(new Point3D(1, 2, 3), box.Position, 5);
         Check.AlmostEqual(new Vector3D(10, 20, 30), box.Placement.Orientation, 5);
     }

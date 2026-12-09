@@ -130,7 +130,7 @@ public class EmptyShapePlacementTests
     [Fact]
     public void MovingKeepsTheZero()
     {
-        var loc = Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(10, 20, 30)).X), Angle.FromDegrees((new Vector3D(10, 20, 30)).Y), Angle.FromDegrees((new Vector3D(10, 20, 30)).Z));
+        var loc = Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30));
         foreach (var (cls, make, _) in Zeros.Classes)
         {
             var zero = make().AsShape();

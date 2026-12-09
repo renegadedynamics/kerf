@@ -31,7 +31,7 @@ public class DxfTests
         ["circle_moved"] = () => Placement.Translation(15, 5) * new Circle(3),
         ["arc_ccw"] = () => Edge.MakeCircle(5, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(100)),
         ["arc_cw"] = () => Edge.MakeCircle(5, startAngle: Angle.FromDegrees(10), endAngle: Angle.FromDegrees(100), angularDirection: AngularDirection.Clockwise),
-        ["arc_placed"] = () => Placement.At(new Point3D(2, 3, 0), Angle.FromDegrees((new Vector3D(0, 0, 30)).X), Angle.FromDegrees((new Vector3D(0, 0, 30)).Y), Angle.FromDegrees((new Vector3D(0, 0, 30)).Z)) * Edge.MakeCircle(4, startAngle: Angle.FromDegrees(200), endAngle: Angle.FromDegrees(350)),
+        ["arc_placed"] = () => Placement.At(new Point3D(2, 3, 0), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(30)) * Edge.MakeCircle(4, startAngle: Angle.FromDegrees(200), endAngle: Angle.FromDegrees(350)),
         ["arc_flipped"] = () => Edge.MakeCircle(5, Flipped, startAngle: Angle.FromDegrees(20), endAngle: Angle.FromDegrees(120)),
         ["arc_wrapping"] = () => Edge.MakeCircle(3, startAngle: Angle.FromDegrees(300), endAngle: Angle.FromDegrees(60)),
         ["ellipse"] = () => Edge.MakeEllipse(6, 3),

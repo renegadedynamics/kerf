@@ -88,7 +88,7 @@ public class PlaneWithShapesTests
     public void PlaneInit()
     {
         // From a face
-        var f = (Face)Face.MakeRect(1, 2).Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees((new Vector3D(45, 0, 45)).X), Angle.FromDegrees((new Vector3D(45, 0, 45)).Y), Angle.FromDegrees((new Vector3D(45, 0, 45)).Z)));
+        var f = (Face)Face.MakeRect(1, 2).Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(45), Angle.FromDegrees(0), Angle.FromDegrees(45)));
         var pFromFace = Frame3D.Of(f);
         var pln = new Plane3D(new CoordinateSystem(pFromFace));
         foreach (Frame3D p in new[] { pFromFace, Frame3D.Of(f), Frame3D.Of(pln) })
@@ -512,7 +512,7 @@ public class LocationWithShapesTests
         Check.AlmostEqual(new Point3D(1, 1, 1), Assert.IsType<Point3D>(l1.Intersect(new Point3D(1, 1, 1))), 5);
         Assert.Equal(l1, Assert.IsType<Placement>(l1.Intersect(Axis3D.Through(new Point3D(0.5, 0.5, 0.5), new Vector3D(1, 1, 1)))));
 
-        var p = Frame3D.XY.Rotated(Angle.FromDegrees((new Vector3D(45, 0, 0)).X), Angle.FromDegrees((new Vector3D(45, 0, 0)).Y), Angle.FromDegrees((new Vector3D(45, 0, 0)).Z)).ShiftOrigin(new Point3D(1, 0, 0));
+        var p = Frame3D.XY.Rotated(Angle.FromDegrees(45), Angle.FromDegrees(0), Angle.FromDegrees(0)).ShiftOrigin(new Point3D(1, 0, 0));
         var l = Placement.At(new Point3D(1, 0, 0)) * Placement.Rotation(new Axis3D(Point3D.Origin, (new Vector3D(1, 0, 0)).ToDirection()), Angle.FromDegrees(45));
         var i = Assert.IsType<Placement>(l.Intersect(p));
         Check.AlmostEqual(new Point3D(1, 0, 0), i.Origin, 5);

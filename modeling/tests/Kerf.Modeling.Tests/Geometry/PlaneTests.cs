@@ -53,7 +53,7 @@ public class PlaneTests
     public void FromLocation()
     {
         // Rotated about Z
-        var loc = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees((new Vector3D(0, 0, 45)).X), Angle.FromDegrees((new Vector3D(0, 0, 45)).Y), Angle.FromDegrees((new Vector3D(0, 0, 45)).Z));
+        var loc = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(45));
         var p = loc.Frame;
         Check.AlmostEqual(new Point3D(0, 0, 0), p.Origin, 6);
         Check.AlmostEqual(new Vector3D(R2, R2, 0), p.XDirection, 6);
@@ -63,7 +63,7 @@ public class PlaneTests
         Check.AlmostEqual(loc.Orientation, Placement.FromFrame(p).Orientation, 6);
 
         // Rotated about X, away from the origin
-        loc = Placement.At(new Point3D(0, 2, -1), Angle.FromDegrees((new Vector3D(45, 0, 0)).X), Angle.FromDegrees((new Vector3D(45, 0, 0)).Y), Angle.FromDegrees((new Vector3D(45, 0, 0)).Z));
+        loc = Placement.At(new Point3D(0, 2, -1), Angle.FromDegrees(45), Angle.FromDegrees(0), Angle.FromDegrees(0));
         p = loc.Frame;
         Check.AlmostEqual(new Point3D(0, 2, -1), p.Origin, 6);
         Check.AlmostEqual(new Vector3D(1, 0, 0), p.XDirection, 6);
@@ -175,19 +175,19 @@ public class PlaneTests
     public void MultiplyByLocation()
     {
         var p = Frame3D.At(new Point3D(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
-        var p2 = Placement.At(new Point3D(1, 2, -1), Angle.FromDegrees((new Vector3D(0, 0, 45)).X), Angle.FromDegrees((new Vector3D(0, 0, 45)).Y), Angle.FromDegrees((new Vector3D(0, 0, 45)).Z)) * p;
+        var p2 = Placement.At(new Point3D(1, 2, -1), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(45)) * p;
         Check.AlmostEqual(new Point3D(2, 4, 2), p2.Origin, 6);
         Check.AlmostEqual(new Vector3D(R2, R2, 0), p2.XDirection, 6);
         Check.AlmostEqual(new Vector3D(-R2, R2, 0), p2.YDirection, 6);
         Check.AlmostEqual(new Vector3D(0, 0, 1), p2.ZDirection, 6);
 
-        p2 = Placement.At(new Point3D(1, 2, -1), Angle.FromDegrees((new Vector3D(0, 45, 0)).X), Angle.FromDegrees((new Vector3D(0, 45, 0)).Y), Angle.FromDegrees((new Vector3D(0, 45, 0)).Z)) * p;
+        p2 = Placement.At(new Point3D(1, 2, -1), Angle.FromDegrees(0), Angle.FromDegrees(45), Angle.FromDegrees(0)) * p;
         Check.AlmostEqual(new Point3D(2, 4, 2), p2.Origin, 6);
         Check.AlmostEqual(new Vector3D(R2, 0, -R2), p2.XDirection, 6);
         Check.AlmostEqual(new Vector3D(0, 1, 0), p2.YDirection, 6);
         Check.AlmostEqual(new Vector3D(R2, 0, R2), p2.ZDirection, 6);
 
-        p2 = Placement.At(new Point3D(1, 2, -1), Angle.FromDegrees((new Vector3D(45, 0, 0)).X), Angle.FromDegrees((new Vector3D(45, 0, 0)).Y), Angle.FromDegrees((new Vector3D(45, 0, 0)).Z)) * p;
+        p2 = Placement.At(new Point3D(1, 2, -1), Angle.FromDegrees(45), Angle.FromDegrees(0), Angle.FromDegrees(0)) * p;
         Check.AlmostEqual(new Point3D(2, 4, 2), p2.Origin, 6);
         Check.AlmostEqual(new Vector3D(1, 0, 0), p2.XDirection, 6);
         Check.AlmostEqual(new Vector3D(0, R2, R2), p2.YDirection, 6);
@@ -266,7 +266,7 @@ public class PlaneTests
     [Fact]
     public void Rotated()
     {
-        var rotated = Frame3D.XY.Offset(2).Rotated(Angle.FromDegrees((new Vector3D(45, 0, 0)).X), Angle.FromDegrees((new Vector3D(45, 0, 0)).Y), Angle.FromDegrees((new Vector3D(45, 0, 0)).Z));
+        var rotated = Frame3D.XY.Offset(2).Rotated(Angle.FromDegrees(45), Angle.FromDegrees(0), Angle.FromDegrees(0));
         Check.AlmostEqual(new Vector3D(1, 0, 0), rotated.XDirection, 5);
         Check.AlmostEqual(new Vector3D(0, -R2, R2), rotated.ZDirection, 5);
         Check.AlmostEqual(new Point3D(0, 0, 2), rotated.Origin, 5);
@@ -276,27 +276,27 @@ public class PlaneTests
     public void RotatedAboutThePlanesOwnAxes()
     {
         // A turn about the normal keeps the plane where it is
-        var turned = Frame3D.XZ.Rotated(Angle.FromDegrees((new Vector3D(0, 0, 90)).X), Angle.FromDegrees((new Vector3D(0, 0, 90)).Y), Angle.FromDegrees((new Vector3D(0, 0, 90)).Z));
+        var turned = Frame3D.XZ.Rotated(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90));
         Check.AlmostEqual(Frame3D.XZ.ZDirection, turned.ZDirection, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), turned.XDirection, 5);
         Check.AlmostEqual(new Vector3D(-1, 0, 0), turned.YDirection, 5);
 
         // A turn about the plane's x tips the normal towards the plane's y
-        var tipped = Frame3D.YZ.Rotated(Angle.FromDegrees((new Vector3D(90, 0, 0)).X), Angle.FromDegrees((new Vector3D(90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(90, 0, 0)).Z));
+        var tipped = Frame3D.YZ.Rotated(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0));
         Check.AlmostEqual(Frame3D.YZ.XDirection, tipped.XDirection, 5);
         Check.AlmostEqual(new Vector3D(0, 0, -1), tipped.ZDirection, 5);
 
         // The origin stays put
-        var elsewhere = Frame3D.XZ.Offset(5).Rotated(Angle.FromDegrees((new Vector3D(0, 0, 90)).X), Angle.FromDegrees((new Vector3D(0, 0, 90)).Y), Angle.FromDegrees((new Vector3D(0, 0, 90)).Z));
+        var elsewhere = Frame3D.XZ.Offset(5).Rotated(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90));
         Check.AlmostEqual(Frame3D.XZ.Offset(5).Origin, elsewhere.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1), elsewhere.XDirection, 5);
 
         // ZYX reads the angles as (z, y, x)
-        Assert.Equal(Frame3D.XZ.Rotated(Angle.FromDegrees((new Vector3D(90, 0, 0)).X), Angle.FromDegrees((new Vector3D(90, 0, 0)).Y), Angle.FromDegrees((new Vector3D(90, 0, 0)).Z)), Frame3D.XZ.Rotated(Angle.FromDegrees((new Vector3D(0, 0, 90)).X), Angle.FromDegrees((new Vector3D(0, 0, 90)).Y), Angle.FromDegrees((new Vector3D(0, 0, 90)).Z), EulerSequence.IntrinsicZYX));
+        Assert.Equal(Frame3D.XZ.Rotated(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)), Frame3D.XZ.Rotated(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90), EulerSequence.IntrinsicZYX));
 
         foreach (EulerSequence ordering in new EulerSequence[] { EulerSequence.IntrinsicXYZ, EulerSequence.ExtrinsicXYZ, EulerSequence.IntrinsicZYX })
             Assert.Equal((Placement.FromFrame(Frame3D.YZ) * Placement.Rotation(Angle.FromDegrees(30), Angle.FromDegrees(20), Angle.FromDegrees(10), ordering)).Frame,
-                         Frame3D.YZ.Rotated(Angle.FromDegrees((new Vector3D(30, 20, 10)).X), Angle.FromDegrees((new Vector3D(30, 20, 10)).Y), Angle.FromDegrees((new Vector3D(30, 20, 10)).Z), ordering));
+                         Frame3D.YZ.Rotated(Angle.FromDegrees(30), Angle.FromDegrees(20), Angle.FromDegrees(10), ordering));
     }
 
     [Fact]

@@ -175,8 +175,8 @@ public class IntersectionTests
     static readonly Point3D Vl2 = new(2, 0, 5);
     static readonly Placement Lc1 = Placement.At(new Point3D(2, 0, 0));
     static readonly Placement Lc2 = Placement.At(new Point3D(2, 0, 5));
-    static readonly Placement Lc3 = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees((new Vector3D(0, 90, 90)).X), Angle.FromDegrees((new Vector3D(0, 90, 90)).Y), Angle.FromDegrees((new Vector3D(0, 90, 90)).Z));
-    static readonly Placement Lc4 = Placement.At(new Point3D(2, 0, 0), Angle.FromDegrees((new Vector3D(0, 90, 90)).X), Angle.FromDegrees((new Vector3D(0, 90, 90)).Y), Angle.FromDegrees((new Vector3D(0, 90, 90)).Z));
+    static readonly Placement Lc3 = Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(90));
+    static readonly Placement Lc4 = Placement.At(new Point3D(2, 0, 0), Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(90));
 
     static readonly Type[] V = [typeof(Vertex)];
     static readonly Type[] VV = [typeof(Vertex), typeof(Vertex)];
@@ -903,7 +903,7 @@ public class ConvertToShapesTests
 
     [Fact]
     public void LocationIntersectionWithRotation() =>
-        Check.Is<Vertex>(Assert.Single(B.Box(2, 2, 2).Intersect(Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees((new Vector3D(45, 45, 45)).X), Angle.FromDegrees((new Vector3D(45, 45, 45)).Y), Angle.FromDegrees((new Vector3D(45, 45, 45)).Z)))));
+        Check.Is<Vertex>(Assert.Single(B.Box(2, 2, 2).Intersect(Placement.At(new Point3D(0, 0, 0), Angle.FromDegrees(45), Angle.FromDegrees(45), Angle.FromDegrees(45)))));
 }
 
 public class EmptyCompoundIntersectTests

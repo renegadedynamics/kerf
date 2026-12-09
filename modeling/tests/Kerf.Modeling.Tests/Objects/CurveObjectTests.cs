@@ -501,7 +501,7 @@ public class CurveObjectTests
             new Curve(Rect().Rotated(Axis3D.ZAxis, Angle.FromDegrees(-45)).Edges()),
             new Box(1, 1, 1, align: new Alignment(Align.Maximum, Align.Minimum, Align.Center)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(-45)),
             Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)),
-            Placement.At(new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), Angle.FromDegrees((new Vector3D(0, 0, 1)).X), Angle.FromDegrees((new Vector3D(0, 0, 1)).Y), Angle.FromDegrees((new Vector3D(0, 0, 1)).Z)),
+            Placement.At(new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(1)),
             Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 1, 0), new Vector3D(-1, 1, 0)),
             new Vector3D(1, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(45)).ToPoint(),
             new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0),

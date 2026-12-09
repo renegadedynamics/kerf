@@ -111,7 +111,7 @@ public class StepAssemblyTests
         var bolt = new Cylinder(1, 10).WithLabel("bolt").WithColor(Color.Parse("silver"));
         var plate = new Box(20, 20, 2).WithLabel("plate").WithColor(Color.Parse("steelblue", 0.5));
         var bolts = new Assembly([bolt.Moved(Placement.At(new Point3D(5.0, 5.0, 0.0))), bolt.Moved(Placement.At(new Point3D(-5.0, 5.0, 0.0)))], "bolts");
-        return new Assembly([plate, bolts.Moved(Placement.At(new Point3D(0.0, 0.0, 6.0), Angle.FromDegrees((new Vector3D(0.0, 0.0, 90.0)).X), Angle.FromDegrees((new Vector3D(0.0, 0.0, 90.0)).Y), Angle.FromDegrees((new Vector3D(0.0, 0.0, 90.0)).Z)))], "fixture");
+        return new Assembly([plate, bolts.Moved(Placement.At(new Point3D(0.0, 0.0, 6.0), Angle.FromDegrees(0.0), Angle.FromDegrees(0.0), Angle.FromDegrees(90.0)))], "fixture");
     }
 
     public static TheoryData<string> Names() => StepNativeTests.Names();
