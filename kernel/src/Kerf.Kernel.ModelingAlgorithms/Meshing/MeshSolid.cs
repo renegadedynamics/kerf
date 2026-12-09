@@ -87,6 +87,21 @@ public static class MeshDiagnostics
     public static DiagnosticCode DeflectionExceeded { get; } = new("mesh.deflection-exceeded");
 
     /// <summary>
+    /// A closed solid's mesh holds less than the solid by more than 5% of its volume: <c>mesh.volume-short</c> (decision
+    /// 54001), a warning naming the solid (<c>Shapes</c>) and giving the shortfall as a share of the solid's volume, the
+    /// deflection, and a finer one to try, with its values <c>shortfall</c> (a share: 0.0786 for 7.86%), <c>volume</c> (the
+    /// solid's: the kept figure, or the coarse one where that decided, within about 1e-2 of it by its tolerance), <c>mesh-volume</c>, <c>deflection</c> (relative where the mesh's is), <c>bound</c> (the mesh's area times
+    /// each face's deflection, as a share of the solid's volume: about the most a mesh within its deflection can lose) and
+    /// <c>solid</c> (its place among the shape's solids, from 0). The mesher bounds a distance, not a volume: a deflection
+    /// coarse against a part's thin features keeps every point within it and still loses much of the volume (a ruled loft of
+    /// ellipses 5 × 0.5 meshed 7.86% short, every point within 0.90 of the deflection). A shortfall past <c>bound</c> means
+    /// the mesh is off its surface; within it, that the deflection is coarse for the part. Only forward and reversed faces
+    /// count, as in the solid's volume. Open shells, solids with a face not meshed, and solids whose volume can't be
+    /// measured aren't compared; a mesh holding more than its solid isn't warned of (the owner's ruling, as is the 5%).
+    /// </summary>
+    public static DiagnosticCode VolumeShort { get; } = new("mesh.volume-short");
+
+    /// <summary>
     /// No default deflection can be had: <c>mesh.deflection-unknown</c> (decision 2680), an error where no finite box is
     /// known to hold the shape and no edge of it has a finite box with an extent either, saying why: a deflection must be
     /// given.
