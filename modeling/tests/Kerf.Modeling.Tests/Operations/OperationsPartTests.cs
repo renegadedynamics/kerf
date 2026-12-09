@@ -11,7 +11,7 @@
 //   None): builder mode.
 // - TestLoft.test_loft_with_two_holes, test_loft_with_inconsistent_holes: need Text (phase 7); the same checks are made
 //   with faces holding two circular holes.
-// The BuildLine/BuildSketch profiles of TestRevolve are made with the curve objects and MakeFace.
+// The BuildLine/BuildSketch profiles of TestRevolve are made with the curve objects and FillOutline.
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
 
@@ -402,7 +402,7 @@ public class OperationsPartTests
         var l5 = new Spline([l4.PositionAt(1), l4.PositionAt(1) + new Vector3D(2.5, 2.5, 0), l4.PositionAt(1) + new Vector3D(0, 5, 0)],
                             tangents: [l4.TangentAt(1), new Vector3D(-1, 0, 0)]);
         var l6 = new Polyline(l5.PositionAt(1), l5.PositionAt(1) + new Vector3D(0, 1, 0), new Point3D(0, l5.PositionAt(1).Y + 1, 0), l1.PositionAt(0));
-        var test = Revolve(MakeFace([l1, l2, l3, l4, l5, l6]).Value, axis: Axis3D.YAxis).Value;
+        var test = Revolve(FillOutline([l1, l2, l3, l4, l5, l6]).Value, axis: Axis3D.YAxis).Value;
         Assert.True(test.Volume < 22 * 22 * Math.PI * 50);
         Assert.True(test.Volume > 144 * Math.PI * 50);
     }
@@ -414,7 +414,7 @@ public class OperationsPartTests
         var l2 = new RadiusArc(l1.PositionAt(1), new Point3D(20, 10, 0), 50);
         var l3 = new Line(l2.PositionAt(1), new Point3D(20, 0, 0));
         var l4 = new Line(l3.PositionAt(1), l1.PositionAt(0));
-        var test = Revolve(MakeFace([l1, l2, l3, l4]).Value, axis: Axis3D.XAxis).Value;
+        var test = Revolve(FillOutline([l1, l2, l3, l4]).Value, axis: Axis3D.XAxis).Value;
         Assert.True(test.Volume < 244 * Math.PI * 20);
         Assert.True(test.Volume > 100 * Math.PI * 20);
     }

@@ -79,7 +79,7 @@ public sealed class TextTests : IDisposable
         Assert.Null(text.FontPath);
         Assert.Contains("'__missing_build123d_font__' (regular) isn't installed: Liberation Sans", Assert.Single(warnings.Messages), StringComparison.Ordinal);
 
-        var made = MakeText("test", 2, font: "__missing_build123d_font__");
+        var made = Kerf.Modeling.Text.Make("test", 2, font: "__missing_build123d_font__");
         Assert.True(made.IsSuccess);
         Assert.Equal(FontDiagnostics.Substituted, Assert.Single(made.Diagnostics).Code);
         // The result's warning is its caller's only copy: the scope still holds the constructor's alone (row 3 of the API review)
@@ -93,7 +93,7 @@ public sealed class TextTests : IDisposable
         Assert.Throws<ArgumentException>(() => new Text("test", 2, textAlign: (TextAlign.Left, TextAlign.Left)));
         Assert.Throws<ArgumentException>(() => new Text("test", 10, singleLineWidth: 0));
         Assert.Throws<ArgumentNullException>(() => new Text(null!, 10));
-        Assert.Throws<ArgumentNullException>(() => MakeText("x", 10, font: null!));
+        Assert.Throws<ArgumentNullException>(() => Kerf.Modeling.Text.Make("x", 10, font: null!));
         Assert.Throws<FileNotFoundException>(() => new Text("test", 10, fontPath: Path.Combine(_folder, "missing.ttf")));
     }
 
@@ -196,17 +196,17 @@ public sealed class TextTests : IDisposable
     public void Text_that_cant_be_made_fails_saying_why()
     {
         // build123d draws the font's missing-glyph box, draws nothing for an empty text, and crashes at size 0
-        var missing = MakeText("Rate 中", 10, fontPath: Liberation);
+        var missing = Kerf.Modeling.Text.Make("Rate 中", 10, fontPath: Liberation);
         Assert.Equal(FontDiagnostics.MissingGlyph, missing.Error!.Code);
         Assert.Contains("'中' (U+4E2D)", missing.Error.Message, StringComparison.Ordinal);
         var thrown = Assert.Throws<ModelingException>(() => new Text("Rate 中", 10, fontPath: Liberation));
         Assert.Contains("U+4E2D", thrown.Message, StringComparison.Ordinal);
 
-        Assert.Equal(FontDiagnostics.TextEmpty, MakeText("", 10).Error!.Code);
-        Assert.Equal(DiagnosticCode.InvalidInput, MakeText("x", 0).Error!.Code);
+        Assert.Equal(FontDiagnostics.TextEmpty, Kerf.Modeling.Text.Make("", 10).Error!.Code);
+        Assert.Equal(DiagnosticCode.InvalidInput, Kerf.Modeling.Text.Make("x", 0).Error!.Code);
 
         File.WriteAllText(Path.Combine(_folder, "broken.ttf"), "This is not a font file, only text.");
-        Assert.Equal(FontDiagnostics.Unsupported, MakeText("x", 10, fontPath: Path.Combine(_folder, "broken.ttf")).Error!.Code);
+        Assert.Equal(FontDiagnostics.Unsupported, Kerf.Modeling.Text.Make("x", 10, fontPath: Path.Combine(_folder, "broken.ttf")).Error!.Code);
     }
 
     [Fact]

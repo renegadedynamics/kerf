@@ -174,8 +174,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     }
 
     /// <summary>
-    /// A copy of this object as faces made from curves by the step <paramref name="name"/> (<c>MakeFace</c>,
-    /// <c>MakeRegions</c>): all of it the step's own, as a primitive's, derived from nothing (decision 2762: a sketch's face
+    /// A copy of this object as faces made from curves by the step <paramref name="name"/> (<c>FillOutline</c>,
+    /// <c>FindRegions</c>): all of it the step's own, as a primitive's, derived from nothing (decision 2762: a sketch's face
     /// isn't made from its edges in a maker's sense). It keeps no record: what it was given are curves, so
     /// <see cref="Select.New"/> is unanswered as before.
     /// </summary>

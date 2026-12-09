@@ -26,7 +26,7 @@ public class OperationsSketchTests
     public void MakeHullFlipped()
     {
         var basePlan = new Circle(55.0 / 2) + Placement.Translation(0, 125) * new Circle(30.0 / 2);
-        var baseHull = MakeHull(basePlan.Edges()).Value;
+        var baseHull = ConvexHull(basePlan.Edges()).Value;
         foreach (var face in baseHull.Faces())
             Assert.True(face.NormalAt().Z > 0);
     }
@@ -35,7 +35,7 @@ public class OperationsSketchTests
     public void MakeFaceFlipped()
     {
         var wire = Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)]);
-        var sketch = MakeFace(wire.Edges()).Value;
+        var sketch = FillOutline(wire.Edges()).Value;
         Assert.True(sketch.Faces()[0].NormalAt().Z > 0);
     }
 
@@ -49,8 +49,8 @@ public class OperationsSketchTests
     [Fact]
     public void MakeFaceErrors()
     {
-        Assert.Throws<ArgumentNullException>(() => MakeFace((IEnumerable<Shape>)null!));
-        Assert.True(MakeFace(Array.Empty<Shape>()).Value.IsEmpty);
+        Assert.Throws<ArgumentNullException>(() => FillOutline((IEnumerable<Shape>)null!));
+        Assert.True(FillOutline(Array.Empty<Shape>()).Value.IsEmpty);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class OperationsSketchTests
             Edge.MakeThreePointArc(new Point3D(length, width, 0), new Point3D(width, width * 1.5, 0), new Point3D(0.0, width, 0)),
             Edge.MakeLine(new Point3D(0.0, width, 0), new Point3D(0.0, 0.0, 0)),
         ]);
-        var sketch = MakeFace(lines).Value;
+        var sketch = FillOutline(lines).Value;
         Assert.IsType<Sketch>(sketch);
         Assert.Single(sketch.Faces());
     }
@@ -75,16 +75,16 @@ public class OperationsSketchTests
         [
             Edge.MakeCircle(1), Edge.MakeCircle(0.5, Frame3D.At(new Point3D(1, 1.5, 0))), Edge.MakeLine(new Point3D(0.0, 2, 0), new Point3D(-1, 3.0, 0)),
         ];
-        Check.AlmostEqual(7.2582, MakeHull(edges).Value.Area, 4);
+        Check.AlmostEqual(7.2582, ConvexHull(edges).Value.Area, 4);
 
         var circles = Placement.Translation(-10, 0) * new Circle(10) + Placement.Translation(10, 0) * new Circle(7);
         // Kerf's hull touches the circles exactly (decision 1997): the closed form is 577.88087346990; build123d's
         // samples gave 577.8808343
-        Check.AlmostEqual(577.880873469899, MakeHull(circles.Edges()).Value.Area, 9);
+        Check.AlmostEqual(577.880873469899, ConvexHull(circles.Edges()).Value.Area, 9);
 
-        Assert.Throws<ArgumentNullException>(() => MakeHull((IEnumerable<Edge>)null!));
+        Assert.Throws<ArgumentNullException>(() => ConvexHull((IEnumerable<Edge>)null!));
         // A hull of a single straight edge bounds no face: a failure, not a throw
-        Assert.True(MakeHull(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))).IsFailure);
+        Assert.True(ConvexHull(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))).IsFailure);
     }
 
     [Fact]

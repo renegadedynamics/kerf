@@ -252,7 +252,7 @@ public class ProjectionTests
         Assert.Equal(0, solution.DegreesOfFreedom);
         Assert.Same(ellipse, solution.Entity("t"));
         Assert.Empty(solution.Edges());
-        var face = Operations.MakeFace([(Shape)Assert.Single(solution.Edges(includeReferences: true)).Edge]).Value;
+        var face = Operations.FillOutline([(Shape)Assert.Single(solution.Edges(includeReferences: true)).Edge]).Value;
         Near(Math.PI * 5 * 2.5, face.Area, 1e-9);
 
         // At 45°, 5/√2 across
@@ -476,7 +476,7 @@ public class ProjectionTests
 
         // The profile leaves the projected edges out
         Assert.Equal(["outer", "inner", "a", "b", "cc", "dd"], solution.Edges().Select(e => e.Id));
-        var regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Frame).Value;
+        var regions = FindRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Frame).Value;
         double[] areas = [.. regions.Faces().Select(f => f.Area).Order()];
         Near(50, areas[0], 1e-9);
         Near(16 * Math.PI, areas[1], 1e-9);

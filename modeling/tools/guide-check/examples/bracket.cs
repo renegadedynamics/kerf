@@ -34,9 +34,9 @@ var bracket = new ConstrainedSketch(Frame3D.XY)
 Result<SketchSolution> solved = bracket.Solve();
 if (!solved.TryGetValue(out var solution)) { Console.WriteLine(solved.Error); return; }
 Console.WriteLine($"1 driven: {string.Join(", ", solution.DrivenValues.Select(d => $"{d.Id} {d.Value:F3}"))} (guide: inside 30, shelf 50)");
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;
+Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;
 Console.WriteLine($"2 face {face.Area:F3} (guide: 900)");
 Console.WriteLine($"3 extruded 8: {Extrude(face, 8).Value.Volume:F3} (guide: 7200)");
 // A driven dimension made to drive, and the one it now fixes made driven
 SketchSolution taller = solution.Sketch.AsDriven("height").WithValue("inside", 50).Solve().Value;
-Console.WriteLine($"4 height now {taller.Measure("height"):F3}, face {MakeFace(taller.Edges().Select(e => (Shape)e.Edge)).Value.Area:F3} (guide: 60, 1100)");
+Console.WriteLine($"4 height now {taller.Measure("height"):F3}, face {FillOutline(taller.Edges().Select(e => (Shape)e.Edge)).Value.Area:F3} (guide: 60, 1100)");

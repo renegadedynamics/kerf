@@ -59,7 +59,7 @@ public class EdgeGeomEqualCircleTests
     public void DifferentCircleFromRevolve()
     {
         // Two circles with same radius/endpoints but different center/axis
-        var f1 = Ops.MakeFace(new RadiusArc(new Point3D(5, 0, 0), new Point3D(-5, 0, 0), 15) + new Line(new Point3D(5, 0, 0), new Point3D(-5, 0, 0))).Value;
+        var f1 = Ops.FillOutline(new RadiusArc(new Point3D(5, 0, 0), new Point3D(-5, 0, 0), 15) + new Line(new Point3D(5, 0, 0), new Point3D(-5, 0, 0))).Value;
         var p1 = Ops.Revolve(f1, Axis3D.XAxis, Angle.FromDegrees(90)).Value;
         var circles = p1.Edges().Where(GeometryKind.Circle);
         Assert.Equal(2, circles.Count);

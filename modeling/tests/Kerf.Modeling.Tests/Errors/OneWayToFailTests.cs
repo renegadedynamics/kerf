@@ -145,18 +145,18 @@ public class OneWayToFailTests
         // Two or three lines along one line made a closed there-and-back hull, a "valid" face of no area
         Edge[] two = [Edge.MakeLine(P(0, 0), P(5, 0)), Edge.MakeLine(P(6, 0), P(10, 0))];
         Edge[] three = [.. two, Edge.MakeLine(P(-3, 0), P(-1, 0))];
-        Assert.Equal(ModelingDiagnostics.HullFailed, MakeHull(two).Error!.Code);
-        Assert.Equal(ModelingDiagnostics.HullFailed, MakeHull(three).Error!.Code);
-        Assert.Equal(3, MakeHull(three).Error!.Shapes.Length);
+        Assert.Equal(ModelingDiagnostics.HullFailed, ConvexHull(two).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.HullFailed, ConvexHull(three).Error!.Code);
+        Assert.Equal(3, ConvexHull(three).Error!.Shapes.Length);
         // An edge of next to no size: the hull's code, not the kernel's null object
-        Assert.Equal(ModelingDiagnostics.HullFailed, MakeHull(Edge.MakeLine(P(0, 0), P(1e-9, 0))).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.HullFailed, ConvexHull(Edge.MakeLine(P(0, 0), P(1e-9, 0))).Error!.Code);
     }
 
     [Fact]
     public void A_face_of_a_loop_that_isnt_planar_is_a_failed_result()
     {
         Curve bent = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 5), new Point3D(0, 10, 0)], close: true);
-        var made = MakeFace(bent);
+        var made = FillOutline(bent);
         Assert.Equal(ModelingDiagnostics.NotPlanar, made.Error!.Code);
         Assert.Equal("modeling.not-planar", made.Error.Code.Value);
         // The shorthand throws the same, as the layer's one exception

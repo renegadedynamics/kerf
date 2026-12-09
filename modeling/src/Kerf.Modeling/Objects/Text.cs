@@ -24,6 +24,42 @@ namespace Kerf.Modeling;
 public class Text : BaseSketchObject
 {
     /// <summary>
+    /// <see cref="Text"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error. The failure has the kernel's code,
+    /// <c>font.missing-glyph</c> naming the characters, <c>font.text-empty</c>, <c>kerf.invalid-input</c> for a size that isn't
+    /// positive, <c>font.malformed</c> or <c>font.limit-exceeded</c> for a font file that can't be read, <c>kerf.invalid-result</c>
+    /// carrying the text where a glyph's face isn't valid, or <see cref="ModelingDiagnostics.TextFailed"/>; a font replaced by
+    /// Liberation Sans is a success with the warning <c>font.substituted</c>.
+    /// </summary>
+    /// <param name="text">The text; line feeds break it into lines.</param>
+    /// <param name="fontSize">The font's size: an em, in model units.</param>
+    /// <param name="font">The font's family; with <paramref name="fontPath"/>, which of the file's fonts, else its first.</param>
+    /// <param name="fontPath">A font file (<c>.ttf</c>, <c>.otf</c>, <c>.ttc</c>) to read the font from.</param>
+    /// <param name="fontStyle">The style.</param>
+    /// <param name="textAlign">Across (Left, Center, Right) and up and down (Bottom, Center, Top, TopFirstLine); centred
+    /// both ways by default.</param>
+    /// <param name="align">How to align the text's bounding box; by default it isn't.</param>
+    /// <param name="path">An edge or wire for the text to follow.</param>
+    /// <param name="positionOnPath">Where along <paramref name="path"/> the text starts, 0 to 1.</param>
+    /// <param name="singleLineWidth">The width of a single-stroke font's strokes; 4% of the size by default.</param>
+    /// <param name="rotation">An angle in degrees to rotate the text about Z.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="singleLineWidth"/> isn't positive, or an alignment is for the
+    /// other direction.</exception>
+    /// <exception cref="FileNotFoundException"><paramref name="fontPath"/> doesn't exist.</exception>
+    public static Result<Text> Make(string text, double fontSize, string font = "Arial", string? fontPath = null,
+                                    FontStyle fontStyle = FontStyle.Regular, (TextAlign Horizontal, TextAlign Vertical)? textAlign = null,
+                                    Alignment? align = null, IShape1D? path = null, double positionOnPath = 0.0, double? singleLineWidth = null,
+                                    Angle rotation = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(font);
+        // The warnings raised while it is made (font.substituted) on the result, as the constructor raises them
+        return Failures.TryWarned(null, () => new Text(text, fontSize, font, fontPath, fontStyle, textAlign, align, path, positionOnPath,
+                                                       singleLineWidth, rotation));
+    }
+
+    /// <summary>
     /// Text of <paramref name="text"/> at <paramref name="fontSize"/> (the em's height in model units), in the font named
     /// <paramref name="font"/> or read from <paramref name="fontPath"/>.
     /// </summary>
@@ -46,12 +82,12 @@ public class Text : BaseSketchObject
     /// <exception cref="ModelingException">
     /// The text can't be made: it is empty, a character has no glyph in the font (the message says which), the size isn't
     /// positive, the font file can't be read, or a glyph's face isn't valid. The codes are the kernel's
-    /// (<c>font.missing-glyph</c>, <c>font.malformed</c>…); <see cref="Operations.MakeText"/> gives the same as a result.
+    /// (<c>font.missing-glyph</c>, <c>font.malformed</c>…); <see cref="Make"/> gives the same as a result.
     /// </exception>
     public Text(string text, double fontSize, string font = "Arial", string? fontPath = null, FontStyle fontStyle = FontStyle.Regular,
         (TextAlign Horizontal, TextAlign Vertical)? textAlign = null, Alignment? align = null, IShape1D? path = null,
         double positionOnPath = 0.0, double? singleLineWidth = null, Angle rotation = default)
-        : this(Make(text, fontSize, font, fontPath, fontStyle, textAlign ?? (Kerf.Fonts.TextAlign.Center, Kerf.Fonts.TextAlign.Center), align, path,
+        : this(BuildShape(text, fontSize, font, fontPath, fontStyle, textAlign ?? (Kerf.Fonts.TextAlign.Center, Kerf.Fonts.TextAlign.Center), align, path,
                     positionOnPath, singleLineWidth), rotation, text, fontSize, fontStyle, textAlign, align, path, positionOnPath)
     {
     }
@@ -104,7 +140,7 @@ public class Text : BaseSketchObject
 
     private readonly record struct Made(Shape Shape, string Font, string? FontPath, double SingleLineWidth);
 
-    private static Made Make(string txt, double fontSize, string font, string? fontPath, FontStyle style, (TextAlign H, TextAlign V) textAlign,
+    private static Made BuildShape(string txt, double fontSize, string font, string? fontPath, FontStyle style, (TextAlign H, TextAlign V) textAlign,
         Alignment? align, IShape1D? path, double positionOnPath, double? singleLineWidth)
     {
         ArgumentNullException.ThrowIfNull(txt);

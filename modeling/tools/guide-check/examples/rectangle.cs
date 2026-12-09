@@ -33,7 +33,7 @@ Console.WriteLine($"2 diagonal {solution.Measure("diagonal"):F3}; driven values 
 Console.WriteLine($"3 steps {solution.Iterations}, max residual {solution.MaximumResidual:G3}, {solution.Residuals.Length} residuals, {solution.Diagnostics.Length} issues");
 
 Shape[] edges = [.. solution.Edges().Select(e => (Shape)e.Edge)];
-Sketch face = MakeFace(edges).Value;
+Sketch face = FillOutline(edges).Value;
 Console.WriteLine($"4 face {face.Area:F3} (guide: 800)");
 Part plate = Extrude(face, 5).Value;
 Console.WriteLine($"5 plate {plate.Volume:F3} (guide: 4000)");
@@ -41,7 +41,7 @@ Console.WriteLine($"5 plate {plate.Volume:F3} (guide: 4000)");
 // A new value: a new sketch, solved from where the last solve left it
 SketchSolution wider = solution.Sketch.WithValue("width", 50).Solve().Value;
 Point2D widerCorner = wider.Position("top.start");
-Console.WriteLine($"6 wider top.start ({widerCorner.X:F6}, {widerCorner.Y:F6}), face {MakeFace(wider.Edges().Select(e => (Shape)e.Edge)).Value.Area:F3} (guide: 50, 20; 1000)");
+Console.WriteLine($"6 wider top.start ({widerCorner.X:F6}, {widerCorner.Y:F6}), face {FillOutline(wider.Edges().Select(e => (Shape)e.Edge)).Value.Area:F3} (guide: 50, 20; 1000)");
 Console.WriteLine($"7 the first sketch still has width {sketch.Constraint("width").Value} (guide: 40)");
 // The solution's geometry by id
 var bottom = (SketchLine)solution.Entity("bottom");

@@ -428,8 +428,8 @@ public class EmptyShapeOperationsTests
             ("thicken", () => Ops.Thicken(new Sketch(), 1).Value, typeof(Part)),
             ("sweep", () => Ops.Sweep(new Sketch(), line).Value, typeof(Part)),
             ("loft", () => Ops.Loft([default(Face), default(Face)]).Value, typeof(Part)),
-            ("make_face", () => Ops.MakeFace(new Curve()).Value, typeof(Sketch)),
-            ("make_hull", () => Ops.MakeHull(new Curve().Edges()).Value, typeof(Sketch)),
+            ("make_face", () => Ops.FillOutline(new Curve()).Value, typeof(Sketch)),
+            ("make_hull", () => Ops.ConvexHull(new Curve().Edges()).Value, typeof(Sketch)),
             ("trace", () => Ops.Trace(new Curve(), 1).Value, typeof(Sketch)),
             ("bounding_box", () => Ops.BoundingBox(new Part()).Value, typeof(Part)),
         ];

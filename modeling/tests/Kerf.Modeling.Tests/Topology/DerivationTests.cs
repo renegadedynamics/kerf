@@ -1185,7 +1185,7 @@ public class DerivationTests
             Edge.MakeLine(new Point3D(10, 10, 0), new Point3D(0, 10, 0)),
             Edge.MakeLine(new Point3D(0, 10, 0), new Point3D(0, 0, 0)),
         };
-        foreach (var sketch in new[] { Ops.MakeRegions(edges).Value, Ops.MakeFace(edges.Select(e => (Shape)e)).Value })
+        foreach (var sketch in new[] { Ops.FindRegions(edges).Value, Ops.FillOutline(edges.Select(e => (Shape)e)).Value })
         {
             // A sketch's face isn't made from its edges in a maker's sense: it is the sketch's own, derived from nothing
             var face = Assert.Single(sketch.Faces());
@@ -1220,7 +1220,7 @@ public class DerivationTests
         var reordered = new Shape[] { L(0, 10, 0, 0), L(10, 10, 0, 10), arc, L(0, 0, 10, 0) };
         foreach (var curves in new[] { plain, notched, split, reordered })
         {
-            var sketch = how == "regions" ? Ops.MakeRegions(curves).Value : Ops.MakeFace(curves).Value;
+            var sketch = how == "regions" ? Ops.FindRegions(curves).Value : Ops.FillOutline(curves).Value;
             var sketchArc = sketch.Edges().Single(e => e.GeomType == GeometryKind.Circle);
             var part = Ops.Extrude(sketch, 5).Value;
             foreach (var directly in new[] { true, false })

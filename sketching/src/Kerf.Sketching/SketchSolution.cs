@@ -141,7 +141,7 @@ public sealed partial class SketchSolution
 
     /// <summary>
     /// The solved lines, circles, arcs, ellipses, elliptical arcs and splines as Kerf edges in the sketch's plane, in the
-    /// order they were added, each with its entity's id: what <c>Operations.MakeFace</c> and <c>Operations.MakeRegions</c>
+    /// order they were added, each with its entity's id: what <c>Operations.FillOutline</c> and <c>Operations.FindRegions</c>
     /// take. The edges are made on each call, through the kernel (whose arithmetic may differ in the last bits between
     /// platforms, unlike the solved numbers). A circle is a whole circle; an arc runs counter-clockwise from its start to its
     /// end, which are its solved points exactly. An ellipse is <c>Edge.MakeEllipse</c>'s, centred on its centre with its x

@@ -281,7 +281,7 @@ public class LoftCheckedTests
             return P(r * Math.Cos(a), r * Math.Sin(a), z);
         }).ToList();
         poles[^1] = poles[0];
-        return MakeFace([Edge.MakeBSpline(poles, knots, 3)]).Value;
+        return FillOutline([Edge.MakeBSpline(poles, knots, 3)]).Value;
     }
 
     // Kernel decision 7901: sections whose knots differ loft into a surface with all of them, which Loft says, on its result

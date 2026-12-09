@@ -7,22 +7,22 @@ using Kerf.Topology;
 using Kerf.Modeling;
 using static Kerf.Modeling.Operations;
 
-// Section 3: MakeFace takes one loop, and every curve given must be in it
+// Section 3: FillOutline takes one loop, and every curve given must be in it
 Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
-Sketch panel = MakeFace(frame).Value;
+Sketch panel = FillOutline(frame).Value;
 Console.WriteLine($"1 panel {panel.Area:F3} (guide: 800)");
-Result<Sketch> divided = MakeFace([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);
+Result<Sketch> divided = FillOutline([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);
 Console.WriteLine(divided.IsSuccess ? "2 divider ACCEPTED" : $"2 divider refused: {divided.Error!.Code}");
 
 // Section 3: regions from any curves
 Curve divider = new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0));
 Curve tail = new Line(new Point3D(40, 10, 0), new Point3D(50, 10, 0));
-Result<Sketch> regions = MakeRegions([frame, divider, tail]);
+Result<Sketch> regions = FindRegions([frame, divider, tail]);
 Console.WriteLine($"3 regions {string.Join(", ", regions.Value.Faces().Select(f => f.Area.ToString("F3")))} (guide: 500, 300)");
 foreach (var d in regions.Diagnostics) Console.WriteLine($"   {d.Code}: {d.Message}");
 Result<Part> left = Extrude(regions.Value.Faces().OrderBy(Axis3D.XAxis).First(), 5);
 Console.WriteLine($"4 left extruded {left.Value.Volume:F3} (guide: 2500)");
-Result<Sketch> lens = MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, 0, 360),
+Result<Sketch> lens = FindRegions([new CenterArc(new Point3D(0, 0, 0), 10, 0, 360),
                                    new CenterArc(new Point3D(12, 0, 0), 10, 0, 360)]);
 Console.WriteLine($"5 lens {string.Join(", ", lens.Value.Faces().Select(f => f.Area.ToString("F3")))} (guide: 224.700, 224.700, 89.459)");
 

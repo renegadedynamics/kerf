@@ -56,10 +56,12 @@ public class TinyObjectTests
     public void A_face_of_no_area_fails_carrying_it()
     {
         // Ellipse(1, 1e-12) was a valid face of no area, returned as a success (decision 2059)
-        var made = Kerf.Modeling.Operations.MakeEllipse(1, 1e-12);
+        var made = Ellipse.Make(1, 1e-12);
         Assert.True(made.IsFailure);
         Assert.Equal(ModelingDiagnostics.ConstructionFailed, made.Diagnostics.First(d => d.IsError).Code);
-        Assert.True(made.TryGetInvalid(out var invalid));
+        // A Result<Ellipse> can't hold a face that isn't an ellipse object: the face is on the error (decision 52001)
+        Assert.False(made.TryGetInvalid(out _));
+        var invalid = Assert.Single(made.Error!.Shapes);
         Assert.True(invalid.Area < 1e-10);
     }
 

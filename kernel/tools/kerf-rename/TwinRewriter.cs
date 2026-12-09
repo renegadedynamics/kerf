@@ -28,7 +28,9 @@ namespace Kerf.Tools.Rename;
 /// out; <c>«…»</c> is written only if the arguments it names were given; <c>{args:a,b=c:deg!d,…}</c> writes the given
 /// arguments in order, positionally until one is left out and by name (<c>c</c> where renamed) after it; <c>{cast}</c> casts
 /// back to the type the use had (<c>(Face)</c>), where a survivor's member returns the kernel's Shape (nothing where it was
-/// Shape already).
+/// Shape already); <c>{arguments}</c> the call's argument list as written (names and all, rewritten inside). A member row's key
+/// <c>Type.Name(*)</c> stands for every overload without a row of its own (unit D3: <c>Operations.MakeBox(*)</c>, written
+/// <c>Box.Make({arguments})</c>).
 /// Arguments are rewritten first, so nested uses compose. Equality on the merged types (<c>==</c>, <c>Equals</c>,
 /// <c>Assert.Equal</c>, hash sets, records holding them) is listed, never changed: rounded equality may be exact now.
 /// </summary>
@@ -36,7 +38,34 @@ internal static class TwinRewriter
 {
     private sealed record Edit(TextSpan Span, Func<Func<TextSpan, string>, string> Text, string Row);
 
-    private static readonly Regex Placeholder = new(@"\{(?<kind>this|0|1|p|pp|deg|args|cast)(?::(?<arg>[^{}]*))?\}", RegexOptions.CultureInvariant);
+    // The types a template may write by their simple names, each written in full where that name means something else
+    // (unit D3 added the objects and the kernel's shapes and factories its routes write)
+    private static readonly HashSet<string> ModelingTypes = new(StringComparer.Ordinal)
+    {
+        "Operations", "Box", "Cone", "Cylinder", "Sphere", "Torus", "Wedge", "ConvexPolyhedron", "Hole", "CounterBoreHole", "CounterSinkHole",
+        "Circle", "Ellipse", "Polygon", "Rectangle", "RectangleRounded", "RegularPolygon", "SlotCenterPoint", "SlotCenterToCenter", "SlotCurve",
+        "SlotOverall", "Superellipse", "Trapezoid", "Triangle", "Text", "Airfoil", "BSpline", "Bezier", "BlendCurve", "CenterArc", "ConstrainedArcs",
+        "ConstrainedLines", "DoubleTangentArc", "EllipticalCenterArc", "EllipticalStartArc", "FilletPolyline", "Helix", "HyperbolicCenterArc",
+        "IntersectingLine", "Line", "ParabolicCenterArc", "PolarLine", "Polyline", "RadiusArc", "SagittaArc", "Spline", "TangentArc",
+        "TangentRadiusArc", "ThreePointArc",
+    };
+
+    private static readonly Dictionary<string, string> KernelTypes = new(StringComparer.Ordinal)
+    {
+        ["Vertex"] = "Kerf.Topology.Vertex", ["Edge"] = "Kerf.Topology.Edge", ["Wire"] = "Kerf.Topology.Wire", ["Face"] = "Kerf.Topology.Face",
+        ["Shell"] = "Kerf.Topology.Shell", ["Solid"] = "Kerf.Topology.Solid", ["Compound"] = "Kerf.Topology.Compound",
+        ["Sweeps"] = "Kerf.Construction.Sweeps", ["Surfaces"] = "Kerf.Construction.Surfaces", ["HealingOperations"] = "Kerf.Healing.HealingOperations",
+        ["GeometryOperations"] = "Kerf.Geometry.GeometryOperations", ["Circle3D"] = "Kerf.Geometry.Circle3D", ["Ellipse3D"] = "Kerf.Geometry.Ellipse3D",
+        ["LineCurve3D"] = "Kerf.Geometry.LineCurve3D", ["PlaneSurface"] = "Kerf.Geometry.PlaneSurface", ["Plane3D"] = "Kerf.Geometry.Plane3D",
+        ["Interval"] = "Kerf.Geometry.Interval", ["BezierSurface"] = "Kerf.Geometry.BezierSurface", ["BSplineSurface"] = "Kerf.Geometry.BSplineSurface",
+        ["BSplineCurve3D"] = "Kerf.Geometry.BSplineCurve3D",
+    };
+
+    private static readonly Regex WrittenNames = new(
+        @"(?<![\w.])(Placement|Frame3D|Axis3D|EulerSequence|Angle|Point3D|Vector3D|Direction3D|Transform3D|CoordinateSystem|Constants|FrameExtensions|"
+        + string.Join("|", ModelingTypes.Concat(KernelTypes.Keys)) + @")(?=[.(\s<])", RegexOptions.CultureInvariant);
+
+    private static readonly Regex Placeholder = new(@"\{(?<kind>this|0|1|p|pp|deg|args|arguments|cast)(?::(?<arg>[^{}]*))?\}", RegexOptions.CultureInvariant);
 
     public static async Task<int> RunAsync(Loaded loaded, string tablePath, bool dryRun, string? reportPath, TextWriter log)
     {
@@ -100,6 +129,12 @@ internal static class TwinRewriter
                     return "global::" + fullName;
                 }
 
+                // A member of that name in scope (a test's method Text()) hides the type in an expression
+                if (model.LookupSymbols(position, name: simple).Any(s => s is not (INamedTypeSymbol or INamespaceSymbol)))
+                {
+                    return "global::" + fullName;
+                }
+
                 if (found.Length == 0 && !InNamespace(model, position, ns))
                 {
                     namespaces.Add(ns);
@@ -108,14 +143,15 @@ internal static class TwinRewriter
                 return simple;
             }
 
-            // The names a template writes, each in scope or written in full
+            // The names a template writes, each in scope or written in full (the template's own text: never an argument's)
             string Scoped(string written, int position)
-                => Regex.Replace(written, @"(?<![\w.])(Placement|Frame3D|Axis3D|EulerSequence|Angle|Point3D|Vector3D|Direction3D|Transform3D|CoordinateSystem|Constants|FrameExtensions)(?=[.(\s])",
-                    m => Name(m.Value switch
+                => WrittenNames.Replace(written, m => Name(m.Value switch
                     {
                         "Placement" => "Kerf.Topology.Placement",
                         "Constants" => "Kerf.Modeling.Constants",
                         "FrameExtensions" => "Kerf.Modeling.FrameExtensions",
+                        var other when ModelingTypes.Contains(other) => "Kerf.Modeling." + other,
+                        var other when KernelTypes.TryGetValue(other, out string? full) => full,
                         var other => "Kerf.Geometry." + other,
                     }, position));
 
@@ -201,9 +237,9 @@ internal static class TwinRewriter
 
                         break;
                     case InvocationExpressionSyntax invocation when model.GetSymbolInfo(invocation, ct).Symbol is IMethodSymbol method
-                                                                   && (IsTwin(method.ContainingType) || members.ContainsKey(KeyOf(method))):
+                                                                   && (IsTwin(method.ContainingType) || RowOf(members, method) is not null):
                         Member(invocation, method, invocation.Expression is MemberAccessExpressionSyntax calledAccess ? calledAccess.Expression : null,
-                               model.GetOperation(invocation, ct) is IInvocationOperation inv ? inv.Arguments : []);
+                               model.GetOperation(invocation, ct) is IInvocationOperation inv ? inv.Arguments : [], invocation.ArgumentList);
                         break;
                     case MemberAccessExpressionSyntax access when access.Parent is not InvocationExpressionSyntax { Expression: var e } || e != access:
                         if (model.GetSymbolInfo(access, ct).Symbol is { Kind: SymbolKind.Property or SymbolKind.Field } property
@@ -416,17 +452,18 @@ internal static class TwinRewriter
                 }
 
                 int position = node.SpanStart;
-                edits.Add(new Edit(node.Span, render => Placed(node, Scoped(Placeholder.Replace(template, m => m.Groups["kind"].Value switch
+                edits.Add(new Edit(node.Span, render => Placed(node, Placeholder.Replace(Scoped(template, position), m => m.Groups["kind"].Value switch
                 {
                     "0" => Primary(operands[0], render),
                     "1" => Primary(operands[1], render),
                     var k => throw new FormatException($"rewrite-twins: {k} in an operator's template: {template}"),
-                }), position)), key));
+                })), key));
             }
 
-            void Member(ExpressionSyntax node, ISymbol symbol, ExpressionSyntax? receiver, IEnumerable<IArgumentOperation> arguments)
+            void Member(ExpressionSyntax node, ISymbol symbol, ExpressionSyntax? receiver, IEnumerable<IArgumentOperation> arguments,
+                        ArgumentListSyntax? argumentList = null)
             {
-                string key = KeyOf(symbol);
+                string key = RowOf(members, symbol) ?? KeyOf(symbol);
                 if (!members.TryGetValue(key, out string? template))
                 {
                     Notice(node, $"no row for {key}");
@@ -481,7 +518,8 @@ internal static class TwinRewriter
 
                 int position = node.SpanStart;
                 string cast = model.GetTypeInfo(node, ct).Type is { Name: not ("" or "Shape") } had ? $"({had.ToMinimalDisplayString(model, position)})" : "";
-                edits.Add(new Edit(node.Span, render => Placed(node, Scoped(Fill(template, given, receiver, render, cast), position)), key));
+                TextSpan? written = argumentList is null ? null : TextSpan.FromBounds(argumentList.OpenParenToken.Span.End, argumentList.CloseParenToken.SpanStart);
+                edits.Add(new Edit(node.Span, render => Placed(node, Fill(Scoped(template, position), given, receiver, render, cast, written)), key));
             }
         });
 
@@ -528,11 +566,12 @@ internal static class TwinRewriter
     }
 
     /// <summary>A template filled from a call's arguments (by parameter name) and receiver.</summary>
-    private static string Fill(string template, Dictionary<string, ExpressionSyntax> given, ExpressionSyntax? receiver, Func<TextSpan, string> render, string cast)
+    private static string Fill(string template, Dictionary<string, ExpressionSyntax> given, ExpressionSyntax? receiver, Func<TextSpan, string> render, string cast,
+                               TextSpan? arguments = null)
     {
         // «…»: written only if every argument named in it was given
         template = Regex.Replace(template, "«(?<body>[^«»]*)»", m =>
-            Placeholder.Matches(m.Groups["body"].Value).All(p => p.Groups["kind"].Value is "this" or "args" or "cast"
+            Placeholder.Matches(m.Groups["body"].Value).All(p => p.Groups["kind"].Value is "this" or "args" or "arguments" or "cast"
                 || given.ContainsKey(p.Groups["arg"].Value.Split('!')[0])) ? m.Groups["body"].Value : "");
         return Placeholder.Replace(template, m =>
         {
@@ -545,6 +584,11 @@ internal static class TwinRewriter
             if (kind == "cast")
             {
                 return cast;
+            }
+
+            if (kind == "arguments")
+            {
+                return arguments is { } span ? render(span).Trim() : throw new FormatException("rewrite-twins: {arguments} outside a call: " + template);
             }
 
             if (kind == "args")
@@ -607,6 +651,19 @@ internal static class TwinRewriter
             or BaseObjectCreationExpressionSyntax
             && !parsed.ContainsDiagnostics
             ? text : $"({text})";
+    }
+
+    /// <summary>The row a member has: its own key's, or its owner's <c>Type.Name(*)</c> for a method (every overload), or none.</summary>
+    private static string? RowOf(Dictionary<string, string> members, ISymbol symbol)
+    {
+        string key = KeyOf(symbol);
+        if (members.ContainsKey(key))
+        {
+            return key;
+        }
+
+        string any = key.Contains('(') ? key[..key.IndexOf('(')] + "(*)" : key;
+        return symbol is IMethodSymbol && members.ContainsKey(any) ? any : null;
     }
 
     /// <summary>A member's key: its type's full name and its name, with its parameters' types for a method or constructor.</summary>

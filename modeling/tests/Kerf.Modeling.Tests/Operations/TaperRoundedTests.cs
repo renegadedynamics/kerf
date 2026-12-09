@@ -739,7 +739,7 @@ public class TaperRoundedTests
         // unplaced, and with the arc join its tip's sphere was built about rounding's axis (decision 2817). Now exact: with the
         // arc join by Steiner's formula (its volume, area, integral of mean curvature over the side and the rim, a whole
         // sphere); mitred, the cone grown to its base's plane moved; inwards, either join, the cone shrunk
-        var cone = MakeCone(5, 0, 5).Value;
+        var cone = Cone.Make(5, 0, 5).Value;
         double r2 = Math.Sqrt(2), t = 0.3;
         double volume = Math.PI * 125 / 3, area = Math.PI * 25 * r2 + 25 * Math.PI, mean = 5 * Math.PI + 5 * Math.PI * 3 * Math.PI / 4;
         Assert.Equal(volume + area * t + mean * t * t + 4 * Math.PI / 3 * t * t * t, Offset(cone, t, new ModelOffsetOptions { Join = JoinKind.Arc }).Value.Volume, 6);

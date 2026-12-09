@@ -188,8 +188,8 @@ public static partial class Operations
         return [.. shapes.Select(s => (IShape)s)];
     }
 
-    /// <inheritdoc cref="MakeFace(IEnumerable{Shape})"/>
-    public static Result<Sketch> MakeFace<T>(IEnumerable<T> edges) where T : IShape => MakeFace(Shapes(edges));
+    /// <inheritdoc cref="FillOutline(IEnumerable{Shape})"/>
+    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : IShape => FillOutline(Shapes(edges));
 
     /// <inheritdoc cref="Trace(IEnumerable{Shape}, double)"/>
     public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : IShape => Trace(Shapes(lines), lineWidth);

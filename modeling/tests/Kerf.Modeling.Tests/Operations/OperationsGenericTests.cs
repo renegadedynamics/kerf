@@ -461,7 +461,7 @@ public class OperationsGenericTests
     {
         var l1 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
         var l2 = Edge.MakeLine(l1.PositionAt(1), new Point3D(1, 1, 0));
-        var test = MakeFace(Offset([l1, l2], 1).Value).Value;
+        var test = FillOutline(Offset([l1, l2], 1).Value).Value;
         Check.AlmostEqual(Math.PI * 1.25 + 3, test.Area, 5);
     }
 

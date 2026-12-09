@@ -106,7 +106,7 @@ public class IntroductoryExamplesTests
             new ThreePointArc(new Point3D(Length, Width, 0), new Point3D(Width, Width * 1.5, 0), new Point3D(0.0, Width, 0)),
             new Line(new Point3D(0.0, Width, 0), new Point3D(0, 0, 0)),
         ]).Value;
-        return Extrude(MakeFace(lines).Value, Thickness).Value;
+        return Extrude(FillOutline(lines).Value, Thickness).Value;
     }
 
     // 5. Moving the current working point
@@ -144,7 +144,7 @@ public class IntroductoryExamplesTests
         ];
         Shape ln = new Polyline(pts);
         ln += Mirror(ln, Frame3D.YZ);
-        var sk8 = MakeFace(Frame3D.YZ * ln).Value;
+        var sk8 = FillOutline(Frame3D.YZ * ln).Value;
         return Extrude(sk8, -l).Value.Clean();
     }
 
@@ -189,7 +189,7 @@ public class IntroductoryExamplesTests
         var l2 = new Line(l1.PositionAt(0), new Point3D(60, 0, 0));
         var l3 = new Line(l2.PositionAt(1), new Point3D(0, 0, 0));
         var l4 = new Line(l3.PositionAt(1), l1.PositionAt(1));
-        return Extrude(MakeFace([l1, l2, l3, l4]).Value, 10).Value;
+        return Extrude(FillOutline([l1, l2, l3, l4]).Value, 10).Value;
     }
 
     // 13. Counterbore and countersink holes, polar locations
@@ -227,7 +227,7 @@ public class IntroductoryExamplesTests
         var l5 = new Line(l4.PositionAt(1), new Point3D(0, l4.PositionAt(1).Y, 0));
         Shape ln = new Curve().Add([l1, l2, l3, l4, l5]).Value;
         ln += Mirror(ln, Frame3D.YZ);
-        return Extrude(MakeFace(ln).Value, c).Value;
+        return Extrude(FillOutline(ln).Value, c).Value;
     }
 
     // 16. Mirroring 3D objects
@@ -312,7 +312,7 @@ public class IntroductoryExamplesTests
     {
         var l1 = new Polyline(new Point3D(-25, 35, 0), new Point3D(-25, 0, 0), new Point3D(-20, 0, 0), new Point3D(-20, 5, 0), new Point3D(-15, 10, 0), new Point3D(-15, 35, 0));
         var l2 = new Line(l1.PositionAt(1), l1.PositionAt(0));
-        Shape sk23 = MakeFace([l1, l2]).Value;
+        Shape sk23 = FillOutline([l1, l2]).Value;
         sk23 += Placement.Translation(0, 35) * new Circle(25);
         sk23 = Frame3D.XZ * Split(sk23, bisectBy: Frame3D.ZY).Value;
         return Revolve(sk23, Axis3D.ZAxis).Value;
@@ -377,7 +377,7 @@ public class IntroductoryExamplesTests
         var l3 = new Line(l2.PositionAt(1), new Point3D(l2.PositionAt(1).X, 0, 0));
         Shape ln29 = l1 + l2 + l3;
         ln29 += Mirror(ln29);
-        var sk29 = MakeFace(ln29).Value;
+        var sk29 = FillOutline(ln29).Value;
         Shape ex29 = Extrude(sk29, -(h + b)).Value;
         ex29 = Fillet(ex29, ex29.Edges(), radius: w / 6).Value;
         var neck = Frame3D.Of(ex29.Faces().OrderBy(Axis3D.ZAxis).Last()) * new Circle(t);
@@ -392,7 +392,7 @@ public class IntroductoryExamplesTests
         Point3D[] pts = [new Point3D(0, 0, 0), new Point3D(20, 20, 0), new Point3D(40, 0, 0), new Point3D(0, -40, 0), new Point3D(-60, 0, 0), new Point3D(0, 100, 0), new Point3D(100, 0, 0)];
         double[] wts = [1.0, 1.0, 2.0, 3.0, 4.0, 2.0, 1.0];
         var ln = new Polyline(pts) + new Bezier(pts, wts);
-        return Extrude(MakeFace(ln).Value, -10).Value;
+        return Extrude(FillOutline(ln).Value, -10).Value;
     }
 
     // 31. Nesting locations

@@ -65,7 +65,7 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentException"><paramref name="mesh"/> isn't a mesh: it has a face with a surface, or edges.</exception>
     public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = null) =>
-        MakeMeshSolids(mesh, options).Select(solids => solids.Length == 1
+        MeshToSolids(mesh, options).Select(solids => solids.Length == 1
             ? (mesh is ModelShape one ? new Part(solids[0].Solid, one.Label, one.Color) : new Part(solids[0].Solid))
             : mesh is ModelShape model ? new Part(Compound.Make(solids.Select(s => s.Solid)), model.Label, model.Color) : new Part(Compound.Make(solids.Select(s => s.Solid))));
 
@@ -77,7 +77,7 @@ public static partial class Operations
     /// <returns>One for each mesh (one, of all the shape's mesh faces, its shells nested: decision 2811),
     /// with their warnings; or the failure saying why one bounds none.</returns>
     /// <exception cref="ArgumentException"><paramref name="mesh"/> isn't a mesh: it has a face with a surface, or edges.</exception>
-    public static Result<System.Collections.Immutable.ImmutableArray<MeshSolid>> MakeMeshSolids(IShape mesh, MeshSolidOptions? options = null)
+    public static Result<System.Collections.Immutable.ImmutableArray<MeshSolid>> MeshToSolids(IShape mesh, MeshSolidOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         var parts = Meshes.Parts(mesh.AsShape());

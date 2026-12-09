@@ -25,7 +25,7 @@ Console.WriteLine($"note bbox {note.Bounds()} ; arc faces {arc.Faces().Count} bb
 var H1 = new Text("H", 10, "Liberation Sans").Bounds();
 Console.WriteLine($"capital H height at size 10: {H1.Maximum.Y - H1.Minimum.Y:F3}");
 using (var w = Warnings.Capture()) { var t = new Text("Hi", 10, font: "No Such Family"); Console.WriteLine($"missing family warnings: [{string.Join("; ", w.Messages)}] area {t.Area:F3}"); }
-var mt = MakeText("Hi", 10, font: "No Such Family"); Console.WriteLine($"MakeText diag: {string.Join("; ", mt.Diagnostics.Select(d => d.Code))}");
+var mt = Text.Make("Hi", 10, font: "No Such Family"); Console.WriteLine($"Text.Make diag: {string.Join("; ", mt.Diagnostics.Select(d => d.Code))}");
 using (var w = Warnings.Capture()) { var t = new Text("Hi", 10); Console.WriteLine($"default (Arial) warnings: [{string.Join("; ", w.Messages)}] area {t.Area:F3}"); }
-var mg = MakeText("A\u4E2DB", 10, "Liberation Sans"); Console.WriteLine($"missing glyph: {mg.Error}");
-var me = MakeText("", 10, "Liberation Sans"); Console.WriteLine($"empty: {me.Error}");
+var mg = Text.Make("A\u4E2DB", 10, "Liberation Sans"); Console.WriteLine($"missing glyph: {mg.Error}");
+var me = Text.Make("", 10, "Liberation Sans"); Console.WriteLine($"empty: {me.Error}");

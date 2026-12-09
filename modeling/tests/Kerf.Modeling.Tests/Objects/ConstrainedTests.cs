@@ -1,5 +1,5 @@
 // Ported from build123d tests/test_direct_api/test_constrained_arcs.py and test_constrained_lines.py. Python's
-// center_on keyword is MakeConstrainedArcsCenteredOn (ConstrainedArcs.CenteredOn) when there are two tangencies, and
+// center_on keyword is ConstrainedArcs.CenteredOn (ConstrainedArcs.MakeCenteredOn as a result) when there are two tangencies, and
 // the ValueError, RuntimeError and TypeError of build123d are ArgumentException, InvalidOperationException and
 // ArgumentException.
 // Omitted:

@@ -79,8 +79,8 @@ public class InputsUnchangedTests
             C("loft", [Circle, Plate], () => Ops.Loft([Circle, Plate.Moved(Placement.At(new Point3D(0.0, 0.0, 5.0)))])),
             C("sweep", [Circle, Path], () => Ops.Sweep(Circle.Moved(Path.PlacementAt(0)), Path)),
             C("thicken", [Plate], () => Ops.Thicken(Plate, 1)),
-            C("make face", [RectWire], () => Ops.MakeFace(RectWire.Edges()).Value),
-            C("make hull", [ArcEdge, LineEdge], () => Ops.MakeHull([ArcEdge, LineEdge]).Value),
+            C("make face", [RectWire], () => Ops.FillOutline(RectWire.Edges()).Value),
+            C("make hull", [ArcEdge, LineEdge], () => Ops.ConvexHull([ArcEdge, LineEdge]).Value),
             C("trace", [Spline], () => Ops.Trace([Spline], 0.5).Value),
             C("full round", [Slot], () => Ops.FullRound(Slot.Edges().OrderBy(Axis3D.XAxis)[0], Slot).Value),
             // 2D

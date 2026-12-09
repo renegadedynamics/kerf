@@ -65,15 +65,24 @@ public abstract class BaseSketchObject : Sketch
 /// <summary>A circle, or a sector of one; centred by default.</summary>
 public class Circle : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="Circle"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Circle> Make(double radius, Angle? sweepAngle = null, Alignment? align = null) =>
+        Failures.Try(() => new Circle(radius, sweepAngle, align));
+
     /// <summary>A circle of a radius; <paramref name="sweepAngle"/> below 360 makes a sector.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Circle(double radius, Angle? sweepAngle = null, Alignment? align = null)
-        : base(Failures.Building(() => "circle", () => Make(radius, (sweepAngle?.Degrees ?? 360.0))), Angle.FromDegrees(0), align ?? Centered)
+        : base(Failures.Building(() => "circle", () => BuildShape(radius, (sweepAngle?.Degrees ?? 360.0))), Angle.FromDegrees(0), align ?? Centered)
     {
         (Radius, SweepAngle, Align) = (radius, sweepAngle ?? Angle.FromDegrees(360.0), TwoAxes(align ?? Centered));
     }
 
-    private static Face Make(double radius, double arcSize) =>
+    private static Face BuildShape(double radius, double arcSize) =>
         arcSize == 360.0 ? Face.Make(Wire.MakeCircle(radius)) : Face.Revolve(Edge.MakeLine(new Point3D(radius, 0, 0), new Point3D(0, 0, 0)), Angle.FromDegrees(arcSize), Axis3D.ZAxis);
 
     /// <summary>The radius.</summary>
@@ -89,6 +98,14 @@ public class Circle : BaseSketchObject
 /// <summary>An ellipse of an x and y radius; centred by default.</summary>
 public class Ellipse : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="Ellipse"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Ellipse> Make(double xRadius, double yRadius, Angle rotation = default, Alignment? align = null) =>
+        Failures.Try(() => new Ellipse(xRadius, yRadius, rotation, align));
+
     /// <summary>An ellipse, rotated by <paramref name="rotation"/>.</summary>
     public Ellipse(double xRadius, double yRadius, Angle rotation = default, Alignment? align = null)
         : base(Failures.Building(() => "ellipse", () => Face.Make(Wire.MakeEllipse(xRadius, yRadius))), rotation, align ?? Centered)
@@ -112,9 +129,25 @@ public class Ellipse : BaseSketchObject
 /// </summary>
 public class Polygon : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="Polygon"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Polygon> Make(IEnumerable<Point3D> points, Angle rotation = default, Alignment? align = null) =>
+        Failures.Try(() => new Polygon(points, rotation, align));
+
     /// <summary>A polygon through the points.</summary>
     public Polygon(IEnumerable<Point3D> points, Angle rotation = default, Alignment? align = null)
         : this(points.ToList(), rotation, align) { }
+
+    /// <summary>
+    /// <see cref="Polygon"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Polygon> Make(params Point3D[] points) =>
+        Failures.Try(() => new Polygon(points));
 
     /// <summary>A polygon through the points.</summary>
     public Polygon(params Point3D[] points) : this((IEnumerable<Point3D>)points) { }
@@ -136,16 +169,24 @@ public class Polygon : BaseSketchObject
 /// <summary>A rectangle of a width (along X) and height (along Y); centred by default.</summary>
 public class Rectangle : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="Rectangle"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Rectangle> Make(double width, double height, Angle rotation = default, Alignment? align = null) =>
+        Failures.Try(() => new Rectangle(width, height, rotation, align));
+
     /// <summary>A rectangle, rotated by <paramref name="rotation"/>.</summary>
     public Rectangle(double width, double height, Angle rotation = default, Alignment? align = null)
-        : base(Failures.Building(() => "rectangle", () => Make(width, height)), rotation, align ?? Centered)
+        : base(Failures.Building(() => "rectangle", () => BuildShape(width, height)), rotation, align ?? Centered)
     {
         (Width, Height, Align) = (width, height, TwoAxes(align ?? Centered));
     }
 
     // A size that isn't positive is refused, as a box's is, where the kernel made a face that isn't valid and reported
     // success (decisions 1742 and 2008)
-    private static Face Make(double width, double height) =>
+    private static Face BuildShape(double width, double height) =>
         width > 0 && height > 0
             ? Face.MakeRect(width, height)
             : throw Failures.Expected(DiagnosticCode.InvalidArgument,
@@ -164,19 +205,27 @@ public class Rectangle : BaseSketchObject
 /// <summary>A rectangle with its corners filleted to a radius; centred by default.</summary>
 public class RectangleRounded : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="RectangleRounded"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<RectangleRounded> Make(double width, double height, double radius, Angle rotation = default, Alignment? align = null) =>
+        Failures.Try(() => new RectangleRounded(width, height, radius, rotation, align));
+
     /// <summary>A rounded rectangle; a radius of 0 gives a plain rectangle.</summary>
     /// <exception cref="ArgumentException">The radius is negative.</exception>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: the width or height is no more than twice the radius; or the rectangle
-    /// couldn't be made (<see cref="Operations.MakeRectangleRounded"/> gives the same as a result).
+    /// couldn't be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public RectangleRounded(double width, double height, double radius, Angle rotation = default, Alignment? align = null)
-        : base(Make(width, height, radius), rotation, align ?? Centered)
+        : base(BuildShape(width, height, radius), rotation, align ?? Centered)
     {
         (Width, Height, Radius, Align) = (width, height, radius, TwoAxes(align ?? Centered));
     }
 
-    private static Face Make(double width, double height, double radius)
+    private static Face BuildShape(double width, double height, double radius)
     {
         if (radius < 0)
             throw new ArgumentException($"The radius must not be negative, not {Formatting.Number(radius)}.", nameof(radius));
@@ -209,10 +258,19 @@ public class RectangleRounded : BaseSketchObject
 /// </summary>
 public class RegularPolygon : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="RegularPolygon"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<RegularPolygon> Make(double radius, int sideCount, bool radiusToCorners = true, Angle rotation = default,
+                                              Alignment? align = null) =>
+        Failures.Try(() => new RegularPolygon(radius, sideCount, radiusToCorners, rotation, align));
+
     /// <summary>A regular polygon, its first vertex at <paramref name="rotation"/>.</summary>
     /// <exception cref="ArgumentException">Fewer than three sides.</exception>
     public RegularPolygon(double radius, int sideCount, bool radiusToCorners = true, Angle rotation = default, Alignment? align = null)
-        : base(Make(radius, sideCount, radiusToCorners, rotation.Degrees, TwoAxes(align ?? Centered)), Angle.FromDegrees(0), null)
+        : base(BuildShape(radius, sideCount, radiusToCorners, rotation.Degrees, TwoAxes(align ?? Centered)), Angle.FromDegrees(0), null)
     {
         Radius = radiusToCorners ? radius : radius / Math.Cos(Math.PI / sideCount);
         Apothem = Radius * Math.Cos(Math.PI / sideCount);
@@ -220,7 +278,7 @@ public class RegularPolygon : BaseSketchObject
         Align = TwoAxes(align ?? Centered);
     }
 
-    private static Face Make(double radius, int sideCount, bool majorRadius, double rotation, Alignment align)
+    private static Face BuildShape(double radius, int sideCount, bool majorRadius, double rotation, Alignment align)
     {
         if (sideCount < 3)
             throw new ArgumentException($"RegularPolygon must have at least three sides, not {sideCount}");
@@ -255,6 +313,14 @@ public class RegularPolygon : BaseSketchObject
 /// <summary>A slot along a centre line (any edge or wire: an arc, a line, a spline, …) of a height (its width across).</summary>
 public class SlotCurve : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="SlotCurve"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<SlotCurve> Make(IShape1D curve, double height, Angle rotation = default) =>
+        Failures.Try(() => new SlotCurve(curve, height, rotation));
+
     /// <summary>A slot round a curve.</summary>
     public SlotCurve(IShape1D curve, double height, Angle rotation = default)
         : base(Failures.Building(() => "slot", () => Face.Make((Wire)TopoUtil.AsWire(curve).Offset2D(height / 2).AsShape())), rotation, null)
@@ -272,18 +338,26 @@ public class SlotCurve : BaseSketchObject
 /// <summary>A slot from its centre and the centre of one end arc, symmetric about the centre.</summary>
 public class SlotCenterPoint : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="SlotCenterPoint"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<SlotCenterPoint> Make(Point3D center, Point3D point, double height, Angle rotation = default) =>
+        Failures.Try(() => new SlotCenterPoint(center, point, height, rotation));
+
     /// <summary>A slot of a height (its width across).</summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: the centre and point coincide; or the slot couldn't be made
-    /// (<see cref="Operations.MakeSlotCenterPoint"/> gives the same as a result).
+    /// (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public SlotCenterPoint(Point3D center, Point3D point, double height, Angle rotation = default)
-        : base(Failures.Building(() => "slot", () => Make(center, point, height)), rotation, null)
+        : base(Failures.Building(() => "slot", () => BuildShape(center, point, height)), rotation, null)
     {
         (SlotCenter, Point, Height) = (center, point, height);
     }
 
-    private static Face Make(Point3D center, Point3D point, double height)
+    private static Face BuildShape(Point3D center, Point3D point, double height)
     {
         var halfLine = point - center;
         if (halfLine.Magnitude <= 0)
@@ -306,15 +380,23 @@ public class SlotCenterPoint : BaseSketchObject
 /// <summary>A slot from the distance between the centres of its end arcs; a circle when that is zero.</summary>
 public class SlotCenterToCenter : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="SlotCenterToCenter"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<SlotCenterToCenter> Make(double centerSeparation, double height, Angle rotation = default) =>
+        Failures.Try(() => new SlotCenterToCenter(centerSeparation, height, rotation));
+
     /// <summary>A slot of a height (its width across).</summary>
     /// <exception cref="ArgumentException">The separation is negative.</exception>
     public SlotCenterToCenter(double centerSeparation, double height, Angle rotation = default)
-        : base(Make(centerSeparation, height), rotation, null)
+        : base(BuildShape(centerSeparation, height), rotation, null)
     {
         (CenterSeparation, Height) = (centerSeparation, height);
     }
 
-    private static Face Make(double separation, double height)
+    private static Face BuildShape(double separation, double height)
     {
         if (separation < 0)
             throw new ArgumentException($"The centre separation must be positive, not {Formatting.Number(separation)}.");
@@ -339,18 +421,26 @@ public class SlotCenterToCenter : BaseSketchObject
 /// <summary>A slot of an overall width and height; a circle when they are equal. Centred by default.</summary>
 public class SlotOverall : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="SlotOverall"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<SlotOverall> Make(double width, double height, Angle rotation = default, Alignment? align = null) =>
+        Failures.Try(() => new SlotOverall(width, height, rotation, align));
+
     /// <summary>A slot <paramref name="width"/> long overall and <paramref name="height"/> across, turned by <paramref name="rotation"/> about Z.</summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: the width is less than the height; or the slot couldn't be made
-    /// (<see cref="Operations.MakeSlotOverall"/> gives the same as a result).
+    /// (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public SlotOverall(double width, double height, Angle rotation = default, Alignment? align = null)
-        : base(Failures.Building(() => "slot", () => Make(width, height)), rotation, align ?? Centered)
+        : base(Failures.Building(() => "slot", () => BuildShape(width, height)), rotation, align ?? Centered)
     {
         (Width, Height) = (width, height);
     }
 
-    private static Face Make(double width, double height)
+    private static Face BuildShape(double width, double height)
     {
         if (width < height)
             throw Failures.Expected(ModelingDiagnostics.NoSolution, $"Slot requires that width > height. Got: width={Formatting.Number(width)}, height={Formatting.Number(height)}");
@@ -373,15 +463,24 @@ public class SlotOverall : BaseSketchObject
 /// </summary>
 public class Superellipse : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="Superellipse"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Superellipse> Make(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default,
+                                            Alignment? align = null) =>
+        Failures.Try(() => new Superellipse(width, height, exponent, pointCount, rotation, align));
+
     /// <summary>A superellipse; above order 2 each quadrant is a spline through <paramref name="pointCount"/> points.</summary>
     /// <exception cref="ArgumentException">The order isn't positive.</exception>
     public Superellipse(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default, Alignment? align = null)
-        : base(Make(width, height, exponent, pointCount), rotation, align ?? Centered)
+        : base(BuildShape(width, height, exponent, pointCount), rotation, align ?? Centered)
     {
         (Width, Height, Exponent, PointCount, Align) = (width, height, exponent, pointCount, TwoAxes(align ?? Centered));
     }
 
-    private static Face Make(double width, double height, double order, int pointCount)
+    private static Face BuildShape(double width, double height, double order, int pointCount)
     {
         if (order <= 0)
             throw new ArgumentException("Order must be greater than zero.");
@@ -435,21 +534,30 @@ public class Superellipse : BaseSketchObject
 /// </summary>
 public class Trapezoid : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="Trapezoid"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Trapezoid> Make(double width, double height, Angle leftSideAngle, Angle? rightSideAngle = null, Angle rotation = default,
+                                         Alignment? align = null) =>
+        Failures.Try(() => new Trapezoid(width, height, leftSideAngle, rightSideAngle, rotation, align));
+
     /// <summary>A trapezoid with these bottom interior angles; <paramref name="rightSideAngle"/> defaults to the left one.</summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: the angles bring the top or bottom to less than nothing; or the
-    /// trapezoid couldn't be made (<see cref="Operations.MakeTrapezoid"/> gives the same as a result).
+    /// trapezoid couldn't be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public Trapezoid(double width, double height, Angle leftSideAngle, Angle? rightSideAngle = null, Angle rotation = default,
                      Alignment? align = null)
-        : base(Failures.Building(() => "trapezoid", () => Make(width, height, leftSideAngle.Degrees, rightSideAngle?.Degrees is { } r && r != 0 ? r : leftSideAngle.Degrees)),
+        : base(Failures.Building(() => "trapezoid", () => BuildShape(width, height, leftSideAngle.Degrees, rightSideAngle?.Degrees is { } r && r != 0 ? r : leftSideAngle.Degrees)),
                rotation, align ?? Centered)
     {
         (Width, Height, LeftSideAngle, RightSideAngle, Align) =
             (width, height, leftSideAngle, rightSideAngle is { } r2 && r2.Degrees != 0 ? r2 : leftSideAngle, TwoAxes(align ?? Centered));
     }
 
-    private static Face Make(double width, double height, double left, double right)
+    private static Face BuildShape(double width, double height, double left, double right)
     {
         var reductionLeft = left == 90 ? 0 : height / Math.Tan(left * Constants.DegToRad);
         var reductionRight = right == 90 ? 0 : height / Math.Tan(right * Constants.DegToRad);
@@ -493,18 +601,27 @@ public class Trapezoid : BaseSketchObject
 /// </summary>
 public class Triangle : BaseSketchObject
 {
+    /// <summary>
+    /// <see cref="Triangle"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Triangle> Make(double? sideA = null, double? sideB = null, double? sideC = null, Angle? angleA = null, Angle? angleB = null,
+                                        Angle? angleC = null, Alignment? align = null, Angle rotation = default) =>
+        Failures.Try(() => new Triangle(sideA, sideB, sideC, angleA, angleB, angleC, align, rotation));
+
     /// <summary>A triangle; give one side and two other values.</summary>
     /// <exception cref="ArgumentException">One length and two other values weren't given.</exception>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: no triangle has these values, or two do; or the triangle couldn't be
-    /// made (<see cref="Operations.MakeTriangle"/> gives the same as a result).
+    /// made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public Triangle(double? sideA = null, double? sideB = null, double? sideC = null, Angle? angleA = null, Angle? angleB = null, Angle? angleC = null,
                     Alignment? align = null, Angle rotation = default)
         : this(Solve(sideA, sideB, sideC, angleA?.Degrees, angleB?.Degrees, angleC?.Degrees), align, rotation) { }
 
     private Triangle((double a, double b, double c, double angleA, double angleB, double angleC) t, Alignment? align, Angle rotation)
-        : base(Failures.Building(() => "triangle", () => Make(t)), rotation, align)
+        : base(Failures.Building(() => "triangle", () => BuildShape(t)), rotation, align)
     {
         (SideA, SideB, SideC) = (t.a, t.b, t.c);
         (AngleA, AngleB, AngleC) = (Angle.FromDegrees(t.angleA * Constants.RadToDeg), Angle.FromDegrees(t.angleB * Constants.RadToDeg), Angle.FromDegrees(t.angleC * Constants.RadToDeg));   // in degrees, as given; the same .Degrees bits
@@ -537,7 +654,7 @@ public class Triangle : BaseSketchObject
         return Failures.Building(() => "triangle", () => TriangleSolver.Solve(a, b, c, Rad(angleA), Rad(angleB), Rad(angleC)));
     }
 
-    private static Face Make((double a, double b, double c, double angleA, double angleB, double angleC) t)
+    private static Face BuildShape((double a, double b, double c, double angleA, double angleB, double angleC) t)
     {
         var triangle = Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(t.a, 0, 0), new Vector3D(t.c, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(t.angleB * Constants.RadToDeg)).ToPoint()]));
         // A side under the tolerance joins its corners, and the face has two edges (decision 2029)

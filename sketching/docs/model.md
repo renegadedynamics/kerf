@@ -242,7 +242,7 @@ A success carries a `SketchSolution`:
   there;
 - `Entities`, `Entity(id)`, `Position(point)`: the solved geometry by id, as numbers;
 - `Edges()`: the lines, circles, arcs, ellipses, elliptical arcs and splines as Kerf edges in the plane, in the order
-  added, each with its id, for `Operations.MakeFace` and `Operations.MakeRegions`, reference geometry left out
+  added, each with its id, for `Operations.FillOutline` and `Operations.FindRegions`, reference geometry left out
   (`Edges(true)` includes it); `Edge(id)` for one; `GlobalPoint(point)` for a point in space;
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
 - `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaximumResidual`,

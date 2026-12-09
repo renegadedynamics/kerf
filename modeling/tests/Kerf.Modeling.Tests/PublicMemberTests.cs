@@ -246,7 +246,7 @@ public class PublicMemberTests
         Check.Near(new Point3D(1, 1, 0), ProjectPoints([Vertex.Make(1, 1, 5)], Frame3D.XY)[0]);
         Frame3D projected = ProjectWorkplane(Vertex.Make(0, 0, 0), Vertex.Make(1, 0, 0), new Vector3D(0, 0, 1), 5);
         Assert.Equal(5, projected.Origin.Z, 6);
-        Assert.True(MakeHull(Edge.MakeCircle(2)).Value.Area > 12);
+        Assert.True(ConvexHull(Edge.MakeCircle(2)).Value.Area > 12);
 
         Part flat = box;
         // The rectangle's own vertex: another copy's left the corner as it was, and now fails (Swarf's request 14)

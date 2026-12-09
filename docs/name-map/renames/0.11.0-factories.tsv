@@ -1,0 +1,54 @@
+# Unit D3: each object makes itself (decisions 52001-52009). The table of kerf-rename rewrite-twins (README, "Factories:
+# D3"), bound on the code before D3: Operations' object factories written as the objects' own Make, and (below) the topology
+# factories Kerf.Modeling deleted written as their public routes. A key Type.Name(*) is every overload of the member;
+# {arguments} is the call's argument list as written. Make keeps the constructor's parameters, so the arguments carry over.
+kind	old	new	note
+member	Kerf.Modeling.Operations.MakeAirfoil(*)	Airfoil.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeBSpline(*)	BSpline.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeBezier(*)	Bezier.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeBlendCurve(*)	BlendCurve.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeBox(*)	Box.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeCenterArc(*)	CenterArc.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeCircle(*)	Circle.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeCone(*)	Cone.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeConstrainedArcs(*)	ConstrainedArcs.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeConstrainedArcsCenteredOn(*)	ConstrainedArcs.MakeCenteredOn({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeConstrainedLines(*)	ConstrainedLines.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeConvexPolyhedron(*)	ConvexPolyhedron.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeCounterBoreHole(*)	CounterBoreHole.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeCounterSinkHole(*)	CounterSinkHole.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeCylinder(*)	Cylinder.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeDoubleTangentArc(*)	DoubleTangentArc.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeEllipse(*)	Ellipse.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeEllipticalCenterArc(*)	EllipticalCenterArc.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeEllipticalStartArc(*)	EllipticalStartArc.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeFilletPolyline(*)	FilletPolyline.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeHelix(*)	Helix.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeHole(*)	Hole.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeHyperbolicCenterArc(*)	HyperbolicCenterArc.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeIntersectingLine(*)	IntersectingLine.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeLine(*)	Line.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeParabolicCenterArc(*)	ParabolicCenterArc.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakePolarLine(*)	PolarLine.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakePolygon(*)	Polygon.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakePolyline(*)	Polyline.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeRadiusArc(*)	RadiusArc.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeRectangle(*)	Rectangle.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeRectangleRounded(*)	RectangleRounded.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeRegularPolygon(*)	RegularPolygon.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeSagittaArc(*)	SagittaArc.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeSlotCenterPoint(*)	SlotCenterPoint.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeSlotCenterToCenter(*)	SlotCenterToCenter.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeSlotCurve(*)	SlotCurve.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeSlotOverall(*)	SlotOverall.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeSphere(*)	Sphere.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeSpline(*)	Spline.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeSuperellipse(*)	Superellipse.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeTangentArc(*)	TangentArc.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeTangentRadiusArc(*)	TangentRadiusArc.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeText(*)	Text.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeThreePointArc(*)	ThreePointArc.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeTorus(*)	Torus.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeTrapezoid(*)	Trapezoid.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeTriangle(*)	Triangle.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters
+member	Kerf.Modeling.Operations.MakeWedge(*)	Wedge.Make({arguments})	decision 52001: the object's own Make, with the constructor's parameters

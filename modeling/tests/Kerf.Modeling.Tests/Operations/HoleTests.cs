@@ -1000,9 +1000,9 @@ public class HoleTests
         foreach (var type in new[] { typeof(Hole), typeof(CounterBoreHole), typeof(CounterSinkHole) })
             foreach (var constructor in type.GetConstructors())
                 Assert.Equal(typeof(double), constructor.GetParameters().Single(p => p.Name == "depth").ParameterType);
-        foreach (var name in new[] { nameof(MakeHole), nameof(MakeCounterBoreHole), nameof(MakeCounterSinkHole) })
-            Assert.Equal(typeof(double), typeof(Kerf.Modeling.Operations).GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
-                                                                          .GetParameters().Single(p => p.Name == "depth").ParameterType);
+        foreach (var type in new[] { typeof(Hole), typeof(CounterBoreHole), typeof(CounterSinkHole) })
+            Assert.Equal(typeof(double), type.GetMethod("Make", BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)!
+                                             .GetParameters().Single(p => p.Name == "depth").ParameterType);
     }
 
     [Fact]

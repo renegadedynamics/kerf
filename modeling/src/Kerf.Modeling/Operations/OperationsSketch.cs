@@ -6,28 +6,6 @@ public static partial class Operations
 {
     // ---- text ----
 
-    /// <summary>
-    /// <see cref="Text"/>, as a result rather than an exception (build123d's <c>Compound.make_text</c> gives the shapes;
-    /// <c>Shape</c> of this): the failure has the kernel's code, <c>font.missing-glyph</c> naming the characters,
-    /// <c>font.text-empty</c>, <c>kerf.invalid-input</c> for a size that isn't positive, <c>font.malformed</c> or
-    /// <c>font.limit-exceeded</c> for a font file that can't be read, <c>kerf.invalid-result</c> carrying the text where a glyph's face
-    /// isn't valid, or <see cref="ModelingDiagnostics.TextFailed"/>; a font replaced by Liberation Sans is a success with the
-    /// warning <c>font.substituted</c>. The parameters are <see cref="Text"/>'s.
-    /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="singleLineWidth"/> isn't positive, or an alignment is for the
-    /// other direction.</exception>
-    /// <exception cref="FileNotFoundException"><paramref name="fontPath"/> doesn't exist.</exception>
-    public static Result<Text> MakeText(string text, double fontSize, string font = "Arial", string? fontPath = null,
-        Kerf.Fonts.FontStyle fontStyle = Kerf.Fonts.FontStyle.Regular, (Kerf.Fonts.TextAlign Horizontal, Kerf.Fonts.TextAlign Vertical)? textAlign = null,
-        Alignment? align = null, IShape1D? path = null, double positionOnPath = 0.0, double? singleLineWidth = null, Angle rotation = default)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(font);
-        return Failures.TryWarned(null, () => new Text(text, fontSize, font, fontPath, fontStyle, textAlign, align, path, positionOnPath,
-                                                         singleLineWidth, rotation));
-    }
-
     // ---- full_round ----
 
     /// <summary>
@@ -329,7 +307,7 @@ public static partial class Operations
     /// A face (in a Sketch) from perimeter edges, wires or curves, which must join into one closed wire: one face from one
     /// closed loop. Every edge given must be part of the face's boundary; an edge the loop leaves out (a line across it, a
     /// tail, a second closed curve) is an error, where build123d's <c>make_face</c> drops it silently. An edge given twice,
-    /// or one lying along another, isn't left out. For faces from any set of curves, use <c>MakeRegions</c>.
+    /// or one lying along another, isn't left out. For faces from any set of curves, use <c>FindRegions</c>.
     /// </summary>
     /// <returns>
     /// The face, in a sketch (no edges give an empty one), or a failure: <see cref="ModelingDiagnostics.LoopNotClosed"/>
@@ -340,7 +318,7 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> MakeFace(IEnumerable<Shape> edges)
+    public static Result<Sketch> FillOutline(IEnumerable<Shape> edges)
     {
         ArgumentNullException.ThrowIfNull(edges);
         return Failures.Try(() => MakeFaceOrThrow(edges));
@@ -366,8 +344,8 @@ public static partial class Operations
         var loop = wires.Count == 1 && wires[0].IsClosed ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
         if (!loop.IsClosed)
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed,
-                $"MakeFace makes one face from one closed loop, and the edges given don't close: the loop is open from "
-                + $"{Point(loop.PositionAt(0))} to {Point(loop.PositionAt(1))}. Close it, or use MakeRegions for faces from any set of curves.",
+                $"FillOutline makes one face from one closed loop, and the edges given don't close: the loop is open from "
+                + $"{Point(loop.PositionAt(0))} to {Point(loop.PositionAt(1))}. Close it, or use FindRegions for faces from any set of curves.",
                 shapes: [.. outerEdges.Select(e => (Shape)e)]);
         Face pendingFace;
         try
@@ -379,8 +357,8 @@ public static partial class Operations
             // A loop that touches itself (two lobes meeting at a corner, a notch reaching the far side) makes no valid face
             // (decision 2631): said so, where the fix's "isn't valid" said only that something was wrong
             throw Failures.Expected(ModelingDiagnostics.LoopTouchesItself,
-                $"MakeFace makes one face from one closed loop, and this loop touches itself at {Point(touch)}, so it bounds no "
-                + "single face. Use MakeRegions for a face for each region it encloses.",
+                $"FillOutline makes one face from one closed loop, and this loop touches itself at {Point(touch)}, so it bounds no "
+                + "single face. Use FindRegions for a face for each region it encloses.",
                 e.Diagnostics, e, [.. loop.Edges().Select(x => (Shape)x)]);
         }
         var leftOut = EdgesLeftOut(outerEdges, pendingFace);
@@ -389,7 +367,7 @@ public static partial class Operations
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
         // A step of its own, so what is made from the face and its edges can be asked about (decision 2762)
-        return (Sketch)new Sketch([pendingFace]).MadeFromCurves("MakeFace");
+        return (Sketch)new Sketch([pendingFace]).MadeFromCurves("FillOutline");
     }
 
     // The first closed wire the edges make once those given twice (or lying along an earlier one) and those with a free
@@ -490,13 +468,13 @@ public static partial class Operations
             : $"the first from {Point(first.PositionAt(0))} to {Point(first.PositionAt(1))}";
         var count = leftOut.Count == 1 ? $"1 of the {given} edges given isn't" : $"{leftOut.Count} of the {given} edges given aren't";
         return Failures.Expected(ModelingDiagnostics.CurvesLeftOut,
-            $"MakeFace makes one face from one closed loop, and {count} part of it ({where}). "
-            + "Leave out what isn't the loop, or use MakeRegions for faces from any set of curves.",
+            $"FillOutline makes one face from one closed loop, and {count} part of it ({where}). "
+            + "Leave out what isn't the loop, or use FindRegions for faces from any set of curves.",
             shapes: [.. leftOut.Select(e => (Shape)e)]);
     }
 
-    /// <inheritdoc cref="MakeFace(IEnumerable{Shape})"/>
-    public static Result<Sketch> MakeFace(Shape edges) => MakeFace([edges]);
+    /// <inheritdoc cref="FillOutline(IEnumerable{Shape})"/>
+    public static Result<Sketch> FillOutline(Shape edges) => FillOutline([edges]);
 
     // ---- make_hull ----
 
@@ -504,7 +482,7 @@ public static partial class Operations
     /// <returns>The face, in a sketch (no edges give an empty one), or a failure, <see cref="ModelingDiagnostics.HullFailed"/>,
     /// where the hull bounds no face (the edges lie along one line), carrying them.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
-    public static Result<Sketch> MakeHull(IEnumerable<Edge> edges)
+    public static Result<Sketch> ConvexHull(IEnumerable<Edge> edges)
     {
         ArgumentNullException.ThrowIfNull(edges);
         return Failures.Try(() => MakeHullOrThrow(edges));
@@ -541,8 +519,8 @@ public static partial class Operations
         return new Sketch([pendingFace]);
     }
 
-    /// <inheritdoc cref="MakeHull(IEnumerable{Edge})"/>
-    public static Result<Sketch> MakeHull(Edge edge) => MakeHull([edge]);
+    /// <inheritdoc cref="ConvexHull(IEnumerable{Edge})"/>
+    public static Result<Sketch> ConvexHull(Edge edge) => ConvexHull([edge]);
 
     // Whether a hull is straight lines whose corners all lie on one line, within the tolerance or a billionth of its size
     private static bool AlongOneLine(Wire hull)

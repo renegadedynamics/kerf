@@ -44,7 +44,7 @@ public static partial class Operations
     /// <param name="frame">The plane the curves lie in; null finds it from them. Its normal is the faces'.</param>
     /// <exception cref="ArgumentNullException"><paramref name="curves"/> or one of them is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> MakeRegions(IEnumerable<Shape> curves, Frame3D? frame = null)
+    public static Result<Sketch> FindRegions(IEnumerable<Shape> curves, Frame3D? frame = null)
     {
         ArgumentNullException.ThrowIfNull(curves);
         var inputs = new List<(Shape Curve, Edge[] Edges)>();
@@ -123,18 +123,18 @@ public static partial class Operations
 
         var faces = Ordered(unified.Shape.AllFaces(), surface);
         // A step of its own, so what is made from the faces and their edges can be asked about (decision 2762)
-        var sketch = (Sketch)new Sketch(faces).MadeFromCurves("MakeRegions");
+        var sketch = (Sketch)new Sketch(faces).MadeFromCurves("FindRegions");
         var report = Compound.Create(faces.Select(f => (Shape)f)).Validate();
         return report.IsValid
             ? Result<Sketch>.Success(sketch, warnings)
             : Result<Sketch>.Invalid(sketch, report.ToDiagnostic("The regions"), warnings);
     }
 
-    /// <inheritdoc cref="MakeRegions(IEnumerable{Shape}, Frame3D?)"/>
-    public static Result<Sketch> MakeRegions(Shape curves, Frame3D? frame = null) => MakeRegions([curves], frame);
+    /// <inheritdoc cref="FindRegions(IEnumerable{Shape}, Frame3D?)"/>
+    public static Result<Sketch> FindRegions(Shape curves, Frame3D? frame = null) => FindRegions([curves], frame);
 
-    /// <inheritdoc cref="MakeRegions(IEnumerable{Shape}, Frame3D?)"/>
-    public static Result<Sketch> MakeRegions<T>(IEnumerable<T> curves, Frame3D? frame = null) where T : IShape => MakeRegions(Shapes(curves), frame);
+    /// <inheritdoc cref="FindRegions(IEnumerable{Shape}, Frame3D?)"/>
+    public static Result<Sketch> FindRegions<T>(IEnumerable<T> curves, Frame3D? frame = null) where T : IShape => FindRegions(Shapes(curves), frame);
 
     private static readonly SimplifyOptions RegionEdgesJoined = new() { MergeEdges = true, MergeFaces = false, ConcatBSplines = true, CheckResult = false };
 
