@@ -44,7 +44,7 @@ public class OneSetOfShapesTests
     public void ATypedShapeKeepsItsType()
     {
         Edge edge = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
-        Edge moved = ((Edge)edge.Moved(Placement.Translation(0, 0, 5)));
+        Edge moved = edge.Moved(Placement.Translation(0, 0, 5));
         Edge viaOperator = Placement.Translation(0, 0, 5) * edge;
         Edge reversed = edge.Reversed();
         Assert.Equal(5, moved.Center().Z, 9);

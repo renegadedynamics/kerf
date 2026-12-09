@@ -260,7 +260,7 @@ internal sealed partial class TaperOutline
         if (sample.Outcome != Outcome.Same)
             throw Failure(i, 1, sample);
         var fitted = OneD.OffsetCurvesToBSplines(sample.Wire!.Value);
-        return (Wire)Wire.Make(_plane.FromLocalCoordinates(fitted).Edges()).Moved(Placement.Translation(_direction));
+        return Wire.Make(_plane.FromLocalCoordinates(fitted).Edges()).Moved(Placement.Translation(_direction));
     }
 
     /// <summary>

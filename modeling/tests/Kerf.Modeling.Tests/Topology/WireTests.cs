@@ -142,7 +142,7 @@ public class WireTests
         var e1 = Edge.MakeLine(new Point3D(2, 0, 0), new Point3D(1, 0, 0));
         var e2 = Edge.MakeLine(new Point3D(2, 0, 0), new Point3D(3, 0, 0));
         var w1 = Wire.Make([e0, e1, e2]);
-        var t1 = (Wire)w1.Trim(0.2, 0.9).Moved(Placement.At(new Point3D(0, 0.1, 0)));
+        var t1 = w1.Trim(0.2, 0.9).Moved(Placement.At(new Point3D(0, 0.1, 0)));
         Check.AlmostEqual(2.1, t1.Length, 5);
 
         var e = Edge.MakeThreePointArc(new Point3D(0, -20, 0), new Point3D(5, 0, 0), new Point3D(0, 20, 0));
@@ -609,7 +609,7 @@ public class WireParamAtLengthModeTests
     {
         var arc1 = Edge.MakeCircle(1.0, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(180));   // center (0,0), from (1,0) to (-1,0)
         // arc2: radius 2, center shifted to (1,0), spans 180° → 360°
-        var arc2 = (Edge)Edge.MakeCircle(2.0, Frame3D.XY, Angle.FromDegrees(180), Angle.FromDegrees(360)).Moved(Placement.At(new Point3D(1, 0, 0)));
+        var arc2 = Edge.MakeCircle(2.0, Frame3D.XY, Angle.FromDegrees(180), Angle.FromDegrees(360)).Moved(Placement.At(new Point3D(1, 0, 0)));
         return Wire.Make([arc1, arc2]);
     }
 

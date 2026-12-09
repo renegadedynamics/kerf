@@ -52,7 +52,7 @@ public static partial class ShapeExtensions
                 var projectionAxis = Axis3D.Through(pathPosition, shapeCenter - pathPosition);
                 var (surfacePoint, surfaceNormal) = SurfaceIntersection.FindPoints(self.AsShape(), projectionAxis, Constants.Tolerance)[0];
                 var normalPlane = Frame3D.At(surfacePoint, pathTangent, surfaceNormal);
-                var placed = normalPlane.FromLocalCoordinates((Face)face.Moved(global::Kerf.Topology.Placement.At(new Point3D(-faceCenterX, 0, 0))));
+                var placed = normalPlane.FromLocalCoordinates(face.Moved(global::Kerf.Topology.Placement.At(new Point3D(-faceCenterX, 0, 0))));
                 // Onto a curved surface the projection may come back as a shell of several faces
                 projected.AddRange(placed.ProjectToShape(self.AsShape(), surfaceNormal * -1)[0].Faces());
             }

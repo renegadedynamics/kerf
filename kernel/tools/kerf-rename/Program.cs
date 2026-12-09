@@ -10,6 +10,8 @@
 //                     [--dry-run]: the call sites of members whose angles become Kerf.Geometry.Angle (unit ANG; AngleWrapper)
 //   kerf-rename rewrite-twins --solution Kerf.slnx --table 0.11.0-twins.tsv [--report report.txt] [--dry-run]: types merged into
 //                     survivors with other constructors and members, every site rewritten from a table (unit R2; TwinRewriter)
+//   kerf-rename strip-casts --solution Kerf.slnx [--report report.txt] [--dry-run]: the casts round a typed shape's Moved/Located that
+//                     are identity conversions since the kernel's typed shapes return their own type (unit D3; CastStripper)
 
 using System.Diagnostics;
 using System.Text;
@@ -21,7 +23,7 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("draft" or "apply" or "apply-tsv" or "wrap-angles" or "rewrite-twins"))
+        if (args.Length == 0 || args[0] is not ("draft" or "apply" or "apply-tsv" or "wrap-angles" or "rewrite-twins" or "strip-casts"))
         {
             Console.Error.WriteLine("usage: kerf-rename draft|apply --solution <sln> | --project <csproj>... --assembly <name>... [--package <prefix>...] ...");
             return 2;
@@ -72,6 +74,12 @@ internal static class Program
             string table = One("--table") ?? throw new ArgumentException("--table is required");
             Loaded twins = await Loaded.OpenAsync([.. inputs.Select(Path.GetFullPath)], properties, Console.Out);
             return await TwinRewriter.RunAsync(twins, table, options.ContainsKey("--dry-run"), One("--report"), Console.Out);
+        }
+
+        if (args[0] == "strip-casts")
+        {
+            Loaded typed = await Loaded.OpenAsync([.. inputs.Select(Path.GetFullPath)], properties, Console.Out);
+            return await CastStripper.RunAsync(typed, options.ContainsKey("--dry-run"), One("--report"), Console.Out);
         }
 
         if (inputs.Count == 0 || Get("--assembly").Count == 0)

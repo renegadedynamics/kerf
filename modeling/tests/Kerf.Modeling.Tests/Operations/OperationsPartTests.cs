@@ -261,7 +261,7 @@ public class OperationsPartTests
     {
         const int sliceCount = 10;
         var sections = Enumerable.Range(0, sliceCount + 1).Select(i =>
-            (Shape)Face.Make(Wire.Make([((Edge)Edge.MakeCircle(10 * Math.Sin(i * Math.PI / sliceCount) + 5).Moved(Placement.At(new Point3D(0, 0, i * 3))))])));
+            (Shape)Face.Make(Wire.Make([Edge.MakeCircle(10 * Math.Sin(i * Math.PI / sliceCount) + 5).Moved(Placement.At(new Point3D(0, 0, i * 3)))])));
         var test = Loft(sections).Value;
         Assert.True(test.Volume < 225 * Math.PI * 30);
         Assert.True(test.Volume > 25 * Math.PI * 30);

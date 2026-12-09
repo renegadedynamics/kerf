@@ -88,7 +88,7 @@ public class PlaneWithShapesTests
     public void PlaneInit()
     {
         // From a face
-        var f = (Face)Face.MakeRect(1, 2).Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(45), Angle.FromDegrees(0), Angle.FromDegrees(45)));
+        var f = Face.MakeRect(1, 2).Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(45), Angle.FromDegrees(0), Angle.FromDegrees(45)));
         var pFromFace = Frame3D.Of(f);
         var pln = new Plane3D(new CoordinateSystem(pFromFace));
         foreach (Frame3D p in new[] { pFromFace, Frame3D.Of(f), Frame3D.Of(pln) })
@@ -476,7 +476,7 @@ public class VectorWithShapesTests
     [Fact]
     public void VectorConstructors()
     {
-        var vertex = (Vertex)Vertex.Make(0, 0, 0).Moved(Placement.Translation(0, 0, 10));
+        var vertex = Vertex.Make(0, 0, 0).Moved(Placement.Translation(0, 0, 10));
         Check.AlmostEqual(new Point3D(0, 0, 10), vertex.Point, 4);
     }
 

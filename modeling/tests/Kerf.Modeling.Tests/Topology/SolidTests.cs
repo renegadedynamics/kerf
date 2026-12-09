@@ -173,7 +173,7 @@ public class SolidTests
     {
         var rect = Face.MakeRect(2, 1);
         var rectHole = rect.MakeHoles([Wire.MakeCircle(0.25)]);
-        var oRectHole = (Face)rectHole.Moved(Placement.At(new Point3D(0, 0, 0)) * Placement.Rotation(new Axis3D(Point3D.Origin, (new Vector3D(1, 0.1, 0)).ToDirection()), Angle.FromDegrees(77)));
+        var oRectHole = rectHole.Moved(Placement.At(new Point3D(0, 0, 0)) * Placement.Rotation(new Axis3D(Point3D.Origin, (new Vector3D(1, 0.1, 0)).ToDirection()), Angle.FromDegrees(77)));
         var taper0 = Solid.ExtrudeTaper(rectHole, new Vector3D(0, 0, 1), Angle.FromDegrees(5));
         var taper1 = Solid.ExtrudeTaper(oRectHole, oRectHole.NormalAt(), Angle.FromDegrees(5));
         Check.AlmostEqual(taper0.Volume, taper1.Volume, 5);
@@ -371,8 +371,8 @@ public class SolidTests
     [Fact]
     public void FromBoundingBox()
     {
-        var cyl = (Solid)Solid.MakeCylinder(0.001, 10).Located(Placement.FromFrame(Frame3D.Isometric));
-        var cyl2 = (Solid)Solid.MakeCylinder(1, 10).Located(Placement.FromFrame(Frame3D.Isometric));
+        var cyl = Solid.MakeCylinder(0.001, 10).Located(Placement.FromFrame(Frame3D.Isometric));
+        var cyl2 = Solid.MakeCylinder(1, 10).Located(Placement.FromFrame(Frame3D.Isometric));
         var rbb = Solid.FromBoundingBox(cyl.Bounds().Value);
         var obb = Solid.FromBoundingBox(cyl.OrientedBounds().Value);
         var obb2 = Solid.FromBoundingBox(cyl2.OrientedBounds().Value);

@@ -18,7 +18,7 @@ public class OperationsDirectTests
     [Fact]
     public void The_bounding_box_of_a_list_of_solids_is_each_ones_box()
     {
-        Solid a = ((Solid)Cube().Moved(Placement.At(new Point3D(10, 0, 0))));
+        Solid a = Cube().Moved(Placement.At(new Point3D(10, 0, 0)));
         var box = BoundingBox(new List<Shape> { a }).Value;
         Assert.IsType<Part>(box);
         Assert.Equal(8, box.Volume, 7);

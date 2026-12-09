@@ -125,8 +125,8 @@ public class TaperCheckTests
         // (decision 2937), so every wire is ruled and the plate is built clean
         var (p, a) = (TaperProfiles.Letters("P")[0].OuterWire().Value, TaperProfiles.Letters("a")[0].InnerWires()[0]);
         var (pc, ac) = (p.Center(), a.Center());
-        var plate = Face.MakeRect(40, 20).MakeHoles([((Wire)p.Moved(Placement.At(new Point3D(-10 - pc.X, -pc.Y, 0)))),
-                                                     ((Wire)a.Moved(Placement.At(new Point3D(10 - ac.X, -ac.Y, 0))))]);
+        var plate = Face.MakeRect(40, 20).MakeHoles([p.Moved(Placement.At(new Point3D(-10 - pc.X, -pc.Y, 0))),
+                                                     a.Moved(Placement.At(new Point3D(10 - ac.X, -ac.Y, 0)))]);
         TaperRuledTests.Ruled(plate, 1, Math.Atan(0.0001) * 180 / Math.PI, 8e-8);
     }
 
@@ -262,7 +262,7 @@ public class TaperCheckTests
         // The review's: the stretched spline with a hole of radius 1 at (0, 3.2), 10° over 4, which the widening hole
         // breaks through the wall of. Each wire's sides are ruled and measured on their own, and the hole's solid cut from
         // the outer one's: clean (the outer one's loft was 8e-4 off)
-        var face = TaperProfiles.Stretched().MakeHoles([((Wire)Wire.MakeCircle(1).Moved(Placement.At(new Point3D(0, 3.2, 0))))]);
+        var face = TaperProfiles.Stretched().MakeHoles([Wire.MakeCircle(1).Moved(Placement.At(new Point3D(0, 3.2, 0)))]);
         Assert.True(Clean(Tapered(face, 4, 10)).IsValid);
     }
 
@@ -275,8 +275,8 @@ public class TaperCheckTests
         // exactly and ruled (decisions 2936, 2937), it is built clean
         var (d, a) = (TaperProfiles.Letters("D")[0].InnerWires()[0], TaperProfiles.Letters("a")[0].InnerWires()[0]);
         var (dc, ac) = (d.Center(), a.Center());
-        var plate = Face.MakeRect(40, 20).MakeHoles([((Wire)d.Moved(Placement.At(new Point3D(-10 - dc.X, -dc.Y, 0)))),
-                                                     ((Wire)a.Moved(Placement.At(new Point3D(10 - ac.X, -ac.Y, 0))))]);
+        var plate = Face.MakeRect(40, 20).MakeHoles([d.Moved(Placement.At(new Point3D(-10 - dc.X, -dc.Y, 0))),
+                                                     a.Moved(Placement.At(new Point3D(10 - ac.X, -ac.Y, 0)))]);
         TaperRuledTests.Ruled(plate, 1, Math.Atan(0.013) * 180 / Math.PI, 8e-8);
     }
 

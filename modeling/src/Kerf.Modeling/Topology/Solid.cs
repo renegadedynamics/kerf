@@ -260,7 +260,7 @@ public static partial class SolidExtensions
             Failures.Doing(() => "loft", () => ((Solid)TopoUtil.MakeLoft(shapes, true, ruled)));
 
         /// <summary>A box the size of a bounding box, where it is.</summary>
-        public static Solid FromBoundingBox(BoundingBox box) => (Solid)Solid.MakeBox(box.Size.X, box.Size.Y, box.Size.Z).Located(Placement.At(box.Minimum));
+        public static Solid FromBoundingBox(BoundingBox box) => Solid.MakeBox(box.Size.X, box.Size.Y, box.Size.Z).Located(Placement.At(box.Minimum));
 
         /// <summary>A box the size of an oriented bounding box, where it is.</summary>
         public static Solid FromBoundingBox(OrientedBox box)

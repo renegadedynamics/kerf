@@ -328,8 +328,8 @@ public class FaceTests
         var outer = Wire.MakeCircle(10);
         Wire[] inners =
         [
-            ((Wire)Wire.MakeCircle(1).Located(Placement.At(new Point3D(-2, 2, 0)))),
-            ((Wire)Wire.MakeCircle(1).Located(Placement.At(new Point3D(2, 2, 0)))),
+            Wire.MakeCircle(1).Located(Placement.At(new Point3D(-2, 2, 0))),
+            Wire.MakeCircle(1).Located(Placement.At(new Point3D(2, 2, 0))),
         ];
         var happy = Face.Make(outer, inners);
         Check.AlmostEqual(Math.PI * (Math.Pow(10, 2) - 2), happy.Area, 5);
@@ -341,8 +341,8 @@ public class FaceTests
         outer = Wire.MakeCircle(10);
         inners =
         [
-            ((Wire)Wire.MakeCircle(1).Located(Placement.At(new Point3D(-2, 2, 0)))),
-            ((Wire)Wire.Make(Edge.MakeCircle(1, endAngle: Angle.FromDegrees(180))).Located(Placement.At(new Point3D(2, 2, 0)))),
+            Wire.MakeCircle(1).Located(Placement.At(new Point3D(-2, 2, 0))),
+            Wire.Make(Edge.MakeCircle(1, endAngle: Angle.FromDegrees(180))).Located(Placement.At(new Point3D(2, 2, 0))),
         ];
         Assert.Throws<ArgumentException>(() => Face.Make(outer, inners));
     }
@@ -441,7 +441,7 @@ public class FaceTests
 
         // the surface's placement is applied
         var shift = Placement.Translation(10, 0, 0);
-        var shifted = Face.Make((Wire)top.Moved(shift), [(Wire)bottom.Moved(shift)], surface: (Face)wall.Moved(shift));
+        var shifted = Face.Make(top.Moved(shift), [bottom.Moved(shift)], surface: wall.Moved(shift));
         Check.AlmostEqual(10, shifted.Bounds().Value.Center.X, 5);
         Check.AlmostEqual(band.Area, shifted.Area, 5);
 

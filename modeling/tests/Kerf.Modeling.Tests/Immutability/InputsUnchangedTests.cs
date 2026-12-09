@@ -94,7 +94,7 @@ public class InputsUnchangedTests
             C("rounded rectangle", [], () => new RectangleRounded(6, 4, 1)),
             // Curves
             C("trim to other", [Spline, LineEdge], () => Spline.TrimToOther(LineEdge)),
-            C("project to shape", [ArcEdge, Box], () => ((Edge)ArcEdge.Moved(Placement.At(new Point3D(5.0, 5.0, 20.0)))).ProjectToShape(Box, new Vector3D(0, 0, -1))),
+            C("project to shape", [ArcEdge, Box], () => ArcEdge.Moved(Placement.At(new Point3D(5.0, 5.0, 20.0))).ProjectToShape(Box, new Vector3D(0, 0, -1))),
             C("find intersections", [Spline, LineEdge], () => Spline.FindIntersectionPoints(LineEdge)),
             // Measures, meshes and the rest
             C("bounding box", [Box], () => Box.Bounds()),

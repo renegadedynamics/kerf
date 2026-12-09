@@ -65,7 +65,7 @@ public class ShapeTests
     {
         Check.AlmostEqual(Math.Pow(2, 3), Solid.MakeBox(1, 1, 1).Scaled(2).Volume, 5);
 
-        var locatedBox = (Solid)Solid.MakeBox(1, 1, 1).Located(Placement.At(new Point3D(10, 0, 0)));
+        var locatedBox = Solid.MakeBox(1, 1, 1).Located(Placement.At(new Point3D(10, 0, 0)));
         var scaledBox = locatedBox.Scaled(2);
         Check.AlmostEqual(Math.Pow(2, 3), scaledBox.Volume, 5);
         Check.AlmostEqual(11, scaledBox.Center().X, 5);
@@ -291,13 +291,13 @@ public class ShapeTests
     public void LocatedVertex()
     {
         // Located() replaces a vertex's location rather than adding to it
-        var moved = (Vertex)Vertex.Make(0, 0, 0).Moved(Placement.Translation(-2.5, 0, 0));
-        Check.AlmostEqual(1, ((Vertex)moved.Located(Placement.Translation(1, 0, 0))).X, 5);
+        var moved = Vertex.Make(0, 0, 0).Moved(Placement.Translation(-2.5, 0, 0));
+        Check.AlmostEqual(1, moved.Located(Placement.Translation(1, 0, 0)).X, 5);
 
         var extracted = Compound.Make([moved]).Vertices()[0];
-        Check.AlmostEqual(1, ((Vertex)extracted.Located(Placement.Translation(1, 0, 0))).X, 5);
+        Check.AlmostEqual(1, extracted.Located(Placement.Translation(1, 0, 0)).X, 5);
 
-        var box = (Solid)Solid.MakeBox(1, 1, 1).Moved(Placement.Translation(-2.5, 0, 0));
+        var box = Solid.MakeBox(1, 1, 1).Moved(Placement.Translation(-2.5, 0, 0));
         Check.AlmostEqual(1, box.Located(Placement.Translation(1, 0, 0)).Bounds().Value.Minimum.X, 5);
     }
 
@@ -343,7 +343,7 @@ public class ShapeTests
         var predictedLocation = Placement.Translation(offset) * Placement.Rotation(Angle.FromDegrees(rotation.X), Angle.FromDegrees(rotation.Y), Angle.FromDegrees(rotation.Z));
         // The geometry itself transformed (build123d's transformed), against the box placed there
         var shape = Kerf.Construction.ShapeTransforms.Transformed((Shape)Solid.MakeBox(1, 1, 1), predictedLocation.Transform, copyGeometry: true).Value.Shape;
-        var locatedShape = (Solid)Solid.MakeBox(1, 1, 1).Located(predictedLocation);
+        var locatedShape = Solid.MakeBox(1, 1, 1).Located(predictedLocation);
         var intersect = shape.Intersect(locatedShape);
         var volume = intersect.Solids().Sum(s => s.Volume);
         Check.AlmostEqual(1, volume, 5);
@@ -352,7 +352,7 @@ public class ShapeTests
     [Fact]
     public void PositionAndOrientation()
     {
-        var box = (Solid)Solid.MakeBox(1, 1, 1).Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)));
+        var box = Solid.MakeBox(1, 1, 1).Located(Placement.At(new Point3D(1, 2, 3), Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)));
         Check.AlmostEqual(new Point3D(1, 2, 3), box.Position, 5);
         Check.AlmostEqual(new Vector3D(10, 20, 30), box.Placement.Orientation, 5);
     }
@@ -360,7 +360,7 @@ public class ShapeTests
     [Fact]
     public void DistanceToWithClosestPoints()
     {
-        var s0 = (Solid)Solid.MakeSphere(1).Located(Placement.At(new Point3D(0, 2.1, 0)));
+        var s0 = Solid.MakeSphere(1).Located(Placement.At(new Point3D(0, 2.1, 0)));
         var s1 = Solid.MakeSphere(1);
         var (distance, pnt0, pnt1) = s0.DistanceToWithClosestPoints(s1);
         Check.AlmostEqual(0.1, distance, 5);
@@ -371,7 +371,7 @@ public class ShapeTests
     [Fact]
     public void ClosestPoints()
     {
-        var c0 = (Edge)Edge.MakeCircle(1).Located(Placement.At(new Point3D(0, 2.1, 0)));
+        var c0 = Edge.MakeCircle(1).Located(Placement.At(new Point3D(0, 2.1, 0)));
         var c1 = Edge.MakeCircle(1);
         var closest = c0.ClosestPoints(c1);
         Check.AlmostEqual(c0.PositionAt(0.75), closest.OnThis, 5);
@@ -381,7 +381,7 @@ public class ShapeTests
     [Fact]
     public void DistanceTo()
     {
-        var c0 = (Edge)Edge.MakeCircle(1).Located(Placement.At(new Point3D(0, 2.1, 0)));
+        var c0 = Edge.MakeCircle(1).Located(Placement.At(new Point3D(0, 2.1, 0)));
         var c1 = Edge.MakeCircle(1);
         Check.AlmostEqual(0.1, c0.DistanceTo(c1), 5);
     }

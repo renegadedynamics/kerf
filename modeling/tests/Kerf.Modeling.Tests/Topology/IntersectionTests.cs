@@ -604,7 +604,7 @@ public class IntersectionTests
         Assert.Equal(10, movedAssembly.Bounds().Minimum.X);
         Assert.Equal(0, movedAssembly.Children[0].Bounds().Minimum.X);
 
-        var probe = (Solid)Solid.MakeBox(1, 1, 1).Moved(Placement.At(new Point3D(10, 0, 0)));
+        var probe = Solid.MakeBox(1, 1, 1).Moved(Placement.At(new Point3D(10, 0, 0)));
         Assert.NotEmpty(movedAssembly.Intersect(probe));
         Assert.Empty(movedAssembly.Intersect(Solid.MakeBox(1, 1, 1)));
     }

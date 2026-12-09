@@ -544,7 +544,7 @@ public class Triangle : BaseSketchObject
         if (triangle.Edges().Count != 3)
             throw Failures.Expected(ModelingDiagnostics.ConstructionFailed, $"A side is too short to make: the triangle has {triangle.Edges().Count} edges, not 3.");
         var center = triangle.Vertices().Aggregate(Vector3D.Zero, (sum, v) => sum + v.Point.ToVector()) * (1.0 / 3);
-        return (Face)triangle.Moved(Placement.Translation(-center));
+        return triangle.Moved(Placement.Translation(-center));
     }
 
 #pragma warning disable CS1591 // The triangle's sides, angles (in degrees), edges and vertices, by letter

@@ -33,8 +33,8 @@ public class TopologyDirectTests
     [Fact]
     public void Setting_a_location_replaces_the_one_it_had()
     {
-        Solid moved = ((Solid)Cube().Moved(Placement.At(new Point3D(9, 9, 9))));
-        Solid placed = (Solid)moved.Located(Placement.At(new Point3D(1, 0, 0)));
+        Solid moved = Cube().Moved(Placement.At(new Point3D(9, 9, 9)));
+        Solid placed = moved.Located(Placement.At(new Point3D(1, 0, 0)));
         Check.Near(new Point3D(1, 0, 0), placed.Bounds().Value.Minimum);
         Check.Near(new Point3D(9, 9, 9), moved.Bounds().Value.Minimum);
     }
@@ -219,7 +219,7 @@ public class TopologyDirectTests
     public void Faces_sew_into_a_sheet_and_loose_or_curved_faces_are_refused()
     {
         Face left = Face.MakeRect(2, 2);
-        Face right = ((Face)left.Moved(Placement.At(new Point3D(2, 0, 0))));
+        Face right = left.Moved(Placement.At(new Point3D(2, 0, 0)));
         Shell keeping = Shell.MakeSheet(new List<Face> { left, right });
         Assert.Equal(2, keeping.Faces().Count);
         Assert.Equal(8, keeping.Area, 7);
@@ -227,7 +227,7 @@ public class TopologyDirectTests
         Assert.Single(merged.Faces());
         Assert.Equal(8, merged.Area, 7);
 
-        Face far = ((Face)left.Moved(Placement.At(new Point3D(50, 0, 0))));
+        Face far = left.Moved(Placement.At(new Point3D(50, 0, 0)));
         Assert.Throws<ArgumentException>(() => Shell.MakeSheet(new List<Face> { left, far }));
         Assert.Throws<ArgumentException>(() => Shell.MakeSheet(new List<Face> { Solid.MakeSphere(1).Faces()[0] }));
     }

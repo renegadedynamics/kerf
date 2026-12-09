@@ -126,7 +126,7 @@ public class MalformedInputTests
         ["loft of two equal sections"] = () => Solid.MakeLoft([Wire.MakeRect(1, 1), Wire.MakeRect(1, 1)]),
         ["loft of one section"] = () => Solid.MakeLoft([Wire.MakeRect(1, 1)]),
         ["revolve about an axis through the face"] = () => Solid.Revolve(Face.MakeRect(1, 1), Angle.FromDegrees(360), Axis3D.XAxis),
-        ["revolve by nothing"] = () => Solid.Revolve(((Face)Face.MakeRect(1, 1).Moved(Placement.At(new Point3D(5.0, 0.0, 0.0)))), Angle.FromDegrees(0), Axis3D.YAxis),
+        ["revolve by nothing"] = () => Solid.Revolve(Face.MakeRect(1, 1).Moved(Placement.At(new Point3D(5.0, 0.0, 0.0))), Angle.FromDegrees(0), Axis3D.YAxis),
         ["fillet too large"] = () => Ops.Fillet(Cube, Cube.Edges(), 5),
         ["chamfer too large"] = () => Ops.Chamfer(Cube, Cube.Edges(), 5),
         ["offset through itself"] = () => Ops.Offset(new Box(1, 1, 1), -2),

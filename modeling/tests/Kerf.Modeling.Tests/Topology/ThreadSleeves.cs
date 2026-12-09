@@ -154,7 +154,7 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
 
         Face end = Face.Make(Wire.MakePolygon(profile.Select(p => new Point3D(p.R, 0, centre + p.Z))));
         faces.Add(end);
-        faces.Add(((Face)end.Moved(Placement.Translation(new Vector3D(0, 0, Turns * Lead)))));
+        faces.Add(end.Moved(Placement.Translation(new Vector3D(0, 0, Turns * Lead))));
         return Solid.Make(Shell.Make(faces, 1e-6));
     }
 

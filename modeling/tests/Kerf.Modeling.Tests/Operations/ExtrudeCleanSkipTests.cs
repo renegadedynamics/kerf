@@ -123,7 +123,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             if (mixed.IsEmpty)
                 continue;
             yield return ($"mixed {i}", mixed);
-            yield return ($"mixed {i}, placed", (Face)mixed.Moved(Placement.FromFrame(Frame3D.At(new Point3D(random.NextDouble() * 500, -300, 40), new Vector3D(random.NextDouble() - 0.5, 1, 0), new Vector3D(0.1, 0.2, 1)))));
+            yield return ($"mixed {i}, placed", mixed.Moved(Placement.FromFrame(Frame3D.At(new Point3D(random.NextDouble() * 500, -300, 40), new Vector3D(random.NextDouble() - 0.5, 1, 0), new Vector3D(0.1, 0.2, 1)))));
             if (i % 5 == 0)
                 yield return ($"mixed {i}, mirrored", mixed.Mirrored(Frame3D.YZ));
         }
@@ -213,7 +213,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             double r = 1 + 3 * random.NextDouble();
             var holes = new List<Wire>
             {
-                ((Wire)Wire.MakeCircle(r).Moved(Placement.At(new Point3D(-20, 5 * random.NextDouble(), 0)))),
+                Wire.MakeCircle(r).Moved(Placement.At(new Point3D(-20, 5 * random.NextDouble(), 0))),
                 Wire.MakePolygon([new Point3D(15, -3, 0), new Point3D(19, -3, 0), new Point3D(19, 3, 0), new Point3D(15, 3, 0)]),
             };
             yield return ($"holes {i}", Face.Make(Wire.MakePolygon([new Point3D(-40, -20, 0), new Point3D(40, -20, 0), new Point3D(40, 20, 0), new Point3D(-40, 20, 0)]), holes));
@@ -241,7 +241,7 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             foreach (var face in sketch.Faces())
             {
                 yield return (name, face);
-                yield return (name + ", placed", (Face)face.Moved(Placement.FromFrame(Frame3D.At(new Point3D(100, -200, 50), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)))));
+                yield return (name + ", placed", face.Moved(Placement.FromFrame(Frame3D.At(new Point3D(100, -200, 50), new Vector3D(1, 1, 0), new Vector3D(0, 1, 1)))));
                 yield return (name + ", reversed", (Face)face.AsShape().Reversed());
             }
         }

@@ -165,7 +165,7 @@ public class HoleTests
         foreach (var degrees in new[] { 60.0, 70.0 })
         {
             var location = Tilted(degrees, 0);
-            var cylinder = (Solid)Solid.MakeCylinder(2, 100, Frame3D.At(new Point3D(0, 0, 50), zDirection: new Vector3D(0, 0, -1))).Moved(location);
+            var cylinder = Solid.MakeCylinder(2, 100, Frame3D.At(new Point3D(0, 0, 50), zDirection: new Vector3D(0, 0, -1))).Moved(location);
             var inside = Plate.Intersect(cylinder).Value.Volume;
             Assert.True(inside < 40 * Math.PI / Math.Cos(degrees * Math.PI / 180));
             Cut(CutHole(Plate, [location], 2), 12000 - inside, 1e-6);

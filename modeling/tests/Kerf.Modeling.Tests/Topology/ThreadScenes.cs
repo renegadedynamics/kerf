@@ -86,7 +86,7 @@ internal static class ThreadScenes
 
         Face end = Face.Make(Wire.MakePolygon(profile.Select(p => new Point3D(p.R, 0, first + p.Z))));
         faces.Add(end);
-        faces.Add(((Face)end.Moved(Placement.Translation(new Vector3D(0, 0, turns * Pitch)))));
+        faces.Add(end.Moved(Placement.Translation(new Vector3D(0, 0, turns * Pitch))));
         return Solid.Make(Shell.Make(faces, 1e-6));
     }
 

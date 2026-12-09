@@ -30,7 +30,7 @@ public class ShellTests
     {
         // the lid sits 1e-5 above the box's sides: too far for the default tolerance, within reach of a larger one
         var sorted = Solid.MakeBox(1, 1, 1).Faces().OrderBy(Axis3D.ZAxis);
-        Face[] faces = [.. sorted.Take(sorted.Count - 1), ((Face)sorted.Last().Moved(Placement.Translation(0, 0, 1e-5)))];
+        Face[] faces = [.. sorted.Take(sorted.Count - 1), sorted.Last().Moved(Placement.Translation(0, 0, 1e-5))];
         Assert.Throws<ArgumentException>(() => Shell.Make(faces));
         Assert.Throws<ArgumentException>(() => Shell.Make(faces, tolerance: 1e-6));
         var sewn = Shell.Make(faces, tolerance: 1e-4);

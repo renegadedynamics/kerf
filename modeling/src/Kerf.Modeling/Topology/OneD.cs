@@ -494,7 +494,7 @@ internal static class OneD
             var made = Failures.Get(Edge.FromCurve(spline), () => "edge");
             // The curve is stored without the placement or direction of its edge
             var placed = made.Located(edge.Placement);
-            fitted.Add((Edge)placed.Oriented(edge.Orientation));
+            fitted.Add(placed.Oriented(edge.Orientation));
         }
         // The edges came from the wire with its direction applied, so the new wire winds the same way
         return Wire.Make(fitted);

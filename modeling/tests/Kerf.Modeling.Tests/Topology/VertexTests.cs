@@ -25,7 +25,7 @@ public class VertexTests
     [Fact]
     public void CoordinatesIncludeLocation()
     {
-        var vertex = (Vertex)Vertex.Make(1, 0, 0).Moved(Placement.At(new Point3D(1, 2, 3)));
+        var vertex = Vertex.Make(1, 0, 0).Moved(Placement.At(new Point3D(1, 2, 3)));
         Assert.Equal((2.0, 2.0, 3.0), (vertex.X, vertex.Y, vertex.Z));
     }
 

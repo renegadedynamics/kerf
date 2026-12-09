@@ -29,7 +29,7 @@ public class PairDistanceTests
         n /= n.Magnitude;
         if (vase.IsInside(at.Translated(n * 0.002)))
             n = -n;
-        return ((Solid)Solid.MakeSphere(r).Moved(Placement.At(at.Translated(n * (gap + r)))));
+        return Solid.MakeSphere(r).Moved(Placement.At(at.Translated(n * (gap + r))));
     }
 
     private static void AssertDistance(Shape a, Shape b, double expected, double tolerance = 1e-9)

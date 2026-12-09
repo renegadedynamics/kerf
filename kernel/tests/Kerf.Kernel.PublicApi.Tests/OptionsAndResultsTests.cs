@@ -48,7 +48,7 @@ public class OptionsAndResultsTests
     public void A_Boolean_gives_the_same_answer_under_its_options()
     {
         Solid a = Box();
-        Solid b = Box().Moved(new Placement(Transform3D.Translation(new Vector3D(5, 0, 0)))).As<Solid>();
+        Solid b = Box().Moved(new Placement(Transform3D.Translation(new Vector3D(5, 0, 0))));
         double plain = a.Fuse(b).Value.Shape.IntegrateVolume().Value;
         var options = new BooleanOptions { CheckInsideOutInputs = false, Parallel = true, UseOrientedBoxes = true };
         Assert.True(options.Parallel && options.UseOrientedBoxes && !options.CheckInsideOutInputs);

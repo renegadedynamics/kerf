@@ -20,7 +20,7 @@ public class ShapeLawsTests
     private static CompositeSolid MakeCompSolid()
     {
         Solid a = Box();
-        Solid b = (Solid)a.Moved(new Placement(Transform3D.Translation(new Vector3D(20, 0, 0))));
+        Solid b = a.Moved(new Placement(Transform3D.Translation(new Vector3D(20, 0, 0))));
         return CompositeSolid.Create([a, b]);
     }
 

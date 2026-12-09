@@ -143,7 +143,7 @@ public class BooleanVolumeTests
     {
         var box = Solid.MakeBox(10, 10, 10);
         var inside = Solid.MakeBox(2, 2, 2);
-        var apart = (Solid)Solid.MakeBox(10, 10, 10).Moved(Placement.At(new Point3D(100, 0, 0)));
+        var apart = Solid.MakeBox(10, 10, 10).Moved(Placement.At(new Point3D(100, 0, 0)));
         Assert.Equal(8, box.Intersect((Shape)inside).Sum(s => s.Volume), 6);
         Assert.Equal(1000, box.Cut(apart).Volume, 6);
         Assert.Equal(2000, box.Fuse(apart).Volume, 6);

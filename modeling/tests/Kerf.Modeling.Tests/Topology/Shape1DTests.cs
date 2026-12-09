@@ -352,7 +352,7 @@ public class Shape1DTests
     public void Project()
     {
         var target = Face.MakeRect(10, 10, Frame3D.XY.Rotated(Angle.FromDegrees(0), Angle.FromDegrees(45), Angle.FromDegrees(0)));
-        var circle = (Edge)Edge.MakeCircle(1).Located(Placement.At(new Point3D(0, 0, 10)));
+        var circle = Edge.MakeCircle(1).Located(Placement.At(new Point3D(0, 0, 10)));
         var ellipse = circle.Project(target, new Vector3D(0, 0, -1))[0];
         var bbox = ellipse.BoxWithWarnings();
         Check.AlmostEqual(new Point3D(-1, -1, -1), bbox.Minimum, 5);
@@ -365,7 +365,7 @@ public class Shape1DTests
     public void Project2()
     {
         var target = Solid.MakeCylinder(1, 10, Frame3D.At(new Point3D(0, 0, -5))).Faces().WhereNot(GeometryKind.Plane)[0];
-        var square = (Wire)Wire.MakeRect(1, 1, Frame3D.YZ).Located(Placement.At(new Point3D(10, 0, 0)));
+        var square = Wire.MakeRect(1, 1, Frame3D.YZ).Located(Placement.At(new Point3D(10, 0, 0)));
         var projections = square.Project(target, direction: new Vector3D(-1, 0, 0), closest: false);
         Assert.Equal(2, projections.Count);
     }

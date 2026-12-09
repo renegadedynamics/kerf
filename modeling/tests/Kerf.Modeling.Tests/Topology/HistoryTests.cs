@@ -170,7 +170,7 @@ public class ShapeHistoryTests
         using var log = HistoryLog.Open();
         var initial = Placement.Translation(3, -5, 7) * Placement.Rotation(Angle.FromDegrees(11), Angle.FromDegrees(23), Angle.FromDegrees(37));
         Placement[] motions = [Placement.Translation(13, -7, 5), Placement.Rotation(Angle.FromDegrees(17), Angle.FromDegrees(31), Angle.FromDegrees(-23)), Placement.Translation(-4, 8, 2) * Placement.Rotation(Angle.FromDegrees(-29), Angle.FromDegrees(7), Angle.FromDegrees(41))];
-        Solid[] startingShapes = [_box, _box, ((Solid)_box.Moved(initial))];
+        Solid[] startingShapes = [_box, _box, _box.Moved(initial)];
 
         foreach (var (before, motion) in startingShapes.Zip(motions))
         {
