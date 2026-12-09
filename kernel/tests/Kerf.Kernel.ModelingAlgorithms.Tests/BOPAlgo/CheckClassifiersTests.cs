@@ -12,7 +12,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// <summary>
 /// A Boolean check's classifiers share their faces' intersectors (decision 47001), and its proofs one 2D classifier a face
 /// (decision 47002): each point gets what classifiers of their own give it, in any order, each face's are made once in a check,
-/// and they're used on one thread at a time.
+/// and they're used one thread at a time, under a lock, or another thread is given a 2D classifier of its own.
 /// </summary>
 public class CheckClassifiersTests
 {
@@ -180,41 +180,60 @@ public class CheckClassifiersTests
         Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out u0, out u1, out v0, out v1);
 
     [Fact]
-    public void Shared_intersectors_used_on_a_second_thread_at_once_throw()
+    public void Shared_intersectors_on_several_threads_give_each_point_what_their_own_give()
     {
+        // Four threads classify in the plate and its result at once, with classifiers sharing one set, each point under the
+        // set's lock as the check's classifiers take it: a thread waits for another, and gets the answer a new classifier gives
+        (Shape plate, _, Shape result) = Cut();
         var intersectors = new FaceIntersectors();
-        using (intersectors.Use())
+        Shape[] shapes = [plate, result];
+        SolidClassifier[] sharing = [.. shapes.Select(s => new SolidClassifier(s, intersectors))];
+        List<Point3D> points = Points();
+        var expected = points.Select(p => shapes.Select(s => Fresh(s, p)).ToArray()).ToList();
+        var got = new Containment[points.Count][];
+        Parallel.For(0, points.Count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, k =>
         {
-            // The same thread again is one use inside another
-            using (intersectors.Use())
+            var states = new Containment[shapes.Length];
+            for (int s = 0; s < shapes.Length; s++)
             {
+                lock (intersectors.Gate)
+                {
+                    states[s] = Asked(sharing[s], points[k]);
+                }
             }
-            Exception? other = null;
-            var thread = new Thread(() => other = Record.Exception(() => intersectors.Use().Dispose()));
-            thread.Start();
-            thread.Join();
-            Assert.IsType<InvalidOperationException>(other);
+            got[k] = states;
+        });
+        for (int k = 0; k < points.Count; k++)
+        {
+            Assert.Equal(expected[k], got[k]);
         }
-        // Once the first is done with them, another thread may use them
-        Exception? after = null;
-        var later = new Thread(() => after = Record.Exception(() => intersectors.Use().Dispose()));
-        later.Start();
-        later.Join();
-        Assert.Null(after);
     }
 
     [Fact]
-    public void A_checks_2D_classifiers_asked_on_another_thread_throw()
+    public void A_checks_2D_classifiers_asked_on_another_thread_give_the_same_answers()
     {
+        // Another thread is given a classifier of its own, unshared, which answers each point as the check's does
         (Shape plate, _, _) = Cut();
         var classifiers = new BooleanVolumes.FaceClassifiers();
-        Face face = plate.AllFaces()[0];
-        classifiers.Of(face);
-        Exception? other = null;
-        var thread = new Thread(() => other = Record.Exception(() => classifiers.Of(face)));
-        thread.Start();
-        thread.Join();
-        Assert.IsType<InvalidOperationException>(other);
+        foreach (Face face in plate.AllFaces())
+        {
+            FaceClassifier2D mine = classifiers.Of(face);
+            FaceClassifier2D? theirs = null;
+            var thread = new Thread(() => theirs = classifiers.Of(face));
+            thread.Start();
+            thread.Join();
+            Assert.NotNull(theirs);
+            Assert.NotSame(mine, theirs);
+            BrepToolsBounds(face, out double u0, out double u1, out double v0, out double v1);
+            for (int i = -1; i <= 11; i++)
+            {
+                for (int j = -1; j <= 11; j++)
+                {
+                    var uv = new Point2D(u0 + (u1 - u0) * i / 10, v0 + (v1 - v0) * j / 10);
+                    Assert.Equal(mine.Perform(uv), theirs!.Perform(uv));
+                }
+            }
+        }
     }
 
     [Fact]
@@ -232,6 +251,7 @@ public class CheckClassifiersTests
             // A wrong result: the plate itself for the cut
             (BooleanKind.Cut, plate),
         };
+        int inParallel = 0;
         foreach ((BooleanKind rule, Shape result) in cases)
         {
             string? serial, parallel;
@@ -241,9 +261,13 @@ public class CheckClassifiersTests
             }
             using (ParallelVolumes.Use())
             {
+                BooleanVolumes.s_proofsInParallel = 0;
                 parallel = BooleanVolumes.Check(rule, [plate], [tool], result)?.Message;
+                inParallel += BooleanVolumes.s_proofsInParallel;
             }
             Assert.Equal(serial, parallel);
         }
+        // The proof did run on its workers, unless this machine runs serially
+        Assert.True(Kerf.Engine.Foundation.OsdParallel.IsSerial || inParallel > 0, "no proof ran in parallel");
     }
 }

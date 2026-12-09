@@ -1971,7 +1971,8 @@ public static class BooleanVolumes
     // tolerance alone, and what one point leaves in it is set afresh by the next (FaceClassifier2D: its polygons are read only,
     // its face explorer's probing restarts on every point and its bounds are the face's), so each point gets what a new one
     // would. Held by the check and dropped with it, nothing kept after (the owner's ruling for the bottle lane). One thread's:
-    // the check asks its 2D classifiers on its own thread, and another thread's asking throws
+    // the check asks its 2D classifiers on its own thread, and another thread asking is given a new one of its own, unshared,
+    // which answers as the shared one would
     internal sealed class FaceClassifiers
     {
         private readonly Dictionary<Shape, FaceClassifier2D> _byFace = new(EqualityComparer<Shape>.Default);
@@ -1988,7 +1989,7 @@ public static class BooleanVolumes
         {
             if (Environment.CurrentManagedThreadId != _thread)
             {
-                throw new InvalidOperationException("A check's 2D classifiers were asked on another thread.");
+                return new FaceClassifier2D(face, Tolerances.Linear);
             }
             if (_byFace.TryGetValue(face, out FaceClassifier2D? kept))
             {
@@ -2209,11 +2210,13 @@ public static class BooleanVolumes
 
         public BoundingBox Box => _box ??= shape.Bounds(optimal: false);
 
-        // On one thread at a time with every classifier sharing its intersectors (decision 47001), which throws otherwise
+        // Under the lock of the intersectors it shares with the check's other classifiers (decision 47001): one point at a time
         public Containment StateOf(in Point3D point)
         {
-            using FaceIntersectors.InUse use = intersectors.Use();
-            return BooleanVolumes.StateOf(_classifier ??= new SolidClassifier(shape, intersectors), point);
+            lock (intersectors.Gate)
+            {
+                return BooleanVolumes.StateOf(_classifier ??= new SolidClassifier(shape, intersectors), point);
+            }
         }
 
         public bool Inside(in Point3D point) => StateOf(point) == Containment.In;

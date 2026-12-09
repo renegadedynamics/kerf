@@ -21,8 +21,9 @@ namespace Kerf.Engine.Classification;
 /// point it classifies, so an explorer given one from here gives each point what one of its own would.
 /// </para>
 /// <para>
-/// Threads: none of this is safe on two threads at once, and nothing here locks. The explorers sharing a set must be used on
-/// one thread at a time: their owner says when it uses them (<see cref="Use"/>), and two threads at once throw. The set is
+/// Threads: none of this is safe on two threads at once, so the explorers sharing a set are used under its lock
+/// (<see cref="Gate"/>, a plain object, decision 2476), taken by their owner round each point it classifies: a second thread
+/// waits for the first, and as each point's answer doesn't depend on what came before it, waiting changes no answer. The set is
 /// held by its owner alone and dropped with it: nothing is kept past that (the owner's ruling for the bottle lane, that a face's
 /// classifiers live only as long as one check).
 /// </para>
@@ -32,9 +33,8 @@ internal sealed class FaceIntersectors
     // IsEqual: the same TShape, placement and orientation
     private readonly Dictionary<Shape, CurveSurfaceIntersector> _byFace = new(EqualityComparer<Shape>.Default);
 
-    // The thread using the set (0 for none) and how deeply it is in its uses
-    private int _user;
-    private int _depth;
+    /// <summary>The lock its explorers are used under, one point at a time (a plain object, never a Lock: decision 2476).</summary>
+    internal object Gate { get; } = new();
 
     /// <summary>The intersectors made, and those given again, on this thread, for the tests.</summary>
     [ThreadStatic]
@@ -52,36 +52,8 @@ internal sealed class FaceIntersectors
             return kept;
         }
         s_made++;
-        var made = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
+        CurveSurfaceIntersector made = SolidExplorer.NewIntersector(face);
         _byFace[face] = made;
         return made;
-    }
-
-    /// <summary>
-    /// Marks the set used on this thread until the result is disposed: another thread using it meanwhile is a fault, and
-    /// throws, as its intersectors' crossings would be mixed.
-    /// </summary>
-    internal InUse Use()
-    {
-        int me = Environment.CurrentManagedThreadId;
-        int was = System.Threading.Interlocked.CompareExchange(ref _user, me, 0);
-        if (was != 0 && was != me)
-        {
-            throw new InvalidOperationException("A check's shared face intersectors were used on two threads at once.");
-        }
-        _depth++;
-        return new InUse(this);
-    }
-
-    /// <summary>The end of a use (<see cref="Use"/>).</summary>
-    internal readonly struct InUse(FaceIntersectors set) : IDisposable
-    {
-        public void Dispose()
-        {
-            if (--set._depth == 0)
-            {
-                System.Threading.Volatile.Write(ref set._user, 0);
-            }
-        }
     }
 }
