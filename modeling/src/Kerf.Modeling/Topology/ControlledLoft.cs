@@ -381,9 +381,11 @@ internal static partial class ControlledLoft
                 foreach (var (u, _) in union)
                     if (curve.Knots[i] != u && Math.Abs(curve.Knots[i] - u) <= 1e-10)
                         curve.Knots[i] = u;
+            var inserted = new List<double>();
             foreach (var (u, times) in union)
                 for (int n = curve.Multiplicity(u); n < times; n++)
-                    curve.InsertKnot(u);
+                    inserted.Add(u);
+            curve.InsertKnots(inserted);
         }
     }
 
@@ -755,18 +757,17 @@ internal static partial class ControlledLoft
                     $"Section {s + 1}'s tangent end couldn't follow its faces within {AngularTolerance:G1} rad: it strays {worst:G3} rad."),
                     [("largest", worst), ("tolerance", AngularTolerance)], section.Given);
             // Every span halved, in every section's curve of the column alike, and any derivative already made with it
-            foreach (var u in values.Zip(values.Skip(1), (x, y) => (x + y) / 2).ToList())
+            // (each curve given all the halves in turn, as one insertion after another, alike to the bit)
+            var halves = values.Zip(values.Skip(1), (x, y) => (x + y) / 2).ToList();
+            for (int t = 0; t < column.Curves.Length; t++)
             {
-                for (int t = 0; t < column.Curves.Length; t++)
+                var before = column.Curves[t].Knots;
+                column.Curves[t].InsertKnots(halves);
+                if (column.Derivatives[t] is { } made && t != s)
                 {
-                    var before = column.Curves[t].Knots;
-                    column.Curves[t].InsertKnot(u);
-                    if (column.Derivatives[t] is { } made && t != s)
-                    {
-                        var carried = new HCurve(column.Curves[t].Degree, before, made);
-                        carried.InsertKnot(u);
-                        column.Derivatives[t] = carried.Poles;
-                    }
+                    var carried = new HCurve(column.Curves[t].Degree, before, made);
+                    carried.InsertKnots(halves);
+                    column.Derivatives[t] = carried.Poles;
                 }
             }
         }

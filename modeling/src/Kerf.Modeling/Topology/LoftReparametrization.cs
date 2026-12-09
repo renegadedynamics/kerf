@@ -126,9 +126,11 @@ internal static class LoftComposition
         // The curve as Bézier pieces, every inner knot raised to the degree
         var (values, multiplicities) = LoftBasis.DistinctKnots(curve.Knots);
         var bezier = new HCurve(p, [.. curve.Knots], [.. curve.Poles.Select(h => Shift(h, -1))]);
+        var inner = new List<double>();
         for (int i = 1; i + 1 < values.Length; i++)
             for (int m = multiplicities[i]; m < p; m++)
-                bezier.InsertKnot(values[i]);
+                inner.Add(values[i]);
+        bezier.InsertKnots(inner);
 
         // The breaks in u: the map's inner knots (C2), and where the map reaches each of the curve's inner knots (C^(p−m));
         // one within 1e-12 of another is that one, carrying the lesser continuity
@@ -211,9 +213,11 @@ internal static class LoftComposition
         var composed = new HCurve(n, [.. knots], placed);
 
         // The bound: the composed B-spline's own Bézier pieces against those composed directly
+        var raised = new List<double>();
         foreach (var (u, continuity) in breaks)
             for (int m = Math.Clamp(n - continuity, 1, n); m < n; m++)
-                check.InsertKnot(u);
+                raised.Add(u);
+        check.InsertKnots(raised);
         double bound = 0;
         for (int j = 0; j < pieces.Length; j++)
         {
