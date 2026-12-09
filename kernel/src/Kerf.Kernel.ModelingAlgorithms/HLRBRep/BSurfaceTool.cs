@@ -210,8 +210,9 @@ internal static class BSurfaceTool
         {
             double uf = FirstUParameter(s);
             double ul = LastUParameter(s);
-            // Upstream 8f817f5da5 (#1640; decision 59002): the share of the range, at most all of it
-            n = (int)(nbs * Math.Min(1.0, (u2 - u1) / (ul - uf)));
+            // Upstream 8f817f5da5 (#1640; decision 59002): the share of the range, at most all of it (as std::min, a
+            // 0/0 share is all of it: Standard.Min, not Math.Min)
+            n = (int)(nbs * global::Kerf.Engine.Foundation.Standard.Min(1.0, (u2 - u1) / (ul - uf)));
             if (n < 5)
             {
                 n = 5;
@@ -229,8 +230,9 @@ internal static class BSurfaceTool
         {
             double vf = FirstVParameter(s);
             double vl = LastVParameter(s);
-            // Upstream 8f817f5da5 (#1640; decision 59002): the share of the range, at most all of it
-            n = (int)(nbs * Math.Min(1.0, (v2 - v1) / (vl - vf)));
+            // Upstream 8f817f5da5 (#1640; decision 59002): the share of the range, at most all of it (as std::min, a
+            // 0/0 share is all of it: Standard.Min, not Math.Min)
+            n = (int)(nbs * global::Kerf.Engine.Foundation.Standard.Min(1.0, (v2 - v1) / (vl - vf)));
             if (n < 5)
             {
                 n = 5;
