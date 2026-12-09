@@ -888,7 +888,15 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   which can take a minute on smooth parts. The message counts the gaps and says whether that closed them. A face crossed
   almost tangentially, as a thin band grazing a curved face, is the usual cause; moving it clear, or overlapping it
   decisively, avoids it. It's in `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from the
-  others.
+  others. Its value `exact` says without the words whether the result can be trusted as fully as a Boolean that was
+  never made again (kernel decision 64001): 1 where one of those ways is the result and its faces have no gap at all,
+  0 where the first result stands or gaps remain. It also carries `gaps` (the first result's), `input-gaps` and
+  `gaps-left` (the result's):
+
+  ```csharp
+  bool exact = diagnostic.Code == BooleanDiagnostics.MadeAgainClosed
+      && diagnostic.TryGetValue("exact", out double e) && e == 1;
+  ```
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
   faces then bound no definite solid, and its volume depends on where it's measured from. It's made again first, as
   above, and fails with `kerf.invalid-result` only if nothing closes it; `TryGetInvalid` gives what was made. This is
