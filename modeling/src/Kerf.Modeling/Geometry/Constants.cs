@@ -16,7 +16,22 @@ public static class Constants
     /// <c>Axis3D.IsParallel</c>, <c>IsNormal</c>, <c>IsOpposite</c> and <c>IsCoaxial</c>, which take theirs explicitly.</summary>
     public static Angle AngularTolerance { get; } = Angle.FromDegrees(1e-5);
 
-    /// <summary>Decimal places geometry is rounded to for equality and hashing (5).</summary>
+    /// <summary>
+    /// How far apart two points, or two vectors, may be for <c>IsNear</c> when no tolerance is given: 1e-5 (model units),
+    /// the reach of the five-decimal-place rounding <c>IsNear</c> was before 0.11 (decision 53001), so what was near stays
+    /// near. Positions and offsets compare by distance; directions by <see cref="NearAngularTolerance"/>.
+    /// </summary>
+    public const double NearTolerance = 1e-5;
+
+    /// <summary>
+    /// How far apart two directions may turn for <c>IsNear</c> when no tolerance is given: 1e-5 radians (about
+    /// 5.7e-4°), the angle that moves a unit direction's tip by <see cref="NearTolerance"/>, so a direction and its unit
+    /// vector are near alike (decision 53001). It is looser than <see cref="AngularTolerance"/>, the parallel tests'.
+    /// </summary>
+    public static Angle NearAngularTolerance { get; } = Angle.FromRadians(1e-5);
+
+    /// <summary>Decimal places the rounded comparers (<c>PointComparer.Rounded</c>, <c>PlacementComparer.Rounded</c>)
+    /// round to (5).</summary>
     internal const int KeyDigits = ToleranceDigits - 1;
 
     internal const double DegToRad = Math.PI / 180.0;

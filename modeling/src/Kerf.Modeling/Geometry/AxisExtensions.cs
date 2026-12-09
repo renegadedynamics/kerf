@@ -5,8 +5,8 @@ namespace Kerf.Modeling;
 /// merged into it). The kernel's own tests (<c>IsParallel</c>, <c>IsCoaxial</c>, …) take their tolerances explicitly:
 /// <see cref="Constants.AngularTolerance"/> is the 1e-5° the layer took when none was given.
 /// </summary>
-/// <remarks><c>==</c> on axes is exact; <see cref="IsNear"/> is the layer's equality, origin and direction rounded to
-/// five decimal places.</remarks>
+/// <remarks><c>==</c> on axes is exact; <see cref="IsNear"/> is a tolerance test, origins within a distance and directions
+/// within an angle (decision 53001), not an equality: it can't key a set.</remarks>
 public static class AxisExtensions
 {
     extension(Axis3D)
@@ -125,10 +125,15 @@ public static class AxisExtensions
             return z.IsNear(axis.Direction) ? placement : placement.Origin;
         }
 
-        /// <summary>True if the two are the same to five decimal places, in origin and direction: the modeling layer's
-        /// equality of axes (<c>==</c> is exact).</summary>
-        public bool IsNear(Axis3D other) => axis.Key == other.Key;
-
-        internal ((double, double, double), (double, double, double)) Key => (axis.Origin.Key, axis.Direction.Key);
+        /// <summary>
+        /// True if the origins are at most <paramref name="linearTolerance"/> apart (<see cref="Constants.NearTolerance"/>,
+        /// 1e-5, by default) and the directions turn by at most <paramref name="angularTolerance"/> (null, the default, for
+        /// <see cref="Constants.NearAngularTolerance"/>, 1e-5 radians), as <c>Point3D.IsNear</c> and
+        /// <c>Direction3D.IsNear</c>: the same axis, nearly, origin and sense included (<c>==</c> is exact; the kernel's
+        /// <c>IsCoaxial</c> compares the lines). A tolerance test, not an equality: don't key a set by it.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">A tolerance is negative, or NaN.</exception>
+        public bool IsNear(Axis3D other, double linearTolerance = Constants.NearTolerance, Angle? angularTolerance = null) =>
+            axis.Origin.IsNear(other.Origin, linearTolerance) & axis.Direction.IsNear(other.Direction, angularTolerance);
     }
 }

@@ -75,7 +75,7 @@ public class VectorTests
     [Fact]
     public void Equality()
     {
-        // The layer's tolerance has a name; the kernel's equality is exact
+        // The layer's tolerance has a name (Constants.NearTolerance, 1e-5); the kernel's equality is exact
         var a = new Point3D(1, 2, 3);
         Assert.True(a.IsNear(new Point3D(1, 2, 3)));
         Assert.True(a.IsNear(new Point3D(1, 2, 3.000001)));
@@ -89,12 +89,15 @@ public class VectorTests
     [Fact]
     public void EqualVectorsHashAlike()
     {
-        // Equality and hashing agree, so sets work
+        // The rounded comparer's equality and hashing agree, so sets work; IsNear is the distance, 1e-5 by default
         var a = new Point3D(1, 2, 3);
         for (int i = 1; i < 8; i++)
         {
             var v = new Point3D(a.X + 1.0 / Math.Pow(10, i), a.Y, a.Z);
-            Assert.Equal(v.IsNear(a) ? 1 : 2, new HashSet<Point3D>(PointComparer.Near) { a, v }.Count);
+            bool same = PointComparer.Rounded.Equals(a, v);
+            Assert.Equal(same ? 1 : 2, new HashSet<Point3D>(PointComparer.Rounded) { a, v }.Count);
+            if (i != 5)   // 1 + 1e-5 is a hair more than 1e-5 from 1
+                Assert.Equal(i > 5, v.IsNear(a));
         }
     }
 
@@ -164,7 +167,7 @@ public class VectorTests
     public void Hash()
     {
         Point3D[] vectors = [new(1, 2, 3), new(4, 5, 6), new(7, 8, 9), new(1, 2, 3)];
-        Assert.Equal(3, vectors.ToHashSet(PointComparer.Near).Count);
+        Assert.Equal(3, vectors.ToHashSet(PointComparer.Rounded).Count);
     }
 
     [Fact]

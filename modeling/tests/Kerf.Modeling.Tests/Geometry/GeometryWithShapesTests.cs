@@ -449,7 +449,7 @@ public class OrientedBoundBoxWithShapesTests
         {
             corners = Edge.MakeLine(new Point3D(0, 0, 0), end).OrientedBounds().Value.DistinctCorners;
             Assert.Equal(2, corners.Count);
-            Assert.Contains(end, corners, PointComparer.Near);
+            Assert.Contains(corners, c => c.IsNear(end));
         }
     }
 

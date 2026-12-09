@@ -336,42 +336,49 @@ public sealed class Selector : IEquatable<Selector>
         public override string ToString() => $"NotParallelTo({Name(Axis)}{Named("tolerance", Tolerance, AngleTolerance)})";
     }
 
-    /// <summary>The faces, wires and edges parallel to a plane within <paramref name="Tolerance"/>: <c>ParallelTo(Frame3D.XY)</c>.</summary>
-    public sealed record ParallelToPlane(Frame3D Frame, Angle Tolerance) : Stage
+    /// <summary>
+    /// The faces, wires and edges parallel to a plane within <paramref name="Tolerance"/>, an angle, an edge lying in a
+    /// plane to within <paramref name="PlanarTolerance"/>, a distance (decision 53003): <c>ParallelTo(Frame3D.XY)</c>. Text
+    /// written before 0.11, with no <c>planarTolerance</c>, reads as the default; its tolerance, a number of degrees, is
+    /// the same angle, but an edge is now judged by it (see <c>ShapeSelection.ParallelTo(Frame3D, Angle?, double)</c>).
+    /// </summary>
+    public sealed record ParallelToPlane(Frame3D Frame, Angle Tolerance, double PlanarTolerance = Constants.Tolerance) : Stage
     {
         /// <summary>The plane: the frame given, at its origin with its normal, its X direction the kernel's for that normal
         /// (<c>Frame3D.At(origin, zDirection: normal)</c>), so that its text reads back to it exactly; a preset is kept as
         /// it is (decision 45009). Only the normal counts in the selection.</summary>
         public Frame3D Frame { get; } = Normal(Frame);
 
-        /// <summary>Within the default tolerance, 1e-5°.</summary>
+        /// <summary>Within the default tolerances, 1e-5° and 1e-6 (<see cref="Constants.Tolerance"/>).</summary>
         public ParallelToPlane(Frame3D frame) : this(frame, AngleTolerance)
         {
         }
 
-        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Frame, Tolerance);
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Frame, Tolerance, PlanarTolerance);
 
         /// <inheritdoc/>
-        public override string ToString() => $"ParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)})";
+        public override string ToString() =>
+            $"ParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)}{Named("planarTolerance", PlanarTolerance, Constants.Tolerance)})";
     }
 
     /// <summary>The shapes <see cref="ParallelToPlane"/> leaves out: <c>NotParallelTo(Frame3D.XY)</c>.</summary>
-    public sealed record NotParallelToPlane(Frame3D Frame, Angle Tolerance) : Stage
+    public sealed record NotParallelToPlane(Frame3D Frame, Angle Tolerance, double PlanarTolerance = Constants.Tolerance) : Stage
     {
         /// <summary>The plane: the frame given, at its origin with its normal, its X direction the kernel's for that normal
         /// (<c>Frame3D.At(origin, zDirection: normal)</c>), so that its text reads back to it exactly; a preset is kept as
         /// it is (decision 45009). Only the normal counts in the selection.</summary>
         public Frame3D Frame { get; } = Normal(Frame);
 
-        /// <summary>Within the default tolerance, 1e-5°.</summary>
+        /// <summary>Within the default tolerances, 1e-5° and 1e-6 (<see cref="Constants.Tolerance"/>).</summary>
         public NotParallelToPlane(Frame3D frame) : this(frame, AngleTolerance)
         {
         }
 
-        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.NotParallelTo(Frame, Tolerance);
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.NotParallelTo(Frame, Tolerance, PlanarTolerance);
 
         /// <inheritdoc/>
-        public override string ToString() => $"NotParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)})";
+        public override string ToString() =>
+            $"NotParallelTo({Name(Frame)}{Named("tolerance", Tolerance, AngleTolerance)}{Named("planarTolerance", PlanarTolerance, Constants.Tolerance)})";
     }
 
     /// <summary>

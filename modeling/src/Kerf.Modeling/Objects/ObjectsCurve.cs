@@ -277,7 +277,7 @@ public class Airfoil : BaseWireObject
         // The upper and lower surfaces
         var upper = Enumerable.Range(0, n).Select(i => new Point3D(x[i] - yt[i] * Math.Sin(theta[i]), yc[i] + yt[i] * Math.Cos(theta[i]), 0));
         var lower = Enumerable.Range(0, n).Select(i => new Point3D(x[i] + yt[i] * Math.Sin(theta[i]), yc[i] - yt[i] * Math.Cos(theta[i]), 0));
-        List<Point3D> unique = [.. upper.Reverse().Concat(lower).Distinct(PointComparer.Near)];
+        List<Point3D> unique = [.. upper.Reverse().Concat(lower).Distinct(PointComparer.Rounded)];
         var surface = Edge.MakeSpline(unique, periodic: !finiteTE);
         return (finiteTE ? Wire.Make([surface, Edge.MakeLine(surface.PositionAt(0), surface.PositionAt(1))]) : Wire.Make([surface]), camberPoints);
     }

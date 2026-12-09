@@ -1,8 +1,9 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// Rounded keys that geometry equality and hashing compare, so values equal to within
-/// <see cref="Constants.KeyDigits"/> decimal places are equal and hash alike.
+/// Rounded keys that <c>PointComparer.Rounded</c> and <c>PlacementComparer.Rounded</c> compare and hash, so values that
+/// round alike to <see cref="Constants.KeyDigits"/> decimal places are equal and hash alike (not <c>IsNear</c>, a
+/// tolerance test).
 /// </summary>
 internal static class GeomKey
 {
