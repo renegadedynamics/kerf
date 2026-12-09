@@ -204,7 +204,7 @@ public class BRepLibMeshTests
             }
             for (int i = 1; i <= aNew.NodeCount; i++)
             {
-                Assert.True(aNew.Normal(i).IsEqual(aN, Angle.FromRadians(1e-6))); // the box's faces are at right angles: nothing is smoothed
+                Assert.True(aNew.Normal(i).IsNear(aN, Angle.FromRadians(1e-6))); // the box's faces are at right angles: nothing is smoothed
             }
         }
         // normals present: nothing to do
@@ -227,15 +227,15 @@ public class BRepLibMeshTests
         // nodes 3, 4 of the first face are (1, 1, 0), (0, 1, 0); nodes 1, 2 of the second
         foreach ((Triangulation aT, int aNode) in new[] { (aT1, 3), (aT1, 4), (aT2, 1), (aT2, 2) })
         {
-            Assert.True(aT.Normal(aNode).IsEqual(anAverage, Angle.FromRadians(1e-6)));
+            Assert.True(aT.Normal(aNode).IsNear(anAverage, Angle.FromRadians(1e-6)));
         }
-        Assert.True(aT1.Normal(1).IsEqual(new Direction3D(aN1), Angle.FromRadians(1e-6)));
-        Assert.True(aT2.Normal(3).IsEqual(new Direction3D(aN2), Angle.FromRadians(1e-6)));
+        Assert.True(aT1.Normal(1).IsNear(new Direction3D(aN1), Angle.FromRadians(1e-6)));
+        Assert.True(aT2.Normal(3).IsNear(new Direction3D(aN2), Angle.FromRadians(1e-6)));
 
         // a smaller angular tolerance: the normals are only computed
         Shape aCopy2 = BrepTools.CopyForWrite(aRoof, out _);
         Assert.True(BrepLibrary.EnsureNormalConsistency(aCopy2, 0.01));
-        Assert.True(Triangulation(BRepGPropTestShapes.Faces(aCopy2)[0]).Normal(3).IsEqual(new Direction3D(aN1), Angle.FromRadians(1e-6)));
+        Assert.True(Triangulation(BRepGPropTestShapes.Faces(aCopy2)[0]).Normal(3).IsNear(new Direction3D(aN1), Angle.FromRadians(1e-6)));
     }
 
     [Fact]
@@ -252,7 +252,7 @@ public class BRepLibMeshTests
         Direction3D aN = ((PlaneSurface)Tool.Surface(aF)!).Plane.Axis.Direction;
         for (int i = 1; i <= aWithNormals.NodeCount; i++)
         {
-            Assert.True(aWithNormals.Normal(i).IsEqual(aN, Angle.FromRadians(1e-6)));
+            Assert.True(aWithNormals.Normal(i).IsNear(aN, Angle.FromRadians(1e-6)));
         }
         Assert.Same(aWithNormals, ToolTriangulatedShape.NormalsComputed(aF, aWithNormals));
         Assert.Null(ToolTriangulatedShape.NormalsComputed(aF, null));
@@ -282,7 +282,7 @@ public class BRepLibMeshTests
         ToolTriangulatedShape.ComputeNormals(aF, aT);
         global::Kerf.Engine.Geometry.Xyz v1 = aT.Node(2).Coord() - aT.Node(1).Coord();
         global::Kerf.Engine.Geometry.Xyz v2 = aT.Node(3).Coord() - aT.Node(2).Coord();
-        Assert.True(aT.Normal(1).IsEqual(new Direction3D(v1 ^ v2), Angle.FromRadians(1e-6)));
+        Assert.True(aT.Normal(1).IsNear(new Direction3D(v1 ^ v2), Angle.FromRadians(1e-6)));
     }
 
     private sealed class Collector : PointCloudShape

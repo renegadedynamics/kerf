@@ -174,7 +174,7 @@ public class ShapeConstructTests
         LineCurve3D aLine = new(new Point3D(0, 0, 0), new Direction3D(1, 0, 0));
         Curve3D aMoved = aSCC.CurveAdjusted(aLine, new Point3D(0, 1, 0), new Point3D(1, 2, 0), out isDone);
         Assert.True(isDone);
-        Assert.True(((LineCurve3D)aMoved).Line.Direction.IsEqual(new Direction3D(1, 1, 0), Angle.FromRadians(1e-12)));
+        Assert.True(((LineCurve3D)aMoved).Line.Direction.IsNear(new Direction3D(1, 1, 0), Angle.FromRadians(1e-12)));
 
         // a circle can't be adjusted: the curve itself comes back
         CircleCurve3D aCircle = new(new Frame3D(), 1);

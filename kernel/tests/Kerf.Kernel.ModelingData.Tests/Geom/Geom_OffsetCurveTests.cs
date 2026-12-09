@@ -30,7 +30,7 @@ public class Geom_OffsetCurve_Test
 
         // Verify basic properties are identical
         Assert.Equal(myOriginalCurve.Offset, aCopiedCurve.Offset);
-        Assert.True(myOriginalCurve.Direction.IsEqual(aCopiedCurve.Direction, Angle.FromRadians(1e-10)));
+        Assert.True(myOriginalCurve.Direction.IsNear(aCopiedCurve.Direction, Angle.FromRadians(1e-10)));
         Assert.Equal(myOriginalCurve.IsPeriodic, aCopiedCurve.IsPeriodic);
         Assert.Equal(myOriginalCurve.IsClosed, aCopiedCurve.IsClosed);
     }

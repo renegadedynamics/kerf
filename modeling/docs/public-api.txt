@@ -48,7 +48,7 @@ public static class Kerf.Modeling.AxisExtensions
   public static IGeometry? Intersect(this Axis3D axis, Placement placement)
   public static Point3D? Intersect(this Axis3D axis, Point3D point)
   public static ShapeList<Shape> Intersect(this Axis3D axis, Shape shape)
-  public static bool IsNear(this Axis3D axis, Axis3D other)
+  public static bool IsNear(this Axis3D axis, Axis3D other, double linearTolerance = 1E-05, Angle? angularTolerance = default)
   public static bool IsSkew(this Axis3D axis, Axis3D other, Angle angularTolerance, double linearTolerance)
 public class Kerf.Modeling.BSpline : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public BSpline(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree, IEnumerable<double>? weights = default, bool periodic = false)
@@ -152,9 +152,11 @@ public class Kerf.Modeling.Cone : BasePartObject, IEquatable<ModelShape>, IShape
   public double TopRadius { get; }
 public static class Kerf.Modeling.Constants
   public const double LooseTolerance = 0.01
+  public const double NearTolerance = 1E-05
   public const double Tolerance = 1E-06
   public const int ToleranceDigits = 6
   public static Angle AngularTolerance { get; }
+  public static Angle NearAngularTolerance { get; }
 public class Kerf.Modeling.ConstrainedArcs : BaseCurveObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public ConstrainedArcs(Tangent first, Point3D center, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
   public ConstrainedArcs(Tangent first, Tangent second, Tangent third, Sagitta sagitta = Sagitta.Short, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
@@ -446,7 +448,7 @@ public static class Kerf.Modeling.FrameExtensions
   public static T ToLocalCoordinates<T>(this Frame3D frame, T shape) where T : IShape
   public static bool Contains(this Frame3D frame, Axis3D axis, double tolerance = 1E-06)
   public static bool Contains(this Frame3D frame, Point3D point, double tolerance = 1E-06)
-  public static bool IsNear(this Frame3D frame, Frame3D other)
+  public static bool IsNear(this Frame3D frame, Frame3D other, double linearTolerance = 1E-05, Angle? angularTolerance = default)
 public enum Kerf.Modeling.GeometryKind
   Plane = 0
   Cylinder = 1
@@ -1066,7 +1068,7 @@ public class Kerf.Modeling.Part : ModelShape, IEquatable<ModelShape>, IShape, IS
   public static Part op_Subtraction(Part a, Part b)
   public static Part op_Subtraction(Part a, Shape b)
 public sealed class Kerf.Modeling.PlacementComparer : IEqualityComparer<Placement>
-  public static PlacementComparer Near { get; }
+  public static PlacementComparer Rounded { get; }
   public bool Equals(Placement a, Placement b)
   public int GetHashCode(Placement p)
 public static class Kerf.Modeling.PlacementExtensions
@@ -1076,7 +1078,7 @@ public static class Kerf.Modeling.PlacementExtensions
   public static IReadOnlyList<Placement> op_Multiply(Placement first, IEnumerable<Placement> placements)
   public static Point3D? Intersect(this Placement placement, Point3D point)
   public static ShapeList<Shape> Intersect(this Placement placement, Shape shape)
-  public static bool IsNear(this Placement placement, Placement other)
+  public static bool IsNear(this Placement placement, Placement other, double linearTolerance = 1E-05, Angle? angularTolerance = default)
 public class Kerf.Modeling.PlacementList : IEnumerable, IEnumerable<Placement>, IReadOnlyCollection<Placement>, IReadOnlyList<Placement>
   public PlacementList(IEnumerable<Placement> placements)
   public PlacementList(params IEnumerable<object> points)
@@ -1088,7 +1090,7 @@ public class Kerf.Modeling.PlacementList : IEnumerable, IEnumerable<Placement>, 
   public IEnumerator<Placement> GetEnumerator()
 public sealed class Kerf.Modeling.PointComparer : IEqualityComparer<Point3D>
   public PointComparer()
-  public static PointComparer Near { get; }
+  public static PointComparer Rounded { get; }
   public bool Equals(Point3D a, Point3D b)
   public int GetHashCode(Point3D p)
 public static class Kerf.Modeling.PointExtensions
@@ -1225,10 +1227,11 @@ public sealed record Kerf.Modeling.Selector.NotParallelTo : Selector.Stage, IEqu
   public Axis3D Axis { get; init; }
   public override string ToString()
 public sealed record Kerf.Modeling.Selector.NotParallelToPlane : Selector.Stage, IEquatable<Selector.NotParallelToPlane>, IEquatable<Selector.Stage>
-  public NotParallelToPlane(Frame3D Frame, Angle Tolerance)
+  public NotParallelToPlane(Frame3D Frame, Angle Tolerance, double PlanarTolerance = 1E-06)
   public NotParallelToPlane(Frame3D frame)
   public Angle Tolerance { get; init; }
   public Frame3D Frame { get; }
+  public double PlanarTolerance { get; init; }
   public override string ToString()
 public sealed record Kerf.Modeling.Selector.OfConvexity : Selector.Stage, IEquatable<Selector.OfConvexity>, IEquatable<Selector.Stage>
   public OfConvexity(Convexity Convexity)
@@ -1260,10 +1263,11 @@ public sealed record Kerf.Modeling.Selector.ParallelTo : Selector.Stage, IEquata
   public Axis3D Axis { get; init; }
   public override string ToString()
 public sealed record Kerf.Modeling.Selector.ParallelToPlane : Selector.Stage, IEquatable<Selector.ParallelToPlane>, IEquatable<Selector.Stage>
-  public ParallelToPlane(Frame3D Frame, Angle Tolerance)
+  public ParallelToPlane(Frame3D Frame, Angle Tolerance, double PlanarTolerance = 1E-06)
   public ParallelToPlane(Frame3D frame)
   public Angle Tolerance { get; init; }
   public Frame3D Frame { get; }
+  public double PlanarTolerance { get; init; }
   public override string ToString()
 public abstract record Kerf.Modeling.Selector.Stage : IEquatable<Selector.Stage>
 public sealed record Kerf.Modeling.Selector.WithValue : Selector.Stage, IEquatable<Selector.Stage>, IEquatable<Selector.WithValue>
@@ -1489,7 +1493,7 @@ public static class Kerf.Modeling.ShapeSelection
   public static ShapeGroups<T, double> GroupByValue<T>(this IEnumerable<T> shapes, Func<T, double> key, int digits = 6) where T : IShape
   public static ShapeList<T> Between<T>(this IEnumerable<T> shapes, Axis3D axis, double minimum, double maximum, bool includeMinimum = true, bool includeMaximum = true) where T : IShape
   public static ShapeList<T> NotParallelTo<T>(this IEnumerable<T> shapes, Axis3D axis, Angle? tolerance = default) where T : IShape
-  public static ShapeList<T> NotParallelTo<T>(this IEnumerable<T> shapes, Frame3D frame, Angle? tolerance = default) where T : IShape
+  public static ShapeList<T> NotParallelTo<T>(this IEnumerable<T> shapes, Frame3D frame, Angle? tolerance = default, double planarTolerance = 1E-06) where T : IShape
   public static ShapeList<T> OrderBy<T>(this IEnumerable<T> shapes, Axis3D axis) where T : IShape
   public static ShapeList<T> OrderBy<T>(this IEnumerable<T> shapes, IShape1D path) where T : IShape
   public static ShapeList<T> OrderBy<T>(this IEnumerable<T> shapes, ShapeKey key) where T : IShape
@@ -1501,7 +1505,7 @@ public static class Kerf.Modeling.ShapeSelection
   public static ShapeList<T> OrderByDistanceTo<T>(this IEnumerable<T> shapes, Point3D point) where T : IShape
   public static ShapeList<T> OrderByDistanceTo<T>(this IEnumerable<T> shapes, Shape other) where T : IShape
   public static ShapeList<T> ParallelTo<T>(this IEnumerable<T> shapes, Axis3D axis, Angle? tolerance = default) where T : IShape
-  public static ShapeList<T> ParallelTo<T>(this IEnumerable<T> shapes, Frame3D frame, Angle? tolerance = default) where T : IShape
+  public static ShapeList<T> ParallelTo<T>(this IEnumerable<T> shapes, Frame3D frame, Angle? tolerance = default, double planarTolerance = 1E-06) where T : IShape
   public static ShapeList<T> ToShapeList<T>(this IEnumerable<T> shapes) where T : IShape
   public static ShapeList<T> Where<T>(this IEnumerable<T> shapes, Convexity convexity) where T : IShape
   public static ShapeList<T> Where<T>(this IEnumerable<T> shapes, GeometryKind geometryKind) where T : IShape

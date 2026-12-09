@@ -27,13 +27,13 @@ public class GeometryDirectTests
     private static readonly Axis3D AboutZ = new(new Point3D(0, 0, 0), Up);
     private static readonly Transform3D Quarter = Transform3D.Rotation(AboutZ, Angle.FromRadians(Math.PI / 2));
 
-    private static void Near(Point3D a, Point3D b) => Assert.True(a.IsEqual(b, 1e-9), $"{a} and {b}");
+    private static void Near(Point3D a, Point3D b) => Assert.True(a.IsNear(b, 1e-9), $"{a} and {b}");
 
-    private static void Near(Point2D a, Point2D b) => Assert.True(a.IsEqual(b, 1e-9), $"{a} and {b}");
+    private static void Near(Point2D a, Point2D b) => Assert.True(a.IsNear(b, 1e-9), $"{a} and {b}");
 
-    private static void Near(Direction3D a, Direction3D b) => Assert.True(a.IsEqual(b, Angle.FromRadians(1e-9)), $"{a} and {b}");
+    private static void Near(Direction3D a, Direction3D b) => Assert.True(a.IsNear(b, Angle.FromRadians(1e-9)), $"{a} and {b}");
 
-    private static void Near(Direction2D a, Direction2D b) => Assert.True(a.IsEqual(b, Angle.FromRadians(1e-9)), $"{a} and {b}");
+    private static void Near(Direction2D a, Direction2D b) => Assert.True(a.IsNear(b, Angle.FromRadians(1e-9)), $"{a} and {b}");
 
     // ---- Implicit equations hold at points on the shape ----
 

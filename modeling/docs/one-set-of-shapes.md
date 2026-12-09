@@ -131,7 +131,7 @@ the layer every set and comparison names `ShapeComparer<T>.Same` (new in the ker
 - **Two additions to the kernel make that readable.** A `Direction3D` converts implicitly to a `Vector3D`, as nothing is lost, so one
   parameter takes both; and it scales to one (`plane.ZDirection * amount`).
 - **Tolerance has a name.** The kernel's `==` is exact and unchanged. What the old `Vector` called equal is `IsNear`, and `PointComparer.Near`
-  for sets; `PointOrder`, which keeps CPython's set order, compares with it. The compiler can't find a comparison that needs it, so every
+  for sets (since 0.11 a distance and an angle, and `PointComparer.Rounded`: decisions 53001, 53002); `PointOrder`, which keeps CPython's set order, compares with it. The compiler can't find a comparison that needs it, so every
   `==`, `!=` and `/` on the old type was listed by marking those operators obsolete and building (47 in the library, 11 in the tests).
 - **The same bits.** The old `/` multiplied by `1.0 / n`, where the kernel divides. Those sites write it out where `n` isn't a power of two.
   A vector's `Normalized`, cross and dot are the same sums. `ToDirection()` makes a direction again from its components, as the old

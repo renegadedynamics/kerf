@@ -79,7 +79,7 @@ public class CurveEditTests
         Assert.Equal([3, 3], bezier.Multiplicities);
         Assert.Equal([0.0, 0.0, 0.0, 1.0, 1.0, 1.0], bezier.KnotSequence);
         BezierCurve3D half = bezier.Segmented(0, 0.5);
-        Assert.True(half.Evaluate(1).IsEqual(bezier.Evaluate(0.5), 1e-12));
+        Assert.True(half.Evaluate(1).IsNear(bezier.Evaluate(0.5), 1e-12));
 
         var flat = new BezierCurve2D(Poles2);
         BezierCurve2D flatWeighted = flat.WithControlPoint(1, new Point2D(9, 9), 2);
@@ -101,7 +101,7 @@ public class CurveEditTests
 
         // exchanged, u and v swap
         BSplineSurface exchanged = surface.SwappedUV();
-        Assert.True(exchanged.Evaluate(0.25, 0.75).IsEqual(surface.Evaluate(0.75, 0.25), 1e-12));
+        Assert.True(exchanged.Evaluate(0.25, 0.75).IsNear(surface.Evaluate(0.75, 0.25), 1e-12));
 
         BSplineSurface closedU = surface.WithUPeriodic();
         Assert.True(closedU.IsUPeriodic);
@@ -122,7 +122,7 @@ public class CurveEditTests
         Assert.Equal(0.75, surface.UReversedParameter(0.25));
         Assert.Equal(0.75, surface.VReversedParameter(0.25));
         Assert.Equal(new[] { 3, 3 }, surface.VMultiplicities);
-        Assert.True(surface.SwappedUV().Evaluate(0.25, 0.75).IsEqual(surface.Evaluate(0.75, 0.25), 1e-12));
+        Assert.True(surface.SwappedUV().Evaluate(0.25, 0.75).IsNear(surface.Evaluate(0.75, 0.25), 1e-12));
     }
 
     [Fact]
@@ -130,15 +130,15 @@ public class CurveEditTests
     {
         var circle = new CircleCurve3D(Frame3D.XY, 2);
         var there = new Point3D(1, 2, 3);
-        Assert.True(circle.WithOrigin(there).Evaluate(0).IsEqual(new Point3D(3, 2, 3), 1e-12));
-        Assert.True(circle.WithFrame(new Frame3D(there, Direction3D.UnitZ, Direction3D.UnitX)).Evaluate(0).IsEqual(new Point3D(3, 2, 3), 1e-12));
+        Assert.True(circle.WithOrigin(there).Evaluate(0).IsNear(new Point3D(3, 2, 3), 1e-12));
+        Assert.True(circle.WithFrame(new Frame3D(there, Direction3D.UnitZ, Direction3D.UnitX)).Evaluate(0).IsNear(new Point3D(3, 2, 3), 1e-12));
         Assert.Equal(1, circle.WithAxis(Axis3D.XAxis).Axis.Direction.X, 12);
         Assert.Equal(1, circle.YAxis.Direction.Y, 12);
 
         var flat = new CircleCurve2D(Frame2D.World, 2);
         Assert.Equal(1, flat.YAxis.Direction.Y, 12);
         var moved = new Frame2D(new Point2D(1, 2), new Direction2D(1, 0));
-        Assert.True(flat.WithFrame(moved).Evaluate(0).IsEqual(new Point2D(3, 2), 1e-12));
+        Assert.True(flat.WithFrame(moved).Evaluate(0).IsNear(new Point2D(3, 2), 1e-12));
         Assert.Equal(1, flat.WithXAxis(new Axis2D(Point2D.Origin, new Direction2D(0, 1))).XAxis.Direction.Y, 12);
         Assert.Equal(1, flat.WithYAxis(new Axis2D(Point2D.Origin, new Direction2D(1, 0))).YAxis.Direction.X, 12);
     }
@@ -162,10 +162,10 @@ public class CurveEditTests
     {
         var basis = new LineCurve3D(Point3D.Origin, Direction3D.UnitX);
         var offset = new OffsetCurve3D(basis, 2, Direction3D.UnitZ);
-        Assert.True(offset.Evaluate(1).IsEqual(new Point3D(1, -2, 0), 1e-12));
-        Assert.True(offset.WithOffset(3).Evaluate(1).IsEqual(new Point3D(1, -3, 0), 1e-12));
-        Assert.True(offset.WithDirection(new Direction3D(0, 0, -1)).Evaluate(1).IsEqual(new Point3D(1, 2, 0), 1e-12));
-        Assert.True(offset.WithBasisCurve(new LineCurve3D(new Point3D(0, 1, 0), Direction3D.UnitX)).Evaluate(1).IsEqual(new Point3D(1, -1, 0), 1e-12));
+        Assert.True(offset.Evaluate(1).IsNear(new Point3D(1, -2, 0), 1e-12));
+        Assert.True(offset.WithOffset(3).Evaluate(1).IsNear(new Point3D(1, -3, 0), 1e-12));
+        Assert.True(offset.WithDirection(new Direction3D(0, 0, -1)).Evaluate(1).IsNear(new Point3D(1, 2, 0), 1e-12));
+        Assert.True(offset.WithBasisCurve(new LineCurve3D(new Point3D(0, 1, 0), Direction3D.UnitX)).Evaluate(1).IsNear(new Point3D(1, -1, 0), 1e-12));
         Assert.Equal(-1, offset.ReversedParameter(1));
         Assert.Equal(Continuity.CN, offset.Continuity);
 
@@ -174,7 +174,7 @@ public class CurveEditTests
 
         var flat = new OffsetCurve2D(new LineCurve2D(Point2D.Origin, new Direction2D(1, 0)), 2);
         Assert.Equal(Continuity.CN, flat.Continuity);
-        Assert.True(flat.WithBasisCurve(new LineCurve2D(new Point2D(0, 1), new Direction2D(1, 0))).Evaluate(1).IsEqual(new Point2D(1, -1), 1e-12));
+        Assert.True(flat.WithBasisCurve(new LineCurve2D(new Point2D(0, 1), new Direction2D(1, 0))).Evaluate(1).IsNear(new Point2D(1, -1), 1e-12));
         var flatRound = new OffsetCurve2D(new CircleCurve2D(Frame2D.World, 2), 1);
         Assert.Equal(2 * Math.PI, flatRound.Period, 12);
     }
@@ -184,20 +184,20 @@ public class CurveEditTests
     {
         var flat = new CircleCurve2D(Frame2D.World, 2);
         Assert.Equal(new Interval(0, 2 * Math.PI), flat.Range);
-        Assert.True(flat.Derivative(0, 1).IsEqual(new Vector2D(0, 2), 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(flat.Derivative(0, 1).IsNear(new Vector2D(0, 2), 1e-12));
         CurveDerivatives2D d = flat.Derivatives(0, 3);
         Assert.Equal(3, d.Order);
-        Assert.True(d.Point.IsEqual(new Point2D(2, 0), 1e-12));
-        Assert.True(d.SecondDerivative.IsEqual(new Vector2D(-2, 0), 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(d.ThirdDerivative.IsEqual(new Vector2D(0, -2), 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(d.Point.IsNear(new Point2D(2, 0), 1e-12));
+        Assert.True(d.SecondDerivative.IsNear(new Vector2D(-2, 0), 1e-12));
+        Assert.True(d.ThirdDerivative.IsNear(new Vector2D(0, -2), 1e-12));
 
         var trimmed = new TrimmedCurve3D(new LineCurve3D(Point3D.Origin, Direction3D.UnitX), 0, 2);
         Assert.Equal(3, trimmed.WithTrim(1, 3).LastParameter);
         Assert.Equal(-3, trimmed.ReversedParameter(3));
 
-        Assert.True(((CircleCurve2D)new CircleCurve2D(new Frame2D(new Point2D(1, 2), new Direction2D(1, 0)), 2).Mirrored(new Point2D(0, 0))).Evaluate(0).IsEqual(new Point2D(-3, -2), 1e-12));
-        Assert.True(((CircleCurve2D)flat.Mirrored(Axis2D.YAxis)).Evaluate(0).IsEqual(new Point2D(-2, 0), 1e-12));
-        Assert.True(((CircleCurve2D)flat.Rotated(Point2D.Origin, Angle.FromRadians(Math.PI / 2))).Evaluate(0).IsEqual(new Point2D(0, 2), 1e-12));
+        Assert.True(((CircleCurve2D)new CircleCurve2D(new Frame2D(new Point2D(1, 2), new Direction2D(1, 0)), 2).Mirrored(new Point2D(0, 0))).Evaluate(0).IsNear(new Point2D(-3, -2), 1e-12));
+        Assert.True(((CircleCurve2D)flat.Mirrored(Axis2D.YAxis)).Evaluate(0).IsNear(new Point2D(-2, 0), 1e-12));
+        Assert.True(((CircleCurve2D)flat.Rotated(Point2D.Origin, Angle.FromRadians(Math.PI / 2))).Evaluate(0).IsNear(new Point2D(0, 2), 1e-12));
         Assert.Equal(4, ((CircleCurve2D)flat.Scaled(2, Point2D.Origin)).Radius, 12);
     }
 

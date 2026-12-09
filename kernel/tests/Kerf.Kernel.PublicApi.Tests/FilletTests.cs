@@ -166,7 +166,7 @@ public class FilletTests
     public void A_2D_fillet_too_large_for_its_corner_says_so_and_where()
     {
         Face square = Face.FromWire(ConstructionTests.Square(10, z: 3)).Value;
-        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 3), 1e-9));
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsNear(new Point3D(10, 0, 3), 1e-9));
         Result<ShapeWithHistory<Face>> made = square.Fillet2D([corner], 50);
         SaysWhy(made, "fillet.size-not-computed", "A fillet of radius 50 doesn't fit the corner at (10, 0, 3): no arc of that radius was found touching "
                 + "both of its edges within their lengths, so the radius may be too large for them (a fillet or chamfer already made at an edge's other end leaves less of it).");
@@ -177,7 +177,7 @@ public class FilletTests
     public void A_2D_fillet_of_a_corner_given_twice_says_the_first_replaced_it()
     {
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
-        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 10, 0), 1e-9));
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsNear(new Point3D(10, 10, 0), 1e-9));
         SaysWhy(square.Fillet2D([corner, corner], 1), "fillet.connection-error", "The vertex at (10, 10, 0) isn't a corner of the face between two of its "
                 + "edges, so a fillet of radius 1 can't be made there. A corner given twice is refused this way: the first fillet has already replaced it.");
     }
@@ -192,7 +192,7 @@ public class FilletTests
             Edge.Line(new Point3D(10, 10, 0), new Point3D(0, 10, 0)).Value,
             Edge.Line(new Point3D(0, 10, 0), new Point3D(0, 0, 0)).Value]).Value;
         Face face = Face.FromWire(slot).Value;
-        Vertex smooth = face.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        Vertex smooth = face.AllVertices().First(static v => v.Point.IsNear(new Point3D(10, 0, 0), 1e-9));
         SaysWhy(face.Fillet2D([smooth], 1), "fillet.tangency-error",
                 "The edges at the corner at (10, 0, 0) meet smoothly, tangent to each other, so there is no corner there for a fillet of radius 1 to take off.");
     }
@@ -203,7 +203,7 @@ public class FilletTests
         // Half an ellipse closed by its major axis: the corner at (10, 0, 0) is a right angle, but one of its edges is elliptic
         Edge half = Edge.FromCurve(new EllipseCurve3D(Frame3D.XY, 10, 5), new Interval(0, Math.PI)).Value;
         Face face = Face.FromWire(Wire.FromEdges([half, Edge.Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0)).Value]).Value).Value;
-        Vertex corner = face.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        Vertex corner = face.AllVertices().First(static v => v.Point.IsNear(new Point3D(10, 0, 0), 1e-9));
         SaysWhy(face.Chamfer2D([corner], 1), "fillet.unsupported-edge", "A chamfer of 1 can't be made at the corner at (10, 0, 0): a 2D fillet or chamfer "
                 + "joins only straight lines and circular arcs, and not one it has made itself, but an edge there is another kind of curve, or a fillet or chamfer already.");
     }
@@ -234,7 +234,7 @@ public class FilletTests
         // On a square's corner a radius of 1e-9 failed with "command not done", and one of 1e-12 was built with an arc
         // shorter than the tolerance; a chamfer of 1e-10 made an invalid face (decision 2884)
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
-        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsNear(new Point3D(10, 0, 0), 1e-9));
         SaysWhy(square.Fillet2D([corner], 1e-9), "fillet.too-small", "A fillet of radius 1E-09 is too small to build at the corner at (10, 0, 0): the "
                 + "kernel couldn't build its edges so near the corner. A radius of 1E-07 was shown to build there.");
         SaysWhy(square.Fillet2D([corner], 1e-12), "fillet.too-small", "A fillet of radius 1E-12 is too small to build at the corner at (10, 0, 0): the "
@@ -245,7 +245,7 @@ public class FilletTests
         Assert.True(square.Chamfer2D([corner], 1e-7).IsSuccess);
 
         // The corner named is the one too small, not the first given
-        Vertex other = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(0, 0, 0), 1e-9));
+        Vertex other = square.AllVertices().First(static v => v.Point.IsNear(new Point3D(0, 0, 0), 1e-9));
         Result<ShapeWithHistory<Face>> two = square.Fillet2D([other, corner], 1e-12);
         Assert.Equal(FilletDiagnostics.TooSmall, two.Error!.Code);
         Assert.True(two.Error.Shapes[0].IsSame(other));
@@ -266,7 +266,7 @@ public class FilletTests
         // OCCT's check called each of these an unorientable face; none is a size too small (decision 2884, round 4). At one
         // corner of the square the radius all but uses up both its edges
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
-        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsNear(new Point3D(10, 0, 0), 1e-9));
         const string Code = "fillet.leaves-sliver";
         SaysWhy(square.Fillet2D([corner], 9.99999995), Code, "A fillet of radius 9.99999995 would leave only 5E-08 of the edge from (0, 0, 0) to (10, 0, 0), "
                 + "less than the kernel's tolerance of 1E-07, as the fillet all but uses that edge up. A size that uses the edge up exactly, or leaves more of it, may build. "
@@ -302,7 +302,7 @@ public class FilletTests
         // Round 5: a size past the edge's length by less than the tolerance gets past the refusal of a chamfer too long, and
         // was said to "leave only" some of the edge
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
-        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsNear(new Point3D(10, 0, 0), 1e-9));
         foreach (double size in (double[])[10.00000001, 10.0000001])
         {
             Result<ShapeWithHistory<Face>> past = square.Chamfer2D([corner], size);

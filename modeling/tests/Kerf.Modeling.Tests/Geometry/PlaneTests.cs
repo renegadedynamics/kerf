@@ -326,14 +326,12 @@ public class PlaneTests
     {
         var plane = Frame3D.At(new Point3D(0, 1, 2), new Vector3D(1, 1, 0), new Vector3D(0, 0, 1));
         var equal = Frame3D.At(new Point3D(plane.Origin.X + 1e-7, plane.Origin.Y, plane.Origin.Z), new Vector3D(plane.XDirection.X + 1e-7, plane.XDirection.Y, plane.XDirection.Z), new Vector3D(plane.ZDirection.X + 1e-7, plane.ZDirection.Y, plane.ZDirection.Z));
-        // The layer's equality is rounded to five places (IsNear); the kernel's == is exact
+        // The layer's tolerance test (IsNear: 1e-5, 1e-5 radians); the kernel's == is exact
         Assert.True(plane.IsNear(equal));
         Assert.NotEqual(plane, equal);
-        Assert.Equal(plane.Key.GetHashCode(), equal.Key.GetHashCode());
 
         var unequal = Frame3D.At(new Point3D(plane.Origin.X + 1e-4, plane.Origin.Y, plane.Origin.Z), new Vector3D(plane.XDirection.X + 1e-4, plane.XDirection.Y, plane.XDirection.Z), new Vector3D(plane.ZDirection.X + 1e-4, plane.ZDirection.Y, plane.ZDirection.Z));
         Assert.False(plane.IsNear(unequal));
-        Assert.Equal(2, new HashSet<object> { plane.Key, unequal.Key }.Count);
     }
 
     [Fact]

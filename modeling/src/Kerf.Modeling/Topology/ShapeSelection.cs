@@ -47,29 +47,47 @@ public static class ShapeSelection
         /// The planar faces whose normal, and the linear edges whose direction, is parallel to <paramref name="axis"/>
         /// within <paramref name="tolerance"/>; null (the default) for 1e-5° (about 1.7e-7 radians).
         /// </summary>
-        public ShapeList<T> ParallelTo(Axis3D axis, Angle? tolerance = null) => Keep(shapes, s => IsParallelTo(s.AsShape(), axis, (tolerance?.Degrees ?? 1e-5)));
-
-        /// <summary>The shapes that <c>ParallelTo(axis)</c> leaves out.</summary>
-        public ShapeList<T> NotParallelTo(Axis3D axis, Angle? tolerance = null) => Keep(shapes, s => !IsParallelTo(s.AsShape(), axis, (tolerance?.Degrees ?? 1e-5)));
-
-        /// <summary>
-        /// The faces, wires and edges parallel to <paramref name="frame"/> within <paramref name="tolerance"/>; null (the
-        /// default) for 1e-5° (about 1.7e-7 radians). A face is judged by its normal, within the tolerance. An edge is judged
-        /// by its curve's planarity against the plane's normal, as before 0.11 (decision 41003): for a line or a conic the
-        /// tolerance is ignored (exact to 1e-7); for a spline its number of degrees is taken as a distance in millimeters,
-        /// the spread of its poles along the normal.
-        /// </summary>
-        public ShapeList<T> ParallelTo(Frame3D frame, Angle? tolerance = null)
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative.</exception>
+        public ShapeList<T> ParallelTo(Axis3D axis, Angle? tolerance = null)
         {
-            var planeAxis = Axis3D.Through(frame.Origin, frame.ZDirection);
-            return Keep(shapes, s => IsParallelTo(s.AsShape(), frame, planeAxis, (tolerance?.Degrees ?? 1e-5)));
+            double degrees = tolerance is { } given ? CheckedAngle(given).Degrees : 1e-5;
+            return Keep(shapes, s => IsParallelTo(s.AsShape(), axis, degrees));
         }
 
-        /// <summary>The shapes that <c>ParallelTo(plane)</c> leaves out.</summary>
-        public ShapeList<T> NotParallelTo(Frame3D frame, Angle? tolerance = null)
+        /// <summary>The shapes that <c>ParallelTo(axis)</c> leaves out.</summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative.</exception>
+        public ShapeList<T> NotParallelTo(Axis3D axis, Angle? tolerance = null)
         {
-            var planeAxis = Axis3D.Through(frame.Origin, frame.ZDirection);
-            return Keep(shapes, s => !IsParallelTo(s.AsShape(), frame, planeAxis, (tolerance?.Degrees ?? 1e-5)));
+            double degrees = tolerance is { } given ? CheckedAngle(given).Degrees : 1e-5;
+            return Keep(shapes, s => !IsParallelTo(s.AsShape(), axis, degrees));
+        }
+
+        /// <summary>
+        /// The faces, wires and edges parallel to <paramref name="frame"/>'s plane within <paramref name="tolerance"/>, an
+        /// angle; null (the default) for 1e-5° (about 1.7e-7 radians). A planar face is judged by its normal: within the
+        /// angle of the plane's normal, either way. An edge is parallel when it lies in a plane, to within
+        /// <paramref name="planarTolerance"/> (a distance, by default <see cref="Constants.Tolerance"/>, 1e-6; 0 is the
+        /// kernel's 1e-7), whose normal
+        /// is within the angle of the plane's; a straight edge, which lies in a plane for every normal across it, when its
+        /// direction is within the angle of the plane. A spline's distance is its poles', which may stand a little further
+        /// from the plane than the curve passes. So a line or a circle tilted 1° out of the plane is parallel at 5°
+        /// and not at 0.5°, and a curve that doesn't lie in one plane (a spline wobbling 0.3 mm out of it) isn't parallel
+        /// at any angle. A wire is parallel when each of its edges is. Before 0.11 an edge's tolerance was ignored for a
+        /// line or a conic, and read as a distance in millimeters for a spline (decision 53003).
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, or <paramref name="planarTolerance"/> negative or NaN.</exception>
+        public ShapeList<T> ParallelTo(Frame3D frame, Angle? tolerance = null, double planarTolerance = Constants.Tolerance)
+        {
+            var test = PlaneTest(frame, tolerance, planarTolerance);
+            return Keep(shapes, s => test(s.AsShape()));
+        }
+
+        /// <summary>The shapes that <c>ParallelTo(frame)</c> leaves out.</summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, or <paramref name="planarTolerance"/> negative or NaN.</exception>
+        public ShapeList<T> NotParallelTo(Frame3D frame, Angle? tolerance = null, double planarTolerance = Constants.Tolerance)
+        {
+            var test = PlaneTest(frame, tolerance, planarTolerance);
+            return Keep(shapes, s => !test(s.AsShape()));
         }
 
         /// <summary>
@@ -271,7 +289,22 @@ public static class ShapeSelection
         return axis.IsParallel(shapeAxis, Angle.FromDegrees(tolerance));
     }
 
-    private static bool IsParallelTo(Shape shape, Frame3D plane, Axis3D planeAxis, double tolerance)
+    // The parallel tests' angle, null for 1e-5°: zero or more, else ArgumentOutOfRangeException (it selected nothing)
+    private static Angle CheckedAngle(Angle? tolerance) =>
+        tolerance is not { } angle ? Angle.FromDegrees(1e-5)
+        : angle.Radians >= 0 ? angle
+        : throw new ArgumentOutOfRangeException(nameof(tolerance), angle, "An angular tolerance is an angle, zero or more.");
+
+    // ParallelTo(frame)'s test, its tolerances checked once
+    private static Func<Shape, bool> PlaneTest(Frame3D frame, Angle? tolerance, double planarTolerance)
+    {
+        var angle = CheckedAngle(tolerance);
+        var distance = PointExtensions.NearDistance(planarTolerance, nameof(planarTolerance));
+        var planeAxis = Axis3D.Through(frame.Origin, frame.ZDirection);
+        return shape => IsParallelTo(shape, frame, planeAxis, angle, distance);
+    }
+
+    private static bool IsParallelTo(Shape shape, Frame3D plane, Axis3D planeAxis, Angle tolerance, double planarTolerance)
     {
         if (shape.IsDefault)
             return false;
@@ -281,19 +314,102 @@ public static class ShapeSelection
             {
                 var face = (Face)shape;
                 var (u0, _, v0, _) = face.ParameterRange();
-                return planeAxis.IsParallel(Axis3D.Through(shape.Center(), face.NormalAtParameters(u0, v0)), Angle.FromDegrees(tolerance));
+                return planeAxis.IsParallel(Axis3D.Through(shape.Center(), face.NormalAtParameters(u0, v0)), tolerance);
             }
             case ShapeKind.Wire:
-                return shape.Edges().All(e => IsParallelTo(e, plane, planeAxis, tolerance));
+                return shape.Edges().All(e => IsParallelTo(e, plane, planeAxis, tolerance, planarTolerance));
             case ShapeKind.Edge:
             {
                 var edge = (Edge)shape;
-                var local = edge.Placement.Inverted() * plane;
-                var normal = new Direction3D(local.ZDirection.X, local.ZDirection.Y, local.ZDirection.Z);
-                return Extras.EdgeCurve3DIsPlanar(edge, normal, tolerance) ?? false;
+                if (!edge.TryGetLocalCurve(out var curve, out var range, out var placement))
+                    return false;
+                // The plane's normal in the curve's own coordinates
+                var normal = (placement.Inverted() * plane).ZDirection;
+                return IsParallelTo(curve, range, normal, tolerance, planarTolerance);
             }
             default:
                 return false;
         }
+    }
+
+    // Points along a curve that ParallelTo(frame) fits a plane to: 25, the ends and 23 between
+    private const int PlaneSamples = 24;
+
+    /// <summary>
+    /// Whether a curve on <paramref name="range"/> lies in a plane, to within <paramref name="planarTolerance"/>, whose
+    /// normal is within <paramref name="tolerance"/> of <paramref name="normal"/> (either way); a straight curve, whether
+    /// its direction is within the angle of the plane normal to <paramref name="normal"/> (decision 53003). The planes
+    /// that can qualify are tried in turn, the kernel's <c>IsPlanar</c> checking the curve lies in each (a conic exactly,
+    /// a spline by its poles): the frame's own plane; a conic's plane, by its axis; the plane fitted to points along the
+    /// curve, as OCCT's <c>ShapeAnalysis_Curve::IsPlanar</c> fits one; and the plane whose normal is the frame's turned
+    /// toward the fitted one by as much of the angle as it takes, the nearest the fitted plane within the angle.
+    /// </summary>
+    private static bool IsParallelTo(Curve3D curve, Interval range, Direction3D normal, Angle tolerance, double planarTolerance)
+    {
+        if (curve.Kind == CurveKind.Line)
+            return new Direction3D(curve.Derivative(range.Minimum, 1)).IsNormal(normal, tolerance);
+
+        // The frame's own plane: every curve within the distance of a plane parallel to it
+        if (curve.IsPlanar(normal, planarTolerance))
+            return true;
+
+        // A conic lies in its plane exactly, its axis the plane's normal (points along a short arc are too nearly
+        // collinear to fit it)
+        var basis = curve;
+        while (basis is TrimmedCurve3D trimmed)
+            basis = trimmed.BasisCurve;
+        if (basis is ConicCurve3D conic)
+            return conic.Axis.Direction.IsParallel(normal, tolerance);
+
+        var points = new Point3D[PlaneSamples + 1];
+        for (int i = 0; i <= PlaneSamples; i++)
+            points[i] = curve.Evaluate(range.Minimum + range.Length * i / PlaneSamples);
+        var center = new Vector3D(0, 0, 0);
+        foreach (var p in points)
+            center += p.ToVector();
+        var c = (center / points.Length).ToPoint();
+
+        // OCCT's plane of points: the cross products of the points about their center, summed with one sense
+        var sum = (points[^1] - c).Cross(points[0] - c);
+        double reach = 0;
+        for (int i = 0; i < points.Length - 1; i++)
+        {
+            var delta = (points[i] - c).Cross(points[i + 1] - c);
+            sum += sum.Dot(delta) < 0 ? -delta : delta;
+            reach = Math.Max(reach, (points[i] - c).MagnitudeSquared);
+        }
+        reach = Math.Max(reach, (points[^1] - c).MagnitudeSquared);
+        if (reach == 0)
+            return false;   // a point, no direction
+
+        if (sum.Magnitude > 1e-9 * reach)
+        {
+            var own = new Direction3D(sum);
+            if (own.IsParallel(normal, tolerance) && curve.IsPlanar(own, planarTolerance))
+                return true;
+            // The fitted plane tilts by about the curve's lift over its size: the normal nearest it within the angle
+            return Toward(normal, own, tolerance) is { } nearest && curve.IsPlanar(nearest, planarTolerance);
+        }
+
+        // Straight: its direction within the angle of the plane, and the curve in the plane along it nearest the frame's
+        var chord = points[^1] - points[0];
+        if (chord.Magnitude == 0)
+            return false;
+        var along = new Direction3D(chord);
+        if (!along.IsNormal(normal, tolerance))
+            return false;
+        var across = normal.ToVector() - along.ToVector() * along.Dot(normal.ToVector());
+        return across.Magnitude > 1e-12 ? curve.IsPlanar(new Direction3D(across), planarTolerance) : curve.IsPlanar(null, planarTolerance);
+    }
+
+    // The normal turned toward another, the nearer sense of it, by at most the angle; null where they are parallel already
+    private static Direction3D? Toward(Direction3D normal, Direction3D other, Angle tolerance)
+    {
+        var to = other.ToVector().Dot(normal.ToVector()) < 0 ? -other.ToVector() : other.ToVector();
+        var across = to - normal.ToVector() * to.Dot(normal.ToVector());
+        if (across.Magnitude < 1e-15)
+            return null;
+        double turn = Math.Min(tolerance.Radians, normal.AngleTo(new Direction3D(to)).Radians);
+        return new Direction3D(normal.ToVector() * Math.Cos(turn) + across.Normalized() * Math.Sin(turn));
     }
 }

@@ -53,11 +53,11 @@ public class AxisFrameTransformTests
         Transform3D rotate = Transform3D.Rotation(Axis3D.ZAxis, Angle.FromRadians(Math.PI / 2));
         Transform3D move = Transform3D.Translation(new Vector3D(10, 0, 0));
         Point3D p = (move * rotate) * new Point3D(1, 0, 0);
-        Assert.True(p.IsEqual(new Point3D(10, 1, 0), 1e-12));
+        Assert.True(p.IsNear(new Point3D(10, 1, 0), 1e-12));
 
         Vector3D v = move * new Vector3D(1, 0, 0);
         Assert.Equal(new Vector3D(1, 0, 0), v);
-        Assert.True((rotate * Direction3D.UnitX).IsEqual(Direction3D.UnitY, Angle.FromRadians(1e-12)));
+        Assert.True((rotate * Direction3D.UnitX).IsNear(Direction3D.UnitY, Angle.FromRadians(1e-12)));
         Assert.Equal(new Vector3D(10, 0, 0), move.TranslationPart);
         Assert.Equal(TransformForm.Translation, move.Form);
         Assert.Equal(1, rotate.ScaleFactor);
@@ -71,7 +71,7 @@ public class AxisFrameTransformTests
         Assert.Equal(TransformForm.Identity, identity.Form);
         Assert.Equal(new Point3D(1, 2, 3), identity * new Point3D(1, 2, 3));
         Transform3D scale = Transform3D.Scale(Point3D.Origin, 2);
-        Assert.True((scale * scale.Inverted() * new Point3D(1, 2, 3)).IsEqual(new Point3D(1, 2, 3), 1e-12));
+        Assert.True((scale * scale.Inverted() * new Point3D(1, 2, 3)).IsNear(new Point3D(1, 2, 3), 1e-12));
         Assert.Equal(Transform2D.Identity * new Point2D(1, 2), new Point2D(1, 2));
     }
 
@@ -101,9 +101,9 @@ public class AxisFrameTransformTests
     public void The_2D_transform_applies_with_operators()
     {
         Transform2D rotate = new Transform2D().WithRotation(Point2D.Origin, Angle.FromRadians(Math.PI / 2));
-        Assert.True((rotate * new Point2D(1, 0)).IsEqual(new Point2D(0, 1), 1e-12));
-        Assert.True((rotate * new Vector2D(1, 0)).IsEqual(new Vector2D(0, 1), 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True((rotate * Direction2D.UnitX).IsEqual(Direction2D.UnitY, Angle.FromRadians(1e-12)));
+        Assert.True((rotate * new Point2D(1, 0)).IsNear(new Point2D(0, 1), 1e-12));
+        Assert.True((rotate * new Vector2D(1, 0)).IsNear(new Vector2D(0, 1), 1e-12));
+        Assert.True((rotate * Direction2D.UnitX).IsNear(Direction2D.UnitY, Angle.FromRadians(1e-12)));
         Transform2D move = new Transform2D().WithTranslation(new Vector2D(2, 3));
         Assert.Equal(new Vector2D(2, 3), move.TranslationPart);
     }

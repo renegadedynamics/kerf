@@ -279,7 +279,8 @@ uses them everywhere, so a second set of values would mean a conversion at every
   System.Numerics's; rotations are `Transform3D.Rotation(…)` and `ToEulerAngles(…)`), the interpolators, `gp_Mat2d`.
 - **Members:** `X`, `Y`, `Z` properties; `DistanceTo`, `AngleTo`; operators (`point + vector`, `point - point`,
   `transform * point`); `WithX(…)`; constants as static properties (`Point3D.Origin`, `Direction3D.Z`,
-  `Frame3D.XY`) in place of the `gp` class; exact `==`, and tolerant `IsEqual(other, tolerance)`.
+  `Frame3D.XY`) in place of the `gp` class; exact `==`, and tolerant `IsNear(other, tolerance)`
+  (was `IsEqual`, decision 53001).
 - **`default`:** a default `Direction3D` or `Axis3D` is invalid (zero), and every API rejects it with an
   `ArgumentException`; points, vectors, transforms (identity is not default: `Transform3D.Identity`) are valid.
 - **System.Numerics:** `ToVector3()`, `ToMatrix4x4()` conversions (single precision, for viewers), not inheritance.

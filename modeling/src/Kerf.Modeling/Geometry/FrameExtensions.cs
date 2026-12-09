@@ -21,8 +21,8 @@ namespace Kerf.Modeling;
 /// <item><term>Bottom</term><description>+x, -y, -z</description></item>
 /// <item><term>Isometric</term><description>+x+y, -x+y+2z, +x-y+z (normalized)</description></item>
 /// </list>
-/// <c>==</c> on frames is exact; <see cref="IsNear"/> is the layer's equality, origin and X and Z directions rounded to
-/// five decimal places.
+/// <c>==</c> on frames is exact; <see cref="IsNear"/> is a tolerance test, origins within a distance and X and Z directions
+/// within an angle (decision 53001), not an equality: it can't key a set.
 /// </remarks>
 public static class FrameExtensions
 {
@@ -237,12 +237,18 @@ public static class FrameExtensions
             return frame.ZDirection.IsNear(placed.ZDirection) ? placement : placed.Origin;
         }
 
-        /// <summary>True if the two are the same to five decimal places, in origin, X direction and Z direction: the
-        /// modeling layer's equality of frames (<c>==</c> is exact).</summary>
-        public bool IsNear(Frame3D other) => frame.Key == other.Key;
-
-        internal ((double, double, double), (double, double, double), (double, double, double)) Key
-            => (frame.Origin.Key, frame.XDirection.Key, frame.ZDirection.Key);
+        /// <summary>
+        /// True if the origins are at most <paramref name="linearTolerance"/> apart (<see cref="Constants.NearTolerance"/>,
+        /// 1e-5, by default) and the X directions and the Z directions each turn by at most
+        /// <paramref name="angularTolerance"/> (null, the default, for <see cref="Constants.NearAngularTolerance"/>, 1e-5
+        /// radians), as <c>Point3D.IsNear</c> and <c>Direction3D.IsNear</c> (<c>==</c> is exact). A tolerance test, not an
+        /// equality: don't key a set by it.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">A tolerance is negative, or NaN.</exception>
+        public bool IsNear(Frame3D other, double linearTolerance = Constants.NearTolerance, Angle? angularTolerance = null) =>
+            frame.Origin.IsNear(other.Origin, linearTolerance)
+            & frame.XDirection.IsNear(other.XDirection, angularTolerance ?? Constants.NearAngularTolerance)
+            & frame.ZDirection.IsNear(other.ZDirection, angularTolerance ?? Constants.NearAngularTolerance);
 
         /// <summary>The kernel's plane of this frame: its surface, right-handed as the frame is.</summary>
         internal Plane3D Plane3D => new(new CoordinateSystem(frame));

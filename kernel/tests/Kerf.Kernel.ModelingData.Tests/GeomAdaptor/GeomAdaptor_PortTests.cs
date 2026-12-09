@@ -29,11 +29,11 @@ public class GeomAdaptor_PortTests
         theA.D2(U, V, out Point3D aP, out Vector3D aDU, out Vector3D aDV, out Vector3D aDUU, out Vector3D aDVV, out Vector3D aDUV);
         theS.D2(U, V, out Point3D aSP, out Vector3D aSDU, out Vector3D aSDV, out Vector3D aSDUU, out Vector3D aSDVV, out Vector3D aSDUV);
         Assert.True(aP.IsEqual(aSP, 1e-12));
-        Assert.True(aDU.IsEqual(aSDU, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(aDV.IsEqual(aSDV, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(aDUU.IsEqual(aSDUU, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(aDVV.IsEqual(aSDVV, 1e-12, Angle.FromRadians(1e-12)));
-        Assert.True(aDUV.IsEqual(aSDUV, 1e-12, Angle.FromRadians(1e-12)));
+        Assert.True(aDU.IsEqual(aSDU, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(aDV.IsEqual(aSDV, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(aDUU.IsEqual(aSDUU, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(aDVV.IsEqual(aSDVV, 1e-12, Angle.FromRadians(1e-12).Radians));
+        Assert.True(aDUV.IsEqual(aSDUV, 1e-12, Angle.FromRadians(1e-12).Radians));
     }
 
     // A B-spline's values at the ends of the range are kept (unit 12P): asked again, the same to the last bit as the curve's own
