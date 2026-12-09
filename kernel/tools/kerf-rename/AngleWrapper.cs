@@ -387,7 +387,13 @@ internal static class AngleWrapper
             }
         }
 
-        INamedTypeSymbol type = symbol.ContainingType;
+        // A symbol with no containing type (a local function's parameter, a top-level statement's local, a namespace's
+        // type) is no table's member: an empty key matches no row (SWA, 9 December 2026: a NullReferenceException on Swarf)
+        if (symbol.ContainingType is not { } type)
+        {
+            return "";
+        }
+
         if (type.IsExtension)
         {
             type = type.ContainingType;

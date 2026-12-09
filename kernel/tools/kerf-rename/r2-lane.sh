@@ -15,6 +15,7 @@
 #
 # SOLUTION names another solution (Swarf's, Bento's) than Kerf.slnx; SLOT (default the machine's slot.sh, when it exists) is
 # sourced and its `slot` run before each dotnet command, with DOTNET_GCHeapHardLimit set, as the machine's rule says.
+# RESTORE_ARGS are given to the restore (a --configfile naming a scratch feed).
 # 1. apply-tsv with R2's rename rows (the 0.11.0.tsv rows marked R2: the "Location" word, plane -> frame, location ->
 #    placement, the part objects' rotation -> placement), first, while the tree compiles: they bind on its old
 #    declarations, which R2 removes. The tree still compiles after it.
@@ -22,9 +23,15 @@
 #    constructors, presets, enum members and removed members written as the survivors' (degrees as Angle.FromDegrees),
 #    every reference to a twin type (and Locations) as the survivor, WithOrientation and WithLocation, and a kernel
 #    shape's Moved/Located cast back to its type. The tree doesn't compile after it (R2's merge brings the survivors').
+# In another repository (SOLUTION set) the two steps run the other way round, and the tree must build on ANG's packages
+# (r1-lane.sh, ang-lane.sh and their hand work done). Kerf's members are metadata there, so step 1's renames (LocationAt
+# as PlacementAt, sketch.Plane as sketch.Frame) break the calls against the packages before R2, and rewrite-twins, bound
+# after them, missed what those calls touched (SWA, 9 December 2026: 10 Swarf sites); rewrite-twins runs first, on the
+# tree that builds, and apply-tsv after it (it binds a broken call by its candidates).
 # Then merge R2 as the README's "A lane, Swarf or Bento before R2" says: three ways, against the merge-base rewritten by this
 # same script, leaving out what R2 deleted; build with warnings as errors; and do the hand work both reports list, above all
-# every equality on the merged types (rounded before, exact after: IsNear is the tolerant test, PlacementComparer.Rounded keeps the rounding).
+# every equality on the merged types (rounded before, exact after: IsNear is the tolerant test, PlacementComparer.Rounded keeps
+# the rounding), and every test for null on a type that became a struct (`is { Plane: { } p }` matches a default frame now).
 set -eu
 top="$(git rev-parse --show-toplevel)"
 cd "$top"
@@ -68,10 +75,17 @@ git -C "$kerf" archive "$r2" global.json .editorconfig kernel/Directory.Build.pr
 run dotnet build "$tool/kernel/tools/kerf-rename" -c Release -nodeReuse:false -p:NuGetAudit=false > "$out/tool-build.log" \
   || { echo "The tool did not build: $out/tool-build.log"; exit 1; }
 dll="$(ls "$tool"/kernel/tools/kerf-rename/bin/Release/net10.0/kerf-rename.dll)"
-run dotnet restore "$solution" -nodeReuse:false -p:NuGetAudit=false > "$out/restore.log" \
+# shellcheck disable=SC2086
+run dotnet restore "$solution" -nodeReuse:false -p:NuGetAudit=false ${RESTORE_ARGS:-} > "$out/restore.log" \
   || { echo "The solution did not restore: $out/restore.log"; exit 1; }
 
-run dotnet "$dll" apply-tsv --solution "$solution" --tsv "$out/r2-renames.tsv" --map "$out/r2.map" \
-  --assembly Kerf.Modeling --assembly Kerf.Sketching --verify $dry --report "$out/renames-report.txt"
-run dotnet "$dll" rewrite-twins --solution "$solution" --table "$out/twins.tsv" $dry --report "$out/twins-report.txt"
+if [ "$solution" = Kerf.slnx ]; then
+  run dotnet "$dll" apply-tsv --solution "$solution" --tsv "$out/r2-renames.tsv" --map "$out/r2.map" \
+    --assembly Kerf.Modeling --assembly Kerf.Sketching --verify $dry --report "$out/renames-report.txt"
+  run dotnet "$dll" rewrite-twins --solution "$solution" --table "$out/twins.tsv" $dry --report "$out/twins-report.txt"
+else
+  run dotnet "$dll" rewrite-twins --solution "$solution" --table "$out/twins.tsv" $dry --report "$out/twins-report.txt"
+  run dotnet "$dll" apply-tsv --solution "$solution" --tsv "$out/r2-renames.tsv" --map "$out/r2.map" \
+    --assembly Kerf.Modeling --assembly Kerf.Sketching $dry --report "$out/renames-report.txt"
+fi
 echo "Reports: $out/renames-report.txt (with r2.resolution.txt) and $out/twins-report.txt (hand work at the end)"

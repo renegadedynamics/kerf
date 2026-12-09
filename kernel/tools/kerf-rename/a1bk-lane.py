@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 METHODS = ['IntegrateVolume', 'IntegrateArea', 'IntegrateLength', 'CenterOfArea', 'Bounds', 'OrientedBounds', 'Intersect',
            'Classify', 'ClassifyPoint', 'ParameterAtLength', 'FilletRadiusBound', 'ChamferDistanceBound', 'OpenBoundaries',
@@ -57,10 +58,20 @@ def build(target, extra):
     # A command to run before each build, where builds share a machine (A1BK_BEFORE_BUILD, run by bash; a failure stops)
     if os.environ.get('A1BK_BEFORE_BUILD'):
         subprocess.run(['bash', '-c', os.environ['A1BK_BEFORE_BUILD']], check=True)
-    run = subprocess.run(['dotnet', 'build', target, '-c', 'Release', '-nologo', '-v', 'q', *extra],
-                         capture_output=True, text=True, encoding='utf-8', errors='replace')
+    # The errors are read from a file logger's log, never the console's: on Windows the console logger wraps long lines at
+    # the console's width and prints each error twice, so the hand-work list came out cut short (SWA, 9 December 2026)
+    fd, log = tempfile.mkstemp(suffix='.log', prefix='a1bk-errors-')
+    os.close(fd)
+    try:
+        subprocess.run(['dotnet', 'build', target, '-c', 'Release', '-nologo', '-v', 'q', '-nodeReuse:false', '-tl:off',
+                        '-fl', f'-flp:LogFile={log};ErrorsOnly;Encoding=UTF-8;ForceNoAlign', *extra],
+                       capture_output=True, text=True, encoding='utf-8', errors='replace')
+        with open(log, encoding='utf-8-sig', errors='replace') as f:
+            lines = f.read().splitlines()
+    finally:
+        os.remove(log)
     flagged = {}
-    for text in run.stdout.splitlines():
+    for text in lines:
         m = FLAGGED.match(text.strip())
         if m:
             flagged.setdefault(m.group(1), {}).setdefault(int(m.group(2)), text.strip())
@@ -69,6 +80,11 @@ def build(target, extra):
 
 def main():
     global SUFFIX
+    # The hand-work list holds paths and compiler messages: UTF-8 whatever the console's code page (Windows' cp1252 stopped
+    # the printout at the first character it lacked)
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='replace')
     args = sys.argv[1:]
     if '--read' in args:
         # what reads the value instead of `.Value`: Kerf.Modeling's own code uses `.ValueOrFailure()`, which throws the
@@ -122,6 +138,9 @@ def main():
             for lines in flagged.values():
                 for text in lines.values():
                     print('  ' + text)
+            print("Then read every .Value it wrote (README, 'Results'): .Value drops a success's warnings, and a failure's "
+                  "InvalidOperationException carries no diagnostic (until ERR): where the warnings or the code matter, read "
+                  "the Result instead")
             return 1
     return 1
 
