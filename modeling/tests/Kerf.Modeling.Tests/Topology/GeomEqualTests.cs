@@ -486,7 +486,7 @@ public class EdgeGeomEqualArcVariationsTests
     public void ArcSameEndpointsDifferentDirection()
     {
         var e1 = global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(0), Angle.FromDegrees(90), counterclockwise: true).Value;
-        var e2 = global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(90), Angle.FromDegrees(0), counterclockwise: false).Value;
+        var e2 = global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(0), Angle.FromDegrees(90), counterclockwise: false).Value;
         // These trace different paths (short arc vs long arc)
         Assert.False(e1.IsGeometricallyEqual(e2));
     }

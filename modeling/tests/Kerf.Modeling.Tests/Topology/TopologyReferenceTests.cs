@@ -68,7 +68,7 @@ public class TopologyReferenceTests
             ["line"] = () => global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(3, 4, 0)).Value,
             ["circle"] = () => global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value,
             ["arc"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 2), Angle.FromDegrees(30), Angle.FromDegrees(200)).Value).Value,
-            ["arc_cw"] = () => global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 2), Angle.FromDegrees(30), Angle.FromDegrees(200), counterclockwise: false).Value,
+            ["arc_cw"] = () => global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 2), Angle.FromDegrees(200), Angle.FromDegrees(30), counterclockwise: false).Value,
             ["arc_xz"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XZ, 1.5), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value,
             ["ellipse"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 3, 1))).Value,
             ["ellipse_arc"] = () => global::Kerf.Construction.ShapeFactory.Arc(Ellipse3D.FromRadii(Frame3D.XY, 1, 3), Angle.FromDegrees(10 - 90), Angle.FromDegrees(250 - 90)).Value,   // from the major axis, y

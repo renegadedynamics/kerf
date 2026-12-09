@@ -40,7 +40,7 @@ public class EdgeTests
     [Fact]
     public void MakeClockwiseHalfCircle()
     {
-        var halfCircle = ShapeFactory.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(180), Angle.FromDegrees(0), counterclockwise: false).Value;
+        var halfCircle = ShapeFactory.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(0), Angle.FromDegrees(180), counterclockwise: false).Value;
         Check.AlmostEqual(new Point3D(1, 0, 0), halfCircle.EndPoint(), 3);
         Check.AlmostEqual(new Point3D(-1, 0, 0), halfCircle.StartPoint(), 3);
     }
@@ -48,7 +48,7 @@ public class EdgeTests
     [Fact]
     public void MakeClockwiseHalfCircle2()
     {
-        var halfCircle = ShapeFactory.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(90), Angle.FromDegrees(-90), counterclockwise: false).Value;
+        var halfCircle = ShapeFactory.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(-90), Angle.FromDegrees(90), counterclockwise: false).Value;
         Check.AlmostEqual(new Point3D(0, 1, 0), halfCircle.StartPoint(), 3);
         Check.AlmostEqual(new Point3D(0, -1, 0), halfCircle.EndPoint(), 3);
     }

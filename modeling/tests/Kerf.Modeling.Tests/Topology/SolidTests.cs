@@ -120,9 +120,13 @@ public class SolidTests
         var rectHole = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.MakeHoles([global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.25)).Value]).Value]);
         var direction = new Vector3D(0, 0, 1);
         const double taper = 10;
-        // The hole tapered the other way (the factory's flipInner: false) has no public route (decision 52003), so the
-        // comparison of the two holes is gone: only the taper with its hole tapered as the outside is made
-        _ = Operations.Extrude(rectHole, direction.Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), Direction = direction, Clean = false }).Value.Solids()[0];
+        // The hole tapered the other way is ReverseHoleTaper (the factory's flipInner: false; decision 52009)
+        var options = new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), Direction = direction, Clean = false };
+        var taperSolidT = Operations.Extrude(rectHole, direction.Magnitude, options).Value.Solids()[0];
+        var taperSolidF = Operations.Extrude(rectHole, direction.Magnitude, options with { ReverseHoleTaper = true }).Value.Solids()[0];
+        var holeT = taperSolidT.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis)[^1];
+        var holeF = taperSolidF.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis)[^1];
+        Assert.True(holeT.Radius > holeF.Radius);
     }
 
     [Fact]

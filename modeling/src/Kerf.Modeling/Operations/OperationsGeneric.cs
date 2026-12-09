@@ -278,7 +278,10 @@ public static partial class Operations
     /// </summary>
     /// <param name="faces">The faces, meeting edge to edge.</param>
     /// <param name="mergeCoplanar">Merge the faces in one plane that touch, first.</param>
-    /// <returns>The sheet, or the failure: the faces don't sew into one connected shell.</returns>
+    /// <returns>
+    /// The sheet, or the failure <see cref="ModelingDiagnostics.SheetFailed"/>: a face neither planar nor cylindrical, faces
+    /// that don't sew into one connected shell, or a shell not valid or not manifold.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
     public static Result<Sketch> Sew(IEnumerable<Face> faces, bool mergeCoplanar = false)
     {

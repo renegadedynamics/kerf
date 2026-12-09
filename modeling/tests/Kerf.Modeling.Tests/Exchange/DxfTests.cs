@@ -30,7 +30,7 @@ public class DxfTests
         ["plate_with_hole"] = () => new Rectangle(50, 20) - new Circle(4),
         ["circle_moved"] = () => Placement.Translation(15, 5) * new Circle(3),
         ["arc_ccw"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromDegrees(10), Angle.FromDegrees(100)).Value).Value,
-        ["arc_cw"] = () => global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromDegrees(10), Angle.FromDegrees(100), counterclockwise: false).Value,
+        ["arc_cw"] = () => global::Kerf.Construction.ShapeFactory.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromDegrees(100), Angle.FromDegrees(10), counterclockwise: false).Value,
         ["arc_placed"] = () => Placement.At(new Point3D(2, 3, 0), Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(30)) * global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 4), Angle.FromDegrees(200), Angle.FromDegrees(350)).Value).Value,
         ["arc_flipped"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Flipped, 5), Angle.FromDegrees(20), Angle.FromDegrees(120)).Value).Value,
         ["arc_wrapping"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 3), Angle.FromDegrees(300), Angle.FromDegrees(60)).Value).Value,

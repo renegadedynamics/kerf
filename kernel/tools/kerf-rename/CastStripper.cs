@@ -57,13 +57,25 @@ internal static class CastStripper
             }
         }
 
-        if (retyped == 0)
+        // Where the kernel is a package (Swarf, Bento), its sources aren't here to compile a second time: the casts are
+        // stripped where the kernel referenced returns the typed shape, and the bindings aren't compared (said in the report)
+        bool compare = retyped > 0;
+        if (!compare)
         {
-            log.WriteLine("strip-casts: the kernel's typed shapes don't return their own type here (no typed Moved/Located): nothing to do");
-            return 1;
-        }
+            bool typed = loaded.Compilations.Values.Any(c => c.GetTypeByMetadataName("Kerf.Topology.Face") is { } face
+                && face.GetMembers("Moved").OfType<IMethodSymbol>().Any(m => m.ReturnType.Name == "Face"));
+            if (!typed)
+            {
+                log.WriteLine("strip-casts: the kernel referenced doesn't return its typed shapes from Moved/Located (before 0.11.0): nothing to do");
+                return 1;
+            }
 
-        log.WriteLine($"strip-casts: {retyped} typed members; comparing the bindings with them returning Shape");
+            log.WriteLine("strip-casts: the kernel is referenced as a package: stripping the identity casts, without comparing the bindings");
+        }
+        else
+        {
+            log.WriteLine($"strip-casts: {retyped} typed members; comparing the bindings with them returning Shape");
+        }
 
         var notices = new ConcurrentBag<string>();
         var results = new ConcurrentBag<(string Path, string Text, int Count)>();
@@ -85,7 +97,7 @@ internal static class CastStripper
             string Where(SyntaxNode n) => $"{document.FilePath}({n.GetLocation().GetLineSpan().StartLinePosition.Line + 1})";
 
             // 1. The bindings, before and after, node by node (the document's text is the same in both)
-            if (was is not null && oldRoot is not null)
+            if (compare && was is not null && oldRoot is not null)
             {
                 var oldNodes = oldRoot.DescendantNodes().ToDictionary(n => (n.Span, n.RawKind));
                 foreach (SyntaxNode node in root.DescendantNodes())
@@ -193,7 +205,9 @@ internal static class CastStripper
         }
 
         report.AppendLine();
-        report.AppendLine("Bindings that differ with the typed members (judge each; the target is none):");
+        report.AppendLine(compare
+            ? "Bindings that differ with the typed members (judge each; the target is none):"
+            : "Bindings not compared: the kernel is a package here, so there are no sources to compile with the members returning Shape.");
         foreach (string notice in notices.OrderBy(n => n, StringComparer.Ordinal))
         {
             report.AppendLine("  " + notice);

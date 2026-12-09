@@ -187,25 +187,24 @@ public class LoftCheckedTests
     }
 
     [Fact]
-    public void A_loft_whose_first_section_isnt_planar_fails_as_not_planar()
+    public void A_solid_loft_whose_first_section_isnt_planar_is_refused()
     {
-        // Solid.MakeLoft (deleted, decision 52003) said modeling.not-planar, naming the first section; the loft operation takes
-        // the section only as a face, whose fill it lofts without failing, so the kernel's loft of the wires is checked: its
-        // solid isn't valid
-        var failure = global::Kerf.Construction.Sweeps.Loft([Warped(0), Square(16, 20)]);
-        Assert.Equal("kerf.invalid-result", failure.Error!.Code.Value);
+        // A solid's ends are capped by planar faces (the owner's ruling, decision 52009): the warped section, given as its fill
+        // face, is refused before lofting, named as the first
+        var refused = Loft([Section(Warped(0)), Section(Square(16, 20))]);
+        Assert.Equal("modeling.not-planar", refused.Error!.Code.Value);
+        Assert.Contains("first section", refused.Error.Message, StringComparison.Ordinal);
+        Assert.Single(refused.Error.Shapes);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_loft_whose_last_section_isnt_planar_fails_as_not_planar(bool ruled)
+    public void A_solid_loft_whose_last_section_isnt_planar_is_refused(bool ruled)
     {
-        // Solid.MakeLoft (deleted, decision 52003) said modeling.not-planar, naming the last section; the loft operation takes
-        // the section only as a face, whose fill it lofts without failing, so the kernel's loft of the wires is checked: its
-        // solid isn't valid
-        var failure = global::Kerf.Construction.Sweeps.Loft([Square(16, 0), Warped(20)], new global::Kerf.Construction.LoftOptions { Ruled = ruled });
-        Assert.Equal("kerf.invalid-result", failure.Error!.Code.Value);
+        var refused = Loft([Section(Square(16, 0)), Section(Warped(20))], ruled);
+        Assert.Equal("modeling.not-planar", refused.Error!.Code.Value);
+        Assert.Contains("last section", refused.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -240,11 +240,12 @@ public class OneWayToFailTests
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], Gapped.Edges()).Error!.Code);
         var flat = new Curve([global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(11, 0), P(20, 0)).Value]);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Offset(flat, 1).Error!.Code);
-        // The shorthand (Wire.Make), which carried the two edges, went with decision 52003; the kernel's wire of the edges is
-        // a failed result too, with the kernel's code
+        // The shorthand (Wire.Make) went with decision 52003; the kernel's wire of the edges is a failed result too, with the
+        // kernel's code, carrying the two edges as the shorthand did
         var thrown = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(Gapped.Edges());
         Assert.True(thrown.IsFailure);
         Assert.Equal("construction.wire-not-connected", thrown.Error!.Code.Value);
+        Assert.Equal(2, thrown.Error.Shapes.Length);   // the edges given (the owner's ruling, decision 52009)
     }
 
     [Fact]

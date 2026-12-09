@@ -273,6 +273,13 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode FaceFailed { get; } = new("modeling.face-failed");
 
+    /// <summary>
+    /// Faces couldn't be sewn into a sheet (decision 52009): a face that is neither planar nor cylindrical (or a cylinder of
+    /// no radius), faces that don't sew into one connected shell, or a shell that isn't valid or has an edge shared by more
+    /// than two faces: <c>modeling.sheet-failed</c>, carrying the faces or the shell.
+    /// </summary>
+    public static DiagnosticCode SheetFailed { get; } = new("modeling.sheet-failed");
+
     /// <summary>An extrusion up to a target made nothing, or something that isn't a face or shell where it met the target:
     /// <c>modeling.extrude-failed</c>.</summary>
     public static DiagnosticCode ExtrudeFailed { get; } = new("modeling.extrude-failed");

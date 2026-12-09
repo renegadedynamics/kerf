@@ -195,6 +195,14 @@ internal static partial class TopoUtil
         // Checked by the kernel: a fold, then validity, then a solid's volume. A loft's surface can fold back on itself and pass
         // the validity check (a closed loft of three squares, 4,294.75 for about 13,258), and one that doesn't cap was returned
         // invalid without a word
+        // A solid's ends are capped by planar faces (the owner's ruling, decision 52009): a first or last section that doesn't
+        // lie in a plane (within its edges' tolerance, the plane search every planar face of wires makes) is refused before
+        // lofting, since its cap can't be made; a vertex end, a closed loft and a shell need no cap. A warp within the
+        // tolerance is found after, if the loft comes out invalid (NonPlanarEnd)
+        if (filled && WarpedEnd(sections) is { } warped)
+            throw Failures.Expected(ModelingDiagnostics.NotPlanar,
+                $"The loft's {(warped.First ? "first" : "last")} section (section {(warped.First ? 1 : list.Count)} of {list.Count}) doesn't lie in one plane, so the solid's end there can't be capped. A loft that makes a shell needs no caps.",
+                shapes: warped.Wire);
         var made = Sweeps.Loft(sections, new LoftOptions { MakeSolid = filled, Ruled = ruled });
         if (!made.TryGetValue(out var built) && made.Error!.Code == DiagnosticCode.InvalidResult && made.TryGetInvalid(out var invalid))
         {
@@ -202,7 +210,7 @@ internal static partial class TopoUtil
             // Kerf's that needs a planar face refuses one that isn't
             if (filled && NonPlanarEnd(list) is { } end)
                 throw Failures.Expected(ModelingDiagnostics.NotPlanar,
-                    $"The loft's {(end.First ? "first" : "last")} section doesn't lie in one plane, so the solid's end there can't be capped and the solid isn't valid. A shell (Shell.MakeLoft) needs no caps.",
+                    $"The loft's {(end.First ? "first" : "last")} section doesn't lie in one plane, so the solid's end there can't be capped and the solid isn't valid. A loft that makes a shell needs no caps.",
                     made.Diagnostics, shapes: end.Wire);
             if (recoverable)
                 built = invalid;
@@ -220,6 +228,18 @@ internal static partial class TopoUtil
                     Warnings.Note(diagnostic);
         history = result.History;
         return result.Shape;
+    }
+
+    // The loft's first or last section, if it's a wire that no plane holds within its edges' tolerance; a closed loft has no
+    // ends, and a vertex needs no cap
+    private static (Wire Wire, bool First)? WarpedEnd(List<Shape> sections)
+    {
+        if (sections.Count > 2 && sections[0].IsWire() && sections[^1].IsWire() && sections[0].IsSame(sections[^1]))
+            return null;
+        foreach (var (section, first) in new[] { (sections[0], true), (sections[^1], false) })
+            if (section.IsWire() && !((Wire)section).TryFindSurface(-1, out _, planarOnly: true))
+                return ((Wire)section, first);
+        return null;
     }
 
     // The loft's first or last section, if it's a wire that doesn't lie in one plane; a closed loft has no ends. Asked only of

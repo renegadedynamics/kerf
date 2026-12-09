@@ -122,9 +122,9 @@ public static partial class ShellExtensions
         foreach (var face in faces)
         {
             if (face.GeomType is not (GeometryKind.Plane or GeometryKind.Cylinder))
-                throw new ArgumentException("a sheet has only planar and cylindrical faces");
+                throw Failures.Expected(ModelingDiagnostics.SheetFailed, "A sheet has only planar and cylindrical faces.", shapes: face);
             if (face.GeomType == GeometryKind.Cylinder && face.Radius is not > 0)
-                throw new ArgumentException("a sheet's cylindrical faces need a positive radius");
+                throw Failures.Expected(ModelingDiagnostics.SheetFailed, "A sheet's cylindrical faces need a positive radius.", shapes: face);
         }
         // BRepBuilderAPI_Sewing's defaults; its history records the faces it rebuilt, the edges and vertices it merged, and
         // the faces it dropped
@@ -132,11 +132,12 @@ public static partial class ShellExtensions
         var sewn = TopoUtil.Downcast(sewing.Shape);
         var shell = sewn.IsFace() ? ShellExtensions.MakeFromFaces([(Face)sewn], Constants.Tolerance)   // one face is a sheet of one face
             : sewn.IsShell() ? (Shell)sewn
-            : throw new ArgumentException("Sheet faces must sew into one connected shell");
+            : throw Failures.Expected(ModelingDiagnostics.SheetFailed, "The faces don't sew into one connected shell.",
+                                      shapes: [.. faces.Select(f => (Shape)f)]);
         if (!shell.IsValid)
-            throw new ArgumentException("Sheet faces produced an invalid shell");
+            throw Failures.Expected(ModelingDiagnostics.SheetFailed, "The faces sewn make a shell that isn't valid.", shapes: shell);
         if (shell.Edges().Any(e => OneD.ConnectedFaces(e, shell).Count > 2))
-            throw new ArgumentException("Sheet faces produced non-manifold topology");
+            throw Failures.Expected(ModelingDiagnostics.SheetFailed, "The faces sewn share an edge among more than two of them.", shapes: shell);
         var record = records.Aggregate(new ModelHistory(), (r, earlier) => r.Merge(earlier))
             .Merge(ModelHistory.FromHistory(sewing.History, faces.Select(f => (Shape)f)));
         return (Shell)shell.MadeBy(record);
