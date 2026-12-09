@@ -92,7 +92,7 @@ public static partial class Operations
     /// </para>
     /// <para>
     /// A success may warn with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>, where the sections' exact curves
-    /// pair more than a thousandth of a face away from the rule.
+    /// pair more than 1e-5 of a face away from the rule and couldn't be reparametrized to meet it.
     /// </para>
     /// <para>Not yet: vertices as sections, faces with holes, open sections, conditions on middle sections, and G2 ends.</para>
     /// </remarks>

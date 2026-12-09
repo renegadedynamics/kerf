@@ -120,8 +120,9 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftInexact { get; } = new("modeling.loft-inexact");
 
     /// <summary>
-    /// A warning: within a controlled loft's face, two consecutive sections' exact curves don't run evenly together, so the
-    /// pairing strays from equal arc length (or parameter) by more than a thousandth of the face's width:
+    /// A warning: within a controlled loft's face, two consecutive sections' exact curves don't run evenly together and
+    /// couldn't be reparametrized to (a composed degree past 25, a curve approximated, or the faces so made not shown free
+    /// of folds), so the pairing strays from equal arc length (or parameter) by more than 1e-5 of the face's width:
     /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> and
     /// <c>section</c> (the pair's first, from 0). The joined points (vertices, connectors, seams) are exact.
     /// </summary>

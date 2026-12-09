@@ -119,10 +119,10 @@ public enum LoftPairing
 {
     /// <summary>
     /// By arc length: between two joined points (vertices, connectors and seams), equal fractions of each section's length
-    /// are paired. Within each face the sections' own exact curves are paired by their parameters, which for a line is its
-    /// length and for a circular arc its angle; elsewhere (an ellipse, a B-spline) that strays from equal arc length:
-    /// <see cref="LoftReport.PairingDeviation"/> says how far, and past a thousandth of a face the loft warns with
-    /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>. Connectors place points exactly where it matters.
+    /// are paired, within 1e-5 of a face's width. Where the sections' own exact curves don't run evenly together (an
+    /// ellipse, a B-spline), some are reparametrized: the same curves, of a higher degree and more knots.
+    /// <see cref="LoftReport.PairingDeviation"/> says how far the pairing is, and where 1e-5 can't be met the loft warns
+    /// with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>. Connectors place points exactly where it matters.
     /// </summary>
     ArcLength,
 
@@ -173,9 +173,9 @@ public sealed record LoftReport
     /// <summary>
     /// The largest share of a face's width by which the pairing within it strays from <see cref="Pairing"/>'s equal
     /// fractions: at a ruling across a face, the difference between two consecutive sections' fractions of their parts
-    /// there. 0 for lines, under 1e-5 for circular arcs, more for ellipses and B-splines by arc length (two 12 × 4
-    /// ellipses a quarter turn apart: 0.287). Past 1e-3 the loft warns, with
-    /// <see cref="ModelingDiagnostics.LoftPairingApproximate"/>.
+    /// there. Under 1e-5, the pairing's tolerance, where the sections' curves are reparametrized to meet it (two 12 × 4
+    /// ellipses a quarter turn apart: 2.4e-6, where their curves as made pair 0.287 apart). Past 1e-5 the loft warns,
+    /// with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>.
     /// </summary>
     public required double PairingDeviation { get; init; }
 
