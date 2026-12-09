@@ -83,14 +83,13 @@
   - The taper's top-loop fillet takes 1.55 to 1.7 times the base's (review 2: 71 to 75 ms against 46): the judge's one pass, within the 2× budget.
   - The loft's, a box's and the spline plate's are unchanged.
   - A fillet on the taper past its limit is refused in 85 ms, where the base built it wrong in 3.9 s.
-  - **A wall of revolution cut at a tilt is slower (review 3).** Its faces are trimmed, not natural, so each step of the walk is classified. `FilletLimit` takes up to 5.6 s on the S-shaped wall tilted 5°, 1.9 s on the flared cylinder and 0.8 s on the spool tilted 6°. A refusal there takes 4.7 s. It isn't a hang, but it is noticeable in Swarf; queued below.
+  - **A wall of revolution cut at a tilt is slower (review 3).** Its faces are trimmed, not natural, so each step of the walk is classified. `FilletLimit` takes up to 5.6 s on the S-shaped wall tilted 5°, 1.9 s on the flared cylinder and 0.8 s on the spool tilted 6°. A refusal there takes 4.7 s. It isn't a hang, but it is noticeable in Swarf. Decision 49001 has the walk ask the classifier each point once, the results the same bit for bit: 0.41 s on M3 tilted 5° and on a torus tilted 2°.
 
 **Not judged, as before (follow-ups):**
 - **Tightening the guard towards the exact limits, after 1.0** (the owner, 7 December 2026). It over-refuses by about 12% on the cab, at least 34% on the lip and about 4× on a pinch near the top. The exact limit is the centers' own cusp or the ball cutting in, if Kerf can confirm ChFi3d's sections there, or build such fillets itself.
 - A ball cutting into a face other than the wall it touches, away from its contact: the clearance follows the contact's own section only, across smooth seams.
   - The hollow sphere's window floor rims (above) are one: the inner sphere binds from 1.5.
   - **Raised with the owner, high priority, pre-existing:** the outer floor rim alone at r = 1.6, with the check on, builds a valid solid of volume 505.76 against the body's 2511.70, one new face 1.59 off as a ball (review 3). The base does the same: ChFi3d and the result check pass it, under this lane's limit, which is the outer wall's.
-- **The walk's cost on trimmed walls of revolution cut at a tilt** (up to 5.6 s a `FilletLimit`, above): fewer classifications, by the edge's orientation along the walk or a face's polygon once.
 - A curve in a face that isn't a plane (a fillet's contact on a curved face, geodesic curvature).
 - A plane stored as a B-spline.
 - A convex outline whose inward offset meets itself across a narrow neck before any cusp (the medial axis, for conics as for splines).

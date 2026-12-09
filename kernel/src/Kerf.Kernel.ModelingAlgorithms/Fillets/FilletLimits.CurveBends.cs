@@ -900,6 +900,10 @@ internal static partial class FilletLimits
 
         private readonly Dictionary<Shape, bool> _natural = new(ShapeHasher.Instance);
         private FaceClassifier? _classifier;
+        // What the classifier said, by face (and its orientation) and point, bit for bit: the walk asks the same points at every
+        // radius the search tries, as its steps along a section don't depend on the radius (a torus tilted 2°: 149,000 asks of
+        // 4,900 points, 95% of FilletLimit's time)
+        private readonly Dictionary<Shape, Dictionary<(long U, long V), bool>> _classified = new(ShapeComparer.Equal);
 
         private bool Inside(Face face, (double U, double V) at) => Inside(face, at.U, at.V);
 
@@ -954,9 +958,20 @@ internal static partial class FilletLimits
             {
                 return true;
             }
-            _classifier ??= new FaceClassifier();
-            _classifier.Perform(face, new Point2D(u, v), Tool.Tolerance(face));
-            return _classifier.State() is Containment.In or Containment.On;
+            if (!_classified.TryGetValue(face, out Dictionary<(long U, long V), bool>? said))
+            {
+                said = [];
+                _classified[face] = said;
+            }
+            (long U, long V) key = (BitConverter.DoubleToInt64Bits(u), BitConverter.DoubleToInt64Bits(v));
+            if (!said.TryGetValue(key, out bool inside))
+            {
+                _classifier ??= new FaceClassifier();
+                _classifier.Perform(face, new Point2D(u, v), Tool.Tolerance(face));
+                inside = _classifier.State() is Containment.In or Containment.On;
+                said[key] = inside;
+            }
+            return inside;
         }
 
         private readonly record struct ContactPoint(Point3D Centre, double BallCurvature);
