@@ -485,7 +485,9 @@ public class HoleTests
         var start = At(5, 0, 10, zx: -1, zz: 0);
         double Removed(double r) => Integrate(s => r * r * 2 * Math.Sqrt(1 - s * s) * (Math.Sqrt(100 - r * r * s * s) - Math.Sqrt(25 - r * r * s * s)), -1, 1);
         var holed = Cut(CutHole(tube, [start], 1), 1500 * Math.PI - Removed(1), 1e-6);
-        Cut(CutHole(holed, [start], 1.5), 1500 * Math.PI - Removed(1.5), 1e-6);
+        // The kernel's face builder leaves edges of the bore's earlier hole unused, which the result carries since unit ERR
+        // (decision 60003), where it went to the ambient scope alone; the volume is as worked
+        Cut(CutHole(holed, [start], 1.5), 1500 * Math.PI - Removed(1.5), 1e-6, new DiagnosticCode("boolean.face-builder-unused-edges"));
     }
 
     [Fact]

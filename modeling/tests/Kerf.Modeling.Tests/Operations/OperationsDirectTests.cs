@@ -263,8 +263,8 @@ public class OperationsDirectTests
         Assert.True(tooLarge.IsFailure);
         // A radius below zero is the caller's to get right, an argument exception (decision 60004)
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Fillet((Shape)plate, new List<Vertex> { corner }, -1.0));
-        Result<ModelShape> zero = Chamfer((Shape)plate, new List<Vertex> { corner }, 0.0);
-        Assert.True(zero.IsFailure);
+        // So is a chamfer of no length: the kernel's argument exception passes through (decision 60004)
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Chamfer((Shape)plate, new List<Vertex> { corner }, 0.0));
     }
 
     // ---- Options: the defaults their documents promise, and that each does something ----

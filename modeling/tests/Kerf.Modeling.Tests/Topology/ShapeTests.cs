@@ -205,10 +205,29 @@ public class ShapeTests
         var box = Primitives.Box(5, 5, 1).Value.Shape;
         var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
         var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
+        // The kernel's split warns of faces it left unclassified: a kernel shape's split can't carry it, so alone it throws
+        // and in a step it is the step's (decision 60001)
+        Assert.Throws<ModelingException>(() => box.Split(toolShell, Keep.Top));
+        using var step = WarningLog.Open();
         var split = box.Split(toolShell, Keep.Top);
+        Assert.NotEmpty(step.Raised);
         const double innerVol = 2 * 2;
         const double outerVol = 5 * 5;
         Check.AlmostEqual(outerVol - innerVol, split.Sum(s => s.Volume));
+    }
+
+    // K-15's gap G7: the split read its Boolean's result and dropped its warnings; they are the split's result's and its
+    // object's (decision 60003)
+    [Fact]
+    public void A_split_keeps_its_Booleans_warnings()
+    {
+        var box = Primitives.Box(5, 5, 1).Value.Shape;
+        var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
+        var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
+        var split = Operations.Split(new Shape[] { box }, toolShell, Keep.All);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        Assert.Contains(split.Diagnostics, d => d.Message.Contains("have not been classified", StringComparison.Ordinal));
+        Assert.Equal<Diagnostic>(split.Diagnostics, split.Value.Warnings);
     }
 
     [Fact]

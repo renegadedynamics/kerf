@@ -40,8 +40,8 @@ hollowed.WarningHistory.Own;                          // this step's own; .Input
   `ResultFailureException`) that isn't `kerf.engine-fault`; `Whose.Bug` for a fault Kerf met (`kerf.engine-fault`) or an
   exception it marked, or one of the kernel's own failures let out of a public member; `Whose.NotKerfs` for everything
   else, an argument exception among them (the caller's broken precondition).
-- **`Operations.Split` keeps the Boolean's warnings** (K-15's gap G7): `boolean.acquired-self-intersection` and the
-  rest are on the split's result and its object. Every kernel result the layer reads keeps its warnings (decision 60003).
+- **`Operations.Split` keeps the Boolean's warnings** (K-15's gap G7): a box split by a shell carries the solid
+  builder's unclassified-faces warning on the split's result and its object. Every kernel result the layer reads keeps its warnings (decision 60003).
 - The importers' objects carry the reader's warnings, as their results do; the selections that return a `Result`
   (`Edges(Select)`, `EdgesMadeBy`, `EdgesDerivedFrom` and their kin, `Selector.Apply`) carry those met selecting.
 - Equality ignores warnings; a copy (`Moved`, `WithLabel`, `As<T>`) keeps them.

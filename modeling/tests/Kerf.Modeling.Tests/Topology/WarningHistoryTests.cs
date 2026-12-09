@@ -111,22 +111,49 @@ public class WarningHistoryTests(ITestOutputHelper output)
     [Fact]
     public void A_200_step_chains_history_is_measured()
     {
-        long without = Retained(withHistory: false), with = Retained(withHistory: true);
-        output.WriteLine($"200 steps: {with - without} bytes retained by the history ({(with - without) / 200} a step)");
-        Assert.True(with > without);
+        Chain(naming: true);   // warmed: the kernel's caches and the JIT's code are out of the figure
+        long named = Retained(naming: true), bare = Retained(naming: false);
+        output.WriteLine($"200 steps: {named} bytes retained by the history ({named / 200} a step) with each warning naming a face of its input; {bare} ({bare / 200} a step) the records alone");
+        Assert.True(named > bare && bare > 0);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static long Retained(bool withHistory)
+    private static Part Chain(bool naming)
     {
         Part part = new Box(1, 1, 1);
         for (int n = 1; n <= 200; n++)
-            part = Next(part, n);
-        if (!withHistory)
-            part = (Part)part.WithWarnings(null);
-        Assert.Equal(withHistory ? 200 : 0, part.Warnings.Length);
-        long bytes = GC.GetTotalMemory(forceFullCollection: true);
-        GC.KeepAlive(part);
-        return bytes;
+            part = Made(part, n, naming);
+        Assert.Equal(200, part.Warnings.Length);
+        return part;
+    }
+
+    // A step as a Boolean is: a new solid of its own, whose warning names a face of its input, or names nothing. (A moved
+    // input would measure the kernel's locations instead, as each face of a shape moved n times carries n of them)
+    private static Part Made(Part input, int n, bool naming) =>
+        Failures.TryWarned(null, () =>
+        {
+            Shape shape = input.Shape;   // read, as a Boolean reads its inputs: the step's input
+            var warning = Diagnostic.Warning(Step, $"step {n}");
+            WarningLog.Raise(naming ? warning.WithShapes(shape.Faces()[0]) : warning);
+            return new Part(new Box(1, 1, 1 + n).Shape);
+        }).Value;
+
+    // The last object with its history held, less the same object without it once the history is let go: what the history
+    // alone keeps alive, its records and the sub-shapes they name. Twenty chains at once, so the figure stands clear of the
+    // collector's own slack
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long Retained(bool naming)
+    {
+        const int chains = 20;
+        var held = new Part[chains];
+        for (int c = 0; c < chains; c++)
+            held[c] = Chain(naming);
+        long with = GC.GetTotalMemory(forceFullCollection: true);
+        for (int c = 0; c < chains; c++)
+            held[c] = (Part)held[c].WithWarnings(null);
+        long without = GC.GetTotalMemory(forceFullCollection: true);
+        Assert.All(held, bare => Assert.Empty(bare.Warnings));
+        GC.KeepAlive(held);
+        return (with - without) / chains;
     }
 }

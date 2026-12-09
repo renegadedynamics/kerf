@@ -565,7 +565,7 @@ public static partial class Operations
         Shape[] given = [.. hullEdges.Select(e => (Shape)e)];
         // An edge of next to no size, which the kernel makes with no curve: said first, as the kernel lets its null object out
         // when its curve is asked for (unit MOB's list, decision 60004)
-        if (hullEdges.Any(e => !e.IsDegenerate && !e.TryGetCurve(out _, out _)))
+        if (hullEdges.Any(e => !e.TryGetCurve(out _, out _)))
             throw Failures.Expected(ModelingDiagnostics.HullFailed, "The convex hull of the edges couldn't be made: they have next to no size.",
                                     shapes: given);
         Wire hull;

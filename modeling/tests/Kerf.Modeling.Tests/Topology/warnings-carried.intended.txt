@@ -1,2 +1,9 @@
 # Unit ERR: the lines the probe gives now that the base did not ("+ "), and the base's it no longer gives ("- "), each
 # with the reason above it.
+# Decision 60006: a box past a zero of a spline's weight isn't known, so Bounds fails saying why, where it gave the enclosure with its warning
+- bounds past a zero weight (sketch)	measurement.box-fallback	The box may be larger than the shape: a face held by a coarser enclosure than asked, the whole space or the face's loose box (a continuation past its knots through a zero of its weight, which no finite box holds).	0
++ bounds past a zero weight (sketch)	measurement.box-unknown	The shape's box isn't known: The box may be larger than the shape: a face held by a coarser enclosure than asked, the whole space or the face's loose box (a continuation past its knots through a zero of its weight, which no finite box holds).	0
+# Decision 60003: the Boolean's own warning, which Failures.Get dropped before (it read no warnings), is the step's now
++ cut the thread (operator)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1
++ cut the thread (parts)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1
++ intersect the thread (parts)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1
