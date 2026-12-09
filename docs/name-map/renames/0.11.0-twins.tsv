@@ -210,3 +210,4 @@ member	Kerf.Modeling.ModelShapeOperations.Transformed(Vector3D?,Vector3D?)	HAND	
 member	Kerf.Modeling.ShapeExtensions.OrientationAngles	HAND	R2: shape.Placement.ToEulerAngles() gives three Angles
 member	Kerf.Modeling.BasePartObject.Rotation	{this}.Placement	R2: the object's own placement (ruling 10)
 member	Kerf.Modeling.Locations.Locations(params IEnumerable<object>)	KEEP	the type's name is written as PlacementList
+member	Kerf.Modeling.ShapeExtensions.Location	{this}.Placement	R2: the shape's own placement; here, not with the rename rows, so that what follows it (.ZAxis, *) still binds

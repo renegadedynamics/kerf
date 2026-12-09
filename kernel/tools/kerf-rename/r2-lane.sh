@@ -45,7 +45,7 @@ git show "$r2:docs/name-map/renames/0.11.0-twins.tsv" > "$out/twins.tsv"
 # among them (PlacementList has Locations' constructor only after R2's merge, so renaming it now would break the build
 # rewrite-twins binds on). Not the removals, IsSkew's split or WithOrientation: the twins' table writes them
 { printf 'kind\told\tnew\tnote\n'
-  git show "$r2:docs/name-map/renames/0.11.0.tsv" | awk -F'\t' '$4 ~ / R2$/ && $3 != "(remove)" && $2 !~ /IsSkew|WithOrientation/ &&
+  git show "$r2:docs/name-map/renames/0.11.0.tsv" | awk -F'\t' '$4 ~ / R2$/ && $3 != "(remove)" && $2 !~ /IsSkew|WithOrientation|ShapeExtensions.Location$/ &&
     ($1=="type" || $1=="member" || $1=="parameter")'; } > "$out/r2-renames.tsv"
 echo "R2's rename rows: $(($(wc -l < "$out/r2-renames.tsv") - 1))"
 

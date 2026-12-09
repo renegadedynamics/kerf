@@ -197,7 +197,7 @@ property or enum member as `Type.Name`), each with a template:
   `Placement.FromFrame(Frame3D.Of(face))`); documentation crefs are rewritten too.
 
 It also casts where the merge changes what a call binds to: a kernel shape struct's own `Moved(in Placement)` and
-`Located(in Placement)` (returning `Shape`) take the place of the modelling layer's typed extensions (returning the shape's
+`Located(in Placement)` (returning `Shape`) take the place of the modeling layer's typed extensions (returning the shape's
 own type), so `face.Moved(at)` is written `(Face)face.Moved(at)` where the result was a `Face`.
 
 It never guesses. The report lists every row's sites, and as hand work: members with no survivor (`Location.Orientation`,
@@ -208,17 +208,47 @@ not in the build.
 
 ### A lane, Swarf or Bento before R2
 
-`r2-lane.sh` runs `rewrite-twins` on the lane's tree while it builds before R2, and prints the `apply-tsv` command for R2's
-rename rows (the "Location" word, `plane`→`frame`, `location`→`placement`, the part objects' `rotation`→`placement`), which
-bind on R2's own types and so run after the merge:
+`r2-lane.sh` rewrites a tree that builds before R2, in two steps: `apply-tsv` with R2's rename rows first (the "Location"
+word, `plane`→`frame`, `location`→`placement`, the part objects' `rotation`→`placement`), while the tree compiles and the old
+declarations are there to bind; then `rewrite-twins`. It waits for a build slot before each `dotnet` command, with the heap
+capped, where the machine's `slot.sh` is; `SOLUTION` names another solution (Swarf's, Bento's).
 
 ```sh
 bash <(git show rename/r2:kernel/tools/kerf-rename/r2-lane.sh)     # report into kerf-tools/work/r2-lane-<branch>-<time>
 ```
 
-Then merge R2 as for ANG above (each file the lane changed, three ways, its base the merge-base), run the printed
-`apply-tsv`, build with warnings as errors, and do the report's hand work. Swarf and Bento run the same two steps on their
-own solution, before and after taking 0.11.0; Kerf's members are metadata there, so only their call sites change.
+Then merge R2 three ways, file by file, as for ANG above, with two differences:
+
+- **The base is the merge-base rewritten by the same script**, not the merge-base as it is: R2's tool rewrote most lines of
+  the files it touched, so against the plain merge-base every such line conflicts. Check the merge-base out in a second
+  worktree, run `r2-lane.sh` there too (into its own report folder), and use that tree as `$rebase`.
+- **What R2 deleted or renamed stays deleted.** A file the lane changed that R2's side no longer has (the twins'
+  `Location.cs`, `Plane.cs`, `Axis.cs`, `RotationOrder.cs`, and `LocationList.cs`, now `PlacementList.cs`) is not copied
+  back: it is listed, and its changes are moved by hand to where R2 put them. `rewrite-twins` doesn't rewrite inside the
+  twins' own declarations.
+
+```sh
+fork=$(git merge-base HEAD rename/r2)
+git worktree add --detach ../rebase-r2 "$fork" && (cd ../rebase-r2 && bash <(git show rename/r2:kernel/tools/kerf-rename/r2-lane.sh))
+rebase=../rebase-r2                                                 # the merge-base, rewritten (not committed)
+git merge --no-commit rename/r2
+t=$(mktemp -d)
+git diff --name-only $fork ORIG_HEAD | while read f; do             # the lane's own files
+  if ! git cat-file -e MERGE_HEAD:$f 2>/dev/null; then
+    if git cat-file -e $fork:$f 2>/dev/null; then echo "R2 deleted or moved $f: move the lane's change by hand"; continue; fi
+    cp $lane/$f $f; continue                                        # new in the lane: its rewritten file
+  fi
+  git show MERGE_HEAD:$f > $t/ours
+  tr -d '\r' < $rebase/$f > $t/base 2>/dev/null || : > $t/base
+  tr -d '\r' < $lane/$f > $t/theirs
+  git merge-file -p $t/ours $t/base $t/theirs > $f
+done
+rm -r $t
+```
+
+Build with warnings as errors, and do the hand work both reports list: above all every equality on the merged types
+(rounded before, exact after; `IsNear` or `PlacementComparer.Near` keeps the rounding). Swarf and Bento run `r2-lane.sh`
+with `SOLUTION` set, before taking 0.11.0; Kerf's members are metadata there, so only their call sites change.
 
 ## The map
 
