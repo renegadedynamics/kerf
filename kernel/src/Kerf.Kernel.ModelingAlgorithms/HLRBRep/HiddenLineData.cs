@@ -1759,8 +1759,11 @@ internal class HiddenLineData : Transient
     /// <summary>
     /// The state of the edge ED against the current face: classifies a point of the edge (the parameter param with
     /// LevelFlag, counting in Level how many times the face covers it) by shooting a line of sight at the face.
+    /// Kerf (decision 59005): with <paramref name="stateOnly"/> the caller reads only the state, so the line's search
+    /// stops at the first point the face covers, as it does without LevelFlag, and Level counts at most that one.
     /// </summary>
-    public Containment Classify(int e, HiddenLineEdgeData ed, bool levelFlag, ref int level, double param)
+    public Containment Classify(int e, HiddenLineEdgeData ed, bool levelFlag, ref int level, double param,
+                                bool stateOnly = false)
     {
         _ = e; // avoid compiler warning
 
@@ -1845,80 +1848,94 @@ internal class HiddenLineData : Transient
 
         Line3D l = _proj.Value.Shoot(psta.X, psta.Y);
         double wLim = global::Kerf.Engine.Geometry.ElCLib.Parameter(l, pLim);
-        _intersector.Perform(l, wLim);
+        // Kerf (decision 59005): the tolerance and the periods are read before the search, so that a search that only
+        // needs the first point the face covers can stop at it (OCCT reads them after, the same values)
+        double tolZ = _bigSize * 0.000001;
+        if (_iFaceTest)
+        {
+            if (!_leOutLine && !_leInternal)
+            {
+                tolZ = _bigSize * 0.001;
+            }
+            else
+            {
+                tolZ = _bigSize * 0.01;
+            }
+        }
+        double periodU, periodV, uMin = 0.0, uMax = 0.0, vMin = 0.0, vMax = 0.0;
+        if (_iFaceGeom!.IsUPeriodic)
+        {
+            periodU = _iFaceGeom.UPeriod();
+            uMin = _iFaceGeom.FirstUParameter();
+            uMax = _iFaceGeom.LastUParameter();
+        }
+        else
+        {
+            periodU = 0.0;
+        }
+        if (_iFaceGeom.IsVPeriodic)
+        {
+            periodV = _iFaceGeom.VPeriod();
+            vMin = _iFaceGeom.FirstVParameter();
+            vMax = _iFaceGeom.LastVParameter();
+        }
+        else
+        {
+            periodV = 0;
+        }
+        bool firstOnly = !levelFlag || stateOnly;
+        double wCover = wLim - tolZ;
+        _intersector.Perform(l, wLim, firstOnly
+            ? point => CoveredAt(point, wCover, periodU > 0.0, uMin, uMax, periodU, periodV > 0.0, vMin, vMax, periodV)
+                       != global::Kerf.Topology.Containment.Out
+            : null);
         if (_intersector.IsDone())
         {
             int nbPoints = _intersector.NbPoints();
             if (nbPoints > 0)
             {
-                double tolZ = _bigSize * 0.000001;
-                if (_iFaceTest)
-                {
-                    if (!_leOutLine && !_leInternal)
-                    {
-                        tolZ = _bigSize * 0.001;
-                    }
-                    else
-                    {
-                        tolZ = _bigSize * 0.01;
-                    }
-                }
-                wLim -= tolZ;
-                double periodU, periodV, uMin = 0.0, uMax = 0.0, vMin = 0.0, vMax = 0.0;
-                if (_iFaceGeom!.IsUPeriodic)
-                {
-                    periodU = _iFaceGeom.UPeriod();
-                    uMin = _iFaceGeom.FirstUParameter();
-                    uMax = _iFaceGeom.LastUParameter();
-                }
-                else
-                {
-                    periodU = 0.0;
-                }
-                if (_iFaceGeom.IsVPeriodic)
-                {
-                    periodV = _iFaceGeom.VPeriod();
-                    vMin = _iFaceGeom.FirstVParameter();
-                    vMax = _iFaceGeom.LastVParameter();
-                }
-                else
-                {
-                    periodV = 0;
-                }
-                Point3D pInter;
-                double u, v, w;
-                TransitionOnCurve tr;
-
+                wLim = wCover;
                 for (i = 1; i <= nbPoints; i++)
                 {
-                    _intersector.CSPoint(i).Values(out pInter, out u, out v, out w, out tr);
-                    if (w < wLim)
+                    if (CoveredAt(_intersector.CSPoint(i), wLim, periodU > 0.0, uMin, uMax, periodU, periodV > 0.0, vMin,
+                                  vMax, periodV) != global::Kerf.Topology.Containment.Out)
                     {
-                        double dummyShift;
-                        if (periodU > 0.0)
+                        state = global::Kerf.Topology.Containment.In;
+                        level++;
+                        if (firstOnly)
                         {
-                            global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(u, uMin, uMax, periodU, out u, out dummyShift);
-                        }
-                        if (periodV > 0.0)
-                        {
-                            global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(v, vMin, vMax, periodV, out v, out dummyShift);
-                        }
-
-                        Point2D pnt2d = new(u, v);
-                        if (_classifier!.Classify(pnt2d, global::Kerf.Engine.Foundation.Precision.PConfusion()) != global::Kerf.Topology.Containment.Out)
-                        {
-                            state = global::Kerf.Topology.Containment.In;
-                            level++;
-                            if (!levelFlag)
-                            {
-                                return state;
-                            }
+                            return state;
                         }
                     }
                 }
             }
         }
         return state;
+    }
+
+    /// <summary>
+    /// Kerf (decision 59005): the state in the current face of the line-of-sight point <paramref name="point"/>, Out
+    /// unless it lies before <paramref name="wLim"/> on the line; its parameters are first brought into the face's
+    /// periods where asked. The one test of <see cref="Classify"/> and <see cref="CoversBeside"/>, both on the points
+    /// found and on each point as the search finds it.
+    /// </summary>
+    private Containment CoveredAt(in CurveSurfaceIntersectionPoint point, double wLim, bool adjustU, double uMin,
+                                  double uMax, double periodU, bool adjustV, double vMin, double vMax, double periodV)
+    {
+        point.Values(out _, out double u, out double v, out double w, out _);
+        if (!(w < wLim))
+        {
+            return global::Kerf.Topology.Containment.Out;
+        }
+        if (adjustU)
+        {
+            global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(u, uMin, uMax, periodU, out u, out _);
+        }
+        if (adjustV)
+        {
+            global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(v, vMin, vMax, periodV, out v, out _);
+        }
+        return _classifier!.Classify(new Point2D(u, v), global::Kerf.Engine.Foundation.Precision.PConfusion());
     }
 
     /// <summary>
@@ -1941,28 +1958,25 @@ internal class HiddenLineData : Transient
         double offset = (left ? 1.0e-4 : -1.0e-4) * _bigSize / n;
         Line3D l = _proj.Value.Shoot(p.X - t.Y * offset, p.Y + t.X * offset);
         double wLim = global::Kerf.Engine.Geometry.ElCLib.Parameter(l, ec.Value3D(param)) - _bigSize * 0.000001;
-        _intersector.Perform(l, wLim);
+        bool adjustU = _iFaceGeom!.IsUPeriodic, adjustV = _iFaceGeom.IsVPeriodic;
+        double uMin = adjustU ? _iFaceGeom.FirstUParameter() : 0.0, uMax = adjustU ? _iFaceGeom.LastUParameter() : 0.0;
+        double periodU = adjustU ? _iFaceGeom.UPeriod() : 0.0;
+        double vMin = adjustV ? _iFaceGeom.FirstVParameter() : 0.0, vMax = adjustV ? _iFaceGeom.LastVParameter() : 0.0;
+        double periodV = adjustV ? _iFaceGeom.VPeriod() : 0.0;
+        // Kerf (decision 59005): the search stops at the first point the face covers, the one the loop below returns at
+        _intersector.Perform(l, wLim,
+            point => CoveredAt(point, wLim, adjustU, uMin, uMax, periodU, adjustV, vMin, vMax, periodV)
+                     == global::Kerf.Topology.Containment.In);
         if (!_intersector.IsDone())
         {
             return false;
         }
         for (int i = 1; i <= _intersector.NbPoints(); i++)
         {
-            _intersector.CSPoint(i).Values(out _, out double u, out double v, out double w, out _);
-            if (w < wLim)
+            if (CoveredAt(_intersector.CSPoint(i), wLim, adjustU, uMin, uMax, periodU, adjustV, vMin, vMax, periodV)
+                == global::Kerf.Topology.Containment.In)
             {
-                if (_iFaceGeom!.IsUPeriodic)
-                {
-                    global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(u, _iFaceGeom.FirstUParameter(), _iFaceGeom.LastUParameter(), _iFaceGeom.UPeriod(), out u, out _);
-                }
-                if (_iFaceGeom.IsVPeriodic)
-                {
-                    global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(v, _iFaceGeom.FirstVParameter(), _iFaceGeom.LastVParameter(), _iFaceGeom.VPeriod(), out v, out _);
-                }
-                if (_classifier!.Classify(new Point2D(u, v), global::Kerf.Engine.Foundation.Precision.PConfusion()) == global::Kerf.Topology.Containment.In)
-                {
-                    return true;
-                }
+                return true;
             }
         }
         return false;

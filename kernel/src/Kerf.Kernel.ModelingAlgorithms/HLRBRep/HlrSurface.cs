@@ -34,7 +34,10 @@ internal sealed class HlrSurface
     /// <summary>Creates an undefined surface.</summary>
     public HlrSurface()
     {
+        // Kerf (decision 59005): the hiding's sight lines refine many start points on a B-spline face, back and forth
+        // across its knot spans, so the face's span caches are kept for the data structure's life (decision 46001)
         _surf = new FaceSurfaceAdaptor();
+        _surf.AdaptorSurfaceOriginal().KeepsSpans = true;
         _type = OtherSurface;
         _proj = null;
     }
