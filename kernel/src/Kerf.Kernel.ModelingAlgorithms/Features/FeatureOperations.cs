@@ -188,8 +188,9 @@ public static class FeatureOperations
             // result's warning, as every public boundary's (decision 2797; A1b-K, the merge of VOLCHK)
             // Once the first try is refused, the tries after it (Kerf's Boolean, made up to seven ways, their common part, the
             // longer prisms) check the same shape, and the first try's prism, at the same points again and again, so the
-            // distances their checks search for are kept from then until the last try is done; a right first try keeps
-            // nothing (decision 58001, placeholder)
+            // distances their checks search for are kept from then until the last try is done: those of Kerf's Boolean's ways,
+            // of the common part's, and of each longer prism's BooleanProblem; the engine's validity check and the extrusion's
+            // bound measure none. A right first try keeps nothing (decision 58001, placeholder)
             KeptDistances.Scope? distances = null;
             return InexactFits.Watched(() =>
             {

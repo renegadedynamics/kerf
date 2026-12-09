@@ -50,8 +50,9 @@ internal static class KeptDistances
     /// </summary>
     internal static Scope Keep()
     {
-        Table table = AmbientScope<Table>.Live(Innermost.Value)?.Value ?? new Table();
-        return new Scope(AmbientScope<Table>.Open(Innermost, table));
+        Table? outer = AmbientScope<Table>.Live(Innermost.Value)?.Value;
+        Table table = outer ?? new Table();
+        return new Scope(AmbientScope<Table>.Open(Innermost, table), owns: outer is null);
     }
 
     /// <summary>
@@ -131,9 +132,50 @@ internal static class KeptDistances
     {
         private readonly AmbientScope<Table>? _scope;
 
-        internal Scope(AmbientScope<Table> scope) => _scope = scope;
+        // Whether the table is this scope's own, not an outer one's it keeps in
+        private readonly bool _owns;
 
-        /// <summary>Ends the scope, wherever it is disposed.</summary>
-        public void Dispose() => _scope?.End(Innermost);
+        internal Scope(AmbientScope<Table> scope, bool owns)
+        {
+            _scope = scope;
+            _owns = owns;
+        }
+
+        /// <summary>The figures its table holds now.</summary>
+        internal int Count
+        {
+            get
+            {
+                if (_scope is null)
+                {
+                    return 0;
+                }
+                lock (_scope.Value.Gate)
+                {
+                    return _scope.Value.Figures.Count;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Ends the scope, wherever it is disposed, and, where the table is its own, empties it: an ended scope keeps its value
+        /// (<c>AmbientScope</c>), so an execution context captured inside it and kept would otherwise keep the table, and with it
+        /// the shells' <c>TShape</c>s; nothing reads an ended scope's table, so emptying it changes no figure.
+        /// </summary>
+        public void Dispose()
+        {
+            if (_scope is null)
+            {
+                return;
+            }
+            _scope.End(Innermost);
+            if (_owns)
+            {
+                lock (_scope.Value.Gate)
+                {
+                    _scope.Value.Figures.Clear();
+                }
+            }
+        }
     }
 }

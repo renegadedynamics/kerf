@@ -14,8 +14,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// <summary>
 /// The Boolean check's distances from points to frozen shells, kept while a scope is open (decision 58001, placeholder): what
 /// is read back must be the bits a fresh search gives; nothing is kept outside a scope or for a shell that isn't frozen; and
-/// the draft prism's tries after a refused first one keep them, so the hollow sphere's pockets made right again read most of
-/// them back, and a right first try keeps none.
+/// a search that reported isn't kept; an ended scope empties its table; and the draft prism's tries after a refused first one
+/// keep them, so the hollow sphere's pockets made right again read most of them back, and a right first try keeps none.
 /// </summary>
 public class BooleanDistancesKeptTests
 {
@@ -120,17 +120,88 @@ public class BooleanDistancesKeptTests
     }
 
     [Fact]
+    public void A_search_that_reports_is_searched_and_reported_each_time()
+    {
+        // A face of a surface the box can only sample, with a hole in the middle of its range, has no finite box: the distance
+        // search falls back and reports it (measurement.box-fallback), so the figure isn't kept and each ask searches again and
+        // reports again, as it did before the scope (decision 42003's rule; lane fallback's review 1, from the reviewer's test)
+        Face face = ValidFaceBoxSweepTests.Make(new BoxFallbackTests.HoledSurface(), (0.1, 0.9, 0.1, 0.9), -1, 0);
+        Shell shell = Kerf.Engine.Topology.Builder.MakeShell([face.AsShape()]);
+        var point = new Point3D(0.3, 0.2, 1.7);
+        using (BoxFallbacks.Scope alone = BoxFallbacks.Watch())
+        {
+            _ = shell.Distance(Vertex.VertexAt(point));
+            Assert.True(alone.Recorded.Count > 0, "the fixture's search reports no box fallback: the test would be vacuous");
+        }
+
+        using BoxFallbacks.Scope watch = BoxFallbacks.Watch();
+        using InexactFits.Scope fits = InexactFits.Watch();
+        int searched = KeptDistances.s_searched, read = KeptDistances.s_read;
+        double? first, second;
+        int heardFirst, heardSecond;
+        using (KeptDistances.Keep())
+        {
+            first = KeptDistances.From(point, shell);
+            heardFirst = watch.Recorded.Count;
+            // A watch counts a face once, so the second ask is heard by one of its own
+            using BoxFallbacks.Scope again = BoxFallbacks.Watch();
+            second = KeptDistances.From(point, shell);
+            heardSecond = again.Recorded.Count;
+        }
+        Assert.True(heardFirst > 0, "the outer watch didn't hear the first search's report");
+        Assert.True(heardSecond > 0, "the second ask wasn't reported");
+        Assert.Equal(first, second);
+        Assert.Equal(2, KeptDistances.s_searched - searched);
+        Assert.Equal(0, KeptDistances.s_read - read);
+    }
+
+    [Fact]
+    public void A_scope_ended_empties_its_own_table_and_an_inner_one_leaves_the_outers()
+    {
+        // An ended scope keeps its value, so a context captured inside it would keep the table; it is emptied as the scope ends
+        Shell shell = HollowSphere().SubShapes<Shell>().First();
+        var point = new Point3D(-4, 3, 1);
+        KeptDistances.Scope outer = KeptDistances.Keep();
+        using (KeptDistances.Scope inner = KeptDistances.Keep())
+        {
+            _ = KeptDistances.From(point, shell);
+            Assert.Equal(1, inner.Count);
+        }
+        Assert.Equal(1, outer.Count);
+        int read = KeptDistances.s_read;
+        _ = KeptDistances.From(point, shell);
+        Assert.Equal(1, KeptDistances.s_read - read);
+        outer.Dispose();
+        Assert.Equal(0, outer.Count);
+    }
+
+    [Fact]
     public void A_draft_prism_right_at_its_first_try_keeps_nothing()
     {
-        // The engine's pocket through the hollow sphere at (5, 0, 12) is right: its one check searches as before, and no
-        // distance is kept or read, so the right first try pays nothing for the fallback's table
-        Shape body = HollowSphere();
-        Face disc = ShapeFactory.FromWire(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(5, 0, 12),
-            new Direction3D(0, 0, -1)), 1.5)).Value]).Value).Value;
+        // The engine's tapered boss on the cylinder's top is right, and its Boolean check measures how deep points lie: inside a
+        // scope opened round it, those distances are searched for and kept. The extrusion opens its own only once the first try
+        // is refused, so on its own the right first try keeps and reads none, and pays nothing for the fallback's table
+        Shape body = Primitives.Cylinder(10, 20).Value.Shape;
+        Face disc = ShapeFactory.FromWire(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(-6, 0, 23),
+            new Direction3D(0, 0, -1)), 0.5)).Value]).Value).Value;
+        Result<ShapeWithHistory<Shape>> Boss() => body.ExtrudeUntil(disc, new Face(), Angle.FromDegrees(4),
+            new ExtrudeUntilOptions { Until = ExtrudeExtent.Height, AddMaterial = true, Height = 4 });
+
         int searched = KeptDistances.s_searched, read = KeptDistances.s_read;
-        var made = body.ExtrudeUntil(disc, new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false });
+        Result<ShapeWithHistory<Shape>> scoped;
+        using (KeptDistances.Keep())
+        {
+            scoped = Boss();
+        }
+        Assert.True(scoped.IsSuccess, scoped.Error?.Message);
+        Assert.True(KeptDistances.s_searched - searched > 0, "the first try's check measures no distance: the test would be vacuous");
+
+        searched = KeptDistances.s_searched;
+        read = KeptDistances.s_read;
+        Result<ShapeWithHistory<Shape>> made = Boss();
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.False(made.Diagnostics.Any(d => d.Code == FeatureDiagnostics.HistoryIncomplete));
+        Assert.Equal(Bits(scoped.Value.Shape.IntegrateVolume().Value), Bits(made.Value.Shape.IntegrateVolume().Value));
         Assert.Equal(searched, KeptDistances.s_searched);
         Assert.Equal(read, KeptDistances.s_read);
     }
