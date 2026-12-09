@@ -736,7 +736,10 @@ internal class HiddenLineData : Transient
                 fd.Back(false);
                 bool found = false;
 
-                for (_faceItr1.InitEdge(fd); _faceItr1.MoreEdge() && !found; _faceItr1.NextEdge())
+                // Kerf (decision 59004): every edge's midpoint is read, not only up to the first that isn't edge-on, so
+                // that a face turning both ways without an outline found is known (OCCT stops at the first); Back is
+                // still the first's
+                for (_faceItr1.InitEdge(fd); _faceItr1.MoreEdge(); _faceItr1.NextEdge())
                 {
                     _fe = _faceItr1.Edge();
                     _feOri = _faceItr1.Orientation();
@@ -769,9 +772,16 @@ internal class HiddenLineData : Transient
                                 }
                                 if (Abs(r) > _toler * 10)
                                 {
-                                    fd.Back(r < 0);
-                                    found = true;
-                                    break;
+                                    if (!found)
+                                    {
+                                        fd.Back(r < 0);
+                                        found = true;
+                                    }
+                                    else if ((r < 0) != fd.Back())
+                                    {
+                                        fd.TwoSided(true);
+                                        break;
+                                    }
                                 }
                             }
                         }

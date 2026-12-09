@@ -319,6 +319,38 @@ internal class InternalAlgo : Transient
                 }
             }
         }
+
+        // Kerf (decision 59004): an edge between a face seen edge-on and one facing both ways without an outline found
+        // isn't hidden from the start; the hiding decides it. OCCT hides it, trusting a face toward the viewer to draw
+        // the same place, but the face judged facing away there may face the viewer (docs/occt-issues.md, 7Q2)
+        var sideEdges = new HashSet<int>();
+        for (f = 1; f <= nf; f++)
+        {
+            HiddenLineFaceData fd = fDataArray[f];
+            if (fd.Selected() && fd.Closed() && fd.Side())
+            {
+                for (faceIt.InitEdge(fd); faceIt.MoreEdge(); faceIt.NextEdge())
+                {
+                    sideEdges.Add(faceIt.Edge());
+                }
+            }
+        }
+        for (f = 1; f <= nf && sideEdges.Count > 0; f++)
+        {
+            HiddenLineFaceData fd = fDataArray[f];
+            if (fd.Selected() && fd.Closed() && fd.TwoSided())
+            {
+                for (faceIt.InitEdge(fd); faceIt.MoreEdge(); faceIt.NextEdge())
+                {
+                    int E = faceIt.Edge();
+                    HiddenLineEdgeData edf = _ds.EDataArray()[E];
+                    if (sideEdges.Contains(E) && edf.Selected() && !edf.Vertical())
+                    {
+                        edf.Status().ShowAll();
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>Select all the DataStructure.</summary>
