@@ -310,7 +310,7 @@ public class MeshFileTruthTests
         Assert.Contains("INCH", text, StringComparison.Ordinal);
         Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.Equal(Fixtures.Box().IntegrateVolume(), read.Value.ToShape().IntegrateVolume(), 1e-6);
+        Assert.Equal(Fixtures.Box().IntegrateVolume().Value, read.Value.ToShape().Value.IntegrateVolume().Value, 1e-6);
         Assert.Equal(["INCH"], read.Value.FileUnits.Select(u => u.ToUpperInvariant()));
         Assert.Empty(read.Diagnostics);
 

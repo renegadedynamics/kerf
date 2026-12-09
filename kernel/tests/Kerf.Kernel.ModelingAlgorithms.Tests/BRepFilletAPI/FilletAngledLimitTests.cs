@@ -134,13 +134,13 @@ public class FilletAngledLimitTests
         Result<ShapeWithHistory<Shape>> Make(double size) => chamfer ? shape.Chamfer(edges, size) : shape.Fillet(edges, size);
         foreach (double size in new[] { stated, stated - 1e-9, stated + 1e-9 })
         {
-            Assert.Equal(expected, Made(Make(size), $"{what} at {size:R}").IntegrateVolume(Precise), 1e-6 * expected);
+            Assert.Equal(expected, Made(Make(size), $"{what} at {size:R}").IntegrateVolume(Precise).Value, 1e-6 * expected);
         }
         foreach (double size in new[] { stated + 1e-6, stated + 0.01 })
         {
             Refused(Make(size), stated, $"{what} at {size:R}");
         }
-        SizeBound? claimed = chamfer ? shape.ChamferDistanceBound(edges) : shape.FilletRadiusBound(edges);
+        SizeBound? claimed = chamfer ? shape.ChamferDistanceBound(edges).Value : shape.FilletRadiusBound(edges).Value;
         Assert.NotNull(claimed);
         Assert.Equal(limit, claimed.Value.Value, 1e-9);
     }
@@ -219,11 +219,11 @@ public class FilletAngledLimitTests
 
         // Below it ChFi3d builds, with a sphere at the corner: what's built at the limit carries on from those, within what a
         // quadratic through three radii below can say
-        double[] below = [.. new[] { 1e-2, 5e-3, 1e-3 }.Select(d => Made(prism.Fillet(edges, limit - d), $"{which} at {limit - d}").IntegrateVolume(Precise))];
+        double[] below = [.. new[] { 1e-2, 5e-3, 1e-3 }.Select(d => Made(prism.Fillet(edges, limit - d), $"{which} at {limit - d}").IntegrateVolume(Precise).Value)];
         double extrapolated = below[0] * (5e-3 * 1e-3) / ((1e-2 - 5e-3) * (1e-2 - 1e-3)) - below[1] * (1e-2 * 1e-3) / ((1e-2 - 5e-3) * (5e-3 - 1e-3)) + below[2] * (1e-2 * 5e-3) / ((1e-2 - 1e-3) * (5e-3 - 1e-3));
         Shape made = Made(prism.Fillet(edges, Math.Round(limit, 9)), which);
-        Assert.Equal(extrapolated, made.IntegrateVolume(Precise), 1e-3);
-        AtTheLimit(prism, edges, limit, made.IntegrateVolume(Precise), chamfer: false, which + " corner");
+        Assert.Equal(extrapolated, made.IntegrateVolume(Precise).Value, 1e-3);
+        AtTheLimit(prism, edges, limit, made.IntegrateVolume(Precise).Value, chamfer: false, which + " corner");
     }
 
     [Theory]
@@ -252,11 +252,11 @@ public class FilletAngledLimitTests
         // At one length on both faces the contacts are the polygon's sides stepped in by it: the top loop's limit is the inradius; three
         // at the obtuse corner, the top used up at the foot of the corner's bisector (it said 5.66, the upright's on the next side)
         Shape obtuse = Prism(6, Obtuse);
-        Assert.Equal(Inradius(Obtuse), obtuse.ChamferDistanceBound(TopLoop(obtuse, 6))!.Value.Value, 1e-9);
+        Assert.Equal(Inradius(Obtuse), obtuse.ChamferDistanceBound(TopLoop(obtuse, 6)).Value!.Value.Value, 1e-9);
         double ab = Math.Sqrt(212), ac = Math.Sqrt(32);
         double foot = 10 * ab / (ab + ac); // from (0, 0) along the base, by the bisector theorem
         double expected = DistanceToLine((foot, 0), Obtuse[2], Obtuse[1]);
-        Assert.Equal(expected, obtuse.ChamferDistanceBound(AtCorner(obtuse, 6, Obtuse[2]))!.Value.Value, 1e-9);
+        Assert.Equal(expected, obtuse.ChamferDistanceBound(AtCorner(obtuse, 6, Obtuse[2])).Value!.Value.Value, 1e-9);
     }
 
     [Theory]
@@ -274,14 +274,14 @@ public class FilletAngledLimitTests
         double Common(double size)
         {
             Shape a = Made(Make([edges[0]], size), "first alone"), b = Made(Make([edges[1]], size), "second alone");
-            return Kerf.Booleans.BooleanOperations.Intersect([a], [b]).Value.Shape.IntegrateVolume(Precise);
+            return Kerf.Booleans.BooleanOperations.Intersect([a], [b]).Value.Shape.IntegrateVolume(Precise).Value;
         }
-        Assert.Equal(Common(4.3), Made(Make(edges, 4.3), "at 4.3").IntegrateVolume(Precise), 1e-6 * 418);
+        Assert.Equal(Common(4.3), Made(Make(edges, 4.3), "at 4.3").IntegrateVolume(Precise).Value, 1e-6 * 418);
         Result<ShapeWithHistory<Shape>> wrong = Make(edges, 4.4);
         if (chamfer)
         {
             // The chamfer from its planes in ChFi3d's place (unit 18C's construction): what the two have in common, 413.994452
-            Assert.Equal(Common(4.4), Made(wrong, "chamfer at 4.4").IntegrateVolume(Precise), 1e-6 * 414);
+            Assert.Equal(Common(4.4), Made(wrong, "chamfer at 4.4").IntegrateVolume(Precise).Value, 1e-6 * 414);
             return;
         }
         Assert.True(wrong.IsFailure);

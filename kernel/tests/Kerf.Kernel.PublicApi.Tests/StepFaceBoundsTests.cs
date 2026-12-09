@@ -181,12 +181,12 @@ public class StepFaceBoundsTests
         AssertNothingLeftNaming(Read(step), step, named, why);
 
         // The sound face, with and without its hole, is read as before
-        Shape square = Read(StepOf(Plane + "\n" + Outer + "\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);\n" + Shell)).Value.ToShape();
-        Assert.Equal(100, square.IntegrateArea(), 1e-9);
+        Shape square = Read(StepOf(Plane + "\n" + Outer + "\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);\n" + Shell)).Value.ToShape().Value;
+        Assert.Equal(100, square.IntegrateArea().Value, 1e-9);
         Result<ModelNode> holed = Read(StepOf(Plane + "\n" + Outer + "\n" + Inner + "\n#72=FACE_OUTER_BOUND('',#70,.T.);\n#73=FACE_BOUND('',#71,.T.);\n#80=ADVANCED_FACE('',(#72,#73),#60,.T.);\n" + Shell));
         Assert.True(holed.IsSuccess, holed.Error?.Message);
         Assert.Empty(holed.Diagnostics);
-        Assert.Equal(96, holed.Value.ToShape().IntegrateArea(), 1e-9);
+        Assert.Equal(96, holed.Value.ToShape().Value.IntegrateArea().Value, 1e-9);
     }
 
     // A circle of radius 2 about (5, 5) on z = 0, one closed edge (#105) whose curve is the one given; and a circle of
@@ -238,7 +238,7 @@ public class StepFaceBoundsTests
             "sphere" => 2 * Math.PI * 5 * 2, // a cap of height 2 on a sphere of radius 5
             _ => 163.821, // the cone below its rim, as read at the base
         };
-        Assert.Equal(area, Assert.Single(sound.Value.ToShape().AllFaces()).IntegrateArea(), kind == "cone" ? 1e-3 : 1e-6);
+        Assert.Equal(area, Assert.Single(sound.Value.ToShape().Value.AllFaces()).IntegrateArea().Value, kind == "cone" ? 1e-3 : 1e-6);
     }
 
     /// <summary>
@@ -263,7 +263,7 @@ public class StepFaceBoundsTests
         Result<ModelNode> beside = Read(StepOf(Plane + "\n" + NoRadius(Circle("#104")) + Disc + Outer + "\n#72=FACE_OUTER_BOUND('',#70,.T.);\n"
                                                + "#83=ADVANCED_FACE('',(#72),#60,.T.);\n#81=OPEN_SHELL('',(#80,#83));\n#82=SHELL_BASED_SURFACE_MODEL('',(#81));"));
         Assert.True(beside.IsSuccess, beside.Error?.Message);
-        Assert.Equal(100, Assert.Single(beside.Value.ToShape().AllFaces()).IntegrateArea(), 1e-9);
+        Assert.Equal(100, Assert.Single(beside.Value.ToShape().Value.AllFaces()).IntegrateArea().Value, 1e-9);
         Diagnostic skipped = Assert.Single(beside.Diagnostics);
         Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
         Assert.EndsWith($": #80. The first (#80) says: {Healed}.", skipped.Message, StringComparison.Ordinal);
@@ -282,14 +282,14 @@ public class StepFaceBoundsTests
         {
             Result<ModelNode> read = Read(again);
             Assert.True(read.IsSuccess, read.Error?.Message);
-            Assert.All(read.Value.ToShape().AllFaces(), f => Assert.Equal(100, f.IntegrateArea(), 1e-9));
-            Assert.NotEmpty(read.Value.ToShape().AllFaces());
+            Assert.All(read.Value.ToShape().Value.AllFaces(), f => Assert.Equal(100, f.IntegrateArea().Value, 1e-9));
+            Assert.NotEmpty(read.Value.ToShape().Value.AllFaces());
             Assert.EndsWith($": #80. The first (#80) says: {Healed}.", Assert.Single(read.Diagnostics).Message, StringComparison.Ordinal);
         }
 
         Result<ModelNode> sphere = Read(StepOf(Surfaces["sphere"] + "\n" + NoRadius(Cap("#104")) + Disc + Shell));
         Assert.True(sphere.IsSuccess, sphere.Error?.Message);
-        Assert.Equal(100 * Math.PI, Assert.Single(sphere.Value.ToShape().AllFaces()).IntegrateArea(), 1e-6);
+        Assert.Equal(100 * Math.PI, Assert.Single(sphere.Value.ToShape().Value.AllFaces()).IntegrateArea().Value, 1e-6);
     }
 
     /// <summary>
@@ -302,7 +302,7 @@ public class StepFaceBoundsTests
     {
         Result<ModelNode> sphere = Read(StepOf(Surfaces["sphere"] + "\n#80=ADVANCED_FACE('',(),#60,.T.);\n" + Shell));
         Assert.True(sphere.IsSuccess, sphere.Error?.Message);
-        Assert.Equal(100 * Math.PI, Assert.Single(sphere.Value.ToShape().AllFaces()).IntegrateArea(), 1e-6);
+        Assert.Equal(100 * Math.PI, Assert.Single(sphere.Value.ToShape().Value.AllFaces()).IntegrateArea().Value, 1e-6);
 
         string plane = StepOf(Plane + "\n#80=ADVANCED_FACE('',(),#60,.T.);\n" + Shell);
         AssertNothingLeftNaming(Read(plane), plane, "#80", NoBound);
@@ -324,8 +324,8 @@ public class StepFaceBoundsTests
         Result<ModelNode> read = Read(step);
 
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Face face = Assert.Single(read.Value.ToShape().AllFaces());
-        Assert.Equal(100, face.IntegrateArea(), 1e-9);
+        Face face = Assert.Single(read.Value.ToShape().Value.AllFaces());
+        Assert.Equal(100, face.IntegrateArea().Value, 1e-9);
         Diagnostic skipped = Assert.Single(read.Diagnostics);
         Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
         Assert.Equal($"2 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: #83, #74. The first (#83) says: {BoundUnread}.", skipped.Message);
@@ -357,9 +357,9 @@ public class StepFaceBoundsTests
         Result<ModelNode> read = Read(broken);
 
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Shape shape = read.Value.ToShape();
+        Shape shape = read.Value.ToShape().Value;
         Assert.Equal(5, shape.AllFaces().Length);
-        Assert.All(shape.AllFaces(), f => Assert.True(f.IntegrateArea() < 1000));
+        Assert.All(shape.AllFaces(), f => Assert.True(f.IntegrateArea().Value < 1000));
         Diagnostic skipped = Assert.Single(read.Diagnostics);
         Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
         Assert.Contains($"{face.Groups[1].Value}, {bound.Groups[1].Value}. The first ({face.Groups[1].Value}) says: {BoundUnread}.", skipped.Message, StringComparison.Ordinal);
@@ -408,7 +408,7 @@ public class StepFaceBoundsTests
         {
             Result<ModelNode> beside = Read(StepOf(body, "SHAPE_REPRESENTATION", items));
             Assert.True(beside.IsSuccess, beside.Error?.Message);
-            Assert.Equal(100, Assert.Single(beside.Value.ToShape().AllFaces()).IntegrateArea(), 1e-9);
+            Assert.Equal(100, Assert.Single(beside.Value.ToShape().Value.AllFaces()).IntegrateArea().Value, 1e-9);
             Diagnostic skipped = Assert.Single(beside.Diagnostics);
             Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
             Assert.Equal($"1 entities of the STEP data couldn't be read, and what refers to them is missing from the model or, where it could be, was made without them: {named}. The first ({named}) says: {Loose}.", skipped.Message);
@@ -427,11 +427,11 @@ public class StepFaceBoundsTests
         Result<ModelNode> ofProperties = Read(StepOf(properties));
         Assert.True(ofProperties.IsSuccess, ofProperties.Error?.Message);
         Assert.Empty(ofProperties.Diagnostics);
-        Assert.Equal(100, ofProperties.Value.ToShape().IntegrateArea(), 1e-9);
+        Assert.Equal(100, ofProperties.Value.ToShape().Value.IntegrateArea().Value, 1e-9);
 
         Result<ModelNode> set = Read(StepOf(Line + "\n#91=GEOMETRIC_CURVE_SET('',(#90));", "GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION", "#91"));
         Assert.True(set.IsSuccess, set.Error?.Message);
         Assert.Empty(set.Diagnostics);
-        Assert.Equal(10, Assert.Single(set.Value.ToShape().AllEdges()).IntegrateLength(), 1e-9);
+        Assert.Equal(10, Assert.Single(set.Value.ToShape().Value.AllEdges()).IntegrateLength().Value, 1e-9);
     }
 }

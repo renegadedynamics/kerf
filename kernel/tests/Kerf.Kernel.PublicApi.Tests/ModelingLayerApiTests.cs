@@ -42,8 +42,8 @@ public class ModelingLayerApiTests
     [Fact]
     public void An_oriented_box_contains_a_box_inside_it()
     {
-        OrientedBox big = Box().OrientedBounds();
-        OrientedBox small = Solid.Box(new Point3D(2, 2, 2), new Point3D(3, 3, 3)).Value.Shape.OrientedBounds();
+        OrientedBox big = Box().OrientedBounds().Value;
+        OrientedBox small = Solid.Box(new Point3D(2, 2, 2), new Point3D(3, 3, 3)).Value.Shape.OrientedBounds().Value;
         Assert.True(big.Contains(small));
         Assert.False(small.Contains(big));
         Assert.Equal(Math.Sqrt(300), big.Diagonal, 6);
@@ -89,23 +89,25 @@ public class ModelingLayerApiTests
         Face face = SquareFace();
         Vertex corner = face.AllVertices()[0];
         Point2D uv = corner.ParametersOn(face);
-        Assert.True(face.ToSurface().Evaluate(uv.X, uv.Y).DistanceTo(corner.Point) < Tol);
+        Assert.True(face.ToSurface().Value.Evaluate(uv.X, uv.Y).DistanceTo(corner.Point) < Tol);
 
         Edge edge = Edge.Line(new(0, 0, 0), new(4, 0, 0)).Value;
-        Assert.True(edge.TryGetCurveOnPlane(new Plane3D(), out Curve2D? flat, out Interval range));
+        (Curve2D Curve, Interval Range)? onPlane = edge.CurveOnPlane(new Plane3D()).Value;
+        Assert.NotNull(onPlane);
+        var (flat, range) = onPlane.Value;
         Assert.True(flat.Evaluate(range.Maximum).DistanceTo(new Point2D(4, 0)) < Tol);
         Edge moved = (Edge)edge.Moved(new Placement(Transform3D.Translation(new Vector3D(0, 0, 5))));
         Assert.True(moved.TryGetLocalCurve(out Curve3D? local, out Interval localRange, out Placement placement));
         Assert.True(local.Evaluate(localRange.Maximum).DistanceTo(new Point3D(4, 0, 0)) < Tol);
         Assert.Equal(5, placement.Transform.TranslationPart.Z, 12);
 
-        WireCurve wire = Square().ToCurve();
+        WireCurve wire = Square().ToCurve().Value;
         Assert.True(wire.IsClosed);
         Assert.Equal(40, wire.Length, 9);
         Assert.Equal(10, wire.LengthBetween(wire.Range.Minimum, wire.Range.Minimum + 1), 9);
         CurvePoint nearest = wire.Project(new Point3D(5, -3, 0))[0];
         Assert.Equal(3, nearest.Distance, 9);
-        Assert.True(wire.Evaluate(wire.ParameterAtLength(15, wire.Range.Minimum)).DistanceTo(new Point3D(10, 5, 0)) < 1e-6);
+        Assert.True(wire.Evaluate(wire.ParameterAtLength(15, wire.Range.Minimum).Value).DistanceTo(new Point3D(10, 5, 0)) < 1e-6);
         Assert.Equal(5, wire.Discretize(0.1).Length);   // the corners, the first again at the end
     }
 
@@ -116,7 +118,7 @@ public class ModelingLayerApiTests
         EdgeCurve curve = arc.ToCurve();
         Assert.Equal(2 * Math.PI, curve.Length, 9);
         Assert.Equal(Math.PI, curve.LengthBetween(0, Math.PI / 2), 9);
-        Assert.Equal(Math.PI / 4, curve.ParameterAtLength(Math.PI / 2, 0), 9);
+        Assert.Equal(Math.PI / 4, curve.ParameterAtLength(Math.PI / 2, 0).Value, 9);
         Assert.Equal(curve.Derivatives(1, 2).SecondDerivative.X, curve.Derivative(1, 2).X, 12);
         ImmutableArray<double> points = curve.Discretize(0.01);
         Assert.True(points.Length > 10);
@@ -130,7 +132,7 @@ public class ModelingLayerApiTests
     public void A_face_surface_gives_derivatives_and_curvature()
     {
         Face sphere = Solid.Sphere(2).Value.Shape.AllFaces()[0];
-        FaceSurface surface = sphere.ToSurface();
+        FaceSurface surface = sphere.ToSurface().Value;
         Assert.True(surface.TryGetCurvature(0.3, 0.2, 1e-9, out SurfaceCurvature curvature));
         Assert.Equal(0.25, curvature.Gaussian, 9);
         Assert.Equal(0.5, Math.Abs(curvature.Mean), 9);
@@ -144,7 +146,7 @@ public class ModelingLayerApiTests
     {
         var line = new LineCurve3D(Point3D.Origin, Direction3D.UnitX);
         Assert.Equal(3, line.LengthBetween(1, 4), 12);
-        Assert.Equal(6, line.ParameterAtLength(5, 1), 12);
+        Assert.Equal(6, line.ParameterAtLength(5, 1).Value, 12);
         var circle = new CircleCurve3D(new Circle3D(Frame3D.World, 1));
         Assert.True(circle.IsPlanar());
         Assert.True(circle.IsPlanar(Direction3D.UnitZ));
@@ -199,7 +201,7 @@ public class ModelingLayerApiTests
             Assert.Equal(1, frame.Binormal.Magnitude, 9);
         }
 
-        Assert.Equal(2, Square().ToCurve().Frames([0.5, 1.5]).Length);
+        Assert.Equal(2, Square().ToCurve().Value.Frames([0.5, 1.5]).Length);
     }
 
     [Fact]
@@ -238,10 +240,10 @@ public class ModelingLayerApiTests
 
         Wire hole = Wire.Polygon([new(4, 4, 0), new(6, 4, 0), new(6, 6, 0), new(4, 6, 0)], closed: true).Value;
         Face holed = Face.FromWires(Square(), [(Wire)hole.Reversed()]).Value;
-        Assert.Equal(96, holed.IntegrateArea(), 9);
-        Assert.Equal(96, SquareFace().WithHoles([(Wire)hole.Reversed()]).Value.IntegrateArea(), 9);
+        Assert.Equal(96, holed.IntegrateArea().Value, 9);
+        Assert.Equal(96, SquareFace().WithHoles([(Wire)hole.Reversed()]).Value.IntegrateArea().Value, 9);
         Face onSurface = Face.FromSurface(new PlaneSurface(new Plane3D()), boundary: Square(), holes: [(Wire)hole.Reversed()]).Value;
-        Assert.Equal(96, onSurface.IntegrateArea(), 9);
+        Assert.Equal(96, onSurface.IntegrateArea().Value, 9);
     }
 
     // What Wire.FromEdgesInAnyOrder does that Wire.FromEdges doesn't (rename spec, Q8): FromEdges adds the edges one
@@ -263,7 +265,7 @@ public class ModelingLayerApiTests
 
         Wire connected = Wire.FromEdgesInAnyOrder(shuffled).Value;
         Assert.Equal(4, connected.AllEdges().Length);
-        Assert.Equal(100, Math.Abs(Face.FromWire(connected).Value.IntegrateArea()), 9);
+        Assert.Equal(100, Math.Abs(Face.FromWire(connected).Value.IntegrateArea().Value), 9);
     }
 
     [Fact]
@@ -283,22 +285,22 @@ public class ModelingLayerApiTests
     {
         Solid box = Box();
         Shape copy = box.Transformed(Transform3D.Translation(new Vector3D(1, 0, 0)), copyGeometry: true).Value.Shape;
-        Assert.Equal(1000, copy.IntegrateVolume(), 9);
+        Assert.Equal(1000, copy.IntegrateVolume().Value, 9);
         Shape stretched = box.Transformed(GeneralTransform3D.ScaleAlong(Axis3D.ZAxis, 2), copyGeometry: true).Value.Shape;
-        Assert.Equal(4000, stretched.IntegrateVolume(), 6);
+        Assert.Equal(4000, stretched.IntegrateVolume().Value, 6);
 
         Face profile = (Face)SquareFace(1).Moved(new Placement(Transform3D.Translation(new Vector3D(5, 0, 0))));
         ShapeWithHistory<Shape> revolved = profile.Revolve(Axis3D.YAxis, Angle.FromRadians(Math.PI), copyProfile: true).Value;
-        Assert.Equal(Math.PI * 5.5, revolved.Shape.IntegrateVolume(), 6);
+        Assert.Equal(Math.PI * 5.5, revolved.Shape.IntegrateVolume().Value, 6);
         Assert.DoesNotContain(revolved.Shape.AllFaces(), f => f.IsSame(profile));
     }
 
     [Fact]
     public void A_half_space_of_a_shell_and_edges_projected_onto_a_shape()
     {
-        Shell top = Shell.Create([Box().AllFaces().First(f => f.ToSurface().Evaluate(0, 0).Z > 9)]);
+        Shell top = Shell.Create([Box().AllFaces().First(f => f.ToSurface().Value.Evaluate(0, 0).Z > 9)]);
         Solid half = Solid.HalfSpace(top, new Point3D(5, 5, 0)).Value.Shape;
-        Assert.Equal(Containment.In, half.ClassifyPoint(new Point3D(5, 5, 0)));
+        Assert.Equal(Containment.In, half.ClassifyPoint(new Point3D(5, 5, 0)).Value);
 
         Edge across = Edge.Line(new(-5, 5, 20), new(15, 5, 20)).Value;
         ImmutableArray<Wire> projected = ShapeProjections.Project(across, Box(), -Direction3D.UnitZ).Value;
@@ -316,9 +318,9 @@ public class ModelingLayerApiTests
         var without = BooleanOptions.Default with { SectionCurvesOnFaces = false };
         Shape bare = BooleanOperations.Section([sphere], [plane], without).Value.Shape;
         Assert.NotEmpty(bare.AllEdges());
-        Assert.All(bare.AllEdges(), e => Assert.False(e.TryGetCurveOnFace(sphere, out _, out _)));
+        Assert.All(bare.AllEdges(), e => Assert.Null(e.CurveOnFace(sphere).Value));
         Shape full = BooleanOperations.Section([sphere], [plane]).Value.Shape;
-        Assert.Contains(full.AllEdges(), e => e.TryGetCurveOnFace(sphere, out _, out _));
+        Assert.Contains(full.AllEdges(), e => e.CurveOnFace(sphere).Value is not null);
     }
 
     // ---------------------------------------------------------------------------------------------- healing
@@ -327,13 +329,13 @@ public class ModelingLayerApiTests
     public void Healing_fixes_faces_wireframes_and_approximates()
     {
         Face face = SquareFace();
-        Assert.Equal(100, face.FixFace().Value.Shape.IntegrateArea(), 9);
+        Assert.Equal(100, face.FixFace().Value.Shape.IntegrateArea().Value, 9);
         Assert.Empty(Box().MisorientedEdges());
         Shape wire = Square().FixWireframe(1e-3, new WireframeFixOptions { SmallEdgesFirst = true, MaxTolerance = 1e-2 }).Value.Shape;
         Assert.Equal(4, wire.AllEdges().Length);
         Shape splines = Solid.Cylinder(1, 2).Value.Shape.ApproximateBSplines(BSplineApproximationOptions.Default with { CheckResult = false }).Value.Shape;
         Assert.Equal(3, splines.AllFaces().Length);
-        Assert.Equal(Math.PI * 2, splines.IntegrateVolume(), 4);
+        Assert.Equal(Math.PI * 2, splines.IntegrateVolume().Value, 4);
         Assert.True(Box().Fix(new FixOptions { CheckResult = false }).IsSuccess);
     }
 
@@ -353,14 +355,14 @@ public class ModelingLayerApiTests
     public void Points_are_classified_on_faces_and_their_parameters_found()
     {
         Face face = SquareFace();
-        Assert.Equal(Containment.In, face.Classify(face.ParametersOf(new Point3D(5, 5, 0)).Parameters));
-        Assert.Equal(Containment.Out, face.Classify(face.ParametersOf(new Point3D(15, 5, 0)).Parameters));
+        Assert.Equal(Containment.In, face.Classify(face.ParametersOf(new Point3D(5, 5, 0)).Parameters).Value);
+        Assert.Equal(Containment.Out, face.Classify(face.ParametersOf(new Point3D(15, 5, 0)).Parameters).Value);
         (Point2D uv, double gap) = face.ParametersOf(new Point3D(3, 4, 1));
         Assert.Equal(1, gap, 9);
-        Assert.True(face.ToSurface().Evaluate(uv.X, uv.Y).DistanceTo(new Point3D(3, 4, 0)) < Tol);
+        Assert.True(face.ToSurface().Value.Evaluate(uv.X, uv.Y).DistanceTo(new Point3D(3, 4, 0)) < Tol);
         Assert.True(Box().IsOnFace(new Point3D(5, 5, 10)).Value);
         Assert.False(Box().IsOnFace(new Point3D(5, 5, 5)).Value);
-        Assert.Equal(Containment.In, Box().ClassifyPoint(new Point3D(5, 5, 5)));
+        Assert.Equal(Containment.In, Box().ClassifyPoint(new Point3D(5, 5, 5)).Value);
     }
 
     // ---------------------------------------------------------------------------------------------- features, fillets, offsets
@@ -371,12 +373,12 @@ public class ModelingLayerApiTests
         Face face = SquareFace();
         Edge[] edges = [.. face.AllEdges()];
         Face chamfered = face.Chamfer2D([(edges[0], edges[1])], 1).Value.Shape;
-        Assert.Equal(99.5, chamfered.IntegrateArea(), 9);
+        Assert.Equal(99.5, chamfered.IntegrateArea().Value, 9);
 
         Solid box = Box();
-        Face[] sides = [.. box.AllFaces().Where(f => Math.Abs(f.ToSurface().Normal(0.5, 0.5).Z) < 0.5)];
+        Face[] sides = [.. box.AllFaces().Where(f => Math.Abs(f.ToSurface().Value.Normal(0.5, 0.5).Z) < 0.5)];
         Shape drafted = box.Draft(sides.Select(f => (f, Angle.FromRadians(0.05))), Direction3D.UnitZ, new Plane3D()).Value.Shape;
-        Assert.True(drafted.IntegrateVolume() < 1000);
+        Assert.True(drafted.IntegrateVolume().Value < 1000);
 
         Edge cut = Edge.Line(new(5, 0, 0), new(5, 10, 0)).Value;
         SplitFacesResult split = FeatureOperations.SplitAlong(face, [cut]).Value;
@@ -390,9 +392,9 @@ public class ModelingLayerApiTests
     public void Offsets_hollow_any_shape_and_offset_a_wire_in_a_face()
     {
         Solid box = Box();
-        Face top = box.AllFaces().First(f => f.ToSurface().Evaluate(0, 0).Z > 9);
+        Face top = box.AllFaces().First(f => f.ToSurface().Value.Evaluate(0, 0).Z > 9);
         Shape hollow = ((Shape)box).ThickSolid([top], -1).Value.Shape;
-        Assert.Equal(1000 - 8 * 8 * 9, hollow.IntegrateVolume(), 6);
+        Assert.Equal(1000 - 8 * 8 * 9, hollow.IntegrateVolume().Value, 6);
         Shape grown = Square().Offset2D(1, SquareFace()).Value.Shape;
         Assert.True(grown.AllEdges().Length >= 4);
     }

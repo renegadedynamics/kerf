@@ -74,7 +74,7 @@ internal sealed partial class TaperOutline
         _plane = new Plane(profile);
         _direction = direction;
         _taper = taper;
-        var wires = new List<Wire> { profile.OuterWire() };
+        var wires = new List<Wire> { profile.OuterWire().ValueOrFailure() };
         wires.AddRange(profile.InnerWires());
         _wires = [.. wires.Select(w => _plane.ToLocalCoordinates(w))];
         // The outer wire moves in for a positive taper, a hole the other way when flipped (out, for mould release)
@@ -352,7 +352,7 @@ internal sealed partial class TaperOutline
     /// </summary>
     public ModelHistory? RuledRecord(int i, RuledPieces pieces, Wire wire, Face profile)
     {
-        var (local, given) = (_wires[i].OrderedEdges().ToList(), wire.OrderedEdges().ToList());
+        var (local, given) = (_wires[i].OrderedEdges().ValueOrFailure().ToList(), wire.OrderedEdges().ValueOrFailure().ToList());
         if (local.Count != given.Count)
             return null;
         var match = new Dictionary<Shape, Shape>(ShapeComparer.Same);
@@ -768,7 +768,7 @@ internal sealed partial class TaperOutline
     private static List<(Point3D At, bool Straight)> Corners(Wire wire)
     {
         var corners = new List<(Point3D, bool)>();
-        var edges = wire.OrderedEdges().ToList();
+        var edges = wire.OrderedEdges().ValueOrFailure().ToList();
         for (int k = 0; k < edges.Count; k++)
         {
             var (a, b) = (edges[k], edges[(k + 1) % edges.Count]);

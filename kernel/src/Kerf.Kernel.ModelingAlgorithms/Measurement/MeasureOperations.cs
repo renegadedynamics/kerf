@@ -22,10 +22,10 @@ namespace Kerf.Measurement;
 /// <remarks>
 /// Volume, area and length are numbers: OCCT's integration doesn't fail on a valid shape, and on an invalid one the number
 /// is what it is. An area, volume or centre asked for to a precision is confirmed to it face by face (decision 2456); where
-/// it can't be, the forms that return a number throw an <see cref="ArithmeticException"/> saying which face and why, whose
-/// <see cref="Diagnostic.FromException"/> is <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/>, and <see cref="Measure{TShape}"/> returns that as a
-/// failure (decision 2460). A distance can fail, so it is a <see cref="Result{T}"/>. A null shape is misuse
-/// (<see cref="ArgumentException"/>).
+/// it can't be, each measure fails with <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/>, saying which face and why
+/// (decision 2460): every member here that can meet such a failure returns a <see cref="Result{T}"/> (before 0.11 the forms
+/// that returned a number threw it; decision 42001), and an approximation kept past its tolerance on the way is the
+/// result's warning (decision 2797). A null shape is misuse (<see cref="ArgumentException"/>).
 /// </remarks>
 public static class MeasureOperations
 {
@@ -33,10 +33,16 @@ public static class MeasureOperations
     {
         /// <summary>The volume the shape's faces bound, whatever the shape is (OCCT's <c>BRepGProp::VolumeProperties</c>): zero for a shape
         /// without faces; for an open shell, the signed volume of the cone from its location's origin.</summary>
+        /// <returns>The figure, or a failure with <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/> naming the face and why where it
+        /// couldn't be confirmed to the tolerance (decision 2460); an approximation kept past its tolerance on the way is the
+        /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        /// <exception cref="ArithmeticException">The figure couldn't be confirmed to the tolerance (<see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/>,
-        /// decision 2460).</exception>
-        public double IntegrateVolume(MassOptions? options = null)
+        public Result<double> IntegrateVolume(MassOptions? options = null) =>
+            ExpectedFailures.Run((shape, options), static a => a.shape.IntegrateVolumeOrThrow(a.options));
+
+        // The throwing form, for the engine's own callers, which catch its failure or run inside an operation's boundary
+        // (decision 42001)
+        internal double IntegrateVolumeOrThrow(MassOptions? options = null)
         {
             Shape s = NotNull(shape.AsShape());
             // Kerf (decision 7701): a frozen shape's figure with the default options is kept in its own frame, and read back by
@@ -48,19 +54,29 @@ public static class MeasureOperations
         }
 
         /// <summary>The area of the shape's faces (<c>BRepGProp::SurfaceProperties</c>).</summary>
+        /// <returns>The figure, or a failure with <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/> naming the face and why where it
+        /// couldn't be confirmed to the tolerance (decision 2460); an approximation kept past its tolerance on the way is the
+        /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        /// <exception cref="ArithmeticException">The figure couldn't be confirmed to the tolerance (<see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/>,
-        /// decision 2460).</exception>
-        public double IntegrateArea(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Area, options, massOnly: true).Mass();
+        public Result<double> IntegrateArea(MassOptions? options = null) =>
+            ExpectedFailures.Run((shape, options), static a => a.shape.IntegrateAreaOrThrow(a.options));
+
+        // The throwing form, for the engine's own callers (decision 42001)
+        internal double IntegrateAreaOrThrow(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Area, options, massOnly: true).Mass();
 
         /// <summary>
         /// The centre of mass of the shape's faces' area, without its moments: what <c>MassProperties(Dimension.Area).CentreOfMass</c>
         /// integrates, and exact for a planar face alone that's bounded by lines and circles.
         /// </summary>
+        /// <returns>The figure, or a failure with <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/> naming the face and why where it
+        /// couldn't be confirmed to the tolerance (decision 2460); an approximation kept past its tolerance on the way is the
+        /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        /// <exception cref="ArithmeticException">The figure couldn't be confirmed to the tolerance (<see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/>,
-        /// decision 2460).</exception>
-        public Point3D CenterOfArea(MassOptions? options = null)
+        public Result<Point3D> CenterOfArea(MassOptions? options = null) =>
+            ExpectedFailures.Run((shape, options), static a => a.shape.CenterOfAreaOrThrow(a.options));
+
+        // The throwing form, for the engine's own callers (decision 42001)
+        internal Point3D CenterOfAreaOrThrow(MassOptions? options = null)
         {
             Shape s = NotNull(shape.AsShape());
             options ??= Moments;
@@ -74,8 +90,14 @@ public static class MeasureOperations
         }
 
         /// <summary>The length of the shape's edges (<c>BRepGProp::LinearProperties</c>).</summary>
+        /// <returns>The length, or a failure where the shape holds what can't be measured; an approximation kept past its
+        /// tolerance on the way is the result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public double IntegrateLength(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Length, options).Mass();
+        public Result<double> IntegrateLength(MassOptions? options = null) =>
+            ExpectedFailures.Run((shape, options), static a => a.shape.IntegrateLengthOrThrow(a.options));
+
+        // The throwing form, for the engine's own callers (decision 42001)
+        internal double IntegrateLengthOrThrow(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Length, options).Mass();
 
         // The throwing form, for the engine's callers that rely on UnconfirmedMeasureException (R1: public is Measure)
         /// <summary>The shape's mass properties of the given dimension, with density 1.</summary>
@@ -105,33 +127,8 @@ public static class MeasureOperations
         public Result<MassProperties> Measure(Dimension dimension, MassOptions? options = null)
         {
             Shape s = NotNull(shape.AsShape());
-            // A mesh's measure carries what its checks turned round (decision 2807), alone or beside other shapes (2808)
-            if (dimension != Dimension.Length && MeshParts.Of(s) is { HasMesh: true } parts)
-            {
-                if (parts is { Meshes: [var alone], Remainder.IsDefault: true, Problem: null })
-                {
-                    return alone.Measure(dimension);
-                }
-
-                try
-                {
-                    MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
-                    return dimension == Dimension.Volume ? Result<MassProperties>.Success(mixed, [.. parts.VolumeWarnings()]) : mixed;
-                }
-                catch (UnconfirmedMeasureException e)
-                {
-                    return Result<MassProperties>.Failure(e.Diagnostic);
-                }
-            }
-
-            try
-            {
-                return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
-            }
-            catch (UnconfirmedMeasureException e)
-            {
-                return Result<MassProperties>.Failure(e.Diagnostic);
-            }
+            // Kerf (decision 42003): watched for approximations kept past their tolerance, as every public boundary is
+            return InexactFits.Watched(() => MeasureCore(s, dimension, options));
         }
 
         /// <summary>
@@ -141,8 +138,14 @@ public static class MeasureOperations
         /// A stored mesh is used where a face or edge has one only with <paramref name="useTriangulation"/>; a shape
         /// with nothing to bound gives the empty box.
         /// </summary>
+        /// <returns>The box, an approximation kept past its tolerance on the way its warning (decision 2797); before 0.11 such
+        /// an approximation threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public BoundingBox Bounds(bool optimal = true, bool useTriangulation = false)
+        public Result<BoundingBox> Bounds(bool optimal = true, bool useTriangulation = false) =>
+            ExpectedFailures.Run((shape, optimal, useTriangulation), static a => a.shape.BoundsOrThrow(a.optimal, a.useTriangulation));
+
+        // The throwing form, for the engine's own callers (decision 42001)
+        internal BoundingBox BoundsOrThrow(bool optimal = true, bool useTriangulation = false)
         {
             Shape s = NotNull(shape.AsShape());
             // A mesh has nothing but its triangles to bound (decision 2807): its points' box, beside the rest's (2808); one
@@ -155,7 +158,7 @@ public static class MeasureOperations
             else if (parts.Meshes.Length > 0)
             {
                 BoundingBox meshBox = parts.Meshes.Select(static m => m.Bounds).Aggregate(static (a, b) => a.Union(b));
-                return parts.Remainder.IsDefault ? meshBox : meshBox.Union(parts.Remainder.Bounds(optimal, useTriangulation));
+                return parts.Remainder.IsDefault ? meshBox : meshBox.Union(parts.Remainder.BoundsOrThrow(optimal, useTriangulation));
             }
 
             var box = new Box();
@@ -198,12 +201,18 @@ public static class MeasureOperations
         /// and slower when <paramref name="optimal"/>, the default as for <see cref="Bounds"/> (before 0.11 the loose box).
         /// Enlarged by the shape's tolerances.
         /// </summary>
+        /// <returns>The box, an approximation kept past its tolerance on the way its warning (decision 2797); before 0.11 such
+        /// an approximation threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public OrientedBox OrientedBounds(bool optimal = true)
+        public Result<OrientedBox> OrientedBounds(bool optimal = true)
         {
-            var box = new Obb();
-            global::Kerf.Engine.Measurement.Bounds.AddOBB(NotNull(shape.AsShape()), ref box, true, optimal);
-            return Kerf.Geometry.OrientedBox.FromEngine(box);
+            Shape s = NotNull(shape.AsShape());
+            return ExpectedFailures.Run((s, optimal), static a =>
+            {
+                var box = new Obb();
+                global::Kerf.Engine.Measurement.Bounds.AddOBB(a.s, ref box, true, a.optimal);
+                return Kerf.Geometry.OrientedBox.FromEngine(box);
+            });
         }
 
         /// <summary>
@@ -235,32 +244,75 @@ public static class MeasureOperations
         /// Where the line meets the shape's faces (OCCT's <c>BRepIntCurveSurface_Inter</c>), sorted along the line
         /// (by <see cref="LineHit.LineParameter"/>), each point inside a face or on its boundary.
         /// </summary>
+        /// <returns>The crossings, or a failure where the shape holds a mesh that bounds no solid: a mesh is met where its
+        /// solid is (decision 2809), and the failure is the mesh's (<c>mesh.open</c>, …). An approximation kept past its
+        /// tolerance on the way is the result's warning (decision 2797). Before 0.11 these threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null, or the line is a default one.</exception>
-        /// <exception cref="ArithmeticException">The shape holds a mesh that bounds no solid: a mesh is met where its solid
-        /// is (decision 2809), and the exception's <c>Diagnostic</c> is the mesh's (<c>mesh.open</c>, …), as an unconfirmed
-        /// measure's is.</exception>
-        public ImmutableArray<LineHit> Intersect(in Line3D line, double tolerance = Tolerances.Linear)
+        public Result<ImmutableArray<LineHit>> Intersect(in Line3D line, double tolerance = Tolerances.Linear)
         {
-            // A mesh is met where its solid's faces are (decision 2809), or this throws saying why it bounds none
-            Shape s = MeshSolids.OrThrow(NotNull(shape.AsShape()), "A line's crossings");
+            Shape given = NotNull(shape.AsShape());
             Direction3D d = line.Direction;
             if (d.X == 0 && d.Y == 0 && d.Z == 0)
             {
                 throw new KernelArgumentException("The line must be a valid line, not a default one.", nameof(line));
             }
 
-            var hits = ImmutableArray.CreateBuilder<LineHit>();
-            var intersector = new CurveShapeIntersector();
-            for (intersector.Init(s, line, tolerance); intersector.More(); intersector.Next())
+            return ExpectedFailures.Run((given, line, tolerance), static a => Crossings(a.given, a.line, a.tolerance));
+        }
+    }
+
+    // Measure's work, inside its scope
+    private static Result<MassProperties> MeasureCore(Shape s, Dimension dimension, MassOptions? options)
+    {
+        // A mesh's measure carries what its checks turned round (decision 2807), alone or beside other shapes (2808)
+        if (dimension != Dimension.Length && MeshParts.Of(s) is { HasMesh: true } parts)
+        {
+            if (parts is { Meshes: [var alone], Remainder.IsDefault: true, Problem: null })
             {
-                hits.Add(new LineHit(intersector.Pnt(), intersector.W(), intersector.Face(), intersector.U(), intersector.V(),
-                                     intersector.State()));
+                return alone.Measure(dimension);
             }
 
-            // Stable, so hits at one parameter keep the order OCCT found them in
-            return [.. hits.OrderBy(static h => h.LineParameter)];
+            try
+            {
+                MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+                return dimension == Dimension.Volume ? Result<MassProperties>.Success(mixed, [.. parts.VolumeWarnings()]) : mixed;
+            }
+            catch (UnconfirmedMeasureException e)
+            {
+                return Result<MassProperties>.Failure(e.Diagnostic);
+            }
         }
 
+        try
+        {
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+        }
+        catch (UnconfirmedMeasureException e)
+        {
+            return Result<MassProperties>.Failure(e.Diagnostic);
+        }
+    }
+
+    // A line's crossings with a shape's faces, sorted along it (Intersect)
+    private static ImmutableArray<LineHit> Crossings(Shape given, Line3D line, double tolerance)
+    {
+        // A mesh is met where its solid's faces are (decision 2809), or this throws saying why it bounds none
+        Shape s = MeshSolids.OrThrow(given, "A line's crossings");
+
+        var hits = ImmutableArray.CreateBuilder<LineHit>();
+        var intersector = new CurveShapeIntersector();
+        for (intersector.Init(s, line, tolerance); intersector.More(); intersector.Next())
+        {
+            hits.Add(new LineHit(intersector.Pnt(), intersector.W(), intersector.Face(), intersector.U(), intersector.V(),
+                                 intersector.State()));
+        }
+
+        // Stable, so hits at one parameter keep the order OCCT found them in
+        return [.. hits.OrderBy(static h => h.LineParameter)];
+    }
+
+    extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
+    {
         /// <summary>
         /// Whether <paramref name="point"/> lies on one of the shape's faces, its boundary included, within
         /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>, its <c>IsOnAFace</c>): for faces and shells
@@ -284,7 +336,8 @@ public static class MeasureOperations
 
             try
             {
-                return Result<bool>.Success(KeptClassifiers.Decided(s, point, tolerance) == Containment.On);
+                // Kerf (decision 42003): watched for approximations kept past their tolerance, as every public boundary is
+                return InexactFits.Watched(() => Result<bool>.Success(KeptClassifiers.Decided(s, point, tolerance) == Containment.On));
             }
             catch (UndecidedPointException undecided)
             {
@@ -376,16 +429,18 @@ public static class MeasureOperations
         /// Whether the point of the face's surface at <paramref name="parameters"/> (u, v) is inside the face, outside it
         /// or on its boundary within <paramref name="tolerance"/> in the parameters (OCCT's <c>IntTools_FClass2d</c>).
         /// </summary>
-        /// <exception cref="ArgumentException">The face is null.</exception>
-        public Containment Classify(Point2D parameters, double tolerance = Tolerances.Linear)
+        /// <returns>Where the point is, an approximation kept past its tolerance on the way its warning (decision 2797); before
+        /// 0.11 such an approximation threw (decision 42001).</returns>
+        /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh).</exception>
+        public Result<Containment> Classify(Point2D parameters, double tolerance = Tolerances.Linear)
         {
             if (Engine.Topology.Brep.Tool.Surface(NotNull(face.AsShape()).As<Face>(), out _) is null)
             {
                 throw new KernelArgumentException("The face has no surface, so no parameters: a face of triangles (a mesh) is classified as the solid it bounds, by ClassifyPoint.", nameof(face));
             }
 
-            var classifier = new FaceClassifier2D(NotNull(face.AsShape()).As<Face>(), tolerance);
-            return classifier.Perform(parameters);
+            Face f = NotNull(face.AsShape()).As<Face>();
+            return ExpectedFailures.Run((f, parameters, tolerance), static a => new FaceClassifier2D(a.f, a.tolerance).Perform(a.parameters));
         }
 
         /// <summary>
@@ -429,8 +484,10 @@ public static class MeasureOperations
         /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>); <see cref="Containment.Unknown"/> where it
         /// couldn't be decided (see <c>ClassifyPoint</c>).
         /// </summary>
+        /// <returns>Where the point is, or a failure where the solid holds a mesh that bounds no solid (as for
+        /// <c>ClassifyPoint</c>).</returns>
         /// <exception cref="ArgumentException">The solid is null.</exception>
-        public Containment Classify(Point3D point, double tolerance = Tolerances.Linear) => solid.ClassifyPoint(point, tolerance);
+        public Result<Containment> Classify(Point3D point, double tolerance = Tolerances.Linear) => solid.ClassifyPoint(point, tolerance);
     }
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
@@ -449,11 +506,16 @@ public static class MeasureOperations
         /// out, the answer is <see cref="Containment.Unknown"/>, not a guess: the point may be too near a curved surface, or the
         /// shape invalid (decision 2942).
         /// </remarks>
-        /// <exception cref="ArithmeticException">The shape holds a mesh that bounds no solid: a mesh is classified as its
-        /// solid (decision 2809), and the exception's <c>Diagnostic</c> is the mesh's (<c>mesh.open</c>, …).</exception>
-        public Containment ClassifyPoint(Point3D point, double tolerance = Tolerances.Linear) =>
-            // A mesh is classified as the solid it bounds (decision 2809), or this throws saying why it bounds none
-            KeptClassifiers.State(MeshSolids.OrThrow(NotNull(shape.AsShape()), "A point's classification"), point, tolerance);
+        /// <returns>Where the point is, or a failure where the shape holds a mesh that bounds no solid: a mesh is classified
+        /// as its solid (decision 2809), and the failure is the mesh's (<c>mesh.open</c>, …). An approximation kept past its
+        /// tolerance on the way is the result's warning (decision 2797). Before 0.11 these threw (decision 42001).</returns>
+        public Result<Containment> ClassifyPoint(Point3D point, double tolerance = Tolerances.Linear)
+        {
+            Shape s = NotNull(shape.AsShape());
+            // A mesh is classified as the solid it bounds (decision 2809), or fails saying why it bounds none
+            return ExpectedFailures.Run((s, point, tolerance), static a =>
+                KeptClassifiers.State(MeshSolids.OrThrow(a.s, "A point's classification"), a.point, a.tolerance));
+        }
     }
 
     /// <summary>The volume <paramref name="shape"/>'s faces bound, integrated with <paramref name="options"/>, never read from
@@ -613,7 +675,7 @@ public static class MeasureOperations
     {
         try
         {
-            return shape.IntegrateVolume(options);
+            return shape.IntegrateVolumeOrThrow(options);
         }
         catch (UnconfirmedMeasureException)
         {
@@ -626,7 +688,7 @@ public static class MeasureOperations
     {
         try
         {
-            return shape.IntegrateArea(options);
+            return shape.IntegrateAreaOrThrow(options);
         }
         catch (UnconfirmedMeasureException)
         {
@@ -691,7 +753,7 @@ public static class MeasureOperations
         {
             calc.Perform(indicator.Start());
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || e is UndecidedPointException)
+        catch (Exception e) when (Refusal.IsFailure(e) || ExpectedFailures.Is(e))
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<DistanceResult>.Failure(OperationDiagnostics.FromException(e));

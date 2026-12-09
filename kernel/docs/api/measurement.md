@@ -114,10 +114,12 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   the figures that confirmed them could add up to more than half the tolerance of it (decisions 2455, 2456, 2978 to
   2980). A spline's short span (0.995 to 1 of a cubic, 1e-5 of a revolved polyline) or an extreme weight (1e8) was left
   out of the figure before, by up to 79%. With `UseTriangulation`, a face that carries a mesh is measured on it and any
-  other as the tolerance says (decision 2981). Where nothing confirms a face, or a face's boundary can't be read, the forms
-  that return a number throw an `ArithmeticException` whose `Diagnostic.FromException` is `measurement.accuracy-unconfirmed`
-  (`MeasurementDiagnostics.AccuracyUnconfirmed`), naming the face and why, and `Measure(dimension, options)` returns that as a failed
-  `Result<MassProperties>` (decision 2460). The kernel's checks fail on it, never pass. `Tolerance = 0` still asks for
+  other as the tolerance says (decision 2981). Where nothing confirms a face, or a face's boundary can't be read, every
+  measure fails with `measurement.accuracy-unconfirmed` (`MeasurementDiagnostics.AccuracyUnconfirmed`), naming the face and why:
+  `IntegrateVolume`, `IntegrateArea`, `IntegrateLength` and `CenterOfArea` return a `Result` (decision 42001; before 0.11 they
+  threw an `ArithmeticException`), as `Measure(dimension, options)` returns a failed `Result<MassProperties>` (decision 2460).
+  So do `Bounds`, `OrientedBounds`, `Intersect`, `Classify` and `ClassifyPoint`, for what they can meet (a mesh that bounds
+  no solid; a fit kept past its tolerance, their warning). The kernel's checks fail on it, never pass. `Tolerance = 0` still asks for
   OCCT's fixed points, unchecked, which miss a short span or an extreme weight's turn as the integration did (a conic
   of weight 1e8 measured 76% low; decision 2983).
 - A frozen shape's volume with the default options, at no placement, is kept with its shape and read back by the next
@@ -139,7 +141,7 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
 ## Examples
 
 ```csharp
-double volume = part.IntegrateVolume();
+double volume = part.IntegrateVolume().Value;                  // .Value throws the failure, with its code
 Point3D centre = part.MassProperties(Dimension.Volume).CenterOfMass;
 ```
 
@@ -193,7 +195,7 @@ var hits = part.Intersect(new Line3D(eye, viewDirection));      // the faces a r
 
 | Today | Kerf |
 |---|---|
-| `GProp_GProps props; BRepGProp.VolumeProperties(shape, props); props.Mass()` | `shape.IntegrateVolume()`, `MassProperties(Dimension.Volume)` |
+| `GProp_GProps props; BRepGProp.VolumeProperties(shape, props); props.Mass()` | `shape.IntegrateVolume()` (a `Result<double>`), `MassProperties(Dimension.Volume)` |
 | `SurfaceProperties`, `LinearProperties` | `Area`, `Length`, `MassProperties(Dimension.Area/Length)` |
 | `props.CenterOfMass()`, `MatrixOfInertia()`, `PrincipalProperties()`, `GProp_PrincipalProps` | `MassProperties` record |
 | `BRepGProp_Face` (normals for area integration in the modelling layer) | `FaceSurface.Normal` (topology.md) |

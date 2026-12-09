@@ -18,16 +18,16 @@ public class BothLayersInScopeTests
     public void A_kernel_shapes_boxes_are_the_kernels_and_a_parts_the_modelling_layers()
     {
         Solid solid = Solid.MakeBox(1, 2, 3);
-        BoundingBox box = solid.Bounds();
+        BoundingBox box = solid.Bounds().Value;
         ShapeBox known = solid.CheckedBounds();
-        OrientedBox oriented = solid.OrientedBounds();
-        Assert.Equal(box, MeasureOperations.Bounds(solid));
+        OrientedBox oriented = solid.OrientedBounds().Value;
+        Assert.Equal(box, MeasureOperations.Bounds(solid).Value);
         Assert.Equal(known.Kind, MeasureOperations.CheckedBounds(solid).Kind);
-        Assert.Equal(oriented.Size.Magnitude, MeasureOperations.OrientedBounds(solid).Size.Magnitude, 12);
+        Assert.Equal(oriented.Size.Magnitude, MeasureOperations.OrientedBounds(solid).Value.Size.Magnitude, 12);
 
         // A part's are Kerf.Modeling's, tight by default as the kernel's are
         Part part = new Box(1, 2, 3);
-        Assert.Equal(part.Bounds(), MeasureOperations.Bounds(part.Shape));
+        Assert.Equal(part.Bounds(), MeasureOperations.Bounds(part.Shape).Value);
         Assert.Equal(part.CheckedBounds().Kind, known.Kind);
         Assert.Equal(oriented.Size.Magnitude, part.OrientedBounds().Size.Magnitude, 9);
     }

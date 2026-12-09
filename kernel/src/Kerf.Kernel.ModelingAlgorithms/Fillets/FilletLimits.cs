@@ -1401,7 +1401,7 @@ internal static partial class FilletLimits
         // Fixed points: planes and cylinders are exact by them, and these are held to one part in a million (decision 1879)
         private static readonly Kerf.Measurement.MassOptions Fixed = new() { Tolerance = 0 };
 
-        public static double Volume(in Shape shape) => Kerf.Measurement.MeasureOperations.IntegrateVolume(shape, Fixed);
+        public static double Volume(in Shape shape) => Kerf.Measurement.MeasureOperations.IntegrateVolumeOrThrow(shape, Fixed);
 
         // What some of a solid's faces add to its volume, about the point the whole solid's is taken about, and their area: planar
         // faces of lines and circles in closed form, which the fixed points are exact on too but slower (unit 13B)
@@ -1409,6 +1409,6 @@ internal static partial class FilletLimits
 
         public static double AreaOfFaces(in Shape faces) => Kerf.Engine.Measurement.MassPropertiesBuilder.AreaOfFaces(faces);
 
-        public static double Area(in Shape shape) => Kerf.Measurement.MeasureOperations.IntegrateArea(shape, Fixed);
+        public static double Area(in Shape shape) => Kerf.Measurement.MeasureOperations.IntegrateAreaOrThrow(shape, Fixed);
     }
 }

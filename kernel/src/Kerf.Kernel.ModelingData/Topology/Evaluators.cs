@@ -105,10 +105,12 @@ public sealed class EdgeCurve
     /// end itself is returned: a length past the end isn't sure to land past it (decision 2988). A walk from outside the
     /// range, or along a periodic curve, is OCCT's.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The point couldn't be found; or, with <c>measurement.length-past-end</c>
-    /// (<see cref="Diagnostic.FromException"/>, decision 2988), a length within the curve came back past its end, or one past
-    /// its end came back within it, where the extension of a spline turns back.</exception>
-    public double ParameterAtLength(double length, double from) => CurveMeasures.ParameterAtLength(_curve, length, from);
+    /// <returns>The parameter, or a failure with <c>measurement.length-past-end</c> (decision 2988) where a length within the
+    /// curve came back past its end, or one past its end came back within it, where the extension of a spline turns back.
+    /// Before 0.11 that failure threw (decision 42001).</returns>
+    /// <exception cref="InvalidOperationException">The point couldn't be found.</exception>
+    public Result<double> ParameterAtLength(double length, double from) =>
+        ExpectedFailures.Run((curve: _curve, length, from), static a => CurveMeasures.ParameterAtLength(a.curve, a.length, a.from));
 
     /// <summary>
     /// Parameters along the curve, its ends included, such that the polygon through their points stays within
@@ -295,10 +297,12 @@ public sealed class WireCurve
     /// end itself is returned: a length past the end isn't sure to land past it (decision 2988). A walk from outside the
     /// range, or along a periodic curve, is OCCT's.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The point couldn't be found; or, with <c>measurement.length-past-end</c>
-    /// (<see cref="Diagnostic.FromException"/>, decision 2988), a length within the curve came back past its end, or one past
-    /// its end came back within it, where the extension of a spline turns back.</exception>
-    public double ParameterAtLength(double length, double from) => CurveMeasures.ParameterAtLength(_curve, length, from);
+    /// <returns>The parameter, or a failure with <c>measurement.length-past-end</c> (decision 2988) where a length within the
+    /// curve came back past its end, or one past its end came back within it, where the extension of a spline turns back.
+    /// Before 0.11 that failure threw (decision 42001).</returns>
+    /// <exception cref="InvalidOperationException">The point couldn't be found.</exception>
+    public Result<double> ParameterAtLength(double length, double from) =>
+        ExpectedFailures.Run((curve: _curve, length, from), static a => CurveMeasures.ParameterAtLength(a.curve, a.length, a.from));
 
     /// <summary>
     /// The points of the curve where its distance to <paramref name="point"/> is extreme (OCCT's <c>Extrema_ExtPC</c>), the

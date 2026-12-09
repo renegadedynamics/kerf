@@ -71,7 +71,7 @@ public sealed record ModelNode
     public static ModelNode Part(Shape shape, string? name = null, ColorRgba? color = null);
     public static ModelNode Part(TriangleMesh mesh, string? name = null, ColorRgba? color = null);
     public static ModelNode Assembly(IEnumerable<ModelNode> children, string? name = null, Transform3D? placement = null);
-    public Shape ToShape();                                     // the parts placed, as one compound
+    public Result<Shape> ToShape();                             // the parts placed, as one compound (decision 42001)
 }
 
 public readonly record struct ColorRgba(float R, float G, float B, float A = 1)     // linear RGB, as OCCT keeps colours
@@ -253,7 +253,7 @@ public static Task<Result<TriangleMesh>> ReadAsync(Stream stream, StlReadOptions
 var read = Step.Read(stream, new StepReadOptions { Limits = ReadLimits.Default with { MaxBytes = 200 << 20 } },
                      cancellationToken: cancel);
 if (!read.IsSuccess) return CellError.Value(read.Error!.Message);    // Bento's #VALUE!
-Shape everything = read.Value.ToShape();
+Shape everything = read.Value.ToShape().Value;
 ```
 
 ```csharp

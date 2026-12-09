@@ -23,7 +23,7 @@ public class ExchangeTests
             stream.Position = 0;
             Result<Shape> read = Brep.Read(stream);
             Assert.True(read.IsSuccess, read.Error?.Message);
-            Assert.Equal(6000, read.Value.IntegrateVolume(), 1e-6);
+            Assert.Equal(6000, read.Value.IntegrateVolume().Value, 1e-6);
         }
 
         // The text written is the text read
@@ -56,7 +56,7 @@ public class ExchangeTests
                 stream.Position = 0;
                 Result<ModelNode> read = Step.Read(stream, new StepReadOptions { Heal = heal });
                 Assert.True(read.IsSuccess, read.Error?.Message);
-                Assert.Equal(6000, read.Value.Shape!.Value.IntegrateVolume(), 1e-6);
+                Assert.Equal(6000, read.Value.Shape!.Value.IntegrateVolume().Value, 1e-6);
             }
         }
     }
@@ -105,11 +105,11 @@ public class ExchangeTests
         Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(step)));
 
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Shape band = read.Value.ToShape();
+        Shape band = read.Value.ToShape().Value;
         Assert.Single(band.AllFaces());
         Assert.True(band.Validate().IsValid);
         // the long arc, 258 degrees, is 2 below the circle, and the short one, 102 degrees, 1.8 below
-        Assert.Equal((258 * 2 + 102 * 1.8) * Math.PI / 180, band.IntegrateArea(), 1e-6);
+        Assert.Equal((258 * 2 + 102 * 1.8) * Math.PI / 180, band.IntegrateArea().Value, 1e-6);
     }
 
     /// <summary>
@@ -124,7 +124,7 @@ public class ExchangeTests
 
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Empty(read.Diagnostics);
-        Shape strip = read.Value.ToShape();
+        Shape strip = read.Value.ToShape().Value;
         Assert.Single(strip.AllFaces());
         Assert.True(strip.Validate().IsValid);
         // The width from the mesh: the area's integral reads the ends, which the vertices cover, as missing until
@@ -222,7 +222,7 @@ public class ExchangeTests
         Diagnostic skipped = Assert.Single(read.Diagnostics);
         Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
         Assert.DoesNotContain("the model is empty", skipped.Message);
-        Assert.Single(read.Value.ToShape().AllFaces());
+        Assert.Single(read.Value.ToShape().Value.AllFaces());
     }
 
     /// <summary>STEP data of AP214 with the given entities and nothing else.</summary>
@@ -299,8 +299,8 @@ public class ExchangeTests
         Assert.Equal(2, root.Children.Length);
         ModelNode body = root.Children.Single(c => c.Name == "Body");
         Assert.Equal(orange, body.Color);
-        Assert.Equal(6000, body.Shape!.Value.IntegrateVolume(), 1e-3);
-        Assert.Equal(6000 + Math.PI * 250, root.ToShape().IntegrateVolume(), 1e-3);
+        Assert.Equal(6000, body.Shape!.Value.IntegrateVolume().Value, 1e-3);
+        Assert.Equal(6000 + Math.PI * 250, root.ToShape().Value.IntegrateVolume().Value, 1e-3);
     }
 
     [Fact]
@@ -408,13 +408,13 @@ public class ExchangeTests
     {
         ModelNode part = ModelNode.Part(Fixtures.Box(), "Body");
         Assert.True(part.IsPart);
-        Assert.Equal(6000, part.ToShape().IntegrateVolume(), 1e-6);
+        Assert.Equal(6000, part.ToShape().Value.IntegrateVolume().Value, 1e-6);
         var placement = new Placement(Kerf.Geometry.Transform3D.Translation(new Kerf.Geometry.Vector3D(100, 0, 0)));
         ModelNode assembly = ModelNode.Assembly([part, part], "Pair", placement);
         Assert.False(assembly.IsPart);
-        Shape all = assembly.ToShape();
-        Assert.Equal(12000, all.IntegrateVolume(), 1e-6);
-        Assert.Equal(100, all.Bounds(optimal: true).Minimum.X, 1e-6);
+        Shape all = assembly.ToShape().Value;
+        Assert.Equal(12000, all.IntegrateVolume().Value, 1e-6);
+        Assert.Equal(100, all.Bounds(optimal: true).Value.Minimum.X, 1e-6);
         KernelAssert.Throws<ArgumentException>(() => ModelNode.Part(default(Shape)));
         Assert.Equal(1L << 30, ReadLimits.Default.MaxBytes);
         Assert.Equal(25.4, LengthUnit.Inch.MillimetersPerUnit());

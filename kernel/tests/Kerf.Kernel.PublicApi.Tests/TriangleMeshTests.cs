@@ -407,7 +407,7 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
 
         Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(unnamed)));
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Assert.Equal(Fixtures.Box().IntegrateVolume(), read.Value.ToShape().IntegrateVolume(), 1e-6); // converted, rightly
+        Assert.Equal(Fixtures.Box().IntegrateVolume().Value, read.Value.ToShape().Value.IntegrateVolume().Value, 1e-6); // converted, rightly
         Assert.Equal(new[] { "" }, read.Value.FileUnits.ToArray());
         Assert.DoesNotContain(read.Diagnostics, d => d.Code == ExchangeDiagnostics.UnitMissing);
         Diagnostic warned = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.UnitUnnamed);

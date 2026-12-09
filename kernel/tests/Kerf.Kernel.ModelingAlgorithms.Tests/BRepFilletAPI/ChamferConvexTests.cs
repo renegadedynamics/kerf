@@ -126,9 +126,9 @@ public class ChamferConvexTests
     public void Below_the_limit_the_planes_give_what_ChFi3d_does(string name, double length)
     {
         (Shape shape, Edge[] edges) = Case(name);
-        double chfi3d = shape.Chamfer(edges, length).Value.Shape.IntegrateVolume();
+        double chfi3d = shape.Chamfer(edges, length).Value.Shape.IntegrateVolume().Value;
         var planes = FilletLimits.ConvexChamfer(shape, edges, length, meeting: false)!.Value;
-        Assert.Equal(chfi3d, planes.Shape().IntegrateVolume(), 1e-6);
+        Assert.Equal(chfi3d, planes.Shape().IntegrateVolume().Value, 1e-6);
     }
 
     // Each case at its limit, the volume derived (as in the limit sweep, kerf-tools/work/limit-sweep-18c/sweep.cs)
@@ -154,13 +154,13 @@ public class ChamferConvexTests
     public void At_the_limit_and_within_its_tolerance_the_chamfer_is_built_and_proved(string name, double limit, double volume)
     {
         (Shape shape, Edge[] edges) = Case(name);
-        Assert.Equal(limit, shape.ChamferDistanceBound(edges)!.Value.Value, 1e-9);
+        Assert.Equal(limit, shape.ChamferDistanceBound(edges).Value!.Value.Value, 1e-9);
         foreach (double length in new[] { limit, limit - 1e-9, limit + 1e-9 })
         {
             Result<ShapeWithHistory<Shape>> made = shape.Chamfer(edges, length);
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
-            Assert.Equal(volume, made.Value.Shape.IntegrateVolume(), 1e-6);
+            Assert.Equal(volume, made.Value.Shape.IntegrateVolume().Value, 1e-6);
         }
 
         // Past it, refused, saying what fits
@@ -177,7 +177,7 @@ public class ChamferConvexTests
         // The hexagonal prism's top: its side faces are 8 high, but the top closes to its centre at its apothem, and past that the
         // chamfers' lines don't meet the top; a triangle's at its inradius
         (Shape hex, Edge[] top) = Case("hex top");
-        SizeBound limit = hex.ChamferDistanceBound(top)!.Value;
+        SizeBound limit = hex.ChamferDistanceBound(top).Value!.Value;
         Assert.Equal(4.330127019, limit.Value);
         Result<ShapeWithHistory<Shape>> refused = hex.Chamfer(top, 6);
         Assert.Equal("The chamfer with a length of 6 is too large for these 6 edges: the most that fits is 4.330127019, where its edge on a face beside "
@@ -215,8 +215,8 @@ public class ChamferConvexTests
     public void A_corner_of_three_that_isnt_square_is_built_at_the_limit_as_ChFi3d_fills_it_below(string name)
     {
         (Shape shape, Edge[] edges) = Case(name);
-        double limit = shape.ChamferDistanceBound(edges)!.Value.Value;
-        double[] below = [.. new[] { 1e-2, 5e-3, 1e-3 }.Select(h => shape.Chamfer(edges, limit - h).Value.Shape.IntegrateVolume())];
+        double limit = shape.ChamferDistanceBound(edges).Value!.Value.Value;
+        double[] below = [.. new[] { 1e-2, 5e-3, 1e-3 }.Select(h => shape.Chamfer(edges, limit - h).Value.Shape.IntegrateVolume().Value)];
         double carried = below[0] * (5e-3 * 1e-3) / ((-1e-2 + 5e-3) * (-1e-2 + 1e-3)) + below[1] * (1e-2 * 1e-3) / ((-5e-3 + 1e-2) * (-5e-3 + 1e-3))
                          + below[2] * (1e-2 * 5e-3) / ((-1e-3 + 1e-2) * (-1e-3 + 5e-3));
         double? at = null;
@@ -225,7 +225,7 @@ public class ChamferConvexTests
             Result<ShapeWithHistory<Shape>> made = shape.Chamfer(edges, length);
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
-            double volume = made.Value.Shape.IntegrateVolume();
+            double volume = made.Value.Shape.IntegrateVolume().Value;
             Assert.Equal(carried, volume, 1e-5);
             Assert.Equal(at ??= volume, volume, 1e-9);
         }
@@ -239,7 +239,7 @@ public class ChamferConvexTests
         // and its four points aren't coplanar, a surface it fills; at the limit that still fails, loudly
         Shape tri = AcuteTriangle;
         Edge[] corner = AtCorner(tri, new Point3D(10, 0, 6), 3);
-        double limit = tri.ChamferDistanceBound(corner)!.Value.Value;
+        double limit = tri.ChamferDistanceBound(corner).Value!.Value.Value;
         Result<ShapeWithHistory<Shape>> made = tri.Chamfer(corner, limit);
         Assert.True(made.IsFailure);
         Assert.Contains("and this case can't be built yet", made.Error!.Message, StringComparison.Ordinal);

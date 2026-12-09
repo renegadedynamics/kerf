@@ -39,7 +39,7 @@ public class HealingTests
         Solid box = Fixtures.Box();
         Result<ShapeWithHistory<Shape>> fixedBox = box.Fix();
         Assert.True(fixedBox.IsSuccess);
-        Assert.Equal(6000, fixedBox.Value.Shape.IntegrateVolume(), 1e-6);
+        Assert.Equal(6000, fixedBox.Value.Shape.IntegrateVolume().Value, 1e-6);
         Assert.True(fixedBox.Value.Shape.Validate().IsValid);
         Assert.True(HealingOperations.Fix(box, new FixOptions { MaxTolerance = 1e-3, FixSolids = true }).IsSuccess);
     }
@@ -66,7 +66,7 @@ public class HealingTests
         Assert.True(unified.IsSuccess);
         Shape result = unified.Value;
         Assert.Equal(6, result.AllFaces().Length);
-        Assert.Equal(2000, result.IntegrateVolume(), 1e-6);
+        Assert.Equal(2000, result.IntegrateVolume().Value, 1e-6);
         Assert.Contains(fused.AllFaces(), f => unified.Value.History.Modified(f).Count > 0);
         Assert.Equal(10, fused.AllFaces().Length);   // the input is unchanged
     }
@@ -80,7 +80,7 @@ public class HealingTests
         Assert.True(sewn.Value.Shape.TryAs(out Shell shell));
         Result<ShapeWithHistory<Solid>> solid = shell.MakeSolid();
         Assert.True(solid.IsSuccess);
-        Assert.Equal(6000, Math.Abs(solid.Value.Shape.IntegrateVolume()), 1e-6);
+        Assert.Equal(6000, Math.Abs(solid.Value.Shape.IntegrateVolume().Value), 1e-6);
     }
 
     [Fact]
@@ -97,15 +97,15 @@ public class HealingTests
     {
         Solid box = Fixtures.Box();
         Face face = box.AllFaces()[0];
-        var wires = HealingOperations.ConnectEdges(face.AllEdges(), 1e-6);
+        var wires = HealingOperations.ConnectEdges(face.AllEdges(), 1e-6).Value;
         Assert.Single(wires);
         Assert.Equal(4, wires[0].AllEdges().Length);
 
         Shell open = Shell.Create(box.AllFaces().Take(5));
-        var bounds = open.OpenBoundaries();
+        var bounds = open.OpenBoundaries().Value;
         Assert.Single(bounds);
         Assert.Equal(4, bounds[0].AllEdges().Length);
-        Assert.Empty(box.AllShells()[0].OpenBoundaries());
+        Assert.Empty(box.AllShells()[0].OpenBoundaries().Value);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public class HealingTests
         Solid cylinder = Fixtures.Cylinder();
         Result<ShapeWithHistory<Shape>> converted = cylinder.ConvertToBSpline(new BSplineConversionOptions { ConvertPlanes = true });
         Assert.True(converted.IsSuccess);
-        Assert.Equal(cylinder.IntegrateVolume(), converted.Value.Shape.IntegrateVolume(), 1e-3);
+        Assert.Equal(cylinder.IntegrateVolume().Value, converted.Value.Shape.IntegrateVolume().Value, 1e-3);
 
         Result<ShapeWithHistory<Shape>> wireframe = Fixtures.Box().FixWireframe(1e-4);
         Assert.True(wireframe.IsSuccess);
@@ -153,9 +153,9 @@ public class HealingTests
         Shape cap = unified.Value.Shape;
         Assert.True(cap.Validate().IsValid);
         // The cap of height 5: pi h^2 (3 r - h) / 3, and its curved face 2 pi r h
-        Assert.Equal(Math.PI * 25 * 25 / 3, cap.IntegrateVolume(), 1e-6);
+        Assert.Equal(Math.PI * 25 * 25 / 3, cap.IntegrateVolume().Value, 1e-6);
         Assert.Equal(2, cap.AllFaces().Length);
-        Assert.Equal(2 * Math.PI * 10 * 5, cap.AllFaces().Single(static f => f.TryGetSurface(out Surface? surface) && surface is SphericalSurface).AsShape().IntegrateArea(), 1e-6);
+        Assert.Equal(2 * Math.PI * 10 * 5, cap.AllFaces().Single(static f => f.TryGetSurface(out Surface? surface) && surface is SphericalSurface).AsShape().IntegrateArea().Value, 1e-6);
     }
 
     [Fact]

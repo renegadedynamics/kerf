@@ -186,7 +186,7 @@ public static class Importers
         // An assembly placed with a scale, which a shape's placement doesn't take (the kernel's decision 2452): one shape,
         // its parts with the scale made part of their geometry
         if (Math.Abs(Math.Abs(node.Placement.Transform.ScaleFactor) - 1.0) > 1e-14)
-            return Leaf(node.ToShape(), label, color);
+            return Leaf(node.ToShape().ValueOrFailure(), label, color);
         var children = node.Children.Select(child => FromModel(child, cancellationToken)).ToList();
         var assembly = new Assembly(children, label, color);
         return node.Placement.IsIdentity ? assembly : assembly.Located(new Location(node.Placement));

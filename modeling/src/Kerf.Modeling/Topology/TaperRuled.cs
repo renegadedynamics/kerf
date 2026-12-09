@@ -348,7 +348,7 @@ internal sealed partial class TaperOutline
     private static List<Side> SidesOf(Wire wire)
     {
         var sides = new List<Side>();
-        foreach (var edge in wire.OrderedEdges())
+        foreach (var edge in wire.OrderedEdges().ValueOrFailure())
         {
             if (edge.IsDegenerate)
                 continue;

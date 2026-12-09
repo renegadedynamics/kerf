@@ -41,10 +41,13 @@ public abstract partial class Curve3D
     /// end itself is returned: a length past the end isn't sure to land past it (decision 2988). A walk from outside the
     /// range, or along a periodic curve, is OCCT's.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The point couldn't be found; or, with <c>measurement.length-past-end</c>
-    /// (<see cref="Diagnostic.FromException"/>, decision 2988), a length within the curve came back past its end, or one past
-    /// its end came back within it, where the extension of a spline turns back.</exception>
-    public double ParameterAtLength(double length, double from) => Topology.CurveMeasures.ParameterAtLength(new Engine.Geometry.Adaptors.CurveAdaptor(this), length, from);
+    /// <returns>The parameter, or a failure with <c>measurement.length-past-end</c> (decision 2988) where a length within the
+    /// curve came back past its end, or one past its end came back within it, where the extension of a spline turns back.
+    /// Before 0.11 that failure threw (decision 42001).</returns>
+    /// <exception cref="InvalidOperationException">The point couldn't be found.</exception>
+    public Result<double> ParameterAtLength(double length, double from) =>
+        ExpectedFailures.Run((curve: this, length, from), static a =>
+            Topology.CurveMeasures.ParameterAtLength(new Engine.Geometry.Adaptors.CurveAdaptor(a.curve), a.length, a.from));
 
     /// <summary>The point and the derivatives up to <paramref name="order"/> (0 to 3) at parameter <paramref name="parameter"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="order"/> is not 0 to 3.</exception>

@@ -78,7 +78,7 @@ internal static class ProvedBoxes
             // returned reaches past every limit, refusing the result loudly
             if (BrepTools.HasUnreadEdge(face))
             {
-                BoundingBox enclosure = face.Bounds(optimal: false);
+                BoundingBox enclosure = face.BoundsOrThrow(optimal: false);
                 if (!EnclosesUnread(face) || !Within(enclosure, limit))
                 {
                     double far = global::Kerf.Engine.Foundation.Precision.Infinite();
@@ -87,7 +87,7 @@ internal static class ProvedBoxes
                 box = box.Union(enclosure);
                 continue;
             }
-            BoundingBox loose = face.Bounds(optimal: false);
+            BoundingBox loose = face.BoundsOrThrow(optimal: false);
             if (Within(loose, limit))
             {
                 box = box.Union(loose);
@@ -95,7 +95,7 @@ internal static class ProvedBoxes
             }
             // Points of the face's surface over its parameters' rectangle past the limit: no refinement of that rectangle's
             // patches can bring it within (for a face trimmed well inside it, a loud refusal of what may be right)
-            BoundingBox sampled = sampledFirst ? face.Bounds(optimal: true) : BoundingBox.Empty;
+            BoundingBox sampled = sampledFirst ? face.BoundsOrThrow(optimal: true) : BoundingBox.Empty;
             if (!sampled.IsEmpty && !Within(sampled, limit))
             {
                 return box.Union(loose);
@@ -105,11 +105,11 @@ internal static class ProvedBoxes
         // The edges not on a face, then the vertices not on an edge, as the loose box counts them
         for (var edges = new Explorer(shape, ShapeKind.Edge, ShapeKind.Face); edges.More(); edges.Next())
         {
-            box = box.Union(edges.Current().Bounds(optimal: false));
+            box = box.Union(edges.Current().BoundsOrThrow(optimal: false));
         }
         for (var vertices = new Explorer(shape, ShapeKind.Vertex, ShapeKind.Edge); vertices.More(); vertices.Next())
         {
-            box = box.Union(vertices.Current().Bounds(optimal: false));
+            box = box.Union(vertices.Current().BoundsOrThrow(optimal: false));
         }
         return box;
     }
@@ -745,8 +745,8 @@ internal static class ProvedBoxes
             {
                 return null;
             }
-            BoundingBox edgeBox = Segments(curve, first, last) is null ? edge.Bounds(optimal: false)
-                : Curve(curve, first, last, PolygonBox, work) is { } refined ? refined : edge.Bounds(optimal: false);
+            BoundingBox edgeBox = Segments(curve, first, last) is null ? edge.BoundsOrThrow(optimal: false)
+                : Curve(curve, first, last, PolygonBox, work) is { } refined ? refined : edge.BoundsOrThrow(optimal: false);
             box = box.Union(edgeBox);
             if (!Within(box, work.Limit))
             {

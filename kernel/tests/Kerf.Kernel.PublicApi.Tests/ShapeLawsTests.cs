@@ -133,7 +133,7 @@ public class ShapeLawsTests
         Assert.Equal(2, box.AllEdges()[0].ChildCount);
         Assert.Throws<InvalidCastException>(() => (CompositeSolid)(Shape)box);
         Assert.Equal(ShapeKind.CompositeSolid, ((CompositeSolid)(Shape)MakeCompSolid()).Type);
-        Assert.Equal(1000, box.Oriented(Orientation.Forward).IntegrateVolume(), 6);
+        Assert.Equal(1000, box.Oriented(Orientation.Forward).IntegrateVolume().Value, 6);
     }
 
     [Fact]

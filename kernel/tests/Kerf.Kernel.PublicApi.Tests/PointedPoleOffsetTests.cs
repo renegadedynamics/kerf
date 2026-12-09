@@ -40,7 +40,7 @@ public class PointedPoleOffsetTests
         var curve = new BezierCurve3D([new Point3D(0, 0, 10), new Point3D(r, 0, z), new Point3D(10, 0, 0)]);
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, Line(10, 0, 0, 0), Line(0, 0, 0, 10)]).Value;
         Shape solid = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
-        return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+        return solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
     }
 
     // A solid of revolution whose meridian is a Bezier curve, rational where weights are given, from the apex (0, 10) to the rim
@@ -50,7 +50,7 @@ public class PointedPoleOffsetTests
         var curve = new BezierCurve3D([.. poles.Select(p => new Point3D(p.R, 0, p.Z))], weights.Length == 0 ? default : weights);
         Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, Line(10, 0, 0, 0), Line(0, 0, 0, 10)]).Value;
         Shape solid = ShapeFactory.FromWire(wire, planarOnly: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
-        return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+        return solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
     }
 
     // Review 3's volcano: a pointed crater whose meridian rises from the apex and falls from a fifth of the way along
@@ -65,7 +65,7 @@ public class PointedPoleOffsetTests
             ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1)), r)).Value]).Value;
         Shape solid = Sweeps.Loft([ShapeFactory.VertexAt(new Point3D(0, 0, 10)), Ring(1.5, 10.8), Ring(4, 9), Ring(7, 5), Ring(10, 0)],
                                   LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
-        return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+        return solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
     }
 
     // A refusal, never a result: where the case ever builds, its exact figure is checked and the test says to pin it
@@ -73,7 +73,7 @@ public class PointedPoleOffsetTests
     {
         if (made.TryGetValue(out ShapeWithHistory<T>? built))
         {
-            double volume = built.Shape.AsShape().IntegrateVolume();
+            double volume = built.Shape.AsShape().IntegrateVolume().Value;
             Assert.Fail($"{what} now builds, {volume:R} against the exact {exact:R}: if exact, pin that here; it was refused.");
         }
         Assert.NotNull(made.Error);
@@ -105,13 +105,13 @@ public class PointedPoleOffsetTests
         // Inside out, offset +0.3 with round joins: a sphere about the crater's apex. Exact on the base, and a failure in review 3
         // (read towards at a quarter); now read away at the apex, exact again
         Shape volcano = Place(Volcano(), place);
-        Assert.Equal(VolcanoVolume, volcano.IntegrateVolume() * (place == "reflected" ? -1 : 1), 1e-9 * VolcanoVolume);
+        Assert.Equal(VolcanoVolume, volcano.IntegrateVolume().Value * (place == "reflected" ? -1 : 1), 1e-9 * VolcanoVolume);
         foreach (var (shape, distance, sign) in new[] { (volcano.Reversed(), 0.3, -1.0), (volcano, -0.3, 1.0) })
         {
             var made = shape.Offset(distance, Round);
             Assert.True(made.IsSuccess, $"{distance}: {made.Error?.Code} {made.Error?.Message}");
             // A shape placed by a reflection is offset as its mirror image, built (decision 2817)
-            Assert.Equal(sign * 1379.0840598931, made.Value.Shape.IntegrateVolume(), 1e-7 * 1379);
+            Assert.Equal(sign * 1379.0840598931, made.Value.Shape.IntegrateVolume().Value, 1e-7 * 1379);
         }
     }
 
@@ -154,21 +154,21 @@ public class PointedPoleOffsetTests
         // 7.5e-4 off), +0.3 round is exact: a loft of coaxial circles is a surface of revolution, its meridian the B-spline of the
         // circles' first poles. +1 reaches the rim from the apex: refused. Inwards, a sphere about the apex, exact
         Shape crater = LoftCrater();
-        Assert.Equal(1640.4036323901, crater.IntegrateVolume(), 1e-9 * 1640);
+        Assert.Equal(1640.4036323901, crater.IntegrateVolume().Value, 1e-9 * 1640);
         var round = crater.Offset(0.3, Round);
         Assert.True(round.IsSuccess, $"{round.Error?.Code} {round.Error?.Message}");
-        Assert.Equal(1910.9896250181, round.Value.Shape.IntegrateVolume(), 1e-7 * 1910);
+        Assert.Equal(1910.9896250181, round.Value.Shape.IntegrateVolume().Value, 1e-7 * 1910);
         var far = crater.Offset(1, Round);
         Assert.Equal(OffsetDiagnostics.ConeApex, far.Error?.Code);
         var eroded = crater.Reversed().Offset(0.3, Round);
         Assert.True(eroded.IsSuccess, $"{eroded.Error?.Code} {eroded.Error?.Message}");
-        Assert.Equal(-1392.3329068966, eroded.Value.Shape.IntegrateVolume(), 1e-7 * 1392);
+        Assert.Equal(-1392.3329068966, eroded.Value.Shape.IntegrateVolume().Value, 1e-7 * 1392);
         // Mitred: the rim's corner is made by OCCT's extension of the curved face, not along its tangent, so the figure with a
         // straight mitre (1913.9787168161) is close, not exact; it was 1912.5350879109 with faces crossing
         var mitred = crater.Offset(0.3, Mitred);
         if (mitred.TryGetValue(out ShapeWithHistory<Shape>? built))
         {
-            Assert.Equal(1913.9787168161, built.Shape.IntegrateVolume(), 1e-6 * 1913);
+            Assert.Equal(1913.9787168161, built.Shape.IntegrateVolume().Value, 1e-6 * 1913);
         }
     }
 
@@ -177,7 +177,7 @@ public class PointedPoleOffsetTests
     {
         Shape solid = Sweeps.Loft([ShapeFactory.VertexAt(apex), ShapeFactory.FromEdges([ShapeFactory.FromCurve(section).Value]).Value],
                                   LoftOptions.Default with { MakeSolid = true, Ruled = true }).Value.Shape.AllSolids().Single();
-        return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+        return solid.IntegrateVolume().Value < 0 ? solid.Reversed() : solid;
     }
 
     private static readonly Frame3D Base = new(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
@@ -258,7 +258,7 @@ public class PointedPoleOffsetTests
             var made = Place(shape, place).Offset(d, Round);
             Assert.True(made.IsSuccess, $"{d}: {made.Error?.Code} {made.Error?.Message}");
             // A shape placed by a reflection is offset as its mirror image, built the right way out (decision 2817)
-            Assert.Equal(exact, made.Value.Shape.IntegrateVolume(), 1e-7 * exact);
+            Assert.Equal(exact, made.Value.Shape.IntegrateVolume().Value, 1e-7 * exact);
         }
     }
 
@@ -293,13 +293,13 @@ public class PointedPoleOffsetTests
             Assert.Equal(DiagnosticCode.InvalidResult, made.Error?.Code);
             return;
         }
-        Assert.Equal(1910.9896250181 * k * k * k, built.Shape.IntegrateVolume(), 1e-7 * 1910.99 * k * k * k);
+        Assert.Equal(1910.9896250181 * k * k * k, built.Shape.IntegrateVolume().Value, 1e-7 * 1910.99 * k * k * k);
         foreach (Face face in built.Shape.AllFaces())
         {
             foreach (Edge edge in face.AllEdges().Where(static e => e.IsDegenerate))
             {
                 Vertex vertex = edge.AllVertices()[0];
-                var surface = face.ToSurface();
+                var surface = face.ToSurface().Value;
                 var (u, v) = surface.Bounds;
                 double reach = double.MaxValue;
                 // The iso along the face's edge where it was cut: whichever of its four edges' isos lies nearest the vertex
@@ -329,7 +329,7 @@ public class PointedPoleOffsetTests
             ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1)), r)).Value]).Value;
         Shape loft = Sweeps.Loft([ShapeFactory.VertexAt(new Point3D(0, 0, 10)), Ring(0.5, 8.5), Ring(6, 6.5), Ring(8.5, 3), Ring(10, 0)],
                                  LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
-        loft = loft.IntegrateVolume() < 0 ? loft.Reversed() : loft;
+        loft = loft.IntegrateVolume().Value < 0 ? loft.Reversed() : loft;
         var mitred = loft.Offset(0.3, Mitred);
         Assert.Equal(OffsetDiagnostics.MiterNotStraight, mitred.Error?.Code);
         Assert.Equal(OffsetDiagnostics.MiterNotStraight, loft.AllShells()[0].Thicken(0.3, Mitred).Error?.Code);

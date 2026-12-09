@@ -56,7 +56,7 @@ public class ShapePlacementTests
 
     static Placement PlacementOf(Shape shape)
     {
-        var bbox = shape.Bounds();
+        var bbox = shape.Bounds().Value;
         var vertices = shape.Vertices()
             .Select(v => (R4(v.X), R4(v.Y), R4(v.Z))).Order().Select(t => t.ToString());
         var children = ChildrenOf(shape).Select(c => Rounded((Check.LocationOf(shape) * Check.LocationOf(c)).Origin));

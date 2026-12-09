@@ -62,7 +62,7 @@ public class MovedOffsetTests
         Assert.True(made.IsSuccess, $"{what}: {made.Error?.Code} {made.Error?.Message}");
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == OffsetDiagnostics.JoinChanged);
         // Signed: a solid inside out has a negative volume
-        Assert.Equal(expected, made.Value.Shape.IntegrateVolume(), 1e-7 * expected);
+        Assert.Equal(expected, made.Value.Shape.IntegrateVolume().Value, 1e-7 * expected);
     }
 
     [Theory]
@@ -97,7 +97,7 @@ public class MovedOffsetTests
         // made again mitred, which inwards past a convex edge is the same solid, and said (decision 1938)
         var round = cone.Offset(-1, Round);
         Assert.True(round.IsSuccess, round.Error?.Message);
-        Assert.Equal(Math.PI / 12 * Math.Pow(19 - 1 / S, 3), round.Value.Shape.IntegrateVolume(), 1e-7 * 1233);
+        Assert.Equal(Math.PI / 12 * Math.Pow(19 - 1 / S, 3), round.Value.Shape.IntegrateVolume().Value, 1e-7 * 1233);
         // Its shell thickened, mitred, both ways
         Shell shell = cone.AllShells().Single();
         Exactly(Math.PI / 12 * Math.Pow(22 + 2 / S, 3) - volume, shell.Thicken(2, Mitred), "shell +2 mitred");
@@ -156,7 +156,7 @@ public class MovedOffsetTests
         Solid cone = Solid.Cone(10, 0, 20).Value.Shape;
         Shape reflected = ((Shape)cone).Moved(new Placement(t));
         Shape mirrored = ((Shape)cone).Transformed(t, copyGeometry: true).Value.Shape;
-        Assert.True(reflected.IntegrateVolume() < 0);
+        Assert.True(reflected.IntegrateVolume().Value < 0);
         double volume = 2000 * Math.PI / 3, area = Math.PI * 10 * Slant + 100 * Math.PI;
         double meanCurvature = Math.PI * C * Slant + 10 * Math.PI * (Math.PI / 2 + Alpha);
         Exactly(Math.PI / 12 * Math.Pow(21 + 1 / S, 3), reflected.Offset(1, Mitred), "solid +1 mitred");
@@ -206,7 +206,7 @@ public class MovedOffsetTests
         Assert.Equal(compoundMirrored.Diagnostics.Select(d => d.Code), compoundReflected.Diagnostics.Select(d => d.Code));
         Assert.True(compoundMirrored.TryGetInvalid(out var made));
         Assert.True(compoundReflected.TryGetInvalid(out var madeReflected));
-        Assert.Equal(made.Shape.IntegrateVolume(), madeReflected.Shape.IntegrateVolume(), 1e-7 * 1233);
+        Assert.Equal(made.Shape.IntegrateVolume().Value, madeReflected.Shape.IntegrateVolume().Value, 1e-7 * 1233);
     }
 
     // Each vertex, edge and face of the reflected shape and the one of its mirror image in the same place became the same: what
@@ -230,7 +230,7 @@ public class MovedOffsetTests
 
         static Point3D Centre(Shape s)
         {
-            BoundingBox b = s.Bounds(optimal: false);
+            BoundingBox b = s.Bounds(optimal: false).Value;
             return new Point3D((b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2);
         }
 
@@ -241,9 +241,9 @@ public class MovedOffsetTests
     private static void AsMirrored(Result<ShapeWithHistory<Shape>> mirrored, Result<ShapeWithHistory<Shape>> reflected)
     {
         Assert.True(reflected.IsSuccess, reflected.Error?.Message);
-        double volume = mirrored.Value.Shape.IntegrateVolume();
+        double volume = mirrored.Value.Shape.IntegrateVolume().Value;
         Assert.True(volume > 0);
-        Assert.Equal(volume, reflected.Value.Shape.IntegrateVolume(), 1e-9 * volume);
+        Assert.Equal(volume, reflected.Value.Shape.IntegrateVolume().Value, 1e-9 * volume);
         Assert.Equal(mirrored.Diagnostics.Select(d => d.Code), reflected.Diagnostics.Select(d => d.Code));
     }
 

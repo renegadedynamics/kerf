@@ -67,9 +67,9 @@ public static partial class SolidExtensions
             bool EdgeOnFaces(Edge e, IEnumerable<Face> faces) => OnFaces(e, faces);
             (Point3D, Vector3D) PointNormal(Face face, double u, double v)
             {
-                var (u0, u1, v0, v1) = face.UVBounds();
+                var (u0, u1, v0, v1) = face.ParameterRange();
                 double pu = u0 + u * (u1 - u0), pv = v0 + v * (v1 - v0);
-                return ((face.ToSurface().Evaluate(pu, pv)), TopoUtil.FaceNormalVector(face, pu, pv));
+                return ((face.ToSurface().ValueOrFailure().Evaluate(pu, pv)), TopoUtil.FaceNormalVector(face, pu, pv));
             }
             // Faces are equal geometrically, not as the same OCCT object: compare a grid of positions and normals
             bool FacesEqual(Face f1, Face f2, int gridSize = 4)
@@ -281,7 +281,7 @@ public static partial class SolidExtensions
         /// </summary>
         public static Solid ExtrudeLinearWithRotation(IShape2D section, Point3D center, Vector3D normal, Angle angle) =>
             section.AsShape().TryAs(out Face face)
-                ? Solid.ExtrudeLinearWithRotation(face.OuterWire(), center, normal, angle, face.InnerWires())
+                ? Solid.ExtrudeLinearWithRotation(face.OuterWire().ValueOrFailure(), center, normal, angle, face.InnerWires())
                 : throw new ArgumentException("section must be a Face or a Wire");
 
         /// <inheritdoc cref="ExtrudeLinearWithRotation(IShape2D, Point3D, Vector3D, Angle)"/>
@@ -351,7 +351,7 @@ public static partial class SolidExtensions
         public static Shape Sweep(IShape2D section, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepGuide? guide = null,
                                   TransitionMode transition = TransitionMode.Transformed) =>
             section.AsShape().TryAs(out Face face)
-                ? SolidExtensions.SweepCore(face.OuterWire(), face.InnerWires(), path, makeSolid, isFrenet, guide, transition, face)
+                ? SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), path, makeSolid, isFrenet, guide, transition, face)
                 : throw new ArgumentException("section must be a Face or a Wire");
 
         /// <inheritdoc cref="Sweep(IShape2D, IShape1D, bool, bool, SweepGuide?, TransitionMode)"/>
@@ -361,7 +361,7 @@ public static partial class SolidExtensions
 
         /// <summary>A sweep through a sequence of profiles (wires or faces' outer wires) along a path.</summary>
         public static Solid SweepMulti(IEnumerable<Face> profiles, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepGuide? guide = null) =>
-            Solid.SweepMulti(profiles.Select(p => p.OuterWire()), path, makeSolid, isFrenet, guide);
+            Solid.SweepMulti(profiles.Select(p => p.OuterWire().ValueOrFailure()), path, makeSolid, isFrenet, guide);
 
         /// <inheritdoc cref="SweepMulti(IEnumerable{Face}, IShape1D, bool, bool, SweepGuide?)"/>
         /// <exception cref="ArgumentException"><paramref name="makeSolid"/> is false: that sweep is a shell, which
@@ -468,7 +468,7 @@ public static partial class SolidExtensions
         // as two faces, the shorter shrinking away on its own: it is made one first, so the draft, the check and the words
         // are the profile's (MitredOutline.Merged; each corner merged away lies within the tolerance of the new side)
         var local = new Plane(profile);
-        var outer = local.ToLocalCoordinates(profile.OuterWire());
+        var outer = local.ToLocalCoordinates(profile.OuterWire().ValueOrFailure());
         var holes = profile.InnerWires().Select(w => local.ToLocalCoordinates(w)).ToList();
         var merged = new[] { outer }.Concat(holes).Select(MitredOutline.Merged).ToList();
         if (merged.Any(m => m is not null))
@@ -476,7 +476,7 @@ public static partial class SolidExtensions
             var wires = merged.Select((m, i) => local.FromLocalCoordinates(m ?? (i == 0 ? outer : holes[i - 1]))).ToList();
             profile = Face.Make(wires[0], wires.Skip(1));
         }
-        var profileWires = new List<Wire> { profile.OuterWire() };
+        var profileWires = new List<Wire> { profile.OuterWire().ValueOrFailure() };
         profileWires.AddRange(profile.InnerWires());
 
         // The outline the sections follow: a taper past where it changes shape would be a solid crossing itself, so it

@@ -24,7 +24,7 @@ public class DistanceInsideTests
     {
         var random = new Random(seed);
         var surface = face.AsSurface();
-        var (u0, u1, v0, v1) = face.UVBounds();
+        var (u0, u1, v0, v1) = face.ParameterRange();
         var points = new List<(Point3D, Point3D, double)>();
         for (int guard = 0; points.Count < count && guard < count * 10; guard++)
         {

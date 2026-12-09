@@ -22,7 +22,7 @@ public class OffsetApproximateTests
         return worst;
     }
 
-    private static Wire S() => MakeText("S", 10, "Liberation Sans").Value.Faces()[0].OuterWire();
+    private static Wire S() => MakeText("S", 10, "Liberation Sans").Value.Faces()[0].OuterWire().Value;
 
     private static Wire Ellipse() => Wire.Make(Edge.MakeEllipse(20, 2));
 

@@ -62,11 +62,11 @@ public class MeshMatrixTests
         var (shape, block, open) = Make(name);
         double area = (open ? 2100 : 2200) + 24 + (block ? 150 : 0);
         Assert.Equal(area, shape.Area, 6);
-        var bounds = shape.Bounds();
+        var bounds = shape.Bounds().Value;
         Check.AlmostEqual(block ? 55 : 22, bounds.Maximum.X, 5);
         Check.AlmostEqual(30, bounds.Maximum.Z, 5);
         Check.AlmostEqual(0, bounds.Minimum.X, 5);
-        Check.AlmostEqual(block ? 55 : 22, shape.Bounds(optimal: false).Maximum.X, 4);
+        Check.AlmostEqual(block ? 55 : 22, shape.Bounds(optimal: false).Value.Maximum.X, 4);
         var boxCentre = shape.Center(CenterOf.BoundingBox)!.Value;
         Check.AlmostEqual(block ? 27.5 : 11, boxCentre.X, 5);
         if (open)

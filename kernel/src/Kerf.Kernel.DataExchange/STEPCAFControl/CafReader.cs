@@ -1686,7 +1686,7 @@ internal class CafReader
                     SetStyle(ws, _map, doc, styles, hSeqOfInvisStyle, style, localFactors);
                 }
             }
-            catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
+            catch (Exception e) when (Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e) || e is InsufficientExecutionStackException)
             {
                 Unread(ws, styles.RootStyle(i), e);
             }
@@ -1708,7 +1708,7 @@ internal class CafReader
                     SetStyle(ws, _map, doc, styles, hSeqOfInvisStyle, style, localFactors);
                 }
             }
-            catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
+            catch (Exception e) when (Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e) || e is InsufficientExecutionStackException)
             {
                 Unread(ws, styles.Style(i), e);
             }
@@ -1919,7 +1919,7 @@ internal class CafReader
                 // TCollection_ExtendedString str = convertName (name->String());
                 // TDataStd_Name::Set ( L, str );
             }
-            catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
+            catch (Exception e) when (Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e) || e is InsufficientExecutionStackException)
             {
                 Unread(ws, model.Value(i), e);
             }
@@ -2148,7 +2148,7 @@ internal class CafReader
                     }
                 }
             }
-            catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
+            catch (Exception e) when (Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e) || e is InsufficientExecutionStackException)
             {
                 Unread(ws, props.Value(i), e);
             }
@@ -2236,7 +2236,7 @@ internal class CafReader
                     doc.SetVisibility(layerLabel, isVisible);
                 }
             }
-            catch (Exception e) when (Diagnostic.IsKernelBug(e) || e is InsufficientExecutionStackException)
+            catch (Exception e) when (Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e) || e is InsufficientExecutionStackException)
             {
                 Unread(ws, model.Value(i), e);
             }

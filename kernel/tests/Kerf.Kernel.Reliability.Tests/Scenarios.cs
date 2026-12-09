@@ -129,7 +129,7 @@ internal static class Scenarios
         ["compound-far-over-the-limit"] = () => RefusedToNest(1_000_000),
         ["compound-at-the-limit"] = () => RefusedToNest(Limit + 1),
         ["faces"] = () => Nested(Limit).AllFaces().Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        ["volume"] = () => Nested(Limit).IntegrateVolume().ToString("F6", System.Globalization.CultureInfo.InvariantCulture),
+        ["volume"] = () => Nested(Limit).IntegrateVolume().Value.ToString("F6", System.Globalization.CultureInfo.InvariantCulture),
         ["mesh"] = () => Outcome(Nested(Limit).Mesh()),
         ["validate"] = () => Nested(Limit).Validate().IsValid ? "ok" : "invalid",
         ["transform"] = () => Outcome(Nested(Limit).Transformed(Transform3D.Translation(new Vector3D(1, 0, 0)))),
@@ -154,7 +154,7 @@ internal static class Scenarios
         ["step-curves-deep-but-fine"] = () =>
         {
             Result<ModelNode> read = Step.Read(Bytes("deep-composite-curve-300.step.gz"));
-            return read.IsSuccess ? read.Value.ToShape().AllEdges().Length.ToString(System.Globalization.CultureInfo.InvariantCulture) : read.Error!.Code.Value;
+            return read.IsSuccess ? read.Value.ToShape().Value.AllEdges().Length.ToString(System.Globalization.CultureInfo.InvariantCulture) : read.Error!.Code.Value;
         },
         ["gltf-file-too-deep"] = () => Outcome(Gltf.Read(Bytes("deep-assembly-300.glb"))),
         ["brep-file-too-deep"] = () => Outcome(Brep.Read(Bytes("deep-compound-500.brep"))),
@@ -201,7 +201,7 @@ internal static class Scenarios
             shape = shape.Moved(i % 2 == 0 ? along : turn);
         }
 
-        return shape.IntegrateVolume().ToString("F6", System.Globalization.CultureInfo.InvariantCulture);
+        return shape.IntegrateVolume().Value.ToString("F6", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static string PlacementChain()

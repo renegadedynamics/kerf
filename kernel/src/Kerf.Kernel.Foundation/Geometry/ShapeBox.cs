@@ -155,8 +155,8 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
     /// The box, where it is known (empty for a shape with nothing to bound) or measured: a size, to within
     /// <see cref="Tolerance"/>.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The box is neither known nor measured; its diagnostic, through
-    /// <see cref="Diagnostic.FromException"/>, is <c>measurement.box-unknown</c>, saying why.</exception>
+    /// <exception cref="InvalidOperationException">The box is neither known nor measured (ask <see cref="Kind"/> or
+    /// <see cref="TryGetBox"/> first): its message is the diagnostic <c>measurement.box-unknown</c>, saying why.</exception>
     public BoundingBox Box => HasSize ? _box : throw NotKnown("its size isn't known");
 
     /// <summary>

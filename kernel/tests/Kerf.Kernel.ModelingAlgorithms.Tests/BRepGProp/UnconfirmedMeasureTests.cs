@@ -36,18 +36,20 @@ public class UnconfirmedMeasureTests
     }
 
     [Fact]
-    public void A_volume_that_cant_be_confirmed_throws_saying_which_face_and_why()
+    public void A_volume_that_cant_be_confirmed_fails_saying_which_face_and_why()
     {
+        // Since 0.11 the public forms return a result whose error this is (decision 42001); the internal form, for the
+        // engine's own callers, still throws it
         Solid box = Box();
-        var e = Assert.ThrowsAny<ArithmeticException>(() => Unconfirmable(() => box.IntegrateVolume()));
-        Diagnostic diagnostic = Diagnostic.FromException(e);
+        Result<double> volume = Unconfirmable(() => box.IntegrateVolume());
+        Diagnostic diagnostic = volume.Error!;
         Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, diagnostic.Code);
         Assert.True(diagnostic.IsError);
         Assert.Contains("volume couldn't be confirmed to 1E-06: face 1", diagnostic.Message, StringComparison.Ordinal);
-        Assert.True(Diagnostic.IsKernelFailure(e));
-        Assert.ThrowsAny<ArithmeticException>(() => Unconfirmable(() => box.IntegrateArea()));
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, Unconfirmable(() => box.IntegrateArea()).Error!.Code);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, Unconfirmable(() => box.CenterOfArea()).Error!.Code);
         Assert.ThrowsAny<ArithmeticException>(() => Unconfirmable(() => box.MassProperties(Dimension.Volume)));
-        Assert.ThrowsAny<ArithmeticException>(() => Unconfirmable(() => box.CenterOfArea()));
+        Assert.ThrowsAny<ArithmeticException>(() => Unconfirmable(() => MeasureOperations.IntegrateVolumeOrThrow(Box(9))));
         Assert.True(double.IsNaN(Unconfirmable(() => MeasureOperations.VolumeOrNaN(box, MassOptions.Default))));
     }
 

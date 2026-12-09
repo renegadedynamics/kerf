@@ -257,7 +257,7 @@ public static class Brep
             cancellationToken.ThrowIfCancellationRequested();
             return Result<Shape>.Failure(ExchangeTree.BadData(e, "BREP"));
         }
-        catch (Exception e) when (Diagnostic.IsKernelBug(e))
+        catch (Exception e) when (Kerf.Engine.Foundation.FailureDiagnostics.IsBug(e))
         {
             // A fault of the reader's own, met on data that is likely damaged: said with the fault's code, never thrown
             // (decisions 2889, 2697)

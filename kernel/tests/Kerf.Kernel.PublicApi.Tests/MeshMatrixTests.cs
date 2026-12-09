@@ -83,12 +83,12 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         double maxX = block ? 55 : 22;
 
         // Area and boxes are the triangles' whatever else is true
-        Assert.Equal(area, shape.IntegrateArea(), 6);
+        Assert.Equal(area, shape.IntegrateArea().Value, 6);
         Assert.Equal(area, shape.Measure(Dimension.Area).Value.Mass, 6);
-        _ = shape.CenterOfArea();
+        _ = shape.CenterOfArea().Value;
         foreach (bool optimal in new[] { false, true })
         {
-            BoundingBox box = shape.Bounds(optimal);
+            BoundingBox box = shape.Bounds(optimal).Value;
             Assert.InRange(box.Minimum.X, -1e-5, 1e-9);
             Assert.InRange(box.Maximum.X, maxX - 1e-9, maxX + 1e-5);
             Assert.InRange(box.Maximum.Z, 30 - 1e-9, 30 + 1e-5);
@@ -97,14 +97,14 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
 
         if (open)
         {
-            Assert.ThrowsAny<ArithmeticException>(() => shape.IntegrateVolume());
+            Assert.Equal(MeshDiagnostics.Open, shape.IntegrateVolume().Error!.Code);
             Assert.Equal(MeshDiagnostics.Open, shape.Measure(Dimension.Volume).Error!.Code);
-            Assert.ThrowsAny<ArithmeticException>(() => shape.ClassifyPoint(new Point3D(5, 5, 5)));
+            Assert.Equal(MeshDiagnostics.Open, shape.ClassifyPoint(new Point3D(5, 5, 5)).Error!.Code);
             Assert.Equal(MeshDiagnostics.Open, shape.Distance(Block()).Error!.Code);
             return;
         }
 
-        Assert.Equal(volume, shape.IntegrateVolume(), 6);
+        Assert.Equal(volume, shape.IntegrateVolume().Value, 6);
         MassProperties mass = shape.Measure(Dimension.Volume).Value;
         Assert.Equal(volume, mass.Mass, 6);
         Assert.True(mass.CenterOfMass.DistanceTo(centre) < 1e-6, $"{name}: centre {mass.CenterOfMass}, expected {centre}");
@@ -113,9 +113,9 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Warned(measured.Diagnostics);
 
         // The queries take the mesh as its solid
-        Assert.Equal(Containment.In, shape.ClassifyPoint(new Point3D(5, 5, 5)));
-        Assert.Equal(Containment.Out, shape.ClassifyPoint(new Point3D(15, 5, 5)));
-        Assert.Equal(2, shape.Intersect(new Line3D(new Point3D(-5, 5, 5), Direction3D.UnitX)).Count(h => h.Point.X < 15));
+        Assert.Equal(Containment.In, shape.ClassifyPoint(new Point3D(5, 5, 5)).Value);
+        Assert.Equal(Containment.Out, shape.ClassifyPoint(new Point3D(15, 5, 5)).Value);
+        Assert.Equal(2, shape.Intersect(new Line3D(new Point3D(-5, 5, 5), Direction3D.UnitX)).Value.Count(h => h.Point.X < 15));
         Solid probe = Solid.Box(1, 1, 1, new Frame3D(new Point3D(13, 5, 5), Direction3D.UnitZ)).Value;
         Assert.Equal(3, shape.Distance(probe).Value.Value, 6);
         Assert.True(shape.IsOnFace(new Point3D(10, 5, 5)).Value);
@@ -146,11 +146,11 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         }
 
         output.WriteLine(string.Join("; ", cut.Diagnostics.Select(d => d.Code + ": " + d.Message)));
-        Assert.Equal(6000 - Math.PI * 4 * 30 + rest, cut.Value.Shape.IntegrateVolume(), 4);
-        Assert.Equal(7000 + rest, fuse.Value.Shape.IntegrateVolume(), 4);
-        Assert.Equal(1000, common.Value.Shape.IntegrateVolume(), 4);
+        Assert.Equal(6000 - Math.PI * 4 * 30 + rest, cut.Value.Shape.IntegrateVolume().Value, 4);
+        Assert.Equal(7000 + rest, fuse.Value.Shape.IntegrateVolume().Value, 4);
+        Assert.Equal(1000, common.Value.Shape.IntegrateVolume().Value, 4);
         Assert.NotEmpty(section.Value.Shape.AllEdges());
-        Assert.Equal(1e6 - 6000 - rest, asTool.Value.Shape.IntegrateVolume(), 3);
+        Assert.Equal(1e6 - 6000 - rest, asTool.Value.Shape.IntegrateVolume().Value, 3);
         foreach (var r in new[] { cut, fuse, common, section, asTool })
         {
             Warned(r.Diagnostics);
@@ -173,28 +173,28 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             Warned(stepWritten.Diagnostics);
             step.Position = 0;
-            Shape back = Step.Read(step).Value.ToShape();
-            Assert.Equal(6008 + (block ? 125 : 0), back.IntegrateVolume(), 4);
+            Shape back = Step.Read(step).Value.ToShape().Value;
+            Assert.Equal(6008 + (block ? 125 : 0), back.IntegrateVolume().Value, 4);
         }
 
         // BREP keeps the triangles on the faces, so the shape comes back as it was, a mesh measured by them
         var brep = new MemoryStream();
         Assert.True(Brep.Write(shape, brep).IsSuccess);
         brep.Position = 0;
-        Assert.Equal(shape.IntegrateArea(), Brep.Read(brep).Value.IntegrateArea(), 6);
+        Assert.Equal(shape.IntegrateArea().Value, Brep.Read(brep).Value.IntegrateArea().Value, 6);
         Assert.False(Brep.Write(shape, new MemoryStream(), new BrepWriteOptions { WithTriangles = false }).IsSuccess);
 
         // The mesh formats write the triangles themselves
         var stl = new MemoryStream();
         Assert.True(Kerf.Exchange.Stl.Write(ModelNode.Part(shape), stl).IsSuccess);
         stl.Position = 0;
-        Assert.Equal(shape.IntegrateArea(), Kerf.Exchange.Stl.Read(stl).Value.Area, 3);
+        Assert.Equal(shape.IntegrateArea().Value, Kerf.Exchange.Stl.Read(stl).Value.Area, 3);
         var threeMf = new MemoryStream();
         Assert.True(ThreeMf.Write(ModelNode.Part(shape), threeMf).IsSuccess);
         var gltf = new MemoryStream();
         Assert.True(Gltf.Write(ModelNode.Part(shape), gltf).IsSuccess);
         gltf.Position = 0;
-        Assert.Equal(shape.IntegrateArea(), Gltf.Read(gltf).Value.ToShape().IntegrateArea(), 3);
+        Assert.Equal(shape.IntegrateArea().Value, Gltf.Read(gltf).Value.ToShape().Value.IntegrateArea().Value, 3);
         var obj = new MemoryStream();
         Assert.True(Obj.Write(ModelNode.Part(shape), obj).IsSuccess);
         Assert.True(obj.Length > 0 && threeMf.Length > 0);
@@ -221,11 +221,11 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Shape meshes = Compound.Create([Cube(0), Cube(x, y, z)]);
         Shape solids = Compound.Create([BrepCube(0), BrepCube(x, y, z)]);
         // A compound's volume sums its solids', overlapping or not, as Kerf's does for solids
-        Assert.Equal(solids.IntegrateVolume(), meshes.IntegrateVolume(), 6);
-        Assert.Equal(2000, meshes.IntegrateVolume(), 6);
+        Assert.Equal(solids.IntegrateVolume().Value, meshes.IntegrateVolume().Value, 6);
+        Assert.Equal(2000, meshes.IntegrateVolume().Value, 6);
         // What overlaps is a Boolean's to decide: a fuse of each, the same
-        double fusedMeshes = BooleanOperations.FuseAll([Cube(0), Cube(x, y, z)]).Value.Shape.IntegrateVolume();
-        double fusedSolids = BooleanOperations.FuseAll([BrepCube(0), BrepCube(x, y, z)]).Value.Shape.IntegrateVolume();
+        double fusedMeshes = BooleanOperations.FuseAll([Cube(0), Cube(x, y, z)]).Value.Shape.IntegrateVolume().Value;
+        double fusedSolids = BooleanOperations.FuseAll([BrepCube(0), BrepCube(x, y, z)]).Value.Shape.IntegrateVolume().Value;
         output.WriteLine($"{how}: fused {fusedMeshes} (meshes), {fusedSolids} (solids)");
         Assert.Equal(fusedSolids, fusedMeshes, 4);
     }
@@ -253,18 +253,18 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Result<MassProperties> volume = hollow.Measure(Dimension.Volume);
         Assert.Equal(1000 - 64, volume.Value.Mass, 9);
         Assert.Empty(volume.Diagnostics);
-        Assert.Equal(1000 - 64, hollow.IntegrateVolume(), 9);
+        Assert.Equal(1000 - 64, hollow.IntegrateVolume().Value, 9);
         Assert.Single(MeshParts.Of(hollow).Meshes);
-        Assert.Equal(Containment.Out, hollow.ClassifyPoint(new Point3D(5, 5, 5)));
-        Assert.Equal(Containment.In, hollow.ClassifyPoint(new Point3D(1, 1, 1)));
+        Assert.Equal(Containment.Out, hollow.ClassifyPoint(new Point3D(5, 5, 5)).Value);
+        Assert.Equal(Containment.In, hollow.ClassifyPoint(new Point3D(1, 1, 1)).Value);
         Solid pin = Solid.Cylinder(1, 100, new Frame3D(new Point3D(5, 5, -35), Direction3D.UnitZ)).Value;
-        Assert.Equal(936 - Math.PI * 6, BooleanOperations.Cut([hollow], [pin]).Value.Shape.IntegrateVolume(), 4);
+        Assert.Equal(936 - Math.PI * 6, BooleanOperations.Cut([hollow], [pin]).Value.Shape.IntegrateVolume().Value, 4);
 
         // The same written to glTF as two primitives of one part, and read back
         var gltf = new MemoryStream();
         Assert.True(Gltf.Write(ModelNode.Part(hollow), gltf).IsSuccess);
         gltf.Position = 0;
-        Assert.Equal(936, Gltf.Read(gltf).Value.ToShape().IntegrateVolume(), 3);   // glTF holds single precision, turned Y up and back
+        Assert.Equal(936, Gltf.Read(gltf).Value.ToShape().Value.IntegrateVolume().Value, 3);   // glTF holds single precision, turned Y up and back
         // OBJ, which Kerf writes but doesn't read, writes it
         Assert.True(Obj.Write(ModelNode.Part(hollow), new MemoryStream()).IsSuccess);
     }
@@ -274,8 +274,8 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         // Outward inside outward, as faces of their own: two solids, summed, as two B-rep solids in a compound are
         Shape nested = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 3, 3, 3)]);
-        Assert.Equal(1064, nested.IntegrateVolume(), 9);
-        Assert.Equal(Compound.Create([BrepCube(0), Solid.Box(4, 4, 4, new Frame3D(new Point3D(3, 3, 3), Direction3D.UnitZ)).Value.Shape]).IntegrateVolume(), nested.IntegrateVolume(), 9);
+        Assert.Equal(1064, nested.IntegrateVolume().Value, 9);
+        Assert.Equal(Compound.Create([BrepCube(0), Solid.Box(4, 4, 4, new Frame3D(new Point3D(3, 3, 3), Direction3D.UnitZ)).Value.Shape]).IntegrateVolume().Value, nested.IntegrateVolume().Value, 9);
         // An inward box poking out through the wall: gathered, and the crossing found, as in one face
         Shape poking = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 8, 3, 3, inward: true)]);
         Assert.Equal(MeshDiagnostics.SelfIntersecting, poking.Measure(Dimension.Volume).Error!.Code);
@@ -334,7 +334,7 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Solid cube = Solid.Box(10, 10, 10, new Frame3D(new Point3D(-20, 0, 0), Direction3D.UnitZ)).Value;
         Shell shell = cube.AllShells()[0];
         Shape mixed = shell.WithChildren([.. shell.AllFaces().Select(f => (Shape)f), MeshFace()]);
-        Assert.Equal(600 + 2224, mixed.IntegrateArea(), 6);
+        Assert.Equal(600 + 2224, mixed.IntegrateArea().Value, 6);
         Diagnostic refused = mixed.Measure(Dimension.Volume).Error!;
         Assert.Equal(MeshDiagnostics.MixedWithFaces, refused.Code);
         Assert.DoesNotContain("ToSolid", refused.Message);
@@ -423,10 +423,10 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
     public void An_L_with_a_cavity_and_a_box_in_its_notch_is_their_volumes()
     {
         Shape l = FaceOf(LPrism());
-        Assert.Equal(3000, l.IntegrateVolume(), 9);
+        Assert.Equal(3000, l.IntegrateVolume().Value, 9);
         Shape box = FaceOf(MeshSolidTests.Box(8, 8, 10, 10, 10, 0));
-        Assert.Equal(3640, Compound.Create([l, box]).IntegrateVolume(), 9);
-        Assert.Equal(3640 - 35.625, Compound.Create([l, FaceOf(Tetrahedron()), box]).IntegrateVolume(), 9);
+        Assert.Equal(3640, Compound.Create([l, box]).IntegrateVolume().Value, 9);
+        Assert.Equal(3640 - 35.625, Compound.Create([l, FaceOf(Tetrahedron()), box]).IntegrateVolume().Value, 9);
     }
 
     // Each case as one face of all its pieces (one object), each piece a face of its own, and the first piece split over two
@@ -506,8 +506,8 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Shape scene = Compound.Create([BoxFace(20, 0, 0, 0), BoxFace(10, 5, 5, 5), BoxFace(2, 9, 9, 9, inward: true)]);
         Shape solid = MeshParts.SolidOf(scene).Value;
         Solid hollow = Assert.Single(solid.AllSolids(), s => s.AllShells().Length == 2);
-        Assert.Equal(1000 - 8, hollow.IntegrateVolume(), 9);
-        Assert.Equal(8000 + 1000 - 8, scene.IntegrateVolume(), 9);
+        Assert.Equal(1000 - 8, hollow.IntegrateVolume().Value, 9);
+        Assert.Equal(8000 + 1000 - 8, scene.IntegrateVolume().Value, 9);
     }
 
     [Fact]

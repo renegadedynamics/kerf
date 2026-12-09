@@ -65,8 +65,8 @@ public class OffsetFaceLeftOutTests
             Shape made = Offset(plate, -d).Value.Shape;
             Shape box = Solid.Box(new Point3D(-20 + d, -15 + d, -10 + d), new Point3D(20 - d, 15 - d, 10 - d)).Value.Shape;
             Shape hole = Solid.Cylinder(1.5 + d, 60, new Frame3D(new Point3D(-30, 0, -4), new Direction3D(1, 0, 0))).Value.Shape;
-            double expected = box.Cut(hole).Value.Shape.IntegrateVolume(Measured);
-            Assert.Equal(expected, made.IntegrateVolume(Measured), 1e-3 * expected);
+            double expected = box.Cut(hole).Value.Shape.IntegrateVolume(Measured).Value;
+            Assert.Equal(expected, made.IntegrateVolume(Measured).Value, 1e-3 * expected);
             Assert.Null(OffsetVolumes.CheckFaces(plate, -d, JoinKind.Arc, made, [], "The offset"));
         }
         // Outwards the hole closes at 1.5, rightly gone
@@ -90,7 +90,7 @@ public class OffsetFaceLeftOutTests
         // A wall must hold what the input holds within its thickness of each face but the openings: a box hollowed by 2 with its
         // top open passes, and the box itself, with no cavity, passes too (it holds all of that); a box hollowed by 1 doesn't
         Solid box = Solid.Box(40, 30, 20).Value.Shape;
-        Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Z);
+        Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Value.Z);
         Shape wall2 = box.Hollow([top], -2).Value.Shape;
         Assert.Null(OffsetVolumes.CheckFaces(box, -2, JoinKind.Arc, wall2, [top], "The hollow solid"));
         Shape wall1 = box.Hollow([top], -1).Value.Shape;
@@ -112,19 +112,19 @@ public class OffsetFaceLeftOutTests
         Shape rounded = box.Fillet(box.AllEdges(), 2).Value.Shape.AllSolids()[0];
         Result<ShapeWithHistory<Shape>> made = Offset(rounded, -3);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Equal(34 * 24 * 14, made.Value.Shape.IntegrateVolume(Measured), 1e-3);
+        Assert.Equal(34 * 24 * 14, made.Value.Shape.IntegrateVolume(Measured).Value, 1e-3);
     }
 
     [Fact]
     public void A_face_thickened_is_checked_too()
     {
         // The plate's top, 40 × 30, thickened either way by 5: a slab of 6000, which holds every segment from the face
-        Face top = Plate().AllFaces().MaxBy(f => f.CenterOfArea().Z);
+        Face top = Plate().AllFaces().MaxBy(f => f.CenterOfArea().Value.Z);
         foreach (double t in new[] { -5.0, 5 })
         {
             Result<ShapeWithHistory<Solid>> made = top.Thicken(t);
             Assert.True(made.IsSuccess, made.Error?.Message);
-            Assert.Equal(6000, made.Value.Shape.IntegrateVolume(Measured), 1e-3);
+            Assert.Equal(6000, made.Value.Shape.IntegrateVolume(Measured).Value, 1e-3);
         }
     }
 
@@ -167,7 +167,7 @@ public class OffsetFaceLeftOutTests
                 Result<ShapeWithHistory<Solid>> made = fold.Thicken(thickness, options);
                 Assert.True(made.IsSuccess, $"{degrees}° by {thickness} with {join}: {made.Error?.Message}");
                 Assert.Empty(made.Diagnostics);
-                Assert.Equal(volume, made.Value.Shape.IntegrateVolume(Measured), 1e-6 * volume);
+                Assert.Equal(volume, made.Value.Shape.IntegrateVolume(Measured).Value, 1e-6 * volume);
             }
         }
     }
@@ -180,7 +180,7 @@ public class OffsetFaceLeftOutTests
         // the five slabs, 2·(1200 + 2·800 + 2·600) = 8000, a quarter cylinder of radius 2 along each of the eight edges that
         // aren't open, π·(140 + 80) = 691.150, and four eighths of a sphere at the bottom corners, 16.755: 8707.906
         Solid box = Solid.Box(new Point3D(-20, -15, -10), new Point3D(20, 15, 10)).Value.Shape;
-        Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Z);
+        Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Value.Z);
         Shell open = Shell.Create(box.AllFaces().Where(f => !f.IsSame(top)));
         foreach (var (t, join, volume) in new[]
                  {
@@ -190,7 +190,7 @@ public class OffsetFaceLeftOutTests
         {
             Result<ShapeWithHistory<Solid>> made = open.Thicken(t, new OffsetOptions { Join = join });
             Assert.True(made.IsSuccess, made.Error?.Message);
-            Assert.Equal(volume, made.Value.Shape.IntegrateVolume(Measured), 1e-6 * volume);
+            Assert.Equal(volume, made.Value.Shape.IntegrateVolume(Measured).Value, 1e-6 * volume);
         }
     }
 
@@ -206,7 +206,7 @@ public class OffsetFaceLeftOutTests
                            .Value.Shape.AllSolids()[0];
         Result<ShapeWithHistory<Shape>> right = Offset(plate, -3);
         Assert.True(right.IsSuccess, right.Error?.Message);
-        Assert.Equal(150544 - Math.PI * 3.5 * 3.5 * 4, right.Value.Shape.IntegrateVolume(Measured), 1e-2);
+        Assert.Equal(150544 - Math.PI * 3.5 * 3.5 * 4, right.Value.Shape.IntegrateVolume(Measured).Value, 1e-2);
         Assert.Null(OffsetVolumes.CheckFaces(plate, -3, JoinKind.Arc, right.Value.Shape, [], "The offset"));
         Shape bare = Solid.Box(new Point3D(-97, -97, -2), new Point3D(97, 97, 2)).Value.Shape;
         Diagnostic? wrong = OffsetVolumes.CheckFaces(plate, -3, JoinKind.Arc, bare, [], "The offset");
@@ -238,7 +238,7 @@ public class OffsetFaceLeftOutTests
         Result<ShapeWithHistory<Shape>> round = Offset(plate, -2);
         Assert.True(round.IsSuccess, round.Error?.Message);
         Assert.Equal(5, round.Value.Shape.AllSolids().Length);
-        Assert.Equal(1866.1044, round.Value.Shape.IntegrateVolume(Measured), 1e-3);
+        Assert.Equal(1866.1044, round.Value.Shape.IntegrateVolume(Measured).Value, 1e-3);
         // With mitred joins the engine gave a sliver of 0.44 at a corner, and every check passed it. Points 2.08 under the top
         // face are at least that far from every face, and an offset of 2 inwards keeps them
         Result<ShapeWithHistory<Shape>> mitred = plate.ThickSolid([], -2, AsTheLayer with { Join = JoinKind.Intersection });
@@ -247,7 +247,7 @@ public class OffsetFaceLeftOutTests
         Assert.Contains("lacks material 2.08 in from", mitred.Error.Message, StringComparison.Ordinal);
         Assert.EndsWith("so material an offset keeps is missing.", mitred.Error.Message, StringComparison.Ordinal);
         Assert.True(mitred.TryGetInvalid(out ShapeWithHistory<Shape>? sliver));
-        Assert.Equal(0.4418, sliver.Shape.IntegrateVolume(Measured), 1e-3);
+        Assert.Equal(0.4418, sliver.Shape.IntegrateVolume(Measured).Value, 1e-3);
         // The round result checked as if mitred passes too
         Assert.Null(OffsetVolumes.CheckFaces(plate, -2, JoinKind.Intersection, round.Value.Shape, [], "The offset"));
     }
@@ -261,10 +261,10 @@ public class OffsetFaceLeftOutTests
         // mitres at a concave edge, where it doesn't hold
         Solid l = Solid.Box(new Point3D(0, 0, 0), new Point3D(40, 20, 2)).Value.Shape
                        .Fuse(Solid.Box(new Point3D(0, 0, 0), new Point3D(20, 20, 20)).Value.Shape).Value.Shape.AllSolids()[0];
-        double round = Offset(l, -0.5).Value.Shape.IntegrateVolume(Measured);
+        double round = Offset(l, -0.5).Value.Shape.IntegrateVolume(Measured).Value;
         Result<ShapeWithHistory<Shape>> mitred = l.ThickSolid([], -0.5, AsTheLayer with { Join = JoinKind.Intersection });
         Assert.True(mitred.IsSuccess, mitred.Error?.Message);
-        Assert.Equal(round - 19 * (0.25 - Math.PI / 16), mitred.Value.Shape.IntegrateVolume(Measured), 1e-3);
+        Assert.Equal(round - 19 * (0.25 - Math.PI / 16), mitred.Value.Shape.IntegrateVolume(Measured).Value, 1e-3);
     }
 
     [Fact]
@@ -273,10 +273,10 @@ public class OffsetFaceLeftOutTests
         // The box hollowed outwards by 2 with its top open is the open box thickened outwards: 8707.906 (above). The wall made
         // by 1, taken for one of 2, lacks material 1 out from each of its five faces
         Solid box = Solid.Box(new Point3D(-20, -15, -10), new Point3D(20, 15, 10)).Value.Shape;
-        Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Z);
+        Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Value.Z);
         Result<ShapeWithHistory<Solid>> wall = box.Hollow([top], 2);
         Assert.True(wall.IsSuccess, wall.Error?.Message);
-        Assert.Equal(8000 + Math.PI * 220 + 2 * Math.PI * 8 / 3, wall.Value.Shape.IntegrateVolume(Measured), 1e-3);
+        Assert.Equal(8000 + Math.PI * 220 + 2 * Math.PI * 8 / 3, wall.Value.Shape.IntegrateVolume(Measured).Value, 1e-3);
         Diagnostic? thin = OffsetVolumes.CheckFaces(box, 2, JoinKind.Arc, box.Hollow([top], 1).Value.Shape, [top], "The hollow solid");
         Assert.NotNull(thin);
         Assert.Equal(5, thin.Shapes.Length);
@@ -296,7 +296,7 @@ public class OffsetFaceLeftOutTests
         Assert.Equal("offset.unverified", OffsetDiagnostics.Unverified.Value);
         Assert.Equal("The offset wasn't checked for a face whose offset was left out: the distance of 1E-06 is too small beside the "
                      + "faces' tolerance of 1E-07.", tiny.Message);
-        Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Z);
+        Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Value.Z);
         Diagnostic? face = OffsetVolumes.CheckFaces(top, -1, JoinKind.Arc, box, [], "The offset");
         Assert.Equal(OffsetDiagnostics.Unverified, face!.Code);
         Assert.EndsWith("its input has no solid.", face.Message, StringComparison.Ordinal);
@@ -317,20 +317,20 @@ public class OffsetFaceLeftOutTests
         Assert.DoesNotContain(typeof(OffsetOptions).Assembly.GetExportedTypes(), static t => t.Name == "OffsetMode");
         // What is built, the skin, still passes at its volumes worked by hand
         Solid box = Solid.Box(new Point3D(-20, -15, -10), new Point3D(20, 15, 10)).Value.Shape;
-        Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Z);
+        Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Value.Z);
         // Shrunk by 2: 36 × 26 × 16 = 14976
         Result<ShapeWithHistory<Shape>> shrunk = box.ThickSolid([], -2, AsTheLayer);
         Assert.True(shrunk.IsSuccess, shrunk.Error?.Message);
         Assert.Empty(shrunk.Diagnostics);
-        Assert.Equal(14976, shrunk.Value.Shape.IntegrateVolume(Measured), 1e-3);
+        Assert.Equal(14976, shrunk.Value.Shape.IntegrateVolume(Measured).Value, 1e-3);
         // Hollowed by 2 with its top open: 24000 less 36 × 26 × 18 = 7152
         Result<ShapeWithHistory<Solid>> wall = box.Hollow([top], -2, AsTheLayer);
         Assert.True(wall.IsSuccess, wall.Error?.Message);
-        Assert.Equal(7152, wall.Value.Shape.IntegrateVolume(Measured), 1e-3);
+        Assert.Equal(7152, wall.Value.Shape.IntegrateVolume(Measured).Value, 1e-3);
         // Two faces folded at 60°, thickened into the fold by 3: 444.115 (above)
         Result<ShapeWithHistory<Solid>> fold = Fold(60).Thicken(3);
         Assert.True(fold.IsSuccess, fold.Error?.Message);
-        Assert.Equal(444.115, fold.Value.Shape.IntegrateVolume(Measured), 1e-3);
+        Assert.Equal(444.115, fold.Value.Shape.IntegrateVolume(Measured).Value, 1e-3);
         // The plate whose hole should swallow it, shrunk by 9, is the bare box, and fails
         Assert.Equal(OffsetDiagnostics.FaceLeftOut, Plate().ThickSolid([], -9, AsTheLayer).Error!.Code);
     }

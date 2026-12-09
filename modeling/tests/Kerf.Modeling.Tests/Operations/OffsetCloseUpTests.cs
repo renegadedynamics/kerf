@@ -67,7 +67,7 @@ public class OffsetCloseUpTests
         // two discs of radius 3.5, slightly more where the waist met them (an independent grid estimate gives 77.21)
         Assert.InRange(made.Value.Area, 2 * Math.PI * 3.5 * 3.5, 77.4);
         foreach (var face in faces)
-            Assert.Equal(7, face.Bounds().Size.Y, 3);
+            Assert.Equal(7, face.Bounds().Value.Size.Y, 3);
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public class OffsetCloseUpTests
     {
         // Kind.Tangent went (decision 1982): in 2D it made nothing at a triangle's corners outwards (unit 12S). Since the
         // kernel's JoinKind replaced Kind (unit R1), the modelling layer refuses its Tangent
-        var e = Assert.Throws<ArgumentOutOfRangeException>(() => new RegularPolygon(10, 3).Faces()[0].OuterWire().Offset2D(1, JoinKind.Tangent));
+        var e = Assert.Throws<ArgumentOutOfRangeException>(() => new RegularPolygon(10, 3).Faces()[0].OuterWire().Value.Offset2D(1, JoinKind.Tangent));
         Assert.Contains("JoinKind.Arc or JoinKind.Intersection", e.Message);
         Assert.True(Offset(new RegularPolygon(10, 3), 1, new ModelOffsetOptions { Join = JoinKind.Intersection }).IsSuccess);
     }

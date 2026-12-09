@@ -45,7 +45,7 @@ public class RevolvedShellTests(ITestOutputHelper output)
     /// shell's volume (the bowl open at the top shelled 0.5: 7.4e-8 more than the reference, 1.2e-9 integrated so).
     /// </summary>
     internal static double Measured(Part part) =>
-        Kerf.Measurement.MeasureOperations.IntegrateVolume(((Shape)part).AsShape(), new Kerf.Measurement.MassOptions { Tolerance = 1e-10 });
+        Kerf.Measurement.MeasureOperations.IntegrateVolume(((Shape)part).AsShape(), new Kerf.Measurement.MassOptions { Tolerance = 1e-10 }).Value;
 
     /// <summary>
     /// The wall's thickness: each face of the shell that doesn't lie on the solid (its inside: offset faces, the arc join's

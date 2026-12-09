@@ -390,7 +390,7 @@ public class BrepReadLimitsTests
 
         Result<Shape> tenThousand = Read(HostileBrep.ScaledCopies(2));
         Assert.True(tenThousand.IsSuccess, tenThousand.Error?.Message);
-        Assert.Equal(10_000 * 8000.0, tenThousand.Value.IntegrateVolume(), 3);
+        Assert.Equal(10_000 * 8000.0, tenThousand.Value.IntegrateVolume().Value, 3);
     }
 
     // ---- Failures, never thrown (decision 2697) ----
@@ -453,7 +453,7 @@ public class BrepReadLimitsTests
             }
 
             Assert.True(read.IsSuccess, $"{digits} digits, {where}: {read.Error?.Message}");
-            Assert.Equal(1_000, read.Value.IntegrateVolume(), 6);
+            Assert.Equal(1_000, read.Value.IntegrateVolume().Value, 6);
 
             // Squared up to the turn as it was read: no placement holds a scale the kernel's operations would refuse
             for (var faces = new Explorer(read.Value, ShapeKind.Face); faces.More(); faces.Next())

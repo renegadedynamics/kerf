@@ -70,9 +70,9 @@ public class DrawFilletSphereTests(ITestOutputHelper output)
         Shape made = result.Value.Shape;
         Assert.True(made.Validate().IsValid);
         Assert.Empty(EdgeCrossings.All(shape, made));
-        output.WriteLine(FormattableString.Invariant($"{name}: {made.AllFaces().Length} faces, volume {made.IntegrateVolume(Precise):R}, area {made.IntegrateArea(Precise):R}"));
+        output.WriteLine(FormattableString.Invariant($"{name}: {made.AllFaces().Length} faces, volume {made.IntegrateVolume(Precise).Value:R}, area {made.IntegrateArea(Precise).Value:R}"));
         Assert.Equal(faces, made.AllFaces().Length);
-        Assert.Equal(volume, made.IntegrateVolume(Precise), 1e-8 * volume);
-        Assert.Equal(area, made.IntegrateArea(Precise), 1e-8 * area);
+        Assert.Equal(volume, made.IntegrateVolume(Precise).Value, 1e-8 * volume);
+        Assert.Equal(area, made.IntegrateArea(Precise).Value, 1e-8 * area);
     }
 }

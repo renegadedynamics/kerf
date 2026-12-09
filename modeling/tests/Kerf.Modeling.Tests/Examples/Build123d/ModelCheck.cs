@@ -23,7 +23,7 @@ internal static class ModelCheck
         (double X, double Y, double Z)? min = null, (double X, double Y, double Z)? max = null, double boxTolerance = 1e-6)
     {
         int faceCount = model.Faces().Count, edgeCount = model.Edges().Count, solidCount = model.Solids().Count;
-        var box = model.Bounds();
+        var box = model.Bounds().Value;
         double measured = model.Volume;
         // Written out first, so a failing assertion still leaves the figures in the log
         output.WriteLine($"{name}: volume {measured:R}, solids {solidCount}, faces {faceCount}, edges {edgeCount}, " +

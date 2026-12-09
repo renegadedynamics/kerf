@@ -98,7 +98,7 @@ public static partial class EdgeExtensions
                 value = (forward ? position : own - position) / own;
             }
             // A point by length the kernel can't give (measurement.length-past-end, decision 2988) is a failure that says so
-            return (curve, Failures.Doing(() => "the position along the edge", () => curve.ParameterAtLength(length * value, curve.Range.Minimum)), forward);
+            return (curve, Failures.Doing(() => "the position along the edge", () => curve.ParameterAtLength(length * value, curve.Range.Minimum).ValueOrFailure()), forward);
         }
 
         /// <summary>
@@ -252,7 +252,7 @@ public static partial class EdgeExtensions
             self.TryGetCurve(out var curve, out _);
             // Walk along the curve the way the edge is oriented
             var paramStart = self.ParameterAt(startU);
-            var paramEnd = Failures.Doing(() => "the edge trimmed to a length", () => curve!.ParameterAtLength(self.IsForward ? length : -length, paramStart));
+            var paramEnd = Failures.Doing(() => "the edge trimmed to a length", () => curve!.ParameterAtLength(self.IsForward ? length : -length, paramStart).ValueOrFailure());
             var trimmedCurve = new TrimmedCurve3D(curve!, Math.Min(paramStart, paramEnd), Math.Max(paramStart, paramEnd));
             var edge = EdgeExtensions.FromCurve(trimmedCurve);
             return self.IsForward ? edge : edge.Reversed(reconstruct: true);
@@ -792,8 +792,7 @@ public static partial class EdgeExtensions
 
     private static Curve2D CurveOnPlane(Edge edge, Plane3D plane)
     {
-        edge.TryGetCurveOnPlane(plane, out var curve, out _);
-        return curve!;
+        return edge.CurveOnPlane(plane).ValueOrFailure()?.Curve!;
     }
 
     private static IReadOnlyList<Point3D> CrossingsOf(Edge self, Edge? otherEdge, double tolerance)

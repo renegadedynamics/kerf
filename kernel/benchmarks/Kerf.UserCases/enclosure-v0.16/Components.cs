@@ -148,7 +148,7 @@ public static partial class Bumper
         var insertTop = -P.SPLIT_Z + P.M3_INSERT_HOLE;
         var pocketLow = Yz(P.N_FLOOR, P.POCKET_U.Lo);
         var usbMid = SledTop() + P.BOND + P.XIAO_T + P.USB_H / 2;
-        var flange = FlangeOutline().Faces()[0].OuterWire();
+        var flange = FlangeOutline().Faces()[0].OuterWire().Value;
         var groove = GrooveFace().Faces()[0];
         return new Layout
         {

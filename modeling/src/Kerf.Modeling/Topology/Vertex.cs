@@ -93,7 +93,7 @@ public static partial class VertexExtensions
                 if (seen.Any(e => edge.IsSame(e)))
                     continue;   // a seam edge is met once per side
                 seen.Add(edge);
-                if (!edge.TryGetCurveOnFace(face, out var curve, out var range))
+                if (edge.CurveOnFace(face).ValueOrFailure() is not var (curve, range))
                     continue;
                 foreach (var (param, sign) in new[] { (range.Minimum, 1.0), (range.Maximum, -1.0) })
                 {
@@ -124,11 +124,11 @@ public static partial class VertexExtensions
             var span = Math.Sqrt(bisector.U * bisector.U + bisector.V * bisector.V);
             if (span < Constants.Tolerance)
                 return Convexity.Smooth;   // the boundary runs straight through
-            var (us, vs) = face.UVBounds;
+            var (us, vs) = face.UVBounds().ValueOrFailure();
             var step = 1e-4 * Math.Sqrt(Math.Pow(us.Maximum - us.Minimum, 2) + Math.Pow(vs.Maximum - vs.Minimum, 2)) / span;
             var here = self.ParametersOn(face);
             var probe = new Point2D(here.X + bisector.U * step, here.Y + bisector.V * step);
-            return face.Classify(probe, Constants.Tolerance) == Containment.In ? Convexity.Convex : Convexity.Concave;
+            return face.Classify(probe, Constants.Tolerance).ValueOrFailure() == Containment.In ? Convexity.Convex : Convexity.Concave;
         }
 
         /// <summary>Classifies by the creases meeting at this vertex of a solid or shell.</summary>

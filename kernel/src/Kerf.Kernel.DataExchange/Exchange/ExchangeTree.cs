@@ -188,7 +188,7 @@ internal static class ExchangeTree
             : Diagnostic.Error(ExchangeDiagnostics.Malformed, $"The {format} data couldn't be read: it is malformed or truncated ({FailureDiagnostics.PublicText(e)}).");
 
     /// <summary>
-    /// The failure of a reader that met a fault of its own (<see cref="Diagnostic.IsKernelBug"/>: a null reference, a bad
+    /// The failure of a reader that met a fault of its own (<see cref="FailureDiagnostics.IsBug"/>: a null reference, a bad
     /// cast, an index out of range): <c>kerf.engine-fault</c>, the kernel's code for a bug in the port, naming the exception's
     /// kind, and that the data may be damaged too. The exception's own text says nothing to the reader of the message, so
     /// it is left out.

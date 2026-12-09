@@ -45,14 +45,16 @@ internal static class KeptClassifiers
     [ThreadStatic]
     internal static int s_lent;
 
+    // The classifiers this thread didn't put back, having kept a fit past its tolerance, for the tests
+    [ThreadStatic]
+    internal static int s_unkept;
+
     /// <summary>The state of <paramref name="point"/> in <paramref name="shape"/> with the tolerance <paramref name="tolerance"/>,
     /// as a new classifier would give it (<see cref="SClassifier.State"/>, which is ON exactly when the point is on a face).</summary>
     internal static Containment State(in Shape shape, in Point3D point, double tolerance)
     {
-        SolidClassifier classifier = Rent(shape, out Slots? slots);
-        classifier.Perform(point, tolerance);
-        Containment state = classifier.StateOrUnknown();
-        slots?.Return(shape, classifier);
+        Containment state = Classified(shape, point, tolerance, decided: false, out SolidClassifier classifier, out Slots? slots, out bool inexact);
+        Keep(slots, shape, classifier, inexact);
         return state;
     }
 
@@ -62,15 +64,46 @@ internal static class KeptClassifiers
     /// </summary>
     internal static Containment Decided(in Shape shape, in Point3D point, double tolerance)
     {
-        SolidClassifier classifier = Rent(shape, out Slots? slots);
-        try
+        Containment state = Classified(shape, point, tolerance, decided: true, out SolidClassifier classifier, out Slots? slots, out bool inexact);
+        Keep(slots, shape, classifier, inexact);
+        return state;
+    }
+
+    // The point classified by a classifier rented for it, and whether a fit was kept past its tolerance on the way, the
+    // classifier's making included: heard in a scope of its own only where one is open round it, so a fit where nothing
+    // watches is still refused (decision 2990), as KeptVolumes measures
+    private static Containment Classified(in Shape shape, in Point3D point, double tolerance, bool decided, out SolidClassifier classifier,
+                                          out Slots? slots, out bool inexact)
+    {
+        if (!InexactFits.IsWatched)
         {
+            inexact = false;
+            classifier = Rent(shape, out slots);
             classifier.Perform(point, tolerance);
-            return classifier.State();
+            return decided ? classifier.State() : classifier.StateOrUnknown();
         }
-        finally
+
+        using InexactFits.Scope fits = InexactFits.Watch();
+        classifier = Rent(shape, out slots);
+        classifier.Perform(point, tolerance);
+        Containment state = decided ? classifier.State() : classifier.StateOrUnknown();
+        inexact = fits.Recorded.Count > 0;
+        return state;
+    }
+
+    // A classifier is put back for the next point only where its work for this one ended and kept no fit past its tolerance
+    // (decision 7701, A1b-K review 1): what it made on the way (its explorer, its faces' intersectors when first asked) would be
+    // read again by a later point with no fit reported, so the warning would go unsaid there. One that threw (a fit refused
+    // where nothing watched, a point undecided) isn't put back either, being part made
+    private static void Keep(Slots? slots, in Shape shape, SolidClassifier classifier, bool inexact)
+    {
+        if (!inexact)
         {
             slots?.Return(shape, classifier);
+        }
+        else
+        {
+            s_unkept++;
         }
     }
 

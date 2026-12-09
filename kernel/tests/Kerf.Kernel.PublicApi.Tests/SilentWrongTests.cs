@@ -37,7 +37,7 @@ public class SilentWrongTests
         // The validity check passes it, holding a third of the volume its sections do, or less: straight segments between
         // them alone hold 81 times the triangle's perimeter
         Assert.True(folded.Shape.Validate().IsValid);
-        Assert.InRange(Math.Abs(folded.Shape.IntegrateVolume()), 0, 0.5 * 81 * 3 * 30 * Math.Sqrt(3));
+        Assert.InRange(Math.Abs(folded.Shape.IntegrateVolume().Value), 0, 0.5 * 81 * 3 * 30 * Math.Sqrt(3));
         // Unchecked, as a caller may ask, it's made as before
         Assert.True(Sweeps.Loft(sections, new LoftOptions { MakeSolid = true, CheckResult = false }).IsSuccess);
     }
@@ -57,7 +57,7 @@ public class SilentWrongTests
         Result<ShapeWithHistory<Shape>> loft = Sweeps.Loft([first, Circle(120), Circle(240), first], new LoftOptions { MakeSolid = true });
 
         Assert.True(loft.IsSuccess, loft.Error?.Message);
-        Assert.Equal(12396.19, loft.Value.Shape.IntegrateVolume(), 0.01);
+        Assert.Equal(12396.19, loft.Value.Shape.IntegrateVolume().Value, 0.01);
     }
 
     // An ellipse 20 by 2, in two halves (the offset of a wire of one closed edge isn't reliable)

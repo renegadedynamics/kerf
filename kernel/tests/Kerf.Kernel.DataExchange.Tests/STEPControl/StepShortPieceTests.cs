@@ -25,7 +25,7 @@ public class StepShortPieceTests(ITestOutputHelper output)
         var warning = Assert.Single(read.Diagnostics, d => d.Code == ConstructionDiagnostics.PieceTooShort);
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.StartsWith("1 edge of the STEP data (#40) spans less", warning.Message);
-        foreach (var edge in read.Value.ToShape().AllEdges())
+        foreach (var edge in read.Value.ToShape().Value.AllEdges())
             if (edge.TryGetCurve(out var curve, out var range))
                 output.WriteLine(FormattableString.Invariant($"{curve!.GetType().Name}: range {range.Minimum:R} to {range.Maximum:R}"));
 
