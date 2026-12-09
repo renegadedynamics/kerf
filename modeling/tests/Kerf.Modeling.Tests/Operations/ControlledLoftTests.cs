@@ -815,9 +815,9 @@ public class ControlledLoftTests
     public void An_evenly_paired_handle_costs_what_was_measured()
     {
         // The handle's ellipses reparametrized to pair with its circles (decision 62001) raise its faces from degree 6 and 7
-        // poles across to degree 12 and 263, and its fold proof with them: 63 times today's loft's bytes on this branch
-        // (88 MB against 1.4 MB), where the owner's bar is twice (decision 62005 puts it to the owner). Held here so a change
-        // to it is seen
+        // poles across to degree 12 and 263: 63 times today's loft's bytes with the fold proof as it was (88 MB against
+        // 1.4 MB), 25 times once the proof keeps its patches' boxes and halves (decision 62102), where the owner's bar is
+        // twice (decisions 62005 and 62103 put it to the owner). Held here so a change to it is seen
         var c = Spike("handle, tangent both ends");
         Shape Today() => (Solid)Sweeps.Loft([.. c.Sections.Select(shape => ((IShape)shape).AsShape())]).Value.Shape;
         _ = Today();
@@ -828,6 +828,6 @@ public class ControlledLoftTests
         before = GC.GetAllocatedBytesForCurrentThread();
         _ = Built(c);
         long controlled = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.InRange(controlled, 0, 80 * today);
+        Assert.InRange(controlled, 0, 35 * today);
     }
 }
