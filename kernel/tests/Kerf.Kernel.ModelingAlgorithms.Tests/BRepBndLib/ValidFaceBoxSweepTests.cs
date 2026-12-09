@@ -68,7 +68,8 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
     internal static readonly HashSet<string> KnownShort = new(StringComparer.Ordinal)
     {
         // (The offset extrusion of an offset hyperbola meeting its vertex's centre of curvature, evaluated on the other sheet
-        // at u = 1e-7, and its trim, were here till decision 57002 took the normal's side there by continuity.)
+        // at 0 < u < 2.2e-5, and its trim, were here till decisions 57002 and 60101 took the normal's side there by
+        // continuity; the untrimmed one is unjudged since, as its siblings are, its sampling's bound inside 1.2e-4.)
     };
 
     private static readonly CoordinateSystem Frame = new(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2));
@@ -867,6 +868,9 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         "item 1: offset bspline cut", "offset 2 of a sphere of radius 10, u reversed", "offset 1 of a torus of radii 10 and 3, u reversed",
         "offset -1 of a turned line of slope 1 across the axis", "offset 0.5 of a cone across its apex", "offset -0.5 of a cone across its apex, u reversed", "offset 0.5 of a cone, past its apex, v reversed", "offset 0.1 of an extrusion of a cusp",
         "offset 0.1 of a circle extruded in its plane",
+        // The offset hyperbola meeting its vertex's centre of curvature: its offset's normal read from higher derivatives
+        // through a band, evaluated 0.4 off on the far side of its basis till decision 60101 (the full sweep alone ran it)
+        "offset extrusion of offset hyperbola, inside, offset negated",
     ];
 
     /// <summary>

@@ -533,12 +533,14 @@ internal static class OffsetSurfaceUtils
     /// ruling of 5 December 2026, decision 8 (a)). CSLib takes the normal's sign from a polynomial of the leading
     /// derivatives of N = dS/du ^ dS/dv over every direction round the point, which doesn't say which side of the line a
     /// point near it is on: an offset hyperbola's extrusion, its section's speed zero at t = 0, was offset on its own
-    /// side at t &lt; 0 and t = 0 and on the far side at 0 &lt; t &lt; 1.2e-5, 0.4 away. The neighbours are the first
-    /// points with a defined normal stepping from the point both ways along the parameter whose derivative is zero,
+    /// side at t &lt; 0 and t = 0 and on the far side at 0 &lt; t &lt; 2.2e-5, 0.4 away. The neighbours are the first
+    /// points with a defined normal stepping from the point both ways along the parameter whose derivative is zero, or,
+    /// where neither first derivative is under the tolerance but N is (decision 60101: the derivatives short or nearly
+    /// parallel, as all through that band past 1.15e-5), along the parameter whose derivative is shorter, then the other;
     /// the step doubling from PConfusion, at most 32 times, and not searched when the furthest of them both ways is
     /// singular too (a pole, a collapsed edge). Both agreeing, the normal is theirs; disagreeing (a true fold), the point's own
     /// N, when not zero, chooses the side it is on; else, with no neighbour (a pole, a collapsed edge), or with both
-    /// derivatives (or neither) zero, CSLib's normal is kept, and <paramref name="sided"/> is false.
+    /// derivatives zero, CSLib's normal is kept, and <paramref name="sided"/> is false.
     /// </summary>
     internal static double SideFactor<TBasis>(double u,
                                               double v,
@@ -556,19 +558,61 @@ internal static class OffsetSurfaceUtils
         sided = false;
         bool isUSingular = d1U.MagnitudeSquared < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL;
         bool isVSingular = d1V.MagnitudeSquared < THE_D1_MAGNITUDE_TOL * THE_D1_MAGNITUDE_TOL;
-        if (isUSingular == isVSingular)
+        if (isUSingular && isVSingular)
         {
             return 1.0;
         }
 
-        double at = isUSingular ? u : v, low = isUSingular ? uMin : vMin, high = isUSingular ? uMax : vMax;
+        Vector3D chosen;
+        if (isUSingular != isVSingular)
+        {
+            if (!SideOfNeighbours(isUSingular, u, v, uMin, uMax, vMin, vMax, d1U, d1V, basisSurf, out chosen))
+            {
+                return 1.0;
+            }
+        }
+        else
+        {
+            // Kerf (decision 60101): neither derivative is under the tolerance, but N is: across the line of zero speed
+            // first along the parameter whose derivative is the shorter, which the line crosses where one derivative
+            // vanishes on it (the band beside it is where that derivative is short but not yet zero), then along the
+            // other, should the line run along the first
+            bool alongU = d1U.MagnitudeSquared <= d1V.MagnitudeSquared;
+            if (!SideOfNeighbours(alongU, u, v, uMin, uMax, vMin, vMax, d1U, d1V, basisSurf, out chosen)
+                && !SideOfNeighbours(!alongU, u, v, uMin, uMax, vMin, vMax, d1U, d1V, basisSurf, out chosen))
+            {
+                return 1.0;
+            }
+        }
+
+        sided = true;
+        return chosen.Dot(new Vector3D(normal.XYZ())) < 0.0 ? -1.0 : 1.0;
+    }
+
+    // Kerf (decisions 57002, 60101): the normal of the point's side told by its first regular neighbours both ways along
+    // one parameter (SideFactor); false where there are none, or they disagree and the point's own N is zero
+    private static bool SideOfNeighbours<TBasis>(bool alongU,
+                                                 double u,
+                                                 double v,
+                                                 double uMin,
+                                                 double uMax,
+                                                 double vMin,
+                                                 double vMax,
+                                                 in Vector3D d1U,
+                                                 in Vector3D d1V,
+                                                 in TBasis basisSurf,
+                                                 out Vector3D chosen)
+        where TBasis : struct, IBasisSurface
+    {
+        chosen = default;
+        double at = alongU ? u : v, low = alongU ? uMin : vMin, high = alongU ? uMax : vMax;
         // The steps are bounded (review 1, L2): at most SideSteps doublings from PConfusion (to about 4 in the parameter, or
         // half the range if less), and first the furthest of them both ways, which a pole or a collapsed edge, singular all
         // along the parameter, finds singular too, so it costs 2 evaluations, not a walk to the end of an infinite range
         double furthest = Math.Min(global::Kerf.Engine.Foundation.Precision.PConfusion() * Math.Pow(2.0, SideSteps - 1), 0.5 * (high - low));
-        if (!(furthest > 0.0) || !RegularNear(at, furthest, low, high, isUSingular, u, v, basisSurf))
+        if (!(furthest > 0.0) || !RegularNear(at, furthest, low, high, alongU, u, v, basisSurf))
         {
-            return 1.0;
+            return false;
         }
 
         Vector3D below = default, above = default;
@@ -606,7 +650,7 @@ internal static class OffsetSurfaceUtils
                     continue;
                 }
 
-                Surface.ResD1 d1 = isUSingular ? basisSurf.EvalD1(t, v) : basisSurf.EvalD1(u, t);
+                Surface.ResD1 d1 = alongU ? basisSurf.EvalD1(t, v) : basisSurf.EvalD1(u, t);
                 if (IsInfiniteCoord(d1.D1U) || IsInfiniteCoord(d1.D1V) || !ComputeNormal(d1.D1U, d1.D1V, out Vector3D n))
                 {
                     continue;
@@ -625,35 +669,31 @@ internal static class OffsetSurfaceUtils
             }
         }
 
-        Vector3D chosen;
         if (hasBelow && hasAbove)
         {
             if (below.Dot(above) > 0.0)
             {
                 chosen = below;
+                return true;
             }
-            else
-            {
-                Vector3D own = d1U.Cross(d1V);
-                if (own.MagnitudeSquared == 0.0)
-                {
-                    return 1.0;
-                }
 
-                chosen = own.Dot(below) > 0.0 ? below : above;
+            Vector3D own = d1U.Cross(d1V);
+            if (own.MagnitudeSquared == 0.0)
+            {
+                return false;
             }
+
+            chosen = own.Dot(below) > 0.0 ? below : above;
+            return true;
         }
-        else if (hasBelow || hasAbove)
+
+        if (hasBelow || hasAbove)
         {
             chosen = hasBelow ? below : above;
-        }
-        else
-        {
-            return 1.0;
+            return true;
         }
 
-        sided = true;
-        return chosen.Dot(new Vector3D(normal.XYZ())) < 0.0 ? -1.0 : 1.0;
+        return false;
     }
 
     /// <summary>Kerf (decision 57002): the most doublings of <see cref="SideFactor"/>'s step.</summary>
