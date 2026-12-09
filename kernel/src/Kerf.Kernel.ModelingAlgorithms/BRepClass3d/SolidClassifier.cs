@@ -47,6 +47,17 @@ internal class SolidClassifier : SClassifier
         _isaholeinspace = false;
     }
 
+    /// <summary>
+    /// Kerf (decision 47001): a classifier of the shape <paramref name="s"/> whose faces' intersectors come from
+    /// <paramref name="intersectors"/>, shared with the other classifiers made with it, on one thread at a time.
+    /// </summary>
+    internal SolidClassifier(in Shape s, FaceIntersectors intersectors)
+    {
+        _aSolidLoaded = true;
+        _explorer = new SolidExplorer(s, intersectors);
+        _isaholeinspace = false;
+    }
+
     // Kerf: a classifier of the explorer given
     private SolidClassifier(SolidExplorer explorer)
     {

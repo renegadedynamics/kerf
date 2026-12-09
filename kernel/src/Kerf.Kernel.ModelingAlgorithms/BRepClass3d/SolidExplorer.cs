@@ -67,6 +67,8 @@ internal class SolidExplorer
     private long _extremaNodes;
     private ExtremaBudget? _extremaBudget;
     private ExtremaBudget.Charge? _extremaCharge;
+    // Kerf (decision 47001): where the faces' intersectors come from, shared with other explorers; null for its own
+    private readonly FaceIntersectors? _intersectors;
 
     /// <summary>
     /// A point <paramref name="APoint_"/> in the face <paramref name="_face"/>: <paramref name="param_"/>, in ]0, 1[,
@@ -890,6 +892,17 @@ internal class SolidExplorer
     }
 
     /// <summary>
+    /// Kerf (decision 47001): an explorer of the shape <paramref name="s"/> whose faces' intersectors come from
+    /// <paramref name="intersectors"/>, shared with the other explorers made with it, which must be used on one thread at a
+    /// time (<see cref="FaceIntersectors"/>). Each point gets what an explorer of its own intersectors gives it.
+    /// </summary>
+    internal SolidExplorer(in Shape s, FaceIntersectors intersectors)
+    {
+        _intersectors = intersectors;
+        InitShape(s);
+    }
+
+    /// <summary>
     /// An explorer of <paramref name="s"/> for a classifier that only classifies the point at infinity, which reads
     /// only the faces' intersectors: the edges and vertices and their tree are left until something asks for them.
     /// </summary>
@@ -945,7 +958,7 @@ internal class SolidExplorer
         for (expl.Init(s, ShapeKind.Face); expl.More(); expl.Next())
         {
             Face face = ShapeCasts.Face(expl.Current());
-            var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
+            CurveSurfaceIntersector ptr = _intersectors?.Of(face) ?? NewIntersector(face);
             PutIntersector(face, ptr);
             _reject = false; //-- at least one face in the solid
         }
@@ -1141,6 +1154,14 @@ internal class SolidExplorer
     // Kerf (decision 2702): the only writes to the faces' intersectors. The face index holds the intersectors it was made
     // with and tests their boxes, so it is dropped wherever a face is given any other intersector (OtherSegment's unrestricted
     // one): an index can't outlive the intersectors it describes. Putting back the one it holds (ForANewPoint) keeps it
+    /// <summary>
+    /// The intersector an explorer makes for a face of its shape (OCCT's InitShape: the confusion, restricted to the face,
+    /// without the edges' tolerances): the one place its arguments are written, for this and the check's shared sets
+    /// (<see cref="FaceIntersectors"/>, decision 47001), which must make the same.
+    /// </summary>
+    internal static CurveSurfaceIntersector NewIntersector(in Face face) =>
+        new(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
+
     private void PutIntersector(in Shape face, CurveSurfaceIntersector? intersector)
     {
         if (_faceIndex is { } index && !index.Holds(face, intersector))
