@@ -44,6 +44,20 @@ public sealed record BooleanOptions
   idle; parts already built side by side pay processor time and waits for it. `MassOptions.ParallelVolumes` is the same
   for the mass properties.
 
+- **Shared check work** (decisions 56201 to 56203, placeholders): `using (BooleanChecks.Use()) { … }` (namespace
+  `Kerf.Booleans`) lets the checks of Booleans' results made inside it hand each other the work they built for each face
+  (its intersector, polyhedron and boxes, its 2D classifier), so a face checked again isn't built again. It changes speed
+  only, never results: every verdict, warning, error and figure is the same, to the bit, with or without it. Each checked
+  Boolean, `RetryWithVolumeCheck`, `RetryWithSpheresTurned` and every `Kerf.Modeling` operation already opens one of its own,
+  so a Boolean made again or checked twice within one call gains without it; a scope opened inside another is part of it.
+  A caller may open one round a whole rebuild (a model's recompute, a script's run), so that consecutive operations on the
+  same part hand on their checks' work too. Like `ParallelVolumes.Use()` and `Cancellation.Use(token)`, it flows into tasks
+  and parallel loops started inside it, `await Task.Run(…)` included, and ends everywhere when disposed, on whichever thread
+  that runs; checks running at once in its tasks each take a face's work alone. Open it with `using`, round one rebuild,
+  and never hold it open between rebuilds or for a document's life: between checks it keeps the last clean check's work
+  alive with the faces it was made for (about 6 MB, measured after building the shaft gauge's 57 Booleans in one scope),
+  and a scope never disposed has no finalizer to end it, so it stays in force on its flow and in the tasks started from it.
+
 - **Non-destructive always:** OCCT's `SetNonDestructive(false)` let the algorithm change its inputs' tolerances; the
   public API never does (plan 2.4). Until 10H2 the engine keeps its copy at entry for this.
 - **Diagnostics** from BOPAlgo's alerts: `boolean.self-interference` (with the shapes), `boolean.too-small-edge`,
