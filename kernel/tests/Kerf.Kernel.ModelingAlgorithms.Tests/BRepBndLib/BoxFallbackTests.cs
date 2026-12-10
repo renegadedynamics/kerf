@@ -34,11 +34,11 @@ public class BoxFallbackTests
         Assert.Equal(MeasurementDiagnostics.BoxFallback, warning.Code);
         Assert.False(warning.IsError);
         // The optimal box is the face's loose box (its offset's basis grown by the distance): finite, and it holds the face
-        BoundingBox loose = face.Bounds(optimal: false).Value;
+        BoundingBox loose = face.BoundsOrThrow(optimal: false);
         Assert.Equal(loose, optimal.Enclosure);
         Assert.False(optimal.Enclosure.IsInfinite);
         // The plain box gives the same, without a word, as every box read in the kernel does
-        Assert.Equal(optimal.Enclosure, face.Bounds(optimal: true).Value);
+        Assert.Equal(optimal.Enclosure, face.BoundsOrThrow(optimal: true));
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class BoxFallbackTests
         ShapeBox alone = off.CheckedBounds(optimal: true);
         Assert.True(alone.IsKnown);
         Assert.Null(alone.Reason);
-        BoundingBox expected = across.Bounds(optimal: false).Value.Union(alone.Box);
+        BoundingBox expected = across.BoundsOrThrow(optimal: false).Union(alone.Box);
         Assert.Equal(expected, optimal.Enclosure);
     }
 
@@ -110,7 +110,7 @@ public class BoxFallbackTests
         Diagnostic warning = optimal.Reason!;
         Assert.Equal(MeasurementDiagnostics.BoxFallback, warning.Code);
         Assert.Contains("may be larger than the shape", warning.Message, StringComparison.Ordinal);
-        Assert.Equal(face.Bounds(optimal: false).Value, optimal.Enclosure);
+        Assert.Equal(face.BoundsOrThrow(optimal: false), optimal.Enclosure);
     }
 
     // A surface the loose box can only sample (a kind the bounds don't know), which can't be evaluated over a disc in the
@@ -196,7 +196,9 @@ public class BoxFallbackTests
         var hundred = Compound.Create(faces);
         foreach (bool optimal in new[] { false, true })
         {
-            Assert.True(hundred.Bounds(optimal).Value.IsInfinite, $"optimal {optimal}: the shape's box is finite, short of the face it can't bound");
+            Assert.True(hundred.BoundsOrThrow(optimal).IsInfinite, $"optimal {optimal}: the shape's box is finite, short of the face it can't bound");
+            // The public box of a shape no finite box holds is a failure saying so (decision 60006)
+            Assert.Equal(MeasurementDiagnostics.BoxUnknown, hundred.Bounds(optimal).Error!.Code);
             ShapeBox box = hundred.CheckedBounds(optimal);
             Assert.Equal(ShapeBoxKind.Unknown, box.Kind);
             Diagnostic warning = box.Reason!;
@@ -252,7 +254,9 @@ public class BoxFallbackTests
         var shape = Compound.Create(faces);
         foreach (bool optimal in new[] { false, true })
         {
-            BoundingBox box = shape.Bounds(optimal).Value;
+            BoundingBox box = shape.BoundsOrThrow(optimal);
+            // The public box of a shape no finite box holds is a failure saying so (decision 60006)
+            Assert.Equal(MeasurementDiagnostics.BoxUnknown, shape.Bounds(optimal).Error!.Code);
             Assert.True(box.IsInfinite, $"optimal {optimal}: a face falls back to the whole space, and the shape's box is finite, {box.Minimum} to {box.Maximum}");
             ShapeBox said = shape.CheckedBounds(optimal);
             Assert.Equal(ShapeBoxKind.Unknown, said.Kind);

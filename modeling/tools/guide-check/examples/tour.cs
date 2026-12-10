@@ -65,10 +65,9 @@ Result<ModelShape> back = Importers.ImportStep("rounded.step");
 Console.WriteLine($"12 import {back.IsSuccess} volume {back.Value.Volume:F3} valid {back.Value.IsValid}");
 
 // 13. Warnings
-using (var w = Warnings.Capture())
 {
     var r = Offset(box, -1.5, new ModelOffsetOptions { Openings = [top] });
-    Console.WriteLine($"13 warnings: {string.Join("; ", w.Messages)} | result diagnostics: {string.Join("; ", r.Diagnostics)}");
+    Console.WriteLine($"13 warnings: {(r.IsSuccess ? string.Join("; ", r.Value.Warnings.Select(d => d.Message)) : "")} | result diagnostics: {string.Join("; ", r.Diagnostics)}");
 }
 
 // 14. The kernel's mesher: a Result, with faces it couldn't mesh as warnings

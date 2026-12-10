@@ -40,7 +40,10 @@ public sealed record ModelLoftOptions
             : value;
     } = [];
 
-    /// <summary>How the sections' points are paired between those joined: by arc length (the default) or parameter.</summary>
+    /// <summary>
+    /// How the sections' points are paired between those joined: by arc length (the default), parameter, or arc length
+    /// throughout each face too (<see cref="LoftPairing.ArcLengthThroughout"/>, at a cost).
+    /// </summary>
     public LoftPairing Pairing { get; init; } = LoftPairing.ArcLength;
 
     /// <summary>How the loft leaves its first section: free (the default), square to it, or tangent to faces.</summary>
@@ -92,7 +95,8 @@ public static partial class Operations
     /// </para>
     /// <para>
     /// A success may warn with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>, where the sections' exact curves
-    /// pair more than a thousandth of a face away from the rule.
+    /// pair more than a thousandth of a face away from the rule (by <see cref="LoftPairing.ArcLengthThroughout"/>, more than
+    /// 1e-5, where they couldn't be reparametrized to meet it).
     /// </para>
     /// <para>Not yet: vertices as sections, faces with holes, open sections, conditions on middle sections, and G2 ends.</para>
     /// </remarks>
@@ -121,7 +125,7 @@ public static partial class Operations
             throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
         if (options.Closed && (options.Start is not LoftEnd.Free || options.End is not LoftEnd.Free))
             throw new ArgumentException("A closed loft has no ends, so it takes no end conditions.", nameof(options));
-        return Failures.TryWarned(null, () =>
+        return Failures.Try(() =>
         {
             // The objects given, so what each face and edge of the loft was derived from is known (decision 2759)
             using var log = HistoryLog.Open();

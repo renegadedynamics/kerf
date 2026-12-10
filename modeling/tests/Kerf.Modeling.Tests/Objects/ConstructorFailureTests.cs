@@ -253,7 +253,7 @@ public class ConstructorFailureTests
 
     [Theory]
     [MemberData(nameof(CaseIndices))]
-    public void A_constructor_throws_only_a_ModelingException_and_its_Make_gives_the_same_error(int index)
+    public void A_constructor_throws_a_ModelingException_or_the_callers_argument_error_and_its_Make_the_same(int index)
     {
         var c = Cases[index];
         var constructor = ConstructorOf(c);
@@ -261,6 +261,18 @@ public class ConstructorFailureTests
             return;
         var thrown = Record.Exception(() => Construct(constructor, c.Failing));
         Assert.True(thrown is not null, $"{c}: the failing values made an object");
+        var make = MakeOf(constructor);
+        if (thrown is ArgumentException)
+        {
+            // Decision 60004: an argument the kernel refuses, or one the object refuses up front (a helix's pitch of 0, review
+            // 1's finding 9), is the caller's broken precondition, thrown as it is by the constructor and Make alike, never a
+            // failure
+            Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(thrown));
+            var again = Assert.Throws<TargetInvocationException>(() => make.Invoke(null, BindingFlags.OptionalParamBinding, null, c.Failing, null)).InnerException!;
+            Assert.Equal(thrown.GetType(), again.GetType());
+            Assert.Equal(thrown.Message, again.Message);
+            return;
+        }
         Assert.True(thrown.GetType() == typeof(ModelingException), $"{c}: {thrown.GetType().Name}: {thrown.Message}");
         var failure = (ModelingException)thrown;
         Assert.True(failure.Error.IsError);
@@ -269,7 +281,6 @@ public class ConstructorFailureTests
             Assert.Equal(c.Code, failure.Error.Code.Value);
 
         // The Make… version: the same error, as a result
-        var make = MakeOf(constructor);
         var result = Read(make.Invoke(null, BindingFlags.OptionalParamBinding, null, c.Failing, null)!);
         Assert.False(result.IsSuccess);
         Assert.Equal(Said(failure.Error), Said(result.Error!));

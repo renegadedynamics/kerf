@@ -22,7 +22,8 @@ public class MovedVolumeTests
     private static Shape Made(string name) => name switch
     {
         "torus" => new Torus(6, 1.5).Shape,
-        "sphere less box" => new Sphere(5).Shape.Cut(Placement.Translation(3, 3, 3) * new Box(6, 6, 6)),
+        // A part's cut, which carries the kernel's warning that it couldn't orient a shape; a kernel shape's can't (decision 60001)
+        "sphere less box" => (new Sphere(5) - Placement.Translation(3, 3, 3) * new Box(6, 6, 6)).Shape,
         _ => (Solid)global::Kerf.Construction.Sweeps.Loft([
             global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 6 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 6 / -2.0, 0)),
                           Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 6 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 6 / 2.0, 0))], closed: true).Value,

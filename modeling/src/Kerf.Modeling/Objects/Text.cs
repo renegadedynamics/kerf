@@ -10,7 +10,7 @@ namespace Kerf.Modeling;
 /// <para>A font is found by family and <see cref="Kerf.Fonts.FontStyle"/> among the fonts installed for everyone and for
 /// this user, or read from <c>fontPath</c>. build123d asks for Arial by default; where it isn't installed, and for any
 /// family that isn't, Kerf's own Liberation Sans stands in, which has Arial's advance widths, with a warning
-/// (<see cref="Warnings"/>), as build123d warns. An italic a family hasn't is its upright style slanted 10°, as OCCT
+/// (<see cref="ModelShape.Warnings"/>), as build123d warns. An italic a family hasn't is its upright style slanted 10°, as OCCT
 /// synthesises one.</para>
 /// <para><c>textAlign</c> places the text against its insertion point: across, each line left, centred or right; up and
 /// down, the first line's top (<see cref="TextAlign.Top"/>), the first baseline (<see cref="TextAlign.TopFirstLine"/>),
@@ -57,7 +57,7 @@ public class Text : BaseSketchObject
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);
         // The warnings raised while it is made (font.substituted) on the result, as the constructor raises them
-        return Failures.TryWarned(null, () => new Text(text, fontSize, font, fontPath, fontStyle, textAlign, align, path, positionOnPath,
+        return Failures.Try(() => new Text(text, fontSize, font, fontPath, fontStyle, textAlign, align, path, positionOnPath,
                                                        singleLineWidth, rotation));
     }
 
@@ -89,15 +89,18 @@ public class Text : BaseSketchObject
     public Text(string text, double fontSize, string font = "Arial", string? fontPath = null, FontStyle fontStyle = FontStyle.Regular,
         (TextAlign Horizontal, TextAlign Vertical)? textAlign = null, Alignment? align = null, IShape1D? path = null,
         double positionOnPath = 0.0, double? singleLineWidth = null, Angle rotation = default)
-        : this(BuildShape(text, fontSize, font, fontPath, fontStyle, textAlign ?? (Kerf.Fonts.TextAlign.Center, Kerf.Fonts.TextAlign.Center), align, path,
-                    positionOnPath, singleLineWidth), rotation, text, fontSize, fontStyle, textAlign, align, path, positionOnPath)
+        : this(new Deferred<Made>(() => BuildShape(text, fontSize, font, fontPath, fontStyle, textAlign ?? (Kerf.Fonts.TextAlign.Center, Kerf.Fonts.TextAlign.Center), align, path,
+                    positionOnPath, singleLineWidth)), rotation, text, fontSize, fontStyle, textAlign, align, path, positionOnPath)
     {
     }
 
-    private Text(Made made, Angle rotation, string text, double fontSize, FontStyle fontStyle,
+    // The text made as the constructor's step (a font put in for one not installed is the object's warning), what it was
+    // made with kept beside it
+    private Text(Deferred<Made> making, Angle rotation, string text, double fontSize, FontStyle fontStyle,
         (TextAlign, TextAlign)? textAlign, Alignment? align, IShape1D? path, double positionOnPath)
-        : base(made.Shape, rotation)
+        : base(() => making.Make().Shape, rotation)
     {
+        var made = making.Made;
         Content = text;
         FontSize = fontSize;
         FontName = made.Font;
@@ -201,7 +204,7 @@ public class Text : BaseSketchObject
 
         var found = library.Find(name, style);
         foreach (var warning in found.Diagnostics)
-            Warnings.Warn(warning);
+            WarningLog.Raise(warning);
         var resolved = found.Value;
         string? path = fontPath ?? library.Fonts.FirstOrDefault(e => ReferenceEquals(e.Path, null) is false
                                                                    && string.Equals(e.Family, name, StringComparison.OrdinalIgnoreCase)

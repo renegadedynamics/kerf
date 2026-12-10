@@ -16,7 +16,14 @@ public abstract class BasePartObject : Part
     /// is <c>p * new Box(…)</c> (decision 45006).</param>
     /// <param name="align">How to align the solid's bounding box with the origin; null for no alignment.</param>
     protected BasePartObject(Shape part, Placement? placement = null, Alignment? align = null)
-        : base(Prepare(part, placement, align))
+        : base(() => Prepare(part, placement, align))
+    {
+        MadeFromNothing();
+    }
+
+    // A part object whose solid is made as its constructor's step: what making and aligning it warns is the object's
+    private protected BasePartObject(Func<Shape> part, Placement? placement = null, Alignment? align = null)
+        : base(() => Prepare(part(), placement, align))
     {
         MadeFromNothing();
     }
@@ -51,7 +58,7 @@ public class Box : BasePartObject
 
     /// <summary>A box; <paramref name="align"/> defaults to centred.</summary>
     public Box(double length, double width, double height, Placement? placement = null, Alignment? align = null)
-        : base(Failures.Building(() => "box", () => ShapeBuilders.BoxSolid(length, width, height)), placement, align ?? Centered)
+        : base(() => Failures.Building(() => "box", () => ShapeBuilders.BoxSolid(length, width, height)), placement, align ?? Centered)
     {
         (Length, Width, Height) = (length, width, height);
     }
@@ -85,7 +92,7 @@ public class Cone : BasePartObject
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Cone(double bottomRadius, double topRadius, double height, Angle? sweepAngle = null, Placement? placement = null,
                 Alignment? align = null)
-        : base(Failures.Building(() => "cone", () => ShapeBuilders.ConeSolid(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
+        : base(() => Failures.Building(() => "cone", () => ShapeBuilders.ConeSolid(bottomRadius, topRadius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
     {
         (BottomRadius, TopRadius, Height, SweepAngle, Align) = (bottomRadius, topRadius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
@@ -123,7 +130,7 @@ public class Cylinder : BasePartObject
     /// <summary>A cylinder; <paramref name="sweepAngle"/> is its angular size.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Cylinder(double radius, double height, Angle? sweepAngle = null, Placement? placement = null, Alignment? align = null)
-        : base(Failures.Building(() => "cylinder", () => ShapeBuilders.CylinderSolid(radius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
+        : base(() => Failures.Building(() => "cylinder", () => ShapeBuilders.CylinderSolid(radius, height, angle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement, align ?? Centered)
     {
         (Radius, Height, SweepAngle, Align) = (radius, height, sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
     }
@@ -160,7 +167,7 @@ public class Sphere : BasePartObject
     /// <remarks>Left null, <paramref name="minLatitude"/> -90° (−π/2 radians), <paramref name="maxLatitude"/> 90° (π/2 radians), <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     public Sphere(double radius, Angle? minLatitude = null, Angle? maxLatitude = null, Angle? sweepAngle = null, Placement? placement = null,
                   Alignment? align = null)
-        : base(Failures.Building(() => "sphere", () => ShapeBuilders.SphereSolid(radius, minLatitude: Angle.FromDegrees((minLatitude?.Degrees ?? -90)), maxLatitude: Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), sweepAngle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement,
+        : base(() => Failures.Building(() => "sphere", () => ShapeBuilders.SphereSolid(radius, minLatitude: Angle.FromDegrees((minLatitude?.Degrees ?? -90)), maxLatitude: Angle.FromDegrees((maxLatitude?.Degrees ?? 90)), sweepAngle: Angle.FromDegrees((sweepAngle?.Degrees ?? 360)))), placement,
                align ?? Centered)
     {
         (Radius, MinLatitude, MaxLatitude, SweepAngle, Align) = (radius, minLatitude ?? Angle.FromDegrees(-90), maxLatitude ?? Angle.FromDegrees(90), sweepAngle ?? Angle.FromDegrees(360), align ?? Centered);
@@ -218,7 +225,7 @@ public class Torus : BasePartObject
     /// <remarks>Left null, <paramref name="minorEndAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
     public Torus(double majorRadius, double minorRadius, Angle minorStartAngle = default, Angle? minorEndAngle = null, Angle? majorAngle = null,
                  Placement? placement = null, Alignment? align = null)
-        : base(Failures.Building(() => "torus", () => TorusSolid(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: Angle.FromDegrees((minorEndAngle?.Degrees ?? 360)),
+        : base(() => Failures.Building(() => "torus", () => TorusSolid(majorRadius, minorRadius, startAngle: minorStartAngle, endAngle: Angle.FromDegrees((minorEndAngle?.Degrees ?? 360)),
                                                                    majorAngle: Angle.FromDegrees((majorAngle?.Degrees ?? 360)))),
                placement, align ?? Centered)
     {
@@ -277,7 +284,7 @@ public class Wedge : BasePartObject
     /// <exception cref="ArgumentException">A size isn't positive.</exception>
     public Wedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ, Placement? placement = null,
                  Alignment? align = null)
-        : base(BuildShape(xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ), placement, align ?? Centered)
+        : base(() => BuildShape(xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ), placement, align ?? Centered)
     {
         (XSize, YSize, ZSize, XMin, ZMin, XMax, ZMax, Align) = (xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ, align ?? Centered);
     }
@@ -342,7 +349,7 @@ public class ConvexPolyhedron : BasePartObject
     /// says which. <see cref="Make"/> gives the same as a result.
     /// </exception>
     public ConvexPolyhedron(IEnumerable<Point3D> points, Placement? placement = null, Alignment? align = null)
-        : base(BuildShape(points ?? throw new ArgumentNullException(nameof(points))), placement, align ?? Kerf.Modeling.Align.None)
+        : base(() => BuildShape(points ?? throw new ArgumentNullException(nameof(points))), placement, align ?? Kerf.Modeling.Align.None)
     {
     }
 
@@ -381,7 +388,7 @@ public class ConvexPolyhedron : BasePartObject
 /// </remarks>
 public abstract class BaseHole : BasePartObject
 {
-    private protected BaseHole(Shape part, Alignment? align) : base(part, null, align) { }
+    private protected BaseHole(Func<Shape> part, Alignment? align) : base(part, null, align) { }
 }
 
 /// <summary>A counterbored hole: a hole of <c>radius</c>, and a counterbore of a larger radius and a depth.</summary>
@@ -402,7 +409,7 @@ public class CounterBoreHole : BaseHole
     /// above. For one right through a part, use <see cref="Operations.CutCounterBoreHole"/> with no depth.
     /// </summary>
     public CounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double depth)
-        : base(Failures.Building(() => "counterbored hole", () => BuildShape(radius, counterBoreRadius, counterBoreDepth, depth)), null)
+        : base(() => Failures.Building(() => "counterbored hole", () => BuildShape(radius, counterBoreRadius, counterBoreDepth, depth)), null)
     {
         (Radius, CounterBoreRadius, CounterBoreDepth, HoleDepth) = (radius, counterBoreRadius, counterBoreDepth, depth);
     }
@@ -439,7 +446,7 @@ public class CounterSinkHole : BaseHole
     /// </summary>
     /// <remarks>Left null, <paramref name="counterSinkAngle"/> 82° (1.431169987 radians).</remarks>
     public CounterSinkHole(double radius, double counterSinkRadius, double depth, Angle? counterSinkAngle = null)
-        : base(Failures.Building(() => "countersunk hole", () => BuildShape(radius, counterSinkRadius, depth, (counterSinkAngle?.Degrees ?? 82))), null)
+        : base(() => Failures.Building(() => "countersunk hole", () => BuildShape(radius, counterSinkRadius, depth, (counterSinkAngle?.Degrees ?? 82))), null)
     {
         (Radius, CounterSinkRadius, HoleDepth, CounterSinkAngle) = (radius, counterSinkRadius, depth, counterSinkAngle ?? Angle.FromDegrees(82));
     }
@@ -478,7 +485,7 @@ public class Hole : BaseHole
     /// curved face it starts on). For one right through a part, use <see cref="Operations.CutHole"/> with no depth.
     /// </summary>
     public Hole(double radius, double depth)
-        : base(Failures.Building(() => "hole", () => ShapeBuilders.CylinderSolid(radius, 2 * depth, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))),
+        : base(() => Failures.Building(() => "hole", () => ShapeBuilders.CylinderSolid(radius, 2 * depth, Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, -1)))),
                Centered)
     {
         (Radius, HoleDepth) = (radius, 2 * depth);

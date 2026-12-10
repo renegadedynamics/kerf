@@ -48,7 +48,6 @@ public static class Kerf.Modeling.AxisExtensions
   public static IGeometry? Intersect(this Axis3D axis, Frame3D frame)
   public static IGeometry? Intersect(this Axis3D axis, Placement placement)
   public static Point3D? Intersect(this Axis3D axis, Point3D point)
-  public static ShapeList<Shape> Intersect(this Axis3D axis, Shape shape)
   public static bool IsNear(this Axis3D axis, Axis3D other, double linearTolerance = 1E-05, Angle? angularTolerance = default)
   public static bool IsSkew(this Axis3D axis, Axis3D other, Angle angularTolerance, double linearTolerance)
 public class Kerf.Modeling.BSpline : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
@@ -431,7 +430,6 @@ public static class Kerf.Modeling.FrameExtensions
   public static Point3D FromLocalCoordinates(this Frame3D frame, Point3D point)
   public static Point3D ToLocalCoordinates(this Frame3D frame, Point3D point)
   public static Point3D? Intersect(this Frame3D frame, Point3D point)
-  public static ShapeList<Shape> Intersect(this Frame3D frame, Shape shape)
   public static T FromLocalCoordinates<T>(this Frame3D frame, T shape) where T : IShape
   public static T ToLocalCoordinates<T>(this Frame3D frame, T shape) where T : IShape
   public static bool Contains(this Frame3D frame, Axis3D axis, double tolerance = 1E-06)
@@ -603,6 +601,7 @@ public sealed record Kerf.Modeling.LoftEnd.Tangent : LoftEnd, IEquatable<LoftEnd
 public enum Kerf.Modeling.LoftPairing
   ArcLength = 0
   Parameter = 1
+  ArcLengthThroughout = 2
 public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public LoftReport()
   public required ImmutableArray<Angle> Twists { get; init; }
@@ -642,6 +641,7 @@ public enum Kerf.Modeling.MeshKind
 public sealed class Kerf.Modeling.MeshNode
   public Color? Color { get; }
   public IReadOnlyList<MeshNode> Children { get; }
+  public ImmutableArray<Diagnostic> Warnings { get; }
   public Placement Placement { get; }
   public ViewerMesh? Mesh { get; }
   public string Label { get; }
@@ -695,10 +695,12 @@ public sealed record Kerf.Modeling.ModelOffsetOptions : IEquatable<ModelOffsetOp
   public static ModelOffsetOptions Default { get; }
 public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape, IShape3D
   public Color? Color { get; }
+  public ImmutableArray<Diagnostic> Warnings { get; }
   public ImmutableArray<string> FileUnits { get; }
   public ModelHistory? History { get; }
   public Shape Shape { get; }
   public ShapeKind ShapeType { get; }
+  public WarningHistory WarningHistory { get; }
   public bool ForConstruction { get; }
   public string Label { get; }
   public Result<MassProperties> Measure(Dimension? dimension = default)
@@ -849,9 +851,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode TaperNotOffset { get; }
   public static DiagnosticCode TextFailed { get; }
   public static DiagnosticCode ThickenFailed { get; }
-public sealed class Kerf.Modeling.ModelingException : InvalidOperationException, ISerializable
-  public Diagnostic Error { get; }
-  public ImmutableArray<Diagnostic> Diagnostics { get; }
+public sealed class Kerf.Modeling.ModelingException : ResultFailureException, ISerializable
   public bool TryGetInvalid(out Shape invalid)
 public enum Kerf.Modeling.NumberDisplay
   Decimal = 0
@@ -1012,7 +1012,6 @@ public static class Kerf.Modeling.PlacementExtensions
   public static IGeometry? Intersect(this Placement placement, Placement other)
   public static IReadOnlyList<Placement> op_Multiply(Placement first, IEnumerable<Placement> placements)
   public static Point3D? Intersect(this Placement placement, Point3D point)
-  public static ShapeList<Shape> Intersect(this Placement placement, Shape shape)
   public static bool IsNear(this Placement placement, Placement other, double linearTolerance = 1E-05, Angle? angularTolerance = default)
 public class Kerf.Modeling.PlacementList : IEnumerable, IEnumerable<Placement>, IReadOnlyCollection<Placement>, IReadOnlyList<Placement>
   public PlacementList(IEnumerable<Placement> placements)
@@ -1039,7 +1038,6 @@ public static class Kerf.Modeling.PointExtensions
   public static Point3D? Intersect(this Point3D point, Frame3D frame)
   public static Point3D? Intersect(this Point3D point, Placement placement)
   public static Point3D? Intersect(this Point3D point, Point3D other)
-  public static ShapeList<Shape> Intersect(this Point3D point, Shape shape)
   public static Vector3D ProjectToLine(this Vector3D vector, Vector3D line)
   public static Vector3D Rounded(this Vector3D vector, int digits)
   public static Vector3D ToVector(this Point3D point)
@@ -1274,7 +1272,6 @@ public static class Kerf.Modeling.Shape3DExtensions
   public static Shape Hollow<TSelf>(this TSelf self, IEnumerable<Face>? faces, double thickness, double tolerance = 0.0001, JoinKind kind = JoinKind.Arc) where TSelf : IShape3D
   public static bool IsInside<TSelf>(this TSelf self, Point3D point, double tolerance = 1E-06) where TSelf : IShape3D
 public static class Kerf.Modeling.ShapeExtensions
-  public static (IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles) Tessellate<TSelf>(this TSelf self, double linearDeflection, Angle? angularDeflection = default) where TSelf : IShape
   public static (Point3D OnThis, Point3D OnOther) ClosestPoints<TSelf>(this TSelf self, Point3D point) where TSelf : IShape
   public static (Point3D OnThis, Point3D OnOther) ClosestPoints<TSelf>(this TSelf self, Shape other) where TSelf : IShape
   public static (ShapeList<Shape> Top, ShapeList<Shape> Bottom) SplitBoth<TSelf>(this TSelf self, Frame3D tool) where TSelf : IShape
@@ -1282,7 +1279,6 @@ public static class Kerf.Modeling.ShapeExtensions
   public static (double Distance, Point3D OnThis, Point3D OnOther) DistanceToWithClosestPoints<TSelf>(this TSelf self, Point3D point) where TSelf : IShape
   public static (double Distance, Point3D OnThis, Point3D OnOther) DistanceToWithClosestPoints<TSelf>(this TSelf self, Shape other) where TSelf : IShape
   public static (double Mx, double My, double Mz) get_StaticMoments<TSelf>(TSelf self) where TSelf : IShape
-  public static BoundingBox Bounds(this ModelShape self, bool optimal = true)
   public static Compound SingleCompound<TSelf>(this TSelf self) where TSelf : IShape
   public static Convexity ConvexityOf<TSelf>(this TSelf self, Face face) where TSelf : IShape
   public static Convexity ConvexityOf<TSelf>(this TSelf self, Vertex vertex, Face? through = default) where TSelf : IShape
@@ -1301,11 +1297,8 @@ public static class Kerf.Modeling.ShapeExtensions
   public static Point3D CombinedCenter<T>(IEnumerable<T> shapes, CenterOf centerOf = CenterOf.Mass) where T : IShape
   public static Point3D get_Position<TSelf>(TSelf self) where TSelf : IShape
   public static Point3D? Center<TSelf>(this TSelf self, CenterOf centerOf) where TSelf : IShape
-  public static Shape Cut<TSelf, T>(this TSelf self, IEnumerable<T> toCut, bool? parallelVolumes = default) where TSelf : IShape where T : IShape
-  public static Shape Cut<TSelf>(this TSelf self, params IEnumerable<Shape> toCut) where TSelf : IShape
-  public static Shape Fuse<TSelf, T>(this TSelf self, IEnumerable<T> toFuse, bool coincidentFaces = false, double? tolerance = default, bool? parallelVolumes = default) where TSelf : IShape where T : IShape
-  public static Shape Fuse<TSelf>(this TSelf self, IEnumerable<Shape> toFuse, bool coincidentFaces = false, double? tolerance = default, bool? parallelVolumes = default) where TSelf : IShape
-  public static Shape Fuse<TSelf>(this TSelf self, params Shape[] toFuse) where TSelf : IShape
+  public static Result<(IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles)> Tessellate<TSelf>(this TSelf self, double linearDeflection, Angle? angularDeflection = default) where TSelf : IShape
+  public static Result<BoundingBox> Bounds(this ModelShape self, bool optimal = true)
   public static ShapeBox CheckedBounds(this ModelShape self, bool optimal = true)
   public static ShapeKind get_ShapeType<TSelf>(TSelf self) where TSelf : struct, IShape<TSelf>
   public static ShapeList<Edge> Edges<TSelf>(this TSelf self) where TSelf : IShape
@@ -1313,9 +1306,6 @@ public static class Kerf.Modeling.ShapeExtensions
   public static ShapeList<Face> FacesIntersectedByAxis<TSelf>(this TSelf self, Axis3D axis, double tolerance = 0.0001) where TSelf : IShape
   public static ShapeList<Face> ProjectFaces<TSelf>(this TSelf self, Compound faces, IShape1D path, double start = 0) where TSelf : IShape
   public static ShapeList<Face> ProjectFaces<TSelf>(this TSelf self, IEnumerable<Face> faces, IShape1D path, double start = 0) where TSelf : IShape
-  public static ShapeList<Shape> Intersect<TSelf>(this TSelf self, IEnumerable<CurveExtent> toIntersect, double tolerance = 1E-06, bool includeTouched = false, bool? parallelVolumes = default) where TSelf : IShape
-  public static ShapeList<Shape> Intersect<TSelf>(this TSelf self, IEnumerable<Shape> toIntersect, double tolerance = 1E-06, bool includeTouched = false, bool? parallelVolumes = default) where TSelf : IShape
-  public static ShapeList<Shape> Intersect<TSelf>(this TSelf self, params CurveExtent[] toIntersect) where TSelf : IShape
   public static ShapeList<Shape> Split<TSelf>(this TSelf self, Frame3D tool, Keep keep = Keep.Top) where TSelf : IShape
   public static ShapeList<Shape> Split<TSelf>(this TSelf self, Shape tool, Keep keep = Keep.Top) where TSelf : IShape
   public static ShapeList<Shape> TopLevelShapes<TSelf>(this TSelf self) where TSelf : IShape
@@ -1417,15 +1407,6 @@ public static class Kerf.Modeling.ShapeOperations
   public static T WithPosition<T>(this T shape, Point3D position) where T : struct, IShape<T>
   public static T op_Multiply<T>(Frame3D frame, T s) where T : struct, IShape<T>
   public static T op_Multiply<T>(Placement placement, T s) where T : struct, IShape<T>
-public static class Kerf.Modeling.ShapeOperators
-  public static Shape op_Addition<T>(T a, IEnumerable<Shape> b) where T : struct, IShape<T>
-  public static Shape op_Addition<T>(T a, IEnumerable<T> b) where T : struct, IShape<T>
-  public static Shape op_Addition<T>(T a, Shape b) where T : struct, IShape<T>
-  public static Shape op_BitwiseAnd<T>(T a, IEnumerable<Shape> b) where T : struct, IShape<T>
-  public static Shape op_BitwiseAnd<T>(T a, Shape b) where T : struct, IShape<T>
-  public static Shape op_Subtraction<T>(T a, IEnumerable<Shape> b) where T : struct, IShape<T>
-  public static Shape op_Subtraction<T>(T a, IEnumerable<T> b) where T : struct, IShape<T>
-  public static Shape op_Subtraction<T>(T a, Shape b) where T : struct, IShape<T>
 public static class Kerf.Modeling.ShapeSelection
   public static ShapeGroups<T, Convexity> GroupByConvexity<T>(this IEnumerable<T> shapes) where T : IShape
   public static ShapeGroups<T, TKey> GroupByValue<T, TKey>(this IEnumerable<T> shapes, Func<T, TKey> key, IComparer<TKey>? comparer = default) where T : IShape
@@ -1473,7 +1454,6 @@ public static class Kerf.Modeling.ShellExtensions
   public static ShapeList<Edge> Rims(this Shell self)
   public static ShapeList<Face> Bends(this Shell self)
   public static ShapeList<Face> Flats(this Shell self)
-  public static Shell CutSheet(this Shell self, params IEnumerable<Shape> cutters)
 public enum Kerf.Modeling.Side
   Left = 0
   Right = 1
@@ -1666,16 +1646,15 @@ public sealed class Kerf.Modeling.ViewerMesh
   public IReadOnlyList<Point3D> VertexPositions { get; }
   public IReadOnlyList<ViewerEdgeMesh> Edges { get; }
   public IReadOnlyList<ViewerFaceMesh> Faces { get; }
+  public ImmutableArray<Diagnostic> Warnings { get; }
   public MeshOptions Options { get; }
   public int NodeCount { get; }
   public int TriangleCount { get; }
   public static ViewerMesh Empty { get; }
-public sealed class Kerf.Modeling.WarningScope : IDisposable
-  public IReadOnlyList<Diagnostic> Diagnostics { get; }
-  public IReadOnlyList<string> Messages { get; }
-  public void Dispose()
-public static class Kerf.Modeling.Warnings
-  public static WarningScope Capture()
+public sealed class Kerf.Modeling.WarningHistory
+  public ImmutableArray<Diagnostic> Own { get; }
+  public ImmutableArray<WarningHistory> Inputs { get; }
+  public static WarningHistory None { get; }
 public class Kerf.Modeling.Wedge : BasePartObject, IEquatable<ModelShape>, IShape, IShape3D
   public Wedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ, Placement? placement = default, Alignment? align = default)
   public Alignment Align { get; }

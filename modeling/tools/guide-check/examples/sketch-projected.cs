@@ -9,7 +9,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 
 // A 40 × 30 × 10 plate with a hole of radius 4 through it at (20, 15)
-Shape plate = Kerf.Construction.Primitives.Box(40, 30, 10).Value.Shape.Cut(Kerf.Construction.Primitives.Cylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))).Value.Shape);
+Shape plate = Kerf.Booleans.BooleanOperations.Cut([Kerf.Construction.Primitives.Box(40, 30, 10).Value.Shape], [Kerf.Construction.Primitives.Cylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))).Value.Shape]).Value.Shape;
 Face top = plate.Faces().OrderBy(Axis3D.ZAxis).Last();
 Edge rim = plate.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis).First();     // the hole's rim, underneath
 Edge back = top.Edges().Where(GeometryKind.Line).OrderBy(Axis3D.YAxis).Last();
@@ -43,7 +43,7 @@ Sketch regions = FindRegions(solution.Edges().Select(e => (Shape)e.Edge), soluti
 Console.WriteLine($"4 regions {string.Join(", ", regions.Faces().Select(f => f.Area).Order().Select(a => a.ToString("F3")))} (guide: 50.000, 50.265, 150.796)");
 var ring = regions.Faces().Single(f => Math.Abs(f.Area - 48 * Math.PI) < 1e-6);
 var tab = regions.Faces().Single(f => Math.Abs(f.Area - 50) < 1e-6);
-Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);
+Shape whole = Kerf.Booleans.BooleanOperations.Fuse([plate], [Extrude([ring, tab], 5).Value.Shape]).Value.Shape;
 Console.WriteLine($"5 extruded 5 and fused: volume {whole.Volume:F3}, {whole.Solids().Count} solid (guide: 12501.327, 1)");
 
 // What it won't do: move projected geometry (the back edge is 15 from the hole's centre, not 12)

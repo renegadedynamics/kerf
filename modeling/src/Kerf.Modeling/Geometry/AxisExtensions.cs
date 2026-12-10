@@ -21,7 +21,7 @@ public static class AxisExtensions
                 // As gp_Dir(*direction.normalized()): normalized, then normalized again by gp_Dir
                 unit = direction.Normalized().ToDirection();
             }
-            catch (Exception ex) when (Failures.IsKernelFailure(ex) || ex is InvalidOperationException)
+            catch (Exception ex) when (Failures.IsFailure(ex) || ex is InvalidOperationException)
             {
                 throw new ArgumentException("Invalid Axis parameters", nameof(direction), ex);
             }
@@ -77,7 +77,7 @@ public static class AxisExtensions
         }
 
         /// <summary>Where a shape meets this axis (the shape's <c>Intersect</c>), empty if nowhere.</summary>
-        public ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(axis);
+        internal ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(axis);
 
         /// <summary>
         /// The intersection with another axis: this axis if they are coaxial, the point where they cross, or null if they

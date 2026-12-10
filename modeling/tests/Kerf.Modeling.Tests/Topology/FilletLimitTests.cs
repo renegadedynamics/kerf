@@ -147,7 +147,7 @@ public class FilletLimitTests
         var box = new Box(20, 10, 10);
         Part once = Fillet(box, At(box, 0, 5, 5), 10).Value; // the edge along X
         Assert.True(((Shape)(once - new Cylinder(1, 40))).IsValid);
-        Assert.True(once.Tessellate(0.1).Triangles.Count > 0);
+        Assert.True(once.Tessellate(0.1).Value.Triangles.Count > 0);
         Edge curved = once.Edges().First(e => e.GeomType == GeometryKind.Circle);
         Assert.True(Fillet(once, curved, 0.5).Value.IsValid);
     }

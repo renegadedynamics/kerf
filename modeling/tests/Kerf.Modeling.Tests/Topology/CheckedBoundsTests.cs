@@ -42,7 +42,7 @@ public class CheckedBoundsTests
         {
             ShapeBox box = part.CheckedBounds(optimal);
             Assert.True(box.IsKnown);
-            Assert.Equal(part.Bounds(optimal), box.Box);
+            Assert.Equal(part.Bounds(optimal).Value, box.Box);
         }
 
         Assert.True(new Box(1, 1, 1).Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))).CheckedBox().IsKnown);
@@ -57,26 +57,30 @@ public class CheckedBoundsTests
         Shape shape = which == "bowl" ? DamagedBowl() : PastAZeroWeight();
         for (int read = 0; read < 2; read++)
         {
-            using var warnings = Warnings.Capture();
+            using var warnings = WarningLog.Open();
             ShapeBox box = shape.CheckedBox();
             Assert.Equal(ShapeBoxKind.Unknown, box.Kind);
             Assert.Equal(Fallback, box.Reason!.Code.Value);
-            Assert.Empty(warnings.Diagnostics);
+            Assert.Empty(warnings.Raised);
             var e = Assert.ThrowsAny<InvalidOperationException>(() => box.Box);
-            Assert.Equal("measurement.box-unknown", Diagnostic.FromException(e).Code.Value);
+            Assert.Equal("measurement.box-unknown", Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(e).Code.Value);
         }
     }
 
-    // Bounds() is unchanged: a figure, and the kernel's warning raised to every reader, not only the first now it is kept
+    // Since unit ERR an unknown box is a failure, never a figure (decision 60006): the whole space, ±1e100, before
     [Fact]
-    public void Bounds_still_warns_every_reader()
+    public void An_unknown_boxs_bounds_are_a_failure_for_every_reader()
     {
         Shape shape = DamagedBowl();
         for (int read = 0; read < 2; read++)
         {
-            using var warnings = Warnings.Capture();
-            Assert.True(shape.BoxWithWarnings().IsInfinite);
-            Assert.Equal(Fallback, Assert.Single(warnings.Diagnostics).Code.Value);
+            var bounds = Kerf.Measurement.MeasureOperations.Bounds(shape);
+            Assert.True(bounds.IsFailure);
+            Assert.Equal("measurement.box-unknown", bounds.Error!.Code.Value);
+            Assert.StartsWith("The shape's box isn't known: ", bounds.Error.Message, StringComparison.Ordinal);
+            // The layer's own reading fails its step with it
+            using var warnings = WarningLog.Open();
+            Assert.Equal("measurement.box-unknown", Assert.Throws<ModelingException>(() => shape.BoxWithWarnings()).Error.Code.Value);
         }
     }
 
@@ -84,10 +88,10 @@ public class CheckedBoundsTests
     public void The_default_tolerances_are_todays_where_the_box_is_known()
     {
         var part = new Sphere(5);
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         MeshOptions tolerances = MeshOptions.For(part);
-        Assert.Equal(part.Bounds().Diagonal * 0.1 / 100, tolerances.LinearDeflection);
-        Assert.Empty(warnings.Diagnostics);
+        Assert.Equal(part.Bounds().Value.Diagonal * 0.1 / 100, tolerances.LinearDeflection);
+        Assert.Empty(warnings.Raised);
     }
 
     // Request 66's example: the bowl was meshed at 3.46e97 (six triangles) without a word
@@ -95,21 +99,23 @@ public class CheckedBoundsTests
     public void An_unknown_box_is_meshed_by_its_edges_extent_and_said()
     {
         Shape bowl = DamagedBowl();
-        using (var warnings = Warnings.Capture())
+        using (var warnings = WarningLog.Open())
         {
             MeshOptions tolerances = MeshOptions.For(bowl);
             Assert.InRange(tolerances.LinearDeflection!.Value, 0.01, 1);
-            Diagnostic said = Assert.Single(warnings.Diagnostics);
+            Diagnostic said = Assert.Single(warnings.Raised);
             Assert.Equal(Estimated, said.Code.Value);
             Assert.Contains("edges", said.Message, StringComparison.Ordinal);
         }
 
-        using (var warnings = Warnings.Capture())
+        using (var warnings = WarningLog.Open())
         {
             ViewerMesh mesh = bowl.Triangulate();
             Assert.InRange(mesh.Options.LinearDeflection!.Value, 0.01, 1);
             Assert.True(mesh.TriangleCount > 50, $"{mesh.TriangleCount} triangles");
-            Assert.Contains(warnings.Diagnostics, d => d.Code.Value == Estimated);
+            Assert.Contains(warnings.Raised, d => d.Code.Value == Estimated);
+            // The mesh carries it (decision 60002)
+            Assert.Contains(mesh.Warnings, d => d.Code.Value == Estimated);
         }
     }
 
@@ -120,10 +126,10 @@ public class CheckedBoundsTests
     public void The_edges_extent_is_their_tight_boxes()
     {
         Shape patch = PastAZeroWeight();
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         MeshOptions tolerances = MeshOptions.For(patch);
         Assert.InRange(tolerances.LinearDeflection!.Value, 2.5, 2.6);
-        Assert.Equal(Estimated, Assert.Single(warnings.Diagnostics).Code.Value);
+        Assert.Equal(Estimated, Assert.Single(warnings.Raised).Code.Value);
         ViewerMesh mesh = patch.Triangulate();
         Assert.Equal(tolerances.LinearDeflection, mesh.Options.LinearDeflection);
         Assert.True(mesh.TriangleCount > 8, $"{mesh.TriangleCount} triangles");
@@ -138,11 +144,11 @@ public class CheckedBoundsTests
         Shape cube = new Box(10, 20, 30);
         Shape cubeAndLine = Compound.Create([cube, line]);
         Assert.Equal(ShapeBoxKind.Unknown, cubeAndLine.CheckedBox().Kind);
-        using (var warnings = Warnings.Capture())
+        using (var warnings = WarningLog.Open())
         {
             MeshOptions tolerances = MeshOptions.For(cubeAndLine);
             Assert.Equal(cube.BoxWithWarnings().Diagonal * 0.1 / 100, tolerances.LinearDeflection!.Value, 6);
-            Diagnostic said = Assert.Single(warnings.Diagnostics);
+            Diagnostic said = Assert.Single(warnings.Raised);
             Assert.Equal(Estimated, said.Code.Value);
             Assert.True(said.TryGetValue("unbounded-edges", out double left) && left == 1);
             Assert.Contains("1 of its 13 edges has no finite box", said.Message, StringComparison.Ordinal);
@@ -150,7 +156,7 @@ public class CheckedBoundsTests
         }
 
         Shape bowlAndLine = Compound.Create([DamagedBowl(), line]);
-        using (var warnings = Warnings.Capture())
+        using (var warnings = WarningLog.Open())
         {
             double bowlAlone = MeshOptions.For(DamagedBowl()).LinearDeflection!.Value;
             Assert.Equal(bowlAlone, MeshOptions.For(bowlAndLine).LinearDeflection);

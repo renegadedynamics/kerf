@@ -16,10 +16,17 @@ internal static class KernelAssert
     /// <inheritdoc cref="Throws{T}(Action)"/>
     public static T Throws<T>(Func<object?> call) where T : ArgumentException => Refusal<T>(Record.Exception(call));
 
+    /// <summary>
+    /// Whether an exception carries the kernel's mark of an argument it refused (its internal <c>IKernelArgumentError</c>),
+    /// asked by name, as the public API tests see no internals: the public helper left with unit ERR (decision 60005).
+    /// </summary>
+    public static bool IsKernelArgumentError(Exception exception) =>
+        exception.GetType().GetInterfaces().Any(i => i.FullName == "Kerf.Engine.Foundation.IKernelArgumentError");
+
     private static T Refusal<T>(Exception? thrown) where T : ArgumentException
     {
         Assert.NotNull(thrown);
-        Assert.True(Diagnostic.IsKernelArgumentError(thrown), $"{thrown.GetType()} isn't the kernel's refusal: {thrown.Message}");
+        Assert.True(IsKernelArgumentError(thrown), $"{thrown.GetType()} isn't the kernel's refusal: {thrown.Message}");
         Assert.Equal(typeof(T), thrown.GetType().BaseType);
         return (T)thrown;
     }

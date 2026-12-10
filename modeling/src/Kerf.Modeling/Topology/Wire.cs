@@ -90,7 +90,7 @@ public static partial class WireExtensions
             if (!TopologyUtils.IsCloseB(separation, 0, absTol: Constants.Tolerance))
                 throw new ArgumentException($"point ({point.Describe()}) is {separation} from wire");
             var distance = MeasureOperations.Distance(vertex, self);
-            if (!distance.TryGetValue(out var extrema) || extrema.Solutions.IsEmpty)
+            if (!distance.TryKeep(out var extrema) || extrema.Solutions.IsEmpty)
                 throw new ArgumentException("point is not on Wire");
 
             Edge closestEdge;
@@ -190,34 +190,35 @@ public static partial class WireExtensions
         /// This planar wire with the given corners chamfered: <paramref name="distance"/> along the first edge at each corner
         /// (along <paramref name="edge"/> if given) and <paramref name="secondDistance"/> along the other.
         /// </summary>
-        public Wire Chamfer2D(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null)
-        {
-            if (self.IsEmpty)
-                throw new InvalidOperationException("Can't chamfer empty wire");
-            var unchamfered = TopoUtil.MakeFaceFromWires(self, checkResult: false);
-            var graph = ShapeGraph.Of(unchamfered);
-            var corners = new List<(Edge, Edge)>();
-            foreach (var v in vertices)
+        public Wire Chamfer2D(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null) =>
+            Failures.Uncarried(() =>
             {
-                if (v.IsEmpty)
-                    continue;
-                var list = graph.Ancestors(v, ShapeKind.Edge);
-                var pair = ((Edge)list.First(), (Edge)list.Last());
-                var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, pair);
-                if (!edge1.IsEmpty && !edge2.IsEmpty)
-                    corners.Add((edge1, edge2));
-            }
-            var built = Failures.Get(unchamfered.Chamfer2D(corners, distance, secondDistance, checkResult: false), () => "2D chamfer");
-            var chamfered = built.Shape;
-            // The chamfered face shares the wire's other edges, which ShapeFix leaves untouched (it edits in a working
-            // overlay)
-            var fixedShape = TopoUtil.Downcast(TopoUtil.Fix(chamfered));
-            if (!fixedShape.IsFace())
-                throw new InvalidOperationException("An internal error occured creating the chamfer");
-            var result = ((Face)fixedShape).OuterWire().ValueOrFailure();
-            // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
-            return (Wire)result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), _ => [], [self], result));
-        }
+                if (self.IsEmpty)
+                    throw new InvalidOperationException("Can't chamfer empty wire");
+                var unchamfered = TopoUtil.MakeFaceFromWires(self, checkResult: false);
+                var graph = ShapeGraph.Of(unchamfered);
+                var corners = new List<(Edge, Edge)>();
+                foreach (var v in vertices)
+                {
+                    if (v.IsEmpty)
+                        continue;
+                    var list = graph.Ancestors(v, ShapeKind.Edge);
+                    var pair = ((Edge)list.First(), (Edge)list.Last());
+                    var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, pair);
+                    if (!edge1.IsEmpty && !edge2.IsEmpty)
+                        corners.Add((edge1, edge2));
+                }
+                var built = Failures.Get(unchamfered.Chamfer2D(corners, distance, secondDistance, checkResult: false), () => "2D chamfer");
+                var chamfered = built.Shape;
+                // The chamfered face shares the wire's other edges, which ShapeFix leaves untouched (it edits in a working
+                // overlay)
+                var fixedShape = TopoUtil.Downcast(TopoUtil.Fix(chamfered));
+                if (!fixedShape.IsFace())
+                    throw new InvalidOperationException("An internal error occured creating the chamfer");
+                var result = ((Face)fixedShape).OuterWire().ValueOrFailure();
+                // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
+                return (Wire)result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), _ => [], [self], result));
+            });
 
         /// <summary>This wire with its very short edges (below <paramref name="tolerance"/>) and gaps fixed.</summary>
         public Wire FixDegenerateEdges(double tolerance)
@@ -271,8 +272,8 @@ public static partial class WireExtensions
                 edge.TryGetCurve(out var curve, out var range);
                 curves.Add(new TrimmedCurve3D(curve!, range.Minimum, range.Maximum));
             }
-            if (!BSplineCurve3D.Join(curves, Constants.Tolerance).TryGetValue(out var spline)
-                || !Edge.FromCurve(spline).TryGetValue(out var made))
+            if (!BSplineCurve3D.Join(curves, Constants.Tolerance).TryKeep(out var spline)
+                || !Edge.FromCurve(spline).TryKeep(out var made))
                 throw new InvalidOperationException("Failed to build bspline.");
             return made;
         }
@@ -355,7 +356,7 @@ public static partial class WireExtensions
             {
                 var orientation = self.Orientation;
                 // A projection that meets nothing is no wires
-                foreach (var projected in projection.TryGetValue(out var wires) ? wires : [])
+                foreach (var projected in projection.TryKeep(out var wires) ? wires : [])
                 {
                     output.Add(orientation == projected.Orientation
                         ? projected
@@ -413,12 +414,12 @@ public static partial class WireExtensions
         }
         // The edges in any order, connected where they meet (BRepBuilderAPI_MakeWire given the list)
         var made = Wire.FromEdgesInAnyOrder(list.Where(e => !e.IsEmpty).Select(e => e));
-        if (!made.TryGetValue(out var wire))
+        if (!made.TryKeep(out var wire))
         {
             switch (made.Error!.Code.Value)
             {
                 case "construction.non-manifold-wire":
-                    Warnings.Note(made.Error! with { Severity = Severity.Warning, Message = "Wire is non manifold (e.g. branching, self intersecting)" });
+                    WarningLog.Raise(made.Error! with { Severity = Severity.Warning, Message = "Wire is non manifold (e.g. branching, self intersecting)" });
                     break;
                 case "construction.empty-wire":
                     throw new InvalidOperationException("Wire is empty");

@@ -34,6 +34,9 @@ public readonly record struct CurvePosition
 /// </summary>
 public static partial class Shape1DExtensions
 {
+    // The length at or under which a vector has no direction, as the kernel's Normalized refuses it (its resolution)
+    private const double NoDirection = 2.2250738585072014E-308;
+
     /// <summary>
     /// How <paramref name="parent"/> sits around an edge of it (see <c>ConvexityOf</c>), or null where no crease is there to
     /// classify: the edge lies on one face only (not its seam), or more than two faces meet at it.
@@ -157,8 +160,19 @@ public static partial class Shape1DExtensions
 
         /// <summary>The unit tangent at a position or point.</summary>
         /// <remarks>Beyond the shape an edge uses its extrapolated or periodic tangent, a wire its first or last.</remarks>
-        public Vector3D TangentAt(CurvePosition position, PositionMode mode = PositionMode.Parameter) =>
-            self.DerivativeAt(position, 1, mode).Normalized();
+        /// <exception cref="ModelingException">The curve's speed falls to nothing there (a Bézier whose control point sits
+        /// on its end), so it has no direction: <see cref="ModelingDiagnostics.NotMeasurable"/>.</exception>
+        public Vector3D TangentAt(CurvePosition position, PositionMode mode = PositionMode.Parameter)
+        {
+            var derivative = self.DerivativeAt(position, 1, mode);
+            // Whether the curve stops there depends on the curve, so it is a failure, not the kernel's state refusal
+            // (decision 60004)
+            if (derivative.Magnitude <= NoDirection)
+                throw Failures.Expected(ModelingDiagnostics.NotMeasurable,
+                    "The curve has no tangent there: its speed falls to nothing (as a Bézier's does where a control point sits on its end).",
+                    shapes: [self.AsShape()]);
+            return derivative.Normalized();
+        }
 
         /// <summary>The unit tangent at the middle of the curve.</summary>
         public Vector3D TangentAt() => self.TangentAt(0.5);
@@ -265,17 +279,13 @@ public static partial class Shape1DExtensions
             var target = new CoordinateSystem();
             if (xDir is { } x)
             {
-                try
-                {
-                    var xd = x.ToDirection();
-                    var ax3 = new CoordinateSystem(pnt, zDir, xd);
-                    trsf = trsf.WithChangeOfCoordinates(ax3, target);
-                }
-                catch (Exception e) when (Diagnostic.IsKernelFailure(e) && Diagnostic.FromException(e).Code.Value == "engine.construction-error")
-                {
-                    throw new ArgumentException(
-                        $"Unable to create placement with given x_dir {x.Describe()}. x_dir must be perpendicular to shape's tangent {tangent.Describe()}.", e);
-                }
+                var xd = x.ToDirection();
+                // Whether the X direction lies along the tangent depends on the curve, so it is a failure, not an argument
+                // error (decision 60004); the kernel's coordinate system would refuse it as an argument
+                if (zDir.ToVector().Cross(xd.ToVector()).Magnitude == 0.0)
+                    throw Failures.Expected(ModelingDiagnostics.ConstructionFailed,
+                        $"Unable to create placement with given x_dir {x.Describe()}. x_dir must not lie along the shape's tangent {tangent.Describe()}.");
+                trsf = trsf.WithChangeOfCoordinates(new CoordinateSystem(pnt, zDir, xd), target);
             }
             else
             {
@@ -359,15 +369,9 @@ public static partial class Shape1DExtensions
                         }
                 var (e0, e1, e2) = extremes;
                 var zDir = (e2 - e0).Cross((e1 - e0).Normalized());
-                Frame3D? candidate;
-                try
-                {
-                    candidate = Frame3D.At(((e0.ToVector() + e1.ToVector() + e2.ToVector()) * (1.0 / 3)).ToPoint(), zDirection: zDir);
-                }
-                catch (ArgumentException e) when (!Diagnostic.IsKernelFailure(e))
-                {
-                    candidate = null;   // no valid common plane
-                }
+                // Points in a line have no normal, so no valid common plane
+                Frame3D? candidate = zDir.Magnitude == 0.0 || !double.IsFinite(zDir.Magnitude) ? null
+                    : Frame3D.At(((e0.ToVector() + e1.ToVector() + e2.ToVector()) * (1.0 / 3)).ToPoint(), zDirection: zDir);
                 result = candidate is { } c && points.All(p => c.Contains(p, tolerance)) ? candidate : null;
             }
             if (result is null)
@@ -481,14 +485,14 @@ public static partial class Shape1DExtensions
                 ? ShapeProjections.Project((Edge)self.AsShape(), face, dir)
                 : ShapeProjections.Project((Wire)self.AsShape(), face, dir);
             // A projection that meets nothing is no pieces
-            var pieces = projected.TryGetValue(out var wires) ? wires.Select(w => w.AsShape()).ToList() : [];
+            var pieces = projected.TryKeep(out var wires) ? wires.Select(w => w.AsShape()).ToList() : [];
             if (!closest)
                 return new ShapeList<IShape1D>(pieces.Select(p => TopoUtil.As1D(p)));
             IShape1D? best = null;
             double minDist = double.PositiveInfinity;
             foreach (var piece in pieces)
             {
-                var d = Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), piece), () => "distance").Value;
+                var d = Failures.Get(MeasureOperations.Distance(self.AsShape(), piece), () => "distance").Value;
                 if (d < minDist)
                     (minDist, best) = (d, TopoUtil.As1D(piece));
             }

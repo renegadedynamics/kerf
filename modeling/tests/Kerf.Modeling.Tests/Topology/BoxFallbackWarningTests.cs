@@ -6,8 +6,9 @@ using Ops = Kerf.Modeling.Operations;
 /// <summary>
 /// Decision 2977: a box that is the whole space where its face is finite is never silent. A rational patch continued past
 /// its knots through a zero of its weight is bounded by nothing finite, so its face's box is the whole space; <c>Bounds()</c>
-/// raises the kernel's <c>measurement.box-fallback</c>, and <c>BoundingBox</c>, which would build a solid from it, fails
-/// with <c>modeling.box-not-finite</c> rather than build one 2e100 across.
+/// fails with <c>measurement.box-unknown</c>, saying the kernel's <c>measurement.box-fallback</c> reason (decision 60006; it
+/// gave the whole space and raised the warning before unit ERR), and <c>BoundingBox</c>, which would build a solid from it,
+/// fails with <c>modeling.box-not-finite</c> rather than build one 2e100 across.
 /// </summary>
 public class BoxFallbackWarningTests
 {
@@ -23,16 +24,16 @@ public class BoxFallbackWarningTests
     }
 
     [Fact]
-    public void A_whole_box_raises_the_warning()
+    public void A_whole_box_is_a_failure_saying_why()
     {
         Shape face = PastAZeroWeight();
         foreach (bool optimal in new[] { false, true })
         {
-            using var warnings = Warnings.Capture();
-            BoundingBox box = face.BoxWithWarnings(optimal);
-            Assert.True(box.IsInfinite, $"optimal {optimal}: the box is finite, {box.Minimum} to {box.Maximum}");
-            var raised = Assert.Single(warnings.Diagnostics);
-            Assert.Equal(Code, raised.Code.Value);
+            Result<BoundingBox> box = new Sketch(face).Bounds(optimal);
+            Assert.True(box.IsFailure, $"optimal {optimal}: the box is given");
+            Assert.Equal("measurement.box-unknown", box.Error!.Code.Value);
+            Assert.Contains("a zero of its weight", box.Error.Message, StringComparison.Ordinal);
+            Assert.Equal(Code, face.CheckedBox(optimal).Reason!.Code.Value);
         }
     }
 

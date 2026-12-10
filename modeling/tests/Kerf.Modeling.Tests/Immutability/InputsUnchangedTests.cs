@@ -97,10 +97,10 @@ public class InputsUnchangedTests
             C("project to shape", [ArcEdge, Box], () => ArcEdge.Moved(Placement.At(new Point3D(5.0, 5.0, 20.0))).ProjectToShape(Box, new Vector3D(0, 0, -1))),
             C("find intersections", [Spline, LineEdge], () => Spline.FindIntersectionPoints(LineEdge)),
             // Measures, meshes and the rest
-            C("bounding box", [Box], () => Box.Bounds()),
-            C("bounding box loose", [Sphere], () => Sphere.Bounds(optimal: false)),
-            C("tessellate", [Box], () => Box.Tessellate(0.1)),
-            C("tessellate moved", [MovedBox], () => MovedBox.Tessellate(0.01)),
+            C("bounding box", [Box], () => Box.Bounds().Value),
+            C("bounding box loose", [Sphere], () => Sphere.Bounds(optimal: false).Value),
+            C("tessellate", [Box], () => Box.Tessellate(0.1).Value),
+            C("tessellate moved", [MovedBox], () => MovedBox.Tessellate(0.01).Value),
             C("triangulate", [Fused], () => Fused.Triangulate(0.01)),
             C("triangulate free edge", [Spline], () => Spline.Triangulate(0.01)),
             C("triangulate tree", [Box, MovedBox], () => new Assembly([Box, MovedBox]).TriangulateTree()),
@@ -171,7 +171,7 @@ public class InputsUnchangedTests
         {
             c.Run();
         }
-        catch (Exception e) when (Failures.IsKernelFailure(e) || e is ArgumentException or InvalidOperationException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
             // Failing is allowed; changing the inputs isn't
         }
@@ -248,7 +248,7 @@ public class InputsUnchangedTests
                 var value => value?.ToString() ?? "null",
             };
         }
-        catch (Exception e) when (Failures.IsKernelFailure(e) || e is ArgumentException or InvalidOperationException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
             return e.GetType().Name + ": " + e.Message;
         }

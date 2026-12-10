@@ -118,13 +118,14 @@ internal static class TaperHollow
     private static bool IsRebuilt(Solid solid, Taper taper)
     {
         Solid rebuilt;
-        using (Warnings.CaptureForResult())
+        // A trial: the rebuilt taper only confirms the solid, and is then thrown away, so what it warns isn't the shell's
+        using (WarningLog.Trying())
         {
             try
             {
                 rebuilt = SolidExtensions.ExtrudeTaperExactly(taper.Profile, taper.Height * taper.Up, taper.Angle, taper.FlipInner, taper.Rounding);
             }
-            catch (Exception e) when (e is ModelingException or NotExact or PieceChanges || Failures.IsKernelFailure(e))
+            catch (Exception e) when (e is ModelingException or NotExact or PieceChanges || Failures.IsFailure(e))
             {
                 return false;
             }
@@ -579,7 +580,10 @@ internal static class TaperHollow
                            $"its floor and roof would meet, as the taper is only {Formatting.Number(height)} long");
         var (a, b) = (low - s, high - s);
         Shape region;
-        using (Warnings.CaptureForResult())
+        // A trial: the taper carried on only confirms the solid and bounds the region taken from it, whose own faces are
+        // the shell's; the shell is checked as a whole after, and what that warns is the shell's (as before ERR, decision
+        // 60003 names this the one deliberate discard)
+        using (WarningLog.Trying())
         {
             try
             {
@@ -607,7 +611,7 @@ internal static class TaperHollow
                     return null;
                 throw Changes(taper, changed.Change, changed.Above, t, nearOpen, farOpen);
             }
-            catch (Exception e) when (e is NotExact or PieceChanges or ModelingException || Failures.IsKernelFailure(e))
+            catch (Exception e) when (e is NotExact or PieceChanges or ModelingException || Failures.IsFailure(e))
             {
                 // Not built exactly: the kernel's offset, as for any other solid
                 return null;
@@ -627,7 +631,7 @@ internal static class TaperHollow
             {
                 blend = CornerBlend(taper, corner, -t, low, high);
             }
-            catch (Exception e) when (e is ModelingException || Failures.IsKernelFailure(e))
+            catch (Exception e) when (e is ModelingException || Failures.IsFailure(e))
             {
                 return null;
             }
@@ -659,6 +663,8 @@ internal static class TaperHollow
         // pieces), the kernel's offset is used, as before, with its own checks
         if (!right && concave.Count > 0)
             return null;
+        // The cut kept, its warnings are the step's (decision 60003)
+        Failures.Keep(cut);
         if (!right)
             throw Failures.Expected(ModelingDiagnostics.OffsetFailed, string.Create(CultureInfo.InvariantCulture,
                 $"The shell of the tapered extrusion couldn't be built right: Kerf builds it exactly, as the taper less its own sides moved by "

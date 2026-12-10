@@ -132,7 +132,7 @@ public class ShapeMeshTests
         var box = new Box(2, 2, 2).Moved(Placement.At(new Point3D(10.0, 20.0, 30.0), Angle.FromDegrees(0.0), Angle.FromDegrees(0.0), Angle.FromDegrees(45.0)));
         var mesh = box.Triangulate(0.1);
         var points = mesh.Faces.SelectMany(f => Enumerable.Range(0, f.NodeCount).Select(i => Node(f.NodePositions, i))).ToList();
-        var bounds = box.Bounds();
+        var bounds = box.Bounds().Value;
         Assert.All(points, p => Assert.True(p.X >= bounds.Minimum.X - 1e-4 && p.X <= bounds.Maximum.X + 1e-4 && p.Y >= bounds.Minimum.Y - 1e-4 && p.Y <= bounds.Maximum.Y + 1e-4 && p.Z >= bounds.Minimum.Z - 1e-4 && p.Z <= bounds.Maximum.Z + 1e-4));
         Check.AlmostEqual(box.Center().ToVector(), points.Aggregate(Vector3D.Zero, (s, p) => s + p.ToVector()) * (1.0 / points.Count), 4);
     }

@@ -98,7 +98,7 @@ internal static class ConstrainedSolvers
 
     // The solutions, or the solver's failure (or no solution) as build123d's error
     private static ImmutableArray<T> Solved<T>(Result<ImmutableArray<T>> result, string message) =>
-        result.TryGetValue(out var solutions) && solutions.Length > 0 ? solutions
+        result.TryKeep(out var solutions) && solutions.Length > 0 ? solutions
             : throw Failures.Expected(ModelingDiagnostics.NoSolution, message, result.IsFailure ? result.Diagnostics : default);
 
     private static Edge EdgeFromCircle(CircleCurve2D circle, double u1, double u2) =>
@@ -136,7 +136,7 @@ internal static class ConstrainedSolvers
     }
 
     internal static Edge EdgeFromLine(Point2D p1, Point2D p2) =>
-        Edge.Line(new Point3D(p1.X, p1.Y, 0), new Point3D(p2.X, p2.Y, 0)).TryGetValue(out var edge)
+        Edge.Line(new Point3D(p1.X, p1.Y, 0), new Point3D(p2.X, p2.Y, 0)).TryKeep(out var edge)
             ? edge
             : throw Failures.Expected(ModelingDiagnostics.NoSolution, "The line between the contacts couldn't be made: they are the same point.");
 
@@ -337,7 +337,7 @@ internal static class ConstrainedSolvers
         if (Math.Abs(dir2d.Cross(refDir)) <= Constants.Tolerance)
             return [];
         // A solver that fails finds no line
-        if (!solved.TryGetValue(out var lines))
+        if (!solved.TryKeep(out var lines))
             return [];
         var edges = new List<Edge>();
         foreach (var line in lines)

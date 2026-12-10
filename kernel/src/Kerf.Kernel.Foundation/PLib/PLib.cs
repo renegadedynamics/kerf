@@ -3,9 +3,7 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 1991-1999 Matra Datavision; 1999-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Runtime.Intrinsics;
+using System.Numerics;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry;
 using Kerf.Engine.Geometry.Splines;
@@ -838,28 +836,60 @@ internal static class PLib
     }
 
     // Runtime evaluations, for dimension > 4
+    //
+    // Kerf (decision 61001): each column's Horner recurrence is independent of the others', so the columns are taken a vector
+    // at a time where the hardware has vectors, each lane doing the scalar code's operations in its order: a multiply, then an
+    // add, never fused (.NET contracts neither scalar nor vector arithmetic into a fused multiply-add), so every column's
+    // value is the scalar loop's to the bit. Within a block of columns the recurrence runs over the degree with the block
+    // held in registers. Where the result overlaps the coefficients the scalar loop, which reads each coefficient after
+    // writing the columns before it, is kept as it was.
 
     // Evaluation of only value. theCoeffs starts at the highest-degree coefficient (index theTop).
     private static void EvalPoly0Runtime(Span<double> result, ReadOnlySpan<double> coeffs, int top,
                                            int degree, double par, int dimension)
     {
-        if (!result.Overlaps(coeffs))
+        int i = 0;
+        if (Vector.IsHardwareAccelerated && dimension >= Vector<double>.Count && !result.Overlaps(coeffs))
         {
-            EvalPoly0Columns(result, coeffs, top, degree, par, dimension);
+            int width = Vector<double>.Count;
+            var p = new Vector<double>(par);
+            for (; i <= dimension - width; i += width)
+            {
+                var v0 = new Vector<double>(coeffs.Slice(top + i, width));
+                for (int aCoeffs = top - dimension; aCoeffs >= top - degree * dimension; aCoeffs -= dimension)
+                {
+                    v0 = v0 * p + new Vector<double>(coeffs.Slice(aCoeffs + i, width));
+                }
+
+                v0.CopyTo(result.Slice(i, width));
+            }
+
+            for (; i < dimension; ++i)
+            {
+                double v = coeffs[top + i];
+                for (int aCoeffs = top - dimension; aCoeffs >= top - degree * dimension; aCoeffs -= dimension)
+                {
+                    v = v * par + coeffs[aCoeffs + i];
+                }
+
+                result[i] = v;
+            }
+
             return;
         }
-        for (int i = 0; i < dimension; ++i)
+
+        for (i = 0; i < dimension; ++i)
         {
             result[i] = coeffs[top + i];
         }
 
-        int aCoeffs = top;
+        int scalarCoeffs = top;
         for (int deg = 0; deg < degree; ++deg)
         {
-            aCoeffs -= dimension;
-            for (int i = 0; i < dimension; ++i)
+            scalarCoeffs -= dimension;
+            for (i = 0; i < dimension; ++i)
             {
-                result[i] = result[i] * par + coeffs[aCoeffs + i];
+                result[i] = result[i] * par + coeffs[scalarCoeffs + i];
             }
         }
     }
@@ -868,105 +898,61 @@ internal static class PLib
     private static void EvalPoly1Runtime(Span<double> result, ReadOnlySpan<double> coeffs, int top,
                                            int degree, double par, int dimension)
     {
-        if (!result.Overlaps(coeffs))
-        {
-            EvalPoly1Columns(result, coeffs, top, degree, par, dimension);
-            return;
-        }
         Span<double> res0 = result.Slice(0, dimension);
         Span<double> res1 = result.Slice(dimension, dimension);
 
-        for (int i = 0; i < dimension; ++i)
+        int i = 0;
+        if (Vector.IsHardwareAccelerated && dimension >= Vector<double>.Count && !result.Slice(0, 2 * dimension).Overlaps(coeffs))
+        {
+            int width = Vector<double>.Count;
+            var p = new Vector<double>(par);
+            for (; i <= dimension - width; i += width)
+            {
+                var v0 = new Vector<double>(coeffs.Slice(top + i, width));
+                var v1 = Vector<double>.Zero;
+                for (int aCoeffs = top - dimension; aCoeffs >= top - degree * dimension; aCoeffs -= dimension)
+                {
+                    v1 = v1 * p + v0;
+                    v0 = v0 * p + new Vector<double>(coeffs.Slice(aCoeffs + i, width));
+                }
+
+                v0.CopyTo(res0.Slice(i, width));
+                v1.CopyTo(res1.Slice(i, width));
+            }
+
+            for (; i < dimension; ++i)
+            {
+                double v = coeffs[top + i], d = 0.0;
+                for (int aCoeffs = top - dimension; aCoeffs >= top - degree * dimension; aCoeffs -= dimension)
+                {
+                    d = d * par + v;
+                    v = v * par + coeffs[aCoeffs + i];
+                }
+
+                res0[i] = v;
+                res1[i] = d;
+            }
+
+            return;
+        }
+
+        for (i = 0; i < dimension; ++i)
         {
             res0[i] = coeffs[top + i];
             res1[i] = 0.0;
         }
 
-        int aCoeffs = top;
+        int scalarCoeffs = top;
         for (int deg = 0; deg < degree; ++deg)
         {
-            aCoeffs -= dimension;
-            ReadOnlySpan<double> c = coeffs.Slice(aCoeffs, dimension);
-            for (int i = 0; i < dimension; ++i)
+            scalarCoeffs -= dimension;
+            ReadOnlySpan<double> c = coeffs.Slice(scalarCoeffs, dimension);
+            for (i = 0; i < dimension; ++i)
             {
                 double val = res0[i];
                 res1[i] = res1[i] * par + val;
                 res0[i] = val * par + c[i];
             }
-        }
-    }
-
-    // Kerf (decision 59005): EvalPoly0Runtime and EvalPoly1Runtime a column at a time, four columns at once where the
-    // hardware has 256-bit vectors, each held in a register through the degrees rather than stored back at each one.
-    // Every value takes the same products and sums in the same order (a vector's lanes are rounded as the scalar
-    // operations are, and the JIT never fuses a product with a sum), so the bits are the same.
-    private static void EvalPoly0Columns(Span<double> result, ReadOnlySpan<double> coeffs, int top, int degree,
-                                         double par, int dimension)
-    {
-        ref double c0 = ref MemoryMarshal.GetReference(coeffs);
-        _ = coeffs[top + dimension - 1];
-        _ = coeffs[top - degree * dimension];
-        _ = result[dimension - 1];
-        int i = 0;
-        if (Vector256.IsHardwareAccelerated)
-        {
-            Vector256<double> p = Vector256.Create(par);
-            for (; i + 4 <= dimension; i += 4)
-            {
-                Vector256<double> v = Vector256.LoadUnsafe(ref c0, (nuint)(top + i));
-                for (int k = top + i - dimension; k >= top + i - degree * dimension; k -= dimension)
-                {
-                    v = v * p + Vector256.LoadUnsafe(ref c0, (nuint)k);
-                }
-                v.StoreUnsafe(ref MemoryMarshal.GetReference(result), (nuint)i);
-            }
-        }
-        for (; i < dimension; ++i)
-        {
-            double v = Unsafe.Add(ref c0, top + i);
-            for (int k = top + i - dimension; k >= top + i - degree * dimension; k -= dimension)
-            {
-                v = v * par + Unsafe.Add(ref c0, k);
-            }
-            result[i] = v;
-        }
-    }
-
-    // Kerf (decision 59005): see EvalPoly0Columns
-    private static void EvalPoly1Columns(Span<double> result, ReadOnlySpan<double> coeffs, int top, int degree,
-                                         double par, int dimension)
-    {
-        ref double c0 = ref MemoryMarshal.GetReference(coeffs);
-        _ = coeffs[top + dimension - 1];
-        _ = coeffs[top - degree * dimension];
-        _ = result[2 * dimension - 1];
-        int i = 0;
-        if (Vector256.IsHardwareAccelerated)
-        {
-            Vector256<double> p = Vector256.Create(par);
-            for (; i + 4 <= dimension; i += 4)
-            {
-                Vector256<double> v = Vector256.LoadUnsafe(ref c0, (nuint)(top + i));
-                Vector256<double> d = Vector256<double>.Zero;
-                for (int k = top + i - dimension; k >= top + i - degree * dimension; k -= dimension)
-                {
-                    d = d * p + v;
-                    v = v * p + Vector256.LoadUnsafe(ref c0, (nuint)k);
-                }
-                v.StoreUnsafe(ref MemoryMarshal.GetReference(result), (nuint)i);
-                d.StoreUnsafe(ref MemoryMarshal.GetReference(result), (nuint)(dimension + i));
-            }
-        }
-        for (; i < dimension; ++i)
-        {
-            double v = Unsafe.Add(ref c0, top + i), d = 0.0;
-            for (int k = top + i - dimension; k >= top + i - degree * dimension; k -= dimension)
-            {
-                d = d * par + v;
-                v = v * par + Unsafe.Add(ref c0, k);
-            }
-            result[i] = v;
-            result[dimension + i] = d;
         }
     }
 
@@ -978,19 +964,60 @@ internal static class PLib
         Span<double> res1 = result.Slice(dimension, dimension);
         Span<double> res2 = result.Slice(2 * dimension, dimension);
 
-        for (int i = 0; i < dimension; ++i)
+        int i = 0;
+        if (Vector.IsHardwareAccelerated && dimension >= Vector<double>.Count && !result.Slice(0, 3 * dimension).Overlaps(coeffs))
+        {
+            int width = Vector<double>.Count;
+            var p = new Vector<double>(par);
+            var two = new Vector<double>(2.0);
+            for (; i <= dimension - width; i += width)
+            {
+                var v0 = new Vector<double>(coeffs.Slice(top + i, width));
+                var v1 = Vector<double>.Zero;
+                var v2 = Vector<double>.Zero;
+                for (int aCoeffs = top - dimension; aCoeffs >= top - degree * dimension; aCoeffs -= dimension)
+                {
+                    v2 = v2 * p + v1 * two;
+                    v1 = v1 * p + v0;
+                    v0 = v0 * p + new Vector<double>(coeffs.Slice(aCoeffs + i, width));
+                }
+
+                v0.CopyTo(res0.Slice(i, width));
+                v1.CopyTo(res1.Slice(i, width));
+                v2.CopyTo(res2.Slice(i, width));
+            }
+
+            for (; i < dimension; ++i)
+            {
+                double v = coeffs[top + i], d = 0.0, s = 0.0;
+                for (int aCoeffs = top - dimension; aCoeffs >= top - degree * dimension; aCoeffs -= dimension)
+                {
+                    s = s * par + d * 2.0;
+                    d = d * par + v;
+                    v = v * par + coeffs[aCoeffs + i];
+                }
+
+                res0[i] = v;
+                res1[i] = d;
+                res2[i] = s;
+            }
+
+            return;
+        }
+
+        for (i = 0; i < dimension; ++i)
         {
             res0[i] = coeffs[top + i];
             res1[i] = 0.0;
             res2[i] = 0.0;
         }
 
-        int aCoeffs = top;
+        int scalarCoeffs = top;
         for (int deg = 0; deg < degree; ++deg)
         {
-            aCoeffs -= dimension;
-            ReadOnlySpan<double> c = coeffs.Slice(aCoeffs, dimension);
-            for (int i = 0; i < dimension; ++i)
+            scalarCoeffs -= dimension;
+            ReadOnlySpan<double> c = coeffs.Slice(scalarCoeffs, dimension);
+            for (i = 0; i < dimension; ++i)
             {
                 double d1 = res1[i];
                 double val = res0[i];

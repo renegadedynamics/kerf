@@ -38,7 +38,8 @@ public static class MeasureOperations
         /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<double> IntegrateVolume(MassOptions? options = null) =>
-            ExpectedFailures.Run((shape, options), static a => a.shape.IntegrateVolumeOrThrow(a.options));
+            Warned(ExpectedFailures.Run((shape, options), static a =>
+                (a.shape.IntegrateVolumeOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Volume))));
 
         // The throwing form, for the engine's own callers, which catch its failure or run inside an operation's boundary
         // (decision 42001)
@@ -59,7 +60,8 @@ public static class MeasureOperations
         /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<double> IntegrateArea(MassOptions? options = null) =>
-            ExpectedFailures.Run((shape, options), static a => a.shape.IntegrateAreaOrThrow(a.options));
+            Warned(ExpectedFailures.Run((shape, options), static a =>
+                (a.shape.IntegrateAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area))));
 
         // The throwing form, for the engine's own callers (decision 42001)
         internal double IntegrateAreaOrThrow(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Area, options, massOnly: true).Mass();
@@ -73,7 +75,8 @@ public static class MeasureOperations
         /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<Point3D> CenterOfArea(MassOptions? options = null) =>
-            ExpectedFailures.Run((shape, options), static a => a.shape.CenterOfAreaOrThrow(a.options));
+            Warned(ExpectedFailures.Run((shape, options), static a =>
+                (a.shape.CenterOfAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area, "center of area"))));
 
         // The throwing form, for the engine's own callers (decision 42001)
         internal Point3D CenterOfAreaOrThrow(MassOptions? options = null)
@@ -128,21 +131,49 @@ public static class MeasureOperations
         {
             Shape s = NotNull(shape.AsShape());
             // Kerf (decision 42003): watched for approximations kept past their tolerance, as every public boundary is
-            return InexactFits.Watched(() => MeasureCore(s, dimension, options));
+            return InexactFits.Watched(() =>
+            {
+                Result<MassProperties> measured = MeasureCore(s, dimension, options);
+                return measured.IsSuccess && UncheckedWarning(s, options, dimension) is { } warning ? measured.WithWarning(warning) : measured;
+            });
         }
 
         /// <summary>
         /// A box aligned with the axes containing the shape: tight by default (OCCT's <c>BRepBndLib::AddOptimal</c>), loose
         /// and faster when <paramref name="optimal"/> is false (<c>BRepBndLib::Add</c>), enlarged by the shape's tolerances
         /// either way. Before 0.11 the default was the loose box.
-        /// A stored mesh is used where a face or edge has one only with <paramref name="useTriangulation"/>; a shape
-        /// with nothing to bound gives the empty box.
+        /// A stored mesh is used where a face or edge has one only with <paramref name="useTriangulation"/>, or where the
+        /// shape has nothing else to bound (faces holding only triangles, as STL and glTF are read); a shape with nothing to
+        /// bound gives the empty box.
         /// </summary>
-        /// <returns>The box, an approximation kept past its tolerance on the way its warning (decision 2797); before 0.11 such
-        /// an approximation threw (decision 42001).</returns>
+        /// <returns>
+        /// The box <see cref="CheckedBounds"/> works out (decision 60006): where it is known, the box, to the bit; where the
+        /// box asked fell back and was measured from a fine mesh (decision 2798), that box, a size to within its tolerance,
+        /// with the note <see cref="MeasurementDiagnostics.BoxMeasured"/>; where only an enclosure is known (a face held by a
+        /// coarser enclosure than asked, decision 2977, or a tight box that isn't finite where the loose one is), the
+        /// enclosure, with the warning <see cref="MeasurementDiagnostics.BoxFallback"/> saying why. Where no finite box is
+        /// known to hold the shape (a face on a whole plane, a spline continued through a zero of its weight, a fit kept past
+        /// its tolerance on the way) it fails with <see cref="MeasurementDiagnostics.BoxUnknown"/>, saying why: an unknown
+        /// box is never a figure. Before 0.11 such a box was the whole space, ±1e100, or a fit kept past its tolerance its
+        /// warning, and Kerf.Modeling's own <c>Bounds</c> gave the measured box and the fallback's warnings (one method for
+        /// both layers since unit ERR).
+        /// </returns>
+        /// <remarks>Measuring meshes the faces that fell back, once for a shape's geometry (a fraction of a second for a
+        /// face, up to seconds for one whose mesh is then refused), and so can be canceled by the ambient cancellation.</remarks>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public Result<BoundingBox> Bounds(bool optimal = true, bool useTriangulation = false) =>
-            ExpectedFailures.Run((shape, optimal, useTriangulation), static a => a.shape.BoundsOrThrow(a.optimal, a.useTriangulation));
+        /// <exception cref="OperationCanceledException">The ambient operation was canceled while the box was measured.</exception>
+        public Result<BoundingBox> Bounds(bool optimal = true, bool useTriangulation = false)
+        {
+            ShapeBox box = shape.CheckedBounds(optimal, useTriangulation);
+            return box.Kind switch
+            {
+                ShapeBoxKind.Known => Result<BoundingBox>.Success(box.Box),
+                ShapeBoxKind.Measured => Result<BoundingBox>.Success(box.Box, [box.Reason!]),
+                ShapeBoxKind.Enclosure => Result<BoundingBox>.Success(box.Enclosure, [box.Reason!]),
+                _ => Result<BoundingBox>.Failure(Diagnostic.Error(MeasurementDiagnostics.BoxUnknown,
+                    $"The shape's box isn't known: {box.Reason!.Message}")),
+            };
+        }
 
         // The throwing form, for the engine's own callers (decision 42001)
         internal BoundingBox BoundsOrThrow(bool optimal = true, bool useTriangulation = false)
@@ -192,8 +223,16 @@ public static class MeasureOperations
         /// asked falls back; a cancellation inside it keeps nothing.
         /// </remarks>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public ShapeBox CheckedBounds(bool optimal = true, bool useTriangulation = false) =>
-            ShapeBoxes.Of(NotNull(shape.AsShape()), optimal, useTriangulation);
+        public ShapeBox CheckedBounds(bool optimal = true, bool useTriangulation = false)
+        {
+            Shape s = NotNull(shape.AsShape());
+            ShapeBox box = ShapeBoxes.Of(s, optimal, useTriangulation);
+            // A shape with nothing to bound but its stored meshes (faces holding only triangles, as STL and glTF are read)
+            // is bounded by its triangles, as Kerf.Modeling bounded it before unit ERR (decision 60006)
+            return !useTriangulation && box.TryGetBox(out BoundingBox known) && known.IsEmpty
+                ? ShapeBoxes.Of(s, optimal: false, useTriangulation: true)
+                : box;
+        }
 
         /// <summary>
         /// A box in the orientation that fits the shape (OCCT's <c>BRepBndLib::AddOBB</c>): from the shape's points
@@ -259,6 +298,132 @@ public static class MeasureOperations
 
             return ExpectedFailures.Run((given, line, tolerance), static a => Crossings(a.given, a.line, a.tolerance));
         }
+    }
+
+    // A public member's value with the warning its work found, if any (decision 61004)
+    private static Result<T> Warned<T>(Result<(T Value, Diagnostic? Warning)> result)
+    {
+        Result<T> value = result.Map(static r => r.Value);
+        return result.TryGetValue(out (T Value, Diagnostic? Warning) r) && r.Warning is { } warning ? value.WithWarning(warning) : value;
+    }
+
+    // Kerf (decision 61004): an area, volume or centre asked for at Tolerance 0 is OCCT's fixed Gauss points, unchecked; where a
+    // face measured so isn't a plane, cylinder, cone, sphere or torus, or is bounded by a spline, the figure, the same to the
+    // bit, carries this warning. Worked out after the measure, inside the public member's boundary (reading a face's arcs can
+    // meet what the measure did); null where there's nothing to warn of
+    private static Diagnostic? UncheckedWarning(in Shape shape, MassOptions? options, Dimension dimension, string? figure = null)
+    {
+        // Kerf (decision 61006): a tolerance of 1 or more is measured by the same fixed points, unchecked; one from
+        // FixedConfirmFrom up is confirmed only by OCCT's fixed points
+        if (options is null || options.Tolerance is > 0 and < FixedConfirmFrom || dimension == Dimension.Length)
+        {
+            return null;
+        }
+
+        bool confirmedFixed = options.Tolerance is >= FixedConfirmFrom and < 1;
+        List<(Face Face, int Index, bool Spline)> faces = FacesUnchecked(shape, options.UseTriangulation, confirmedFixed);
+        if (faces.Count == 0)
+        {
+            return null;
+        }
+
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        (Face first, int index, bool spline) = faces[0];
+        Surface? surface = Engine.Topology.Brep.Tool.Surface(first, out _);
+        string what = figure ?? (dimension == Dimension.Area ? "area" : "volume");
+        if (confirmedFixed)
+        {
+            string kind = surface is null ? "face" : surface.Kind.ToString();
+            string all = faces.Count == 1 ? "" : string.Create(culture, $" ({faces.Count} faces in all are so)");
+            return Diagnostic.Warning(MeasurementDiagnostics.AccuracyUnchecked, string.Create(culture,
+                    $"The {what} at a tolerance of {options.Tolerance:G3} is confirmed only by OCCT's fixed Gauss points, which can agree with each other far from the integral, and face {index} (a {kind}) isn't a plane bounded by lines{all}: such a figure can be more than the tolerance out (an extruded ellipse's area was 20.6% out from 0.05 up). Give a tolerance below {FixedConfirmFrom:G3} for a figure confirmed adaptively."))
+                .WithValue("faces", faces.Count).WithValue("tolerance", options.Tolerance).WithShapes(faces.Select(static f => (Shape)f.Face));
+        }
+
+        string which = spline
+            ? $"face {index} (a {surface!.Kind}) is bounded by a B-spline or Bézier edge"
+            : $"face {index} (a {(surface is null ? "face" : surface.Kind.ToString())}) isn't a plane, cylinder, cone, sphere or torus";
+        string others = faces.Count == 1 ? "" : string.Create(culture, $" ({faces.Count} faces in all are so)");
+        return Diagnostic.Warning(MeasurementDiagnostics.AccuracyUnchecked, string.Create(culture,
+                $"The {what} is OCCT's fixed Gauss points (a tolerance of {options.Tolerance:G3}), unchecked, and {which}{others}: such a figure can be several per cent out (more than 20% where a spline has a short span). Give a tolerance above 0 and below 1 for a figure confirmed to it."))
+            .WithValue("faces", faces.Count).WithValue("tolerance", options.Tolerance).WithShapes(faces.Select(static f => (Shape)f.Face));
+    }
+
+    /// <summary>The tolerance from which a face's figure is confirmed only by OCCT's fixed Gauss points: ten times
+    /// <see cref="MassPropertiesBuilder.NotAdaptiveFrom"/>, where the finer pass that confirms it isn't adaptive either
+    /// (decision 61006).</summary>
+    internal const double FixedConfirmFrom = 10 * MassPropertiesBuilder.NotAdaptiveFrom;
+
+    // The faces a measure at Tolerance 0 integrates by fixed points (not on a mesh) that aren't elementary or are bounded by a
+    // B-spline or Bézier edge, each once, with its place among the faces integrated (counted from 1; the shape's, less any mesh
+    // part's). With confirmedFixed (decision 61006), every face integrated but a plane bounded by lines, on which the fixed
+    // points are exact
+    private static List<(Face Face, int Index, bool Spline)> FacesUnchecked(in Shape shape, bool useTriangulation, bool confirmedFixed = false)
+    {
+        var found = new List<(Face, int, bool)>();
+        Shape integrated = shape;
+        MeshParts parts = MeshParts.Of(shape);
+        if (parts.HasMesh)
+        {
+            // A mesh's triangles are measured in closed form (decision 2807); only the rest is integrated
+            if (parts.Remainder.IsDefault)
+            {
+                return found;
+            }
+
+            integrated = parts.Remainder;
+        }
+
+        var seen = new HashSet<Shape>(Engine.Topology.ShapeHasher.Instance);
+        var integrand = new FaceIntegrand();
+        var domain = new Domain();
+        int index = 0;
+        foreach (Face face in integrated.AllFaces())
+        {
+            index++;
+            if (Engine.Topology.Brep.Tool.Surface(face, out _) is null
+                || (useTriangulation && Engine.Topology.Brep.Tool.Triangulation(face, out _) is { NodeCount: > 0, TriangleCount: > 0 }))
+            {
+                continue;
+            }
+
+            integrand.Load(face);
+            bool spline = false;
+            if (confirmedFixed)
+            {
+                bool exact = integrand.IsPlane;
+                domain.Init(face);
+                for (; domain.More() && exact; domain.Next())
+                {
+                    exact = integrand.Load(domain.Value()) && integrand.ArcIsLine;
+                }
+
+                if (exact)
+                {
+                    continue;
+                }
+            }
+            else if (integrand.IsElementary)
+            {
+                domain.Init(face);
+                for (; domain.More() && !spline; domain.Next())
+                {
+                    spline = integrand.Load(domain.Value()) && integrand.ArcIsSpline;
+                }
+
+                if (!spline)
+                {
+                    continue;
+                }
+            }
+
+            if (seen.Add(face))
+            {
+                found.Add((face, index, spline));
+            }
+        }
+
+        return found;
     }
 
     // Measure's work, inside its scope

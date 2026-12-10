@@ -27,7 +27,7 @@ public class BothLayersInScopeTests
 
         // A part's are Kerf.Modeling's, tight by default as the kernel's are
         Part part = new Box(1, 2, 3);
-        Assert.Equal(part.Bounds(), MeasureOperations.Bounds(part.Shape).Value);
+        Assert.Equal(part.Bounds().Value, MeasureOperations.Bounds(part.Shape).Value);
         Assert.Equal(part.CheckedBounds().Kind, known.Kind);
         Assert.Equal(oriented.Size.Magnitude, part.OrientedBounds().Size.Magnitude, 9);
     }

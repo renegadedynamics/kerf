@@ -5,8 +5,8 @@ namespace Kerf.Modeling;
 /// <summary>
 /// A failure a caller should expect, thrown where a <see cref="Result{T}"/> can't be returned: by an object's constructor
 /// (<c>new Spline(points)</c>, <c>new ConvexPolyhedron(points)</c>), an operator (<c>a - b</c>) or a topological shape's
-/// own method. It carries the error the <see cref="Result{T}"/> would: the same <see cref="Error"/>, with its code and
-/// message, and the same <see cref="Diagnostics"/>.
+/// own method. It carries the error the <see cref="Result{T}"/> would: the same <see cref="ResultFailureException.Error"/>, with its code and
+/// message, and the same <see cref="ResultFailureException.Diagnostics"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -14,25 +14,19 @@ namespace Kerf.Modeling;
 /// (<c>Spline.Make</c>, <c>ConvexPolyhedron.Make</c>, …), for values that may not make a shape (decision 2008).
 /// </para>
 /// <para>
-/// It is an <see cref="InvalidOperationException"/>, as the layer's failures always were, so code catching that still
-/// catches it. Misuse that a caller can always avoid by checking an argument on its own (a null, a count below the
+/// It is the kernel's <see cref="ResultFailureException"/>, an <see cref="InvalidOperationException"/> as the layer's
+/// failures always were, so code catching that still catches it, and <see cref="Diagnostic.Whose(Exception)"/> tells it
+/// Kerf's refusal (or a bug Kerf met, where its error is <c>kerf.engine-fault</c>). Misuse that a caller can always avoid by checking an argument on its own (a null, a count below the
 /// least, a negative size the object checks, a missing optional value) still throws .NET's
 /// <see cref="ArgumentException"/>s, and cancellation <see cref="OperationCanceledException"/>.
 /// </para>
 /// </remarks>
-public sealed class ModelingException : InvalidOperationException
+public sealed class ModelingException : ResultFailureException
 {
     internal ModelingException(string message, ImmutableArray<Diagnostic> diagnostics, Exception? inner)
-        : base(message, inner)
+        : base(message, diagnostics, inner)
     {
-        Diagnostics = diagnostics;
     }
-
-    /// <summary>The first error, as a failed result's <see cref="Result{T}.Error"/>.</summary>
-    public Diagnostic Error => Diagnostics.First(d => d.IsError);
-
-    /// <summary>The error (or errors), and any warnings met before it, as a failed result's <see cref="Result{T}.Diagnostics"/>.</summary>
-    public ImmutableArray<Diagnostic> Diagnostics { get; }
 
     /// <summary>
     /// What the operation made that isn't valid (<c>kerf.invalid-result</c>), if it kept it, as a failed result's
@@ -55,4 +49,22 @@ public sealed class ModelingException : InvalidOperationException
     // A kernel member's failed result, not yet said in context (Failures.ValueOrFailure, kernel decision 42001): the
     // operation round it says it in its own words, as it said the kernel's exception before 0.11
     internal bool Unsaid { get; init; }
+
+    /// <summary>
+    /// This failure with <paramref name="warnings"/>, raised before it in the step that failed, among its diagnostics
+    /// (<paramref name="merged"/> puts them in order), so they aren't lost with the value they would have been on.
+    /// </summary>
+    internal ModelingException WithWarnings(IReadOnlyList<Diagnostic> warnings, Func<IReadOnlyList<Diagnostic>, ImmutableArray<Diagnostic>, ImmutableArray<Diagnostic>> merged)
+    {
+        var diagnostics = merged(warnings, Diagnostics);
+        if (diagnostics.Length == Diagnostics.Length)
+            return this;
+        return new ModelingException(Message, diagnostics, InnerException)
+        {
+            Invalid = Invalid,
+            Operation = Operation,
+            Cause = Cause,
+            Unsaid = Unsaid,
+        };
+    }
 }

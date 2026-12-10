@@ -217,6 +217,7 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
   public ImmutableArray<DiagnosticValue> Values { get; init; }
   public ImmutableArray<string> Ids { get; init; }
   public bool IsError { get; }
+  public int Count { get; init; }
   public required DiagnosticCode Code { get; init; }
   public required Severity Severity { get; init; }
   public required string Message { get; init; }
@@ -228,11 +229,8 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
   public override int GetHashCode()
   public override string ToString()
   public static Diagnostic Error(DiagnosticCode code, string message)
-  public static Diagnostic FromException(Exception exception)
   public static Diagnostic Warning(DiagnosticCode code, string message)
-  public static bool IsKernelArgumentError(Exception exception)
-  public static bool IsKernelBug(Exception exception)
-  public static bool IsKernelFailure(Exception exception)
+  public static Whose Whose(Exception exception)
 public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
   public DiagnosticCode(string value)
   public static DiagnosticCode Canceled { get; }
@@ -1657,6 +1655,10 @@ public readonly struct Kerf.Result
   public static Result Failure(Diagnostic error, ImmutableArray<Diagnostic> warnings = default)
   public static Result Failure(ImmutableArray<Diagnostic> diagnostics)
   public static Result Success(ImmutableArray<Diagnostic> warnings = default)
+public abstract class Kerf.ResultFailureException : InvalidOperationException, ISerializable
+  protected ResultFailureException(string message, ImmutableArray<Diagnostic> diagnostics, Exception? innerException)
+  public Diagnostic Error { get; }
+  public ImmutableArray<Diagnostic> Diagnostics { get; }
 public enum Kerf.Severity
   Warning = 0
   Error = 1
@@ -1694,6 +1696,10 @@ public readonly struct Kerf.Topology.Placement : IEquatable<Placement>, IGeometr
   public static Transform3D op_Explicit(in Placement location)
   public static bool op_Equality(in Placement left, in Placement right)
   public static bool op_Inequality(in Placement left, in Placement right)
+public enum Kerf.Whose
+  NotKerfs = 0
+  Refusal = 1
+  Bug = 2
 
 assembly Kerf.Kernel.ModelingAlgorithms
 public static class Kerf.Booleans.BooleanChecks
@@ -2703,6 +2709,7 @@ public static class Kerf.Measurement.MeasureOperations
   public static ShapeBox CheckedBounds<TShape>(this TShape shape, bool optimal = true, bool useTriangulation = false) where TShape : struct, IShape<TShape>
   public static double? LengthAlong(this Edge edge, Vertex from, Point3D point)
 public static class Kerf.Measurement.MeasurementDiagnostics
+  public static DiagnosticCode AccuracyUnchecked { get; }
   public static DiagnosticCode AccuracyUnconfirmed { get; }
   public static DiagnosticCode BoxFallback { get; }
   public static DiagnosticCode BoxMeasured { get; }

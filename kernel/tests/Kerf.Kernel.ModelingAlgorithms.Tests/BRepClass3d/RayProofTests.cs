@@ -182,7 +182,7 @@ public class RayProofTests
             Assert.True(classifier.Rejected());
             Assert.Equal(Containment.Unknown, plate.ClassifyPoint(new Point3D(0, 2.59, -3.84)).Value);
             Assert.Equal(MeasurementDiagnostics.ClassificationUnknown,
-                Diagnostic.FromException(Assert.ThrowsAny<ArithmeticException>(() => classifier.State())).Code);
+                Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(Assert.ThrowsAny<ArithmeticException>(() => classifier.State())).Code);
             // IsOnFace's undecided point is a failed result with the code, not a throw
             Result<bool> onFace = plate.IsOnFace(new Point3D(0, 2.59, -3.84));
             Assert.True(onFace.IsFailure);
@@ -285,7 +285,7 @@ public class RayProofTests
         {
             Assert.Equal(Containment.Unknown, new SolidClassifier(plate, point, 1e-6).StateOrUnknown());
             var e = Assert.ThrowsAny<ArithmeticException>(() => new SolidClassifier(plate, point, 1e-6).State());
-            Assert.Equal(MeasurementDiagnostics.ClassificationUnknown, Diagnostic.FromException(e).Code);
+            Assert.Equal(MeasurementDiagnostics.ClassificationUnknown, Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(e).Code);
             Assert.Contains("took more than", e.Message, StringComparison.Ordinal);
             var distance = Vertex.VertexAt(point).Distance(plate.AllSolids().Single(), new DistanceOptions { Parallel = false });
             Assert.False(distance.IsSuccess);

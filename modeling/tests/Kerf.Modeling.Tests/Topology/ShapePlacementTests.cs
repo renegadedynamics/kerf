@@ -162,7 +162,7 @@ public class ShapePlacementTests
                 Assert.True(child.Placement == source.Placement, name);
             }
             // the copy's compound was rebuilt from its children at its location
-            Assert.Equal(Rounded(MakeAssembly(Check.LocationOf(relocated)).Bounds().Maximum), Rounded(relocated.Bounds().Maximum));
+            Assert.Equal(Rounded(MakeAssembly(Check.LocationOf(relocated)).Bounds().Value.Maximum), Rounded(relocated.Bounds().Value.Maximum));
         }
     }
 }

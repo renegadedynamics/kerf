@@ -10,7 +10,7 @@ using Ops = Kerf.Modeling.Operations;
 /// The kernel's decision 2798 at the modelling layer (the owner's ruling of 6 December 2026): where a part's box asked falls
 /// back, it is measured from a fine mesh, a size to within a stated tolerance; <c>Operations.BoundingBox</c> builds it with
 /// the note <c>measurement.box-measured</c> on its result, and refuses where only an enclosure or no finite box remains;
-/// <c>Bounds()</c> gives it, raising the note; the meshing defaults take it, saying so.
+/// <c>Bounds()</c> gives it, with the note on its result (decision 60006); the meshing defaults take it, saying so.
 /// </summary>
 public class MeasuredBoundsTests
 {
@@ -52,7 +52,7 @@ public class MeasuredBoundsTests
 
         // The solid is the measured box: 1.414 by 1.414 by 0.2915 to within its tolerance, where the enclosure was 2.58 by
         // 2.58 by 2.29
-        BoundingBox solid = built.Value.Bounds(optimal: false);
+        BoundingBox solid = built.Value.Bounds(optimal: false).Value;
         BoundingBox measured = box.Box;
         Assert.Equal(measured.Size.X, solid.Size.X, 6);
         Assert.Equal(measured.Size.Y, solid.Size.Y, 6);
@@ -107,17 +107,20 @@ public class MeasuredBoundsTests
         Assert.Equal(2, built.Value.Solids().Count);
     }
 
-    // Bounds() gives the measured box, a size, and raises its note each time it is asked
+    // Bounds() gives the measured box, a size, with its note each time it is asked: on its result (decision 60006), and
+    // raised into the step the layer reads it in
     [Fact]
-    public void Bounds_gives_the_measured_box_and_raises_its_note()
+    public void Bounds_gives_the_measured_box_and_its_note()
     {
         Shape face = ApexOnItsEdge();
         for (int read = 0; read < 2; read++)
         {
-            using var warnings = Warnings.Capture();
-            BoundingBox bounds = face.BoxWithWarnings();
-            Assert.Equal(face.CheckedBox().Box, bounds);
-            Assert.Equal(Measured, Assert.Single(warnings.Diagnostics).Code.Value);
+            Result<BoundingBox> bounds = new Sketch(face).Bounds();
+            Assert.Equal(face.CheckedBox().Box, bounds.Value);
+            Assert.Equal(Measured, Assert.Single(bounds.Diagnostics).Code.Value);
+            using var warnings = WarningLog.Open();
+            Assert.Equal(bounds.Value, face.BoxWithWarnings());
+            Assert.Equal(Measured, Assert.Single(warnings.Raised).Code.Value);
         }
     }
 
@@ -126,12 +129,18 @@ public class MeasuredBoundsTests
     public void The_default_tolerances_take_the_measured_box_and_say_so()
     {
         Shape face = ApexOnItsEdge();
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         MeshOptions tolerances = MeshOptions.For(face);
-        Diagnostic said = Assert.Single(warnings.Diagnostics);
+        Diagnostic said = Assert.Single(warnings.Raised);
         Assert.Equal("mesh.deflection-estimated", said.Code.Value);
         Assert.Contains("measured from a mesh", said.Message, StringComparison.Ordinal);
         Assert.Equal(face.CheckedBox().Box.Diagonal * 0.1 / 100, tolerances.LinearDeflection!.Value, 15);
         Assert.True(face.Triangulate().TriangleCount > 0);
+        // Asked alone, with no step to carry the estimate's warning, the tolerances are a failure saying it (decision 60001)
+        warnings.Dispose();
+        var thrown = Assert.Throws<ModelingException>(() => MeshOptions.For(face));
+        Assert.Equal("mesh.deflection-estimated", thrown.Error.Code.Value);
+        // A mesh made with them carries it
+        Assert.Contains(face.Triangulate().Warnings, d => d.Code.Value == "mesh.deflection-estimated");
     }
 }

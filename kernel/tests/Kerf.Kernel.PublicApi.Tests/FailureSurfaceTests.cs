@@ -317,7 +317,7 @@ public class FailureSurfaceTests
             });
             // The kernel's refusals of an argument are types of its own, which a caller knows by .NET's types they derive from
             if (!call.Wait(TimeSpan.FromSeconds(20)) || thrown is null || thrown.GetType().IsVisible
-                || (Diagnostic.IsKernelArgumentError(thrown) && thrown.GetType().BaseType!.IsVisible))
+                || (KernelAssert.IsKernelArgumentError(thrown) && thrown.GetType().BaseType!.IsVisible))
                 return;
             escapes.TryAdd($"{method.DeclaringType!.FullName}.{method.Name}({string.Join(", ", method.GetParameters().Select(p => p.ParameterType.Name))})",
                            $"{thrown.GetType().Name}: {thrown.Message}");

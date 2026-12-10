@@ -26,13 +26,13 @@ public class OffsetCheckTests
     {
         var cone = global::Kerf.Construction.Primitives.Cone(5, 0, 12).Value.Shape;
 
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         var offset = cone.Offset3D(null, distance);
 
         Assert.Equal(volume, 100 * Math.PI * Math.Pow(1 + 0.3 * distance, 3), 0.001);
         Assert.Single(offset.Solids());
         Assert.Equal(volume, offset.AsShape().IntegrateVolume(Measured).Value, 0.001);
-        Assert.Contains(warnings.Messages, m => m.StartsWith("Made with mitred joins", StringComparison.Ordinal));
+        Assert.Contains(warnings.Raised.Select(d => d.Message), m => m.StartsWith("Made with mitred joins", StringComparison.Ordinal));
     }
 
     // Operations.Offset, Bento's way in, carries the kernel's warning with its code
@@ -58,9 +58,14 @@ public class OffsetCheckTests
         double h = 12 + 13 * thickness / 5;
         Assert.Equal(volume, 100 * Math.PI - Math.PI * 25.0 / 144 * h * h * h / 3, 0.001);
 
+        // The kernel shape's shorthands have nowhere to carry the warning that mitres were used: asked alone they throw it,
+        // in a step it is the step's (decision 60002)
+        Assert.Contains("mitred joins", Assert.Throws<ModelingException>(() => cone.Hollow(cone.Faces().Where(GeometryKind.Plane), thickness)).Message);
+        using var step = WarningLog.Open();
         foreach (var made in new[] { cone.Hollow(cone.Faces().Where(GeometryKind.Plane), thickness),
                                      cone.Offset3D(cone.Faces().Where(GeometryKind.Plane), thickness) })
             Assert.Equal(volume, made.AsShape().IntegrateVolume(Measured).Value, 0.001);
+        Assert.All(step.Raised, w => Assert.Contains("mitred joins", w.Message));
     }
 
     // The inverted cone (its reference radius at its apex) inwards with either join: before, a shape of no volume, or one of
@@ -76,6 +81,8 @@ public class OffsetCheckTests
         var cone = global::Kerf.Construction.Primitives.Cone(0, 5, 12).Value.Shape;
         var top = cone.Faces().Where(GeometryKind.Plane);
         static double Cone(double h) => Math.PI * 25.0 / 144 * h * h * h / 3;
+        // With round joins asked, mitres may be used where the round ones fail, warned of: the step carries it
+        using var step = WarningLog.Open();
 
         Assert.Equal(Cone(12 + 3.6 * distance), cone.Offset3D(null, distance, kind: kind).AsShape().IntegrateVolume(Measured).Value, 1e-6);
         Assert.Equal(Cone(12) - Cone(12 + 2.6 * distance), cone.Hollow(top, distance, kind: kind).AsShape().IntegrateVolume(Measured).Value, 1e-6);
@@ -107,12 +114,12 @@ public class OffsetCheckTests
     {
         foreach (var cone in new[] { global::Kerf.Construction.Primitives.Cone(5, 0, 12).Value.Shape, global::Kerf.Construction.Primitives.Cone(0, 5, 12).Value.Shape })
         {
-            using var warnings = Warnings.Capture();
+            using var warnings = WarningLog.Open();
             var offset = cone.Offset3D(null, distance);
 
             Assert.Equal(volume, offset.AsShape().IntegrateVolume(Measured).Value, 0.01);
             Assert.Equal(volume - 100 * Math.PI, cone.Hollow([], distance).AsShape().IntegrateVolume(Measured).Value, 0.01);
-            Assert.Empty(warnings.Messages);
+            Assert.Empty(warnings.Raised.Select(d => d.Message));
         }
     }
 }

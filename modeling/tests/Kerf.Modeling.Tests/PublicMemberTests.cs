@@ -177,7 +177,7 @@ public class PublicMemberTests
         Assert.Equal([1.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], new GeneralTransform3D().TransposedList());
         Assert.True(new MeshOptions { LinearDeflection = 0.1, AngularDeflection = Angle.FromRadians(0.2) } with { IsRelative = true, LinearDeflection = 0.3, AngularDeflection = Angle.FromRadians(0.4) } is { IsRelative: true, LinearDeflection: 0.3, AngularDeflection: { Radians: 0.4 } });
 
-        BoundingBox box = new Box(2, 2, 2).Bounds();
+        BoundingBox box = new Box(2, 2, 2).Bounds().Value;
         Assert.Equal(1, box.Maximum.X, 9);
 
         var selector = new Selector(ShapeKind.Face, [new Selector.ParallelTo(Axis3D.XAxis)]);
@@ -228,7 +228,7 @@ public class PublicMemberTests
         Assert.Equal(4 * 4.5, Extrude([square], Until.Next, target).Value.Volume, 3);
 
         var curve = new Curve([global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(3, 0, 0)).Value]);
-        Assert.Equal(-3, Mirror(curve, Frame3D.YZ).Bounds().Minimum.X, 6);
+        Assert.Equal(-3, Mirror(curve, Frame3D.YZ).Bounds().Value.Minimum.X, 6);
         Assert.Equal(2, Len(Split(curve, Frame3D.XZ.Offset(10), Keep.Bottom).Value), 6);
         Assert.True(Offset(curve, 1, new ModelOffsetOptions { Closed = false }).IsSuccess);
 
@@ -318,11 +318,11 @@ public class PublicMemberTests
             var box = new Box(2, 2, 2);
             string stl = Path.Combine(folder, "box.stl");
             Assert.True(Exporters3D.ExportStl(box, stl).IsSuccess);
-            Assert.Equal(2, Importers.ImportStl(stl).Value.Bounds().Size.X, 6);
+            Assert.Equal(2, Importers.ImportStl(stl).Value.Bounds().Value.Size.X, 6);
 
             string gltf = Path.Combine(folder, "box.glb");
             Assert.True(Exporters3D.ExportGltf(box, gltf, new GltfWriteOptions { Binary = true }).IsSuccess);
-            Assert.Equal(2, Importers.ImportGltf(gltf).Value.Bounds().Size.X, 6);
+            Assert.Equal(2, Importers.ImportGltf(gltf).Value.Bounds().Value.Size.X, 6);
 
             string threeMf = Path.Combine(folder, "box.3mf");
             Assert.True(Exporters3D.ExportThreeMf(box, threeMf).IsSuccess);

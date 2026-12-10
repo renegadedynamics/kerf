@@ -34,9 +34,7 @@ public class MeshVolumeWarningTests(ITestOutputHelper output)
     public void The_thin_loft_triangulated_at_the_defaults_warns()
     {
         // At the layer's default, a thousandth of the diagonal (0.22 here), the mesh is 12.8% short
-        using var warnings = Warnings.Capture();
-        ThinLoft().Triangulate();
-        var raised = Assert.Single(warnings.Diagnostics, w => w.Code.Value == Code);
+        var raised = Assert.Single(ThinLoft().Triangulate().Warnings, w => w.Code.Value == Code);
         Assert.Contains("% less volume than the solid", raised.Message);
         Assert.Contains("Mesh it with a finer deflection", raised.Message);
     }
@@ -44,9 +42,7 @@ public class MeshVolumeWarningTests(ITestOutputHelper output)
     [Fact]
     public void The_thin_loft_tessellated_coarsely_warns()
     {
-        using var warnings = Warnings.Capture();
-        ThinLoft().Tessellate(0.15, Angle.FromRadians(0.5));
-        Assert.Single(warnings.Diagnostics, w => w.Code.Value == Code);
+        Assert.Single(ThinLoft().Tessellate(0.15, Angle.FromRadians(0.5)).Diagnostics, w => w.Code.Value == Code);
     }
 
     public static TheoryData<string> Exporters => ["stl", "glb", "3mf"];
@@ -127,12 +123,8 @@ public class MeshVolumeWarningTests(ITestOutputHelper output)
         var warned = new List<string>();
         foreach (var (name, part) in Ordinary())
         {
-            using (var warnings = Warnings.Capture())
-            {
-                part.Triangulate();
-                if (warnings.Diagnostics.Where(w => w.Code.Value == Code).Select(w => w.Message).FirstOrDefault() is { } message)
-                    warned.Add($"{name} (Triangulate): {message}");
-            }
+            if (part.Triangulate().Warnings.Where(w => w.Code.Value == Code).Select(w => w.Message).FirstOrDefault() is { } message)
+                warned.Add($"{name} (Triangulate): {message}");
 
             Result written = Exporters3D.ExportStl(part, new MemoryStream());
             if (written.Diagnostics.Where(d => d.Code.Value == Code).Select(d => d.Message).FirstOrDefault() is { } said)

@@ -13,6 +13,18 @@ public static class MeasurementDiagnostics
     /// </summary>
     public static DiagnosticCode AccuracyUnconfirmed { get; } = new("measurement.accuracy-unconfirmed");
 
+    /// <summary>
+    /// The code of the warning an area, volume or centre asked for with <c>MassOptions.Tolerance</c> 0, or 1 or more, carries
+    /// where a face was measured by OCCT's fixed Gauss points, unchecked, and isn't a plane, cylinder, cone, sphere or torus,
+    /// or is bounded by a B-spline or Bézier edge: <c>measurement.accuracy-unchecked</c> (decisions 61004, 61006). Such a
+    /// figure can be several per cent out (more than 20% where a spline has a short span); the figure is given as it is, with
+    /// the values <c>faces</c> (how many such faces) and <c>tolerance</c> (the tolerance asked), and the faces. A tolerance
+    /// from 0.01 up and below 1 carries it too, on any face but a plane bounded by lines: the finer pass that confirms the
+    /// face is OCCT's fixed points as well, and two such passes can agree far from the integral (decision 61006). A tolerance
+    /// above 0 and below 0.01 gives a figure confirmed adaptively.
+    /// </summary>
+    public static DiagnosticCode AccuracyUnchecked { get; } = new("measurement.accuracy-unchecked");
+
     /// <summary>The code of the warning: <c>measurement.box-fallback</c>.</summary>
     public static DiagnosticCode BoxFallback { get; } = new("measurement.box-fallback");
 
