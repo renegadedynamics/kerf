@@ -167,6 +167,36 @@ public class FilletTests
         Assert.Equal(new DiagnosticCode("fillet.connection-error"), twice.Error!.Code);
     }
 
+    // Decision 66011: a half disc's arc and diameter meet at both their ends. OCCT's chamfer of a pair of edges takes the
+    // first end of the first edge they share, so the corner asked by its vertex was chamfered at the other end
+    [Theory]
+    [InlineData(5.0)]
+    [InlineData(-5.0)]
+    public void On_a_face_of_two_corners_a_2D_chamfer_is_at_the_corner_asked(double x)
+    {
+        Edge arc = Edge.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value;
+        Edge diameter = Edge.Line(new Point3D(-5, 0, 0), new Point3D(5, 0, 0)).Value;
+        Face face = Face.FromWire(Wire.FromEdges([arc, diameter]).Value).Value;
+        Point3D asked = new(x, 0, 0), other = new(-x, 0, 0);
+        Vertex corner = face.AllVertices().First(v => v.Point.IsNear(asked, 1e-9));
+        Edge line = face.AllEdges().First(static e => e.Bounds(optimal: false).Value.Maximum.Y < 1e-6);
+        Edge round = face.AllEdges().First(static e => e.Bounds(optimal: false).Value.Maximum.Y > 1);
+
+        void AtTheCorner(Result<ShapeWithHistory<Face>> made, double alongLine)
+        {
+            Point3D[] points = [.. made.Value.Shape.AllVertices().Select(static v => v.Point)];
+            Assert.Contains(points, p => p.IsNear(other, 1e-9));
+            Assert.DoesNotContain(points, p => p.IsNear(asked, 1e-6));
+            Assert.Contains(points, p => Math.Abs(p.Y) < 1e-9 && Math.Abs(p.DistanceTo(asked) - alongLine) < 1e-9);
+        }
+
+        AtTheCorner(face.Chamfer2D([corner], 1), 1);
+        AtTheCorner(face.Chamfer2D([(corner, line)], 1, 0.5), 1);
+        AtTheCorner(face.Chamfer2D([(corner, round)], 0.5, 1), 1);
+        // A pair of edges meeting at both ends doesn't say which corner is meant
+        Assert.Contains("meet at both their ends", Assert.ThrowsAny<ArgumentException>(() => face.Chamfer2D([(line, round)], 1)).Message);
+    }
+
     // K-39: each failure of a 2D fillet or chamfer a caller can meet has its own code, says what was asked and why it
     // can't be done, and names the corner by where it is: never OCCT's status name or a shape's text ("VERTEX REVERSED")
     private static void SaysWhy(Result<ShapeWithHistory<Face>> made, string code, string message)

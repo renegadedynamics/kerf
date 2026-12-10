@@ -1654,6 +1654,7 @@ public enum Kerf.Modeling.TaperCorners
   Rounded = 1
 public class Kerf.Modeling.Text : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public Text(string text, double fontSize, ModelTextOptions? options = default)
+  public IShape1D? Path { get; }
   public ModelTextOptions Options { get; }
   public double FontSize { get; }
   public string Content { get; }

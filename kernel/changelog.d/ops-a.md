@@ -9,3 +9,10 @@
 - **Fixed: the tight-corner check of a chamfer by an angle takes the faces' angle** (decision 66002). It took the other
   side as `distance·tan(angle)`, right only where the faces are square; elsewhere it is the law of sines with the
   faces' opening, and an angle that can't close isn't collapsed but left to the chamfer to refuse.
+- **Fixed: a 2D chamfer is made at the corner asked** (decision 66011). Where a face's two edges meet at both their
+  ends (an arc and its chord), `Face.Chamfer2D(vertices, …)` chamfered whichever end OCCT's builder found first, not
+  always the vertex given. It now chamfers the vertex given.
+- **Added: `Face.Chamfer2D(IEnumerable<(Vertex Corner, Edge First)>, distance, secondDistance?)`** (decision 66011): a
+  corner by its vertex and the edge the first distance runs along.
+- **Breaking: `Face.Chamfer2D` by pairs of edges refuses a pair that meets at both ends** (decision 66011) with
+  `ArgumentException`, as which corner is meant isn't known; give the corner's vertex with the form above.

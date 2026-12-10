@@ -15,6 +15,9 @@
   on a circular segment's corner gave 52.77° by the tangent). **Results change at corners that aren't right angles**;
   at right-angled corners they are the same, bit for bit. Corners of different angles are chamfered one group after
   another.
+- **Fixed: a 2D chamfer is made at the corner asked** (decision 66011). On a face whose two edges meet at both ends
+  (a circular segment), `Chamfer` of a `Sketch`'s or `Curve`'s vertex chamfered the other corner, silently, by one
+  distance, two distances or an angle alike. It now chamfers the vertex given. The 2D fillet was right already.
 - **Breaking: a 2D chamfer by an angle from a curved edge is refused** (decision 66002): an angle from a curve is no one
   direction, so `Chamfer(sketch, vertices, distance, angle, reference)` fails with `modeling.no-solution` where a
   corner's reference edge (by default its first) is curved, saying to give two distances there. Before, it was built at
@@ -76,7 +79,9 @@
   is Kerf's own Liberation Sans on every machine now, even where another copy is installed, so its shape changes where
   Arial was installed (Windows, macOS), and is the same everywhere. Name
   `Font = "Arial"` for the old look. `Text.Options` holds the options as used, in place of `FontName`, `FontPath`,
-  `FontStyle`, `TextAlign`, `Align`, `TextPath`, `PositionOnPath` and `SingleLineWidth`.
+  `FontStyle`, `TextAlign`, `Align`, `TextPath`, `PositionOnPath` and `SingleLineWidth`. `Text.Path` is the path where
+  the text is now, turned by its rotation and moved, located and mirrored with it, as `Polygon.Points` are (decisions
+  67007, 67008); `Options.Path` is the path as given, so the options make the same text again.
 - **Breaking: `ExportDxf` takes a `DxfWriteOptions`** (decision 66008); its `DefaultLayer` is a `DxfLayer`, and one not
   named `"0"` is refused.
 - **Breaking: `Wedge` takes its top face's corners as `(X, Z)` pairs** (decision 66009), `TopMinimum` and `TopMaximum`,

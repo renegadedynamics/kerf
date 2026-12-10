@@ -52,19 +52,83 @@ public class ChamferAngle2DTests
     // it, as the kernel measures it. Before, it was the straight triangle's side by the arc's tangent: 40° asked on this
     // circular segment's corner gave 52.77°, 50° gave 128.99°, and 60°, which exists, was refused
     [Theory]
-    [InlineData(20.0)]
-    [InlineData(40.0)]
-    [InlineData(50.0)]
-    [InlineData(60.0)]
-    public void At_a_corner_of_a_line_and_a_convex_arc_the_chamfer_is_at_the_angle_from_the_line(double degrees)
+    [InlineData(-4.0, 20.0)]
+    [InlineData(-4.0, 40.0)]
+    [InlineData(-4.0, 50.0)]
+    [InlineData(-4.0, 60.0)]
+    [InlineData(4.0, 20.0)]
+    [InlineData(4.0, 40.0)]
+    [InlineData(4.0, 50.0)]
+    [InlineData(4.0, 60.0)]
+    public void At_a_corner_of_a_line_and_a_convex_arc_the_chamfer_is_at_the_angle_from_the_line(double cornerX, double degrees) =>
+        AtTheAngle(Segment(), new Point3D(cornerX, -3, 0), Point3D.Origin, degrees);
+
+    // A major segment of a circle of radius 5 about the origin: the chord y = -3 meets the arc at 126.87° by its tangent.
+    // Its arc and chord meet at both their ends, its only two corners
+    private static Sketch Segment() => FillOutline(new IShape[]
     {
-        // A major segment of a circle of radius 5 about the origin: the chord y = -3 meets the arc at 126.87° by its tangent
-        Sketch segment = FillOutline(new IShape[]
+        new ThreePointArc(new Point3D(4, -3, 0), new Point3D(0, 5, 0), new Point3D(-4, -3, 0)),
+        new Line(new Point3D(-4, -3, 0), new Point3D(4, -3, 0)),
+    }).Value;
+
+    // Decision 66011: an arc and its chord meet at both ends, and a corner handed down as the pair of them was chamfered at
+    // whichever end the kernel found first: asked at (4, -3), the chamfer was at (-4, -3), by every form. Each form now
+    // chamfers the corner asked, measured from it, and leaves the other corner as it was
+    [Theory]
+    [InlineData(-4.0, "one distance")]
+    [InlineData(4.0, "one distance")]
+    [InlineData(-4.0, "two distances")]
+    [InlineData(4.0, "two distances")]
+    [InlineData(-4.0, "two distances from the arc")]
+    [InlineData(4.0, "two distances from the arc")]
+    [InlineData(-4.0, "an angle")]
+    [InlineData(4.0, "an angle")]
+    public void On_a_face_of_two_corners_the_chamfer_is_at_the_corner_asked(double cornerX, string form)
+    {
+        Sketch segment = Segment();
+        Point3D cornerAt = new(cornerX, -3, 0), otherAt = new(-cornerX, -3, 0);
+        Vertex vertex = segment.Vertices().Single(v => v.Center().DistanceTo(cornerAt) < 1e-9);
+        Edge chord = segment.Edges().Single(e => e.GeomType == GeometryKind.Line);
+        Edge arc = segment.Edges().Single(e => e.GeomType == GeometryKind.Circle);
+        // Along the chord, and along the arc (an arc length: its chord from the corner is 2·5·sin(length / 10))
+        var (made, alongChord, alongArc) = form switch
         {
-            new ThreePointArc(new Point3D(4, -3, 0), new Point3D(0, 5, 0), new Point3D(-4, -3, 0)),
-            new Line(new Point3D(-4, -3, 0), new Point3D(4, -3, 0)),
-        }).Value;
-        AtTheAngle(segment, new Point3D(-4, -3, 0), Point3D.Origin, degrees);
+            "one distance" => (Chamfer(segment, [vertex], 1), 1.0, 1.0),
+            "two distances" => (Chamfer(segment, [vertex], 1, 0.5, chord), 1.0, 0.5),
+            "two distances from the arc" => (Chamfer(segment, [vertex], 0.5, 1, arc), 1.0, 0.5),
+            _ => (Chamfer(segment, [vertex], 1, Angle.FromDegrees(60), chord), 1.0, double.NaN),
+        };
+        Sketch chamfered = made.Value;
+        Assert.True(chamfered.IsValid);
+        var corners = chamfered.Vertices().Select(v => v.Center()).ToList();
+        Assert.Contains(corners, p => p.DistanceTo(otherAt) < 1e-9);
+        Assert.DoesNotContain(corners, p => p.DistanceTo(cornerAt) < 1e-6);
+        Edge cut = chamfered.Edges().Single(e => e.GeomType == GeometryKind.Line && Math.Abs(e.Vertices()[0].Center().Y + 3) + Math.Abs(e.Vertices()[1].Center().Y + 3) > 1e-9);
+        var ends = cut.Vertices().Select(v => v.Center()).ToList();
+        Point3D onChord = ends.Single(p => Math.Abs(p.Y + 3) < 1e-9), onArc = ends.Single(p => Math.Abs(p.Y + 3) >= 1e-9);
+        Assert.Equal(alongChord, cornerAt.DistanceTo(onChord), 9);
+        Assert.Equal(5, onArc.DistanceTo(Point3D.Origin), 9);
+        if (double.IsNaN(alongArc))
+            Assert.Equal(60, (cornerAt - onChord).AngleTo(onArc - onChord).Degrees, 9);
+        else
+            Assert.Equal(2 * 5 * Math.Sin(alongArc / 10), cornerAt.DistanceTo(onArc), 9);
+    }
+
+    // The 2D fillet takes its corner by vertex: it was at the corner asked already, and still is
+    [Theory]
+    [InlineData(-4.0)]
+    [InlineData(4.0)]
+    public void On_a_face_of_two_corners_the_fillet_is_at_the_corner_asked(double cornerX)
+    {
+        Sketch segment = Segment();
+        Point3D cornerAt = new(cornerX, -3, 0), otherAt = new(-cornerX, -3, 0);
+        Vertex vertex = segment.Vertices().Single(v => v.Center().DistanceTo(cornerAt) < 1e-9);
+        Sketch filleted = Fillet(segment, [vertex], 0.5).Value;
+        var corners = filleted.Vertices().Select(v => v.Center()).ToList();
+        Assert.Contains(corners, p => p.DistanceTo(otherAt) < 1e-9);
+        Assert.DoesNotContain(corners, p => p.DistanceTo(cornerAt) < 1e-6);
+        Edge round = filleted.Edges().Single(e => e.GeomType == GeometryKind.Circle && Math.Abs(e.ArcCenter!.Value.DistanceTo(e.PositionAt(0)) - 0.5) < 1e-9);
+        Assert.True(round.ArcCenter!.Value.DistanceTo(cornerAt) < 1.5, $"{round.ArcCenter}");
     }
 
     // An arc bulging into the face: a square's top side bowed down, the circle of radius 5 about (0, 8)

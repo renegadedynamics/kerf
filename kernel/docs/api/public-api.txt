@@ -2265,6 +2265,7 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode WalkingFailed { get; }
 public static class Kerf.Fillets.FilletOperations
   public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<(Edge First, Edge Second)> corners, double distance, double? secondDistance = default, bool checkResult = true)
+  public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<(Vertex Corner, Edge First)> corners, double distance, double? secondDistance = default, bool checkResult = true)
   public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<Vertex> vertices, double distance, double? secondDistance = default, bool checkResult = true)
   public static Result<ShapeWithHistory<Face>> Fillet2D(this Face face, IEnumerable<Vertex> vertices, double radius, bool checkResult = true)
   public static Result<ShapeWithHistory<Shape>> Chamfer<TShape>(this TShape shape, IEnumerable<Edge> edges, double distance, ChamferOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>

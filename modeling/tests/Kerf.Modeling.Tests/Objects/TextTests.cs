@@ -114,6 +114,31 @@ public sealed class TextTests : IDisposable
         Assert.Equal(4, new Text("test", 10, new ModelTextOptions { Align = new Alignment(Align.Maximum, Align.Maximum), Path = arc }).Faces().Count);
     }
 
+    // Text.Path is where the glyphs are: turned with the text from the start (decision 67008) and moved with it (67007);
+    // Options.Path stays the path as given
+    [Fact]
+    public void A_texts_path_is_where_its_glyphs_are()
+    {
+        var line = new Line(new Point3D(10, 0, 0), new Point3D(40, 6, 0));
+        var straight = new Text("Kerf", 5, new ModelTextOptions { Path = line, PositionOnPath = 0.4 });
+        Assert.Same(straight.Options.Path, straight.Path);
+        Assert.Null(new Text("Kerf", 5).Path);
+
+        var turned = new Text("Kerf", 5, new ModelTextOptions { Path = line, PositionOnPath = 0.4, Rotation = Angle.FromDegrees(25) });
+        Assert.Same(line, turned.Options.Path);
+        var moved = (Text)turned.Moved(Placement.Translation(3, -2, 5) * Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(35)));
+        var texts = new[] { straight, turned, moved };
+        var far = new List<string>();
+        for (int i = 0; i < texts.Length; i++)
+        {
+            var path = texts[i].Path!.AsShape();
+            far.AddRange(texts[i].Faces().Select((glyph, g) => (g, d: glyph.AsShape().DistanceTo(path))).Where(x => x.d > 0.5).Select(x => $"text {i} glyph {x.g}: {x.d}"));
+        }
+        Assert.Empty(far);
+        // The path as given is far from the turned glyphs
+        Assert.Contains(turned.Faces(), glyph => glyph.AsShape().DistanceTo(line.Shape) > 2);
+    }
+
     [Fact]
     public void Text_is_build123ds()
     {

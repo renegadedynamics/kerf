@@ -4458,6 +4458,7 @@ Kerf.Modeling.Text.Content		txt	member	b123d name-map.md; was Kerf.Modeling.Text
 Kerf.Modeling.Text.FontSize		font_size	member	b123d name-map.md
 Kerf.Modeling.Text.Make		Text	member	decision 52001: the object's own Make; was Operations.MakeText
 Kerf.Modeling.Text.Options			member	OPS-A (66007): the options as used; replaces FontName, FontPath, FontStyle, TextAlign, Align, TextPath, PositionOnPath, SingleLineWidth
+Kerf.Modeling.Text.Path		text_path	member	OPS-A: the path where the text is now, turned and moved with it (67007, 67008); ModelTextOptions.Path is as given
 Kerf.Modeling.ThreePointArc			type	
 Kerf.Modeling.ThreePointArc.Make		ThreePointArc	member	decision 52001: the object's own Make; was Operations.MakeThreePointArc
 Kerf.Modeling.Torus			type	

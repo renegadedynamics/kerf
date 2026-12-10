@@ -58,11 +58,10 @@ public class PositionsStayTrueTests(ITestOutputHelper output)
         new ConstrainedArcs(new CenterArc(P(0, 0), 3, Angle.FromDegrees(0), Angle.FromDegrees(180)).Edge, new Line(P(-5, -1), P(5, -1)).Edge, 1.0),
         new ConstrainedLines(new CenterArc(P(0, 0), 3, Angle.FromDegrees(0), Angle.FromDegrees(180)).Edge, P(6, 6)),
         new Airfoil("2412"),
+        new Wedge(4, 3, 2, (1, 0.5), (3, 1.5)),
+        new Text("Kerf", 5, new ModelTextOptions { Path = new CenterArc(P(0, 0), 20, Angle.FromDegrees(30), Angle.FromDegrees(120)), PositionOnPath = 0.1, Rotation = Angle.FromDegrees(25) }),
+        new Text("Kerf", 5),
     ];
-
-    // Made with constructors OPS-A changes in 0.11.0 (Text's options, Wedge's top), so they are added beside its change:
-    // Text's TextPath reads the transformation since built as these do; Wedge keeps no position
-    private static readonly HashSet<Type> LeftToOpsA = [typeof(Text), typeof(Wedge)];
 
     private sealed record Move(string Name, Func<ModelShape, ModelShape> Apply, Func<ModelShape, Transform3D> Transformation);
 
@@ -98,7 +97,7 @@ public class PositionsStayTrueTests(ITestOutputHelper output)
     {
         var sampled = Samples().Select(s => s.GetType()).ToHashSet();
         var missing = typeof(ModelShape).Assembly.GetTypes()
-            .Where(t => t.IsPublic && !t.IsAbstract && typeof(ModelShape).IsAssignableFrom(t) && !sampled.Contains(t) && !LeftToOpsA.Contains(t))
+            .Where(t => t.IsPublic && !t.IsAbstract && typeof(ModelShape).IsAssignableFrom(t) && !sampled.Contains(t))
             .Select(t => t.Name).ToList();
         Assert.Empty(missing);
     }
@@ -137,7 +136,7 @@ public class PositionsStayTrueTests(ITestOutputHelper output)
         // The properties the plan names are among those checked
         Assert.Superset(new HashSet<string>(["Polygon.Points", "SlotCenterPoint.Point", "SlotCenterPoint.SlotCenter", "TangentRadiusArc.Start", "TangentRadiusArc.Center",
             "TangentRadiusArc.End", "Airfoil.CamberLine", "SlotCurve.Curve", "Triangle.EdgeA", "Triangle.EdgeB", "Triangle.EdgeC", "Triangle.VertexA",
-            "Triangle.VertexB", "Triangle.VertexC"]), positionClasses);
+            "Triangle.VertexB", "Triangle.VertexC", "Text.Path"]), positionClasses);
     }
 
     // Measured from the shape, not from the property's own transformation: what a sketch object keeps is where its shape is,

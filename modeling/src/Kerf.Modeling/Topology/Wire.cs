@@ -196,7 +196,7 @@ public static partial class WireExtensions
                     throw new InvalidOperationException("Can't chamfer empty wire");
                 var unchamfered = TopoUtil.MakeFaceFromWires(self, checkResult: false);
                 var graph = ShapeGraph.Of(unchamfered);
-                var corners = new List<(Edge, Edge)>();
+                var corners = new List<(Vertex, Edge, Edge)>();
                 foreach (var v in vertices)
                 {
                     if (v.IsEmpty)
@@ -205,7 +205,7 @@ public static partial class WireExtensions
                     var pair = ((Edge)list.First(), (Edge)list.Last());
                     var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, pair);
                     if (!edge1.IsEmpty && !edge2.IsEmpty)
-                        corners.Add((edge1, edge2));
+                        corners.Add((v, edge1, edge2));
                 }
                 var built = Chamfers2D.Corners(unchamfered, corners, distance, secondDistance, angle);
                 var chamfered = built.Shape;

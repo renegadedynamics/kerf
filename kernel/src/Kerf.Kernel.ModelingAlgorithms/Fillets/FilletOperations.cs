@@ -166,8 +166,6 @@ public enum ChamferMode
     ConstantThroatWithPenetration,
 }
 
-// TODO(OPS-B): ChamferOptions.Timeout below is OPS-B's (row 24) and EdgeChamfer above OPS-A's; the coordinator merges
-// whichever lane lands second here.
 /// <summary>How a 3D chamfer is built (OCCT's <c>BRepFilletAPI_MakeChamfer</c>).</summary>
 public sealed record ChamferOptions
 {
@@ -996,7 +994,9 @@ public static class FilletOperations
         /// The planar face with the corners between each pair of its edges chamfered: <paramref name="distance"/> along the
         /// first edge of the pair and <paramref name="secondDistance"/> (by default the same) along the second.
         /// </summary>
-        /// <exception cref="ArgumentException">The face is null, or a pair's edges don't meet at a vertex.</exception>
+        /// <exception cref="ArgumentException">The face is null, or a pair's edges don't meet at a vertex, or meet at both
+        /// their ends (an arc and its chord), where which corner is meant isn't known: give it with the form taking each
+        /// corner's vertex (decision 66011).</exception>
         /// <exception cref="ArgumentOutOfRangeException">A distance isn't more than zero.</exception>
         public Result<ShapeWithHistory<Face>> Chamfer2D(IEnumerable<(Edge First, Edge Second)> corners, double distance, double? secondDistance = null, bool checkResult = true) =>
             // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
@@ -1022,6 +1022,52 @@ public static class FilletOperations
             }
             return Planar(face, [.. vertices.Select((v, i) => new Corner2D(v, pairs[i].Item1, pairs[i].Item2))], new Size2D(false, distance, second), checkResult);
         }
+
+        /// <summary>
+        /// The planar face with each corner chamfered: <paramref name="distance"/> along the corner's
+        /// <see cref="ValueTuple{T1, T2}.Item2">First</see> edge, one of the two that meet at it, and
+        /// <paramref name="secondDistance"/> (by default the same) along the other. The corner is named by its vertex, so
+        /// two edges that meet at both their ends (an arc and its chord) are chamfered where asked (decision 66011).
+        /// </summary>
+        /// <exception cref="ArgumentException">The face is null, a corner isn't a vertex between two of the face's edges,
+        /// or its first edge isn't one of them.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A distance isn't more than zero.</exception>
+        public Result<ShapeWithHistory<Face>> Chamfer2D(IEnumerable<(Vertex Corner, Edge First)> corners, double distance, double? secondDistance = null, bool checkResult = true) =>
+            // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+            // failure and a fit kept past its tolerance its warning, never a throw
+            InexactFits.Watched(() => face.Chamfer2DWatched(corners, distance, secondDistance, checkResult));
+
+        private Result<ShapeWithHistory<Face>> Chamfer2DWatched(IEnumerable<(Vertex Corner, Edge First)> corners, double distance, double? secondDistance = null, bool checkResult = true)
+        {
+            KernelArgumentNullException.ThrowIfNull(corners);
+            MakerOutcome.Positive(distance, nameof(distance));
+            double second = secondDistance ?? distance;
+            MakerOutcome.Positive(second, nameof(secondDistance));
+            MakerOutcome.NotNull(face, nameof(face));
+            Face f = face;
+            Corner2D[] asked = [.. corners.Select(c => Ordered(f, c.Corner, c.First))];
+            (Edge, Edge)[] pairs = [.. asked.Select(static c => (c.First, c.Second))];
+            if (ChamfersTooLong(pairs, distance, second) is { } tooLong)
+            {
+                return Result<ShapeWithHistory<Face>>.Failure(tooLong);
+            }
+            if (ChamfersAllButUseUp(pairs, new Size2D(false, distance, second)) is { } sliver)
+            {
+                return Result<ShapeWithHistory<Face>>.Failure(sliver);
+            }
+            return Planar(f, asked, new Size2D(false, distance, second), checkResult);
+        }
+    }
+
+    // A corner by its vertex and first edge: the other edge is the face's other one at the vertex
+    private static Corner2D Ordered(Face face, Vertex corner, Edge first)
+    {
+        MakerOutcome.NotNull(corner, "corners");
+        MakerOutcome.NotNull(first, "corners");
+        (Edge a, Edge b) = EdgesAt(face, corner);
+        return first.IsSame(a) ? new Corner2D(corner, a, b)
+            : first.IsSame(b) ? new Corner2D(corner, b, a)
+            : throw new KernelArgumentException("A corner's first edge isn't one of the two edges that meet at it.", "corners");
     }
 
     // How much of each edge the chamfers take, along it, and how many of them share it
@@ -1571,7 +1617,7 @@ public static class FilletOperations
                 Edge edge;
                 try
                 {
-                    edge = size.Fillet ? maker.AddFillet(c.Vertex, size.Size) : maker.AddChamfer(c.First, c.Second, size.Size, size.Second);
+                    edge = size.Fillet ? maker.AddFillet(c.Vertex, size.Size) : maker.AddChamfer(c.First, c.Second, c.Vertex, size.Size, size.Second);
                 }
                 catch (Exception e) when (IsOcctFailure(e) || IsPortBug(e))
                 {
@@ -1815,15 +1861,22 @@ public static class FilletOperations
     {
         MakerOutcome.NotNull(first, "corners");
         MakerOutcome.NotNull(second, "corners");
+        var shared = new List<Vertex>(2);
         foreach (Vertex v in first.AllVertices())
         {
-            if (second.AllVertices().Any(w => w.IsSame(v)))
+            if (second.AllVertices().Any(w => w.IsSame(v)) && !shared.Any(s => s.IsSame(v)))
             {
-                return v;
+                shared.Add(v);
             }
         }
-
-        throw new KernelArgumentException("A corner's edges don't meet at a vertex.", "corners");
+        return shared.Count switch
+        {
+            1 => shared[0],
+            0 => throw new KernelArgumentException("A corner's edges don't meet at a vertex.", "corners"),
+            // Kerf: an arc and its chord meet at both ends, and the pair doesn't say which (decision 66011)
+            _ => throw new KernelArgumentException("A corner's edges meet at both their ends, so which corner is meant isn't known: "
+                                                   + "give each corner's vertex and first edge instead.", "corners"),
+        };
     }
 
     private static (Edge, Edge) EdgesAt(Face face, Vertex vertex)

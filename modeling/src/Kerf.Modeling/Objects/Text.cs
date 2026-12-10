@@ -113,6 +113,14 @@ public class Text : BaseSketchObject
     /// </summary>
     public ModelTextOptions Options { get; }
 
+    /// <summary>
+    /// The path the text follows, where it is now: <see cref="ModelTextOptions.Path"/> turned by the text's
+    /// <see cref="ModelTextOptions.Rotation"/> and moved, located and mirrored with it, as <see cref="Polygon.Points"/> are
+    /// (decisions 67007, 67008); null for text not on a path. <see cref="Options"/> keeps the path as given, to make the
+    /// same text again.
+    /// </summary>
+    public IShape1D? Path => Options.Path is { } path ? SinceBuiltCurve(path) : null;
+
     private readonly record struct Made(Shape Shape, string Font, string? FontPath, double SingleLineWidth);
 
     private static Made BuildShape(string txt, double fontSize, ModelTextOptions o)
@@ -266,9 +274,8 @@ public sealed record ModelTextOptions
     /// <summary>How to align the text's bounding box; by default it isn't.</summary>
     public Alignment? Align { get; init; }
 
-    /// <summary>An edge or wire for the text to follow.</summary>
-    // TODO(OPS-B): a Text moved after it's made keeps the path it was built on here; once OPS-B's _sinceBuilt tracks the
-    // transform since building, place the path with the text (or say it's the building one).
+    /// <summary>An edge or wire for the text to follow, as given: where the text was built. <see cref="Text.Path"/> is
+    /// where it is now, turned by <see cref="Rotation"/> and moved with the text.</summary>
     public IShape1D? Path { get; init; }
 
     /// <summary>Where along <see cref="Path"/> the text starts, 0 to 1.</summary>

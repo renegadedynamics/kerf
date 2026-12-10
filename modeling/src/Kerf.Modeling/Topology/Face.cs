@@ -581,14 +581,14 @@ public static partial class FaceExtensions
                 if (list.Count == 0)
                     return self;
                 var graph = ShapeGraph.Of(self);
-                var corners = new List<(Edge, Edge)>();
+                var corners = new List<(Vertex, Edge, Edge)>();
                 foreach (var v in list)
                 {
                     var edges = graph.Ancestors(v, ShapeKind.Edge);
                     var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, ((Edge)edges.First(),
                                                                        (Edge)edges.Last()));
                     if (!edge1.IsEmpty && !edge2.IsEmpty)
-                        corners.Add((edge1, edge2));
+                        corners.Add((v, edge1, edge2));
                 }
                 var built = Chamfers2D.Corners(self, corners, distance, secondDistance, angle);
                 var face = Failures.Valid(built.Shape.Fix(), "The 2D chamfer's result", "Try a smaller length.");
@@ -702,30 +702,32 @@ internal static class Chamfers2D
     /// second sides are chamfered one group after another, as the kernel's 2D chamfer takes one pair of distances.
     /// </summary>
     /// <exception cref="ModelingException">An angle that can't close at a corner: <see cref="ModelingDiagnostics.NoSolution"/>.</exception>
-    internal static (Face Shape, Func<Shape, IEnumerable<Shape>> Modified) Corners(Face face, List<(Edge First, Edge Second)> corners, double distance,
-                                                                                   double secondDistance, Angle? angle)
+    /// <remarks>Each corner is passed down by its vertex: an arc and its chord meet at both ends, and a pair of edges alone
+    /// chamfered whichever end the kernel found first (decision 66011).</remarks>
+    internal static (Face Shape, Func<Shape, IEnumerable<Shape>> Modified) Corners(Face face, List<(Vertex Corner, Edge First, Edge Second)> corners,
+                                                                                   double distance, double secondDistance, Angle? angle)
     {
         double[] seconds = [.. corners.Select(c => angle is { } a ? ByAngle(distance, a, c) : secondDistance)];
         double[] groups = [.. seconds.Distinct()];
         if (groups.Length <= 1)
         {
-            var built = Failures.Get(face.Chamfer2D(corners, distance, groups.Length == 0 ? secondDistance : groups[0], checkResult: false), () => "2D chamfer");
+            var built = Failures.Get(face.Chamfer2D(corners.Select(static c => (c.Corner, c.First)), distance, groups.Length == 0 ? secondDistance : groups[0], checkResult: false),
+                                     () => "2D chamfer");
             return (built.Shape, s => built.History.Modified(s));
         }
-        // The corners as their vertex and the way each edge leaves it, to find them again in the face each group leaves
-        var wanted = corners.Select(c => (Vertex: CommonVertex(c.First, c.Second), First: c.First, Second: c.Second)).ToList();
-        var leaving = wanted.Select(w => (First: Leaving(w.First, w.Vertex.Point), Second: Leaving(w.Second, w.Vertex.Point))).ToList();
+        // The way each edge leaves its corner, to find the corners again in the face each group leaves
+        var leaving = corners.Select(c => (First: Leaving(c.First, c.Corner.Point), Second: Leaving(c.Second, c.Corner.Point))).ToList();
         var histories = new List<ShapeWithHistory<Face>>();
         Face current = face;
         foreach (double second in groups)
         {
             var graph = ShapeGraph.Of(current);
-            var pairs = new List<(Edge, Edge)>();
+            var pairs = new List<(Vertex, Edge)>();
             for (int i = 0; i < corners.Count; i++)
             {
                 if (seconds[i] != second)
                     continue;
-                pairs.Add(histories.Count == 0 ? corners[i] : Again(current, graph, wanted[i].Vertex.Point, leaving[i]));
+                pairs.Add(histories.Count == 0 ? (corners[i].Corner, corners[i].First) : Again(current, graph, corners[i].Corner.Point, leaving[i]));
             }
             var built = Failures.Get(current.Chamfer2D(pairs, distance, second, checkResult: false), () => "2D chamfer");
             histories.Add(built);
@@ -758,9 +760,9 @@ internal static class Chamfers2D
     // vertex and the angle at the first edge, so it closes only where they make less than 180°. Where it is curved, the
     // chamfer's line is drawn from the point at the distance along the reference, at the angle, and the side is the length
     // along the curve from the corner to where the line first meets it, as the kernel measures it (OPS-A re-review, RB1)
-    private static double ByAngle(double distance, Angle angle, (Edge First, Edge Second) corner)
+    private static double ByAngle(double distance, Angle angle, (Vertex Corner, Edge First, Edge Second) corner)
     {
-        Point3D at = CommonVertex(corner.First, corner.Second).Point;
+        Point3D at = corner.Corner.Point;
         if (corner.First.GeomType != GeometryKind.Line)
             throw Failures.Expected(ModelingDiagnostics.NoSolution,
                 $"A chamfer by an angle is measured from a straight edge, and the reference edge at the corner at {Formatting.Point(at)} "
@@ -784,7 +786,7 @@ internal static class Chamfers2D
     }
 
     // The length along a curved second edge, from the corner to where the chamfer's line first meets it
-    private static double AlongCurve(double distance, Angle angle, (Edge First, Edge Second) corner, Point3D at, Vector3D u1, Vector3D u2)
+    private static double AlongCurve(double distance, Angle angle, (Vertex Corner, Edge First, Edge Second) corner, Point3D at, Vector3D u1, Vector3D u2)
     {
         // The line starts on the reference at the distance and turns from back along it toward the other edge's side
         Point3D start = at + u1 * distance;
@@ -819,12 +821,8 @@ internal static class Chamfers2D
         return tangent.Dot(new Vector3D(at, edge.PositionAt(inside))) < 0 ? -tangent : tangent;
     }
 
-    private static Vertex CommonVertex(Edge first, Edge second) =>
-        first.Vertices().FirstOrDefault(v => second.Vertices().Any(w => w.IsSame(v))) is { IsEmpty: false } shared ? shared
-        : throw new InvalidOperationException("A chamfered corner's edges share no vertex.");
-
     // A corner found again in a face a group of chamfers made: its vertex by position, and its edges by the ways they leave it
-    private static (Edge, Edge) Again(Face face, ShapeGraph graph, Point3D at, (Vector3D First, Vector3D Second) leaving)
+    private static (Vertex, Edge) Again(Face face, ShapeGraph graph, Point3D at, (Vector3D First, Vector3D Second) leaving)
     {
         // Exactly one vertex at the corner's place, with its two edges: otherwise the corners chamfered before took it away,
         // or two vertices sit there, and which is meant isn't known (OPS-A re-review, Rn1)
@@ -840,7 +838,7 @@ internal static class Chamfers2D
                 shapes: [face]);
         var vertex = there[0];
         Vector3D a = Leaving(edges[0], vertex.Point);
-        return a.Dot(leaving.First) >= a.Dot(leaving.Second) ? (edges[0], edges[1]) : (edges[1], edges[0]);
+        return (vertex, a.Dot(leaving.First) >= a.Dot(leaving.Second) ? edges[0] : edges[1]);
     }
 }
 
