@@ -355,6 +355,8 @@ public class EmptyShapeGeometryQueriesTests
         foreach (var coordinate in coordinates)
             Assert.Contains("empty Vertex has no position",
                             Assert.Throws<InvalidOperationException>(() => coordinate()).Message);
+        // Its point, which the arithmetic of positions reads since VertexOperators went (decision 66010), throws too
+        Assert.Throws<InvalidOperationException>(() => default(Vertex).Point);
     }
 
     [Fact]

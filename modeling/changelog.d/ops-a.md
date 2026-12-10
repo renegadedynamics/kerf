@@ -3,14 +3,33 @@
 - **Fixed: a chamfer by a distance and an angle has the angle asked on every edge** (decision 66002). It was made as
   a chamfer by two distances, the second `distance·tan(angle)`, which is the asked angle only where the edge's faces
   meet at 90°: on a 60° edge, asking 30° gave 35.1°. It is now the kernel's chamfer by an angle. **Results change on
-  edges whose faces don't meet at a right angle**; on right-angled edges they are the same, bit for bit. A 2D chamfer of
-  a corner by an angle is still `distance·tan(angle)`, so right only at a right-angled corner.
+  edges whose faces don't meet at a right angle**; on right-angled edges they are the same, bit for bit. Where OCCT's
+  chamfer by an angle fails on an edge between two planes (it did on an equilateral prism's upright at 30°, at some
+  lengths and not others), the same chamfer is built by its two distances, the second
+  `distance·sin(angle) / sin(opening + angle)`.
+- **Fixed: a 2D chamfer by a distance and an angle has the angle asked at every corner** (decision 66002). The second
+  distance was `distance·tan(angle)` at every corner, so at a parallelogram's 60° corner 30° asked gave 35.10°, and at
+  its 120° corner 21.21°. It is now `distance·sin(angle) / sin(corner + angle)`, the corner the angle its edges make
+  (exact for straight edges; at an arc, by its tangent). **Results change at corners that aren't right angles**; at
+  right-angled corners they are the same, bit for bit. Corners of different angles are chamfered one group after another.
+- **Breaking: a chamfer's angle that can't close is refused** (decision 66002). Where the angle and the angle the faces
+  (between two planes) or the corner's edges make reach 180°, the chamfer's face or line never meets the other at any
+  length: `Chamfer` fails with `modeling.no-solution`, saying the largest angle that fits there, and the shorthands throw
+  it as a `ModelingException`. Before, it was built at another angle (60° asked on a hexagonal prism's upright, whose
+  faces meet at 120°, made a chamfer at 38.8°), or, in 3D since this unit's first change, failed saying to try a
+  smaller length. A chamfer at an angle that fails otherwise no longer says to try a smaller length, as a smaller one
+  isn't known to build. Ask an angle under the one the message gives.
 - **Breaking: a chamfer is one of three forms** (decision 66001, 66003). `Operations.Chamfer(target, edges, distance)`,
   `Chamfer(target, edges, distance, secondDistance, reference?)` and `Chamfer(target, edges, distance, angle,
   reference?)` replace the one form with `secondLength:`, `angle:` and `reference:`, which refused both at once at run
   time; the vertex forms are the same three with `Edge? reference`. `length` is `distance`, `secondLength` is
   `secondDistance`. A distance that isn't finite and above zero, an angle outside (0°, 90°), or an empty selection throws
   `ArgumentOutOfRangeException`.
+- **Breaking: a fillet's radius and selection are checked before anything is built** (decision 66003):
+  `Fillet(target, edges | vertices, radius)` and the `Fillet`/`Fillet2D` shorthands throw `ArgumentOutOfRangeException`
+  for a radius that isn't finite and more than zero, or no edges or vertices. Before, the radius went to the kernel or
+  the 2D fillet, which refused it as their own failure or exception (a `Result` failure for a radius of 0 or less on a
+  part). Give a radius above zero and at least one edge; check those before calling where they come from a user.
 - **Breaking: the vertex forms are typed by their target:** `Fillet`/`Chamfer` of a `Sketch`'s vertices is a
   `Result<Sketch>`, of a `Curve`'s a `Result<Curve>`, of any other `IShape` a `Result<ModelShape>` as before.
 - **Breaking: a single edge or vertex form is gone:** `Fillet(part, edge, r)` is `Fillet(part, [edge], r)`.
@@ -38,11 +57,17 @@
 - **Breaking: `Mirror`'s and `Split`'s plane, and `Scale`'s factor, are required** (decision 66006); write the old
   default, `Frame3D.XZ`, where it was left out (`Mirror(part)` → `Mirror(part, Frame3D.XZ)`), and `Scale(…, 1)` did
   nothing.
+- **Breaking: `Thicken`'s list forms refuse a thickness of 0, NaN or an infinity** (decision 66004) with
+  `ArgumentOutOfRangeException`, as its single forms did: a list of faces used to go to the kernel with it. Give a
+  thickness other than zero.
+- **Breaking: `Project(null)` throws `ArgumentNullException`** (decision 66004), not a `NullReferenceException` or a
+  failure from inside; give the shapes to project.
 - **Breaking: parameters renamed** (decision 66006): `toExtrude` → `profile`/`faces`, `toThicken` → `sheet`/`faces`,
   `bisectBy` → `plane`/`tool`, `sectionBy` → `plane`/`planes`. Only named arguments are affected.
 - **Breaking: `Text` takes a `ModelTextOptions`, and its font is Liberation Sans by default** (decision 66007). Text
   that named no font was Arial where Arial is installed, Liberation Sans with a `font.substituted` warning elsewhere; it
-  is Liberation Sans on every machine now, so its shape changes where Arial was installed (Windows, macOS). Name
+  is Kerf's own Liberation Sans on every machine now, even where another copy is installed, so its shape changes where
+  Arial was installed (Windows, macOS), and is the same everywhere. Name
   `Font = "Arial"` for the old look. `Text.Options` holds the options as used, in place of `FontName`, `FontPath`,
   `FontStyle`, `TextAlign`, `Align`, `TextPath`, `PositionOnPath` and `SingleLineWidth`.
 - **Breaking: `ExportDxf` takes a `DxfWriteOptions`** (decision 66008); its `DefaultLayer` is a `DxfLayer`, and one not
@@ -52,7 +77,10 @@
 - **Breaking: typed values** (decision 66010): `CurveExtent.Target` is internal (read `Kind` and `TryGet`);
   `PlacementList` has one constructor per kind of value, and a face that isn't planar is the failure
   `modeling.not-planar`; `Face.Geometry` is `Face.PolygonKind`; `Face.TryGetPlane` gives a `Frame3D`, `default` when
-  false; `VertexOperators` is gone.
+  false; `VertexOperators` is gone, and so are the operators `+`, `-` and `&` on kernel shapes that a program outside
+  Kerf could still compile and that then threw `MethodAccessException` when run (they were internal since ERR, but the
+  compiler bound them): `v1 - v2` of two vertices, or `solid + solid`, is now a compile error, as ERR meant. Use the
+  objects' operators (`new Part(solid) + other`) or the kernel's Booleans, which return a `Result`.
 
 | Before 0.11 | Now |
 | --- | --- |
@@ -72,4 +100,5 @@
 | `new PlacementList(points.Cast<object>())`, a mixed list | `new PlacementList(points)`; one list per kind |
 | `face.Geometry == "RECTANGLE"` | `face.PolygonKind == PolygonKind.Rectangle` |
 | `face.TryGetPlane(out var plane)` then `plane!.Value` | `face.TryGetPlane(out var plane)` then `plane` |
-| `a + b` of vertices | `ShapeFactory.VertexAt(a.Point + (b.Point - Point3D.Origin))`; `a.Point - b.Point` is a `Vector3D` |
+| `a + b` or `a - b` of vertices (compiled until now, and threw `MethodAccessException` when run) | `ShapeFactory.VertexAt(a.Point + (b.Point - Point3D.Origin))`; `a.Point - b.Point` is a `Vector3D` |
+| `solid + other`, `face - face`, `a & b` on kernel shapes (the same) | `new Part(solid) + other`, `new Sketch(face) - face`, or the kernel's `BooleanOperations.Fuse`, `Cut` and `Intersect`, which return a `Result` |

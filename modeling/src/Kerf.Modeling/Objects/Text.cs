@@ -9,8 +9,9 @@ namespace Kerf.Modeling;
 /// <remarks>
 /// <para>A font is found by family and <see cref="Kerf.Fonts.FontStyle"/> among the fonts installed for everyone and for
 /// this user, or read from <see cref="ModelTextOptions.FontPath"/>. The default is Liberation Sans, which Kerf carries, so
-/// it is never missing and never replaced with a warning, as Arial was where it isn't installed; where Liberation Sans is
-/// installed, that copy is read (decision 66007). A family that isn't installed is replaced by
+/// it is never missing and never replaced with a warning, as Arial was where it isn't installed; Liberation Sans without a
+/// <see cref="ModelTextOptions.FontPath"/> is always Kerf's own copy, not one installed, so default text is the same shape
+/// on every machine (decision 66007). A family that isn't installed is replaced by
 /// Liberation Sans, which has Arial's advance widths, with a warning (<see cref="ModelShape.Warnings"/>), as build123d warns.
 /// An italic a family hasn't is its upright style slanted 10°, as OCCT synthesises one.</para>
 /// <para>The alignments place the text against its insertion point: across, each line left, centred or right; up and
@@ -107,7 +108,8 @@ public class Text : BaseSketchObject
     /// be the one asked for, <see cref="ModelTextOptions.FontPath"/> its file (null for Kerf's own Liberation Sans), and
     /// <see cref="ModelTextOptions.SingleLineWidth"/> the strokes' width (build123d's resolved <c>font</c>,
     /// <c>font_path</c> and <c>single_line_width</c>). <c>new Text(t.Content, t.FontSize, t.Options)</c> makes the same
-    /// text.
+    /// text as built, before any move. The width is the one used, 4% of the size by default, so rebuilt at another size the
+    /// strokes keep it: give <c>SingleLineWidth = null</c> for the new size's.
     /// </summary>
     public ModelTextOptions Options { get; }
 
@@ -120,11 +122,11 @@ public class Text : BaseSketchObject
         var textAlign = (H: o.HorizontalAlignment, V: o.VerticalAlignment);
         double width = singleLineWidth ?? 0.04 * fontSize;
         if (singleLineWidth is { } w && !(w > 0.0))
-            throw new ArgumentException($"single_line_width ({w}) must be greater than 0", nameof(o));
+            throw new ArgumentException($"single_line_width ({w}) must be greater than 0", nameof(ModelTextOptions.SingleLineWidth));
         if (textAlign.H is not (Kerf.Fonts.TextAlign.Left or Kerf.Fonts.TextAlign.Center or Kerf.Fonts.TextAlign.Right))
-            throw new ArgumentException($"Horizontal TextAlign must be Left, Center, or Right. Got {textAlign.H}", nameof(o));
+            throw new ArgumentException($"Horizontal TextAlign must be Left, Center, or Right. Got {textAlign.H}", nameof(ModelTextOptions.HorizontalAlignment));
         if (textAlign.V is not (Kerf.Fonts.TextAlign.Bottom or Kerf.Fonts.TextAlign.Center or Kerf.Fonts.TextAlign.Top or Kerf.Fonts.TextAlign.TopFirstLine))
-            throw new ArgumentException($"Vertical TextAlign must be Bottom, Center, Top, or TopFirstLine. Got {textAlign.V}", nameof(o));
+            throw new ArgumentException($"Vertical TextAlign must be Bottom, Center, Top, or TopFirstLine. Got {textAlign.V}", nameof(ModelTextOptions.VerticalAlignment));
 
         var (resolved, entryPath) = Resolve(font, fontPath, style);
         bool slanted = style is FontStyle.Italic or FontStyle.BoldItalic && resolved.Style is not (FontStyle.Italic or FontStyle.BoldItalic);
@@ -149,9 +151,12 @@ public class Text : BaseSketchObject
     }
 
     // The font asked for: from the file, choosing the face by family (else the file's first), or installed; Liberation
-    // Sans where it isn't, with the library's warning
+    // Sans where it isn't, with the library's warning. Liberation Sans by name without a file is always Kerf's own copy, so
+    // that default text is the same shape on every machine: installed copies differ by version (OPS-A review, N5)
     private static (Kerf.Fonts.Font Font, string? Path) Resolve(string family, string? fontPath, FontStyle style)
     {
+        if (fontPath is null && string.Equals(family, FontLibrary.DefaultFamily, StringComparison.OrdinalIgnoreCase))
+            return (FontLibrary.Default(style), null);
         FontLibrary library;
         string name = family;
         if (fontPath is not null)

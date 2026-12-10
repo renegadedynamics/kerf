@@ -735,7 +735,10 @@ public class DxfTests
         var named = Assert.Throws<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("cut", ColorIndex.Red, null, null) });
         Assert.Equal("DefaultLayer", named.ParamName);
         Assert.Throws<ArgumentNullException>(() => new DxfWriteOptions { DefaultLayer = null! });
-        Assert.Throws<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("0", (ColorIndex)999, null, null) });
+        // Each of the layer's refusals names the option, never a parameter of the code underneath (OPS-A review, N7)
+        Assert.Equal("DefaultLayer", Assert.Throws<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("0", (ColorIndex)999, null, null) }).ParamName);
+        Assert.Equal("DefaultLayer", Assert.ThrowsAny<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, 0.33, null) }).ParamName);
+        Assert.Equal("DefaultLayer", Assert.ThrowsAny<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, null, (LineType)999) }).ParamName);
         Assert.Throws<ArgumentException>(() => new DxfWriteOptions { Version = (DxfVersion)5 });
         Assert.Throws<ArgumentException>(() => new DxfWriteOptions { Tolerance = 0 });
         Assert.Throws<ArgumentException>(() => new DxfWriteOptions { Tolerance = double.NaN });

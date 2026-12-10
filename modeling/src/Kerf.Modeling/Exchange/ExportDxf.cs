@@ -63,7 +63,7 @@ public sealed record DxfWriteOptions
                 throw new ArgumentException(
                     $"The default layer is named \"0\" in every DXF file, so it can't be named \"{value.Name}\": add another layer with WithLayer.",
                     nameof(DefaultLayer));
-            field = ExportDxf.Layer("0", value.Color, value.LineWeight, value.LineType, nameof(DefaultLayer));
+            field = ExportDxf.Layer("0", value.Color, value.LineWeight, value.LineType, nameof(DefaultLayer), nameof(DefaultLayer));
         }
     } = new("0", null, null, null);
 
@@ -566,12 +566,17 @@ public sealed class ExportDxf : Export2D
         return name;
     }
 
-    internal static DxfLayer Layer(string name, ColorIndex? color, double? lineWeight, LineType? lineType, string weightParameter)
+    // A refusal names weightParameter for the weight, and the colour and line type by their own parameters, or, given
+    // allParameter (the options' DefaultLayer), by that
+    internal static DxfLayer Layer(string name, ColorIndex? color, double? lineWeight, LineType? lineType, string weightParameter,
+                                   string? allParameter = null)
     {
         if (color is { } c && !Enum.IsDefined(c))
-            throw new ArgumentException($"{c} isn't a colour of the index.", nameof(color));
-        if (lineType is { } t)
-            _ = LineTypeDefinition(t);
+            throw new ArgumentException($"{c} isn't a colour of the index.", allParameter ?? nameof(color));
+        if (lineType is { } t && !Enum.IsDefined(t))
+            throw new ArgumentOutOfRangeException(allParameter ?? nameof(lineType), t, "Not a line type.");
+        if (lineType is { } known)
+            _ = LineTypeDefinition(known);
         if (lineWeight is { } w && DxfWriter.LineWeight(w) is null)
             throw new ArgumentException(
                 $"{w} mm isn't one of DXF's line weights: {string.Join(", ", DxfWriter.LineWeights.Where(v => v > 0).Select(v => (v / 100.0).ToString(System.Globalization.CultureInfo.InvariantCulture)))}.",

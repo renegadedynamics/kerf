@@ -97,7 +97,9 @@ public sealed class TextTests : IDisposable
     {
         Assert.Throws<ArgumentException>(() => new Text("test", 2, new ModelTextOptions { HorizontalAlignment = TextAlign.Bottom, VerticalAlignment = TextAlign.Bottom }));
         Assert.Throws<ArgumentException>(() => new Text("test", 2, new ModelTextOptions { HorizontalAlignment = TextAlign.Left, VerticalAlignment = TextAlign.Left }));
-        Assert.Throws<ArgumentException>(() => new Text("test", 10, new ModelTextOptions { SingleLineWidth = 0 }));
+        // The refusal names the option (OPS-A review, N6)
+        Assert.Equal("SingleLineWidth", Assert.Throws<ArgumentException>(() => new Text("test", 10, new ModelTextOptions { SingleLineWidth = 0 })).ParamName);
+        Assert.Equal("HorizontalAlignment", Assert.Throws<ArgumentException>(() => new Text("test", 10, new ModelTextOptions { HorizontalAlignment = Kerf.Fonts.TextAlign.Top })).ParamName);
         Assert.Throws<ArgumentNullException>(() => new Text(null!, 10));
         Assert.Throws<ArgumentNullException>(() => Kerf.Modeling.Text.Make("x", 10, new ModelTextOptions { Font = null! }));
         Assert.Throws<FileNotFoundException>(() => new Text("test", 10, new ModelTextOptions { FontPath = Path.Combine(_folder, "missing.ttf") }));

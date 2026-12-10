@@ -634,8 +634,12 @@ warning does (section 6).
 A chamfer is one of three forms, told apart by their types: one distance on both faces; two distances, the first on
 the reference face (the first face of each edge's by default); or a distance on the reference face and the angle the
 chamfer makes with it. The angle is the one asked on every edge, whatever angle the faces meet at. Distances must be
-above zero and the angle between 0° and 90°, or the call throws `ArgumentOutOfRangeException`. The vertex forms, for a
-sketch's or a curve's corners, are the same three with an `Edge` reference, and give a `Sketch` or a `Curve`:
+above zero and the angle between 0° and 90°, or the call throws `ArgumentOutOfRangeException`. The angle and the angle
+the faces make must also come to less than 180°, or the chamfer's face never meets the other face: on two planes that
+is the failure `modeling.no-solution`, whose message gives the largest angle that fits (under 60° on a hexagonal
+prism's upright edge, whose faces meet at 120°). The vertex forms, for a sketch's or a curve's corners, are the same
+three with an `Edge` reference, the angle measured from it and the same at every corner, and give a `Sketch` or a
+`Curve`:
 
 ```csharp
 Result<Part> even = Chamfer(box, vertical, 1.5);
