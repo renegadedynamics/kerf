@@ -28,7 +28,7 @@ internal class Fixed : TrihedronLaw
         _t = _t.Normalized();
         _n = normal;
         _n = _n.Normalized();
-        _b = _t ^ _n;
+        _b = _t.Cross(_n);
         _b = _b.Normalized();
     }
 

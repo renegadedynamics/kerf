@@ -42,9 +42,9 @@ public class TopologyReferenceTests
             ["disjoint_fuse"] = () => Box(1, 1, 1) + Box(1, 1, 1, new Point3D(3, 0, 0)),
             ["pocket"] = () => Box(20, 20, 10) - Box(10, 10, 10, new Point3D(5, 5, 5)),
             // Features
-            ["fillet_top"] = () => block.Fillet(1.5, block.Edges().GroupBy(Axis3D.ZAxis).Last()),
-            ["chamfer_vertical"] = () => block.Chamfer(1, null, block.Edges().ParallelTo(Axis3D.ZAxis)),
-            ["chamfer_asymmetric"] = () => block.Chamfer(2, 1, block.Edges().GroupBy(Axis3D.ZAxis).Last()),
+            ["fillet_top"] = () => block.FilletedOrThrow(1.5, block.Edges().GroupBy(Axis3D.ZAxis).Last()),
+            ["chamfer_vertical"] = () => block.ChamferedOrThrow(1, null, null, block.Edges().ParallelTo(Axis3D.ZAxis)),
+            ["chamfer_asymmetric"] = () => block.ChamferedOrThrow(2, 1, null, block.Edges().GroupBy(Axis3D.ZAxis).Last()),
             ["hollow"] = () => block.Hollow([block.Faces().OrderBy(Axis3D.ZAxis).Last()], -1),
             ["offset_3d"] = () => block.Offset3D(null, 1),
             // Faces and extrusions
@@ -86,7 +86,7 @@ public class TopologyReferenceTests
             ["offset_wire_intersection"] = () => global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 2 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 2 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 2 / 2.0, 0))], closed: true).Value.Offset2D(-0.5, kind: JoinKind.Intersection).AsShape(),
             ["offset_arc"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 3), Angle.FromDegrees(0), Angle.FromDegrees(120)).Value).Value.Offset2D(0.5).AsShape(),
             ["offset_arc_left"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 3), Angle.FromDegrees(0), Angle.FromDegrees(120)).Value).Value.Offset2D(0.5, side: Side.Left).AsShape(),
-            ["chamfer_wire"] = () => square.Chamfer2D(1, 0.5, square.Vertices()[..2]),
+            ["chamfer_wire"] = () => square.Chamfer2DOrThrow(1, 0.5, square.Vertices()[..2]),
             // Transforms
             ["mirror_box"] = () => Box(1, 2, 3, new Point3D(1, 1, 1)).Mirrored(Frame3D.YZ),
             ["rotate_box"] = () => Box(1, 2, 3).Rotated(Axis3D.ZAxis, Angle.FromDegrees(30)),

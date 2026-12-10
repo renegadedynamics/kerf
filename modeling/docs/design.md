@@ -120,8 +120,8 @@ change every shape sharing it, and race between threads. So:
   - It ignores only OCCT's Free and Checked flags, which are bookkeeping: any shape put into a new
     compound loses Free.
   - A new operation goes into its list.
-- **Warnings** are collected per operation by `Warnings.Capture()` scopes that follow the async flow,
-  not by a static event.
+- **Warnings** are carried by what each operation made (`ModelShape.Warnings`, a tree of the steps' records, decision
+  60002) and its result, not by a static event or an ambient scope; a value that can't carry one throws it.
 
 #### Meshes
 

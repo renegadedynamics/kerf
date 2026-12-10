@@ -396,11 +396,22 @@ public sealed record StepWriteOptions
     /// <summary>The application protocol written (OCCT's <c>write.step.schema</c>).</summary>
     public StepSchema Schema { get; init; } = StepSchema.Ap214;
 
+    /// <summary>The time stamp <see cref="Timestamp"/> has by default, <c>2000-01-01T00:00:00</c> (decision 67004).</summary>
+    public const string FixedTimestamp = "2000-01-01T00:00:00";
+
     /// <summary>
-    /// The time stamp written in the header's FILE_NAME in place of the time of writing (an ISO 8601 time, for repeatable
-    /// output); null for the time of writing.
+    /// The time stamp written in the header's FILE_NAME, an ISO 8601 time: <see cref="FixedTimestamp"/> by default, so a
+    /// shape written twice gives the same bytes (decision 67004). For the time of writing, give it:
+    /// <c>DateTime.UtcNow.ToString("s", CultureInfo.InvariantCulture)</c>.
     /// </summary>
-    public string? Timestamp { get; init; }
+    /// <exception cref="ArgumentNullException">Set to null.</exception>
+    public string Timestamp
+    {
+        get => _timestamp;
+        init => _timestamp = value ?? throw new KernelArgumentNullException(nameof(Timestamp), "A STEP file's time stamp can't be null: StepWriteOptions.FixedTimestamp is the default, DateTime.UtcNow.ToString(\"s\") the time of writing.");
+    }
+
+    private readonly string _timestamp = FixedTimestamp;
 
     /// <summary>
     /// Merge equal points, directions, lines, planes, circles and placements after the transfer, and remove the duplicates,

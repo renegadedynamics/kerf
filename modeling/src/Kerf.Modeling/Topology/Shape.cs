@@ -36,7 +36,12 @@ public static partial class ShapeExtensions
         /// <summary>The rank of the type in a boolean's result: Vertex 0 … Solid 3, Compound 4.</summary>
         internal double Order => OrderOf(self.AsShape());
 
-        /// <summary>Whether two shapes are the same: the same data at the same place, either orientation. Two empty shapes are the same nothing.</summary>
+        /// <summary>
+        /// Whether two shapes are the same: the same data at the same place, either orientation. Two empty shapes are the same
+        /// nothing. The place is the same placement datum, an identity Kerf keeps internal, not two placements equal by value
+        /// (<c>Placement.Equals</c>). <c>==</c> on objects, as on kernel shapes, also asks for the same orientation
+        /// (<c>IsSameAndOriented</c>; decision 67005).
+        /// </summary>
         public bool IsSame<TOther>(TOther other) where TOther : IShape
         {
             Shape a = self.AsShape(), b = other.AsShape();
@@ -194,7 +199,12 @@ internal sealed class HistoryLog : IDisposable
     internal void Bring(IShape? input)
     {
         if (input is ModelShape model)
+        {
+            // Taken in by the step running, so what it makes carries the object's warnings among its inputs' (decision
+            // 60002), though the operation was given its kernel shape
+            model.TakeIn();
             (_inputs ??= []).Add(model);
+        }
     }
 
     /// <summary>Notes the objects among the operation's inputs (see <see cref="Bring(IShape?)"/>).</summary>

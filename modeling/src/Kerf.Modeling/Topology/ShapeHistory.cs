@@ -329,7 +329,7 @@ public sealed class ModelHistory
                 if (TopoUtil.FacePosition(face, u, v) is var p && TopoUtil.PointOnFace(face, p))
                     return p;
         }
-        catch (Exception e) when (e is ModelingException or InvalidOperationException || Failures.IsKernelFailure(e))
+        catch (Exception e) when (e is ModelingException or InvalidOperationException || Failures.IsFailure(e))
         {
         }
         return null;
@@ -546,7 +546,7 @@ public sealed class ModelHistory
         {
             return [.. query(shape)];
         }
-        catch (Exception e) when (Failures.IsKernelFailure(e))
+        catch (Exception e) when (Failures.IsFailure(e))
         {
             return [];
         }

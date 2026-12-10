@@ -146,7 +146,11 @@ poles that it doesn't fold or pinch and that its parts that don't meet lie apart
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
 (a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. Where an ellipse's or a B-spline's
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
-`modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Connectors that cross fail with `modeling.loft-connectors-cross`, a
+`modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
+`LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
+reparametrized (the same curves, of degree 9 or 12 across a conic), at roughly 4 to 36 times the loft's time and memory and up
+to 75 times as long for later Booleans on it; where that can't be done, the faces are as by arc length and past 1e-5 the
+result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
 vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
 `modeling.loft-ring-twisted`.
 
@@ -360,29 +364,31 @@ emboss it, or down into one to engrave it:
 using Kerf.Fonts;   // FontStyle, TextAlign
 
 Part plate = new Box(80, 30, 4);
-Sketch label = new Text("KERF 0.5", 10, font: "Liberation Sans", fontStyle: FontStyle.Bold);
+Sketch label = new Text("KERF 0.5", 10, new ModelTextOptions { Font = "Liberation Sans", FontStyle = FontStyle.Bold });
 Sketch onTop = label.Moved(Placement.Translation(0, 0, 2));   // on the plate's top face
 Part embossed = plate + Extrude(onTop, 1).Value;                   // 9600 + 129.622 = 9729.622
 Part engraved = plate - Extrude(onTop, -0.5).Value;                // 9600 - 129.622 / 2 = 9535.189
 
 // A note in lines, its box's top left at the origin
-Sketch note = new Text("Line one\nLine two", 5, "Liberation Sans", textAlign: (TextAlign.Left, TextAlign.Top),
-                       align: new Alignment(Align.Minimum, Align.Maximum));
+Sketch note = new Text("Line one\nLine two", 5, new ModelTextOptions { Font = "Liberation Sans", HorizontalAlignment = TextAlign.Left, VerticalAlignment = TextAlign.Top, Align = new Alignment(Align.Minimum, Align.Maximum) });
 
 // Along a path: each character upright on the curve
-Sketch arc = new Text("ROUND THE ARC", 6, "Liberation Sans", textAlign: (TextAlign.Left, TextAlign.Bottom),
-                      path: new CenterArc(new Point3D(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(180)), positionOnPath: 0.05);
+Sketch arc = new Text("ROUND THE ARC", 6, new ModelTextOptions { Font = "Liberation Sans", HorizontalAlignment = TextAlign.Left, VerticalAlignment = TextAlign.Bottom, Path = new CenterArc(new Point3D(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(180)), PositionOnPath = 0.05 });
 ```
 
 - The size is the font's em in model units, as in build123d: a capital is about 0.7 of it.
+- The settings are a `ModelTextOptions`: `Font`, `FontPath`, `FontStyle`, `HorizontalAlignment`, `VerticalAlignment`,
+  `Align`, `Path`, `PositionOnPath`, `SingleLineWidth` and `Rotation`. `text.Options` holds them as used (the family
+  found, its file, the strokes' width), so `new Text(t.Content, t.FontSize, t.Options)` makes the same text.
 - Fonts are found by family among those installed for everyone and for you, on Windows, macOS and Linux, or read
-  from `fontPath`. build123d's default is Arial; where Arial, or any family asked for, isn't installed, Kerf's own
-  Liberation Sans stands in, which has Arial's widths, with a warning (`Warnings.Capture()`, or `font.substituted` on
-  `Text.Make`'s result). Name `"Liberation Sans"` to get the same text on every machine.
+  from `FontPath`. Kerf's default is Liberation Sans, which it carries, so text that names no font is the same on every
+  machine (build123d's is Arial, which most Linux machines haven't). Where a family asked for isn't installed,
+  Liberation Sans, which has Arial's widths, stands in, with a warning, `font.substituted`, on the text
+  (`text.Warnings`) and on `Text.Make`'s result.
 - `Text.Make(…)` gives the same as a `Result<Text>`: a character the font has no glyph for fails as
   `font.missing-glyph`, naming it, where build123d draws an empty box; an empty text as `font.text-empty`.
 - A single-stroke engraving font (one whose family starts with "olf " or says "SingleLine") draws its strokes at
-  `singleLineWidth`, 4% of the size by default.
+  `SingleLineWidth`, 4% of the size by default.
 
 ## 4. Selecting faces and edges
 
@@ -578,7 +584,7 @@ kind.
 ```csharp
 Part box = new Box(30, 30, 10);
 IReadOnlyList<Selector> forOne = Selector.For(box, box.Edges()[0]);       // up to three, cheapest first
-var forTop = Selector.For(box, box.Edges().GroupBy(Axis3D.ZAxis).Last().Upcast());
+var forTop = Selector.For(box, box.Edges().GroupBy(Axis3D.ZAxis).Last().AsShapes());
 Console.WriteLine(forTop[0]);                                             // Edges().GroupBy(Axis3D.ZAxis).Last()
 ShapeList<Shape> again = forTop[0].Apply(new Box(40, 30, 12)).Value;      // the top edges of a bigger box
 ```
@@ -622,7 +628,32 @@ warning `offset.approximated`: where an edge other than a line or an arc bends t
 it's offset to (text drawn out, an ellipse drawn in), the kernel puts a polyline in its place, a thousandth of the
 distance from the curve, so the offset there is up to about that far from its distance (Liberation Sans's S offset by
 0.705, 7e-4). The warning's values `largest`, `distance` and `deflection` give the figures; `Offset` carries it in its
-result, `Offset2D` raises it to `Warnings`.
+result and its object; `Offset2D`, whose kernel shape can't carry it, throws it, as any value that can't carry a
+warning does (section 6).
+
+A chamfer is one of three forms, told apart by their types: one distance on both faces; two distances, the first on
+the reference face (the first face of each edge's by default); or a distance on the reference face and the angle the
+chamfer makes with it. The angle is the one asked on every edge, whatever angle the faces meet at. Distances must be
+above zero and the angle between 0° and 90°, or the call throws `ArgumentOutOfRangeException`. The angle and the angle
+the faces make must also come to less than 180°, or the chamfer's face never meets the other face: on two planes that
+is the failure `modeling.no-solution`, whose message gives the largest angle that fits (under 60° on a hexagonal
+prism's upright edge, whose faces meet at 120°). The vertex forms, for a sketch's or a curve's corners, are the same
+three with an `Edge` reference, the angle measured from it and the same at every corner, and give a `Sketch` or a
+`Curve`:
+
+```csharp
+Result<Part> even = Chamfer(box, vertical, 1.5);
+Result<Part> uneven = Chamfer(box, vertical, 1.5, 0.5, reference: box.Faces().GroupBy(Axis3D.XAxis).First()[0]);
+Result<Part> sloped = Chamfer(box, vertical, 1.5, Angle.FromDegrees(30));
+Sketch plate = new Rectangle(20, 10);
+Result<Sketch> corners = Chamfer(plate, plate.Vertices(), 2);
+```
+
+The objects have the same operations as shorthands, in the kernel's argument order (the selection, then the sizes),
+returning the object and throwing a `ModelingException` where the operation fails; a warning is on the object, as an
+operation's is: `box.Fillet(topEdges, 2)`, `box.Chamfer(vertical, 1.5, Angle.FromDegrees(30))`,
+`sketch.Fillet2D(sketch.Vertices(), 1)`, `curve.Chamfer2D(curve.Vertices(), 0.5)`. A kernel `Solid` or `Face` has only
+the kernel's members of those names (`Kerf.Fillets`), which return a `Result`.
 
 Pass the part as the first argument (`Fillet(box, edges, r)`): the edges alone don't know which solid they came
 from. **A chamfer can't be longer than the tightest convex arc in a face beside its edges:** on that face
@@ -874,21 +905,32 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   inputs the other way round, then with a fuzzy value of ten times their largest tolerance, then a thousand times, then
   with each crossing near a vertex given a vertex of its own. A retry that passes is the result, with the warning
   `boolean.retried-with-inputs-swapped`, `boolean.retried-with-fuzzy-tolerance` (which names the value) or `boolean.retried-with-separate-crossing-vertices`: in
-  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from `Cut`, `Fuse`, `Intersect` and the
-  operators.
+  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made by them and by the operators
+  (`Warnings`).
   A retry is checked as the first attempt was, at the fuzzy value you asked for (none by default), so a fuzzy value
   that only hides what was wrong doesn't make it a success.
 - **A Boolean whose result's exact edges' tolerance grew far past its inputs' says so** with the warning `boolean.tolerance-grown`
   (kernel decision 2955), naming both tolerances: its faces meet, and its volume and area are sure, only to within it.
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
-  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from the others, as the retries' warnings are.
+  `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made (`Warnings`), as the retries' warnings are.
 - **A Boolean that had to be made again to close its faces says so** with the warning `boolean.made-again-closed`
-  (kernel decision 7703): its first result's faces had gaps in their boundaries inside a vertex's tolerance that its
-  inputs' hadn't, so the kernel made it again with its crossings held apart, up to four ways, each checked and measured,
+  (kernel decision 7703): its first result's faces had more gaps in their boundaries inside a vertex's tolerance than
+  its inputs' had, so the kernel made it again with its crossings held apart, up to four ways, each checked and measured,
   which can take a minute on smooth parts. The message counts the gaps and says whether that closed them. A face crossed
   almost tangentially, as a thin band grazing a curved face, is the usual cause; moving it clear, or overlapping it
-  decisively, avoids it. It's in `Diagnostics` from `Add`, `Subtract` and `Intersect`, and raised to `Warnings` from the
-  others.
+  decisively, avoids it. It's in `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made
+  (`Warnings`). Its value `exact` says without the words whether the result can be trusted as fully as a Boolean that was
+  never made again (kernel decision 64001): 1 where one of those ways is the result and its faces have no gap at all,
+  0 where the first result stands or gaps remain. The value describes the Boolean as the kernel made it, from the
+  inputs as given (or with their spheres turned, where `boolean.retried-with-spheres-turned` says so). Where the part
+  is made again after it (with its spheres turned, or because its own check found it wrong), it can carry more than
+  one of these warnings, so trust `exact` 1 only where none of them says 0. It also carries `gaps` (the first
+  result's), `input-gaps` and `gaps-left` (the result's):
+
+  ```csharp
+  bool doubtful = part.Warnings.Any(d => d.Code == BooleanDiagnostics.MadeAgainClosed
+      && !(d.TryGetValue("exact", out double exact) && exact == 1));
+  ```
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
   faces then bound no definite solid, and its volume depends on where it's measured from. It's made again first, as
   above, and fails with `kerf.invalid-result` only if nothing closes it; `TryGetInvalid` gives what was made. This is
@@ -901,18 +943,24 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   in about 1,600 over OCCT's test shapes, at a precision far tighter than these use. They are shorthands of
   `part.Measure()`, which returns the mass properties as a `Result` and that failure as a failed one.
 - `part.IsValid` checks any shape, as build123d's `is_valid`. Check what you import.
-- **Each warning reaches you once.** A warning an operation's `Result` carries is in its `Diagnostics` alone. Warnings
-  raised where no result can carry them (the shorthands, `Tessellate`, and an operation that then failed) go to every
-  `Warnings.Capture()` scope open on the flow: `Messages` gives their words, and `Diagnostics` each as a `Diagnostic`
-  with its code and shapes, to tell them apart. Reading both the result and the scope, you see each once.
-  **A result's warnings are on the result:** code that takes an operation's `.Value` (or `TryGetValue`) and drops the
-  result, outside an operation that returns a result of its own, drops its warnings with it; read `Diagnostics` first.
+- **An object carries its warnings.** What an operation warned of is on its `Result` (`Diagnostics`) and on the object
+  it made (`Warnings`), the same warnings; an object made from warned objects carries theirs too, earlier steps first,
+  each once, so the last part of a model says what the steps that made it warned of. That holds where each step was
+  given objects: an object converted to a kernel `Shape` before a call (parts given to an `IEnumerable<Shape>` overload)
+  is a kernel shape there, and its earlier warnings stay on the object, not on what is made. `WarningHistory` gives them
+  as a tree: `Own`, the step's (empty where it warned of nothing), and `Inputs`, the steps before. A warning names the sub-shapes it was about when it was raised,
+  which a later step may have cut away. A mesh carries its own (`ViewerMesh.Warnings`, `Tessellate`'s result).
+  **A warning with nowhere to go is thrown:** a measure, a point or a kernel shape can't carry one, so where one warns
+  (the volume of a mesh with a triangle turned round), it throws the warning as a `ModelingException`, never a figure
+  given without it.
 
 ```csharp
-using var warnings = Warnings.Capture();
-part.Tessellate(0.005, Angle.FromRadians(0.5));
-foreach (Diagnostic w in warnings.Diagnostics)
+var mesh = part.Tessellate(0.005, Angle.FromRadians(0.5));
+foreach (Diagnostic w in mesh.Diagnostics)
     Console.WriteLine($"{w.Code}: {w.Shapes.Length} shapes");   // mesh.deflection-exceeded: 1 shapes
+var cut = part - hole;
+foreach (Diagnostic w in cut.Warnings)                          // the Boolean's warnings, and part's and hole's
+    Console.WriteLine(w);
 ```
 
 ## 7. Meshing
@@ -962,8 +1010,8 @@ var m = result.Value;                                            // Positions, N
   `proven` 1 where a point is proven past the tolerance (the mesh is off) or 0 where the bound alone couldn't confirm
   it within (it may be). A B-spline
   extrusion meshed at 0.001 mm is 0.0107 mm off, and the warning says so. The
-  exports give it in their results' `Diagnostics`; `Triangulate`, `Tessellate` and `TriangulateTree` raise it to
-  `Warnings` (section 6); the kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`.
+  exports give it in their results' `Diagnostics`; `Triangulate` and `TriangulateTree` on their meshes' `Warnings`,
+  `Tessellate` on its result (section 6); the kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`.
 
 ```csharp
 Part rod = new Cylinder(10, 40);
@@ -1085,7 +1133,7 @@ string front = Svg.WriteToString(part.Shape.ProjectLines(Camera.Front).Value,
 
 ```csharp
 // A sketch's outline to cut, and a hole's to engrave, in millimetres
-Result written = new ExportDxf(unit: Unit.Millimeter)
+Result written = new ExportDxf(new DxfWriteOptions { Unit = Unit.Millimeter })
     .WithLayer("cut", ColorIndex.Red)
     .WithLayer("engrave", ColorIndex.Blue, lineWeight: 0.25)
     .WithShape(new Rectangle(50, 20) - new Circle(4), "cut")
@@ -1101,15 +1149,15 @@ new ExportDxf().WithDrawing(drawing.Value).Write("part.dxf");
 - Edges are drawn in the XY plane: lines, circles, arcs, ellipses and splines exactly (a rational spline with its
   weights), anything else as a polyline within `tolerance` (1e-3). An edge off the plane is projected onto it, and
   `Write` warns (`modeling.dxf-not-planar`). Coordinates aren't scaled: `unit` names them in the header.
-- `new ExportDxf(DxfVersion.R12)` writes the old R12 format, which some laser cutters' software reads better:
+- `new ExportDxf(new DxfWriteOptions { Version = DxfVersion.R12 })` writes the old R12 format, which some laser cutters' software reads better:
   ellipses and splines become polylines, and the header has no units.
 - A layer must be added before a shape goes on it; `""` is the default layer, `"0"`. Line weights are DXF's standard
   ones (0.05, 0.09, 0.13 … 2.11 mm).
 - `Text`'s faces are written as their edges, as any other shape's. A drawing's notes (next) are written as closed
   polylines of their outlines by default, filled in DXF 2013 by a solid HATCH under each letter's contours (holes
-  kept), so they look as in the SVG; `new ExportDxf(fillOutlines: false)` writes the contours alone, for a laser cutter
+  kept), so they look as in the SVG; `new ExportDxf(new DxfWriteOptions { FillOutlines = false })` writes the contours alone, for a laser cutter
   to engrave the outlines, say. R12 has no HATCH: its notes are their contours either way. Or notes can be TEXT, with
-  `new ExportDxf(textOutput: TextOutput.Text)`.
+  `new ExportDxf(new DxfWriteOptions { TextOutput = TextOutput.Text })`.
 
 ### Drawing sheets
 
@@ -1140,7 +1188,7 @@ new ExportDxf().WithDrawing(drawn).Write("plate.dxf");                          
 DrawingNote note = DrawingNote.Make("Ø8 through", new Point2D(20, 15), new NoteStyle { Size = 3.5 }).Value;
 LineDrawing annotated = plate.Shape.ProjectLines(Camera.Top).Value.WithNotes(note);
 string asText = Svg.WriteToString(annotated, new SvgOptions { TextOutput = TextOutput.Text });
-new ExportDxf(textOutput: TextOutput.Text).WithDrawing(annotated).Write("plate-top.dxf");
+new ExportDxf(new DxfWriteOptions { TextOutput = TextOutput.Text }).WithDrawing(annotated).Write("plate-top.dxf");
 ```
 
 - **Text is outlines by default,** in both formats: SVG fills each note's glyph outlines, DXF writes each contour as a
@@ -1260,16 +1308,15 @@ operations run at once:
   There, keep the workstation collector (the default), or try `GCNoAffinitize`.
 - `GCConserveMemory` and a heap mask over part of the processors didn't help.
 
-**Cancellation, warnings and `ParallelVolumes` follow the flow of control,** on a thread and through `await` alike (each
+**Cancellation and `ParallelVolumes` follow the flow of control,** on a thread and through `await` alike (each
 keeps its state in an `AsyncLocal`):
 
-- `using (Cancellation.Use(token)) { … }`, `using (var warnings = Warnings.Capture()) { … }` and
-  `using (ParallelVolumes.Use()) { … }` apply to the code inside: on its thread, after its `await`s, and in the tasks
+- `using (Cancellation.Use(token)) { … }` and `using (ParallelVolumes.Use()) { … }` apply to the code inside: on its thread, after its `await`s, and in the tasks
   and `Parallel` loops it starts. A token passed to an operation overrides the one in force, as `parallelVolumes` does
   the scope's. (`SkipClean`, the ambient switch for the Booleans' clean, is gone in 0.10: a Boolean always cleans, and
   an operation that offers not to takes `Clean` in its options.)
-- Other callers don't see them: two cells computed at once on two threads each collect their own warnings, and one
-  that is cancelled doesn't change the other.
+- Other callers don't see them: one of two cells computed at once on two threads that is canceled doesn't change the
+  other, and each cell's objects carry their own warnings.
 - A scope collects the warnings of a `Parallel` loop started inside it, from every thread. A cancelled operation in
   a loop's body throws `OperationCanceledException`, which `Parallel` gathers into an `AggregateException`.
 - An `async` method's scopes end with it, even one it never disposed: its caller doesn't see them.

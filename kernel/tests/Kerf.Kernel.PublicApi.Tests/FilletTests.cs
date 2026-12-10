@@ -57,7 +57,7 @@ public class FilletTests
         Assert.Contains("the most that fits is 10", tooLarge.Error.Message, StringComparison.Ordinal);
         Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([edge], 11).Error!.Code);
         Assert.Equal(5, box.Chamfer([edge], 10).Value.Shape.AllFaces().Length);
-        Assert.Contains("10 wide", box.Chamfer([new EdgeChamfer(edge, 11, SecondDistance: 2)]).Error!.Message, StringComparison.Ordinal);
+        Assert.Contains("10 wide", box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]).Error!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -86,9 +86,27 @@ public class FilletTests
         Solid box = Solid.Box(10, 10, 10).Value;
         Edge edge = box.AllEdges()[0];
         Assert.Equal(7, box.Chamfer([edge], 1).Value.Shape.AllFaces().Length);
-        Assert.Equal(7, box.Chamfer([new EdgeChamfer(edge, 1, SecondDistance: 2)]).Value.Shape.AllFaces().Length);
-        Assert.Equal(7, box.Chamfer([new EdgeChamfer(edge, 1, Angle: Angle.FromRadians(Math.PI / 6))]).Value.Shape.AllFaces().Length);
-        KernelAssert.Throws<ArgumentException>(() => box.Chamfer([new EdgeChamfer(edge, 1, 2, Angle.FromRadians(Math.PI / 6))]));
+        Assert.Equal(7, box.Chamfer([EdgeChamfer.Distances(edge, 1, 2)]).Value.Shape.AllFaces().Length);
+        Assert.Equal(7, box.Chamfer([EdgeChamfer.DistanceAngle(edge, 1, Angle.FromRadians(Math.PI / 6))]).Value.Shape.AllFaces().Length);
+    }
+
+    [Fact]
+    public void A_chamfer_spec_is_made_by_its_factories_which_refuse_sizes_that_make_no_chamfer()
+    {
+        // OPS-A (decision 66001): a second distance and an angle can't both be given, as only the factories make a spec
+        Solid box = Solid.Box(10, 10, 10).Value;
+        Edge edge = box.AllEdges()[0];
+        foreach (double bad in new[] { 0, -1, double.NaN, double.PositiveInfinity })
+        {
+            KernelAssert.Throws<ArgumentOutOfRangeException>(() => EdgeChamfer.Symmetric(edge, bad));
+            KernelAssert.Throws<ArgumentOutOfRangeException>(() => EdgeChamfer.Distances(edge, bad, 1));
+            KernelAssert.Throws<ArgumentOutOfRangeException>(() => EdgeChamfer.Distances(edge, 1, bad));
+            KernelAssert.Throws<ArgumentOutOfRangeException>(() => EdgeChamfer.DistanceAngle(edge, bad, Angle.FromDegrees(30)));
+        }
+        foreach (Angle bad in new[] { Angle.Zero, Angle.FromDegrees(-10), Angle.RightAngle, Angle.FromRadians(Math.PI / 2), Angle.FromDegrees(120) })
+            KernelAssert.Throws<ArgumentOutOfRangeException>(() => EdgeChamfer.DistanceAngle(edge, 1, bad));
+        // A default spec has no edge, and the chamfer refuses it
+        KernelAssert.Throws<ArgumentException>(() => box.Chamfer([default(EdgeChamfer)]));
     }
 
     [Fact]
@@ -147,6 +165,36 @@ public class FilletTests
         Result<ShapeWithHistory<Face>> twice = face.Chamfer2D([(bottom, right), (bottom, right)], 1);
         Assert.True(twice.IsFailure);
         Assert.Equal(new DiagnosticCode("fillet.connection-error"), twice.Error!.Code);
+    }
+
+    // Decision 66011: a half disc's arc and diameter meet at both their ends. OCCT's chamfer of a pair of edges takes the
+    // first end of the first edge they share, so the corner asked by its vertex was chamfered at the other end
+    [Theory]
+    [InlineData(5.0)]
+    [InlineData(-5.0)]
+    public void On_a_face_of_two_corners_a_2D_chamfer_is_at_the_corner_asked(double x)
+    {
+        Edge arc = Edge.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value;
+        Edge diameter = Edge.Line(new Point3D(-5, 0, 0), new Point3D(5, 0, 0)).Value;
+        Face face = Face.FromWire(Wire.FromEdges([arc, diameter]).Value).Value;
+        Point3D asked = new(x, 0, 0), other = new(-x, 0, 0);
+        Vertex corner = face.AllVertices().First(v => v.Point.IsNear(asked, 1e-9));
+        Edge line = face.AllEdges().First(static e => e.Bounds(optimal: false).Value.Maximum.Y < 1e-6);
+        Edge round = face.AllEdges().First(static e => e.Bounds(optimal: false).Value.Maximum.Y > 1);
+
+        void AtTheCorner(Result<ShapeWithHistory<Face>> made, double alongLine)
+        {
+            Point3D[] points = [.. made.Value.Shape.AllVertices().Select(static v => v.Point)];
+            Assert.Contains(points, p => p.IsNear(other, 1e-9));
+            Assert.DoesNotContain(points, p => p.IsNear(asked, 1e-6));
+            Assert.Contains(points, p => Math.Abs(p.Y) < 1e-9 && Math.Abs(p.DistanceTo(asked) - alongLine) < 1e-9);
+        }
+
+        AtTheCorner(face.Chamfer2D([corner], 1), 1);
+        AtTheCorner(face.Chamfer2D([(corner, line)], 1, 0.5), 1);
+        AtTheCorner(face.Chamfer2D([(corner, round)], 0.5, 1), 1);
+        // A pair of edges meeting at both ends doesn't say which corner is meant
+        Assert.Contains("meet at both their ends", Assert.ThrowsAny<ArgumentException>(() => face.Chamfer2D([(line, round)], 1)).Message);
     }
 
     // K-39: each failure of a 2D fillet or chamfer a caller can meet has its own code, says what was asked and why it

@@ -57,8 +57,8 @@ public static class FilletDiagnostics
 
     /// <summary>
     /// ChFi3d couldn't build the chamfer, and Kerf's own construction, which carries the chamfer faces on until they meet,
-    /// didn't finish within its limit, <see cref="ChamferOptions.Timeout"/> (20 s by default; the owner, decisions 2179 and
-    /// 2185): <c>fillet.timed-out</c>. The message names the limit. ChFi3d's own failure follows it among the diagnostics.
+    /// didn't finish within its limit, <see cref="ChamferOptions.Timeout"/> (none by default, decision 67003; the owner,
+    /// decisions 2179 and 2185): <c>fillet.timed-out</c>. The message names the limit. ChFi3d's own failure follows it among the diagnostics.
     /// </summary>
     public static DiagnosticCode TimedOut { get; } = new("fillet.timed-out");
 

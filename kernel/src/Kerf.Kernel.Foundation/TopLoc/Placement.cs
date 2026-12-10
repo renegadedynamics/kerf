@@ -491,9 +491,10 @@ public readonly partial struct Placement : IEquatable<Placement>
     // Public equality is by value (decision 1349, 62): the transformations, exactly. The engine uses IsEqual (identity)
 
     /// <summary>True if both placements transform every point alike, exactly (the same scale, matrix and translation),
-    /// however they were built: the identity, a zero translation and a zero rotation are equal. Whether two placements are
-    /// the same datum, which decides <c>Shape.IsSame</c>, is another question: two built separately are equal here and not
-    /// the same datum.</summary>
+    /// however they were built: the identity, a zero translation and a zero rotation are equal. This is value equality.
+    /// Whether two placements are the same datum is identity, which Kerf keeps internal: it decides <c>Shape.IsSame</c> and
+    /// Kerf.Modeling's <c>IsSame</c> and <c>==</c> (the same shape at the same placement), so two shapes placed by
+    /// placements built separately are equal here and not the same shape.</summary>
     public readonly bool Equals(Placement other) => IsEqual(other) || Transform.ValueEquals(other.Transform);
 
     /// <inheritdoc cref="Equals(Placement)"/>

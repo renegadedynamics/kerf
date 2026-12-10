@@ -22,7 +22,7 @@ public class OffsetApproximateTests
         return worst;
     }
 
-    private static Wire S() => Text.Make("S", 10, "Liberation Sans").Value.Faces()[0].OuterWire().Value;
+    private static Wire S() => Text.Make("S", 10, new ModelTextOptions { Font = "Liberation Sans" }).Value.Faces()[0].OuterWire().Value;
 
     private static Wire Ellipse() => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 20, 2))).Value]).Value;
 
@@ -32,9 +32,9 @@ public class OffsetApproximateTests
     public void An_offset_past_a_tight_bend_warns_with_how_far_it_is_off(string name, double distance)
     {
         var wire = name == "S" ? S() : Ellipse();
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         var offset = (Wire)wire.Offset2D(distance, asBSpline: false).AsShape();
-        var warning = Assert.Single(warnings.Diagnostics, d => d.Code.Value == Code);
+        var warning = Assert.Single(warnings.Raised, d => d.Code.Value == Code);
         double largest = warning.Values.Single(v => v.Name == "largest").Value;
         Assert.Equal(Math.Abs(distance), warning.Values.Single(v => v.Name == "distance").Value, 12);
         Assert.Equal(0.001 * Math.Abs(distance), warning.Values.Single(v => v.Name == "deflection").Value, 12);
@@ -79,8 +79,8 @@ public class OffsetApproximateTests
             "ellipse" => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 10, 5))).Value]).Value,
             _ => S(),
         };
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         wire.Offset2D(distance);
-        Assert.DoesNotContain(warnings.Diagnostics, d => d.Code.Value == Code);
+        Assert.DoesNotContain(warnings.Raised, d => d.Code.Value == Code);
     }
 }

@@ -18,6 +18,17 @@ internal static partial class TopoUtil
     /// <summary>The name of a shape's kind, for messages.</summary>
     internal static string KindName(Shape shape) => shape.IsDefault ? "Shape" : shape.Type.ToString();
 
+    /// <summary>
+    /// A result of the type of <paramref name="original"/> moved rigidly by <paramref name="moved"/>: an object keeps its class
+    /// and attributes, without a history, and the positions it keeps move with it (decision 67007).
+    /// </summary>
+    internal static T Rewrap<T>(T original, Shape result, in Transform3D moved) where T : IShape
+    {
+        if (original is ModelShape model)
+            return (T)(object)model.Rewrapped(result).MovedSinceBuilt(moved);
+        return Rewrap(original, result);
+    }
+
     /// <summary>A result of the type of <paramref name="original"/>: an object keeps its class and attributes, without a history.</summary>
     internal static T Rewrap<T>(T original, Shape result) where T : IShape
     {
@@ -332,7 +343,7 @@ internal static partial class TopoUtil
     internal static MassProperties MassOf(Shape shape, Dimension dimension, MassOptions? options = null)
     {
         var measured = shape.Measure(dimension, options);
-        return measured.TryGetValue(out var value) ? value : throw Failures.Failed(measured.Diagnostics);
+        return measured.TryKeep(out var value) ? value : throw Failures.Failed(measured.Diagnostics);
     }
 
     /// <summary>A shape's mass properties to <see cref="MeasuredMoments"/>, as <see cref="Measuring"/> says a failure.</summary>
@@ -383,7 +394,7 @@ internal static partial class TopoUtil
     {
         // BoolOp checks what comes out of the clean, once
         var o = options is null ? Unsimplified : options with { Simplify = false, CheckResult = false };
-        return operation switch
+        var result = operation switch
         {
             BooleanKind.Fuse => BooleanOperations.Fuse(args, tools, o),
             BooleanKind.Cut => BooleanOperations.Cut(args, tools, o),
@@ -392,6 +403,11 @@ internal static partial class TopoUtil
             BooleanKind.Split => BooleanOperations.Split(args, tools, o),
             _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };
+        // The kernel's boolean.empty-result restates the value: the layer gives an empty result as what it is (a typed zero,
+        // an empty list, "these don't meet"), so it is read as the value says it, not raised (decision 60003)
+        return result.TryGetValue(out var built) && result.Diagnostics.Any(d => d.Code == BooleanDiagnostics.EmptyResult)
+            ? Result<ShapeWithHistory<Shape>>.Success(built, [.. result.Diagnostics.Where(d => d.Code != BooleanDiagnostics.EmptyResult)])
+            : result;
     }
 
     private static readonly BooleanOptions Unsimplified = new() { Simplify = false, SectionCurvesOnFaces = false, CheckResult = false };

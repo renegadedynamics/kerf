@@ -949,7 +949,7 @@ internal class Walking
             {
                 return BlendStatus.SamePoints;
             }
-            cosi = _sens * corde * prevTg;
+            cosi = (_sens * corde).Dot(prevTg);
             if (cosi < 0.0)
             { // 3d angle > pi/2: going back
                 return BlendStatus.Backward;
@@ -964,7 +964,7 @@ internal class Walking
 
         if (!curpointistangent)
         {
-            cosi = _sens * corde * tgsurf;
+            cosi = (_sens * corde).Dot(tgsurf);
             cosi2 = cosi * cosi / tgsurf.MagnitudeSquared / norme;
             if (cosi2 < cosRef3D || cosi < 0.0)
             {
@@ -1806,7 +1806,7 @@ internal class Walking
         {
             _hguide.D1(_param, out ptOnGuide, out tgOnGuide);
             // Check deflection on guide
-            cosi = prevTgOnGuide * tgOnGuide;
+            cosi = prevTgOnGuide.Dot(tgOnGuide);
             if (cosi < Constants.Resolution())
             { // angle>=pi/2 or null magnitude
                 cosi2 = 0.0;
@@ -2037,7 +2037,7 @@ internal class Walking
                                 }
                                 Plane3D thePlane = planeBuilder.Value();
                                 Direction3D dirPlane = thePlane.Axis.Direction;
-                                Vector3D theProd = dir0 ^ new Vector3D(dirPlane);
+                                Vector3D theProd = dir0.Cross(new Vector3D(dirPlane));
                                 double prodMod = theProd.Magnitude;
                                 if (prodMod <= tolProd)
                                 {

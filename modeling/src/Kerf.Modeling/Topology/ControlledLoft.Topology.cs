@@ -107,7 +107,7 @@ internal static partial class ControlledLoft
 
         var shell = Shell.Create(faces);
         var made = Solid.FromShells([shell], checkResult: true);
-        if (!made.TryGetValue(out var solid))
+        if (!made.TryKeep(out var solid))
             throw Failures.Expected(ModelingDiagnostics.LoftFailed, $"The controlled loft's faces don't close into a valid solid ({made.Error?.Message}).",
                                     made.Diagnostics, shapes: [.. given]);
         if (!(solid.Volume > 0))

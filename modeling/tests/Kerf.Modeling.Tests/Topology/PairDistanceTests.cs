@@ -164,7 +164,7 @@ public class PairDistanceTests
             BoundingBox b = Kerf.Measurement.MeasureOperations.Bounds(e, optimal: false).Value;
             return Math.Abs(b.Maximum.Z) < 1e-6 && Math.Abs(b.Minimum.Z) < 1e-6 && b.Maximum.X < 5.5 && b.Maximum.X > 4.5;
         });
-        Shape part = Operations.Fillet(body, baseEdge, 2).Value;
+        Shape part = Operations.Fillet(body, [baseEdge], 2).Value;
         double th = 1.5 * Math.PI - 0.03, rho = 7 + Math.Cos(th);
         var center = new Point3D(rho * Math.Cos(phi), rho * Math.Sin(phi), 2 + Math.Sin(th));
         Result<DistanceResult> result = MeasureOperations.Distance(global::Kerf.Construction.Primitives.Sphere(1).Value.Shape.Moved(Placement.At(center)), part);

@@ -65,7 +65,7 @@ internal static class TwinRewriter
         ["LineCurve3D"] = "Kerf.Geometry.LineCurve3D", ["PlaneSurface"] = "Kerf.Geometry.PlaneSurface", ["Plane3D"] = "Kerf.Geometry.Plane3D",
         ["Interval"] = "Kerf.Geometry.Interval", ["BezierSurface"] = "Kerf.Geometry.BezierSurface", ["BSplineSurface"] = "Kerf.Geometry.BSplineSurface",
         ["BSplineCurve3D"] = "Kerf.Geometry.BSplineCurve3D", ["ShapeFactory"] = "Kerf.Construction.ShapeFactory",
-        ["Primitives"] = "Kerf.Construction.Primitives", ["SphereOptions"] = "Kerf.Construction.SphereOptions",
+        ["Primitives"] = "Kerf.Construction.Primitives", ["SphereOptions"] = "Kerf.Construction.SphereOptions", ["WedgeOptions"] = "Kerf.Construction.WedgeOptions",
         ["TorusOptions"] = "Kerf.Construction.TorusOptions", ["LoftOptions"] = "Kerf.Construction.LoftOptions", ["SewOptions"] = "Kerf.Healing.SewOptions",
         ["EllipseCurve3D"] = "Kerf.Geometry.EllipseCurve3D", ["TrimmedCurve3D"] = "Kerf.Geometry.TrimmedCurve3D",
     };
@@ -76,6 +76,10 @@ internal static class TwinRewriter
     private static readonly Regex WrittenNames = new(
         @"(?<![\w.])(Placement|Frame3D|Axis3D|EulerSequence|Angle|Point3D|Vector3D|Direction3D|Transform3D|CoordinateSystem|Constants|FrameExtensions|"
         + string.Join("|", ModelingTypes.Concat(KernelTypes.Keys)) + @")(?=[.(\s<])", RegexOptions.CultureInvariant);
+
+    // Kerf.Modeling's static extension members on the survivors (AxisExtensions, FrameExtensions): a template calling one
+    // needs Kerf.Modeling in scope
+    private static readonly Regex ModelingStatics = new(@"\bAxis3D\.(?:Through|FromPoints|Of)\(|\bFrame3D\.(?:At|Of|FromXAndYDirections|ThroughPoints)\(", RegexOptions.CultureInvariant);
 
     private static readonly Regex Placeholder = new(@"\{(?<kind>this|0|1|p|pp|deg|args|arguments|cast)(?::(?<arg>[^{}]*))?\}", RegexOptions.CultureInvariant);
 
@@ -116,6 +120,11 @@ internal static class TwinRewriter
             // The twins whose equality changes (rounded before, exact after): not the enums, whose equality doesn't
             bool RoundedTwin(INamedTypeSymbol t) => IsTwin(t) && t.TypeKind != TypeKind.Enum && t.Name != "RotationOrder";
             string? TwinIn(ITypeSymbol? t) => TwinInDepth(t, 0);
+            // A twin class whose survivor is a struct (Location, Translation, Rotation, Plane, Axis): never null after R2
+            bool BecomesStruct(ITypeSymbol? t) => t is INamedTypeSymbol { TypeKind: TypeKind.Class } n && IsTwin(n)
+                && types[Full(n.OriginalDefinition)] is var survivor
+                && (survivor is "Kerf.Topology.Placement" or "Kerf.Geometry.Frame3D" or "Kerf.Geometry.Axis3D"
+                    || model.Compilation.GetTypeByMetadataName(survivor) is { IsValueType: true });
             string? TwinInDepth(ITypeSymbol? t, int depth) => depth > 3 ? null : t switch
             {
                 null => null,
@@ -149,7 +158,9 @@ internal static class TwinRewriter
 
                 if (found.Length == 0 && !InNamespace(model, position, ns))
                 {
-                    if (NeverImported.Contains(ns))
+                    // A using that would make a name the file already uses ambiguous (Kerf.Topology's Orientation beside
+                    // Avalonia's, SWA 9 December 2026): the survivor in full instead
+                    if (NeverImported.Contains(ns) || Collides(ns))
                     {
                         return "global::" + fullName;
                     }
@@ -158,6 +169,45 @@ internal static class TwinRewriter
                 }
 
                 return simple;
+            }
+
+            // Whether a namespace is in scope at a position: the file's or a global using, or an enclosing namespace
+            bool Imported(string ns, int position) => InNamespace(model, position, ns)
+                || model.GetImportScopes(position, ct).Any(scope => scope.Imports.Any(i => i.NamespaceOrType is INamespaceSymbol n && n.ToDisplayString() == ns));
+
+            // Whether importing a namespace would make one of the type names this file uses (bound elsewhere) ambiguous
+            Dictionary<string, bool>? collisions = null;
+            HashSet<(string Name, string Namespace)>? usedTypes = null;
+            bool Collides(string ns)
+            {
+                collisions ??= new(StringComparer.Ordinal);
+                if (collisions.TryGetValue(ns, out bool known))
+                {
+                    return known;
+                }
+
+                // A name reached through an alias (a global using Selector = …;, as Swarf's tests have) or declared in
+                // the file's own namespace or one enclosing it is found before any namespace a using imports: it can't
+                // be made ambiguous (SWA's ThreadCarryTests, re-run 9 December 2026)
+                string fileNamespace = root.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().FirstOrDefault()?.Name.ToString() ?? "";
+                usedTypes ??= root.DescendantNodes().OfType<IdentifierNameSyntax>()
+                    .Where(n => n.Parent is not QualifiedNameSyntax q || q.Left == n)
+                    .Where(n => model.GetAliasInfo(n, ct) is null)
+                    .Select(n => model.GetSymbolInfo(n, ct).Symbol as INamedTypeSymbol)
+                    .Where(t => t is not null)
+                    .Select(t => (t!.Name, t.ContainingNamespace?.ToDisplayString() ?? ""))
+                    .Where(u => u.Item2.Length > 0 && fileNamespace != u.Item2 && !fileNamespace.StartsWith(u.Item2 + ".", StringComparison.Ordinal))
+                    .ToHashSet();
+                INamespaceSymbol? target = model.Compilation.GlobalNamespace;
+                foreach (string part in ns.Split('.'))
+                {
+                    target = target?.GetNamespaceMembers().FirstOrDefault(m => m.Name == part);
+                }
+
+                bool collides = target is not null && usedTypes.Any(u => u.Namespace != ns
+                    && target.GetTypeMembers(u.Name).Any(t => t.DeclaredAccessibility == Accessibility.Public));
+                collisions[ns] = collides;
+                return collides;
             }
 
             // The names a template writes, each in scope or written in full (the template's own text: never an argument's)
@@ -204,7 +254,7 @@ internal static class TwinRewriter
             // Documentation too: crefs name the merged types and their members
             foreach (SyntaxNode node in root.DescendantNodes(descendIntoTrivia: true))
             {
-                if (node is not (ExpressionSyntax or TypeSyntax or CrefSyntax) || InsideTwin(node))
+                if (node is not (ExpressionSyntax or TypeSyntax or CrefSyntax or PatternSyntax) || InsideTwin(node))
                 {
                     continue;
                 }
@@ -329,6 +379,32 @@ internal static class TwinRewriter
             results.Add((document.FilePath!, newText, edits.Count));
             return;
 
+            // An argument's value where it is known: a constant (a number as double), or Angle.FromDegrees/FromRadians of one
+            // (as "degrees:x"/"radians:x"); and its text where it reads the same however often it is evaluated ("" otherwise)
+            (string Text, object? Value) Known(ExpressionSyntax expression)
+            {
+                ExpressionSyntax bare = expression;
+                while (bare is ParenthesizedExpressionSyntax p)
+                {
+                    bare = p.Expression;
+                }
+
+                object? value = Number(bare);
+                if (value is null && bare is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "FromDegrees" or "FromRadians" } from } call
+                    && call.ArgumentList.Arguments.Count == 1 && model.GetSymbolInfo(call, ct).Symbol is IMethodSymbol { ContainingType.Name: "Angle" }
+                    && Number(call.ArgumentList.Arguments[0].Expression) is double number)
+                {
+                    value = (from.Name.Identifier.Text == "FromDegrees" ? "degrees:" : "radians:") + number.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+                }
+
+                bool settled = Settled(bare) || bare is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "FromDegrees" or "FromRadians" } } angle
+                    && model.GetSymbolInfo(angle, ct).Symbol is IMethodSymbol { ContainingType.Name: "Angle" } && angle.ArgumentList.Arguments.All(a => Settled(a.Expression));
+                return (settled ? Regex.Replace(bare.ToString(), @"\s+", "") : "", value);
+
+                object? Number(ExpressionSyntax e) => model.GetConstantValue(e, ct) is { HasValue: true, Value: var v and not null }
+                    ? v is string or bool ? v : System.Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+            }
+
             // Whether an expression reads the same however often it is evaluated, with no effect
             bool Settled(ExpressionSyntax expression) => expression switch
             {
@@ -376,6 +452,18 @@ internal static class TwinRewriter
                     case InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "nameof" } } nameOf
                         when nameOf.ArgumentList.Arguments.Any(a => a.Expression.DescendantNodesAndSelf().Any(n => model.GetSymbolInfo(n, ct).Symbol is INamedTypeSymbol t && IsTwin(t))):
                         Notice(nameOf, "nameof a merged type: the name written changes");
+                        break;
+                    // A test for null on a twin that becomes a struct: `{ }`, `not null`, `null` or a type pattern always (or never)
+                    // matches a struct, its default value too (SWA, 9 December 2026: `FirstOrDefault(…) is { Plane: { } plane }`
+                    // matched the default tuple, so an unknown plane name gave a default frame instead of none)
+                    case PatternSyntax pattern when TestsNull(pattern) && model.GetOperation(pattern, ct) is IPatternOperation { InputType: var input }
+                                                   && BecomesStruct(input):
+                        Notice(pattern, $"a test for null on {input.Name}, a struct after R2: it matches the default value too (test another member, or make it nullable)");
+                        break;
+                    case InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "ReferenceEquals" } or MemberAccessExpressionSyntax { Name.Identifier.Text: "ReferenceEquals" } } same:
+                        // Reference equality isn't the twins' rounded equality: listed only where an argument becomes a struct
+                        if (same.ArgumentList.Arguments.Any(a => BecomesStruct(model.GetTypeInfo(a.Expression, ct).Type)))
+                            Notice(same, "ReferenceEquals on a type that becomes a struct: always false after R2 (each is boxed apart); compare the values");
                         break;
                     case InvocationExpressionSyntax call when model.GetSymbolInfo(call, ct).Symbol is IMethodSymbol called:
                     {
@@ -491,8 +579,9 @@ internal static class TwinRewriter
                 var given = arguments.Where(a => a.ArgumentKind != ArgumentKind.DefaultValue && a.Parameter is not null && a.Syntax is ArgumentSyntax)
                                      .ToDictionary(a => a.Parameter!.Name, a => ((ArgumentSyntax)a.Syntax).Expression);
 
-                // Alternatives, the first whose conditions the call meets: [given:a,b] (each given), [absent:c] (none given)
-                if (Choose(template, given.Keys) is not { } chosen)
+                // Alternatives, the first whose conditions the call meets: [given:a,b] (each given), [absent:c] (none given),
+                // [same:a,b] (both given, the same value), [differ:a,b] (both given, known values that differ)
+                if (Choose(template, given, Known) is not { } chosen)
                 {
                     Notice(node, $"{key}: no alternative fits the arguments given ({string.Join(", ", given.Keys)}), by hand");
                     return;
@@ -501,6 +590,17 @@ internal static class TwinRewriter
                 template = chosen;
                 if (template == "KEEP")
                 {
+                    // A twin's member the survivor keeps may be Kerf.Modeling's extension member on it (Frame3D.Offset,
+                    // Axis3D.Through): a file that reached it through the twin's own member needs Kerf.Modeling imported
+                    // (SWA, 9 December 2026)
+                    if (IsTwin(symbol.ContainingType) && !Imported("Kerf.Modeling", node.SpanStart))
+                    {
+                        if (Collides("Kerf.Modeling"))
+                            Notice(node, $"{key} may be Kerf.Modeling's extension member after R2, and a using of Kerf.Modeling would make a name here ambiguous: by hand");
+                        else
+                            namespaces.Add("Kerf.Modeling");
+                    }
+
                     return;
                 }
 
@@ -532,6 +632,20 @@ internal static class TwinRewriter
                 {
                     Notice(node, $"{key}: {string.Join(", ", unbound)} not bound, by hand");
                     return;
+                }
+
+                // A template that calls one of Kerf.Modeling's static extension members on a survivor (Axis3D.Through,
+                // Frame3D.At, Frame3D.Of, …) needs Kerf.Modeling imported, as KEEP does: a file that wrote the twin in full
+                // (new Kerf.Modeling.Axis(…)) had no using of it (SWA's ThreadCarryTests, re-run 9 December 2026)
+                if (ModelingStatics.IsMatch(template) && !Imported("Kerf.Modeling", node.SpanStart))
+                {
+                    if (Collides("Kerf.Modeling"))
+                    {
+                        Notice(node, $"{key}'s template calls Kerf.Modeling's extension member, and a using of Kerf.Modeling would make a name here ambiguous: by hand");
+                        return;
+                    }
+
+                    namespaces.Add("Kerf.Modeling");
                 }
 
                 // A collection expression has no type of its own: where a template reads a member of one ({pp:…}), it is
@@ -729,20 +843,28 @@ internal static class TwinRewriter
 
     /// <summary>
     /// A row's template for a call: the first of its alternatives (<c> || </c>) whose conditions the call meets, each
-    /// <c>[given:a,b]</c> (those arguments given) and <c>[absent:c,d]</c> (none of those given); null where none does.
+    /// <c>[given:a,b]</c> (those arguments given), <c>[absent:c,d]</c> (none of those given), <c>[same:a,b]</c> (both given
+    /// and certainly the same value: the same constant, or the same text read with no effect) and <c>[differ:a,b]</c> (both
+    /// given as known constants that differ); null where none does. D3's <c>Edge.MakeCircle</c> needs the last two: equal
+    /// angles were the whole circle, which an arc between them isn't (SWA, 9 December 2026: <c>Arc(360, 360)</c>).
     /// </summary>
-    private static string? Choose(string template, IEnumerable<string> given)
+    private static string? Choose(string template, Dictionary<string, ExpressionSyntax> given, Func<ExpressionSyntax, (string Text, object? Value)> known)
     {
-        var names = given.ToHashSet(StringComparer.Ordinal);
+        var names = given.Keys.ToHashSet(StringComparer.Ordinal);
         foreach (string alternative in template.Split(" || "))
         {
             string text = alternative;
             bool fits = true;
             Match condition;
-            while ((condition = Regex.Match(text, @"^\[(?<kind>given|absent):(?<names>[\w,]+)\]\s*")).Success)
+            while ((condition = Regex.Match(text, @"^\[(?<kind>given|absent|same|differ):(?<names>[\w,]+)\]\s*")).Success)
             {
                 var listed = condition.Groups["names"].Value.Split(',');
-                fits &= condition.Groups["kind"].Value == "given" ? listed.All(names.Contains) : !listed.Any(names.Contains);
+                fits &= condition.Groups["kind"].Value switch
+                {
+                    "given" => listed.All(names.Contains),
+                    "absent" => !listed.Any(names.Contains),
+                    var kind => listed.All(names.Contains) && Compare(listed.Select(n => known(given[n])).ToList()) == (kind == "same" ? true : false),
+                };
                 text = text[condition.Length..];
             }
 
@@ -753,6 +875,30 @@ internal static class TwinRewriter
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether known arguments are the same (true), differ (false) or can't be told (null): the same value where each has
+    /// one and they are equal, or the same settled text; different only where each has a value and they aren't equal.
+    /// </summary>
+    private static bool? Compare(List<(string Text, object? Value)> arguments)
+    {
+        if (arguments.All(a => a.Value is not null))
+        {
+            if (arguments.All(a => Equals(a.Value, arguments[0].Value)))
+            {
+                return true;
+            }
+
+            // Different only in one kind and unit: 180 degrees and pi radians aren't told apart here
+            static string Unit(object? v) => v is string text && text.IndexOf(':') is > 0 and var colon ? text[..colon] : v?.GetType().Name ?? "";
+            if (arguments.All(a => Unit(a.Value) == Unit(arguments[0].Value)))
+            {
+                return false;
+            }
+        }
+
+        return arguments.All(a => a.Text.Length > 0 && a.Text == arguments[0].Text) ? true : null;
     }
 
     /// <summary>The row a member has: its own key's, or its owner's <c>Type.Name(*)</c> for a method (every overload), or none.</summary>
@@ -783,6 +929,17 @@ internal static class TwinRewriter
         return symbol.ContainingType is { } owner ? Owner(owner) + "." + symbol.Name : symbol.Name;
     }
 
+    /// <summary>Whether a pattern tests for null: <c>{ … }</c> with no type, <c>null</c>, <c>not null</c>, or a type or declaration pattern.</summary>
+    private static bool TestsNull(PatternSyntax pattern) => pattern switch
+    {
+        RecursivePatternSyntax { Type: null } => true,
+        ConstantPatternSyntax { Expression: LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression } } => true,
+        UnaryPatternSyntax { Pattern: var inner } => TestsNull(inner),
+        ParenthesizedPatternSyntax { Pattern: var inner } => TestsNull(inner),
+        TypePatternSyntax or DeclarationPatternSyntax => true,
+        _ => false,
+    };
+
     private static bool InNamespace(SemanticModel model, int position, string name)
     {
         for (INamespaceSymbol? ns = model.GetEnclosingSymbol(position)?.ContainingNamespace; ns is { IsGlobalNamespace: false }; ns = ns.ContainingNamespace)
@@ -811,13 +968,21 @@ internal static class TwinRewriter
             return text;
         }
 
+        // In order among the plain usings (System's first, then by name); after the last where none sorts after it
+        static bool IsSystem(string name) => name == "System" || name.StartsWith("System.", StringComparison.Ordinal);
+        static bool Before(string a, string b) => IsSystem(a) != IsSystem(b) ? IsSystem(a) : string.CompareOrdinal(a, b) < 0;
+        string newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         int at = 0;
-        foreach (Match m in Regex.Matches(text, @"^using [^=\r\n(]+;\r?\n", RegexOptions.Multiline))
+        foreach (Match m in Regex.Matches(text, @"^using (?<name>[^=\r\n( ]+);\r?\n", RegexOptions.Multiline))
         {
+            if (Before(ns, m.Groups["name"].Value))
+            {
+                return text[..m.Index] + $"using {ns};" + newline + text[m.Index..];
+            }
+
             at = m.Index + m.Length;
         }
 
-        string newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         if (at == 0)
         {
             int namespaceAt = text.IndexOf("namespace ", StringComparison.Ordinal);

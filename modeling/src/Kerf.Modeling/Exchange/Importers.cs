@@ -40,8 +40,12 @@ public static class Importers
         if (read.Error is { } error && error.Code == ExchangeDiagnostics.LimitExceeded)
             return Result<ModelShape>.Failure(error);
         using var cancellation = Kerf.Cancellation.Use(AsyncIo.Effective(cancellationToken));
-        return read.Map(ModelShape.For);
+        return Modeled(read, ModelShape.For);
     }
+
+    // The model of what the kernel read, as a step (decision 60002): the reader's warnings, and those raised making the model,
+    // are the result's and the model's alike
+    private static Result<ModelShape> Modeled<T>(Result<T> read, Func<T, ModelShape> make) => Failures.Carrying(() => read.Map(make));
 
     /// <summary>The model of a BREP file.</summary>
     public static Result<ModelShape> ImportBrep(string path, ImportOptions? options = null, CancellationToken cancellationToken = default)
@@ -146,7 +150,10 @@ public static class Importers
     // The model of STEP data read, or the reader's failure, saying which data. A model read shares its repeated nodes, each
     // made an object of its own at every place it is placed, as many as the reader's limit allows: so the walk hears
     // the cancellation (Swarf's request 70)
-    private static Result<ModelShape> FromStep(Result<ModelNode> read, string name, CancellationToken cancellationToken)
+    private static Result<ModelShape> FromStep(Result<ModelNode> read, string name, CancellationToken cancellationToken) =>
+        Failures.Carrying(() => FromStepCore(read, name, cancellationToken));
+
+    private static Result<ModelShape> FromStepCore(Result<ModelNode> read, string name, CancellationToken cancellationToken)
     {
         if (read.Error is { } error)
         {
@@ -214,7 +221,7 @@ public static class Importers
         ArgumentNullException.ThrowIfNull(stream);
         var stlOptions = StlOptions(modelUnit, options);
         // The face holding the triangles read, with no surface
-        return Stl.Read(stream, stlOptions, cancellationToken).Map(mesh => ModelShape.For(mesh.ToFace()));
+        return Modeled(Stl.Read(stream, stlOptions, cancellationToken), mesh => ModelShape.For(mesh.ToFace()));
     }
 
     private static StlReadOptions StlOptions(LengthUnit modelUnit, ImportOptions? options) =>
@@ -240,7 +247,7 @@ public static class Importers
         return Read();
 
         async Task<Result<ModelShape>> Read() =>
-            (await Stl.ReadAsync(stream, stlOptions, cancellationToken).ConfigureAwait(false)).Map(mesh => ModelShape.For(mesh.ToFace()));
+            Modeled(await Stl.ReadAsync(stream, stlOptions, cancellationToken).ConfigureAwait(false), mesh => ModelShape.For(mesh.ToFace()));
     }
 
     /// <summary>The model of an STL file, read asynchronously (see the stream form). A missing file throws at once.</summary>
@@ -261,7 +268,7 @@ public static class Importers
                                                 CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        return Gltf.Read(stream, GltfOptions(modelUnit, options), cancellationToken).Map(node => FromModel(node, AsyncIo.Effective(cancellationToken)));
+        return Modeled(Gltf.Read(stream, GltfOptions(modelUnit, options), cancellationToken), node => FromModel(node, AsyncIo.Effective(cancellationToken)));
     }
 
     private static GltfReadOptions GltfOptions(LengthUnit modelUnit, ImportOptions? options) =>
@@ -287,7 +294,7 @@ public static class Importers
         return Read();
 
         async Task<Result<ModelShape>> Read() =>
-            (await Gltf.ReadAsync(stream, gltfOptions, cancellationToken).ConfigureAwait(false)).Map(node => FromModel(node, AsyncIo.Effective(cancellationToken)));
+            Modeled(await Gltf.ReadAsync(stream, gltfOptions, cancellationToken).ConfigureAwait(false), node => FromModel(node, AsyncIo.Effective(cancellationToken)));
     }
 
     /// <summary>The model of a glTF 2.0 file, read asynchronously (see the stream form). A missing file throws at once. External buffers aren't read.</summary>

@@ -212,7 +212,7 @@ internal class MeshProps : Properties
         // Define plane and coordinates of triangle nodes on plane
         var v12 = new Vector3D(p2, p1);
         var v23 = new Vector3D(p3, p2);
-        Vector3D norm = v12 ^ v23;
+        Vector3D norm = v12.Cross(v23);
         double det = norm.Magnitude;
         if (det <= Constants.Resolution())
         {

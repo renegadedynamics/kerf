@@ -547,8 +547,8 @@ public class GeometryDirectTests
         var x = new Direction2D(1, 0);
         var y = new Direction2D(0, 1);
         Near(new Direction2D(-1, 0), x.Reversed());
-        Assert.Equal(1, x ^ y, 12);
-        Assert.Equal(0, x * y, 12);
+        Assert.Equal(1, x.Cross(y), 12);
+        Assert.Equal(0, x.Dot(y), 12);
         Assert.True(x != y);
         Assert.True(x.Equals(new Direction2D(5, 0)));
 

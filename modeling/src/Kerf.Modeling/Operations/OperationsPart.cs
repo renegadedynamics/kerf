@@ -65,13 +65,13 @@ public static partial class Operations
     /// The faces of a face or sketch extruded by <paramref name="amount"/>, its sign giving the direction. Each face is
     /// extruded along its normal, or along <see cref="ModelExtrudeOptions.Direction"/>, which non-planar faces need.
     /// </summary>
-    /// <param name="toExtrude">The face or sketch to extrude.</param>
+    /// <param name="profile">The face or sketch to extrude.</param>
     /// <param name="amount">The distance to extrude; its sign controls the direction.</param>
     /// <param name="options">The direction, both ways, a taper and the clean; null for the defaults.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="toExtrude"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
     /// <exception cref="ArgumentException">A face is non-planar and no direction is given.</exception>
     /// <returns>
-    /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="toExtrude"/> has no faces but
+    /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="profile"/> has no faces but
     /// isn't empty (a sketch of points, a curve), carrying what it has. An empty one gives an empty part. A taper fails
     /// rather than be wrong: <see cref="ModelingDiagnostics.TaperChangesShape"/> past the length at which a face's outline,
     /// moved by the taper, changes shape (that length its <see cref="DiagnosticValue.Bound"/>);
@@ -80,10 +80,10 @@ public static partial class Operations
     /// taper built whose sides stray from the taper's beyond the tolerance carries the warning
     /// <see cref="ModelingDiagnostics.TaperApproximate"/>, saying how far; so do the warnings of the steps it took.
     /// </returns>
-    public static Result<Part> Extrude(IShape toExtrude, double amount, ModelExtrudeOptions? options = null)
+    public static Result<Part> Extrude(IShape profile, double amount, ModelExtrudeOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(toExtrude);
-        return Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude.AsShape(), amount, options, [toExtrude]));
+        ArgumentNullException.ThrowIfNull(profile);
+        return Failures.Try(() => ExtrudeOrThrow(profile.AsShape(), amount, options, [profile]));
     }
 
     internal static Part ExtrudeOrThrow(Shape toExtrude, double amount, ModelExtrudeOptions? options, IEnumerable<IShape>? given = null)
@@ -102,9 +102,29 @@ public static partial class Operations
         return faces;
     }
 
+    /// <summary>The faces of the shapes extruded by <paramref name="amount"/>, as one part.</summary>
+    /// <param name="faces">Faces, or shapes whose faces are extruded.</param>
+    /// <param name="amount">The distance to extrude; its sign controls the direction.</param>
+    /// <param name="options">The direction, both ways, a taper and the clean; null for the defaults.</param>
     /// <inheritdoc cref="Extrude(IShape, double, ModelExtrudeOptions?)"/>
-    public static Result<Part> Extrude(IEnumerable<Face> toExtrude, double amount, ModelExtrudeOptions? options = null) =>
-        Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude, amount, options));
+    /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
+    public static Result<Part> Extrude<T>(IEnumerable<T> faces, double amount, ModelExtrudeOptions? options = null) where T : struct, IShape
+    {
+        ArgumentNullException.ThrowIfNull(faces);
+        return Failures.Try(() => ExtrudeCore(FacesOf(Shapes(faces)), amount, null, null, options ?? ModelExtrudeOptions.Default));
+    }
+
+    /// <inheritdoc cref="Extrude{T}(IEnumerable{T}, double, ModelExtrudeOptions?)"/>
+    public static Result<Part> Extrude(IEnumerable<IShape> faces, double amount, ModelExtrudeOptions? options = null)
+    {
+        var given = Listed(faces);
+        return Failures.Try(() => ExtrudeCore(FacesOf(Shapes(given)), amount, null, null, options ?? ModelExtrudeOptions.Default, given));
+    }
+
+    // The faces of shapes given in a list: a face itself, as given, and another shape's faces, which it must have unless it's
+    // empty, as for one shape
+    private static List<Face> FacesOf(IEnumerable<Shape> shapes) =>
+        [.. shapes.SelectMany(s => s.TryAs<Face>(out var face) ? [face] : (IEnumerable<Face>)FacesToExtrude(s))];
 
     internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, double amount, ModelExtrudeOptions? options)
     {
@@ -117,19 +137,19 @@ public static partial class Operations
     /// face's normal (or <see cref="ModelExtrudeOptions.Direction"/>), or with <see cref="Until.Previous"/> and
     /// <see cref="Until.First"/> the other way. <see cref="ModelExtrudeOptions.Taper"/> doesn't apply.
     /// </summary>
-    /// <param name="toExtrude">The face or sketch to extrude.</param>
+    /// <param name="profile">The face or sketch to extrude.</param>
     /// <param name="until">Which face of the target to extrude up to.</param>
     /// <param name="target">The object to extrude up to.</param>
     /// <param name="options">The direction, both ways and the clean; null for the defaults.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="toExtrude"/> or <paramref name="target"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="profile"/> or <paramref name="target"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// A face is non-planar and no direction is given, the target is empty, or the extrusion doesn't reach it.
     /// </exception>
     /// <returns>The part, or a failure, <see cref="ModelingDiagnostics.NoFaces"/> as for the extrusion by an amount.</returns>
-    public static Result<Part> Extrude(IShape toExtrude, Until until, Shape target, ModelExtrudeOptions? options = null)
+    public static Result<Part> Extrude(IShape profile, Until until, Shape target, ModelExtrudeOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(toExtrude);
-        return Failures.Try(() => ExtrudeOrThrow(toExtrude.AsShape(), until, target, options, [toExtrude]));
+        ArgumentNullException.ThrowIfNull(profile);
+        return Failures.Try(() => ExtrudeOrThrow(profile.AsShape(), until, target, options, [profile]));
     }
 
     internal static Part ExtrudeOrThrow(Shape toExtrude, Until until, Shape target, ModelExtrudeOptions? options, IEnumerable<IShape>? given = null)
@@ -137,9 +157,25 @@ public static partial class Operations
         return ExtrudeCore(FacesToExtrude(toExtrude), null, until, target, options ?? ModelExtrudeOptions.Default, given);
     }
 
+    /// <summary>The faces of the shapes extruded up to a face of <paramref name="target"/>, as one part.</summary>
+    /// <param name="faces">Faces, or shapes whose faces are extruded.</param>
+    /// <param name="until">Which face of the target to extrude up to.</param>
+    /// <param name="target">The object to extrude up to.</param>
+    /// <param name="options">The direction, both ways and the clean; null for the defaults.</param>
     /// <inheritdoc cref="Extrude(IShape, Until, Shape, ModelExtrudeOptions?)"/>
-    public static Result<Part> Extrude(IEnumerable<Face> toExtrude, Until until, Shape target, ModelExtrudeOptions? options = null) =>
-        Failures.Try(() => ExtrudeOrThrow(toExtrude, until, target, options));
+    /// <exception cref="ArgumentNullException"><paramref name="faces"/> or <paramref name="target"/> is null.</exception>
+    public static Result<Part> Extrude<T>(IEnumerable<T> faces, Until until, Shape target, ModelExtrudeOptions? options = null) where T : struct, IShape
+    {
+        ArgumentNullException.ThrowIfNull(faces);
+        return Failures.Try(() => ExtrudeCore(FacesOf(Shapes(faces)), null, until, target, options ?? ModelExtrudeOptions.Default));
+    }
+
+    /// <inheritdoc cref="Extrude{T}(IEnumerable{T}, Until, Shape, ModelExtrudeOptions?)"/>
+    public static Result<Part> Extrude(IEnumerable<IShape> faces, Until until, Shape target, ModelExtrudeOptions? options = null)
+    {
+        var given = Listed(faces);
+        return Failures.Try(() => ExtrudeCore(FacesOf(Shapes(given)), null, until, target, options ?? ModelExtrudeOptions.Default, given));
+    }
 
     internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, Until until, Shape target, ModelExtrudeOptions? options)
     {
@@ -158,16 +194,9 @@ public static partial class Operations
         // Only the direction is read, so a face's centre of mass isn't worked out
         var normals = new List<Direction3D>();
         foreach (var face in faces)
-        {
-            try
-            {
+            // A non-planar face has no normal
+            if (face.TryGetPlane(out _))
                 normals.Add(FrameExtensions.NormalOf(face));
-            }
-            catch (ArgumentException e) when (!Diagnostic.IsKernelFailure(e))
-            {
-                // A non-planar face
-            }
-        }
 
         if (dir is { } direction)
             // Override in the provided direction
@@ -513,19 +542,22 @@ public static partial class Operations
         });
 
     /// <summary>
-    /// The faces of the profiles revolved through <paramref name="angle"/> about an axis (by default
-    /// Axis3D.ZAxis). The axis is usually in the plane of the profile, but needn't be. A whole number of turns is a full one.
+    /// The faces of the profiles revolved through <paramref name="angle"/> about <paramref name="axis"/>. The axis is
+    /// usually in the plane of the profile, but needn't be. A whole number of turns is a full one.
     /// </summary>
+    /// <param name="profiles">Faces, or shapes whose faces are revolved.</param>
+    /// <param name="axis">The axis to revolve about.</param>
+    /// <param name="angle">The arc to revolve through; null for a full turn, 360° (2π radians).</param>
+    /// <param name="options">The clean; null for the defaults.</param>
     /// <exception cref="ArgumentException">No profiles are given, or the arc is zero.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when the profiles have no faces but aren't all
     /// empty (a sketch of points, a curve), carrying what they have.
     /// </returns>
-    /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
-    public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis3D? axis = null, Angle? angle = null, bool clean = true) =>
-        Failures.Try(() => RevolveOrThrow(profiles, axis, (angle?.Degrees ?? 360.0), clean));
+    public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null) where T : struct, IShape =>
+        Failures.Try(() => RevolveOrThrow(Shapes(profiles), axis, (angle?.Degrees ?? 360.0), (options ?? ModelRevolveOptions.Default).Clean));
 
-    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis3D? axis, double revolutionArc, bool clean, IEnumerable<IShape>? given = null)
+    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis3D axis, double revolutionArc, bool clean, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
         if (given is not null)
@@ -548,20 +580,31 @@ public static partial class Operations
         if (profileFaces.Count == 0 && profileList.Any(p => !p.IsEmpty))
             throw Failures.NoFaces("revolve", profileList);
 
-        var revolveAxis = axis ?? Axis3D.ZAxis;
-        var newSolids = profileFaces.Select(p => (Shape)RevolvedSolid(p, Angle.FromDegrees(angle), revolveAxis)).ToList();
+        var newSolids = profileFaces.Select(p => (Shape)RevolvedSolid(p, Angle.FromDegrees(angle), axis)).ToList();
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
 
         return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve");
     }
 
-    /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis3D?, Angle?, bool)"/>
-    /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
-    public static Result<Part> Revolve(IShape profile, Axis3D? axis = null, Angle? angle = null, bool clean = true)
+    /// <summary>
+    /// The faces of the profile revolved through <paramref name="angle"/> about <paramref name="axis"/>. The axis is usually
+    /// in the plane of the profile, but needn't be. A whole number of turns is a full one.
+    /// </summary>
+    /// <param name="profile">A face or sketch, or a shape whose faces are revolved.</param>
+    /// <param name="axis">The axis to revolve about.</param>
+    /// <param name="angle">The arc to revolve through; null for a full turn, 360° (2π radians).</param>
+    /// <param name="options">The clean; null for the defaults.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
+    /// <exception cref="ArgumentException">The arc is zero.</exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when the profile has no faces but isn't empty (a
+    /// sketch of points, a curve), carrying what it has.
+    /// </returns>
+    public static Result<Part> Revolve(IShape profile, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, (angle?.Degrees ?? 360.0), clean, [profile]));
+        return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, (angle?.Degrees ?? 360.0), (options ?? ModelRevolveOptions.Default).Clean, [profile]));
     }
 
     // ---- section ----
@@ -572,11 +615,11 @@ public static partial class Operations
     /// </summary>
     /// <returns>The sections, in a sketch (an empty object gives an empty one), or a failure where the kernel can't
     /// intersect the object with a plane, with its code.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="sectionBy"/> is null.</exception>
-    public static Result<Sketch> Section(Shape shape, IEnumerable<Frame3D> sectionBy, double height = 0.0, bool clean = true)
+    /// <exception cref="ArgumentNullException"><paramref name="planes"/> is null.</exception>
+    public static Result<Sketch> Section(Shape shape, IEnumerable<Frame3D> planes, double height = 0.0, bool clean = true)
     {
-        ArgumentNullException.ThrowIfNull(sectionBy);
-        return Failures.TryWarned(null, () => SectionOrThrow(shape, sectionBy, height, clean));
+        ArgumentNullException.ThrowIfNull(planes);
+        return Failures.Try(() => SectionOrThrow(shape, planes, height, clean));
     }
 
     private static Sketch SectionOrThrow(Shape obj, IEnumerable<Frame3D> sectionBy, double height, bool clean)
@@ -604,8 +647,8 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="Section(Shape, IEnumerable{Frame3D}, double, bool)"/>
-    public static Result<Sketch> Section(Shape shape, Frame3D? sectionBy = null, double height = 0.0, bool clean = true) =>
-        Section(shape, [sectionBy ?? Frame3D.XZ], height, clean);
+    public static Result<Sketch> Section(Shape shape, Frame3D? plane = null, double height = 0.0, bool clean = true) =>
+        Section(shape, [plane ?? Frame3D.XZ], height, clean);
 
     // ---- thicken ----
 
@@ -614,19 +657,19 @@ public static partial class Operations
     /// normals by <paramref name="amount"/> (its sign giving the direction). <see cref="ModelThickenOptions.NormalOverride"/>
     /// says which way is up.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="toThicken"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="amount"/> is zero or not a number.</exception>
     /// <returns>
-    /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="toThicken"/> has no faces but
+    /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="sheet"/> has no faces but
     /// isn't empty, carrying what it has.
     /// </returns>
-    public static Result<Part> Thicken(IShape toThicken, double amount, ModelThickenOptions? options = null)
+    public static Result<Part> Thicken(IShape sheet, double amount, ModelThickenOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(toThicken);
+        ArgumentNullException.ThrowIfNull(sheet);
         // A thickness of nothing, or not a number, is misuse, checked first as Hollow checks it
         if (!double.IsFinite(amount) || amount == 0)
             throw new ArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
-        return Failures.Try(() => ThickenOrThrow(toThicken.AsShape(), amount, options, [toThicken]));
+        return Failures.Try(() => ThickenOrThrow(sheet.AsShape(), amount, options, [sheet]));
     }
 
     internal static Part ThickenOrThrow(Shape toThicken, double amount, ModelThickenOptions? options, IEnumerable<IShape>? given = null)
@@ -639,9 +682,44 @@ public static partial class Operations
         return ThickenCore(faces, amount, options ?? ModelThickenOptions.Default, given);
     }
 
+    /// <summary>The faces of the shapes thickened by <paramref name="amount"/>, as one part.</summary>
+    /// <param name="faces">Faces, or shapes whose faces are thickened.</param>
+    /// <param name="amount">The thickness: its sign gives the direction, along the faces' normals or against them.</param>
+    /// <param name="options">Which way is up, both ways and the clean; null for the defaults.</param>
     /// <inheritdoc cref="Thicken(IShape, double, ModelThickenOptions?)"/>
-    public static Result<Part> Thicken(IEnumerable<Face> toThicken, double amount, ModelThickenOptions? options = null) =>
-        Failures.Try(() => ThickenOrThrow(toThicken, amount, options));
+    /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
+    public static Result<Part> Thicken<T>(IEnumerable<T> faces, double amount, ModelThickenOptions? options = null) where T : struct, IShape
+    {
+        ArgumentNullException.ThrowIfNull(faces);
+        CheckThickness(amount);
+        return Failures.Try(() => ThickenCore(ThickenFacesOf(Shapes(faces)), amount, options ?? ModelThickenOptions.Default));
+    }
+
+    /// <inheritdoc cref="Thicken{T}(IEnumerable{T}, double, ModelThickenOptions?)"/>
+    public static Result<Part> Thicken(IEnumerable<IShape> faces, double amount, ModelThickenOptions? options = null)
+    {
+        var given = Listed(faces);
+        CheckThickness(amount);
+        return Failures.Try(() => ThickenCore(ThickenFacesOf(Shapes(given)), amount, options ?? ModelThickenOptions.Default, given));
+    }
+
+    private static void CheckThickness(double amount)
+    {
+        if (!double.IsFinite(amount) || amount == 0)
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
+    }
+
+    // As for one shape: a face as given, another shape's faces, which it must have unless it's empty
+    private static List<Face> ThickenFacesOf(IEnumerable<Shape> shapes) =>
+        [.. shapes.SelectMany(s =>
+        {
+            if (s.TryAs<Face>(out var face))
+                return [face];
+            var faces = s.Faces();
+            if (faces.Count == 0 && !s.IsEmpty)
+                throw Failures.NoFaces("thicken", [s]);
+            return (IEnumerable<Face>)faces;
+        })];
 
     internal static Part ThickenOrThrow(IEnumerable<Face> toThicken, double amount, ModelThickenOptions? options)
     {

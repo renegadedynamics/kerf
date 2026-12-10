@@ -155,7 +155,7 @@ public class OperationRecordTests
     {
         var made = Make(name);
         Assert.Null(made.History);
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         var faces = made.Faces(Select.New);
         var edges = made.Edges(Select.Last);
         // Unknown is a failure, never an empty list that would read as "none"

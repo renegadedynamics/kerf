@@ -194,7 +194,7 @@ internal static class LegacyTool
                     // modified by NIZHNY-MZV  Fri Nov 26 12:38:55 1999
                     y = vf;
                     bs.D1(x, y, out p, out d1u, out d1v);
-                    Vector3D ng = d1u ^ d1v;
+                    Vector3D ng = d1u.Cross(d1v);
 
                     ngF = ng;
                     return true;
@@ -222,7 +222,7 @@ internal static class LegacyTool
 
         Direction3D udir = new(d1u);
         Direction3D vdir = new(d1v);
-        ngF = new Vector3D(udir ^ vdir);
+        ngF = new Vector3D(udir.Cross(vdir));
         return true;
     }
 

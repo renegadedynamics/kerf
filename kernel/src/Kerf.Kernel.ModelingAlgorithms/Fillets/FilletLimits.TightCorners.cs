@@ -190,14 +190,42 @@ internal static partial class FilletLimits
     }
 
     // The distances of a spec on the face given and on the other: two lengths, or a length and the angle from the reference face,
-    // its other length the reference's times the tangent with the faces square
-    private static (double OnFace, double OnOther) Lengths(in EdgeChamfer spec, Face face, Face reference)
+    // its other length the reference's times the tangent with the faces square, and otherwise by the law of sines with the
+    // opening the faces make (OPS-A review, N2: it was the tangent whatever the faces' angle)
+    private static (double OnFace, double OnOther) Lengths(Neighbours neighbours, in EdgeChamfer spec, Face face, Face reference)
     {
         bool isReference = face.IsSame(reference);
         double onReference = spec.Distance;
-        double onOther = spec.Angle?.Radians is { } angle ? spec.Distance * Math.Tan(angle) : spec.SecondDistance ?? spec.Distance;
+        double onOther = spec.Angle?.Radians is { } angle ? OtherSide(neighbours, spec, angle) : spec.SecondDistance ?? spec.Distance;
         return isReference ? (onReference, onOther) : (onOther, onReference);
     }
+
+    // The other side of a chamfer by a length d and an angle θ from the reference face: the triangle it cuts has the faces'
+    // opening α at the edge and θ at the reference face, so the other side is d·sin θ / sin(α + θ), d·tan θ with the faces
+    // square, and none (NaN) where α + θ reaches π and the chamfer's face never meets the other. Where the opening varies along
+    // the edge, the longest; where it isn't read (not two faces), the tangent, as before
+    private static double OtherSide(Neighbours neighbours, in EdgeChamfer spec, double angle)
+    {
+        double[] cosines = [.. Openings(neighbours, spec.Edge)];
+        if (cosines.Length == 0 || cosines.All(static c => Math.Abs(c) < SquareCosine))
+        {
+            return spec.Distance * Math.Tan(angle);
+        }
+        double longest = 0;
+        foreach (double c in cosines)
+        {
+            double opening = Math.Acos(-c);
+            if (opening + angle >= Math.PI - 1e-9)
+            {
+                return double.NaN;
+            }
+            longest = Math.Max(longest, spec.Distance * Math.Sin(angle) / Math.Sin(opening + angle));
+        }
+        return longest;
+    }
+
+    // The faces' outward normals' cosine within which they are square, as the tangent took them before
+    private const double SquareCosine = 1e-9;
 
     // A convex arc of a planar face, chamfered on it by its radius or more
     private static (Edge Edge, Face Face, double Radius, double Length)? FirstTight(Neighbours neighbours, EdgeChamfer[] specs, Face[] referenceFaces)
@@ -213,7 +241,7 @@ internal static partial class FilletLimits
                 foreach (Face face in neighbours.Faces(edge))
                 {
                     if (neighbours.Normal(face) is not null && TightestConvex(neighbours, face, edge) is { } radius
-                        && Lengths(specs[i], face, referenceFaces[i]).OnFace is var onFace && onFace >= radius - TightTolerance(edge, face))
+                        && Lengths(neighbours, specs[i], face, referenceFaces[i]).OnFace is var onFace && onFace >= radius - TightTolerance(edge, face))
                     {
                         return (edge, face, radius, onFace);
                     }
@@ -231,8 +259,9 @@ internal static partial class FilletLimits
                 {
                     continue;
                 }
-                double length = Lengths(specs[i], face, referenceFaces[i]).OnFace;
-                if (length < circle.Radius - TightTolerance(edge, face))
+                double length = Lengths(neighbours, specs[i], face, referenceFaces[i]).OnFace;
+                // Not tight, or an angle that can't close (NaN), which ChFi3d is left to refuse
+                if (!(length >= circle.Radius - TightTolerance(edge, face)))
                 {
                     continue;
                 }
@@ -294,11 +323,16 @@ internal static partial class FilletLimits
             covered += chosen;
 
             // One pair of lengths all round
-            (double a, double b) = Lengths(specs[selected[own[0]]], face, referenceFaces[selected[own[0]]]);
+            (double a, double b) = Lengths(neighbours, specs[selected[own[0]]], face, referenceFaces[selected[own[0]]]);
+            if (!double.IsFinite(a) || !double.IsFinite(b))
+            {
+                why = "a chamfer at that angle never meets the other face";
+                return null;
+            }
             foreach (Edge edge in own)
             {
-                (double ai, double bi) = Lengths(specs[selected[edge]], face, referenceFaces[selected[edge]]);
-                if (Math.Abs(ai - a) > Tolerance || Math.Abs(bi - b) > Tolerance)
+                (double ai, double bi) = Lengths(neighbours, specs[selected[edge]], face, referenceFaces[selected[edge]]);
+                if (!(Math.Abs(ai - a) <= Tolerance && Math.Abs(bi - b) <= Tolerance))
                 {
                     why = "the lengths differ round the loop";
                     return null;

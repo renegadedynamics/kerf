@@ -148,9 +148,9 @@ public class Planar2DTooSmallTests
     {
         // Round 10: round 2's crash in the wire fillet threw ArgumentOutOfRangeException; both layers take it as a bug from
         // the kernel's one list
-        Assert.True(Diagnostic.IsKernelBug(new ArgumentOutOfRangeException("index")));
-        Assert.True(Diagnostic.IsKernelBug(new NullReferenceException()));
-        Assert.False(Diagnostic.IsKernelBug(new Kerf.Engine.Foundation.ConstructionErrorException("OCCT's own")));
-        Assert.False(Diagnostic.IsKernelBug(new InvalidOperationException()));
+        Assert.True(Kerf.Engine.Foundation.FailureDiagnostics.IsBug(new ArgumentOutOfRangeException("index")));
+        Assert.True(Kerf.Engine.Foundation.FailureDiagnostics.IsBug(new NullReferenceException()));
+        Assert.False(Kerf.Engine.Foundation.FailureDiagnostics.IsBug(new Kerf.Engine.Foundation.ConstructionErrorException("OCCT's own")));
+        Assert.False(Kerf.Engine.Foundation.FailureDiagnostics.IsBug(new InvalidOperationException()));
     }
 }

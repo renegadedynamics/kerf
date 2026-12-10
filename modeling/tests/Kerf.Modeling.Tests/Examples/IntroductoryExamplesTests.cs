@@ -152,7 +152,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex9()
     {
         Shape ex9 = new Box(Length, Width, Thickness);
-        ex9 = Chamfer(ex9, ex9.Edges().GroupBy(Axis3D.ZAxis)[^1], length: 4).Value;
+        ex9 = Chamfer(ex9, ex9.Edges().GroupBy(Axis3D.ZAxis)[^1], 4).Value;
         return Fillet(ex9, ex9.Edges().ParallelTo(Axis3D.ZAxis), radius: 5).Value;
     }
 
@@ -174,7 +174,7 @@ public class IntroductoryExamplesTests
         ex11 = Fillet(ex11, ex11.Edges().ParallelTo(Axis3D.ZAxis), 5).Value;
         var last = ex11.Edges();
         ex11 -= new Hole(Width / 4, depth: Thickness);
-        ex11 = Fillet(ex11, ex11.Edges().Except(last).OrderBy(Axis3D.ZAxis).Last(), 2).Value;
+        ex11 = Fillet(ex11, [ex11.Edges().Except(last).OrderBy(Axis3D.ZAxis).Last()], 2).Value;
         var plane = Frame3D.Of(ex11.Faces().OrderBy(Axis3D.ZAxis).Last());
         var polygons = new Sketch().Add(new GridPlacements(Length / 2, Width / 2, 2, 2)
             .Select(loc => (Shape)(Placement.FromFrame(plane) * loc * new RegularPolygon(5, 5)))).Value;
@@ -314,7 +314,7 @@ public class IntroductoryExamplesTests
         var l2 = new Line(l1.PositionAt(1), l1.PositionAt(0));
         Shape sk23 = FillOutline([l1, l2]).Value;
         sk23 += Placement.Translation(0, 35) * new Circle(25);
-        sk23 = Frame3D.XZ * Split(sk23, bisectBy: Frame3D.ZY).Value;
+        sk23 = Frame3D.XZ * Split(sk23, plane: Frame3D.ZY).Value;
         return Revolve(sk23, Axis3D.ZAxis).Value;
     }
 
@@ -362,7 +362,9 @@ public class IntroductoryExamplesTests
     {
         double width = 80.0, thickness = 10.0;
         var tmp28 = Extrude(new RegularPolygon(width / 4, 3), thickness).Value;
-        Shape ex28 = new Sphere(width / 2);
+        // A part, whose cuts carry their warnings (the kernel's "made again" for a hole's gaps): a kernel shape's can't
+        // (decision 60001)
+        Part ex28 = new Sphere(width / 2);
         foreach (Frame3D p in tmp28.Faces().GroupBy(Axis3D.ZAxis)[1].Select(f => Frame3D.Of(f)))
             ex28 -= p * new Hole(thickness / 2, depth: width);
         return ex28;
@@ -376,7 +378,7 @@ public class IntroductoryExamplesTests
         var l2 = new ThreePointArc(l1.PositionAt(1), new Point3D(l / 2.0, w / 2.0 + t, 0), new Point3D(l, w / 2.0, 0));
         var l3 = new Line(l2.PositionAt(1), new Point3D(l2.PositionAt(1).X, 0, 0));
         Shape ln29 = l1 + l2 + l3;
-        ln29 += Mirror(ln29);
+        ln29 += Mirror(ln29, Frame3D.XZ);
         var sk29 = FillOutline(ln29).Value;
         Shape ex29 = Extrude(sk29, -(h + b)).Value;
         ex29 = Fillet(ex29, ex29.Edges(), radius: w / 6).Value;

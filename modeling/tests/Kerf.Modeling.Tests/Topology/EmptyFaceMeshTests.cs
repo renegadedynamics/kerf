@@ -36,10 +36,10 @@ public class EmptyFaceMeshTests
     [Fact]
     public void Triangulating_a_part_with_a_face_that_meshes_to_nothing_says_so()
     {
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         var mesh = CuspAndCube().Triangulate();
         Assert.Equal(12, mesh.Faces.Sum(f => f.Triangles.Length / 3));
-        Assert.Single(warnings.Diagnostics, d => d.Code.Value == NotMeshed);
+        Assert.Single(warnings.Raised, d => d.Code.Value == NotMeshed);
     }
 
     [Fact]

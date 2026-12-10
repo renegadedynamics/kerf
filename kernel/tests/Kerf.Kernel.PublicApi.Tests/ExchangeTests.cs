@@ -42,6 +42,38 @@ public class ExchangeTests
         Assert.Equal("exchange.limit-exceeded", large.Error!.Code.Value);
     }
 
+    // A STEP file's header has a fixed time stamp unless one is given, so the same shape written twice is the same bytes
+    // (decision 67004); written more than a second apart, a time of writing would differ
+    [Fact]
+    public void STEP_written_twice_is_the_same_bytes_and_a_time_stamp_given_is_written()
+    {
+        byte[] Write(StepWriteOptions options)
+        {
+            var stream = new MemoryStream();
+            Assert.True(Step.Write(Fixtures.Box(), stream, options).IsSuccess);
+            return stream.ToArray();
+        }
+        byte[] first = Write(new StepWriteOptions());
+        Thread.Sleep(1100);
+        byte[] second = Write(new StepWriteOptions());
+        Assert.Equal(first, second);
+        Assert.Equal("2000-01-01T00:00:00", StepWriteOptions.FixedTimestamp);
+        Assert.Contains("'2000-01-01T00:00:00'", Encoding.ASCII.GetString(first));
+
+        string given = Encoding.ASCII.GetString(Write(new StepWriteOptions { Timestamp = "2026-12-10T09:30:00" }));
+        Assert.Contains("'2026-12-10T09:30:00'", given);
+        Assert.DoesNotContain("2000-01-01T00:00:00", given);
+    }
+
+    // Null isn't a time stamp: refused where it is set, so the caller's line is named
+    [Fact]
+    public void STEP_time_stamp_set_to_null_is_refused_where_it_is_set()
+    {
+        string? none = null;
+        KernelAssert.Throws<ArgumentNullException>(() => new StepWriteOptions { Timestamp = none! });
+        KernelAssert.Throws<ArgumentNullException>(() => new StepWriteOptions() with { Timestamp = none! });
+    }
+
     [Fact]
     public void STEP_is_written_in_the_schema_asked_and_read_with_or_without_healing()
     {

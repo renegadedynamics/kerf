@@ -16,9 +16,9 @@ public class SelectorTests
     public void ASelectorIsTheSelectionItDescribes()
     {
         var selector = new Selector(ShapeKind.Face, [new Selector.OfGeometryKind(GeometryKind.Plane), new Selector.GroupByAxis(Axis3D.ZAxis, -1)]);
-        Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis).Last().Upcast().ToList(), selector.Apply(Part).Value.ToList());
+        Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis).Last().AsShapes().ToList(), selector.Apply(Part).Value.ToList());
         Assert.Equal("Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis).Last()", selector.ToString());
-        Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis)[^1].Upcast().ToList(), selector.Apply(Part).Value.ToList());
+        Assert.Equal(Part.Faces().Where(GeometryKind.Plane).GroupBy(Axis3D.ZAxis)[^1].AsShapes().ToList(), selector.Apply(Part).Value.ToList());
     }
 
     [Fact]
@@ -26,8 +26,8 @@ public class SelectorTests
     {
         var byX = Part.Faces().GroupBy(Axis3D.XAxis);
         Selector Group(int index) => new(ShapeKind.Face, [new Selector.GroupByAxis(Axis3D.XAxis, index)]);
-        Assert.Equal(byX[2].Upcast().ToList(), Group(2).Apply(Part).Value.ToList());
-        Assert.Equal(byX[byX.Count - 2].Upcast().ToList(), Group(-2).Apply(Part).Value.ToList());
+        Assert.Equal(byX[2].AsShapes().ToList(), Group(2).Apply(Part).Value.ToList());
+        Assert.Equal(byX[byX.Count - 2].AsShapes().ToList(), Group(-2).Apply(Part).Value.ToList());
         Assert.Equal("Faces().GroupBy(Axis3D.XAxis)[2]", Group(2).ToString());
         Assert.Equal("Faces().GroupBy(Axis3D.XAxis)[^2]", Group(-2).ToString());
         Assert.Equal("Faces().GroupBy(Axis3D.XAxis).First()", Group(0).ToString());
@@ -65,7 +65,7 @@ public class SelectorTests
         Assert.Equal(Make().GetHashCode(), Make().GetHashCode());
         Assert.NotEqual(Make(), new Selector(ShapeKind.Edge, [new Selector.ParallelTo(Axis3D.ZAxis)]));
         Assert.Equal("Edges().ParallelTo(Axis3D.ZAxis).GroupBy(ShapeKey.Length).First()", Make().ToString());
-        Assert.Equal(Part.Edges().ParallelTo(Axis3D.ZAxis).GroupBy(ShapeKey.Length).First().Upcast().ToList(), Make().Apply(Part).Value.ToList());
+        Assert.Equal(Part.Edges().ParallelTo(Axis3D.ZAxis).GroupBy(ShapeKey.Length).First().AsShapes().ToList(), Make().Apply(Part).Value.ToList());
         Assert.Throws<ArgumentException>(() => new Selector(ShapeKind.Solid, []));
     }
 
@@ -199,7 +199,7 @@ public class SelectorTests
     [Fact]
     public void SinglePicksOfEveryKindArePickedExactly()
     {
-        foreach (var picks in new[] { Bracket.Faces().Upcast(), Bracket.Edges().Upcast(), Bracket.Vertices().Upcast() })
+        foreach (var picks in new[] { Bracket.Faces().AsShapes(), Bracket.Edges().AsShapes(), Bracket.Vertices().AsShapes() })
             foreach (var pick in picks)
             {
                 var found = Selector.For(Bracket, pick);
@@ -217,7 +217,7 @@ public class SelectorTests
     public void ABoxsTopEdgesAreItsTopGroup()
     {
         var box = new Box(20, 10, 5);
-        var top = box.Edges().GroupBy(Axis3D.ZAxis).Last().Upcast();
+        var top = box.Edges().GroupBy(Axis3D.ZAxis).Last().AsShapes();
         var found = Selector.For(box.Shape, top);
         Assert.Equal("Edges().GroupBy(Axis3D.ZAxis).Last()", found[0].ToString());
         AllPickExactly(box, top, found);
@@ -227,7 +227,7 @@ public class SelectorTests
     public void ABoxsVerticalEdgesAreTheOnesParallelToZ()
     {
         var box = new Box(20, 10, 5);
-        var vertical = box.Edges().ParallelTo(Axis3D.ZAxis).Upcast();
+        var vertical = box.Edges().ParallelTo(Axis3D.ZAxis).AsShapes();
         Assert.Equal(4, vertical.Count);
         var found = Selector.For(box, vertical);
         Assert.Equal("Edges().ParallelTo(Axis3D.ZAxis)", found[0].ToString());
@@ -243,7 +243,7 @@ public class SelectorTests
         Part plate = new Box(40, 30, 10) + Placement.Translation(0, 0, 10) * new Cylinder(5, 10);
         foreach (var (x, y) in new[] { (-15.0, -10.0), (15.0, -10.0), (-15.0, 10.0), (15.0, 10.0) })
             plate -= Placement.Translation(x, y, 0) * new Cylinder(2, 20);
-        var holes = plate.Faces().Where(GeometryKind.Cylinder).WithValue(ShapeKey.Radius, 2).Upcast();
+        var holes = plate.Faces().Where(GeometryKind.Cylinder).WithValue(ShapeKey.Radius, 2).AsShapes();
         Assert.Equal(4, holes.Count);
         var found = Selector.For(plate, holes);
         Assert.NotEmpty(found);

@@ -886,7 +886,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         d["shapeOptimalSeconds"] = sw.Elapsed.TotalSeconds;
         long before = GC.GetTotalAllocatedBytes(precise: true);
         sw.Restart();
-        _ = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true);
+        _ = Kerf.Measurement.MeasureOperations.Bounds(drawn, optimal: true).Value;
         d["shapeOptimalSecondsAgain"] = sw.Elapsed.TotalSeconds;
         d["shapeOptimalAllocatedMB"] = (GC.GetTotalAllocatedBytes(precise: true) - before) / 1048576.0;
         d["faces"] = faces;

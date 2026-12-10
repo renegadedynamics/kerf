@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Kerf.Construction;
 using Kerf.Fillets;
 using Kerf.Measurement;
@@ -151,8 +150,12 @@ public static partial class FaceExtensions
             }
         }
 
-        /// <summary>The kind of planar face: "POLYGON", "RECTANGLE" or "SQUARE"; null for others.</summary>
-        public string? Geometry
+        /// <summary>
+        /// The kind of planar polygon the face is: <see cref="Modeling.PolygonKind.Polygon"/>,
+        /// <see cref="Modeling.PolygonKind.Rectangle"/> or <see cref="Modeling.PolygonKind.Square"/>; null for a face that
+        /// isn't a planar polygon (build123d's <c>geometry</c>, a string, before 0.11 <c>Geometry</c>).
+        /// </summary>
+        public PolygonKind? PolygonKind
         {
             get
             {
@@ -162,15 +165,15 @@ public static partial class FaceExtensions
                 var flatEdges = flat.Edges();
                 if (!flatEdges.All(e => e.GeomType == GeometryKind.Line))
                     return null;
-                var result = "POLYGON";
+                var result = Modeling.PolygonKind.Polygon;
                 if (flatEdges.Count == 4)
                 {
                     var pairs = flat.Vertices().Select(v => flatEdges.Where(e => e.Vertices().Contains(v, ShapeComparer<Vertex>.Same)).ToList()).ToList();
                     if (pairs.All(p => p[0].TangentAt(0).AngleTo(p[1].TangentAt(0)).Degrees == 90))
                     {
-                        result = "RECTANGLE";
+                        result = Modeling.PolygonKind.Rectangle;
                         if (flatEdges.GroupBy(ShapeKey.Length).Count == 1)
-                            result = "SQUARE";
+                            result = Modeling.PolygonKind.Square;
                     }
                 }
                 return result;
@@ -246,11 +249,11 @@ public static partial class FaceExtensions
 
         /// <summary>
         /// Whether the face is planar, even though its geometry type may not be Plane, and its plane if so (before 0.11,
-        /// <c>IsPlanar</c>, a <c>Plane?</c>).
+        /// <c>IsPlanar</c>, a <c>Plane?</c>); <c>default</c> if not.
         /// </summary>
-        public bool TryGetPlane([NotNullWhen(true)] out Frame3D? frame)
+        public bool TryGetPlane(out Frame3D frame)
         {
-            frame = null;
+            frame = default;
             if (self.IsEmpty)
                 return false;
             self.TryGetSurface(out var surface);
@@ -569,35 +572,36 @@ public static partial class FaceExtensions
         /// This face with the given corners chamfered: <paramref name="distance"/> along the first edge at each corner
         /// (along <paramref name="edge"/> if given) and <paramref name="secondDistance"/> along the other.
         /// </summary>
-        public Face Chamfer2D(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null)
-        {
-            // The face's own MakeFillet2d, as build123d chamfered before it worked around OCCT's merging of a face's wires
-            // (kernel decision 1474 keeps them apart)
-            var list = vertices.Where(v => !v.IsEmpty).ToList();
-            if (list.Count == 0)
-                return self;
-            var graph = ShapeGraph.Of(self);
-            var corners = new List<(Edge, Edge)>();
-            foreach (var v in list)
+        internal Face Chamfer2DOrThrow(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null, Angle? angle = null) =>
+            Failures.Uncarried(() =>
             {
-                var edges = graph.Ancestors(v, ShapeKind.Edge);
-                var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, ((Edge)edges.First(),
-                                                                   (Edge)edges.Last()));
-                if (!edge1.IsEmpty && !edge2.IsEmpty)
-                    corners.Add((edge1, edge2));
-            }
-            var built = Failures.Get(self.Chamfer2D(corners, distance, secondDistance, checkResult: false), () => "2D chamfer");
-            var face = Failures.Valid(built.Shape.Fix(), "The 2D chamfer's result", "Try a smaller length.");
-            if (!self.NormalAt().IsNear(face.NormalAt()))
-                face = (Face)(-face);
-            // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
-            var record = ModelHistory.FromAlgorithm(s => built.History.Modified(s), _ => [], [self], face);
-            return (Face)face.MadeBy(record.WithModified(self, face));
-        }
+                // The face's own MakeFillet2d, as build123d chamfered before it worked around OCCT's merging of a face's wires
+                // (kernel decision 1474 keeps them apart)
+                var list = vertices.Where(v => !v.IsEmpty).ToList();
+                if (list.Count == 0)
+                    return self;
+                var graph = ShapeGraph.Of(self);
+                var corners = new List<(Vertex, Edge, Edge)>();
+                foreach (var v in list)
+                {
+                    var edges = graph.Ancestors(v, ShapeKind.Edge);
+                    var (edge1, edge2) = ShapeBuilders.ChamferEdgesInOrder(edge, ((Edge)edges.First(),
+                                                                       (Edge)edges.Last()));
+                    if (!edge1.IsEmpty && !edge2.IsEmpty)
+                        corners.Add((v, edge1, edge2));
+                }
+                var built = Chamfers2D.Corners(self, corners, distance, secondDistance, angle);
+                var face = Failures.Valid(built.Shape.Fix(), "The 2D chamfer's result", "Try a smaller length.");
+                if (!self.NormalAt().IsNear(face.NormalAt()))
+                    face = (Face)(-face);
+                // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
+                var record = ModelHistory.FromAlgorithm(built.Modified, _ => [], [self], face);
+                return (Face)face.MadeBy(record.WithModified(self, face));
+            });
 
         /// <summary>This face with the given corners filleted.</summary>
-        public Face Fillet2D(double radius, IEnumerable<Vertex> vertices) =>
-            self.EditWires(vertices, (wire, inWire) => wire.Fillet2D(radius, inWire));
+        internal Face Fillet2DOrThrow(double radius, IEnumerable<Vertex> vertices) =>
+            Failures.Uncarried(() => self.EditWires(vertices, (wire, inWire) => wire.Fillet2DOrThrow(radius, inWire)));
 
         /// <summary>
         /// Fillets each wire on its own, with build123d's wire fillet, and rebuilds the face, recording the face as modified.
@@ -677,4 +681,176 @@ public static partial class FaceExtensions
         Kerf.Construction.TransitionMode.RoundCorner => global::Kerf.Construction.TransitionMode.RoundCorner,
         _ => global::Kerf.Construction.TransitionMode.RightCorner,
     };
+}
+
+/// <summary>
+/// The 2D chamfer of a face's corners, by two distances or by a distance and an angle (decision 66002, OPS-A review S2).
+/// </summary>
+internal static class Chamfers2D
+{
+    // Within this (radians) of 180°, an angle and the opening count as reaching it: the chamfer would be as long as the edges
+    // are many times over, and the opening, read from the faces' normals, is itself rounded
+    private const double ClosesNever = 1e-9;
+
+    // Within this of square, a corner takes the second distance as distance·tan(angle), as before, bit for bit
+    private const double SquareCosine = 1e-12;
+
+    /// <summary>
+    /// The face with each corner chamfered: <paramref name="distance"/> along its first edge, and along its second either
+    /// <paramref name="secondDistance"/> or, with an <paramref name="angle"/> from the first edge, the side that closes the
+    /// triangle: distance·sin(angle) / sin(corner + angle), the corner the angle its edges make. Corners with different
+    /// second sides are chamfered one group after another, as the kernel's 2D chamfer takes one pair of distances.
+    /// </summary>
+    /// <exception cref="ModelingException">An angle that can't close at a corner: <see cref="ModelingDiagnostics.NoSolution"/>.</exception>
+    /// <remarks>Each corner is passed down by its vertex: an arc and its chord meet at both ends, and a pair of edges alone
+    /// chamfered whichever end the kernel found first (decision 66011).</remarks>
+    internal static (Face Shape, Func<Shape, IEnumerable<Shape>> Modified) Corners(Face face, List<(Vertex Corner, Edge First, Edge Second)> corners,
+                                                                                   double distance, double secondDistance, Angle? angle)
+    {
+        double[] seconds = [.. corners.Select(c => angle is { } a ? ByAngle(distance, a, c) : secondDistance)];
+        double[] groups = [.. seconds.Distinct()];
+        if (groups.Length <= 1)
+        {
+            var built = Failures.Get(face.Chamfer2D(corners.Select(static c => (c.Corner, c.First)), distance, groups.Length == 0 ? secondDistance : groups[0], checkResult: false),
+                                     () => "2D chamfer");
+            return (built.Shape, s => built.History.Modified(s));
+        }
+        // The way each edge leaves its corner, to find the corners again in the face each group leaves
+        var leaving = corners.Select(c => (First: Leaving(c.First, c.Corner.Point), Second: Leaving(c.Second, c.Corner.Point))).ToList();
+        var histories = new List<ShapeWithHistory<Face>>();
+        Face current = face;
+        foreach (double second in groups)
+        {
+            var graph = ShapeGraph.Of(current);
+            var pairs = new List<(Vertex, Edge)>();
+            for (int i = 0; i < corners.Count; i++)
+            {
+                if (seconds[i] != second)
+                    continue;
+                pairs.Add(histories.Count == 0 ? (corners[i].Corner, corners[i].First) : Again(current, graph, corners[i].Corner.Point, leaving[i]));
+            }
+            var built = Failures.Get(current.Chamfer2D(pairs, distance, second, checkResult: false), () => "2D chamfer");
+            histories.Add(built);
+            current = built.Shape;
+        }
+        return (current, s => Through(histories, s));
+    }
+
+    // A shape's descendants through each group's chamfer in turn: none where no group modified it
+    private static IEnumerable<Shape> Through(List<ShapeWithHistory<Face>> histories, Shape shape)
+    {
+        List<Shape> current = [shape];
+        bool changed = false;
+        foreach (var step in histories)
+        {
+            var next = new List<Shape>();
+            foreach (var s in current)
+            {
+                var modified = step.History.Modified(s);
+                changed |= modified.Count > 0;
+                next.AddRange(modified.Count > 0 ? modified : [s]);
+            }
+            current = next;
+        }
+        return changed ? current : [];
+    }
+
+    // The second side for an angle from the first edge, the reference, which is straight (a curved one is refused: an angle
+    // from a curve is no one direction). Where the other edge is straight too, the triangle has the corner's angle at the
+    // vertex and the angle at the first edge, so it closes only where they make less than 180°. Where it is curved, the
+    // chamfer's line is drawn from the point at the distance along the reference, at the angle, and the side is the length
+    // along the curve from the corner to where the line first meets it, as the kernel measures it (OPS-A re-review, RB1)
+    private static double ByAngle(double distance, Angle angle, (Vertex Corner, Edge First, Edge Second) corner)
+    {
+        Point3D at = corner.Corner.Point;
+        if (corner.First.GeomType != GeometryKind.Line)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A chamfer by an angle is measured from a straight edge, and the reference edge at the corner at {Formatting.Point(at)} "
+                + "is curved: give two distances there, or a straight edge as the reference.",
+                shapes: [corner.First, corner.Second]);
+        Vector3D u1 = Leaving(corner.First, at), u2 = Leaving(corner.Second, at);
+        double radians = angle.Radians;
+        if (corner.Second.GeomType != GeometryKind.Line)
+            return AlongCurve(distance, angle, corner, at, u1, u2);
+        double cosine = Math.Clamp(u1.Dot(u2), -1, 1);
+        if (Math.Abs(cosine) <= SquareCosine)
+            return distance * Math.Tan(angle.Degrees * Constants.DegToRad);
+        double opening = Math.Acos(cosine);
+        if (opening + radians >= Math.PI - ClosesNever)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A chamfer at {Formatting.Number(angle.Degrees)}° from its edge can't be built at the corner at {Formatting.Point(at)}: its edges meet at "
+                + $"{Formatting.Number(Math.Round(opening * 180 / Math.PI, 6))}°, so a line at that angle from one never meets the other. The angle has to be less "
+                + $"than {Formatting.Number(Math.Round(180 - opening * 180 / Math.PI, 6))}° there.",
+                shapes: [corner.First, corner.Second]);
+        return distance * Math.Sin(radians) / Math.Sin(opening + radians);
+    }
+
+    // The length along a curved second edge, from the corner to where the chamfer's line first meets it
+    private static double AlongCurve(double distance, Angle angle, (Vertex Corner, Edge First, Edge Second) corner, Point3D at, Vector3D u1, Vector3D u2)
+    {
+        // The line starts on the reference at the distance and turns from back along it toward the other edge's side
+        Point3D start = at + u1 * distance;
+        Vector3D across = u2 - u1 * u2.Dot(u1);
+        if (across.Magnitude < 1e-9)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"The edges at the corner at {Formatting.Point(at)} leave it tangent to each other, so there is no corner there for a chamfer by an angle.",
+                shapes: [corner.First, corner.Second]);
+        Vector3D direction = -u1 * Math.Cos(angle.Radians) + across.Normalized() * Math.Sin(angle.Radians);
+        double reach = 4 * (corner.First.Length + corner.Second.Length + distance);
+        Edge line = ShapeBuilders.LineEdge(start, start + direction * reach);
+        var hits = line.FindIntersections(corner.Second)
+                       .Where(p => p.DistanceTo(at) > Constants.Tolerance && p.DistanceTo(start) > Constants.Tolerance)
+                       .OrderBy(p => p.DistanceTo(start)).ToList();
+        if (hits.Count == 0)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A chamfer at {Formatting.Number(angle.Degrees)}° from its edge can't be built at the corner at {Formatting.Point(at)}: the line at that "
+                + $"angle from {Formatting.Number(distance)} along the reference edge never meets the curved edge beside it.",
+                shapes: [corner.First, corner.Second]);
+        Edge other = corner.Second;
+        bool fromStart = other.PositionAt(0).DistanceTo(at) <= other.PositionAt(1).DistanceTo(at);
+        Edge piece = fromStart ? other.Trim(0.0, hits[0]) : other.Trim(hits[0], 1.0);
+        return piece.Length;
+    }
+
+    // The unit direction in which an edge leaves its end at a point: the tangent there, turned to run into the edge
+    private static Vector3D Leaving(Edge edge, Point3D at)
+    {
+        bool atStart = edge.PositionAt(0).DistanceTo(at) <= edge.PositionAt(1).DistanceTo(at);
+        double end = atStart ? 0 : 1, inside = atStart ? 0.25 : 0.75;
+        Vector3D tangent = edge.TangentAt(end);
+        return tangent.Dot(new Vector3D(at, edge.PositionAt(inside))) < 0 ? -tangent : tangent;
+    }
+
+    // A corner found again in a face a group of chamfers made: its vertex by position, and its edges by the ways they leave it
+    private static (Vertex, Edge) Again(Face face, ShapeGraph graph, Point3D at, (Vector3D First, Vector3D Second) leaving)
+    {
+        // Exactly one vertex at the corner's place, with its two edges: otherwise the corners chamfered before took it away,
+        // or two vertices sit there, and which is meant isn't known (OPS-A re-review, Rn1)
+        var there = face.Vertices().Where(v => v.Point.DistanceTo(at) <= Constants.Tolerance).ToList();
+        var edges = there.Count == 1
+            ? graph.Ancestors(there[0], ShapeKind.Edge).Select(e => (Edge)e).DistinctBy(e => e, ShapeComparer<Edge>.Same).ToList()
+            : [];
+        if (edges.Count != 2)
+            throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
+                $"The corner at {Formatting.Point(at)} wasn't found again after the corners of another angle were chamfered before it "
+                + $"({(there.Count == 0 ? "no vertex is left there" : there.Count > 1 ? $"{there.Count} vertices are there" : "its vertex hasn't two edges")}): "
+                + "chamfer the corners of each angle in a call of their own.",
+                shapes: [face]);
+        var vertex = there[0];
+        Vector3D a = Leaving(edges[0], vertex.Point);
+        return (vertex, a.Dot(leaving.First) >= a.Dot(leaving.Second) ? edges[0] : edges[1]);
+    }
+}
+
+/// <summary>The kind of planar polygon a face is (<see cref="FaceExtensions"/>' <c>PolygonKind</c>).</summary>
+public enum PolygonKind
+{
+    /// <summary>A planar face bounded by straight edges.</summary>
+    Polygon,
+
+    /// <summary>A polygon of four edges meeting at right angles.</summary>
+    Rectangle,
+
+    /// <summary>A rectangle whose four edges are the same length.</summary>
+    Square,
 }

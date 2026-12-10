@@ -151,9 +151,9 @@ internal class LocateExtPC
                     Point3D p1;
                     Vector3D v1;
                     CurveTool.D1(_c!, myintuinf, out p1, out v1);
-                    s2inf = (new Vector3D(p, p1) * v1);
+                    s2inf = ((new Vector3D(p, p1)).Dot(v1));
                     CurveTool.D1(_c!, myintusup, out p1, out v1);
-                    s1sup = (new Vector3D(p, p1) * v1);
+                    s1sup = ((new Vector3D(p, p1)).Dot(v1));
 
                     while (!_done && (i2 > 0) && (i1 <= n))
                     {
@@ -166,7 +166,7 @@ internal class LocateExtPC
                             if (myintuinf < myintusup)
                             {
                                 CurveTool.D1(_c!, myintuinf, out p1, out v1);
-                                s2sup = (new Vector3D(p, p1) * v1);
+                                s2sup = ((new Vector3D(p, p1)).Dot(v1));
                                 if (global::Kerf.Engine.Foundation.Precision.IsInfinite(s2sup) || global::Kerf.Engine.Foundation.Precision.IsInfinite(s1sup))
                                 {
                                     break;
@@ -182,7 +182,7 @@ internal class LocateExtPC
                                 }
 
                                 CurveTool.D1(_c!, myintusup, out p1, out v1);
-                                s1sup = (new Vector3D(p, p1) * v1);
+                                s1sup = ((new Vector3D(p, p1)).Dot(v1));
                                 _locExtPC.Initialize(_c!, myintuinf, myintusup, _mytol);
                                 _locExtPC.Perform(p, (myintuinf + myintusup) * 0.5);
                                 _done = _locExtPC.IsDone;
@@ -203,7 +203,7 @@ internal class LocateExtPC
                             if (myintuinf < myintusup)
                             {
                                 CurveTool.D1(_c!, myintusup, out p1, out v1);
-                                s1inf = (new Vector3D(p, p1) * v1);
+                                s1inf = ((new Vector3D(p, p1)).Dot(v1));
                                 if (global::Kerf.Engine.Foundation.Precision.IsInfinite(s2inf) || global::Kerf.Engine.Foundation.Precision.IsInfinite(s1inf))
                                 {
                                     break;
@@ -219,7 +219,7 @@ internal class LocateExtPC
                                 }
 
                                 CurveTool.D1(_c!, myintuinf, out p1, out v1);
-                                s2inf = (new Vector3D(p, p1) * v1);
+                                s2inf = ((new Vector3D(p, p1)).Dot(v1));
                                 _locExtPC.Initialize(_c!, myintuinf, myintusup, _mytol);
                                 _locExtPC.Perform(p, (myintuinf + myintusup) * 0.5);
                                 _done = _locExtPC.IsDone;

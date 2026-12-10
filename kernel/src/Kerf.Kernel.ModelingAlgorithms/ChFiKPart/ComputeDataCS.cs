@@ -40,10 +40,10 @@ internal static class ComputeDataCS
             cent = cent.WithCoord(p.X - r * v.X, p.Y - r * v.Y, p.Z - r * v.Z);
         }
         Direction3D dy = new(new Vector3D(cent, p2));
-        dy = (dx ^ dy) ^ dx;
-        Frame3D circax2 = new(cent, dx ^ dy, dx);
+        dy = (dx.Cross(dy)).Cross(dx);
+        Frame3D circax2 = new(cent, dx.Cross(dy), dx);
         CoordinateSystem cylax3 = new(circax2);
-        if ((du ^ dv).Dot(new Vector3D(dx)) < 0.0)
+        if ((du.Cross(dv)).Dot(new Vector3D(dx)) < 0.0)
         {
             cylax3 = cylax3.ZReversed();
         }

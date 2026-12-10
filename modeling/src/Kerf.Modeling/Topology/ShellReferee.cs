@@ -178,7 +178,8 @@ internal static class ShellReferee
         if (Seams.Value?.Unprovable?.Invoke(p) == true)
             return null;
         var got = MeasureOperations.Distance(Kerf.Construction.ShapeFactory.VertexAt(p), face);
-        if (!got.TryGetValue(out var distance) || distance.Solutions.IsDefaultOrEmpty)
+        // A distance the kernel couldn't prove the least (measure.distance-unproven) proves nothing of the thickness here
+        if (!got.TryGetValue(out var distance) || !got.Diagnostics.IsEmpty || distance.Solutions.IsDefaultOrEmpty)
             return null;
         var nearest = distance.Solutions[0];
         // Nearest an opening's edge: the shell carries its walls on to the opening's surface, past where the solid's own

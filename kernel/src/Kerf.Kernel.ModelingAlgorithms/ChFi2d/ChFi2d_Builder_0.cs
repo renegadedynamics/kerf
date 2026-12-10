@@ -36,19 +36,46 @@ internal sealed partial class PlanarBuilder
     /// </summary>
     public Edge AddChamfer(in Edge e1, in Edge e2, double d1, double d2)
     {
-        return Published(InternalAddChamfer(e1, e2, d1, d2));
+        return Published(InternalAddChamfer(e1, e2, d1, d2, default));
     }
 
-    private Edge InternalAddChamfer(in Edge e1, in Edge e2, double d1, double d2)
+    /// <summary>
+    /// Kerf: <see cref="AddChamfer(in Edge, in Edge, double, double)"/> at the corner <paramref name="v"/> of the two
+    /// edges. Two edges can meet at both their ends (a face of an arc and its chord), and OCCT's form chamfers the first
+    /// end of <paramref name="e1"/> they share, whichever was asked (OPS-A, decision 66011). <see cref="ConnexionError"/>
+    /// where <paramref name="v"/> isn't an end of both.
+    /// </summary>
+    internal Edge AddChamfer(in Edge e1, in Edge e2, in Vertex v, double d1, double d2)
+    {
+        return Published(InternalAddChamfer(e1, e2, d1, d2, v));
+    }
+
+    private Edge InternalAddChamfer(in Edge e1, in Edge e2, double d1, double d2, in Vertex at)
     {
         Vertex commonVertex = new();
         Edge basisEdge1, basisEdge2;
         Edge e1Mod = new(), e2Mod = new(), chamfer = new();
 
-        bool hasConnection = global::Kerf.Engine.Fillets.Planar.ChFi2d.CommonVertex(e1, e2, ref commonVertex);
-        if (!hasConnection)
+        if (!at.IsDefault)
         {
-            return chamfer;
+            // Kerf: the corner asked, as e1 holds it, where it is an end of both edges
+            Exploration.Vertices(e1, out Vertex first1, out Vertex last1);
+            Exploration.Vertices(e2, out Vertex first2, out Vertex last2);
+            bool onSecond = (!first2.IsDefault && first2.IsSame(at)) || (!last2.IsDefault && last2.IsSame(at));
+            commonVertex = !first1.IsDefault && first1.IsSame(at) ? first1 : !last1.IsDefault && last1.IsSame(at) ? last1 : new Vertex();
+            if (commonVertex.IsDefault || !onSecond)
+            {
+                _status = ConstructionError.ConnexionError;
+                return chamfer;
+            }
+        }
+        else
+        {
+            bool hasConnection = global::Kerf.Engine.Fillets.Planar.ChFi2d.CommonVertex(e1, e2, ref commonVertex);
+            if (!hasConnection)
+            {
+                return chamfer;
+            }
         }
 
         if (IsAFillet(e1) || IsAChamfer(e1) || IsAFillet(e2) || IsAChamfer(e2))
@@ -262,7 +289,7 @@ internal sealed partial class PlanarBuilder
             adjEdge2.Orient(orient);
         }
 
-        aChamfer = InternalAddChamfer(adjEdge1, adjEdge2, d1, d2);
+        aChamfer = InternalAddChamfer(adjEdge1, adjEdge2, d1, d2, default);
         return Published(aChamfer);
     } // ModifyChamfer
 
@@ -621,7 +648,7 @@ internal sealed partial class PlanarBuilder
         }
 
         // compute the chamfer geometric support
-        var rotAxe = new Axis3D(p1, new Direction3D(tan ^ myVec));
+        var rotAxe = new Axis3D(p1, new Direction3D(tan.Cross(myVec)));
         Vector3D vecLin = myVec.Rotated(rotAxe, -ang);
         var myDir = new Direction3D(vecLin);
         var newLine = new LineCurve3D(p1, myDir);

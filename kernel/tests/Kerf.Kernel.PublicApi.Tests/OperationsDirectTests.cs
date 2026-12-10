@@ -380,7 +380,7 @@ public class OperationsDirectTests
         Solid box = Solid.Box(4, 4, 4).Value;
         Edge edge = box.AllEdges()[0];
         Face face = box.AllFaces().First(f => f.AllEdges().Contains(edge));
-        var even = new EdgeChamfer(edge, 1);
+        var even = EdgeChamfer.Symmetric(edge, 1);
         Assert.Equal(edge, even.Edge);
         Assert.Equal(1, even.Distance);
         Assert.Null(even.SecondDistance);
@@ -388,13 +388,13 @@ public class OperationsDirectTests
         Assert.Null(even.ReferenceFace);
         Assert.Equal(64 - 0.5 * 1 * 1 * 4, box.Chamfer([even]).Value.Shape.IntegrateVolume().Value, 6);
 
-        var pair = new EdgeChamfer(edge, 1, 2, null, face);
+        var pair = EdgeChamfer.Distances(edge, 1, 2, face);
         Assert.Equal(2, pair.SecondDistance);
         Assert.Equal(face, pair.ReferenceFace);
         Assert.Equal(64 - 0.5 * 1 * 2 * 4, box.Chamfer([pair]).Value.Shape.IntegrateVolume().Value, 6);
 
         // 45 degrees is the even chamfer
-        var angled = new EdgeChamfer(edge, 1, null, Angle.FromRadians(Math.PI / 4), face);
+        var angled = EdgeChamfer.DistanceAngle(edge, 1, Angle.FromRadians(Math.PI / 4), face);
         Assert.Equal(Math.PI / 4, angled.Angle?.Radians);
         Assert.Equal(64 - 0.5 * 1 * 1 * 4, box.Chamfer([angled]).Value.Shape.IntegrateVolume().Value, 6);
     }

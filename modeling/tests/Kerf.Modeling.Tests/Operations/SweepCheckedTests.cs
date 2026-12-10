@@ -82,8 +82,8 @@ public class SweepCheckedTests
     {
         // At 2.5 it came back a valid face of the rectangle's area, its corners outside it
         var (rectangle, corners) = Rectangle();
-        Assert.Equal("fillet.too-large", Assert.Throws<ModelingException>(() => rectangle.Chamfer2D(length, length, corners)).Diagnostics[0].Code.Value);
-        Assert.Equal("fillet.too-large", Assert.Throws<ModelingException>(() => global::Kerf.Construction.ShapeFactory.FromWire(rectangle).Value.Chamfer2D(length, length, corners)).Diagnostics[0].Code.Value);
+        Assert.Equal("fillet.too-large", Assert.Throws<ModelingException>(() => rectangle.Chamfer2DOrThrow(length, length, corners)).Diagnostics[0].Code.Value);
+        Assert.Equal("fillet.too-large", Assert.Throws<ModelingException>(() => global::Kerf.Construction.ShapeFactory.FromWire(rectangle).Value.Chamfer2DOrThrow(length, length, corners)).Diagnostics[0].Code.Value);
     }
 
     [Theory]
@@ -92,7 +92,7 @@ public class SweepCheckedTests
     public void A_2D_chamfer_that_fits_is_made(double length)
     {
         var (rectangle, corners) = Rectangle();
-        Assert.Equal(20 - length * length, global::Kerf.Construction.ShapeFactory.FromWire(rectangle.Chamfer2D(length, length, corners)).Value.Area, 9);
-        Assert.Equal(20 - length * length, global::Kerf.Construction.ShapeFactory.FromWire(rectangle).Value.Chamfer2D(length, length, corners).Area, 9);
+        Assert.Equal(20 - length * length, global::Kerf.Construction.ShapeFactory.FromWire(rectangle.Chamfer2DOrThrow(length, length, corners)).Value.Area, 9);
+        Assert.Equal(20 - length * length, global::Kerf.Construction.ShapeFactory.FromWire(rectangle).Value.Chamfer2DOrThrow(length, length, corners).Area, 9);
     }
 }

@@ -64,7 +64,7 @@ internal sealed class CheckBSplineCurve
                 {
                     avector_normalized = a_vector / vector_magnitude;
 
-                    Vector3D crossProd = tangent_normalized ^ avector_normalized;
+                    Vector3D crossProd = tangent_normalized.Cross(avector_normalized);
                     double crossProdSqLength = crossProd.MagnitudeSquared;
                     if (crossProdSqLength > crossProdSqTol)
                     {
@@ -98,7 +98,7 @@ internal sealed class CheckBSplineCurve
                 {
                     avector_normalized = a_vector / vector_magnitude;
 
-                    Vector3D crossProd = tangent_normalized ^ avector_normalized;
+                    Vector3D crossProd = tangent_normalized.Cross(avector_normalized);
                     double crossProdSqLength = crossProd.MagnitudeSquared;
                     if (crossProdSqLength > crossProdSqTol)
                     {

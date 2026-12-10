@@ -840,7 +840,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
                         {
                             Vector3D vLocPOnE = new(begP, pOnE);
                             Vector3D vecDirTri = new(dirTri);
-                            double par = vLocPOnE * vecDirTri;
+                            double par = vLocPOnE.Dot(vecDirTri);
                             double maxPar = vecTri.Magnitude;
 
                             if (par >= 0 && par <= maxPar)

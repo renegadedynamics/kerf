@@ -1070,7 +1070,7 @@ internal partial class UnifySameDomain
                 Point3D origin           = cir.Circle.Origin;
                 var    dir1             = new Direction3D(new Vector3D(origin, pointFirst));
                 var    dir2             = new Direction3D(new Vector3D(origin, pointLast));
-                Direction3D vdir             = dir1 ^ dir2;
+                Direction3D vdir             = dir1.Cross(dir2);
                 var    ax2            = new Frame3D(origin, vdir, dir1);
                 var    newCircle       = new CircleCurve3D(ax2, cir.Radius);
                 var    dirLastInChain   = new Direction3D(new Vector3D(origin, pointLastInChain));

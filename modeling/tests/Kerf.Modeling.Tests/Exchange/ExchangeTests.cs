@@ -16,7 +16,7 @@ public partial class ExchangeTests
     // The extent of a mesh read from STL or glTF, from its triangles
     private static (Point3D Min, Point3D Max) Extent(Shape mesh)
     {
-        var vertices = mesh.Tessellate(1).Vertices;
+        var vertices = mesh.Tessellate(1).Value.Vertices;
         return (new Point3D(vertices.Min(v => v.X), vertices.Min(v => v.Y), vertices.Min(v => v.Z)),
                 new Point3D(vertices.Max(v => v.X), vertices.Max(v => v.Y), vertices.Max(v => v.Z)));
     }
@@ -108,6 +108,24 @@ public partial class ExchangeTests
         Check.Is<Compound>(read);
         Assert.Equal(2, read.Solids().Count);
         Check.AlmostEqual(2.0, read.Solids().Sum(s => s.Volume), 9);
+    }
+
+    // The kernel's fixed time stamp is the default here too, so a part written twice, more than a second apart, is the
+    // same bytes (decision 67004)
+    [Fact]
+    public void StepWrittenTwiceIsTheSameBytes()
+    {
+        byte[] Write()
+        {
+            var stream = new MemoryStream();
+            Assert.True(Exporters3D.ExportStep(Block().WithLabel("block"), stream).IsSuccess);
+            return stream.ToArray();
+        }
+        byte[] first = Write();
+        Thread.Sleep(1100);
+        Assert.Equal(first, Write());
+        var fileName = Regex.Match(Encoding.Latin1.GetString(first), @"FILE_NAME\((.*?)\);", RegexOptions.Singleline).Groups[1].Value;
+        Assert.StartsWith("'block','2000-01-01T00:00:00',", fileName);
     }
 
     [Fact]
@@ -509,7 +527,7 @@ public partial class ExchangeTests
             stream.Position = 0;
             // One return type for a model read from a file: an STL's is a sketch of the one face holding its triangles
             var face = Assert.IsType<Sketch>(Importers.ImportStl(stream).Value).SingleFace();
-            var (vertices, triangles) = face.Tessellate(1);
+            var (vertices, triangles) = face.Tessellate(1).Value;
             Assert.Equal(12, triangles.Count);
             Assert.Equal(8, vertices.Count);   // nodes merged
             var (min, max) = Extent(face);
@@ -525,7 +543,7 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStl(new Box(10, 20, 30), stream);
         stream.Position = 0;
-        var box = Importers.ImportStl(stream).Value.Bounds();
+        var box = Importers.ImportStl(stream).Value.Bounds().Value;
         Assert.False(box.IsEmpty);
         Check.AlmostEqual(20, box.Size.Y, 6);
         Check.AlmostEqual(-15, box.Minimum.Z, 6);

@@ -167,7 +167,7 @@ public class FilletLimitsTests
         // Two lengths: the width of the face the longer is measured on
         Edge edge = box.AllEdges()[0];
         Face face = box.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)));
-        Diagnostic two = box.Chamfer([new EdgeChamfer(edge, 11, 2, ReferenceFace: face)]).Error!;
+        Diagnostic two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2, face)]).Error!;
         Assert.Equal(FilletDiagnostics.TooLarge, two.Code);
         Assert.Contains("is 10 wide", two.Message, StringComparison.Ordinal);
         Assert.True(two.TryGetValue(DiagnosticValue.Limit, out limit));
@@ -224,7 +224,7 @@ public class FilletLimitsTests
     {
         // Its length isn't measured from the edge along the face, so the arithmetic isn't for it
         Solid box = Solid.Box(10, 10, 10).Value;
-        EdgeChamfer[] specs = [new EdgeChamfer(box.AllEdges()[0], 11)];
+        EdgeChamfer[] specs = [EdgeChamfer.Symmetric(box.AllEdges()[0], 11)];
         Assert.NotNull(FilletLimits.Judge(box, specs, ChamferOptions.Default));
         Assert.Null(FilletLimits.Judge(box, specs, new ChamferOptions { Mode = ChamferMode.ConstantThroat }));
     }

@@ -40,6 +40,9 @@ public class ExpectedFailureGuardTests
             .Distinct().Order(StringComparer.Ordinal)];
         Assert.Equal(
             [
+                // The one Bounds reads the box by its kind: the box when known or measured, the enclosure when that is all
+                // there is, a failed result when unknown (decision 60006)
+                "Kerf.Measurement.MeasureOperations::Bounds(!!0, bool, bool)",
                 "Kerf.Measurement.MeasuredBoxes::Of(Kerf.Topology.Shape, ref Kerf.Geometry.ShapeBox, bool, bool)",
                 "Kerf.Measurement.MeasuredBoxes::OfFace(Kerf.Topology.Face, ref Kerf.Geometry.ShapeBox, bool)",
             ],

@@ -41,8 +41,8 @@ internal class ExtPExtS : Transient
     private static Point3D ProjectPnt(in Frame3D thePlane, in Direction3D theDir, in Point3D point)
     {
         Vector3D po = new(point, thePlane.Origin);
-        double alpha = po * new Vector3D(thePlane.ZDirection);
-        alpha /= theDir * thePlane.ZDirection;
+        double alpha = po.Dot(new Vector3D(thePlane.ZDirection));
+        alpha /= theDir.Dot(thePlane.ZDirection);
         Point3D p = new Point3D().WithXYZ(point.XYZ() + alpha * theDir.XYZ());
         return p;
     }
@@ -274,7 +274,7 @@ internal class ExtPExtS : Transient
 
             if (isSimpleCase)
             {
-                V = new Vector3D(e, pe) * _direction;
+                V = (new Vector3D(e, pe)).Dot(_direction);
                 // modified by NIZHNY-MKK  Thu Sep 18 14:46:14 2003.BEGIN
                 _point[_nbExt] = new POnSurf(U, V, pe);
                 _sqDist[_nbExt] = ext.SquareDistance(i);
@@ -293,7 +293,7 @@ internal class ExtPExtS : Transient
                 MakePreciser(ref U, p, isMin, ortogSection);
                 e = GetValue(U, _c);
                 pe = ProjectPnt(ortogSection, direction, e);
-                V = new Vector3D(e, pe) * _direction;
+                V = (new Vector3D(e, pe)).Dot(_direction);
                 uv[1] = U;
                 uv[2] = V;
                 FunctionSetRoot fsr = new(_f, tol);
@@ -324,7 +324,7 @@ internal class ExtPExtS : Transient
                 MakePreciser(ref U, p, isMin, ortogSection);
                 e = GetValue(U, _c);
                 pe = ProjectPnt(ortogSection, direction, e);
-                V = new Vector3D(e, pe) * _direction;
+                V = (new Vector3D(e, pe)).Dot(_direction);
                 uv[1] = U;
                 uv[2] = V;
 
@@ -509,7 +509,7 @@ internal class ExtPExtS : Transient
                 return false;
         }
         // check if it is a plane
-        return Math.Abs(curvePos.ZDirection * surfaceDirection) > Constants.Resolution();
+        return Math.Abs(curvePos.ZDirection.Dot(surfaceDirection)) > Constants.Resolution();
     }
 
     private static Point3D GetValue(double u, CurveAdaptorBase c)

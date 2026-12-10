@@ -72,6 +72,135 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
 
     internal static Transform3D Rotation(in Quaternion3 r) => new Transform3D().WithRotation(r);
 
+    /// <summary>The shortest rotation that turns <paramref name="from"/> onto <paramref name="to"/>, about an axis through the origin.</summary>
+    /// <remarks>
+    /// <para>It is OCCT's quaternion <c>(from × to, 1 + from·to)</c>, written so that it doesn't cancel when the two are
+    /// nearly opposite (decision 67002): <c>R·from</c> is <c>to</c> to about an ulp at every angle, up to opposite.
+    /// Parallel directions give the identity.</para>
+    /// <para>Only when <paramref name="to"/> is exactly opposite <paramref name="from"/> is any half turn the shortest:
+    /// <c>to</c> is <c>-from</c> component by component, or (never met in a sweep of 4×10⁵ pairs) a negative multiple of
+    /// it as stored. Then the rule is OCCT's (<c>gp_Quaternion::SetRotation</c>): the half turn about <c>from × X</c>
+    /// when <c>from.Z² &gt; from.X²</c>, and otherwise about <c>from × Z</c>. Directions that are only nearly opposite,
+    /// however near, never take this rule. To choose the axis yourself, use
+    /// <see cref="Rotation(in Direction3D, in Direction3D, in Direction3D)"/>.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="from"/> or <paramref name="to"/> is <c>default</c>, all zero.</exception>
+    public static Transform3D Rotation(in Direction3D from, in Direction3D to)
+    {
+        RequireSet(from, nameof(from));
+        RequireSet(to, nameof(to));
+        if (ShortestArc(from, to) is { } arc)
+        {
+            return Rotation(arc);
+        }
+
+        Vector3D axis = from.Z * from.Z > from.X * from.X
+            ? new Vector3D(0.0, from.Z, -from.Y)  // from × X
+            : new Vector3D(from.Y, -from.X, 0.0); // from × Z
+        return Rotation(new Quaternion3(axis.X, axis.Y, axis.Z, 0.0));
+    }
+
+    /// <summary>The shortest rotation that turns <paramref name="from"/> onto <paramref name="to"/>, about an axis through
+    /// the origin; when <paramref name="to"/> is exactly opposite <paramref name="from"/>, the half turn about
+    /// <paramref name="aboutIfOpposite"/> made perpendicular to <paramref name="from"/>.</summary>
+    /// <remarks>Otherwise it is the same as <see cref="Rotation(in Direction3D, in Direction3D)"/>: only directions
+    /// exactly opposite, as it says, use <paramref name="aboutIfOpposite"/>.</remarks>
+    /// <exception cref="ArgumentException"><paramref name="aboutIfOpposite"/> is parallel or opposite to
+    /// <paramref name="from"/>, within the angular precision; or a direction is <c>default</c>, all zero.</exception>
+    public static Transform3D Rotation(in Direction3D from, in Direction3D to, in Direction3D aboutIfOpposite)
+    {
+        RequireSet(from, nameof(from));
+        RequireSet(to, nameof(to));
+        RequireSet(aboutIfOpposite, nameof(aboutIfOpposite));
+        if (aboutIfOpposite.IsParallel(from, Precision.Angular()))
+        {
+            throw new KernelArgumentException(
+                "The axis for opposite directions must not be parallel to the direction turned.", nameof(aboutIfOpposite));
+        }
+
+        if (ShortestArc(from, to) is { } arc)
+        {
+            return Rotation(arc);
+        }
+
+        // Gram-Schmidt, twice, so the axis is perpendicular to from to rounding.
+        var u = new Vector3D(from);
+        var w = new Vector3D(aboutIfOpposite);
+        w -= w.Dot(u) * u;
+        w -= w.Dot(u) * u;
+        return Rotation(new Quaternion3(w.X, w.Y, w.Z, 0.0));
+    }
+
+    /// <summary>The quaternion of the shortest rotation from u to v, not normalized (the matrix is normalized by its
+    /// norm); null when they are exactly opposite.</summary>
+    /// <remarks>
+    /// OCCT's <c>(u × v, 1 + u·v)</c>. Near opposite <c>1 + u·v</c> cancels (lost entirely within about 1.5e-8 rad), so
+    /// when <c>u·v &lt; 0</c> it is written <c>|u × v|² / (1 − u·v)</c>, the same for unit vectors (their product is
+    /// <c>1 − (u·v)² = |u × v|²</c>), with no cancellation. Near opposite <c>u × v</c> cancels too, so it is computed as
+    /// <c>u × (u + v)</c>, the same in exact arithmetic: <c>u + v</c> is then exact (each component a Sterbenz
+    /// subtraction), and each component is a difference of two products to an ulp of itself (FMA). The quaternion is
+    /// scaled by its largest component, so its square norm can't underflow down to subnormal <c>u + v</c>, and its axis
+    /// is made perpendicular to u once more: within rounding of that axis a half turn maps u to −u, and the shortest
+    /// arc's angle and axis differ from it by about <c>|u + v|</c>, so <c>|R·u − v|</c> stays at about an ulp. Measured
+    /// (decision 67002) over 4×10⁵ pairs binned by <c>|u + v|</c> from 1 down to subnormal: worst 9.0e-16. Without the
+    /// second perpendicular step it is 0.03 (<c>u + v</c> near 1e-312); with <c>1 + u·v</c> throughout, 2; with plain
+    /// products of <c>u × v</c> in place of both <c>u × (u + v)</c> and the FMA difference, 2.4e-8 (either one alone is
+    /// enough).
+    /// </remarks>
+    private static Quaternion3? ShortestArc(in Direction3D from, in Direction3D to)
+    {
+        double ux = from.X, uy = from.Y, uz = from.Z;
+        double vx = to.X, vy = to.Y, vz = to.Z;
+        if (ux == -vx && uy == -vy && uz == -vz)
+        {
+            return null;
+        }
+
+        double sx = ux + vx, sy = uy + vy, sz = uz + vz;
+        double ax = DifferenceOfProducts(uy, sz, uz, sy);
+        double ay = DifferenceOfProducts(uz, sx, ux, sz);
+        double az = DifferenceOfProducts(ux, sy, uy, sx);
+        double dot = ux * vx + uy * vy + uz * vz;
+        if (dot >= 0.0)
+        {
+            return new Quaternion3(ax, ay, az, 1.0 + dot);
+        }
+
+        double largest = Math.Max(Math.Abs(ax), Math.Max(Math.Abs(ay), Math.Abs(az)));
+        if (largest == 0.0)
+        {
+            // u × (u + v) is zero: v is a negative multiple of u as stored, exactly opposite.
+            return null;
+        }
+
+        ax /= largest;
+        ay /= largest;
+        az /= largest;
+        double squareNorm = ax * ax + ay * ay + az * az;
+        double along = (ax * ux + ay * uy + az * uz) / (ux * ux + uy * uy + uz * uz);
+        ax -= along * ux;
+        ay -= along * uy;
+        az -= along * uz;
+        return new Quaternion3(ax, ay, az, largest * squareNorm / (1.0 - dot));
+    }
+
+    // default(Direction3D) is all zero, not a direction: the rotation would silently be the identity (review 1, R2)
+    private static void RequireSet(in Direction3D direction, string name)
+    {
+        if (direction.X == 0.0 && direction.Y == 0.0 && direction.Z == 0.0)
+        {
+            throw new KernelArgumentException("A direction must not be default(Direction3D), which is all zero.", name);
+        }
+    }
+
+    /// <summary><c>a·b − c·d</c> to about an ulp of the result (Kahan's, with an FMA).</summary>
+    private static double DifferenceOfProducts(double a, double b, double c, double d)
+    {
+        double cd = c * d;
+        double error = Math.FusedMultiplyAdd(-c, d, cd);
+        return Math.FusedMultiplyAdd(a, b, -cd) + error;
+    }
+
     /// <summary>The uniform scale about <paramref name="point"/>.</summary>
     /// <exception cref="ArgumentException"><paramref name="factor"/> is within the resolution of zero.</exception>
     public static Transform3D Scale(in Point3D point, double factor) => new Transform3D().WithScale(point, factor);

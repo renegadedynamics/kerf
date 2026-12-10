@@ -33,22 +33,6 @@ public class VertexTests
     public void VertexVolume() => Check.AlmostEqual(0, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 1, 1)).Volume, 5);
 
     [Fact]
-    public void VertexAdd()
-    {
-        var v = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0));
-        Check.AlmostEqual(new Point3D(100, -40, 10), (v + new Vector3D(100, -40, 10)).Point, 7);
-        Check.AlmostEqual(new Point3D(100, -40, 10), (v + global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(100, -40, 10)).Point.ToVector()).Point, 7);
-    }
-
-    [Fact]
-    public void VertexSub()
-    {
-        var v = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0));
-        Check.AlmostEqual(new Point3D(-100, 40, -10), (v - new Vector3D(100, -40, 10)).Point, 7);
-        Check.AlmostEqual(new Point3D(-100, 40, -10), (v - global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(100, -40, 10)).Point.ToVector()).Point, 7);
-    }
-
-    [Fact]
     public void VertexStr() => Assert.Equal("Vertex(0, 0, 0)", global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0)).Describe());
 
     [Fact]

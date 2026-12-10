@@ -35,10 +35,12 @@ public class FilletFailuresTests
         var box = Box(20, 20, 2);
         foreach (IShape3D shape in new IShape3D[] { box, box.SingleSolid(), new Part(box.Shape) })
         {
-            var failed = Failures.Try(() => shape.Fillet(3, shape.Edges()));
+            var failed = Failures.Try(() => shape.FilletedOrThrow(3, shape.Edges()));
             Assert.Equal(PlateMessage, failed.Error!.Message);
             Assert.Equal(ModelingDiagnostics.FilletFailed, failed.Error.Code);
-            Assert.True(Failures.IsKernelFailure(Assert.Throws<ModelingException>(() => shape.Fillet(3, shape.Edges())).InnerException!));
+            // The shorthand throws the same failure, the kernel's diagnostics following the layer's own
+            Assert.Contains(Assert.Throws<ModelingException>(() => shape.FilletedOrThrow(3, shape.Edges())).Diagnostics.Skip(1),
+                            d => d.IsError && !d.Code.Value.StartsWith("modeling.", StringComparison.Ordinal));
         }
     }
 
@@ -50,13 +52,13 @@ public class FilletFailuresTests
     public void A_radius_past_half_the_box_is_refused()
     {
         var box = Box(20, 20, 20);
-        var failed = Failures.Try(() => box.Fillet(11, box.Edges()));
+        var failed = Failures.Try(() => box.FilletedOrThrow(11, box.Edges()));
         Assert.Equal(ModelingDiagnostics.FilletFailed, failed.Error!.Code);
         Assert.Contains("the most that fits is 10,", failed.Error.Message, StringComparison.Ordinal);
         Assert.False(failed.TryGetInvalid(out _));
         Assert.Throws<InvalidOperationException>(() => failed.Value);
-        Assert.False(Assert.Throws<ModelingException>(() => box.Fillet(11, box.Edges())).TryGetInvalid(out _));
-        Assert.True(box.Fillet(9.99, box.Edges()).IsValid);
+        Assert.False(Assert.Throws<ModelingException>(() => box.FilletedOrThrow(11, box.Edges())).TryGetInvalid(out _));
+        Assert.True(box.FilletedOrThrow(9.99, box.Edges()).IsValid);
     }
 
     [Fact]
@@ -86,7 +88,7 @@ public class FilletFailuresTests
         ];
         foreach (var (selection, details) in cases)
         {
-            var failed = Failures.Try(() => rounded.Fillet(3, selection));
+            var failed = Failures.Try(() => rounded.FilletedOrThrow(3, selection));
             Assert.Equal(details, failed.Error!.Message);
         }
     }
@@ -103,7 +105,7 @@ public class FilletFailuresTests
         var (shape, radius, edges, text) = notchedCase
             ? (notched, 0.5, notched.Edges().Where((_, i) => i % 2 == 0).ToList(), "0.5")
             : ((IShape3D)cube, 6.0, cube.Edges().ToList(), "6");
-        var failed = Failures.Try(() => shape.Fillet(radius, edges));
+        var failed = Failures.Try(() => shape.FilletedOrThrow(radius, edges));
         if (notchedCase)
             Assert.Equal($"The fillet with a radius of {text}" + Advice, failed.Error!.Message);
         else
@@ -126,7 +128,7 @@ public class FilletFailuresTests
         Assert.True(edges[1].IsSame(reversedEdge));
         Assert.False(edges[1].IsSameAndOriented(reversedEdge));
         var selection = new[] { edges[3], edges[0], reversedEdge, edges[1] }.Select(e => e);
-        var failed = Failures.Try(() => plate.Fillet(3, selection));
+        var failed = Failures.Try(() => plate.FilletedOrThrow(3, selection));
         Assert.Equal(
             "The fillet with a radius of 3 is too large for these 4 edges: the most that fits is 1" + UsesUp
             + " It failed on 3 of 4 edges "
@@ -146,7 +148,7 @@ public class Shape3DTests
     public void Chamfer()
     {
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
-        var chamferBox = box.Chamfer(0.1, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
+        var chamferBox = box.ChamferedOrThrow(0.1, null, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
         Check.AlmostEqual(1 - 0.005, chamferBox.Volume, 5);
     }
 
@@ -154,7 +156,7 @@ public class Shape3DTests
     public void ChamferAsymLength()
     {
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
-        var chamferBox = box.Chamfer(0.1, 0.2, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
+        var chamferBox = box.ChamferedOrThrow(0.1, 0.2, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
         Check.AlmostEqual(1 - 0.01, chamferBox.Volume, 5);
     }
 
@@ -164,7 +166,7 @@ public class Shape3DTests
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var face = box.Faces().OrderBy(Axis3D.ZAxis)[0];
         var edge = new[] { face.Edges().OrderBy(Axis3D.YAxis)[0] };
-        var chamferBox = box.Chamfer(0.1, 0.2, edge, face: face);
+        var chamferBox = box.ChamferedOrThrow(0.1, 0.2, null, edge, face: face);
         Check.AlmostEqual(1 - 0.01, chamferBox.Volume, 5);
     }
 
@@ -172,7 +174,7 @@ public class Shape3DTests
     public void ChamferObjectInstanceReturnsTopology()
     {
         var box = Box(1, 1, 1);
-        var chamferBox = box.Chamfer(0.1, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
+        var chamferBox = box.ChamferedOrThrow(0.1, null, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
         Check.Is<Solid>(chamferBox);
         Assert.True(chamferBox.IsValid);
     }
@@ -181,9 +183,9 @@ public class Shape3DTests
     public void FilletObjectInstanceReturnsTopology()
     {
         var box = Box(1, 1, 1);
-        var filletBox = box.Fillet(0.1, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
+        var filletBox = box.FilletedOrThrow(0.1, box.Edges().OrderBy(Axis3D.ZAxis)[^1..]);
         var cylinder = Cylinder(1, 1);
-        var filletCylinder = cylinder.Fillet(0.1, cylinder.Edges().OrderBy(Axis3D.ZAxis)[0..1]);
+        var filletCylinder = cylinder.FilletedOrThrow(0.1, cylinder.Edges().OrderBy(Axis3D.ZAxis)[0..1]);
 
         Check.Is<Solid>(filletBox);
         Assert.True(filletBox.IsValid);
@@ -213,7 +215,7 @@ public class Shape3DTests
     public void ChamferTooHighLength()
     {
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
-        Assert.Equal(ModelingDiagnostics.ChamferFailed, Failures.Try(() => box.Chamfer(2, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..])).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.ChamferFailed, Failures.Try(() => box.ChamferedOrThrow(2, null, null, box.Edges().OrderBy(Axis3D.ZAxis)[^1..])).Error!.Code);
     }
 
     [Fact]
@@ -222,7 +224,7 @@ public class Shape3DTests
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var edge = box.Edges().OrderBy(Axis3D.ZAxis)[^1..];
         var face = box.Faces().OrderBy(Axis3D.ZAxis)[0];
-        Assert.Throws<ArgumentException>(() => box.Chamfer(0.1, null, edge, face: face));
+        Assert.Throws<ArgumentException>(() => box.ChamferedOrThrow(0.1, null, null, edge, face: face));
     }
 
     [Fact]

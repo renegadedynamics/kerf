@@ -234,9 +234,9 @@ internal sealed class HiddenLineCurve
                 Vector3D vfz = new(-f.X, -f.Y, Proj().Focus());
                 _of = vfz.Magnitude;
                 vfz /= _of;
-                _vz = vfz * v;
+                _vz = vfz.Dot(v);
                 _vz *= l3d;
-                _oz = vfz * new Vector3D(p.X - f.X, p.Y - f.Y, p.Z);
+                _oz = vfz.Dot(new Vector3D(p.X - f.X, p.Y - f.Y, p.Z));
             }
             else
             {

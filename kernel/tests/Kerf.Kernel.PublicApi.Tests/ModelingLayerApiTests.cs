@@ -50,14 +50,13 @@ public class ModelingLayerApiTests
     }
 
     [Fact]
-    public void A_refusal_is_dotnets_exception_and_a_kernel_failure_with_a_diagnostic()
+    public void A_refusal_is_dotnets_argument_exception_and_the_callers()
     {
+        // An argument refused is the caller's, checkable without the geometry (decision 60004): Whose says so of it, as of
+        // any exception Kerf didn't mark as its own (decision 60005)
         Exception e = KernelAssert.Throws<ArgumentException>(() => new Direction3D(0, 0, 0));
-        Assert.True(Diagnostic.IsKernelFailure(e));
-        Diagnostic diagnostic = Diagnostic.FromException(e);
-        Assert.True(diagnostic.IsError);
-        Assert.StartsWith("engine.", diagnostic.Code.Value);
-        Assert.False(Diagnostic.IsKernelFailure(new InvalidOperationException()));
+        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(e));
+        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(new InvalidOperationException()));
     }
 
     [Fact]

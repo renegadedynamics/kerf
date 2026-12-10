@@ -981,7 +981,7 @@ internal static partial class AlgoTools
         bIsComputed = GetFaceDir(e1, f1, px, t, dTgt, bSmallFaces, out Direction3D dn1, out dbf, context, projPL, dt3D);
         // OCCT_DEBUG only: a message when the bi-normal direction is incorrect.
         //
-        dtf = dn1 ^ dbf;
+        dtf = dn1.Cross(dbf);
         //
         // The difference between faces should be obvious enough
         // to guarantee the correctness of the classification
@@ -1367,7 +1367,7 @@ internal static partial class AlgoTools
         }
         //
         // compare the normals
-        double cos = dnfSp * dnfOr;
+        double cos = dnfSp.Dot(dnfOr);
         return (cos < 0.0);
     }
 
@@ -1876,7 +1876,7 @@ internal static partial class AlgoTools
         Xyz xyz2 = d2.XYZ();
         xyz = xyz1.Crossed(xyz2);
         sinus = xyz.Modulus();
-        cosinus = d1 * d2;
+        cosinus = d1.Dot(d2);
         //
         beta = 0.0;
         if (sinus >= 0.0)
@@ -2052,7 +2052,7 @@ internal static partial class AlgoTools
         }
         //
         tolE = Tool.Tolerance(aE);
-        aDB = aDN ^ aDTgt;
+        aDB = aDN.Cross(aDTgt);
         //
         // do not try to look for the point in the small face by intersecting
         // it with the circle because, most likely, the intersection point will

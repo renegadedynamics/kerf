@@ -44,33 +44,29 @@ public class MeshDeflectionWarningTests
     }
 
     [Fact]
-    public void TessellateRaisesTheWarning()
+    public void Tessellates_result_carries_the_warning()
     {
         var part = FilletedCylinder();
-        using var warnings = Warnings.Capture();
-        part.Tessellate(0.005, Angle.FromRadians(0.5));
-        var raised = Assert.Single(warnings.Raised);
-        Assert.Equal(Code, raised.Code?.Value);
+        var mesh = part.Tessellate(0.005, Angle.FromRadians(0.5));
+        var raised = Assert.Single(mesh.Diagnostics);
+        Assert.Equal(Code, raised.Code.Value);
         Assert.Contains("a point of it is 0.05586 from it, 1.032 times", raised.Message);
     }
 
     [Fact]
-    public void TriangulateRaisesTheWarning()
+    public void Triangulates_mesh_carries_the_warning()
     {
         var part = FilletedCylinder();
-        using var warnings = Warnings.Capture();
-        part.Triangulate(0.005, Angle.FromRadians(0.5), isRelative: true);
-        Assert.Equal(Code, Assert.Single(warnings.Raised).Code?.Value);
+        var mesh = part.Triangulate(0.005, Angle.FromRadians(0.5), isRelative: true);
+        Assert.Equal(Code, Assert.Single(mesh.Warnings).Code.Value);
     }
 
     [Fact]
-    public void AMeshWithinItsDeflectionRaisesNothing()
+    public void A_mesh_within_its_deflection_carries_nothing()
     {
         var part = FilletedCylinder();
-        using var warnings = Warnings.Capture();
-        part.Tessellate(0.01, Angle.FromRadians(0.5));
-        part.Triangulate(0.01, Angle.FromRadians(0.5), isRelative: true);
-        part.Triangulate(0.05, Angle.FromRadians(0.5));
-        Assert.Empty(warnings.Messages);
+        Assert.Empty(part.Tessellate(0.01, Angle.FromRadians(0.5)).Diagnostics);
+        Assert.Empty(part.Triangulate(0.01, Angle.FromRadians(0.5), isRelative: true).Warnings);
+        Assert.Empty(part.Triangulate(0.05, Angle.FromRadians(0.5)).Warnings);
     }
 }

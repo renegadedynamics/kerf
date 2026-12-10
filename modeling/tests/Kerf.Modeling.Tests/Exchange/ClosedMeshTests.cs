@@ -27,7 +27,7 @@ public class ClosedMeshTests
         {
             "box" => at * new Box(10, 6, 1.2),
             "cylinder" => at * new Cylinder(3, 1.2),
-            _ => Extrude((Sketch)(at * (Sketch)Text.Make("58S", 9, "Liberation Sans", fontStyle: Kerf.Fonts.FontStyle.Bold).Value), -0.6).Value,
+            _ => Extrude((Sketch)(at * (Sketch)Text.Make("58S", 9, new ModelTextOptions { Font = "Liberation Sans", FontStyle = Kerf.Fonts.FontStyle.Bold }).Value), -0.6).Value,
         };
         return plate - cut;
     }

@@ -19,8 +19,34 @@ internal static partial class ControlledLoft
         public int DepthU { get; init; }
         public int DepthV { get; init; }
 
+        // Worked out once each: a patch is boxed and halved for every other patch it is kept apart from, and the halves
+        // are the same each time, so they are kept (a high-degree face's patches meet hundreds of others; decision 62102).
+        // Each is one object, published by one reference write, so no reader could see one half written
+        private sealed record PoleBounds(Point3D Min, Point3D Max);
+        private sealed record Halved(Patch Low, Patch High);
+        private PoleBounds? _box;
+        private Halved? _halves;
+
         // The box of the patch's poles: its points are weighted means of them, with positive weights
         public (Point3D Min, Point3D Max) Box()
+        {
+            var box = _box ??= PoleBox();
+            return (box.Min, box.Max);
+        }
+
+        /// <summary>The patch halved across its longer side (the larger first derivative at its middle), made once.</summary>
+        public (Patch Low, Patch High) Halves()
+        {
+            if (_halves is not { } made)
+            {
+                var (_, su, sv) = Derivatives(0.5, 0.5);
+                var (low, high) = Split(su.Magnitude >= sv.Magnitude);
+                _halves = made = new Halved(low, high);
+            }
+            return (made.Low, made.High);
+        }
+
+        private PoleBounds PoleBox()
         {
             double x0 = double.MaxValue, y0 = double.MaxValue, z0 = double.MaxValue;
             double x1 = double.MinValue, y1 = double.MinValue, z1 = double.MinValue;
@@ -30,7 +56,7 @@ internal static partial class ControlledLoft
                 (x0, y0, z0) = (Math.Min(x0, p.X), Math.Min(y0, p.Y), Math.Min(z0, p.Z));
                 (x1, y1, z1) = (Math.Max(x1, p.X), Math.Max(y1, p.Y), Math.Max(z1, p.Z));
             }
-            return (new Point3D(x0, y0, z0), new Point3D(x1, y1, z1));
+            return new PoleBounds(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1));
         }
 
         public (Patch Low, Patch High) Split(bool inU)
@@ -125,6 +151,28 @@ internal static partial class ControlledLoft
             return between - cu1.Spread - cv1.Spread > 1e-9 && between + cu1.Spread + cv1.Spread < Math.PI - 1e-9;
         }
 
+        /// <summary>
+        /// For tests: the value at (s, t) of the Bézier the proof bounds S_u's (or S_v's) direction by, in a rational patch
+        /// A_d·w − A·w_d from its control vectors, which must be that function exactly.
+        /// </summary>
+        internal Vector3D NumeratorAt(bool inU, double s, double t)
+        {
+            var (m, n) = inU ? (P, Q + 1) : (P + 1, Q);
+            var (spatial, weight) = (new Vector3D[m * n], new double[m * n]);
+            Difference(inU, spatial, weight);
+            var (du, dv) = inU ? (2 * P, 2 * Q + 1) : (2 * P + 1, 2 * Q);
+            var control = new Vector3D[du * dv];
+            Numerator(spatial, weight, inU ? P - 1 : P, inU ? Q : Q - 1, control);
+            Span<double> bu = stackalloc double[du], bv = stackalloc double[dv], unused = stackalloc double[Math.Max(du, dv)];
+            Bernstein(du - 1, s, bu, unused);
+            Bernstein(dv - 1, t, bv, unused);
+            var sum = new Vector3D(0, 0, 0);
+            for (int i = 0; i < du; i++)
+                for (int j = 0; j < dv; j++)
+                    sum += (bu[i] * bv[j]) * control[i * dv + j];
+            return sum;
+        }
+
         // A_u's or A_v's control vectors (the poles' differences, times the degree) and w_u's or w_v's, row by row
         private void Difference(bool inU, Span<Vector3D> spatial, Span<double> weight)
         {
@@ -144,18 +192,22 @@ internal static partial class ControlledLoft
         {
             var (degreeU, degreeV) = (dp + P, dq + Q);
             result.Clear();
+            // The binomials from a table: the same values (whole numbers, exact), and the scale's product taken in the same
+            // order, so the same bits as computing each where it is used
             for (int i1 = 0; i1 <= dp; i1++)
                 for (int j1 = 0; j1 <= dq; j1++)
                     for (int i2 = 0; i2 <= P; i2++)
+                    {
+                        var across = Binomials.Of(dp, i1) * Binomials.Of(P, i2) / Binomials.Of(degreeU, i1 + i2);
                         for (int j2 = 0; j2 <= Q; j2++)
                         {
-                            var scale = Binomial(dp, i1) * Binomial(P, i2) / Binomial(degreeU, i1 + i2)
-                                        * Binomial(dq, j1) * Binomial(Q, j2) / Binomial(degreeV, j1 + j2);
+                            var scale = across * Binomials.Of(dq, j1) * Binomials.Of(Q, j2) / Binomials.Of(degreeV, j1 + j2);
                             var h = Poles[i2, j2];
                             // A_d at (i1, j1) times w at (i2, j2), less A at (i2, j2) times w_d at (i1, j1)
                             var at = i1 * (dq + 1) + j1;
                             result[(i1 + i2) * (degreeV + 1) + j1 + j2] += scale * (h.W * ad[at] - wd[at] * h.Spatial);
                         }
+                    }
         }
 
         // The cone the control vectors (m by n) span, as an axis and the largest angle from it, or null where it reaches a
@@ -184,13 +236,6 @@ internal static partial class ControlledLoft
             return spread < Math.PI / 2 - 1e-9 ? (axis, spread) : null;
         }
 
-        private static double Binomial(int n, int k)
-        {
-            double result = 1;
-            for (int i = 1; i <= k; i++)
-                result = result * (n - k + i) / i;
-            return result;
-        }
 
         /// <summary>
         /// A pinch seen in the patch (its normal vanishing beside its derivatives), or its normal turning over between its
@@ -217,6 +262,34 @@ internal static partial class ControlledLoft
                     if (normals[i].Dot(normals[j]) < 0)
                         return (Derivatives((at[i].Item1 + at[j].Item1) / 2, (at[i].Item2 + at[j].Item2) / 2).S, false);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// The binomial coefficients up to 64 (a fold proof's numerator reaches twice the kernel's highest degree, 25: 50), each
+    /// worked out by the loop that made them where they were used, so the same values to the bit. They are exact up to
+    /// n = 51, where every step of the loop is a whole number under 2^53; past that the loop rounds (C(55, 26) is the first
+    /// it gets wrong), as it did where it was used.
+    /// </summary>
+    private static class Binomials
+    {
+        private const int Most = 64;
+        private static readonly double[] Values = Table();
+
+        public static double Of(int n, int k) => Values[n * (Most + 1) + k];
+
+        private static double[] Table()
+        {
+            var table = new double[(Most + 1) * (Most + 1)];
+            for (int n = 0; n <= Most; n++)
+                for (int k = 0; k <= n; k++)
+                {
+                    double result = 1;
+                    for (int i = 1; i <= k; i++)
+                        result = result * (n - k + i) / i;
+                    table[n * (Most + 1) + k] = result;
+                }
+            return table;
         }
     }
 
@@ -399,9 +472,7 @@ internal static partial class ControlledLoft
             }
             // The larger box is halved, across its patch's longer side
             var bigger = x0.DistanceTo(x1) >= y0.DistanceTo(y1);
-            var split = bigger ? x : y;
-            var (_, su, sv) = split.Derivatives(0.5, 0.5);
-            var (low, high) = split.Split(su.Magnitude >= sv.Magnitude);
+            var (low, high) = (bigger ? x : y).Halves();
             if (bigger)
             {
                 pairs.Push((low, y, depth + 1));
@@ -511,13 +582,34 @@ internal static partial class ControlledLoft
                     }
                 return new FoldFinding(p.Derivatives(0.5, 0.5).S, true, !(below < -0.01 * size && above > 0.01 * size), size);
             }
-            var (_, su, sv) = p.Derivatives(0.5, 0.5);
-            var (a, b) = p.Split(su.Magnitude >= sv.Magnitude);
+            var (a, b) = p.Halves();
             stack.Push((a, depth + 1));
             stack.Push((b, depth + 1));
         }
         return null;
     }
+
+    /// <summary>
+    /// The fold check (decision 2714) on one face alone, for tests: its surface's poles and bases, round a closed section
+    /// (its u ends meet), with no caps. Null where the face is proved free of folds, pinches and crossings; else where the
+    /// check stopped, whether at a crossing, and whether only not proved.
+    /// </summary>
+    internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v)
+    {
+        var patches = BezierPatches(grid, u, v, 0).ToList();
+        var (min, max) = (new Point3D(double.MaxValue, double.MaxValue, double.MaxValue), new Point3D(double.MinValue, double.MinValue, double.MinValue));
+        foreach (var patch in patches)
+        {
+            var (p0, p1) = patch.Box();
+            (min, max) = (new Point3D(Math.Min(min.X, p0.X), Math.Min(min.Y, p0.Y), Math.Min(min.Z, p0.Z)),
+                          new Point3D(Math.Max(max.X, p1.X), Math.Max(max.Y, p1.Y), Math.Max(max.Z, p1.Z)));
+        }
+        return Folds(patches, [false], false, [], min.DistanceTo(max)) is { } found ? (found.At, found.Crossing, found.Unproved) : null;
+    }
+
+    /// <summary>For tests: <see cref="Patch.NumeratorAt"/> of the Bézier patch with these homogeneous poles.</summary>
+    internal static Vector3D NumeratorOf(H4[,] poles, bool inU, double s, double t) =>
+        new Patch { P = poles.GetLength(0) - 1, Q = poles.GetLength(1) - 1, Poles = poles, U0 = 0, U1 = 1, V0 = 0, V1 = 1 }.NumeratorAt(inU, s, t);
 
     /// <summary>A column's surface cut into its Bézier patches (knots inserted until each inner one is as many as the degree).</summary>
     private static IEnumerable<Patch> BezierPatches(H4[,] grid, LoftBasis u, LoftBasis v, int column)
@@ -563,8 +655,10 @@ internal static partial class ControlledLoft
     // Every inner knot inserted until it is as many as the degree: the curve as Bézier spans, each degree + 1 poles sharing ends
     private static void Saturate(HCurve curve)
     {
-        foreach (var (knot, times) in curve.InnerKnots().ToList())
+        var inserted = new List<double>();
+        foreach (var (knot, times) in curve.InnerKnots())
             for (int n = times; n < curve.Degree; n++)
-                curve.InsertKnot(knot);
+                inserted.Add(knot);
+        curve.InsertKnots(inserted);
     }
 }

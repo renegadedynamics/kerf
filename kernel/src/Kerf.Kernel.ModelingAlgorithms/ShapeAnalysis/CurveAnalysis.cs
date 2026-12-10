@@ -646,13 +646,13 @@ internal sealed class CurveAnalysis
             prevpar = par;
 
             c2d.D2(par, out res, out Vector2D d1, out Vector2D d2);
-            double det = (d2 * dir);
+            double det = (d2.Dot(dir));
             if (Math.Abs(det) < 1e-10)
             {
                 return true;
             }
 
-            par -= (d1 * dir) / det;
+            par -= (d1.Dot(dir)) / det;
             if (Math.Abs(par - prevpar) < global::Kerf.Engine.Foundation.Precision.PConfusion())
             {
                 return true;

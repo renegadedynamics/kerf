@@ -985,14 +985,14 @@ internal partial class UnifySameDomain
             Direction3D xdirSurfFace = axisOfSurfFace.XDirection;
             Direction3D xdirRefSurf  = axisOfRefSurf.XDirection;
 
-            Direction3D crossProd1 = axisOfRefSurf.XDirection ^ axisOfRefSurf.YDirection;
-            Direction3D crossProd2 = axisOfSurfFace.XDirection ^ axisOfSurfFace.YDirection;
-            if (crossProd1 * crossProd2 < 0.0)
+            Direction3D crossProd1 = axisOfRefSurf.XDirection.Cross(axisOfRefSurf.YDirection);
+            Direction3D crossProd2 = axisOfSurfFace.XDirection.Cross(axisOfSurfFace.YDirection);
+            if (crossProd1.Dot(crossProd2) < 0.0)
             {
                 X_Reverse = true;
             }
 
-            double scalProd = vdirSurfFace * vdirRefSurf;
+            double scalProd = vdirSurfFace.Dot(vdirRefSurf);
             if (scalProd < 0.0)
             {
                 Y_Reverse = true;

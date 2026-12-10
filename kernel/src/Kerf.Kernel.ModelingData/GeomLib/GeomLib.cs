@@ -1133,14 +1133,14 @@ internal static partial class GeomLib
         polesDef[1] = new Point3D(p1.XYZ() - p.XYZ());
         vtan = t1;
         vtan = vtan.Normalized();
-        dv = vtan * (vtan * v) - v;
+        dv = vtan * (vtan.Dot(v)) - v;
         polesDef[2] = new Point3D((ti[4] - ti[1]) * dv.XYZ());
 
         aIn.D1(ti[4], out p, out v);
         polesDef[3] = new Point3D(p2.XYZ() - p.XYZ());
         vtan = t2;
         vtan = vtan.Normalized();
-        dv = vtan * (vtan * v) - v;
+        dv = vtan * (vtan.Dot(v)) - v;
         polesDef[4] = new Point3D((ti[4] - ti[1]) * dv.XYZ());
 
         // Interpolation of constraints
@@ -2074,7 +2074,7 @@ internal static partial class GeomLib
             isSingular = false;
         }
 
-        oz = ox ^ oy;
+        oz = ox.Cross(oy);
         Frame3D theAxe = new(bary, oz, ox);
         Axe = theAxe;
     }
@@ -2546,7 +2546,7 @@ internal static partial class GeomLib
         double mdu = du.MagnitudeSquared, mdv = dv.MagnitudeSquared;
         if (mdu >= tol2 && mdv >= tol2)
         {
-            Vector3D aNorm = du ^ dv;
+            Vector3D aNorm = du.Cross(dv);
             double magn = aNorm.MagnitudeSquared;
             if (magn < tol2)
             {
@@ -2584,11 +2584,11 @@ internal static partial class GeomLib
             surf.D1(uv.X, uv.Y - sign * step, out dummyPnt, out du, out dv);
             if ((du.XYZ().SquareModulus() > eps) && (dv.XYZ().SquareModulus() > eps))
             {
-                normal1 = new Direction3D(du ^ dv);
+                normal1 = new Direction3D(du.Cross(dv));
                 surf.D1(uv.X, uv.Y + sign * step, out dummyPnt, out du, out dv);
                 if ((du.XYZ().SquareModulus() > eps) && (dv.XYZ().SquareModulus() > eps))
                 {
-                    normal2 = new Direction3D(du ^ dv);
+                    normal2 = new Direction3D(du.Cross(dv));
                     if (normal1.IsOpposite(normal2, coneSingularityAngleEps))
                     {
                         return 2;
@@ -2606,7 +2606,7 @@ internal static partial class GeomLib
             }
 
             surf.D1(uv.X, uv.Y + sign * step, out dummyPnt, out du, out dv);
-            Vector3D Norm = du ^ dv;
+            Vector3D Norm = du.Cross(dv);
             if (Norm.MagnitudeSquared < eps)
             {
                 double sign1 = -1.0;
@@ -2615,7 +2615,7 @@ internal static partial class GeomLib
                     sign1 = 1.0;
                 }
                 surf.D1(uv.X + sign1 * step, uv.Y + sign * step, out dummyPnt, out du, out dv);
-                Norm = du ^ dv;
+                Norm = du.Cross(dv);
             }
             if (Norm.MagnitudeSquared >= eps && Norm.Dot(new Vector3D(normal)) < 0.0)
             {
@@ -2632,7 +2632,7 @@ internal static partial class GeomLib
             }
 
             surf.D1(uv.X + sign * step, uv.Y, out dummyPnt, out du, out dv);
-            Vector3D Norm = du ^ dv;
+            Vector3D Norm = du.Cross(dv);
             if (Norm.MagnitudeSquared < eps)
             {
                 double sign1 = -1.0;
@@ -2642,7 +2642,7 @@ internal static partial class GeomLib
                 }
 
                 surf.D1(uv.X + sign * step, uv.Y + sign1 * step, out dummyPnt, out du, out dv);
-                Norm = du ^ dv;
+                Norm = du.Cross(dv);
             }
             if (Norm.MagnitudeSquared >= eps && Norm.Dot(new Vector3D(normal)) < 0.0)
             {

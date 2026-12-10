@@ -115,7 +115,7 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Axis3D newAxis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        double a = axis.Direction * vxdir;
+        double a = axis.Direction.Dot(vxdir);
         if (Math.Abs(Math.Abs(a) - 1.0) <= global::Kerf.Engine.Foundation.Precision.Angular())
         {
             if (a > 0.0)
@@ -145,7 +145,7 @@ public readonly partial struct Frame3D : IEquatable<Frame3D>
         Axis3D axis = _axis;
         Direction3D vydir = _vydir;
         Direction3D vxdir = _vxdir;
-        double a = direction * vxdir;
+        double a = direction.Dot(vxdir);
         if (Math.Abs(Math.Abs(a) - 1.0) <= global::Kerf.Engine.Foundation.Precision.Angular())
         {
             if (a > 0.0)

@@ -150,7 +150,7 @@ internal class GuideTrihedronAC : TrihedronWithGuide
 
         // derivee seconde de tG par rapport a Param
         d2tp_dt2 = (_orig2 - _orig1) * (_lguide / _l)
-                   * (dTo.Dot(to) / (nTo * ntg) - n2To * tg * dtg * (_lguide / _l) / (n2Tp * n2Tp));
+                   * (dTo.Dot(to) / (nTo * ntg) - (n2To * tg).Dot(dtg) * (_lguide / _l) / (n2Tp * n2Tp));
         // derivee seconde de n par rapport a Param
         d2n = Vector3D.LinearCombination(dtg_dt * dtg_dt, dtg, d2tp_dt2, tg, -1, dTo);
 

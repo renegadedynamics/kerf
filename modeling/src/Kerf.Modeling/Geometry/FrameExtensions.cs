@@ -175,11 +175,11 @@ public static class FrameExtensions
 
         /// <summary>A copy of the shape repositioned relative to this frame: its global coordinates become local ones.</summary>
         public T ToLocalCoordinates<T>(T shape) where T : IShape
-            => TopoUtil.Rewrap(shape, ShapeTransforms.TransformedBy(shape.AsShape(), frame.ForwardTransform));
+            => TopoUtil.Rewrap(shape, ShapeTransforms.TransformedBy(shape.AsShape(), frame.ForwardTransform), frame.ForwardTransform.ToTransform());
 
         /// <summary>A copy of the shape repositioned from this frame's local coordinates to global ones.</summary>
         public T FromLocalCoordinates<T>(T shape) where T : IShape
-            => TopoUtil.Rewrap(shape, ShapeTransforms.TransformedBy(shape.AsShape(), frame.ReverseTransform));
+            => TopoUtil.Rewrap(shape, ShapeTransforms.TransformedBy(shape.AsShape(), frame.ReverseTransform), frame.ReverseTransform.ToTransform());
 
         /// <summary>The placement taking this frame to another.</summary>
         public Placement PlacementTo(Frame3D other)
@@ -193,7 +193,7 @@ public static class FrameExtensions
             => frame.Plane3D.Contains(new Line3D(axis.Origin, axis.Direction), tolerance, Angle.FromRadians(tolerance));
 
         /// <summary>Where a shape meets this frame's plane (the shape's <c>Intersect</c>), empty if nowhere.</summary>
-        public ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(frame);
+        internal ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(frame);
 
         /// <summary>The intersection with an axis: the axis if it lies in the plane, the crossing point, or null.</summary>
         public IGeometry? Intersect(Axis3D axis)

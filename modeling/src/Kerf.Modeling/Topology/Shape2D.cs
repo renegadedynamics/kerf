@@ -33,7 +33,7 @@ public static partial class Shape2DExtensions
             {
                 sum = ShellExtensions.MakeFromFaces(faces.ToList(), Constants.Tolerance);
             }
-            catch (Exception e) when (Failures.IsKernelFailure(e) || e is ArgumentException or InvalidOperationException)
+            catch (Exception e) when (Failures.IsFailure(e) || e is ArgumentException or InvalidOperationException)
             {
                 throw new ArgumentException(
                     "Unable to sew faces into a single connected Shell - faces must meet along shared edges, "
@@ -144,7 +144,7 @@ public static partial class Shape2DExtensions
                     results.AddRange(commonFaces);
                     ShapeList<Shape> sectionEdges;
                     // The section's vertices are boundary contacts (touches), not intersections
-                    sectionEdges = new ShapeList<Shape>(ShapeExtensions.BoolOpList([self.AsShape()], [surface.AsShape()], BooleanKind.Section).OfType<Edge>().Upcast()).Expand();
+                    sectionEdges = new ShapeList<Shape>(ShapeExtensions.BoolOpList([self.AsShape()], [surface.AsShape()], BooleanKind.Section).OfType<Edge>().AsShapes()).Expand();
                     if (commonFaces.Count == 0)
                         results.AddRange(sectionEdges);
                     else
@@ -216,7 +216,7 @@ public static partial class Shape2DExtensions
             var foundVertices = new List<Vertex>();
             // All contact points (vertex-vertex, vertex-edge, vertex-face), with high precision to avoid duplicates
             var distance = self.AsShape().Distance(other, new DistanceOptions { Deflection = tolerance * 1e-3 });
-            if (distance.TryGetValue(out var extrema) && extrema.Value <= tolerance)
+            if (distance.TryKeep(out var extrema) && extrema.Value <= tolerance)
             {
                 var selfEdges = self.Edges();
                 var otherEdges = other.Edges();
@@ -267,7 +267,7 @@ public static partial class Shape2DExtensions
                 RemoveInternalEdges = true,
             };
             var offsetResult = self.AsShape().Offset(amount, options);
-            if (!offsetResult.TryGetValue(out var built) || built.Shape.IsDefault)
+            if (!offsetResult.TryKeep(out var built) || built.Shape.IsDefault)
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"The offset of the {typeof(TSelf).Name} by {Formatting.Number(amount)} failed.",
                                         offsetResult);
             var offset = built.Shape;
@@ -329,6 +329,6 @@ public static class Shape2DOperations
         /// <summary>
         /// The face or shell offset along its own normals (see <see cref="IShape2D"/>): a positive amount follows the normal.
         /// </summary>
-        public T Offset(double amount) => TopoUtil.Rewrap(shape, shape.OffsetCore(amount));
+        public T Offset(double amount) => Failures.Step(() => TopoUtil.Rewrap(shape, shape.OffsetCore(amount)));
     }
 }

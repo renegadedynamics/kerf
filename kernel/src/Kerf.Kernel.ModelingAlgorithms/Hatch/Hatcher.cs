@@ -110,7 +110,7 @@ internal sealed class Hatcher
                     {
                         continue;
                     }
-                    double norm = l.Direction ^ _lines[iLine]._lin.Direction;
+                    double norm = l.Direction.Cross(_lines[iLine]._lin.Direction);
                     if (linePar - start < _toler)
                     {
                         // on the limit of the trimming segment

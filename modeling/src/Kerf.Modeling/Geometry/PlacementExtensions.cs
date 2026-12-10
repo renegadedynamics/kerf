@@ -13,7 +13,7 @@ public static class PlacementExtensions
     extension(Placement placement)
     {
         /// <summary>Where a shape meets this placement (the shape's <c>Intersect</c>), empty if nowhere.</summary>
-        public ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(placement);
+        internal ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(placement);
 
         /// <summary>The point if it is this placement's origin (<c>IsNear</c>, within <see cref="Constants.NearTolerance"/>), else null.</summary>
         public Point3D? Intersect(Point3D point) => placement.Origin.IsNear(point) ? point : null;

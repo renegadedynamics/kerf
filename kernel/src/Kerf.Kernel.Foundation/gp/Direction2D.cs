@@ -320,12 +320,6 @@ public readonly partial struct Direction2D : IEquatable<Direction2D>
     /// <summary>The opposite direction.</summary>
     public static Direction2D operator -(in Direction2D v) => v.Reversed();
 
-    /// <summary>The dot product, as OCCT's <c>operator*</c>.</summary>
-    public static double operator *(in Direction2D left, in Direction2D right) => left.Dot(right);
-
-    /// <summary>The scalar cross product, as OCCT's <c>operator^</c>.</summary>
-    public static double operator ^(in Direction2D left, in Direction2D right) => left.Cross(right);
-
     /// <summary>True when every component is exactly equal: no tolerance is applied.</summary>
     public readonly bool Equals(Direction2D other) => _coord.Equals(other._coord);
 

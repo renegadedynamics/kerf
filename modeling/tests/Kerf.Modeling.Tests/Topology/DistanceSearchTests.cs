@@ -60,12 +60,12 @@ public class DistanceSearchTests
         double expected = Meridian(point);
         Assert.True(expected < 0.001);
 
-        using var warnings = Warnings.Capture();
+        using var warnings = WarningLog.Open();
         double distance = face.DistanceTo(point);
         Assert.True(Math.Abs(distance - expected) < 1e-9, $"{distance} isn't {expected}");
         var (onFace, _) = face.ClosestPoints(point);
         Assert.Equal(distance, onFace.DistanceTo(point), 9);
-        Assert.Empty(warnings.Diagnostics);
+        Assert.Empty(warnings.Raised);
     }
 
     [Fact]

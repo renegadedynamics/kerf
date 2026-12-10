@@ -95,7 +95,7 @@ public class OneSetOfShapesTests
         Part fromList = Fillet(box, edges, 1).Value;
         Part fromCaller = Fillet(box, edges.ToList(), 1).Value;
         Assert.Equal(fromList.Volume, fromCaller.Volume, 9);
-        Part one = Fillet(box, edges[0], 1).Value;
+        Part one = Fillet(box, [edges[0]], 1).Value;
         Assert.True(one.Volume < 1000);
     }
 

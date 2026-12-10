@@ -5,6 +5,9 @@ public abstract class BaseCurveObject : Curve
 {
     /// <summary>A curve object of the given curve.</summary>
     protected BaseCurveObject(Curve curve) : base(curve.Shape) => MadeFromNothing();
+
+    // A curve object whose curve is made as its constructor's step: what making it warns is the object's
+    private protected BaseCurveObject(Func<Curve> curve) : base(() => curve().Shape) => MadeFromNothing();
 }
 
 /// <summary>The base of the curve objects that make a wire (<see cref="Polyline"/>, <see cref="FilletPolyline"/>, …).</summary>
@@ -12,6 +15,9 @@ public abstract class BaseWireObject : Curve
 {
     /// <summary>A line object of the given wire.</summary>
     protected BaseWireObject(Wire curve) : base((Shape)curve) => MadeFromNothing();
+
+    // A wire object whose wire is made as its constructor's step: what making it warns is the object's
+    private protected BaseWireObject(Func<Wire> curve) : base(() => (Shape)curve()) => MadeFromNothing();
 
     /// <summary>The wire this object holds.</summary>
     public Wire Wire => (Wire)Shape;
@@ -30,6 +36,9 @@ public abstract class BaseEdgeObject : Curve
 {
     /// <summary>An edge object of the given edge.</summary>
     protected BaseEdgeObject(Edge curve) : base((Shape)curve) => MadeFromNothing();
+
+    // An edge object whose edge is made as its constructor's step: what making it warns is the object's
+    private protected BaseEdgeObject(Func<Edge> curve) : base(() => (Shape)curve()) => MadeFromNothing();
 
     /// <summary>The edge this object holds.</summary>
     public Edge Edge => (Edge)Shape;
@@ -51,8 +60,46 @@ public readonly struct CurveExtent
 {
     private CurveExtent(object target) => Target = target;
 
-    /// <summary>The shape, axis, placement, plane or point.</summary>
-    public object Target { get; }
+    // The shape, axis, placement, plane or point; read outside Kerf through Kind and TryGet (decision 66010)
+    internal object Target { get; }
+
+    /// <summary>What the limit is: a shape (an object's too), a point, a placement, a plane or an axis.</summary>
+    /// <exception cref="InvalidOperationException">The extent is <c>default</c>, which holds nothing.</exception>
+    public CurveExtentKind Kind => Target switch
+    {
+        Shape => CurveExtentKind.Shape,
+        Point3D => CurveExtentKind.Point,
+        Placement => CurveExtentKind.Placement,
+        Frame3D => CurveExtentKind.Frame,
+        Axis3D => CurveExtentKind.Axis,
+        _ => throw new InvalidOperationException("This CurveExtent is default and holds no limit: make one from a shape, point, placement, plane or axis."),
+    };
+
+    /// <summary>The shape, if the limit is one (an object's is its shape).</summary>
+    public bool TryGet(out Shape shape) => Is(out shape);
+
+    /// <summary>The point, if the limit is one.</summary>
+    public bool TryGet(out Point3D point) => Is(out point);
+
+    /// <summary>The placement, if the limit is one.</summary>
+    public bool TryGet(out Placement placement) => Is(out placement);
+
+    /// <summary>The plane, if the limit is one.</summary>
+    public bool TryGet(out Frame3D frame) => Is(out frame);
+
+    /// <summary>The axis, if the limit is one.</summary>
+    public bool TryGet(out Axis3D axis) => Is(out axis);
+
+    private bool Is<T>(out T value) where T : struct
+    {
+        if (Target is T found)
+        {
+            value = found;
+            return true;
+        }
+        value = default;
+        return false;
+    }
 
 #pragma warning disable CS1591 // Conversions from each kind of limit
     public static implicit operator CurveExtent(Shape shape) => new(shape);
@@ -71,7 +118,26 @@ public readonly struct CurveExtent
 #pragma warning restore CS1591
 
     /// <inheritdoc/>
-    public override string ToString() => Target.ToString() ?? "";
+    public override string ToString() => Target?.ToString() ?? "";
+}
+
+/// <summary>What a <see cref="CurveExtent"/> holds.</summary>
+public enum CurveExtentKind
+{
+    /// <summary>A shape: a kernel shape, or an object's.</summary>
+    Shape,
+
+    /// <summary>A point.</summary>
+    Point,
+
+    /// <summary>A placement: its origin is the point.</summary>
+    Placement,
+
+    /// <summary>A plane.</summary>
+    Frame,
+
+    /// <summary>An axis.</summary>
+    Axis,
 }
 
 /// <summary>Helpers shared by the curve objects.</summary>
@@ -159,7 +225,7 @@ internal static class CurveObjects
         {
             throw;
         }
-        catch (Exception e) when (e is not OperationCanceledException && Failures.IsKernelFailure(e))
+        catch (ModelingException e)
         {
             throw Failures.In(what, e);
         }
@@ -190,18 +256,15 @@ public class Airfoil : BaseWireObject
 
     /// <summary>An airfoil of <paramref name="pointCount"/> points per surface, with a finite trailing edge if <paramref name="finiteTrailingEdge"/>.</summary>
     public Airfoil(string airfoilCode, int pointCount = 50, bool finiteTrailingEdge = false)
-        : this(airfoilCode, BuildShape(airfoilCode, pointCount, finiteTrailingEdge), finiteTrailingEdge)
+        : this(airfoilCode, new Deferred<(Wire Profile, List<Point3D> CamberPoints)>(() => BuildShape(airfoilCode, pointCount, finiteTrailingEdge)), finiteTrailingEdge)
     {
     }
 
-    private Airfoil(string code, (Wire Profile, List<Point3D> CamberPoints) made, bool finiteTrailingEdge) : this(code, made.Profile, made.CamberPoints, finiteTrailingEdge)
-    {
-    }
-
-    private Airfoil(string code, Wire profile, List<Point3D> camberPoints, bool finiteTrailingEdge) : base(profile)
+    // The profile made as the constructor's step (what it warns is the object's), its camber points kept beside it
+    private Airfoil(string code, Deferred<(Wire Profile, List<Point3D> CamberPoints)> made, bool finiteTrailingEdge) : base(() => made.Make().Profile)
     {
         (MaximumCamber, CamberPosition, Thickness) = ParseNaca4(code);
-        (Code, FiniteTrailingEdge, _camberPoints) = (code, finiteTrailingEdge, camberPoints);
+        (Code, FiniteTrailingEdge, _camberPoints) = (code, finiteTrailingEdge, made.Made.CamberPoints);
     }
 
     private readonly List<Point3D> _camberPoints;
@@ -221,8 +284,9 @@ public class Airfoil : BaseWireObject
     /// <summary>Whether the trailing edge is finite.</summary>
     public bool FiniteTrailingEdge { get; }
 
-    /// <summary>The airfoil's camber line.</summary>
-    public Edge CamberLine => ShapeBuilders.SplineEdge(_camberPoints);
+    /// <summary>The airfoil's camber line, where it is: moved with the airfoil by every move, locate and mirror since it
+    /// was made (decision 67007).</summary>
+    public Edge CamberLine => ShapeBuilders.SplineEdge(SinceBuilt is null ? _camberPoints : [.. _camberPoints.Select(SinceBuiltPoint)]);
 
     /// <summary>The maximum camber, its position and the thickness of a NACA 4-digit (or fractional) code.</summary>
     /// <exception cref="ArgumentException">The value isn't four digits, with or without a fraction and "NACA" before them: a five-digit code means something else.</exception>
@@ -333,7 +397,7 @@ public class Bezier : BaseEdgeObject
     /// <summary>A Bézier curve of the control points with optional weights.</summary>
     /// <exception cref="ArgumentException">Fewer than two or more than 25 control points, or not one weight for each.</exception>
     public Bezier(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = null)
-        : base(BuildShape([.. controlPoints], weights))
+        : base(() => BuildShape([.. controlPoints], weights))
     {
     }
 
@@ -391,7 +455,7 @@ public class BlendCurve : BaseEdgeObject
     /// </exception>
     public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = null,
                       (double Start, double End)? tangentScalars = null)
-        : base(Failures.Building(() => "blend curve", Blend(curve0, curve1, ContinuityLevels.Checked(continuity, nameof(continuity)), endPoints, tangentScalars ?? (1.0, 1.0))))
+        : base(() => Failures.Building(() => "blend curve", Blend(curve0, curve1, ContinuityLevels.Checked(continuity, nameof(continuity)), endPoints, tangentScalars ?? (1.0, 1.0))))
     {
     }
 
@@ -500,7 +564,7 @@ public class BSpline : BaseEdgeObject
     /// <exception cref="ArgumentException">No knots.</exception>
     public BSpline(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree, IEnumerable<double>? weights = null,
                    bool periodic = false)
-        : base(BuildShape(controlPoints, [.. knots], degree, weights, periodic))
+        : base(() => BuildShape(controlPoints, [.. knots], degree, weights, periodic))
     {
     }
 
@@ -529,7 +593,7 @@ public class CenterArc : BaseEdgeObject
 
     /// <summary>An arc from <paramref name="startAngle"/> (from the X axis) over <paramref name="sweepAngle"/> (negative for clockwise).</summary>
     public CenterArc(Point3D center, double radius, Angle startAngle, Angle sweepAngle)
-        : base(Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, sweepAngle.Degrees)))
+        : base(() => Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, sweepAngle.Degrees)))
     {
     }
 
@@ -552,7 +616,7 @@ public class CenterArc : BaseEdgeObject
     /// (<see cref="Make(Point3D, double, Angle, CurveExtent)"/> gives the same as a result).
     /// </exception>
     public CenterArc(Point3D center, double radius, Angle startAngle, CurveExtent arcExtent)
-        : base(Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, arcExtent)))
+        : base(() => Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, arcExtent)))
     {
     }
 
@@ -638,7 +702,7 @@ public class ConstrainedArcs : BaseCurveObject
     /// <summary>The arcs of a radius tangent to (or through) two objects.</summary>
     public ConstrainedArcs(Tangent first, Tangent second, double radius, Sagitta sagitta = Sagitta.Short,
                            Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(Select(CurveObjects.Solved("arcs", () => Arcs(first, second, radius, sagitta)), selector))
+        : base(() => Select(CurveObjects.Solved("arcs", () => Arcs(first, second, radius, sagitta)), selector))
     {
     }
 
@@ -656,7 +720,7 @@ public class ConstrainedArcs : BaseCurveObject
     /// <summary>The arcs tangent to three objects.</summary>
     public ConstrainedArcs(Tangent first, Tangent second, Tangent third, Sagitta sagitta = Sagitta.Short,
                            Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(Select(CurveObjects.Solved("arcs", () => Arcs(first, second, third, sagitta)), selector))
+        : base(() => Select(CurveObjects.Solved("arcs", () => Arcs(first, second, third, sagitta)), selector))
     {
     }
 
@@ -672,7 +736,7 @@ public class ConstrainedArcs : BaseCurveObject
 
     /// <summary>The circles about a centre tangent to (or through) an object.</summary>
     public ConstrainedArcs(Tangent first, Point3D center, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(Select(CurveObjects.Solved("circles", () => Arcs(first, center)), selector))
+        : base(() => Select(CurveObjects.Solved("circles", () => Arcs(first, center)), selector))
     {
     }
 
@@ -689,11 +753,11 @@ public class ConstrainedArcs : BaseCurveObject
 
     /// <summary>The circles of a radius tangent to (or through) an object, their centres on <paramref name="centerOn"/>.</summary>
     public ConstrainedArcs(Tangent first, double radius, Tangent centerOn, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(Select(CurveObjects.Solved("circles", () => Arcs(first, radius, centerOn)), selector))
+        : base(() => Select(CurveObjects.Solved("circles", () => Arcs(first, radius, centerOn)), selector))
     {
     }
 
-    private ConstrainedArcs(Curve arcs) : base(arcs) { }
+    private ConstrainedArcs(Curve arcs) : base(() => arcs) { }
 
     /// <summary>
     /// <see cref="CenteredOn"/> as a result rather than an exception (decision 52001): the arcs, or the failure it would
@@ -707,7 +771,8 @@ public class ConstrainedArcs : BaseCurveObject
     /// <summary>The arcs tangent to (or through) two objects, their centres on <paramref name="centerOn"/>.</summary>
     public static ConstrainedArcs CenteredOn(Tangent first, Tangent second, Tangent centerOn, Sagitta sagitta = Sagitta.Short,
                                              Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
-        new(Select(CurveObjects.Solved("arcs", () => ArcsCenteredOn(first, second, centerOn, sagitta)), selector));
+        // A step (decision 60002): what solving warns of is the arcs'
+        Failures.Step(() => new ConstrainedArcs(Select(CurveObjects.Solved("arcs", () => ArcsCenteredOn(first, second, centerOn, sagitta)), selector)));
 
     internal static Curve Select(ShapeList<Edge> edges, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector)
     {
@@ -756,7 +821,7 @@ public class ConstrainedLines : BaseCurveObject
 
     /// <summary>The lines tangent to two curves, or to a curve and through a point.</summary>
     public ConstrainedLines(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, second)), selector))
+        : base(() => ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, second)), selector))
     {
     }
 
@@ -773,7 +838,7 @@ public class ConstrainedLines : BaseCurveObject
 
     /// <summary>The lines tangent to a curve at <paramref name="angle"/> from a reference axis.</summary>
     public ConstrainedLines(Tangent first, Axis3D reference, Angle angle, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, reference, angle)), selector))
+        : base(() => ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, reference, angle)), selector))
     {
     }
 
@@ -790,7 +855,7 @@ public class ConstrainedLines : BaseCurveObject
 
     /// <summary>The lines tangent to a curve in a direction (its X and Y) measured from a reference axis.</summary>
     public ConstrainedLines(Tangent first, Axis3D reference, Vector3D direction, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
-        : base(ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, reference, direction)), selector))
+        : base(() => ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, reference, direction)), selector))
     {
     }
 }
@@ -819,7 +884,7 @@ public class DoubleTangentArc : BaseEdgeObject
     /// couldn't be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public DoubleTangentArc(Point3D point, Vector3D tangent, IShape1D other, Keep keep = Keep.Top)
-        : base(BuildShape(point, tangent, other, keep))
+        : base(() => BuildShape(point, tangent, other, keep))
     {
     }
 
@@ -888,7 +953,7 @@ public class EllipticalCenterArc : BaseEdgeObject
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     public EllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = null,
                                Angle rotation = default)
-        : base(Failures.Building(() => "elliptical arc", () => ShapeBuilders.EllipticalEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
+        : base(() => Failures.Building(() => "elliptical arc", () => ShapeBuilders.EllipticalEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
                                                                               angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
                                                                  .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector())))
     {
@@ -912,7 +977,7 @@ public class EllipticalCenterArc : BaseEdgeObject
     /// as a result).
     /// </exception>
     public EllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(Failures.Building(() => "elliptical arc", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(() => Failures.Building(() => "elliptical arc", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
     {
     }
 
@@ -951,7 +1016,7 @@ public class EllipticalStartArc : BaseEdgeObject
     /// <exception cref="ArgumentException">Neither the start angle nor the major axis direction is given.</exception>
     public EllipticalStartArc(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, Angle sweepAngle, Angle? startAngle = null,
                               Vector3D? majorAxisDirection = null)
-        : base(BuildShape(startPoint, startTangent, xRadius, yRadius, sweepAngle.Degrees, startAngle?.Degrees, majorAxisDirection))
+        : base(() => BuildShape(startPoint, startTangent, xRadius, yRadius, sweepAngle.Degrees, startAngle?.Degrees, majorAxisDirection))
     {
     }
 
@@ -1038,7 +1103,7 @@ public class ParabolicCenterArc : BaseEdgeObject
     /// <summary>An arc from <paramref name="startAngle"/> over <paramref name="sweepAngle"/> (negative for clockwise), rotated by <paramref name="rotation"/>.</summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     public ParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle = default, Angle? sweepAngle = null, Angle rotation = default)
-        : base(Failures.Building(() => "arc of parabola", () => ParabolaEdge(focalLength, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
+        : base(() => Failures.Building(() => "arc of parabola", () => ParabolaEdge(focalLength, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
                                                                                 angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
                                                                    .Rotated(Axis3D.ZAxis, rotation).Translated(vertex.ToVector())))
     {
@@ -1062,7 +1127,7 @@ public class ParabolicCenterArc : BaseEdgeObject
     /// result).
     /// </exception>
     public ParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(Failures.Building(() => "arc of parabola", () => BuildShape(vertex, focalLength, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(() => Failures.Building(() => "arc of parabola", () => BuildShape(vertex, focalLength, startAngle.Degrees, arcExtent, rotation.Degrees)))
     {
     }
 
@@ -1130,7 +1195,7 @@ public class HyperbolicCenterArc : BaseEdgeObject
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle = default, Angle? sweepAngle = null,
                                Angle rotation = default)
-        : base(Failures.Building(() => "arc of hyperbola", () => HyperbolaEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
+        : base(() => Failures.Building(() => "arc of hyperbola", () => HyperbolaEdge(xRadius, yRadius, startAngle: startAngle, endAngle: Angle.FromDegrees(startAngle.Degrees + (sweepAngle?.Degrees ?? 90.0)),
                                                                                   angularDirection: CurveObjects.DirectionOf((sweepAngle?.Degrees ?? 90.0)))
                                                                     .Rotated(Axis3D.ZAxis, rotation).Translated(center.ToVector())))
     {
@@ -1154,7 +1219,7 @@ public class HyperbolicCenterArc : BaseEdgeObject
     /// as a result).
     /// </exception>
     public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(Failures.Building(() => "arc of hyperbola", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(() => Failures.Building(() => "arc of hyperbola", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
     {
     }
 
@@ -1197,11 +1262,27 @@ public class Helix : BaseEdgeObject
         Failures.Try(() => new Helix(pitch, height, radius, center, direction, coneAngle, leftHanded));
 
     /// <summary>A helix about <paramref name="direction"/> through <paramref name="center"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pitch"/> or <paramref name="height"/> isn't above 0 and
+    /// finite, or <paramref name="radius"/> isn't finite and above 0 (at least 0 on a cone).</exception>
     public Helix(double pitch, double height, double radius, Point3D? center = null, Vector3D? direction = null, Angle coneAngle = default,
                  bool leftHanded = false)
-        : base(Failures.Building(() => "helix", () => ShapeBuilders.HelixEdge(pitch, height, radius, center ?? new Point3D(0, 0, 0), direction ?? new Vector3D(0, 0, 1),
+        : base(() => Checked(pitch, height, radius, coneAngle) ?? Failures.Building(() => "helix", () => ShapeBuilders.HelixEdge(pitch, height, radius, center ?? new Point3D(0, 0, 0), direction ?? new Vector3D(0, 0, 1),
                                                                        coneAngle, leftHanded)))
     {
+    }
+
+    // The arguments a helix can't be made of, refused before anything is built (decision 60004): a pitch or height of 0 or
+    // less makes no turn (the kernel refused it as "out of range"), a cylinder of radius 0 or less no surface. Never a value
+    private static Edge? Checked(double pitch, double height, double radius, Angle coneAngle)
+    {
+        if (!(pitch > 0) || !double.IsFinite(pitch))
+            throw new ArgumentOutOfRangeException(nameof(pitch), pitch, $"A helix's pitch must be above 0 and finite; it was {pitch}.");
+        if (!(height > 0) || !double.IsFinite(height))
+            throw new ArgumentOutOfRangeException(nameof(height), height, $"A helix's height must be above 0 and finite; it was {height}.");
+        if (!double.IsFinite(radius) || radius < 0 || (radius == 0 && coneAngle.Degrees == 0))
+            throw new ArgumentOutOfRangeException(nameof(radius), radius,
+                $"A helix's radius must be finite and above 0 (at least 0 on a cone, which grows from it); it was {radius}.");
+        return null;
     }
 }
 
@@ -1224,7 +1305,7 @@ public class FilletPolyline : BaseWireObject
     /// <summary>A polyline with every corner filleted to <paramref name="radius"/>.</summary>
     /// <exception cref="ArgumentException">Fewer than two points, or a negative radius.</exception>
     public FilletPolyline(IEnumerable<Point3D> points, double radius, bool close = false)
-        : base(BuildShape([.. points], null, radius, close))
+        : base(() => BuildShape([.. points], null, radius, close))
     {
     }
 
@@ -1241,7 +1322,7 @@ public class FilletPolyline : BaseWireObject
     /// <summary>A polyline with each corner filleted to its own radius (one per corner, in order).</summary>
     /// <exception cref="ArgumentException">Fewer than two points, a radius count that doesn't match the corners, or a negative radius.</exception>
     public FilletPolyline(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false)
-        : base(BuildShape([.. points], [.. radii], 0, close))
+        : base(() => BuildShape([.. points], [.. radii], 0, close))
     {
     }
 
@@ -1303,7 +1384,7 @@ public class FilletPolyline : BaseWireObject
             }
             var others = corner.SelectMany(e => e.Vertices()).Where(ve => !ve.IsSame(vertex)).Distinct(ShapeComparer<Vertex>.Same).ToList();
             var thirdEdge = ShapeBuilders.LineEdge(others[0].Point, others[1].Point);
-            var filletFace = FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([.. corner, thirdEdge]), null, null).Fillet2D(currentRadius, [vertex]);
+            var filletFace = FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([.. corner, thirdEdge]), null, null).Fillet2DOrThrow(currentRadius, [vertex]);
             fillets.Add(filletFace.Edges().Where(GeometryKind.Circle)[0]);
         }
 
@@ -1359,7 +1440,7 @@ public class TangentRadiusArc : BaseEdgeObject
 
     /// <summary>An arc from <paramref name="start"/> along <paramref name="tangent"/> over <paramref name="sweepAngle"/> (negative to turn the other way).</summary>
     public TangentRadiusArc(Point3D start, Vector3D tangent, double radius, Angle sweepAngle)
-        : this(start, Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, sweepAngle.Degrees, null)))
+        : this(start, () => Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, sweepAngle.Degrees, null)))
     {
     }
 
@@ -1379,26 +1460,34 @@ public class TangentRadiusArc : BaseEdgeObject
     /// (<see cref="Make(Point3D, Vector3D, double, CurveExtent)"/> gives the same as a result).
     /// </exception>
     public TangentRadiusArc(Point3D start, Vector3D tangent, double radius, CurveExtent arcExtent)
-        : this(start, Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, 360, arcExtent)))
+        : this(start, () => Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, 360, arcExtent)))
     {
     }
 
-    private TangentRadiusArc(Point3D start, Edge arc) : base(arc)
+    private TangentRadiusArc(Point3D start, Func<Edge> arc) : base(arc)
     {
-        Start = start;
-        // The arc is a circle's, so it has a centre
-        Center = arc.ArcCenter!.Value;
-        End = arc.PositionAt(1);
+        _start = start;
+        Point3D center = default, end = default;
+        Constructing(() =>
+        {
+            // The arc is a circle's, so it has a center
+            center = Edge.ArcCenter!.Value;
+            end = Edge.PositionAt(1);
+        });
+        (_center, _end) = (center, end);
     }
 
-    /// <summary>The start point.</summary>
-    public Point3D Start { get; }
+    private readonly Point3D _start, _center, _end;
 
-    /// <summary>The end point of the arc.</summary>
-    public Point3D End { get; }
+    /// <summary>The start point, where it is: moved with the arc by every move, locate and mirror since it was made
+    /// (decision 67007).</summary>
+    public Point3D Start => SinceBuiltPoint(_start);
 
-    /// <summary>The centre of the arc.</summary>
-    public Point3D Center { get; }
+    /// <summary>The end point of the arc, where it is (as <see cref="Start"/>).</summary>
+    public Point3D End => SinceBuiltPoint(_end);
+
+    /// <summary>The centre of the arc, where it is (as <see cref="Start"/>).</summary>
+    public Point3D Center => SinceBuiltPoint(_center);
 
     private static Edge BuildShape(Point3D start, Vector3D tangent, double radius, double arcSize, CurveExtent? limit)
     {
@@ -1444,7 +1533,7 @@ public class Line : BaseEdgeObject
         Failures.Try(() => new Line(start, end));
 
     /// <summary>A line from <paramref name="start"/> to <paramref name="end"/>.</summary>
-    public Line(Point3D start, Point3D end) : base(Failures.Building(() => "line", () => ShapeBuilders.LineEdge(start, end))) { }
+    public Line(Point3D start, Point3D end) : base(() => Failures.Building(() => "line", () => ShapeBuilders.LineEdge(start, end))) { }
 
     /// <summary>
     /// <see cref="Line"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
@@ -1488,7 +1577,7 @@ public class IntersectingLine : BaseEdgeObject
     /// made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public IntersectingLine(Point3D start, Vector3D direction, Shape other)
-        : base(Failures.Building(() => "line", () => BuildShape(start, direction, other)))
+        : base(() => Failures.Building(() => "line", () => BuildShape(start, direction, other)))
     {
     }
 
@@ -1524,7 +1613,7 @@ public class PolarLine : BaseEdgeObject
     /// <summary>A line of <paramref name="length"/> (measured as <paramref name="lengthMode"/>) at <paramref name="angle"/> from the X axis or along <paramref name="direction"/>.</summary>
     /// <exception cref="ArgumentException">Neither the angle nor the direction is given.</exception>
     public PolarLine(Point3D start, double length, Angle? angle = null, Vector3D? direction = null, LengthMode lengthMode = LengthMode.Diagonal)
-        : base(BuildShape(start, length, angle?.Degrees, direction, lengthMode))
+        : base(() => BuildShape(start, length, angle?.Degrees, direction, lengthMode))
     {
     }
 
@@ -1545,7 +1634,7 @@ public class PolarLine : BaseEdgeObject
     /// (<see cref="Make(Point3D, CurveExtent, Angle?, Vector3D?)"/> gives the same as a result).
     /// </exception>
     public PolarLine(Point3D start, CurveExtent lengthExtent, Angle? angle = null, Vector3D? direction = null)
-        : base(BuildShape(start, lengthExtent, angle?.Degrees, direction))
+        : base(() => BuildShape(start, lengthExtent, angle?.Degrees, direction))
     {
     }
 
@@ -1626,7 +1715,7 @@ public class Polyline : BaseWireObject
 
     /// <summary>A polyline through the points, closed if <paramref name="close"/>.</summary>
     /// <exception cref="ArgumentException">Fewer than two points.</exception>
-    public Polyline(IEnumerable<Point3D> points, bool close = false) : base(BuildShape([.. points], close)) { }
+    public Polyline(IEnumerable<Point3D> points, bool close = false) : base(() => BuildShape([.. points], close)) { }
 
     /// <summary>
     /// <see cref="Polyline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
@@ -1682,7 +1771,7 @@ public class RadiusArc : BaseEdgeObject
     /// be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public RadiusArc(Point3D startPoint, Point3D endPoint, double radius, bool shortSagitta = true)
-        : base(Failures.Building(() => "arc", () => BuildShape(startPoint, endPoint, radius, shortSagitta)))
+        : base(() => Failures.Building(() => "arc", () => BuildShape(startPoint, endPoint, radius, shortSagitta)))
     {
     }
 
@@ -1712,7 +1801,7 @@ public class SagittaArc : BaseEdgeObject
 
     /// <summary>An arc from <paramref name="startPoint"/> to <paramref name="endPoint"/> of <paramref name="sagitta"/>.</summary>
     public SagittaArc(Point3D startPoint, Point3D endPoint, double sagitta)
-        : base(Failures.Building(() => "arc", () => BuildShape(startPoint, endPoint, sagitta)))
+        : base(() => Failures.Building(() => "arc", () => BuildShape(startPoint, endPoint, sagitta)))
     {
     }
 
@@ -1744,7 +1833,7 @@ public class Spline : BaseEdgeObject
     /// <summary>A spline through the points, periodic (closed) if <paramref name="periodic"/>.</summary>
     public Spline(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = null, IEnumerable<double>? tangentScalars = null,
                   bool periodic = false)
-        : base(BuildShape([.. points], tangents?.ToList(), tangentScalars?.ToList(), periodic))
+        : base(() => BuildShape([.. points], tangents?.ToList(), tangentScalars?.ToList(), periodic))
     {
     }
 
@@ -1796,7 +1885,7 @@ public class TangentArc : BaseEdgeObject
 
     /// <summary>An arc from <paramref name="start"/> to <paramref name="end"/> along <paramref name="tangent"/> at the first point, or at the last.</summary>
     public TangentArc(Point3D start, Point3D end, Vector3D tangent, bool tangentFromFirst = true)
-        : base(Failures.Building(() => "tangent arc",
+        : base(() => Failures.Building(() => "tangent arc",
                                  () => tangentFromFirst ? ShapeBuilders.TangentArcEdge(start, tangent.Normalized(), end) : ShapeBuilders.TangentArcEdge(end, tangent.Normalized(), start)))
     {
     }
@@ -1845,7 +1934,7 @@ public class ThreePointArc : BaseEdgeObject
 
     /// <summary>An arc from <paramref name="point1"/> through <paramref name="point2"/> to <paramref name="point3"/>.</summary>
     public ThreePointArc(Point3D point1, Point3D point2, Point3D point3)
-        : base(Failures.Building(() => "three-point arc", () => ShapeBuilders.ThreePointArcEdge(point1, point2, point3)))
+        : base(() => Failures.Building(() => "three-point arc", () => ShapeBuilders.ThreePointArcEdge(point1, point2, point3)))
     {
     }
 

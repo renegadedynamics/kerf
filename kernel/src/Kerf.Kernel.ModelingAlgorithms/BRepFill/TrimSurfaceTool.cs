@@ -310,7 +310,7 @@ internal sealed class TrimSurfaceTool
             Vector2D d12d = bis.DN(uBis, 1);
             Vector3D d1 = new(d12d.X, d12d.Y, 0.0);
 
-            double u = axis.XDirection.SignedAngleRadiansTo(new Direction3D(d1), axis.XDirection ^ axis.YDirection);
+            double u = axis.XDirection.SignedAngleRadiansTo(new Direction3D(d1), axis.XDirection.Cross(axis.YDirection));
             u += phase;
             if (u < 0.0)
             {

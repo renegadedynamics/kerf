@@ -22,7 +22,7 @@ public class OperationsDirectTests
         var box = BoundingBox(new List<Shape> { a }).Value;
         Assert.IsType<Part>(box);
         Assert.Equal(8, box.Volume, 7);
-        Check.Near(new Point3D(10, 0, 0), box.Bounds().Minimum);
+        Check.Near(new Point3D(10, 0, 0), box.Bounds().Value.Minimum);
     }
 
     [Fact]
@@ -47,8 +47,8 @@ public class OperationsDirectTests
         Face f = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY.Offset(5)))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         var box = BoundingBox(new List<Shape> { f }).Value;
         Assert.Equal(8, box.Area, 7);
-        Assert.Equal(5, box.Bounds().Minimum.Z, 7);
-        Assert.Equal(5, box.Bounds().Maximum.Z, 7);
+        Assert.Equal(5, box.Bounds().Value.Minimum.Z, 7);
+        Assert.Equal(5, box.Bounds().Value.Maximum.Z, 7);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class OperationsDirectTests
         Face f = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XZ))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         var box = BoundingBox(new List<Shape> { f }).Value;
         Assert.Equal(8, box.Area, 7);
-        Assert.Equal(0, box.Bounds().Size.Y, 7);
+        Assert.Equal(0, box.Bounds().Value.Size.Y, 7);
     }
 
     [Fact]
@@ -137,8 +137,8 @@ public class OperationsDirectTests
         var about = new Point3D(2, 2, 2);
         ModelShape scaled = Scale(new List<Shape> { cube }, new Vector3D(2, 2, 2), about);
         Assert.Equal(64, scaled.Volume, 6);
-        Check.Near(new Point3D(-2, -2, -2), scaled.Bounds().Minimum);
-        Check.Near(about, scaled.Bounds().Maximum);
+        Check.Near(new Point3D(-2, -2, -2), scaled.Bounds().Value.Minimum);
+        Check.Near(about, scaled.Bounds().Value.Maximum);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public class OperationsDirectTests
     {
         ModelShape scaled = Scale(new List<Part> { new Box(1, 1, 1) }, new Vector3D(2, 3, 4), new Point3D(0, 0, 0));
         Assert.Equal(24, scaled.Volume, 6);
-        Vector3D size = scaled.Bounds().Size;
+        Vector3D size = scaled.Bounds().Value.Size;
         Check.Near(new Vector3D(2, 3, 4), size);
     }
 
@@ -190,9 +190,9 @@ public class OperationsDirectTests
         Assert.Equal(4, bottom.Volume, 6);
         Assert.Equal(8, both.Volume, 6);
         Assert.Equal(2, both.Solids().Count);
-        Assert.Equal(1, top.Bounds().Maximum.Z, 6);
-        Assert.Equal(0, top.Bounds().Minimum.Z, 6);
-        Assert.Equal(-1, bottom.Bounds().Minimum.Z, 6);
+        Assert.Equal(1, top.Bounds().Value.Maximum.Z, 6);
+        Assert.Equal(0, top.Bounds().Value.Minimum.Z, 6);
+        Assert.Equal(-1, bottom.Bounds().Value.Minimum.Z, 6);
     }
 
     [Fact]
@@ -210,14 +210,14 @@ public class OperationsDirectTests
     public void A_full_revolution_of_a_rectangle_is_a_ring_by_Pappus()
     {
         Face square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
-        Result<Part> ring = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(360.0), true);
+        Result<Part> ring = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(360.0));
         // Pappus: area times the path of its centroid
         Assert.Equal(1 * 2 * Math.PI * 3, ring.Value.Volume, 5);
 
-        Result<Part> quarter = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(90.0), true);
+        Result<Part> quarter = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(90.0));
         Assert.Equal(1 * 2 * Math.PI * 3 / 4, quarter.Value.Volume, 5);
         // against the other way, the same amount of material
-        Result<Part> back = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-90.0), true);
+        Result<Part> back = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-90.0));
         Assert.Equal(quarter.Value.Volume, back.Value.Volume, 5);
     }
 
@@ -225,10 +225,10 @@ public class OperationsDirectTests
     public void Revolving_a_whole_number_of_turns_is_one_and_no_arc_is_refused()
     {
         Face square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
-        Result<Part> over = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(720.0), true);
+        Result<Part> over = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(720.0));
         Assert.Equal(2 * Math.PI * 3, over.Value.Volume, 5);
-        Assert.Equal(2 * Math.PI * 3, Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-360.0), true).Value.Volume, 5);
-        Assert.Throws<ArgumentException>(() => Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(0.0), true));
+        Assert.Equal(2 * Math.PI * 3, Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-360.0)).Value.Volume, 5);
+        Assert.Throws<ArgumentException>(() => Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(0.0)));
     }
 
     // ---- Fillet and chamfer at vertices ----
@@ -261,10 +261,10 @@ public class OperationsDirectTests
         Vertex corner = plate.Vertices()[0];
         Result<ModelShape> tooLarge = Fillet((Shape)plate, new List<Vertex> { corner }, 100.0);
         Assert.True(tooLarge.IsFailure);
-        Result<ModelShape> negative = Fillet((Shape)plate, new List<Vertex> { corner }, -1.0);
-        Assert.True(negative.IsFailure);
-        Result<ModelShape> zero = Chamfer((Shape)plate, new List<Vertex> { corner }, 0.0);
-        Assert.True(zero.IsFailure);
+        // A radius below zero is the caller's to get right, an argument exception (decision 60004)
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Fillet((Shape)plate, new List<Vertex> { corner }, -1.0));
+        // So is a chamfer of no length: the kernel's argument exception passes through (decision 60004)
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Chamfer((Shape)plate, new List<Vertex> { corner }, 0.0));
     }
 
     // ---- Options: the defaults their documents promise, and that each does something ----
@@ -335,11 +335,11 @@ public class OperationsDirectTests
         Face plate = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
         Part up = (Part)Thicken(plate, 1, d).Value;
         Assert.Equal(4, up.Volume, 6);
-        Assert.Equal(1, up.Bounds().Maximum.Z, 6);
+        Assert.Equal(1, up.Bounds().Value.Maximum.Z, 6);
         Assert.Equal(8, Thicken(plate, 1, d with { BothDirections = true }).Value.Volume, 6);
         // told that up is down
         Part down = (Part)Thicken(plate, 1, d with { NormalOverride = new Vector3D(0, 0, -1) }).Value;
-        Assert.Equal(-1, down.Bounds().Minimum.Z, 6);
+        Assert.Equal(-1, down.Bounds().Value.Minimum.Z, 6);
     }
 
     // ---- Algebra over lists ----

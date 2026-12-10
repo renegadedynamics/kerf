@@ -373,7 +373,7 @@ public class EllipseTests
         Assert.Contains(result.Value.Diagnostics, i => i.Code == SketchingDiagnostics.Flipped && i.Ids.Contains("e"));
         var face = Operations.FillOutline(result.Value.Edges().Select(e => (Shape)e.Edge)).Value;
         Near(376.99111843077515, face.Area, 1e-6);
-        var bounds = face.Bounds();
+        var bounds = face.Bounds().Value;
         Near(20, bounds.Maximum.X - bounds.Minimum.X, 1e-6);
         Near(24, bounds.Maximum.Y - bounds.Minimum.Y, 1e-6);
     }
@@ -514,7 +514,7 @@ public class EllipseTests
         var s = Solved(sketch);
         var face = Operations.FillOutline([s.Edge("e")]).Value;
         Near(125.66370614359172, face.Area, 1e-9);
-        var bounds = face.Bounds();
+        var bounds = face.Bounds().Value;
         Near(20, bounds.Maximum.X - bounds.Minimum.X, 1e-6);
         Near(8, bounds.Maximum.Z - bounds.Minimum.Z, 1e-6);
         Near(0, bounds.Maximum.Y - bounds.Minimum.Y, 1e-6);

@@ -46,7 +46,7 @@ public class DraftPrismReachTests
         // One side asked, the draft carries it round the loop of sides and roundings tangent to it: the volume check counts
         // them all (a bound over the side asked alone would refuse it)
         var box = global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape;
-        var block = (Solid)box.Fillet(2, box.Edges().ParallelTo(Axis3D.ZAxis));
+        var block = (Solid)box.FilletedOrThrow(2, box.Edges().ParallelTo(Axis3D.ZAxis));
         var side = block.Faces().Where(f => Math.Abs(f.Center().X) < 1e-9).ToList();
         var drafted = block.Draft(side, Frame3D.At(new Point3D(0, 0, 0)), Angle.FromDegrees(3));
         Assert.True(drafted.IsValid);

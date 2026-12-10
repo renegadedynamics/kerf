@@ -225,7 +225,7 @@ internal abstract class PointCloudShape
 
             surf.D1(u, v, out Point3D p1, out Vector3D dU, out Vector3D dV);
 
-            Vector3D norm = dU ^ dV;
+            Vector3D norm = dU.Cross(dV);
             if (aFace.Orientation == Reversed)
             {
                 norm = norm.Reversed();

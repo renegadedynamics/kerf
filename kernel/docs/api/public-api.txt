@@ -148,6 +148,7 @@ public enum Kerf.Exchange.StepUncertainty
   Greatest = 1
 public sealed record Kerf.Exchange.StepWriteOptions : IEquatable<StepWriteOptions>
   public StepWriteOptions()
+  public const string FixedTimestamp = "2000-01-01T00:00:00"
   public LengthUnit Unit { get; init; }
   public LengthUnit? FileUnit { get; init; }
   public StepSchema Schema { get; init; }
@@ -155,7 +156,7 @@ public sealed record Kerf.Exchange.StepWriteOptions : IEquatable<StepWriteOption
   public bool CleanDuplicates { get; init; }
   public bool WriteParametricCurves { get; init; }
   public static StepWriteOptions Default { get; }
-  public string? Timestamp { get; init; }
+  public string Timestamp { get; init; }
 public static class Kerf.Exchange.Stl
   public const double MaxCoordinate = 1000000000
   public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
@@ -217,6 +218,7 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
   public ImmutableArray<DiagnosticValue> Values { get; init; }
   public ImmutableArray<string> Ids { get; init; }
   public bool IsError { get; }
+  public int Count { get; init; }
   public required DiagnosticCode Code { get; init; }
   public required Severity Severity { get; init; }
   public required string Message { get; init; }
@@ -228,11 +230,8 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
   public override int GetHashCode()
   public override string ToString()
   public static Diagnostic Error(DiagnosticCode code, string message)
-  public static Diagnostic FromException(Exception exception)
   public static Diagnostic Warning(DiagnosticCode code, string message)
-  public static bool IsKernelArgumentError(Exception exception)
-  public static bool IsKernelBug(Exception exception)
-  public static bool IsKernelFailure(Exception exception)
+  public static Whose Whose(Exception exception)
 public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
   public DiagnosticCode(string value)
   public static DiagnosticCode Canceled { get; }
@@ -605,8 +604,6 @@ public readonly struct Kerf.Geometry.Direction2D : IEquatable<Direction2D>
   public static Direction2D op_UnaryNegation(in Direction2D v)
   public static bool op_Equality(in Direction2D left, in Direction2D right)
   public static bool op_Inequality(in Direction2D left, in Direction2D right)
-  public static double op_ExclusiveOr(in Direction2D left, in Direction2D right)
-  public static double op_Multiply(in Direction2D left, in Direction2D right)
   public void Deconstruct(out double x, out double y)
 public readonly struct Kerf.Geometry.Direction3D : IEquatable<Direction3D>
   public Direction3D()
@@ -643,14 +640,12 @@ public readonly struct Kerf.Geometry.Direction3D : IEquatable<Direction3D>
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
-  public static Direction3D op_ExclusiveOr(in Direction3D left, in Direction3D right)
   public static Direction3D op_UnaryNegation(in Direction3D v)
   public static Vector3D op_Implicit(in Direction3D direction)
   public static Vector3D op_Multiply(double scalar, in Direction3D direction)
   public static Vector3D op_Multiply(in Direction3D direction, double scalar)
   public static bool op_Equality(in Direction3D left, in Direction3D right)
   public static bool op_Inequality(in Direction3D left, in Direction3D right)
-  public static double op_Multiply(in Direction3D left, in Direction3D right)
   public void Deconstruct(out double x, out double y, out double z)
 public readonly struct Kerf.Geometry.Ellipse2D : IEquatable<Ellipse2D>
   public Ellipse2D()
@@ -1486,6 +1481,8 @@ public readonly struct Kerf.Geometry.Transform3D : IEquatable<Transform3D>
   public static Transform3D MoveBetween(in CoordinateSystem from, in CoordinateSystem to)
   public static Transform3D Rotation(EulerSequence sequence, Angle alpha, Angle beta, Angle gamma)
   public static Transform3D Rotation(in Axis3D axis, Angle angle)
+  public static Transform3D Rotation(in Direction3D from, in Direction3D to)
+  public static Transform3D Rotation(in Direction3D from, in Direction3D to, in Direction3D aboutIfOpposite)
   public static Transform3D Scale(in Point3D point, double factor)
   public static Transform3D Translation(in Point3D point1, in Point3D point2)
   public static Transform3D Translation(in Vector3D vector)
@@ -1554,8 +1551,6 @@ public readonly struct Kerf.Geometry.Vector2D : IEquatable<Vector2D>
   public static Vector2D op_UnaryNegation(in Vector2D v)
   public static bool op_Equality(in Vector2D left, in Vector2D right)
   public static bool op_Inequality(in Vector2D left, in Vector2D right)
-  public static double op_ExclusiveOr(in Vector2D left, in Vector2D right)
-  public static double op_Multiply(in Vector2D left, in Vector2D right)
   public void Deconstruct(out double x, out double y)
 public readonly struct Kerf.Geometry.Vector3D : IEquatable<Vector3D>
   public Vector3D(double x, double y, double z)
@@ -1610,14 +1605,12 @@ public readonly struct Kerf.Geometry.Vector3D : IEquatable<Vector3D>
   public static Vector3D LinearCombination(in Vector3D vector1, in Vector3D vector2)
   public static Vector3D op_Addition(in Vector3D left, in Vector3D right)
   public static Vector3D op_Division(in Vector3D v, double scalar)
-  public static Vector3D op_ExclusiveOr(in Vector3D left, in Vector3D right)
   public static Vector3D op_Multiply(double scalar, in Vector3D v)
   public static Vector3D op_Multiply(in Vector3D v, double scalar)
   public static Vector3D op_Subtraction(in Vector3D left, in Vector3D right)
   public static Vector3D op_UnaryNegation(in Vector3D v)
   public static bool op_Equality(in Vector3D left, in Vector3D right)
   public static bool op_Inequality(in Vector3D left, in Vector3D right)
-  public static double op_Multiply(in Vector3D left, in Vector3D right)
   public void Deconstruct(out double x, out double y, out double z)
 public static class Kerf.ParallelVolumes
   public static bool Current { get; }
@@ -1657,6 +1650,10 @@ public readonly struct Kerf.Result
   public static Result Failure(Diagnostic error, ImmutableArray<Diagnostic> warnings = default)
   public static Result Failure(ImmutableArray<Diagnostic> diagnostics)
   public static Result Success(ImmutableArray<Diagnostic> warnings = default)
+public abstract class Kerf.ResultFailureException : InvalidOperationException, ISerializable
+  protected ResultFailureException(string message, ImmutableArray<Diagnostic> diagnostics, Exception? innerException)
+  public Diagnostic Error { get; }
+  public ImmutableArray<Diagnostic> Diagnostics { get; }
 public enum Kerf.Severity
   Warning = 0
   Error = 1
@@ -1687,6 +1684,7 @@ public readonly struct Kerf.Topology.Placement : IEquatable<Placement>, IGeometr
   public static Placement FromTransform(in Transform3D transform)
   public static Placement Rotation(Angle x = default, Angle y = default, Angle z = default, EulerSequence sequence = EulerSequence.IntrinsicXYZ)
   public static Placement Rotation(in Axis3D axis, Angle angle)
+  public static Placement Rotation(in Direction3D from, in Direction3D to)
   public static Placement Translation(double x = 0, double y = 0, double z = 0)
   public static Placement Translation(in Vector3D offset)
   public static Placement op_Division(in Placement left, in Placement right)
@@ -1694,6 +1692,10 @@ public readonly struct Kerf.Topology.Placement : IEquatable<Placement>, IGeometr
   public static Transform3D op_Explicit(in Placement location)
   public static bool op_Equality(in Placement left, in Placement right)
   public static bool op_Inequality(in Placement left, in Placement right)
+public enum Kerf.Whose
+  NotKerfs = 0
+  Refusal = 1
+  Bug = 2
 
 assembly Kerf.Kernel.ModelingAlgorithms
 public static class Kerf.Booleans.BooleanChecks
@@ -2227,12 +2229,14 @@ public sealed record Kerf.Fillets.ChamferOptions : IEquatable<ChamferOptions>
   public bool CheckResult { get; init; }
   public static ChamferOptions Default { get; }
 public readonly record struct Kerf.Fillets.EdgeChamfer : IEquatable<EdgeChamfer>
-  public EdgeChamfer(Edge Edge, double Distance, double? SecondDistance = default, Angle? Angle = default, Face? ReferenceFace = default)
-  public Angle? Angle { get; init; }
-  public Edge Edge { get; init; }
-  public Face? ReferenceFace { get; init; }
-  public double Distance { get; init; }
-  public double? SecondDistance { get; init; }
+  public Angle? Angle { get; }
+  public Edge Edge { get; }
+  public Face? ReferenceFace { get; }
+  public double Distance { get; }
+  public double? SecondDistance { get; }
+  public static EdgeChamfer DistanceAngle(Edge edge, double distance, Angle angle, Face? referenceFace = default)
+  public static EdgeChamfer Distances(Edge edge, double distance, double secondDistance, Face? referenceFace = default)
+  public static EdgeChamfer Symmetric(Edge edge, double distance)
 public readonly record struct Kerf.Fillets.EdgeFillet : IEquatable<EdgeFillet>
   public EdgeFillet(Edge Edge, double Radius, double? EndRadius = default)
   public Edge Edge { get; init; }
@@ -2261,6 +2265,7 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode WalkingFailed { get; }
 public static class Kerf.Fillets.FilletOperations
   public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<(Edge First, Edge Second)> corners, double distance, double? secondDistance = default, bool checkResult = true)
+  public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<(Vertex Corner, Edge First)> corners, double distance, double? secondDistance = default, bool checkResult = true)
   public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<Vertex> vertices, double distance, double? secondDistance = default, bool checkResult = true)
   public static Result<ShapeWithHistory<Face>> Fillet2D(this Face face, IEnumerable<Vertex> vertices, double radius, bool checkResult = true)
   public static Result<ShapeWithHistory<Shape>> Chamfer<TShape>(this TShape shape, IEnumerable<Edge> edges, double distance, ChamferOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>

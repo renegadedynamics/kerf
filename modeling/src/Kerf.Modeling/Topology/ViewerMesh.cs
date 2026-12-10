@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Kerf.Meshing;
 
 namespace Kerf.Modeling;
@@ -24,14 +25,17 @@ public static class MeshOptionsExtensions
         /// (<see cref="ShapeExtensions.CheckedBounds"/>: its box was measured from a mesh, is only an enclosure, or no finite
         /// box is known to hold it), the same percentage of the measured box or the enclosure, or of its edges' extent, with the
         /// kernel's warning
-        /// <c>mesh.deflection-estimated</c> raised (<see cref="Warnings"/>) saying the figure and why; where neither has a
-        /// size, it throws (<c>mesh.deflection-unknown</c>): give tolerances (the kernel's decision 2680).
+        /// <c>mesh.deflection-estimated</c> saying the figure and why: inside a step that carries it (<c>Triangulate</c>, whose
+        /// mesh's <see cref="ViewerMesh.Warnings"/> it is among), and asked alone, where nothing carries it, a failure it
+        /// throws (decision 60001). Where neither has a size, it throws (<c>mesh.deflection-unknown</c>): give tolerances
+        /// (the kernel's decision 2680).
         /// </summary>
         /// <param name="shape">The shape to be triangulated.</param>
         /// <param name="percentOfDiagonal">The linear deflection, as a percentage of the diagonal.</param>
         /// <param name="angularDeflection">The angular deflection.</param>
         /// <exception cref="InvalidOperationException">The shape's size isn't known and its edges give none
-        /// (<c>mesh.deflection-unknown</c>).</exception>
+        /// (<c>mesh.deflection-unknown</c>), or, asked alone, the tolerances were estimated (<c>mesh.deflection-estimated</c>,
+        /// a <see cref="ModelingException"/>).</exception>
         /// <remarks>Left null, <paramref name="angularDeflection"/> 0.2 radians (about 11.5°).</remarks>
         public static MeshOptions For(Shape shape, double percentOfDiagonal = 0.1, Angle? angularDeflection = null)
         {
@@ -46,7 +50,7 @@ public static class MeshOptionsExtensions
             }
 
             // Never a figure of the whole space, nor one of a box larger than the shape unsaid
-            var estimated = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.EstimatedDeflection(shape, box, percentOfDiagonal / 100), () => "mesh tolerances");
+            var estimated = Failures.Get(global::Kerf.Meshing.Mesher.EstimatedDeflection(shape, box, percentOfDiagonal / 100), () => "mesh tolerances");
             return new MeshOptions { LinearDeflection = estimated, AngularDeflection = Angle.FromRadians((angularDeflection?.Radians ?? 0.2)) };
         }
     }
@@ -97,6 +101,14 @@ public sealed class ViewerMesh
     /// <summary>The tolerances the mesh was made with.</summary>
     public MeshOptions Options { get; }
 
+    /// <summary>
+    /// What meshing warned of (decision 60002): a face further from its surface than the deflection
+    /// (<c>mesh.deflection-exceeded</c>), a mesh holding less volume than its solid (<c>mesh.volume-short</c>), tolerances
+    /// estimated from a box that isn't known (<c>mesh.deflection-estimated</c>). Empty where it warned of nothing. The
+    /// shape's own warnings are the shape's (<see cref="ModelShape.Warnings"/>), not the mesh's.
+    /// </summary>
+    public ImmutableArray<Diagnostic> Warnings { get; private init; } = [];
+
     /// <summary>The number of triangles in all the faces.</summary>
     public int TriangleCount => Faces.Sum(f => f.TriangleCount);
 
@@ -107,8 +119,20 @@ public sealed class ViewerMesh
     /// Triangulates a shape. The shape isn't changed: the kernel's mesher meshes in a working overlay and reads the
     /// meshes out, so meshing is safe from any thread, on shapes that share geometry too.
     /// </summary>
-    internal static ViewerMesh Of(Shape shape, MeshOptions tolerances) =>
-        shape.IsEmpty ? Empty : Failures.Doing(() => "triangulate", () => Mesh(shape, tolerances));
+    internal static ViewerMesh Of(Shape shape, MeshOptions tolerances) => Of(shape, () => tolerances);
+
+    // The meshing a step whose warnings the mesh carries: the tolerances worked out inside it, so an estimate's warning is
+    // the mesh's too
+    internal static ViewerMesh Of(Shape shape, Func<MeshOptions> tolerances)
+    {
+        if (shape.IsEmpty)
+            return Empty;
+        ViewerMesh made;
+        WarningLog.Collector log;
+        using (log = WarningLog.Open())
+            made = Failures.WarningsOnFailure(log, () => Failures.Doing(() => "triangulate", () => Mesh(shape, tolerances())));
+        return log.Raised.Count == 0 ? made : new ViewerMesh(made.Faces, made.Edges, made.VertexPositions, made.Options) { Warnings = [.. log.Raised] };
+    }
 
     private static ViewerMesh Mesh(Shape shape, MeshOptions tolerances)
     {
@@ -119,7 +143,7 @@ public sealed class ViewerMesh
             Parallel = true,
             EdgeDeflection = tolerances.IsRelative ? MeshOptions.For(shape).LinearDeflection : tolerances.EdgeDeflection,
         };
-        var mesh = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.Mesh(shape, options), () => "mesh");
+        var mesh = Failures.Get(global::Kerf.Meshing.Mesher.Mesh(shape, options), () => "mesh");
         var faceMeshes = mesh.Faces.Select(f => new ViewerFaceMesh(f.NodePositions, f.Normals, f.Triangles, GeomTypeOf(f.Kind))).ToArray();
         var edgeMeshes = mesh.Edges.Select(e => new ViewerEdgeMesh(e.Positions, GeomTypeOf(e.Kind))).ToArray();
         return new ViewerMesh(faceMeshes, edgeMeshes, [.. shape.Vertices().Select(v => v.Point)], tolerances);
@@ -202,13 +226,30 @@ public sealed class MeshNode
     public IReadOnlyList<MeshNode> Children { get; }
 
     /// <summary>
+    /// What meshing this node warned of (decision 60002): a part's, its mesh's (<see cref="ViewerMesh.Warnings"/>); an
+    /// assembly's, its children's, each once; the tree's root's also the tolerances' estimate where they were worked out
+    /// from a box that isn't known (<c>mesh.deflection-estimated</c>). The shapes' own warnings are the shapes'.
+    /// </summary>
+    public ImmutableArray<Diagnostic> Warnings { get; private init; } = [];
+
+    /// <summary>
     /// The tree of a shape: an assembly (a compound with <see cref="Assembly.Children"/>) gives a node per
     /// child, any other shape a part.
     /// </summary>
-    internal static MeshNode Of(IShape shape, MeshOptions tolerances)
+    internal static MeshNode Of(IShape shape, Func<MeshOptions> tolerances)
     {
         var cache = new List<(Shape Key, ViewerMesh Mesh)>();
-        return Build(shape, tolerances, cache);
+        return Noted(() => Build(shape, tolerances(), cache));
+    }
+
+    // A node, with what was warned of while it was made
+    private static MeshNode Noted(Func<MeshNode> build)
+    {
+        MeshNode made;
+        WarningLog.Collector log;
+        using (log = WarningLog.Open())
+            made = Failures.WarningsOnFailure(log, build);
+        return log.Raised.Count == 0 ? made : new MeshNode(made.Label, made.Color, made.Placement, made.Mesh, made.Children) { Warnings = [.. log.Raised] };
     }
 
     private static MeshNode Build(IShape shape, MeshOptions tolerances, List<(Shape Key, ViewerMesh Mesh)> cache)
@@ -217,7 +258,7 @@ public sealed class MeshNode
         var model = shape as ModelShape;
         if (!shape.IsEmpty && model is Assembly { Children.Count: > 0 } assembly)
             return new MeshNode(assembly.Label, assembly.Color, placement, null,
-                                [.. assembly.Children.Select(child => Build(child, tolerances, cache))]);
+                                [.. assembly.Children.Select(child => Noted(() => Build(child, tolerances, cache)))]);
         return new MeshNode(model?.Label ?? "", model?.Color, placement, Instance(shape.AsShape(), tolerances, cache), []);
     }
 
@@ -228,7 +269,12 @@ public sealed class MeshNode
             return ViewerMesh.Empty;
         foreach (var (key, mesh) in cache)
             if (key.SharesGeometryWith(shape) && key.Orientation == shape.Orientation)
+            {
+                // Each instance's node says what its mesh warned of
+                foreach (var warning in mesh.Warnings)
+                    WarningLog.Raise(warning);
                 return mesh;
+            }
         var unplaced = shape.Located(new Placement());
         var made = ViewerMesh.Of(unplaced, tolerances);
         cache.Add((shape, made));
@@ -251,14 +297,18 @@ public static partial class ShapeExtensions
             ViewerMesh.Of(self.AsShape(), new MeshOptions { LinearDeflection = linearDeflection, AngularDeflection = Angle.FromRadians((angularDeflection?.Radians ?? 0.2)), IsRelative = isRelative });
 
         /// <summary>The shape's triangulation with the given tolerances, by default <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, Angle?)"/> it.</summary>
-        public ViewerMesh Triangulate(MeshOptions? tolerances = null) => ViewerMesh.Of(self.AsShape(), MeshOptionsExtensions.Filled(tolerances, self.AsShape()));
+        public ViewerMesh Triangulate(MeshOptions? tolerances = null)
+        {
+            var shape = self.AsShape();
+            return ViewerMesh.Of(shape, () => MeshOptionsExtensions.Filled(tolerances, shape));
+        }
 
         /// <summary>
         /// The shape's assembly tree, triangulated (see <see cref="MeshNode"/>): labels, colors and placements, with each
         /// geometry meshed once however many instances there are. By default the tolerances are
         /// <see cref="MeshOptionsExtensions.extension(MeshOptions).For(Shape, double, Angle?)"/> the whole shape, so every part is meshed to the same quality.
         /// </summary>
-        public MeshNode TriangulateTree(MeshOptions? tolerances = null) => MeshNode.Of(self, MeshOptionsExtensions.Filled(tolerances, self.AsShape()));
+        public MeshNode TriangulateTree(MeshOptions? tolerances = null) => MeshNode.Of(self, () => MeshOptionsExtensions.Filled(tolerances, self.AsShape()));
     }
 
 }

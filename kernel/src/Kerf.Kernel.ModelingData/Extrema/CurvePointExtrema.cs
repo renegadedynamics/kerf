@@ -452,7 +452,7 @@ internal class CurvePointExtrema
                     if (i != 1)
                     {
                         CurveTool.D1(curve, _myintuinf, out pp, out v1);
-                        s1 = (new Vector3D(p, pp)) * v1;
+                        s1 = (new Vector3D(p, pp)).Dot(v1);
                         if (s1 * s2 < 0.0)
                         {
                             _sqDist.Append(pp.DistanceSquaredTo(p));
@@ -463,7 +463,7 @@ internal class CurvePointExtrema
                     if (i != n)
                     {
                         CurveTool.D1(curve, _myintusup, out pp, out v1);
-                        s2 = (new Vector3D(p, pp)) * v1;
+                        s2 = (new Vector3D(p, pp)).Dot(v1);
                     }
 
                     IntervalPerform(p);

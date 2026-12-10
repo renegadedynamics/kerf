@@ -95,7 +95,7 @@ public sealed record ReadLimits                                 // hostile input
 public sealed record StepReadOptions { public ReadLimits Limits { get; init; } = ReadLimits.Default; public bool Heal { get; init; } = true;
                                        public bool ProductNames { get; init; } = true; public bool ExternalReferences { get; init; } }
 public sealed record StepWriteOptions { public LengthUnit Unit { get; init; } = LengthUnit.Millimeter; public bool WritePcurves { get; init; } = true;
-                                        public StepUncertainty Precision { get; init; } = StepUncertainty.Average; public DateTimeOffset? Timestamp { get; init; }
+                                        public StepUncertainty Precision { get; init; } = StepUncertainty.Average; public string Timestamp { get; init; } = FixedTimestamp; // "2000-01-01T00:00:00"; not null
                                         public StepSchema Schema { get; init; } = StepSchema.Ap214; public bool CleanDuplicates { get; init; } }
 public sealed record GltfWriteOptions { public bool Binary { get; init; } = true; public LengthUnit Unit { get; init; } = LengthUnit.Millimeter;
                                         public double Tolerance { get; init; } = 1e-3; public double Angle { get; init; } = 0.5;

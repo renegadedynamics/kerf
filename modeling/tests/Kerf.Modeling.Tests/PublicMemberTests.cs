@@ -36,9 +36,11 @@ public class PublicMemberTests
                      (torus.MajorRadius, torus.MinorRadius, torus.MinorStartAngle.Degrees, torus.MinorEndAngle.Degrees, torus.MajorAngle.Degrees));
         Assert.Equal(Align.Center, torus.Align[0]);
 
-        var wedge = new Wedge(10, 10, 10, 2, 2, 8, 8, Placement.Rotation(), MinAlign);
-        Assert.Equal((10.0, 10.0, 10.0, 2.0, 2.0, 8.0, 8.0),
-                     (wedge.XSize, wedge.YSize, wedge.ZSize, wedge.XMin, wedge.ZMin, wedge.XMax, wedge.ZMax));
+        var wedge = new Wedge(10, 10, 10, (2, 2), (8, 8), Placement.Rotation(), MinAlign);
+        Assert.Equal((10.0, 10.0, 10.0, (2.0, 2.0), (8.0, 8.0)), (wedge.XSize, wedge.YSize, wedge.ZSize, wedge.TopMinimum, wedge.TopMaximum));
+        // The kernel's wedge with the same options, its top's corners by the same names (OPS-A, decision 66009)
+        var kernel = new Part(Kerf.Construction.Primitives.Wedge(10, 10, 10, new Kerf.Construction.WedgeOptions { TopMinimum = (2, 2), TopMaximum = (8, 8) }).Value.Shape);
+        Assert.Equal(kernel.Volume, new Wedge(10, 10, 10, (2, 2), (8, 8), align: Align.Minimum).Volume, 12);
         Assert.Equal(MinAlign, wedge.Align);
         Assert.True(wedge.Volume > 0);
 
@@ -177,7 +179,7 @@ public class PublicMemberTests
         Assert.Equal([1.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], new GeneralTransform3D().TransposedList());
         Assert.True(new MeshOptions { LinearDeflection = 0.1, AngularDeflection = Angle.FromRadians(0.2) } with { IsRelative = true, LinearDeflection = 0.3, AngularDeflection = Angle.FromRadians(0.4) } is { IsRelative: true, LinearDeflection: 0.3, AngularDeflection: { Radians: 0.4 } });
 
-        BoundingBox box = new Box(2, 2, 2).Bounds();
+        BoundingBox box = new Box(2, 2, 2).Bounds().Value;
         Assert.Equal(1, box.Maximum.X, 9);
 
         var selector = new Selector(ShapeKind.Face, [new Selector.ParallelTo(Axis3D.XAxis)]);
@@ -228,7 +230,7 @@ public class PublicMemberTests
         Assert.Equal(4 * 4.5, Extrude([square], Until.Next, target).Value.Volume, 3);
 
         var curve = new Curve([global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(3, 0, 0)).Value]);
-        Assert.Equal(-3, Mirror(curve, Frame3D.YZ).Bounds().Minimum.X, 6);
+        Assert.Equal(-3, Mirror(curve, Frame3D.YZ).Bounds().Value.Minimum.X, 6);
         Assert.Equal(2, Len(Split(curve, Frame3D.XZ.Offset(10), Keep.Bottom).Value), 6);
         Assert.True(Offset(curve, 1, new ModelOffsetOptions { Closed = false }).IsSuccess);
 
@@ -251,7 +253,7 @@ public class PublicMemberTests
         Part flat = box;
         // The rectangle's own vertex: another copy's left the corner as it was, and now fails (Swarf's request 14)
         Sketch corner = new Rectangle(2, 2);
-        Assert.Equal(4 - 0.04 + Math.PI * 0.01, Fillet(corner, corner.Vertices()[0], 0.2).Value.Area, 6);
+        Assert.Equal(4 - 0.04 + Math.PI * 0.01, Fillet(corner, [corner.Vertices()[0]], 0.2).Value.Area, 6);
         Assert.Equal(8, flat.Volume, 6);
 
         var thicken = new ModelThickenOptions { Clean = true, NormalOverride = new Vector3D(0, 0, 1) };
@@ -318,11 +320,11 @@ public class PublicMemberTests
             var box = new Box(2, 2, 2);
             string stl = Path.Combine(folder, "box.stl");
             Assert.True(Exporters3D.ExportStl(box, stl).IsSuccess);
-            Assert.Equal(2, Importers.ImportStl(stl).Value.Bounds().Size.X, 6);
+            Assert.Equal(2, Importers.ImportStl(stl).Value.Bounds().Value.Size.X, 6);
 
             string gltf = Path.Combine(folder, "box.glb");
             Assert.True(Exporters3D.ExportGltf(box, gltf, new GltfWriteOptions { Binary = true }).IsSuccess);
-            Assert.Equal(2, Importers.ImportGltf(gltf).Value.Bounds().Size.X, 6);
+            Assert.Equal(2, Importers.ImportGltf(gltf).Value.Bounds().Value.Size.X, 6);
 
             string threeMf = Path.Combine(folder, "box.3mf");
             Assert.True(Exporters3D.ExportThreeMf(box, threeMf).IsSuccess);

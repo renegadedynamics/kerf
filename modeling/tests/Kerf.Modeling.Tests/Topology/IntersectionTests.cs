@@ -616,8 +616,8 @@ public class IntersectionTests
         // Intersection uses a compound child's pose after moving its parent
         var assembly = new Assembly([global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape]);
         var movedAssembly = assembly.Moved(Placement.At(new Point3D(10, 0, 0)));
-        Assert.Equal(10, movedAssembly.Bounds().Minimum.X);
-        Assert.Equal(0, movedAssembly.Children[0].Bounds().Minimum.X);
+        Assert.Equal(10, movedAssembly.Bounds().Value.Minimum.X);
+        Assert.Equal(0, movedAssembly.Children[0].Bounds().Value.Minimum.X);
 
         var probe = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Moved(Placement.At(new Point3D(10, 0, 0)));
         Assert.NotEmpty(movedAssembly.Intersect(probe));
@@ -629,7 +629,7 @@ public class IntersectionTests
     {
         // A child is placed by its parent's location alone
         var assembly = Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90)) * new Assembly([Placement.Translation(10, 0, 0) * B.Box(2, 2, 2)]);
-        Check.AlmostEqual(10, assembly.Bounds().Center.Y, 6);
+        Check.AlmostEqual(10, assembly.Bounds().Value.Center.Y, 6);
 
         var overlapping = Placement.Translation(0, 10, 0) * B.Box(2, 2, 2);
         var common = assembly.Intersect(overlapping);
@@ -646,7 +646,7 @@ public class IntersectionTests
         // Nesting must not reapply the locations of an element's ancestors
         var nested = new Assembly([Placement.Translation(10, 0, 0) * B.Box(2, 2, 2)]);
         var assembly = Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90)) * new Assembly([nested]);
-        Check.AlmostEqual(10, assembly.Bounds().Center.Y, 6);
+        Check.AlmostEqual(10, assembly.Bounds().Value.Center.Y, 6);
 
         var overlapping = Placement.Translation(0, 10, 0) * B.Box(2, 2, 2);
         var common = assembly.Intersect(overlapping);
@@ -757,9 +757,21 @@ public class TouchMethodTests
     {
         var shell = Shell.Create([B.Sphere(1).Faces()[0]]);
         var tangentFace = global::Kerf.Construction.ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(Frame3D.XY.Offset(-1)))).Value;
+        // The sphere face's shell touches the tangent plane at its pole, (0, 0, -1). The Boolean the touch runs used to warn
+        // that it couldn't orient the shape, at the split of the pole's degenerated edge, so a query asked alone threw
+        // (decision 60001); decision 65001 (NOISE) fixed that warning at its cause, so now nothing is raised, alone or in a step
+        var alone = shell.Touch(tangentFace);
+        using var step = WarningLog.Open();
         var result = shell.Touch(tangentFace);
-        Assert.NotEmpty(result);
-        Assert.NotEmpty(result.OfType<Vertex>());
+        Assert.Empty(step.Raised);
+        foreach (var touch in new[] { alone, result })
+        {
+            Vertex[] vertices = [.. touch.OfType<Vertex>()];
+            Assert.NotEmpty(vertices);
+            // Only the tangent point: nothing else of the shell lies on the plane
+            Assert.Equal(vertices.Length, touch.Count());
+            Assert.All(vertices, v => Assert.True(v.Point.DistanceTo(new Point3D(0, 0, -1)) <= 1e-7, $"{v.Point}"));
+        }
     }
 
     [Fact]

@@ -152,11 +152,11 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Face top = Top(prism, 30);
         Edge[] loop = [.. top.AllEdges()];
         double expected = PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, onTop, down);
-        Right(prism.Chamfer(loop.Select(e => new EdgeChamfer(e, onTop, down, ReferenceFace: top)), Collapse), expected, 18);
+        Right(prism.Chamfer(loop.Select(e => EdgeChamfer.Distances(e, onTop, down, top)), Collapse), expected, 18);
 
         // Measured from each side face instead, the same chamfer
         Face Side(Edge e) => prism.AllFaces().First(f => !f.IsSame(top) && f.AllEdges().Any(x => x.IsSame(e)));
-        Right(prism.Chamfer(loop.Select(e => new EdgeChamfer(e, down, onTop, ReferenceFace: Side(e))), Collapse), expected, 18);
+        Right(prism.Chamfer(loop.Select(e => EdgeChamfer.Distances(e, down, onTop, Side(e))), Collapse), expected, 18);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     {
         Shape prism = Prism(40, 30, 30, 1.7);
         Face top = Top(prism, 30);
-        EdgeChamfer[] specs = [.. top.AllEdges().Select(e => new EdgeChamfer(e, 1, 3, ReferenceFace: top))];
+        EdgeChamfer[] specs = [.. top.AllEdges().Select(e => EdgeChamfer.Distances(e, 1, 3, top))];
         Result<ShapeWithHistory<Shape>> on = prism.Chamfer(specs, Collapse), off = prism.Chamfer(specs);
         Right(on, PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 1, 3), 18);
         Assert.Equal(off.Value.Shape.IntegrateVolume().Value, on.Value.Shape.IntegrateVolume().Value);
@@ -178,12 +178,12 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         Face boxTop = Top(box, 10);
         Edge edge = boxTop.AllEdges().First();
         double angle = Math.Atan(0.5);
-        Assert.Equal(1000 - 0.5 * 2 * 1 * 10, box.Chamfer([new EdgeChamfer(edge, 2, Angle: Angle.FromRadians(angle), ReferenceFace: boxTop)]).Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.Equal(1000 - 0.5 * 2 * 1 * 10, box.Chamfer([EdgeChamfer.DistanceAngle(edge, 2, Angle.FromRadians(angle), boxTop)]).Value.Shape.IntegrateVolume().Value, 1e-6);
 
         // So past the corner too
         Shape prism = Prism(40, 30, 30, 1.7);
         Face top = Top(prism, 30);
-        Right(prism.Chamfer(top.AllEdges().Select(e => new EdgeChamfer(e, 3, Angle: Angle.FromRadians(angle), ReferenceFace: top)), Collapse),
+        Right(prism.Chamfer(top.AllEdges().Select(e => EdgeChamfer.DistanceAngle(e, 3, Angle.FromRadians(angle), top)), Collapse),
               PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1.5), 18);
     }
 
@@ -729,24 +729,24 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
                 Solid box = Solid.Box(40, 30, 30).Value;
                 Edge[] vertical = [.. box.AllEdges().Where(e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[1].Point.Z) > 1e-9 && e.AllVertices()[0].Point.X < 1e-9)];
                 Shape two = box.Fillet(vertical, 1.7).Value.Shape;
-                return (two, [.. Top(two, 30).AllEdges().Select(e => new EdgeChamfer(e, 3))], PrismVolume(40, 30, 30, 1.7, 2) - Removed(40, 30, 1.7, 3, 3, 2));
+                return (two, [.. Top(two, 30).AllEdges().Select(e => EdgeChamfer.Symmetric(e, 3))], PrismVolume(40, 30, 30, 1.7, 2) - Removed(40, 30, 1.7, 3, 3, 2));
             }
             case "two lengths":
-                return (prism, [.. top.AllEdges().Select(e => new EdgeChamfer(e, 3, 1, ReferenceFace: top))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1));
+                return (prism, [.. top.AllEdges().Select(e => EdgeChamfer.Distances(e, 3, 1, top))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1));
             case "angle":
-                return (prism, [.. top.AllEdges().Select(e => new EdgeChamfer(e, 3, Angle: Angle.FromRadians(Math.Atan(0.5)), ReferenceFace: top))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1.5));
+                return (prism, [.. top.AllEdges().Select(e => EdgeChamfer.DistanceAngle(e, 3, Angle.FromRadians(Math.Atan(0.5)), top))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1.5));
             case "hole":
             {
                 Shape outer = Prism(60, 50, 20, 1.7);
                 Shape holed = outer.Cut(Prism(20, 20, 20, 1.7).Moved(Transform3D.Translation(new Vector3D(20, 15, 0)))).Value.Shape;
                 double volume = PrismVolume(60, 50, 20, 1.7) - PrismVolume(20, 20, 20, 1.7) - Removed(60, 50, 1.7, 3, 3) - RemovedFromHole(20, 20, 1.7, 3, 3);
-                return (holed, [.. Top(holed, 20).AllEdges().Select(e => new EdgeChamfer(e, 3))], volume);
+                return (holed, [.. Top(holed, 20).AllEdges().Select(e => EdgeChamfer.Symmetric(e, 3))], volume);
             }
             case "an L":
             {
                 // Its re-entrant corner's arc is concave: a right cone beside the collapsed ones
                 Shape l = RoundedOutline([new(0, 0, 0), new(30, 0, 0), new(30, 12, 0), new(12, 12, 0), new(12, 25, 0), new(0, 25, 0)], [1.5, 1.5, 1.5, 1.5, 1.5, 1.5]);
-                return (l, [.. Top(l, 10).AllEdges().Select(e => new EdgeChamfer(e, 2))], double.NaN);
+                return (l, [.. Top(l, 10).AllEdges().Select(e => EdgeChamfer.Symmetric(e, 2))], double.NaN);
             }
             case "turned":
             {
@@ -756,18 +756,18 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
                 Point3D origin = new Point3D(0, 0, 0).Transformed(turn), above = new Point3D(0, 0, 1).Transformed(turn);
                 Face moved = turned.AllFaces().First(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane
                                                           && f.AllVertices().All(v => Math.Abs(new Vector3D(origin, v.Point).Dot(new Vector3D(origin, above)) - 30) < 1e-9));
-                return (turned, [.. moved.AllEdges().Select(e => new EdgeChamfer(e, 3))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 3));
+                return (turned, [.. moved.AllEdges().Select(e => EdgeChamfer.Symmetric(e, 3))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 3));
             }
             case "mixed radii":
             {
                 // Two corners collapse at 2, two of 4 don't: right cones of a convex arc beside the collapsed ones
                 Shape mixed = RoundedOutline([new(0, 0, 0), new(30, 0, 0), new(30, 20, 0), new(0, 20, 0)], [1, 4, 1, 4]);
-                return (mixed, [.. Top(mixed, 10).AllEdges().Select(e => new EdgeChamfer(e, 2))], double.NaN);
+                return (mixed, [.. Top(mixed, 10).AllEdges().Select(e => EdgeChamfer.Symmetric(e, 2))], double.NaN);
             }
             default:
             {
                 double length = double.Parse(name[6..], System.Globalization.CultureInfo.InvariantCulture);
-                return (prism, [.. top.AllEdges().Select(e => new EdgeChamfer(e, length))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, length, length));
+                return (prism, [.. top.AllEdges().Select(e => EdgeChamfer.Symmetric(e, length))], PrismVolume(40, 30, 30, 1.7) - Removed(40, 30, 1.7, length, length));
             }
         }
     }
@@ -838,7 +838,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
         // and its check decide, and the answer is as before
         Shape outer = Prism(80, 50, 25, 1.5);
         Shape housing = outer.Cut(Solid.Box(75, 45, 22.5, new Frame3D(new Point3D(2.5, 2.5, 0), Direction3D.D.Z)).Value.Shape).Value.Shape;
-        EdgeChamfer[] specs = [.. Top(housing, 25).AllEdges().Select(e => new EdgeChamfer(e, 3))];
+        EdgeChamfer[] specs = [.. Top(housing, 25).AllEdges().Select(e => EdgeChamfer.Symmetric(e, 3))];
         ShapeWithHistory<Shape> made = Built(housing, specs, assemble: true);
         Assert.Contains(made.Shape.AllEdges(), e => new EdgeCurveAdaptor(e).GetType() == CurveKind.BSplineCurve);
         Assert.Equal(Built(housing, specs, assemble: false).Shape.IntegrateVolume().Value, made.Shape.IntegrateVolume().Value);

@@ -13,6 +13,8 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <!-- A consumer's compile of code against Kerf.Modeling (ConsumerCompileTests, OPS-A): Roslyn with C# 14's extension members -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
@@ -56,5 +58,6 @@
     <EmbeddedResource Include="Objects\Fonts\*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
     <!-- OCCT #1570's part (kernel/tests/Kerf.Kernel.ModelingAlgorithms.Tests/BRepFilletAPI/Issues), for FilletCrossingTests (unit 15L) -->
     <EmbeddedResource Include="Topology\Issues\*.brep" LogicalName="Topology.Issues.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Topology\warnings-carried.*.txt" LogicalName="Topology.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

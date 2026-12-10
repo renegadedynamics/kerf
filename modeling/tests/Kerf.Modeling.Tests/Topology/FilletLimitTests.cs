@@ -35,15 +35,15 @@ public class FilletLimitTests
     {
         var box = new Box(10, 10, 10);
         // A quarter of a cylinder: 785.398, with its two end faces, the two faces it doesn't touch and the fillet
-        Same(Fillet(box, At(box, 5, 5, 0), 10).Value, Math.PI / 4 * 1000, faces: 5);
-        Assert.True(Math.Abs(Fillet(box, At(box, 5, 5, 0), 10 - 1e-6).Value.Volume - Math.PI / 4 * 1000) < 1e-3);
+        Same(Fillet(box, [At(box, 5, 5, 0)], 10).Value, Math.PI / 4 * 1000, faces: 5);
+        Assert.True(Math.Abs(Fillet(box, [At(box, 5, 5, 0)], 10 - 1e-6).Value.Volume - Math.PI / 4 * 1000) < 1e-3);
     }
 
     [Fact]
     public void A_hair_past_the_limit_is_the_limit()
     {
         var box = new Box(10, 10, 10);
-        Same(Fillet(box, At(box, 5, 5, 0), 10 + 1e-8).Value, Math.PI / 4 * 1000, faces: 5);
+        Same(Fillet(box, [At(box, 5, 5, 0)], 10 + 1e-8).Value, Math.PI / 4 * 1000, faces: 5);
     }
 
     [Theory]
@@ -53,7 +53,7 @@ public class FilletLimitTests
     public void A_radius_equal_to_the_narrower_face(double x, double y, double z, double radius, double length)
     {
         var box = new Box(10, 20, 30);
-        Same(Fillet(box, At(box, x, y, z), radius).Value, 6000 - QuarterLoss * radius * radius * length, faces: 6);
+        Same(Fillet(box, [At(box, x, y, z)], radius).Value, 6000 - QuarterLoss * radius * radius * length, faces: 6);
     }
 
     [Fact]
@@ -98,11 +98,11 @@ public class FilletLimitTests
         var box = new Box(10, 10, 10);
         Part moved = (Part)(Placement.Translation(3, 4, 5) * Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)) * (Shape)box);
         Edge edge = moved.Edges().First();
-        Same(Fillet(moved, edge, 10).Value, Math.PI / 4 * 1000, faces: 5);
+        Same(Fillet(moved, [edge], 10).Value, Math.PI / 4 * 1000, faces: 5);
 
         Part mirrored = (Part)Mirror([(Shape)box], Frame3D.YZ);
-        Same(Fillet(mirrored, At(mirrored, -5, 5, 0), 10).Value, Math.PI / 4 * 1000, faces: 5);
-        Same(Chamfer(mirrored, At(mirrored, -5, 5, 0), 10).Value, 500, faces: 5);
+        Same(Fillet(mirrored, [At(mirrored, -5, 5, 0)], 10).Value, Math.PI / 4 * 1000, faces: 5);
+        Same(Chamfer(mirrored, [At(mirrored, -5, 5, 0)], 10).Value, 500, faces: 5);
     }
 
     [Fact]
@@ -111,14 +111,14 @@ public class FilletLimitTests
         // An L: a ledge 20 wide and a wall 20 high
         Part l = (Part)(new Box(30, 30, 10) + Placement.Translation(-10, 0, 15) * new Box(10, 30, 20));
         Edge inside = At(l, -5, 0, 5);
-        Same(Fillet(l, inside, 20).Value, l.Volume + QuarterLoss * 400 * 30);
+        Same(Fillet(l, [inside], 20).Value, l.Volume + QuarterLoss * 400 * 30);
     }
 
     [Fact]
     public void Chamfers_of_the_whole_width()
     {
         var box = new Box(10, 10, 10);
-        Same(Chamfer(box, At(box, 5, 5, 0), 10).Value, 500, 300 + 100 * Math.Sqrt(2), 5);
+        Same(Chamfer(box, [At(box, 5, 5, 0)], 10).Value, 500, 300 + 100 * Math.Sqrt(2), 5);
         Same(Chamfer(box, [At(box, 5, 0, 5), At(box, -5, 0, 5)], 5).Value, 750);
         var four = box.Edges().Where(e => Math.Abs(e.Center().Z) < 1e-9);
         Same(Chamfer(box, four, 5).Value, 500);
@@ -127,8 +127,8 @@ public class FilletLimitTests
         var wide = new Box(10, 20, 30);
         Edge edge = At(wide, 5, 10, 0);
         Face onNarrow = wide.Faces().First(f => Math.Abs(f.Center().Y - 10) < 1e-9);
-        Same(Chamfer(wide, edge, 10, 10, reference: onNarrow).Value, 6000 - 50 * 30);
-        Same(Chamfer(wide, edge, 20, 10, reference: wide.Faces().First(f => Math.Abs(f.Center().X - 5) < 1e-9)).Value, 3000);
+        Same(Chamfer(wide, [edge], 10, 10, onNarrow).Value, 6000 - 50 * 30);
+        Same(Chamfer(wide, [edge], 20, 10, wide.Faces().First(f => Math.Abs(f.Center().X - 5) < 1e-9)).Value, 3000);
     }
 
     [Fact]
@@ -136,20 +136,20 @@ public class FilletLimitTests
     {
         // The sliver ChFi3d leaves just below is as it was, as nothing here runs unless it has failed
         var box = new Box(10, 10, 10);
-        Assert.Equal(7, Fillet(box, At(box, 5, 5, 0), 10 - 1e-6).Value.Faces().Count);
-        Assert.Equal(7, Fillet(box, At(box, 5, 5, 0), 5).Value.Faces().Count);
-        Assert.Equal(7, Chamfer(box, At(box, 5, 5, 0), 10 - 1e-6).Value.Faces().Count);
+        Assert.Equal(7, Fillet(box, [At(box, 5, 5, 0)], 10 - 1e-6).Value.Faces().Count);
+        Assert.Equal(7, Fillet(box, [At(box, 5, 5, 0)], 5).Value.Faces().Count);
+        Assert.Equal(7, Chamfer(box, [At(box, 5, 5, 0)], 10 - 1e-6).Value.Faces().Count);
     }
 
     [Fact]
     public void A_shape_made_this_way_can_be_used_further()
     {
         var box = new Box(20, 10, 10);
-        Part once = Fillet(box, At(box, 0, 5, 5), 10).Value; // the edge along X
+        Part once = Fillet(box, [At(box, 0, 5, 5)], 10).Value; // the edge along X
         Assert.True(((Shape)(once - new Cylinder(1, 40))).IsValid);
-        Assert.True(once.Tessellate(0.1).Triangles.Count > 0);
+        Assert.True(once.Tessellate(0.1).Value.Triangles.Count > 0);
         Edge curved = once.Edges().First(e => e.GeomType == GeometryKind.Circle);
-        Assert.True(Fillet(once, curved, 0.5).Value.IsValid);
+        Assert.True(Fillet(once, [curved], 0.5).Value.IsValid);
     }
 
     [Theory]
@@ -159,7 +159,7 @@ public class FilletLimitTests
     public void A_radius_above_the_limit_fails_and_says_what_the_limit_is(double radius)
     {
         var box = new Box(10, 10, 10);
-        var failed = Fillet(box, At(box, 5, 5, 0), radius);
+        var failed = Fillet(box, [At(box, 5, 5, 0)], radius);
         Assert.True(failed.IsFailure);
         Assert.Equal(ModelingDiagnostics.FilletFailed, failed.Error!.Code);
         Assert.Contains("the most that fits is 10,", failed.Error.Message, StringComparison.Ordinal);
@@ -171,7 +171,7 @@ public class FilletLimitTests
         var box = new Box(10, 10, 10);
         var failed = Fillet(box, [At(box, 5, 0, 5), At(box, -5, 0, 5)], 6);
         Assert.Contains("the most that fits is 5,", failed.Error!.Message, StringComparison.Ordinal);
-        var chamfer = Chamfer(box, At(box, 5, 5, 0), 11);
+        var chamfer = Chamfer(box, [At(box, 5, 5, 0)], 11);
         Assert.Equal(ModelingDiagnostics.ChamferFailed, chamfer.Error!.Code);
         Assert.Contains("the most that fits is 10,", chamfer.Error.Message, StringComparison.Ordinal);
     }
@@ -212,7 +212,7 @@ public class FilletLimitTests
     {
         // A hole in the face being cut back: the cut would run into it, so the section isn't what's taken away. ChFi3d's failure stands
         Part holed = (Part)(new Box(10, 20, 30) - Placement.Translation(3, 0, 12) * Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)) * new Cylinder(1, 40));
-        var failed = Fillet(holed, At(holed, 5, 10, 0), 10);
+        var failed = Fillet(holed, [At(holed, 5, 10, 0)], 10);
         Assert.True(failed.IsFailure);
     }
 
@@ -260,17 +260,17 @@ public class FilletLimitTests
                 }
             }
         }
-        Part made = Fillet(cut, longest, 10).Value;
+        Part made = Fillet(cut, [longest], 10).Value;
         Assert.True(made.IsValid);
         Assert.Equal(cut.Volume - taken, made.Volume, 1e-6 * made.Volume);
-        Assert.Equal(made.Volume, Fillet(cut, longest, 10 - 1e-9).Value.Volume, 1e-9);
+        Assert.Equal(made.Volume, Fillet(cut, [longest], 10 - 1e-9).Value.Volume, 1e-9);
 
         // MaxFillet gives the limit, which builds, where it gave the width less twice the shape's tolerance (decision 2047)
         SizeBound limit = cut.Shape.FilletRadiusBound([longest]).Value!.Value;
         Assert.Equal(10, limit.Value);
         Assert.Equal(1e-7, limit.Tolerance, 1e-20);
         Assert.Equal(10, cut.FindMaximumFilletRadius([longest]).Value);
-        Assert.True(Fillet(cut, longest, limit.SafeMaximum).IsSuccess);
+        Assert.True(Fillet(cut, [longest], limit.SafeMaximum).IsSuccess);
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public class FilletLimitTests
     {
         var box = new Box(10, 10, 10);
         Edge edge = At(box, 5, 5, 0);
-        Part made = Fillet(box, edge, 10).Value;
+        Part made = Fillet(box, [edge], 10).Value;
         var history = made.History!.ToHistory();
         Assert.Single(history.Generated(edge));
         Assert.True(history.IsRemoved(edge));

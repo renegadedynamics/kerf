@@ -127,7 +127,7 @@ public class DxfTests
         IShape shape = Cases[name]();
         foreach (DxfVersion version in new[] { DxfVersion.R2013, DxfVersion.R12 })
         {
-            var read = Read(new ExportDxf(version).WithShape(shape));
+            var read = Read(new ExportDxf(new DxfWriteOptions { Version = version }).WithShape(shape));
             var edges = shape.Edges().ToList();
             var entities = read.Entities.Where(e => e.Type is not ("VERTEX" or "SEQEND")).ToList();
             Assert.Equal(edges.Count, entities.Count);
@@ -149,7 +149,7 @@ public class DxfTests
     {
         foreach ((string name, LengthUnit unit) in new[] { ("layers_mm", LengthUnit.Millimeter), ("layers_inch", LengthUnit.Inch) })
         {
-            var exporter = new ExportDxf(unit: unit, color: ColorIndex.Blue, lineWeight: 0.5, lineType: LineType.Center)
+            var exporter = new ExportDxf(new DxfWriteOptions { Unit = unit, DefaultLayer = new DxfLayer("0", ColorIndex.Blue, 0.5, LineType.Center) })
                 .WithLayer("hidden", ColorIndex.Gray, 0.18, LineType.Hidden)
                 .WithLayer("iso", ColorIndex.Red, lineType: LineType.IsoDashDot)
                 .WithLayer("plain")
@@ -225,7 +225,7 @@ public class DxfTests
         Assert.NotEmpty(drawing.Edges);
         foreach (DxfVersion version in new[] { DxfVersion.R2013, DxfVersion.R12 })
         {
-            var read = Read(new ExportDxf(version).WithDrawing(drawing));
+            var read = Read(new ExportDxf(new DxfWriteOptions { Version = version }).WithDrawing(drawing));
             var entities = read.Entities.Where(e => e.Type is not ("VERTEX" or "SEQEND")).ToList();
             Assert.Equal(drawing.Edges.Length, entities.Count);
             Assert.Equal(drawing.Visible.Count(), entities.Count(e => e.Layer == "visible"));
@@ -246,7 +246,7 @@ public class DxfTests
     }
 
     // The guide's example (section 8, "DXF")
-    private static ExportDxf GuidePlate() => new ExportDxf(unit: LengthUnit.Millimeter)
+    private static ExportDxf GuidePlate() => new ExportDxf(new DxfWriteOptions { Unit = LengthUnit.Millimeter })
         .WithLayer("cut", ColorIndex.Red)
         .WithLayer("engrave", ColorIndex.Blue, lineWeight: 0.25)
         .WithShape(new Rectangle(50, 20) - new Circle(4), "cut")
@@ -291,7 +291,7 @@ public class DxfTests
             {
                 foreach (IShape shape in curves)
                 {
-                    var read = Read(new ExportDxf(version, tolerance: tolerance).WithShape(shape));
+                    var read = Read(new ExportDxf(new DxfWriteOptions { Version = version, Tolerance = tolerance }).WithShape(shape));
                     Item entity = Assert.Single(read.Entities, e => e.Type is not ("VERTEX" or "SEQEND"));
                     Assert.Equal(version == DxfVersion.R12 ? "POLYLINE" : "LWPOLYLINE", entity.Type);
                     Edge edge = shape.Edges().Single();
@@ -339,13 +339,13 @@ public class DxfTests
     [InlineData(LengthUnit.Foot, 2, 0, 0.1 / 12)]
     public void UnitsAreInTheHeaderAndScaleTheLineTypes(LengthUnit unit, int insunits, int measurement, double scale)
     {
-        var read = Read(new ExportDxf(unit: unit, lineType: LineType.Hidden).WithShape(new Circle(2)));
+        var read = Read(new ExportDxf(new DxfWriteOptions { Unit = unit, DefaultLayer = new DxfLayer("0", null, null, LineType.Hidden) }).WithShape(new Circle(2)));
         Assert.Equal(insunits, (int)read.Header["$INSUNITS"].Number(70));
         Assert.Equal(measurement, (int)read.Header["$MEASUREMENT"].Number(70));
         Item hidden = read.TableRecords("LTYPE").Single(t => t.Text(2) == "HIDDEN");
         Assert.Equal(3.75 * scale, hidden.Number(40), 1e-12);
         Assert.Equal([2.5 * scale, -1.25 * scale], hidden.Numbers(49));
-        Assert.Throws<ArgumentException>(() => new ExportDxf(unit: (LengthUnit)999));
+        Assert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { Unit = (LengthUnit)999 }));
     }
 
     [Fact]
@@ -355,7 +355,7 @@ public class DxfTests
         Near(new Point2D(-7, -2), read.Header["$EXTMIN"].Point(10));
         Near(new Point2D(14, 23), read.Header["$EXTMAX"].Point(10));
         Assert.Equal("AC1027", read.Header["$ACADVER"].Text(1));
-        var r12 = DxfTestReader.Read(new ExportDxf(DxfVersion.R12).WithShape(new Circle(2)).WriteToString());
+        var r12 = DxfTestReader.Read(new ExportDxf(new DxfWriteOptions { Version = DxfVersion.R12 }).WithShape(new Circle(2)).WriteToString());
         Assert.Equal("AC1009", r12.Header["$ACADVER"].Text(1));
         Assert.True(r12.IsR12);
     }
@@ -365,7 +365,7 @@ public class DxfTests
     {
         foreach (DxfVersion version in new[] { DxfVersion.R2013, DxfVersion.R12 })
         {
-            var read = DxfTestReader.Read(new ExportDxf(version).WriteToString());
+            var read = DxfTestReader.Read(new ExportDxf(new DxfWriteOptions { Version = version }).WriteToString());
             Assert.Empty(read.Entities);
             Assert.Equal("0", Assert.Single(read.TableRecords("LAYER")).Text(2));
         }
@@ -505,23 +505,23 @@ public class DxfTests
         Assert.Equal("Cut", Read(exporter.WithShape(new Circle(1), "cut")).Entities.Single().Layer);
         Assert.Equal("0", Read(exporter.WithShape(new Circle(1))).Entities.Single().Layer);
         Assert.Equal("Gravür", Read(new ExportDxf().WithLayer("Gravür").WithShape(new Circle(1), "Gravür")).Entities.Single().Layer);
-        Assert.Throws<ArgumentException>(() => new ExportDxf(DxfVersion.R12).WithLayer("Gravür"));
+        Assert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { Version = DxfVersion.R12 }).WithLayer("Gravür"));
     }
 
     [Fact]
     public void LineWeightsAreDxfsStandardOnes()
     {
         Assert.Equal(25, (int)Read(new ExportDxf().WithLayer("a", lineWeight: 0.25)).LayerNamed("a")!.Number(370));
-        Assert.Equal(211, (int)Read(new ExportDxf(lineWeight: 2.11)).LayerNamed("0")!.Number(370));
+        Assert.Equal(211, (int)Read(new ExportDxf(new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, 2.11, null) })).LayerNamed("0")!.Number(370));
         Assert.Throws<ArgumentException>(() => new ExportDxf().WithLayer("a", lineWeight: 0.27));
-        Assert.Throws<ArgumentException>(() => new ExportDxf(lineWeight: -1));
-        Assert.Throws<ArgumentException>(() => new ExportDxf(tolerance: 0));
+        Assert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, -1, null) }));
+        Assert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { Tolerance = 0 }));
     }
 
     [Fact]
     public void LineTypesAreDefinedOnceEach()
     {
-        var read = Read(new ExportDxf(lineType: LineType.Hidden).WithLayer("a", lineType: LineType.Hidden).WithLayer("b", lineType: LineType.IsoDot));
+        var read = Read(new ExportDxf(new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, null, LineType.Hidden) }).WithLayer("a", lineType: LineType.Hidden).WithLayer("b", lineType: LineType.IsoDot));
         Assert.Equal(["ByBlock", "ByLayer", "Continuous", "HIDDEN", "ACAD_ISO07W100"], read.TableRecords("LTYPE").Select(t => t.Text(2)));
         foreach (LineType type in Enum.GetValues<LineType>())
         {
@@ -544,13 +544,13 @@ public class DxfTests
         {
             string suffix = version == DxfVersion.R12 ? "_r12" : "";
             foreach ((string name, Func<LineDrawing> drawing) in Drawings())
-                Assert.True(new ExportDxf(version).WithDrawing(drawing()).Write(Path.Combine(folder, name + suffix + ".dxf")).IsSuccess);
+                Assert.True(new ExportDxf(new DxfWriteOptions { Version = version }).WithDrawing(drawing()).Write(Path.Combine(folder, name + suffix + ".dxf")).IsSuccess);
             foreach ((string name, Func<IShape> shape) in Cases)
-                Assert.True(new ExportDxf(version).WithShape(shape()).Write(Path.Combine(folder, name + suffix + ".dxf")).IsSuccess);
-            var all = Enum.GetValues<LineType>().Aggregate(new ExportDxf(version, LengthUnit.Inch),
+                Assert.True(new ExportDxf(new DxfWriteOptions { Version = version }).WithShape(shape()).Write(Path.Combine(folder, name + suffix + ".dxf")).IsSuccess);
+            var all = Enum.GetValues<LineType>().Aggregate(new ExportDxf(new DxfWriteOptions { Version = version, Unit = LengthUnit.Inch }),
                 (e, t) => e.WithLayer(t.ToString(), ColorIndex.Green, 0.5, t).WithShape(Placement.Translation((int)t * 3, 0) * new Circle(1), t.ToString()));
             Assert.True(all.Write(Path.Combine(folder, "line_types" + suffix + ".dxf")).IsSuccess);
-            var others = new ExportDxf(version)
+            var others = new ExportDxf(new DxfWriteOptions { Version = version })
                 .WithShape(global::Kerf.Construction.ShapeFactory.Arc(new Parabola3D(Frame3D.XY, 2), Angle.FromDegrees(-40).Radians, Angle.FromDegrees(60).Radians).Value)
                 .WithShape(global::Kerf.Construction.ShapeFactory.Arc(new Hyperbola3D(Frame3D.XY, 3, 2), Angle.FromDegrees(-30).Radians, Angle.FromDegrees(40).Radians).Value)
                 .WithShape(new OffsetCurve3DEdge().Make())
@@ -564,14 +564,14 @@ public class DxfTests
             foreach (TextOutput text in new[] { TextOutput.Outlines, TextOutput.Text })
             {
                 string mode = text == TextOutput.Text ? "_text" : "_outlines";
-                Assert.True(new ExportDxf(version, textOutput: text).WithDrawing(DxfNotesTests.Annotated()).Write(Path.Combine(folder, "notes" + mode + suffix + ".dxf")).IsSuccess);
-                Assert.True(new ExportDxf(version, textOutput: text).WithDrawing(sheet).Write(Path.Combine(folder, "sheet" + mode + suffix + ".dxf")).IsSuccess);
+                Assert.True(new ExportDxf(new DxfWriteOptions { Version = version, TextOutput = text }).WithDrawing(DxfNotesTests.Annotated()).Write(Path.Combine(folder, "notes" + mode + suffix + ".dxf")).IsSuccess);
+                Assert.True(new ExportDxf(new DxfWriteOptions { Version = version, TextOutput = text }).WithDrawing(sheet).Write(Path.Combine(folder, "sheet" + mode + suffix + ".dxf")).IsSuccess);
             }
             // Outlines as contours alone, unfilled (unit 13N; the same as the filled ones in R12)
             if (version == DxfVersion.R2013)
-                Assert.True(new ExportDxf(version, fillOutlines: false).WithDrawing(sheet).Write(Path.Combine(folder, "sheet_contours.dxf")).IsSuccess);
-            Assert.True(new ExportDxf(version).WriteToString().Length > 0);
-            Assert.True(new ExportDxf(version).Write(Path.Combine(folder, "empty" + suffix + ".dxf")).IsSuccess);
+                Assert.True(new ExportDxf(new DxfWriteOptions { Version = version, FillOutlines = false }).WithDrawing(sheet).Write(Path.Combine(folder, "sheet_contours.dxf")).IsSuccess);
+            Assert.True(new ExportDxf(new DxfWriteOptions { Version = version }).WriteToString().Length > 0);
+            Assert.True(new ExportDxf(new DxfWriteOptions { Version = version }).Write(Path.Combine(folder, "empty" + suffix + ".dxf")).IsSuccess);
         }
     }
 
@@ -721,5 +721,30 @@ public class DxfTests
         double dx = b.X - a.X, dy = b.Y - a.Y, l2 = dx * dx + dy * dy;
         double t = l2 > 0 ? Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / l2, 0, 1) : 0;
         return p.DistanceTo(new Point2D(a.X + t * dx, a.Y + t * dy));
+    }
+
+    // OPS-A (decision 66008): the exporter's settings are a DxfWriteOptions, each checked as it is set
+
+    [Fact]
+    public void The_write_options_are_checked_as_they_are_set_and_the_defaults_write_as_before()
+    {
+        var circle = new Circle(2);
+        Assert.Equal(new ExportDxf().WithShape(circle).WriteToString(), new ExportDxf(DxfWriteOptions.Default).WithShape(circle).WriteToString());
+        Assert.Equal(new ExportDxf().WithShape(circle).WriteToString(), new ExportDxf(new DxfWriteOptions()).WithShape(circle).WriteToString());
+        // A file's default layer is "0" whatever it's called here, so another name is refused rather than ignored
+        var named = Assert.Throws<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("cut", ColorIndex.Red, null, null) });
+        Assert.Equal("DefaultLayer", named.ParamName);
+        Assert.Throws<ArgumentNullException>(() => new DxfWriteOptions { DefaultLayer = null! });
+        // Each of the layer's refusals names the option, never a parameter of the code underneath (OPS-A review, N7)
+        Assert.Equal("DefaultLayer", Assert.Throws<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("0", (ColorIndex)999, null, null) }).ParamName);
+        Assert.Equal("DefaultLayer", Assert.ThrowsAny<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, 0.33, null) }).ParamName);
+        Assert.Equal("DefaultLayer", Assert.ThrowsAny<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, null, (LineType)999) }).ParamName);
+        Assert.Throws<ArgumentException>(() => new DxfWriteOptions { Version = (DxfVersion)5 });
+        Assert.Throws<ArgumentException>(() => new DxfWriteOptions { Tolerance = 0 });
+        Assert.Throws<ArgumentException>(() => new DxfWriteOptions { Tolerance = double.NaN });
+        Assert.Throws<ArgumentException>(() => new DxfWriteOptions { Tolerance = double.PositiveInfinity });
+        // The default layer's settings reach the file's layer "0"
+        var layer = new DxfWriteOptions { DefaultLayer = new DxfLayer("0", ColorIndex.Blue, 0.5, LineType.Center) };
+        Assert.Equal(new DxfLayer("0", ColorIndex.Blue, 0.5, LineType.Center), new ExportDxf(layer).Layers[0]);
     }
 }

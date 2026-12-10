@@ -131,7 +131,7 @@ public class CurveObjectTests
     public void EllipticalCenterArc()
     {
         var e1 = new EllipticalCenterArc(new Point3D(0, 0, 0), 10, 5, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(180));
-        var bbox = e1.Bounds();
+        var bbox = e1.Bounds().Value;
         Assert.True(bbox.Minimum.X >= -10);
         Assert.True(bbox.Minimum.Y >= 0);
         Assert.True(bbox.Maximum.X <= 10);
@@ -190,7 +190,7 @@ public class CurveObjectTests
         // General conic section equation: (1+K)x^2-2Rx+y^2=0; parabola (K = -1) => -2Rx+y^2=0
         const double C = 1, R = 1 / C, focalLength = R / 2;
         var e1 = new ParabolicCenterArc(new Point3D(0, 0, 0), focalLength, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(90), rotation: Angle.FromDegrees(0));
-        var bbox = e1.Bounds();
+        var bbox = e1.Bounds().Value;
         Assert.True(bbox.Minimum.X >= -10);
         Assert.True(bbox.Minimum.Y >= 0);
         Assert.True(bbox.Maximum.X <= 10);
@@ -268,7 +268,7 @@ public class CurveObjectTests
         const double C = 1, R = 1 / C, K = -2;
         double a = R / (-K - 1), b = R / Math.Sqrt(-K - 1);
         var e1 = new HyperbolicCenterArc(new Point3D(0, 0, 0), b, a, Angle.FromDegrees(0), sweepAngle: Angle.FromDegrees(90), rotation: Angle.FromDegrees(0));
-        var bbox = e1.Bounds();
+        var bbox = e1.Bounds().Value;
         Assert.True(bbox.Minimum.X >= -10);
         Assert.True(bbox.Minimum.Y >= 0);
         Assert.True(bbox.Maximum.X <= 10);
@@ -537,20 +537,20 @@ public class CurveObjectTests
 
         var arc1 = new RadiusArc(p1, p2, r);
         Check.AlmostEqual(2 * r * Math.PI * 0.4, arc1.Length, 6);
-        Check.AlmostEqual(c.Bounds().Maximum.X, arc1.Bounds().Maximum.X);
+        Check.AlmostEqual(c.Bounds().Value.Maximum.X, arc1.Bounds().Value.Maximum.X);
 
         var arc2 = new RadiusArc(p1, p2, r, shortSagitta: false);
         Check.AlmostEqual(2 * r * Math.PI * 0.6, arc2.Length, 6);
-        Check.AlmostEqual(c.Bounds().Minimum.X, arc2.Bounds().Minimum.X);
+        Check.AlmostEqual(c.Bounds().Value.Minimum.X, arc2.Bounds().Value.Minimum.X);
 
         var arc3 = new RadiusArc(p1, p2, -r);
         Check.AlmostEqual(2 * r * Math.PI * 0.4, arc3.Length, 6);
-        Assert.True(arc3.Bounds().Minimum.X > c.Bounds().Minimum.X);
-        Assert.True(arc3.Bounds().Minimum.X < c.Bounds().Maximum.X);
+        Assert.True(arc3.Bounds().Value.Minimum.X > c.Bounds().Value.Minimum.X);
+        Assert.True(arc3.Bounds().Value.Minimum.X < c.Bounds().Value.Maximum.X);
 
         var arc4 = new RadiusArc(p1, p2, -r, shortSagitta: false);
         Check.AlmostEqual(2 * r * Math.PI * 0.6, arc4.Length, 6);
-        Assert.True(arc4.Bounds().Maximum.X > c.Bounds().Maximum.X);
+        Assert.True(arc4.Bounds().Value.Maximum.X > c.Bounds().Value.Maximum.X);
 
         Check.IsShape(arc1);
     }
@@ -579,7 +579,7 @@ public class CurveObjectTests
 
         arc = new CenterArc(new Point3D(-100, 0, 0), 100, Angle.FromDegrees(0), Angle.FromDegrees(360));
         Assert.True(global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([arc]).Value).Value.IsCoplanar(Frame3D.XY));
-        Check.AlmostEqual(new Point3D(0, 100, 0), arc.Bounds().Maximum, 5);
+        Check.AlmostEqual(new Point3D(0, 100, 0), arc.Bounds().Value.Maximum, 5);
         Check.IsShape(arc);
     }
 

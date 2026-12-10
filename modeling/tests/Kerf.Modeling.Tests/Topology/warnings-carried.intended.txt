@@ -1,0 +1,36 @@
+# Unit ERR: the lines the probe gives now that the base did not ("+ "), and the base's it no longer gives ("- "), each
+# with the reason above it.
+# Decision 60006: a box past a zero of a spline's weight isn't known, so Bounds fails saying why, where it gave the enclosure with its warning
+- bounds past a zero weight (sketch)	measurement.box-fallback	The box may be larger than the shape: a face held by a coarser enclosure than asked, the whole space or the face's loose box (a continuation past its knots through a zero of its weight, which no finite box holds).	0
++ bounds past a zero weight (sketch)	measurement.box-unknown	The shape's box isn't known: The box may be larger than the shape: a face held by a coarser enclosure than asked, the whole space or the face's loose box (a continuation past its knots through a zero of its weight, which no finite box holds).	0
+# Decision 60003: the Boolean's own warning, which Failures.Get dropped before (it read no warnings), is the step's now:
+# met twice in each (two of the kernel's attempts), given once, counted (the owner's ruling on review 1's finding 8)
++ cut the thread (operator)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1	x2
++ cut the thread (parts)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1	x2
++ intersect the thread (parts)	boolean.not-splittable-edge	Some edges are very small and have such a small valid range, that they cannot be split	1	x2
+# The owner's ruling on review 1's finding 8: a warning a step meets more than once (the same code, words, ids and values),
+# as the kernel's attempts at a Boolean each say theirs, is given once, counted, naming every sub-shape any of them named
+- cut the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (operator)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (operator)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (operator)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- cut the thread (operator)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- intersect the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- intersect the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- intersect the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
+- intersect the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	1
++ cut the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	2	x4
++ cut the thread (operator)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	2	x4
++ intersect the thread (parts)	boolean.acquired-self-intersection	Some sub-shapes of some of the argument become connected through other shapes and the argument became self-interfered	2	x4
+- common of the lofts (parts)	boolean.face-builder-unused-edges	Some of the edges passed to the Face Builder algorithm have not been classified and not used for faces creation	1
+- common of the lofts (parts)	boolean.face-builder-unused-edges	Some of the edges passed to the Face Builder algorithm have not been classified and not used for faces creation	1
++ common of the lofts (parts)	boolean.face-builder-unused-edges	Some of the edges passed to the Face Builder algorithm have not been classified and not used for faces creation	2	x2
+# Decision 62105 (FOLDPROOF, merged): by arc length throughout, the first try's warnings are the loft's only where it is kept,
+# so each loft warns once, the fallbacks with why (and fell-back 1); scenarios new with the merge, so not in the base; the
+# loft's part carries them (it carried none of them before the merge: Failures.Carried now carries a LoftedPart's part)
++ loft Ds among ellipses evenly (falls back)	modeling.loft-pairing-approximate	In face 4, sections 3 and 4 are paired up to 21.744 % of the face's width from equal arc length, past 1E-05: the loft with their curves made to run evenly together couldn't be proved free of folds and crossings, so it is built with its curves as made. Connectors place points exactly where they matter.	0
++ loft a D to an ellipse evenly (kept)	modeling.loft-pairing-approximate	In face 1, sections 1 and 2 are paired up to 10.704 % of the face's width from equal arc length, past 1E-05: their exact curves couldn't be made to run evenly together there. Connectors place points exactly where they matter.	0
++ loft five ellipses evenly (falls back)	modeling.loft-pairing-approximate	In face 4, sections 4 and 5 are paired up to 16.249 % of the face's width from equal arc length, past 1E-05: the loft with their curves made to run evenly together couldn't be proved free of folds and crossings, so it is built with its curves as made. Connectors place points exactly where they matter.	0

@@ -2980,7 +2980,7 @@ internal partial class PaveFiller
                         AlgoTools3D.GetNormalToSurface(s, u, v, ref dn[n]);
                     }
                     //
-                    scPr = dn[0] * dn[1];
+                    scPr = dn[0].Dot(dn[1]);
                     if (scPr < 0.0)
                     {
                         scPr = -scPr;

@@ -266,21 +266,19 @@ Kerf.Construction.WedgeOptions.TopMaximum			member	was Kerf.Construction.WedgeOp
 Kerf.Construction.WedgeOptions.TopMinimum			member	was Kerf.Construction.WedgeOptions.TopMin
 Kerf.Diagnostic			type	
 Kerf.Diagnostic.Code			member	
+Kerf.Diagnostic.Count			member	ERR: new (decision 60002)
 Kerf.Diagnostic.Equals			member	to fill
 Kerf.Diagnostic.Error			member	
-Kerf.Diagnostic.FromException			member	
 Kerf.Diagnostic.GetHashCode			member	to fill
 Kerf.Diagnostic.Ids			member	
 Kerf.Diagnostic.IsError			member	
-Kerf.Diagnostic.IsKernelArgumentError			member	
-Kerf.Diagnostic.IsKernelBug			member	
-Kerf.Diagnostic.IsKernelFailure			member	
 Kerf.Diagnostic.Message			member	
 Kerf.Diagnostic.Severity			member	
 Kerf.Diagnostic.ToString			member	to fill
 Kerf.Diagnostic.TryGetValue			member	
 Kerf.Diagnostic.Values			member	
 Kerf.Diagnostic.Warning			member	
+Kerf.Diagnostic.Whose			member	ERR: new (decision 60005)
 Kerf.Diagnostic.WithIds			member	
 Kerf.Diagnostic.WithValue			member	
 Kerf.DiagnosticCode			type	
@@ -724,9 +722,10 @@ Kerf.Exchange.StepWriteOptions.CleanDuplicates		clean_duplicates	member	b123d de
 Kerf.Exchange.StepWriteOptions.Default		default	member	b123d derived (verify); was Kerf.Modeling.StepExportOptions.Default
 Kerf.Exchange.StepWriteOptions.Equals			member	to fill
 Kerf.Exchange.StepWriteOptions.FileUnit			member	
+Kerf.Exchange.StepWriteOptions.FixedTimestamp			member	OPS-B: new, the default time stamp (decision 67004)
 Kerf.Exchange.StepWriteOptions.GetHashCode			member	to fill
 Kerf.Exchange.StepWriteOptions.Schema			member	
-Kerf.Exchange.StepWriteOptions.Timestamp		timestamp	member	b123d derived (verify); was Kerf.Modeling.StepExportOptions.Timestamp
+Kerf.Exchange.StepWriteOptions.Timestamp		timestamp	member	b123d derived (verify); was Kerf.Modeling.StepExportOptions.Timestamp; OPS-B: non-null, FixedTimestamp by default (decision 67004)
 Kerf.Exchange.StepWriteOptions.ToString			member	to fill
 Kerf.Exchange.StepWriteOptions.Uncertainty			member	was Kerf.Exchange.StepWriteOptions.Precision
 Kerf.Exchange.StepWriteOptions.Unit		unit	member	b123d derived (verify); was Kerf.Modeling.StepExportOptions.Unit
@@ -810,17 +809,19 @@ Kerf.Fillets.ChamferOptions.Equals			member	to fill
 Kerf.Fillets.ChamferOptions.GetHashCode			member	to fill
 Kerf.Fillets.ChamferOptions.Mode			member	
 Kerf.Fillets.ChamferOptions.TightCorners		tight_corners	member	b123d derived (verify); was Kerf.Modeling.Operations.ChamferOptions.TightCorners
-Kerf.Fillets.ChamferOptions.Timeout			member	was Kerf.Fillets.ChamferOptions.TimeLimit
+Kerf.Fillets.ChamferOptions.Timeout			member	was Kerf.Fillets.ChamferOptions.TimeLimit; OPS-B: no limit by default (decision 67003)
 Kerf.Fillets.ChamferOptions.ToString			member	to fill
 Kerf.Fillets.EdgeChamfer			type	was Kerf.Fillets.ChamferSpec (rename spec)
 Kerf.Fillets.EdgeChamfer.Angle			member	was Kerf.Fillets.ChamferSpec.Angle
-Kerf.Fillets.EdgeChamfer.Deconstruct			member	to fill
 Kerf.Fillets.EdgeChamfer.Distance			member	was Kerf.Fillets.ChamferSpec.Distance
+Kerf.Fillets.EdgeChamfer.DistanceAngle			member	OPS-A: new, a factory in place of the constructor (decision 66001)
+Kerf.Fillets.EdgeChamfer.Distances			member	OPS-A: new, a factory in place of the constructor (decision 66001)
 Kerf.Fillets.EdgeChamfer.Edge			member	was Kerf.Fillets.ChamferSpec.Edge
 Kerf.Fillets.EdgeChamfer.Equals			member	to fill
 Kerf.Fillets.EdgeChamfer.GetHashCode			member	to fill
 Kerf.Fillets.EdgeChamfer.ReferenceFace			member	was Kerf.Fillets.ChamferSpec.ReferenceFace
 Kerf.Fillets.EdgeChamfer.SecondDistance			member	was Kerf.Fillets.ChamferSpec.Distance2
+Kerf.Fillets.EdgeChamfer.Symmetric			member	OPS-A: new, a factory in place of the constructor (decision 66001)
 Kerf.Fillets.EdgeChamfer.ToString			member	to fill
 Kerf.Fillets.EdgeFillet			type	was Kerf.Fillets.FilletSpec (rename spec)
 Kerf.Fillets.EdgeFillet.Deconstruct			member	to fill
@@ -1599,9 +1600,9 @@ Kerf.Geometry.CylindricalSurface.WithCylinder			member
 Kerf.Geometry.CylindricalSurface.WithRadius			member	
 Kerf.Geometry.Direction2D	gp_Dir2d		type	
 Kerf.Geometry.Direction2D.AngleTo	gp_Dir2d::Angle		member	
-Kerf.Geometry.Direction2D.Cross			member	was Kerf.Geometry.Direction2D.Crossed
+Kerf.Geometry.Direction2D.Cross			member	was Kerf.Geometry.Direction2D.Crossed; OPS-B: was operator ^ (decision 67001)
 Kerf.Geometry.Direction2D.Deconstruct			member	to fill
-Kerf.Geometry.Direction2D.Dot			member	
+Kerf.Geometry.Direction2D.Dot			member	OPS-B: was operator * of two directions (decision 67001)
 Kerf.Geometry.Direction2D.Equals			member	to fill
 Kerf.Geometry.Direction2D.GetHashCode			member	to fill
 Kerf.Geometry.Direction2D.IsNear	gp_Dir2d::IsEqual		member	NEAR: was IsEqual (decision 53001)
@@ -1622,10 +1623,10 @@ Kerf.Geometry.Direction2D.X	gp_Dir2d::X		member
 Kerf.Geometry.Direction2D.Y	gp_Dir2d::Y		member	
 Kerf.Geometry.Direction3D	gp_Dir		type	
 Kerf.Geometry.Direction3D.AngleTo	gp_Dir::Angle		member	
-Kerf.Geometry.Direction3D.Cross			member	was Kerf.Geometry.Direction3D.Crossed
+Kerf.Geometry.Direction3D.Cross			member	was Kerf.Geometry.Direction3D.Crossed; OPS-B: was operator ^ (decision 67001)
 Kerf.Geometry.Direction3D.CrossOfCross			member	was Kerf.Geometry.Direction3D.CrossCrossed
 Kerf.Geometry.Direction3D.Deconstruct			member	to fill
-Kerf.Geometry.Direction3D.Dot			member	
+Kerf.Geometry.Direction3D.Dot			member	OPS-B: was operator * of two directions (decision 67001)
 Kerf.Geometry.Direction3D.Equals			member	to fill
 Kerf.Geometry.Direction3D.GetHashCode			member	to fill
 Kerf.Geometry.Direction3D.IsNear	gp_Dir::IsEqual		member	NEAR: was IsEqual (decision 53001)
@@ -2675,7 +2676,7 @@ Kerf.Geometry.Transform3D.MoveBetween			member	was Kerf.Geometry.Transform3D.Dis
 Kerf.Geometry.Transform3D.Multiplied			member	
 Kerf.Geometry.Transform3D.Power			member	was Kerf.Geometry.Transform3D.Powered
 Kerf.Geometry.Transform3D.PreMultiplied			member	
-Kerf.Geometry.Transform3D.Rotation			member	
+Kerf.Geometry.Transform3D.Rotation			member	OPS-B: also from one direction to another (decision 67002)
 Kerf.Geometry.Transform3D.RotationPart	gp_Trsf::HVectorialPart		member	
 Kerf.Geometry.Transform3D.Scale			member	
 Kerf.Geometry.Transform3D.ScaleFactor	gp_Trsf::ScaleFactor		member	
@@ -2749,12 +2750,12 @@ Kerf.Geometry.TrimmedSurface.WithTrim			member
 Kerf.Geometry.Vector2D	gp_Vec2d		type	
 Kerf.Geometry.Vector2D.Added			member	
 Kerf.Geometry.Vector2D.AngleTo	gp_Vec2d::Angle		member	
-Kerf.Geometry.Vector2D.Cross			member	was Kerf.Geometry.Vector2D.Crossed
+Kerf.Geometry.Vector2D.Cross			member	was Kerf.Geometry.Vector2D.Crossed; OPS-B: was operator ^ (decision 67001)
 Kerf.Geometry.Vector2D.CrossMagnitude			member	
 Kerf.Geometry.Vector2D.CrossMagnitudeSquared			member	was Kerf.Geometry.Vector2D.CrossSquareMagnitude
 Kerf.Geometry.Vector2D.Deconstruct			member	to fill
 Kerf.Geometry.Vector2D.Divided			member	
-Kerf.Geometry.Vector2D.Dot			member	
+Kerf.Geometry.Vector2D.Dot			member	OPS-B: was operator * of two vectors (decision 67001)
 Kerf.Geometry.Vector2D.Equals			member	to fill
 Kerf.Geometry.Vector2D.GetHashCode			member	to fill
 Kerf.Geometry.Vector2D.IsNear			member	NEAR: new, the length of the difference (decision 53001); OCCT's IsEqual is internal
@@ -2785,13 +2786,13 @@ Kerf.Geometry.Vector2D.Zero			member
 Kerf.Geometry.Vector3D	gp_Vec		type	
 Kerf.Geometry.Vector3D.Added			member	
 Kerf.Geometry.Vector3D.AngleTo	gp_Vec::Angle		member	
-Kerf.Geometry.Vector3D.Cross			member	was Kerf.Geometry.Vector3D.Crossed
+Kerf.Geometry.Vector3D.Cross			member	was Kerf.Geometry.Vector3D.Crossed; OPS-B: was operator ^ (decision 67001)
 Kerf.Geometry.Vector3D.CrossMagnitude			member	
 Kerf.Geometry.Vector3D.CrossMagnitudeSquared			member	was Kerf.Geometry.Vector3D.CrossSquareMagnitude
 Kerf.Geometry.Vector3D.CrossOfCross			member	was Kerf.Geometry.Vector3D.CrossCrossed
 Kerf.Geometry.Vector3D.Deconstruct			member	to fill
 Kerf.Geometry.Vector3D.Divided			member	
-Kerf.Geometry.Vector3D.Dot			member	
+Kerf.Geometry.Vector3D.Dot			member	OPS-B: was operator * of two vectors (decision 67001)
 Kerf.Geometry.Vector3D.Equals			member	to fill
 Kerf.Geometry.Vector3D.GetHashCode			member	to fill
 Kerf.Geometry.Vector3D.IsNear			member	NEAR: new, the length of the difference (decision 53001); OCCT's IsEqual is internal
@@ -3333,8 +3334,15 @@ Kerf.Modeling.Curve.Subtract		subtract	member	b123d derived (verify)
 Kerf.Modeling.Curve.TangentAt		tangent_at	member	b123d derived (verify)
 Kerf.Modeling.Curve.Wires		wires	member	b123d derived (verify)
 Kerf.Modeling.CurveExtent		Shape	type	name-map.md; was Kerf.Modeling.CurveLimit (rename spec)
-Kerf.Modeling.CurveExtent.Target		target	member	b123d derived (verify); was Kerf.Modeling.CurveLimit.Target
+Kerf.Modeling.CurveExtent.Kind			member	OPS-A (66010): which kind of value the extent holds; replaces reading Target
 Kerf.Modeling.CurveExtent.ToString			member	to fill
+Kerf.Modeling.CurveExtent.TryGet			member	OPS-A (66010): the value as one kind; replaces reading Target
+Kerf.Modeling.CurveExtentKind			enum	OPS-A (66010): the kinds of CurveExtent
+Kerf.Modeling.CurveExtentKind.Axis			enum-member	OPS-A (66010)
+Kerf.Modeling.CurveExtentKind.Frame			enum-member	OPS-A (66010)
+Kerf.Modeling.CurveExtentKind.Placement			enum-member	OPS-A (66010)
+Kerf.Modeling.CurveExtentKind.Point			enum-member	OPS-A (66010)
+Kerf.Modeling.CurveExtentKind.Shape			enum-member	OPS-A (66010)
 Kerf.Modeling.CurvePosition			type	
 Kerf.Modeling.CurvePosition.Equals			member	to fill
 Kerf.Modeling.CurvePosition.GetHashCode			member	to fill
@@ -3366,6 +3374,17 @@ Kerf.Modeling.DxfLayer.ToString			member	to fill
 Kerf.Modeling.DxfVersion			enum	
 Kerf.Modeling.DxfVersion.R12		r12	enum-member	b123d derived (verify)
 Kerf.Modeling.DxfVersion.R2013		r2013	enum-member	b123d derived (verify)
+Kerf.Modeling.DxfWriteOptions			type	OPS-A (66008): ExportDxf's settings, was its constructor's parameters
+Kerf.Modeling.DxfWriteOptions.Default			member	OPS-A: the defaults
+Kerf.Modeling.DxfWriteOptions.DefaultLayer			member	OPS-A (66008): was ExportDxf(defaultColor, lineWeight, lineType); named "0" only
+Kerf.Modeling.DxfWriteOptions.Equals			member	OPS-A: record member
+Kerf.Modeling.DxfWriteOptions.FillOutlines		fill_outlines	member	OPS-A (66008): was ExportDxf(fillOutlines)
+Kerf.Modeling.DxfWriteOptions.GetHashCode			member	OPS-A: record member
+Kerf.Modeling.DxfWriteOptions.TextOutput			member	OPS-A (66008): was ExportDxf(textOutput)
+Kerf.Modeling.DxfWriteOptions.ToString			member	OPS-A: record member
+Kerf.Modeling.DxfWriteOptions.Tolerance			member	OPS-A (66008): was ExportDxf(tolerance)
+Kerf.Modeling.DxfWriteOptions.Unit		unit	member	OPS-A (66008): was ExportDxf(unit)
+Kerf.Modeling.DxfWriteOptions.Version		version	member	OPS-A (66008): was ExportDxf(version)
 Kerf.Modeling.EdgeExtensions			type	
 Kerf.Modeling.EdgeExtensions.AsCurve		as_curve	member	b123d derived (verify)
 Kerf.Modeling.EdgeExtensions.Close		close	member	b123d derived (verify)
@@ -3430,9 +3449,7 @@ Kerf.Modeling.Exporters3D.ExportThreeMf		Mesher	member	b123d name-map.md; was Ke
 Kerf.Modeling.Exporters3D.ExportThreeMfAsync		export3mf_async	member	b123d derived (verify); was Kerf.Modeling.Exporters3D.Export3mfAsync
 Kerf.Modeling.FaceExtensions			type	
 Kerf.Modeling.FaceExtensions.AsSurface		as_surface	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.Chamfer2D		chamfer2_d	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.DerivativeAt		derivative_at	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.Fillet2D		fillet2_d	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.InnerWires		inner_wires	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.IsCoplanar		is_coplanar	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.IsInside		is_inside	member	b123d derived (verify)
@@ -3448,10 +3465,10 @@ Kerf.Modeling.FaceExtensions.get_AxesOfSymmetry		axes_of_symmetry	member	b123d d
 Kerf.Modeling.FaceExtensions.get_AxisOfRotation		axis_of_rotation	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_CenterPlacement		center_location	member	R2: was FaceExtensions.get_CenterLocation; b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_Convexity		convexity	member	b123d name-map.md
-Kerf.Modeling.FaceExtensions.get_Geometry		geometry	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_IsCircularConcave		is_circular_concave	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_IsCircularConvex		is_circular_convex	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_Length		LENGTH	member	b123d name-map.md
+Kerf.Modeling.FaceExtensions.get_PolygonKind		geometry	member	OPS-A (66010): was Kerf.Modeling.FaceExtensions.get_Geometry, a string
 Kerf.Modeling.FaceExtensions.get_Radii		radii	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_Radius		radius	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_Seams		seams	member	b123d derived (verify)
@@ -3459,6 +3476,11 @@ Kerf.Modeling.FaceExtensions.get_SemiAngle		semi_angle	member	b123d derived (ver
 Kerf.Modeling.FaceExtensions.get_Width		width	member	b123d derived (verify)
 Kerf.Modeling.FilletPolyline			type	
 Kerf.Modeling.FilletPolyline.Make		FilletPolyline	member	decision 52001: the object's own Make; was Operations.MakeFilletPolyline
+Kerf.Modeling.FilletShorthands			type	OPS-A: the objects' fillet and chamfer shorthands (decision 66003)
+Kerf.Modeling.FilletShorthands.Chamfer		chamfer	member	b123d derived (verify); OPS-A: moved from Shape3DExtensions, on objects only
+Kerf.Modeling.FilletShorthands.Chamfer2D		chamfer2_d	member	b123d derived (verify); OPS-A: moved from FaceExtensions/WireExtensions, on Sketch and Curve
+Kerf.Modeling.FilletShorthands.Fillet		fillet	member	b123d name-map.md; OPS-A: moved from Shape3DExtensions, on objects only
+Kerf.Modeling.FilletShorthands.Fillet2D		fillet2_d	member	b123d derived (verify); OPS-A: moved from FaceExtensions/WireExtensions, on Sketch and Curve
 Kerf.Modeling.FrameExtensions			type	R2: was Plane
 Kerf.Modeling.FrameExtensions.At			member	R2: new
 Kerf.Modeling.FrameExtensions.Contains		find_outside_box_2d	member	R2: was Plane.Contains; b123d name-map.md
@@ -3644,6 +3666,7 @@ Kerf.Modeling.LoftEnd.Tangent.Weight		weight	member	b123d derived (verify)
 Kerf.Modeling.LoftEnd.ToString			member	to fill
 Kerf.Modeling.LoftPairing			enum	
 Kerf.Modeling.LoftPairing.ArcLength		arc_length	enum-member	b123d derived (verify)
+Kerf.Modeling.LoftPairing.ArcLengthThroughout			enum-member	new in 0.11.0 (decision 62104)
 Kerf.Modeling.LoftPairing.Parameter		parameter	enum-member	b123d derived (verify)
 Kerf.Modeling.LoftReport			type	
 Kerf.Modeling.LoftReport.Connector			type	
@@ -3698,6 +3721,7 @@ Kerf.Modeling.MeshNode.Color		color	member	b123d derived (verify)
 Kerf.Modeling.MeshNode.Label		label	member	b123d derived (verify)
 Kerf.Modeling.MeshNode.Mesh		mesh	member	b123d derived (verify)
 Kerf.Modeling.MeshNode.Placement		location	member	R2: was MeshNode.Location; b123d derived (verify)
+Kerf.Modeling.MeshNode.Warnings			member	ERR: new (decision 60002)
 Kerf.Modeling.MeshOptionsExtensions			type	to fill
 Kerf.Modeling.MeshOptionsExtensions.For			member	to fill
 Kerf.Modeling.ModelExtrudeOptions			type	was Kerf.Modeling.Operations.ExtrudeOptions (rename spec)
@@ -3751,12 +3775,18 @@ Kerf.Modeling.ModelOffsetOptions.MinEdgeLength		min_edge_length	member	b123d der
 Kerf.Modeling.ModelOffsetOptions.Openings		openings	member	b123d derived (verify); was Kerf.Modeling.Operations.OffsetOptions.Openings
 Kerf.Modeling.ModelOffsetOptions.Side		side	member	b123d derived (verify); was Kerf.Modeling.Operations.OffsetOptions.Side
 Kerf.Modeling.ModelOffsetOptions.ToString			member	to fill
+Kerf.Modeling.ModelRevolveOptions			type	OPS-A (66005): Revolve's settings
+Kerf.Modeling.ModelRevolveOptions.Clean		clean	member	OPS-A (66005): was Revolve(clean)
+Kerf.Modeling.ModelRevolveOptions.Default			member	OPS-A: the defaults
+Kerf.Modeling.ModelRevolveOptions.Equals			member	OPS-A: record member
+Kerf.Modeling.ModelRevolveOptions.GetHashCode			member	OPS-A: record member
+Kerf.Modeling.ModelRevolveOptions.ToString			member	OPS-A: record member
 Kerf.Modeling.ModelShape		fillet	type	name-map.md
 Kerf.Modeling.ModelShape.Color		color	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.Edges		edges	member	b123d name-map.md
 Kerf.Modeling.ModelShape.EdgesDerivedFrom		edges_derived_from	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.EdgesMadeBy		edges_made_by	member	b123d derived (verify)
-Kerf.Modeling.ModelShape.Equals			member	to fill
+Kerf.Modeling.ModelShape.Equals			member	OPS-B: IsSameAndOriented, as the kernel's Shape == (decision 67005)
 Kerf.Modeling.ModelShape.Faces		faces	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.FacesDerivedFrom		faces_derived_from	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.FacesMadeBy		faces_made_by	member	b123d derived (verify)
@@ -3777,18 +3807,20 @@ Kerf.Modeling.ModelShape.Trace		trace	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.Vertices		vertices	member	b123d name-map.md
 Kerf.Modeling.ModelShape.VerticesDerivedFrom		vertices_derived_from	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.VerticesMadeBy		vertices_made_by	member	b123d derived (verify)
+Kerf.Modeling.ModelShape.WarningHistory			member	ERR: new (decision 60002)
+Kerf.Modeling.ModelShape.Warnings			member	ERR: new (decision 60002)
 Kerf.Modeling.ModelShape.Wires		wires	member	b123d derived (verify)
 Kerf.Modeling.ModelShapeOperations			type	
 Kerf.Modeling.ModelShapeOperations.Clean		relocate	member	b123d name-map.md
 Kerf.Modeling.ModelShapeOperations.Fix		clean	member	b123d name-map.md
 Kerf.Modeling.ModelShapeOperations.Located		locate	member	b123d name-map.md
-Kerf.Modeling.ModelShapeOperations.Mirrored		fix	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Mirror
+Kerf.Modeling.ModelShapeOperations.Mirrored		fix	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Mirror; OPS-B: the plane is required; .Mirrored() was Frame3D.XY (decision 67009)
 Kerf.Modeling.ModelShapeOperations.Moved		move	member	b123d name-map.md
 Kerf.Modeling.ModelShapeOperations.Rotated		mirror	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Rotate
-Kerf.Modeling.ModelShapeOperations.Scaled		rotate	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Scale
-Kerf.Modeling.ModelShapeOperations.ToSplines		to_splines	member	b123d derived (verify)
-Kerf.Modeling.ModelShapeOperations.TransformGeometry		transform_geometry	member	b123d derived (verify)
-Kerf.Modeling.ModelShapeOperations.TransformShape		transform_shape	member	b123d derived (verify)
+Kerf.Modeling.ModelShapeOperations.Scaled		rotate	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Scale; OPS-B: one per base kind, returning Part, Sketch, Curve or Assembly (ModelShape on a ModelShape), no longer the class (decision 67006)
+Kerf.Modeling.ModelShapeOperations.ToSplines		to_splines	member	b123d derived (verify); OPS-B: one per base kind, returning Part, Sketch, Curve or Assembly (ModelShape on a ModelShape), no longer the class (decision 67006)
+Kerf.Modeling.ModelShapeOperations.TransformGeometry		transform_geometry	member	b123d derived (verify); OPS-B: one per base kind, returning Part, Sketch, Curve or Assembly (ModelShape on a ModelShape), no longer the class (decision 67006)
+Kerf.Modeling.ModelShapeOperations.TransformShape		transform_shape	member	b123d derived (verify); OPS-B: one per base kind, returning Part, Sketch, Curve or Assembly (ModelShape on a ModelShape), no longer the class (decision 67006)
 Kerf.Modeling.ModelShapeOperations.Translated		scale	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Translate
 Kerf.Modeling.ModelShapeOperations.WithColor		color	member	b123d name-map.md
 Kerf.Modeling.ModelShapeOperations.WithEulerAngles		with_orientation	member	R2: was ModelShapeOperations.WithOrientation; b123d derived (verify)
@@ -3807,6 +3839,21 @@ Kerf.Modeling.ModelSweepOptions.Multisection		multisection	member	b123d derived 
 Kerf.Modeling.ModelSweepOptions.Normal		normal	member	b123d derived (verify); was Kerf.Modeling.Operations.SweepOptions.Normal
 Kerf.Modeling.ModelSweepOptions.ToString			member	to fill
 Kerf.Modeling.ModelSweepOptions.Transition		transition	member	b123d derived (verify); was Kerf.Modeling.Operations.SweepOptions.Transition
+Kerf.Modeling.ModelTextOptions			type	OPS-A (66007): Text's settings, was its constructor's parameters
+Kerf.Modeling.ModelTextOptions.Align		align	member	OPS-A (66007): was Kerf.Modeling.Text.Align
+Kerf.Modeling.ModelTextOptions.Default			member	OPS-A: the defaults
+Kerf.Modeling.ModelTextOptions.Equals			member	OPS-A: record member
+Kerf.Modeling.ModelTextOptions.Font		font	member	OPS-A (66007): was Kerf.Modeling.Text.FontName; Liberation Sans by default
+Kerf.Modeling.ModelTextOptions.FontPath		font_path	member	OPS-A (66007): was Kerf.Modeling.Text.FontPath
+Kerf.Modeling.ModelTextOptions.FontStyle		font_style	member	OPS-A (66007): was Kerf.Modeling.Text.FontStyle
+Kerf.Modeling.ModelTextOptions.GetHashCode			member	OPS-A: record member
+Kerf.Modeling.ModelTextOptions.HorizontalAlignment		text_align	member	OPS-A (66007): was Kerf.Modeling.Text.TextAlign's first
+Kerf.Modeling.ModelTextOptions.Path		text_path	member	OPS-A (66007): was Kerf.Modeling.Text.TextPath
+Kerf.Modeling.ModelTextOptions.PositionOnPath		position_on_path	member	OPS-A (66007): was Kerf.Modeling.Text.PositionOnPath
+Kerf.Modeling.ModelTextOptions.Rotation		rotation	member	OPS-A (66007)
+Kerf.Modeling.ModelTextOptions.SingleLineWidth		single_line_width	member	OPS-A (66007): was Kerf.Modeling.Text.SingleLineWidth
+Kerf.Modeling.ModelTextOptions.ToString			member	OPS-A: record member
+Kerf.Modeling.ModelTextOptions.VerticalAlignment		text_align	member	OPS-A (66007): was Kerf.Modeling.Text.TextAlign's second
 Kerf.Modeling.ModelThickenOptions			type	was Kerf.Modeling.Operations.ThickenOptions (rename spec)
 Kerf.Modeling.ModelThickenOptions.BothDirections		both	member	b123d derived (verify); was Kerf.Modeling.Operations.ThickenOptions.Both
 Kerf.Modeling.ModelThickenOptions.Clean		relocate	member	b123d name-map.md; was Kerf.Modeling.Operations.ThickenOptions.Clean
@@ -3879,8 +3926,6 @@ Kerf.Modeling.ModelingDiagnostics.TaperNotOffset		taper_not_offset	diagnostic	co
 Kerf.Modeling.ModelingDiagnostics.TextFailed		text_failed	diagnostic	code modeling.text-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ThickenFailed		thicken_failed	diagnostic	code modeling.thicken-failed; b123d derived (verify)
 Kerf.Modeling.ModelingException			type	
-Kerf.Modeling.ModelingException.Diagnostics		diagnostics	member	b123d derived (verify)
-Kerf.Modeling.ModelingException.Error		error	member	b123d derived (verify)
 Kerf.Modeling.ModelingException.TryGetInvalid		try_get_invalid	member	b123d derived (verify)
 Kerf.Modeling.NumberDisplay			enum	
 Kerf.Modeling.NumberDisplay.Decimal		decimal	enum-member	b123d derived (verify)
@@ -3970,6 +4015,10 @@ Kerf.Modeling.Polygon			type
 Kerf.Modeling.Polygon.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Polygon.Make		Polygon	member	decision 52001: the object's own Make; was Operations.MakePolygon
 Kerf.Modeling.Polygon.Points		points	member	b123d derived (verify)
+Kerf.Modeling.PolygonKind			enum	OPS-A (66010): Face.PolygonKind's values, were strings
+Kerf.Modeling.PolygonKind.Polygon			enum-member	OPS-A (66010)
+Kerf.Modeling.PolygonKind.Rectangle			enum-member	OPS-A (66010)
+Kerf.Modeling.PolygonKind.Square			enum-member	OPS-A (66010)
 Kerf.Modeling.Polyline		Polyline	type	name-map.md
 Kerf.Modeling.Polyline.Make		Polyline	member	decision 52001: the object's own Make; was Operations.MakePolyline
 Kerf.Modeling.PositionMode			enum	
@@ -4189,9 +4238,7 @@ Kerf.Modeling.Shape2DOperations.Offset		to_align_offset	member	b123d name-map.md
 Kerf.Modeling.Shape2DOperators			type	
 Kerf.Modeling.Shape2DOperators.op_UnaryNegation		op_unary_negation	member	b123d derived (verify)
 Kerf.Modeling.Shape3DExtensions			type	
-Kerf.Modeling.Shape3DExtensions.Chamfer		chamfer	member	b123d derived (verify)
 Kerf.Modeling.Shape3DExtensions.DraftPrism		draft_prism	member	b123d derived (verify)
-Kerf.Modeling.Shape3DExtensions.Fillet		fillet	member	b123d name-map.md
 Kerf.Modeling.Shape3DExtensions.FindIntersectionPoints		find_intersection_points	member	b123d derived (verify)
 Kerf.Modeling.Shape3DExtensions.FindMaximumChamferDistance		max_chamfer	member	b123d derived (verify); was Kerf.Modeling.Shape3DExtensions.MaxChamfer
 Kerf.Modeling.Shape3DExtensions.FindMaximumFilletRadius		max_fillet	member	b123d derived (verify); was Kerf.Modeling.Shape3DExtensions.MaxFillet
@@ -4204,7 +4251,6 @@ Kerf.Modeling.ShapeExtensions.CheckedBounds		checked_bounds	member	b123d derived
 Kerf.Modeling.ShapeExtensions.ClosestPoints		closest_points	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.CombinedCenter		combined_center	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.ConvexityOf		is_interior	member	b123d name-map.md
-Kerf.Modeling.ShapeExtensions.Cut		cut	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.Describe		describe	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.DistanceTo		distance_to	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.DistanceToWithClosestPoints		distance_to_with_closest_points	member	b123d derived (verify)
@@ -4212,8 +4258,6 @@ Kerf.Modeling.ShapeExtensions.Distances		distances	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.Edges		edges	member	b123d name-map.md
 Kerf.Modeling.ShapeExtensions.Faces		faces	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.FacesIntersectedByAxis		faces_intersected_by_axis	member	b123d derived (verify)
-Kerf.Modeling.ShapeExtensions.Fuse		fuse	member	b123d derived (verify)
-Kerf.Modeling.ShapeExtensions.Intersect		intersect	member	b123d name-map.md
 Kerf.Modeling.ShapeExtensions.IsSame		same_as	member	b123d derived (verify); was Kerf.Modeling.ShapeExtensions.SameAs
 Kerf.Modeling.ShapeExtensions.OrientedBounds		oriented_bounding_box	member	b123d derived (verify); was Kerf.Modeling.ShapeExtensions.OrientedBoundingBox
 Kerf.Modeling.ShapeExtensions.ProjectFaces		project_faces	member	b123d derived (verify)
@@ -4293,7 +4337,6 @@ Kerf.Modeling.ShapeList.SingleVertex			member	to fill
 Kerf.Modeling.ShapeList.SingleWire			member	to fill
 Kerf.Modeling.ShapeList.Solids			member	to fill
 Kerf.Modeling.ShapeList.ToString			member	to fill
-Kerf.Modeling.ShapeList.Upcast			member	to fill
 Kerf.Modeling.ShapeList.Vertices			member	to fill
 Kerf.Modeling.ShapeList.Where			member	to fill
 Kerf.Modeling.ShapeList.Wires			member	to fill
@@ -4301,7 +4344,7 @@ Kerf.Modeling.ShapeOperations			type
 Kerf.Modeling.ShapeOperations.Clean		relocate	member	b123d name-map.md
 Kerf.Modeling.ShapeOperations.Fix		clean	member	b123d name-map.md
 Kerf.Modeling.ShapeOperations.Located		locate	member	b123d name-map.md
-Kerf.Modeling.ShapeOperations.Mirrored		fix	member	b123d name-map.md; was Kerf.Modeling.ShapeOperations.Mirror
+Kerf.Modeling.ShapeOperations.Mirrored		fix	member	b123d name-map.md; was Kerf.Modeling.ShapeOperations.Mirror; OPS-B: the plane is required; .Mirrored() was Frame3D.XY (decision 67009)
 Kerf.Modeling.ShapeOperations.Moved		move	member	b123d name-map.md
 Kerf.Modeling.ShapeOperations.Rotated		mirror	member	b123d name-map.md; was Kerf.Modeling.ShapeOperations.Rotate
 Kerf.Modeling.ShapeOperations.Scaled		rotate	member	b123d name-map.md; was Kerf.Modeling.ShapeOperations.Scale
@@ -4315,11 +4358,8 @@ Kerf.Modeling.ShapeOperations.WithForConstruction		with_for_construction	member	
 Kerf.Modeling.ShapeOperations.WithLabel		label	member	b123d name-map.md
 Kerf.Modeling.ShapeOperations.WithPosition		with_position	member	b123d derived (verify)
 Kerf.Modeling.ShapeOperations.op_Multiply		op_multiply	member	b123d derived (verify)
-Kerf.Modeling.ShapeOperators			type	
-Kerf.Modeling.ShapeOperators.op_Addition		op_addition	member	b123d derived (verify)
-Kerf.Modeling.ShapeOperators.op_BitwiseAnd		op_bitwise_and	member	b123d derived (verify)
-Kerf.Modeling.ShapeOperators.op_Subtraction		op_subtraction	member	b123d derived (verify)
 Kerf.Modeling.ShapeSelection			type	
+Kerf.Modeling.ShapeSelection.AsShapes			member	OPS-A (66004): was Kerf.Modeling.ShapeList.Upcast
 Kerf.Modeling.ShapeSelection.Between		filter_by_position	member	b123d name-map.md
 Kerf.Modeling.ShapeSelection.GroupBy		group_by	member	b123d name-map.md
 Kerf.Modeling.ShapeSelection.GroupByConvexity		group_by_convexity	member	b123d derived (verify)
@@ -4347,7 +4387,6 @@ Kerf.Modeling.SheetSurface.Neutral		neutral	enum-member	b123d derived (verify)
 Kerf.Modeling.SheetSurface.Outside		outside	enum-member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions			type	
 Kerf.Modeling.ShellExtensions.Bends		bends	member	b123d derived (verify)
-Kerf.Modeling.ShellExtensions.CutSheet		cut_sheet	member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions.Flats		flats	member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions.FoldLines		fold_lines	member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions.PlacementAt		location_at	member	R2: was ShellExtensions.LocationAt; b123d derived (verify)
@@ -4415,17 +4454,11 @@ Kerf.Modeling.TaperCorners			enum
 Kerf.Modeling.TaperCorners.Rounded		rounded	enum-member	b123d derived (verify)
 Kerf.Modeling.TaperCorners.Sharp		sharp	enum-member	b123d derived (verify)
 Kerf.Modeling.Text			type	
-Kerf.Modeling.Text.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Text.Content		txt	member	b123d name-map.md; was Kerf.Modeling.Text.Txt
-Kerf.Modeling.Text.FontName		font	member	b123d name-map.md; was Kerf.Modeling.Text.Font
-Kerf.Modeling.Text.FontPath		font_path	member	b123d name-map.md
 Kerf.Modeling.Text.FontSize		font_size	member	b123d name-map.md
-Kerf.Modeling.Text.FontStyle		font_style	member	b123d derived (verify)
 Kerf.Modeling.Text.Make		Text	member	decision 52001: the object's own Make; was Operations.MakeText
-Kerf.Modeling.Text.PositionOnPath		position_on_path	member	b123d derived (verify)
-Kerf.Modeling.Text.SingleLineWidth		single_line_width	member	b123d derived (verify)
-Kerf.Modeling.Text.TextAlign		text_align	member	b123d derived (verify)
-Kerf.Modeling.Text.TextPath		text_path	member	b123d name-map.md
+Kerf.Modeling.Text.Options			member	OPS-A (66007): the options as used; replaces FontName, FontPath, FontStyle, TextAlign, Align, TextPath, PositionOnPath, SingleLineWidth
+Kerf.Modeling.Text.Path		text_path	member	OPS-A: the path where the text is now, turned and moved with it (67007, 67008); ModelTextOptions.Path is as given
 Kerf.Modeling.ThreePointArc			type	
 Kerf.Modeling.ThreePointArc.Make		ThreePointArc	member	decision 52001: the object's own Make; was Operations.MakeThreePointArc
 Kerf.Modeling.Torus			type	
@@ -4475,9 +4508,6 @@ Kerf.Modeling.VertexExtensions.Deconstruct			member	to fill
 Kerf.Modeling.VertexExtensions.get_X		x	member	b123d derived (verify)
 Kerf.Modeling.VertexExtensions.get_Y		y	member	b123d derived (verify)
 Kerf.Modeling.VertexExtensions.get_Z		z	member	b123d derived (verify)
-Kerf.Modeling.VertexOperators			type	
-Kerf.Modeling.VertexOperators.op_Addition		op_addition	member	b123d derived (verify)
-Kerf.Modeling.VertexOperators.op_Subtraction		op_subtraction	member	b123d derived (verify)
 Kerf.Modeling.ViewerEdgeMesh			type	was Kerf.Modeling.EdgeMesh (rename spec)
 Kerf.Modeling.ViewerEdgeMesh.Kind		type	member	b123d derived (verify); was Kerf.Modeling.EdgeMesh.Type
 Kerf.Modeling.ViewerEdgeMesh.PointCount		point_count	member	b123d derived (verify); was Kerf.Modeling.EdgeMesh.PointCount
@@ -4497,27 +4527,22 @@ Kerf.Modeling.ViewerMesh.NodeCount		node_count	member	b123d derived (verify); wa
 Kerf.Modeling.ViewerMesh.Options		tolerances	member	b123d derived (verify); was Kerf.Modeling.ShapeMesh.Tolerances
 Kerf.Modeling.ViewerMesh.TriangleCount		triangle_count	member	b123d derived (verify); was Kerf.Modeling.ShapeMesh.TriangleCount
 Kerf.Modeling.ViewerMesh.VertexPositions		vertices	member	b123d name-map.md; was Kerf.Modeling.ShapeMesh.Vertices
-Kerf.Modeling.WarningScope			type	
-Kerf.Modeling.WarningScope.Diagnostics		diagnostics	member	b123d derived (verify)
-Kerf.Modeling.WarningScope.Dispose		dispose	member	b123d derived (verify)
-Kerf.Modeling.WarningScope.Messages		messages	member	b123d derived (verify)
-Kerf.Modeling.Warnings			type	
-Kerf.Modeling.Warnings.Capture		warn	member	b123d name-map.md
+Kerf.Modeling.ViewerMesh.Warnings			member	ERR: new (decision 60002)
+Kerf.Modeling.WarningHistory			type	ERR: new (decision 60002)
+Kerf.Modeling.WarningHistory.Inputs			member	ERR: new (decision 60002)
+Kerf.Modeling.WarningHistory.None			member	ERR: new (decision 60002)
+Kerf.Modeling.WarningHistory.Own			member	ERR: new (decision 60002)
 Kerf.Modeling.Wedge			type	
 Kerf.Modeling.Wedge.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Wedge.Make		Wedge	member	decision 52001: the object's own Make; was Operations.MakeWedge
-Kerf.Modeling.Wedge.XMax		xmax	member	b123d derived (verify)
-Kerf.Modeling.Wedge.XMin		xmin	member	b123d derived (verify)
+Kerf.Modeling.Wedge.TopMaximum			member	OPS-A (66009): was Kerf.Modeling.Wedge.XMax and ZMax
+Kerf.Modeling.Wedge.TopMinimum			member	OPS-A (66009): was Kerf.Modeling.Wedge.XMin and ZMin
 Kerf.Modeling.Wedge.XSize		xsize	member	b123d derived (verify)
 Kerf.Modeling.Wedge.YSize		ysize	member	b123d derived (verify)
-Kerf.Modeling.Wedge.ZMax		zmax	member	b123d derived (verify)
-Kerf.Modeling.Wedge.ZMin		zmin	member	b123d derived (verify)
 Kerf.Modeling.Wedge.ZSize		zsize	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions			type	
 Kerf.Modeling.WireExtensions.AsCurve		as_curve	member	b123d derived (verify)
-Kerf.Modeling.WireExtensions.Chamfer2D		chamfer2_d	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.Close		close	member	b123d derived (verify)
-Kerf.Modeling.WireExtensions.Fillet2D		fillet2_d	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.FixDegenerateEdges		fix_degenerate_edges	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.IsGeometricallyEqual		geom_equal	member	b123d derived (verify); was Kerf.Modeling.WireExtensions.GeomEqual
 Kerf.Modeling.WireExtensions.OrderEdges		order_edges	member	b123d derived (verify)
@@ -4604,6 +4629,9 @@ Kerf.Result.ToString			member	to fill
 Kerf.Result.TryGetInvalid			member	to fill
 Kerf.Result.TryGetValue			member	to fill
 Kerf.Result.Value			member	to fill
+Kerf.ResultFailureException			type	ERR: new (decision 60005)
+Kerf.ResultFailureException.Diagnostics			member	ERR: new (decision 60005)
+Kerf.ResultFailureException.Error			member	ERR: new (decision 60005)
 Kerf.Severity			enum	
 Kerf.Severity.Error			enum-member	
 Kerf.Severity.Warning			enum-member	
@@ -5031,7 +5059,7 @@ Kerf.Topology.Placement.Mirrored			member	to fill
 Kerf.Topology.Placement.Multiplied			member	
 Kerf.Topology.Placement.Origin			member	to fill
 Kerf.Topology.Placement.Power			member	was Kerf.Topology.Placement.Powered
-Kerf.Topology.Placement.Rotation			member	to fill
+Kerf.Topology.Placement.Rotation			member	OPS-B: also from one direction to another (decision 67002)
 Kerf.Topology.Placement.ToEulerAngles			member	to fill
 Kerf.Topology.Placement.ToString			member	to fill
 Kerf.Topology.Placement.Transform	TopLoc_Location::Transformation		member	was Kerf.Topology.Placement.Transformation
@@ -5239,3 +5267,7 @@ Kerf.Topology.WireCurve.ParameterAtLength			member
 Kerf.Topology.WireCurve.Project			member	
 Kerf.Topology.WireCurve.Range			member	
 Kerf.Topology.WireCurve.Wire			member	
+Kerf.Whose			enum	ERR: new (decision 60005)
+Kerf.Whose.Bug			enum-member	ERR: new (decision 60005)
+Kerf.Whose.NotKerfs			enum-member	ERR: new (decision 60005)
+Kerf.Whose.Refusal			enum-member	ERR: new (decision 60005)

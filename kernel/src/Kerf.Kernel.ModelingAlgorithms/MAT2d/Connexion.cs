@@ -123,7 +123,7 @@ internal sealed class Connexion : Transient
             {
                 Vector2D vect1 = new(c2.PointOnFirst(), c2.PointOnSecond());
                 Vector2D vect2 = new(_pointA, _pointB);
-                if ((vect1 ^ vect2) * sense > 0)
+                if ((vect1.Cross(vect2)) * sense > 0)
                 {
                     return true;
                 }

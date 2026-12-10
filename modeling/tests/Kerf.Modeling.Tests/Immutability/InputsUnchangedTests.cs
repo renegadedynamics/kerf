@@ -84,9 +84,9 @@ public class InputsUnchangedTests
             C("trace", [Spline], () => Ops.Trace([Spline], 0.5).Value),
             C("full round", [Slot], () => Ops.FullRound(Slot.Edges().OrderBy(Axis3D.XAxis)[0], Slot).Value),
             // 2D
-            C("face fillet 2d", [Plate], () => Plate.Fillet2D(1, Plate.Vertices())),
-            C("face chamfer 2d", [Plate], () => Plate.Chamfer2D(1, 1, Plate.Vertices())),
-            C("wire fillet 2d", [RectWire], () => RectWire.Fillet2D(1, RectWire.Vertices())),
+            C("face fillet 2d", [Plate], () => Plate.Fillet2DOrThrow(1, Plate.Vertices())),
+            C("face chamfer 2d", [Plate], () => Plate.Chamfer2DOrThrow(1, 1, Plate.Vertices())),
+            C("wire fillet 2d", [RectWire], () => RectWire.Fillet2DOrThrow(1, RectWire.Vertices())),
             C("wire offset 2d", [RectWire], () => RectWire.Offset2D(1)),
             C("constrained arcs", [ArcEdge, LineEdge], () => new ConstrainedArcs(ArcEdge, LineEdge, 1.0).Edges()),
             C("constrained lines", [ArcEdge], () => new ConstrainedLines(ArcEdge, new Point3D(6, 6, 0)).Edges()),
@@ -97,10 +97,10 @@ public class InputsUnchangedTests
             C("project to shape", [ArcEdge, Box], () => ArcEdge.Moved(Placement.At(new Point3D(5.0, 5.0, 20.0))).ProjectToShape(Box, new Vector3D(0, 0, -1))),
             C("find intersections", [Spline, LineEdge], () => Spline.FindIntersectionPoints(LineEdge)),
             // Measures, meshes and the rest
-            C("bounding box", [Box], () => Box.Bounds()),
-            C("bounding box loose", [Sphere], () => Sphere.Bounds(optimal: false)),
-            C("tessellate", [Box], () => Box.Tessellate(0.1)),
-            C("tessellate moved", [MovedBox], () => MovedBox.Tessellate(0.01)),
+            C("bounding box", [Box], () => Box.Bounds().Value),
+            C("bounding box loose", [Sphere], () => Sphere.Bounds(optimal: false).Value),
+            C("tessellate", [Box], () => Box.Tessellate(0.1).Value),
+            C("tessellate moved", [MovedBox], () => MovedBox.Tessellate(0.01).Value),
             C("triangulate", [Fused], () => Fused.Triangulate(0.01)),
             C("triangulate free edge", [Spline], () => Spline.Triangulate(0.01)),
             C("triangulate tree", [Box, MovedBox], () => new Assembly([Box, MovedBox]).TriangulateTree()),
@@ -171,7 +171,7 @@ public class InputsUnchangedTests
         {
             c.Run();
         }
-        catch (Exception e) when (Failures.IsKernelFailure(e) || e is ArgumentException or InvalidOperationException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
             // Failing is allowed; changing the inputs isn't
         }
@@ -248,7 +248,7 @@ public class InputsUnchangedTests
                 var value => value?.ToString() ?? "null",
             };
         }
-        catch (Exception e) when (Failures.IsKernelFailure(e) || e is ArgumentException or InvalidOperationException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
             return e.GetType().Name + ": " + e.Message;
         }

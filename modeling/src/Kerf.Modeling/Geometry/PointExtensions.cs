@@ -77,7 +77,7 @@ public static class PointExtensions
         public Point3D? Intersect(Placement placement) => placement.Intersect(point);
 
         /// <summary>Where a shape meets this point (the shape's <c>Intersect</c>), empty if nowhere.</summary>
-        public ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(point);
+        internal ShapeList<Shape> Intersect(Shape shape) => shape.Intersect(point);
 
         /// <summary>"Point: (X=1, Y=2, Z=3)", with components to six significant figures.</summary>
         public string Describe() => Labelled("Point", point.X, point.Y, point.Z);

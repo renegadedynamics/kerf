@@ -52,6 +52,20 @@ public class LargeToleranceMeasureTests
         yield return ("face whose weight passes through nought", zeroWeight);
     }
 
+    // The shape's size, a centre's error is judged against: its box's diagonal, or its enclosure's where only that is known;
+    // where no finite box is known (decision 3036: the zero-weight face, continued past its knots through the zero), the
+    // square root of its area at 1e-10, as review 2 judged centres, which is no larger than a diagonal
+    private static double Size(Shape shape)
+    {
+        ShapeBox box = shape.CheckedBounds();
+        if (box.TryGetBox(out BoundingBox known) || box.TryGetEnclosure(out known))
+        {
+            return known.Size.Magnitude;
+        }
+
+        return Math.Sqrt(Math.Abs(shape.Measure(Dimension.Area, At(1e-10)).Value.Mass));
+    }
+
     // Within the tolerance of the figure at 1e-10 (a centre against its distance from the origin and the shape's size), or
     // said: failed, or warned of
     private static void MeetsOrSays(string name, Shape shape, Dimension dimension, double tolerance)
@@ -64,7 +78,7 @@ public class LargeToleranceMeasureTests
         }
 
         double error = Math.Abs(m.Mass - fine.Mass) / Math.Abs(fine.Mass);
-        double reach = fine.CenterOfMass.DistanceTo(new Point3D(0, 0, 0)) + shape.Bounds().Value.Size.Magnitude;
+        double reach = fine.CenterOfMass.DistanceTo(new Point3D(0, 0, 0)) + Size(shape);
         double centre = m.CenterOfMass.DistanceTo(fine.CenterOfMass) / reach;
         Assert.True(error <= tolerance && centre <= tolerance,
             $"{name}'s {dimension} at {tolerance:G}: {m.Mass:R} against {fine.Mass:R} ({error:G3}), its centre {centre:G3} out, silently");
@@ -165,5 +179,14 @@ public class LargeToleranceMeasureTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void Only_the_zero_weight_face_has_no_known_box()
+    {
+        // Every other kind is bounded, so its centre is judged against its box's diagonal; the zero-weight face's surface is
+        // continued past its knots through the zero of its weight, where no finite box is known (decision 3036)
+        string[] unknown = Kinds().Where(k => k.Shape.CheckedBounds().Kind == ShapeBoxKind.Unknown).Select(k => k.Name).ToArray();
+        Assert.Equal(["face whose weight passes through nought"], unknown);
     }
 }

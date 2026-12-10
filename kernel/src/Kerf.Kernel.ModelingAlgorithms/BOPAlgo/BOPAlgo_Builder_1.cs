@@ -230,10 +230,21 @@ internal partial class BooleanBuilder
             for (; itIm.More(); itIm.Next())
             {
                 Shape ssIm = itIm.Value();
-                if (!ssIm.IsSameAndOriented(ss)
-                    && AlgoTools.IsSplitToReverseWithWarn(ssIm, ss, _context, _report))
+                if (!ssIm.IsSameAndOriented(ss))
                 {
-                    ssIm.Reverse();
+                    if (IsSplitOfDegenerated(ssIm, ss))
+                    {
+                        // A split of a degenerated edge is an empty copy of the edge taken forward, with its pcurve and
+                        // a part of its range (PaveFiller.MakeSplitEdge), so it goes the way the edge goes: it takes
+                        // the edge's orientation, as the split faces' wires give it (BuildSplitFaces). OCCT asks
+                        // IsSplitToReverse, which can't compare degenerated edges, so it kept the split forward and
+                        // warned "Unable to orient the shape correctly" (decision 65001)
+                        ssIm.Orient(ss.Orientation);
+                    }
+                    else if (AlgoTools.IsSplitToReverseWithWarn(ssIm, ss, _context, _report))
+                    {
+                        ssIm.Reverse();
+                    }
                 }
                 bb.Add(cIm, ssIm);
             }
@@ -242,6 +253,11 @@ internal partial class BooleanBuilder
         cIm.Closed(Tool.IsClosed(cIm));
         _images.SetValueRef(s, new NCollection_List<Shape>()).Append(cIm);
     }
+
+    // True if both are degenerated edges: the split of a degenerated edge and the edge (decision 65001).
+    private static bool IsSplitOfDegenerated(in Shape split, in Shape shape) =>
+        split.Type == ShapeKind.Edge && shape.Type == ShapeKind.Edge
+        && Tool.Degenerated(ShapeCasts.Edge(split)) && Tool.Degenerated(ShapeCasts.Edge(shape));
 
     /// <summary>Makes the image of the compound (and of its sub-compounds) from the images of its components.</summary>
     protected void FillImagesCompound(in Shape s, HashSet<Shape> mfp)

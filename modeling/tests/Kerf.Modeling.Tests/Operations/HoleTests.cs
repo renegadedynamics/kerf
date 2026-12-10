@@ -39,10 +39,10 @@ public class HoleTests
     // A success with no warnings, its volume as worked. Kernel decision 7703's word that the cut was made again to close its
     // faces' gaps says only that it took longer: a tilted hole at a step's edge or a tube's bore has a crossing in a vertex's
     // tolerance, which the kernel closes
-    private static Part Cut(Result<Part> result, double volume, double relative = 1e-7)
+    private static Part Cut(Result<Part> result, double volume, double relative = 1e-7, DiagnosticCode? alsoWarned = null)
     {
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error!.Message : "");
-        Assert.Empty(result.Diagnostics.Where(static d => d.Code != BooleanDiagnostics.MadeAgainClosed));
+        Assert.Empty(result.Diagnostics.Where(d => d.Code != BooleanDiagnostics.MadeAgainClosed && d.Code != alsoWarned));
         Near(volume, result.Value.Volume, relative);
         Assert.True(result.Value.IsValid);
         return result.Value;
@@ -438,7 +438,7 @@ public class HoleTests
         // matter: a hole of radius 1 through removes 10 over its disc, less, over the half beyond x = 18, the fillet's drop
         // below the top, 2 - sqrt(4 - u^2) at u past the line
         var edge = Plate.Edges().First(e => Math.Abs(e.Center().X - 20) < 1e-9 && Math.Abs(e.Center().Z - 5) < 1e-9);
-        var filleted = Fillet(Plate.Shape, edge, 2).Value;
+        var filleted = Fillet(Plate.Shape, [edge], 2).Value;
         var drop = Polar((rho, angle) => rho * Math.Cos(angle) is var u && u > 0 ? 2 - Math.Sqrt(4 - u * u) : 0, 0, 1);
         Cut(CutHole(filleted, [At(18, 0, 5)], 1), 12000 - (4 - Math.PI) * 30 - 10 * Math.PI + drop, 1e-6);
         // Tilted, one face's wedge would be the other's air: the start has no one face, and fails as a smooth join
@@ -485,7 +485,9 @@ public class HoleTests
         var start = At(5, 0, 10, zx: -1, zz: 0);
         double Removed(double r) => Integrate(s => r * r * 2 * Math.Sqrt(1 - s * s) * (Math.Sqrt(100 - r * r * s * s) - Math.Sqrt(25 - r * r * s * s)), -1, 1);
         var holed = Cut(CutHole(tube, [start], 1), 1500 * Math.PI - Removed(1), 1e-6);
-        Cut(CutHole(holed, [start], 1.5), 1500 * Math.PI - Removed(1.5), 1e-6);
+        // The kernel's face builder leaves edges of the bore's earlier hole unused, which the result carries since unit ERR
+        // (decision 60003), where it went to the ambient scope alone; the volume is as worked
+        Cut(CutHole(holed, [start], 1.5), 1500 * Math.PI - Removed(1.5), 1e-6, new DiagnosticCode("boolean.face-builder-unused-edges"));
     }
 
     [Fact]
@@ -551,7 +553,9 @@ public class HoleTests
             var w = Math.Sqrt(9 - z * z);
             return 2 * (Math.Sqrt(Math.Pow(10 + w, 2) - y * y) - Math.Sqrt(Math.Pow(10 - w, 2) - y * y));
         }, 0, 1);
-        Cut(CutHole(torus, [At(13, 0, 0, zx: 1, zz: 0)], 1), 180 * Math.PI * Math.PI - removed, 1e-6);
+        // The cut on the torus is kept uncleaned, as cleaning would make it invalid: the warning is the result's since unit
+        // ERR (decision 60003), where it went to the ambient scope alone
+        Cut(CutHole(torus, [At(13, 0, 0, zx: 1, zz: 0)], 1), 180 * Math.PI * Math.PI - removed, 1e-6, ModelingDiagnostics.NotCleaned);
         // Tilted 30 degrees, the tube stands behind the start plane inside the outline, and on a torus what lies between them
         // can't be told soundly (a line can cross it four times): refused
         Fails(CutHole(torus, [At(13, 0, 0, zx: Cos30, zz: 0.5)], 1), "starts on a toroidal face");
@@ -588,7 +592,7 @@ public class HoleTests
     private static Part TopFilleted()
     {
         var edge = Plate.Edges().First(e => Math.Abs(e.Center().X - 20) < 1e-9 && Math.Abs(e.Center().Z - 5) < 1e-9);
-        return Fillet(Plate.Shape, edge, 2).Value;
+        return Fillet(Plate.Shape, [edge], 2).Value;
     }
 
     // On the fillet, halfway round it: (18 + sqrt 2, 0, 3 + sqrt 2), its normal (1, 0, 1) / sqrt 2, 45 degrees up from x;
@@ -610,7 +614,7 @@ public class HoleTests
         // was only what lay within the fillet's cylinder, and 2.176 of the top's own material was left standing in the
         // mouth (11994.697), with no word; from 0.01 onto the top, on the top alone, it was all cut, a jump of 2.18
         var corner = Plate.Edges().First(e => Math.Abs(e.Center().X - 20) < 1e-9 && Math.Abs(e.Center().Y - 15) < 1e-9);
-        var filleted = Fillet(Plate.Shape, corner, 0.5).Value;
+        var filleted = Fillet(Plate.Shape, [corner], 0.5).Value;
         Near(12000 - 10 * (0.25 - Math.PI / 16), filleted.Volume);
         var s = Math.Sin(Math.PI / 6) / Math.Sqrt(2);
         foreach (var onto in new[] { 0.0, 0.01 })

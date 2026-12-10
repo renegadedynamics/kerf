@@ -45,7 +45,7 @@ public class OperationsGenericTests
     public void Chamfer3D()
     {
         var b = new Box(1, 2, 3);
-        var c = Chamfer(b, b.Edges(), length: 0.2).Value;
+        var c = Chamfer(b, b.Edges(), 0.2).Value;
         Check.AlmostEqual(6.0, b.Volume, 6);
         Check.AlmostEqual(5.56266, c.Volume, 4);
     }
@@ -54,7 +54,7 @@ public class OperationsGenericTests
     public void Chamfer2D()
     {
         var r = new Rectangle(1, 2);
-        var c = Chamfer(r, r.Vertices(), length: 0.2).Value;
+        var c = Chamfer(r, r.Vertices(), 0.2).Value;
         Check.AlmostEqual(2.0, r.Area, 6);
         Check.AlmostEqual(1.92, c.Area, 4);
     }
@@ -72,7 +72,7 @@ public class OperationsGenericTests
     public void ExtrudeBoth()
     {
         var p = Extrude(new Circle(1), 1, new ModelExtrudeOptions { BothDirections = true }).Value;
-        Check.AlmostEqual(2, p.Bounds().Size.Z, 4);
+        Check.AlmostEqual(2, p.Bounds().Value.Size.Z, 4);
     }
 
     // ---- BoundingBoxTests ----
@@ -108,14 +108,14 @@ public class OperationsGenericTests
     public void PartChamfer()
     {
         var box = new Box(10, 10, 10);
-        Assert.True(Chamfer(box, box.Edges(), length: 1).Value.Volume < 1000);
+        Assert.True(Chamfer(box, box.Edges(), 1).Value.Volume < 1000);
     }
 
     [Fact]
     public void PartChamferAsymLength()
     {
         var box = new Box(10, 10, 10);
-        var test = Chamfer(box, box.Edges().ParallelTo(Axis3D.ZAxis), length: 1, secondLength: Math.Sqrt(3)).Value;
+        var test = Chamfer(box, box.Edges().ParallelTo(Axis3D.ZAxis), 1, Math.Sqrt(3)).Value;
         Check.AlmostEqual(1000 - 4 * 0.5 * 10 * Math.Sqrt(3), test.Volume, 5);
     }
 
@@ -123,7 +123,7 @@ public class OperationsGenericTests
     public void PartChamferAsymAngle()
     {
         var box = new Box(10, 10, 10);
-        var test = Chamfer(box, box.Edges().ParallelTo(Axis3D.ZAxis), length: 1, angle: Angle.FromDegrees(60)).Value;
+        var test = Chamfer(box, box.Edges().ParallelTo(Axis3D.ZAxis), 1, Angle.FromDegrees(60)).Value;
         Check.AlmostEqual(1000 - 4 * 0.5 * 10 * Math.Sqrt(3), test.Volume, 5);
     }
 
@@ -132,7 +132,7 @@ public class OperationsGenericTests
     {
         var box = new Box(10, 10, 10);
         var face = box.Faces().OrderBy(Axis3D.ZAxis)[^1];
-        var test = Chamfer(box, face.Edges()[0], length: 1, secondLength: Math.Sqrt(3), reference: face).Value;
+        var test = Chamfer(box, [face.Edges()[0]], 1, Math.Sqrt(3), face).Value;
         Check.AlmostEqual(1000 - 1 * 0.5 * 10 * Math.Sqrt(3), test.Volume, 5);
     }
 
@@ -141,7 +141,7 @@ public class OperationsGenericTests
     {
         var box = new Box(10, 10, 10);
         var face = box.Faces().OrderBy(Axis3D.ZAxis)[^1];
-        var test = Chamfer(box, face.Edges()[0], length: 1, angle: Angle.FromDegrees(60), reference: face).Value;
+        var test = Chamfer(box, [face.Edges()[0]], 1, Angle.FromDegrees(60), face).Value;
         Check.AlmostEqual(1000 - 1 * 0.5 * 10 * Math.Sqrt(3), test.Volume, 5);
     }
 
@@ -149,7 +149,7 @@ public class OperationsGenericTests
     public void PartChamferRecordsHistory()
     {
         var box = new Box(10, 10, 10);
-        var test = Chamfer(box, box.Edges(), length: 1).Value;
+        var test = Chamfer(box, box.Edges(), 1).Value;
         Assert.NotNull(test.History);
     }
 
@@ -157,12 +157,12 @@ public class OperationsGenericTests
     public void SketchChamfer()
     {
         var square = new Rectangle(10, 10);
-        var test = Chamfer(square, square.Vertices(), length: 1).Value;
+        var test = Chamfer(square, square.Vertices(), 1).Value;
         Check.Is<Compound>(test);
         Check.AlmostEqual(100 - 4 * 0.5, test.Area, 5);
 
         var two = Placement.Translation(-10, 0) * new Rectangle(10, 10) + Placement.Translation(10, 0) * new Rectangle(10, 10);
-        test = Chamfer(two, two.Vertices().Between(Axis3D.XAxis, minimum: 0, maximum: 20), length: 1).Value;
+        test = Chamfer(two, two.Vertices().Between(Axis3D.XAxis, minimum: 0, maximum: 20), 1).Value;
         Check.AlmostEqual(200 - 4 * 0.5, test.Area, 5);
     }
 
@@ -170,7 +170,7 @@ public class OperationsGenericTests
     public void SketchChamferWithHole()
     {
         var square = new Rectangle(20, 20) - new Rectangle(5, 5);
-        var test = Chamfer(square, square.Vertices().GroupBy(Axis3D.YAxis).Last(), length: 2).Value;
+        var test = Chamfer(square, square.Vertices().GroupBy(Axis3D.YAxis).Last(), 2).Value;
         var face = test.SingleFace();
         Assert.True(face.IsValid);
         Assert.Single(face.InnerWires());
@@ -181,7 +181,7 @@ public class OperationsGenericTests
     public void SketchChamferAsymLength()
     {
         var square = new Rectangle(10, 10);
-        var test = Chamfer(square, square.Vertices(), length: 1, secondLength: Math.Sqrt(3)).Value;
+        var test = Chamfer(square, square.Vertices(), 1, Math.Sqrt(3)).Value;
         Check.AlmostEqual(100 - 4 * 0.5 * Math.Sqrt(3), test.Area, 5);
     }
 
@@ -189,7 +189,7 @@ public class OperationsGenericTests
     public void SketchChamferAsymAngle()
     {
         var square = new Rectangle(10, 10);
-        var test = Chamfer(square, square.Vertices(), length: 1, angle: Angle.FromDegrees(60)).Value;
+        var test = Chamfer(square, square.Vertices(), 1, Angle.FromDegrees(60)).Value;
         Check.AlmostEqual(100 - 4 * 0.5 * Math.Sqrt(3), test.Area, 5);
     }
 
@@ -199,7 +199,7 @@ public class OperationsGenericTests
         var rect = new Rectangle(10, 10);
         var edge = rect.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices()[0];
-        var test = Chamfer(rect, vertex, length: 1, angle: Angle.FromDegrees(60), reference: edge).Value;
+        var test = Chamfer(rect, [vertex], 1, Angle.FromDegrees(60), edge).Value;
         Check.AlmostEqual(100 - 0.5 * Math.Sqrt(3), test.Area, 5);
     }
 
@@ -209,7 +209,7 @@ public class OperationsGenericTests
         var rect = new Rectangle(10, 10);
         var edge = rect.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices()[0];
-        var test = Chamfer(rect, vertex, length: 1, secondLength: Math.Sqrt(3), reference: edge).Value;
+        var test = Chamfer(rect, [vertex], 1, Math.Sqrt(3), edge).Value;
         Check.AlmostEqual(100 - 0.5 * Math.Sqrt(3), test.Area, 5);
         Check.AlmostEqual(9, test.Edges().OrderBy(Axis3D.YAxis)[0].Length);
     }
@@ -220,7 +220,7 @@ public class OperationsGenericTests
     public void WireChamfer()
     {
         var corner = Corner();
-        var test = Chamfer(corner, corner.Vertices(), length: 1).Value;
+        var test = Chamfer(corner, corner.Vertices(), 1).Value;
         Check.Is<Wire>(test);
         Check.AlmostEqual(9 + 9 + Math.Sqrt(2), ((Wire)test).Length);
     }
@@ -229,7 +229,7 @@ public class OperationsGenericTests
     public void WireChamferLength2()
     {
         var corner = Corner();
-        var test = (Wire)Chamfer(corner, corner.Vertices(), length: 1, secondLength: 2).Value;
+        var test = (Wire)Chamfer(corner, corner.Vertices(), 1, 2).Value;
         Check.AlmostEqual(9 + 8 + Math.Sqrt(1 + 2 * 2), test.Length);
     }
 
@@ -238,7 +238,7 @@ public class OperationsGenericTests
     {
         var line = Corner();
         var edge = line.Edges().OrderBy(Axis3D.YAxis)[0];
-        var test = Chamfer(line, line.Vertices(), length: 1, secondLength: 2, reference: edge).Value;
+        var test = Chamfer(line, line.Vertices(), 1, 2, edge).Value;
         Check.AlmostEqual(9, test.Edges().OrderBy(Axis3D.YAxis)[0].Length);
     }
 
@@ -246,21 +246,16 @@ public class OperationsGenericTests
     public void ChamferErrors()
     {
         var box = new Box(1, 1, 1);
-        Assert.Throws<ArgumentException>(() => Chamfer(box, box.Vertices(), length: 1));
+        Assert.Throws<ArgumentException>(() => Chamfer(box, box.Vertices(), 1));
 
         var square = new Rectangle(1, 1);
-        Assert.Throws<ArgumentException>(() => Chamfer(square, square.Edges(), length: 1));
+        Assert.Throws<ArgumentException>(() => Chamfer(square, square.Edges(), 1));
 
         var square10 = new Rectangle(10, 10);
-        Assert.Throws<ArgumentException>(() => Chamfer(square10, square10.Edges(), length: 1, secondLength: Math.Sqrt(3), angle: Angle.FromDegrees(60)));
+        // A second distance and an angle together, or a reference face with one distance, can't be written since OPS-A (Q1)
+        Assert.Throws<ArgumentNullException>(() => Chamfer(square10, (IEnumerable<Edge>)null!, 1));
 
-        Assert.Throws<ArgumentNullException>(() => Chamfer(square10, (IEnumerable<Edge>)null!, length: 1));
-
-        var box10 = new Box(10, 10, 10);
-        var face = box10.Faces().OrderBy(Axis3D.ZAxis)[^1];
-        Assert.Throws<ArgumentException>(() => Chamfer(box10, face.Edges()[0], length: 1, reference: face));
-
-        Assert.Throws<ArgumentException>(() => Chamfer(Corner(), Corner().Edges()[0], length: 1));
+        Assert.Throws<ArgumentException>(() => Chamfer(Corner(), [Corner().Edges()[0]], 1));
     }
 
     [Fact]
@@ -269,7 +264,7 @@ public class OperationsGenericTests
         // The form without a target, which found it from where the edges were selected, is gone (decision 2835): a lone edge
         // given with itself as the target isn't a 3D object, which is misuse
         var line = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
-        Assert.Throws<ArgumentException>(() => Chamfer(line, [line], length: 0.1));
+        Assert.Throws<ArgumentException>(() => Chamfer(line, [line], 0.1));
     }
 
     [Fact]
@@ -278,7 +273,7 @@ public class OperationsGenericTests
         // A parent compound of mixed dimension has no dimension to dispatch on
         var mixed = Compound.Create([new Box(1, 1, 1).SingleSolid(), ShapeFactory.Line(new Point3D(5, 0, 0), new Point3D(6, 0, 0)).Value]);
         // build123d raises "Invalid object dimension"; here it's a failure saying so, carrying the edge (Swarf's request 12)
-        var r = Chamfer(mixed, mixed.Edges()[0], length: 0.1);
+        var r = Chamfer(mixed, [mixed.Edges()[0]], 0.1);
         Assert.Equal(ModelingDiagnostics.MixedDimensions, r.Error!.Code);
         Assert.Equal("Can't chamfer a shape that mixes 1 solid with 1 edge: a chamfer works on shapes of one dimension. Chamfer the solids on their own.", r.Error.Message);
         Assert.Single(r.Error.Shapes);
@@ -290,7 +285,7 @@ public class OperationsGenericTests
         // A vertex on the free boundary of a planar face of a sheet
         var sheet = Shell.Create([ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value]);
         var vertex = sheet.Vertices()[0];
-        var test = Chamfer(sheet, vertex, length: 1).Value;
+        var test = Chamfer(sheet, [vertex], 1).Value;
         Check.Is<Shell>(test);
         Check.AlmostEqual(100 - 0.5, test.Area, 5);
     }
@@ -368,7 +363,7 @@ public class OperationsGenericTests
     public void FilletInvalidDimension()
     {
         var mixed = Compound.Create([new Box(1, 1, 1).SingleSolid(), ShapeFactory.Line(new Point3D(5, 0, 0), new Point3D(6, 0, 0)).Value]);
-        var r = Fillet(mixed, mixed.Edges()[0], radius: 0.1);
+        var r = Fillet(mixed, [mixed.Edges()[0]], radius: 0.1);
         Assert.Equal(ModelingDiagnostics.MixedDimensions, r.Error!.Code);
         Assert.StartsWith("Can't fillet a shape that mixes 1 solid with 1 edge:", r.Error.Message, StringComparison.Ordinal);
     }
@@ -414,8 +409,8 @@ public class OperationsGenericTests
     [Fact]
     public void MirrorDefaultPlane()
     {
-        var test = Mirror(Placement.Translation(0, 5) * new Rectangle(1, 1));
-        Check.AlmostEqual(-5, test.Bounds().Center.Y, 5);
+        var test = Mirror(Placement.Translation(0, 5) * new Rectangle(1, 1), Frame3D.XZ);
+        Check.AlmostEqual(-5, test.Bounds().Value.Center.Y, 5);
     }
 
     [Fact]
@@ -434,8 +429,8 @@ public class OperationsGenericTests
     [Fact]
     public void MirrorNoObjects()
     {
-        var e = Assert.Throws<ArgumentNullException>(() => Mirror((IEnumerable<Shape>)null!));
-        Assert.Equal("objects", e.ParamName);
+        var e = Assert.Throws<ArgumentNullException>(() => Mirror((IEnumerable<Shape>)null!, Frame3D.XZ));
+        Assert.Equal("shapes", e.ParamName);
     }
 
     // ---- OffsetTests ----
@@ -453,7 +448,7 @@ public class OperationsGenericTests
     {
         // Issue #604
         var around = Offset(Frame3D.XZ * ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 10, 0)).Value, 1).Value;
-        Check.AlmostEqual(0, around.Bounds().Size.Y, 5);
+        Check.AlmostEqual(0, around.Bounds().Value.Size.Y, 5);
     }
 
     [Fact]
@@ -609,7 +604,7 @@ public class OperationsGenericTests
     public void OffsetNoObjects()
     {
         var e = Assert.Throws<ArgumentNullException>(() => Offset((IEnumerable<Shape>)null!, 1));
-        Assert.Equal("objects", e.ParamName);
+        Assert.Equal("shapes", e.ParamName);
     }
 
     // ---- ProjectionTests ----
@@ -659,7 +654,7 @@ public class OperationsGenericTests
     [Fact]
     public void ProjectErrors()
     {
-        Assert.Throws<ArgumentException>(() => Project((IEnumerable<Shape>)null!, Frame3D.XY));
+        Assert.Throws<ArgumentNullException>(() => Project((IEnumerable<Shape>)null!, Frame3D.XY));
         Assert.Throws<ArgumentException>(() => Project(ShapeFactory.VertexAt(new Point3D(1, 2, 3)), Frame3D.XY));
     }
 

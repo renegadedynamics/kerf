@@ -15,7 +15,8 @@ namespace Kerf.Modeling;
 public partial class Part
 {
     private Part Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name) =>
-        Finish<Part>(operation, r => new Part(r), () => new Part(), given, rule, name);
+        // A step (decision 60002): an operator's result carries the Boolean's warnings, as Add's result does
+        Failures.Step(() => Finish<Part>(operation, r => new Part(r), () => new Part(), given, rule, name));
 
     /// <summary>
     /// This part fused with <paramref name="others"/>, solids or parts, within <see cref="Constants.Tolerance"/>.
@@ -26,21 +27,21 @@ public partial class Part
     public Result<Part> Add(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.AddToCompound(Shape, 3, operands), given, CreditRule.Carry, "Join"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.AddToCompound(Shape, 3, operands), given, CreditRule.Carry, "Join"));
     }
 
     /// <summary>This part with <paramref name="others"/>, solids or parts, cut away.</summary>
     public Result<Part> Subtract(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 3, operands), given, CreditRule.ConsumeBrought, "Cut"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 3, operands), given, CreditRule.ConsumeBrought, "Cut"));
     }
 
     /// <summary>What this part has in common with <paramref name="others"/>: empty if nothing.</summary>
     public Result<Part> Intersect(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
     }
 
     /// <inheritdoc cref="Add(IEnumerable{IShape})"/>
@@ -97,7 +98,7 @@ public partial class Sketch
         // a part's (Swarf's request 38)
         if (Meshes.Of(Shape) is not null)
             throw new ArgumentException("This sketch is a mesh, which is cut and joined as the solid it bounds: Operations.MeshToSolid gives that solid as a Part, whose Add, Subtract and Common these are.");
-        return Finish<Sketch>(operation, r => new Sketch(r), () => new Sketch(), given, rule, name);
+        return Failures.Step(() => Finish<Sketch>(operation, r => new Sketch(r), () => new Sketch(), given, rule, name));
     }
 
     /// <summary>
@@ -108,21 +109,21 @@ public partial class Sketch
     public Result<Sketch> Add(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.AddToCompound(Shape, 2, operands), given, CreditRule.Carry, "Join"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.AddToCompound(Shape, 2, operands), given, CreditRule.Carry, "Join"));
     }
 
     /// <summary>This sketch with <paramref name="others"/> cut away.</summary>
     public Result<Sketch> Subtract(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 2, operands), given, CreditRule.ConsumeBrought, "Cut"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 2, operands), given, CreditRule.ConsumeBrought, "Cut"));
     }
 
     /// <summary>What this sketch has in common with <paramref name="others"/>: empty if nothing.</summary>
     public Result<Sketch> Intersect(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
     }
 
     /// <inheritdoc cref="Add(IEnumerable{IShape})"/>
@@ -175,7 +176,7 @@ public partial class Curve
 {
     // A line or polyline holds its edge or wire, and combines into what the kernel gives: one edge or wire, or a compound
     private Curve Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name) =>
-        Finish<Curve>(operation, r => new Curve(r), () => new Curve(), given, rule, name, this is BaseEdgeObject or BaseWireObject);
+        Failures.Step(() => Finish<Curve>(operation, r => new Curve(r), () => new Curve(), given, rule, name, this is BaseEdgeObject or BaseWireObject));
 
     /// <summary>
     /// This curve joined with <paramref name="others"/>, edges, wires or curves: a wire where they connect, otherwise a
@@ -185,21 +186,21 @@ public partial class Curve
     public Result<Curve> Add(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => OneD.Add1D(Shape, operands), given, CreditRule.Carry, "Join"));
+        return Failures.Try(() => Run(() => OneD.Add1D(Shape, operands), given, CreditRule.Carry, "Join"));
     }
 
     /// <summary>This curve with <paramref name="others"/> cut away.</summary>
     public Result<Curve> Subtract(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 1, operands), given, CreditRule.ConsumeBrought, "Cut"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 1, operands), given, CreditRule.ConsumeBrought, "Cut"));
     }
 
     /// <summary>What this curve has in common with <paramref name="others"/>: empty if nothing.</summary>
     public Result<Curve> Intersect(params IEnumerable<IShape> others)
     {
         var (operands, given) = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
+        return Failures.Try(() => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
     }
 
     /// <inheritdoc cref="Add(IEnumerable{IShape})"/>
@@ -306,58 +307,40 @@ public abstract partial class ModelShape
 // or a compound of several pieces, a wire or a compound of edges. The type is decided by the result, as build123d's
 // is and as the Python-reference tests pin it, so these return Shape; the algebra's classes above are typed.
 
-/// <summary>build123d's operators on the kernel's shapes.</summary>
-public static class ShapeOperators
+/// <summary>build123d's operators on the kernel's shapes, as named methods for Kerf's own use.</summary>
+// Internal since unit ERR (decision 60002): a Boolean on kernel shapes has nowhere to carry its warnings. Named methods, not
+// operators, since OPS-A (decision 66010): an internal extension operator was still bound by a consumer's compiler, which
+// then failed at run time with MethodAccessException (v1 - v2 of two vertices compiled, and threw)
+internal static class ShapeOperators
 {
-    extension<T>(T) where T : struct, IShape<T>
-    {
-        /// <summary>
-        /// This shape fused with another (build123d's <c>+</c>): the kernel's result, of whichever type it is. Only shapes
-        /// of the same dimension can be added. A <see cref="Part"/>, <see cref="Sketch"/> or <see cref="Curve"/> has its own
-        /// typed operator.
-        /// </summary>
-        public static Shape operator +(T a, Shape b) => ShapeAlgebra.Add(a.AsShape(), [b], T.Type);
+    /// <summary>
+    /// This shape fused with another (build123d's <c>+</c>): the kernel's result, of whichever type it is. Only shapes of the
+    /// same dimension can be added. A <see cref="Part"/>, <see cref="Sketch"/> or <see cref="Curve"/> has its own typed operator.
+    /// </summary>
+    internal static Shape AlgebraAdd<T>(this T a, Shape b) where T : struct, IShape<T> => ShapeAlgebra.Add(a.AsShape(), [b], T.Type);
 
-        /// <summary>This shape fused with others.</summary>
-        public static Shape operator +(T a, IEnumerable<Shape> b) => ShapeAlgebra.Add(a.AsShape(), b, T.Type);
+    /// <summary>This shape fused with others.</summary>
+    internal static Shape AlgebraAdd<T>(this T a, IEnumerable<Shape> b) where T : struct, IShape<T> => ShapeAlgebra.Add(a.AsShape(), b, T.Type);
 
-        /// <summary>This shape fused with others of its type.</summary>
-        public static Shape operator +(T a, IEnumerable<T> b) => ShapeAlgebra.Add(a.AsShape(), b.Select(s => s.AsShape()), T.Type);
+    /// <summary>This shape fused with others of its type.</summary>
+    internal static Shape AlgebraAdd<T>(this T a, IEnumerable<T> b) where T : struct, IShape<T> =>
+        ShapeAlgebra.Add(a.AsShape(), b.Select(s => s.AsShape()), T.Type);
 
-        /// <summary>This shape with another cut away: only shapes of an equal or greater dimension can be subtracted.</summary>
-        public static Shape operator -(T a, Shape b) => ShapeAlgebra.Subtract(a.AsShape(), [b]);
+    /// <summary>This shape with another cut away: only shapes of an equal or greater dimension can be subtracted.</summary>
+    internal static Shape AlgebraSubtract<T>(this T a, Shape b) where T : struct, IShape<T> => ShapeAlgebra.Subtract(a.AsShape(), [b]);
 
-        /// <summary>This shape with others cut away.</summary>
-        public static Shape operator -(T a, IEnumerable<Shape> b) => ShapeAlgebra.Subtract(a.AsShape(), b);
+    /// <summary>This shape with others cut away.</summary>
+    internal static Shape AlgebraSubtract<T>(this T a, IEnumerable<Shape> b) where T : struct, IShape<T> => ShapeAlgebra.Subtract(a.AsShape(), b);
 
-        /// <summary>This shape with others of its type cut away.</summary>
-        public static Shape operator -(T a, IEnumerable<T> b) => ShapeAlgebra.Subtract(a.AsShape(), b.Select(s => s.AsShape()));
+    /// <summary>This shape with others of its type cut away.</summary>
+    internal static Shape AlgebraSubtract<T>(this T a, IEnumerable<T> b) where T : struct, IShape<T> =>
+        ShapeAlgebra.Subtract(a.AsShape(), b.Select(s => s.AsShape()));
 
-        /// <summary>What this shape has in common with another: one shape, a compound of several, or nothing.</summary>
-        public static Shape operator &(T a, Shape b) => ShapeAlgebra.Common(a.AsShape(), [b]);
+    /// <summary>What this shape has in common with another: one shape, a compound of several, or nothing.</summary>
+    internal static Shape AlgebraCommon<T>(this T a, Shape b) where T : struct, IShape<T> => ShapeAlgebra.Common(a.AsShape(), [b]);
 
-        /// <summary>What this shape has in common with others.</summary>
-        public static Shape operator &(T a, IEnumerable<Shape> b) => ShapeAlgebra.Common(a.AsShape(), b);
-    }
-}
-
-/// <summary>A vertex's coordinates add and subtract (build123d's <c>Vertex</c> operators).</summary>
-public static class VertexOperators
-{
-    extension(Vertex)
-    {
-        /// <summary>A vertex at the sum of two vertices' coordinates.</summary>
-        public static Vertex operator +(Vertex a, Vertex b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X + b.X, a.Y + b.Y, a.Z + b.Z));
-
-        /// <summary>A vertex moved by a vector.</summary>
-        public static Vertex operator +(Vertex a, Vector3D b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X + b.X, a.Y + b.Y, a.Z + b.Z));
-
-        /// <summary>A vertex at the difference of two vertices' coordinates.</summary>
-        public static Vertex operator -(Vertex a, Vertex b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X - b.X, a.Y - b.Y, a.Z - b.Z));
-
-        /// <summary>A vertex moved back by a vector.</summary>
-        public static Vertex operator -(Vertex a, Vector3D b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X - b.X, a.Y - b.Y, a.Z - b.Z));
-    }
+    /// <summary>What this shape has in common with others.</summary>
+    internal static Shape AlgebraCommon<T>(this T a, IEnumerable<Shape> b) where T : struct, IShape<T> => ShapeAlgebra.Common(a.AsShape(), b);
 }
 
 /// <summary>The algebra's rules on the kernel's shapes: what <c>+</c>, <c>-</c> and <c>&amp;</c> do with each kind of shape.</summary>
@@ -498,7 +481,7 @@ internal static class ShapeAlgebra
         var cleaned = result.Clean();
         if (cleaned.IsValid || !result.IsValid)
             return cleaned;
-        Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would make its result invalid");
+        WarningLog.Raise(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would make its result invalid");
         return result;
     }
 

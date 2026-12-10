@@ -41,7 +41,7 @@ public class ShapeTests
         Check.AlmostEqual(-1, boxBb.Minimum.Y, 5);
         Check.AlmostEqual(0, boxBb.Maximum.Y, 5);
 
-        boxBb = Primitives.Box(1, 1, 1).Value.Shape.Mirrored().Bounds().Value;
+        boxBb = Primitives.Box(1, 1, 1).Value.Shape.Mirrored(Frame3D.XY).Bounds().Value;
         Check.AlmostEqual(-1, boxBb.Minimum.Z, 5);
         Check.AlmostEqual(0, boxBb.Maximum.Z, 5);
     }
@@ -189,6 +189,9 @@ public class ShapeTests
         var box = Primitives.Box(1, 1, 1).Value.Shape;
         var tool = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value;
         var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
+        // The kernel's split warns of faces it left unclassified: a kernel shape's split can't carry it, so it runs in a step
+        // (decision 60001)
+        using var step = WarningLog.Open();
         var (top, bottom) = box.SplitBoth(toolShell);
 
         Assert.NotEmpty(top);
@@ -202,10 +205,29 @@ public class ShapeTests
         var box = Primitives.Box(5, 5, 1).Value.Shape;
         var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
         var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
+        // The kernel's split warns of faces it left unclassified: a kernel shape's split can't carry it, so alone it throws
+        // and in a step it is the step's (decision 60001)
+        Assert.Throws<ModelingException>(() => box.Split(toolShell, Keep.Top));
+        using var step = WarningLog.Open();
         var split = box.Split(toolShell, Keep.Top);
+        Assert.NotEmpty(step.Raised);
         const double innerVol = 2 * 2;
         const double outerVol = 5 * 5;
         Check.AlmostEqual(outerVol - innerVol, split.Sum(s => s.Volume));
+    }
+
+    // K-15's gap G7: the split read its Boolean's result and dropped its warnings; they are the split's result's and its
+    // object's (decision 60003)
+    [Fact]
+    public void A_split_keeps_its_Booleans_warnings()
+    {
+        var box = Primitives.Box(5, 5, 1).Value.Shape;
+        var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
+        var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
+        var split = Operations.Split(new Shape[] { box }, toolShell, Keep.All);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        Assert.Contains(split.Diagnostics, d => d.Message.Contains("have not been classified", StringComparison.Ordinal));
+        Assert.Equal<Diagnostic>(split.Diagnostics, split.Value.Warnings);
     }
 
     [Fact]
@@ -272,7 +294,7 @@ public class ShapeTests
         Assert.Equal(ModelingDiagnostics.FilletFailed, notFound.Error!.Code);
         Assert.Contains("No fillet radius that builds was found", notFound.Error.Message);
         var box = Primitives.Box(1, 1, 1).Value.Shape;
-        Assert.Equal(ModelingDiagnostics.FilletFailed, Failures.Try(() => box.Fillet(0.75, box.Edges())).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.FilletFailed, Failures.Try(() => box.FilletedOrThrow(0.75, box.Edges())).Error!.Code);
     }
 
     [Fact]
@@ -328,7 +350,7 @@ public class ShapeTests
     public void Tessellate()
     {
         var box123 = Primitives.Box(1, 2, 3).Value.Shape;
-        var (verts, triangles) = box123.Tessellate(1e-6);
+        var (verts, triangles) = box123.Tessellate(1e-6).Value;
         Assert.Equal(24, verts.Count);
         Assert.Equal(12, triangles.Count);
     }
@@ -495,7 +517,7 @@ public class ShapeTests
         var box = Primitives.Box(4, 4, 4).Value.Shape;
         Assert.True(Primitives.Sphere(1).Value.Shape.IsManifold);
         Assert.True(Primitives.Cone(2, 0, 3).Value.Shape.IsManifold);
-        Assert.True(box.Fillet(0.5, box.Edges()).IsManifold);
+        Assert.True(box.FilletedOrThrow(0.5, box.Edges()).IsManifold);
         Check.AlmostEqual(Primitives.Sphere(1).Value.Shape.Volume, Primitives.Sphere(1).Value.Shape.SingleShell().Volume, 5);
     }
 
@@ -625,7 +647,7 @@ public class ShapeTests
         Assert.Throws<InvalidOperationException>(() => empty.DistanceTo(ShapeFactory.VertexAt(new Point3D(1, 1, 1))));
         Assert.Throws<InvalidOperationException>(() => empty.Distances(ShapeFactory.VertexAt(new Point3D(0, 0, 0)), ShapeFactory.VertexAt(new Point3D(1, 1, 1))).ToList());
         Assert.Throws<InvalidOperationException>(() => box.Distances(empty, ShapeFactory.VertexAt(new Point3D(1, 1, 1))).ToList());
-        Assert.Throws<InvalidOperationException>(() => empty.Tessellate(0.001));
+        Assert.Throws<InvalidOperationException>(() => empty.Tessellate(0.001).Value);
         Assert.Throws<InvalidOperationException>(() => empty.ToSplines());
         var emptyWire = default(Wire);
         Assert.Throws<ArgumentException>(() => box.Vertices().GroupBy(emptyWire));

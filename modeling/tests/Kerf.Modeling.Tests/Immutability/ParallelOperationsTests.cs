@@ -43,7 +43,7 @@ public class ParallelOperationsTests
         Curve path = new Spline([new Point3D(0, 0, 0), new Point3D(0, 3, 10), new Point3D(0, 0, 20 + k)], [new Vector3D(0, 0, 1), new Vector3D(0, 0, 1)]);
         Part swept = Placement.Translation(0, -size, 0) * Sweep(new Circle(1.5), path).Value;
         Part hull = Placement.Translation(0, size, 0) * new ConvexPolyhedron([new(0, 0, 0), new(6 + k, 0, 0), new(0, 6, 0), new(0, 0, 6), new(4, 4, 4)]);
-        Sketch label = new Text($"K{k}", 5, font: "Liberation Sans");
+        Sketch label = new Text($"K{k}", 5, new ModelTextOptions { Font = "Liberation Sans" });
         Part embossed = Extrude(Placement.Translation(0, 0, 13) * label, 1).Value;
         return shelled + bar + ring + loft + swept + hull + embossed;
     }

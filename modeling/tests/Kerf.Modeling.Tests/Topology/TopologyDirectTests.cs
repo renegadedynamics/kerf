@@ -230,7 +230,7 @@ public class TopologyDirectTests
         Assert.Equal(LengthUnit.Millimeter, step.Unit);
         Assert.True(step.WriteParametricCurves);
         Assert.Equal(StepUncertainty.Average, step.Uncertainty);
-        Assert.Null(step.Timestamp);
+        Assert.Equal(StepWriteOptions.FixedTimestamp, step.Timestamp);
         Assert.False(step.CleanDuplicates);
 
         StlWriteOptions stl = ExportTolerances.Stl;
@@ -307,7 +307,7 @@ public class TopologyDirectTests
         Assert.Null(ModelHistory.Of(new List<Solid>()));
         using var log = HistoryLog.Open();
         Solid box = Cube();
-        Shape filleted = box.Fillet(0.1, box.Edges().GroupBy(Axis3D.ZAxis).Last());
+        Shape filleted = box.FilletedOrThrow(0.1, box.Edges().GroupBy(Axis3D.ZAxis).Last());
         ModelHistory? history = ModelHistory.Of(new List<Shape> { filleted });
         Assert.NotNull(history);
         Assert.Same(filleted.History, history);

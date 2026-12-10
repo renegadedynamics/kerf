@@ -16,8 +16,9 @@ namespace Kerf.Modeling;
 /// <para>
 /// <b>Threads:</b> an object may be shared between threads without a lock, and any number of operations may read it at
 /// once (measure, select, fillet, cut, mesh, draw, export): each gives what it gives alone, and the object is unchanged
-/// after. The ambient scopes (<see cref="Warnings.Capture"/>, <c>Cancellation.Use</c>) apply to
-/// the flow that opened them and the tasks started from it, until disposed (the guide, section 9).
+/// after. The ambient cancellation (<c>Cancellation.Use</c>) applies to the flow that opened it and the tasks started from
+/// it, until disposed (the guide, section 9). An object carries the warnings of the steps that made it
+/// (<see cref="Warnings"/>), which don't affect equality.
 /// </para>
 /// </remarks>
 public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
@@ -33,6 +34,15 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // original's. One small chain for the object, not one a sub-shape
     private CopyPath? _path;
 
+    // The warnings of the step that made this object and of its inputs' steps, null where none warned (decision 60002)
+    private WarningHistory? _warnings;
+
+    // Where this object's geometry has gone, rigidly, since its constructor worked out the positions it keeps (a polygon's
+    // points, a slot's centre): composed by every move, locate and rigid transformation that keeps the class, so those
+    // positions are read through it and stay true; null for none, so an unmoved object's positions are its own to the bit
+    // (decision 67007). Reset by AsBaseKind, after a transformation that isn't rigid, as a base kind keeps no positions
+    private Transform3D? _sinceBuilt;
+
     private protected ModelShape(Shape? shape, string label = "", Color? color = null)
     {
         _shape = shape is { } s ? TopoUtil.Downcast(s) : TopoUtil.EmptyCompound();
@@ -40,18 +50,104 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         Color = color;
     }
 
+    /// <summary>
+    /// An object built by its constructor as a step of its own: <paramref name="build"/> makes its shape, and the warnings
+    /// raised meanwhile are the object's (<see cref="WarningHistory"/>), or, where it fails, the failure's.
+    /// </summary>
+    private protected ModelShape(Func<Shape> build, string label = "", Color? color = null)
+    {
+        Shape shape;
+        WarningLog.Collector log;
+        using (log = WarningLog.Open())
+            shape = Failures.WarningsOnFailure(log, build);
+        _shape = TopoUtil.Downcast(shape);
+        Label = label;
+        Color = color;
+        _warnings = WarningHistory.Of(log.Raised, log.Inputs, log.Met);
+    }
+
+    /// <summary>
+    /// Runs the rest of a constructor's work (<paramref name="body"/>) as part of its step: what it warns is the object's
+    /// own too, after what building its shape warned.
+    /// </summary>
+    private protected void Constructing(Action body)
+    {
+        WarningLog.Collector log;
+        using (log = WarningLog.Open())
+            Failures.WarningsOnFailure(log, () => { body(); return 0; });
+        if (log.Raised.Count > 0 || log.Inputs.Count > 0)
+        {
+            // One step's warnings, building's and the body's, alike ones merged as a step merges them
+            var own = new WarningLog.Collector(null, handOn: false);
+            foreach (var warning in (IEnumerable<Diagnostic>)[.. _warnings?.Own ?? [], .. log.Raised])
+                own.Add(warning);
+            _warnings = WarningHistory.Of(own.Raised, [.. _warnings?.Inputs ?? [], .. log.Inputs], [.. own.Met, .. log.Met]);
+        }
+    }
+
     /// <summary>The kernel shape this object holds.</summary>
-    public Shape Shape => _shape;
+    public Shape Shape
+    {
+        get
+        {
+            Taken();
+            return _shape;
+        }
+    }
 
     /// <inheritdoc/>
-    Shape IShape.AsShape() => _shape;
+    Shape IShape.AsShape() => Shape;
 
     /// <summary>The kernel shape this object holds.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
     public static implicit operator Shape(ModelShape model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        return model._shape;
+        return model.Shape;
+    }
+
+    /// <summary>Takes this object in to the step running (<see cref="Taken"/>), where its shape was read before the step.</summary>
+    internal void TakeIn() => Taken();
+
+    // A step running that reads this object's shape takes it in: what it makes carries this object's warnings among its
+    // inputs'. Free for an object with none
+    private void Taken()
+    {
+        if (_warnings is { } warnings)
+            WarningLog.Read(warnings);
+    }
+
+    /// <summary>
+    /// The warnings of the step that made this object and of the steps before it, by the objects each took in, earlier
+    /// steps' first, each once (<see cref="WarningHistory"/>): a Boolean retried with a fuzzy value, an offset that left a
+    /// face out, a font put in for one that isn't installed. Empty where none warned.
+    /// </summary>
+    /// <remarks>
+    /// The warnings of the step that made it are the same, in the same order, as those of the result of that step, where
+    /// it returned one (<c>Operations.Fillet(…).Diagnostics</c>): a caller reading both meets them twice, so it reads one.
+    /// They don't affect equality: two objects of the same shape are equal whatever they warn of. A warning's
+    /// <c>Diagnostic.Shapes</c> are as they were when it was raised, and may be gone from this object.
+    /// </remarks>
+    public ImmutableArray<Diagnostic> Warnings => _warnings?.All() ?? [];
+
+    /// <summary>
+    /// The warnings of the step that made this object (<see cref="WarningHistory.Own"/>) and the histories of the objects it
+    /// took in (<see cref="WarningHistory.Inputs"/>), as a tree: <see cref="Warnings"/> is all of it, flattened. A caller
+    /// showing a step's own warnings beside its inputs' (an app's history of the model) reads this.
+    /// </summary>
+    public WarningHistory WarningHistory => _warnings ?? WarningHistory.None;
+
+    /// <summary>The history this object's warnings are, or null.</summary>
+    internal WarningHistory? WarningsHeld => _warnings;
+
+    /// <summary>A copy of this object whose warnings are <paramref name="warnings"/>, or this object if they are already.</summary>
+    internal ModelShape WithWarnings(WarningHistory? warnings)
+    {
+        if (ReferenceEquals(warnings, _warnings))
+            return this;
+        var copy = (ModelShape)MemberwiseClone();
+        copy._warnings = warnings;
+        return copy;
     }
 
 #pragma warning disable CS1591 // The object for a kernel shape: of its dimension, or a leaf of an assembly
@@ -150,6 +246,79 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var copy = (ModelShape)MemberwiseClone();
         copy._shape = shape;
         return copy;
+    }
+
+    /// <summary>
+    /// The rigid transformation this object's geometry has had since its constructor worked out the positions it keeps,
+    /// or null for none (decision 67007). A class keeping a position (<c>Polygon.Points</c>, <c>Text.TextPath</c>) reads
+    /// it through <see cref="SinceBuiltPoint"/> or this.
+    /// </summary>
+    internal Transform3D? SinceBuilt => _sinceBuilt;
+
+    /// <summary>A position this object's constructor worked out, where it is now (decision 67007).</summary>
+    internal Point3D SinceBuiltPoint(Point3D point) => _sinceBuilt is { } moved ? point.Transformed(moved) : point;
+
+    /// <summary>A curve this object's constructor was given or worked out, where it is now (decision 67007): moved where
+    /// the transformation keeps handedness, else transformed with its geometry copied, as a mirror is.</summary>
+    internal IShape1D SinceBuiltCurve(IShape1D curve)
+    {
+        if (_sinceBuilt is not { } moved)
+            return curve;
+        Shape shape = curve.AsShape();
+        Shape placed = moved.IsNegative ? ShapeTransforms.Apply(shape, moved).Shape : shape.Moved(Placement.FromTransform(moved));
+        return curve is ModelShape model ? (IShape1D)model.Rewrapped(placed).MovedSinceBuilt(moved) : (IShape1D)TopoUtil.Typed(placed);
+    }
+
+    /// <summary>
+    /// This object moved rigidly by <paramref name="delta"/> (already applied to its shape): the transformation since it was
+    /// built composed with it, so the positions it keeps follow (decision 67007). The identity changes nothing.
+    /// </summary>
+    internal ModelShape MovedSinceBuilt(in Transform3D delta)
+    {
+        if (delta.Form == TransformForm.Identity)
+            return this;
+        var copy = (ModelShape)MemberwiseClone();
+        copy._sinceBuilt = _sinceBuilt is { } before ? delta.Multiplied(before) : delta;
+        return copy;
+    }
+
+    /// <summary>Sets, in a constructor, the transformation its own construction applied after working out its positions:
+    /// a sketch object's alignment and turn (decision 67008).</summary>
+    private protected void BuiltMoved(in Transform3D moved)
+    {
+        if (moved.Form != TransformForm.Identity)
+            _sinceBuilt = moved;
+    }
+
+    /// <summary>
+    /// This object as its base kind (<see cref="MakeZero"/>'s class: a Box as a Part, a Polygon as a Sketch), or itself if it
+    /// is one (with no transformation since built): for a transformation that keeps no stored position true (a scale, a general matrix, splines; decision 67006).
+    /// Every field is kept, the shape, label, colour, history, lineage and warnings among them (<c>ModelShapeFieldsTests</c>
+    /// guards that a field added later is too), but the transformation since built, as a base kind keeps no positions.
+    /// </summary>
+    internal ModelShape AsBaseKind()
+    {
+        var based = MakeZero();
+        if (based.GetType() == GetType())
+        {
+            if (_sinceBuilt is null)
+                return this;
+            var copy = (ModelShape)MemberwiseClone();
+            copy._sinceBuilt = null;
+            return copy;
+        }
+        based._shape = _shape;
+        based._historyAt = _historyAt;
+        based._lineage = _lineage;
+        based._path = _path;
+        based._warnings = _warnings;
+        based._sinceBuilt = null;
+        based.Label = Label;
+        based.Color = Color;
+        based.ForConstruction = ForConstruction;
+        based.FileUnits = FileUnits;
+        based.History = History;
+        return based;
     }
 
     /// <summary>A copy of this object around new geometry: the same class and attributes, without a history.</summary>
@@ -433,6 +602,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var typedCopy = (T)CopyAttributesTo(wrapped).WithRecord(History);
         typedCopy._lineage = _lineage;
         typedCopy._path = _path;
+        // The same object in another class: its warnings are its own still
+        typedCopy._warnings = _warnings;
         return typedCopy;
     }
 
@@ -474,22 +645,22 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// The vertices, none if it made none; or the failure <see cref="ModelingDiagnostics.NoHistory"/> where this object has
     /// no record (<see cref="History"/> is null), so what its operation made is unknown.
     /// </returns>
-    public Result<ShapeList<Vertex>> Vertices(Select select) => SelectFrom(Vertices(), select);
+    public Result<ShapeList<Vertex>> Vertices(Select select) => Failures.Carrying(() => SelectFrom(Vertices(), select));
 
     /// <summary>The edges <paramref name="select"/> picks (see <see cref="Vertices(Select)"/>).</summary>
-    public Result<ShapeList<Edge>> Edges(Select select) => SelectFrom(Edges(), select);
+    public Result<ShapeList<Edge>> Edges(Select select) => Failures.Carrying(() => SelectFrom(Edges(), select));
 
     /// <summary>The wires <paramref name="select"/> picks (see <see cref="Vertices(Select)"/>).</summary>
-    public virtual Result<ShapeList<Wire>> Wires(Select select) => SelectFrom(Wires(), select);
+    public virtual Result<ShapeList<Wire>> Wires(Select select) => Failures.Carrying(() => SelectFrom(Wires(), select));
 
     /// <summary>The faces <paramref name="select"/> picks (see <see cref="Vertices(Select)"/>).</summary>
-    public Result<ShapeList<Face>> Faces(Select select) => SelectFrom(Faces(), select);
+    public Result<ShapeList<Face>> Faces(Select select) => Failures.Carrying(() => SelectFrom(Faces(), select));
 
     /// <summary>The shells <paramref name="select"/> picks (see <see cref="Vertices(Select)"/>).</summary>
-    public Result<ShapeList<Shell>> Shells(Select select) => SelectFrom(Shells(), select);
+    public Result<ShapeList<Shell>> Shells(Select select) => Failures.Carrying(() => SelectFrom(Shells(), select));
 
     /// <summary>The solids <paramref name="select"/> picks (see <see cref="Vertices(Select)"/>).</summary>
-    public Result<ShapeList<Solid>> Solids(Select select) => SelectFrom(Solids(), select);
+    public Result<ShapeList<Solid>> Solids(Select select) => Failures.Carrying(() => SelectFrom(Solids(), select));
 
     /// <summary>
     /// The object's mass properties as a result (the kernel's <c>Measure</c>, to the precision <c>Volume</c> and <c>Area</c>
@@ -578,7 +749,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// partly theirs and partly another step's.
     /// </summary>
     public Result<ShapeList<Face>> FacesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own) =>
-        MadeByCore(Faces(), steps, including, "faces");
+        Failures.Carrying(() => MadeByCore(Faces(), steps, including, "faces"));
 
     /// <summary>The edges of this object that <paramref name="step"/> made (see <see cref="FacesMadeBy(ModelShape, MadeByIncluding)"/>).</summary>
     public Result<ShapeList<Edge>> EdgesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own) =>
@@ -586,7 +757,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     /// <summary>The edges of this object made by any of <paramref name="steps"/> (see <see cref="FacesMadeBy(IEnumerable{ModelShape}, MadeByIncluding)"/>).</summary>
     public Result<ShapeList<Edge>> EdgesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own) =>
-        MadeByCore(Edges(), steps, including, "edges");
+        Failures.Carrying(() => MadeByCore(Edges(), steps, including, "edges"));
 
     /// <summary>The vertices of this object that <paramref name="step"/> made (see <see cref="FacesMadeBy(ModelShape, MadeByIncluding)"/>).</summary>
     public Result<ShapeList<Vertex>> VerticesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own) =>
@@ -594,7 +765,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     /// <summary>The vertices of this object made by any of <paramref name="steps"/> (see <see cref="FacesMadeBy(IEnumerable{ModelShape}, MadeByIncluding)"/>).</summary>
     public Result<ShapeList<Vertex>> VerticesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own) =>
-        MadeByCore(Vertices(), steps, including, "vertices");
+        Failures.Carrying(() => MadeByCore(Vertices(), steps, including, "vertices"));
 
     /// <summary>
     /// The sub-shapes of <paramref name="maker"/> that <paramref name="subShape"/>, a sub-shape of this object, came from,
@@ -681,15 +852,15 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <exception cref="ArgumentNullException"><paramref name="parents"/> or <paramref name="source"/> is null.</exception>
     /// <exception cref="ArgumentException">No parents are given, or one is a solid, shell, wire or compound.</exception>
     public Result<ShapeList<Face>> FacesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape =>
-        DerivedFromCore(Faces(), parents, source, directly, "faces");
+        Failures.Carrying(() => DerivedFromCore(Faces(), parents, source, directly, "faces"));
 
     /// <summary>The edges of this object derived from <paramref name="parents"/> (see <see cref="FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).</summary>
     public Result<ShapeList<Edge>> EdgesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape =>
-        DerivedFromCore(Edges(), parents, source, directly, "edges");
+        Failures.Carrying(() => DerivedFromCore(Edges(), parents, source, directly, "edges"));
 
     /// <summary>The vertices of this object derived from <paramref name="parents"/> (see <see cref="FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).</summary>
     public Result<ShapeList<Vertex>> VerticesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape =>
-        DerivedFromCore(Vertices(), parents, source, directly, "vertices");
+        Failures.Carrying(() => DerivedFromCore(Vertices(), parents, source, directly, "vertices"));
 
     /// <summary>
     /// The sub-shapes of <paramref name="source"/> that <paramref name="subShape"/>, a sub-shape of this object, was derived
@@ -1195,8 +1366,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // ---- Equality ----
 
     /// <summary>
-    /// Whether two objects are the same: they hold the same data at the same place, either orientation. Empty objects of
-    /// one class are all the same nothing.
+    /// Whether two objects are the same, as the kernel's <c>Shape ==</c>: they hold the same data at the same place in the
+    /// same orientation (<c>IsSameAndOriented</c>; decision 67005). A reversed copy isn't equal; <c>IsSame</c> asks without
+    /// the orientation. Empty objects of one class are all the same nothing. Label, colour and warnings aren't compared.
     /// </summary>
     public bool Equals(ModelShape? other)
     {
@@ -1205,19 +1377,19 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         bool empty = this.IsEmpty, otherEmpty = other.IsEmpty;
         if (empty || otherEmpty)
             return empty && otherEmpty && GetType() == other.GetType();
-        return _shape.IsSame(other._shape);
+        return _shape.IsSameAndOriented(other._shape);
     }
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ModelShape s && Equals(s);
 
-    /// <summary>A hash consistent with <see cref="Equals(ModelShape?)"/>.</summary>
+    /// <summary>A hash consistent with <see cref="Equals(ModelShape?)"/>: it leaves the orientation out, so it suits <c>IsSame</c> too.</summary>
     public override int GetHashCode() => this.IsEmpty ? GetType().GetHashCode() : ShapeComparer.Same.GetHashCode(_shape);
 
-    /// <summary>Whether two objects are the same (see <see cref="Equals(ModelShape?)"/>).</summary>
+    /// <summary>Whether two objects are the same, in the same orientation (see <see cref="Equals(ModelShape?)"/>).</summary>
     public static bool operator ==(ModelShape? a, ModelShape? b) => a is null ? b is null : a.Equals(b);
 
-    /// <summary>Whether two objects aren't the same.</summary>
+    /// <summary>Whether two objects aren't the same, or are in opposite orientations.</summary>
     public static bool operator !=(ModelShape? a, ModelShape? b) => !(a == b);
 
     /// <summary>The class name, label and placement, for debugging.</summary>
@@ -1229,7 +1401,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 public partial class Curve : ModelShape, IShape1D
 {
     /// <summary>The empty Curve.</summary>
-    public Curve() : base(null) { }
+    public Curve() : base((Shape?)null) { }
 
     /// <summary>A curve of the given edges and wires.</summary>
     public Curve(IEnumerable<Shape> shapes, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(shapes), label, color) { }
@@ -1243,6 +1415,9 @@ public partial class Curve : ModelShape, IShape1D
     /// <summary>A curve holding a kernel shape: a compound, edge or wire.</summary>
     public Curve(Shape shape, string label = "", Color? color = null) : base(shape, label, color) { }
 
+    // A curve made as its constructor's step (an object's: what making it warns is the object's)
+    private protected Curve(Func<Shape> build) : base(build) { }
+
     internal override int? Dimension => 1;
 
     internal override ModelShape MakeZero() => new Curve();
@@ -1251,7 +1426,8 @@ public partial class Curve : ModelShape, IShape1D
     public override ShapeList<Wire> Wires() => Shape.Type == ShapeKind.Wire ? base.Wires() : OneD.EdgesToWires(Edges().Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
 
     /// <summary>The wires made from the edges <paramref name="select"/> picks.</summary>
-    public override Result<ShapeList<Wire>> Wires(Select select) => Edges(select).Map(edges => OneD.EdgesToWires(edges.Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9));
+    public override Result<ShapeList<Wire>> Wires(Select select) =>
+        Failures.Carrying(() => Edges(select).Map(edges => OneD.EdgesToWires(edges.Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9)));
 
     private Wire AsWire() => Shape.TryAs(out Wire wire) && !Shape.IsDefault ? wire : WireExtensions.MakeWireOrEmpty(Edges());
 
@@ -1269,7 +1445,7 @@ public partial class Curve : ModelShape, IShape1D
 public partial class Sketch : ModelShape
 {
     /// <summary>The empty Sketch.</summary>
-    public Sketch() : base(null) { }
+    public Sketch() : base((Shape?)null) { }
 
     /// <summary>A sketch of the given shapes.</summary>
     public Sketch(IEnumerable<Shape> shapes, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(shapes), label, color) { }
@@ -1280,6 +1456,9 @@ public partial class Sketch : ModelShape
     /// <summary>A sketch holding a kernel shape.</summary>
     public Sketch(Shape shape, string label = "", Color? color = null) : base(shape, label, color) { }
 
+    // A sketch made as its constructor's step (an object's: what making it warns is the object's)
+    private protected Sketch(Func<Shape> build) : base(build) { }
+
     internal override int? Dimension => 2;
 
     internal override ModelShape MakeZero() => new Sketch();
@@ -1289,7 +1468,7 @@ public partial class Sketch : ModelShape
 public partial class Part : ModelShape
 {
     /// <summary>The empty Part.</summary>
-    public Part() : base(null) { }
+    public Part() : base((Shape?)null) { }
 
     /// <summary>A part of the given shapes.</summary>
     public Part(IEnumerable<Shape> shapes, string label = "", Color? color = null) : base(TopoUtil.MakeCompoundOf(shapes), label, color) { }
@@ -1299,6 +1478,9 @@ public partial class Part : ModelShape
 
     /// <summary>A part holding a kernel shape.</summary>
     public Part(Shape shape, string label = "", Color? color = null) : base(shape, label, color) { }
+
+    // A part made as its constructor's step (an object's: what making it warns is the object's)
+    private protected Part(Func<Shape> build) : base(build) { }
 
     internal override int? Dimension => 3;
 

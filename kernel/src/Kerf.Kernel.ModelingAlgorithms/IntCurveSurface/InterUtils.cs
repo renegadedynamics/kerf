@@ -368,7 +368,7 @@ internal static class InterUtils
                 p = new Point3D(u, u + 1, u + 2);
             }
         }
-        Vector3D nVec = xVec ^ new Vector3D(o, p);
+        Vector3D nVec = xVec.Cross(new Vector3D(o, p));
         Plane3D pln = new(new CoordinateSystem(o, new Direction3D(nVec), new Direction3D(xVec)));
 
         // project basic curve
@@ -400,7 +400,7 @@ internal static class InterUtils
                 u += 1.0;
                 p = new Point3D(u, u + 1, u + 2); // any not on aXVec
             }
-            nVec = xVec ^ new Vector3D(o, p);
+            nVec = xVec.Cross(new Vector3D(o, p));
         }
         else
         {
@@ -458,7 +458,7 @@ internal static class InterUtils
         {
             Plane3D pln = basSurf.Plane();
             // gp_Dir ^ gp_Dir is a gp_Dir (normalized), converted to gp_Vec
-            Vector3D t = new(pln.CoordinateSystem.XDirection ^ pln.CoordinateSystem.YDirection);
+            Vector3D t = new(pln.CoordinateSystem.XDirection.Cross(pln.CoordinateSystem.YDirection));
             t *= offVal;
             pln = pln.Translated(t);
             IntConicQuad linPlane = new(line, pln, THE_TOLERANCE_ANGULAIRE);
@@ -1340,7 +1340,8 @@ internal static class InterUtils
     public static void ProcessSortedPoints<TExactInterType, TCSFunctionType, CurveType, CurveTool, SurfaceType, SurfaceTool>(
         TExactInterType exactInter, FunctionSetRoot rsnld, SortedStartPoints points, double u0,
         double u1, double v0, double v1, double winf, double wsup, in CurveType curve,
-        in SurfaceType surface, List<CurveSurfaceIntersectionPoint> result)
+        in SurfaceType surface, List<CurveSurfaceIntersectionPoint> result,
+        Func<CurveSurfaceIntersectionPoint, bool>? take = null)
         where TExactInterType : IntCS<TCSFunctionType, SurfaceType, SurfaceTool, CurveType, CurveTool>
         where TCSFunctionType : FunctionSetWithDerivatives, ICSFunction<SurfaceType, CurveType>
         where CurveTool : IIntersectionCurveTool<CurveType>
@@ -1386,7 +1387,15 @@ internal static class InterUtils
                     if (ComputeAppendPoint<CurveType, CurveTool, SurfaceType, SurfaceTool>(curve, w, surface, u,
                                                                                            v, out CurveSurfaceIntersectionPoint point))
                     {
-                        result.Add(point);
+                        // Kerf (decision 59005): a taker gets each point as it is found and may end the search
+                        if (take is null)
+                        {
+                            result.Add(point);
+                        }
+                        else if (take(point))
+                        {
+                            return;
+                        }
                     }
                 }
             }

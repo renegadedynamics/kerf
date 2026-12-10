@@ -151,8 +151,8 @@ public class PublicMemberCheckedTests
 
         ModelShape oriented = new Box(2, 4, 6).WithEulerAngles(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90));
         // the x and y extents swap
-        Assert.Equal(4.0, oriented.Bounds().Size.X, 6);
-        Assert.Equal(2.0, oriented.Bounds().Size.Y, 6);
+        Assert.Equal(4.0, oriented.Bounds().Value.Size.X, 6);
+        Assert.Equal(2.0, oriented.Bounds().Value.Size.Y, 6);
 
         GeneralTransform3D doubled = new GeneralTransform3D().WithValue(1, 1, 2).WithValue(2, 2, 2).WithValue(3, 3, 2);
         Assert.Equal(64.0, box.TransformGeometry(doubled).Volume, 6);
@@ -302,13 +302,5 @@ public class PublicMemberCheckedTests
         Shell sheet = (Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[a, b]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
         Assert.Single(sheet.FoldLines());
         Assert.Equal(6, sheet.Rims().Count());
-    }
-
-    [Fact]
-    public void Vertices_add_and_subtract_as_points()
-    {
-        Vertex a = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3)), b = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(10, 20, 30));
-        Check.Near(new Point3D(11, 22, 33), (a + b).Point);
-        Check.Near(new Point3D(9, 18, 27), (b - a).Point);
     }
 }

@@ -1080,7 +1080,7 @@ internal sealed class CanonicalRecognitionAnalysis
         {
             Direction3D refDir = refPos.ZDirection;
             Direction3D dir = pos.ZDirection;
-            double angDev = (1.0 - Math.Abs(refDir * dir));
+            double angDev = (1.0 - Math.Abs(refDir.Dot(dir)));
             devPars += angDev;
         }
 
