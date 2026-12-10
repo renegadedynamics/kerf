@@ -109,9 +109,29 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         /// <summary>Kerf (decision 46001): the kept caches reached <see cref="MostKept"/> and were let go.</summary>
         public bool KeptFull;
 
+        /// <summary>
+        /// Kerf (decision 59005): where the adaptor keeps its spans (<see cref="KeepsSpans"/>), the last first
+        /// derivatives evaluated at the surface's bounds, by their parameters and spans, so many to a slot. They are
+        /// computed afresh from the poles each time (<c>LocalD1</c>, no cache), and a search clamped to a bound asks for
+        /// the same ones again; a value kept is the one the same call computes, the same bits.
+        /// </summary>
+        public BoundD1[]? BoundD1s;
+
         /// <summary>Evaluation representation descriptor (shared with the surface: don't modify).</summary>
         public RepSurfaceDesc.Base? EvalRep;
     }
+
+    /// <summary>Kerf (decision 59005): a first-derivative evaluation at a bound, kept (<see cref="BSplineData.BoundD1s"/>).</summary>
+    internal struct BoundD1
+    {
+        public bool Set;
+        public double U, V;
+        public int UFirst, ULast, VFirst, VLast;
+        public global::Kerf.Geometry.Surface.ResD1 Value;
+    }
+
+    // Kerf (decision 59005): how many evaluations at the bounds an adaptor keeping its spans keeps (a power of 2)
+    private const int BoundD1Slots = 256;
 
     // Kerf (decision 46001): the most span caches a B-spline adaptor keeps, and the most bytes they may take (review 1, F2:
     // a cache is (max degree + 1) × (min degree + 1) coefficients of 3 or 4 doubles, a kilobyte at bicubic-by-septic,
@@ -130,8 +150,9 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
     /// <summary>
     /// Kerf (decision 46001): whether a B-spline surface's span caches are kept, so going back to a span doesn't build its
     /// cache again. Off by default, as an adaptor can be kept with what it serves (a kept classifier's intersectors):
-    /// only an adaptor that lives for one computation turns it on (the mass properties' integrand). Copied by
-    /// <see cref="ShallowCopy"/>, whose copy starts with no caches.
+    /// only an adaptor that lives for one computation turns it on (the mass properties' integrand; the hiding's faces,
+    /// decision 59005). Such an adaptor also keeps its last first derivatives at the bounds (decision 59005,
+    /// <see cref="BSplineData.BoundD1s"/>). Copied by <see cref="ShallowCopy"/>, whose copy starts with no caches.
     /// </summary>
     internal bool KeepsSpans { get; set; }
 
@@ -1278,7 +1299,25 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                 int ideb = 0, ifin = 0, iVdeb = 0, iVfin = 0;
                 if ((uSide != 0 || vSide != 0) && IfUVBound(u, v, out ideb, out ifin, out iVdeb, out iVfin, uSide, vSide))
                 {
+                    if (!KeepsSpans)
+                    {
+                        bSpl.LocalD1(u, v, ideb, ifin, iVdeb, iVfin, out result.Point, out result.D1U, out result.D1V);
+                        return result;
+                    }
+                    // Kerf (decision 59005): an evaluation kept is taken up, a new one kept in its slot
+                    BoundD1[] kept = bSplData.BoundD1s ??= new BoundD1[BoundD1Slots];
+                    ref BoundD1 slot = ref kept[HashCode.Combine(u, v, ideb, ifin, iVdeb, iVfin) & (BoundD1Slots - 1)];
+                    if (slot.Set && BitConverter.DoubleToInt64Bits(slot.U) == BitConverter.DoubleToInt64Bits(u)
+                        && BitConverter.DoubleToInt64Bits(slot.V) == BitConverter.DoubleToInt64Bits(v)
+                        && slot.UFirst == ideb && slot.ULast == ifin && slot.VFirst == iVdeb && slot.VLast == iVfin)
+                    {
+                        return slot.Value;
+                    }
                     bSpl.LocalD1(u, v, ideb, ifin, iVdeb, iVfin, out result.Point, out result.D1U, out result.D1V);
+                    slot = new BoundD1
+                    {
+                        Set = true, U = u, V = v, UFirst = ideb, ULast = ifin, VFirst = iVdeb, VLast = iVfin, Value = result,
+                    };
                 }
                 else
                 {

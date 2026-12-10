@@ -87,7 +87,6 @@ package Draft Kerf.Engine.Features.Draft
 package ElCLib Kerf.Engine.Geometry
 package ElSLib Kerf.Engine.Geometry
 package Extrema Kerf.Engine.Extrema
-package ExtremaPC Kerf.Engine.Extrema.PointCurve
 package FEmTool Kerf.Engine.Approximation.FiniteElements
 package FairCurve Kerf.Engine.Construction.Fairing
 package FilletSurf Kerf.Engine.Fillets.Surfaces
@@ -1185,19 +1184,6 @@ type T:Occt.Draft_Modification Kerf.Engine.Features.Draft.DraftModification  # 1
 type T:Occt.Draft_VertexInfo Kerf.Engine.Features.Draft.VertexInfo  # engine (10D)
 type T:Occt.ElCLib Kerf.Engine.Geometry.ElCLib  # engine (10D)
 type T:Occt.ElSLib Kerf.Engine.Geometry.ElSLib  # engine (10D)
-type T:Occt.ExtremaPC Kerf.Engine.Extrema.PointCurve.ExtremaPC  # engine (10D)
-type T:Occt.ExtremaPC_BSplineCurve Kerf.Engine.Extrema.PointCurve.BSplineCurveExtrema  # 10E: settled by hand (its name is also another type's or an enum member's)
-type T:Occt.ExtremaPC_BezierCurve Kerf.Engine.Extrema.PointCurve.BezierCurveExtrema  # 10E: settled by hand (its name is also another type's or an enum member's)
-type T:Occt.ExtremaPC_Circle Kerf.Engine.Extrema.PointCurve.CircleExtrema  # 10E: settled by hand
-type T:Occt.ExtremaPC_Curve Kerf.Engine.Extrema.PointCurve.Curve  # engine (10D)
-type T:Occt.ExtremaPC_DistanceFunction Kerf.Engine.Extrema.PointCurve.DistanceFunction  # engine (10D)
-type T:Occt.ExtremaPC_Ellipse Kerf.Engine.Extrema.PointCurve.EllipseExtrema  # 10E: settled by hand
-type T:Occt.ExtremaPC_GridEvaluator Kerf.Engine.Extrema.PointCurve.GridEvaluator  # engine (10D)
-type T:Occt.ExtremaPC_Hyperbola Kerf.Engine.Extrema.PointCurve.HyperbolaExtrema  # 10E: settled by hand
-type T:Occt.ExtremaPC_Line Kerf.Engine.Extrema.PointCurve.LineExtrema  # 10E: settled by hand
-type T:Occt.ExtremaPC_OffsetCurve Kerf.Engine.Extrema.PointCurve.OffsetCurveExtrema  # 10E: settled by hand (its name is also another type's or an enum member's)
-type T:Occt.ExtremaPC_OtherCurve Kerf.Engine.Extrema.PointCurve.OtherCurveExtrema  # 10E: settled by hand (its name is also another type's or an enum member's)
-type T:Occt.ExtremaPC_Parabola Kerf.Engine.Extrema.PointCurve.ParabolaExtrema  # 10E: settled by hand
 type T:Occt.Extrema_CCLocFOfLocECC Kerf.Engine.Extrema.CCLocFOfLocEcc  # engine (10D)
 type T:Occt.Extrema_CCLocFOfLocECC2d Kerf.Engine.Extrema.CCLocFOfLocEcc2d  # engine (10D)
 type T:Occt.Extrema_Curve2dTool Kerf.Engine.Extrema.Curve2dTool  # engine (10D)
@@ -7068,19 +7054,6 @@ property M:Occt.Convert_GridPolynomialToPoles.NbUPoles~System.Int32 UPoleCount
 property M:Occt.Convert_GridPolynomialToPoles.NbVKnots~System.Int32 VKnotCount
 property M:Occt.Convert_GridPolynomialToPoles.NbVPoles~System.Int32 VPoleCount
 property M:Occt.Draft_Modification.IsDone~System.Boolean IsDone
-property M:Occt.ExtremaPC.Result.IsDone~System.Boolean IsDone
-property M:Occt.ExtremaPC.Result.IsInfinite~System.Boolean IsInfinite
-property M:Occt.ExtremaPC.Result.NbExt~System.Int32 ExtCount
-property M:Occt.ExtremaPC_BSplineCurve.IsBounded~System.Boolean IsBounded
-property M:Occt.ExtremaPC_BezierCurve.IsBounded~System.Boolean IsBounded
-property M:Occt.ExtremaPC_Circle.IsBounded~System.Boolean IsBounded
-property M:Occt.ExtremaPC_Curve.IsInitialized~System.Boolean IsInitialized
-property M:Occt.ExtremaPC_Ellipse.IsBounded~System.Boolean IsBounded
-property M:Occt.ExtremaPC_Hyperbola.IsBounded~System.Boolean IsBounded
-property M:Occt.ExtremaPC_Line.IsBounded~System.Boolean IsBounded
-property M:Occt.ExtremaPC_OffsetCurve.IsBounded~System.Boolean IsBounded
-property M:Occt.ExtremaPC_OtherCurve.IsBounded~System.Boolean IsBounded
-property M:Occt.ExtremaPC_Parabola.IsBounded~System.Boolean IsBounded
 property M:Occt.Extrema_CCLocFOfLocECC.NbExt~System.Int32 ExtCount
 property M:Occt.Extrema_CCLocFOfLocECC2d.NbExt~System.Int32 ExtCount
 property M:Occt.Extrema_ECC.IsDone~System.Boolean IsDone

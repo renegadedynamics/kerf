@@ -1340,7 +1340,8 @@ internal static class InterUtils
     public static void ProcessSortedPoints<TExactInterType, TCSFunctionType, CurveType, CurveTool, SurfaceType, SurfaceTool>(
         TExactInterType exactInter, FunctionSetRoot rsnld, SortedStartPoints points, double u0,
         double u1, double v0, double v1, double winf, double wsup, in CurveType curve,
-        in SurfaceType surface, List<CurveSurfaceIntersectionPoint> result)
+        in SurfaceType surface, List<CurveSurfaceIntersectionPoint> result,
+        Func<CurveSurfaceIntersectionPoint, bool>? take = null)
         where TExactInterType : IntCS<TCSFunctionType, SurfaceType, SurfaceTool, CurveType, CurveTool>
         where TCSFunctionType : FunctionSetWithDerivatives, ICSFunction<SurfaceType, CurveType>
         where CurveTool : IIntersectionCurveTool<CurveType>
@@ -1386,7 +1387,15 @@ internal static class InterUtils
                     if (ComputeAppendPoint<CurveType, CurveTool, SurfaceType, SurfaceTool>(curve, w, surface, u,
                                                                                            v, out CurveSurfaceIntersectionPoint point))
                     {
-                        result.Add(point);
+                        // Kerf (decision 59005): a taker gets each point as it is found and may end the search
+                        if (take is null)
+                        {
+                            result.Add(point);
+                        }
+                        else if (take(point))
+                        {
+                            return;
+                        }
                     }
                 }
             }

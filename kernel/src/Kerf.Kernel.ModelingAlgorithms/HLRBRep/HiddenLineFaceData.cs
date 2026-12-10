@@ -36,6 +36,7 @@ internal sealed class HiddenLineFaceData
     private const int FMaskCone = 16384;
     private const int FMaskSphere = 32768;
     private const int FMaskTorus = 65536;
+    private const int FMaskTwoSided = 131072; // Kerf (decision 59004)
 
     private int _flags;
     private WiresBlock? _wires;
@@ -153,6 +154,15 @@ internal sealed class HiddenLineFaceData
     public bool Sphere() => Flag(FMaskSphere);
 
     public void Sphere(bool b) => Flag(FMaskSphere, b);
+
+    /// <summary>
+    /// Kerf (decision 59004): whether the face, found without outline, turns toward the viewer at one edge's midpoint and
+    /// away at another's, so that <see cref="Back()"/>, read at the first, doesn't hold for all of it: an edge it shares
+    /// with a face seen edge-on isn't hidden from the start.
+    /// </summary>
+    public bool TwoSided() => Flag(FMaskTwoSided);
+
+    public void TwoSided(bool b) => Flag(FMaskTwoSided, b);
 
     public bool Torus() => Flag(FMaskTorus);
 
