@@ -812,13 +812,15 @@ Kerf.Fillets.ChamferOptions.Timeout			member	was Kerf.Fillets.ChamferOptions.Tim
 Kerf.Fillets.ChamferOptions.ToString			member	to fill
 Kerf.Fillets.EdgeChamfer			type	was Kerf.Fillets.ChamferSpec (rename spec)
 Kerf.Fillets.EdgeChamfer.Angle			member	was Kerf.Fillets.ChamferSpec.Angle
-Kerf.Fillets.EdgeChamfer.Deconstruct			member	to fill
 Kerf.Fillets.EdgeChamfer.Distance			member	was Kerf.Fillets.ChamferSpec.Distance
+Kerf.Fillets.EdgeChamfer.DistanceAngle			member	to fill
+Kerf.Fillets.EdgeChamfer.Distances			member	to fill
 Kerf.Fillets.EdgeChamfer.Edge			member	was Kerf.Fillets.ChamferSpec.Edge
 Kerf.Fillets.EdgeChamfer.Equals			member	to fill
 Kerf.Fillets.EdgeChamfer.GetHashCode			member	to fill
 Kerf.Fillets.EdgeChamfer.ReferenceFace			member	was Kerf.Fillets.ChamferSpec.ReferenceFace
 Kerf.Fillets.EdgeChamfer.SecondDistance			member	was Kerf.Fillets.ChamferSpec.Distance2
+Kerf.Fillets.EdgeChamfer.Symmetric			member	to fill
 Kerf.Fillets.EdgeChamfer.ToString			member	to fill
 Kerf.Fillets.EdgeFillet			type	was Kerf.Fillets.FilletSpec (rename spec)
 Kerf.Fillets.EdgeFillet.Deconstruct			member	to fill

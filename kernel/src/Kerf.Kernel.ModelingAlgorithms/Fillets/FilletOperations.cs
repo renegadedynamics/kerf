@@ -20,14 +20,78 @@ namespace Kerf.Fillets;
 /// <param name="EndRadius">The radius at the edge's end, or null for a constant radius.</param>
 public readonly record struct EdgeFillet(Edge Edge, double Radius, double? EndRadius = null);
 
-/// <summary>A chamfer on one edge: a distance on both faces, two distances, or a distance and an angle, measured on
-/// <paramref name="ReferenceFace"/> (by default the first face of the edge).</summary>
-/// <param name="Edge">The edge, of the shape chamfered.</param>
-/// <param name="Distance">The distance (on the reference face, when there are two values).</param>
-/// <param name="SecondDistance">The distance on the other face, or null.</param>
-/// <param name="Angle">The angle from the reference face, or null.</param>
-/// <param name="ReferenceFace">The face <paramref name="Distance"/> is measured on, or null for the edge's first.</param>
-public readonly record struct EdgeChamfer(Edge Edge, double Distance, double? SecondDistance = null, Angle? Angle = null, Face? ReferenceFace = null);
+/// <summary>
+/// A chamfer on one edge, made by one of three factories: <see cref="Symmetric"/> (a distance on both faces),
+/// <see cref="Distances"/> (a distance on the reference face and another on the other face) or <see cref="DistanceAngle"/>
+/// (a distance on the reference face and an angle from it). The reference face is by default the edge's first face.
+/// </summary>
+/// <remarks>
+/// The factories are the only way to make one, so a chamfer can't be given both a second distance and an angle (decision
+/// 66001). A <c>default</c> value has no edge and a zero distance, and the chamfer refuses it.
+/// </remarks>
+public readonly record struct EdgeChamfer
+{
+    private EdgeChamfer(Edge edge, double distance, double? secondDistance, Angle? angle, Face? referenceFace)
+    {
+        Edge = edge;
+        Distance = distance;
+        SecondDistance = secondDistance;
+        Angle = angle;
+        ReferenceFace = referenceFace;
+    }
+
+    /// <summary>The edge, of the shape chamfered.</summary>
+    public Edge Edge { get; internal init; }
+
+    /// <summary>The distance: on both faces for a symmetric chamfer, else on the reference face.</summary>
+    public double Distance { get; internal init; }
+
+    /// <summary>
+    /// The distance on the other face, made by <see cref="Distances"/>. Null for a symmetric chamfer (<see cref="Distance"/>
+    /// on both faces) and for one by a distance and an angle, whose other side follows from the angle and the angle the faces
+    /// meet at.
+    /// </summary>
+    public double? SecondDistance { get; internal init; }
+
+    /// <summary>The angle of the chamfer's face from the reference face, made by <see cref="DistanceAngle"/>; null otherwise.</summary>
+    public Angle? Angle { get; internal init; }
+
+    /// <summary>The face <see cref="Distance"/> is measured on, or null for the edge's first face.</summary>
+    public Face? ReferenceFace { get; internal init; }
+
+    /// <summary>The edge chamfered by <paramref name="distance"/> on both faces.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="distance"/> isn't finite and more than zero.</exception>
+    public static EdgeChamfer Symmetric(Edge edge, double distance) =>
+        new(edge, Checked(distance, nameof(distance)), null, null, null);
+
+    /// <summary>
+    /// The edge chamfered by <paramref name="distance"/> on <paramref name="referenceFace"/> (by default the edge's first
+    /// face) and <paramref name="secondDistance"/> on the other.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A distance isn't finite and more than zero.</exception>
+    public static EdgeChamfer Distances(Edge edge, double distance, double secondDistance, Face? referenceFace = null) =>
+        new(edge, Checked(distance, nameof(distance)), Checked(secondDistance, nameof(secondDistance)), null, referenceFace);
+
+    /// <summary>
+    /// The edge chamfered by <paramref name="distance"/> on <paramref name="referenceFace"/> (by default the edge's first
+    /// face), the chamfer's face at <paramref name="angle"/> from it (OCCT's <c>AddDA</c>), whatever angle the two faces
+    /// meet at.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="distance"/> isn't finite and more than zero, or
+    /// <paramref name="angle"/> isn't between 0° and 90° (both excluded).</exception>
+    public static EdgeChamfer DistanceAngle(Edge edge, double distance, Angle angle, Face? referenceFace = null)
+    {
+        if (!(angle.Radians > 0) || angle >= Geometry.Angle.RightAngle)
+        {
+            throw new KernelArgumentOutOfRangeException(nameof(angle), angle, "A chamfer's angle must be between 0° and 90°, both excluded.");
+        }
+        return new(edge, Checked(distance, nameof(distance)), null, angle, referenceFace);
+    }
+
+    private static double Checked(double distance, string name) =>
+        double.IsFinite(distance) && distance > 0 ? distance
+            : throw new KernelArgumentOutOfRangeException(name, distance, "A chamfer's distance must be finite and more than zero.");
+}
 
 /// <summary>
 /// The most a fillet's radius or a chamfer's length can be on some edges, proved from their geometry, and how closely the shape knows
@@ -102,6 +166,8 @@ public enum ChamferMode
     ConstantThroatWithPenetration,
 }
 
+// TODO(OPS-B): ChamferOptions.Timeout below is OPS-B's (row 24) and EdgeChamfer above OPS-A's; the coordinator merges
+// whichever lane lands second here.
 /// <summary>How a 3D chamfer is built (OCCT's <c>BRepFilletAPI_MakeChamfer</c>).</summary>
 public sealed record ChamferOptions
 {
@@ -531,7 +597,7 @@ public static class FilletOperations
             Shape solid = shape.AsShape();
             Edge[] own = [.. edges];
             Owned(solid, own);
-            EdgeChamfer[] specs = [.. own.Select(static e => new EdgeChamfer(e, 1))];
+            EdgeChamfer[] specs = [.. own.Select(static e => EdgeChamfer.Symmetric(e, 1))];
             var chamfer = new MakeChamfer(solid);
             foreach (Edge edge in own)
             {
@@ -554,12 +620,12 @@ public static class FilletOperations
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
             KernelArgumentNullException.ThrowIfNull(edges);
-            return shape.Chamfer(edges.Select(e => new EdgeChamfer(e, distance)), options, progress, cancellationToken);
+            return shape.Chamfer(edges.Select(e => EdgeChamfer.Symmetric(e, distance)), options, progress, cancellationToken);
         }
 
         /// <summary>The shape with each edge chamfered as its spec says.</summary>
-        /// <exception cref="ArgumentException">No edges, an edge or reference face not of the shape, a distance that isn't
-        /// positive, both a second distance and an angle, or a time limit (<see cref="ChamferOptions.Timeout"/>) other than
+        /// <exception cref="ArgumentException">No edges, an edge or reference face not of the shape, a spec with no edge (a
+        /// <c>default</c> one), or a time limit (<see cref="ChamferOptions.Timeout"/>) other than
         /// <see cref="Timeout.InfiniteTimeSpan"/> that isn't positive or is over 49 days.</exception>
         public Result<ShapeWithHistory<Shape>> Chamfer(IEnumerable<EdgeChamfer> edges, ChamferOptions? options = null,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)

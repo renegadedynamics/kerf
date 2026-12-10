@@ -99,7 +99,7 @@ public class ChamferMeetTests
     {
         Shape shape = Read("chamfer-B4-step3");
         Edge edge = EdgeBetween(shape, new Point3D(-0.0210811, -0.603933, -1.23162), new Point3D(-0.0206116, -0.587177, -0.554159));
-        EdgeChamfer[] specs = [new(edge, 0.2)];
+        EdgeChamfer[] specs = [EdgeChamfer.Symmetric(edge, 0.2)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.False(native.IsDone);
@@ -124,7 +124,7 @@ public class ChamferMeetTests
         Shape shape = Read("chamfer-B5-step2");
         Edge edge = EdgeBetween(shape, new Point3D(-0.606778, 0.0116437, 0.226719), Corner);
         Face floor = shape.AllFaces().Single(f => f.AllVertices().Any(v => v.Point.DistanceTo(new Point3D(0.473048, 0.5374, 0.308257)) < 1e-5));
-        EdgeChamfer[] specs = [new EdgeChamfer(edge, distance, second, ReferenceFace: second is null ? null : floor)];
+        EdgeChamfer[] specs = [second is { } s ? EdgeChamfer.Distances(edge, distance, s, floor) : EdgeChamfer.Symmetric(edge, distance)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.False(native.IsDone);
@@ -151,7 +151,7 @@ public class ChamferMeetTests
         Shape shape = Read("chamfer-4_L1-step2");
         Edge edge = EdgeBetween(shape, new Point3D(3.33333, 5, 0.5), new Point3D(3.33333, 10, 1));
         Face floor = shape.AllFaces().Single(f => f.AllVertices().Any(v => v.Point.DistanceTo(new Point3D(10, 0, 0)) < 1e-5));
-        EdgeChamfer[] specs = [new EdgeChamfer(edge, distance, second, ReferenceFace: second is null ? null : floor)];
+        EdgeChamfer[] specs = [second is { } s ? EdgeChamfer.Distances(edge, distance, s, floor) : EdgeChamfer.Symmetric(edge, distance)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.False(native.IsDone);
@@ -197,7 +197,7 @@ public class ChamferMeetTests
         Edge edge = EdgeBetween(shape, new Point3D(0.365923, 0.301923, 0.365334), new Point3D(0.365923, 0.301923, -0.185155));
         Face[] two = [.. shape.AllFaces().Where(f => f.AllEdges().Any(e => e.IsSame(edge)))];
         Face reference = two.Single(f => f.AllVertices().Any(v => v.Point.Y > 0.32)); // the face the 0.03 is on
-        EdgeChamfer[] specs = [new EdgeChamfer(edge, 0.03, 0.06, ReferenceFace: reference)];
+        EdgeChamfer[] specs = [EdgeChamfer.Distances(edge, 0.03, 0.06, reference)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.False(native.IsDone);
@@ -278,7 +278,7 @@ public class ChamferMeetTests
         Shape shape = Read("chamfer-C1");
         Edge edge = EdgeBetween(shape, new Point3D(-0.118375, -0.14323, 0.127352), new Point3D(0.168673, 0, 0.127371));
         Face top = shape.AllFaces().Single(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().Any(v => v.Point.DistanceTo(new Point3D(0.0750001, 0, 0.161)) < 1e-5));
-        EdgeChamfer[] specs = [new EdgeChamfer(edge, 0.01, 0.006, ReferenceFace: top)];
+        EdgeChamfer[] specs = [EdgeChamfer.Distances(edge, 0.01, 0.006, top)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.True(native.IsDone);
@@ -304,7 +304,7 @@ public class ChamferMeetTests
         Shape shape = Read("chamfer-B8-step3");
         Edge edge = EdgeBetween(shape, new Point3D(-0.606778, 0.0116437, 0.226719), new Point3D(-0.271909, -0.02926, 0.288136));
         Face floor = shape.AllFaces().Single(f => f.AllVertices().Any(v => v.Point.DistanceTo(new Point3D(0.473048, 0.5374, 0.308257)) < 1e-5));
-        EdgeChamfer[] specs = [new EdgeChamfer(edge, 0.2, 0.2, ReferenceFace: floor)];
+        EdgeChamfer[] specs = [EdgeChamfer.Distances(edge, 0.2, 0.2, floor)];
         MakeChamfer native = Native(shape, specs);
         native.Build();
         Assert.False(native.IsDone);
@@ -325,7 +325,7 @@ public class ChamferMeetTests
     public void Planes_that_take_each_others_contacts_away_arent_built(double length)
     {
         Shape cube = new MakeBox(10, 10, 10).Shape();
-        EdgeChamfer[] specs = [.. cube.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9)).Select(e => new EdgeChamfer(e, length))];
+        EdgeChamfer[] specs = [.. cube.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9)).Select(e => EdgeChamfer.Symmetric(e, length))];
         Assert.Equal(4, specs.Length);
         Assert.False(cube.Chamfer(specs, NoLimit).IsSuccess);
     }
@@ -339,7 +339,7 @@ public class ChamferMeetTests
     {
         Shape cube = new MakeBox(10, 10, 10).Shape();
         EdgeChamfer[] Top(double length) =>
-            [.. cube.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9)).Select(e => new EdgeChamfer(e, length))];
+            [.. cube.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9)).Select(e => EdgeChamfer.Symmetric(e, length))];
         Face[] References(EdgeChamfer[] specs) => [.. specs.Select(s => cube.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(s.Edge))))];
 
         var pyramid = new ThruSections(true, true);
@@ -386,8 +386,8 @@ public class ChamferMeetTests
     public void Without_the_check_the_path_isnt_taken()
     {
         (Shape shell, Edge along, Edge across, Face floor) = EightJ1();
-        Result<ShapeWithHistory<Shape>> made = shell.Chamfer([new EdgeChamfer(along, 0.1, Angle: Angle.FromRadians(Math.PI / 3), ReferenceFace: floor),
-                                                   new EdgeChamfer(across, 0.06, Angle: Angle.FromRadians(Math.PI / 3), ReferenceFace: floor)],
+        Result<ShapeWithHistory<Shape>> made = shell.Chamfer([EdgeChamfer.DistanceAngle(along, 0.1, Angle.FromRadians(Math.PI / 3), floor),
+                                                   EdgeChamfer.DistanceAngle(across, 0.06, Angle.FromRadians(Math.PI / 3), floor)],
                                                   new ChamferOptions { CheckResult = false });
         Assert.False(made.IsSuccess);
     }
@@ -404,7 +404,7 @@ public class ChamferMeetTests
         const double length = 0.2;
         Shape loft = Loft();
         Edge[] edges = [.. loft.AllEdges()];
-        EdgeChamfer[] specs = [.. edges.Select(e => new EdgeChamfer(e, length))];
+        EdgeChamfer[] specs = [.. edges.Select(e => EdgeChamfer.Symmetric(e, length))];
         Face[] references = [.. edges.Select(e => loft.AllFaces().First(f => f.AllEdges().Any(x => x.IsSame(e))))];
         MakeChamfer native = Native(loft, specs);
         native.Build();
@@ -431,7 +431,7 @@ public class ChamferMeetTests
         const double length = 0.05;
         Shape loft = Loft();
         Edge[] edges = [.. loft.AllEdges()];
-        MakeChamfer native = Native(loft, [.. edges.Select(e => new EdgeChamfer(e, length))]);
+        MakeChamfer native = Native(loft, [.. edges.Select(e => EdgeChamfer.Symmetric(e, length))]);
         native.Build();
         Assert.True(native.IsDone);
         Assert.True(native.Shape().Validate().IsValid);
@@ -487,7 +487,7 @@ public class ChamferMeetTests
     {
         Shape loft = Loft();
         Edge[] edges = [.. loft.AllEdges()];
-        EdgeChamfer[] specs = [.. edges.Select(e => new EdgeChamfer(e, length))];
+        EdgeChamfer[] specs = [.. edges.Select(e => EdgeChamfer.Symmetric(e, length))];
         Face[] references = [.. edges.Select(e => loft.AllFaces().First(f => f.AllEdges().Any(x => x.IsSame(e))))];
         MakeChamfer native = Native(loft, specs);
         native.Build();
@@ -516,7 +516,7 @@ public class ChamferMeetTests
         Shape loft = Loft();
         Edge[] edges = [.. loft.AllEdges()];
         Face[] references = [.. edges.Select(e => loft.AllFaces().First(f => f.AllEdges().Any(x => x.IsSame(e))))];
-        EdgeChamfer[] specs = [.. edges.Select((e, i) => new EdgeChamfer(e, length, length, ReferenceFace: references[i]))];
+        EdgeChamfer[] specs = [.. edges.Select((e, i) => EdgeChamfer.Distances(e, length, length, references[i]))];
         MakeChamfer native = Native(loft, specs);
         native.Build();
 
@@ -538,7 +538,7 @@ public class ChamferMeetTests
     {
         Shape loft = Loft();
         Edge[] edges = [.. loft.AllEdges()];
-        EdgeChamfer[] specs = [.. edges.Select(e => new EdgeChamfer(e, 0.05))];
+        EdgeChamfer[] specs = [.. edges.Select(e => EdgeChamfer.Symmetric(e, 0.05))];
         Face[] references = [.. edges.Select(e => loft.AllFaces().First(f => f.AllEdges().Any(x => x.IsSame(e))))];
         MakeChamfer native = Native(loft, specs);
         native.Build();
@@ -696,7 +696,7 @@ public class ChamferMeetTests
         Shape filleted = box.Fillet(box.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9)), 2).Value.Shape;
         EdgeChamfer[] vertical = [.. filleted.AllEdges().Where(e => e.AllVertices() is [var a, var b] && Math.Abs(a.Point.X - b.Point.X) < 1e-9
                                                                     && Math.Abs(a.Point.Y - b.Point.Y) < 1e-9)
-                                                       .Select(e => new EdgeChamfer(e, length))];
+                                                       .Select(e => EdgeChamfer.Symmetric(e, length))];
         Assert.Equal(4, vertical.Length);
         return (filleted, vertical);
     }
@@ -755,7 +755,7 @@ public class ChamferMeetTests
     {
         (Shape box, EdgeChamfer[] vertical) = FilletedBox(0.2);
         EdgeChamfer[] bottom = [.. box.AllEdges().Where(e => e.AllVertices() is [_, _] && e.AllVertices().All(v => Math.Abs(v.Point.Z) < 1e-9))
-                                      .Select(e => new EdgeChamfer(e, 0.2))];
+                                      .Select(e => EdgeChamfer.Symmetric(e, 0.2))];
         Assert.Equal(4, bottom.Length);
         long refused = ChamferMeet.s_unchainedRefused;
         Result<ShapeWithHistory<Shape>> made = box.Chamfer([.. vertical, .. bottom], NoLimit);
@@ -765,7 +765,8 @@ public class ChamferMeetTests
     }
 
     private static EdgeChamfer Spec(Edge edge, double distance, double? second, double? degrees, Face reference) =>
-        new(edge, distance, second, degrees is { } a ? Angle.FromRadians(a * Math.PI / 180) : null, second is null && degrees is null ? null : reference);
+        degrees is { } a ? EdgeChamfer.DistanceAngle(edge, distance, Angle.FromRadians(a * Math.PI / 180), reference)
+        : second is { } s ? EdgeChamfer.Distances(edge, distance, s, reference) : EdgeChamfer.Symmetric(edge, distance);
 
     private static MakeChamfer Native(Shape shape, EdgeChamfer[] specs)
     {

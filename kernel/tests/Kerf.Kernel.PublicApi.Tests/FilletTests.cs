@@ -57,7 +57,7 @@ public class FilletTests
         Assert.Contains("the most that fits is 10", tooLarge.Error.Message, StringComparison.Ordinal);
         Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([edge], 11).Error!.Code);
         Assert.Equal(5, box.Chamfer([edge], 10).Value.Shape.AllFaces().Length);
-        Assert.Contains("10 wide", box.Chamfer([new EdgeChamfer(edge, 11, SecondDistance: 2)]).Error!.Message, StringComparison.Ordinal);
+        Assert.Contains("10 wide", box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]).Error!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -86,9 +86,27 @@ public class FilletTests
         Solid box = Solid.Box(10, 10, 10).Value;
         Edge edge = box.AllEdges()[0];
         Assert.Equal(7, box.Chamfer([edge], 1).Value.Shape.AllFaces().Length);
-        Assert.Equal(7, box.Chamfer([new EdgeChamfer(edge, 1, SecondDistance: 2)]).Value.Shape.AllFaces().Length);
-        Assert.Equal(7, box.Chamfer([new EdgeChamfer(edge, 1, Angle: Angle.FromRadians(Math.PI / 6))]).Value.Shape.AllFaces().Length);
-        KernelAssert.Throws<ArgumentException>(() => box.Chamfer([new EdgeChamfer(edge, 1, 2, Angle.FromRadians(Math.PI / 6))]));
+        Assert.Equal(7, box.Chamfer([EdgeChamfer.Distances(edge, 1, 2)]).Value.Shape.AllFaces().Length);
+        Assert.Equal(7, box.Chamfer([EdgeChamfer.DistanceAngle(edge, 1, Angle.FromRadians(Math.PI / 6))]).Value.Shape.AllFaces().Length);
+    }
+
+    [Fact]
+    public void A_chamfer_spec_is_made_by_its_factories_which_refuse_sizes_that_make_no_chamfer()
+    {
+        // OPS-A (decision 66001): a second distance and an angle can't both be given, as only the factories make a spec
+        Solid box = Solid.Box(10, 10, 10).Value;
+        Edge edge = box.AllEdges()[0];
+        foreach (double bad in new[] { 0, -1, double.NaN, double.PositiveInfinity })
+        {
+            KernelAssert.Throws<ArgumentOutOfRangeException>(() => EdgeChamfer.Symmetric(edge, bad));
+            KernelAssert.Throws<ArgumentOutOfRangeException>(() => EdgeChamfer.Distances(edge, bad, 1));
+            KernelAssert.Throws<ArgumentOutOfRangeException>(() => EdgeChamfer.Distances(edge, 1, bad));
+            KernelAssert.Throws<ArgumentOutOfRangeException>(() => EdgeChamfer.DistanceAngle(edge, bad, Angle.FromDegrees(30)));
+        }
+        foreach (Angle bad in new[] { Angle.Zero, Angle.FromDegrees(-10), Angle.RightAngle, Angle.FromRadians(Math.PI / 2), Angle.FromDegrees(120) })
+            KernelAssert.Throws<ArgumentOutOfRangeException>(() => EdgeChamfer.DistanceAngle(edge, 1, bad));
+        // A default spec has no edge, and the chamfer refuses it
+        KernelAssert.Throws<ArgumentException>(() => box.Chamfer([default(EdgeChamfer)]));
     }
 
     [Fact]

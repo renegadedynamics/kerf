@@ -69,7 +69,7 @@ public static partial class Shape3DExtensions
                     else
                         topoFace = (Face)graph.Ancestors(edge, ShapeKind.Face).First();
                     // BRepFilletAPI_MakeChamfer's Add of two distances on the face
-                    specs.Add(new EdgeChamfer(edge, length, distance2, ReferenceFace: topoFace));
+                    specs.Add(EdgeChamfer.Distances(edge, length, distance2, topoFace));
                 }
                 var kernelOptions = options;
                 var chamfered = self.AsShape().Chamfer(specs, kernelOptions);
