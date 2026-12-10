@@ -349,6 +349,14 @@ public static partial class ShapeExtensions
         public ShapeList<Shape> Split(Frame3D tool, Keep keep = Keep.Top) => self.SplitCore(tool, keep).Kept;
 
         /// <summary>Splits this shape with a face or shell, keeping the pieces <paramref name="keep"/> says.</summary>
+        /// <remarks>
+        /// A solid piece's side is read from its own faces on the splitter: on top where they face against the splitter's
+        /// normal (decision 82004, placeholder). One against the splitter from both sides is on neither, and one a curved
+        /// splitter didn't reach has none: <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> throw
+        /// <see cref="ModelingException"/> (<see cref="ModelingDiagnostics.SplitNoSide"/>, <see cref="ModelingDiagnostics.NotSplit"/>).
+        /// A piece a planar splitter didn't reach is sorted by its plane; a face or edge a curved one didn't reach, by its
+        /// half-space.
+        /// </remarks>
         public ShapeList<Shape> Split(Shape tool, Keep keep = Keep.Top) => self.SplitCore(tool, keep).Kept;
 
         /// <summary>Splits this shape, returning the pieces on top of the tool and those beneath it.</summary>
@@ -371,12 +379,40 @@ public static partial class ShapeExtensions
         /// </summary>
         private (ShapeList<Shape> Kept, ShapeList<Shape> Top, ShapeList<Shape> Bottom) SplitCore(object tool, Keep keep)
         {
-            if (tool is IShape { IsEmpty: true })
-                throw new ArgumentException("Can't split with an empty tool");
             if (keep is Keep.Inside or Keep.Outside)
                 throw new ArgumentException($"{keep} is invalid: a split keeps Top, Bottom, Both or All.", nameof(keep));
+            var sorted = self.SplitSorted(tool, sort: keep != Keep.All);
+            if (keep == Keep.All)
+                return (sorted.Pieces, [], []);
+            // A piece with no side isn't put on one (decision 82004, placeholder)
+            if (sorted.Unsided.Count > 0)
+                throw NoSide(sorted.Unsided[0], "the shape", (tool as IShape)?.AsShape());
+            var (top, bottom) = (sorted.Top, sorted.Bottom);
+            return keep switch
+            {
+                Keep.Top => (top, top, bottom),
+                Keep.Bottom => (bottom, top, bottom),
+                _ => ([.. top, .. bottom], top, bottom),
+            };
+        }
+
+        /// <summary>
+        /// The pieces of a split by a plane, face or shell, in the kernel's order, and (where <paramref name="sort"/>) sorted by
+        /// side: those on top of the tool, those beneath it, and those on neither (decision 82004, placeholder).
+        /// </summary>
+        /// <remarks>
+        /// A plane sorts a piece by its centre of mass. A face or shell sorts a solid piece by the piece's own faces on it
+        /// (<see cref="SplitSides"/>): a piece against it from both sides is on neither. A piece it didn't reach, and a piece
+        /// that isn't a solid, is sorted by the splitter's plane where the splitter is planar (its faces' normals agreeing) and
+        /// the plane doesn't pass through the piece; otherwise a solid is on neither side, and a face or edge is sorted by the
+        /// splitter's half-space, as before.
+        /// </remarks>
+        internal SortedSplit SplitSorted(object tool, bool sort = true)
+        {
+            if (tool is IShape { IsEmpty: true })
+                throw new ArgumentException("Can't split with an empty tool");
             if (self.IsEmpty)   // nothing to split; nothing on either side
-                return ([], [], []);
+                return new SortedSplit([], [], [], []);
 
             var trimTool = tool switch
             {
@@ -398,51 +434,124 @@ public static partial class ShapeExtensions
                 foreach (var piece in pieces)
                     piece.MadeBy(record);
             }
-
-            if (keep == Keep.All)
-                return (new ShapeList<Shape>(pieces), [], []);
-
-            Shape? toolSolid = null;
-            // A face or shell's sides told cheaply where they can be told for certain, the half-space asked otherwise
-            // (decision 82003, placeholder)
-            SplitSides? sides = null;
-            if (tool is not Frame3D)
-            {
-                sides = new SplitSides(trimTool);
-                toolSolid = SplitHalfSpace(trimTool);
-            }
+            var all = new ShapeList<Shape>(pieces);
+            if (!sort)
+                return new SortedSplit(all, [], [], []);
 
             var tops = new List<Shape>();
             var bottoms = new List<Shape>();
+            var unsided = new List<(Shape, IReadOnlyList<Face>)>();
+            if (tool is Frame3D plane)
+            {
+                // A piece lies wholly on one side of the plane and so does its centre of mass. Its geometric centre
+                // need not: that of a curved face is the middle of its surface, trimmed away or not.
+                foreach (var part in pieces)
+                    (plane.ToLocalCoordinates(ShapeExtensions.CentreOfMass(part)).Z >= 0 ? tops : bottoms).Add(part);
+                return new SortedSplit(all, new(tops), new(bottoms), unsided);
+            }
+
+            var sides = new SplitSides(trimTool, split.History);
+            Shape? halfSpace = null;
             foreach (var part in pieces)
             {
-                var subShape = (part);
-                bool isUp;
-                if (tool is Frame3D plane)
+                var (side, against) = part.Type == ShapeKind.Solid ? sides.SideOf(part) : (SplitSide.None, []);
+                if (side == SplitSide.None)
                 {
-                    // A piece lies wholly on one side of the plane and so does its centre of mass. Its geometric centre
-                    // need not: that of a curved face is the middle of its surface, trimmed away or not.
-                    isUp = plane.ToLocalCoordinates(ShapeExtensions.CentreOfMass(part)).Z >= 0;
+                    if (PlaneSide(part, trimTool) is { } onTop)
+                        side = onTop ? SplitSide.Top : SplitSide.Bottom;
+                    else if (part.Type != ShapeKind.Solid)
+                        side = OnHalfSpace(part, halfSpace ??= SplitHalfSpace(trimTool)) ? SplitSide.Top : SplitSide.Bottom;
                 }
-                else
-                    isUp = sides!.SideOf(part) ?? OnHalfSpace(part, toolSolid!.Value);
-                (isUp ? tops : bottoms).Add(subShape);
+                switch (side)
+                {
+                    case SplitSide.Top: tops.Add(part); break;
+                    case SplitSide.Bottom: bottoms.Add(part); break;
+                    default: unsided.Add((part, against)); break;
+                }
             }
-            var top = new ShapeList<Shape>(tops);
-            var bottom = new ShapeList<Shape>(bottoms);
-            return keep switch
-            {
-                Keep.Top => (top, top, bottom),
-                Keep.Bottom => (bottom, top, bottom),
-                _ => ([.. top, .. bottom], top, bottom),
-            };
+            return new SortedSplit(all, new(tops), new(bottoms), unsided);
         }
     }
 
-    /// <summary>The half-space on top of a face or shell a split is made by: the side its first face's normal points to.</summary>
+    /// <summary>
+    /// The pieces of a split: every one in the kernel's order; and, where sorted, those on top of the tool, those beneath it,
+    /// and those on neither side, each with the splitter faces it lies against (none where the splitter didn't reach it).
+    /// </summary>
+    internal readonly record struct SortedSplit(ShapeList<Shape> Pieces, ShapeList<Shape> Top, ShapeList<Shape> Bottom,
+                                                IReadOnlyList<(Shape Piece, IReadOnlyList<Face> Against)> Unsided);
+
+    /// <summary>
+    /// The failure for a piece of a split with no side: one against the splitter from both sides
+    /// (<see cref="ModelingDiagnostics.SplitNoSide"/>), or a solid a curved splitter didn't reach
+    /// (<see cref="ModelingDiagnostics.NotSplit"/>).
+    /// </summary>
+    internal static Exception NoSide((Shape Piece, IReadOnlyList<Face> Against) unsided, string what, Shape? by)
+    {
+        var (piece, against) = unsided;
+        Shape[] shapes = by is { } b ? [piece, .. against.Select(f => f.AsShape()), b] : [piece, .. against.Select(f => f.AsShape())];
+        return against.Count == 0
+            ? Failures.Expected(ModelingDiagnostics.NotSplit,
+                $"The face or shell to split by doesn't reach the piece of {what} at {Point(piece)}, and can't say which side of it that lies on (a curved splitter, or a planar one whose faces' normals disagree), so there is no side of it to keep.",
+                shapes: shapes)
+            : Failures.Expected(ModelingDiagnostics.SplitNoSide, NoSideMessage(piece, against, what), shapes: shapes);
+    }
+
+    /// <summary>What a piece of a split with no side is told: where it is, and the splitter faces it lies against.</summary>
+    internal static string NoSideMessage(Shape piece, IReadOnlyList<Face> against, string what) =>
+        $"The piece of {what} at {Point(piece)} lies against the face or shell to split by from both sides ({(against.Count == 1 ? "its face" : $"{against.Count} of its faces")} at {string.Join(", ", against.Select(f => Point(f.AsShape())))}), so it is on neither side: a sheet twisted through the solid, or a shell whose faces' normals disagree, has no top there. Keep.All returns the pieces.";
+
+    // A shape named by the centre of its box, as a maker finds it
+    private static string Point(Shape shape) => Formatting.Point(shape.BoxWithWarnings().Center);
+
+    /// <summary>The one plane a planar face or shell lies in, or null for a curved splitter (or faces in several planes).</summary>
+    internal static Frame3D? PlaneOf(Shape splitter)
+    {
+        var faces = splitter.Faces();
+        if (faces.Count == 0 || faces.Any(f => !f.TryGetPlane(out _)))
+            return null;
+        var plane = Frame3D.Of(faces[0]);
+        return faces.All(f => Math.Abs(plane.ToLocalCoordinates(f.Center()).Z) <= Constants.Tolerance && Frame3D.Of(f).ZDirection.ToVector().Cross(plane.ZDirection).Magnitude <= 1e-9)
+            ? plane : null;
+    }
+
+    /// <summary>Whether a plane passes through a solid: its whole plane divides it (one only touching it, a line ending on it,
+    /// lies on a side).</summary>
+    internal static bool PlaneDivides(Shape piece, Frame3D plane)
+    {
+        var (top, bottom) = piece.SplitBoth(plane);
+        return top.Count > 0 && bottom.Count > 0;
+    }
+
+    // The side of a planar splitter a piece lies on, by the splitter's plane, where the splitter is planar, its faces' normals
+    // agree, and the plane doesn't pass through the piece: true on top (along the normal); otherwise null
+    private static bool? PlaneSide(Shape piece, Shape splitter)
+    {
+        if (PlaneOf(splitter) is not { } plane)
+            return null;
+        Vector3D? normal = null;
+        foreach (var face in splitter.SubShapes<Face>())
+        {
+            if (!face.UVBounds().TryGetValue(out var bounds))
+                return null;
+            var n = TopoUtil.FaceNormalVector(face, (bounds.U.Minimum + bounds.U.Maximum) / 2, (bounds.V.Minimum + bounds.V.Maximum) / 2);
+            if (!(n.Magnitude > 0) || (normal is { } m && m.Dot(n) <= 0))
+                return null;
+            normal ??= n;
+        }
+        if (normal is not { } along || PlaneDivides(piece, plane))
+            return null;
+        double z = plane.ToLocalCoordinates(CentreOfMass(piece)).Z;
+        return (along.Dot(plane.ZDirection.ToVector()) > 0 ? z : -z) >= 0;
+    }
+
+    /// <summary>
+    /// The half-space on top of a face or shell a split is made by: the side its first face's normal points to. Used only to
+    /// sort a face or edge a curved splitter didn't reach, as before (decision 82004, placeholder).
+    /// </summary>
     internal static Shape SplitHalfSpace(Shape trimTool)
     {
-        // A reference point off the +ve side of the tool decides which side is up
+        // A reference point off the +ve side of the tool decides which side is up: a thousandth of the tool's size off it, not a
+        // unit, which at a small scale put it past the tool's other folds and at a large one inside them (the review's S1)
         Face toolFace = trimTool.IsShell()
             ? trimTool.SubShapes<Face>().First()
             : (Face)trimTool;
@@ -450,18 +559,15 @@ public static partial class ShapeExtensions
         double u = (us.Minimum + us.Maximum) / 2, v = (vs.Minimum + vs.Maximum) / 2;
         var surfacePnt = toolFace.ToSurface().ValueOrFailure().Evaluate(u, v);
         var surfaceNormal = TopoUtil.FaceNormalVector(toolFace, u, v);
-        var refPoint = surfacePnt + surfaceNormal.Normalized();
-        var refPnt = refPoint;
+        double off = Math.Max(1e-3 * trimTool.BoxWithWarnings().Diagonal, 10 * Constants.Tolerance);
+        var refPnt = surfacePnt + surfaceNormal.Normalized() * off;
         var halfSpace = trimTool.IsShell()
             ? Primitives.HalfSpace((Shell)trimTool, refPnt)
             : Primitives.HalfSpace((Face)trimTool, refPnt);
         return Failures.Get(halfSpace, () => "half-space").Shape;
     }
 
-    /// <summary>
-    /// Whether a piece of a split lies in the tool's half-space, by their common part, as the split has always told its
-    /// sides (and still does where <see cref="SplitSides"/> can't tell them for certain).
-    /// </summary>
+    /// <summary>Whether a face or edge a split made lies in the tool's half-space, by their common part.</summary>
     internal static bool OnHalfSpace(Shape part, Shape toolSolid)
     {
         // Intersect the piece and the thickened tool

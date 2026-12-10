@@ -6,8 +6,13 @@
   `Keep.All` does: a piece that isn't valid, or pieces whose volumes don't sum to the solid's, fail with
   `kerf.invalid-result` rather than being returned (a split that gave an invalid piece succeeded before). It costs up
   to about 60% more on a split of a holed plate, mostly the validity check (decision 82002).
-- A split by a face or shell sorts its pieces into top and bottom by a point of each against the splitter's normal where
-  that is unambiguous, and by its half-space as before otherwise (closed splitters, shells not oriented as one, any
-  doubt): the same sides, measured on every piece of the split's test sweep, at about a third of the cost with a
-  B-spline splitter. With the check above, a split by a face costs from 8% more to 23% less than in 0.11.0 on the cases
-  measured (decision 82003).
+- Results change: were wrong. A split by a face or shell (`Operations.Split`, the shape's `Split` and `SplitBoth`) now
+  tells which side of the splitter each solid piece lies on from the piece's own faces on the splitter: on top where they
+  face against the splitter's normal. The half-space it used before put its reference point a unit off the splitter at any
+  scale, so a splitter folding back over the object (an S or spiral shell, a smooth S face at scale 1, any of them at a
+  small scale) could put a piece on the wrong side with no warning. A piece against the splitter from both sides (a
+  sheet twisted through the solid, a shell whose faces' normals disagree) is on neither: `Keep.Top`, `Keep.Bottom` and
+  `Keep.Both` fail with the new `modeling.split-no-side`, and `Keep.All` returns it last with that warning. A closed
+  splitter now has sides: a sphere's face keeps its inside beneath its outward normal, where `Keep.Top`, `Keep.Bottom`
+  and `Keep.Both` failed `modeling.not-split`. Sorting costs about 0.1 ms a piece where the half-space cost 2 to 20 ms;
+  with the check above, a split by a face costs less than in 0.11.0 on every case measured (decision 82004).

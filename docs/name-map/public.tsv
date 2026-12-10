@@ -3917,6 +3917,7 @@ Kerf.Modeling.ModelingDiagnostics.RegionsNotPlanar		regions_not_planar	diagnosti
 Kerf.Modeling.ModelingDiagnostics.SelectorNotApplicable		selector_not_applicable	diagnostic	code modeling.selector-not-applicable; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SheetFailed			diagnostic	code modeling.sheet-failed; decision 52009 (Operations.Sew, was Shell.MakeSheet's ArgumentException)
 Kerf.Modeling.ModelingDiagnostics.SplineFailed		spline_failed	diagnostic	code modeling.spline-failed; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.SplitNoSide			diagnostic	code modeling.split-no-side; decision 82004 (Split: a piece against the splitter from both sides)
 Kerf.Modeling.ModelingDiagnostics.SweepFrameChanged		sweep_warning	diagnostic	code modeling.sweep-frame-changed; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.SweepWarning
 Kerf.Modeling.ModelingDiagnostics.TaperApproximate		taper_approximate	diagnostic	code modeling.taper-approximate; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperChangesShape		taper_changes_shape	diagnostic	code modeling.taper-changes-shape; b123d derived (verify)
