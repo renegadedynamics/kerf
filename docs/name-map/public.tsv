@@ -4283,7 +4283,7 @@ Kerf.Modeling.ShapeExtensions.TriangulateTree		triangulate_tree	member	b123d der
 Kerf.Modeling.ShapeExtensions.Vertices		vertices	member	b123d name-map.md
 Kerf.Modeling.ShapeExtensions.Wires		wires	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.get_Area		area	member	b123d derived (verify)
-Kerf.Modeling.ShapeExtensions.get_GeomType		geom_type	member	b123d derived (verify)
+Kerf.Modeling.ShapeExtensions.get_GeometryKind		geom_type	member	b123d derived (verify); was Kerf.Modeling.ShapeExtensions.get_GeomType (decision 3144)
 Kerf.Modeling.ShapeExtensions.get_IsEmpty		is_null	member	b123d name-map.md
 Kerf.Modeling.ShapeExtensions.get_IsManifold		is_manifold	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.get_IsValid		is_valid	member	b123d derived (verify)

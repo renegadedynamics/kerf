@@ -1379,7 +1379,7 @@ public static class Kerf.Modeling.ShapeExtensions
   public static Convexity? ConvexityOf<TSelf>(this TSelf self, Edge edge) where TSelf : IShape
   public static Edge SingleEdge<TSelf>(this TSelf self) where TSelf : IShape
   public static Face SingleFace<TSelf>(this TSelf self) where TSelf : IShape
-  public static GeometryKind get_GeomType<TSelf>(TSelf self) where TSelf : IShape
+  public static GeometryKind get_GeometryKind<TSelf>(TSelf self) where TSelf : IShape
   public static IEnumerable<double> Distances<TSelf>(this TSelf self, params IEnumerable<Shape> others) where TSelf : IShape
   public static IReadOnlyList<(Direction3D Axis, double Moment)> get_PrincipalProperties<TSelf>(TSelf self) where TSelf : IShape
   public static IReadOnlyList<Shape> SubShapesOfType<TSelf>(this TSelf self, ShapeKind type) where TSelf : IShape
