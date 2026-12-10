@@ -31,12 +31,12 @@ public sealed record MassOptions
     /// intersection, or on swept and B-spline faces (more than 20% where a spline has a short span), and said so: the
     /// result carries <c>measurement.accuracy-unchecked</c> where a face isn't a plane, cylinder, cone, sphere or torus or
     /// is bounded by a B-spline or Bézier edge, the figure unchanged (decision 61004); so does a tolerance of 1 or more,
-    /// which is measured by the same fixed points, and one from 0.01 up, where the finer pass that confirms a face is fixed
-    /// points too, on any face but a plane bounded by lines (decision 61006). Areas and volumes only: lengths ignore it. The
+    /// which is measured by the same fixed points (decision 61006). Areas and volumes only: lengths ignore it. The
     /// integration breaks at every knot of a face's surface, its basis and its boundary, and where the boundary crosses the
     /// surface's spans (decision 2978). A face that isn't a plane, cylinder, cone, sphere or torus, and from 1e-3 up, where
-    /// OCCT's integration isn't adaptive, every face, is integrated again ten times finer (from 0.1 up, at 0.01: decision
-    /// 61006), and the finer taken where the two differ by more than this (or 1e-10, where this is finer), centre and
+    /// OCCT's integration isn't adaptive, every face, is integrated again ten times finer (from 9e-3 up, at 9e-4, where it
+    /// adapts; from 1e-3 up the finer is kept where the two agree: decision 61006), and the finer taken where the two differ
+    /// by more than this (or 1e-10, where this is finer), centre and
     /// inertia too where they're wanted; the whole is measured again finer where the faces' differences could add up to
     /// more than half of this of the whole (5e-10 where this is finer than 1e-9). Where no integration down to 1e-4 of this
     /// confirms a face, or a face's boundary can't be read, or the whole doesn't settle a thousand times finer, the measure

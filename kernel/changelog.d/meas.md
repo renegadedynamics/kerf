@@ -14,10 +14,9 @@
   a B-spline or Bézier edge, with the values `faces` and `tolerance` and the faces. The figure is unchanged. A tolerance
   of 1 or more is the same fixed points and warns the same way (decision 61006).
 - **No silent miss at a large tolerance** (decision 61006): from 1e-3 up OCCT's integration isn't adaptive, and planes,
-  cylinders, cones, spheres and tori went unconfirmed there; they are now confirmed as every other face is. A torus's
-  volume at 0.1 was 12.7% out and a plane bounded by a Bézier's area at 0.1 nought, both silently. From 0.01 up the pass
-  that confirms a face is OCCT's fixed points too, and two such passes can agree far from the integral (an extruded
-  ellipse's area 20.6% out from 0.05 to 0.999), so a measure there carries `measurement.accuracy-unchecked` unless every
-  face is a plane bounded by lines; give a tolerance below 0.01 for a figure confirmed adaptively. Figures move only at
-  tolerances of 1e-3 and above. Measuring an elementary shape from 1e-3 up costs 2 to 5 times what it did (a torus's
-  volume at 0.1 up to 44 times, from 0.006 ms to 0.27 ms).
+  cylinders, cones, spheres and tori went unconfirmed there; they are now confirmed as every other face is, by an
+  adaptive pass (at 9e-4 at the coarsest), whose figure is kept where the two agree. A torus's volume at 0.1 was 12.7%
+  out, a plane bounded by a Bézier's area at 0.1 nought and an extruded ellipse's area from 0.05 up 20.6% out, all
+  silently; every measure in the reviewers' corpora and the sweep now meets its tolerance or says it can't. Figures move
+  only at tolerances of 1e-3 and above, where they are now the adaptive figures. A measure from 0.01 up costs 2.2 to 2.9
+  times what it would confirmed by fixed points (the jacket's volume at 0.01, 350 ms to 1024 ms).

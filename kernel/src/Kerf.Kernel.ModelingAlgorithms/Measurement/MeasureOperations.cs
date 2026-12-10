@@ -281,15 +281,13 @@ public static class MeasureOperations
     // meet what the measure did); null where there's nothing to warn of
     private static Diagnostic? UncheckedWarning(in Shape shape, MassOptions? options, Dimension dimension, string? figure = null)
     {
-        // Kerf (decision 61006): a tolerance of 1 or more is measured by the same fixed points, unchecked; one from
-        // FixedConfirmFrom up is confirmed only by OCCT's fixed points
-        if (options is null || options.Tolerance is > 0 and < FixedConfirmFrom || dimension == Dimension.Length)
+        // Kerf (decision 61006): a tolerance of 1 or more is measured by the same fixed points, unchecked
+        if (options is null || !(options.Tolerance == 0 || options.Tolerance >= 1) || dimension == Dimension.Length)
         {
             return null;
         }
 
-        bool confirmedFixed = options.Tolerance is >= FixedConfirmFrom and < 1;
-        List<(Face Face, int Index, bool Spline)> faces = FacesUnchecked(shape, options.UseTriangulation, confirmedFixed);
+        List<(Face Face, int Index, bool Spline)> faces = FacesUnchecked(shape, options.UseTriangulation);
         if (faces.Count == 0)
         {
             return null;
@@ -298,35 +296,20 @@ public static class MeasureOperations
         var culture = System.Globalization.CultureInfo.InvariantCulture;
         (Face first, int index, bool spline) = faces[0];
         Surface? surface = Engine.Topology.Brep.Tool.Surface(first, out _);
-        string what = figure ?? (dimension == Dimension.Area ? "area" : "volume");
-        if (confirmedFixed)
-        {
-            string kind = surface is null ? "face" : surface.Kind.ToString();
-            string all = faces.Count == 1 ? "" : string.Create(culture, $" ({faces.Count} faces in all are so)");
-            return Diagnostic.Warning(MeasurementDiagnostics.AccuracyUnchecked, string.Create(culture,
-                    $"The {what} at a tolerance of {options.Tolerance:G3} is confirmed only by OCCT's fixed Gauss points, which can agree with each other far from the integral, and face {index} (a {kind}) isn't a plane bounded by lines{all}: such a figure can be more than the tolerance out (an extruded ellipse's area was 20.6% out from 0.05 up). Give a tolerance below {FixedConfirmFrom:G3} for a figure confirmed adaptively."))
-                .WithValue("faces", faces.Count).WithValue("tolerance", options.Tolerance).WithShapes(faces.Select(static f => (Shape)f.Face));
-        }
-
         string which = spline
             ? $"face {index} (a {surface!.Kind}) is bounded by a B-spline or Bézier edge"
             : $"face {index} (a {(surface is null ? "face" : surface.Kind.ToString())}) isn't a plane, cylinder, cone, sphere or torus";
         string others = faces.Count == 1 ? "" : string.Create(culture, $" ({faces.Count} faces in all are so)");
+        string what = figure ?? (dimension == Dimension.Area ? "area" : "volume");
         return Diagnostic.Warning(MeasurementDiagnostics.AccuracyUnchecked, string.Create(culture,
                 $"The {what} is OCCT's fixed Gauss points (a tolerance of {options.Tolerance:G3}), unchecked, and {which}{others}: such a figure can be several per cent out (more than 20% where a spline has a short span). Give a tolerance above 0 and below 1 for a figure confirmed to it."))
             .WithValue("faces", faces.Count).WithValue("tolerance", options.Tolerance).WithShapes(faces.Select(static f => (Shape)f.Face));
     }
 
-    /// <summary>The tolerance from which a face's figure is confirmed only by OCCT's fixed Gauss points: ten times
-    /// <see cref="MassPropertiesBuilder.NotAdaptiveFrom"/>, where the finer pass that confirms it isn't adaptive either
-    /// (decision 61006).</summary>
-    internal const double FixedConfirmFrom = 10 * MassPropertiesBuilder.NotAdaptiveFrom;
-
     // The faces a measure at Tolerance 0 integrates by fixed points (not on a mesh) that aren't elementary or are bounded by a
     // B-spline or Bézier edge, each once, with its place among the faces integrated (counted from 1; the shape's, less any mesh
-    // part's). With confirmedFixed (decision 61006), every face integrated but a plane bounded by lines, on which the fixed
-    // points are exact
-    private static List<(Face Face, int Index, bool Spline)> FacesUnchecked(in Shape shape, bool useTriangulation, bool confirmedFixed = false)
+    // part's)
+    private static List<(Face Face, int Index, bool Spline)> FacesUnchecked(in Shape shape, bool useTriangulation)
     {
         var found = new List<(Face, int, bool)>();
         Shape integrated = shape;
@@ -357,21 +340,7 @@ public static class MeasureOperations
 
             integrand.Load(face);
             bool spline = false;
-            if (confirmedFixed)
-            {
-                bool exact = integrand.IsPlane;
-                domain.Init(face);
-                for (; domain.More() && exact; domain.Next())
-                {
-                    exact = integrand.Load(domain.Value()) && integrand.ArcIsLine;
-                }
-
-                if (exact)
-                {
-                    continue;
-                }
-            }
-            else if (integrand.IsElementary)
+            if (integrand.IsElementary)
             {
                 domain.Init(face);
                 for (; domain.More() && !spline; domain.Next())
