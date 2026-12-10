@@ -627,7 +627,8 @@ public class ChamferMeetTests
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.Chamfer(box.AllEdges(), 1, new ChamferOptions { Timeout = limit }));
     }
 
-    // The caller's own cancellation still stops the construction, and as a cancellation, not the limit. The caller cancels
+    // The caller's own cancellation still stops the construction, and as a cancellation, not the limit (a limit is set, as
+    // there is none by default: decision 67003). The caller cancels
     // as the construction first looks at its limit, so the construction has started and is stopped on any machine (a timer
     // of 3 s asked the construction to take longer than that, and the timer to fire on time)
     [Fact]
@@ -638,7 +639,8 @@ public class ChamferMeetTests
         var clock = new CancellingClock(cancel);
         using (ChamferMeet.ClockScope(clock))
         {
-            Assert.ThrowsAny<OperationCanceledException>(() => loft.Chamfer(loft.AllEdges(), 0.0105, cancellationToken: cancel.Token));
+            Assert.ThrowsAny<OperationCanceledException>(() => loft.Chamfer(loft.AllEdges(), 0.0105,
+                new ChamferOptions { Timeout = TimeSpan.FromSeconds(20) }, cancellationToken: cancel.Token));
         }
         Assert.Equal(2, clock.Readings);
     }
