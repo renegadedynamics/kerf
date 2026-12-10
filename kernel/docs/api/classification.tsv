@@ -3399,28 +3399,6 @@ ModelingData	CPnts_MyGaussFunction	class	CPnts	engine	Measurement/Points	Kerf.En
 ModelingData	CPnts_MyRootFunction	class	CPnts	engine	Measurement/Points	Kerf.Engine.Measurement.Points.MyRootFunction			
 ModelingData	CPnts_RealFunction	delegate	CPnts	engine	Measurement/Points	Kerf.Engine.Measurement.Points.RealFunction			
 ModelingData	CPnts_UniformDeflection	class	CPnts	engine	Measurement/Points	Kerf.Engine.Measurement.Points.UniformDeflection			
-ModelingData	ExtremaPC	static class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.ExtremaPC			
-ModelingData	ExtremaPC+Config	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.ExtremaPC.Config			
-ModelingData	ExtremaPC+ExtremumResult	struct	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.ExtremaPC.ExtremumResult			
-ModelingData	ExtremaPC+ICurveEvaluator	interface	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.ExtremaPC.ICurveEvaluator			
-ModelingData	ExtremaPC+Result	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.ExtremaPC.Result			
-ModelingData	ExtremaPC+SearchMode	enum	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.ExtremaPC.SearchMode			
-ModelingData	ExtremaPC+Status	enum	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.ExtremaPC.Status			
-ModelingData	ExtremaPC_BSplineCurve	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.BSplineCurve			
-ModelingData	ExtremaPC_BezierCurve	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.BezierCurve			
-ModelingData	ExtremaPC_Circle	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.Circle			
-ModelingData	ExtremaPC_Curve	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.Curve			
-ModelingData	ExtremaPC_DistanceFunction	struct	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.DistanceFunction			
-ModelingData	ExtremaPC_Ellipse	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.Ellipse			
-ModelingData	ExtremaPC_GridEvaluator	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.GridEvaluator			
-ModelingData	ExtremaPC_GridEvaluator+Candidate	struct	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.GridEvaluator.Candidate			
-ModelingData	ExtremaPC_GridEvaluator+CandidateType	enum	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.GridEvaluator.CandidateType			
-ModelingData	ExtremaPC_GridEvaluator+GridPoint	struct	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.GridEvaluator.GridPoint			
-ModelingData	ExtremaPC_Hyperbola	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.Hyperbola			
-ModelingData	ExtremaPC_Line	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.Line			
-ModelingData	ExtremaPC_OffsetCurve	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.OffsetCurve			
-ModelingData	ExtremaPC_OtherCurve	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.OtherCurve			
-ModelingData	ExtremaPC_Parabola	class	ExtremaPC	engine	Extrema/PointCurve	Kerf.Engine.Extrema.PointCurve.Parabola			
 ModelingData	Extrema_CCLocFOfLocECC	class	Extrema	engine	Extrema	Kerf.Engine.Extrema.CCLocFOfLocEcc			
 ModelingData	Extrema_CCLocFOfLocECC2d	class	Extrema	engine	Extrema	Kerf.Engine.Extrema.CCLocFOfLocEcc2d			
 ModelingData	Extrema_Curve2dTool	static class	Extrema	engine	Extrema	Kerf.Engine.Extrema.Curve2dTool			

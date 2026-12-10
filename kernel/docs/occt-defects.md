@@ -461,7 +461,7 @@ vertex's tolerance then covers it. A second look could raise more of the touch r
 | `1a2e039ab9` | Coding - Clean up the trace debug files (#1487) | not relevant | Debug files |
 | `5b145ea48a` | Coding - Remove obsolete ChFi3d debug instrumentation (#1490) | not relevant | Debug code |
 | `9248874be6` | Modeling Algorithms - eliminate global state from exact HLR (#1489) | not relevant | Mutable statics |
-| `04082876f3` | Modeling Data - Rework ExtremaPC and add 2D algorithms (#1480) | can't tell | A rework of point/curve extrema (9,472 lines added); a port could change results: not for now (15E12, decision 2394) |
+| `04082876f3` | Modeling Data - Rework ExtremaPC and add 2D algorithms (#1480) | can't tell | A rework of point/curve extrema (9,472 lines added); a port could change results: not for now (15E12, decision 2394). ExtremaPC has no caller, so this is unreachable; the 8.0.1 copy is deleted (decision 59003): port the rework first if a caller ever wants it |
 | `8c31e671c2` | Modeling Data - Modernize GeomLib storage and evaluation (#1482) | not relevant | Storage |
 | `bd81fbfaed` | Modeling Data - Unify Adaptor2d curve evaluation API (#1484) | not relevant | An API change |
 | `2fa332705f` | Foundation Classes, TKMath - Rework numerical algorithms (#1479) | can't tell | A rework of numerics (15,864 lines added): its summary read (15E12, decision 2394), not its hunks; to read with the next numerics slice |

@@ -323,6 +323,26 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
     }
 
     /// <summary>
+    /// Kerf (decision 59005): as <see cref="Perform(in TheCurve, ThePolygon, in TheSurface, ThePolyhedron)"/>, but
+    /// stopping once <paramref name="enough"/> holds for a point just stored. The points stored are then the first ones
+    /// the whole computation stores, in the same order, up to that one: a caller that reads them in order and stops at
+    /// the first for which <paramref name="enough"/> holds reads the same.
+    /// </summary>
+    public void Perform(in TheCurve curve, ThePolygon polygon, in TheSurface surface, ThePolyhedron polyhedron,
+                        Func<CurveSurfaceIntersectionPoint, bool> enough)
+    {
+        ResetFields();
+        _done = true;
+        double u1 = TheSurfaceTool.FirstUParameter(surface);
+        double v1 = TheSurfaceTool.FirstVParameter(surface);
+        double u2 = TheSurfaceTool.LastUParameter(surface);
+        double v2 = TheSurfaceTool.LastVParameter(surface);
+        TheInterference interference = TheInterference.Create(polygon, polyhedron);
+        InternalPerformInterference(interference, curve, polygon, surface, polyhedron, u1, v1, u2, v2,
+                                    enough);
+    }
+
+    /// <summary>
     /// Computes the intersection between the curve and the surface, whose polygon and polyhedron are given, with the
     /// triangles' boxes sorted in <paramref name="bndBSB"/> (IntCurveSurface_InterImpl::PerformPolygonPolyhedronBSB).
     /// </summary>
@@ -441,7 +461,7 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
     /// </summary>
     private void InternalPerformInterference(TheInterference interference, in TheCurve curve, ThePolygon polygon,
                                              in TheSurface surface, ThePolyhedron polyhedron, double u0, double v0,
-                                             double u1, double v1)
+                                             double u1, double v1, Func<CurveSurfaceIntersectionPoint, bool>? enough = null)
     {
         TheCSFunction theicsfunction = TheCSFunction.Create(surface, curve);
         TheExactInter intersectionExacte = TheExactInter.Create(theicsfunction, THE_TOLTANGENCY);
@@ -455,9 +475,19 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
         InterUtils.SortStartPoints(startPoints);
 
         List<CurveSurfaceIntersectionPoint> resultPoints = new();
+        // Kerf (decision 59005): with enough, each point is stored as it is found, and the search ends once one stored
+        // is enough (a point Append drops as already stored isn't asked)
+        Func<CurveSurfaceIntersectionPoint, bool>? take = enough is null
+            ? null
+            : point =>
+            {
+                int before = PointCount;
+                Append(point);
+                return PointCount > before && enough(point);
+            };
         InterUtils.ProcessSortedPoints<TheExactInter, TheCSFunction, TheCurve, TheCurveTool,
                                                        TheSurface, TheSurfaceTool>(
-            intersectionExacte, rsnld, startPoints, u0, u1, v0, v1, winf, wsup, curve, surface, resultPoints);
+            intersectionExacte, rsnld, startPoints, u0, u1, v0, v1, winf, wsup, curve, surface, resultPoints, take);
 
         foreach (CurveSurfaceIntersectionPoint point in resultPoints)
         {

@@ -303,7 +303,6 @@ keep M:Occt.BinTools_SurfaceSet.ReadSurface(System.IO.Stream,Occt.Geom_Surface@,
 keep M:Occt.BinTools_SurfaceSet.ReadTorus(System.IO.Stream)~Occt.Geom_ToroidalSurface#IS  # 'is' is reserved
 keep M:Occt.BndLib.Add(Kerf.Geometry.Circle3D@,System.Double,System.Double,System.Double,Kerf.Engine.Geometry.Bounds.Box@)#Tol  # 'tol' would also name local tol
 keep M:Occt.BndLib.Add(Kerf.Geometry.Ellipse3D@,System.Double,System.Double,System.Double,Kerf.Engine.Geometry.Bounds.Box@)#Tol  # 'tol' would also name local tol
-keep M:Occt.ExtremaPC_GridEvaluator.BuildGrid``1(``0,Kerf.Engine.Numerics.VectorBase{System.Double})#theParams  # 'params' is reserved
 keep M:Occt.Extrema_ExtElC.ExtremaExtElC_TrigonometricRoots.#ctor(System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double)#C  # 'c' would also name local c
 keep M:Occt.Extrema_ExtElC.ExtremaExtElC_TrigonometricRoots.#ctor(System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double)#CC  # 'cc' would also name local cc
 keep M:Occt.Extrema_ExtElC.ExtremaExtElC_TrigonometricRoots.#ctor(System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double)#Cte  # 'cte' would also name local cte

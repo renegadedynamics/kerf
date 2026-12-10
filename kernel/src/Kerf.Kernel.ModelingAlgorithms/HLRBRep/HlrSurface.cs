@@ -34,7 +34,10 @@ internal sealed class HlrSurface
     /// <summary>Creates an undefined surface.</summary>
     public HlrSurface()
     {
+        // Kerf (decision 59005): the hiding's sight lines refine many start points on a B-spline face, back and forth
+        // across its knot spans, so the face's span caches are kept for the data structure's life (decision 46001)
         _surf = new FaceSurfaceAdaptor();
+        _surf.AdaptorSurfaceOriginal().KeepsSpans = true;
         _type = OtherSurface;
         _proj = null;
     }
@@ -70,6 +73,9 @@ internal sealed class HlrSurface
             case global::Kerf.Geometry.SurfaceKind.Cone:
             case global::Kerf.Geometry.SurfaceKind.Sphere:
             case global::Kerf.Geometry.SurfaceKind.Torus:
+            // Upstream ec0167b409 (#1634; decision 59001): a B-spline keeps its type, so it is sampled by its knots and
+            // degree and can be seen edge-on (IsSide), where 8.0.1 made it OtherSurface
+            case SurfaceKind.BSplineSurface:
                 // unchanged type
                 _type = typ;
                 break;

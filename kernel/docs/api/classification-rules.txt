@@ -259,7 +259,6 @@ package IntAna2d      engine Intersection/TwoD
 type IntAna2d_AnaIntersection engine Intersection/TwoD AnalyticIntersection => Curve2D.Intersect (new)
 package Extrema       engine Extrema
 type Extrema_ExtPC engine Extrema CurvePointExtrema => Curve3D.Project(point) (new)
-package ExtremaPC     engine Extrema/PointCurve
 package AppDef        engine Approximation
 package AppParCurves  engine Approximation
 package IAppParCurves engine Approximation
