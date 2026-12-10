@@ -696,9 +696,13 @@ internal static class MassPropertiesBuilder
     /// the precision (<c>BRepGProp_Gauss</c>: <c>isVerifyComputation</c> is <c>eps &lt; 0.001</c>), with no estimate held to it,
     /// so a plane, cylinder, cone, sphere or torus, left unconfirmed below it because adaptive integration is sound on them, is
     /// confirmed from it up as every other face is (a torus's volume at 0.1 was 12.7% out, a plane bounded by a Bézier's area
-    /// at 0.1 was nought).
+    /// at 0.1 was nought), by an adaptive integration (<see cref="AdaptiveConfirm"/>).
     /// </summary>
     internal const double NotAdaptiveFrom = 1e-3;
+
+    /// <summary>The coarsest precision a face's figure is confirmed at: just under <see cref="NotAdaptiveFrom"/>, so the
+    /// confirming integration is adaptive (decision 61006).</summary>
+    internal const double AdaptiveConfirm = 0.9 * NotAdaptiveFrom;
 
     /// <summary>How many finer integrations, each ten times finer, may confirm a face's figure (decision 2456).</summary>
     private const int ConfirmLevels = 4;
@@ -712,7 +716,9 @@ internal static class MassPropertiesBuilder
     /// finer: kept where the two agree to <paramref name="eps"/> of the finer, which is the figure unchanged to the bit;
     /// otherwise the finer is confirmed in turn by one ten times finer again, up to <see cref="ConfirmLevels"/> times, and the
     /// first that's confirmed is returned (unit 15E15, decision 2456). A finer integration that disagrees and doesn't reach its
-    /// own precision ends the search. The adaptive estimate isn't a bound: two Gauss
+    /// own precision ends the search. From <see cref="NotAdaptiveFrom"/> up the first figure is OCCT's fixed points and the
+    /// finer is at most <see cref="AdaptiveConfirm"/>, adaptive: where they agree the finer is kept (decision 61006). The
+    /// adaptive estimate isn't a bound: two Gauss
     /// orders can agree far from the integral, and swept and offset faces came out up to 3e-5 off at 1e-6 with estimates of
     /// 1e-12. A volume's contribution about a point may be near zero, so it's compared against the most the face could
     /// contribute (its area by the distance to the point) where it's small. A centre is compared too unless only the mass
@@ -727,9 +733,10 @@ internal static class MassPropertiesBuilder
         Point3D at = location;
         for (int k = 0; k < ConfirmLevels; k++)
         {
-            // Kerf (decision 61006): from 0.1 up OCCT's orders are the same (SIntOrder's and LIntOrder's coefficients are
-            // constant there), so a pass there would only repeat the first; the first finer pass is at 0.01 at the coarsest
-            level = Math.Min(level * 0.1, 0.01);
+            // Kerf (decision 61006): a figure is confirmed by an adaptive integration, never by another of OCCT's fixed-order
+            // passes, which can agree with it far from the integral (an extruded ellipse's area 20.6% out at 0.005 and at
+            // 0.05, review 2's R2-1): from 1e-3 up the first finer pass is just under it, where the integration adapts
+            level = Math.Min(level * 0.1, AdaptiveConfirm);
             (Properties fine, double fineError) = Integrate(level);
             double diff = Math.Abs(coarse.Mass() - fine.Mass()), allowed = confirmed * Math.Abs(fine.Mass());
             if (diff > allowed && volume)
@@ -750,6 +757,14 @@ internal static class MassPropertiesBuilder
 
             if (agree)
             {
+                if (k == 0 && eps >= NotAdaptiveFrom && fineError <= level)
+                {
+                    // Kerf (decision 61006): from 1e-3 up the first figure is OCCT's fixed points, held to nothing; the adaptive
+                    // one that confirmed it is kept instead, so faces whose volumes about the point cancel don't carry the
+                    // fixed points' errors into the whole's centre (a shroud's 7.3% out at 0.05, review 2's R2-1)
+                    (coarse, coarseError) = (fine, fineError);
+                }
+
                 error = coarseError;
                 // Kerf (decision 2980): the difference from the finer that confirmed it, which the measure's whole is held to,
                 // and, where it was confirmed against the most it could contribute, that as its part
