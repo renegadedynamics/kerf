@@ -448,4 +448,33 @@ public static class ModelingDiagnostics
 
     /// <summary>An export that wrote nothing: <c>modeling.nothing-exported</c>.</summary>
     public static DiagnosticCode NothingExported { get; } = new("modeling.nothing-exported");
+
+    /// <summary>
+    /// A tag finds nothing of the kind asked on the object it was asked of (<see cref="ModelShape.Tagged(string)"/>, the
+    /// <see cref="Selector.Tagged"/> step): no sub-shape of that kind carries it, and no object it was made from did. The
+    /// words say where the tag is instead (on vertices, not faces) or why it went (a curve <c>FindRegions</c> left out). The
+    /// tag is the diagnostic's first id (<see cref="Diagnostic.Ids"/>): <c>modeling.tag-not-found</c>.
+    /// </summary>
+    public static DiagnosticCode TagNotFound { get; } = new("modeling.tag-not-found");
+
+    /// <summary>
+    /// A tag was asked of an object made from a tagged one by an operation that built new geometry (a Boolean, a fillet, an
+    /// extrusion, a mirror, a scale): tags stay on the object they were put on and on its placed copies, and aren't carried
+    /// through what operations build (decision 83003). The tag is the first id: <c>modeling.tag-not-carried</c>.
+    /// </summary>
+    public static DiagnosticCode TagNotCarried { get; } = new("modeling.tag-not-carried");
+
+    /// <summary>
+    /// A tag that must name one vertex, edge or face names two or more (<see cref="ModelShape.TaggedVertex(string)"/> and its
+    /// kin): they are the diagnostic's shapes, the tag its first id, and their number its <c>matches</c> value:
+    /// <c>modeling.tag-ambiguous</c>.
+    /// </summary>
+    public static DiagnosticCode TagAmbiguous { get; } = new("modeling.tag-ambiguous");
+
+    /// <summary>
+    /// A warning from <see cref="Operations.FindRegions(IShape, Frame3D?)"/> and <c>FillOutline</c>: a tagged vertex or edge
+    /// they were given is in none of the faces they made (a curve that encloses nothing), so its tag is on nothing of the
+    /// result. The tags are its ids and the sub-shapes given its shapes: <c>modeling.tag-lost</c>.
+    /// </summary>
+    public static DiagnosticCode TagLost { get; } = new("modeling.tag-lost");
 }

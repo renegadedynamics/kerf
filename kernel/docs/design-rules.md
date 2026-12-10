@@ -10,6 +10,15 @@ file is corrected.
 
 ## 1. Names
 
+### Concepts
+
+Three words name things, each for one concept only. A **label** is the display name a person gives an object
+(`WithLabel`), written to a file's product or layer; it need not be unique and says nothing to features. A **tag** is
+a modeling name on an object's vertices, edges or faces (`WithTag`, `Tagged`; a constrained sketch's `Tag`), for
+later features to find them by: it may be on many and repeat across sketches, follows the rules of decision 83003 and is
+never a label. An **id** is a unique key within one container: a sketch entity's or constraint's id, or a diagnostic's
+`Ids`, which name what a message is about (a tag, too). Code doesn't use one word for another.
+
 ### Namespaces
 
 | Namespace | What |

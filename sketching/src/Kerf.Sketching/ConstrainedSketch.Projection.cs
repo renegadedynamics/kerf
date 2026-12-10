@@ -112,7 +112,7 @@ public sealed partial class ConstrainedSketch
         if (CopiedBy(id) is { } holder)
             throw new ArgumentException($"'{id}' is a copy, held by '{holder.Id}'; a copy can't also be fixed as reference geometry.", nameof(id));
         var reference = entity.AsReference(null);
-        return new(Frame, Entities.Replace(entity, reference), Constraints, _entityById.SetItem(id, reference), _constraintById);
+        return new(Frame, Entities.Replace(entity, reference), Constraints, _entityById.SetItem(id, reference), _constraintById, tags: _tags);
     }
 
     private static void CheckNotReference(SketchEntity entity, string parameter)
