@@ -10,7 +10,7 @@ using Kerf.Modeling;
 /// then its inputs' records, each step once, flattened earlier first by <see cref="ModelShape.Warnings"/>; linked by record,
 /// never by input object.
 /// </summary>
-public class WarningHistoryTests(ITestOutputHelper output)
+public class WarningHistoryTests
 {
     private static readonly DiagnosticCode Step = new("test.step");
 
@@ -142,6 +142,16 @@ public class WarningHistoryTests(ITestOutputHelper output)
         Part input = Next(new Box(1, 1, 1), 1);
         return (Next(input, 2), new WeakReference(input));
     }
+}
+
+/// <summary>
+/// The bytes an object's history keeps alive, measured for the PR across the whole process's heap: so it runs alone, as
+/// another test's allocations would move the figure (merging 0.11's integration, it failed beside them).
+/// </summary>
+[Collection(WarningHistoryMeasured.Name)]
+public class WarningHistoryMeasureTests(ITestOutputHelper output)
+{
+    private static readonly DiagnosticCode Step = new("test.step");
 
     // Measured for the PR: the bytes a 200-step chain's history keeps alive in its last object, each step warning of one
     // face of its input (as a Boolean's warnings name sub-shapes), against the same object without it
@@ -193,4 +203,11 @@ public class WarningHistoryTests(ITestOutputHelper output)
         GC.KeepAlive(held);
         return (with - without) / chains;
     }
+}
+
+/// <summary>The tests that measure the process's heap, run alone.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class WarningHistoryMeasured
+{
+    public const string Name = "Warning history measured";
 }

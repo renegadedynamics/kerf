@@ -72,4 +72,6 @@ hollowed.WarningHistory.Own;                          // this step's own; .Input
   (a pitch, or height, of 0 or less; a cylinder's radius of 0) and `new Circle(0)` throw `ArgumentOutOfRangeException`
   naming the parameter, as their `Make` does (they gave the kernel's "out of range" and `modeling.not-planar`), and a
   sweep along no edges throws `ArgumentException`.
+- **`ControlledLoft`'s part carries the loft's warnings** (`LoftedPart.Part.Warnings`), as its result does; by arc length
+  throughout, a first try kept warns once, and one that falls back leaves none of its own (decision 62105).
 - Equality ignores warnings; a copy (`Moved`, `WithLabel`, `As<T>`) keeps them.

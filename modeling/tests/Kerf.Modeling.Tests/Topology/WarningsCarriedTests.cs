@@ -47,6 +47,12 @@ public class WarningsCarriedTests
 
     private static (Shape Part, Shape Tool) Thread() => BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0);
 
+    private static readonly ModelLoftOptions Throughout = new() { Pairing = LoftPairing.ArcLengthThroughout };
+
+    private static Wire D(double z, double endWeight) => Fixture<Wire>(typeof(ControlledLoftTests), "D", z, endWeight);
+
+    private static Wire E(double z, double degrees, double a, double b) => Fixture<Wire>(typeof(ControlledLoftTests), "E", z, degrees, a, b, 0.0);
+
     private static Part FilletedCylinder() => Fixture<Part>(typeof(Exchange.MeshDeflectionWarningTests), "FilletedCylinder");
 
     /// <summary>The scenarios: each runs one public call, giving what it gave.</summary>
@@ -78,6 +84,11 @@ public class WarningsCarriedTests
             var pinned = new Box(40, 30, 10) + Placement.Translation(0, 0, 8.5) * new Cylinder(1, 5);
             return Ops.CutHole(pinned, [Placement.FromFrame(Frame3D.At(new Point3D(0, 0, 11), zDirection: new Vector3D(0, 0, 1)))], 2);
         });
+        // Decision 62105 (FOLDPROOF) on ERR's model: by arc length throughout, the first try a trial whose warnings are the
+        // loft's only where it is kept; five ellipses and the review's D among ellipses fall back, a D before an ellipse doesn't
+        yield return ("loft five ellipses evenly (falls back)", () => Ops.ControlledLoft(Fixture<List<Wire>>(typeof(ControlledLoftTests), "FiveEllipses").Select(w => (Shape)w), Throughout));
+        yield return ("loft Ds among ellipses evenly (falls back)", () => Ops.ControlledLoft(new[] { D(0, 2), E(10, 30, 10, 5), D(20, 3), E(30, 90, 12, 4), E(40, 120, 8, 3) }.Select(w => (Shape)w), Throughout));
+        yield return ("loft a D to an ellipse evenly (kept)", () => Ops.ControlledLoft(new[] { D(0, 2), E(20, 30, 10, 5) }.Select(w => (Shape)w), Throughout));
         yield return ("split the thread by a plane", () => { var (p, _) = Thread(); return Ops.Split(new Part(p), Frame3D.At(new Point3D(0, 0, 10), zDirection: new Vector3D(0, 0, 1)), Keep.Both); });
     }
 
@@ -105,7 +116,7 @@ public class WarningsCarriedTests
         {
             var diagnostics = (ImmutableArray<Diagnostic>)type.GetProperty("Diagnostics")!.GetValue(made)!;
             bool success = (bool)type.GetProperty("IsSuccess")!.GetValue(made)!;
-            return success && type.GetProperty("Value")!.GetValue(made) is ModelShape shape
+            return success && type.GetProperty("Value")!.GetValue(made) switch { ModelShape s => s, LoftedPart l => l.Part, _ => null } is { } shape
                 ? new(shape.Warnings, diagnostics, shape)
                 : new(diagnostics, diagnostics, null);
         }

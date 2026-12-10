@@ -435,6 +435,10 @@ internal static class Failures
     /// </summary>
     internal static T Carried<T>(T value, WarningLog.Collector log)
     {
+        // A loft's part, given with its report: the one value that holds an object rather than being one (found merging
+        // FOLDPROOF: its part carried none of the loft's warnings)
+        if (value is LoftedPart lofted)
+            return (T)(object)(lofted with { Part = Carried(lofted.Part, log) });
         if (value is not ModelShape made)
             return value;
         // What the object already carries came from the step too (a copy of an input, an object made inside it)
