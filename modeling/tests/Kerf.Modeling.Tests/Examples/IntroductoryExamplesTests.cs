@@ -362,7 +362,9 @@ public class IntroductoryExamplesTests
     {
         double width = 80.0, thickness = 10.0;
         var tmp28 = Extrude(new RegularPolygon(width / 4, 3), thickness).Value;
-        Shape ex28 = new Sphere(width / 2);
+        // A part, whose cuts carry their warnings (the kernel's "made again" for a hole's gaps): a kernel shape's can't
+        // (decision 60001)
+        Part ex28 = new Sphere(width / 2);
         foreach (Frame3D p in tmp28.Faces().GroupBy(Axis3D.ZAxis)[1].Select(f => Frame3D.Of(f)))
             ex28 -= p * new Hole(thickness / 2, depth: width);
         return ex28;

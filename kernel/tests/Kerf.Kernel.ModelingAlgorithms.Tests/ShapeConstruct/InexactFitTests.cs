@@ -124,8 +124,8 @@ public class InexactFitTests
         var thrown = Assert.Throws<Kerf.Engine.Foundation.UnwatchedFitException>(() => InexactFits.Report(1, 0.1, "an offset curve"));
         Assert.False(Kerf.Engine.Foundation.Refusal.IsFailure(thrown));
         Assert.IsAssignableFrom<ArithmeticException>(thrown);
-        Assert.True(Diagnostic.IsKernelFailure(thrown));
-        Diagnostic refused = Diagnostic.FromException(thrown);
+        Assert.True(ExpectedFailures.Is(thrown));
+        Diagnostic refused = Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(thrown);
         Assert.True(refused.IsError);
         Assert.Equal("geometry.conversion-inexact", refused.Code.Value);
         Assert.True(refused.TryGetValue("largest", out double largest) && largest == 1);
@@ -134,7 +134,7 @@ public class InexactFitTests
                      + "the result can't be trusted to its tolerance, so it is refused.", refused.Message);
 
         // A fit whose distance couldn't be bounded says so plainly (review 1 of fix/windows-drift)
-        Diagnostic unbounded = Diagnostic.FromException(Assert.Throws<Kerf.Engine.Foundation.UnwatchedFitException>(
+        Diagnostic unbounded = Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(Assert.Throws<Kerf.Engine.Foundation.UnwatchedFitException>(
             () => InexactFits.Report(double.PositiveInfinity, 1e-6, "an offset curve")));
         Assert.Equal("An approximation of an offset curve was kept by an amount that couldn't be bounded within its tolerance of 1E-06, "
                      + "where nothing could warn of it: the result can't be trusted to its tolerance, so it is refused.", unbounded.Message);

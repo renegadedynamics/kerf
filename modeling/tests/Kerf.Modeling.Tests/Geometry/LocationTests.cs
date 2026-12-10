@@ -150,9 +150,9 @@ public class LocationTests
         // OverflowException or overflowed the stack; each is now the kernel's refusal of the argument
         var step = Placement.At(new Point3D(1, 0, 0));
         Check.AlmostEqual(new Point3D(65536, 0, 0), step.Power(65536).Origin, 6);
-        Assert.True(Failures.IsKernelFailure(Assert.ThrowsAny<ArgumentException>(() => step.Power(65536).Power(65536))));
-        Assert.True(Failures.IsKernelFailure(Assert.ThrowsAny<ArgumentOutOfRangeException>(() => step.Power(int.MinValue))));
-        Assert.True(Failures.IsKernelFailure(Assert.ThrowsAny<ArgumentOutOfRangeException>(() => (step * Placement.At(new Point3D(0, 1, 0))).Power(int.MinValue))));
+        Assert.True(Kerf.Engine.Foundation.Refusal.IsFailure(Assert.ThrowsAny<ArgumentException>(() => step.Power(65536).Power(65536))));
+        Assert.True(Kerf.Engine.Foundation.Refusal.IsFailure(Assert.ThrowsAny<ArgumentOutOfRangeException>(() => step.Power(int.MinValue))));
+        Assert.True(Kerf.Engine.Foundation.Refusal.IsFailure(Assert.ThrowsAny<ArgumentOutOfRangeException>(() => (step * Placement.At(new Point3D(0, 1, 0))).Power(int.MinValue))));
     }
 
     [Fact]

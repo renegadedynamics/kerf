@@ -92,7 +92,7 @@ internal static partial class TopoUtil
     internal static bool PointOnFace(Face face, Point3D point, double tolerance = Constants.Tolerance)
     {
         var onFace = face.IsOnFace(point, tolerance);
-        return onFace.TryGetValue(out bool on) ? on
+        return onFace.TryKeep(out bool on) ? on
             : throw Failures.Expected(MeasurementDiagnostics.ClassificationUnknown, onFace.Error!.Message);
     }
 
@@ -164,8 +164,8 @@ internal static partial class TopoUtil
     /// couldn't be made, fails with <see cref="ModelingDiagnostics.NotPlanar"/>, and another that isn't valid fails, carrying
     /// it, unless <paramref name="recoverable"/>: then it's returned, for the caller to recover and check. The kernel's
     /// warnings on the loft it made (kernel decision 7901: <c>construction.loft-knots-merged</c>) are raised for the result of
-    /// the operation round it with <paramref name="forResult"/> (<see cref="Warnings.Warn(Diagnostic)"/>), else noted, as a
-    /// shorthand's are (<see cref="Warnings.Note(Diagnostic)"/>).
+    /// the operation round it with <paramref name="forResult"/> (<see cref="WarningLog.Raise(Diagnostic)"/>), else noted, as a
+    /// shorthand's are (<see cref="WarningLog.Raise(Diagnostic)"/>).
     /// </summary>
     internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false, bool recoverable = false, bool forResult = false) =>
         MakeLoft(objs, filled, ruled, recoverable, out _, forResult);
@@ -223,9 +223,9 @@ internal static partial class TopoUtil
         foreach (var diagnostic in made.Diagnostics)
             if (!diagnostic.IsError)
                 if (forResult)
-                    Warnings.Warn(diagnostic);
+                    WarningLog.Raise(diagnostic);
                 else
-                    Warnings.Note(diagnostic);
+                    WarningLog.Raise(diagnostic);
         history = result.History;
         return result.Shape;
     }
@@ -315,7 +315,7 @@ internal static partial class TopoUtil
         }
         // The fix below checks the face
         var made = Face.FromWires(topoWire, holes, planarOnly: true, checkResult: false);
-        if (!made.TryGetValue(out var face))
+        if (!made.TryKeep(out var face))
             throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The face couldn't be made from its wires.", made);
         // The fix can split a face too narrow for its tolerance into pieces (a superellipse 1.5e-7 wide, decision 2029)
         var fixedFace = Failures.Get(face.FixFace(checkResult), () => "fix face").Shape;
@@ -331,7 +331,7 @@ internal static partial class TopoUtil
     {
         surfaceFace.TryGetSurface(out var surface);
         var made = Face.FromSurface(surface!, boundary: outerWire, holes: innerWires ?? [], checkResult: false);
-        if (!made.TryGetValue(out var built))
+        if (!made.TryKeep(out var built))
             throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The face couldn't be made on the surface from its wires.", made);
         var fixedShape = Fix(built);
         if (fixedShape.Type != ShapeKind.Face)

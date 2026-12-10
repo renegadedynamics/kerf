@@ -71,24 +71,21 @@ internal static partial class ControlledLoft
         // builds by arc length throughout (decisions 62004 and 62105). The first try's warnings stand only if it succeeds
         LoftedPart? built = null;
         ModelingException? refused = null;
-        var first = Warnings.CaptureForResult();
-        try
+        // The first try is a trial: its warnings are the step's, handed on as any step's, only where it is kept
+        using (var first = WarningLog.Trying())
         {
-            built = Build(given, options, true, ref evened);
-        }
-        catch (ModelingException e) when (evened)
-        {
-            refused = e;
-        }
-        finally
-        {
-            first.Dispose();
+            try
+            {
+                built = Build(given, options, true, ref evened);
+                first.Stands();
+            }
+            catch (ModelingException e) when (evened)
+            {
+                refused = e;
+            }
         }
         if (built is not null)
-        {
-            Warnings.Replay(first);
             return built;
-        }
         var unused = false;
         return Build(given, options, false, ref unused, refused!.Error.Code);
     }
@@ -209,7 +206,7 @@ internal static partial class ControlledLoft
         // arc length throughout, where it is past the tolerance: where the sections' curves couldn't be reparametrized
         var departure = PairingDeparture(sections, columns, pairing, closed);
         if (!throughout && departure.Largest > PairingWarning)
-            Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
                 $"In face {departure.Face + 1}, sections {departure.Section + 1} and {(departure.Section + 1) % k + 1} are paired up to {departure.Largest:P1} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}: their exact curves don't run evenly together there. Connectors place points exactly where they matter."))
                 .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section));
         if (throughout && departure.Largest > PairingTolerance)
@@ -222,7 +219,7 @@ internal static partial class ControlledLoft
             var warning = Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
                 $"In face {departure.Face + 1}, sections {departure.Section + 1} and {(departure.Section + 1) % k + 1} are paired up to {departure.Largest:P3} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}, past {PairingTolerance:G1}: {why}. Connectors place points exactly where they matter."))
                 .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section);
-            Warnings.Warn(fellBack is null ? warning : warning.WithValue("fell-back", 1));
+            WarningLog.Raise(fellBack is null ? warning : warning.WithValue("fell-back", 1));
         }
 
         // The derivatives the ends ask, at the breakpoints made once, then across each column

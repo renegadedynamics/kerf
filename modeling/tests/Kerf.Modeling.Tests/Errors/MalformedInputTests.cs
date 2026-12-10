@@ -83,11 +83,11 @@ public class MalformedInputTests
             try
             {
                 _ = shape.IsValid;
-                _ = shape.Bounds();
+                _ = shape.Bounds().Value;
                 _ = shape.Volume;
                 _ = shape.Faces().Sum(f => f.Area);
             }
-            catch (Exception e) when (Failures.IsKernelFailure(e) || e is ArgumentException or InvalidOperationException)
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException)
             {
             }
         }
@@ -146,7 +146,7 @@ public class MalformedInputTests
         {
             _ = Degenerate[name]();
         }
-        catch (Exception e) when (Failures.IsKernelFailure(e) || e is ArgumentException or InvalidOperationException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
             Assert.False(string.IsNullOrWhiteSpace(e.Message), $"{name}: an exception without a message");
         }

@@ -101,6 +101,21 @@ internal static class ShapeBoxes
     /// <summary>The box asked, as far as it is proven: known, an enclosure or unknown, with what fell back.</summary>
     internal static ShapeBox Asked(Shape shape, bool optimal, bool useTriangulation)
     {
+        try
+        {
+            return AskedOrThrow(shape, optimal, useTriangulation);
+        }
+        catch (Exception e) when (Kerf.Engine.Foundation.Refusal.IsFailure(e))
+        {
+            // Kerf (decision 60006): a face or edge whose geometry won't load (a malformed file's curve) leaves the box
+            // unknown, saying what failed, where it let the engine's failure out of Bounds, a member returning a result
+            Diagnostic failed = Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(e);
+            return ShapeBox.Unknown(Diagnostic.Warning(failed.Code, $"Part of the shape couldn't be bounded: {failed.Message}"));
+        }
+    }
+
+    private static ShapeBox AskedOrThrow(Shape shape, bool optimal, bool useTriangulation)
+    {
         (BoundingBox box, Diagnostic? fellBack, Diagnostic? inexact) = Watched(shape, optimal, useTriangulation);
         if (inexact is not null)
         {

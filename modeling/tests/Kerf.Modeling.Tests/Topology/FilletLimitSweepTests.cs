@@ -448,7 +448,7 @@ public class FilletLimitSweepTests
                 }
                 return mid - min <= 0.1 ? mid : Search(mid, max, iteration + 1, skip, ref tries);
             }
-            double diagonal = shape.Bounds().Diagonal;
+            double diagonal = shape.Bounds().Value.Diagonal;
             double all = Search(0, 2 * diagonal, 0, false, ref before);
             double fewer = Search(0, 2 * diagonal, 0, true, ref after);
             Assert.Equal(all, fewer);

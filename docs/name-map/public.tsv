@@ -266,21 +266,19 @@ Kerf.Construction.WedgeOptions.TopMaximum			member	was Kerf.Construction.WedgeOp
 Kerf.Construction.WedgeOptions.TopMinimum			member	was Kerf.Construction.WedgeOptions.TopMin
 Kerf.Diagnostic			type	
 Kerf.Diagnostic.Code			member	
+Kerf.Diagnostic.Count			member	ERR: new (decision 60002)
 Kerf.Diagnostic.Equals			member	to fill
 Kerf.Diagnostic.Error			member	
-Kerf.Diagnostic.FromException			member	
 Kerf.Diagnostic.GetHashCode			member	to fill
 Kerf.Diagnostic.Ids			member	
 Kerf.Diagnostic.IsError			member	
-Kerf.Diagnostic.IsKernelArgumentError			member	
-Kerf.Diagnostic.IsKernelBug			member	
-Kerf.Diagnostic.IsKernelFailure			member	
 Kerf.Diagnostic.Message			member	
 Kerf.Diagnostic.Severity			member	
 Kerf.Diagnostic.ToString			member	to fill
 Kerf.Diagnostic.TryGetValue			member	
 Kerf.Diagnostic.Values			member	
 Kerf.Diagnostic.Warning			member	
+Kerf.Diagnostic.Whose			member	ERR: new (decision 60005)
 Kerf.Diagnostic.WithIds			member	
 Kerf.Diagnostic.WithValue			member	
 Kerf.DiagnosticCode			type	
@@ -3698,6 +3696,7 @@ Kerf.Modeling.MeshNode.Color		color	member	b123d derived (verify)
 Kerf.Modeling.MeshNode.Label		label	member	b123d derived (verify)
 Kerf.Modeling.MeshNode.Mesh		mesh	member	b123d derived (verify)
 Kerf.Modeling.MeshNode.Placement		location	member	R2: was MeshNode.Location; b123d derived (verify)
+Kerf.Modeling.MeshNode.Warnings			member	ERR: new (decision 60002)
 Kerf.Modeling.MeshOptionsExtensions			type	to fill
 Kerf.Modeling.MeshOptionsExtensions.For			member	to fill
 Kerf.Modeling.ModelExtrudeOptions			type	was Kerf.Modeling.Operations.ExtrudeOptions (rename spec)
@@ -3777,6 +3776,8 @@ Kerf.Modeling.ModelShape.Trace		trace	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.Vertices		vertices	member	b123d name-map.md
 Kerf.Modeling.ModelShape.VerticesDerivedFrom		vertices_derived_from	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.VerticesMadeBy		vertices_made_by	member	b123d derived (verify)
+Kerf.Modeling.ModelShape.WarningHistory			member	ERR: new (decision 60002)
+Kerf.Modeling.ModelShape.Warnings			member	ERR: new (decision 60002)
 Kerf.Modeling.ModelShape.Wires		wires	member	b123d derived (verify)
 Kerf.Modeling.ModelShapeOperations			type	
 Kerf.Modeling.ModelShapeOperations.Clean		relocate	member	b123d name-map.md
@@ -3879,8 +3880,6 @@ Kerf.Modeling.ModelingDiagnostics.TaperNotOffset		taper_not_offset	diagnostic	co
 Kerf.Modeling.ModelingDiagnostics.TextFailed		text_failed	diagnostic	code modeling.text-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.ThickenFailed		thicken_failed	diagnostic	code modeling.thicken-failed; b123d derived (verify)
 Kerf.Modeling.ModelingException			type	
-Kerf.Modeling.ModelingException.Diagnostics		diagnostics	member	b123d derived (verify)
-Kerf.Modeling.ModelingException.Error		error	member	b123d derived (verify)
 Kerf.Modeling.ModelingException.TryGetInvalid		try_get_invalid	member	b123d derived (verify)
 Kerf.Modeling.NumberDisplay			enum	
 Kerf.Modeling.NumberDisplay.Decimal		decimal	enum-member	b123d derived (verify)
@@ -4204,7 +4203,6 @@ Kerf.Modeling.ShapeExtensions.CheckedBounds		checked_bounds	member	b123d derived
 Kerf.Modeling.ShapeExtensions.ClosestPoints		closest_points	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.CombinedCenter		combined_center	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.ConvexityOf		is_interior	member	b123d name-map.md
-Kerf.Modeling.ShapeExtensions.Cut		cut	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.Describe		describe	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.DistanceTo		distance_to	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.DistanceToWithClosestPoints		distance_to_with_closest_points	member	b123d derived (verify)
@@ -4212,8 +4210,6 @@ Kerf.Modeling.ShapeExtensions.Distances		distances	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.Edges		edges	member	b123d name-map.md
 Kerf.Modeling.ShapeExtensions.Faces		faces	member	b123d derived (verify)
 Kerf.Modeling.ShapeExtensions.FacesIntersectedByAxis		faces_intersected_by_axis	member	b123d derived (verify)
-Kerf.Modeling.ShapeExtensions.Fuse		fuse	member	b123d derived (verify)
-Kerf.Modeling.ShapeExtensions.Intersect		intersect	member	b123d name-map.md
 Kerf.Modeling.ShapeExtensions.IsSame		same_as	member	b123d derived (verify); was Kerf.Modeling.ShapeExtensions.SameAs
 Kerf.Modeling.ShapeExtensions.OrientedBounds		oriented_bounding_box	member	b123d derived (verify); was Kerf.Modeling.ShapeExtensions.OrientedBoundingBox
 Kerf.Modeling.ShapeExtensions.ProjectFaces		project_faces	member	b123d derived (verify)
@@ -4315,10 +4311,6 @@ Kerf.Modeling.ShapeOperations.WithForConstruction		with_for_construction	member	
 Kerf.Modeling.ShapeOperations.WithLabel		label	member	b123d name-map.md
 Kerf.Modeling.ShapeOperations.WithPosition		with_position	member	b123d derived (verify)
 Kerf.Modeling.ShapeOperations.op_Multiply		op_multiply	member	b123d derived (verify)
-Kerf.Modeling.ShapeOperators			type	
-Kerf.Modeling.ShapeOperators.op_Addition		op_addition	member	b123d derived (verify)
-Kerf.Modeling.ShapeOperators.op_BitwiseAnd		op_bitwise_and	member	b123d derived (verify)
-Kerf.Modeling.ShapeOperators.op_Subtraction		op_subtraction	member	b123d derived (verify)
 Kerf.Modeling.ShapeSelection			type	
 Kerf.Modeling.ShapeSelection.Between		filter_by_position	member	b123d name-map.md
 Kerf.Modeling.ShapeSelection.GroupBy		group_by	member	b123d name-map.md
@@ -4347,7 +4339,6 @@ Kerf.Modeling.SheetSurface.Neutral		neutral	enum-member	b123d derived (verify)
 Kerf.Modeling.SheetSurface.Outside		outside	enum-member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions			type	
 Kerf.Modeling.ShellExtensions.Bends		bends	member	b123d derived (verify)
-Kerf.Modeling.ShellExtensions.CutSheet		cut_sheet	member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions.Flats		flats	member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions.FoldLines		fold_lines	member	b123d derived (verify)
 Kerf.Modeling.ShellExtensions.PlacementAt		location_at	member	R2: was ShellExtensions.LocationAt; b123d derived (verify)
@@ -4497,12 +4488,11 @@ Kerf.Modeling.ViewerMesh.NodeCount		node_count	member	b123d derived (verify); wa
 Kerf.Modeling.ViewerMesh.Options		tolerances	member	b123d derived (verify); was Kerf.Modeling.ShapeMesh.Tolerances
 Kerf.Modeling.ViewerMesh.TriangleCount		triangle_count	member	b123d derived (verify); was Kerf.Modeling.ShapeMesh.TriangleCount
 Kerf.Modeling.ViewerMesh.VertexPositions		vertices	member	b123d name-map.md; was Kerf.Modeling.ShapeMesh.Vertices
-Kerf.Modeling.WarningScope			type	
-Kerf.Modeling.WarningScope.Diagnostics		diagnostics	member	b123d derived (verify)
-Kerf.Modeling.WarningScope.Dispose		dispose	member	b123d derived (verify)
-Kerf.Modeling.WarningScope.Messages		messages	member	b123d derived (verify)
-Kerf.Modeling.Warnings			type	
-Kerf.Modeling.Warnings.Capture		warn	member	b123d name-map.md
+Kerf.Modeling.ViewerMesh.Warnings			member	ERR: new (decision 60002)
+Kerf.Modeling.WarningHistory			type	ERR: new (decision 60002)
+Kerf.Modeling.WarningHistory.Inputs			member	ERR: new (decision 60002)
+Kerf.Modeling.WarningHistory.None			member	ERR: new (decision 60002)
+Kerf.Modeling.WarningHistory.Own			member	ERR: new (decision 60002)
 Kerf.Modeling.Wedge			type	
 Kerf.Modeling.Wedge.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Wedge.Make		Wedge	member	decision 52001: the object's own Make; was Operations.MakeWedge
@@ -4604,6 +4594,9 @@ Kerf.Result.ToString			member	to fill
 Kerf.Result.TryGetInvalid			member	to fill
 Kerf.Result.TryGetValue			member	to fill
 Kerf.Result.Value			member	to fill
+Kerf.ResultFailureException			type	ERR: new (decision 60005)
+Kerf.ResultFailureException.Diagnostics			member	ERR: new (decision 60005)
+Kerf.ResultFailureException.Error			member	ERR: new (decision 60005)
 Kerf.Severity			enum	
 Kerf.Severity.Error			enum-member	
 Kerf.Severity.Warning			enum-member	
@@ -5239,3 +5232,7 @@ Kerf.Topology.WireCurve.ParameterAtLength			member
 Kerf.Topology.WireCurve.Project			member	
 Kerf.Topology.WireCurve.Range			member	
 Kerf.Topology.WireCurve.Wire			member	
+Kerf.Whose			enum	ERR: new (decision 60005)
+Kerf.Whose.Bug			enum-member	ERR: new (decision 60005)
+Kerf.Whose.NotKerfs			enum-member	ERR: new (decision 60005)
+Kerf.Whose.Refusal			enum-member	ERR: new (decision 60005)

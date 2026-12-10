@@ -105,7 +105,7 @@ internal sealed partial class TaperOutline
             }
             // A free-form edge whose curve stops at an end (a Bézier's first control point its start) has no tangent
             // there, so no normal to move it along: refused in words by the shape check, never with the kernel's
-            catch (Exception e) when (Failures.IsKernelFailure(e))
+            catch (Exception e) when (Failures.IsFailure(e))
             {
                 (_stalled ??= new bool[n])[i] = true;
                 corners = [];

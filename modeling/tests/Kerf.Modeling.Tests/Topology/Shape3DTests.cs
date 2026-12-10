@@ -38,7 +38,9 @@ public class FilletFailuresTests
             var failed = Failures.Try(() => shape.Fillet(3, shape.Edges()));
             Assert.Equal(PlateMessage, failed.Error!.Message);
             Assert.Equal(ModelingDiagnostics.FilletFailed, failed.Error.Code);
-            Assert.True(Failures.IsKernelFailure(Assert.Throws<ModelingException>(() => shape.Fillet(3, shape.Edges())).InnerException!));
+            // The shorthand throws the same failure, the kernel's diagnostics following the layer's own
+            Assert.Contains(Assert.Throws<ModelingException>(() => shape.Fillet(3, shape.Edges())).Diagnostics.Skip(1),
+                            d => d.IsError && !d.Code.Value.StartsWith("modeling.", StringComparison.Ordinal));
         }
     }
 

@@ -151,8 +151,8 @@ public class PublicMemberCheckedTests
 
         ModelShape oriented = new Box(2, 4, 6).WithEulerAngles(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(90));
         // the x and y extents swap
-        Assert.Equal(4.0, oriented.Bounds().Size.X, 6);
-        Assert.Equal(2.0, oriented.Bounds().Size.Y, 6);
+        Assert.Equal(4.0, oriented.Bounds().Value.Size.X, 6);
+        Assert.Equal(2.0, oriented.Bounds().Value.Size.Y, 6);
 
         GeneralTransform3D doubled = new GeneralTransform3D().WithValue(1, 1, 2).WithValue(2, 2, 2).WithValue(3, 3, 2);
         Assert.Equal(64.0, box.TransformGeometry(doubled).Volume, 6);

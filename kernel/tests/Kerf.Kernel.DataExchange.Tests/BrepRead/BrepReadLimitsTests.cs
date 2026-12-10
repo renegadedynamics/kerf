@@ -217,8 +217,10 @@ public class BrepReadLimitsTests
             ArgumentOutOfRangeException refused = KernelAssert.Throws<ArgumentOutOfRangeException>(() => placement.Power(int.MinValue));
             Assert.Equal(int.MinValue, PowerOverflowException.In(refused)!.Power);
             Assert.Contains("to the power -2147483648,", refused.Message, StringComparison.Ordinal);
-            Assert.True(Diagnostic.IsKernelFailure(refused));
-            Assert.False(Diagnostic.IsKernelBug(refused));
+            Assert.True(Kerf.Engine.Foundation.Refusal.IsFailure(refused));
+            Assert.False(Kerf.Engine.Foundation.FailureDiagnostics.IsBug(refused));
+            // The caller's, as every argument the kernel refuses is (decision 60004)
+            Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(refused));
         }
 
         // One past it is held, and inverts; the identity to it is the identity, a right answer, as before

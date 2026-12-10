@@ -18,7 +18,7 @@ foreach (var (name, part) in new[] { ("rounded", rounded), ("sphere", sphere), (
 var written = Exporters3D.ExportStl(part, $"{name}.stl");                    // 0.01 mm by default (0.10; it was relative to each edge before)
 foreach (var d in written.Diagnostics) Console.WriteLine(d);              // warning mesh.deflection-exceeded: Face 2 is …
     Console.WriteLine($"{name}: {written} [{string.Join(" | ", written.Diagnostics)}]");
-    using (var w = Warnings.Capture()) { var m = part.Triangulate(0.05); Console.WriteLine($"  Triangulate warnings {w.Messages.Count}"); }
+    { var m = part.Triangulate(0.05); Console.WriteLine($"  Triangulate warnings {m.Warnings.Length}"); }
     var km = part.Shape.Mesh(new MeshOptions { LinearDeflection = 0.001, IsRelative = true });
     Console.WriteLine($"  kernel relative: [{string.Join(" | ", km.Diagnostics)}]");
 }

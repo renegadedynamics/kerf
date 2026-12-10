@@ -187,7 +187,7 @@ public class ThickenLimitTests
         var thick = Thicken(side, 2).Value;
         Assert.Equal(SharpTip(10, 20, 2), thick.Volume, 6);
         Assert.Equal(1671.27663, thick.Volume, 4);
-        Assert.Equal(20 + 2 / Math.Sin(Math.Atan(0.5)), thick.Bounds().Maximum.Z, 1e-5);
+        Assert.Equal(20 + 2 / Math.Sin(Math.Atan(0.5)), thick.Bounds().Value.Maximum.Z, 1e-5);
         Assert.Equal(SharpTip(10, 20, 0.1), Thicken([side], 0.1).Value.Volume, 6);
         // Inwards too, built in halves (decision 2818): the cone carried down its axis
         Assert.Equal(SharpTip(10, 20, -2), Thicken(side, -2).Value.Volume, 6);
@@ -216,7 +216,7 @@ public class ThickenLimitTests
         var half = global::Kerf.Construction.Primitives.Cone(10, 0, 20, sweepAngle: Angle.FromDegrees(180)).Value.Shape.Faces().Single(f => f.GeomType == GeometryKind.Cone);
         var thick = Thicken(half, 2).Value;
         Assert.Equal(Math.PI * Math.Abs(moment), thick.Volume, 6);
-        Assert.Equal(20 + 2 / s, thick.Bounds().Maximum.Z, 1e-5);
+        Assert.Equal(20 + 2 / s, thick.Bounds().Value.Maximum.Z, 1e-5);
     }
 
     [Fact]

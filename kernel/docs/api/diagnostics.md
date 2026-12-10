@@ -450,19 +450,20 @@ them following:
 | `modeling.nothing-projected` | `Project` of objects from which nothing projects (a part's solids, or edges and wires alone, which in algebra mode project to no faces); what was given is its shapes (0.10) |
 | `modeling.not-measurable` | Shapes sorted or grouped by a measure one of them hasn't (`ShapeKey`: a straight edge's radius, a vertex's length): thrown as a `ModelingException` naming the shape by `GroupBy`, `OrderBy` and the like, and met by a `Selector`'s step as `modeling.selector-not-applicable` (0.10) |
 | `modeling.loop-not-closed` | `FillOutline` given curves that don't close into a loop: the message gives the open loop's ends, the curves given are the shapes (0.10; it threw `ArgumentException` "Face can only be created with closed wires") |
-| `modeling.not-cleaned` | A warning, not a failure: a result was kept as it was made, not cleaned, because cleaning failed or would have made it invalid or changed its volume. Raised to `Warnings` only, as before, not into a result's diagnostics |
+| `modeling.not-cleaned` | A warning, not a failure: a result was kept as it was made, not cleaned, because cleaning failed or would have made it invalid or changed its volume. On the object made and the operation's result (unit ERR) |
 | `modeling.no-history` | A failure, in the result: `Select.New` or `Select.Last` asked of an object with no record of the operation that made it, or `FacesMadeBy` and its kin asked of or about one (what was made is unknown, not none). It was a warning that selected nothing until batch K7 |
 | `modeling.made-by-unknown` | A failure, in the result of `FacesMadeBy`, `EdgesMadeBy`, `VerticesMadeBy` or `Trace`: on the way from the step asked about to the object, a step recorded nothing (a shell, a sketch's offset) or took in a shape with no record (an object given as a kernel shape), so some sub-shapes might be the step's; they are the diagnostic's shapes |
 | `modeling.not-in-history` | A failure, in the result of `FacesMadeBy` and its kin: the object isn't known to have been made through the step asked about |
 | `modeling.made-by-shared` | A warning, not a failure, in the result of `FacesMadeBy` and its kin: sub-shapes partly the step's and partly another's (a face of a boss flush with a plate's side) were left out, as `MadeByIncluding.Shared` wasn't asked for; they are the diagnostic's shapes |
-| `kerf.invalid-argument` | An argument the kernel refused, said in context (unit 10M1) |
+| `kerf.invalid-argument` | Not given by the modeling layer since unit ERR: an argument the kernel refuses is the caller's argument exception, thrown as it is (unit 10M1 made it this failure) |
 
-The layer knows an argument the kernel refused by the exception's type: every argument exception the kernel throws is
-one of its own types (`ArgumentException`, `ArgumentOutOfRangeException` or `ArgumentNullException` to a caller,
-with the same messages), which `Diagnostic.IsKernelArgumentError` recognises, and KERF0004 makes a kernel source that
-throws .NET's own an error. An argument exception of any other kind is the layer's own misuse error, and passes
-through. It once went by the assembly of the frame that threw, which the JIT's inlining changes once a call is hot
-(decision 2028).
+An argument the kernel refuses is the caller's broken precondition, an `ArgumentException` (or
+`ArgumentOutOfRangeException`, `ArgumentNullException`), thrown through the modeling layer as it is, by a constructor
+and its `Make` alike (decision 60004); `Diagnostic.Whose` says `Whose.NotKerfs` of it. Every argument exception the
+kernel throws is one of its own types, .NET's type of that name underneath with the same message, and KERF0004 makes a
+kernel source that throws .NET's own an error: the layer tells them by the assembly that defines the exception's type,
+so the layer's own argument exception met while an object builds is still its failure. It once went by the assembly of
+the frame that threw, which the JIT's inlining changes once a call is hot (decision 2028).
 
 The operations that say what they were doing: the primitives (box, cone, cylinder, sphere, torus, wedge), lofts,
 extrusions (plain, with rotation, tapered, until), revolutions, sweeps (single and multi-section), thickening,

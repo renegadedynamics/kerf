@@ -510,7 +510,7 @@ public static partial class EdgeExtensions
                 if (self.DistanceTo(pnt) <= Constants.Tolerance && (otherEdge is not { } oe || oe.DistanceTo(pnt) <= Constants.Tolerance))
                     valid.Add(pnt);
             }
-            catch (InvalidOperationException e) when (!Failures.IsFailure(e) && !Diagnostic.IsKernelFailure(e)) { }
+            catch (InvalidOperationException e) when (!Failures.IsFailure(e)) { }
         }
         return valid;
     }

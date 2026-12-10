@@ -13,7 +13,7 @@ public class ProjectionTests
 {
     /// <summary>A 40 × 30 × 10 plate from the origin, with a hole of radius 4 through it at (20, 15).</summary>
     internal static Shape Plate() =>
-        global::Kerf.Construction.Primitives.Box(40, 30, 10).Value.Shape.Cut(global::Kerf.Construction.Primitives.Cylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))).Value.Shape);
+        global::Kerf.Booleans.BooleanOperations.Cut([global::Kerf.Construction.Primitives.Box(40, 30, 10).Value.Shape], [global::Kerf.Construction.Primitives.Cylinder(4, 10, Frame3D.XY.WithOrigin(new Point3D(20, 15, 0))).Value.Shape]).Value.Shape;
 
     /// <summary>The plate's face whose normal is <paramref name="normal"/>.</summary>
     internal static Face FaceTowards(Shape solid, Vector3D normal) =>
@@ -486,7 +486,7 @@ public class ProjectionTests
         var ring = regions.Faces().Single(f => Math.Abs(f.Area - 48 * Math.PI) < 1e-6);
         var tab = regions.Faces().Single(f => Math.Abs(f.Area - 50) < 1e-6);
         var bosses = Extrude([ring, tab], 5).Value;
-        var whole = plate.Fuse(bosses);
+        var whole = global::Kerf.Booleans.BooleanOperations.Fuse([plate], [bosses]).Value.Shape;
         Near(12250 + 80 * Math.PI, whole.Volume, 1e-6);
         Assert.Single(whole.Solids());
         Near(15, whole.Bounds().Value.Maximum.Z, 1e-9);

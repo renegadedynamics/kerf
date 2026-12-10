@@ -36,7 +36,9 @@ public sealed class Selector : IEquatable<Selector>
     /// a selector was kept for has changed. The error names the step, as its <see cref="DiagnosticValue.Step"/> value (from 0)
     /// and in words, and carries the shapes the step couldn't measure.
     /// </returns>
-    public Result<ShapeList<Shape>> Apply(Shape shape)
+    public Result<ShapeList<Shape>> Apply(Shape shape) => Failures.Carrying(() => ApplyCore(shape));
+
+    private Result<ShapeList<Shape>> ApplyCore(Shape shape)
     {
         var selected = ShapeKind switch
         {
@@ -52,7 +54,7 @@ public sealed class Selector : IEquatable<Selector>
             }
             // A measure a shape hasn't (modeling.not-measurable), or one the kernel couldn't confirm: the layer's own failures,
             // never a caller's misuse, which still throws
-            catch (Exception e) when (Failures.IsKernelFailure(e))
+            catch (Exception e) when (Failures.IsFailure(e))
             {
                 return Result<ShapeList<Shape>>.Failure(NotApplicable(i, selected, e).Diagnostics);
             }
@@ -73,7 +75,7 @@ public sealed class Selector : IEquatable<Selector>
                 step.Apply(new ShapeList<Shape>([s], given.Origin));
                 return false;
             }
-            catch (Exception e) when (Failures.IsKernelFailure(e))
+            catch (Exception e) when (Failures.IsFailure(e))
             {
                 return true;
             }
@@ -768,7 +770,7 @@ public sealed class Selector : IEquatable<Selector>
                 return get();
             }
             // A measure a candidate hasn't (modeling.not-measurable) or the kernel couldn't confirm: no move by it
-            catch (Exception e) when (Failures.IsKernelFailure(e))
+            catch (Exception e) when (Failures.IsFailure(e))
             {
                 return null;
             }

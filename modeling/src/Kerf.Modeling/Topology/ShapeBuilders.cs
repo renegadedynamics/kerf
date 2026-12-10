@@ -21,7 +21,7 @@ internal static class ShapeBuilders
         var p1 = point1;
         var p2 = point2;
         var line = Edge.Line(p1, p2);
-        if (!line.TryGetValue(out var edge))
+        if (!line.TryKeep(out var edge))
             throw new ArgumentException($"Can't make a line from {point1} to {point2}: {line.Error!.Message}");
         return edge;
     }
@@ -133,7 +133,7 @@ internal static class ShapeBuilders
             Tolerance = tolerance,
         };
         var interpolated = BSplineCurve3D.Interpolate(pnts, options);
-        if (!interpolated.TryGetValue(out var curve))
+        if (!interpolated.TryKeep(out var curve))
             throw Failures.Expected(ModelingDiagnostics.SplineFailed, "No B-spline passes through the points.", interpolated.Diagnostics);
         return EdgeExtensions.FromCurve(curve);
     }
@@ -246,7 +246,7 @@ internal static class ShapeBuilders
         var pathWire = WireExtensions.MakeWireOrEmpty(WireExtensions.MakeWireOrEmpty(path.Edges()).OrderEdges());
         // BRepOffsetAPI_MakePipeShell's defaults (corrected Frenet), not closed into a solid
         var options = new SweepOptions { MakeSolid = false, Transition = FaceExtensions.TransitionMode(transition) };
-        var built = Failures.GetWarned(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
+        var built = Failures.GetSwept(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
         var result = (Shell)built.Shape;
         return result.Clean();
     }

@@ -33,7 +33,7 @@ public static partial class SolidExtensions
             var dir = neutralPlane.ZDirection.ToDirection();
             var pln = new Plane3D(new CoordinateSystem(neutralPlane));
             var drafted = self.Draft(faceList.Select(f => f), dir, angle, pln);
-            if (!drafted.TryGetValue(out var built))
+            if (!drafted.TryKeep(out var built))
             {
                 var error = drafted.Error!;
                 Shape? problem = error.Shapes is [var shape, ..] ? shape : null;
@@ -150,7 +150,7 @@ public static partial class SolidExtensions
                         if (!sfBox.IntersectsNear(otherBox, tolerance))
                             continue;
                         var distance = MeasureOperations.Distance(sf, other);
-                        if (!distance.TryGetValue(out var extrema) || extrema.Value > tolerance)
+                        if (!distance.TryKeep(out var extrema) || extrema.Value > tolerance)
                             continue;
                         foreach (var solution in extrema.Solutions)
                         {
@@ -197,8 +197,8 @@ public static partial class SolidExtensions
         var auxSpine = WireExtensions.MakeWireOrEmpty([ShapeBuilders.HelixEdge(pitch, normal.Magnitude, 1, center, normal)]);
         var outer = ExtrudeAuxSpine(section, straightSpine, auxSpine);
         var inner = (innerWires ?? []).Select(w => ExtrudeAuxSpine(w, straightSpine, auxSpine)).ToList();
-        var innerComp = TopoUtil.MakeCompound(inner);
-        var difference = Failures.Get(TopoUtil.Boolean(BooleanKind.Cut, [outer], [innerComp]), () => "cut").Shape;
+        // With no holes there is nothing to cut: the kernel would warn of the empty compound cut by (decision 60003)
+        var difference = inner.Count == 0 ? outer : Failures.Get(TopoUtil.Boolean(BooleanKind.Cut, [outer], [TopoUtil.MakeCompound(inner)]), () => "cut").Shape;
         // The result may be wrapped in a compound
         return difference.IsCompound()
             ? ((Solid)TopoUtil.UnwrapCompound((Compound)difference))
@@ -293,7 +293,7 @@ public static partial class SolidExtensions
                 catch (TaperHollow.PieceChanges)
                 {
                 }
-                catch (Exception e) when (e is TaperHollow.NotExact || Failures.IsKernelFailure(e))
+                catch (Exception e) when (e is TaperHollow.NotExact || Failures.IsFailure(e))
                 {
                     throw new TaperHollow.NotExact($"it couldn't be built short of where its outline changes shape to see where its wires meet ({e.Message})");
                 }
@@ -343,6 +343,8 @@ public static partial class SolidExtensions
                 {
                     draft = built;
                     result = (Solid)built.Shape;
+                    // The draft kept, its warnings are the step's (decision 60003)
+                    Failures.Keep(drafted);
                 }
                 else
                     draftWrong = $"The draft of its sides wasn't the taper ({wrong}), and a loft was tried instead. ";
@@ -496,20 +498,20 @@ public static partial class SolidExtensions
                 // the profile's wires tapered each alone make, and warned (decision 2937, amended)
                 if (exactOnly)
                     throw new TaperHollow.PieceChanges(meeting) { Meeting = true };
-                Warnings.Warn(outline.MeetingWarning(meeting));
+                WarningLog.Raise(outline.MeetingWarning(meeting));
             }
             // Beyond the tolerance, within the limit, it is built and said to be approximate, with how far it strays: how
             // much a maker accepts within the limit is theirs to decide (decision 2934). Built only exactly, it isn't built
             if (exactOnly && furthest is { } off && off.Measured.Largest > Constants.Tolerance)
                 throw new TaperHollow.NotExact($"its sides stray from the taper's by {outline.Distance(off.Measured)}");
             if (furthest is { } f && f.Measured.Largest > Constants.Tolerance)
-                Warnings.Warn(outline.Approximate(result.Value, f.Wire, f.Measured, f.VolumeError, deviationLimit, How(f.Wire), ruled[f.Wire] is not null));
+                WarningLog.Raise(outline.Approximate(result.Value, f.Wire, f.Measured, f.VolumeError, deviationLimit, How(f.Wire), ruled[f.Wire] is not null));
         }
         // The outline's offsets it was checked against, where one was only near its distance: said once
         if (exactOnly && outline.ApproximateOffset is { } inexact)
             throw new TaperHollow.NotExact($"it was checked against an offset of its outline that isn't exact ({inexact.Message})");
         if (outline.ApproximateOffset is { } approximate)
-            Warnings.Warn(approximate with { Message = $"The taper was checked against an offset of its outline that isn't exact. {approximate.Message}" });
+            WarningLog.Raise(approximate with { Message = $"The taper was checked against an offset of its outline that isn't exact. {approximate.Message}" });
         return result.Value;
     }
 
@@ -850,7 +852,7 @@ public static partial class SolidExtensions
             shapes.Add(swept.TryGetInvalid(out _)
                 ? throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "A path with a sharp corner needs transition=Transition.RIGHT or "
                                           + "Transition.ROUND, or a filleted path, and the section must be small enough to turn each corner.", swept)
-                : SweptFrom(Failures.GetWarned(swept, () => "sweep"), wire, profile, outer: shapes.Count == 0));
+                : SweptFrom(Failures.GetSwept(swept, () => "sweep"), wire, profile, outer: shapes.Count == 0));
             // The holes turn as the outside does, in the frame it ended up in
             options = options with
             {
@@ -913,7 +915,7 @@ public static partial class SolidExtensions
         if (made.TryGetInvalid(out _))
             throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The profiles may be too large for the curvature of the path "
                                     + "or cross each other along it.", made);
-        var swept = Failures.GetWarned(made, () => "sweep").Shape;
+        var swept = Failures.GetSwept(made, () => "sweep").Shape;
         return makeSolid ? SolidExtensions.EnclosingSomething((Solid)swept, binormal) : swept;
     }
 
@@ -951,7 +953,7 @@ public static partial class SolidExtensions
         // A thickening that couldn't be checked says so (offset.unverified)
         foreach (var warning in thickened.Diagnostics)
             if (!warning.IsError)
-                Warnings.Warn(warning);
+                WarningLog.Raise(warning);
         // The kernel's record names the side it keeps, a copy, as modified into it (decision 2763)
         return solid.Shape.MadeFrom(solid.History, [surface.AsShape()]);
     }

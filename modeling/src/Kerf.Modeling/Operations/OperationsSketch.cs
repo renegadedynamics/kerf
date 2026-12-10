@@ -563,10 +563,15 @@ public static partial class Operations
             return new Sketch();   // a hull of no edges is nothing
 
         Shape[] given = [.. hullEdges.Select(e => (Shape)e)];
+        // An edge of next to no size, which the kernel makes with no curve: said first, as the kernel lets its null object out
+        // when its curve is asked for (unit MOB's list, decision 60004)
+        if (hullEdges.Any(e => !e.TryGetCurve(out _, out _)))
+            throw Failures.Expected(ModelingDiagnostics.HullFailed, "The convex hull of the edges couldn't be made: they have next to no size.",
+                                    shapes: given);
         Wire hull;
         try
         {
-            // Through Doing, so the kernel's own failure (its null object) is the layer's to catch
+            // Through Doing, so a failure the kernel says is the hull's
             hull = Failures.Doing(() => "hull", () => ConvexHullOfEdges.Make(hullEdges, 1e-3));
         }
         catch (ModelingException e)
@@ -617,7 +622,7 @@ public static partial class Operations
         // A width of nothing, or less, traces nothing a caller could mean: misuse, checked before any geometry
         if (!(lineWidth > 0) || double.IsInfinity(lineWidth))
             throw new ArgumentOutOfRangeException(nameof(lineWidth), lineWidth, "A trace's line width must be a positive number.");
-        return Failures.TryWarned(null, () => TraceOrThrow(lines, lineWidth));
+        return Failures.Try(() => TraceOrThrow(lines, lineWidth));
     }
 
     private static Sketch TraceOrThrow(IEnumerable<Shape> lines, double lineWidth)

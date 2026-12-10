@@ -3,7 +3,7 @@ namespace Kerf.Modeling.Tests.Immutability;
 using Kerf.Modeling;
 
 /// <summary>
-/// How the ambient scopes, <see cref="Cancellation.Use"/> and <see cref="Warnings.Capture"/>, behave on many threads and in async code (unit 14G, for the guide's "Running operations in parallel"). Each keeps its
+/// How the ambient scopes, <see cref="Cancellation.Use"/> and the layer's internal log of a step's warnings (<see cref="WarningLog"/>, which replaced the public capture scope in unit ERR), behave on many threads and in async code (unit 14G, for the guide's "Running operations in parallel"). Each keeps its
 /// state in an <see cref="AsyncLocal{T}"/>: it follows its own thread and async flow, flows into the tasks and parallel
 /// loops started inside it, and isn't seen by other callers. A scope's lifetime is its own (unit 14F): disposed on any
 /// flow, it ends on the flow that opened it and in every task started from it, and nothing reaches it after.
@@ -14,7 +14,22 @@ public class AmbientScopesTests
     // switch that skipped the clean is gone (decision 2836)
     private static int FusedFaces() => (new Box(10, 10, 10) + Placement.Translation(10, 0, 0) * new Box(10, 10, 10)).Faces().Count;
 
-    private static void Warn(string message) => Warnings.Note(new DiagnosticCode("test.warning"), message);
+    private static void Warn(string message) => WarningLog.Raise(new DiagnosticCode("test.warning"), message);
+
+    // A warning raised where no step may be open any more: with none, it is a failure (decision 60001), which the
+    // warners racing a step's end take as nothing reaching it
+    private static void WarnIfCarried(string message)
+    {
+        try
+        {
+            Warn(message);
+        }
+        catch (ModelingException)
+        {
+        }
+    }
+
+    private static IReadOnlyList<string> Messages(WarningLog.Collector log) => [.. log.Raised.Select(d => d.Message)];
 
     [Fact]
     public void CallersOnOtherThreadsDontSeeEachOthersScopes()
@@ -28,7 +43,7 @@ public class AmbientScopesTests
         Exception? stopped = null;
         var skipping = new Thread(() =>
         {
-            using var scope = Warnings.Capture();
+            using var scope = WarningLog.Open();
             using (Cancellation.Use(cancelled.Token))
             {
                 barrier.SignalAndWait();   // both scopes open at once
@@ -43,16 +58,16 @@ public class AmbientScopesTests
                 }
                 barrier.SignalAndWait();
             }
-            warnings = scope.Messages;
+            warnings = Messages(scope);
         });
         var other = new Thread(() =>
         {
-            using var scope = Warnings.Capture();
+            using var scope = WarningLog.Open();
             barrier.SignalAndWait();
             faces = FusedFaces();   // cleaned, and not cancelled
             Warn("theirs");
             barrier.SignalAndWait();
-            otherWarnings = scope.Messages;
+            otherWarnings = Messages(scope);
         });
         skipping.Start();
         other.Start();
@@ -70,7 +85,7 @@ public class AmbientScopesTests
     {
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        using (var scope = Warnings.Capture())
+        using (var scope = WarningLog.Open())
         {
             int[] faces = new int[4];
             Parallel.For(0, faces.Length, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i =>
@@ -79,7 +94,7 @@ public class AmbientScopesTests
                 Warn($"body {i}");
             });
             Assert.All(faces, f => Assert.Equal(6, f));
-            Assert.Equal(4, scope.Messages.Count);   // every body's warning collected
+            Assert.Equal(4, Messages(scope).Count);   // every body's warning collected
 
             using (Cancellation.Use(cancelled.Token))
             {
@@ -100,7 +115,7 @@ public class AmbientScopesTests
         // Parallel.For runs bodies on the calling thread too: a scope a body opens and doesn't end stays in the body
         Parallel.For(0, 4, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i =>
         {
-            _ = Warnings.Capture();
+            _ = WarningLog.Open();
         });
         Assert.Equal(6, FusedFaces());
     }
@@ -108,12 +123,12 @@ public class AmbientScopesTests
     [Fact]
     public async Task ScopesFollowAwaitsAndDontLeakOutOfAnAsyncMethod()
     {
-        using (var scope = Warnings.Capture())
+        using (var scope = WarningLog.Open())
         {
             await Task.Yield();   // the rest may run on another thread
             Warn("after the await");
             await Task.Run(() => Warn("in a task"));
-            Assert.Equal(["after the await", "in a task"], scope.Messages);
+            Assert.Equal(["after the await", "in a task"], Messages(scope));
         }
 
 
@@ -138,21 +153,22 @@ public class AmbientScopesTests
         cancelled.Cancel();
         var task = Task.Run(async () =>
         {
-            var scope = Warnings.Capture();
+            var scope = WarningLog.Open();
             var cancel = Cancellation.Use(cancelled.Token);
             await Task.Run(() =>
             {
                 scope.Dispose();
                 cancel.Dispose();
             });
-            bool cancelling = Cancellation.Current.CanBeCanceled;
-            Warn("after both ended");
+            bool canceling = Cancellation.Current.CanBeCanceled;
+            // No step is open: a warning is a failure (decision 60001), and nothing reaches the ended one
+            Assert.Throws<ModelingException>(() => Warn("after both ended"));
             scope.Dispose();   // already ended: does nothing
             cancel.Dispose();
-            return (cancelling, scope.Messages, FusedFaces());
+            return (canceling, Messages(scope), FusedFaces());
         });
-        var (cancelling, messages, faces) = await task;
-        Assert.False(cancelling);
+        var (canceling, messages, faces) = await task;
+        Assert.False(canceling);
         Assert.Empty(messages);
         Assert.Equal(6, faces);
     }
@@ -162,12 +178,12 @@ public class AmbientScopesTests
     {
         var task = Task.Run(async () =>
         {
-            using var outer = Warnings.Capture();
-            var inner = Warnings.Capture();
+            using var outer = WarningLog.Open();
+            var inner = WarningLog.Open();
             await Task.Run(() => inner.Dispose());
             Warn("after the inner ended");
             // The outer scope is open: the warning is its
-            return (outer.Messages, inner.Messages);
+            return (Messages(outer), Messages(inner));
         });
         var (outerMessages, innerMessages) = await task;
         Assert.Equal(["after the inner ended"], outerMessages);
@@ -179,9 +195,9 @@ public class AmbientScopesTests
     {
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        var outer = Warnings.Capture();
+        var outer = WarningLog.Open();
         var outerCancel = Cancellation.Use(cancelled.Token);
-        var inner = Warnings.Capture();
+        var inner = WarningLog.Open();
         var innerCancel = Cancellation.Use(CancellationToken.None);
         try
         {
@@ -189,8 +205,8 @@ public class AmbientScopesTests
             outerCancel.Dispose();
             Warn("inner only");
             Assert.False(Cancellation.Current.CanBeCanceled);
-            Assert.Equal(["inner only"], inner.Messages);
-            Assert.Empty(outer.Messages);
+            Assert.Equal(["inner only"], Messages(inner));
+            Assert.Empty(Messages(outer));
         }
         finally
         {
@@ -210,9 +226,9 @@ public class AmbientScopesTests
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         Task<(bool Cancelling, int Faces)> late;
-        WarningScope scope;
-        using var outer = Warnings.Capture();
-        using (scope = Warnings.Capture())
+        WarningLog.Collector scope;
+        using var outer = WarningLog.Open();
+        using (scope = WarningLog.Open())
         using (Cancellation.Use(cancelled.Token))
         {
             Warn("inside");
@@ -225,10 +241,10 @@ public class AmbientScopesTests
         }
 
         release.Release();
-        var (cancelling, faces) = await late;
-        Assert.Equal(["inside"], scope.Messages);
-        Assert.Equal(["inside", "after the scope ended"], outer.Messages);
-        Assert.False(cancelling);
+        var (canceling, faces) = await late;
+        Assert.Equal(["inside"], Messages(scope));
+        Assert.Equal(["inside", "after the scope ended"], Messages(outer));
+        Assert.False(canceling);
         Assert.Equal(6, faces);
     }
 
@@ -239,7 +255,7 @@ public class AmbientScopesTests
         // and nothing reaches it after
         for (int trial = 0; trial < 20; trial++)
         {
-            var scope = Warnings.Capture();
+            var scope = WarningLog.Open();
             using var go = new ManualResetEventSlim();
             int raisedAfter = 0;
             bool ended = false;
@@ -250,14 +266,14 @@ public class AmbientScopesTests
                 {
                     if (Volatile.Read(ref ended))
                     {
-                        Warn("late");
+                        WarnIfCarried("late");
                         Interlocked.Increment(ref raisedAfter);
                         if (raisedAfter > 50)
                             return;
                     }
                     else
                     {
-                        Warn("early");
+                        WarnIfCarried("early");
                     }
                 }
             })).ToArray();
@@ -266,7 +282,7 @@ public class AmbientScopesTests
             scope.Dispose();
             Volatile.Write(ref ended, true);
             await Task.WhenAll(warners);
-            Assert.DoesNotContain("late", scope.Messages);
+            Assert.DoesNotContain("late", Messages(scope));
         }
 
     }

@@ -145,7 +145,7 @@ public class OperationsPartTests
         // the inner cap, so only the exact distance can pick the surface
         Shape shell = Placement.Translation(0, 0, 20) * ((Shape)new Sphere(10) - new Sphere(9.5));
         var rib = Extrude(new Rectangle(10, 10), until, shell).Value;
-        Assert.Equal(top, rib.Bounds().Maximum.Z, 1e-5);
+        Assert.Equal(top, rib.Bounds().Value.Maximum.Z, 1e-5);
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public class OperationsPartTests
         var pln = Frame3D.At(new Point3D(7, 0, 7), zDirection: new Vector3D(-1, 0, -1));
         var profile = (pln * new Circle(1)).SingleFace();
         var extrusion = Extrude(profile, Until.Next, target, new ModelExtrudeOptions { Direction = pln.ZDirection }).Value;
-        Assert.True(extrusion.Bounds().Minimum.Z < 2.5);
+        Assert.True(extrusion.Bounds().Value.Minimum.Z < 2.5);
     }
 
     [Fact]
@@ -179,8 +179,8 @@ public class OperationsPartTests
         var cross = new RectangleRounded(10, 3, 1, rotation: Angle.FromDegrees(0)) + new RectangleRounded(10, 3, 1, rotation: Angle.FromDegrees(90));
         var rib = Extrude(cross, Until.Last, body).Value;
         Assert.True(rib.IsValid);
-        Check.AlmostEqual(0, rib.Bounds().Minimum.Z, 6);
-        Check.AlmostEqual(7 - Math.Sqrt(36 - 25), rib.Bounds().Maximum.Z, 4);
+        Check.AlmostEqual(0, rib.Bounds().Value.Minimum.Z, 6);
+        Check.AlmostEqual(7 - Math.Sqrt(36 - 25), rib.Bounds().Value.Maximum.Z, 4);
         Check.AlmostEqual(72.302, rib.Volume, 2);
         var failed = Extrude(cross, Until.Next, body);
         Assert.Equal(ModelingDiagnostics.ExtentNotReached, failed.Error!.Code);
@@ -501,7 +501,7 @@ public class OperationsPartTests
     public void ThickenFaces()
     {
         var part = Thicken(new RectangleRounded(10, 10, 1), 1).Value;
-        Check.AlmostEqual(1, part.Bounds().Maximum.Z, 5);
+        Check.AlmostEqual(1, part.Bounds().Value.Maximum.Z, 5);
 
         var nonPlanar = new Sphere(1).Faces()[0];
         var outerSphere = Thicken(nonPlanar, 0.1).Value;
@@ -526,7 +526,7 @@ public class OperationsPartTests
     {
         var part = Thicken(ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value, 1, new ModelThickenOptions { BothDirections = true }).Value;
         Check.AlmostEqual(8, part.Volume, 5);
-        Check.AlmostEqual(2, part.Bounds().Size.Z, 5);
+        Check.AlmostEqual(2, part.Bounds().Value.Size.Z, 5);
     }
 
     [Fact]

@@ -31,7 +31,7 @@ public class ShapeBoxTests
     private static void AssertUnknownThrown(Func<BoundingBox> read)
     {
         var e = Assert.ThrowsAny<InvalidOperationException>(() => read());
-        Diagnostic d = Diagnostic.FromException(e);
+        Diagnostic d = Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(e);
         Assert.Equal(MeasurementDiagnostics.BoxUnknown, d.Code);
         Assert.True(d.IsError);
         Assert.Contains("isn't known", d.Message, StringComparison.Ordinal);
@@ -130,8 +130,11 @@ public class ShapeBoxTests
         BoxFallbacks.Report("the scope round the read is the flow's again");
         Assert.Equal(1, outer.Recorded.Count);
 
-        // The plain box, an engine read, still reports to the scope round it
-        _ = face.Bounds(optimal: true);
+        // The public box carries the reason in its result and reports to no scope (decision 60006); the engine's own read
+        // still reports to the scope round it
+        Assert.Equal(MeasurementDiagnostics.BoxFallback, Assert.Single(face.Bounds(optimal: true).Diagnostics).Code);
+        Assert.Equal(1, outer.Recorded.Count);
+        _ = face.BoundsOrThrow(optimal: true);
         Assert.Equal(2, outer.Recorded.Count);
     }
 

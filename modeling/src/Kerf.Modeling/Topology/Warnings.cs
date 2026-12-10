@@ -1,225 +1,349 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 
 namespace Kerf.Modeling;
 
 /// <summary>
-/// Warnings about operations that went ahead despite a problem, as build123d gives with Python's <c>warnings</c>. They
-/// are written to the trace, and collected by each <see cref="Capture"/> scope the operation runs in, each with its code
-/// and shapes (<see cref="WarningScope.Diagnostics"/>) as well as its words: a scope follows
-/// its thread and async flow, so operations running at once on other threads (other cells, say) don't see each
-/// other's warnings.
+/// The warnings of the step that made an object, and of the steps before it, by the objects that step took in
+/// (<see cref="ModelShape.WarningHistory"/>): a tree, each step's warnings once, shared between the objects made from it.
 /// </summary>
 /// <remarks>
-/// A scope collects from <see cref="Capture"/> until it is disposed, on the flow that opened it and in the tasks and
-/// parallel loops started from it, and nothing after: disposing it ends it everywhere, on whichever thread or task the
-/// <c>Dispose</c> runs, and a warning raised once <c>Dispose</c> has returned (by a task that outlived the scope, say)
-/// goes to the enclosing scopes still open, not to it.
 /// <para>
-/// <b>Each warning reaches a caller once.</b> A warning an operation's <see cref="Result{T}"/> carries in its
-/// <c>Diagnostics</c> (<c>Operations.Sweep</c>, a Boolean's <c>Add</c>, <c>CutHole</c>…) isn't collected by the scopes open
-/// round the operation; a scope collects what no result carries: the shorthands' warnings (the operators, the objects'
-/// constructors, the topological shapes' methods), <c>Tessellate</c>'s, and those of an operation
-/// that failed.
+/// A step's warnings are those raised while it ran: a Boolean retried with a fuzzy value, an offset that left a face out,
+/// a mesh further from the surface than its deflection. Where the step's operation returns a <see cref="Result{T}"/>, they
+/// are that result's warnings too, the same diagnostics in the same order (<see cref="Own"/>), so a caller who reads the
+/// result meets each once.
 /// </para>
+/// <para>
+/// <see cref="Inputs"/> are the histories of the objects the step took in (its history, not its topology: the shapes a
+/// Boolean was given, the part a fillet rounded), each with its own step's warnings and its inputs' in turn. An input that
+/// warned of nothing, and none of whose inputs did, is left out, so the tree holds only steps that warned and the steps
+/// between them.
+/// </para>
+/// <para>
+/// A warning names the sub-shapes it concerns (<c>Diagnostic.Shapes</c>) as they were when it was raised: one named
+/// by an earlier step's warning may no longer be in the object (a face cut away later). The history holds those sub-shapes,
+/// but no input object: an object doesn't keep its inputs' geometry alive, only the sub-shapes their warnings name.
+/// </para>
+/// <para>Immutable, and safe to share between threads.</para>
 /// </remarks>
-public static class Warnings
+public sealed class WarningHistory
 {
-    private static readonly AsyncLocal<WarningScope?> Current = new();
+    /// <summary>The history of an object no step warned of: no warnings, no inputs.</summary>
+    public static WarningHistory None { get; } = new([], []);
 
-    /// <summary>
-    /// A scope collecting the warnings raised until it is disposed, by this thread or the tasks it awaits; enclosing
-    /// scopes collect them too.
-    /// </summary>
-    /// <example><code>
-    /// using (var warnings = Warnings.Capture())
-    /// {
-    ///     var swept = Operations.Sweep(section, path);
-    ///     ShowWarnings(warnings.Messages);
-    /// }
-    /// </code></example>
-    public static WarningScope Capture() => Current.Value = new WarningScope(WarningScope.Live(Current.Value), forResult: false);
-
-    /// <summary>
-    /// A scope for an operation that returns a <see cref="Result{T}"/>, collecting what it raises: the scopes round it see
-    /// only what its result doesn't carry, handed on when it ends (<see cref="Failures.TryWarned{T}"/>).
-    /// </summary>
-    internal static WarningScope CaptureForResult() => Current.Value = new WarningScope(WarningScope.Live(Current.Value), forResult: true);
-
-    /// <summary>
-    /// A warning for the scopes open, which an operation that returns a result also adds to the result's diagnostics: a
-    /// kernel's, with its code and shapes, or one of the layer's own raised for that.
-    /// </summary>
-    internal static void Warn(Diagnostic warning) => Warn(warning, forResults: true);
-
-    /// <summary>
-    /// A warning for the scopes open only, which an operation that returns a result doesn't add to its diagnostics: those
-    /// the layer raised in words alone before they had codes, and a shorthand's kernel warnings.
-    /// </summary>
-    internal static void Note(Diagnostic warning) => Warn(warning, forResults: false);
-
-    /// <summary>As <see cref="Note(Diagnostic)"/>, a warning of <paramref name="code"/> with <paramref name="message"/>.</summary>
-    internal static void Note(DiagnosticCode code, string message) => Note(Diagnostic.Warning(code, message));
-
-    private static void Warn(Diagnostic warning, bool forResults)
+    private WarningHistory(ImmutableArray<Diagnostic> own, ImmutableArray<WarningHistory> inputs)
     {
-        // A warning is a warning, whatever severity the diagnostic it came from had
-        if (warning.IsError)
-            warning = warning with { Severity = Severity.Warning };
-        Trace.TraceWarning(warning.Message);
-        Raise(Current.Value, warning, forResults);
+        Own = own;
+        Inputs = inputs;
     }
 
     /// <summary>
-    /// <paramref name="warning"/> to each scope still open from <paramref name="from"/> out, as far as the first open for an
-    /// operation's result: that operation decides, when it ends, whether its result carries the warning or the scopes round
-    /// it get it, so a caller meets it once.
+    /// The warnings of the step that made the object, in the order raised, each a <see cref="Diagnostic"/> of
+    /// <see cref="Severity.Warning"/> with its code, words and shapes: the warnings of that step's result, where it returned
+    /// one.
     /// </summary>
-    internal static void Raise(WarningScope? from, Diagnostic warning, bool forResults)
+    public ImmutableArray<Diagnostic> Own { get; }
+
+    /// <summary>The histories of the objects the step took in that warned, or whose inputs did, in the order taken in.</summary>
+    public ImmutableArray<WarningHistory> Inputs { get; }
+
+    /// <summary>
+    /// Every warning in the tree, earlier steps' first (each input's before the step's own), each step once and each warning
+    /// once however many ways it is reached: an object used twice, or a step two inputs share.
+    /// </summary>
+    internal ImmutableArray<Diagnostic> All()
     {
-        for (var scope = from; scope is not null; scope = scope.Parent)
-            if (scope.Add(warning, forResults) && scope.ForResult)
-                return;
+        if (Inputs.IsEmpty)
+            return Own;
+        var steps = new HashSet<WarningHistory>(ReferenceEqualityComparer.Instance);
+        var seen = new HashSet<Diagnostic>(ReferenceEqualityComparer.Instance);
+        var all = ImmutableArray.CreateBuilder<Diagnostic>();
+        // Iterative, so a history thousands of steps deep doesn't take the stack
+        var stack = new Stack<(WarningHistory Step, bool Expanded)>();
+        stack.Push((this, false));
+        while (stack.Count > 0)
+        {
+            var (step, expanded) = stack.Pop();
+            if (expanded)
+            {
+                foreach (var warning in step.Own)
+                    if (seen.Add(warning))
+                        all.Add(warning);
+                continue;
+            }
+            if (!steps.Add(step))
+                continue;
+            stack.Push((step, true));
+            for (int i = step.Inputs.Length - 1; i >= 0; i--)
+                stack.Push((step.Inputs[i], false));
+        }
+        return all.ToImmutable();
     }
 
     /// <summary>
-    /// The warnings <paramref name="scope"/> (ended) took, raised again to the scopes open now, each as it was raised: for a
-    /// try whose warnings stand only if it succeeds.
+    /// The history of a step that raised <paramref name="own"/> and took in <paramref name="inputs"/>: null where none of them
+    /// warned, so a chain of steps that warn of nothing stores nothing; otherwise a step of its own, whose <see cref="Own"/>
+    /// is what it raised, nothing where it raised nothing (its inputs' warnings are its inputs', never repeated as its own).
+    /// An input whose own warnings this step raised too (an operation inside this one, whose warnings are this one's), or
+    /// that raised none itself (a quiet step's record), is passed through to its inputs, so each warning is one step's and
+    /// quiet steps in a row don't nest.
     /// </summary>
-    internal static void Replay(WarningScope scope)
+    /// <param name="own">The step's warnings, alike ones merged (<see cref="WarningLog.Collector.Raised"/>).</param>
+    /// <param name="inputs">The histories of the objects it took in.</param>
+    /// <param name="met">Every warning the step met, as raised and as merged (<see cref="WarningLog.Collector.Met"/>): an
+    /// input whose warnings are among them is passed through, though they were merged into others of <paramref name="own"/>.
+    /// Null, <paramref name="own"/>.</param>
+    internal static WarningHistory? Of(IReadOnlyList<Diagnostic> own, IEnumerable<WarningHistory?> inputs, IReadOnlyCollection<Diagnostic>? met = null)
     {
-        foreach (var (warning, forResults) in scope.RaisedWithKind)
-            Raise(Current.Value, warning, forResults);
-    }
-
-    /// <summary>Whether a scope still open from <paramref name="scope"/> out is an operation's (one that returns a result).</summary>
-    internal static bool InOperation(WarningScope? scope)
-    {
-        for (var s = WarningScope.Live(scope); s is not null; s = WarningScope.Live(s.Parent))
-            if (s.ForResult)
-                return true;
-        return false;
-    }
-
-    /// <summary>Ends <paramref name="scope"/> here too, if it is this flow's innermost.</summary>
-    internal static void Ended(WarningScope scope)
-    {
-        if (ReferenceEquals(Current.Value, scope))
-            Current.Value = WarningScope.Live(scope.Parent);
+        var mine = new HashSet<Diagnostic>(met ?? own, ReferenceEqualityComparer.Instance);
+        var kept = new List<WarningHistory>();
+        var seen = new HashSet<WarningHistory>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<WarningHistory>(inputs.OfType<WarningHistory>().Reverse());
+        while (pending.Count > 0)
+        {
+            var input = pending.Pop();
+            if (!seen.Add(input) || ReferenceEquals(input, None))
+                continue;
+            if (input.Own.All(mine.Contains))
+            {
+                for (int i = input.Inputs.Length - 1; i >= 0; i--)
+                    pending.Push(input.Inputs[i]);
+                continue;
+            }
+            kept.Add(input);
+        }
+        if (own.Count == 0 && kept.Count == 0)
+            return null;
+        return new WarningHistory([.. own], [.. kept]);
     }
 }
 
-/// <summary>The warnings raised within a <see cref="Warnings.Capture"/> scope.</summary>
-public sealed class WarningScope : IDisposable
+/// <summary>
+/// Where the layer's warnings go as they are raised: to the step running, which puts them on what it makes
+/// (<see cref="ModelShape.WarningHistory"/>) and, where it returns a <see cref="Result{T}"/>, on that result. A step's
+/// collector follows its thread and async flow, so steps running at once on other threads keep their own.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Each step that makes something a warning can be carried on opens one (<see cref="Open"/>): an operation returning a
+/// result (<see cref="Failures.Try{T}"/>), an object's constructor, a shorthand making an object (an operator, a
+/// <c>Scaled</c>). A step inside another hands its warnings on to it when it ends, as the outer step used what it made.
+/// </para>
+/// <para>
+/// <b>A warning with nowhere to go fails.</b> A member whose value can't carry a warning (a measure, a point, a kernel
+/// shape, a selection) isn't a step: a warning raised in it, outside any step, is thrown as the failure it would otherwise
+/// hide, a <see cref="ModelingException"/> whose error has the warning's code, words and shapes (decision 60001). It is
+/// never only written to the trace.
+/// </para>
+/// </remarks>
+internal static class WarningLog
 {
-    private readonly List<(Diagnostic Warning, bool ForResults)> _raised = [];
-    // Set under the lock, so no warning is added once Dispose has returned
-    private volatile bool _ended;
+    private static readonly AsyncLocal<Collector?> Current = new();
 
-    internal WarningScope(WarningScope? parent, bool forResult)
+    /// <summary>A collector for the step starting here, inside the one running, if any, until disposed.</summary>
+    internal static Collector Open() => Current.Value = new Collector(Collector.Live(Current.Value), handOn: true);
+
+    /// <summary>
+    /// A collector for work whose warnings are deliberately not the step's: a trial whose result only decides what the step
+    /// does next (the shell's check that a solid is the taper it looks like), the work it chooses saying its own. Each use
+    /// says why.
+    /// </summary>
+    internal static Collector Trying() => Current.Value = new Collector(Collector.Live(Current.Value), handOn: false);
+
+    /// <summary>
+    /// Raises <paramref name="warning"/> (a warning, whatever severity the diagnostic it came from had) for the step
+    /// running; with none, throws it as a failure (decision 60001).
+    /// </summary>
+    /// <exception cref="ModelingException">No step is running to carry it.</exception>
+    internal static void Raise(Diagnostic warning)
     {
-        Parent = parent;
-        ForResult = forResult;
+        if (warning.IsError)
+            warning = warning with { Severity = Severity.Warning };
+        Trace.TraceWarning(warning.Message);
+        if (Collector.Live(Current.Value) is not { } step || !step.Add(warning))
+            throw NotCarried(warning);
     }
 
-    internal WarningScope? Parent { get; }
+    /// <summary>As <see cref="Raise(Diagnostic)"/>, a warning of <paramref name="code"/> with <paramref name="message"/>.</summary>
+    internal static void Raise(DiagnosticCode code, string message) => Raise(Diagnostic.Warning(code, message));
 
-    // Opened by an operation that returns a result, rather than by a caller (Warnings.CaptureForResult)
-    internal bool ForResult { get; }
-
-    /// <summary>The innermost scope from <paramref name="scope"/> out that hasn't ended.</summary>
-    internal static WarningScope? Live(WarningScope? scope)
+    /// <summary>
+    /// Notes that the step running took in an object with <paramref name="history"/>, so what the step makes carries it among
+    /// its inputs: called as an object's shape is read.
+    /// </summary>
+    internal static void Read(WarningHistory history)
     {
-        while (scope is { _ended: true })
-            scope = scope.Parent;
-        return scope;
-    }
-
-    /// <summary>The warnings so far, in the order they were raised.</summary>
-    public IReadOnlyList<string> Messages
-    {
-        get
-        {
-            lock (_raised)
-                return [.. _raised.Select(r => r.Warning.Message)];
-        }
+        if (Collector.Live(Current.Value) is { } step)
+            step.AddInput(history);
     }
 
     /// <summary>
-    /// The warnings so far, in the order they were raised, each a <see cref="Diagnostic"/> of
-    /// <see cref="Severity.Warning"/> with its code (<c>modeling.no-history</c>, <c>mesh.deflection-exceeded</c>,
-    /// <c>modeling.not-cleaned</c>…), its message, which is <see cref="Messages"/>' text, and the shapes it concerns:
-    /// for a program to tell warnings apart without reading their words. diagnostics.md lists the codes.
+    /// The failure for a warning raised where nothing carries it: an error with the warning's code, words and shapes, so the
+    /// figure or shape it qualifies is never given without it.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>A warning an operation's result carries isn't collected here.</b> An operation that returns a
-    /// <see cref="Result{T}"/> (<c>Operations.Sweep</c>, a Boolean's <c>Add</c>, <c>Text</c>…) puts the warnings it raised
-    /// in the result's <c>Diagnostics</c>, and those are its caller's only copy. A scope collects what no result carries:
-    /// the shorthands' warnings (the operators, the objects' constructors, the topological shapes' methods),
-    /// <c>Tessellate</c>'s, and those raised by an operation that then failed. So a caller that reads
-    /// both the result and the scope sees each warning once.
-    /// </para>
-    /// </remarks>
-    /// <example><code>
-    /// using var warnings = Warnings.Capture();
-    /// var part = Fillet(box, box.Edges(), 1).Value;
-    /// foreach (Diagnostic warning in warnings.Diagnostics)
-    ///     Show(warning.Code, warning.Message, warning.Shapes);
-    /// </code></example>
-    public IReadOnlyList<Diagnostic> Diagnostics
+    internal static ModelingException NotCarried(Diagnostic warning) => NotCarried([warning]);
+
+    /// <summary>As <see cref="NotCarried(Diagnostic)"/>, for every warning a member raised: each an error.</summary>
+    internal static ModelingException NotCarried(IReadOnlyList<Diagnostic> warnings) =>
+        Failures.Failed([.. warnings.Select(w => w with { Severity = Severity.Error })]);
+
+    /// <summary>Whether a step is running to carry a warning raised now.</summary>
+    internal static bool IsCarried => Collector.Live(Current.Value) is not null;
+
+    private static void Ended(Collector collector)
     {
-        get
+        if (ReferenceEquals(Current.Value, collector))
+            Current.Value = Collector.Live(collector.Parent);
+    }
+
+    /// <summary>The warnings a step raised, and the histories of the objects it took in, until it ends.</summary>
+    internal sealed class Collector : IDisposable
+    {
+        private readonly List<Diagnostic> _raised = [];
+        // Every warning added, as given, and each made by merging: what the step's warnings stand for
+        private readonly HashSet<Diagnostic> _met = new(ReferenceEqualityComparer.Instance);
+        private readonly List<WarningHistory> _inputs = [];
+        private bool _handOn;
+        // A trial kept (Stands): its warnings must reach a step round it
+        private bool _stands;
+        // Set under the lock, so nothing is added once Dispose has returned
+        private volatile bool _ended;
+
+        internal Collector(Collector? parent, bool handOn)
+        {
+            Parent = parent;
+            _handOn = handOn;
+        }
+
+        internal Collector? Parent { get; }
+
+        /// <summary>The innermost collector from <paramref name="collector"/> out that hasn't ended.</summary>
+        internal static Collector? Live(Collector? collector)
+        {
+            while (collector is { _ended: true })
+                collector = collector.Parent;
+            return collector;
+        }
+
+        /// <summary>
+        /// The warnings raised so far, in the order first raised, each once: warnings alike (<see cref="Alike"/>) raised
+        /// again are merged into the first, counted (<see cref="Diagnostic.Count"/>) and naming every sub-shape any of them
+        /// named, in the order first named (the owner's ruling on review 1's finding 8).
+        /// </summary>
+        internal IReadOnlyList<Diagnostic> Raised
+        {
+            get
+            {
+                lock (_raised)
+                    return [.. _raised];
+            }
+        }
+
+        /// <summary>The histories of the objects taken in so far, each once.</summary>
+        internal IReadOnlyList<WarningHistory> Inputs
+        {
+            get
+            {
+                lock (_raised)
+                    return [.. _inputs];
+            }
+        }
+
+        // Tasks started in the step may warn from several threads at once; an ended collector takes nothing
+        internal bool Add(Diagnostic warning)
         {
             lock (_raised)
-                return [.. _raised.Select(r => r.Warning)];
+            {
+                if (_ended)
+                    return false;
+                if (!_met.Add(warning))
+                    return true;
+                int i = _raised.FindIndex(r => Alike(r, warning));
+                if (i < 0)
+                {
+                    _raised.Add(warning);
+                    return true;
+                }
+                var merged = Merged(_raised[i], warning);
+                _raised[i] = merged;
+                _met.Add(merged);
+                return true;
+            }
         }
-    }
 
-    /// <summary>
-    /// The warnings so far, each with its code if it was raised to go into an operation's result (a kernel's warning, or one
-    /// of the layer's raised for that), else null.
-    /// </summary>
-    internal IReadOnlyList<(string Message, DiagnosticCode? Code)> Raised
-    {
-        get
+        /// <summary>Every warning the step met, as raised and as merged: those its <see cref="Raised"/> stand for.</summary>
+        internal IReadOnlyCollection<Diagnostic> Met
+        {
+            get
+            {
+                lock (_raised)
+                    return [.. _met];
+            }
+        }
+
+        /// <summary>
+        /// Whether two warnings are alike, one warning said twice: the same severity, code, words, ids and values, whatever
+        /// sub-shapes each names.
+        /// </summary>
+        internal static bool Alike(Diagnostic a, Diagnostic b) =>
+            a.Severity == b.Severity && a.Code == b.Code && a.Message == b.Message
+            && a.Ids.SequenceEqual(b.Ids, StringComparer.Ordinal) && a.Values.SequenceEqual(b.Values);
+
+        // The first, counted with the second, naming its sub-shapes and then those of the second it didn't
+        private static Diagnostic Merged(Diagnostic first, Diagnostic again)
+        {
+            var shapes = new List<Shape>(first.Shapes);
+            foreach (var shape in again.Shapes)
+                if (!shapes.Any(s => s.IsSame(shape)))
+                    shapes.Add(shape);
+            return (first with { Count = first.Count + again.Count }).WithShapes(shapes);
+        }
+
+        /// <summary>
+        /// A trial (<see cref="WarningLog.Trying"/>) whose result the step keeps after all: what it collected is handed on
+        /// as any step's is, once it ends (the exact-pairing loft's first try, decision 62105). With no step round it to
+        /// take them, its warnings are thrown as failures as it ends, as raising them there would have been (decision 60001).
+        /// </summary>
+        internal void Stands()
         {
             lock (_raised)
-                return [.. _raised.Select(r => (r.Warning.Message, r.ForResults ? r.Warning.Code : (DiagnosticCode?)null))];
+                _handOn = _stands = true;
         }
-    }
 
-    /// <summary>The warnings so far, each with whether it was raised to go into an operation's result.</summary>
-    internal IReadOnlyList<(Diagnostic Warning, bool ForResults)> RaisedWithKind
-    {
-        get
+        internal void AddInput(WarningHistory history)
         {
             lock (_raised)
-                return [.. _raised];
+                if (!_ended && !_inputs.Contains(history, ReferenceEqualityComparer.Instance))
+                    _inputs.Add(history);
         }
-    }
 
-    // Tasks started in the scope may warn from several threads at once; an ended scope takes nothing. Whether it took it
-    internal bool Add(Diagnostic warning, bool forResults)
-    {
-        if (_ended)
-            return false;
-        lock (_raised)
+        /// <summary>
+        /// Ends the step, wherever it is disposed, handing what it collected on to the step round it, if any (a trial hands on
+        /// nothing). Later warnings go to the steps round it.
+        /// </summary>
+        public void Dispose()
         {
-            if (_ended)
-                return false;
-            _raised.Add((warning, forResults));
-            return true;
+            List<Diagnostic> raised;
+            List<WarningHistory> inputs;
+            lock (_raised)
+            {
+                if (_ended)
+                    return;
+                _ended = true;
+                raised = [.. _raised];
+                inputs = [.. _inputs];
+            }
+            Ended(this);
+            if (_stands && raised.Count > 0 && Live(Parent) is null)
+                throw WarningLog.NotCarried(raised);
+            if (_handOn && Live(Parent) is { } outer)
+            {
+                foreach (var warning in raised)
+                    outer.Add(warning);
+                foreach (var input in inputs)
+                    outer.AddInput(input);
+            }
         }
-    }
-
-    /// <summary>
-    /// Ends the scope, wherever it is disposed: on the flow that opened it, and in the tasks started from it. Later
-    /// warnings go to the enclosing scopes still open, if any.
-    /// </summary>
-    public void Dispose()
-    {
-        lock (_raised)
-            _ended = true;
-        Warnings.Ended(this);
     }
 }

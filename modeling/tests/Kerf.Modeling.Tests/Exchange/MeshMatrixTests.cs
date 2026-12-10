@@ -76,11 +76,15 @@ public class MeshMatrixTests
             return;
         }
 
+        // A measure's value has nowhere to carry the mesh's warnings: asked alone it throws the first, as the failure it is
+        // there (decision 60001); asked in a step, as an operation asks it, the step carries them
+        Assert.Contains(Assert.Throws<ModelingException>(() => shape.Volume).Error.Code.Value, (string[])["mesh.flipped", "mesh.inside-out"]);
+        using var step = WarningLog.Open();
         double volume = 6008 + (block ? 125 : 0);
-        using (var warnings = Warnings.Capture())
+        using (var warnings = WarningLog.Open())
         {
             Assert.Equal(volume, shape.Volume, 6);
-            Warned(warnings.Diagnostics);
+            Warned(warnings.Raised);
         }
 
         var centre = shape.Center();
@@ -112,6 +116,9 @@ public class MeshMatrixTests
             return;
         }
 
+        // The kernel shapes' Booleans are the layer's own (internal since unit ERR): run in a step, which carries the mesh's
+        // warnings, as the algebra's are
+        using var step = WarningLog.Open();
         Assert.Equal(6000 - Math.PI * 4 * 30 + rest, shape.Cut(pin).Volume, 4);
         Assert.Equal(7000 + rest, shape.Fuse(lid).Volume, 4);
         Assert.Equal(0, shape.Intersect([lid]).Sum(s => s.Volume), 4);
