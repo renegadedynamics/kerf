@@ -81,14 +81,44 @@ public class FixedPointsWarningTests
     }
 
     [Fact]
-    public void A_tolerance_above_0_and_below_1_or_a_length_is_not_warned_of()
+    public void A_tolerance_above_0_and_below_0_01_or_a_length_is_not_warned_of()
     {
         Shape loft = Loft();
         Assert.False(Warned(loft.IntegrateVolume()));
         Assert.False(Warned(loft.IntegrateArea(new MassOptions { Tolerance = 1e-4 })));
-        Assert.False(Warned(loft.IntegrateArea(new MassOptions { Tolerance = 0.5 })));
+        Assert.False(Warned(loft.IntegrateArea(new MassOptions { Tolerance = 5e-3 })));
+        Assert.False(Warned(loft.IntegrateArea(new MassOptions { Tolerance = 0.0099 })));
         Assert.False(Warned(loft.Measure(Dimension.Length, Fixed)));
+        Assert.False(Warned(loft.Measure(Dimension.Length, new MassOptions { Tolerance = 0.5 })));
         Assert.False(Warned(PlaneWithASpline().IntegrateArea()));
+    }
+
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0.1)]
+    [InlineData(0.5)]
+    [InlineData(0.999)]
+    public void From_0_01_to_below_1_a_face_confirmed_by_fixed_points_is_warned_of(double tolerance)
+    {
+        // Decision 61006 (review 2, R2-1): from 0.01 up the finer pass that confirms a face isn't adaptive either; only a
+        // plane bounded by lines, where the fixed points are exact, goes unwarned
+        var options = new MassOptions { Tolerance = tolerance };
+        Result<double> volume = Loft().IntegrateVolume(options);
+        Assert.True(volume.IsSuccess);
+        Diagnostic warning = volume.Diagnostics.Single(d => d.Code == MeasurementDiagnostics.AccuracyUnchecked);
+        Assert.Equal(Severity.Warning, warning.Severity);
+        Assert.Contains("is confirmed only by OCCT's fixed Gauss points", warning.Message);
+        Assert.Contains("below 0.01", warning.Message);
+        Assert.True(warning.TryGetValue("tolerance", out double asked) && asked == tolerance);
+        Assert.True(warning.TryGetValue("faces", out double faces) && faces == 3, warning.Message);
+        // The figure is the engine's own form's, which never warns
+        Assert.Equal(BitConverter.DoubleToInt64Bits(Loft().IntegrateVolumeOrThrow(options)), BitConverter.DoubleToInt64Bits(volume.Value));
+        Assert.StartsWith("The center of area at a tolerance", Loft().CenterOfArea(options).Diagnostics.Single(d => d.Code == MeasurementDiagnostics.AccuracyUnchecked).Message);
+        Assert.False(Warned(Solid.Box(10, 20, 30).Value.Shape.IntegrateVolume(options)));
+        Assert.False(Warned(Solid.Box(10, 20, 30).Value.Shape.Measure(Dimension.Area, options)));
+        Assert.True(Warned(Solid.Cylinder(3, 7).Value.Shape.IntegrateVolume(options)));
+        Assert.True(Warned(Solid.Torus(6, 2).Value.Shape.Measure(Dimension.Volume, options)));
+        Assert.True(Warned(PlaneWithASpline().IntegrateArea(options)));
     }
 
     [Theory]

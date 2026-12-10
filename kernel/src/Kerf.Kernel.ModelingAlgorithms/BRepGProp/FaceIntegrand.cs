@@ -596,6 +596,9 @@ internal sealed class FaceIntegrand
     /// taken as it stands (decision 2456).</summary>
     public bool IsElementary => _surface.GetType() is Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
 
+    /// <summary>Whether the face's surface is a plane (decision 61006).</summary>
+    public bool IsPlane => _surface.GetType() is Plane;
+
     /// <summary>
     /// The number of Gauss points over the surface for the adaptive integration (decision 2979): <see cref="SIntOrder"/>, but
     /// for a swept or offset surface by its basis's degrees, as OCCT has it for a B-spline surface, where OCCT takes every
@@ -670,6 +673,10 @@ internal sealed class FaceIntegrand
     /// <summary>Whether the current arc is a B-spline or Bézier curve on the face, which OCCT's fixed Gauss points integrate
     /// whole, whatever its spans (decision 61004).</summary>
     public bool ArcIsSpline => _curve.GetType() is BSplineCurve or BezierCurve;
+
+    /// <summary>Whether the current arc is a line on the face, on which a plane's integrand is a polynomial OCCT's fixed Gauss
+    /// points integrate exactly (decision 61006).</summary>
+    public bool ArcIsLine => _curve.GetType() is Line;
 
     /// <summary>
     /// The bounds of the current boundary arc's subintervals for the adaptive integration (decision 2978): <see cref="LKnots"/>,
