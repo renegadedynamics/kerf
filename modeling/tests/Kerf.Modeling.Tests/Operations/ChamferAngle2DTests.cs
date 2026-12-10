@@ -88,8 +88,8 @@ public class ChamferAngle2DTests
         Sketch segment = Segment();
         Point3D cornerAt = new(cornerX, -3, 0), otherAt = new(-cornerX, -3, 0);
         Vertex vertex = segment.Vertices().Single(v => v.Center().DistanceTo(cornerAt) < 1e-9);
-        Edge chord = segment.Edges().Single(e => e.GeomType == GeometryKind.Line);
-        Edge arc = segment.Edges().Single(e => e.GeomType == GeometryKind.Circle);
+        Edge chord = segment.Edges().Single(e => e.GeometryKind == GeometryKind.Line);
+        Edge arc = segment.Edges().Single(e => e.GeometryKind == GeometryKind.Circle);
         // Along the chord, and along the arc (an arc length: its chord from the corner is 2·5·sin(length / 10))
         var (made, alongChord, alongArc) = form switch
         {
@@ -103,7 +103,7 @@ public class ChamferAngle2DTests
         var corners = chamfered.Vertices().Select(v => v.Center()).ToList();
         Assert.Contains(corners, p => p.DistanceTo(otherAt) < 1e-9);
         Assert.DoesNotContain(corners, p => p.DistanceTo(cornerAt) < 1e-6);
-        Edge cut = chamfered.Edges().Single(e => e.GeomType == GeometryKind.Line && Math.Abs(e.Vertices()[0].Center().Y + 3) + Math.Abs(e.Vertices()[1].Center().Y + 3) > 1e-9);
+        Edge cut = chamfered.Edges().Single(e => e.GeometryKind == GeometryKind.Line && Math.Abs(e.Vertices()[0].Center().Y + 3) + Math.Abs(e.Vertices()[1].Center().Y + 3) > 1e-9);
         var ends = cut.Vertices().Select(v => v.Center()).ToList();
         Point3D onChord = ends.Single(p => Math.Abs(p.Y + 3) < 1e-9), onArc = ends.Single(p => Math.Abs(p.Y + 3) >= 1e-9);
         Assert.Equal(alongChord, cornerAt.DistanceTo(onChord), 9);
@@ -127,7 +127,7 @@ public class ChamferAngle2DTests
         var corners = filleted.Vertices().Select(v => v.Center()).ToList();
         Assert.Contains(corners, p => p.DistanceTo(otherAt) < 1e-9);
         Assert.DoesNotContain(corners, p => p.DistanceTo(cornerAt) < 1e-6);
-        Edge round = filleted.Edges().Single(e => e.GeomType == GeometryKind.Circle && Math.Abs(e.ArcCenter!.Value.DistanceTo(e.PositionAt(0)) - 0.5) < 1e-9);
+        Edge round = filleted.Edges().Single(e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.ArcCenter!.Value.DistanceTo(e.PositionAt(0)) - 0.5) < 1e-9);
         Assert.True(round.ArcCenter!.Value.DistanceTo(cornerAt) < 1.5, $"{round.ArcCenter}");
     }
 
@@ -154,10 +154,10 @@ public class ChamferAngle2DTests
     {
         Vertex vertex = shape.Vertices().Single(v => v.Center().DistanceTo(cornerAt) < 1e-9);
         var at = shape.Edges().Where(e => e.Vertices().Any(v => v.IsSame(vertex))).ToList();
-        Edge straight = at.Single(e => e.GeomType == GeometryKind.Line);
+        Edge straight = at.Single(e => e.GeometryKind == GeometryKind.Line);
         Sketch made = Chamfer(shape, [vertex], 1, Angle.FromDegrees(degrees), straight).Value;
         var original = shape.Edges().ToList();
-        Edge cut = made.Edges().Single(e => e.GeomType == GeometryKind.Line && !original.Any(o => o.GeomType == GeometryKind.Line
+        Edge cut = made.Edges().Single(e => e.GeometryKind == GeometryKind.Line && !original.Any(o => o.GeometryKind == GeometryKind.Line
                                                                          && e.Vertices().All(v => OnLineOf(v.Center(), o))));
         var ends = cut.Vertices().Select(v => v.Center()).ToList();
         Point3D onStraight = ends.Single(p => OnLineOf(p, straight)), onArc = ends.Single(p => !OnLineOf(p, straight));
@@ -176,7 +176,7 @@ public class ChamferAngle2DTests
             new Line(new Point3D(-4, -3, 0), new Point3D(4, -3, 0)),
         }).Value;
         Vertex vertex = segment.Vertices().Single(v => v.Center().DistanceTo(new Point3D(-4, -3, 0)) < 1e-9);
-        Edge arc = segment.Edges().Single(e => e.GeomType == GeometryKind.Circle);
+        Edge arc = segment.Edges().Single(e => e.GeometryKind == GeometryKind.Circle);
         var made = Chamfer(segment, [vertex], 1, Angle.FromDegrees(30), arc);
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.NoSolution, made.Error!.Code);

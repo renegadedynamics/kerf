@@ -418,7 +418,7 @@ internal sealed partial class TaperOutline
         List<Point3D> corners = [];
         foreach (var face in faces)
         {
-            if (face.GeomType != GeometryKind.Plane)
+            if (face.GeometryKind != GeometryKind.Plane)
                 continue;
             var points = face.Vertices().Select(v => _plane.ToLocalCoordinates(v.Center())).ToList();
             if (points.All(p => Math.Abs(p.Z - far) <= near))
@@ -784,7 +784,7 @@ internal sealed partial class TaperOutline
                         (nearest, atA, atB) = (gap, u, v);
                 }
             if (a.TangentAt(atA).Normalized().Cross(b.TangentAt(atB).Normalized()).Magnitude > SmoothJoin)
-                corners.Add((a.PositionAt(atA), a.GeomType == GeometryKind.Line && b.GeomType == GeometryKind.Line));
+                corners.Add((a.PositionAt(atA), a.GeometryKind == GeometryKind.Line && b.GeometryKind == GeometryKind.Line));
         }
         return corners;
     }

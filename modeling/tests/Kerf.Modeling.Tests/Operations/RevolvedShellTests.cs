@@ -70,7 +70,7 @@ public class RevolvedShellTests(ITestOutputHelper output)
                     var off = Math.Abs(walls.Min(w => w.DistanceTo(p)) - t);
                     worstKerf = Math.Max(worstKerf, off);
                     measured++;
-                    if (face.GeomType == GeometryKind.Offset)
+                    if (face.GeometryKind == GeometryKind.Offset)
                     {
                         worstMeridian = Math.Max(worstMeridian, Math.Abs(side.DistanceTo(new Point2(Math.Sqrt(p.X * p.X + p.Y * p.Y), p.Z)) - t));
                         onMeridian++;
@@ -151,14 +151,14 @@ public class RevolvedShellTests(ITestOutputHelper output)
     public void The_shell_keeps_the_bowls_walls()
     {
         var bowl = Bowl(Leaning);
-        var walls = bowl.Faces().Where(f => f.GeomType != GeometryKind.Plane || f.Center().Z < 1).ToList();
+        var walls = bowl.Faces().Where(f => f.GeometryKind != GeometryKind.Plane || f.Center().Z < 1).ToList();
         var shell = Offset(bowl, -2, new ModelOffsetOptions { Openings = [.. Ends(bowl, false)] }).Value;
         foreach (var wall in walls)
-            Assert.Contains(shell.Faces(), f => f.GeomType == wall.GeomType && Math.Abs(f.Area - wall.Area) < 1e-6 * wall.Area);
+            Assert.Contains(shell.Faces(), f => f.GeometryKind == wall.GeometryKind && Math.Abs(f.Area - wall.Area) < 1e-6 * wall.Area);
         var made = shell.Faces(Select.New);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        output.WriteLine($"new faces: {string.Join(", ", made.Value.Select(f => f.GeomType))}");
+        output.WriteLine($"new faces: {string.Join(", ", made.Value.Select(f => f.GeometryKind))}");
         Assert.NotEmpty(made.Value);
-        Assert.DoesNotContain(made.Value, f => walls.Any(w => Math.Abs(f.Area - w.Area) < 1e-6 * w.Area && f.GeomType == w.GeomType));
+        Assert.DoesNotContain(made.Value, f => walls.Any(w => Math.Abs(f.Area - w.Area) < 1e-6 * w.Area && f.GeometryKind == w.GeometryKind));
     }
 }

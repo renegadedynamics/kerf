@@ -47,7 +47,7 @@ public class ConvexHullOfEdgesTests
         // A line's end 30 from a circle of radius 10's centre: the tangents from it meet the circle at acos(1/3)
         var hull = Hull([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(30, 0, 0), new Point3D(30, 0.5, 0)).Value]);
         double angle = Math.Acos(10.0 / 30);
-        foreach (var edge in hull.Edges().Where(e => e.GeomType == GeometryKind.Line && e.Length > 1))
+        foreach (var edge in hull.Edges().Where(e => e.GeometryKind == GeometryKind.Line && e.Length > 1))
         {
             // Each tangent line is perpendicular to the radius where it touches
             var touch = new[] { edge.PositionAt(0), edge.PositionAt(1) }.MinBy(p => Math.Abs(p.ToVector().Magnitude - 10));

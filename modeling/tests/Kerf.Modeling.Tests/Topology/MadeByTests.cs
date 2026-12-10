@@ -34,12 +34,12 @@ public class MadeByTests
         Assert.Equal(5, made.Value.Count);
         Assert.Single(made.Value, f => Near(f.Center().Z, 13));
         Assert.True(made.Value.Single(f => Near(f.Center().Z, 13)).Area < 200 - 1e-6);   // trimmed by the fillet
-        Assert.Equal(4, made.Value.Count(f => f.GeomType == GeometryKind.Plane && Math.Abs(f.NormalAt().Z) < 1e-9));
+        Assert.Equal(4, made.Value.Count(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.NormalAt().Z) < 1e-9));
 
         // The fillet's faces, generated from the boss's edges, on request
         var withRounds = rounded.FacesMadeBy([boss, joined], MadeByIncluding.Generated).Value;
         Assert.Equal(9, withRounds.Count);
-        Assert.Equal(4, withRounds.Count(f => f.GeomType == GeometryKind.Cylinder));
+        Assert.Equal(4, withRounds.Count(f => f.GeometryKind == GeometryKind.Cylinder));
 
         // The join made no face; the fillet made its four rounds; the plate's faces stay the plate's
         Assert.Empty(rounded.FacesMadeBy(joined).Value);
@@ -284,7 +284,7 @@ public class MadeByTests
         var grown = Ops.Offset(box, 1).Value;
         Assert.Equal(6, grown.FacesMadeBy(box).Value.Count);
         Assert.Equal(20, grown.FacesMadeBy(grown).Value.Count);
-        Assert.All(grown.FacesMadeBy(grown).Value, f => Assert.NotEqual(GeometryKind.Plane, f.GeomType));
+        Assert.All(grown.FacesMadeBy(grown).Value, f => Assert.NotEqual(GeometryKind.Plane, f.GeometryKind));
 
         // A longer chain: a boss joined and rounded, a pocket cut, all of it offset
         var boss = Boss();
@@ -297,7 +297,7 @@ public class MadeByTests
         Assert.Equal(6, thick.FacesMadeBy(Plate).Value.Count);
         Assert.Equal(5, thick.FacesMadeBy(cut).Value.Count);
         Assert.Equal(4, thick.FacesMadeBy(rounded).Value.Count);
-        Assert.All(thick.FacesMadeBy(thick).Value, f => Assert.NotEqual(GeometryKind.Plane, f.GeomType));
+        Assert.All(thick.FacesMadeBy(thick).Value, f => Assert.NotEqual(GeometryKind.Plane, f.GeometryKind));
     }
 
     [Fact]
@@ -417,7 +417,7 @@ public class MadeByTests
         var end = rounded.Trace(now.Vertices().Single(v => Near(v.Point.Z, -5)), bar).Value;
         Assert.True(Assert.Single(end).IsSame(lowerEnd));
         // An edge the fillet made traces to none of the bar's
-        var round = rounded.Edges().First(e => e.GeomType == GeometryKind.Circle);
+        var round = rounded.Edges().First(e => e.GeometryKind == GeometryKind.Circle);
         Assert.Empty(rounded.Trace(round, bar).Value);
     }
 
@@ -449,7 +449,7 @@ public class MadeByTests
         var top = rounded.Edges().Where(e => Near(e.Center().Z, 5)).ToList();
         Assert.Equal(8, top.Count);
         // The chain from one straight top edge runs round all eight, each meeting the next smoothly
-        var chain = new List<Edge> { top.First(e => e.GeomType == GeometryKind.Line) };
+        var chain = new List<Edge> { top.First(e => e.GeometryKind == GeometryKind.Line) };
         while (top.FirstOrDefault(e => !chain.Any(c => c.IsSame(e)) && e.MeetsSmoothly(chain[^1])) is { IsDefault: false } next)
             chain.Add(next);
         Assert.Equal(8, chain.Count);

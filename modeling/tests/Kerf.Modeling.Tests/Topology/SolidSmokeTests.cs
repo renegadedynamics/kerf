@@ -22,7 +22,7 @@ public class SolidSmokeTests
         // The face the cut brought in, from the tool; it isn't new, as it descends from the cylinder's face
         var last = block.Faces(Select.Last).Value;
         Assert.Single(last);
-        Assert.Equal(GeometryKind.Cylinder, last[0].GeomType);
+        Assert.Equal(GeometryKind.Cylinder, last[0].GeometryKind);
         Assert.Empty(block.Faces(Select.New).Value);
         // The top face is the last along Z
         var top = block.Faces().OrderBy(Axis3D.ZAxis).Last();

@@ -33,10 +33,10 @@ public static class ShapeSelection
         // ---- Filtering ----
 
         /// <summary>The shapes of a geometry type: <c>faces.Where(GeometryKind.Plane)</c>.</summary>
-        public ShapeList<T> Where(GeometryKind geometryKind) => Keep(shapes, s => s.AsShape().GeomType == geometryKind);
+        public ShapeList<T> Where(GeometryKind geometryKind) => Keep(shapes, s => s.AsShape().GeometryKind == geometryKind);
 
         /// <summary>The shapes not of a geometry type.</summary>
-        public ShapeList<T> WhereNot(GeometryKind geometryKind) => Keep(shapes, s => s.AsShape().GeomType != geometryKind);
+        public ShapeList<T> WhereNot(GeometryKind geometryKind) => Keep(shapes, s => s.AsShape().GeometryKind != geometryKind);
 
         /// <summary>The shapes of a convexity relative to the shape the list was selected from (its <see cref="ShapeList{T}.Origin"/>).</summary>
         /// <exception cref="InvalidOperationException">The list wasn't selected from a shape.</exception>
@@ -288,7 +288,7 @@ public static class ShapeSelection
             var (u0, _, v0, _) = face.ParameterRange();
             shapeAxis = Axis3D.Through(shape.Center(), face.NormalAtParameters(u0, v0));
         }
-        else if (shape.IsEdge() && shape.TryAs(out Edge edge) && shape.GeomType == GeometryKind.Line)
+        else if (shape.IsEdge() && shape.TryAs(out Edge edge) && shape.GeometryKind == GeometryKind.Line)
         {
             var curve = edge.AsCurve();
             var d = curve.Derivatives(curve.Range.Minimum, 1);

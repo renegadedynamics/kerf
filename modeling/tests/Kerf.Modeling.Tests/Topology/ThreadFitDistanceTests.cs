@@ -75,7 +75,7 @@ public class ThreadFitDistanceTests
         // Swarf measures the faces within the thread on their own, as compounds of faces: no solid, so no classifier's margin
         var fit = new ThreadFit(8, 1.25);
         Shape bolt = fit.Bolt().Shape, hole = fit.Hole().Shape;
-        static bool Thread(Face f) => f.GeomType is GeometryKind.BSpline;
+        static bool Thread(Face f) => f.GeometryKind is GeometryKind.BSpline;
         Shape a = Compound.Create(bolt.Faces().Where(Thread).Select(f => (Shape)f));
         Shape b = Compound.Create(hole.Faces().Where(Thread).Select(f => (Shape)f));
         Result<DistanceResult> measured = MeasureOperations.Distance(a, b, new DistanceOptions { Parallel = true });

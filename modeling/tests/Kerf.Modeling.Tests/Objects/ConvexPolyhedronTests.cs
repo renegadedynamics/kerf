@@ -29,7 +29,7 @@ public class ConvexPolyhedronTests
         }
         foreach (var face in solid.Faces())
         {
-            Assert.Equal(GeometryKind.Plane, face.GeomType);
+            Assert.Equal(GeometryKind.Plane, face.GeometryKind);
             var corners = face.Vertices().Select(v => v.Center()).ToList();
             var origin = face.Center();
             var normal = face.NormalAt(origin);

@@ -465,7 +465,7 @@ public static partial class Operations
                 continue;
             foreach (var edge in cone.Edges())
             {
-                if (edge.GeomType != GeometryKind.Circle || edge.Radius >= widest - 1e3 * within)
+                if (edge.GeometryKind != GeometryKind.Circle || edge.Radius >= widest - 1e3 * within)
                     continue;
                 foreach (var other in faces)
                     if (!other.IsSame(cone) && other.Edges().Any(e => e.IsSame(edge)) && Coaxial(other))

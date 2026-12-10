@@ -69,7 +69,7 @@ public class FilletRimSweepTests
     }
 
     private static Edge[] Circles(Shape shape, Func<Point3D, double, bool> pick) =>
-        [.. shape.Edges().Where(e => e.GeomType == GeometryKind.Circle && pick(e.Center(), e.Length / (2 * Math.PI)))];
+        [.. shape.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && pick(e.Center(), e.Length / (2 * Math.PI)))];
 
     private static double CylinderArea(double r, double h) => 2 * Math.PI * r * r + 2 * Math.PI * r * h;
 
@@ -253,10 +253,10 @@ public class FilletRimSweepTests
     public void A_full_round_of_equal_sizes_is_a_sphere()
     {
         Part cylinder = new Cylinder(5, 10);
-        var made = Fillet(cylinder, cylinder.Edges().Where(e => e.GeomType == GeometryKind.Circle), 5);
+        var made = Fillet(cylinder, cylinder.Edges().Where(e => e.GeometryKind == GeometryKind.Circle), 5);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Face only = Assert.Single(made.Value.Faces());
-        Assert.Equal(GeometryKind.Sphere, only.GeomType);
+        Assert.Equal(GeometryKind.Sphere, only.GeometryKind);
     }
 
     [Theory]
@@ -265,8 +265,8 @@ public class FilletRimSweepTests
     public void The_new_surface_is_exact_however_the_tube_compares(double radius, GeometryKind kind)
     {
         Part disc = new Cylinder(10, radius);
-        var made = Fillet(disc, disc.Edges().Where(e => e.GeomType == GeometryKind.Circle && e.Center().Z > 0), radius);
+        var made = Fillet(disc, disc.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && e.Center().Z > 0), radius);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Contains(made.Value.Faces(), f => f.GeomType == kind);
+        Assert.Contains(made.Value.Faces(), f => f.GeometryKind == kind);
     }
 }

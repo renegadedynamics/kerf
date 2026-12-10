@@ -111,9 +111,9 @@ internal static class FullRoundCircle
     /// </summary>
     internal static Found Find(Face face, Edge edge, Edge first, Edge second, bool invert, int seedPointCount)
     {
-        if (face.GeomType != GeometryKind.Plane)
+        if (face.GeometryKind != GeometryKind.Plane)
             throw Failures.Expected(ModelingDiagnostics.NoSolution,
-                $"A full round is made in a flat face, and this edge's face is a {face.GeomType.ToString().ToLowerInvariant()}.",
+                $"A full round is made in a flat face, and this edge's face is a {face.GeometryKind.ToString().ToLowerInvariant()}.",
                 shapes: edge);
         var normal = face.NormalAt();
         var start = edge.PositionAt(0);
@@ -160,7 +160,7 @@ internal static class FullRoundCircle
 
     private static Side SideOf(Edge edge, Frame frame)
     {
-        switch (edge.GeomType)
+        switch (edge.GeometryKind)
         {
             case GeometryKind.Line:
             {

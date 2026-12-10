@@ -22,7 +22,7 @@ public class PairDistanceTests
     // A ball of radius r a gap off the vase's side at the face's parameters (u, v), along its outward normal
     private static Solid Ball(Solid vase, double u, double v, double r, double gap)
     {
-        Face side = vase.Faces().Single(f => f.GeomType == GeometryKind.Revolution);
+        Face side = vase.Faces().Single(f => f.GeometryKind == GeometryKind.Revolution);
         var surface = side.AsSurface();
         Point3D at = surface.Evaluate(u, v);
         SurfaceDerivatives d = surface.Derivatives(u, v, 1);

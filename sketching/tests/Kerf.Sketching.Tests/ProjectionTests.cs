@@ -21,11 +21,11 @@ public class ProjectionTests
 
     // The plate's circular edge at height z
     private static Edge Rim(Shape solid, double z) =>
-        solid.Edges().Single(e => e.GeomType == GeometryKind.Circle && Math.Abs(e.ArcCenter!.Value.Z - z) < 1e-9);
+        solid.Edges().Single(e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.ArcCenter!.Value.Z - z) < 1e-9);
 
     // The plate's straight edge from a to b (either way)
     private static Edge StraightEdge(Shape solid, Point3D a, Point3D b) =>
-        solid.Edges().Single(e => e.GeomType == GeometryKind.Line
+        solid.Edges().Single(e => e.GeometryKind == GeometryKind.Line
                                   && ((Close(e.StartPoint(), a) && Close(e.EndPoint(), b)) || (Close(e.StartPoint(), b) && Close(e.EndPoint(), a))));
 
     private static bool Close(Point3D p, Point3D q) => (p - q).Magnitude < 1e-9;

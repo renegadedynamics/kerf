@@ -97,7 +97,7 @@ public static partial class FaceExtensions
                     var outer = self.OuterWire().ValueOrFailure();
                     var shapeEdges = outer.Edges();
                     IEnumerable<Edge> edges = shapeEdges;
-                    if (shapeEdges.Any(e => e.GeomType != GeometryKind.Line))
+                    if (shapeEdges.Any(e => e.GeometryKind != GeometryKind.Line))
                     {
                         var corners = (self.IsEmpty ? OrientedBox.Empty : Kerf.Measurement.MeasureOperations.OrientedBounds(self, optimal: false).ValueOrFailure()).DistinctCorners;
                         edges = edges.Concat(Enumerable.Range(0, 4).Select(i => ShapeBuilders.LineEdge(corners[i], corners[(i + 1) % 4])));
@@ -163,7 +163,7 @@ public static partial class FaceExtensions
                     return null;
                 var flat = Frame3D.Of(self).ToLocalCoordinates(self);
                 var flatEdges = flat.Edges();
-                if (!flatEdges.All(e => e.GeomType == GeometryKind.Line))
+                if (!flatEdges.All(e => e.GeometryKind == GeometryKind.Line))
                     return null;
                 var result = Modeling.PolygonKind.Polygon;
                 if (flatEdges.Count == 4)
@@ -315,7 +315,7 @@ public static partial class FaceExtensions
         {
             get
             {
-                if (self.GeomType != GeometryKind.Torus)
+                if (self.GeometryKind != GeometryKind.Torus)
                     return null;
                 self.ToSurface().ValueOrFailure().TryGetTorus(out var torus);
                 return (torus.MajorRadius, torus.MinorRadius);
@@ -330,7 +330,7 @@ public static partial class FaceExtensions
                 if (self.IsEmpty)
                     return null;
                 var adaptor = self.ToSurface().ValueOrFailure();
-                switch (self.GeomType)
+                switch (self.GeometryKind)
                 {
                     case GeometryKind.Cylinder:
                     {
@@ -362,7 +362,7 @@ public static partial class FaceExtensions
         {
             get
             {
-                if (self.GeomType != GeometryKind.Cone)
+                if (self.GeometryKind != GeometryKind.Cone)
                     return null;
                 self.ToSurface().ValueOrFailure().TryGetCone(out var cone);
                 return cone.SemiAngle;
@@ -763,14 +763,14 @@ internal static class Chamfers2D
     private static double ByAngle(double distance, Angle angle, (Vertex Corner, Edge First, Edge Second) corner)
     {
         Point3D at = corner.Corner.Point;
-        if (corner.First.GeomType != GeometryKind.Line)
+        if (corner.First.GeometryKind != GeometryKind.Line)
             throw Failures.Expected(ModelingDiagnostics.NoSolution,
                 $"A chamfer by an angle is measured from a straight edge, and the reference edge at the corner at {Formatting.Point(at)} "
                 + "is curved: give two distances there, or a straight edge as the reference.",
                 shapes: [corner.First, corner.Second]);
         Vector3D u1 = Leaving(corner.First, at), u2 = Leaving(corner.Second, at);
         double radians = angle.Radians;
-        if (corner.Second.GeomType != GeometryKind.Line)
+        if (corner.Second.GeometryKind != GeometryKind.Line)
             return AlongCurve(distance, angle, corner, at, u1, u2);
         double cosine = Math.Clamp(u1.Dot(u2), -1, 1);
         if (Math.Abs(cosine) <= SquareCosine)

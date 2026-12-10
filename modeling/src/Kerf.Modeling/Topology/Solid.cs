@@ -27,9 +27,9 @@ public static partial class SolidExtensions
         {
             var faceList = faces.ToList();
             foreach (var face in faceList)
-                if (face.GeomType is not (GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone))
+                if (face.GeometryKind is not (GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone))
                     throw Failures.Expected(ModelingDiagnostics.DraftFailed,
-                        $"The face to draft is a {face.GeomType}: a draft takes planes, cylinders and cones only.", shapes: face);
+                        $"The face to draft is a {face.GeometryKind}: a draft takes planes, cylinders and cones only.", shapes: face);
             var dir = neutralPlane.ZDirection.ToDirection();
             var pln = new Plane3D(new CoordinateSystem(neutralPlane));
             var drafted = self.Draft(faceList.Select(f => f), dir, angle, pln);
@@ -324,7 +324,7 @@ public static partial class SolidExtensions
         string? draftWrong = null;
         // Built only exactly, a profile with holes is ruled, each wire's solid its own, so where its wires meet is found
         // (nor where a corner is rounded, which the draft would keep sharp: decision 2923)
-        if (alongNormal && sideFaces.All(s => s.Face.GeomType is GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone) && !(exactOnly && profileWires.Count > 1)
+        if (alongNormal && sideFaces.All(s => s.Face.GeometryKind is GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone) && !(exactOnly && profileWires.Count > 1)
             && !outline.Rounded)
         {
             // Draft the sides about the plane of the profile, which keeps its size
@@ -372,7 +372,7 @@ public static partial class SolidExtensions
             var unruled = new Dictionary<int, string>();
             (int Wire, string Why, bool Wrong, TaperOutline.Deviation? Measured, bool LargerLimit)? unconfirmed = null;
             (int Wire, TaperOutline.Deviation Measured, double VolumeError)? furthest = null;
-            var freeForm = !sideFaces.All(f => f.Face.GeomType is GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone);
+            var freeForm = !sideFaces.All(f => f.Face.GeometryKind is GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone);
             ModelingException? unmade = null;
             for (int i = 0; i < profileWires.Count && unmade is null; i++)
             {

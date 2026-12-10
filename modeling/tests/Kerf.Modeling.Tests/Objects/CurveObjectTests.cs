@@ -71,7 +71,7 @@ public class CurveObjectTests
         double[] knots = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
         var spline = new BSpline(controlPoints, knots, degree: 2);
         Check.IsShape(spline);
-        Assert.Equal(GeometryKind.BSpline, spline.GeomType);
+        Assert.Equal(GeometryKind.BSpline, spline.GeometryKind);
         Assert.Single(spline.Edges());
         Check.AlmostEqual(new Point3D(0, 0, 0), spline.StartPoint(), 5);
         Check.AlmostEqual(new Point3D(2, 0, 0), spline.EndPoint(), 5);

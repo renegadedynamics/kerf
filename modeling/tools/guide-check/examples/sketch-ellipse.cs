@@ -49,4 +49,4 @@ SketchSolution touching = tangent.Solve().Value;
 Point2D p = touching.Position("p");
 Console.WriteLine($"5 touches at ({p.X:F6}, {p.Y:F6}) (guide: 23.485064, 5.744563), at {touching.Measure("measured").Angle!.Value.Degrees:F6}° (guide: 13.744945), freedoms {touching.DegreesOfFreedom}");
 Edge ellipse = touching.Edge("e");
-Console.WriteLine($"6 the ellipse's edge {ellipse.GeomType}, its face {FillOutline(ellipse).Value.Area:F3} (guide: 125.664, 40 pi); extruded 5: {Extrude(FillOutline(ellipse).Value, 5).Value.Volume:F3} (guide: 628.319)");
+Console.WriteLine($"6 the ellipse's edge {ellipse.GeometryKind}, its face {FillOutline(ellipse).Value.Area:F3} (guide: 125.664, 40 pi); extruded 5: {Extrude(FillOutline(ellipse).Value, 5).Value.Volume:F3} (guide: 628.319)");

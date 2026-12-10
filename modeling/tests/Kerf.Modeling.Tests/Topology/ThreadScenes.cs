@@ -151,7 +151,7 @@ internal static class ThreadScenes
         Part bore = new Cylinder(radius, thickness + 1, align: new Alignment(Align.Center, Align.Center, Align.Maximum)).Moved(Placement.Translation(new Vector3D(0, 0, 1)));
         Part bored = box.Subtract([bore.Shape]).Value;
         var placed = new Part(Turned(sleeve.Shape, Phase(0, bottom)));
-        bool Spent(Face f) => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Math.Abs(r - radius) < 1e-7;
+        bool Spent(Face f) => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Math.Abs(r - radius) < 1e-7;
         var faces = bored.Faces().Where(f => !Spent(f)).Concat(placed.Faces().Where(f => !Spent(f))).ToList();
         return new Part(global::Kerf.Healing.HealingOperations.MakeSolid((Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).Value.Shape).Clean();
     }

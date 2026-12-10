@@ -23,7 +23,7 @@ public class OneSetOfShapesTests
         Assert.Equal(ShapeKind.Edge, edge.Type);
         Assert.Equal(10, edge.Length, 9);
         Assert.Equal(100, face.Area, 9);
-        Assert.Equal(GeometryKind.Plane, face.GeomType);
+        Assert.Equal(GeometryKind.Plane, face.GeometryKind);
         Assert.Equal(1000, solid.Volume, 6);
         Assert.Equal(12, solid.Edges().Count);
     }
@@ -218,7 +218,7 @@ public class OneSetOfShapesTests
         Assert.False(global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.IsClosed);
         Assert.Contains(ring.Edges(), e => e.IsClosed);
         Part cylinder = new Cylinder(1, 2);
-        Assert.Equal(2, cylinder.Edges().Where(e => e.IsClosed && e.GeomType == GeometryKind.Circle).Count);
+        Assert.Equal(2, cylinder.Edges().Where(e => e.IsClosed && e.GeometryKind == GeometryKind.Circle).Count);
 
         Assert.True(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.IsClosed);
         Assert.False(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value]).Value.IsClosed);

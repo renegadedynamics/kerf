@@ -43,7 +43,7 @@ public class FailuresAsDataTests
         Assert.NotEmpty(tooLarge);
         Assert.All(tooLarge, d => Assert.True(d.TryGetValue(DiagnosticValue.Limit, out double most) && most == 2));
         Assert.Single(r.Error.Shapes);
-        Assert.Equal(GeometryKind.Circle, new Part(r.Error.Shapes[0]).Edges().First().GeomType);
+        Assert.Equal(GeometryKind.Circle, new Part(r.Error.Shapes[0]).Edges().First().GeometryKind);
     }
 
     [Fact]
@@ -74,12 +74,12 @@ public class FailuresAsDataTests
 
         // A box with a sphere on top: the sphere's face among the box's sides
         Part ball = new Box(20, 20, 20) + Placement.Translation(0, 0, 10) * new Sphere(5);
-        var faces = ball.Faces().Where(f => f.GeomType != GeometryKind.Plane || Math.Abs(f.NormalAt().Z) < 1e-9).ToList();
+        var faces = ball.Faces().Where(f => f.GeometryKind != GeometryKind.Plane || Math.Abs(f.NormalAt().Z) < 1e-9).ToList();
         var mixed = Draft(ball, faces, Frame3D.XY, Angle.FromDegrees(5));
         Assert.Equal(ModelingDiagnostics.DraftFailed, mixed.Error!.Code);
         Assert.Equal($"1 of the {faces.Count} faces to draft is of a kind a draft doesn't take (Sphere): it takes planes, cylinders and cones only.",
                      mixed.Error.Message);
-        Assert.Equal(GeometryKind.Sphere, ((Face)Assert.Single(mixed.Error.Shapes)).GeomType);
+        Assert.Equal(GeometryKind.Sphere, ((Face)Assert.Single(mixed.Error.Shapes)).GeometryKind);
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public class FailuresAsDataTests
         var topByRadius = new Selector(ShapeKind.Edge, [new Selector.GroupByAxis(Axis3D.ZAxis, -1), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
         var some = topByRadius.Apply(plate).Error!;
         Assert.Contains("can't be applied to 4 of the 5 edges", some.Message, StringComparison.Ordinal);
-        Assert.All(some.Shapes, s => Assert.Equal(GeometryKind.Line, ((Edge)s).GeomType));
+        Assert.All(some.Shapes, s => Assert.Equal(GeometryKind.Line, ((Edge)s).GeometryKind));
 
         // Where every shape suits it, it selects as before
         var circles = new Selector(ShapeKind.Edge, [new Selector.OfGeometryKind(GeometryKind.Circle), new Selector.GroupByKey(ShapeKey.Radius, 0)]);

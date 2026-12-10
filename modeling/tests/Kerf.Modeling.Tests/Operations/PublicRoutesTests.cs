@@ -205,7 +205,7 @@ public class PublicRoutesTests
 
         // A curved edge's ends, interpolated along straight lines: the result is a line
         var arc = ShapeFactory.Arc(new Circle3D(Frame3D.At(P(5, 10)), 5), Angle.FromDegrees(180), Angle.FromDegrees(360)).Value;
-        Assert.Equal(GeometryKind.Line, Kerf.Modeling.Operations.Interpolate(first, arc).Value.Edge.GeomType);
+        Assert.Equal(GeometryKind.Line, Kerf.Modeling.Operations.Interpolate(first, arc).Value.Edge.GeometryKind);
 
         // Issue #1038: the ends are paired by the way each edge runs, whether that comes from how it was built or from a
         // reversed orientation

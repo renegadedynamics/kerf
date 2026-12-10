@@ -41,7 +41,7 @@ public class OffsetFaceLeftOutTests
         }
         // Past it nothing is left. Kerf gave the box shrunk with no hole, without a word: 1344 at 8, a 22 × 12 × 2 box of 528
         // at 9
-        Face hole = plate.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
+        Face hole = plate.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder);
         foreach (double d in new[] { 7.9, 8, 9 })
         {
             var made = Offset(plate, -d);

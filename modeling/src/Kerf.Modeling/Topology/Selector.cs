@@ -625,7 +625,7 @@ public sealed class Selector : IEquatable<Selector>
                     _moves.Add(set => Group(set, key, want, index => new GroupByAxis(axis, index), EndGroupCost, inner: true));
             }
             // Filters by type and direction, which every target passes
-            var types = all.Select(o => Try(() => o.GeomType)).ToArray();
+            var types = all.Select(o => Try(() => o.GeometryKind)).ToArray();
             if (types[targets[0]] is { } type && targets.All(i => types[i] == type))
                 _moves.Add(set => Filter(set, i => types[i] == type, new OfGeometryKind(type)));
             foreach (Axis3D axis in Axes)

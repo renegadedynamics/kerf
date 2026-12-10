@@ -423,7 +423,7 @@ public class OperationsGenericTests
                    - Placement.Translation(wheelR, ringT / 2) * new Rectangle(2, 2);
         var p = Revolve(Frame3D.XZ * side, Axis3D.ZAxis).Value;
         var mirrored = Mirror(p, Frame3D.XY);
-        Assert.Equal(GeometryKind.Plane, mirrored.Faces().OrderBy(Axis3D.ZAxis)[0].GeomType);
+        Assert.Equal(GeometryKind.Plane, mirrored.Faces().OrderBy(Axis3D.ZAxis)[0].GeometryKind);
     }
 
     [Fact]

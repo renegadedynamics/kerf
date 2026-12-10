@@ -209,7 +209,7 @@ public class FilletSplineBendTests
             new ThreePointArc(new Point3D(8, 0, 8), new Point3D(8 + Math.Sqrt(2), 0, 10 - Math.Sqrt(2)), new Point3D(10, 0, 10)),
             new Line(new Point3D(10, 0, 10), new Point3D(0, 0, 10))]).Value;
         Part disc = Revolve(FillOutline(profile).Value, Axis3D.ZAxis).Value;
-        Edge rim = disc.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeomType == GeometryKind.Circle);
+        Edge rim = disc.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeometryKind == GeometryKind.Circle);
         Assert.InRange(disc.Shape.FilletRadiusBound([rim]).Value!.Value.Value, 0.9999, 1.0);
         Result<Part> made = Fillet(disc, [rim], 0.9);
         Assert.True(made.IsSuccess, made.Error?.Message);
@@ -223,7 +223,7 @@ public class FilletSplineBendTests
         // Review 1: FilletSizeLimit and MaxFillet threw from ChFi3d's contour; Fillet itself fails loudly there
         Edge curve = new Bezier([new Point3D(-10, 0, 0), new Point3D(-10, 0, 0), new Point3D(0, 12, 0), new Point3D(10, 0, 0)]).Edge;
         Part plate = Extrude(FillOutline(new IShape[] { curve, new Polyline([new Point3D(10, 0, 0), new Point3D(10, -20, 0), new Point3D(-10, -20, 0), new Point3D(-10, 0, 0)]) }).Value, 10).Value;
-        Edge[] top = [.. TopAt(plate, 10).Where(e => e.GeomType != GeometryKind.Line)];
+        Edge[] top = [.. TopAt(plate, 10).Where(e => e.GeometryKind != GeometryKind.Line)];
         Assert.Null(plate.Shape.FilletRadiusBound(top).Value);
         Assert.True(plate.FindMaximumFilletRadius(top, 1e-3).IsFailure);
     }
@@ -236,7 +236,7 @@ public class FilletSplineBendTests
         // The contact search now carries on across the tangent seam (decision 3134), and the limit is the unsplit wall's
         Part one = Loft(new IShape[] { Outline(), Outline(5, 19, 14).Moved(Placement.Translation(new Vector3D(0, 0, 10))) }, ruled: true).Value;
         Part split = Loft(new IShape[] { Outline(), Outline(5, 19.03, 14.03).Moved(Placement.Translation(new Vector3D(0, 0, 9.7))), Outline(5, 19, 14).Moved(Placement.Translation(new Vector3D(0, 0, 10))) }, ruled: true).Value;
-        Edge Tightest(Part part) => TopAt(part, 10).Where(e => e.GeomType == GeometryKind.BSpline).OrderBy(e => part.Shape.FilletRadiusBound([e]).Value?.Value ?? double.MaxValue).First();
+        Edge Tightest(Part part) => TopAt(part, 10).Where(e => e.GeometryKind == GeometryKind.BSpline).OrderBy(e => part.Shape.FilletRadiusBound([e]).Value?.Value ?? double.MaxValue).First();
         double whole = one.Shape.FilletRadiusBound([Tightest(one)]).Value!.Value.Value;
         Edge seed = Tightest(split);
         Assert.Equal(whole, split.Shape.FilletRadiusBound([seed]).Value!.Value.Value, 1e-6);
@@ -269,7 +269,7 @@ public class FilletSplineBendTests
         Part part = name == "spool"
             ? Revolved(new ThreePointArc(new Point3D(10, 0, 0), new Point3D(8, 0, 5), new Point3D(10, 0, 10)), 10, 10)
             : Revolved(new Spline([new Point3D(6, 0, 0), new Point3D(8, 0, 4), new Point3D(6.5, 0, 7.5), new Point3D(7.5, 0, 10)]), 6, 7.5);
-        Edge rim = part.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeomType == GeometryKind.Circle);
+        Edge rim = part.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeometryKind == GeometryKind.Circle);
         Assert.Equal(limit, part.Shape.FilletRadiusBound([rim]).Value!.Value.Value, 1e-4);
         Result<Part> made = Fillet(part, [rim], builds);
         Assert.True(made.IsSuccess, made.Error?.Message);
@@ -288,7 +288,7 @@ public class FilletSplineBendTests
         // contact on the plane closes to the axis. Round 1 took a sphere's limit as its radius and ρ/k (R + h), both past that
         // (ChFi3d failed loudly between); a sphere goes to the judge now, as a wall of revolution (decision 3134)
         Part cap = new Sphere(10) - new Box(40, 40, 40, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(Placement.Translation(new Vector3D(0, 0, h)));
-        Edge rim = cap.Edges().First(e => e.GeomType == GeometryKind.Circle);
+        Edge rim = cap.Edges().First(e => e.GeometryKind == GeometryKind.Circle);
         double truth = (10 + h) / 2;
         Assert.InRange(cap.Shape.FilletRadiusBound([rim]).Value!.Value.Value, truth * (1 - 2e-5), truth);
         Result<Part> made = Fillet(cap, [rim], 0.98 * truth);
@@ -313,7 +313,7 @@ public class FilletSplineBendTests
     private static double BallOnRim(Part original, Part made, Edge[] rim, double r)
     {
         var all = original.Faces().ToList();
-        var faces = all.Where(f => f.GeomType != GeometryKind.Plane || f.Edges().Any(e => rim.Any(x => x.IsSame(e)))).ToList();
+        var faces = all.Where(f => f.GeometryKind != GeometryKind.Plane || f.Edges().Any(e => rim.Any(x => x.IsSame(e)))).ToList();
         double worst = 0;
         foreach (var f in made.Faces())
             for (int i = 1; i < 8; i++)

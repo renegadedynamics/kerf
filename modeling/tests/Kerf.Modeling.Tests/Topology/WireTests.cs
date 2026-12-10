@@ -442,7 +442,7 @@ public class WireTests
             var grown = placed.Offset2D(50);
             Assert.True(grown.IsValid);
             Assert.True(grown.IsClosed);
-            var kinds = grown.Edges().Select(e => e.GeomType).ToHashSet();
+            var kinds = grown.Edges().Select(e => e.GeometryKind).ToHashSet();
             Assert.DoesNotContain(GeometryKind.Offset, kinds);
             Assert.Contains(GeometryKind.BSpline, kinds);
             foreach (var edge in grown.Edges())
@@ -455,7 +455,7 @@ public class WireTests
     public void Offset2DWithoutCurvesIsUnchanged()
     {
         var grown = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 5.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 5.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 5.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 5.0 / 2.0, 0))], closed: true).Value.Offset2D(1);
-        var kinds = grown.Edges().Select(e => e.GeomType).ToHashSet();
+        var kinds = grown.Edges().Select(e => e.GeometryKind).ToHashSet();
         Assert.Equal(new HashSet<GeometryKind> { GeometryKind.Line, GeometryKind.Circle }, kinds);
     }
 
@@ -470,7 +470,7 @@ public class WireTests
         foreach (var curve in curves)
         {
             var kept = curve.Offset2D(0.3, asBSpline: false);
-            var kinds = kept.Edges().Select(e => e.GeomType).ToHashSet();
+            var kinds = kept.Edges().Select(e => e.GeometryKind).ToHashSet();
             Assert.Contains(GeometryKind.Offset, kinds);
             Assert.DoesNotContain(GeometryKind.BSpline, kinds);
         }
@@ -555,7 +555,7 @@ public class WireToBSplineTests
 
         // 1) Type/geom check
         Check.Is<Edge>(bs);
-        Assert.Equal(GeometryKind.BSpline, bs.GeomType);
+        Assert.Equal(GeometryKind.BSpline, bs.GeometryKind);
 
         // 2) Endpoint preservation
         Assert.True((bs.Vertices()[0].Point - _p0).Magnitude < Constants.Tolerance);

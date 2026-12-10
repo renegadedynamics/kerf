@@ -73,10 +73,10 @@ public class LimitAndBoundTests
     [MemberData(nameof(Scales))]
     public void A_face_thickened_towards_its_centre(double s)
     {
-        var round = new Cylinder(5 * s, 10 * s).Faces().Where(f => f.GeomType == GeometryKind.Cylinder).ToList();
+        var round = new Cylinder(5 * s, 10 * s).Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).ToList();
         IsTheLimit(t => Thicken(round, -t), 5 * s, OffsetDiagnostics.TooLarge);
         IsTheLimit(t => Thicken(new Sphere(5 * s).Faces(), -t), 5 * s, OffsetDiagnostics.TooLarge);
-        var cone = new Cone(5 * s, 2 * s, 10 * s).Faces().Where(f => f.GeomType == GeometryKind.Cone).ToList();
+        var cone = new Cone(5 * s, 2 * s, 10 * s).Faces().Where(f => f.GeometryKind == GeometryKind.Cone).ToList();
         IsTheLimit(t => Thicken(cone, -t), 2 * s / Math.Cos(Math.Atan(0.3)), OffsetDiagnostics.TooLarge);
     }
 

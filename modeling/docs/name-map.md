@@ -102,13 +102,13 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `edge.trim(a, b)` with floats or points | `Trim(a, b)`: each a `CurvePosition`, from a `double`, a `Vector` or a `Vertex` |
 | `ShapeList.first`, `.last`, `shapes[-1]` | LINQ's `First()`, `Last()`; `shapes[^1]` |
 | `filter_by(lambda)`, `sort_by(lambda)` | LINQ's `Where(e => …)`, `OrderBy(e => …)` (then `ToShapeList()` for a list) |
-| `filter_by(GeometryKind.LINE)`, `filter_by(Axis.Z)`, `filter_by(Plane.XY)`, `reverse=True` | `Where(GeometryKind.Line)`, `ParallelTo(Axis3D.ZAxis)`, `ParallelTo(Frame3D.XY)`; `WhereNot(…)`, `NotParallelTo(…)` |
+| `filter_by(GeomType.LINE)`, `filter_by(Axis.Z)`, `filter_by(Plane.XY)`, `reverse=True` | `Where(GeometryKind.Line)`, `ParallelTo(Axis3D.ZAxis)`, `ParallelTo(Frame3D.XY)`; `WhereNot(…)`, `NotParallelTo(…)` |
 | `filter_by(Edge.is_closed)` (a `property`, or its name) | `Where(e => e.IsClosed)`; names aren't taken (unit 10M2) |
 | `filter_by_position(Axis.Z, min, max, inclusive=(a, b))` | `Between(Axis3D.ZAxis, min, max, includeMinimum: a, includeMaximum: b)` |
 | `sort_by(Axis.Z)`, `sort_by(SortBy.AREA)`, `reverse=True` | `OrderBy(Axis3D.ZAxis)`, `OrderBy(ShapeKey.Area)`; `OrderByDescending(…)` |
 | `sort_by_distance(other)` | `OrderByDistanceTo(other)`, `OrderByDescendingDistanceTo(other)` |
 | `group_by(Axis.Z)`, `group_by(SortBy.LENGTH)`, `group_by(lambda)` | `GroupBy(Axis3D.ZAxis)`, `GroupBy(ShapeKey.Length)`, `GroupByValue(e => …)`: a `ShapeGroups<T, TKey>`; `GroupByConvexity()` for the enum |
-| `list > Axis.Z`, `list < Axis.Z`, `list | GeometryKind.LINE`, `list >> Axis3D.ZAxis`, `list << Axis3D.ZAxis` | `OrderBy(Axis3D.ZAxis)`, `OrderByDescending(Axis3D.ZAxis)`, `Where(GeometryKind.Line)`, `GroupBy(Axis3D.ZAxis).Last()`, `GroupBy(Axis3D.ZAxis).First()` |
+| `list > Axis.Z`, `list < Axis.Z`, `list | GeomType.LINE`, `list >> Axis.Z`, `list << Axis.Z` | `OrderBy(Axis3D.ZAxis)`, `OrderByDescending(Axis3D.ZAxis)`, `Where(GeometryKind.Line)`, `GroupBy(Axis3D.ZAxis).Last()`, `GroupBy(Axis3D.ZAxis).First()` |
 | (none: a Kerf addition) | `Selector`, a selection as a value (`Edges().GroupBy(Axis3D.ZAxis).Last()`) that applies to a changed model; `Selector.For(shape, picked)` finds selectors for a picked face, edge or vertex, or a set of them (the guide's section 4) |
 | `list + list`, `list - list`, `list & list` | `AddRange`, `Except`, `Intersect` (a `ShapeList`) |
 | `compound.get_type(Solid)` | `ElementsOfType<Solid>()` |

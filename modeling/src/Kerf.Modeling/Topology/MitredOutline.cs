@@ -119,7 +119,7 @@ internal sealed class MitredOutline
     private static (Side[] Sides, double[] Turns, bool Merged)? Sides(Wire wire)
     {
         var edges = wire.OrderedEdges().ValueOrFailure().ToList();
-        if (edges.Count == 0 || edges.Any(e => e.GeomType is not (GeometryKind.Line or GeometryKind.Circle)))
+        if (edges.Count == 0 || edges.Any(e => e.GeometryKind is not (GeometryKind.Line or GeometryKind.Circle)))
             return null;
         var sides = new List<Side>();
         (double X, double Y) previousEnd = default;
@@ -131,7 +131,7 @@ internal sealed class MitredOutline
             if (reversed)
                 (p0, p1, t0) = (p1, p0, -t1);
             previousEnd = (p1.X, p1.Y);
-            if (e.GeomType == GeometryKind.Line)
+            if (e.GeometryKind == GeometryKind.Line)
                 sides.Add(new(false, p0.X, p0.Y, p1.X, p1.Y, Distance((p0.X, p0.Y), (p1.X, p1.Y)), t0.X, t0.Y, 0, 0, 0, 0));
             else
             {

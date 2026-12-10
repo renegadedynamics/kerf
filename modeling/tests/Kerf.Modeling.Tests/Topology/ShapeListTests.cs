@@ -158,8 +158,8 @@ public class ShapeListTests
     public void FilterByValueNonNumeric()
     {
         var faces = Cylinder(1, 3).Faces();
-        Assert.Equal(2, faces.WithValue(f => f.GeomType, GeometryKind.Plane).Count);
-        Assert.Single(faces.WithValue(f => f.GeomType, GeometryKind.Cylinder));
+        Assert.Equal(2, faces.WithValue(f => f.GeometryKind, GeometryKind.Plane).Count);
+        Assert.Single(faces.WithValue(f => f.GeometryKind, GeometryKind.Cylinder));
         var pocket = Pocket();
         var concave = pocket.Edges().WithValue(e => pocket.ConvexityOf(e), Convexity.Concave);
         Assert.Equal(8, concave.Count);
@@ -174,7 +174,7 @@ public class ShapeListTests
         var faces = part.Faces();
         var fillets = faces.WithValue(f => f.Radius, 2);
         Assert.Equal(4, fillets.Count);
-        Assert.All(fillets, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
+        Assert.All(fillets, f => Assert.Equal(GeometryKind.Cylinder, f.GeometryKind));
         Assert.Single(faces.WithValue(f => f.Radius, 3));
         // A planar face has no radius, so it is never a match and always in the rest
         var rest = faces.WithoutValue(f => f.Radius, 2);

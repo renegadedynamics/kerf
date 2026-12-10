@@ -522,7 +522,7 @@ still finds the face when the sketch is edited and the part rebuilt:
 
 ```csharp
 Sketch slot = new Rectangle(20, 10) + Placement.Translation(10, 0) * new Circle(5);
-Edge arc = slot.Edges().Single(e => e.GeomType == GeometryKind.Circle);
+Edge arc = slot.Edges().Single(e => e.GeometryKind == GeometryKind.Circle);
 Part part = Extrude(slot, 5).Value;
 Part rounded = Fillet(part, part.Edges().Where(e => e.Center().Z > 4.9), 0.5).Value;
 var side = rounded.FacesDerivedFrom([arc], slot, directly: true).Value;    // the half-cylinder, trimmed by the rounds
@@ -556,7 +556,7 @@ Part row = box + copies[1];
 // The edges along the front of a part's top, from left to right
 List<Edge> Fronts(Part p) => [.. p.Edges().Where(e => e.Center().Y < -4.9 && e.Center().Z > 4.9).OrderBy(e => e.Center().X)];
 Part rounded = Fillet(row, [Fronts(row)[1]], 1).Value;                   // the copy's
-var round = rounded.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
+var round = rounded.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder);
 var ofBox = rounded.FacesDerivedFrom([Fronts(box)[0]], box).Value;      // the round: on the box's edge placed again
 var ofRow = rounded.FacesDerivedFrom([Fronts(row)[0]], row).Value;      // none: in the row, the copy's edge is its own
 var parent = rounded.ParentsOf(round, box).Value;                       // the box's front edge

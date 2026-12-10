@@ -388,7 +388,7 @@ public class FilletLimitSweepTests
         var made = Fillet(ell, edges, r);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Right(made.Value, (planArea * 3 * s - removed, null), $"at size {s}", s < 0.5 ? 1e-5 : 1e-6);
-        Assert.Contains(made.Value.Faces(), f => f.GeomType == GeometryKind.Torus);
+        Assert.Contains(made.Value.Faces(), f => f.GeometryKind == GeometryKind.Torus);
     }
 
     [Theory]

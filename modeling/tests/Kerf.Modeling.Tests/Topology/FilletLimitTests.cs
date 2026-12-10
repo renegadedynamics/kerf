@@ -148,7 +148,7 @@ public class FilletLimitTests
         Part once = Fillet(box, [At(box, 0, 5, 5)], 10).Value; // the edge along X
         Assert.True(((Shape)(once - new Cylinder(1, 40))).IsValid);
         Assert.True(once.Tessellate(0.1).Value.Triangles.Count > 0);
-        Edge curved = once.Edges().First(e => e.GeomType == GeometryKind.Circle);
+        Edge curved = once.Edges().First(e => e.GeometryKind == GeometryKind.Circle);
         Assert.True(Fillet(once, [curved], 0.5).Value.IsValid);
     }
 
@@ -183,7 +183,7 @@ public class FilletLimitTests
         var box = new Box(10, 10, 10);
         var made = Fillet(box, box.Edges(), 5);
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Equal(GeometryKind.Sphere, Assert.Single(made.Value.Faces()).GeomType);
+        Assert.Equal(GeometryKind.Sphere, Assert.Single(made.Value.Faces()).GeometryKind);
         Assert.True(Fillet(box, box.Edges(), 4.99).IsSuccess);
     }
 
@@ -203,7 +203,7 @@ public class FilletLimitTests
     {
         // It used to throw, having found radii that work, because the last of its ten tries didn't
         var cylinder = new Cylinder(5, 20);
-        var rim = cylinder.Edges().Where(e => Math.Abs(e.Center().Z - 10) < 1e-9 && e.GeomType == GeometryKind.Circle);
+        var rim = cylinder.Edges().Where(e => Math.Abs(e.Center().Z - 10) < 1e-9 && e.GeometryKind == GeometryKind.Circle);
         Assert.InRange(cylinder.FindMaximumFilletRadius(rim).Value, 4.9, 5);
     }
 
@@ -283,7 +283,7 @@ public class FilletLimitTests
         Assert.Single(history.Generated(edge));
         Assert.True(history.IsRemoved(edge));
         Face fillet = (Face)history.Generated(edge)[0];
-        Assert.Equal(GeometryKind.Cylinder, fillet.GeomType);
+        Assert.Equal(GeometryKind.Cylinder, fillet.GeometryKind);
         Assert.Contains(made.Faces(), f => f.IsSame(fillet));
 
         // The two faces it used up are gone, the two it doesn't touch are as they were, and the two ends are cut

@@ -764,7 +764,7 @@ public static partial class Operations
             var supportingFaces = targetFaces.Where(f => f.Vertices().Any(v => v.IsSame(vertex))).ToList();
             if (supportingFaces.Count != 1)
                 throw new ArgumentException($"A sheet's {operation} vertices must be on the free boundary of one face.");
-            if (supportingFaces[0].GeomType != GeometryKind.Plane)
+            if (supportingFaces[0].GeometryKind != GeometryKind.Plane)
                 throw new ArgumentException($"Only a sheet's planar faces can take a {operation}.");
         }
         var newFaces = new List<Face>();
@@ -1006,7 +1006,7 @@ public static partial class Operations
         if (edges.Count > 0)
         {
             // The line itself is offset, not a copy made from its ends: its placement says which plane it was drawn on
-            var offsetLine = edges.Count == 1 && edges[0].GeomType == GeometryKind.Line
+            var offsetLine = edges.Count == 1 && edges[0].GeometryKind == GeometryKind.Line
                 ? edges[0].Offset2D(amount, kind, side, closed)
                 : WireExtensions.MakeWireOrEmpty(edges).Offset2D(amount, kind, side, closed);
             newWires.Add(minEdgeLength is { } min ? AsWire(offsetLine.AsShape()).FixDegenerateEdges(min) : offsetLine.AsShape());

@@ -55,7 +55,7 @@ public class SearchCreditTests(ITestOutputHelper output)
             if (s.Type == ShapeKind.Solid)
             {
                 var faces = s.Faces();
-                var sides = faces.Count == 1 ? faces : [.. faces.Where(f => f.GeomType is GeometryKind.Cylinder or GeometryKind.Cone)];
+                var sides = faces.Count == 1 ? faces : [.. faces.Where(f => f.GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone)];
                 return sides.Count == 1 ? ((Shape)sides[0], new Reference([r.Patches[0]])) : null;
             }
 
@@ -150,12 +150,12 @@ public class SearchCreditTests(ITestOutputHelper output)
         Shape bitten = global::Kerf.Construction.Primitives.Sphere(1).Value.Shape - global::Kerf.Construction.Primitives.Box(2, 3, 3, Frame3D.At(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         Face[] faces =
         [
-            plate.Faces().Where(f => f.GeomType == GeometryKind.Plane).OrderByDescending(f => f.Center().Z).First(),
-            turned.Faces().Where(f => f.GeomType == GeometryKind.Plane).OrderByDescending(f => f.Center().Z).First(),
-            turned.Faces().First(f => f.GeomType == GeometryKind.Cylinder),
-            drilled.Faces().Where(f => f.GeomType == GeometryKind.Cylinder).OrderByDescending(f => f.Area).First(),
-            windowed.Faces().First(f => f.GeomType == GeometryKind.Cylinder),
-            bitten.Faces().First(f => f.GeomType == GeometryKind.Sphere),
+            plate.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).OrderByDescending(f => f.Center().Z).First(),
+            turned.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).OrderByDescending(f => f.Center().Z).First(),
+            turned.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder),
+            drilled.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).OrderByDescending(f => f.Area).First(),
+            windowed.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder),
+            bitten.Faces().First(f => f.GeometryKind == GeometryKind.Sphere),
         ];
         int samples = 0;
         foreach (Face face in faces)
@@ -170,7 +170,7 @@ public class SearchCreditTests(ITestOutputHelper output)
                 {
                     var p = curve.Evaluate(first + (last - first) * k / 4000);
                     Assert.True(boxes.Any(b => p.X >= b.U0 && p.X <= b.U1 && p.Y >= b.V0 && p.Y <= b.V1),
-                                $"{face.GeomType}: the pcurve's point ({p.X:R}, {p.Y:R}) is in none of its boxes");
+                                $"{face.GeometryKind}: the pcurve's point ({p.X:R}, {p.Y:R}) is in none of its boxes");
                     samples++;
                 }
             }

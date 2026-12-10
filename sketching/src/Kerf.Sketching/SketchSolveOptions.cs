@@ -13,7 +13,7 @@ public sealed record SketchDrag(string Point, Point2D Target);
 /// <example>
 /// A drag frame: the top right corner of the last frame's solution pulled to (45, 25).
 /// <code>
-/// var frame = last.Sketch.Solve(new SketchSolveOptions { Drag = [new("top.start", new(45, 25))] });
+/// var frame = last.Sketch.Solve(new SketchSolveOptions { Drags = [new("top.start", new(45, 25))] });
 /// </code>
 /// </example>
 public sealed record SketchSolveOptions

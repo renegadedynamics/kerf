@@ -99,7 +99,7 @@ public class EdgeTests
 
         foreach (var edge in new[] { spline, weightedSpline })
         {
-            Assert.Equal(GeometryKind.BSpline, edge.GeomType);
+            Assert.Equal(GeometryKind.BSpline, edge.GeometryKind);
             Check.AlmostEqual(new Point3D(0, 0, 0), edge.StartPoint(), 5);
             Check.AlmostEqual(new Point3D(2, 0, 0), edge.EndPoint(), 5);
         }
@@ -467,7 +467,7 @@ public class EdgeTests
         var target = Sweep(profile, path, new ModelSweepOptions { Transition = TransitionMode.RightCorner }).Value;
         var insideEdges = target.Edges().Where(Convexity.Concave);
         Assert.Equal(5, insideEdges.Count);
-        Assert.All(insideEdges, e => Assert.Equal(GeometryKind.Ellipse, e.GeomType));
+        Assert.All(insideEdges, e => Assert.Equal(GeometryKind.Ellipse, e.GeometryKind));
     }
 
     private static Shape Cross() => (new Rectangle(8, 2) + new Rectangle(2, 8)).SingleFace();
@@ -525,7 +525,7 @@ public class EdgeTests
             new Point3D(x, 5 * Math.Cos(Math.PI / 2 * x / 10), 5 * Math.Sin(Math.PI / 2 * x / 10)))]).Edge;
         var wall = (Face)Sweeps.Ruled(along, rim).Value.Shape;
         var shell = (Shell)TopoUtil.SewFaces([plate, wall], 1e-6);
-        var shared = shell.Edges().Where(e => e.GeomType == GeometryKind.Line && Math.Abs(e.Center().Y) < 1e-6).ToList();
+        var shared = shell.Edges().Where(e => e.GeometryKind == GeometryKind.Line && Math.Abs(e.Center().Y) < 1e-6).ToList();
         Assert.Single(shared);
         Assert.Equal(Convexity.Saddle, shell.ConvexityOf(shared[0]));
     }

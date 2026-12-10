@@ -338,7 +338,7 @@ internal static class OneD
         var start = line.PositionAt(0);
         var tangent = line.TangentAt(0);
         var startAxis = Axis3D.Through(start, tangent);
-        bool isStraight = lineEdges.All(e => e.GeomType == GeometryKind.Line
+        bool isStraight = lineEdges.All(e => e.GeometryKind == GeometryKind.Line
                                              && Axis3D.Through(e.PositionAt(0), e.TangentAt(0)).IsCoaxial(startAxis, Constants.AngularTolerance, 1e-5));
 
         // The normal of the plane of the offset: the curve fixes the plane but not which way its normal points (and a
@@ -417,7 +417,7 @@ internal static class OneD
             // Remove the end arcs
             Point3D[] endpoints = [line.PositionAt(0), line.PositionAt(1)];
             var offsetEdges = offsetWire.Edges().Where(
-                e => !(e.GeomType == GeometryKind.Circle && endpoints.Any(pt => (e.ArcCenter!.Value - pt).Magnitude < Constants.Tolerance))).ToShapeList();
+                e => !(e.GeometryKind == GeometryKind.Circle && endpoints.Any(pt => (e.ArcCenter!.Value - pt).Magnitude < Constants.Tolerance))).ToShapeList();
             var wires = OneD.EdgesToWires(offsetEdges);
             if (normal is null)
             {
@@ -465,12 +465,12 @@ internal static class OneD
     internal static Wire OffsetCurvesToBSplines(Wire wire)
     {
         var edges = wire.Edges();
-        if (edges.All(e => e.GeomType != GeometryKind.Offset))
+        if (edges.All(e => e.GeometryKind != GeometryKind.Offset))
             return wire;
         var fitted = new List<Edge>();
         foreach (var edge in edges)
         {
-            if (edge.GeomType != GeometryKind.Offset)
+            if (edge.GeometryKind != GeometryKind.Offset)
             {
                 fitted.Add(edge);
                 continue;

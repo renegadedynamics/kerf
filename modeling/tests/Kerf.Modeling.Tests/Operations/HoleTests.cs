@@ -340,7 +340,7 @@ public class HoleTests
         // tolerance would take for nothing
         var huge = new Box(10000, 10000, 10);
         var holed = CutHole(huge, [Top], 0.01).Value;
-        Assert.Contains(holed.Faces(), f => f.GeomType == GeometryKind.Cylinder);
+        Assert.Contains(holed.Faces(), f => f.GeometryKind == GeometryKind.Cylinder);
         Near(1e9 - 1e-3 * Math.PI, holed.Volume, 1e-12);
     }
 
@@ -829,7 +829,7 @@ public class HoleTests
         // plate are new, two through (top and bottom) and one blind, as a hole cut by hand with the object records
         var through = CutHole(Plate, [Top], 2).Value;
         Assert.NotNull(through.History);
-        Assert.Contains(through.Faces(Select.Last).Value, f => f.GeomType == GeometryKind.Cylinder);
+        Assert.Contains(through.Faces(Select.Last).Value, f => f.GeometryKind == GeometryKind.Cylinder);
         Assert.Equal(2, through.Edges(Select.New).Value.Where(GeometryKind.Circle).Count);
         var blind = CutHole(Plate, [Top], 2, depth: 4).Value;
         var byHand = Plate.Subtract(Top * new Hole(2, 4)).Value;
@@ -851,7 +851,7 @@ public class HoleTests
         // rim at the top, radius 4, is the cone's own edge, where it is widest, so it is the tool's
         var sunk = CutCounterSinkHole(Plate, [Top], 2, 4, Angle.FromDegrees(90)).Value;
         Assert.Equal(2, sunk.Faces(Select.Last).Value.Count);
-        Assert.Contains(sunk.Faces(Select.Last).Value, f => f.GeomType == GeometryKind.Cone);
+        Assert.Contains(sunk.Faces(Select.Last).Value, f => f.GeometryKind == GeometryKind.Cone);
         Assert.Equal([2.0], sunk.Edges(Select.New).Value.Where(GeometryKind.Circle).Select(e => e.Radius));
         // From the channel's inner face, with the far arm behind the start inside the outline, the hole starts at its start
         // plane: its rim there is the tool's (Last), and only the rim on the outer face is new
@@ -862,7 +862,7 @@ public class HoleTests
         var holes = CutHole(Plate, three, 2).Value;
         var holesByHand = Plate.Subtract(three.Select(l => (l * new Hole(2, 10)).Shape)).Value;
         Assert.Equal(holesByHand.Faces(Select.Last).Value.Count, holes.Faces(Select.Last).Value.Count);
-        Assert.All(holes.Faces(Select.Last).Value, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
+        Assert.All(holes.Faces(Select.Last).Value, f => Assert.Equal(GeometryKind.Cylinder, f.GeometryKind));
         Assert.Equal(6, holes.Edges(Select.New).Value.Where(GeometryKind.Circle).Count);
     }
 

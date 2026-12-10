@@ -98,7 +98,7 @@ public class TaperRunOnTests
         // widened 20°; round its circle of curvature it is under (0.1 − κ)·d²
         var cubic = QuarterDisc(2);
         var straight = Extrude([cubic], 4).Value.Volume - Extrude([QuarterDisc(0)], 4).Value.Volume;
-        var longer = cubic.OuterWire().Value.Edges().Single(e => e.GeomType != GeometryKind.Line).Length - 5 * Math.PI;
+        var longer = cubic.OuterWire().Value.Edges().Single(e => e.GeometryKind != GeometryKind.Line).Length - 5 * Math.PI;
         Assert.InRange(longer, 2.1e-3, 2.3e-3);
         // A cubic's curvature at its start is (2/3)·|P1 − P0 × P2 − P1| / |P1 − P0|³: here (2/3)·100k(1 − k) / (10k)³
         var curvature = 2.0 / 3 * 100 * Kappa * (1 - Kappa) / Math.Pow(10 * Kappa, 3);

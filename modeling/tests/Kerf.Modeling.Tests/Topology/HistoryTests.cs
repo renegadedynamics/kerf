@@ -87,7 +87,7 @@ public class ShapeHistoryTests
         Assert.Equal((4, 2, 0, 4), (untouched, modified, generated, other));
         var circles = fused.Edges().Where(e => trace.IsGenerated(e)).ToList();
         Assert.True(circles.Count >= 2);
-        Assert.All(circles, e => Assert.Equal(GeometryKind.Circle, e.GeomType));
+        Assert.All(circles, e => Assert.Equal(GeometryKind.Circle, e.GeometryKind));
     }
 
     [Fact]
@@ -205,8 +205,8 @@ public class ShapeHistoryTests
         var center = $"({R5(c.X)}, {R5(c.Y)}, {R5(c.Z)})";
         return TopoUtil.Typed(shape) switch
         {
-            Face f => $"Face {f.GeomType} {R5(f.Area)} {center} {f.Edges().Count}",
-            Edge e => $"Edge {e.GeomType} {R5(e.Length)} {center} {e.Vertices().Count}",
+            Face f => $"Face {f.GeometryKind} {R5(f.Area)} {center} {f.Edges().Count}",
+            Edge e => $"Edge {e.GeometryKind} {R5(e.Length)} {center} {e.Vertices().Count}",
             Solid s => $"Solid {R5(s.Volume)} {center} {s.Faces().Count} {s.Edges().Count}",
             _ => $"Vertex {center}",
         };
@@ -408,7 +408,7 @@ public class AlgebraSelectTests
     {
         var holed = CompoundObjects.Box(10, 10, 10) - CompoundObjects.Cylinder(1, 20);
         Assert.Single(holed.Faces(Select.Last).Value);
-        Assert.Equal(GeometryKind.Cylinder, holed.Faces(Select.Last).Value[0].GeomType);
+        Assert.Equal(GeometryKind.Cylinder, holed.Faces(Select.Last).Value[0].GeometryKind);
         Assert.Equal(2, holed.Edges(Select.New).Value.Count);
         var bar = CompoundObjects.Box(10, 10, 10) & CompoundObjects.Box(30, 2, 2);
         Assert.Equal(4, bar.Faces(Select.Last).Value.Count);
@@ -422,7 +422,7 @@ public class AlgebraSelectTests
                     + Placement.Translation(z: 5) * CompoundObjects.Cylinder(1, 5, onBase: true)
                     + Placement.Translation(5) * CompoundObjects.Sphere(1);
         Assert.Single(three.Faces(Select.Last).Value);
-        Assert.Equal(GeometryKind.Sphere, three.Faces(Select.Last).Value[0].GeomType);
+        Assert.Equal(GeometryKind.Sphere, three.Faces(Select.Last).Value[0].GeometryKind);
     }
 
     /// <summary>A multi-piece left operand: none of its untouched pieces is last.</summary>

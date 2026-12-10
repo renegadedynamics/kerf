@@ -214,7 +214,7 @@ internal static class SearchCreditCases
 
     // A shape's one face of a kind, with the shape's first patch (its side)
     private static (Func<Shape>, Reference) FaceOf((Func<Shape> Make, Reference Ref) shape, GeometryKind kind) =>
-        (() => shape.Make().Faces().First(f => f.GeomType == kind), new Reference([shape.Ref.Patches[0]]));
+        (() => shape.Make().Faces().First(f => f.GeometryKind == kind), new Reference([shape.Ref.Patches[0]]));
 
     // A cylinder's side, radius 1 about z from 0 to 3, with the window x ≥ 0.5, y ≥ 0.05, z in [1, 2] cut out by a box:
     // angles from asin 0.05 to 60° are gone between those heights
@@ -223,7 +223,7 @@ internal static class SearchCreditCases
         double t1 = Math.Asin(0.05), t2 = Math.PI / 3;
         Point3D P(double a, double z) => new(Math.Cos(a), Math.Sin(a), z);
         return (() => (global::Kerf.Construction.Primitives.Cylinder(1, 3).Value.Shape - global::Kerf.Construction.Primitives.Box(1.5, 1.95, 1, Frame3D.At(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape)
-                    .Faces().First(f => f.GeomType == GeometryKind.Cylinder),
+                    .Faces().First(f => f.GeometryKind == GeometryKind.Cylinder),
                 Reference.Of((s, t) => P(t2 + (t1 + 2 * Math.PI - t2) * s, 3 * t), (s, t) => P(t1 + (t2 - t1) * s, t), (s, t) => P(t1 + (t2 - t1) * s, 2 + t)));
     }
 
@@ -231,7 +231,7 @@ internal static class SearchCreditCases
     // whole side, seamed at angle π away from the hole (the nearest pairs these cases make are outside the hole)
     private static (Func<Shape>, Reference) Drilled() =>
         (() => (global::Kerf.Construction.Primitives.Cylinder(1, 3).Value.Shape - global::Kerf.Construction.Primitives.Cylinder(0.3, 3, Frame3D.At(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))).Value.Shape)
-                .Faces().Where(f => f.GeomType == GeometryKind.Cylinder).OrderByDescending(f => f.Area).First(),
+                .Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).OrderByDescending(f => f.Area).First(),
          Reference.Of((s, t) => new Point3D(Math.Cos(2 * Math.PI * s - Math.PI), Math.Sin(2 * Math.PI * s - Math.PI), 3 * t)));
 
     // A patch facing the side at x ≈ 1.04, its nearest point at height 1.5 + dz on y = 0, just above the hole's rim at 1.8
@@ -243,7 +243,7 @@ internal static class SearchCreditCases
     // bite (the nearest pairs these cases make are outside it)
     private static (Func<Shape>, Reference) Bitten() =>
         (() => (global::Kerf.Construction.Primitives.Sphere(1).Value.Shape - global::Kerf.Construction.Primitives.Box(2, 3, 3, Frame3D.At(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape)
-                .Faces().First(f => f.GeomType == GeometryKind.Sphere),
+                .Faces().First(f => f.GeometryKind == GeometryKind.Sphere),
          Reference.Of((s, t) =>
          {
              double u = 2 * Math.PI * s - Math.PI, v = Math.PI * (t - 0.5);

@@ -16,7 +16,7 @@ public class CurveDifferentialTests
         Check.AlmostEqual(end, curve.PositionAt(1), 7);
         // Python's point is by too few Gauss points where the speed along the curve varies (decision 1768):
         // ArcLengthLawTests holds these to the true length
-        bool constantSpeed = curve.Edges().All(e => e.GeomType is GeometryKind.Line or GeometryKind.Circle);
+        bool constantSpeed = curve.Edges().All(e => e.GeometryKind is GeometryKind.Line or GeometryKind.Circle);
         Check.AlmostEqual(at37, curve.PositionAt(0.37), constantSpeed ? 7 : 3);
         Assert.Equal(edgeCount, curve.Edges().Count);
     }

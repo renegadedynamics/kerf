@@ -383,7 +383,7 @@ public class FaceTests
         // where the rim fillet blends into an inside corner fillet the patch curves both ways, so it is neither
         var blends = filleted.Faces().Where(Convexity.Saddle);
         Assert.Equal(4, blends.Count);
-        Assert.All(blends, f => Assert.Equal(GeometryKind.Torus, f.GeomType));
+        Assert.All(blends, f => Assert.Equal(GeometryKind.Torus, f.GeometryKind));
     }
 
     [Fact]
@@ -499,7 +499,7 @@ public class FaceTests
         var bottom = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(3), 2)).Value]).Value;
         var band = FacedOn(wall, top, [bottom]);
         Assert.True(band.IsValid);
-        Assert.Equal(GeometryKind.Cylinder, band.GeomType);
+        Assert.Equal(GeometryKind.Cylinder, band.GeometryKind);
         Check.AlmostEqual(2 * Math.PI * 2 * 4, band.Area, 5);
 
         // a frustum of a cone, on a cone face of a different extent
@@ -508,7 +508,7 @@ public class FaceTests
         var inner = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(3), 1)).Value]).Value;
         var frustum = FacedOn(cone, outer, [inner]);
         Assert.True(frustum.IsValid);
-        Assert.Equal(GeometryKind.Cone, frustum.GeomType);
+        Assert.Equal(GeometryKind.Cone, frustum.GeometryKind);
         Check.AlmostEqual(Math.PI * (3 + 1) * Math.Sqrt(8), frustum.Area, 5);
 
         // a planar surface gives the planar face
@@ -672,7 +672,7 @@ public class FaceTests
         var hole = holeFlat.ProjectToShape(surface, new Vector3D(0, 0, -1))[0];
         surface = Filled(netExterior.Edges(), surfacePoints: [new Point3D(0, 0, -5)], interiorWires: [hole]);
         Assert.True(surface.IsValid);
-        Assert.Equal(GeometryKind.BSpline, surface.GeomType);
+        Assert.Equal(GeometryKind.BSpline, surface.GeometryKind);
         var bbox = surface.Bounds().Value;
         // Kerf (decision 2977): build123d's −5.11339 is the face's lowest point; the filling surface's own lowest point, at
         // −5.12766, lies inside the hole. A side of the optimal box is cut back towards the face's edges only where it is
@@ -1277,7 +1277,7 @@ public class FacePropertiesTests
         Assert.True(((Face)lateral).TryGetSurface(out var surface));
         var trimmed = new TrimmedSurface(surface, 0.0, 1.0, 0.0, 2.0);
         var face = SurfaceFaces.Of(trimmed);
-        Assert.Equal(GeometryKind.Cone, face.GeomType);
+        Assert.Equal(GeometryKind.Cone, face.GeometryKind);
         Check.AlmostEqual(45, Math.Abs(face.SemiAngle!.Value.Degrees), 5);
     }
 

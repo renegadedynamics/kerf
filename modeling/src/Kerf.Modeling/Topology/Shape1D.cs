@@ -332,7 +332,7 @@ public static partial class Shape1DExtensions
 
             // All co-axial: pick one of the infinite planes
             var allEdges = allLines.SelectMany(l => l.Edges()).ToList();
-            if (allEdges.All(e => e.GeomType == GeometryKind.Line))
+            if (allEdges.All(e => e.GeometryKind == GeometryKind.Line))
             {
                 var asAxis = allEdges.Select(e => Axis3D.Through(e.PositionAt(0), e.TangentAt(0))).ToList();
                 bool coaxial = true;
@@ -352,7 +352,7 @@ public static partial class Shape1DExtensions
                 var points = new List<Point3D>();
                 foreach (var line in allLines)
                 {
-                    int n = line.GeomType == GeometryKind.Line ? 2 : 8;
+                    int n = line.GeometryKind == GeometryKind.Line ? 2 : 8;
                     points.AddRange(Enumerable.Range(0, n).Select(i => line.PositionAt(i / (double)(n - 1))));
                 }
                 points = PointOrder.Distinct(points);   // the distinct points, in build123d's order
@@ -393,7 +393,7 @@ public static partial class Shape1DExtensions
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find normal of empty edge/wire");
-            switch (self.GeomType)
+            switch (self.GeometryKind)
             {
                 case GeometryKind.Circle:
                 {

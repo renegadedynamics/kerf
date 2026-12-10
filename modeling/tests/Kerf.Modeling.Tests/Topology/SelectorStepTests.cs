@@ -153,7 +153,7 @@ public class SelectorStepTests
             Assert.False(e.IsSuccess);
             Assert.Equal(ModelingDiagnostics.SelectorNotApplicable, e.Error!.Code);
             // The shapes it names are the hole's wall (a sort of one shape measures nothing, so a sort may name none)
-            Assert.All(e.Error.Shapes, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
+            Assert.All(e.Error.Shapes, f => Assert.Equal(GeometryKind.Cylinder, f.GeometryKind));
             if (step is Selector.WithValue)
                 Assert.NotEmpty(e.Error.Shapes);
         }

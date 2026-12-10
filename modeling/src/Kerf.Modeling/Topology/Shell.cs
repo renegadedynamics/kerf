@@ -44,11 +44,11 @@ public static partial class ShellExtensions
 
         /// <summary>The straight edges between two flats that still lie in one plane: the lines the sheet can be folded on.</summary>
         public ShapeList<Edge> FoldLines() =>
-            new(self.Edges().Where(e => e.GeomType == GeometryKind.Line && TwoD.CoplanarPair(e, self) is not null));
+            new(self.Edges().Where(e => e.GeometryKind == GeometryKind.Line && TwoD.CoplanarPair(e, self) is not null));
 
         /// <summary>The free edges of the sheet's flats: what a flange or hem consumes (a bend's free edges aren't rims).</summary>
         public ShapeList<Edge> Rims() =>
-            new(self.Edges().Where(e => OneD.ConnectedFaces(e, self) is [var only] && only.GeomType == GeometryKind.Plane));
+            new(self.Edges().Where(e => OneD.ConnectedFaces(e, self) is [var only] && only.GeometryKind == GeometryKind.Plane));
 
         /// <summary>
         /// This sheet trimmed by cutters, keeping its flats and bends. A solid cuts every face it passes through, so a cutout
@@ -81,7 +81,7 @@ public static partial class ShellExtensions
                 var used = new HashSet<Face>(ShapeComparer<Face>.Same);
                 foreach (var face in remaining)
                 {
-                    var matching = planes.Where(c => face.GeomType == GeometryKind.Plane && c.GeomType == GeometryKind.Plane
+                    var matching = planes.Where(c => face.GeometryKind == GeometryKind.Plane && c.GeometryKind == GeometryKind.Plane
                                                      && face.IsCoplanar(Frame3D.Of(c))).ToList();
                     used.UnionWith(matching);
                     if (matching.Count == 0)
@@ -122,9 +122,9 @@ public static partial class ShellExtensions
             return default(Shell);
         foreach (var face in faces)
         {
-            if (face.GeomType is not (GeometryKind.Plane or GeometryKind.Cylinder))
+            if (face.GeometryKind is not (GeometryKind.Plane or GeometryKind.Cylinder))
                 throw Failures.Expected(ModelingDiagnostics.SheetFailed, "A sheet has only planar and cylindrical faces.", shapes: face);
-            if (face.GeomType == GeometryKind.Cylinder && face.Radius is not > 0)
+            if (face.GeometryKind == GeometryKind.Cylinder && face.Radius is not > 0)
                 throw Failures.Expected(ModelingDiagnostics.SheetFailed, "A sheet's cylindrical faces need a positive radius.", shapes: face);
         }
         // BRepBuilderAPI_Sewing's defaults; its history records the faces it rebuilt, the edges and vertices it merged, and
@@ -173,7 +173,7 @@ internal static class TwoD
     internal static (Face, Face)? CoplanarPair(Edge edge, Shape sheet)
     {
         var beside = OneD.ConnectedFaces(edge, sheet).Select(f => f).ToList();
-        if (beside.Count != 2 || beside.Any(f => f.GeomType != GeometryKind.Plane))
+        if (beside.Count != 2 || beside.Any(f => f.GeometryKind != GeometryKind.Plane))
             return null;
         var normals = beside.Select(f => f.NormalAt(f.Center())).ToList();
         if (normals[0].Cross(normals[1]).Magnitude > Constants.Tolerance)
@@ -184,7 +184,7 @@ internal static class TwoD
     /// <summary>The coplanar flat across a straight edge of <paramref name="face"/>, if there is one.</summary>
     internal static Face? FoldPartnerOf(Edge edge, Face face, Shape sheet)
     {
-        if (edge.GeomType != GeometryKind.Line || CoplanarPair(edge, sheet) is not var (a, b))
+        if (edge.GeometryKind != GeometryKind.Line || CoplanarPair(edge, sheet) is not var (a, b))
             return null;
         return !a.IsSame(face) ? a : !b.IsSame(face) ? b : null;
     }
@@ -206,12 +206,12 @@ internal static class TwoD
             for (int i = 0; i < merged.Count && !changed; i++)
             {
                 var first = merged[i];
-                if (first.GeomType != GeometryKind.Plane)
+                if (first.GeometryKind != GeometryKind.Plane)
                     continue;
                 for (int j = i + 1; j < merged.Count; j++)
                 {
                     var second = merged[j];
-                    if (second.GeomType != GeometryKind.Plane || !(movable[i] || movable[j])
+                    if (second.GeometryKind != GeometryKind.Plane || !(movable[i] || movable[j])
                         || !first.IsCoplanar(Frame3D.Of(second)) || first.DistanceTo(second) > Constants.Tolerance)
                         continue;
                     if (first.Fuse(second).TryAs(out Face fused))

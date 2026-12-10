@@ -26,7 +26,7 @@ public class TaperHollowTests
     {
         var up = face.NormalAt().Normalized();
         var origin = face.OuterWire().Value.Edges()[0].PositionAt(0);
-        return [.. part.Faces().Where(f => f.GeomType == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - length) < 1e-6)];
+        return [.. part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - length) < 1e-6)];
     }
 
     private static Result<Part> Shelled(Part part, List<Face> openings, double thickness, JoinKind kind) =>
@@ -207,7 +207,7 @@ public class TaperHollowTests
     {
         var face = LineArc(1e-3);
         var part = Tapered(face, 4, 5);
-        var ends = part.Faces().Where(f => f.GeomType == GeometryKind.Plane && Math.Abs(Math.Abs(f.NormalAt().Normalized().Z) - 1) < 1e-12).ToList();
+        var ends = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(Math.Abs(f.NormalAt().Normalized().Z) - 1) < 1e-12).ToList();
         Assert.Equal(2, ends.Count);
         var tube = Shelled(part, ends, -0.5, JoinKind.Intersection);
         Assert.True(tube.IsSuccess, tube.Error?.Message);
@@ -240,7 +240,7 @@ public class TaperHollowTests
         var phi = Math.Acos(Math.Sin(a) * Math.Sin(a));
         var room = t * t * (Math.Tan(phi / 2) - phi / 2) * (4 - t) * Math.Sqrt(1 + 2 * Math.Tan(a) * Math.Tan(a));
         Volume(rounded.Value.Volume, Hollowed(Area, 4, taper, t) - room);
-        Assert.Contains(rounded.Value.Faces(), f => f.GeomType == GeometryKind.Cylinder);
+        Assert.Contains(rounded.Value.Faces(), f => f.GeometryKind == GeometryKind.Cylinder);
     }
 
     [Theory]
@@ -259,12 +259,12 @@ public class TaperHollowTests
         var axis = new CornerRound.Axis(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), 0, tan);
         var room = CornerRound.Room(axis, new Vector3D(0, -1, 0), new Vector3D(-1, 0, 0), 0, height, new Vector3D(0, 0, 1), new Point3D(0, 0, 0), 0, height);
         Volume(room.Volume, tan * tan * height * height * height * (1 - Math.PI / 4) / 3, 1e-9);
-        Assert.Contains(room.Faces(), f => f.GeomType == GeometryKind.Cone);
+        Assert.Contains(room.Faces(), f => f.GeometryKind == GeometryKind.Cone);
         // The same with a constant radius is a cylinder's room: r²·(1 − π/4) a unit of length
         var cylinder = CornerRound.Room(axis with { Radius = 0.5, Slope = 0 }, new Vector3D(0, -1, 0), new Vector3D(-1, 0, 0), -1, height + 1,
                                         new Vector3D(0, 0, 1), new Point3D(0, 0, 0), 0, height);
         Volume(cylinder.Volume, 0.25 * height * (1 - Math.PI / 4), 1e-9);
-        Assert.Contains(cylinder.Faces(), f => f.GeomType == GeometryKind.Cylinder);
+        Assert.Contains(cylinder.Faces(), f => f.GeometryKind == GeometryKind.Cylinder);
     }
 
     // ---- Refused as such ----
@@ -414,7 +414,7 @@ public class TaperHollowTests
             Assert.Equal(8, shell.VerticesMadeBy(part).Value.Count);
             Assert.Equal(8, shell.VerticesMadeBy(shell).Value.Count);
             // Inwards the rim is the opening's own, trimmed
-            Assert.DoesNotContain(shell.FacesMadeBy(shell).Value, f => f.GeomType == GeometryKind.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
+            Assert.DoesNotContain(shell.FacesMadeBy(shell).Value, f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
         }
         // Outwards (the owner): the rim, carried out past the opening, is the shell's, with the new walls and floor, 6 in
         // all; the taper's 4 walls and bottom are kept, as the inside
@@ -424,7 +424,7 @@ public class TaperHollowTests
             var shell = shelled.Value;
             Assert.Equal(6, shell.FacesMadeBy(shell).Value.Count);
             Assert.Equal(5, shell.FacesMadeBy(part).Value.Count);
-            Assert.Contains(shell.FacesMadeBy(shell).Value, f => f.GeomType == GeometryKind.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
+            Assert.Contains(shell.FacesMadeBy(shell).Value, f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
         }
     }
 

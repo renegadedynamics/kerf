@@ -36,7 +36,7 @@ public class TaperRoundedTests
 
     // A round's face: a cone from the vertex, bounded by its two rulings and its arc at the far end (its apex's edge is
     // degenerate, which a face's edges leave out)
-    private static List<Face> Rounds(Part part) => [.. part.Faces().Where(f => f.GeomType == GeometryKind.Cone && f.Edges().Count == 3)];
+    private static List<Face> Rounds(Part part) => [.. part.Faces().Where(f => f.GeometryKind == GeometryKind.Cone && f.Edges().Count == 3)];
 
     // ---- References ----
 
@@ -210,7 +210,7 @@ public class TaperRoundedTests
         double most = 0;
         foreach (var side in part.Faces())
         {
-            if (side.GeomType == GeometryKind.Plane && Math.Abs(side.NormalAt(0.5, 0.5).Normalized().Dot(up)) > 1 - 1e-12)
+            if (side.GeometryKind == GeometryKind.Plane && Math.Abs(side.NormalAt(0.5, 0.5).Normalized().Dot(up)) > 1 - 1e-12)
                 continue;
             for (int j = 1; j < 7; j++)
                 for (int i = 0; i <= 40; i++)
@@ -236,7 +236,7 @@ public class TaperRoundedTests
             foreach (var edge in round.Edges())
             {
                 var other = faces.FirstOrDefault(x => !x.IsSame(round) && x.Edges().Any(e => e.IsSame(edge)));
-                if (other.IsEmpty || (other.GeomType == GeometryKind.Plane && Math.Abs(other.NormalAt(0.5, 0.5).Normalized().Dot(up)) > 1 - 1e-12))
+                if (other.IsEmpty || (other.GeometryKind == GeometryKind.Plane && Math.Abs(other.NormalAt(0.5, 0.5).Normalized().Dot(up)) > 1 - 1e-12))
                     continue;
                 for (int k = 1; k <= 5; k++)
                 {
@@ -576,7 +576,7 @@ public class TaperRoundedTests
     private static double FurthestCorner(Part part, Face profile, double far)
     {
         var boundary = Compound.Create(profile.Wires().Select(w => (Shape)w));
-        var top = part.Faces().Where(f => f.GeomType == GeometryKind.Plane).MaxBy(f => f.Center().Z);
+        var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z);
         return top.Vertices().Max(v => Math.Abs(boundary.DistanceTo(new Point3D(v.X, v.Y, 0)) - Math.Abs(far)));
     }
 
@@ -638,8 +638,8 @@ public class TaperRoundedTests
         {
             var made = part.History!.Generated(vertex);
             var round = Assert.Single(made, g => g.IsFace());
-            Assert.Equal(GeometryKind.Cone, ((Face)round).GeomType);
-            Assert.Contains(made, g => g.IsEdge() && ((Edge)g).GeomType == GeometryKind.Circle);
+            Assert.Equal(GeometryKind.Cone, ((Face)round).GeometryKind);
+            Assert.Contains(made, g => g.IsEdge() && ((Edge)g).GeometryKind == GeometryKind.Circle);
             Assert.Single(part.History!.Modified(vertex));
         }
         foreach (var edge in square.Edges())
@@ -723,7 +723,7 @@ public class TaperRoundedTests
         // apex; with the intersection join it is built exactly, and the arc join's failure says so (decision 2925)
         var y = Letter("y");
         var part = Built(y, 1, 1);
-        var top = part.Faces().Where(f => f.GeomType == GeometryKind.Plane).MaxBy(f => f.Center().Z);
+        var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z);
         var arc = Offset(part, -0.1, new ModelOffsetOptions { Openings = [top], Join = JoinKind.Arc });
         Assert.False(arc.IsSuccess);
         Assert.Contains("with the intersection join Kerf shells this taper exactly", arc.Error!.Message);
@@ -761,7 +761,7 @@ public class TaperRoundedTests
         var taper = TaperHollow.Recognise(part.Solids()[0]);
         Assert.NotNull(taper);
         Assert.Equal(4, taper!.Rounding!.At.Count);
-        var top = part.Faces().Where(f => f.GeomType == GeometryKind.Plane).MaxBy(f => f.Center().Z);
+        var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z);
         var shelled = Offset(part, -0.5, new ModelOffsetOptions { Openings = [top], Join = kind });
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);
         var a = 10 * Math.PI / 180;

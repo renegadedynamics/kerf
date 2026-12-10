@@ -97,7 +97,7 @@ public class TopologyDirectTests
     public void A_face_s_convexity_and_a_line_through_a_face()
     {
         Solid cylinder = global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape;
-        Face side = cylinder.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
+        Face side = cylinder.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
         Assert.Equal(side.Convexity, cylinder.ConvexityOf(side));
         Assert.Equal(Convexity.Convex, cylinder.ConvexityOf(side));
 

@@ -54,7 +54,7 @@ public class DistanceInsideTests
     {
         // The review's sampling found 43 points, of which OCCT's classification gave 29 their distance to the face
         Solid solid = Revolution();
-        Face side = solid.Faces().Single(f => f.GeomType == GeometryKind.Revolution);
+        Face side = solid.Faces().Single(f => f.GeometryKind == GeometryKind.Revolution);
         var points = Near(solid, side, 60, 60);
         Assert.True(points.Count >= 50, $"{points.Count} points");
         foreach (var (p, _, depth) in points)
@@ -69,7 +69,7 @@ public class DistanceInsideTests
     public void Points_just_outside_a_revolution_keep_their_distance()
     {
         Solid solid = Revolution();
-        Face side = solid.Faces().Single(f => f.GeomType == GeometryKind.Revolution);
+        Face side = solid.Faces().Single(f => f.GeometryKind == GeometryKind.Revolution);
         var points = Near(solid, side, 60, 61);
         Assert.True(points.Count >= 50, $"{points.Count} points");
         foreach (var (_, p, depth) in points)

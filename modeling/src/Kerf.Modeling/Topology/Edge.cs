@@ -58,7 +58,7 @@ public static partial class EdgeExtensions
         {
             get
             {
-                var type = self.GeomType;
+                var type = self.GeometryKind;
                 var geom = self.AsCurve();
                 switch (type)
                 {
@@ -83,7 +83,7 @@ public static partial class EdgeExtensions
         }
 
         /// <summary>Whether the edge is a line longer than 1e100: an axis made into an edge.</summary>
-        public bool IsInfinite => self.GeomType == GeometryKind.Line && self.Length > 1e100;
+        public bool IsInfinite => self.GeometryKind == GeometryKind.Line && self.Length > 1e100;
 
         // ---- Curve parameters ----
 
@@ -331,7 +331,7 @@ public static partial class EdgeExtensions
         public IReadOnlyList<double> ParametersWithTangentAngle(Angle angle)
         {
             double degrees = Numerics.FloorMod(angle.Degrees, 360);
-            if (self.GeomType == GeometryKind.Line)
+            if (self.GeometryKind == GeometryKind.Line)
                 return self.TangentAngleAt(0).Degrees == degrees ? [0] : [];
             // A curve of the tangent angle along the edge, intercepted by horizontal lines
             int periodic = self.IsClosed ? 1 : 0;   // a closed edge's end is its start
@@ -371,13 +371,13 @@ public static partial class EdgeExtensions
         /// </summary>
         public bool IsGeometricallyEqual(Edge other, double tolerance = 1e-6, int interpolationPointCount = 5)
         {
-            if (self.GeomType != other.GeomType)
+            if (self.GeometryKind != other.GeometryKind)
                 return false;
             if (!self.PositionAt(0).IsNear(other.PositionAt(0), tolerance) || !self.PositionAt(1).IsNear(other.PositionAt(1), tolerance))
                 return false;
             var ga1 = self.AsCurve();
             var ga2 = other.AsCurve();
-            switch (self.GeomType)
+            switch (self.GeometryKind)
             {
                 case GeometryKind.Line:
                     return true;   // the ends define it

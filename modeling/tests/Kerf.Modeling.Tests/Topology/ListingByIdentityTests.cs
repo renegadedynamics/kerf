@@ -158,9 +158,9 @@ public sealed class ListingByIdentityTests
         static string P(Point3D p) => string.Create(CultureInfo.InvariantCulture, $"({p.X:R},{p.Y:R},{p.Z:R})");
         var lines = new List<string>();
         foreach (var f in part.Faces())
-            lines.Add(string.Create(CultureInfo.InvariantCulture, $"F {f.GeomType} {((Shape)f).Orientation} {f.Area:R} {P(f.Bounds().Value.Center)}"));
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"F {f.GeometryKind} {((Shape)f).Orientation} {f.Area:R} {P(f.Bounds().Value.Center)}"));
         foreach (var e in part.Edges())
-            lines.Add(string.Create(CultureInfo.InvariantCulture, $"E {e.GeomType} {((Shape)e).Orientation} {e.Length:R} {P(e.Bounds().Value.Center)}"));
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"E {e.GeometryKind} {((Shape)e).Orientation} {e.Length:R} {P(e.Bounds().Value.Center)}"));
         foreach (var v in part.Vertices())
             lines.Add($"V {P(v.Center())}");
         return string.Join("\n", lines);

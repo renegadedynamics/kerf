@@ -203,7 +203,7 @@ public class SolidTests
     public void ExtrudeTaperKeepsPlanarSides()
     {
         var tapered = Operations.Extrude(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value, new Vector3D(0, 0, 5).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 5), Clean = false }).Value.Solids()[0];
-        Assert.All(tapered.Faces(), f => Assert.Equal(GeometryKind.Plane, f.GeomType));
+        Assert.All(tapered.Faces(), f => Assert.Equal(GeometryKind.Plane, f.GeometryKind));
     }
 
     [Fact]

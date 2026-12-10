@@ -442,6 +442,7 @@ among them the `…InDegreesTo` names by ANG, `Location`, `Plane` and `Axis` by 
 | Member | `Kerf.Modeling.Shape3DExtensions.MaxChamfer` | `FindMaximumChamferDistance` |
 | Member | `Kerf.Modeling.Shape3DExtensions.MaxFillet` | `FindMaximumFilletRadius` |
 | Member | `Kerf.Modeling.ShapeExtensions.Entities` | `SubShapesOfType` |
+| Member | `Kerf.Modeling.ShapeExtensions.GeomType` | `GeometryKind` |
 | Member | `Kerf.Modeling.ShapeExtensions.GetTopLevelShapes` | `TopLevelShapes` |
 | Member | `Kerf.Modeling.ShapeExtensions.OrientedBoundingBox` | `OrientedBounds` |
 | Member | `Kerf.Modeling.ShapeExtensions.SameAs` | `IsSame` |

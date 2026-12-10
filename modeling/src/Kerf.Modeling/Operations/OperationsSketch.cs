@@ -595,7 +595,7 @@ public static partial class Operations
     // Whether a hull is straight lines whose corners all lie on one line, within the tolerance or a billionth of its size
     private static bool AlongOneLine(Wire hull)
     {
-        if (hull.Edges().Any(e => e.GeomType != GeometryKind.Line))
+        if (hull.Edges().Any(e => e.GeometryKind != GeometryKind.Line))
             return false;
         var points = hull.Vertices().Select(v => v.Point).ToList();
         var a = points[0];

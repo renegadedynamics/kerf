@@ -510,8 +510,8 @@ public static partial class Shape3DExtensions
         double most = double.PositiveInfinity;
         foreach (var face in shape.Faces())
         {
-            double? radius = face.GeomType is GeometryKind.Cylinder or GeometryKind.Sphere ? face.Radius
-                : face.GeomType == GeometryKind.Torus && face.Radii is { } radii ? radii.Minor : null;
+            double? radius = face.GeometryKind is GeometryKind.Cylinder or GeometryKind.Sphere ? face.Radius
+                : face.GeometryKind == GeometryKind.Torus && face.Radii is { } radii ? radii.Minor : null;
             if (radius is not { } r || r >= most)
                 continue;
             // Convex where its centre of curvature, a radius in from the face's middle, lies in the solid
@@ -556,7 +556,7 @@ public static partial class Shape3DExtensions
     {
         var size = Math.Max(1, target.BoxWithWarnings().Diagonal);
         foreach (var face in target.Faces())
-            if (face.GeomType == GeometryKind.Cone && face.TryGetSurface(out var surface) && surface is ConicalSurface cone
+            if (face.GeometryKind == GeometryKind.Cone && face.TryGetSurface(out var surface) && surface is ConicalSurface cone
                 && face.DistanceTo(cone.Apex) <= 1e-7 * size)
                 return true;
         return false;

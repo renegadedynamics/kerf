@@ -160,19 +160,19 @@ public class PublicMemberCheckedTests
         GeneralTransform3D along = new GeneralTransform3D().WithValue(1, 4, 5);
         ModelShape alongX = box.TransformShape(along);
         Check.Near(new Point3D(5, 0, 0), alongX.Center());
-        Assert.All(alongX.Faces(), f => Assert.Equal(GeometryKind.Plane, f.GeomType));
+        Assert.All(alongX.Faces(), f => Assert.Equal(GeometryKind.Plane, f.GeometryKind));
         Assert.Throws<InvalidOperationException>(() => box.TransformShape(doubled));
 
         // ShapeCustom_RestrictionParameters's defaults: an extrusion becomes a spline; planes and spheres stay what they are
         ModelShape extruded = (Face)global::Kerf.Construction.Sweeps.Extrude(new Spline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)]).Edge, new Vector3D(0, 0, 3)).Value.Shape;
-        Assert.Equal(GeometryKind.Extrusion, extruded.Faces()[0].GeomType);
+        Assert.Equal(GeometryKind.Extrusion, extruded.Faces()[0].GeometryKind);
         ModelShape splines = extruded.ToSplines(degree: 5, tolerance: 1e-4);
-        Assert.Equal(GeometryKind.BSpline, splines.Faces()[0].GeomType);
+        Assert.Equal(GeometryKind.BSpline, splines.Faces()[0].GeometryKind);
         Assert.Equal(extruded.Area, splines.Area, 3);
-        Assert.All(box.ToSplines().Faces(), f => Assert.Equal(GeometryKind.Plane, f.GeomType));
+        Assert.All(box.ToSplines().Faces(), f => Assert.Equal(GeometryKind.Plane, f.GeometryKind));
         // A sphere stays one, and its edges are made to fit it (decision 1817; native's aren't, and it's invalid)
         ModelShape approximated = new Sphere(2).ToSplines();
-        Assert.All(approximated.Faces(), f => Assert.Equal(GeometryKind.Sphere, f.GeomType));
+        Assert.All(approximated.Faces(), f => Assert.Equal(GeometryKind.Sphere, f.GeometryKind));
         Assert.Equal(new Sphere(2).Volume, ((Part)approximated).Volume, 1);
     }
 

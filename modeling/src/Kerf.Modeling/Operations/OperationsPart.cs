@@ -32,11 +32,11 @@ public static partial class Operations
             throw foreign;
 
         GeometryKind[] validGeomTypes = [GeometryKind.Plane, GeometryKind.Cylinder, GeometryKind.Cone];
-        var unsupported = faceList.Where(f => !validGeomTypes.Contains(f.GeomType)).ToList();
+        var unsupported = faceList.Where(f => !validGeomTypes.Contains(f.GeometryKind)).ToList();
         // A face of another kind is the selection's failure, as one the kernel can't draft is, naming the faces (Swarf's request 14)
         if (unsupported.Count > 0)
         {
-            var kinds = string.Join(", ", unsupported.Select(f => f.GeomType.ToString()).Distinct());
+            var kinds = string.Join(", ", unsupported.Select(f => f.GeometryKind.ToString()).Distinct());
             throw Failures.Expected(ModelingDiagnostics.DraftFailed,
                                     faceList.Count == 1 ? $"The face to draft is a {kinds}: a draft takes planes, cylinders and cones only."
                                     : $"{unsupported.Count} of the {faceList.Count} faces to draft {(unsupported.Count == 1 ? "is" : "are")} of a kind a draft doesn't take ({kinds}): it takes planes, cylinders and cones only.",

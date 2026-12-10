@@ -11,7 +11,7 @@ using Kerf.Modeling;
 
 public class ShellRefereeTests
 {
-    private static Face Top(Shape shape) => shape.Faces().Where(f => f.GeomType == GeometryKind.Plane).MaxBy(f => f.Center().Z);
+    private static Face Top(Shape shape) => shape.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z);
 
     [Theory]
     [InlineData(JoinKind.Arc)]
@@ -93,7 +93,7 @@ public class ShellRefereeTests
         var part = Extrude([h], 1, new ModelExtrudeOptions { Taper = Angle.FromDegrees(1) }).Value;
         var up = h.NormalAt().Normalized();
         var origin = h.OuterWire().Value.Edges()[0].PositionAt(0);
-        var top = part.Faces().Where(f => f.GeomType == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - 1) < 1e-6).ToList();
+        var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs((f.Center() - origin).Dot(up) - 1) < 1e-6).ToList();
         var shelled = Offset(part, -0.1, new ModelOffsetOptions { Openings = [.. top], Join = JoinKind.Arc });
         Assert.False(shelled.IsSuccess);
         Assert.Equal(ModelingDiagnostics.OffsetFailed, shelled.Error!.Code);

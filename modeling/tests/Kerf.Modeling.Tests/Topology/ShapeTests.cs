@@ -589,19 +589,19 @@ public class ShapeTests
         Assert.Single(vertices2);
         Assert.Single(edges2);
         Check.AlmostEqual(new Point3D(5, 0, 0), vertices2[0].Point, 5);
-        Assert.Equal(GeometryKind.Circle, edges2[0].GeomType);
+        Assert.Equal(GeometryKind.Circle, edges2[0].GeometryKind);
         Check.AlmostEqual(5, edges2[0].Radius!.Value, 5);
 
         var (_, edges4) = cylinder2.OcpSection(cylinder);
         Assert.True(edges4.Count >= 2);
-        Assert.All(edges4, e => Assert.Equal(GeometryKind.Ellipse, e.GeomType));
+        Assert.All(edges4, e => Assert.Equal(GeometryKind.Ellipse, e.GeometryKind));
 
         var cylinder3 = Objects.Cylinder(5, 20).SingleSolid();
         var cylinder4 = Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(90), Angle.FromDegrees(0)) * cylinder3;
 
         var (_, edges5) = cylinder3.OcpSection(cylinder4);
         Assert.True(edges5.Count >= 2);
-        Assert.All(edges5, e => Assert.Equal(GeometryKind.Ellipse, e.GeomType));
+        Assert.All(edges5, e => Assert.Equal(GeometryKind.Ellipse, e.GeometryKind));
     }
 
     [Fact]
@@ -612,7 +612,7 @@ public class ShapeTests
         Assert.Throws<InvalidOperationException>(() => Check.LocationOf(empty));
         Assert.Throws<InvalidOperationException>(() => empty.Position);
         Assert.False(empty.IsManifold);
-        Assert.Throws<InvalidOperationException>(() => empty.GeomType);
+        Assert.Throws<InvalidOperationException>(() => empty.GeometryKind);
         Check.Same(empty, empty.Fix());
         Assert.Equal(default(Solid).GetHashCode(), empty.GetHashCode());
         // The kernel's null shapes are the same and equal (the layer's old empty shapes weren't)

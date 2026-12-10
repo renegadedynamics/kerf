@@ -138,9 +138,9 @@ public class TaperRuledTests
         Ruled(TaperProfiles.HalfDisc(), length, -60, 1e-12);
         var part = Tapered(TaperProfiles.HalfDisc(), length, -60).Value;
         Assert.Equal(4, part.Faces().Count);
-        Assert.Contains(part.Faces(), f => f.GeomType == GeometryKind.Cone);
+        Assert.Contains(part.Faces(), f => f.GeometryKind == GeometryKind.Cone);
         // The line's plane and the two caps
-        Assert.Equal(3, part.Faces().Count(f => f.GeomType == GeometryKind.Plane));
+        Assert.Equal(3, part.Faces().Count(f => f.GeometryKind == GeometryKind.Plane));
     }
 
     // ---- Adversarial cases ----
@@ -297,7 +297,7 @@ public class TaperRuledTests
         };
         var part = Tapered(face, length, taper, direction).Value;
         var height = (direction ?? new Vector3D(0, 0, length)).Z;
-        var top = part.Faces().Where(f => f.GeomType == GeometryKind.Plane && Math.Abs(f.Center().Z - height) < 1e-6).ToList();
+        var top = part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - height) < 1e-6).ToList();
         Assert.Single(top);
         var shelled = Offset(part, -0.05, new ModelOffsetOptions { Openings = [.. top] });
         Assert.True(shelled.IsSuccess, shelled.Error?.Message);

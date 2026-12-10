@@ -21,7 +21,7 @@ public class HistoryCostTests
         {
             double x = -20 + 20 * i;
             p -= Placement.Translation(x, 0, 0) * new Cylinder(2, 12);
-            var rim = p.Edges().Where(e => e.GeomType == GeometryKind.Circle && Near(e.Center().Z, 5) && Math.Abs(e.Center().X - x) < 2.5).ToList();
+            var rim = p.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && Near(e.Center().Z, 5) && Math.Abs(e.Center().X - x) < 2.5).ToList();
             p = Ops.Fillet(p, rim, 0.5).Value;
         }
         return p;
@@ -72,7 +72,7 @@ public class HistoryCostTests
         Assert.True(traced.IsSuccess, traced.Error?.Message);
         Assert.True(Assert.Single(traced.Value).IsSame(plate.Faces().Single(f => Near(f.Center().Z, 5))));
         // And each of the plate's top edges, rebuilt by none of the steps, is itself
-        foreach (var edge in final.Edges().Where(e => e.GeomType == GeometryKind.Line && Near(e.Center().Z, 5)))
+        foreach (var edge in final.Edges().Where(e => e.GeometryKind == GeometryKind.Line && Near(e.Center().Z, 5)))
             Assert.True(Assert.Single(final.Trace(edge, plate).Value).IsSame(edge));
     }
 
@@ -98,7 +98,7 @@ public class HistoryCostTests
         for (int k = 1; k < holes.Count; k++)
             tool += holes[k];
         p -= tool;
-        var rims = p.Edges().Where(e => e.GeomType == GeometryKind.Circle && Near(e.Center().Z, 5)).ToList();
+        var rims = p.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && Near(e.Center().Z, 5)).ToList();
         return (p, Ops.Fillet(p, rims, 0.5).Value);
     }
 

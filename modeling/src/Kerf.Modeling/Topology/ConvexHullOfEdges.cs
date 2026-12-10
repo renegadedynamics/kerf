@@ -49,7 +49,7 @@ internal static class ConvexHullOfEdges
         {
             var curve = edge.AsCurve();
             var range = curve.Range;
-            bool line = edge.GeomType == GeometryKind.Line;
+            bool line = edge.GeometryKind == GeometryKind.Line;
             double deflection = Math.Max(tolerance * edge.Length, Tolerances.Linear);
             List<double> parameters;
             if (line)

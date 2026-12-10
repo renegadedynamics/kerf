@@ -60,7 +60,7 @@ public class HistoryRecordsTests
         // (the owner's ruling, decision 2758)
         Assert.Equal(23, shell.Faces().Count);
         Assert.Equal(5 + 8 + 4 + 1, shell.Faces(Select.New).Value.Count);
-        Assert.DoesNotContain(shell.Faces(Select.New).Value, f => Inner(f) && f.GeomType == GeometryKind.Plane && !Near(f.Center().Z, 10));
+        Assert.DoesNotContain(shell.Faces(Select.New).Value, f => Inner(f) && f.GeometryKind == GeometryKind.Plane && !Near(f.Center().Z, 10));
     }
 
     [Fact]
@@ -132,12 +132,12 @@ public class HistoryRecordsTests
         var box = new Box(20, 20, 20);
         var side = box.Faces().Single(f => Near(f.Center().X, 10));
         var outwards = Ops.Offset(box, 2, new ModelOffsetOptions { Openings = [side] }).Value;
-        var band = Assert.Single(outwards.Faces(), f => f.GeomType == GeometryKind.Plane && Near(f.Center().X, 10));
+        var band = Assert.Single(outwards.Faces(), f => f.GeometryKind == GeometryKind.Plane && Near(f.Center().X, 10));
         Assert.Contains(outwards.FacesMadeBy(outwards).Value, f => f.IsSame(band));
         Assert.DoesNotContain(outwards.FacesMadeBy(box).Value, f => f.IsSame(band));
         Assert.Contains(outwards.FacesDerivedFrom([side], box, directly: true).Value, f => f.IsSame(band));
         var inwards = Ops.Offset(box, -2, new ModelOffsetOptions { Openings = [side] }).Value;
-        var inBand = Assert.Single(inwards.Faces(), f => f.GeomType == GeometryKind.Plane && Near(f.Center().X, 10));
+        var inBand = Assert.Single(inwards.Faces(), f => f.GeometryKind == GeometryKind.Plane && Near(f.Center().X, 10));
         Assert.Contains(inwards.FacesMadeBy(box).Value, f => f.IsSame(inBand));
         Assert.DoesNotContain(inwards.FacesDerivedFrom([side], box).Value, f => f.IsSame(inBand));
     }
@@ -147,11 +147,11 @@ public class HistoryRecordsTests
     {
         var (box, shell) = Shelled();
         // The four upright inside corners, rounded
-        var corners = shell.Edges().Where(e => Inner(e) && e.GeomType == GeometryKind.Line && Near(Math.Abs(e.Center().X), 8) && Near(Math.Abs(e.Center().Y), 8));
+        var corners = shell.Edges().Where(e => Inner(e) && e.GeometryKind == GeometryKind.Line && Near(Math.Abs(e.Center().X), 8) && Near(Math.Abs(e.Center().Y), 8));
         Assert.Equal(4, corners.Count);
         var rounded = Ops.Fillet(shell, corners, 1).Value;
         Assert.Equal(4, rounded.Faces(Select.New).Value.Count);
-        Assert.All(rounded.Faces(Select.New).Value, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
+        Assert.All(rounded.Faces(Select.New).Value, f => Assert.Equal(GeometryKind.Cylinder, f.GeometryKind));
         Assert.Equal(4, rounded.FacesMadeBy(rounded).Value.Count);
         // The box's outer walls and rim; the shell's inner walls and floor, trimmed by the rounds
         Assert.Equal(6, rounded.FacesMadeBy(box).Value.Count);
@@ -250,26 +250,26 @@ public class HistoryRecordsTests
         // record stands. By hand: of 3 faces the floor is new; of 3 edges (the bottom's rim, the floor's, and the piece of
         // the side's seam between them) the floor's rim is new; of 2 vertices, the one where the seam's piece meets it
         var cylinder = new Cylinder(10, 20);
-        var top = cylinder.Faces().Where(f => f.GeomType == GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
-        var side = cylinder.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
-        var bottomZ = cylinder.Faces().Where(f => f.GeomType == GeometryKind.Plane).Min(f => f.Center().Z);
+        var top = cylinder.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
+        var side = cylinder.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder);
+        var bottomZ = cylinder.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).Min(f => f.Center().Z);
         var shell = (Part)Ops.Offset(cylinder, -2, new ModelOffsetOptions { Openings = [top, side] }).Value;
         Assert.NotNull(shell.History);
         Assert.Equal(3, shell.Faces().Count);
         var floor = Assert.Single(shell.Faces(Select.New).Value);
-        Assert.Equal(GeometryKind.Plane, floor.GeomType);
+        Assert.Equal(GeometryKind.Plane, floor.GeometryKind);
         Assert.Equal(bottomZ + 2, floor.Center().Z, 6);
         Assert.Equal(3, shell.Edges().Count);
         var rim = Assert.Single(shell.Edges(Select.New).Value);
         Assert.Equal(bottomZ + 2, rim.Center().Z, 6);
-        Assert.Equal(GeometryKind.Circle, rim.GeomType);
+        Assert.Equal(GeometryKind.Circle, rim.GeometryKind);
         Assert.Equal(2, shell.Vertices().Count);
         Assert.Equal(bottomZ + 2, Assert.Single(shell.Vertices(Select.New).Value).Center().Z, 6);
         // The side's band is the side, trimmed: the cylinder's
-        Assert.Contains(shell.FacesMadeBy(cylinder).Value, f => f.GeomType == GeometryKind.Cylinder);
+        Assert.Contains(shell.FacesMadeBy(cylinder).Value, f => f.GeometryKind == GeometryKind.Cylinder);
         // Even with the floor named nowhere (the bottom's "generated" taken out of the record), it isn't taken for a piece of
         // the side its rim lies on: a point inside it is off the side
-        var bottom = cylinder.Faces().Where(f => f.GeomType == GeometryKind.Plane).MinBy(f => f.Center().Z)!;
+        var bottom = cylinder.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MinBy(f => f.Center().Z)!;
         var record = shell.History!;
         var without = ModelHistory.FromHistory(
             ShapeHistory.Create(record.ToHistory().Entries.Where(entry => !(entry.Initial.IsSame(bottom) && entry.Kind == ShapeHistoryKind.Generated))),
@@ -393,7 +393,7 @@ public class HistoryRecordsTests
         // The hole's wall is the cut's
         var own = drilled.FacesMadeBy(drilled).Value;
         Assert.Single(own);
-        Assert.Equal(GeometryKind.Cylinder, own[0].GeomType);
+        Assert.Equal(GeometryKind.Cylinder, own[0].GeometryKind);
         Assert.Single(drilled.Faces(Select.Last).Value);
     }
 

@@ -460,7 +460,7 @@ public class EllipseTests
             .Angle("ang", "ref", "e", Angle.FromDegrees(30)).MajorRadius("a", "e", 10).MinorRadius("b", "e", 4);
         var s = Solved(sketch);
         var edge = s.Edge("e");
-        Assert.Equal(GeometryKind.Ellipse, edge.GeomType);
+        Assert.Equal(GeometryKind.Ellipse, edge.GeometryKind);
         Near(0, edge.PositionAt(0).X - (20 + 8.660254037844387), 1e-9);
         var face = Operations.FillOutline([edge]).Value;
         Near(125.66370614359172, face.Area, 1e-9);
@@ -474,7 +474,7 @@ public class EllipseTests
         var sketch = new ConstrainedSketch().EllipseArc("ea", new(0, 0), new(10, 0), 4, new(10, 0), new(-10, 0)).Fix("fe", "ea")
             .Line("d", new(-10.2, 0.1), new(9.8, -0.2)).Coincident("c1", "ea.end", "d.start").Coincident("c2", "d.end", "ea.start");
         var s = Solved(sketch);
-        Assert.Equal(GeometryKind.Ellipse, s.Edge("ea").GeomType);
+        Assert.Equal(GeometryKind.Ellipse, s.Edge("ea").GeometryKind);
         var face = Operations.FillOutline(s.Edges().Select(e => (Shape)e.Edge)).Value;
         Near(62.83185307179586, face.Area, 1e-9);
         Near(314.1592653589793, Operations.Extrude(face, 5).Value.Volume, 1e-6);

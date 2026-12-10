@@ -638,6 +638,7 @@ type	Kerf.Modeling.Selector.OfGeomType	Kerf.Modeling.Selector.OfGeometryKind	[N2
 member	Kerf.Modeling.Selector.OfGeomType.GeomType	GeometryKind	[N2,V10]
 type	Kerf.Modeling.Selector.NotOfGeomType	Kerf.Modeling.Selector.NotOfGeometryKind	[N2,V10]
 member	Kerf.Modeling.Selector.NotOfGeomType.GeomType	GeometryKind	[N2,V10]
+member	Kerf.Modeling.ShapeExtensions.GeomType	GeometryKind	[N2,V10] the shape's property, missed at first and renamed at the release (decision 3144)
 parameter	Kerf.Modeling.ShapeSelection.Where(geomType)	geometryKind	[N2]
 parameter	Kerf.Modeling.ShapeSelection.WhereNot(geomType)	geometryKind	[N2]
 member	Kerf.Modeling.EdgeMesh.Type	Kind	[V10] as the kernel's FaceMesh.Kind

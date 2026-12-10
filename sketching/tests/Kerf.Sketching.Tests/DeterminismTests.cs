@@ -119,12 +119,12 @@ public class DeterminismTests
     {
         var plate = ProjectionTests.Plate();
         Edge Side(double x0, double y0, double x1, double y1) => plate.Edges().Single(e =>
-            e.GeomType == GeometryKind.Line && Math.Abs(e.StartPoint().Z - 10) < 1e-9 && Math.Abs(e.EndPoint().Z - 10) < 1e-9
+            e.GeometryKind == GeometryKind.Line && Math.Abs(e.StartPoint().Z - 10) < 1e-9 && Math.Abs(e.EndPoint().Z - 10) < 1e-9
             && Math.Abs(Math.Min(e.StartPoint().X, e.EndPoint().X) - x0) < 1e-9 && Math.Abs(Math.Max(e.StartPoint().X, e.EndPoint().X) - x1) < 1e-9
             && Math.Abs(Math.Min(e.StartPoint().Y, e.EndPoint().Y) - y0) < 1e-9 && Math.Abs(Math.Max(e.StartPoint().Y, e.EndPoint().Y) - y1) < 1e-9);
         return Profile(new ConstrainedSketch(Frame3D.XY.Offset(10))
             .Project("back", Side(0, 30, 40, 30)).Project("right", Side(40, 0, 40, 30))
-            .Project("hole", plate.Edges().Single(e => e.GeomType == GeometryKind.Circle && Math.Abs(e.ArcCenter!.Value.Z) < 1e-9)));
+            .Project("hole", plate.Edges().Single(e => e.GeometryKind == GeometryKind.Circle && Math.Abs(e.ArcCenter!.Value.Z) < 1e-9)));
     }
 
     /// <summary>The tab and ring of <see cref="ProjectedSketch"/>, on its references "back", "right" and "hole".</summary>

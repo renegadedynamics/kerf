@@ -84,7 +84,7 @@ internal static class TaperHollow
         var faces = solid.Faces();
         if (faces.Count < 3)
             return null;
-        var planes = faces.Where(f => f.GeomType == GeometryKind.Plane).ToList();
+        var planes = faces.Where(f => f.GeometryKind == GeometryKind.Plane).ToList();
         if (planes.Count < 2)
             return null;
         var normals = planes.Select(f => f.NormalAt().Normalized()).ToList();
@@ -166,7 +166,7 @@ internal static class TaperHollow
         }
         // The slope read exactly where a side is a plane or a cone (a free-form side's is its far curve's fit, 1e-7 over
         // the height): the shell's other side is off by the slope's error times the height
-        var exact = walls.FirstOrDefault(w => w.GeomType is GeometryKind.Plane or GeometryKind.Cone);
+        var exact = walls.FirstOrDefault(w => w.GeometryKind is GeometryKind.Plane or GeometryKind.Cone);
         if (!exact.IsEmpty)
             sine = Math.Sign(sine) * Math.Abs(exact.NormalAt(0.5, 0.5).Normalized().Dot(up));
         else
@@ -196,7 +196,7 @@ internal static class TaperHollow
         var apexes = new List<Point3D>();
         // (a round's face is its two rulings from the apex and its arc at the far end, its apex's edge degenerate, so three
         // edges and three vertices; an arc's cone has four edges, and a whole circle's two vertices and a seam)
-        foreach (var wall in walls.Where(w => w.GeomType == GeometryKind.Cone && w.Edges().Count == 3 && w.Vertices().Count == 3))
+        foreach (var wall in walls.Where(w => w.GeometryKind == GeometryKind.Cone && w.Edges().Count == 3 && w.Vertices().Count == 3))
             foreach (var apex in wall.Vertices())
                 if (vertices.Any(v => v.Point.DistanceTo(apex.Point) <= SameWithin * size))
                     apexes.Add(apex.Point);
@@ -214,7 +214,7 @@ internal static class TaperHollow
     {
         var size = Math.Max(1, solid.BoxWithWarnings().Diagonal);
         var within = SameWithin * size;
-        bool IsCap(Face f) => f.GeomType == GeometryKind.Plane && Math.Abs(f.NormalAt().Normalized().Dot(taper.Up)) > 1 - 1e-12;
+        bool IsCap(Face f) => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.NormalAt().Normalized().Dot(taper.Up)) > 1 - 1e-12;
         var ourWalls = solid.Faces().Where(f => !f.IsSame(taper.Near) && !f.IsSame(taper.Far)).ToList();
         var theirFaces = longer.Faces();
         var theirWalls = theirFaces.Where(f => !IsCap(f)).ToList();
@@ -231,7 +231,7 @@ internal static class TaperHollow
             var points = Points(wall);
             var match = -1;
             for (int k = 0; k < theirWalls.Count && match < 0; k++)
-                if (!used[k] && theirWalls[k].GeomType == wall.GeomType && points.All(p => theirWalls[k].DistanceTo(p) <= within))
+                if (!used[k] && theirWalls[k].GeometryKind == wall.GeometryKind && points.All(p => theirWalls[k].DistanceTo(p) <= within))
                     match = k;
             if (match < 0)
                 return false;
@@ -277,7 +277,7 @@ internal static class TaperHollow
             var (area, centre) = (face.Area, face.Center());
             var match = -1;
             for (int k = 0; k < theirs.Count && match < 0; k++)
-                if (theirs[k].GeomType == face.GeomType && Math.Abs(areas[k] - area) <= 3 * TopoUtil.Measured.Tolerance * Math.Max(1, area)
+                if (theirs[k].GeometryKind == face.GeometryKind && Math.Abs(areas[k] - area) <= 3 * TopoUtil.Measured.Tolerance * Math.Max(1, area)
                     && (centres[k] - centre).Magnitude <= 1e-6 * size)
                     match = k;
             if (match < 0)
@@ -338,7 +338,7 @@ internal static class TaperHollow
     private static Shape Sides(Solid wire, Vector3D up) => TopoUtil.MakeCompound(SideFaces(wire, up).Select(f => (Shape)f));
 
     private static List<Face> SideFaces(Solid wire, Vector3D up) =>
-        [.. wire.Faces().Where(f => !(f.GeomType == GeometryKind.Plane && Math.Abs(f.NormalAt().Normalized().Dot(up)) > 1 - 1e-9))];
+        [.. wire.Faces().Where(f => !(f.GeometryKind == GeometryKind.Plane && Math.Abs(f.NormalAt().Normalized().Dot(up)) > 1 - 1e-9))];
 
     /// <summary>
     /// The height along <paramref name="up"/> of the lowest point where a side of the one set meets a side of the other,
@@ -533,7 +533,7 @@ internal static class TaperHollow
                 // A corner the taper rounds is smooth in the solid, its sides tangent to its cone (decision 2923)
                 if (taper.Rounding is { } rounded && rounded.At.Any(p => p.DistanceTo(a[^1]) <= SameWithin * Math.Max(1, taper.Profile.BoxWithWarnings().Diagonal)))
                     continue;
-                var straight = edges[k].GeomType == GeometryKind.Line && edges[(k + 1) % edges.Count].GeomType == GeometryKind.Line;
+                var straight = edges[k].GeometryKind == GeometryKind.Line && edges[(k + 1) % edges.Count].GeometryKind == GeometryKind.Line;
                 found.Add(new Concave(a[^1], (1.0 * side) * ta.Cross(up), (1.0 * side) * tb.Cross(up), straight));
             }
         }

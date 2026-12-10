@@ -59,7 +59,7 @@ public class EdgeWireSmokeTests
         Check.AlmostEqual(new Point3D(3, 4, 0), line.EndPoint());
         Check.AlmostEqual(new Point3D(1.5, 2, 0), line.PositionAt(0.5));
         Check.AlmostEqual(new Vector3D(3, 4, 0).Normalized(), line.TangentAt(0.2));
-        Assert.Equal(GeometryKind.Line, line.GeomType);
+        Assert.Equal(GeometryKind.Line, line.GeometryKind);
         Assert.Equal(2, line.Vertices().Count);
         Check.AlmostEqual(0.25, line.ParameterAtPoint(new Point3D(0.75, 1, 0)));
     }
@@ -119,7 +119,7 @@ public class EdgeWireSmokeTests
     public void SplineThroughPointsAndTrim()
     {
         var spline = new Spline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)]).Edge;
-        Assert.Equal(GeometryKind.BSpline, spline.GeomType);
+        Assert.Equal(GeometryKind.BSpline, spline.GeometryKind);
         Check.AlmostEqual(new Point3D(1, 1, 0), spline.PositionAt(spline.ParameterAtPoint(new Point3D(1, 1, 0))), 6);
         var half = spline.Trim(0, 0.5);
         Check.AlmostEqual(spline.Length / 2, half.Length, 6);

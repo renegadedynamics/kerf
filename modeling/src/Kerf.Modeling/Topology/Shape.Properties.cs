@@ -28,7 +28,7 @@ public static partial class ShapeExtensions
 
         /// <summary>The type of the underlying curve (of an edge) or surface (of a face); <see cref="GeometryKind.Other"/> for other shapes.</summary>
         /// <exception cref="InvalidOperationException">The shape is empty.</exception>
-        public GeometryKind GeomType
+        public GeometryKind GeometryKind
         {
             get
             {

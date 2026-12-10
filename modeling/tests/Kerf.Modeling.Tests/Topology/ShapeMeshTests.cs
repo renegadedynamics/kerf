@@ -39,7 +39,7 @@ public class ShapeMeshTests
         {
             // Every node of face i lies on face i
             var face = faces[i];
-            Assert.Equal(face.GeomType, mesh.Faces[i].Kind);
+            Assert.Equal(face.GeometryKind, mesh.Faces[i].Kind);
             for (int n = 0; n < mesh.Faces[i].NodeCount; n += 7)
                 Assert.True(face.DistanceTo(Node(mesh.Faces[i].NodePositions, n)) < 1e-3, $"face {i} node {n}");
         }
@@ -49,7 +49,7 @@ public class ShapeMeshTests
         {
             // Polylines run the way their edges do
             var points = mesh.Edges[i];
-            Assert.Equal(edges[i].GeomType, points.Kind);
+            Assert.Equal(edges[i].GeometryKind, points.Kind);
             Check.AlmostEqual(edges[i].StartPoint(), Node(points.Positions, 0), 4);
             Check.AlmostEqual(edges[i].EndPoint(), Node(points.Positions, points.PointCount - 1), 4);
         }

@@ -17,7 +17,7 @@ public class FilletVolumeCheckTests
         global::Kerf.Topology.Shape box = new Box(200, 200, 10).Shape;
         var uprights = new Part(box).Edges().Where(e => Math.Abs(e.PositionAt(0).Z - e.PositionAt(1).Z) > 1).Select(e => (global::Kerf.Topology.Edge)e).ToList();
         global::Kerf.Topology.Shape plate = box.Fillet(uprights, 2).Value.Shape;
-        var arc = new Part(plate).Edges().First(e => e.GeomType == GeometryKind.Circle && e.PositionAt(0.5).Z > 4.9);
+        var arc = new Part(plate).Edges().First(e => e.GeometryKind == GeometryKind.Circle && e.PositionAt(0.5).Z > 4.9);
         return (plate, (global::Kerf.Topology.Edge)arc);
     }
 
