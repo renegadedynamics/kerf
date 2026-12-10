@@ -41,15 +41,12 @@ internal struct FreezeFlag
 
     public readonly bool IsFrozen => _isFrozen;
 
-    /// <summary>Freezes, calling <paramref name="onFreezing"/> first if it wasn't frozen yet.</summary>
-    public void Freeze(Action onFreezing)
-    {
-        if (!_isFrozen)
-        {
-            onFreezing();
-            _isFrozen = true;
-        }
-    }
+    /// <summary>
+    /// Marks the object frozen. Its owner tests <see cref="IsFrozen"/> and calls its own freezing hook first, as
+    /// <see cref="Transient.Freeze"/> does: taking the hook as a delegate built one on every call, frozen or not, and
+    /// geometry is frozen again at every attach (decision 68001).
+    /// </summary>
+    public void MarkFrozen() => _isFrozen = true;
 
     public readonly void CheckMutable(Type type)
     {

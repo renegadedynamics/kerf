@@ -42,7 +42,14 @@ public abstract class Geometry3D : ITransient
     internal bool IsFrozen => _freeze.IsFrozen;
 
     /// <summary>Makes the object unchangeable from now on. Idempotent and thread-safe.</summary>
-    internal void Freeze() => _freeze.Freeze(OnFreezing);
+    internal void Freeze()
+    {
+        if (!_freeze.IsFrozen)
+        {
+            OnFreezing();
+            _freeze.MarkFrozen();
+        }
+    }
 
     /// <summary>Called on the object as it's frozen, if it wasn't yet, perhaps by several threads: any change has to leave it reading the same.</summary>
     private protected virtual void OnFreezing()

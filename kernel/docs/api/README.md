@@ -86,8 +86,9 @@ Measured with the tool (its last report lines):
   `TColgp_Array1OfPnt`, every Geom class derives from `Standard_Transient`. C# rejects a public member whose signature
   names an internal type, so **10E renames and moves, but can't make the engine internal.** Each area's engine types
   become internal at the end of its 10L step, once its public types no longer expose them.
-  `Standard_Transient` stays public as `Kerf.Engine.Foundation.Transient`, with no public members, because the public
-  Geom classes derive from it (question 55).
+  `Standard_Transient` stayed public as `Kerf.Engine.Foundation.Transient`, with no public members, because the public
+  Geom classes derived from it (question 55), until unit R1 made it internal (decision 55004): the public geometry's
+  two roots, `Geometry2D` and `Geometry3D`, derive from `object` and implement the internal `ITransient`.
 - **479 engine types are used from another kernel assembly** (202 of Foundation's, 232 of ModelingData's, 45 of
   ModelingAlgorithms'): the intersection walkers use Foundation's maths, the Booleans ModelingData's adaptors. That is
   not "a small `Engine` surface". The kernel's four assemblies should keep `InternalsVisibleTo` among themselves, as one
@@ -394,6 +395,11 @@ Bento's 3D models extension uses only the modelling layer. What it needs from th
 55. **`Standard_Transient` stays public** as `Kerf.Engine.Foundation.Transient`, with no public members, because the
     public Geom classes derive from it and the engine's handles (`Transfer`, the BRep representations) need the common
     base. Alternatively 10L re-bases the Geom classes on a new public `GeometryBase`, a larger change. Accept it?
+    **Answered (the owner, December 2026; decisions 55004 and 68001):** the alternative, without the common base.
+    `Transient` is internal; the geometry keeps its two public roots, `Geometry2D` and `Geometry3D`, each deriving
+    from `object`, and the engine's common base is the internal interface `ITransient`. No public `GeometryBase` above
+    them: nothing public handles 2D and 3D geometry together, and a base class can be added later without breaking
+    anyone, but not removed.
 56. **Kernel and modelling names.** The kernel's `Shape`, `Vertex`, `Edge`, `Wire`, `Face`, `Shell`, `Solid` and
     `Compound` (from TopoDS) share their names with build123d.NET's classes, so a file importing both namespaces is
     ambiguous. Proposed: the kernel keeps the names, and 10M has the modelling layer use the kernel's shapes directly,
@@ -547,7 +553,7 @@ Where the implementation departs from measurement.md, healing.md, meshing.md and
 **Became internal:** see decision 1538 (the engine of these areas, but for the types the modelling layer's public
 API or another area's public engine types still show). **10L5** (decision 1563) took the engine's public types from
 1,345 to 184 across the four assemblies: 158 are shown by the modelling layer's public API (10M's), 25 by the
-WebAssembly sample, and `Transient` by NCollection (10J's); none by a test, Draw-lite or the kernel's public API. **10P1** made them all internal but `Transient`, the base of the public geometry; `PublicSurfaceTests` hold it there.
+WebAssembly sample, and `Transient` by NCollection (10J's); none by a test, Draw-lite or the kernel's public API. **10P1** made them all internal but `Transient`, then the base of the public geometry. **R1** (decision 55004) made `Transient` internal too: no engine type is public, and `PublicSurfaceTests` hold it there.
 
 **Left:**
 - **Done (10L5):** `BrepBuilder.UpdateFaceMesh`/`UpdateEdgeMesh` are gone (decision 1561): the post-processor
