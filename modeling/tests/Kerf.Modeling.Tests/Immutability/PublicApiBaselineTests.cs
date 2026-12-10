@@ -17,4 +17,10 @@ public class PublicApiBaselineTests
             Assemblies(), Path.Combine(ApiSurface.RepositoryRoot(), "modeling", "docs", "public-api.txt"));
         Assert.True(difference is null, difference);
     }
+
+    // No engine type is public or named by the public surface, as the kernel's PublicSurfaceTests check theirs
+    // (question 55; decisions 55004 and 68001)
+    [Fact]
+    public void No_public_signature_names_an_engine_type()
+        => Assert.Empty(ApiSurface.EngineNames(Assemblies()));
 }
