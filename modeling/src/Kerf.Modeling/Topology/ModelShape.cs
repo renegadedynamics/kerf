@@ -40,7 +40,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // Where this object's geometry has gone, rigidly, since its constructor worked out the positions it keeps (a polygon's
     // points, a slot's centre): composed by every move, locate and rigid transformation that keeps the class, so those
     // positions are read through it and stay true; null for none, so an unmoved object's positions are its own to the bit
-    // (decision 67007). Reset only where the class is given up (AsBaseKind), as a base kind keeps no positions
+    // (decision 67007). Reset by AsBaseKind, after a transformation that isn't rigid, as a base kind keeps no positions
     private Transform3D? _sinceBuilt;
 
     private protected ModelShape(Shape? shape, string label = "", Color? color = null)
@@ -269,14 +269,6 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         return curve is ModelShape model ? (IShape1D)model.Rewrapped(placed).MovedSinceBuilt(moved) : (IShape1D)TopoUtil.Typed(placed);
     }
 
-    /// <summary>This object with <paramref name="moved"/> as its transformation since it was built (null for none).</summary>
-    internal ModelShape WithSinceBuilt(Transform3D? moved)
-    {
-        var copy = (ModelShape)MemberwiseClone();
-        copy._sinceBuilt = moved;
-        return copy;
-    }
-
     /// <summary>
     /// This object moved rigidly by <paramref name="delta"/> (already applied to its shape): the transformation since it was
     /// built composed with it, so the positions it keeps follow (decision 67007). The identity changes nothing.
@@ -300,7 +292,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     /// <summary>
     /// This object as its base kind (<see cref="MakeZero"/>'s class: a Box as a Part, a Polygon as a Sketch), or itself if it
-    /// is one: for a transformation that keeps no stored position true (a scale, a general matrix, splines; decision 67006).
+    /// is one (with no transformation since built): for a transformation that keeps no stored position true (a scale, a general matrix, splines; decision 67006).
     /// Every field is kept, the shape, label, colour, history, lineage and warnings among them (<c>ModelShapeFieldsTests</c>
     /// guards that a field added later is too), but the transformation since built, as a base kind keeps no positions.
     /// </summary>
@@ -308,7 +300,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         var based = MakeZero();
         if (based.GetType() == GetType())
-            return this;
+        {
+            if (_sinceBuilt is null)
+                return this;
+            var copy = (ModelShape)MemberwiseClone();
+            copy._sinceBuilt = null;
+            return copy;
+        }
         based._shape = _shape;
         based._historyAt = _historyAt;
         based._lineage = _lineage;

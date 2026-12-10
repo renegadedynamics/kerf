@@ -587,7 +587,9 @@ internal static class ModelShapeTransforms
         if (shape is Assembly { Children.Count: > 0 } assembly)
         {
             var local = Local(assembly, transformation);
-            return Rebuilt(assembly, c => c.IsEmpty ? (toBase ? c.AsBaseKind() : c) : AppliedCore(c, local, toBase)).MovedSinceBuilt(transformation);
+            var rebuilt = Rebuilt(assembly, c => c.IsEmpty ? (toBase ? c.AsBaseKind() : c) : AppliedCore(c, local, toBase));
+            // Only a rigid transformation is composed: the field is where the geometry has gone rigidly (decision 67007)
+            return toBase ? rebuilt : rebuilt.MovedSinceBuilt(transformation);
         }
         var built = ShapeTransforms.Apply(shape.Shape, transformation);
         ModelShape result;
@@ -600,8 +602,7 @@ internal static class ModelShapeTransforms
             var record = shape.History is { } before ? ShapeTransforms.ThroughTransform(before, moved) : null;
             result = shape.ThroughStep(TopoUtil.Downcast(built.Shape), record, moved, copies: true);
         }
-        result = result.MovedSinceBuilt(transformation);
-        return toBase ? result.AsBaseKind() : result;
+        return toBase ? result.AsBaseKind() : result.MovedSinceBuilt(transformation);
     }
 
     private static ModelShape MatrixCore(ModelShape shape, GeneralTransform3D matrix, bool keepTypes)

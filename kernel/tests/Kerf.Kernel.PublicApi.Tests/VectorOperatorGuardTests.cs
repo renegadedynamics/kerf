@@ -16,15 +16,22 @@ public class VectorOperatorGuardTests
     [Fact]
     public void No_vector_or_direction_multiplies_another_by_an_operator()
     {
-        var found = VectorTypes
-            .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
-            .Where(m => m.Name is "op_Multiply" or "op_ExclusiveOr")
-            .Where(m => m.Name == "op_ExclusiveOr"
-                        || m.GetParameters() is [var a, var b] && VectorTypes.Contains(Plain(a.ParameterType)) && VectorTypes.Contains(Plain(b.ParameterType)))
-            .Select(m => $"{m.DeclaringType!.Name}.{m.Name}({string.Join(", ", m.GetParameters().Select(p => Plain(p.ParameterType).Name))})")
-            .ToList();
-        Assert.Empty(found);
+        // On the four types, and anywhere else in the kernel's assemblies: a C# 14 extension operator lives in another
+        // static class (review 1, N4); Kerf.Modeling's are guarded in its own tests
+        Assembly[] kernel = [typeof(Vector3D).Assembly, typeof(Kerf.Topology.Shape).Assembly,
+                             typeof(Kerf.Fillets.ChamferOptions).Assembly, typeof(Kerf.Exchange.StepWriteOptions).Assembly];
+        Assert.Empty(Found(kernel.Distinct().SelectMany(a => a.GetTypes())));
     }
+
+    /// <summary>The operators <c>*</c> between two of the four types and <c>^</c> on any of them, declared by <paramref name="types"/>.</summary>
+    internal static List<string> Found(IEnumerable<Type> types) =>
+        types.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(m => m.Name is "op_Multiply" or "op_ExclusiveOr")
+            .Where(m => m.GetParameters() is var ps
+                        && (m.Name == "op_ExclusiveOr" ? ps.Any(p => VectorTypes.Contains(Plain(p.ParameterType)))
+                                                       : ps is [var a, var b] && VectorTypes.Contains(Plain(a.ParameterType)) && VectorTypes.Contains(Plain(b.ParameterType))))
+            .Select(m => $"{m.DeclaringType!.FullName}.{m.Name}({string.Join(", ", m.GetParameters().Select(p => Plain(p.ParameterType).Name))})")
+            .ToList();
 
     [Fact]
     public void Scaling_by_a_number_stays_an_operator()
