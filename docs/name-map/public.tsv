@@ -1598,9 +1598,9 @@ Kerf.Geometry.CylindricalSurface.WithCylinder			member
 Kerf.Geometry.CylindricalSurface.WithRadius			member	
 Kerf.Geometry.Direction2D	gp_Dir2d		type	
 Kerf.Geometry.Direction2D.AngleTo	gp_Dir2d::Angle		member	
-Kerf.Geometry.Direction2D.Cross			member	was Kerf.Geometry.Direction2D.Crossed
+Kerf.Geometry.Direction2D.Cross			member	was Kerf.Geometry.Direction2D.Crossed; OPS-B: was operator ^ (decision 67001)
 Kerf.Geometry.Direction2D.Deconstruct			member	to fill
-Kerf.Geometry.Direction2D.Dot			member	
+Kerf.Geometry.Direction2D.Dot			member	OPS-B: was operator * of two directions (decision 67001)
 Kerf.Geometry.Direction2D.Equals			member	to fill
 Kerf.Geometry.Direction2D.GetHashCode			member	to fill
 Kerf.Geometry.Direction2D.IsNear	gp_Dir2d::IsEqual		member	NEAR: was IsEqual (decision 53001)
@@ -1621,10 +1621,10 @@ Kerf.Geometry.Direction2D.X	gp_Dir2d::X		member
 Kerf.Geometry.Direction2D.Y	gp_Dir2d::Y		member	
 Kerf.Geometry.Direction3D	gp_Dir		type	
 Kerf.Geometry.Direction3D.AngleTo	gp_Dir::Angle		member	
-Kerf.Geometry.Direction3D.Cross			member	was Kerf.Geometry.Direction3D.Crossed
+Kerf.Geometry.Direction3D.Cross			member	was Kerf.Geometry.Direction3D.Crossed; OPS-B: was operator ^ (decision 67001)
 Kerf.Geometry.Direction3D.CrossOfCross			member	was Kerf.Geometry.Direction3D.CrossCrossed
 Kerf.Geometry.Direction3D.Deconstruct			member	to fill
-Kerf.Geometry.Direction3D.Dot			member	
+Kerf.Geometry.Direction3D.Dot			member	OPS-B: was operator * of two directions (decision 67001)
 Kerf.Geometry.Direction3D.Equals			member	to fill
 Kerf.Geometry.Direction3D.GetHashCode			member	to fill
 Kerf.Geometry.Direction3D.IsNear	gp_Dir::IsEqual		member	NEAR: was IsEqual (decision 53001)
@@ -2748,12 +2748,12 @@ Kerf.Geometry.TrimmedSurface.WithTrim			member
 Kerf.Geometry.Vector2D	gp_Vec2d		type	
 Kerf.Geometry.Vector2D.Added			member	
 Kerf.Geometry.Vector2D.AngleTo	gp_Vec2d::Angle		member	
-Kerf.Geometry.Vector2D.Cross			member	was Kerf.Geometry.Vector2D.Crossed
+Kerf.Geometry.Vector2D.Cross			member	was Kerf.Geometry.Vector2D.Crossed; OPS-B: was operator ^ (decision 67001)
 Kerf.Geometry.Vector2D.CrossMagnitude			member	
 Kerf.Geometry.Vector2D.CrossMagnitudeSquared			member	was Kerf.Geometry.Vector2D.CrossSquareMagnitude
 Kerf.Geometry.Vector2D.Deconstruct			member	to fill
 Kerf.Geometry.Vector2D.Divided			member	
-Kerf.Geometry.Vector2D.Dot			member	
+Kerf.Geometry.Vector2D.Dot			member	OPS-B: was operator * of two vectors (decision 67001)
 Kerf.Geometry.Vector2D.Equals			member	to fill
 Kerf.Geometry.Vector2D.GetHashCode			member	to fill
 Kerf.Geometry.Vector2D.IsNear			member	NEAR: new, the length of the difference (decision 53001); OCCT's IsEqual is internal
@@ -3784,13 +3784,13 @@ Kerf.Modeling.ModelShapeOperations			type
 Kerf.Modeling.ModelShapeOperations.Clean		relocate	member	b123d name-map.md
 Kerf.Modeling.ModelShapeOperations.Fix		clean	member	b123d name-map.md
 Kerf.Modeling.ModelShapeOperations.Located		locate	member	b123d name-map.md
-Kerf.Modeling.ModelShapeOperations.Mirrored		fix	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Mirror
+Kerf.Modeling.ModelShapeOperations.Mirrored		fix	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Mirror; OPS-B: the plane is required; .Mirrored() was Frame3D.XY (decision 67009)
 Kerf.Modeling.ModelShapeOperations.Moved		move	member	b123d name-map.md
 Kerf.Modeling.ModelShapeOperations.Rotated		mirror	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Rotate
-Kerf.Modeling.ModelShapeOperations.Scaled		rotate	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Scale
-Kerf.Modeling.ModelShapeOperations.ToSplines		to_splines	member	b123d derived (verify)
-Kerf.Modeling.ModelShapeOperations.TransformGeometry		transform_geometry	member	b123d derived (verify)
-Kerf.Modeling.ModelShapeOperations.TransformShape		transform_shape	member	b123d derived (verify)
+Kerf.Modeling.ModelShapeOperations.Scaled		rotate	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Scale; OPS-B: one per base kind, returning Part, Sketch, Curve or Assembly (ModelShape on a ModelShape), no longer the class (decision 67006)
+Kerf.Modeling.ModelShapeOperations.ToSplines		to_splines	member	b123d derived (verify); OPS-B: one per base kind, returning Part, Sketch, Curve or Assembly (ModelShape on a ModelShape), no longer the class (decision 67006)
+Kerf.Modeling.ModelShapeOperations.TransformGeometry		transform_geometry	member	b123d derived (verify); OPS-B: one per base kind, returning Part, Sketch, Curve or Assembly (ModelShape on a ModelShape), no longer the class (decision 67006)
+Kerf.Modeling.ModelShapeOperations.TransformShape		transform_shape	member	b123d derived (verify); OPS-B: one per base kind, returning Part, Sketch, Curve or Assembly (ModelShape on a ModelShape), no longer the class (decision 67006)
 Kerf.Modeling.ModelShapeOperations.Translated		scale	member	b123d name-map.md; was Kerf.Modeling.ModelShapeOperations.Translate
 Kerf.Modeling.ModelShapeOperations.WithColor		color	member	b123d name-map.md
 Kerf.Modeling.ModelShapeOperations.WithEulerAngles		with_orientation	member	R2: was ModelShapeOperations.WithOrientation; b123d derived (verify)
@@ -4298,7 +4298,7 @@ Kerf.Modeling.ShapeOperations			type
 Kerf.Modeling.ShapeOperations.Clean		relocate	member	b123d name-map.md
 Kerf.Modeling.ShapeOperations.Fix		clean	member	b123d name-map.md
 Kerf.Modeling.ShapeOperations.Located		locate	member	b123d name-map.md
-Kerf.Modeling.ShapeOperations.Mirrored		fix	member	b123d name-map.md; was Kerf.Modeling.ShapeOperations.Mirror
+Kerf.Modeling.ShapeOperations.Mirrored		fix	member	b123d name-map.md; was Kerf.Modeling.ShapeOperations.Mirror; OPS-B: the plane is required; .Mirrored() was Frame3D.XY (decision 67009)
 Kerf.Modeling.ShapeOperations.Moved		move	member	b123d name-map.md
 Kerf.Modeling.ShapeOperations.Rotated		mirror	member	b123d name-map.md; was Kerf.Modeling.ShapeOperations.Rotate
 Kerf.Modeling.ShapeOperations.Scaled		rotate	member	b123d name-map.md; was Kerf.Modeling.ShapeOperations.Scale
