@@ -314,6 +314,35 @@ internal static partial class SurfaceBSplSLib
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 61001): <see cref="RationalDerivative"/> with UDeg = VDeg = N = M = 1 and All, as a surface's cache
+    /// calls it for the first derivatives, without the mixed (1,1) derivative, which they never read. In place:
+    /// <paramref name="derivatives"/> holds the homogeneous (0,0), (0,1) and (1,0) derivatives, each 3 coordinates and a
+    /// weight, at 0, 4 and 8, and receives the rational (0,0), (0,1) and (1,0), 3 coordinates each, at 0, 3 and 6. Each is
+    /// the general loop's own arithmetic in its order (its coefficients Bin(i, j) here are 1.0, and 1.0 * 1.0 * w is w), so
+    /// the figures are the same to the bit; slots 9 to 11 are left as they are.
+    /// </summary>
+    internal static void RationalFirstDerivatives(Span<double> derivatives)
+    {
+        double denominator = 1.0e0 / derivatives[3];
+        double n01x = derivatives[4], n01y = derivatives[5], n01z = derivatives[6], w01 = derivatives[7];
+        double n10x = derivatives[8], n10y = derivatives[9], n10z = derivatives[10], w10 = derivatives[11];
+
+        double r00x = derivatives[0] * denominator;
+        double r00y = derivatives[1] * denominator;
+        double r00z = derivatives[2] * denominator;
+
+        derivatives[0] = r00x;
+        derivatives[1] = r00y;
+        derivatives[2] = r00z;
+        derivatives[3] = (n01x - w01 * r00x) * denominator;
+        derivatives[4] = (n01y - w01 * r00y) * denominator;
+        derivatives[5] = (n01z - w01 * r00z) * denominator;
+        derivatives[6] = (n10x - w10 * r00x) * denominator;
+        derivatives[7] = (n10y - w10 * r00y) * denominator;
+        derivatives[8] = (n10z - w10 * r00z) * denominator;
+    }
+
     //=================================================================================================
 
     //
