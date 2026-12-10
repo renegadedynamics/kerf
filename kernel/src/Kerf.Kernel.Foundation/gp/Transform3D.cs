@@ -74,32 +74,34 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
 
     /// <summary>The shortest rotation that turns <paramref name="from"/> onto <paramref name="to"/>, about an axis through the origin.</summary>
     /// <remarks>
-    /// <para>The rotation is built from the halfway direction between the two, so it stays accurate when they are
-    /// nearly opposite (decision 67002). Parallel directions give the identity.</para>
-    /// <para>Only when <paramref name="to"/> is exactly <c>-from</c>, component by component, is any half turn
-    /// the shortest; then the rule is OCCT's (<c>gp_Quaternion::SetRotation</c>): the half turn about
-    /// <c>from × X</c> when <c>from.Z² &gt; from.X²</c>, and otherwise about <c>from × Z</c>. Directions that are only
-    /// nearly opposite never take this rule. To choose the axis yourself, use
+    /// <para>It is OCCT's quaternion <c>(from × to, 1 + from·to)</c>, written so that it doesn't cancel when the two are
+    /// nearly opposite (decision 67002): <c>R·from</c> is <c>to</c> to about an ulp at every angle, up to opposite.
+    /// Parallel directions give the identity.</para>
+    /// <para>Only when <paramref name="to"/> is exactly opposite <paramref name="from"/> is any half turn the shortest:
+    /// <c>to</c> is <c>-from</c> component by component, or (never met in a sweep of 4×10⁵ pairs) a negative multiple of
+    /// it as stored. Then the rule is OCCT's (<c>gp_Quaternion::SetRotation</c>): the half turn about <c>from × X</c>
+    /// when <c>from.Z² &gt; from.X²</c>, and otherwise about <c>from × Z</c>. Directions that are only nearly opposite,
+    /// however near, never take this rule. To choose the axis yourself, use
     /// <see cref="Rotation(in Direction3D, in Direction3D, in Direction3D)"/>.</para>
     /// </remarks>
     public static Transform3D Rotation(in Direction3D from, in Direction3D to)
     {
-        if (IsExactlyOpposite(from, to))
+        if (ShortestArc(from, to) is { } arc)
         {
-            Vector3D axis = from.Z * from.Z > from.X * from.X
-                ? new Vector3D(0.0, from.Z, -from.Y)  // from × X
-                : new Vector3D(from.Y, -from.X, 0.0); // from × Z
-            return Rotation(new Quaternion3(axis.X, axis.Y, axis.Z, 0.0));
+            return Rotation(arc);
         }
 
-        return Rotation(HalfwayRotation(from, to));
+        Vector3D axis = from.Z * from.Z > from.X * from.X
+            ? new Vector3D(0.0, from.Z, -from.Y)  // from × X
+            : new Vector3D(from.Y, -from.X, 0.0); // from × Z
+        return Rotation(new Quaternion3(axis.X, axis.Y, axis.Z, 0.0));
     }
 
     /// <summary>The shortest rotation that turns <paramref name="from"/> onto <paramref name="to"/>, about an axis through
-    /// the origin; when <paramref name="to"/> is exactly <c>-from</c>, the half turn about <paramref name="aboutIfOpposite"/>
-    /// made perpendicular to <paramref name="from"/>.</summary>
+    /// the origin; when <paramref name="to"/> is exactly opposite <paramref name="from"/>, the half turn about
+    /// <paramref name="aboutIfOpposite"/> made perpendicular to <paramref name="from"/>.</summary>
     /// <remarks>Otherwise it is the same as <see cref="Rotation(in Direction3D, in Direction3D)"/>: only directions
-    /// opposite component by component use <paramref name="aboutIfOpposite"/>.</remarks>
+    /// exactly opposite, as it says, use <paramref name="aboutIfOpposite"/>.</remarks>
     /// <exception cref="ArgumentException"><paramref name="aboutIfOpposite"/> is parallel or opposite to
     /// <paramref name="from"/>, within the angular precision.</exception>
     public static Transform3D Rotation(in Direction3D from, in Direction3D to, in Direction3D aboutIfOpposite)
@@ -110,67 +112,78 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
                 "The axis for opposite directions must not be parallel to the direction turned.", nameof(aboutIfOpposite));
         }
 
-        if (IsExactlyOpposite(from, to))
+        if (ShortestArc(from, to) is { } arc)
         {
-            // Gram-Schmidt, twice, so the axis is perpendicular to from to rounding.
-            var u = new Vector3D(from);
-            var w = new Vector3D(aboutIfOpposite);
-            w -= w.Dot(u) * u;
-            w -= w.Dot(u) * u;
-            return Rotation(new Quaternion3(w.X, w.Y, w.Z, 0.0));
+            return Rotation(arc);
         }
 
-        return Rotation(HalfwayRotation(from, to));
+        // Gram-Schmidt, twice, so the axis is perpendicular to from to rounding.
+        var u = new Vector3D(from);
+        var w = new Vector3D(aboutIfOpposite);
+        w -= w.Dot(u) * u;
+        w -= w.Dot(u) * u;
+        return Rotation(new Quaternion3(w.X, w.Y, w.Z, 0.0));
     }
 
-    private static bool IsExactlyOpposite(in Direction3D from, in Direction3D to)
-        => from.X == -to.X && from.Y == -to.Y && from.Z == -to.Z;
-
-    /// <summary>The quaternion (u × h, u · h) of the rotation from u to v, where h is along the halfway direction
-    /// û + v̂, not normalized (the matrix is normalized by the quaternion's norm).</summary>
+    /// <summary>The quaternion of the shortest rotation from u to v, not normalized (the matrix is normalized by its
+    /// norm); null when they are exactly opposite.</summary>
     /// <remarks>
-    /// u + v is exact near opposite (each component is a Sterbenz subtraction), but a direction's norm is 1 only to an
-    /// ulp, and that deficit tilts u + v away from û + v̂ by about an ulp divided by the angle from opposite. So the sum
-    /// is corrected: û + v̂ ≈ (u + v) − η_u u − η_v v, with η = (|x|² − 1) / 2 computed in double-double.
+    /// OCCT's <c>(u × v, 1 + u·v)</c>. Near opposite <c>1 + u·v</c> cancels (lost entirely within about 1.5e-8 rad), so
+    /// when <c>u·v &lt; 0</c> it is written <c>|u × v|² / (1 − u·v)</c>, the same for unit vectors (their product is
+    /// <c>1 − (u·v)² = |u × v|²</c>), with no cancellation. Near opposite <c>u × v</c> cancels too, so it is computed as
+    /// <c>u × (u + v)</c>, the same in exact arithmetic: <c>u + v</c> is then exact (each component a Sterbenz
+    /// subtraction), and each component is a difference of two products to an ulp of itself (FMA). The quaternion is
+    /// scaled by its largest component, so its square norm can't underflow down to subnormal <c>u + v</c>, and its axis
+    /// is made perpendicular to u once more: within rounding of that axis a half turn maps u to −u, and the shortest
+    /// arc's angle and axis differ from it by about <c>|u + v|</c>, so <c>|R·u − v|</c> stays at about an ulp. Measured
+    /// (decision 67002) over 4×10⁵ pairs binned by <c>|u + v|</c> from 1 down to subnormal: worst 9.0e-16. Without the
+    /// second perpendicular step it is 0.03 (<c>u + v</c> near 1e-312); with <c>1 + u·v</c> throughout, 2; with plain
+    /// products of <c>u × v</c> in place of both <c>u × (u + v)</c> and the FMA difference, 2.4e-8 (either one alone is
+    /// enough).
     /// </remarks>
-    private static Quaternion3 HalfwayRotation(in Direction3D from, in Direction3D to)
+    private static Quaternion3? ShortestArc(in Direction3D from, in Direction3D to)
     {
         double ux = from.X, uy = from.Y, uz = from.Z;
         double vx = to.X, vy = to.Y, vz = to.Z;
-        double etaU = HalfNormDeficit(ux, uy, uz);
-        double etaV = HalfNormDeficit(vx, vy, vz);
-        double hx = Math.FusedMultiplyAdd(-etaU, ux, Math.FusedMultiplyAdd(-etaV, vx, ux + vx));
-        double hy = Math.FusedMultiplyAdd(-etaU, uy, Math.FusedMultiplyAdd(-etaV, vy, uy + vy));
-        double hz = Math.FusedMultiplyAdd(-etaU, uz, Math.FusedMultiplyAdd(-etaV, vz, uz + vz));
+        if (ux == -vx && uy == -vy && uz == -vz)
+        {
+            return null;
+        }
 
-        // Scale by the largest component, so the quaternion's square norm can't underflow.
-        double largest = Math.Max(Math.Abs(hx), Math.Max(Math.Abs(hy), Math.Abs(hz)));
-        hx /= largest;
-        hy /= largest;
-        hz /= largest;
+        double sx = ux + vx, sy = uy + vy, sz = uz + vz;
+        double ax = DifferenceOfProducts(uy, sz, uz, sy);
+        double ay = DifferenceOfProducts(uz, sx, ux, sz);
+        double az = DifferenceOfProducts(ux, sy, uy, sx);
+        double dot = ux * vx + uy * vy + uz * vz;
+        if (dot >= 0.0)
+        {
+            return new Quaternion3(ax, ay, az, 1.0 + dot);
+        }
 
-        return new Quaternion3(uy * hz - uz * hy, uz * hx - ux * hz, ux * hy - uy * hx, ux * hx + uy * hy + uz * hz);
+        double largest = Math.Max(Math.Abs(ax), Math.Max(Math.Abs(ay), Math.Abs(az)));
+        if (largest == 0.0)
+        {
+            // u × (u + v) is zero: v is a negative multiple of u as stored, exactly opposite.
+            return null;
+        }
+
+        ax /= largest;
+        ay /= largest;
+        az /= largest;
+        double squareNorm = ax * ax + ay * ay + az * az;
+        double along = (ax * ux + ay * uy + az * uz) / (ux * ux + uy * uy + uz * uz);
+        ax -= along * ux;
+        ay -= along * uy;
+        az -= along * uz;
+        return new Quaternion3(ax, ay, az, largest * squareNorm / (1.0 - dot));
     }
 
-    /// <summary>(x² + y² + z² − 1) / 2, to about an ulp of the result: the products' errors (FMA) and the sum's
-    /// (two-sum) are carried.</summary>
-    private static double HalfNormDeficit(double x, double y, double z)
+    /// <summary><c>a·b − c·d</c> to about an ulp of the result (Kahan's, with an FMA).</summary>
+    private static double DifferenceOfProducts(double a, double b, double c, double d)
     {
-        double px = x * x, py = y * y, pz = z * z;
-        double error = Math.FusedMultiplyAdd(x, x, -px) + Math.FusedMultiplyAdd(y, y, -py) + Math.FusedMultiplyAdd(z, z, -pz);
-        double sum = px;
-        sum = TwoSum(sum, py, ref error);
-        sum = TwoSum(sum, pz, ref error);
-        sum = TwoSum(sum, -1.0, ref error);
-        return 0.5 * (sum + error);
-    }
-
-    private static double TwoSum(double a, double b, ref double error)
-    {
-        double s = a + b;
-        double bVirtual = s - a;
-        error += (a - (s - bVirtual)) + (b - bVirtual);
-        return s;
+        double cd = c * d;
+        double error = Math.FusedMultiplyAdd(-c, d, cd);
+        return Math.FusedMultiplyAdd(a, b, -cd) + error;
     }
 
     /// <summary>The uniform scale about <paramref name="point"/>.</summary>

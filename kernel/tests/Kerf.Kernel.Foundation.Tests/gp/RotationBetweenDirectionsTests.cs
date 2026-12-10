@@ -8,35 +8,63 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.Foundation.Tests;
 
 /// <summary>
-/// <see cref="Transform3D.Rotation(in Direction3D, in Direction3D)"/> (decision 67002): the halfway-direction form turns
-/// <c>from</c> onto <c>to</c> to an ulp or two everywhere, including within 1e-12 rad of opposite, where OCCT's
-/// quaternion (<c>gp_Quaternion::SetRotation</c>) loses up to the angle itself. Only exactly opposite directions take
-/// OCCT's rule.
+/// <see cref="Transform3D.Rotation(in Direction3D, in Direction3D)"/> (decision 67002): OCCT's quaternion written without
+/// its cancellations turns <c>from</c> onto <c>to</c> to about an ulp at every distance from opposite, down to a subnormal
+/// <c>|from + to|</c>, where OCCT's own form (<c>gp_Quaternion::SetRotation</c>) loses up to the angle itself. Only exactly
+/// opposite directions take OCCT's rule.
 /// </summary>
 public class RotationBetweenDirectionsTests(ITestOutputHelper output)
 {
-    private const int Pairs = 100_000;
+    private const int Pairs = 400_000;
+
+    // Review 1's pairs, where the first form (from the halfway direction) gave 0.894, 1.99999999999999, 5.1e-9 and 9.2e-10
+    private static readonly (Direction3D From, Direction3D To)[] ReviewPairs =
+    [
+        (new(0.6, 0.8, 1e-20), new(-0.6, -0.8, -1.0000000000000002e-20)),
+        (new(0.9999999999999996, -2.8937675903049942e-08, 3.6514318955643256e-26),
+         new(-0.9999999999999996, 2.8937675903049942e-08, -3.651431895564317e-26)),
+        (new(1, 1e-8, 0), new(-1, -1.0000000000000002e-8, 0)),
+        (new(0.6, 0.8, 1e-9), new(-0.6, -0.8, -1.0000000000000002e-9)),
+    ];
 
     [Fact]
-    public void A_seeded_sweep_turns_from_onto_to_to_an_ulp_and_OCCTs_form_is_measured()
+    public void Review_1s_pairs_turn_from_onto_to_with_the_three_forms()
+    {
+        foreach ((Direction3D from, Direction3D to) in ReviewPairs)
+        {
+            Assert.True(Error(Transform3D.Rotation(from, to), from, to) <= 1e-15, $"{Show(from)} -> {Show(to)}");
+            Assert.True(Error(Transform3D.Rotation(from, to, new Direction3D(0, 0, 1)), from, to) <= 1e-15);
+            Assert.True(Error(Placement.Rotation(from, to).Transform, from, to) <= 1e-15);
+        }
+    }
+
+    [Fact]
+    public void A_seeded_sweep_turns_from_onto_to_to_an_ulp_at_every_distance_from_opposite_and_OCCTs_form_is_measured()
     {
         var random = new Random(67002);
-        double worstMine = 0.0, worstOcct = 0.0, worstOrthonormal = 0.0, worstDeterminant = 0.0;
-        string worstMineCase = "", worstOcctCase = "";
+        // By the decade of |from + to| (the binary64 sum, exact near opposite); 1 below the normal range for subnormal
+        var worstMine = new SortedDictionary<int, (double Error, int Count, string Case)>();
+        double worstOcct = 0.0, worstOrthonormal = 0.0, worstDeterminant = 0.0;
+        string worstOcctCase = "";
+        int exactlyOpposite = 0;
         for (int i = 0; i < Pairs; i++)
         {
             (Direction3D from, Direction3D to, string kind) = Pair(random, i);
-            Transform3D mine = Transform3D.Rotation(from, to);
-            Transform3D occt = Transform3D.Rotation(new Quaternion3(new Vector3D(from), new Vector3D(to)));
-
-            double errorMine = Error(mine, from, to);
-            double errorOcct = Error(occt, from, to);
-            if (errorMine > worstMine)
+            if (from.X == -to.X && from.Y == -to.Y && from.Z == -to.Z)
             {
-                worstMine = errorMine;
-                worstMineCase = $"{kind} {Show(from)} -> {Show(to)}";
+                exactlyOpposite++;
+                continue;
             }
 
+            Transform3D mine = Transform3D.Rotation(from, to);
+            Transform3D occt = Transform3D.Rotation(new Quaternion3(new Vector3D(from), new Vector3D(to)));
+            double errorMine = Error(mine, from, to);
+            double errorOcct = Error(occt, from, to);
+            int bin = Decade(from, to);
+            worstMine.TryGetValue(bin, out var w);
+            worstMine[bin] = errorMine > w.Error || w.Count == 0
+                ? (errorMine, w.Count + 1, $"{kind} {Show(from)} -> {Show(to)}")
+                : (w.Error, w.Count + 1, w.Case);
             if (errorOcct > worstOcct)
             {
                 worstOcct = errorOcct;
@@ -50,13 +78,35 @@ public class RotationBetweenDirectionsTests(ITestOutputHelper output)
             Assert.Equal(1.0, mine.ScaleFactor);
         }
 
-        output.WriteLine($"worst |R·from - to| over {Pairs} pairs: halfway form {worstMine:R} ({worstMineCase})");
-        output.WriteLine($"worst |R·from - to| over {Pairs} pairs: OCCT's form {worstOcct:R} ({worstOcctCase})");
+        foreach ((int bin, var w) in worstMine)
+        {
+            output.WriteLine($"|from + to| {(bin == -400 ? "0" : bin == -309 ? "subnormal" : "1e" + bin),-10} {w.Count,7} pairs: worst {w.Error:R}");
+        }
+
+        var worst = worstMine.MaxBy(p => p.Value.Error);
+        output.WriteLine($"{Pairs} pairs, {exactlyOpposite} exactly opposite left out; {worstMine.Count} bins");
+        output.WriteLine($"worst |R·from - to|: {worst.Value.Error:R} ({worst.Value.Case})");
+        output.WriteLine($"worst |R·from - to| of OCCT's form: {worstOcct:R} ({worstOcctCase})");
         output.WriteLine($"worst |RᵀR - I| {worstOrthonormal:R}, worst |det R - 1| {worstDeterminant:R}");
-        Assert.True(worstMine <= 1e-15, $"halfway form: {worstMine:R} at {worstMineCase}");
+        Assert.True(worstMine.ContainsKey(-309) && worstMine.Keys.Count(k => k <= -12) >= 290, "the bins down to subnormal are reached");
+        // Measured 8.3e-16; the bar is 1e-12, the margin is for other platforms' Math.Pow and Math.Cos picking other pairs
+        Assert.True(worst.Value.Error <= 2e-15, $"{worst.Value.Error:R} at {worst.Value.Case}");
         // Measured through the transformed basis, so the measure itself rounds: a few ulps.
         Assert.True(worstOrthonormal <= 4e-15, $"orthonormality: {worstOrthonormal:R}");
         Assert.True(worstDeterminant <= 4e-15, $"determinant: {worstDeterminant:R}");
+    }
+
+    private static int Decade(Direction3D from, Direction3D to)
+    {
+        double sx = from.X + to.X, sy = from.Y + to.Y, sz = from.Z + to.Z;
+        double largest = Math.Max(Math.Abs(sx), Math.Max(Math.Abs(sy), Math.Abs(sz)));
+        if (largest == 0.0)
+        {
+            return -400;
+        }
+
+        double norm = largest * Math.Sqrt((sx / largest) * (sx / largest) + (sy / largest) * (sy / largest) + (sz / largest) * (sz / largest));
+        return norm < double.Epsilon * Math.Pow(2, 52) ? -309 : (int)Math.Floor(Math.Log10(norm));
     }
 
     [Fact]
@@ -179,12 +229,60 @@ public class RotationBetweenDirectionsTests(ITestOutputHelper output)
         }
     }
 
-    // The pairs: a fifth random, the rest near parallel or opposite at 1e-12 to 1e-3 rad, exactly parallel or opposite,
-    // and axis-aligned directions with one component of the other perturbed (components of very different sizes).
+    // The pairs, twelve kinds in turn: random; near parallel or opposite at 1e-12 to 1e-3 rad; exactly parallel or
+    // opposite; axis-aligned directions with one component of the other perturbed; to = -from perturbed in one component;
+    // components of very different sizes; and the ones review 1 found missing: to = -from with one component (often a
+    // tiny one) nudged by 1 to 50 ulps, which the constructor renormalizes when the norm moves; a component of 1e-20 or
+    // 1e-26 nudged; and -from (or from) moved by 1e-0 to 1e-320, renormalized, so |from + to| runs down to subnormal.
     private static (Direction3D From, Direction3D To, string Kind) Pair(Random random, int i)
     {
-        switch (i % 8)
+        switch (i % 12)
         {
+            case 8:
+            {
+                Direction3D from = Spread(random, -(30 + 290 * random.NextDouble()));
+                var t = new[] { -from.X, -from.Y, -from.Z };
+                int j = random.Next(3);
+                for (int n = 1 + random.Next(50); n > 0; n--)
+                {
+                    t[j] = random.Next(2) == 0 ? Math.BitIncrement(t[j]) : Math.BitDecrement(t[j]);
+                }
+
+                return (from, new Direction3D(t[0], t[1], t[2]), "-from nudged by ulps");
+            }
+
+            case 9:
+            {
+                double tiny = random.Next(2) == 0 ? 1e-20 : 1e-26;
+                double a = 2 * Math.PI * random.NextDouble();
+                var from = new Direction3D(Math.Cos(a), Math.Sin(a), (random.Next(2) == 0 ? 1 : -1) * tiny);
+                var t = new[] { -from.X, -from.Y, -from.Z };
+                int j = random.Next(3);
+                for (int n = 1 + random.Next(50); n > 0; n--)
+                {
+                    t[j] = Math.BitIncrement(t[j]);
+                }
+
+                return (from, new Direction3D(t[0], t[1], t[2]), "a tiny component, nudged");
+            }
+
+            case 10:
+            case 11:
+            {
+                Direction3D from = Spread(random, -30 * random.NextDouble());
+                var p = new Vector3D(RandomDirection(random)).Cross(new Vector3D(from));
+                double sign = i % 12 == 10 ? -1.0 : 1.0;
+                if (p.Magnitude < 1e-3)
+                {
+                    return (from, sign < 0 ? from.Reversed() : from, "moved, degenerate");
+                }
+
+                p = p.Normalized();
+                double delta = Math.Pow(10, -320 * random.NextDouble());
+                return (from, new Direction3D(sign * from.X + delta * p.X, sign * from.Y + delta * p.Y, sign * from.Z + delta * p.Z),
+                    sign < 0 ? "-from moved by 1e-0..1e-320" : "from moved by 1e-0..1e-320");
+            }
+
             case 0:
                 return (RandomDirection(random), RandomDirection(random), "random");
             case 1:
@@ -214,12 +312,12 @@ public class RotationBetweenDirectionsTests(ITestOutputHelper output)
                 var f = new double[3];
                 f[axis] = sign;
                 var t = new double[3];
-                t[axis] = (i % 8 == 4 ? -1.0 : 1.0) * sign;
+                t[axis] = (i % 12 == 4 ? -1.0 : 1.0) * sign;
                 int other = (axis + 1 + random.Next(2)) % 3;
                 double exponent = random.Next(4) == 0 ? -300 + 287 * random.NextDouble() : -12 + 9 * random.NextDouble();
                 t[other] = (random.Next(2) == 0 ? 1.0 : -1.0) * Math.Pow(10, exponent);
                 return (new Direction3D(f[0], f[1], f[2]), new Direction3D(t[0], t[1], t[2]),
-                    i % 8 == 4 ? "axis-aligned, one component off opposite" : "axis-aligned, one component off parallel");
+                    i % 12 == 4 ? "axis-aligned, one component off opposite" : "axis-aligned, one component off parallel");
             }
 
             case 6:
@@ -238,6 +336,16 @@ public class RotationBetweenDirectionsTests(ITestOutputHelper output)
                 return (from, Turned(from.Reversed(), random), "uneven, near opposite");
             }
         }
+    }
+
+    // A direction with one component 0.1 to 1.1 and the others 10^minExponent to 1 in size, either sign
+    private static Direction3D Spread(Random random, double minExponent)
+    {
+        double Sign() => random.Next(2) == 0 ? 1.0 : -1.0;
+        var c = new[] { Sign() * Math.Pow(10, minExponent * random.NextDouble()), Sign() * Math.Pow(10, minExponent * random.NextDouble()),
+                        Sign() * Math.Pow(10, minExponent * random.NextDouble()) };
+        c[random.Next(3)] = Sign() * (0.1 + random.NextDouble());
+        return new Direction3D(c[0], c[1], c[2]);
     }
 
     // d turned by 1e-12..1e-3 rad about a random axis perpendicular to it.
