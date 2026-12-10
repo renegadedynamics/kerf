@@ -1236,22 +1236,39 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
 
     // Native's output without its "Unable to orient the shape correctly" warnings, which the port no longer raises for a
     // split of a degenerated edge (decision 65001), or the output itself if it has none. Only this warning is taken out,
-    // so a port's warning of it anywhere else (not a degenerated edge) still shows as a difference.
+    // and only from native's lines, so a port's warning of it anywhere else (not a degenerated edge) still shows as a
+    // difference. Every line that starts "warnings" is filtered (a call records one outcome today, but a call that
+    // recorded more would have more), the last one whether or not a line end follows it
+    // (no line of a shape's BRep text or of a history starts so).
     private static string WithoutOrientWarnings(string theNative)
     {
         const string aWarning = " BOPAlgo_AlertUnableToOrientTheShape";
-        int aStart = theNative.StartsWith("warnings", StringComparison.Ordinal) ? 0 : theNative.IndexOf("\nwarnings", StringComparison.Ordinal) + 1;
-        if (aStart <= 0 && !theNative.StartsWith("warnings", StringComparison.Ordinal))
+        if (!theNative.Contains(aWarning, StringComparison.Ordinal))
         {
             return theNative;
         }
-        int anEnd = theNative.IndexOf('\n', aStart);
-        string aLine = theNative[aStart..anEnd];
-        if (!aLine.Contains(aWarning, StringComparison.Ordinal))
+        StringBuilder aB = new(theNative.Length);
+        bool aChanged = false;
+        int aStart = 0;
+        while (aStart < theNative.Length)
         {
-            return theNative;
+            int anEnd = theNative.IndexOf('\n', aStart);
+            int aLineEnd = anEnd < 0 ? theNative.Length : anEnd;
+            string aLine = theNative[aStart..aLineEnd];
+            if (aLine.StartsWith("warnings", StringComparison.Ordinal) && aLine.Contains(aWarning, StringComparison.Ordinal))
+            {
+                aLine = aLine.Replace(aWarning, "", StringComparison.Ordinal);
+                aChanged = true;
+            }
+            aB.Append(aLine);
+            if (anEnd < 0)
+            {
+                break;
+            }
+            aB.Append('\n');
+            aStart = anEnd + 1;
         }
-        return theNative[..aStart] + aLine.Replace(aWarning, "", StringComparison.Ordinal) + theNative[anEnd..];
+        return aChanged ? aB.ToString() : theNative;
     }
 
     // Whether two results hold the same cells: as many solids, matched one to one by volume (to a millionth of the total)
