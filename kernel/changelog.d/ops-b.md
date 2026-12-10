@@ -12,3 +12,8 @@
   the same bytes. It was null for the time of writing; to write that, set
   `Timestamp = DateTime.UtcNow.ToString("s", CultureInfo.InvariantCulture)`. Setting it to null throws
   `ArgumentNullException`.
+- **New: the rotation from one direction to another** (decision 67002). `Transform3D.Rotation(from, to)` and
+  `Placement.Rotation(from, to)` are the shortest arc that turns `from` onto `to`, accurate to an ulp or two even within
+  1e-12 rad of opposite. Exactly opposite directions turn half a turn about OCCT's axis (`from × X` when
+  `from.Z² > from.X²`, else `from × Z`); `Transform3D.Rotation(from, to, aboutIfOpposite)` names the axis for that case
+  and refuses one parallel to `from`.
