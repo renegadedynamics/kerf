@@ -1356,6 +1356,11 @@ public static partial class Operations
                         throw Failures.Expected(ModelingDiagnostics.NotSplit,
                             $"The face or shell to split by divides {what} into {top.Count + bottom.Count} pieces, but which side of it each lies on can't be told: every piece is judged to lie on one side, as for a closed splitter (a sphere's face, say) or one touching the solid tangentially. Keep.All returns the pieces; or split by a plane or an open face.",
                             shapes: [piece, by]);
+                    // Divided and sorted: the pieces are proved the solid's, as Keep.All's are, whichever side is kept, so a
+                    // piece that isn't valid or a part of the solid lost fails rather than being kept or left out unseen
+                    // (decision 82002, placeholder)
+                    if (top.Count + bottom.Count > 1)
+                        WholeOf(piece, [.. top, .. bottom], what, by);
                     if (top.Count + bottom.Count <= 1)
                     {
                         if (planar is not { } plane || PlaneDivides(piece, plane))

@@ -56,4 +56,24 @@ public class SplitWarningTests
         Assert.Equal(4000, volumes.Sum(), 6);
         Assert.Equal(under, volumes.Min(), 6);
     }
+
+    [Theory]
+    [InlineData(Keep.Top)]
+    [InlineData(Keep.Bottom)]
+    [InlineData(Keep.Both)]
+    [InlineData(Keep.All)]
+    public void A_split_whose_piece_is_broken_fails_whichever_side_is_kept(Keep keep)
+    {
+        // Decision 2257's cylinder of radius 50000 split by the side of an equal one whose axis is 3e-4 past its own: a
+        // piece isn't valid. Keep.All always failed for it; Top, Bottom and Both kept it, warned only of the Boolean's
+        // unused edges (decision 82002, placeholder)
+        const double Radius = 50000;
+        Part cylinder = new Cylinder(Radius, 2 * Radius);
+        Part tool = Placement.At(new Point3D(3e-4, 0, Radius)) * (Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(90)) * new Cylinder(Radius, 4 * Radius));
+        var side = tool.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
+        var split = Split(cylinder, side, keep);
+        Assert.False(split.IsSuccess);
+        Assert.Equal(DiagnosticCode.InvalidResult, split.Error!.Code);
+        Assert.Contains("a piece of it isn't valid", split.Error.Message, StringComparison.Ordinal);
+    }
 }
