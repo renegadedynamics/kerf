@@ -722,6 +722,7 @@ Kerf.Exchange.StepWriteOptions.CleanDuplicates		clean_duplicates	member	b123d de
 Kerf.Exchange.StepWriteOptions.Default		default	member	b123d derived (verify); was Kerf.Modeling.StepExportOptions.Default
 Kerf.Exchange.StepWriteOptions.Equals			member	to fill
 Kerf.Exchange.StepWriteOptions.FileUnit			member	
+Kerf.Exchange.StepWriteOptions.FixedTimestamp			member	OPS-B: new, the default time stamp (decision 67004)
 Kerf.Exchange.StepWriteOptions.GetHashCode			member	to fill
 Kerf.Exchange.StepWriteOptions.Schema			member	
 Kerf.Exchange.StepWriteOptions.Timestamp		timestamp	member	b123d derived (verify); was Kerf.Modeling.StepExportOptions.Timestamp

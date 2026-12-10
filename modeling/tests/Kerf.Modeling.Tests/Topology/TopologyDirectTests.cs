@@ -230,7 +230,7 @@ public class TopologyDirectTests
         Assert.Equal(LengthUnit.Millimeter, step.Unit);
         Assert.True(step.WriteParametricCurves);
         Assert.Equal(StepUncertainty.Average, step.Uncertainty);
-        Assert.Null(step.Timestamp);
+        Assert.Equal(StepWriteOptions.FixedTimestamp, step.Timestamp);
         Assert.False(step.CleanDuplicates);
 
         StlWriteOptions stl = ExportTolerances.Stl;

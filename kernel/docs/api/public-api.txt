@@ -148,6 +148,7 @@ public enum Kerf.Exchange.StepUncertainty
   Greatest = 1
 public sealed record Kerf.Exchange.StepWriteOptions : IEquatable<StepWriteOptions>
   public StepWriteOptions()
+  public const string FixedTimestamp = "2000-01-01T00:00:00"
   public LengthUnit Unit { get; init; }
   public LengthUnit? FileUnit { get; init; }
   public StepSchema Schema { get; init; }
@@ -155,7 +156,7 @@ public sealed record Kerf.Exchange.StepWriteOptions : IEquatable<StepWriteOption
   public bool CleanDuplicates { get; init; }
   public bool WriteParametricCurves { get; init; }
   public static StepWriteOptions Default { get; }
-  public string? Timestamp { get; init; }
+  public string Timestamp { get; init; }
 public static class Kerf.Exchange.Stl
   public const double MaxCoordinate = 1000000000
   public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
