@@ -1287,8 +1287,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // ---- Equality ----
 
     /// <summary>
-    /// Whether two objects are the same: they hold the same data at the same place, either orientation. Empty objects of
-    /// one class are all the same nothing.
+    /// Whether two objects are the same, as the kernel's <c>Shape ==</c>: they hold the same data at the same place in the
+    /// same orientation (<c>IsSameAndOriented</c>; decision 67005). A reversed copy isn't equal; <c>IsSame</c> asks without
+    /// the orientation. Empty objects of one class are all the same nothing. Label, colour and warnings aren't compared.
     /// </summary>
     public bool Equals(ModelShape? other)
     {
@@ -1297,19 +1298,19 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         bool empty = this.IsEmpty, otherEmpty = other.IsEmpty;
         if (empty || otherEmpty)
             return empty && otherEmpty && GetType() == other.GetType();
-        return _shape.IsSame(other._shape);
+        return _shape.IsSameAndOriented(other._shape);
     }
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ModelShape s && Equals(s);
 
-    /// <summary>A hash consistent with <see cref="Equals(ModelShape?)"/>.</summary>
+    /// <summary>A hash consistent with <see cref="Equals(ModelShape?)"/>: it leaves the orientation out, so it suits <c>IsSame</c> too.</summary>
     public override int GetHashCode() => this.IsEmpty ? GetType().GetHashCode() : ShapeComparer.Same.GetHashCode(_shape);
 
-    /// <summary>Whether two objects are the same (see <see cref="Equals(ModelShape?)"/>).</summary>
+    /// <summary>Whether two objects are the same, in the same orientation (see <see cref="Equals(ModelShape?)"/>).</summary>
     public static bool operator ==(ModelShape? a, ModelShape? b) => a is null ? b is null : a.Equals(b);
 
-    /// <summary>Whether two objects aren't the same.</summary>
+    /// <summary>Whether two objects aren't the same, or are in opposite orientations.</summary>
     public static bool operator !=(ModelShape? a, ModelShape? b) => !(a == b);
 
     /// <summary>The class name, label and placement, for debugging.</summary>

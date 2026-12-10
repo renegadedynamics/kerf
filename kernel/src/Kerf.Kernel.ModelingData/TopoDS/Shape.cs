@@ -241,11 +241,16 @@ public partial struct Shape : IEquatable<Shape>
     /// <summary>True if the two shapes share the same TShape. Locations and orientations may differ.</summary>
     public readonly bool SharesGeometryWith(in Shape other) => ReferenceEquals(_tShape, other.TShape());
 
-    /// <summary>True if the two shapes share the same TShape and location. Orientations may differ.</summary>
+    /// <summary>
+    /// True if the two shapes share the same TShape and location. Orientations may differ. The location must be the same
+    /// datum, an identity Kerf keeps internal: two placements built apart are <see cref="Placement.Equals(Placement)"/> (value
+    /// equality) without being the same, so two shapes placed by them aren't the same shape.
+    /// </summary>
     public readonly bool IsSame(in Shape other)
         => ReferenceEquals(_tShape, other.TShape()) && _location.IsEqual(other.Placement);
 
-    /// <summary>True if the two shapes share the same TShape, location and orientation.</summary>
+    /// <summary>True if the two shapes share the same TShape, location (the same datum, as for <see cref="IsSame"/>) and
+    /// orientation: what <c>==</c> means, here and on Kerf.Modeling's objects.</summary>
     public readonly bool IsSameAndOriented(in Shape other)
         => ReferenceEquals(_tShape, other.TShape()) && _location.IsEqual(other.Placement)
            && _orient == other.Orientation;
