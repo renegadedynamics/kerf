@@ -403,22 +403,13 @@ public static partial class ShapeExtensions
                 return (new ShapeList<Shape>(pieces), [], []);
 
             Shape? toolSolid = null;
+            // A face or shell's sides told cheaply where they can be told for certain, the half-space asked otherwise
+            // (decision 82003, placeholder)
+            SplitSides? sides = null;
             if (tool is not Frame3D)
             {
-                // A reference point off the +ve side of the tool decides which side is up
-                Face toolFace = trimTool.IsShell()
-                    ? trimTool.SubShapes<Face>().First()
-                    : (Face)trimTool;
-                var (us, vs) = toolFace.UVBounds().ValueOrFailure();
-                double u = (us.Minimum + us.Maximum) / 2, v = (vs.Minimum + vs.Maximum) / 2;
-                var surfacePnt = toolFace.ToSurface().ValueOrFailure().Evaluate(u, v);
-                var surfaceNormal = TopoUtil.FaceNormalVector(toolFace, u, v);
-                var refPoint = surfacePnt + surfaceNormal.Normalized();
-                var refPnt = refPoint;
-                var halfSpace = trimTool.IsShell()
-                    ? Primitives.HalfSpace((Shell)trimTool, refPnt)
-                    : Primitives.HalfSpace((Face)trimTool, refPnt);
-                toolSolid = Failures.Get(halfSpace, () => "half-space").Shape;
+                sides = new SplitSides(trimTool);
+                toolSolid = SplitHalfSpace(trimTool);
             }
 
             var tops = new List<Shape>();
@@ -434,12 +425,7 @@ public static partial class ShapeExtensions
                     isUp = plane.ToLocalCoordinates(ShapeExtensions.CentreOfMass(part)).Z >= 0;
                 }
                 else
-                {
-                    // Intersect the piece and the thickened tool
-                    var isUpObj = TopoUtil.BoolOp([part], [toolSolid!.Value], BooleanKind.Common);
-                    // Mass is the total length for linear properties
-                    isUp = isUpObj.IntegrateLength().ValueOrFailure() >= Constants.Tolerance;
-                }
+                    isUp = sides!.SideOf(part) ?? OnHalfSpace(part, toolSolid!.Value);
                 (isUp ? tops : bottoms).Add(subShape);
             }
             var top = new ShapeList<Shape>(tops);
@@ -451,6 +437,37 @@ public static partial class ShapeExtensions
                 _ => ([.. top, .. bottom], top, bottom),
             };
         }
+    }
+
+    /// <summary>The half-space on top of a face or shell a split is made by: the side its first face's normal points to.</summary>
+    internal static Shape SplitHalfSpace(Shape trimTool)
+    {
+        // A reference point off the +ve side of the tool decides which side is up
+        Face toolFace = trimTool.IsShell()
+            ? trimTool.SubShapes<Face>().First()
+            : (Face)trimTool;
+        var (us, vs) = toolFace.UVBounds().ValueOrFailure();
+        double u = (us.Minimum + us.Maximum) / 2, v = (vs.Minimum + vs.Maximum) / 2;
+        var surfacePnt = toolFace.ToSurface().ValueOrFailure().Evaluate(u, v);
+        var surfaceNormal = TopoUtil.FaceNormalVector(toolFace, u, v);
+        var refPoint = surfacePnt + surfaceNormal.Normalized();
+        var refPnt = refPoint;
+        var halfSpace = trimTool.IsShell()
+            ? Primitives.HalfSpace((Shell)trimTool, refPnt)
+            : Primitives.HalfSpace((Face)trimTool, refPnt);
+        return Failures.Get(halfSpace, () => "half-space").Shape;
+    }
+
+    /// <summary>
+    /// Whether a piece of a split lies in the tool's half-space, by their common part, as the split has always told its
+    /// sides (and still does where <see cref="SplitSides"/> can't tell them for certain).
+    /// </summary>
+    internal static bool OnHalfSpace(Shape part, Shape toolSolid)
+    {
+        // Intersect the piece and the thickened tool
+        var isUpObj = TopoUtil.BoolOp([part], [toolSolid], BooleanKind.Common);
+        // Mass is the total length for linear properties
+        return isUpObj.IntegrateLength().ValueOrFailure() >= Constants.Tolerance;
     }
 
     /// <summary>Flattens boolean operands into their top-level shapes, dropping nulls.</summary>
