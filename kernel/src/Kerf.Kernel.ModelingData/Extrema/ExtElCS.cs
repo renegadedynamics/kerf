@@ -308,8 +308,8 @@ internal class ExtElCS
         }
         else
         {
-            Direction3D extLine = nCirc ^ nPln;
-            extLine = extLine ^ nCirc;
+            Direction3D extLine = nCirc.Cross(nPln);
+            extLine = extLine.Cross(nCirc);
             //
             Direction3D xDir = pos.XDirection;
             Span<double> T = stackalloc double[2];

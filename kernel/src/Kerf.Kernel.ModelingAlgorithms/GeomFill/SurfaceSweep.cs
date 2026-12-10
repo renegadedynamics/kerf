@@ -528,7 +528,7 @@ internal sealed class SurfaceSweep
                     if (_sError <= tol)
                     {
                         ok = true;
-                        Frame3D axisOfPlane = new Frame3D(L.Origin, new Direction3D(ds ^ dp), new Direction3D(ds));
+                        Frame3D axisOfPlane = new Frame3D(L.Origin, new Direction3D(ds.Cross(dp)), new Direction3D(ds));
                         s = new PlaneSurface(new CoordinateSystem(axisOfPlane));
                     }
                     else
@@ -693,9 +693,9 @@ internal sealed class SurfaceSweep
                 {
                     return false; // Pas de KPart, rotation degeneree
                 }
-                dn = ds ^ dp;
+                dn = ds.Cross(dp);
                 dn = dn.Normalized();
-                dp = dn ^ ds;
+                dp = dn.Cross(ds);
                 dp = dp.Normalized();
 
                 GeneralTransform3D tf = new GeneralTransform3D();

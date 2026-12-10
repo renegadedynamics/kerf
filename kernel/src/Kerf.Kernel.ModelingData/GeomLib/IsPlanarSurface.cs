@@ -60,7 +60,7 @@ internal sealed class IsPlanarSurface
                     double newV = (vmin + vmax) / 2 + (vmax - vmin) * 0.1;
                     s.D1(newU, newV, out p, out DU, out DV);
                 }
-                dn = DU ^ DV;
+                dn = DU.Cross(DV);
                 if (dn.Magnitude > 1.0e-7)
                 {
                     double angle = dir.AngleRadiansTo(new Direction3D(dn));
@@ -105,7 +105,7 @@ internal sealed class IsPlanarSurface
                     double newV = (vmin + vmax) / 2 + (vmax - vmin) * 0.1;
                     s.D1(newU, newV, out p, out Du, out Dv);
                 }
-                dn = Du ^ Dv;
+                dn = Du.Cross(Dv);
                 norm = dn.Magnitude;
                 if (norm > 1.0e-15)
                 {
@@ -215,7 +215,7 @@ internal sealed class IsPlanarSurface
                     dy = dy.Reversed();
                 }
 
-                CoordinateSystem axe = new(bary, dx ^ dy, dx);
+                CoordinateSystem axe = new(bary, dx.Cross(dy), dx);
                 plan = plan.WithCoordinateSystem(axe);
                 plan = plan.WithOrigin(bary);
                 isPlan = true;

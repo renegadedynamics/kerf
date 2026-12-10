@@ -2381,8 +2381,8 @@ internal sealed partial class MakeOffset
                     Vector3D norm = vec1.Cross(vec2);
                     Point3D theApex = Tool.Pnt(apex);
                     Vector3D apexToFpnt = new(theApex, fPnt);
-                    Vector3D ydir = norm ^ apexToFpnt;
-                    Vector3D xdir = ydir ^ norm;
+                    Vector3D ydir = norm.Cross(apexToFpnt);
+                    Vector3D xdir = ydir.Cross(norm);
                     // Xdir.Rotate(gp_Ax1(theApex, aNorm), -f);
                     Frame3D ax2 = new(theApex, new Direction3D(norm), new Direction3D(xdir));
                     // Its size: a face's offset away from its axis keeps the apex's circle whichever way the shape is offset
@@ -3206,7 +3206,7 @@ internal sealed partial class MakeOffset
                             Cone3D theCone =
                                 new MakeCone(circ.Origin, circOE.Origin, circ.Radius, circOE.Radius).Value();
                             CoordinateSystem theAx3 = new(circ.Frame);
-                            if (circAxisDir * theCone.Axis.Direction < 0.0)
+                            if (circAxisDir.Dot(theCone.Axis.Direction) < 0.0)
                             {
                                 theAx3 = theAx3.ZReversed();
                                 circAxisDir = circAxisDir.Reversed();
@@ -3219,7 +3219,7 @@ internal sealed partial class MakeOffset
                             Placement loc = new();
                             edgeLine2d = new LineCurve2D(new Point2D(0.0, 0.0), new Direction2D(Direction2D.D.X));
                             bb.UpdateEdge(edge, edgeLine2d, theSurf, loc, global::Kerf.Engine.Foundation.Precision.Confusion());
-                            double coeff = (offsetDir * circAxisDir > 0.0) ? 1.0 : -1.0;
+                            double coeff = (offsetDir.Dot(circAxisDir) > 0.0) ? 1.0 : -1.0;
                             oeLine2d = new LineCurve2D(new Point2D(0.0, offsetVal * coeff), new Direction2D(Direction2D.D.X));
                             bb.UpdateEdge(oe, oeLine2d, theSurf, loc, global::Kerf.Engine.Foundation.Precision.Confusion());
                             line2d = new LineCurve2D(new Point2D(parV2, 0.0), new Direction2D(0.0, coeff));

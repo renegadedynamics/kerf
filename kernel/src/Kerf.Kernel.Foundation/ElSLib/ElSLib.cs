@@ -1458,7 +1458,7 @@ internal static class ElSLib
         else
         {
             Direction3D dP = new Direction3D(dPV);
-            v = dx.SignedAngleRadiansTo(dP, dx ^ Constants.DZ());
+            v = dx.SignedAngleRadiansTo(dP, dx.Cross(Constants.DZ()));
         }
 
         NormalizeAngle(ref v);

@@ -243,7 +243,7 @@ internal class GuideTrihedronPlan : TrihedronWithGuide
             dtg_dt = -dedt / dedx;
 
             dn = Vector3D.LinearCombination(dtg_dt, tg, -1, to);
-            dNormal = Vector3D.LinearCombination(-(n * dn), n, dn);
+            dNormal = Vector3D.LinearCombination(-(n.Dot(dn)), n, dn);
             dNormal /= norm;
             dBiNormal = Vector3D.LinearCombination(tangent.Cross(dNormal), dTangent.Cross(normal));
         }

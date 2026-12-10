@@ -35,19 +35,19 @@ public class ProjLib_ProjectOnPlaneTests
     private static Point3D ProjectPnt(in CoordinateSystem thePl, in Direction3D theD, in Point3D theP)
     {
         Vector3D aPO = new(theP, thePl.Origin);
-        double anAlpha = (aPO * new Vector3D(thePl.ZDirection)) / (theD * thePl.ZDirection);
+        double anAlpha = (aPO.Dot(new Vector3D(thePl.ZDirection))) / (theD.Dot(thePl.ZDirection));
         return theP.Translated(anAlpha * new Vector3D(theD));
     }
 
     private static Vector3D ProjectVec(in CoordinateSystem thePl, in Direction3D theD, in Vector3D theV)
     {
-        double anAlpha = (theV * new Vector3D(thePl.ZDirection)) / (theD * thePl.ZDirection);
+        double anAlpha = (theV.Dot(new Vector3D(thePl.ZDirection))) / (theD.Dot(thePl.ZDirection));
         return theV - anAlpha * new Vector3D(theD);
     }
 
     private static double DistanceToPlane(in CoordinateSystem thePl, in Point3D theP)
     {
-        return Math.Abs(new Vector3D(thePl.Origin, theP) * new Vector3D(thePl.ZDirection));
+        return Math.Abs((new Vector3D(thePl.Origin, theP)).Dot(new Vector3D(thePl.ZDirection)));
     }
 
     private static double DistanceToCurve(Curve3D theC, in Point3D theP)

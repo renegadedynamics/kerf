@@ -420,12 +420,6 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
     /// <summary>The opposite.</summary>
     public static Vector3D operator -(in Vector3D v) => v.Reversed();
 
-    /// <summary>The dot product, as OCCT's <c>operator*</c>.</summary>
-    public static double operator *(in Vector3D left, in Vector3D right) => left.Dot(right);
-
-    /// <summary>The cross product, as OCCT's <c>operator^</c>.</summary>
-    public static Vector3D operator ^(in Vector3D left, in Vector3D right) => left.Cross(right);
-
     /// <summary>Each component multiplied by the scalar.</summary>
     public static Vector3D operator *(in Vector3D v, double scalar) => v.Multiplied(scalar);
 

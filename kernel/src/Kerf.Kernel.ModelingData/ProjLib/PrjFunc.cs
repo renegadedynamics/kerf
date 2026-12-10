@@ -111,28 +111,28 @@ internal class PrjFunc : FunctionSetWithDerivatives
 
         Vector3D V = new(c, s);
 
-        f[1] = V * DS1_u * _norm;
-        f[2] = V * DS1_v * _norm;
+        f[1] = V.Dot(DS1_u) * _norm;
+        f[2] = V.Dot(DS1_v) * _norm;
 
         switch (_fix)
         {
             case 1:
-                d[1, 1] = (DS1_u.MagnitudeSquared + V * DS2_u) * _norm; // dE1/du
-                d[1, 2] = (DS1_v * DS1_u + V * DS2_uv) * _norm;          // dE1/dv
+                d[1, 1] = (DS1_u.MagnitudeSquared + V.Dot(DS2_u)) * _norm; // dE1/du
+                d[1, 2] = (DS1_v.Dot(DS1_u) + V.Dot(DS2_uv)) * _norm;          // dE1/dv
                 d[2, 1] = d[1, 2];                                        // dE2/du
-                d[2, 2] = (DS1_v.MagnitudeSquared + V * DS2_v) * _norm; // dE2/dv
+                d[2, 2] = (DS1_v.MagnitudeSquared + V.Dot(DS2_v)) * _norm; // dE2/dv
                 break;
             case 2:
-                d[1, 1] = (-DC1_t * DS1_u) * _norm;                      // dE1/dt
-                d[1, 2] = (DS1_v * DS1_u + V * DS2_uv) * _norm;          // dE1/dv
-                d[2, 1] = (-DC1_t * DS1_v) * _norm;                      // dE2/dt
-                d[2, 2] = (DS1_v.MagnitudeSquared + V * DS2_v) * _norm; // dE2/dv
+                d[1, 1] = ((-DC1_t).Dot(DS1_u)) * _norm;                      // dE1/dt
+                d[1, 2] = (DS1_v.Dot(DS1_u) + V.Dot(DS2_uv)) * _norm;          // dE1/dv
+                d[2, 1] = ((-DC1_t).Dot(DS1_v)) * _norm;                      // dE2/dt
+                d[2, 2] = (DS1_v.MagnitudeSquared + V.Dot(DS2_v)) * _norm; // dE2/dv
                 break;
             case 3:
-                d[1, 1] = -DC1_t * DS1_u * _norm;                        // dE1/dt
-                d[1, 2] = (DS1_u.MagnitudeSquared + V * DS2_u) * _norm; // dE1/du
-                d[2, 1] = -DC1_t * DS1_v * _norm;                        // dE2/dt
-                d[2, 2] = (DS1_v * DS1_u + V * DS2_uv) * _norm;          // dE2/du
+                d[1, 1] = (-DC1_t).Dot(DS1_u) * _norm;                        // dE1/dt
+                d[1, 2] = (DS1_u.MagnitudeSquared + V.Dot(DS2_u)) * _norm; // dE1/du
+                d[2, 1] = (-DC1_t).Dot(DS1_v) * _norm;                        // dE2/dt
+                d[2, 2] = (DS1_v.Dot(DS1_u) + V.Dot(DS2_uv)) * _norm;          // dE2/du
                 break;
         }
 

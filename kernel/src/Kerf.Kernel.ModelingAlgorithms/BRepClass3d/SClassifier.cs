@@ -944,7 +944,7 @@ internal class SClassifier
             return 1;
         }
 
-        Vector3D n = new(nf1 ^ nf2);
+        Vector3D n = new(nf1.Cross(nf2));
 
         //proj LDir on the plane defined by nf1/nf2 directions
         Direction3D projL = new((n.XYZ() ^ lDir.XYZ()) ^ n.XYZ());

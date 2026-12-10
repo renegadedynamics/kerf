@@ -85,7 +85,7 @@ public class GeomPlate_ClassesTests
         Assert.Equal(5.0, aC.Length(), 9);
         aC.D1(2.0, out Point3D aP, out Vector3D aV1, out Vector3D aV2);
         Assert.Equal(new Point3D(3, 1, 0), aP);
-        Assert.Equal(1.0, (aV1 ^ aV2).Z);
+        Assert.Equal(1.0, (aV1.Cross(aV2)).Z);
         Assert.Equal(0.0, aC.LPropSurf(2.0).GaussianCurvature());
         Assert.Equal(0.01, aC.G1Criterion(1.0));
         aC.SetG1Criterion(new Linear());

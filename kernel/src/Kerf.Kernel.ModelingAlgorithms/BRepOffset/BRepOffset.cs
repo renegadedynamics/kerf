@@ -33,7 +33,7 @@ internal static class BRepOffset
         if (theType == typeof(PlaneSurface))
         {
             PlaneSurface p = (PlaneSurface)surface;
-            Vector3D t = new(p.CoordinateSystem.XDirection ^ p.CoordinateSystem.YDirection);
+            Vector3D t = new(p.CoordinateSystem.XDirection.Cross(p.CoordinateSystem.YDirection));
             t *= offset;
             result = p.Translated(t) as PlaneSurface;
         }

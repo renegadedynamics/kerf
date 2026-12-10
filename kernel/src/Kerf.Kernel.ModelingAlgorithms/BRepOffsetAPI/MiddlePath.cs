@@ -865,7 +865,7 @@ internal class MiddlePath : MakeShape
                     Frame3D theAx2 = new(theCenterOfCirc, theAxis.Direction, new Direction3D(vec1));
                     CircleCurve3D theCircle = new MakeCircle(theAx2, vec1.Magnitude).Value();
                     theCircle.D1(0.0, out pnt1, out Vector3D tangent);
-                    if (tangent * theTangent < 0.0)
+                    if (tangent.Dot(theTangent) < 0.0)
                     {
                         theAxis = theAxis.Reversed();
                         theAx2 = new Frame3D(theCenterOfCirc, theAxis.Direction, new Direction3D(vec1));

@@ -3605,7 +3605,7 @@ internal static class Builder_CnCrn
             lpar = pc.LastParameter;
             pc.D0(fpar, out uv);
             plateSurf.D1(uv.X, uv.Y, out pp2, out du, out dv);
-            Vector3D n1 = du ^ dv;
+            Vector3D n1 = du.Cross(dv);
             n1 = n1.Normalized();
 
             pc.D0((fpar + lpar) / 2.0, out uv);
@@ -3613,11 +3613,11 @@ internal static class Builder_CnCrn
 
             Vector3D vv1 = new(pp2, pp1), vv2 = new(pp2, pp3);
 
-            Vector3D n2 = vv2 ^ vv1;
+            Vector3D n2 = vv2.Cross(vv1);
             n2 = n2.Normalized();
 
-            sumScal1 += n1 * n2;
-            sumScal2 += n2 * refDir;
+            sumScal1 += n1.Dot(n2);
+            sumScal2 += n2.Dot(refDir);
 
             pp1 = pp3;
         }

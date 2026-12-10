@@ -1396,7 +1396,7 @@ internal class RstRstLineBuilder
             {
                 return BlendStatus.SamePoints;
             }
-            cosi = _sens * corde * prevTg;
+            cosi = (_sens * corde).Dot(prevTg);
             if (cosi < 0.0)
             { // angle 3d>pi/2. --> return back
                 return BlendStatus.Backward;
@@ -1412,7 +1412,7 @@ internal class RstRstLineBuilder
         if (!curpointistangent)
         {
             // Check if it is necessary to control the sign of prevtg*Tgsurf
-            cosi = _sens * corde * tgsurf;
+            cosi = (_sens * corde).Dot(tgsurf);
             cosi2 = cosi * cosi / tgsurf.MagnitudeSquared / norme;
             if (cosi2 < cosRef3D || cosi < 0.0)
             {
@@ -1483,7 +1483,7 @@ internal class RstRstLineBuilder
             {
                 return BlendStatus.SamePoints;
             }
-            cosi = _sens * corde * prevTg;
+            cosi = (_sens * corde).Dot(prevTg);
             if (cosi < 0.0)
             { // angle 3d>pi/2. --> return back
                 return BlendStatus.Backward;
@@ -1499,7 +1499,7 @@ internal class RstRstLineBuilder
         if (!curpointistangent)
         {
             // Check if it is necessary to control the sign of prevtg*Tgsurf
-            cosi = _sens * corde * tgsurf;
+            cosi = (_sens * corde).Dot(tgsurf);
             cosi2 = cosi * cosi / tgsurf.MagnitudeSquared / norme;
             if (cosi2 < cosRef3D || cosi < 0.0)
             {

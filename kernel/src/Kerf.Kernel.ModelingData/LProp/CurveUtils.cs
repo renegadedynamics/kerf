@@ -64,14 +64,14 @@ internal static class CurveUtils
     /// <summary>The normal direction D2*(D1.D1) - D1*(D1.D2) (the vector triple product).</summary>
     internal static void ComputeNormal(in Vector3D d1, in Vector3D d2, out Direction3D dir)
     {
-        Vector3D norm = d2 * (d1 * d1) - d1 * (d1 * d2);
+        Vector3D norm = d2 * (d1.Dot(d1)) - d1 * (d1.Dot(d2));
         dir = new Direction3D(norm);
     }
 
     /// <inheritdoc cref="ComputeNormal(in Vector3D, in Vector3D, out Direction3D)"/>
     internal static void ComputeNormal(in Vector2D d1, in Vector2D d2, out Direction2D dir)
     {
-        Vector2D norm = d2 * (d1 * d1) - d1 * (d1 * d2);
+        Vector2D norm = d2 * (d1.Dot(d1)) - d1 * (d1.Dot(d2));
         dir = new Direction2D(norm);
     }
 
@@ -79,7 +79,7 @@ internal static class CurveUtils
     internal static void ComputeCentreOfCurvature(in Point3D pnt, in Vector3D d1, in Vector3D d2, double curvature,
                                                   out Point3D centre)
     {
-        Vector3D norm = d2 * (d1 * d1) - d1 * (d1 * d2);
+        Vector3D norm = d2 * (d1.Dot(d1)) - d1 * (d1.Dot(d2));
         norm = norm.Normalized();
         norm = norm.Divided(curvature);
         centre = pnt.Translated(norm);
@@ -89,7 +89,7 @@ internal static class CurveUtils
     internal static void ComputeCentreOfCurvature(in Point2D pnt, in Vector2D d1, in Vector2D d2,
                                                   double curvature, out Point2D centre)
     {
-        Vector2D norm = d2 * (d1 * d1) - d1 * (d1 * d2);
+        Vector2D norm = d2 * (d1.Dot(d1)) - d1 * (d1.Dot(d2));
         norm = norm.Normalized();
         norm = norm.Divided(curvature);
         centre = pnt.Translated(norm);

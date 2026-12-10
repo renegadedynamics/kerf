@@ -1270,7 +1270,7 @@ internal sealed class MakeDraftPrism : Form
             return null;
         }
         Plane3D pp = p.Plane;
-        Direction3D normale = pp.CoordinateSystem.XDirection ^ pp.CoordinateSystem.YDirection;
+        Direction3D normale = pp.CoordinateSystem.XDirection.Cross(pp.CoordinateSystem.YDirection);
         Axis3D theAx = new(bar, normale);
         LineCurve3D theLin = new(theAx);
         return theLin;

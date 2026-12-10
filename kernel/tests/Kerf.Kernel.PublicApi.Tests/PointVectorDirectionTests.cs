@@ -51,8 +51,8 @@ public class PointVectorDirectionTests
     {
         Vector3D x = Vector3D.UnitX;
         Vector3D y = Vector3D.UnitY;
-        Assert.Equal(Vector3D.UnitZ, x ^ y);
-        Assert.Equal(0, x * y);
+        Assert.Equal(Vector3D.UnitZ, x.Cross(y));
+        Assert.Equal(0, x.Dot(y));
         Assert.Equal(new Vector3D(2, 0, 0), 2 * x);
         Assert.Equal(new Vector3D(0.5, 0, 0), x / 2);
         Assert.Equal(new Vector3D(-1, 0, 0), -x);
@@ -71,7 +71,7 @@ public class PointVectorDirectionTests
         Assert.True(Direction3D.UnitX.IsNormal(Direction3D.UnitY, Tolerances.Angular));
         Assert.True(Direction3D.UnitX.IsOpposite(Direction3D.UnitX.Reversed(), Tolerances.Angular));
         Assert.Equal(Math.PI / 2, Direction3D.UnitX.AngleTo(Direction3D.UnitY).Radians, 12);
-        Assert.Equal(Direction3D.UnitZ, Direction3D.UnitX ^ Direction3D.UnitY);
+        Assert.Equal(Direction3D.UnitZ, Direction3D.UnitX.Cross(Direction3D.UnitY));
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class PointVectorDirectionTests
         Assert.Equal(Point2D.Origin, new Point2D(0, 0));
         var (x, y) = b;
         Assert.Equal((4.0, 5.0), (x, y));
-        Assert.Equal(1, (Vector2D.UnitX ^ Vector2D.UnitY));
+        Assert.Equal(1, (Vector2D.UnitX.Cross(Vector2D.UnitY)));
         Assert.Equal(Direction2D.UnitY, new Direction2D(0, 3));
         Assert.Equal(new Vector2D(0, 1), Direction2D.UnitY.ToVector());
         Assert.Equal(Vector2D.Zero, ab - ab);

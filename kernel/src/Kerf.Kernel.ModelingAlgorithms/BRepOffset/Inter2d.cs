@@ -75,8 +75,8 @@ internal static class Inter2d
             {
                 Curve2D? pCurve = Tool.CurveOnSurface(edge, face, out double fpar, out _);
                 Vector2D tangent = pCurve!.DN(fpar, 1);
-                double crossProd1 = tangent ^ new Vector2D(Constants.DX2d());
-                double crossProd2 = tangent ^ new Vector2D(Constants.DY2d());
+                double crossProd1 = tangent.Cross(new Vector2D(Constants.DX2d()));
+                double crossProd2 = tangent.Cross(new Vector2D(Constants.DY2d()));
                 if (Math.Abs(crossProd2) < Math.Abs(crossProd1))
                 { // pcurve is parallel to OY
                     return 1;
@@ -502,13 +502,13 @@ internal static class Inter2d
                     {
                         v2or = v2or.Reversed();
                     }
-                    double crossProd = v2or ^ V1;
+                    double crossProd = v2or.Cross(V1);
                     // OCCT_DEBUG output left out
                     if (crossProd > 0.0)
                     {
                         oo1 = Forward;
                     }
-                    crossProd = v1or ^ V2;
+                    crossProd = v1or.Cross(V2);
                     if (crossProd > 0.0)
                     {
                         oo2 = Forward;
@@ -792,13 +792,13 @@ internal static class Inter2d
                 {
                     v2or = v2or.Reversed();
                 }
-                double crossProd = v2or ^ v1;
+                double crossProd = v2or.Cross(v1);
                 // OCCT_DEBUG output left out
                 if (crossProd > 0.0)
                 {
                     oo1 = Forward;
                 }
-                crossProd = v1or ^ v2;
+                crossProd = v1or.Cross(v2);
                 if (crossProd > 0.0)
                 {
                     oo2 = Forward;

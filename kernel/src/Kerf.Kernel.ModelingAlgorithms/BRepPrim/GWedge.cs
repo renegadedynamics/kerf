@@ -538,8 +538,8 @@ internal class GWedge
             {
                 l = Line(d1, dd4);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Origin, out u, out v);
-                du = l.Direction * dx;
-                dv = l.Direction * dy;
+                du = l.Direction.Dot(dx);
+                dv = l.Direction.Dot(dy);
                 _builder.SetPCurve(_edges[BRepPrim_Wedge_NumDir2(d1, dd4)],
                                     _faces[i],
                                     new Line2D(new Point2D(u, v), new Direction2D(du, dv)));
@@ -548,8 +548,8 @@ internal class GWedge
             {
                 l = Line(d1, dd3);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Origin, out u, out v);
-                du = l.Direction * dx;
-                dv = l.Direction * dy;
+                du = l.Direction.Dot(dx);
+                dv = l.Direction.Dot(dy);
                 _builder.SetPCurve(_edges[BRepPrim_Wedge_NumDir2(d1, dd3)],
                                     _faces[i],
                                     new Line2D(new Point2D(u, v), new Direction2D(du, dv)));
@@ -559,8 +559,8 @@ internal class GWedge
             {
                 l = Line(d1, dd2);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Origin, out u, out v);
-                du = l.Direction * dx;
-                dv = l.Direction * dy;
+                du = l.Direction.Dot(dx);
+                dv = l.Direction.Dot(dy);
                 _builder.SetPCurve(_edges[BRepPrim_Wedge_NumDir2(d1, dd2)],
                                     _faces[i],
                                     new Line2D(new Point2D(u, v), new Direction2D(du, dv)));
@@ -570,8 +570,8 @@ internal class GWedge
             {
                 l = Line(d1, dd1);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(p, l.Origin, out u, out v);
-                du = l.Direction * dx;
-                dv = l.Direction * dy;
+                du = l.Direction.Dot(dx);
+                dv = l.Direction.Dot(dy);
                 _builder.SetPCurve(_edges[BRepPrim_Wedge_NumDir2(d1, dd1)],
                                     _faces[i],
                                     new Line2D(new Point2D(u, v), new Direction2D(du, dv)));

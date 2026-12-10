@@ -861,8 +861,8 @@ internal partial class PWalking
                                                         Vector2D v1onS2 = new(new Point2D(ppU2, ppV2), new Point2D(pU2, pV2));
                                                         Vector2D v2onS2 = new(new Point2D(pU2, pV2), new Point2D(u2, v2));
 
-                                                        double dot1 = v1onS1 * v2onS1;
-                                                        double dot2 = v1onS2 * v2onS2;
+                                                        double dot1 = v1onS1.Dot(v2onS1);
+                                                        double dot2 = v1onS2.Dot(v2onS2);
 
                                                         if ((dot1 < 0.0) || (dot2 < 0.0))
                                                         {

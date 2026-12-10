@@ -2295,7 +2295,7 @@ internal static partial class BrepLibrary
                     normal2 = normal2.Reversed();
                 }
 
-                if (normal1 * normal2 < 0.0)
+                if (normal1.Dot(normal2) < 0.0)
                 {
                     return C0;
                 }

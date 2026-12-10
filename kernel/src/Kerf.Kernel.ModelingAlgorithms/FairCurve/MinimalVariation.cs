@@ -434,7 +434,7 @@ internal class MinimalVariation : Batten
                 pseudoNormale = pseudoNormale.WithXY(_poles.Value(_poles.Lower()).XY()
                                     - 2 * _poles.Value(_poles.Lower() + 1).XY()
                                     + _poles.Value(_poles.Lower() + 2).XY());
-                _oldCurvature1 = (((double)_degree - 1) / _degree) * (tangente.Normalized() ^ pseudoNormale)
+                _oldCurvature1 = (((double)_degree - 1) / _degree) * (tangente.Normalized().Cross(pseudoNormale))
                                 / tangente.MagnitudeSquared;
             }
             else
@@ -457,7 +457,7 @@ internal class MinimalVariation : Batten
                 pseudoNormale = pseudoNormale.WithXY(_poles.Value(_poles.Upper()).XY()
                                     - 2 * _poles.Value(_poles.Upper() - 1).XY()
                                     + _poles.Value(_poles.Upper() - 2).XY());
-                _oldCurvature2 = (((double)_degree - 1) / _degree) * (tangente.Normalized() ^ pseudoNormale)
+                _oldCurvature2 = (((double)_degree - 1) / _degree) * (tangente.Normalized().Cross(pseudoNormale))
                                 / tangente.MagnitudeSquared;
             }
             else

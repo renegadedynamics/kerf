@@ -541,7 +541,7 @@ internal sealed class Bisec
         }
         else
         {
-            kf = Math.Abs(d1 ^ d2) / (norm2 * Math.Sqrt(norm2));
+            kf = Math.Abs(d1.Cross(d2)) / (norm2 * Math.Sqrt(norm2));
         }
 
         c.D2(ul, out Point2D _, out d1, out d2);
@@ -552,7 +552,7 @@ internal sealed class Bisec
         }
         else
         {
-            kl = Math.Abs(d1 ^ d2) / (norm2 * Math.Sqrt(norm2));
+            kl = Math.Abs(d1.Cross(d2)) / (norm2 * Math.Sqrt(norm2));
         }
 
         bool isMax = false;

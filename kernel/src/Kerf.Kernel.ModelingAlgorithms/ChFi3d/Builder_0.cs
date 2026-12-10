@@ -733,7 +733,7 @@ internal static partial class Builder_0
             {
                 return null;
             }
-            Frame3D circax2 = new(cendeb, dddeb ^ ddfin, dddeb);
+            Frame3D circax2 = new(cendeb, dddeb.Cross(ddfin), dddeb);
             ccc = ccc.WithFrame(circax2);
             ccc = ccc.WithRadius(rad);
             wFirst = 0.0;
