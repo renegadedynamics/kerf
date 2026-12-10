@@ -364,29 +364,31 @@ emboss it, or down into one to engrave it:
 using Kerf.Fonts;   // FontStyle, TextAlign
 
 Part plate = new Box(80, 30, 4);
-Sketch label = new Text("KERF 0.5", 10, font: "Liberation Sans", fontStyle: FontStyle.Bold);
+Sketch label = new Text("KERF 0.5", 10, new ModelTextOptions { Font = "Liberation Sans", FontStyle = FontStyle.Bold });
 Sketch onTop = label.Moved(Placement.Translation(0, 0, 2));   // on the plate's top face
 Part embossed = plate + Extrude(onTop, 1).Value;                   // 9600 + 129.622 = 9729.622
 Part engraved = plate - Extrude(onTop, -0.5).Value;                // 9600 - 129.622 / 2 = 9535.189
 
 // A note in lines, its box's top left at the origin
-Sketch note = new Text("Line one\nLine two", 5, "Liberation Sans", textAlign: (TextAlign.Left, TextAlign.Top),
-                       align: new Alignment(Align.Minimum, Align.Maximum));
+Sketch note = new Text("Line one\nLine two", 5, new ModelTextOptions { Font = "Liberation Sans", HorizontalAlignment = TextAlign.Left, VerticalAlignment = TextAlign.Top, Align = new Alignment(Align.Minimum, Align.Maximum) });
 
 // Along a path: each character upright on the curve
-Sketch arc = new Text("ROUND THE ARC", 6, "Liberation Sans", textAlign: (TextAlign.Left, TextAlign.Bottom),
-                      path: new CenterArc(new Point3D(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(180)), positionOnPath: 0.05);
+Sketch arc = new Text("ROUND THE ARC", 6, new ModelTextOptions { Font = "Liberation Sans", HorizontalAlignment = TextAlign.Left, VerticalAlignment = TextAlign.Bottom, Path = new CenterArc(new Point3D(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(180)), PositionOnPath = 0.05 });
 ```
 
 - The size is the font's em in model units, as in build123d: a capital is about 0.7 of it.
+- The settings are a `ModelTextOptions`: `Font`, `FontPath`, `FontStyle`, `HorizontalAlignment`, `VerticalAlignment`,
+  `Align`, `Path`, `PositionOnPath`, `SingleLineWidth` and `Rotation`. `text.Options` holds them as used (the family
+  found, its file, the strokes' width), so `new Text(t.Content, t.FontSize, t.Options)` makes the same text.
 - Fonts are found by family among those installed for everyone and for you, on Windows, macOS and Linux, or read
-  from `fontPath`. build123d's default is Arial; where Arial, or any family asked for, isn't installed, Kerf's own
-  Liberation Sans stands in, which has Arial's widths, with a warning, `font.substituted`, on the text (`text.Warnings`)
-  and on `Text.Make`'s result. Name `"Liberation Sans"` to get the same text on every machine.
+  from `FontPath`. Kerf's default is Liberation Sans, which it carries, so text that names no font is the same on every
+  machine (build123d's is Arial, which most Linux machines haven't). Where a family asked for isn't installed,
+  Liberation Sans, which has Arial's widths, stands in, with a warning, `font.substituted`, on the text
+  (`text.Warnings`) and on `Text.Make`'s result.
 - `Text.Make(…)` gives the same as a `Result<Text>`: a character the font has no glyph for fails as
   `font.missing-glyph`, naming it, where build123d draws an empty box; an empty text as `font.text-empty`.
 - A single-stroke engraving font (one whose family starts with "olf " or says "SingleLine") draws its strokes at
-  `singleLineWidth`, 4% of the size by default.
+  `SingleLineWidth`, 4% of the size by default.
 
 ## 4. Selecting faces and edges
 
@@ -582,7 +584,7 @@ kind.
 ```csharp
 Part box = new Box(30, 30, 10);
 IReadOnlyList<Selector> forOne = Selector.For(box, box.Edges()[0]);       // up to three, cheapest first
-var forTop = Selector.For(box, box.Edges().GroupBy(Axis3D.ZAxis).Last().Upcast());
+var forTop = Selector.For(box, box.Edges().GroupBy(Axis3D.ZAxis).Last().AsShapes());
 Console.WriteLine(forTop[0]);                                             // Edges().GroupBy(Axis3D.ZAxis).Last()
 ShapeList<Shape> again = forTop[0].Apply(new Box(40, 30, 12)).Value;      // the top edges of a bigger box
 ```
@@ -628,6 +630,26 @@ distance from the curve, so the offset there is up to about that far from its di
 0.705, 7e-4). The warning's values `largest`, `distance` and `deflection` give the figures; `Offset` carries it in its
 result and its object; `Offset2D`, whose kernel shape can't carry it, throws it, as any value that can't carry a
 warning does (section 6).
+
+A chamfer is one of three forms, told apart by their types: one distance on both faces; two distances, the first on
+the reference face (the first face of each edge's by default); or a distance on the reference face and the angle the
+chamfer makes with it. The angle is the one asked on every edge, whatever angle the faces meet at. Distances must be
+above zero and the angle between 0° and 90°, or the call throws `ArgumentOutOfRangeException`. The vertex forms, for a
+sketch's or a curve's corners, are the same three with an `Edge` reference, and give a `Sketch` or a `Curve`:
+
+```csharp
+Result<Part> even = Chamfer(box, vertical, 1.5);
+Result<Part> uneven = Chamfer(box, vertical, 1.5, 0.5, reference: box.Faces().GroupBy(Axis3D.XAxis).First()[0]);
+Result<Part> sloped = Chamfer(box, vertical, 1.5, Angle.FromDegrees(30));
+Sketch plate = new Rectangle(20, 10);
+Result<Sketch> corners = Chamfer(plate, plate.Vertices(), 2);
+```
+
+The objects have the same operations as shorthands, in the kernel's argument order (the selection, then the sizes),
+returning the object and throwing a `ModelingException` where the operation fails; a warning is on the object, as an
+operation's is: `box.Fillet(topEdges, 2)`, `box.Chamfer(vertical, 1.5, Angle.FromDegrees(30))`,
+`sketch.Fillet2D(sketch.Vertices(), 1)`, `curve.Chamfer2D(curve.Vertices(), 0.5)`. A kernel `Solid` or `Face` has only
+the kernel's members of those names (`Kerf.Fillets`), which return a `Result`.
 
 Pass the part as the first argument (`Fillet(box, edges, r)`): the edges alone don't know which solid they came
 from. **A chamfer can't be longer than the tightest convex arc in a face beside its edges:** on that face
@@ -1107,7 +1129,7 @@ string front = Svg.WriteToString(part.Shape.ProjectLines(Camera.Front).Value,
 
 ```csharp
 // A sketch's outline to cut, and a hole's to engrave, in millimetres
-Result written = new ExportDxf(unit: Unit.Millimeter)
+Result written = new ExportDxf(new DxfWriteOptions { Unit = Unit.Millimeter })
     .WithLayer("cut", ColorIndex.Red)
     .WithLayer("engrave", ColorIndex.Blue, lineWeight: 0.25)
     .WithShape(new Rectangle(50, 20) - new Circle(4), "cut")
@@ -1123,15 +1145,15 @@ new ExportDxf().WithDrawing(drawing.Value).Write("part.dxf");
 - Edges are drawn in the XY plane: lines, circles, arcs, ellipses and splines exactly (a rational spline with its
   weights), anything else as a polyline within `tolerance` (1e-3). An edge off the plane is projected onto it, and
   `Write` warns (`modeling.dxf-not-planar`). Coordinates aren't scaled: `unit` names them in the header.
-- `new ExportDxf(DxfVersion.R12)` writes the old R12 format, which some laser cutters' software reads better:
+- `new ExportDxf(new DxfWriteOptions { Version = DxfVersion.R12 })` writes the old R12 format, which some laser cutters' software reads better:
   ellipses and splines become polylines, and the header has no units.
 - A layer must be added before a shape goes on it; `""` is the default layer, `"0"`. Line weights are DXF's standard
   ones (0.05, 0.09, 0.13 … 2.11 mm).
 - `Text`'s faces are written as their edges, as any other shape's. A drawing's notes (next) are written as closed
   polylines of their outlines by default, filled in DXF 2013 by a solid HATCH under each letter's contours (holes
-  kept), so they look as in the SVG; `new ExportDxf(fillOutlines: false)` writes the contours alone, for a laser cutter
+  kept), so they look as in the SVG; `new ExportDxf(new DxfWriteOptions { FillOutlines = false })` writes the contours alone, for a laser cutter
   to engrave the outlines, say. R12 has no HATCH: its notes are their contours either way. Or notes can be TEXT, with
-  `new ExportDxf(textOutput: TextOutput.Text)`.
+  `new ExportDxf(new DxfWriteOptions { TextOutput = TextOutput.Text })`.
 
 ### Drawing sheets
 
@@ -1162,7 +1184,7 @@ new ExportDxf().WithDrawing(drawn).Write("plate.dxf");                          
 DrawingNote note = DrawingNote.Make("Ø8 through", new Point2D(20, 15), new NoteStyle { Size = 3.5 }).Value;
 LineDrawing annotated = plate.Shape.ProjectLines(Camera.Top).Value.WithNotes(note);
 string asText = Svg.WriteToString(annotated, new SvgOptions { TextOutput = TextOutput.Text });
-new ExportDxf(textOutput: TextOutput.Text).WithDrawing(annotated).Write("plate-top.dxf");
+new ExportDxf(new DxfWriteOptions { TextOutput = TextOutput.Text }).WithDrawing(annotated).Write("plate-top.dxf");
 ```
 
 - **Text is outlines by default,** in both formats: SVG fills each note's glyph outlines, DXF writes each contour as a

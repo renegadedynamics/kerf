@@ -3332,8 +3332,15 @@ Kerf.Modeling.Curve.Subtract		subtract	member	b123d derived (verify)
 Kerf.Modeling.Curve.TangentAt		tangent_at	member	b123d derived (verify)
 Kerf.Modeling.Curve.Wires		wires	member	b123d derived (verify)
 Kerf.Modeling.CurveExtent		Shape	type	name-map.md; was Kerf.Modeling.CurveLimit (rename spec)
-Kerf.Modeling.CurveExtent.Target		target	member	b123d derived (verify); was Kerf.Modeling.CurveLimit.Target
+Kerf.Modeling.CurveExtent.Kind			member	OPS-A (66010): which kind of value the extent holds; replaces reading Target
 Kerf.Modeling.CurveExtent.ToString			member	to fill
+Kerf.Modeling.CurveExtent.TryGet			member	OPS-A (66010): the value as one kind; replaces reading Target
+Kerf.Modeling.CurveExtentKind			enum	OPS-A (66010): the kinds of CurveExtent
+Kerf.Modeling.CurveExtentKind.Axis			enum-member	OPS-A (66010)
+Kerf.Modeling.CurveExtentKind.Frame			enum-member	OPS-A (66010)
+Kerf.Modeling.CurveExtentKind.Placement			enum-member	OPS-A (66010)
+Kerf.Modeling.CurveExtentKind.Point			enum-member	OPS-A (66010)
+Kerf.Modeling.CurveExtentKind.Shape			enum-member	OPS-A (66010)
 Kerf.Modeling.CurvePosition			type	
 Kerf.Modeling.CurvePosition.Equals			member	to fill
 Kerf.Modeling.CurvePosition.GetHashCode			member	to fill
@@ -3365,6 +3372,17 @@ Kerf.Modeling.DxfLayer.ToString			member	to fill
 Kerf.Modeling.DxfVersion			enum	
 Kerf.Modeling.DxfVersion.R12		r12	enum-member	b123d derived (verify)
 Kerf.Modeling.DxfVersion.R2013		r2013	enum-member	b123d derived (verify)
+Kerf.Modeling.DxfWriteOptions			type	OPS-A (66008): ExportDxf's settings, was its constructor's parameters
+Kerf.Modeling.DxfWriteOptions.Default			member	OPS-A: the defaults
+Kerf.Modeling.DxfWriteOptions.DefaultLayer			member	OPS-A (66008): was ExportDxf(defaultColor, lineWeight, lineType); named "0" only
+Kerf.Modeling.DxfWriteOptions.Equals			member	OPS-A: record member
+Kerf.Modeling.DxfWriteOptions.FillOutlines		fill_outlines	member	OPS-A (66008): was ExportDxf(fillOutlines)
+Kerf.Modeling.DxfWriteOptions.GetHashCode			member	OPS-A: record member
+Kerf.Modeling.DxfWriteOptions.TextOutput			member	OPS-A (66008): was ExportDxf(textOutput)
+Kerf.Modeling.DxfWriteOptions.ToString			member	OPS-A: record member
+Kerf.Modeling.DxfWriteOptions.Tolerance			member	OPS-A (66008): was ExportDxf(tolerance)
+Kerf.Modeling.DxfWriteOptions.Unit		unit	member	OPS-A (66008): was ExportDxf(unit)
+Kerf.Modeling.DxfWriteOptions.Version		version	member	OPS-A (66008): was ExportDxf(version)
 Kerf.Modeling.EdgeExtensions			type	
 Kerf.Modeling.EdgeExtensions.AsCurve		as_curve	member	b123d derived (verify)
 Kerf.Modeling.EdgeExtensions.Close		close	member	b123d derived (verify)
@@ -3445,10 +3463,10 @@ Kerf.Modeling.FaceExtensions.get_AxesOfSymmetry		axes_of_symmetry	member	b123d d
 Kerf.Modeling.FaceExtensions.get_AxisOfRotation		axis_of_rotation	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_CenterPlacement		center_location	member	R2: was FaceExtensions.get_CenterLocation; b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_Convexity		convexity	member	b123d name-map.md
-Kerf.Modeling.FaceExtensions.get_Geometry		geometry	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_IsCircularConcave		is_circular_concave	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_IsCircularConvex		is_circular_convex	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_Length		LENGTH	member	b123d name-map.md
+Kerf.Modeling.FaceExtensions.get_PolygonKind		geometry	member	OPS-A (66010): was Kerf.Modeling.FaceExtensions.get_Geometry, a string
 Kerf.Modeling.FaceExtensions.get_Radii		radii	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_Radius		radius	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_Seams		seams	member	b123d derived (verify)
@@ -3755,6 +3773,12 @@ Kerf.Modeling.ModelOffsetOptions.MinEdgeLength		min_edge_length	member	b123d der
 Kerf.Modeling.ModelOffsetOptions.Openings		openings	member	b123d derived (verify); was Kerf.Modeling.Operations.OffsetOptions.Openings
 Kerf.Modeling.ModelOffsetOptions.Side		side	member	b123d derived (verify); was Kerf.Modeling.Operations.OffsetOptions.Side
 Kerf.Modeling.ModelOffsetOptions.ToString			member	to fill
+Kerf.Modeling.ModelRevolveOptions			type	OPS-A (66005): Revolve's settings
+Kerf.Modeling.ModelRevolveOptions.Clean		clean	member	OPS-A (66005): was Revolve(clean)
+Kerf.Modeling.ModelRevolveOptions.Default			member	OPS-A: the defaults
+Kerf.Modeling.ModelRevolveOptions.Equals			member	OPS-A: record member
+Kerf.Modeling.ModelRevolveOptions.GetHashCode			member	OPS-A: record member
+Kerf.Modeling.ModelRevolveOptions.ToString			member	OPS-A: record member
 Kerf.Modeling.ModelShape		fillet	type	name-map.md
 Kerf.Modeling.ModelShape.Color		color	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.Edges		edges	member	b123d name-map.md
@@ -3813,6 +3837,21 @@ Kerf.Modeling.ModelSweepOptions.Multisection		multisection	member	b123d derived 
 Kerf.Modeling.ModelSweepOptions.Normal		normal	member	b123d derived (verify); was Kerf.Modeling.Operations.SweepOptions.Normal
 Kerf.Modeling.ModelSweepOptions.ToString			member	to fill
 Kerf.Modeling.ModelSweepOptions.Transition		transition	member	b123d derived (verify); was Kerf.Modeling.Operations.SweepOptions.Transition
+Kerf.Modeling.ModelTextOptions			type	OPS-A (66007): Text's settings, was its constructor's parameters
+Kerf.Modeling.ModelTextOptions.Align		align	member	OPS-A (66007): was Kerf.Modeling.Text.Align
+Kerf.Modeling.ModelTextOptions.Default			member	OPS-A: the defaults
+Kerf.Modeling.ModelTextOptions.Equals			member	OPS-A: record member
+Kerf.Modeling.ModelTextOptions.Font		font	member	OPS-A (66007): was Kerf.Modeling.Text.FontName; Liberation Sans by default
+Kerf.Modeling.ModelTextOptions.FontPath		font_path	member	OPS-A (66007): was Kerf.Modeling.Text.FontPath
+Kerf.Modeling.ModelTextOptions.FontStyle		font_style	member	OPS-A (66007): was Kerf.Modeling.Text.FontStyle
+Kerf.Modeling.ModelTextOptions.GetHashCode			member	OPS-A: record member
+Kerf.Modeling.ModelTextOptions.HorizontalAlignment		text_align	member	OPS-A (66007): was Kerf.Modeling.Text.TextAlign's first
+Kerf.Modeling.ModelTextOptions.Path		text_path	member	OPS-A (66007): was Kerf.Modeling.Text.TextPath
+Kerf.Modeling.ModelTextOptions.PositionOnPath		position_on_path	member	OPS-A (66007): was Kerf.Modeling.Text.PositionOnPath
+Kerf.Modeling.ModelTextOptions.Rotation		rotation	member	OPS-A (66007)
+Kerf.Modeling.ModelTextOptions.SingleLineWidth		single_line_width	member	OPS-A (66007): was Kerf.Modeling.Text.SingleLineWidth
+Kerf.Modeling.ModelTextOptions.ToString			member	OPS-A: record member
+Kerf.Modeling.ModelTextOptions.VerticalAlignment		text_align	member	OPS-A (66007): was Kerf.Modeling.Text.TextAlign's second
 Kerf.Modeling.ModelThickenOptions			type	was Kerf.Modeling.Operations.ThickenOptions (rename spec)
 Kerf.Modeling.ModelThickenOptions.BothDirections		both	member	b123d derived (verify); was Kerf.Modeling.Operations.ThickenOptions.Both
 Kerf.Modeling.ModelThickenOptions.Clean		relocate	member	b123d name-map.md; was Kerf.Modeling.Operations.ThickenOptions.Clean
@@ -3974,6 +4013,10 @@ Kerf.Modeling.Polygon			type
 Kerf.Modeling.Polygon.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Polygon.Make		Polygon	member	decision 52001: the object's own Make; was Operations.MakePolygon
 Kerf.Modeling.Polygon.Points		points	member	b123d derived (verify)
+Kerf.Modeling.PolygonKind			enum	OPS-A (66010): Face.PolygonKind's values, were strings
+Kerf.Modeling.PolygonKind.Polygon			enum-member	OPS-A (66010)
+Kerf.Modeling.PolygonKind.Rectangle			enum-member	OPS-A (66010)
+Kerf.Modeling.PolygonKind.Square			enum-member	OPS-A (66010)
 Kerf.Modeling.Polyline		Polyline	type	name-map.md
 Kerf.Modeling.Polyline.Make		Polyline	member	decision 52001: the object's own Make; was Operations.MakePolyline
 Kerf.Modeling.PositionMode			enum	
@@ -4292,7 +4335,6 @@ Kerf.Modeling.ShapeList.SingleVertex			member	to fill
 Kerf.Modeling.ShapeList.SingleWire			member	to fill
 Kerf.Modeling.ShapeList.Solids			member	to fill
 Kerf.Modeling.ShapeList.ToString			member	to fill
-Kerf.Modeling.ShapeList.Upcast			member	to fill
 Kerf.Modeling.ShapeList.Vertices			member	to fill
 Kerf.Modeling.ShapeList.Where			member	to fill
 Kerf.Modeling.ShapeList.Wires			member	to fill
@@ -4315,6 +4357,7 @@ Kerf.Modeling.ShapeOperations.WithLabel		label	member	b123d name-map.md
 Kerf.Modeling.ShapeOperations.WithPosition		with_position	member	b123d derived (verify)
 Kerf.Modeling.ShapeOperations.op_Multiply		op_multiply	member	b123d derived (verify)
 Kerf.Modeling.ShapeSelection			type	
+Kerf.Modeling.ShapeSelection.AsShapes			member	OPS-A (66004): was Kerf.Modeling.ShapeList.Upcast
 Kerf.Modeling.ShapeSelection.Between		filter_by_position	member	b123d name-map.md
 Kerf.Modeling.ShapeSelection.GroupBy		group_by	member	b123d name-map.md
 Kerf.Modeling.ShapeSelection.GroupByConvexity		group_by_convexity	member	b123d derived (verify)
@@ -4409,17 +4452,10 @@ Kerf.Modeling.TaperCorners			enum
 Kerf.Modeling.TaperCorners.Rounded		rounded	enum-member	b123d derived (verify)
 Kerf.Modeling.TaperCorners.Sharp		sharp	enum-member	b123d derived (verify)
 Kerf.Modeling.Text			type	
-Kerf.Modeling.Text.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Text.Content		txt	member	b123d name-map.md; was Kerf.Modeling.Text.Txt
-Kerf.Modeling.Text.FontName		font	member	b123d name-map.md; was Kerf.Modeling.Text.Font
-Kerf.Modeling.Text.FontPath		font_path	member	b123d name-map.md
 Kerf.Modeling.Text.FontSize		font_size	member	b123d name-map.md
-Kerf.Modeling.Text.FontStyle		font_style	member	b123d derived (verify)
 Kerf.Modeling.Text.Make		Text	member	decision 52001: the object's own Make; was Operations.MakeText
-Kerf.Modeling.Text.PositionOnPath		position_on_path	member	b123d derived (verify)
-Kerf.Modeling.Text.SingleLineWidth		single_line_width	member	b123d derived (verify)
-Kerf.Modeling.Text.TextAlign		text_align	member	b123d derived (verify)
-Kerf.Modeling.Text.TextPath		text_path	member	b123d name-map.md
+Kerf.Modeling.Text.Options			member	OPS-A (66007): the options as used; replaces FontName, FontPath, FontStyle, TextAlign, Align, TextPath, PositionOnPath, SingleLineWidth
 Kerf.Modeling.ThreePointArc			type	
 Kerf.Modeling.ThreePointArc.Make		ThreePointArc	member	decision 52001: the object's own Make; was Operations.MakeThreePointArc
 Kerf.Modeling.Torus			type	
@@ -4469,9 +4505,6 @@ Kerf.Modeling.VertexExtensions.Deconstruct			member	to fill
 Kerf.Modeling.VertexExtensions.get_X		x	member	b123d derived (verify)
 Kerf.Modeling.VertexExtensions.get_Y		y	member	b123d derived (verify)
 Kerf.Modeling.VertexExtensions.get_Z		z	member	b123d derived (verify)
-Kerf.Modeling.VertexOperators			type	
-Kerf.Modeling.VertexOperators.op_Addition		op_addition	member	b123d derived (verify)
-Kerf.Modeling.VertexOperators.op_Subtraction		op_subtraction	member	b123d derived (verify)
 Kerf.Modeling.ViewerEdgeMesh			type	was Kerf.Modeling.EdgeMesh (rename spec)
 Kerf.Modeling.ViewerEdgeMesh.Kind		type	member	b123d derived (verify); was Kerf.Modeling.EdgeMesh.Type
 Kerf.Modeling.ViewerEdgeMesh.PointCount		point_count	member	b123d derived (verify); was Kerf.Modeling.EdgeMesh.PointCount
@@ -4499,12 +4532,10 @@ Kerf.Modeling.WarningHistory.Own			member	ERR: new (decision 60002)
 Kerf.Modeling.Wedge			type	
 Kerf.Modeling.Wedge.Align		Align3D	member	b123d name-map.md
 Kerf.Modeling.Wedge.Make		Wedge	member	decision 52001: the object's own Make; was Operations.MakeWedge
-Kerf.Modeling.Wedge.XMax		xmax	member	b123d derived (verify)
-Kerf.Modeling.Wedge.XMin		xmin	member	b123d derived (verify)
+Kerf.Modeling.Wedge.TopMaximum			member	OPS-A (66009): was Kerf.Modeling.Wedge.XMax and ZMax
+Kerf.Modeling.Wedge.TopMinimum			member	OPS-A (66009): was Kerf.Modeling.Wedge.XMin and ZMin
 Kerf.Modeling.Wedge.XSize		xsize	member	b123d derived (verify)
 Kerf.Modeling.Wedge.YSize		ysize	member	b123d derived (verify)
-Kerf.Modeling.Wedge.ZMax		zmax	member	b123d derived (verify)
-Kerf.Modeling.Wedge.ZMin		zmin	member	b123d derived (verify)
 Kerf.Modeling.Wedge.ZSize		zsize	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions			type	
 Kerf.Modeling.WireExtensions.AsCurve		as_curve	member	b123d derived (verify)
