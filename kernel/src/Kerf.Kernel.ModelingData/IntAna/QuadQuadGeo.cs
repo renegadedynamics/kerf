@@ -2026,7 +2026,7 @@ internal class QuadQuadGeo
             _dir2 = _dir1 = plnAx.Direction;
             _nbint = 2;
             //
-            Direction3D dir = torAx.Direction ^ _dir1;
+            Direction3D dir = torAx.Direction.Cross(_dir1);
             _pt1 = _pt1.WithXYZ(torLoc.XYZ() + rMaj * dir.XYZ());
             _pt2 = _pt2.WithXYZ(torLoc.XYZ() - rMaj * dir.XYZ());
         }
@@ -2294,7 +2294,7 @@ internal class QuadQuadGeo
         //
         Direction3D dir12 = new(vec12);
         Xyz ph = torLoc.XYZ() + alpha * dir12.XYZ();
-        Direction3D dc = tor.YAxis.Direction ^ dir12;
+        Direction3D dc = tor.YAxis.Direction.Cross(dir12);
         //
         Point3D p = new();
         Xyz dVal = beta * dc.XYZ();
@@ -2382,7 +2382,7 @@ internal class QuadQuadGeo
         //
         Direction3D dir12 = new(v12);
         Xyz ph = p1.XYZ() + alpha * dir12.XYZ();
-        Direction3D dc = tor1.YAxis.Direction ^ dir12;
+        Direction3D dc = tor1.YAxis.Direction.Cross(dir12);
         //
         Point3D p = new();
         Xyz dVal = beta * dc.XYZ();

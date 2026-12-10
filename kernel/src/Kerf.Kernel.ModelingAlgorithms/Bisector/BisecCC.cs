@@ -519,7 +519,7 @@ internal sealed class BisecCC : BisectorCurve
         }
         else
         {
-            k1 = (d1 ^ d2) / (norm2 * Math.Sqrt(norm2));
+            k1 = (d1.Cross(d2)) / (norm2 * Math.Sqrt(norm2));
         }
         return k1;
     }
@@ -1303,7 +1303,7 @@ internal sealed class BisecCC : BisectorCurve
             Direction2D pp1Unit = new(p1.X - pSol.X, p1.Y - pSol.Y);
             Direction2D pp2Unit = new(p2.X - pSol.X, p2.Y - pSol.Y);
 
-            if (pp1Unit * pp2Unit > 1.0 - global::Kerf.Engine.Foundation.Precision.Angular())
+            if (pp1Unit.Dot(pp2Unit) > 1.0 - global::Kerf.Engine.Foundation.Precision.Angular())
             {
                 yaSol = false;
             }

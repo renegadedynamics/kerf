@@ -35,7 +35,7 @@ internal static class Geom2dConvert2D
                                            convert.IsPeriodic);
 
         Frame2D axis = theConic.Frame;
-        if ((axis.XDirection ^ axis.YDirection) < 0.0)
+        if ((axis.XDirection.Cross(axis.YDirection)) < 0.0)
         {
             // Then the axis is left-handed, apply a symmetry to the curve.
             Transform2D sym = new Transform2D().WithMirror(Constants.OX2d());

@@ -690,7 +690,7 @@ internal sealed class SurfaceSectionPlacement
             Direction3D spineStartDir = paxe.ZDirection;
             if (!profileNormal.IsParallel(spineStartDir, global::Kerf.Engine.Foundation.Precision.Angular()))
             {
-                Direction3D dirAxeOfRotation = profileNormal ^ spineStartDir;
+                Direction3D dirAxeOfRotation = profileNormal.Cross(spineStartDir);
                 angle = profileNormal.SignedAngleRadiansTo(spineStartDir, dirAxeOfRotation);
                 Axis3D axeOfRotation = new Axis3D(_theAxe.Origin, dirAxeOfRotation);
                 rot = rot.WithRotation(axeOfRotation, angle);
@@ -770,12 +770,12 @@ internal sealed class SurfaceSectionPlacement
                 // A voir...
                 pathNormal = pathNormal.WithXYZ(m.Column(1));
                 pathNormal = pathNormal.Normalized();
-                bn = t ^ pathNormal;
+                bn = t.Cross(pathNormal);
                 if (bn.Magnitude > eps)
                 {
                     bn = bn.Normalized();
                 }
-                n = bn ^ t;
+                n = bn.Cross(t);
             }
         }
         else
@@ -784,7 +784,7 @@ internal sealed class SurfaceSectionPlacement
             t = t.WithXYZ(m.Column(3));
             n = n.WithXYZ(m.Column(2));
         }
-        bn = t ^ n;
+        bn = t.Cross(n);
     }
 
     // Whether the pair (dist, angle) is better than the current one.

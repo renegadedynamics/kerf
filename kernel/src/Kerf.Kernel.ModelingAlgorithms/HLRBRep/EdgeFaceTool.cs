@@ -21,11 +21,11 @@ internal static class EdgeFaceTool
     {
         f.D2(u, v, out Point3D p, out Vector3D d1U, out Vector3D d1V, out Vector3D d2U, out Vector3D d2V, out Vector3D d2UV);
         Vector3D aTg = new(tg);
-        double d1ut = d1U * aTg;
-        double d1vt = d1V * aTg;
-        double d1ud1v = d1U * d1V;
-        double nmu2 = d1U * d1U;
-        double nmv2 = d1V * d1V;
+        double d1ut = d1U.Dot(aTg);
+        double d1vt = d1V.Dot(aTg);
+        double d1ud1v = d1U.Dot(d1V);
+        double nmu2 = d1U.Dot(d1U);
+        double nmv2 = d1V.Dot(d1V);
         double det = nmu2 * nmv2 - d1ud1v * d1ud1v;
         if (det > Constants.Resolution())
         {
@@ -34,9 +34,9 @@ internal static class EdgeFaceTool
             double alfa2 = alfa * alfa;
             double beta2 = beta * beta;
             double alfabeta = alfa * beta;
-            Vector3D nm = d1U ^ d1V;
+            Vector3D nm = d1U.Cross(d1V);
             nm = nm.Normalized();
-            double n = (nm * d2U) * alfa2 + 2 * (nm * d2UV) * alfabeta + (nm * d2V) * beta2;
+            double n = (nm.Dot(d2U)) * alfa2 + 2 * (nm.Dot(d2UV)) * alfabeta + (nm.Dot(d2V)) * beta2;
             double d = nmu2 * alfa2 + 2 * d1ud1v * alfabeta + nmv2 * beta2;
             return n / d;
         }

@@ -98,10 +98,10 @@ internal class ExtElC2d
             // D1.Y * t1 + D2.Y * (-t2)  = P2.Y - P1.Y
 
             // There is no division by zero since lines are not parallel.
-            double delim = 1 / (d1 ^ d2);
+            double delim = 1 / (d1.Cross(d2));
 
-            double param1 = (p1P2 ^ d2) * delim;
-            double param2 = -(d1 ^ p1P2) * delim; // -1.0 coefficient before t2.
+            double param1 = (p1P2.Cross(d2)) * delim;
+            double param2 = -(d1.Cross(p1P2)) * delim; // -1.0 coefficient before t2.
 
             Point2D p1 = global::Kerf.Engine.Geometry.ElCLib.Value(param1, c1);
             Point2D p2 = global::Kerf.Engine.Geometry.ElCLib.Value(param2, c2);

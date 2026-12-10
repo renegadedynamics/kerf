@@ -1202,7 +1202,7 @@ internal static class ElCLib
     public static double CircleParameter(in Frame2D pos, in Point2D p)
     {
         double teta = pos.XDirection.AngleRadiansTo(new Direction2D(new Vector2D(pos.Origin, p)));
-        teta = ((pos.XDirection ^ pos.YDirection) >= 0.0) ? teta : -teta;
+        teta = ((pos.XDirection.Cross(pos.YDirection)) >= 0.0) ? teta : -teta;
         NormalizeAngle(ref teta);
         return teta;
     }
@@ -1217,7 +1217,7 @@ internal static class ElCLib
         yaxis.Multiply((op.Dot(yaxis)) * (majorRadius / minorRadius));
         om.Add(yaxis);
         double teta = new Vector2D(xaxis).AngleRadiansTo(new Vector2D(om));
-        teta = ((pos.XDirection ^ pos.YDirection) >= 0.0) ? teta : -teta;
+        teta = ((pos.XDirection.Cross(pos.YDirection)) >= 0.0) ? teta : -teta;
         NormalizeAngle(ref teta);
         return teta;
     }

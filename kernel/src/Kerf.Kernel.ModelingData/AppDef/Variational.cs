@@ -2958,13 +2958,13 @@ internal class Variational
                     return false;
                 }
             }
-            theta1 = v ^ t;
+            theta1 = v.Cross(t);
             theta1 = theta1.Normalized();
             _ttheta.SetValue(begin, theta1.X);
             _ttheta.SetValue(begin + 1, theta1.Y);
             if (ndimen == 3)
             {
-                theta2 = t ^ theta1;
+                theta2 = t.Cross(theta1);
                 theta2 = theta2.Normalized();
                 _ttheta.SetValue(begin + 2, theta1.Z);
                 _ttheta.SetValue(begin + 3, theta2.X);

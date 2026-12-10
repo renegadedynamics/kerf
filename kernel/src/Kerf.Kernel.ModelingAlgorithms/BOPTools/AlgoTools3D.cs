@@ -174,7 +174,7 @@ internal static class AlgoTools3D
             return false;
         }
         //
-        scPr = (u1 == u) ? dir2D1 * dox : dir2D1 * doy;
+        scPr = (u1 == u) ? dir2D1.Dot(dox) : dir2D1.Dot(doy);
         //
         tmpC1 = (Curve2D)c2D1.Copy();
         TrimmedCurve2D c1 = new(tmpC1, a, b);
@@ -342,7 +342,7 @@ internal static class AlgoTools3D
         Direction3D dd1U = new(d1U);
         Direction3D dd1V = new(d1V);
 
-        aDNF1 = dd1U ^ dd1V;
+        aDNF1 = dd1U.Cross(dd1V);
     }
 
     /// <summary>
@@ -361,7 +361,7 @@ internal static class AlgoTools3D
 
         double scPr;
 
-        scPr = aDNF1 * aDNF2;
+        scPr = aDNF1.Dot(aDNF2);
         if (scPr < 0.0)
         {
             return -1;
@@ -403,7 +403,7 @@ internal static class AlgoTools3D
             return bFlag;
         }
 
-        aDNS = dd1U ^ dd1V;
+        aDNS = dd1U.Cross(dd1V);
         return bFlag;
     }
 

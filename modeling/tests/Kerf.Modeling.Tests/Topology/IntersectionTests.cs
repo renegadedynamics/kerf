@@ -757,14 +757,21 @@ public class TouchMethodTests
     {
         var shell = Shell.Create([B.Sphere(1).Faces()[0]]);
         var tangentFace = global::Kerf.Construction.ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(Frame3D.XY.Offset(-1)))).Value;
-        // The Boolean the touch runs warns that it couldn't orient the infinite face: a query can't carry it, so asked alone
-        // it throws (decision 60001); in a step, the step carries it
-        Assert.Throws<ModelingException>(() => shell.Touch(tangentFace));
+        // The sphere face's shell touches the tangent plane at its pole, (0, 0, -1). The Boolean the touch runs used to warn
+        // that it couldn't orient the shape, at the split of the pole's degenerated edge, so a query asked alone threw
+        // (decision 60001); decision 65001 (NOISE) fixed that warning at its cause, so now nothing is raised, alone or in a step
+        var alone = shell.Touch(tangentFace);
         using var step = WarningLog.Open();
         var result = shell.Touch(tangentFace);
-        Assert.NotEmpty(step.Raised);
-        Assert.NotEmpty(result);
-        Assert.NotEmpty(result.OfType<Vertex>());
+        Assert.Empty(step.Raised);
+        foreach (var touch in new[] { alone, result })
+        {
+            Vertex[] vertices = [.. touch.OfType<Vertex>()];
+            Assert.NotEmpty(vertices);
+            // Only the tangent point: nothing else of the shell lies on the plane
+            Assert.Equal(vertices.Length, touch.Count());
+            Assert.All(vertices, v => Assert.True(v.Point.DistanceTo(new Point3D(0, 0, -1)) <= 1e-7, $"{v.Point}"));
+        }
     }
 
     [Fact]

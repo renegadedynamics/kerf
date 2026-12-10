@@ -366,7 +366,7 @@ public class WireTests
             ["open"] = Flipped(Polyline(new Point3D(0, 0, 0), new Point3D(4, 0, 0), new Point3D(4, 3, 0), new Point3D(1, 5, 0))),
             ["open, edges in both directions"] = Flipped(mixed),
             ["single edge"] = Flipped(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(4, 0, 0)).Value]).Value),
-            ["mirrored rectangle"] = new Sketch([global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value]).Mirrored().SingleWire(),
+            ["mirrored rectangle"] = new Sketch([global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value]).Mirrored(Frame3D.XY).SingleWire(),
             ["mirrored rounded rectangle"] = new RectangleRounded(4, 3, 0.5).Mirrored(Frame3D.YZ).SingleWire(),
             ["outer wire of a flipped face"] = ((Face)(-global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value)).OuterWire().Value,
         };
@@ -385,7 +385,7 @@ public class WireTests
                 Assert.True(Math.Round(Math.Abs(wire.ParameterAtPoint(point) - uValue), 5) == 0, $"{name} at {uValue}");
             }
 
-        var mirrored = new Sketch([global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value]).Mirrored().SingleWire();
+        var mirrored = new Sketch([global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value]).Mirrored(Frame3D.XY).SingleWire();
         Check.AlmostEqual(new Point3D(1, 0, 0), mirrored.PositionAt(mirrored.ParameterAtPoint(new Point3D(1, 0, 0))), 5);
     }
 

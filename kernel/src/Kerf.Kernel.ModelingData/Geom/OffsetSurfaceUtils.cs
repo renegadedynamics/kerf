@@ -171,7 +171,7 @@ internal static class OffsetSurfaceUtils
     internal static Vector3D ComputeDNormalU(in Vector3D d1U, in Vector3D d1V, in Vector3D d2U, in Vector3D d2UV,
                                            in Vector3D normal)
     {
-        double scale = (d1U ^ d1V).Dot(normal);
+        double scale = (d1U.Cross(d1V)).Dot(normal);
 
         Vector3D n1U = new Vector3D();
         n1U = n1U.WithX(d2U.Y * d1V.Z + d1U.Y * d2UV.Z - d2U.Z * d1V.Y
@@ -191,7 +191,7 @@ internal static class OffsetSurfaceUtils
     internal static Vector3D ComputeDNormalV(in Vector3D d1U, in Vector3D d1V, in Vector3D d2V, in Vector3D d2UV,
                                            in Vector3D normal)
     {
-        double scale = (d1U ^ d1V).Dot(normal);
+        double scale = (d1U.Cross(d1V)).Dot(normal);
 
         Vector3D n1V = new Vector3D();
         n1V = n1V.WithX(d2UV.Y * d1V.Z + d2V.Z * d1U.Y - d2UV.Z * d1V.Y
@@ -985,7 +985,7 @@ internal static class OffsetSurfaceUtils
 
                 // Compute normal derivatives using inline formulas
                 Vector3D n0 = new Vector3D(norm.XYZ()), n1U = new Vector3D(), n1V = new Vector3D();
-                double scale = (d1U ^ d1V).Dot(n0);
+                double scale = (d1U.Cross(d1V)).Dot(n0);
                 n1U = n1U.WithX(aD2U.Y * d1V.Z + d1U.Y * aD2UV.Z - aD2U.Z * d1V.Y
                           - d1U.Z * aD2UV.Y);
                 n1U = n1U.WithY((aD2U.X * d1V.Z + d1U.X * aD2UV.Z - aD2U.Z * d1V.X

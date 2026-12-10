@@ -24,8 +24,8 @@ internal class DraftTrihedron : TrihedronLaw
     private static Vector3D DDeriv(in Vector3D f, in Vector3D df, in Vector3D d2F)
     {
         double norma = f.Magnitude;
-        Vector3D result = (d2F - 2 * df * (f * df) / (norma * norma)) / norma
-                        - f * ((df.MagnitudeSquared + f * d2F - 3 * (f * df) * (f * df) / (norma * norma))
+        Vector3D result = (d2F - 2 * df * (f.Dot(df)) / (norma * norma)) / norma
+                        - f * ((df.MagnitudeSquared + f.Dot(d2F) - 3 * (f.Dot(df)) * (f.Dot(df)) / (norma * norma))
                                / (norma * norma * norma));
         return result;
     }

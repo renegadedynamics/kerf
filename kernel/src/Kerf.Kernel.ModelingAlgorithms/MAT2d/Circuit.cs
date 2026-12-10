@@ -204,7 +204,7 @@ internal sealed class Circuit : Transient
                     Direction2D dir1 = new(c1.DN(u1, 1));
                     Direction2D dir2 = new(c2.DN(u2, 1));
                     dotProd = dir1.Dot(dir2);
-                    proVec = dir1 ^ dir2;
+                    proVec = dir1.Cross(dir2);
                     nbTest++;
                 }
             }
@@ -247,7 +247,7 @@ internal sealed class Circuit : Transient
                     Direction2D dir1 = new(c1.DN(u1, 1));
                     Direction2D dir2 = new(c2.DN(u2, 1));
                     dotProd = dir1.Dot(dir2);
-                    proVec = dir1 ^ dir2;
+                    proVec = dir1.Cross(dir2);
                     if ((proVec) * direction < -tolAng)
                     {
                         return true; // Salient.
@@ -601,7 +601,7 @@ internal sealed class Circuit : Transient
             c1.PointOnSecond().Y - c1.PointOnFirst().Y);
         curve = (TrimmedCurve2D)line.Value(c1.IndexItemOnFirst());
         Vector2D vect2 = curve.DN(c1.ParameterOnFirst(), 1);
-        if ((vect1 ^ vect2) > 0.0)
+        if ((vect1.Cross(vect2)) > 0.0)
         {
             return -1.0;
         }
@@ -629,7 +629,7 @@ internal sealed class Circuit : Transient
                 {
                     Vector2D vect1 = new(c1.PointOnSecond(), c1.PointOnFirst());
                     Vector2D vect2 = new(c2.PointOnFirst(), c2.PointOnSecond());
-                    if ((vect1 ^ vect2) * _direction > 0)
+                    if ((vect1.Cross(vect2)) * _direction > 0)
                     {
                         return true;
                     }
@@ -676,6 +676,6 @@ internal sealed class Circuit : Transient
         curve = (TrimmedCurve2D)geom2;
         Direction2D dir2 = new(curve.DN(curve.FirstParameter, 1));
         dotProd = dir1.Dot(dir2);
-        return dir1 ^ dir2;
+        return dir1.Cross(dir2);
     }
 }

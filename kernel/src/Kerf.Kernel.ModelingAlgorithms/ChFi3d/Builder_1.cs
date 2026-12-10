@@ -1251,7 +1251,7 @@ internal static class Builder_1
             Vector3D tangent = new(), offsetTangent = new();
             bAcurve.D1(bAcurve.FirstParameter(), out pnt, out tangent);
             intCurve.D1(Params[0], out offsetPnt, out offsetTangent);
-            if (tangent * offsetTangent < 0)
+            if (tangent.Dot(offsetTangent) < 0)
             {
                 intCurve = Reversible(intCurve);
                 intCurve.Reverse();

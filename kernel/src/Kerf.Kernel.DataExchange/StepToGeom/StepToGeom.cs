@@ -1614,7 +1614,7 @@ internal static class StepToGeom
                 //: o9 abv 19 Feb 99
                 else
                 {
-                    a = a.WithXDirection(a.XDirection ^ a.ZDirection);
+                    a = a.WithXDirection(a.XDirection.Cross(a.ZDirection));
                     return new EllipseCurve3D(a, minorR, majorR);
                 }
             }

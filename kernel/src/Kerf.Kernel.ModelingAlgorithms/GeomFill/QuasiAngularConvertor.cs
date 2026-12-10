@@ -151,7 +151,7 @@ internal sealed class QuasiAngularConvertor
         aux = v1.XYZ();
         aux *= rot;
         v1 = v1.WithXYZ(aux);
-        v2 = dir ^ v1;
+        v2 = dir.Cross(v1);
 
         Matrix3x3 m = new Matrix3x3(v1.X, v2.X, 0, v1.Y, v2.Y, 0, v1.Z, v2.Z, 0);
 
@@ -261,7 +261,7 @@ internal sealed class QuasiAngularConvertor
         aux = v1.XYZ();
         aux.Multiply(rot);
         v1 = v1.WithXYZ(aux);
-        v2 = dir ^ v1;
+        v2 = dir.Cross(v1);
         Matrix3x3 m = new Matrix3x3(v1.X, v2.X, 0, v1.Y, v2.Y, 0, v1.Z, v2.Z, 0);
         v2 = (dDir.Cross(v1)).Added(dir.Cross(v1Prim));
         Matrix3x3 mPrim = new Matrix3x3(v1Prim.X, v2.X, 0, v1Prim.Y, v2.Y, 0, v1Prim.Z, v2.Z, 0);
@@ -429,13 +429,13 @@ internal sealed class QuasiAngularConvertor
         auxyz = v1.XYZ();
         auxyz.Multiply(rot);
         v1 = v1.WithXYZ(auxyz);
-        v2 = dir ^ v1;
+        v2 = dir.Cross(v1);
 
         Matrix3x3 m = new Matrix3x3(v1.X, v2.X, 0, v1.Y, v2.Y, 0, v1.Z, v2.Z, 0);
         v2 = (dDir.Cross(v1)).Added(dir.Cross(v1Prim));
         Matrix3x3 mPrim = new Matrix3x3(v1Prim.X, v2.X, 0, v1Prim.Y, v2.Y, 0, v1Prim.Z, v2.Z, 0);
 
-        v2 = dDir ^ v1Prim;
+        v2 = dDir.Cross(v1Prim);
         v2 *= 2;
         v2 += (d2Dir.Cross(v1)).Added(dir.Cross(v1Secn));
         Matrix3x3 mSecn = new Matrix3x3(v1Secn.X, v2.X, 0, v1Secn.Y, v2.Y, 0, v1Secn.Z, v2.Z, 0);

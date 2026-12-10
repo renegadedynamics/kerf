@@ -288,7 +288,7 @@ internal sealed class SweepSectionGenerator : ISectionGenerator<int>
                 if (!d1Ref.IsParallel(d1, global::Kerf.Engine.Foundation.Precision.Angular()))
                 {
                     // Eval the Rotation between (i-1) section and the i-th.
-                    rot = rot.WithRotation(new Axis3D(p, new Direction3D(d1Ref ^ d1)), d1Ref.SignedAngleRadiansTo(d1, d1Ref ^ d1));
+                    rot = rot.WithRotation(new Axis3D(p, new Direction3D(d1Ref.Cross(d1))), d1Ref.SignedAngleRadiansTo(d1, d1Ref.Cross(d1)));
                 }
                 // (opposite tangents: no rotation is defined)
                 // TR is the transformation between (i-1) section and the i-th, at each section (OCCT set it only for
@@ -438,8 +438,8 @@ internal sealed class SweepSectionGenerator : ISectionGenerator<int>
             for (int i = 1; i <= _firstSect!.ControlPointCount; i++)
             {
                 v = new Vector3D(q, poles[i]);
-                x = v * new Vector3D(t);
-                y = v * new Vector3D(n);
+                x = v.Dot(new Vector3D(t));
+                y = v.Dot(new Vector3D(n));
                 dPoles[i] = x * new Vector3D(n) - y * new Vector3D(t);
                 if (dPoles[i].Magnitude > Epsilon(1.0))
                 {
@@ -537,7 +537,7 @@ internal sealed class SweepSectionGenerator : ISectionGenerator<int>
             }
             else
             {
-                axis = new Frame3D(pPath, new Direction3D(new Vector3D(pPath, p1) ^ new Vector3D(pPath, p2)),
+                axis = new Frame3D(pPath, new Direction3D((new Vector3D(pPath, p1)).Cross(new Vector3D(pPath, p2))),
                                   new Direction3D(new Vector3D(pPath, p1)));
                 angle = global::Kerf.Engine.Geometry.ElCLib.CircleParameter(axis, p2);
             }

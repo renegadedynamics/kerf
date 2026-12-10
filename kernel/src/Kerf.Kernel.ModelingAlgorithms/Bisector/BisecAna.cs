@@ -114,12 +114,12 @@ internal sealed class BisecAna : BisectorCurve
             // the status is determined only in case on curve ie:
             // tangent to the bissectrice is bisectrice of two vectors.
             double sinPlat = 1.0e-3;
-            if (Math.Abs(afirstdir ^ aseconddir) < sinPlat)
+            if (Math.Abs(afirstdir.Cross(aseconddir)) < sinPlat)
             { // flat
-                if (afirstdir * aseconddir >= 0.0)
+                if (afirstdir.Dot(aseconddir) >= 0.0)
                 { // tangent mixed
                     // correct if the scalar product is close to 1.
-                    if (Math.Abs(tangdir * afirstdir) < 0.5)
+                    if (Math.Abs(tangdir.Dot(afirstdir)) < 0.5)
                     {
                         astatus = false;
                     }
@@ -127,13 +127,13 @@ internal sealed class BisecAna : BisectorCurve
                 else
                 { // opposed tangents.
                     // correct if the scalar product is close to 0.
-                    if (Math.Abs(tangdir * afirstdir) > 0.5)
+                    if (Math.Abs(tangdir.Dot(afirstdir)) > 0.5)
                     {
                         astatus = false;
                     }
                 }
             }
-            else if ((afirstdir ^ tangdir) * (tangdir ^ aseconddir) < -1.0E-8)
+            else if ((afirstdir.Cross(tangdir)) * (tangdir.Cross(aseconddir)) < -1.0E-8)
             {
                 astatus = false;
             }
@@ -148,16 +148,16 @@ internal sealed class BisecAna : BisectorCurve
                 // Replacement of -1.E-8 for a tolerance 1.e-4
                 double tol = 1.0e-4;
 
-                if ((afirstdir ^ secdirrev) * adirection < -0.1)
+                if ((afirstdir.Cross(secdirrev)) * adirection < -0.1)
                 { // input
-                    if ((afirstdir ^ tangdir) * adirection < tol && (secdirrev ^ tangdir) * adirection < tol)
+                    if ((afirstdir.Cross(tangdir)) * adirection < tol && (secdirrev.Cross(tangdir)) * adirection < tol)
                     {
                         asense = false;
                     }
                 }
-                else if ((afirstdir ^ secdirrev) * adirection > 0.1)
+                else if ((afirstdir.Cross(secdirrev)) * adirection > 0.1)
                 { // output
-                    if ((afirstdir ^ tangdir) * adirection < tol || (secdirrev ^ tangdir) * adirection < tol)
+                    if ((afirstdir.Cross(tangdir)) * adirection < tol || (secdirrev.Cross(tangdir)) * adirection < tol)
                     {
                         asense = false;
                     }
@@ -166,7 +166,7 @@ internal sealed class BisecAna : BisectorCurve
                 { // flat
                     if (afirstdir.Dot(secdirrev) > 0.0)
                     { // tangent
-                        if ((afirstdir ^ tangdir) * adirection < 0.0)
+                        if ((afirstdir.Cross(tangdir)) * adirection < 0.0)
                         {
                             asense = false;
                         }
@@ -187,7 +187,7 @@ internal sealed class BisecAna : BisectorCurve
                 if (vecRef.MagnitudeSquared != 0)
                 {
                     Direction2D dirRef = new(vecRef);
-                    if (tangdir * dirRef < 0.0)
+                    if (tangdir.Dot(dirRef) < 0.0)
                     {
                         asense = false;
                     }

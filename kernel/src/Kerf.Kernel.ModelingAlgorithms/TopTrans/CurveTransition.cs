@@ -82,7 +82,7 @@ internal class CurveTransition
         // adjustment for INTERNAL transition
         if (s == Internal)
         {
-            if (t * _tgt < 0)
+            if (t.Dot(_tgt) < 0)
             {
                 s = global::Kerf.Engine.Topology.TopAbs.Reverse(o);
             }
@@ -114,7 +114,7 @@ internal class CurveTransition
                 case Internal:
                     // Interference in the middle of the edge: reverse depending on the position of the
                     // reference tangent
-                    if (_tgt * t > 0)
+                    if (_tgt.Dot(t) > 0)
                     {
                         _tgtFirst = _tgtFirst.Reversed();
                     }
@@ -133,7 +133,7 @@ internal class CurveTransition
         else
         {
             bool firstSet = false;
-            double cosAngWithT = _tgt * t;
+            double cosAngWithT = _tgt.Dot(t);
             switch (o)
             {
                 case Reversed:
@@ -151,7 +151,7 @@ internal class CurveTransition
                     break;
             }
 
-            double cosAngWith1 = _tgt * _tgtFirst;
+            double cosAngWith1 = _tgt.Dot(_tgtFirst);
 
             switch (Compare(cosAngWithT, cosAngWith1, tole))
             {
@@ -165,7 +165,7 @@ internal class CurveTransition
                             _tgtFirst = _tgtFirst.Reversed();
                             break;
                         case Internal:
-                            if (_tgt * t > 0)
+                            if (_tgt.Dot(t) > 0)
                             {
                                 _tgtFirst = _tgtFirst.Reversed();
                             }
@@ -193,7 +193,7 @@ internal class CurveTransition
                                 _tgtFirst = _tgtFirst.Reversed();
                                 break;
                             case Internal:
-                                if (_tgt * t > 0)
+                                if (_tgt.Dot(t) > 0)
                                 {
                                     _tgtFirst = _tgtFirst.Reversed();
                                 }
@@ -223,7 +223,7 @@ internal class CurveTransition
                     cosAngWithT = -cosAngWithT;
                 }
 
-                double cosAngWith2 = _tgt * _tgtLast;
+                double cosAngWith2 = _tgt.Dot(_tgtLast);
 
                 switch (Compare(cosAngWithT, cosAngWith2, tole))
                 {
@@ -236,7 +236,7 @@ internal class CurveTransition
                                 _tgtLast = _tgtLast.Reversed();
                                 break;
                             case Internal:
-                                if (_tgt * t < 0)
+                                if (_tgt.Dot(t) < 0)
                                 {
                                     _tgtLast = _tgtLast.Reversed();
                                 }
@@ -263,7 +263,7 @@ internal class CurveTransition
                                     _tgtLast = _tgtLast.Reversed();
                                     break;
                                 case Internal:
-                                    if (_tgt * t < 0)
+                                    if (_tgt.Dot(t) < 0)
                                     {
                                         _tgtLast = _tgtLast.Reversed();
                                     }
@@ -336,8 +336,8 @@ internal class CurveTransition
     /// <summary>Compares the curvature of two transitions: true if (N1, C1) is before (N2, C2).</summary>
     private bool IsBefore(double tole, double cosAngl, in Direction3D n1, double c1, in Direction3D n2, double c2)
     {
-        double tn1 = _tgt * n1;
-        double tn2 = _tgt * n2;
+        double tn1 = _tgt.Dot(n1);
+        double tn2 = _tgt.Dot(n2);
         bool oneBefore = false;
 
         if (Math.Abs(tn1) <= tole || Math.Abs(tn2) <= tole)
@@ -371,7 +371,7 @@ internal class CurveTransition
                 }
                 else
                 {
-                    deltaC1 = (c1 - _curv) * (n1 * _norm);
+                    deltaC1 = (c1 - _curv) * (n1.Dot(_norm));
                 }
 
                 if (c2 == 0.0 || _curv == 0.0)
@@ -380,7 +380,7 @@ internal class CurveTransition
                 }
                 else
                 {
-                    deltaC2 = (c2 - _curv) * (n2 * _norm);
+                    deltaC2 = (c2 - _curv) * (n2.Dot(_norm));
                 }
 
                 if (deltaC1 < deltaC2)

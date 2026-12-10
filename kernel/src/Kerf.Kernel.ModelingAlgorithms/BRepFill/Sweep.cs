@@ -626,7 +626,7 @@ internal sealed class Sweep
             Vector3D du, dv, ns, np;
             s.ParameterBounds(out double ufirst, out double ulast, out double vfirst, out double vlast);
             s.D1((ufirst + ulast) / 2.0, (vfirst + vlast) / 2.0, out pnt, out du, out dv);
-            ns = du ^ dv;
+            ns = du.Cross(dv);
             np = new Vector3D(thePlane!.Plane.Axis.Direction);
             if (ns.Dot(np) < 0.0)
             {
@@ -1046,7 +1046,7 @@ internal sealed class Sweep
             Vector3D d1U, d1V, n1, n2;
             c1.D0(prm[i], out p2d);
             surf.D1(p2d.X, p2d.Y, out p, out d1U, out d1V);
-            n1 = d1U ^ d1V;
+            n1 = d1U.Cross(d1V);
 
             if (n1.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
@@ -1057,7 +1057,7 @@ internal sealed class Sweep
             c1.D0(prm[i], out p2d);
             FaceSurfaceAdaptor AS = new(ShapeCasts.Face(F1));
             AS.D1(p2d.X, p2d.Y, out p, out d1U, out d1V);
-            n2 = d1U ^ d1V;
+            n2 = d1U.Cross(d1V);
 
             if (n2.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
             {
@@ -3626,7 +3626,7 @@ internal sealed class Sweep
                 Curve3D oldCurve = Tool.Curve(anEdge, out double oldFirst, out double oldLast)!;
                 oldCurve.D1(0.5 * (oldFirst + oldLast), out _, out Vector3D oldD1);
                 newCurve!.D1(0.5 * (fpar + lpar), out _, out Vector3D newD1);
-                if (oldD1 * newD1 < 0.0)
+                if (oldD1.Dot(newD1) < 0.0)
                 {
                     toReverse = true;
                 }

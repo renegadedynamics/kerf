@@ -447,7 +447,7 @@ internal class ExtPC2d
                     if (i != 1)
                     {
                         Curve2dTool.D1(curve, _myintuinf, out pp, out v1);
-                        s1 = (new Vector2D(p, pp)) * v1;
+                        s1 = (new Vector2D(p, pp)).Dot(v1);
                         if (s1 * s2 < 0.0)
                         {
                             _sqDist.Append(pp.DistanceSquaredTo(p));
@@ -458,7 +458,7 @@ internal class ExtPC2d
                     if (i != n)
                     {
                         Curve2dTool.D1(curve, _myintusup, out pp, out v1);
-                        s2 = (new Vector2D(p, pp)) * v1;
+                        s2 = (new Vector2D(p, pp)).Dot(v1);
                     }
 
                     IntervalPerform(p);

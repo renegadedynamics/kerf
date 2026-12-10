@@ -87,7 +87,7 @@ internal class PlateG1Criterion : Criterion
                 v2s = v2s.WithCoord(1, digit[0]);
                 v2s = v2s.WithCoord(2, digit[1]);
                 v2s = v2s.WithCoord(3, digit[2]);
-                v3s = v1s ^ v2s;
+                v3s = v1s.Cross(v2s);
                 if (v3s.AngleRadiansTo(v3h) > (M_PI / 2))
                 {
                     if ((M_PI - v3s.AngleRadiansTo(v3h)) > ang)

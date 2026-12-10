@@ -1326,7 +1326,7 @@ internal class Sewing : Transient
             {
                 c2d!.D0(uniAbs.Parameter((secForward[i] || i == indRef) ? j : npt - j + 1), out Point2D p);
                 surf!.D1(p.X, p.Y, out _, out Vector3D w1, out Vector3D w2);
-                Vector3D n = w1 ^ w2; // Compute the normal vector
+                Vector3D n = w1.Cross(w2); // Compute the normal vector
                 if (i == indRef)
                 {
                     normRef[j] = n;
@@ -1473,7 +1473,7 @@ internal class Sewing : Transient
                     var vec1 = new Vector3D(pt, p11);
                     var vec2 = new Vector3D(pt, p12);
                     var vecRef = new Vector3D(p11, p12);
-                    if ((vecRef * vec1) * (vecRef * vec2) < 0.0)
+                    if ((vecRef.Dot(vec1)) * (vecRef.Dot(vec2)) < 0.0)
                     {
                         nbFound++;
                     }

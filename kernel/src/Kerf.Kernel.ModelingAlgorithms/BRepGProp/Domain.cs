@@ -50,6 +50,14 @@ internal sealed class Domain
     /// <summary>True if there is another arc of curve in the list.</summary>
     public bool More() => _explorer.More() || (_closures is not null && _closure < _closures.Count);
 
+    /// <summary>A domain of its own over <paramref name="f"/>, closing gaps as this one does (decision 61003).</summary>
+    public Domain Restarted(in Face f)
+    {
+        var domain = new Domain(_closeGaps);
+        domain.Init(f);
+        return domain;
+    }
+
     /// <summary>Restarts the exploration of the face already set.</summary>
     public void Init()
     {

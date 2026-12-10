@@ -70,7 +70,7 @@ internal class ExtPElS
         {
             return;
         }
-        Vector3D myZ = new(pos.XDirection ^ pos.YDirection);
+        Vector3D myZ = new(pos.XDirection.Cross(pos.YDirection));
         double u1 = new Vector3D(pos.XDirection).SignedAngleRadiansTo(oPp, myZ); //-M_PI<U1<M_PI
         if (u1 > -ExtPElS_MyEps && u1 < ExtPElS_MyEps)
         {
@@ -138,7 +138,7 @@ internal class ExtPElS
         Point3D o = pos.Origin;
         double a = s.SemiAngle.Radians;
         Vector3D oz = new(pos.ZDirection);
-        Vector3D myZ = new(pos.XDirection ^ pos.YDirection);
+        Vector3D myZ = new(pos.XDirection.Cross(pos.YDirection));
         Vector3D mp = new(m, p);
 
         double l2 = mp.MagnitudeSquared;
@@ -286,7 +286,7 @@ internal class ExtPElS
         }
         else
         {
-            Vector3D myZ = new(pos.XDirection ^ pos.YDirection);
+            Vector3D myZ = new(pos.XDirection.Cross(pos.YDirection));
             u1 = new Vector3D(pos.XDirection).SignedAngleRadiansTo(oPp, myZ);
             if (u1 > -ExtPElS_MyEps && u1 < ExtPElS_MyEps)
             {
@@ -358,7 +358,7 @@ internal class ExtPElS
             return;
         }
 
-        Vector3D myZ = new(pos.XDirection ^ pos.YDirection);
+        Vector3D myZ = new(pos.XDirection.Cross(pos.YDirection));
         double u1 = new Vector3D(pos.XDirection).SignedAngleRadiansTo(oPp, myZ);
         if (u1 > -ExtPElS_MyEps && u1 < ExtPElS_MyEps)
         {

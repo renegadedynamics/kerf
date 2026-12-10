@@ -284,8 +284,9 @@ public class Airfoil : BaseWireObject
     /// <summary>Whether the trailing edge is finite.</summary>
     public bool FiniteTrailingEdge { get; }
 
-    /// <summary>The airfoil's camber line.</summary>
-    public Edge CamberLine => ShapeBuilders.SplineEdge(_camberPoints);
+    /// <summary>The airfoil's camber line, where it is: moved with the airfoil by every move, locate and mirror since it
+    /// was made (decision 67007).</summary>
+    public Edge CamberLine => ShapeBuilders.SplineEdge(SinceBuilt is null ? _camberPoints : [.. _camberPoints.Select(SinceBuiltPoint)]);
 
     /// <summary>The maximum camber, its position and the thickness of a NACA 4-digit (or fractional) code.</summary>
     /// <exception cref="ArgumentException">The value isn't four digits, with or without a fraction and "NACA" before them: a five-digit code means something else.</exception>
@@ -1465,7 +1466,7 @@ public class TangentRadiusArc : BaseEdgeObject
 
     private TangentRadiusArc(Point3D start, Func<Edge> arc) : base(arc)
     {
-        Start = start;
+        _start = start;
         Point3D center = default, end = default;
         Constructing(() =>
         {
@@ -1473,17 +1474,20 @@ public class TangentRadiusArc : BaseEdgeObject
             center = Edge.ArcCenter!.Value;
             end = Edge.PositionAt(1);
         });
-        (Center, End) = (center, end);
+        (_center, _end) = (center, end);
     }
 
-    /// <summary>The start point.</summary>
-    public Point3D Start { get; }
+    private readonly Point3D _start, _center, _end;
 
-    /// <summary>The end point of the arc.</summary>
-    public Point3D End { get; }
+    /// <summary>The start point, where it is: moved with the arc by every move, locate and mirror since it was made
+    /// (decision 67007).</summary>
+    public Point3D Start => SinceBuiltPoint(_start);
 
-    /// <summary>The centre of the arc.</summary>
-    public Point3D Center { get; }
+    /// <summary>The end point of the arc, where it is (as <see cref="Start"/>).</summary>
+    public Point3D End => SinceBuiltPoint(_end);
+
+    /// <summary>The centre of the arc, where it is (as <see cref="Start"/>).</summary>
+    public Point3D Center => SinceBuiltPoint(_center);
 
     private static Edge BuildShape(Point3D start, Vector3D tangent, double radius, double arcSize, CurveExtent? limit)
     {

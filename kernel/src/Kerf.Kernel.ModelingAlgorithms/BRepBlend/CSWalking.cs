@@ -316,7 +316,7 @@ internal class CSWalking
             // the same point may have to be forced
             return BlendStatus.SamePoints;
         }
-        cosi = _sens * corde * prevTg;
+        cosi = (_sens * corde).Dot(prevTg);
         if (cosi < 0.0)
         { // 3d angle > pi/2: going back
             return BlendStatus.Backward;
@@ -346,7 +346,7 @@ internal class CSWalking
             return BlendStatus.Backward;
         }
 
-        cosi = _sens * corde * tgsurf;
+        cosi = (_sens * corde).Dot(tgsurf);
         cosi2 = cosi * cosi / tgsurf.MagnitudeSquared / norme;
         if (cosi2 < cosRef3D || cosi < 0.0)
         {

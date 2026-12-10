@@ -368,7 +368,7 @@ internal static class InterUtils
                 p = new Point3D(u, u + 1, u + 2);
             }
         }
-        Vector3D nVec = xVec ^ new Vector3D(o, p);
+        Vector3D nVec = xVec.Cross(new Vector3D(o, p));
         Plane3D pln = new(new CoordinateSystem(o, new Direction3D(nVec), new Direction3D(xVec)));
 
         // project basic curve
@@ -400,7 +400,7 @@ internal static class InterUtils
                 u += 1.0;
                 p = new Point3D(u, u + 1, u + 2); // any not on aXVec
             }
-            nVec = xVec ^ new Vector3D(o, p);
+            nVec = xVec.Cross(new Vector3D(o, p));
         }
         else
         {
@@ -458,7 +458,7 @@ internal static class InterUtils
         {
             Plane3D pln = basSurf.Plane();
             // gp_Dir ^ gp_Dir is a gp_Dir (normalized), converted to gp_Vec
-            Vector3D t = new(pln.CoordinateSystem.XDirection ^ pln.CoordinateSystem.YDirection);
+            Vector3D t = new(pln.CoordinateSystem.XDirection.Cross(pln.CoordinateSystem.YDirection));
             t *= offVal;
             pln = pln.Translated(t);
             IntConicQuad linPlane = new(line, pln, THE_TOLERANCE_ANGULAIRE);

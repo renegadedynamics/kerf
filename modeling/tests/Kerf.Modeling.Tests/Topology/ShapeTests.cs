@@ -41,7 +41,7 @@ public class ShapeTests
         Check.AlmostEqual(-1, boxBb.Minimum.Y, 5);
         Check.AlmostEqual(0, boxBb.Maximum.Y, 5);
 
-        boxBb = Primitives.Box(1, 1, 1).Value.Shape.Mirrored().Bounds().Value;
+        boxBb = Primitives.Box(1, 1, 1).Value.Shape.Mirrored(Frame3D.XY).Bounds().Value;
         Check.AlmostEqual(-1, boxBb.Minimum.Z, 5);
         Check.AlmostEqual(0, boxBb.Maximum.Z, 5);
     }

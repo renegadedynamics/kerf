@@ -601,7 +601,7 @@ public class ExtremaSurfaceOracleTests(ITestOutputHelper output)
                     double aS2U = anOracle.Real(aWU1, aWU2), aS2V = anOracle.Real(aWV1, aWV2);
                     aPS1.D1(aS1U, aS1V, out Point3D aOn1, out Vector3D aD1U1, out Vector3D aD1V1);
                     aPS2.D1(aS2U, aS2V, out Point3D aOn2, out Vector3D aD1U2, out Vector3D aD1V2);
-                    Vector3D aN1 = aD1U1 ^ aD1V1, aN2 = aD1U2 ^ aD1V2;
+                    Vector3D aN1 = aD1U1.Cross(aD1V1), aN2 = aD1U2.Cross(aD1V2);
                     double aGap = anOracle.Real(0.01, 3.0);
                     Vector3D aMove;
                     if (anOracle.Int(0, 3) != 0 && aN1.Magnitude > 1e-6 && aN2.Magnitude > 1e-6)
@@ -610,7 +610,7 @@ public class ExtremaSurfaceOracleTests(ITestOutputHelper output)
                         // that normal: the two points are then a local extremum of the distance, often inside both faces
                         aN1 = aN1.Normalized();
                         aN2 = aN2.Normalized();
-                        Vector3D anAxis = aN2 ^ aN1.Reversed();
+                        Vector3D anAxis = aN2.Cross(aN1.Reversed());
                         if (anAxis.Magnitude > 1e-6)
                         {
                             double anAngle = aN2.AngleTo(aN1.Reversed()).Radians;

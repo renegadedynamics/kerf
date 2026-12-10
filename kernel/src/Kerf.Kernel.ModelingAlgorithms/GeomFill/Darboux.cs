@@ -23,7 +23,7 @@ internal class Darboux : TrihedronLaw
     private static Vector3D FDeriv(in Vector3D f, in Vector3D df)
     {
         double norma = f.Magnitude;
-        Vector3D result = (df - f * (f * df) / (norma * norma)) / norma;
+        Vector3D result = (df - f * (f.Dot(df)) / (norma * norma)) / norma;
         return result;
     }
 
@@ -31,8 +31,8 @@ internal class Darboux : TrihedronLaw
     private static Vector3D DDeriv(in Vector3D f, in Vector3D df, in Vector3D d2F)
     {
         double norma = f.Magnitude;
-        Vector3D result = (d2F - 2 * df * (f * df) / (norma * norma)) / norma
-                        - f * ((df.MagnitudeSquared + f * d2F - 3 * (f * df) * (f * df) / (norma * norma))
+        Vector3D result = (d2F - 2 * df * (f.Dot(df)) / (norma * norma)) / norma
+                        - f * ((df.MagnitudeSquared + f.Dot(d2F) - 3 * (f.Dot(df)) * (f.Dot(df)) / (norma * norma))
                                / (norma * norma * norma));
         return result;
     }
@@ -263,7 +263,7 @@ internal class Darboux : TrihedronLaw
         tangent = tangent.Normalized();
 
         normal = biNormal;
-        normal ^= tangent;
+        normal = normal.Cross(tangent);
 
         return true;
     }
@@ -291,7 +291,7 @@ internal class Darboux : TrihedronLaw
         dBiNormal = d1UNormal * d2d.X + d1VNormal * d2d.Y;
 
         normal = biNormal;
-        normal ^= tangent;
+        normal = normal.Cross(tangent);
         dNormal = biNormal.Cross(dTangent) + dBiNormal.Cross(tangent);
 
         return true;
@@ -332,7 +332,7 @@ internal class Darboux : TrihedronLaw
                      + 2 * d2UVNormal * d2d.X * d2d.Y + d2VNormal * d2d.Y * d2d.Y;
 
         normal = biNormal;
-        normal ^= tangent;
+        normal = normal.Cross(tangent);
         dNormal = biNormal.Cross(dTangent) + dBiNormal.Cross(tangent);
         d2Normal = biNormal.Cross(d2Tangent) + 2 * dBiNormal.Cross(dTangent) + d2BiNormal.Cross(tangent);
 

@@ -823,7 +823,7 @@ internal static class AlgoTools2D
         Direction2D d2DX = Constants.DX2d();
         //
         // Directoion of closeness: U-Closed or V-Closed
-        scPr = d2DS12 * d2DX;
+        scPr = d2DS12.Dot(d2DX);
         bUClosed = true;
         if (Math.Abs(scPr) < tol)
         {
@@ -878,7 +878,7 @@ internal static class AlgoTools2D
         //
         // 4 Order the 2D curves
         bRevOrder = false;
-        scPr = v2D * v2DS1;
+        scPr = v2D.Dot(v2DS1);
         if (scPr < 0.0)
         {
             bRevOrder = !bRevOrder;

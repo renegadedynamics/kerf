@@ -39,6 +39,12 @@ public readonly partial struct Placement : IGeometry
         return new Placement(transform);
     }
 
+    /// <summary>The shortest rotation that turns <paramref name="from"/> onto <paramref name="to"/>, about the origin, as a
+    /// new datum: <see cref="Transform3D.Rotation(in Direction3D, in Direction3D)"/> as a placement, with its rule for
+    /// exactly opposite directions.</summary>
+    /// <exception cref="ArgumentException"><paramref name="from"/> or <paramref name="to"/> is <c>default</c>, all zero.</exception>
+    public static Placement Rotation(in Direction3D from, in Direction3D to) => new(Transform3D.Rotation(from, to));
+
     /// <summary>A placement at <paramref name="origin"/>, without rotation, as a new datum.</summary>
     public static Placement At(in Point3D origin)
         => new(new Transform3D().WithTranslationPart(new Vector3D(origin.X, origin.Y, origin.Z)));
