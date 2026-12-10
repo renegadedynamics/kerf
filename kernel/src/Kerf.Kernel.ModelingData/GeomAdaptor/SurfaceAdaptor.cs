@@ -151,10 +151,16 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
     /// Kerf (decision 3069): whether a B-spline surface's span caches are kept, so going back to a span doesn't build its
     /// cache again. Off by default, as an adaptor can be kept with what it serves (a kept classifier's intersectors):
     /// only an adaptor that lives for one computation turns it on (the mass properties' integrand; the hiding's faces,
-    /// decision 3068). Such an adaptor also keeps its last first derivatives at the bounds (decision 3068,
-    /// <see cref="BSplineData.BoundD1s"/>). Copied by <see cref="ShallowCopy"/>, whose copy starts with no caches.
+    /// decision 3068). Copied by <see cref="ShallowCopy"/>, whose copy starts with no caches.
     /// </summary>
     internal bool KeepsSpans { get; set; }
+
+    /// <summary>
+    /// Kerf (decisions 3068, 3140): whether a B-spline surface's last first derivatives at the bounds are kept
+    /// (<see cref="BSplineData.BoundD1s"/>, 256 slots, about 28 kB). Only the hiding's faces turn it on: the measures
+    /// keep spans too, and the table cost them bytes for nothing. Copied by <see cref="ShallowCopy"/>.
+    /// </summary>
+    internal bool KeepsBoundD1s { get; set; }
 
     protected Surface? _surface;
     protected double _uFirst;
@@ -398,6 +404,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         copy._tolV = _tolV;
         copy._surfaceType = _surfaceType;
         copy.KeepsSpans = KeepsSpans;
+        copy.KeepsBoundD1s = KeepsBoundD1s;
 
         // Copy surface-specific evaluation data
         if (_surfaceData is ExtrusionData extrusionData)
@@ -1299,7 +1306,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                 int ideb = 0, ifin = 0, iVdeb = 0, iVfin = 0;
                 if ((uSide != 0 || vSide != 0) && IfUVBound(u, v, out ideb, out ifin, out iVdeb, out iVfin, uSide, vSide))
                 {
-                    if (!KeepsSpans)
+                    if (!KeepsBoundD1s)
                     {
                         bSpl.LocalD1(u, v, ideb, ifin, iVdeb, iVfin, out result.Point, out result.D1U, out result.D1V);
                         return result;

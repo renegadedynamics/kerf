@@ -38,6 +38,7 @@ internal sealed class HlrSurface
         // across its knot spans, so the face's span caches are kept for the data structure's life (decision 3069)
         _surf = new FaceSurfaceAdaptor();
         _surf.AdaptorSurfaceOriginal().KeepsSpans = true;
+        _surf.AdaptorSurfaceOriginal().KeepsBoundD1s = true;
         _type = OtherSurface;
         _proj = null;
     }

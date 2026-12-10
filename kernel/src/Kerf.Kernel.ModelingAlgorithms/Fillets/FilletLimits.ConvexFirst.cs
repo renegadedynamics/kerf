@@ -573,12 +573,17 @@ internal static partial class FilletLimits
     private static Vector3D OutwardAt(Face face, Edge edge, double t)
     {
         Curve2D? pcurve = Tool.CurveOnSurface(edge, face, out _, out _);
-        if (pcurve is null)
+        return OutwardAt(face, pcurve, pcurve is null ? null : new FaceSurfaceAdaptor(face), t);
+    }
+
+    // The same with the edge's pcurve on the face and the face's adaptor given, for several points (decision 3140)
+    private static Vector3D OutwardAt(Face face, Curve2D? pcurve, FaceSurfaceAdaptor? surface, double t)
+    {
+        if (pcurve is null || surface is null)
         {
             return default;
         }
         Point2D uv = pcurve.Value(t);
-        var surface = new FaceSurfaceAdaptor(face);
         surface.D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
         Vector3D normal = du.Cross(dv);
         return face.Orientation == Orientation.Reversed ? normal.Reversed() : normal;

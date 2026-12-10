@@ -4,6 +4,7 @@ using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing.Tools;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -191,10 +192,16 @@ internal static partial class FilletLimits
             yield break;
         }
         Tool.Range(edge, out double first, out double last);
+        // Each face's pcurve and adaptor once for the five points: making an adaptor projects all the face's edges
+        // (decision 3140)
+        Curve2D? c1 = Tool.CurveOnSurface(edge, faces[0], out _, out _);
+        Curve2D? c2 = Tool.CurveOnSurface(edge, faces[1], out _, out _);
+        FaceSurfaceAdaptor? s1 = c1 is null ? null : new FaceSurfaceAdaptor(faces[0]);
+        FaceSurfaceAdaptor? s2 = c2 is null ? null : new FaceSurfaceAdaptor(faces[1]);
         for (int i = 0; i <= 4; i++)
         {
             double t = first + (last - first) * (0.05 + 0.9 * i / 4);
-            Vector3D n1 = OutwardAt(faces[0], edge, t), n2 = OutwardAt(faces[1], edge, t);
+            Vector3D n1 = OutwardAt(faces[0], c1, s1, t), n2 = OutwardAt(faces[1], c2, s2, t);
             if (n1.Magnitude > 1e-12 && n2.Magnitude > 1e-12)
             {
                 yield return Math.Clamp(n1.Dot(n2) / (n1.Magnitude * n2.Magnitude), -1, 1);
