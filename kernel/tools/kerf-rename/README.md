@@ -136,8 +136,9 @@ but may be refused at run time, as `ConstrainedSketch.WithValue(id, number)` on 
 - `x * DegToRad` (or `* (Math.PI / 180)`) given in radians becomes `Angle.FromDegrees(x)`, and a radian result times
   `RadToDeg` becomes `.Degrees`: the same multiplication the angle makes, so the same bits. Nothing else is collapsed.
 - `keeps-double` rows aren't wrapped in the `--internal-callers` assemblies, which see the internal overload.
-- `default`/`null` arguments and compound assignments are listed for hand work. A name the new code captures (a member
-  called `Angle` in scope) is left for the compiler to find.
+- `default`/`null` arguments and compound assignments are listed for hand work. Where `Angle` means something else at the
+  point (a member, local or parameter called `Angle` not of type Angle, or another type of the name) the factory is
+  written `Kerf.Geometry.Angle.FromDegrees(…)`.
 - `using Kerf.Geometry;` is added only to a file that has neither the type nor the namespace in scope (its usings, its
   namespace's, the global usings), so a tree without ANG (Bento, Swarf) gets no duplicate (CS0105, CS8933).
 
@@ -168,9 +169,9 @@ done
 rm -r $t
 ```
 
-Then build with warnings as errors and do the hand work `wrap-report.txt` lists. Bento and Swarf run the `wrap-angles`
-step alone, with their own solution and no `--internal-callers`; Kerf's members are metadata there, so only their call
-sites change.
+Then build with warnings as errors and do the hand work `wrap-report.txt` lists. Bento and Swarf run `ang-lane.sh` with
+`SOLUTION` set (below, "Another repository"): `wrap-angles` first, with no `--internal-callers`, then the renames; Kerf's
+members are metadata there, so only their call sites change.
 ## Results: `a1bk-lane.py` (unit A1b-K, members that return a `Result` since 0.11)
 
 Unit A1b-K changed signatures, not names (decisions 42001 to 42003; its rows in `0.11.0.tsv` are kind `returns`, which
@@ -203,8 +204,9 @@ argument, or discarded (A1b-K review 1):
 kernel/tools/kerf-rename/resultscan/scan.sh Kerf.slnx resultscan.txt
 ```
 
-It builds the solution once more with the analyzer added (warning `RSCAN1`, never an error) and writes one line a
-finding. Read each: most at the A1b-K commit were results already (a sketch's `Solve()` in an `Assert.Throws`, an export
+It builds the solution once more with the analyzer added (warning `RSCAN1`, never an error; warnings aren't errors for
+that build, so a repository that builds with warnings as errors still gets the list) and writes one line a finding.
+Arguments after the output go to the build (`--no-restore`). Read each: most at the A1b-K commit were results already (a sketch's `Solve()` in an `Assert.Throws`, an export
 discarded in a size test); those on the converted members were `Assert.Equal` of a value and a result, now `.Value`, and
 the forms test's, which writes the result itself.
 
@@ -293,7 +295,20 @@ rm -r $t
 Build with warnings as errors, and do the hand work both reports list: above all every equality on the merged types
 (rounded before, exact after; `IsNear` is the tolerant test, `PlacementComparer.Rounded` keeps the rounding for a set).
 Swarf and Bento run `r2-lane.sh` with `SOLUTION` set, before taking 0.11.0; Kerf's members are metadata there, so only
-their call sites change.
+their call sites change, and the steps run the other way round (below, "Another repository").
+
+`rewrite-twins` also lists, never changes:
+
+- **A test for null on a twin that becomes a struct**: `{ }`, `not null`, `null` or a type pattern on a `Location`,
+  `Plane` or `Axis` (a member, a tuple's element). A struct is never null, so after R2 the pattern matches its default
+  value too: `Standard.FirstOrDefault(…) is { Plane: { } plane }` matched the default tuple, and an unknown plane's name
+  gave a default frame instead of none (SWA). Test another member (`Key: not null`), or make the member nullable.
+- **`ReferenceEquals`** where an argument becomes a struct: always false after R2.
+
+A `using` it would add (`Kerf.Topology` for `Placement`) is left out where it would make a type name the file already
+uses ambiguous (Avalonia's `Orientation` beside `Kerf.Topology.Orientation`): the survivor is written in full there. Added
+`using`s go in order. A twin's member that the survivor keeps by name may be Kerf.Modeling's extension member on it
+(`Frame3D.Offset`, `Axis3D.Through`): the file gets `using Kerf.Modeling;` where it has none.
 
 ## One tolerant comparison: `IsNear` (unit NEAR)
 
@@ -325,7 +340,11 @@ D3 added to the table's template language:
 - A row keyed `Type.Name(*)` stands for every overload without a row of its own; `{arguments}` is the call's argument
   list as written.
 - **Alternatives:** `[given:a,b][absent:c] template || … || HAND`, the first whose conditions the call's arguments meet.
-  `Edge.MakeCircle` is a kernel circle where no angle is given, a kernel arc where both are, and hand work otherwise.
+  `[same:a,b]` holds where both are given and certainly equal (the same constant, `Angle.FromDegrees` of the same
+  constant, or the same text read with no effect), `[differ:a,b]` where both are known constants that differ.
+  `Edge.MakeCircle` is a kernel circle where no angle is given or both are the same, a kernel arc where they are
+  constants that differ, and hand work otherwise: equal angles were the whole circle, and an arc between them isn't
+  (SWA found `Arc(360, 360)` where the table wrote an arc whatever the angles). `Edge.MakeEllipse` the same.
 - **The kernel's Kerf.Construction and Kerf.Healing classes are written through their class** (`ShapeFactory.Line(a, b)`,
   `Sweeps.Extrude(x, d)`), in full where their names aren't in scope, never imported. A `using Kerf.Construction;` would
   bring the kernel's extension methods (`Mirrored`, `Scaled`) in beside Kerf.Modeling's, and other calls in the file
@@ -345,8 +364,8 @@ dotnet $TOOL strip-casts --solution Kerf.slnx [--dry-run] --report report.txt
 
 ### A lane, Swarf or Bento before D3
 
-The earlier lanes come first, in order: R1's, ANG's and R2's recipes above, each merged before the next runs. A tree on
-0.8.0, as Swarf's main still is, takes all four; `d3-lane.sh` expects their names.
+The earlier lanes come first, in order: R1's, ANG's, R2's and A1b-K's recipes above, each merged (or, in another
+repository, built on the packages after it) before the next runs; `d3-lane.sh` expects their names.
 
 `d3-lane.sh` rewrites a tree that builds before D3:
 
@@ -356,7 +375,8 @@ The earlier lanes come first, in order: R1's, ANG's and R2's recipes above, each
 
 A call whose arguments a template needs but the binder didn't match is listed as hand work, never guessed.
 
-`SOLUTION` names Swarf's or Bento's solution, which have no Kerf.Modeling project, so only the public table applies.
+`SOLUTION` names Swarf's or Bento's solution, which have no Kerf.Modeling project, so only the public table applies,
+and it runs before step 1 (below, "Another repository").
 
 ```sh
 bash <(git show rename/d3:kernel/tools/kerf-rename/d3-lane.sh)     # report into kerf-tools/work/d3-lane-<branch>-<time>
@@ -374,6 +394,79 @@ After that:
 
 `Result<Part> r = Operations.MakeBox(…)` becomes `Result<Part> r = Box.Make(…)`, which doesn't compile (`Result<Box>`):
 the compiler lists each such site.
+
+## Another repository: the 0.11.0 lanes in order (Swarf, Bento)
+
+A repository that takes Kerf as packages runs the lanes with `KERF` (a Kerf checkout), `*_REF` (the commit whose tables
+and tool are read: the release's tag, or `integration/offline`) and `SOLUTION` (its solution). Each lane binds the tree
+as it compiles, so each needs a tree that **builds on the packages after the unit before it**. No release has those
+packages: pack them from the commits after each unit into a scratch feed, never the shared one, and restore with a
+`nuget.config` that lists it (`RESTORE_ARGS='--configfile <it>'`; the repository's own file unchanged). Swarf's lane did
+this on 9 December 2026 (`0.11.0-swa-a.1` to `-c.1`, SWA's findings):
+
+```sh
+k=../kerf; feed=../kerf-tools/work/<lane>/feed
+PACK_PREFIX=0.11.0 PACK_LABEL=after-r1  PACK_REV=19b1003dc bash $k/kernel/tools/offline-pack.sh 1 $feed
+PACK_PREFIX=0.11.0 PACK_LABEL=after-ang PACK_REV=d132ebb8c bash $k/kernel/tools/offline-pack.sh 1 $feed
+PACK_PREFIX=0.11.0 PACK_LABEL=after-r2  PACK_REV=86cebf81a bash $k/kernel/tools/offline-pack.sh 1 $feed   # R2, A1b-K and NEAR
+```
+
+Then, with `export KERF=$k SOLUTION=Swarf.slnx R1_REF=… ANG_REF=… R2_REF=… D3_REF=…` (one ref for all is fine: each
+lane takes its own rows), on the tree as it builds on the release before 0.11.0:
+
+| Step | Run | Then, on the packages | Build and do by hand |
+|---|---|---|---|
+| R1 | `r1-lane.sh` | after R1 | `r1-build-fixes.py` with each build's output, until it changes nothing; `r1-fixups.py`; `old-strings.py codes … --apply` |
+| ANG | `ang-lane.sh` | after ANG | the wrap report's list |
+| R2 (and NEAR) | `r2-lane.sh` | after R2 | the reports' lists: equalities and null tests on the merged types |
+| A1b-K | `a1bk-lane.py <solution>` | after R2 | its list; run it again after that hand work (a failed project hides the projects behind it); `resultscan/scan.sh <solution> <out> --no-restore` |
+| D3 | `d3-lane.sh` | the release | the factories report's list; then `strip-casts` |
+
+Why the order inside a lane differs from Kerf's: in Kerf's tree a rename changes the declaration too, so the tree still
+compiles and the binding step after it (`wrap-angles`, `rewrite-twins`) sees it whole. In another repository the
+declarations are metadata, so a renamed call no longer binds against the packages it is built on, and a binding step
+after it misses what that call held (SWA: R2's renames broke 10 Swarf sites before `rewrite-twins`, D3's verbs 14
+before the factories table). So there the binding step runs first, on the tree that builds, and `apply-tsv` after it:
+it binds a call the first step broke by its candidates. `r1-lane.sh` leaves NEAR's renames (`IsEqual` as `IsNear`) to
+`r2-lane.sh`, whose tree builds next on packages that have them.
+
+Re-run on a fresh copy of Swarf at ca791bf3 (9 December 2026), the lanes and scripts left these compile errors for hand
+work, each kind in the lane's PR body: R1, about 15 lines in 10 files (`LinearDeflection` reads, `MassProperties`,
+`shape.Shape.Bounds()` in a `Func<ModelShape, …>`); ANG, 6 files of `SketchConstraint.Value` and `SketchMeasure`; R2
+and A1b-K, 8 lines (a Result that flows on before it is read, a `Frame3D?` given where a `Frame3D` is taken); D3, 4
+files (arcs whose angles are worked out at run time, `Shell.Make` as `Sew`, `BuiltIn.Holes`' switch). Mechanically each
+lane matched SWA's own run, less what SWA then did by hand. What was left against SWA's finished tree is what no build
+sees (below): exported C# text, `Warned.Kept`, the Results SWA reads instead of catching, and how names are written
+(qualified or imported).
+
+### What no build sees
+
+- **Diagnostic codes compared as strings.** 0.11.0.tsv's 47 `code` rows change a code's value (`engine.fault` is
+  `kerf.engine-fault`, `meshing.*` is `mesh.*`, `measurement.unconfirmed` is `measurement.accuracy-unconfirmed`). Code
+  that compares `d.Code` with a string, or matches a pattern of codes, compiles and stops matching (Swarf's Explain,
+  KerfFaults, Refused and their tests did). `old-strings.py codes <0.11.0.tsv> <root>` lists every literal holding an
+  old code, and every data or document file; `--apply` rewrites the literals that are exactly one. A longer text holding
+  one, a prefix (`"meshing."`, `"meshing.*"`) and a code a saved file keeps are by hand.
+- **C# in string literals.** Code a program writes out (Swarf's exported programs: `Planes.ExportedCode`, the `BuiltIn`
+  export lambdas, `ModelEdges.CSharpHelper`) is text to every recipe: after the units, about 300 compile errors came from
+  it when Swarf's tests compiled it. `old-strings.py names <renames folder> <root>` lists the literals that look like
+  C# and name a type or member 0.11.0 renamed, merged, removed or rewrote, with what it became (the names 0.11.0's API
+  still has are left out). Every unit's changes are there: R1's names, ANG's angles (`Angle.FromDegrees(…)` around each
+  angle, which no name shows), R2's `Plane`/`Axis`/`Location` as `Frame3D`/`Axis3D`/`Placement` (`Rotate` is
+  `Rotated(axis, Angle)`, `Rotation(x, y, z)` is `Placement.Rotation(Angle…)`), D3's factories, and A1b-K's results (a
+  `.Value` there drops warnings, below). Text that is data, not code (a selector saved in a file), must keep its old
+  form: `--skip=Axis,GeomType` leaves out names such text uses.
+- **Source guards.** A test that reads the repository's own sources with a regular expression (Swarf's
+  KerfEntryPointTests, BoxSeamTests, ErrorsAsDataTests) sees the old names: `Common` is `Intersect` (which LINQ has too),
+  `CheckedBoundingBox` is `CheckedBounds`, `MeshTolerances.For` is `MeshOptions.For`, `SketchSolution.Issues` is
+  `Diagnostics`, `SketchCodes` is `SketchingDiagnostics`. Widen or narrow each guard by hand.
+- **A1b-K's `.Value`.** `a1bk-lane.py` writes `.Value` where a member now returns a `Result`. `.Value` throws a failure
+  as an `InvalidOperationException` that carries no diagnostic (until unit ERR), so code that read a kernel failure's
+  code from the exception (`Diagnostic.FromException`) says `kerf.engine-fault` instead: read the `Result` where the
+  code matters (Swarf's `Volumes.Coarser` and `AlongAPath` read `AccuracyUnconfirmed` and `LengthPastEnd`). And `.Value`
+  drops a success's warnings, which the member used to raise into its context: where warnings matter, read them
+  through a helper that keeps them (Kerf.Modeling's `ValueOrFailure()`; Swarf's `Warned.Kept(result)`, which relays
+  them to the node). Exported code needs the same: Swarf's ExportedWarningsTests found 95 sites.
 
 ## The map
 

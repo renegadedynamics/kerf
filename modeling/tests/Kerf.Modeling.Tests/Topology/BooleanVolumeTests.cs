@@ -205,6 +205,30 @@ public class BooleanVolumeTests
         Assert.DoesNotContain(new Part(new Box(10, 10, 10)).Subtract(new Part(new Cylinder(2, 20))).Diagnostics, w => w.Code == BooleanDiagnostics.MadeAgainClosed);
     }
 
+    // Kernel decision 64001: the warning says by its value `exact` whether the result was made again and closed, as sure as a
+    // Boolean never made again (radius 500, 1e-10 past), or the first result stands with its gaps (radius 5000, 1e-12 past)
+    [Theory]
+    [InlineData(500, 1e-10, 1)]
+    [InlineData(5000, 1e-12, 0)]
+    public void A_subtraction_made_again_to_close_its_faces_says_whether_exact(double radius, double offset, double exact)
+    {
+        var cylinder = new Part(Kerf.Construction.Primitives.Cylinder(radius, 2 * radius).Value.Shape.Moved(new Placement(Transform3D.Translation(new Vector3D(0, 0, -radius)))));
+        var turn = Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Math.PI / 2);
+        var tool = new Part(Kerf.Construction.Primitives.Cylinder(radius, 4 * radius).Value.Shape
+            .Moved(new Placement(Transform3D.Translation(new Vector3D(offset, 2 * radius, radius)) * turn)));
+        Result<Part> subtracted = cylinder.Subtract(tool);
+        Assert.True(subtracted.IsSuccess, subtracted.Error?.Message);
+        Diagnostic said = Assert.Single(subtracted.Diagnostics, w => w.Code == BooleanDiagnostics.MadeAgainClosed);
+        Assert.True(said.TryGetValue("exact", out double saidExact));
+        Assert.Equal(exact, saidExact);
+        Assert.True(said.TryGetValue("gaps", out double gaps) && gaps > 0);
+        Assert.True(said.TryGetValue("input-gaps", out double inputGaps) && inputGaps == 0);
+        Assert.True(said.TryGetValue("gaps-left", out double gapsLeft));
+        Assert.Equal(exact == 1 ? 0 : gaps, gapsLeft);
+        double expected = Math.PI * radius * radius * 2 * radius - 8.0 / 3 * radius * radius * radius;
+        Assert.Equal(expected, subtracted.Value.Volume, 1e-8 * expected);
+    }
+
     private static Part Issue(string name)
     {
         using Stream stream = typeof(BooleanVolumeTests).Assembly.GetManifestResourceStream("Topology.Issues." + name)!;

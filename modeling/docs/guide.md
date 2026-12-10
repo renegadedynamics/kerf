@@ -146,7 +146,11 @@ poles that it doesn't fold or pinch and that its parts that don't meet lie apart
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
 (a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. Where an ellipse's or a B-spline's
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
-`modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Connectors that cross fail with `modeling.loft-connectors-cross`, a
+`modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
+`LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
+reparametrized (the same curves, of degree 9 or 12 across a conic), at roughly 4 to 36 times the loft's time and memory and up
+to 75 times as long for later Booleans on it; where that can't be done, the faces are as by arc length and past 1e-5 the
+result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
 vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
 `modeling.loft-ring-twisted`.
 
@@ -884,12 +888,23 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
   `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made (`Warnings`), as the retries' warnings are.
 - **A Boolean that had to be made again to close its faces says so** with the warning `boolean.made-again-closed`
-  (kernel decision 7703): its first result's faces had gaps in their boundaries inside a vertex's tolerance that its
-  inputs' hadn't, so the kernel made it again with its crossings held apart, up to four ways, each checked and measured,
+  (kernel decision 7703): its first result's faces had more gaps in their boundaries inside a vertex's tolerance than
+  its inputs' had, so the kernel made it again with its crossings held apart, up to four ways, each checked and measured,
   which can take a minute on smooth parts. The message counts the gaps and says whether that closed them. A face crossed
   almost tangentially, as a thin band grazing a curved face, is the usual cause; moving it clear, or overlapping it
   decisively, avoids it. It's in `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made
-  (`Warnings`).
+  (`Warnings`). Its value `exact` says without the words whether the result can be trusted as fully as a Boolean that was
+  never made again (kernel decision 64001): 1 where one of those ways is the result and its faces have no gap at all,
+  0 where the first result stands or gaps remain. The value describes the Boolean as the kernel made it, from the
+  inputs as given (or with their spheres turned, where `boolean.retried-with-spheres-turned` says so). Where the part
+  is made again after it (with its spheres turned, or because its own check found it wrong), it can carry more than
+  one of these warnings, so trust `exact` 1 only where none of them says 0. It also carries `gaps` (the first
+  result's), `input-gaps` and `gaps-left` (the result's):
+
+  ```csharp
+  bool doubtful = part.Warnings.Any(d => d.Code == BooleanDiagnostics.MadeAgainClosed
+      && !(d.TryGetValue("exact", out double exact) && exact == 1));
+  ```
 - **A Boolean whose result's faces don't close fails,** even where every point of it is near where it should be: the
   faces then bound no definite solid, and its volume depends on where it's measured from. It's made again first, as
   above, and fails with `kerf.invalid-result` only if nothing closes it; `TryGetInvalid` gives what was made. This is

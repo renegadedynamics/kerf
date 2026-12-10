@@ -28,7 +28,9 @@ namespace Kerf.Booleans;
 /// default options, and a frozen <c>TShape</c> never changes again. Nothing is read or kept for a shell that isn't frozen, nor
 /// inside an open working overlay, where a frozen <c>TShape</c> can read as its working copy. A search that said anything on
 /// the way (a fit kept past its tolerance, a box fallen back, a walk at its bound) isn't kept, so each search of it says it
-/// again, as it did; nor is one that threw. What is kept is what the check reads: the distance, or that there was none.
+/// again, as it did; nor is one that threw, nor one whose result carried a warning (a distance it couldn't prove the least,
+/// <c>measurement.distance-unproven</c>), so it too is searched for afresh each time. What is kept is what the check reads: the
+/// distance found and the least it is proved to be (decision 63001, placeholder), or that there was none.
 /// </para>
 /// <para>Threads: a scope flows into the parallel loops and tasks started inside it; its table is locked, and two threads
 /// searching one distance at once both search, and keep the same bits.</para>
@@ -57,21 +59,21 @@ internal static class KeptDistances
 
     /// <summary>
     /// The distance from <paramref name="point"/> to <paramref name="shell"/>, as <c>shell.Distance(Vertex.VertexAt(point))</c>
-    /// gives its value, kept or searched for; null where that has no value.
+    /// gives it (its value, and the least it is proved to be), kept or searched for; null where that has no value.
     /// </summary>
-    internal static double? From(in Point3D point, Shell shell)
+    internal static Reach? From(in Point3D point, Shell shell)
     {
         Shape shape = shell.AsShape();
         if (AmbientScope<Table>.Live(Innermost.Value)?.Value is not { } table || shape.TShape() is not { IsFrozen: true }
             || WorkingOverlay.Current is not null)
         {
-            return Searched(point, shell);
+            return Searched(point, shell, out _);
         }
 
         var key = new Key(shape, point);
         lock (table.Gate)
         {
-            if (table.Figures.TryGetValue(key, out double? kept))
+            if (table.Figures.TryGetValue(key, out Reach? kept))
             {
                 s_read++;
                 return kept;
@@ -82,8 +84,8 @@ internal static class KeptDistances
         using InexactFits.Scope fits = InexactFits.Watch();
         using BoxFallbacks.Scope boxes = BoxFallbacks.Watch();
         using WalkBounds.Scope walks = WalkBounds.Watch();
-        double? found = Searched(point, shell);
-        if (fits.Recorded.Count == 0 && boxes.Recorded.Count == 0 && walks.Recorded.Warning() is null)
+        Reach? found = Searched(point, shell, out bool warned);
+        if (!warned && fits.Recorded.Count == 0 && boxes.Recorded.Count == 0 && walks.Recorded.Warning() is null)
         {
             lock (table.Gate)
             {
@@ -93,8 +95,40 @@ internal static class KeptDistances
         return found;
     }
 
-    private static double? Searched(in Point3D point, Shell shell) =>
-        shell.Distance(Vertex.VertexAt(point)).TryGetValue(out DistanceResult? distance) ? distance!.Value : null;
+    // Whether the search's result warned too: a figure the search says it couldn't prove is searched for again each time
+    private static Reach? Searched(in Point3D point, Shell shell, out bool warned)
+    {
+        Result<DistanceResult> result = shell.Distance(Vertex.VertexAt(point));
+        warned = result.IsSuccess && !result.Diagnostics.IsEmpty;
+        return Reach.Of(result);
+    }
+
+    /// <summary>
+    /// A distance as its search found it (<see cref="Found"/>, the value) and the least it is proved to be (<see cref="Least"/>):
+    /// the value less its uncertainty, and no more than the bound a warning that it isn't proved gives (decision 63001,
+    /// placeholder). The truth lies between the two.
+    /// </summary>
+    internal readonly record struct Reach(double Found, double Least)
+    {
+        /// <summary>What a distance's result says, or null where it has no value.</summary>
+        internal static Reach? Of(Result<DistanceResult> result)
+        {
+            if (!result.TryGetValue(out DistanceResult? distance))
+            {
+                return null;
+            }
+            double least = distance!.Value - distance.Uncertainty;
+            foreach (Diagnostic warning in result.Diagnostics)
+            {
+                // Decisions 2736 and 2792: the bound the search did prove, 0 where it doesn't say
+                if (warning.Code == MeasurementDiagnostics.DistanceUnproven)
+                {
+                    least = Math.Min(least, warning.TryGetValue("lower", out double lower) ? lower : 0);
+                }
+            }
+            return new Reach(distance.Value, least);
+        }
+    }
 
     /// <summary>The figures a scope keeps.</summary>
     internal sealed class Table
@@ -102,7 +136,7 @@ internal static class KeptDistances
         // A plain object, never a Lock (decision 2476: a contended Lock fails in multithreaded WebAssembly)
         internal object Gate { get; } = new();
 
-        internal Dictionary<Key, double?> Figures { get; } = new(KeyComparer.Instance);
+        internal Dictionary<Key, Reach?> Figures { get; } = new(KeyComparer.Instance);
     }
 
     /// <summary>A shell, as placed and oriented, and a point, by its coordinates' bits.</summary>

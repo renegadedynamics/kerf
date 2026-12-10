@@ -156,8 +156,9 @@ public static class BooleanVolumes
             // A result that passes every other proof can still hold a shell that bounds nothing (decision 2944), asked last so
             // what the others say of a result is as it was; and after it, one whose tolerance the Boolean grew to a part of its
             // size, which nothing of can be shown (decision 2821)
-            return Judged(rule, arguments, tools, result, fuzzyValue, remade) ?? Membrane(rule, arguments, tools, result)
-                ?? (AllSolids(arguments) && AllSolids(tools) && AllSolids([result]) ? Loose(arguments, tools, result) : null);
+            // (asked once: where a distance was unsure they were asked inside, before the second reading, decision 63001)
+            return Judged(rule, arguments, tools, result, fuzzyValue, remade, out bool askedAfter)
+                ?? (askedAfter ? null : Afterwards(rule, arguments, tools, result));
         }
         catch (UnconfirmedMeasureException e)
         {
@@ -171,23 +172,24 @@ public static class BooleanVolumes
         }
     }
 
+    // The proofs asked after the points': a shell that bounds nothing, and a tolerance grown to a part of the result's size
+    private static Diagnostic? Afterwards(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result) =>
+        Membrane(rule, arguments, tools, result) ?? (AllSolids(arguments) && AllSolids(tools) && AllSolids([result]) ? Loose(arguments, tools, result) : null);
+
+    // Whether the proofs after the points' were asked already, and passed (decision 63001, placeholder)
     private static Diagnostic? Judged(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
-                                      bool remade)
+                                      bool remade, out bool askedAfter)
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
         // Look at what the shapes are before measuring anything: a Boolean of faces costs nothing here
         if (!AllSolids(arguments) || !AllSolids(tools) || !AllSolids([result]) || !HasSolid(arguments) || !HasSolid(tools))
         {
-            try
-            {
-                return FacesAgainstSolids(rule, arguments, tools, result, fuzzyValue);
-            }
-            catch (Exception e) when (Refusal.IsFailure(e))
-            {
-                // A point that can't be judged proves nothing, and the Boolean itself worked
-                return null;
-            }
+            var reading = new Reading();
+            Diagnostic? faces = Read(rule, reading, Faces(rule, arguments, tools, result, fuzzyValue, reading),
+                                     () => Afterwards(rule, arguments, tools, result), () => Faces(rule, arguments, tools, result, fuzzyValue, reading));
+            askedAfter = reading.AskedAfter;
+            return faces;
         }
         var outcome = new Measure();
         outcome.Add(result);
@@ -195,9 +197,89 @@ public static class BooleanVolumes
         // what it built for its faces goes on to the operation's next check only where it was done to the end (decision 56201,
         // placeholder)
         using var shared = new Shared(arguments, tools, result, remade, BooleanChecks.ForACheck());
-        Diagnostic? verdict = Judging(rule, arguments, tools, result, fuzzyValue, outcome, shared);
+        Diagnostic? verdict = Read(rule, shared.Reading, Judging(rule, arguments, tools, result, fuzzyValue, outcome, shared),
+                                   () => Afterwards(rule, arguments, tools, result),
+                                   () => Judging(rule, arguments, tools, result, fuzzyValue, outcome, shared));
         shared.Done();
+        askedAfter = shared.Reading.AskedAfter;
         return verdict;
+    }
+
+    // Faces or shells against solids, in one reading
+    private static Diagnostic? Faces(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
+                                     Reading reading)
+    {
+        try
+        {
+            return FacesAgainstSolids(rule, arguments, tools, result, fuzzyValue, reading);
+        }
+        catch (Exception e) when (Refusal.IsFailure(e))
+        {
+            // A point that can't be judged proves nothing, and the Boolean itself worked
+            return null;
+        }
+    }
+
+    // Kerf (decision 63001, placeholder): a distance a check reads is the value its search found, which the truth may be below
+    // by the search's uncertainty (its allowance: a thousandth of the value where a pair is proved only so far, and the gap
+    // between a face's edges' curves and its own boundary, decision 2949), or further where the search couldn't prove it the
+    // least (measurement.distance-unproven, decisions 2736 and 2792). A point is deep only where the least it is proved to be
+    // reaches the depth; the check read the found value as exact, so a refusal could rest on a point no deeper than the inputs'
+    // tolerances. The first reading takes each distance the way that asks proof of a refusal: a point counts against the result
+    // only where it is proved deep, and is excused (held on the result's boundary by its classifier) wherever it may be deep. It
+    // refuses only on proved figures. Where it passes and a distance was unsure (its found value and its proved bound either
+    // side of the depth), the check is read again the other way, each unsure point counted against the result and excused only
+    // where proved deep: a refusal then rests on figures that aren't proved, and says so, still kerf.invalid-result, as the
+    // check can't vouch for the result (decision 2941's way). The proofs the check asks after the points' are asked before the
+    // second reading, so a result they refuse on proved figures (a tolerance grown to a part of its size) says so, as it did.
+    // Where neither reading refuses, no way of reading the unsure figures would, so the pass is as sound as any; and where
+    // every figure is sure, the first reading is the only one, the check as it was
+    internal static Diagnostic? Read(BooleanKind rule, Reading reading, Diagnostic? first, Func<Diagnostic?> proved, Func<Diagnostic?> again)
+    {
+        if (first is not null || reading.Unsure == 0)
+        {
+            return first;
+        }
+        if (proved() is { } refused)
+        {
+            return refused;
+        }
+        reading.AskedAfter = true;
+        reading.AtFound = true;
+        if (again() is not { } atFound)
+        {
+            return null;
+        }
+        string said = atFound.Message;
+        string wrong = $"The {Name(rule)}'s result is wrong: ", unshown = $"The {Name(rule)}'s result can't be shown right: ";
+        said = said.StartsWith(wrong, StringComparison.Ordinal) ? said[wrong.Length..]
+            : said.StartsWith(unshown, StringComparison.Ordinal) ? said[unshown.Length..]
+            : char.ToLowerInvariant(said[0]) + said[1..];
+        return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+            $"The {Name(rule)}'s result can't be shown right: how far its points lie from the shapes' boundaries isn't proved closely enough to tell, and with each such distance read the way that counts most against the result, {said}"));
+    }
+
+    // How a check reads a distance whose search found more than it proved (decision 63001, placeholder): first so that a refusal
+    // rests on proved figures alone, then, where that passed and a figure was unsure, at the values found
+    internal sealed class Reading
+    {
+        // The second reading: an unsure distance counts as deep for a point against the result, and as shallow for one excused
+        public bool AtFound { get; set; }
+
+        // The proofs after the points' were asked before the second reading, and passed: they aren't asked again
+        public bool AskedAfter { get; set; }
+
+        // The distances read whose found value reaches the depth asked and whose proved bound doesn't (counted atomically, though
+        // only the check's own thread measures distances: its parallel proof classifies)
+        public int Unsure => _unsure;
+
+        private int _unsure;
+
+        public void Doubt()
+        {
+            Interlocked.Increment(ref _unsure);
+            s_unsure++;
+        }
     }
 
     // What Judged decides once it has measured the result, with what the check learns of its shapes
@@ -333,16 +415,16 @@ public static class BooleanVolumes
                 depth = OverlapDepth * size + MarginOfTolerance * ((classifyResult is null ? shared.LargestTolerance : shared.InputTolerance) + fuzzyValue);
             }
             // Deep inside both, so it can't be tolerance or a touch; and for a cut deep in the result past its tolerances
-            if (!Deep(point, a, depth) || !Deep(point, b, depth))
+            if (!Deep(point, a, depth, shared.Reading) || !Deep(point, b, depth, shared.Reading))
             {
                 return null;
             }
-            if (classifyResult is not null && !sliver && !Deep(point, classifyResult.Shape, depth + 2 * shared.ResultTolerance))
+            if (classifyResult is not null && !sliver && !Deep(point, classifyResult.Shape, depth + 2 * shared.ResultTolerance, shared.Reading))
             {
                 // Kerf (decision 2944): deep in the result by the inputs' tolerances, and not by the result's own, the point is
                 // hidden only by a tolerance the result grew for itself, which can't make a cut that removed nothing right: a
                 // sphere less a box over half of it, whose vertex grew to 49.9, was passed so, invalid
-                if (shared.ResultTolerance > shared.InputTolerance + fuzzyValue && Deep(point, classifyResult.Shape, depth) && hidden++ == 0)
+                if (shared.ResultTolerance > shared.InputTolerance + fuzzyValue && Deep(point, classifyResult.Shape, depth, shared.Reading) && hidden++ == 0)
                 {
                     hiddenAt = point;
                 }
@@ -662,7 +744,7 @@ public static class BooleanVolumes
             // side of the other input, so it's at least as far from the point as the other input's boundary is, and the
             // point is asked only if that's deep
             bool onResult = inResult == Containment.On;
-            if (onResult && expected != 0 && !empty && result.Deep(point, 2 * (shared.InputTolerance + fuzzyValue) + Tolerances.Linear))
+            if (onResult && expected != 0 && !empty && result.Deep(point, 2 * (shared.InputTolerance + fuzzyValue) + Tolerances.Linear, excusing: true))
             {
                 // On the result's boundary by its parameters or its classifier, but not in 3D: a face's 2D classifier can hold
                 // a point it shouldn't (a sphere's degenerate face at its pole held a point 18.75 from the result, and refused a
@@ -1202,7 +1284,7 @@ public static class BooleanVolumes
 
         // Further than the depth from the boundary of what it stands for: inside, deep in a member that holds the point (the
         // union), or deep in the object and from each other tool; outside, deep from each member, or deep in a tool that holds it
-        public bool Deep(in Point3D point, double depth)
+        public bool Deep(in Point3D point, double depth, bool excusing = false)
         {
             if (_within is not { } within)
             {
@@ -1210,12 +1292,12 @@ public static class BooleanVolumes
                 {
                     if (a.Quick(point) == Containment.In)
                     {
-                        return a.Deep(point, depth);
+                        return a.Deep(point, depth, excusing);
                     }
                 }
                 foreach (Classified a in _any)
                 {
-                    if (!a.Deep(point, depth))
+                    if (!a.Deep(point, depth, excusing))
                     {
                         return false;
                     }
@@ -1227,16 +1309,16 @@ public static class BooleanVolumes
             {
                 if (o.Quick(point) == Containment.In)
                 {
-                    return o.Deep(point, depth);
+                    return o.Deep(point, depth, excusing);
                 }
             }
-            if (!within.Deep(point, depth))
+            if (!within.Deep(point, depth, excusing))
             {
                 return false;
             }
             foreach (Classified o in _without)
             {
-                if (!o.Deep(point, depth))
+                if (!o.Deep(point, depth, excusing))
                 {
                     return false;
                 }
@@ -1274,8 +1356,8 @@ public static class BooleanVolumes
             {
                 // A set's classifiers share their faces' intersectors, as the check's own do: a set is used by one thread at a time
                 var intersectors = new FaceIntersectors();
-                set = (new Classified(shared.Argument.Shape, intersectors), new Classified(shared.Tool.Shape, intersectors),
-                       new Classified(shared.Result.Shape, intersectors));
+                set = (new Classified(shared.Argument.Shape, intersectors, shared.Reading), new Classified(shared.Tool.Shape, intersectors, shared.Reading),
+                       new Classified(shared.Result.Shape, intersectors, shared.Reading));
             }
             try
             {
@@ -1318,7 +1400,8 @@ public static class BooleanVolumes
     // model, with an edge of the section lost, where the slice beside it keeps 70013. A point counts only if it's further from the
     // solids' shells than tolerance could explain, and two are asked for, as a classifier can be wrong about one. The inputs' faces
     // are looked at too, for what the result ought to have kept. A result whose wrong part falls between the points is passed.
-    private static Diagnostic? FacesAgainstSolids(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue)
+    private static Diagnostic? FacesAgainstSolids(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
+                                                  Reading reading)
     {
         if (rule == BooleanKind.Fuse)
         {
@@ -1382,8 +1465,8 @@ public static class BooleanVolumes
                     bool inside = classifiers.Any(c => Inside(c, point));
                     bool kept = inside == (rule == BooleanKind.Intersect);
                     // Of the result: it mustn't be what the operation drops. Of the input: what the operation keeps must be in the result
-                    if (kept != ofInput || !solids.All(s => Deep(point, s, depth))
-                        || (ofInput && (!result.Distance(Vertex.VertexAt(point)).TryGetValue(out DistanceResult? gap) || gap.Value < depth)))
+                    if (kept != ofInput || !solids.All(s => Deep(point, s, depth, reading))
+                        || (ofInput && !Deep(KeptDistances.Reach.Of(result.Distance(Vertex.VertexAt(point))), depth, reading, excusing: false)))
                     {
                         continue;
                     }
@@ -1487,7 +1570,7 @@ public static class BooleanVolumes
                         depth = OverlapDepth * Math.Cbrt(smallerVolume) + MarginOfTolerance * (shared.LargestTolerance + fuzzyValue);
                     }
 
-                    if (Deep(point, result, depth) && Deep(point, larger.Shape, depth))
+                    if (Deep(point, result, depth, shared.Reading) && Deep(point, larger.Shape, depth, shared.Reading))
                     {
                         if (found++ == 0)
                         {
@@ -2098,13 +2181,16 @@ public static class BooleanVolumes
         private Classified[]? _tools;
 
         // Each tool's classifier, the first the one Tool asks
-        public Classified[] ToolsClassified => _tools ??= [Tool, .. tools.Skip(1).Select(t => new Classified(t, _intersectors))];
+        public Classified[] ToolsClassified => _tools ??= [Tool, .. tools.Skip(1).Select(t => new Classified(t, _intersectors, Reading))];
 
-        public Classified Argument => _argument ??= new Classified(arguments[0], _intersectors);
+        public Classified Argument => _argument ??= new Classified(arguments[0], _intersectors, Reading);
 
-        public Classified Tool => _tool ??= new Classified(tools[0], _intersectors);
+        public Classified Tool => _tool ??= new Classified(tools[0], _intersectors, Reading);
 
-        public Classified Result => _result ??= new Classified(result, _intersectors);
+        public Classified Result => _result ??= new Classified(result, _intersectors, Reading);
+
+        // How its distances are read (decision 63001, placeholder)
+        public Reading Reading { get; } = new();
 
         public ResultBoundary Boundary => _boundary ??= new ResultBoundary(result, FaceClassifiers);
 
@@ -2167,12 +2253,29 @@ public static class BooleanVolumes
             foreach ((Shape shape, double tolerance, BoundingBox near) in _raised)
             {
                 if (tolerance > largest && near.Contains(point)
-                    && (shape.Type == ShapeKind.Vertex || !shape.Distance(Vertex.VertexAt(point)).TryGetValue(out DistanceResult? gap) || gap.Value <= MarginOfTolerance * tolerance))
+                    && (shape.Type == ShapeKind.Vertex || Near(KeptDistances.Reach.Of(shape.Distance(Vertex.VertexAt(point))), MarginOfTolerance * tolerance)))
                 {
                     largest = tolerance;
                 }
             }
             return largest;
+        }
+
+        // Within the margin of an edge, so under its tolerance: the larger tolerance excuses, so where only the least the distance
+        // is proved to be is within it, the first reading takes it (decision 63001, placeholder) and the second, the most
+        // against the result, takes the value found, as the check did; no distance, within it, as before
+        private bool Near(KeptDistances.Reach? distance, double margin)
+        {
+            if (distance is not { } reach || reach.Found <= margin)
+            {
+                return true;
+            }
+            if (reach.Least > margin)
+            {
+                return false;
+            }
+            Reading.Doubt();
+            return !Reading.AtFound;
         }
 
         private List<(Shape Shape, double Tolerance, BoundingBox Near)>? _raised;
@@ -2261,7 +2364,7 @@ public static class BooleanVolumes
     }
 
     // A shape a check asks points of: its classifier and its box, each made when first asked
-    private sealed class Classified(Shape shape, FaceIntersectors intersectors)
+    private sealed class Classified(Shape shape, FaceIntersectors intersectors, Reading reading)
     {
         private SolidClassifier? _classifier;
         private BoundingBox? _box, _widened;
@@ -2314,8 +2417,9 @@ public static class BooleanVolumes
             }
         }
 
-        // Further than the depth from each of the shape's shells: a point at least that far from the box is, without a distance
-        public bool Deep(in Point3D point, double depth)
+        // Further than the depth from each of the shape's shells: a point at least that far from the box is, without a distance.
+        // Excusing is the other way about: where a point that is deep is let off (decision 63001, placeholder)
+        public bool Deep(in Point3D point, double depth, bool excusing = false)
         {
             BoundingBox box = Box;
             if (!box.IsEmpty)
@@ -2329,7 +2433,7 @@ public static class BooleanVolumes
                     return true;
                 }
             }
-            return BooleanVolumes.Deep(point, shape, depth);
+            return BooleanVolumes.Deep(point, shape, depth, reading, excusing);
         }
     }
 
@@ -2384,18 +2488,49 @@ public static class BooleanVolumes
     private static readonly Vector3D[] Beside =
         [new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1)];
 
-    // Each shell's distance read where a scope keeps them (decision 58001, placeholder), searched for otherwise
-    private static bool Deep(in Point3D point, Shape shape, double depth)
+    // Each shell's distance read where a scope keeps them (decision 58001, placeholder), searched for otherwise; one unsure (its
+    // found value at least the depth, the least it is proved to be not) is read as the reading says (decision 63001, placeholder)
+    private static bool Deep(in Point3D point, Shape shape, double depth, Reading reading, bool excusing = false)
     {
         s_pointsAsked++;
         foreach (Shell shell in shape.SubShapes<Shell>())
         {
-            if (KeptDistances.From(point, shell) is not { } distance || distance < depth)
+            if (!Deep(KeptDistances.From(point, shell), depth, reading, excusing))
             {
                 return false;
             }
         }
         return true;
+    }
+
+    // The unsure distances this thread's checks have read, for the tests
+    [ThreadStatic]
+    internal static int s_unsure;
+
+    // A distance, or none, at least the depth as the reading reads it
+    internal static bool Deep(KeptDistances.Reach? distance, double depth, Reading reading, bool excusing)
+    {
+        // No distance (its search failed): a point against the result isn't proved deep, and one excused may be, so it is
+        // unsure there as an unsure figure is (review 1 of lane DEEP, finding 5)
+        if (distance is not { } reach)
+        {
+            if (!excusing)
+            {
+                return false;
+            }
+            reading.Doubt();
+            return !reading.AtFound;
+        }
+        if (reach.Found < depth)
+        {
+            return false;
+        }
+        if (reach.Least >= depth)
+        {
+            return true;
+        }
+        reading.Doubt();
+        return reading.AtFound != excusing;
     }
 
     private static (double Least, double Most) Bounds(BooleanKind rule, in Measure a, in Measure b) => rule switch

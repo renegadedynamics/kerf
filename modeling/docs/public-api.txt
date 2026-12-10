@@ -601,6 +601,7 @@ public sealed record Kerf.Modeling.LoftEnd.Tangent : LoftEnd, IEquatable<LoftEnd
 public enum Kerf.Modeling.LoftPairing
   ArcLength = 0
   Parameter = 1
+  ArcLengthThroughout = 2
 public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public LoftReport()
   public required ImmutableArray<Angle> Twists { get; init; }

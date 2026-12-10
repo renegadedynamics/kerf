@@ -204,7 +204,9 @@ internal static class WarningLog
         // Every warning added, as given, and each made by merging: what the step's warnings stand for
         private readonly HashSet<Diagnostic> _met = new(ReferenceEqualityComparer.Instance);
         private readonly List<WarningHistory> _inputs = [];
-        private readonly bool _handOn;
+        private bool _handOn;
+        // A trial kept (Stands): its warnings must reach a step round it
+        private bool _stands;
         // Set under the lock, so nothing is added once Dispose has returned
         private volatile bool _ended;
 
@@ -298,6 +300,17 @@ internal static class WarningLog
             return (first with { Count = first.Count + again.Count }).WithShapes(shapes);
         }
 
+        /// <summary>
+        /// A trial (<see cref="WarningLog.Trying"/>) whose result the step keeps after all: what it collected is handed on
+        /// as any step's is, once it ends (the exact-pairing loft's first try, decision 62105). With no step round it to
+        /// take them, its warnings are thrown as failures as it ends, as raising them there would have been (decision 60001).
+        /// </summary>
+        internal void Stands()
+        {
+            lock (_raised)
+                _handOn = _stands = true;
+        }
+
         internal void AddInput(WarningHistory history)
         {
             lock (_raised)
@@ -322,6 +335,8 @@ internal static class WarningLog
                 inputs = [.. _inputs];
             }
             Ended(this);
+            if (_stands && raised.Count > 0 && Live(Parent) is null)
+                throw WarningLog.NotCarried(raised);
             if (_handOn && Live(Parent) is { } outer)
             {
                 foreach (var warning in raised)

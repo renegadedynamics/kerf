@@ -16,14 +16,19 @@
 # packages are packed into a hidden staging folder in the feed (.staging-<n>) and read back there: each nuspec's version, and every Kerf package it
 # depends on, must be this version, and each symbol package must hold its assembly's .pdb. Only then do they move into
 # the feed, so a failed pack leaves the feed as it was.
+# PACK_PREFIX (default 0.10.0) and PACK_LABEL (default offline) make other versions: PACK_PREFIX=0.11.0 for 0.11.0-offline.<n>,
+# PACK_LABEL=swa-a for a scratch pack (0.11.0-swa-a.<n>) into a scratch feed. PACK_REV packs that commit of the checkout
+# instead of HEAD: the 0.11.0 lanes of another repository build on the packages after each unit (19b1003dc after R1,
+# d132ebb8c after ANG, 86cebf81a after R2, A1b-K and NEAR), which no release has (kerf-rename's README, "Another repository").
 set -euo pipefail
 n="${1:?usage: offline-pack.sh <n> [feed] [checkout]}"
 case "$n" in ''|*[!0-9]*|0*) echo "<n> is a whole number from 1, with no leading zero (1, 2, 3…), not '$n'" >&2; exit 2 ;; esac
 S="$(cd "$(dirname "$0")" && pwd)"
 feed="${2:-/Users/jon/source/kerf-local-feed}"
 checkout="$(git -C "${3:-$S}" rev-parse --show-toplevel)"
-prefix=0.10.0
-label="offline.$n"
+prefix="${PACK_PREFIX:-0.10.0}"
+label="${PACK_LABEL:-offline}.$n"
+rev="${PACK_REV:-HEAD}"
 version="$prefix-$label"
 packages=(Kerf.Kernel.Foundation Kerf.Kernel.ModelingData Kerf.Kernel.ModelingAlgorithms Kerf.Kernel.DataExchange Kerf.Modeling Kerf.Sketching)
 
@@ -35,7 +40,7 @@ if ls "$feed" | grep -qi "\.$version\.s\?nupkg$"; then
 fi
 # The renames into the feed are one file at a time, so a pack stopped among them would leave a version part there:
 # every version in the feed must have all twelve files (six packages and their symbols), or nothing is packed
-partial="$(ls "$feed" | sed -n 's/^Kerf\.[A-Za-z.]*\.\(0\.10\.0-offline\.[0-9]*\)\.s\{0,1\}nupkg$/\1/p' | sort | uniq -c | awk '$1 != 12 {print $2 " (" $1 " files)"}')"
+partial="$(ls "$feed" | sed -n "s/^Kerf\.[A-Za-z.]*\.\(${prefix//./\\.}-${label%.*}\.[0-9]*\)\.s\{0,1\}nupkg\$/\1/p" | sort | uniq -c | awk '$1 != 12 {print $2 " (" $1 " files)"}')"
 if [ -n "$partial" ]; then
   echo "$feed holds part of a version, $partial: remove its files, then pack again" >&2
   exit 1
@@ -45,7 +50,7 @@ if [ -n "$(git -C "$checkout" status --porcelain --untracked-files=no)" ]; then
   exit 1
 fi
 
-commit="$(git -C "$checkout" rev-parse HEAD)"
+commit="$(git -C "$checkout" rev-parse "$rev^{commit}")"
 work="$(mktemp -d "${TMPDIR:-/tmp}/kerf-offline-pack.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 # Its physical path: on macOS the temporary folder is under /var, a link to /private/var, and a project reached by both
@@ -58,8 +63,8 @@ mkdir "$work/src"
 staged="$feed/.staging-$n"
 rm -rf "$staged"; mkdir "$staged"
 trap 'rm -rf "$work" "$staged"' EXIT
-git -C "$checkout" archive --format=tar HEAD | tar -xf - -C "$work/src"
-echo "Kerf $(git -C "$checkout" rev-parse --short HEAD) as $version into $feed"
+git -C "$checkout" archive --format=tar "$commit" | tar -xf - -C "$work/src"
+echo "Kerf $(git -C "$checkout" rev-parse --short "$commit") as $version into $feed"
 
 # The properties pack-nuget.ps1 builds with, and the version from the command line
 properties=(-c Release -nologo -nodeReuse:false "-p:VersionPrefix=$prefix" "-p:VersionSuffix=$label"

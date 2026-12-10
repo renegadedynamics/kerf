@@ -222,6 +222,130 @@ public class CrossingsApartTests
         Assert.DoesNotContain(Solid.Box(10, 10, 10).Value.Shape.Cut(plain).Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
     }
 
+    private static (double Exact, double Gaps, double InputGaps, double GapsLeft) Values(Diagnostic said)
+    {
+        Assert.True(said.TryGetValue("exact", out double exact));
+        Assert.True(said.TryGetValue("gaps", out double gaps));
+        Assert.True(said.TryGetValue("input-gaps", out double inputGaps));
+        Assert.True(said.TryGetValue("gaps-left", out double gapsLeft));
+        return (exact, gaps, inputGaps, gapsLeft);
+    }
+
+    // Decision 64001: a result made again and closed says it's exact, and is: closed, valid, passing the check, the geometry's
+    // volume to 1e-9 for each rule, and the cut the same volume as the first result OCCT made, read across its gaps
+    [Fact]
+    public void A_result_made_again_exact_is_the_geometrys_and_says_so()
+    {
+        const double Radius = 500, Offset = 1e-10;
+        (Shape cylinder, Shape tool) = Inputs(Radius, Offset);
+        double one = Math.PI * Radius * Radius * 2 * Radius, common = 8.0 / 3 * Radius * Radius * Radius;
+        foreach ((Result<ShapeWithHistory<Shape>> made, BooleanKind kind, double expected) in new[]
+                 {
+                     (cylinder.Cut(tool), BooleanKind.Cut, one - common),
+                     (cylinder.Intersect(tool), BooleanKind.Intersect, common),
+                     (cylinder.Fuse(tool), BooleanKind.Fuse, 3 * one - common),
+                 })
+        {
+            Assert.True(made.IsSuccess);
+            (double exact, double gaps, double inputGaps, double gapsLeft) = Values(Assert.Single(made.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed));
+            Assert.Equal(1, exact);
+            Assert.True(gaps > 0);
+            Assert.Equal(0, inputGaps);
+            Assert.Equal(0, gapsLeft);
+
+            Shape shape = made.Value.Shape;
+            Assert.Equal(0, Gaps(shape));
+            Assert.True(shape.Validate().IsValid);
+            Assert.Null(BooleanVolumes.Check(kind, [cylinder], [tool], shape, 0));
+            Assert.Equal(expected, shape.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value, 1e-9 * expected);
+        }
+
+        Shape first = Cut(Radius, Offset, 0);
+        Assert.True(Gaps(first) > 0);
+        double firstVolume = first.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value;
+        Assert.Equal(firstVolume, cylinder.Cut(tool).Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value, 1e-9 * firstVolume);
+    }
+
+    // Decision 64001: where none of the ways made again leaves fewer gaps, the first result stands with its gaps and says it
+    // isn't exact: radius 5000, 1e-12 past crossing, each rule. Lane MADEAGAIN's sweep of this family (6 radii, 13 offsets, the
+    // tool turned either way, 468 Booleans) made 407 again, 401 exact; these 6 were the rest
+    [Fact]
+    public void A_result_whose_gaps_stay_says_it_isnt_exact()
+    {
+        (Shape cylinder, Shape tool) = Inputs(5000, 1e-12);
+        foreach (Result<ShapeWithHistory<Shape>> made in new[] { cylinder.Cut(tool), cylinder.Intersect(tool), cylinder.Fuse(tool) })
+        {
+            Assert.True(made.IsSuccess);
+            Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
+            Assert.Contains("the first stands", said.Message);
+            (double exact, double gaps, double inputGaps, double gapsLeft) = Values(said);
+            Assert.Equal(0, exact);
+            Assert.True(gaps > 0);
+            Assert.Equal(0, inputGaps);
+            Assert.Equal(gaps, gapsLeft);
+            Assert.Equal(gapsLeft, Gaps(made.Value.Shape));
+        }
+    }
+
+    // Decision 64001 (review 1, finding 1): a way made again is kept with gaps still in it, so it isn't exact. The cylinder of
+    // radius 5000 cut at its top as above keeps 2 gaps of its own; a second tool whose axis lies in its bottom end plane makes
+    // more, and the way kept closes some: leaving as many as its inputs had (along Y, 1e-10 off, a cut), more (along Y,
+    // 5e-10 off, a cut: 10), or fewer but not none (along X, 5e-10 off, a common: 1). Each says the way is the result, and
+    // exact 0, which it would say as 1 if the value asked only whether a way was kept
+    [Theory]
+    [InlineData(false, 1e-10, BooleanKind.Cut, 2)]
+    [InlineData(false, 5e-10, BooleanKind.Cut, 10)]
+    [InlineData(true, 5e-10, BooleanKind.Intersect, 1)]
+    public void A_result_made_again_with_gaps_left_isnt_exact(bool alongX, double offset, BooleanKind kind, int left)
+    {
+        const double Radius = 5000;
+        (Shape cylinder, Shape top) = Inputs(Radius, 1e-12);
+        Shape gapped = cylinder.Cut(top).Value.Shape;
+        Assert.Equal(2, Gaps(gapped));
+        // The second tool's axis lies in the bottom end plane, along X or Y, the given distance off the cylinder's axis
+        Transform3D turn = alongX
+            ? Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitY), Angle.FromRadians(Math.PI / 2))
+            : Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), Direction3D.UnitX), Angle.FromRadians(Math.PI / 2));
+        Shape bottom = Solid.Cylinder(Radius, 4 * Radius).Value.Shape.Transformed(turn).Value.Shape
+            .Transformed(Transform3D.Translation(alongX ? new Vector3D(-2 * Radius, offset, -Radius) : new Vector3D(offset, 2 * Radius, -Radius))).Value.Shape;
+
+        Result<ShapeWithHistory<Shape>> made = kind == BooleanKind.Cut ? gapped.Cut(bottom) : gapped.Intersect(bottom);
+        Assert.True(made.IsSuccess);
+        Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
+        Assert.Contains("and is the result", said.Message);
+        (double exact, double gaps, double inputGaps, double gapsLeft) = Values(said);
+        Assert.Equal(0, exact);
+        Assert.Equal(2, inputGaps);
+        Assert.Equal(left, gapsLeft);
+        Assert.True(gaps > gapsLeft);
+        Assert.Equal(left, Gaps(made.Value.Shape));
+        Assert.True(made.Value.Shape.Validate().IsValid);
+    }
+
+    // Decision 64001: each outcome's values, the words beside them. A way kept with no gap is exact and with any isn't; where
+    // the first stands, whether a way that left fewer was turned away (review 1, finding 1: no input of the sweeps was) or
+    // none left fewer, it isn't, and has the first's gaps left
+    [Fact]
+    public void Each_outcome_says_its_values()
+    {
+        foreach ((int gaps, int given, int left, bool remade, bool refused, double exact, string says) in new[]
+                 {
+                     (4, 0, 0, true, false, 1.0, "one of those ways left 0"),
+                     (4, 0, 0, true, true, 1.0, "one of those ways left 0"),
+                     (14, 2, 2, true, false, 0.0, "one of those ways left 2"),
+                     (5, 2, 1, true, true, 0.0, "one of those ways left 1"),
+                     (3, 0, 3, false, true, 0.0, "a way that left fewer wasn't valid, failed the check or hadn't the first's volume or area, so the first stands"),
+                     (1, 0, 1, false, false, 0.0, "none of those ways left fewer, so the first stands"),
+                 })
+        {
+            Diagnostic said = BooleanOperations.MadeAgainSaid(gaps, given, left, remade, refused);
+            Assert.Equal(BooleanDiagnostics.MadeAgainClosed, said.Code);
+            Assert.False(said.IsError);
+            Assert.Contains(says, said.Message);
+            Assert.Equal((exact, (double)gaps, (double)given, (double)left), Values(said));
+        }
+    }
+
     // The cut of radius 0.1, 2e-7 off, which decision 2228 failed and decision 2258 passed as right read through its vertex:
     // five gaps, 2.8e-4 apart as OCCT read it. The cylinders' sections there are the ellipses of crossing axes, a little off
     // the faces' edges; their curves on the faces now end where the edges do, and it's closed, OCCT's reading the public one

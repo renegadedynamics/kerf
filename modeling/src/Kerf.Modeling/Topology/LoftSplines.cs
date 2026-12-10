@@ -426,6 +426,62 @@ internal sealed class HCurve
         (Poles, Knots) = (poles, knots);
     }
 
+    /// <summary>
+    /// Inserts the knots in turn, each once: the same arithmetic as <see cref="InsertKnot"/> called for each (so the same
+    /// poles to the bit), into arrays made once rather than at every insertion.
+    /// </summary>
+    public void InsertKnots(IReadOnlyList<double> us)
+    {
+        if (us.Count == 0)
+            return;
+        var p = Degree;
+        var (n, m) = (Poles.Length, Knots.Length);
+        var poles = new H4[n + us.Count];
+        var knots = new double[m + us.Count];
+        Poles.CopyTo(poles, 0);
+        Knots.CopyTo(knots, 0);
+        foreach (var u in us)
+        {
+            var k = Span(knots, n, p, u);
+            if (u >= knots[m - 1])
+                k = n - 1;
+            // The tail moved up one, then the poles k − p + 1 to k blended downwards, so each blend reads its two poles
+            // before either is written
+            for (int i = n - 1; i >= k; i--)
+                poles[i + 1] = poles[i];
+            for (int i = k; i >= k - p + 1; i--)
+            {
+                var alpha = (u - knots[i]) / (knots[i + p] - knots[i]);
+                poles[i] = alpha * poles[i] + (1 - alpha) * poles[i - 1];
+            }
+            for (int i = m - 1; i >= k + 1; i--)
+                knots[i + 1] = knots[i];
+            knots[k + 1] = u;
+            (n, m) = (n + 1, m + 1);
+        }
+        (Poles, Knots) = (poles, knots);
+    }
+
+    // LoftBasis.Span over a curve's first `count` poles' knots
+    private static int Span(double[] knots, int count, int degree, double u)
+    {
+        var n = count - 1;
+        if (u >= knots[n + 1])
+            return n;
+        if (u <= knots[degree])
+            return degree;
+        int low = degree, high = n + 1, mid = (low + high) / 2;
+        while (u < knots[mid] || u >= knots[mid + 1])
+        {
+            if (u < knots[mid])
+                high = mid;
+            else
+                low = mid;
+            mid = (low + high) / 2;
+        }
+        return mid;
+    }
+
     /// <summary>How many times u is among the knots.</summary>
     public int Multiplicity(double u) => Knots.Count(k => k == u);
 
