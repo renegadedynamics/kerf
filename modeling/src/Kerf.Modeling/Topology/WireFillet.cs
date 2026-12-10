@@ -15,7 +15,7 @@ public static partial class WireExtensions
         /// <exception cref="ArgumentException">The wire isn't planar, or a vertex isn't on it.</exception>
         /// <exception cref="ModelingException"><see cref="ModelingDiagnostics.FilletFailed"/>: a corner can't be filleted with the
         /// radius, or the vertex isn't a corner between two edges.</exception>
-        public Wire Fillet2D(double radius, IEnumerable<Vertex> vertices) =>
+        internal Wire Fillet2DOrThrow(double radius, IEnumerable<Vertex> vertices) =>
             Failures.Uncarried(() =>
             {
                 if (self.IsEmpty)

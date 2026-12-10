@@ -84,9 +84,9 @@ public class InputsUnchangedTests
             C("trace", [Spline], () => Ops.Trace([Spline], 0.5).Value),
             C("full round", [Slot], () => Ops.FullRound(Slot.Edges().OrderBy(Axis3D.XAxis)[0], Slot).Value),
             // 2D
-            C("face fillet 2d", [Plate], () => Plate.Fillet2D(1, Plate.Vertices())),
-            C("face chamfer 2d", [Plate], () => Plate.Chamfer2D(1, 1, Plate.Vertices())),
-            C("wire fillet 2d", [RectWire], () => RectWire.Fillet2D(1, RectWire.Vertices())),
+            C("face fillet 2d", [Plate], () => Plate.Fillet2DOrThrow(1, Plate.Vertices())),
+            C("face chamfer 2d", [Plate], () => Plate.Chamfer2DOrThrow(1, 1, Plate.Vertices())),
+            C("wire fillet 2d", [RectWire], () => RectWire.Fillet2DOrThrow(1, RectWire.Vertices())),
             C("wire offset 2d", [RectWire], () => RectWire.Offset2D(1)),
             C("constrained arcs", [ArcEdge, LineEdge], () => new ConstrainedArcs(ArcEdge, LineEdge, 1.0).Edges()),
             C("constrained lines", [ArcEdge], () => new ConstrainedLines(ArcEdge, new Point3D(6, 6, 0)).Edges()),

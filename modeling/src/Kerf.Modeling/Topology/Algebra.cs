@@ -307,59 +307,40 @@ public abstract partial class ModelShape
 // or a compound of several pieces, a wire or a compound of edges. The type is decided by the result, as build123d's
 // is and as the Python-reference tests pin it, so these return Shape; the algebra's classes above are typed.
 
-/// <summary>build123d's operators on the kernel's shapes.</summary>
-// Internal since unit ERR (decision 60002): a Boolean on kernel shapes has nowhere to carry its warnings
+/// <summary>build123d's operators on the kernel's shapes, as named methods for Kerf's own use.</summary>
+// Internal since unit ERR (decision 60002): a Boolean on kernel shapes has nowhere to carry its warnings. Named methods, not
+// operators, since OPS-A (decision 66010): an internal extension operator was still bound by a consumer's compiler, which
+// then failed at run time with MethodAccessException (v1 - v2 of two vertices compiled, and threw)
 internal static class ShapeOperators
 {
-    extension<T>(T) where T : struct, IShape<T>
-    {
-        /// <summary>
-        /// This shape fused with another (build123d's <c>+</c>): the kernel's result, of whichever type it is. Only shapes
-        /// of the same dimension can be added. A <see cref="Part"/>, <see cref="Sketch"/> or <see cref="Curve"/> has its own
-        /// typed operator.
-        /// </summary>
-        public static Shape operator +(T a, Shape b) => ShapeAlgebra.Add(a.AsShape(), [b], T.Type);
+    /// <summary>
+    /// This shape fused with another (build123d's <c>+</c>): the kernel's result, of whichever type it is. Only shapes of the
+    /// same dimension can be added. A <see cref="Part"/>, <see cref="Sketch"/> or <see cref="Curve"/> has its own typed operator.
+    /// </summary>
+    internal static Shape AlgebraAdd<T>(this T a, Shape b) where T : struct, IShape<T> => ShapeAlgebra.Add(a.AsShape(), [b], T.Type);
 
-        /// <summary>This shape fused with others.</summary>
-        public static Shape operator +(T a, IEnumerable<Shape> b) => ShapeAlgebra.Add(a.AsShape(), b, T.Type);
+    /// <summary>This shape fused with others.</summary>
+    internal static Shape AlgebraAdd<T>(this T a, IEnumerable<Shape> b) where T : struct, IShape<T> => ShapeAlgebra.Add(a.AsShape(), b, T.Type);
 
-        /// <summary>This shape fused with others of its type.</summary>
-        public static Shape operator +(T a, IEnumerable<T> b) => ShapeAlgebra.Add(a.AsShape(), b.Select(s => s.AsShape()), T.Type);
+    /// <summary>This shape fused with others of its type.</summary>
+    internal static Shape AlgebraAdd<T>(this T a, IEnumerable<T> b) where T : struct, IShape<T> =>
+        ShapeAlgebra.Add(a.AsShape(), b.Select(s => s.AsShape()), T.Type);
 
-        /// <summary>This shape with another cut away: only shapes of an equal or greater dimension can be subtracted.</summary>
-        public static Shape operator -(T a, Shape b) => ShapeAlgebra.Subtract(a.AsShape(), [b]);
+    /// <summary>This shape with another cut away: only shapes of an equal or greater dimension can be subtracted.</summary>
+    internal static Shape AlgebraSubtract<T>(this T a, Shape b) where T : struct, IShape<T> => ShapeAlgebra.Subtract(a.AsShape(), [b]);
 
-        /// <summary>This shape with others cut away.</summary>
-        public static Shape operator -(T a, IEnumerable<Shape> b) => ShapeAlgebra.Subtract(a.AsShape(), b);
+    /// <summary>This shape with others cut away.</summary>
+    internal static Shape AlgebraSubtract<T>(this T a, IEnumerable<Shape> b) where T : struct, IShape<T> => ShapeAlgebra.Subtract(a.AsShape(), b);
 
-        /// <summary>This shape with others of its type cut away.</summary>
-        public static Shape operator -(T a, IEnumerable<T> b) => ShapeAlgebra.Subtract(a.AsShape(), b.Select(s => s.AsShape()));
+    /// <summary>This shape with others of its type cut away.</summary>
+    internal static Shape AlgebraSubtract<T>(this T a, IEnumerable<T> b) where T : struct, IShape<T> =>
+        ShapeAlgebra.Subtract(a.AsShape(), b.Select(s => s.AsShape()));
 
-        /// <summary>What this shape has in common with another: one shape, a compound of several, or nothing.</summary>
-        public static Shape operator &(T a, Shape b) => ShapeAlgebra.Common(a.AsShape(), [b]);
+    /// <summary>What this shape has in common with another: one shape, a compound of several, or nothing.</summary>
+    internal static Shape AlgebraCommon<T>(this T a, Shape b) where T : struct, IShape<T> => ShapeAlgebra.Common(a.AsShape(), [b]);
 
-        /// <summary>What this shape has in common with others.</summary>
-        public static Shape operator &(T a, IEnumerable<Shape> b) => ShapeAlgebra.Common(a.AsShape(), b);
-    }
-}
-
-/// <summary>A vertex's coordinates add and subtract (build123d's <c>Vertex</c> operators).</summary>
-public static class VertexOperators
-{
-    extension(Vertex)
-    {
-        /// <summary>A vertex at the sum of two vertices' coordinates.</summary>
-        public static Vertex operator +(Vertex a, Vertex b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X + b.X, a.Y + b.Y, a.Z + b.Z));
-
-        /// <summary>A vertex moved by a vector.</summary>
-        public static Vertex operator +(Vertex a, Vector3D b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X + b.X, a.Y + b.Y, a.Z + b.Z));
-
-        /// <summary>A vertex at the difference of two vertices' coordinates.</summary>
-        public static Vertex operator -(Vertex a, Vertex b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X - b.X, a.Y - b.Y, a.Z - b.Z));
-
-        /// <summary>A vertex moved back by a vector.</summary>
-        public static Vertex operator -(Vertex a, Vector3D b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X - b.X, a.Y - b.Y, a.Z - b.Z));
-    }
+    /// <summary>What this shape has in common with others.</summary>
+    internal static Shape AlgebraCommon<T>(this T a, IEnumerable<Shape> b) where T : struct, IShape<T> => ShapeAlgebra.Common(a.AsShape(), b);
 }
 
 /// <summary>The algebra's rules on the kernel's shapes: what <c>+</c>, <c>-</c> and <c>&amp;</c> do with each kind of shape.</summary>

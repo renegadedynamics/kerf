@@ -32,7 +32,9 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentException">An object that needs a box has no extent along an axis, as a straight edge has none;
     /// or its geometry is unbounded (a face on a whole plane), whose box is infinite by what it is.</exception>
-    public static Result<ModelShape> BoundingBox(IEnumerable<Shape> shapes) =>
+    public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> shapes) where T : struct, IShape => BoundingBoxOf(Shapes(shapes));
+
+    private static Result<ModelShape> BoundingBoxOf(IEnumerable<Shape> shapes) =>
         Failures.Carrying(() =>
         {
             // Phase 5: in builder mode the objects default to the builder's object and the boxes are combined with mode
@@ -117,53 +119,117 @@ public static partial class Operations
         return [.. corners, corners[0]];
     }
 
-    /// <inheritdoc cref="BoundingBox(IEnumerable{Shape})"/>
-    public static Result<ModelShape> BoundingBox(Shape shape) => BoundingBox([shape]);
+    // Each operation that takes shapes has one set of forms (rows 16 and 17 of the 0.11 API review, decision 66004):
+    //   Op<T>(IEnumerable<T>) where T : struct, IShape  kernel shapes (List<Face>, ShapeList<Edge>, [face, face])
+    //   Op(IEnumerable<IShape>)                        a mixture of objects and kernel shapes
+    //   Op(IEnumerable<Part|Sketch|Curve>)              objects of one class, typed where the result's class follows it
+    //   Op(IShape)                                     one shape of any kind
+    //   Op(Part|Sketch|Curve)                          one object, typed where the result's class follows it
+    // The struct constraint takes the generic out of overload resolution for objects, so a List<Box> binds to
+    // IEnumerable<Part> by covariance, not to T = Box. The object forms read their objects inside the step, so the result
+    // carries their earlier warnings (decision 60002).
 
-    /// <inheritdoc cref="BoundingBox(Shape)"/>
-    public static Result<ModelShape> BoundingBox(Part shape) => shape.IsEmpty ? new Part() : BoundingBox<Part>([shape]);
+    /// <inheritdoc cref="BoundingBox{T}(IEnumerable{T})"/>
+    public static Result<ModelShape> BoundingBox(IEnumerable<IShape> shapes) => BoundingBoxOf(Shapes(shapes));
 
-    /// <inheritdoc cref="BoundingBox(Shape)"/>
-    public static Result<ModelShape> BoundingBox(Sketch shape) => shape.IsEmpty ? new Sketch() : BoundingBox<Sketch>([shape]);
+    /// <summary>The bounding boxes of the parts, as boxes in a Part.</summary>
+    /// <inheritdoc cref="BoundingBox{T}(IEnumerable{T})"/>
+    public static Result<Part> BoundingBox(IEnumerable<Part> shapes) => BoundingBoxOf(Shapes(shapes)).Narrowed<Part>();
 
-    /// <inheritdoc cref="BoundingBox(IEnumerable{Shape})"/>
-    public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> shapes) where T : IShape => BoundingBox(Shapes(shapes));
+    /// <inheritdoc cref="BoundingBox{T}(IEnumerable{T})"/>
+    public static Result<ModelShape> BoundingBox(IShape shape) => BoundingBoxOf(Shapes<IShape>([shape]));
 
-    /// <inheritdoc cref="Mirror(IEnumerable{Shape}, Frame3D?)"/>
-    public static ModelShape Mirror<T>(IEnumerable<T> shapes, Frame3D? about = null) where T : IShape => Failures.Step(() => MirrorCore(Shapes(shapes), Given(shapes), about));
+    /// <summary>The part's bounding box, as a box in a Part; an empty part gives an empty one.</summary>
+    /// <inheritdoc cref="BoundingBox{T}(IEnumerable{T})"/>
+    public static Result<Part> BoundingBox(Part shape)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        return shape.IsEmpty ? new Part() : BoundingBoxOf(Shapes<Part>([shape])).Narrowed<Part>();
+    }
 
-    /// <inheritdoc cref="Offset(IEnumerable{Shape}, double, ModelOffsetOptions?)"/>
-    public static Result<ModelShape> Offset<T>(IEnumerable<T> shapes, double amount, ModelOffsetOptions? options = null) where T : IShape =>
+    /// <summary>
+    /// The sketch's bounding box: a rectangular face (a Sketch) where it is flat along one of the world's axes, otherwise a
+    /// box (a Part). An empty sketch gives an empty Sketch.
+    /// </summary>
+    /// <inheritdoc cref="BoundingBox{T}(IEnumerable{T})"/>
+    public static Result<ModelShape> BoundingBox(Sketch shape)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        return shape.IsEmpty ? new Sketch() : BoundingBoxOf(Shapes<Sketch>([shape]));
+    }
+
+    /// <inheritdoc cref="Mirror{T}(IEnumerable{T}, Frame3D)"/>
+    public static ModelShape Mirror(IEnumerable<IShape> shapes, Frame3D about) => Failures.Step(() => MirrorCore(Shapes(shapes), Given(shapes), about));
+
+    /// <inheritdoc cref="Mirror{T}(IEnumerable{T}, Frame3D)"/>
+    public static ModelShape Mirror(IShape shape, Frame3D about) => Mirror(Single(shape), about);
+
+    /// <inheritdoc cref="Offset{T}(IEnumerable{T}, double, ModelOffsetOptions?)"/>
+    public static Result<ModelShape> Offset(IEnumerable<IShape> shapes, double amount, ModelOffsetOptions? options = null) =>
         Failures.Try(() => OffsetOrThrow(Shapes(shapes), amount, options, Given(shapes)));
 
-    /// <inheritdoc cref="Project(IEnumerable{Shape}, Frame3D)"/>
-    public static Result<ModelShape> Project<T>(IEnumerable<T> shapes, Frame3D workplane) where T : IShape => Project(Shapes(shapes), workplane);
+    /// <inheritdoc cref="Offset{T}(IEnumerable{T}, double, ModelOffsetOptions?)"/>
+    public static Result<ModelShape> Offset(IShape shape, double amount, ModelOffsetOptions? options = null) => Offset(Single(shape), amount, options);
 
-    /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
-    public static ModelShape Scale<T>(IEnumerable<T> shapes, double by = 1, Point3D? center = null) where T : IShape => Failures.Step(() => Scale(Shapes(shapes), by, center));
+    /// <inheritdoc cref="Project{T}(IEnumerable{T}, Frame3D)"/>
+    public static Result<ModelShape> Project(IEnumerable<IShape> shapes, Frame3D workplane) => ProjectOf(Shapes(shapes), workplane);
 
-    /// <inheritdoc cref="Scale(IEnumerable{Shape}, Vector3D, Point3D?)"/>
-    public static ModelShape Scale<T>(IEnumerable<T> shapes, Vector3D by, Point3D? center = null) where T : IShape => Failures.Step(() => Scale(Shapes(shapes), by, center));
+    /// <inheritdoc cref="Project{T}(IEnumerable{T}, Frame3D)"/>
+    public static Result<ModelShape> Project(IShape shape, Frame3D workplane) => Project(Single(shape), workplane);
 
-    /// <inheritdoc cref="Split(IEnumerable{Shape}, Frame3D?, Keep)"/>
-    public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, Frame3D? bisectBy = null, Keep keep = Keep.Top) where T : IShape => Split(Shapes(shapes), bisectBy, keep);
+    /// <inheritdoc cref="Scale{T}(IEnumerable{T}, double, Point3D?)"/>
+    public static ModelShape Scale(IEnumerable<IShape> shapes, double by, Point3D? center = null) => Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
 
-    /// <inheritdoc cref="Split(IEnumerable{Shape}, IShape2D, Keep)"/>
-    public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, IShape2D bisectBy, Keep keep = Keep.Top) where T : IShape => Split(Shapes(shapes), bisectBy, keep);
+    /// <inheritdoc cref="Scale{T}(IEnumerable{T}, Vector3D, Point3D?)"/>
+    public static ModelShape Scale(IEnumerable<IShape> shapes, Vector3D by, Point3D? center = null) => Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
 
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, ModelSweepOptions? options = null) where T : IShape
+    /// <inheritdoc cref="Scale{T}(IEnumerable{T}, double, Point3D?)"/>
+    public static ModelShape Scale(IShape shape, double by, Point3D? center = null) => Scale(Single(shape), by, center);
+
+    /// <inheritdoc cref="Scale{T}(IEnumerable{T}, Vector3D, Point3D?)"/>
+    public static ModelShape Scale(IShape shape, Vector3D by, Point3D? center = null) => Scale(Single(shape), by, center);
+
+    /// <inheritdoc cref="Split{T}(IEnumerable{T}, Frame3D, Keep)"/>
+    public static Result<ModelShape> Split(IEnumerable<IShape> shapes, Frame3D plane, Keep keep = Keep.Top) => SplitOf(Shapes(shapes), plane, keep);
+
+    /// <inheritdoc cref="Split{T}(IEnumerable{T}, IShape2D, Keep)"/>
+    public static Result<ModelShape> Split(IEnumerable<IShape> shapes, IShape2D tool, Keep keep = Keep.Top) => SplitOf(Shapes(shapes), tool, keep);
+
+    /// <inheritdoc cref="Split{T}(IEnumerable{T}, Frame3D, Keep)"/>
+    public static Result<ModelShape> Split(IShape shape, Frame3D plane, Keep keep = Keep.Top) => Split(Single(shape), plane, keep);
+
+    /// <inheritdoc cref="Split{T}(IEnumerable{T}, IShape2D, Keep)"/>
+    public static Result<ModelShape> Split(IShape shape, IShape2D tool, Keep keep = Keep.Top) => Split(Single(shape), tool, keep);
+
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
+    public static Result<ModelShape> Sweep(IEnumerable<IShape> sections, Shape path, ModelSweepOptions? options = null)
     {
         var given = Listed(sections);
         return Failures.Try(() => SweepOrThrow(Shapes(given), path, options, given));
     }
 
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, IEnumerable{Edge}, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null) where T : IShape
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, IEnumerable{Edge}, ModelSweepOptions?)"/>
+    public static Result<ModelShape> Sweep(IEnumerable<IShape> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null)
     {
         var given = Listed(sections);
         return Failures.Try(() => SweepOrThrow(Shapes(given), path, options, given));
     }
+
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
+    public static Result<ModelShape> Sweep(IShape section, Shape path, ModelSweepOptions? options = null) => Sweep(Single(section), path, options);
+
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, IEnumerable{Edge}, ModelSweepOptions?)"/>
+    public static Result<ModelShape> Sweep(IShape section, IEnumerable<Edge> path, ModelSweepOptions? options = null) => Sweep(Single(section), path, options);
+
+    /// <summary>A sketch swept along a path gives a <see cref="Part"/>.</summary>
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
+    public static Result<Part> Sweep(Sketch section, Shape path, ModelSweepOptions? options = null) =>
+        Sweep(Single(section), path, options).Narrowed<Part>();
+
+    /// <summary>A curve swept along a path gives a <see cref="Sketch"/>.</summary>
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
+    public static Result<Sketch> Sweep(Curve section, Shape path, ModelSweepOptions? options = null) =>
+        Sweep(Single(section), path, options).Narrowed<Sketch>();
 
     /// <inheritdoc cref="Loft(IEnumerable{IShape}, bool, bool)"/>
     public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
@@ -173,12 +239,11 @@ public static partial class Operations
         return Failures.Try(() => LoftOrThrow(Shapes(given), ruled, clean, given));
     }
 
-    /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis3D?, Angle?, bool)"/>
-    /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
-    public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis3D? axis = null, Angle? angle = null, bool clean = true) where T : IShape
+    /// <inheritdoc cref="Revolve(IShape, Axis3D, Angle?, ModelRevolveOptions?)"/>
+    public static Result<Part> Revolve(IEnumerable<IShape> profiles, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null)
     {
         var given = Listed(profiles);
-        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, (angle?.Degrees ?? 360.0), clean, given));
+        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, (angle?.Degrees ?? 360.0), (options ?? ModelRevolveOptions.Default).Clean, given));
     }
 
     // What an operation that consumes what it is given (a sweep, a loft, a revolution) was given, as objects where they are,
@@ -189,11 +254,24 @@ public static partial class Operations
         return [.. shapes.Select(s => (IShape)s)];
     }
 
-    /// <inheritdoc cref="FillOutline(IEnumerable{Shape})"/>
-    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : IShape => FillOutline(Shapes(edges));
+    // One shape as a list of one, for the list's form that takes any shapes
+    private static IEnumerable<IShape> Single(IShape shape)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        return [shape];
+    }
 
-    /// <inheritdoc cref="Trace(IEnumerable{Shape}, double)"/>
-    public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : IShape => Trace(Shapes(lines), lineWidth);
+    /// <inheritdoc cref="FillOutline{T}(IEnumerable{T})"/>
+    public static Result<Sketch> FillOutline(IEnumerable<IShape> edges) => FillOutlineOf(Shapes(edges));
+
+    /// <inheritdoc cref="FillOutline{T}(IEnumerable{T})"/>
+    public static Result<Sketch> FillOutline(IShape edges) => FillOutline(Single(edges));
+
+    /// <inheritdoc cref="Trace{T}(IEnumerable{T}, double)"/>
+    public static Result<Sketch> Trace(IEnumerable<IShape> lines, double lineWidth = 1) => TraceOf(Shapes(lines), lineWidth);
+
+    /// <inheritdoc cref="Trace{T}(IEnumerable{T}, double)"/>
+    public static Result<Sketch> Trace(IShape lines, double lineWidth = 1) => Trace(Single(lines), lineWidth);
 
     // The objects among what an operation was given, whose lineage its result is credited from
     private static IReadOnlyList<ModelShape> Given<T>(IEnumerable<T> shapes) where T : IShape =>
@@ -230,46 +308,226 @@ public static partial class Operations
     // ---- chamfer ----
 
     /// <summary>
-    /// <paramref name="target"/>, a 3D object, with the edges chamfered: <paramref name="length"/> on one side and
-    /// <paramref name="secondLength"/> (or the length that makes <paramref name="angle"/>) on the other, measured on
-    /// <paramref name="reference"/> if given (which the edges must belong to). Past a convex arc whose radius is no more
-    /// than the length on its face, it's refused, unless <paramref name="options"/> say to collapse such corners
-    /// (<see cref="Kerf.Fillets.ChamferOptions.TightCorners"/>).
+    /// <paramref name="target"/>, a 3D object, with the edges chamfered by <paramref name="distance"/> on both faces. Past a
+    /// convex arc whose radius is no more than the distance on its face, it's refused, unless <paramref name="options"/> say to
+    /// collapse such corners (<see cref="Kerf.Fillets.ChamferOptions.TightCorners"/>).
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// No edges are given, the target isn't a 3D object, both <paramref name="secondLength"/> and <paramref name="angle"/>
-    /// are given, or <paramref name="reference"/> is given without either.
-    /// </exception>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given, or <paramref name="distance"/> isn't finite and more
+    /// than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.ChamferFailed"/> when the chamfer can't be built,
-    /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the reference face isn't the target's own (taken
-    /// from another copy of it), carrying them.
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge isn't the target's own (taken from another copy of it),
+    /// carrying them.
     /// </returns>
-    public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double length, double? secondLength = null, Angle? angle = null, Face? reference = null,
-                                       Kerf.Fillets.ChamferOptions? options = null) =>
-        Failures.Try(() => (Part)ChamferCore(Given(target), edges.Select(e => (Shape)e), length, secondLength, angle?.Degrees, reference, options, target as ModelShape));
-
-    /// <inheritdoc cref="Chamfer(IShape, IEnumerable{Edge}, double, double?, Angle?, Face?, Kerf.Fillets.ChamferOptions?)"/>
-    public static Result<Part> Chamfer(IShape target, Edge edge, double length, double? secondLength = null, Angle? angle = null, Face? reference = null,
-                                       Kerf.Fillets.ChamferOptions? options = null) =>
-        Chamfer(target, [edge], length, secondLength, angle, reference, options);
+    public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, Kerf.Fillets.ChamferOptions? options = null) =>
+        Failures.Try(() => EdgeChamferOrThrow(target, edges, distance, null, null, null, options));
 
     /// <summary>
-    /// <paramref name="target"/>, a 2D object (a Sketch), sheet (a Shell) or 1D object (a Wire), with the corners at
-    /// the vertices chamfered: <paramref name="length"/> along one edge and <paramref name="secondLength"/> (or the length that
-    /// makes <paramref name="angle"/>) along the other, <paramref name="length"/> being measured along
-    /// <paramref name="reference"/> if given. The vertices at the ends of an open wire are skipped.
+    /// <paramref name="target"/>, a 3D object, with the edges chamfered by <paramref name="distance"/> on
+    /// <paramref name="reference"/> (by default each edge's first face) and <paramref name="secondDistance"/> on the other
+    /// face; refused past tight corners as <see cref="Chamfer(IShape, IEnumerable{Edge}, double, Kerf.Fillets.ChamferOptions?)"/> is.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// No vertices are given, the target isn't a 1D, 2D or sheet object, both <paramref name="secondLength"/> and
-    /// <paramref name="angle"/> are given, or <paramref name="reference"/> is given without either.
-    /// </exception>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given, or a distance isn't finite and more than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object, or an edge isn't on <paramref name="reference"/>.</exception>
     /// <returns>
-    /// The object chamfered, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the object mixes faces
-    /// or curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// The part, or a failure: <see cref="ModelingDiagnostics.ChamferFailed"/> when the chamfer can't be built,
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the reference face isn't the target's own, carrying them.
     /// </returns>
-    public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? secondLength = null, Angle? angle = null, Edge? reference = null) =>
-        Failures.Try(() => ChamferCore(Given(target), vertices.Select(v => (Shape)v), length, secondLength, angle?.Degrees, reference, null, target as ModelShape));
+    public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, double secondDistance, Face? reference = null,
+                                       Kerf.Fillets.ChamferOptions? options = null) =>
+        Failures.Try(() => EdgeChamferOrThrow(target, edges, distance, secondDistance, null, reference, options));
+
+    /// <summary>
+    /// <paramref name="target"/>, a 3D object, with the edges chamfered by <paramref name="distance"/> on
+    /// <paramref name="reference"/> (by default each edge's first face), the chamfer's face at <paramref name="angle"/> from
+    /// it, whatever angle the faces meet at (decision 66002); refused past tight corners as
+    /// <see cref="Chamfer(IShape, IEnumerable{Edge}, double, Kerf.Fillets.ChamferOptions?)"/> is. Where OCCT's chamfer by an
+    /// angle fails on an edge between two planes, the same chamfer is built by its two distances, the second
+    /// distance·sin(angle) / sin(opening + angle), the opening the angle the faces make.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given, <paramref name="distance"/> isn't finite and more
+    /// than zero, or <paramref name="angle"/> isn't between 0° and 90° (both excluded).</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object, or an edge isn't on <paramref name="reference"/>.</exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.ChamferFailed"/> when the chamfer can't be built,
+    /// <see cref="ModelingDiagnostics.NoSolution"/> where an edge's two planes make 180° or more with the angle, so the
+    /// chamfer's face never meets the other face (the message gives the largest angle there),
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the reference face isn't the target's own, carrying them.
+    /// </returns>
+    public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, Angle angle, Face? reference = null,
+                                       Kerf.Fillets.ChamferOptions? options = null) =>
+        Failures.Try(() => EdgeChamferOrThrow(target, edges, distance, null, angle, reference, options));
+
+    /// <summary>
+    /// <paramref name="target"/>, a sketch (its faces, or a sheet), with the corners at the vertices chamfered by
+    /// <paramref name="distance"/> along both edges.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="distance"/> isn't finite and more
+    /// than zero.</exception>
+    /// <returns>
+    /// The sketch chamfered, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when it mixes faces or curves
+    /// with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// </returns>
+    public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, null, null)).Narrowed<Sketch>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a sketch, with the corners at the vertices chamfered: <paramref name="distance"/> along
+    /// <paramref name="reference"/> (by default each corner's first edge) and <paramref name="secondDistance"/> along the other.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or a distance isn't finite and more than zero.</exception>
+    /// <returns>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double)"/>'s.</returns>
+    public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance, double secondDistance, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, secondDistance, null, reference)).Narrowed<Sketch>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a sketch, with the corners at the vertices chamfered: <paramref name="distance"/> along
+    /// <paramref name="reference"/> (by default each corner's first edge), the chamfer's line at <paramref name="angle"/> from
+    /// it whatever angle the corner's edges make (decision 66002): along the other edge, distance·sin(angle) / sin(corner +
+    /// angle), which is distance·tan(angle) at a right-angled corner. It was build123d's distance·tan(angle) at every corner.
+    /// Where the other edge is curved, the chamfer's line is drawn at the angle from the point at the distance along the
+    /// reference, and the length along the curve to where it meets it is the second distance. The reference must be
+    /// straight.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, <paramref name="distance"/> isn't finite and more
+    /// than zero, or <paramref name="angle"/> isn't between 0° and 90° (both excluded).</exception>
+    /// <returns>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double)"/>'s, and <see cref="ModelingDiagnostics.NoSolution"/>
+    /// where a corner of two straight edges and the angle make 180° or more, so the chamfer's line never meets the other edge
+    /// (the message gives the largest angle there), where the line never meets a curved other edge, or where the reference
+    /// edge at a corner is curved (give two distances there).</returns>
+    public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance, Angle angle, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, angle, reference)).Narrowed<Sketch>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a curve (a wire's corners), with the corners at the vertices chamfered by
+    /// <paramref name="distance"/> along both edges. The vertices at the ends of an open wire are skipped.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="distance"/> isn't finite and more
+    /// than zero.</exception>
+    /// <returns>
+    /// The curve chamfered, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when it mixes curves with loose
+    /// points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// </returns>
+    public static Result<Curve> Chamfer(Curve target, IEnumerable<Vertex> vertices, double distance) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, null, null)).Narrowed<Curve>();
+
+    /// <summary>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double, double, Edge?)"/>, on a curve's corners.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or a distance isn't finite and more than zero.</exception>
+    /// <returns>As <see cref="Chamfer(Curve, IEnumerable{Vertex}, double)"/>'s.</returns>
+    public static Result<Curve> Chamfer(Curve target, IEnumerable<Vertex> vertices, double distance, double secondDistance, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, secondDistance, null, reference)).Narrowed<Curve>();
+
+    /// <summary>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double, Angle, Edge?)"/>, on a curve's corners.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, <paramref name="distance"/> isn't finite and more
+    /// than zero, or <paramref name="angle"/> isn't between 0° and 90° (both excluded).</exception>
+    /// <returns>As <see cref="Chamfer(Curve, IEnumerable{Vertex}, double)"/>'s.</returns>
+    public static Result<Curve> Chamfer(Curve target, IEnumerable<Vertex> vertices, double distance, Angle angle, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, angle, reference)).Narrowed<Curve>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a kernel face, sheet (a shell) or wire, or another object, with the corners at the vertices
+    /// chamfered by <paramref name="distance"/> along both edges. The vertices at the ends of an open wire are skipped.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="distance"/> isn't finite and more
+    /// than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 1D, 2D or sheet object.</exception>
+    /// <returns>
+    /// The object chamfered (a Sketch or Curve), or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the
+    /// object mixes faces or curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has
+    /// only points.
+    /// </returns>
+    public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double distance) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, null, null));
+
+    /// <summary>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double, double, Edge?)"/>, on any 1D, 2D or sheet object.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or a distance isn't finite and more than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 1D, 2D or sheet object.</exception>
+    /// <returns>As <see cref="Chamfer(IShape, IEnumerable{Vertex}, double)"/>'s.</returns>
+    public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double distance, double secondDistance, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, secondDistance, null, reference));
+
+    /// <summary>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double, Angle, Edge?)"/>, on any 1D, 2D or sheet object.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, <paramref name="distance"/> isn't finite and more
+    /// than zero, or <paramref name="angle"/> isn't between 0° and 90° (both excluded).</exception>
+    /// <exception cref="ArgumentException">The target isn't a 1D, 2D or sheet object.</exception>
+    /// <returns>As <see cref="Chamfer(IShape, IEnumerable{Vertex}, double)"/>'s.</returns>
+    public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double distance, Angle angle, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, angle, reference));
+
+    // The refusals a caller can check without geometry (OPS-A, Q1): a size that isn't one, an angle outside (0°, 90°), an
+    // empty selection. Python's "zero means not given" is gone: every size given is one. These bodies are the operations'
+    // and the objects' shorthands' (FilletShorthands), which differ only in how a failure is given (decision 66003)
+    internal static Part EdgeChamferOrThrow(IShape target, IEnumerable<Edge> edges, double distance, double? secondDistance, Angle? angle,
+                                            Face? reference, Kerf.Fillets.ChamferOptions? options)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var list = Selection(edges, nameof(edges), "edge", "to chamfer");
+        ChamferSizes(distance, secondDistance, angle);
+        return (Part)ChamferCore(Given(target), list, distance, secondDistance, angle, reference, options, target as ModelShape);
+    }
+
+    internal static ModelShape VertexChamferOrThrow(IShape target, IEnumerable<Vertex> vertices, double distance, double? secondDistance, Angle? angle,
+                                                    Edge? reference)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var list = Selection(vertices, nameof(vertices), "vertex", "to chamfer");
+        ChamferSizes(distance, secondDistance, angle);
+        return ChamferCore(Given(target), list, distance, secondDistance, angle, reference, null, target as ModelShape);
+    }
+
+    internal static Part EdgeFilletOrThrow(IShape target, IEnumerable<Edge> edges, double radius)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var list = Selection(edges, nameof(edges), "edge", "to fillet");
+        FilletRadius(radius);
+        return (Part)FilletCore(Given(target), list, radius, target as ModelShape);
+    }
+
+    internal static ModelShape VertexFilletOrThrow(IShape target, IEnumerable<Vertex> vertices, double radius)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var list = Selection(vertices, nameof(vertices), "vertex", "to fillet");
+        FilletRadius(radius);
+        return FilletCore(Given(target), list, radius, target as ModelShape);
+    }
+
+    private static List<Shape> Selection<T>(IEnumerable<T> items, string name, string what, string toDo) where T : IShape
+    {
+        ArgumentNullException.ThrowIfNull(items, name);
+        List<Shape> list = [.. items.Select(i => i.AsShape())];
+        if (list.Count == 0)
+            throw new ArgumentOutOfRangeException(name, $"No {what} is given {toDo}.");
+        return list;
+    }
+
+    private static void ChamferSizes(double distance, double? secondDistance, Angle? angle)
+    {
+        if (!(double.IsFinite(distance) && distance > 0))
+            throw new ArgumentOutOfRangeException(nameof(distance), distance, "A chamfer's distance must be finite and more than zero.");
+        if (secondDistance is { } second && !(double.IsFinite(second) && second > 0))
+            throw new ArgumentOutOfRangeException(nameof(secondDistance), second, "A chamfer's distance must be finite and more than zero.");
+        if (angle is { } a && !(a.Radians > 0 && a < Angle.RightAngle))
+            throw new ArgumentOutOfRangeException(nameof(angle), a, "A chamfer's angle must be between 0° and 90°, both excluded.");
+    }
+
+    private static void FilletRadius(double radius)
+    {
+        if (!(double.IsFinite(radius) && radius > 0))
+            throw new ArgumentOutOfRangeException(nameof(radius), radius, "A fillet's radius must be finite and more than zero.");
+    }
 
     /// <summary>
     /// Faces sewn into one sheet, a shell, each face's record kept; with <paramref name="mergeCoplanar"/>, the faces lying in
@@ -304,25 +562,21 @@ public static partial class Operations
         return ShellExtensions.SewnSheet(list, list.Select(f => ModelHistory.Of([f])).OfType<ModelHistory>().ToList());
     }
 
-    /// <inheritdoc cref="Chamfer(IShape, IEnumerable{Vertex}, double, double?, Angle?, Edge?)"/>
-    public static Result<ModelShape> Chamfer(IShape target, Vertex vertex, double length, double? secondLength = null, Angle? angle = null, Edge? reference = null) =>
-        Chamfer(target, [vertex], length, secondLength, angle, reference);
-
-    private static ModelShape ChamferCore(Shape target, IEnumerable<Shape> objects, double length, double? length2, double? angle, Shape? reference,
+    private static ModelShape ChamferCore(Shape target, IEnumerable<Shape> objects, double length, double? length2, Angle? angle, Shape? reference,
                                           Kerf.Fillets.ChamferOptions? options, ModelShape? given)
     {
         using var log = HistoryLog.Open();
         log.Bring(given);
-        // Python's truthiness: a zero length2 or angle counts as not given
+        // Python's truthiness: a zero length2 or angle counts as not given. The public forms refuse zero since OPS-A (Q1), so
+        // these are only the checks of old
         bool hasLength2 = length2 is { } l2 && l2 != 0;
-        bool hasAngle = angle is { } a && a != 0;
+        bool hasAngle = angle is { } a && a.Degrees != 0;
         if (hasLength2 && hasAngle)
             throw new ArgumentException("Only one of length2 or angle should be provided");
-        if (hasAngle)
-        {
-            length2 = length * Math.Tan(angle!.Value * Constants.DegToRad);
-            hasLength2 = length2 != 0;
-        }
+        // The angle is the one asked at every edge and corner (decision 66002): in 3D the kernel's chamfer by an angle from the
+        // reference face, in 2D each corner's second length by its own angle (Chamfers2D). It was build123d's length·tan(angle),
+        // that angle only where the faces or edges meet at 90°
+        Angle? byAngle = hasAngle ? angle : null;
         if (reference.HasValue && !(hasLength2 || hasAngle))
             throw new ArgumentException("reference can only be used in conjunction with length2 or angle");
         var distance2 = length2 ?? length;
@@ -337,7 +591,7 @@ public static partial class Operations
         if (target.IsShell())
         {
             var newFaces = EditSheetFaces(target, objectList, "chamfer",
-                                          (face, inFace) => face.Chamfer2D(length, distance2, inFace, referenceEdge));
+                                          (face, inFace) => face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge, byAngle));
             var sheet = SewnSheet(newFaces);
             return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Chamfer");
         }
@@ -348,7 +602,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsEdge()))
                     throw new ArgumentException("3D chamfer operation takes only Edges");
-                var newPart = TopoUtil.As3D(target).Chamfer(length, distance2, objectList.Select(o => (Edge)o), referenceFace, options);
+                var newPart = TopoUtil.As3D(target).ChamferedOrThrow(length, distance2, byAngle, objectList.Select(o => (Edge)o), referenceFace, options);
                 return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Chamfer");
             }
             case 2:
@@ -360,7 +614,7 @@ public static partial class Operations
                 foreach (var face in target.Faces())
                 {
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
-                    newFaces.Add(inFace.Count > 0 ? face.Chamfer2D(length, distance2, inFace, referenceEdge) : Kept(face));
+                    newFaces.Add(inFace.Count > 0 ? face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge, byAngle) : Kept(face));
                 }
                 return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Chamfer");
             }
@@ -369,7 +623,7 @@ public static partial class Operations
                 if (!objectList.All(o => o.IsVertex()))
                     throw new ArgumentException("1D fillet operation takes only Vertices");
                 ThrowIfForeign(target, objectList, "to chamfer");
-                return EditCurve("Chamfer", target, objectList, (wire, inWire) => wire.Chamfer2D(length, distance2, inWire, referenceEdge));
+                return EditCurve("Chamfer", target, objectList, (wire, inWire) => wire.Chamfer2DOrThrow(length, distance2, inWire, referenceEdge, byAngle));
             }
             default:
                 throw DimensionFailure("chamfer", target);
@@ -391,32 +645,60 @@ public static partial class Operations
     /// were rounded earlier), which OpenCascade offers no way to stop: fillet the whole chain in one call, with the radius
     /// that suits it.
     /// </remarks>
-    /// <exception cref="ArgumentException">No edges are given, or the target isn't a 3D object.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given, or <paramref name="radius"/> isn't finite and more
+    /// than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> when the fillet can't be built,
     /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge isn't the target's own (taken from another copy of
     /// it), carrying them.
     /// </returns>
     public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius) =>
-        Failures.Try(() => (Part)FilletCore(Given(target), edges.Select(e => (Shape)e), radius, target as ModelShape));
-
-    /// <inheritdoc cref="Fillet(IShape, IEnumerable{Edge}, double)"/>
-    public static Result<Part> Fillet(IShape target, Edge edge, double radius) => Fillet(target, [edge], radius);
+        Failures.Try(() => EdgeFilletOrThrow(target, edges, radius));
 
     /// <summary>
-    /// <paramref name="target"/>, a 2D object (a Sketch), sheet (a Shell) or 1D object (a Wire), with the corners at
-    /// the vertices filleted. The vertices at the ends of an open wire are skipped.
+    /// <paramref name="target"/>, a sketch (its faces, or a sheet), with the corners at the vertices filleted.
     /// </summary>
-    /// <exception cref="ArgumentException">No vertices are given, or the target isn't a 1D, 2D or sheet object.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="radius"/> isn't finite and
+    /// more than zero.</exception>
     /// <returns>
-    /// The object filleted, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the object mixes faces or
-    /// curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// The sketch filleted, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when it mixes faces or curves
+    /// with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// </returns>
+    public static Result<Sketch> Fillet(Sketch target, IEnumerable<Vertex> vertices, double radius) =>
+        Failures.Try(() => VertexFilletOrThrow(target, vertices, radius)).Narrowed<Sketch>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a curve (a wire's corners), with the corners at the vertices filleted. The vertices at the
+    /// ends of an open wire are skipped.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="radius"/> isn't finite and
+    /// more than zero.</exception>
+    /// <returns>
+    /// The curve filleted, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when it mixes curves with loose
+    /// points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// </returns>
+    public static Result<Curve> Fillet(Curve target, IEnumerable<Vertex> vertices, double radius) =>
+        Failures.Try(() => VertexFilletOrThrow(target, vertices, radius)).Narrowed<Curve>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a kernel face, sheet (a shell) or wire, or another object, with the corners at the vertices
+    /// filleted. The vertices at the ends of an open wire are skipped.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="radius"/> isn't finite and
+    /// more than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 1D, 2D or sheet object.</exception>
+    /// <returns>
+    /// The object filleted (a Sketch or Curve), or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the
+    /// object mixes faces or curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has
+    /// only points.
     /// </returns>
     public static Result<ModelShape> Fillet(IShape target, IEnumerable<Vertex> vertices, double radius) =>
-        Failures.Try(() => FilletCore(Given(target), vertices.Select(v => (Shape)v), radius, target as ModelShape));
-
-    /// <inheritdoc cref="Fillet(IShape, IEnumerable{Vertex}, double)"/>
-    public static Result<ModelShape> Fillet(IShape target, Vertex vertex, double radius) => Fillet(target, [vertex], radius);
+        Failures.Try(() => VertexFilletOrThrow(target, vertices, radius));
 
     private static ModelShape FilletCore(Shape target, IEnumerable<Shape> objects, double radius, ModelShape? given)
     {
@@ -429,7 +711,7 @@ public static partial class Operations
 
         if (target.IsShell())
         {
-            var sheet = SewnSheet(EditSheetFaces(target, objectList, "fillet", (face, inFace) => face.Fillet2D(radius, inFace)));
+            var sheet = SewnSheet(EditSheetFaces(target, objectList, "fillet", (face, inFace) => face.Fillet2DOrThrow(radius, inFace)));
             return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Fillet");
         }
 
@@ -439,7 +721,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsEdge()))
                     throw new ArgumentException("3D fillet operation takes only Edges");
-                var newPart = TopoUtil.As3D(target).Fillet(radius, objectList.Select(o => (Edge)o));
+                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o));
                 return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
             }
             case 2:
@@ -451,7 +733,7 @@ public static partial class Operations
                 foreach (var face in target.Faces())
                 {
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
-                    newFaces.Add(inFace.Count > 0 ? face.Fillet2D(radius, inFace) : Kept(face));
+                    newFaces.Add(inFace.Count > 0 ? face.Fillet2DOrThrow(radius, inFace) : Kept(face));
                 }
                 return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Fillet");
             }
@@ -460,7 +742,7 @@ public static partial class Operations
                 if (!objectList.All(o => o.IsVertex()))
                     throw new ArgumentException("1D fillet operation takes only Vertices");
                 ThrowIfForeign(target, objectList, "to fillet");
-                return EditCurve("Fillet", target, objectList, (wire, inWire) => wire.Fillet2D(radius, inWire));
+                return EditCurve("Fillet", target, objectList, (wire, inWire) => wire.Fillet2DOrThrow(radius, inWire));
             }
             default:
                 throw DimensionFailure("fillet", target);
@@ -548,7 +830,7 @@ public static partial class Operations
 
     // ---- mirror ----
 
-    /// <summary>The objects mirrored about a plane (by default Frame3D.XZ).</summary>
+    /// <summary>The objects mirrored about a plane.</summary>
     /// <returns>A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound.</returns>
     /// <exception cref="ArgumentException">No objects are given.</exception>
     /// <remarks>
@@ -557,9 +839,9 @@ public static partial class Operations
     /// as <c>part.Mirror(plane)</c> places it, so it isn't derived from it, and what is made on it is found asked of the
     /// object mirrored (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).
     /// </remarks>
-    public static ModelShape Mirror(IEnumerable<Shape> shapes, Frame3D? about = null) => Failures.Step(() => MirrorCore(shapes, [], about));
+    public static ModelShape Mirror<T>(IEnumerable<T> shapes, Frame3D about) where T : struct, IShape => Failures.Step(() => MirrorCore(Shapes(shapes), [], about));
 
-    internal static ModelShape MirrorCore(IEnumerable<Shape> objects, IReadOnlyList<ModelShape> given, Frame3D? about)
+    internal static ModelShape MirrorCore(IEnumerable<Shape> objects, IReadOnlyList<ModelShape> given, Frame3D about)
     {
         // Phase 5: in builder mode the objects default to the builder's object and the result is combined with mode;
         // BuildSheet mirrors faces into its sheet
@@ -568,13 +850,9 @@ public static partial class Operations
         using var log = HistoryLog.Open();
         log.Bring(given);
         var objectList = objects.ToList();
-        var plane = about ?? Frame3D.XZ;
-        var mirrored = objectList.Select(o => o.Mirrored(plane)).ToList();
+        var mirrored = objectList.Select(o => o.Mirrored(about)).ToList();
         return OfInputDimension(objectList, mirrored).MadeBy(Recorded(objectList, mirrored), CreditRule.CopyAll, "Mirror");
     }
-
-    /// <inheritdoc cref="Mirror(IEnumerable{Shape}, Frame3D?)"/>
-    public static ModelShape Mirror(Shape shape, Frame3D? about = null) => Failures.Step(() => Mirror([shape], about));
 
     /// <summary>
     /// A compound of the results, as a Part, Sketch or Curve when the inputs are all of that dimension (build123d's
@@ -619,8 +897,8 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
     /// <exception cref="ArgumentException">One of the objects can't be offset.</exception>
-    public static Result<ModelShape> Offset(IEnumerable<Shape> shapes, double amount, ModelOffsetOptions? options = null) =>
-        Failures.Try(() => OffsetOrThrow(shapes, amount, options, []));
+    public static Result<ModelShape> Offset<T>(IEnumerable<T> shapes, double amount, ModelOffsetOptions? options = null) where T : struct, IShape =>
+        Failures.Try(() => OffsetOrThrow(Shapes(shapes), amount, options, []));
 
     // A face's boundary loop offset in its plane: one wire, none when it closes up, or the pieces it splits into
     private static List<Wire> OffsetLoop(Wire loop, double amount, JoinKind kind, double? minEdgeLength)
@@ -777,9 +1055,6 @@ public static partial class Operations
         return (record?.GeneratingInsteadOfModifying(gone), gone);
     }
 
-    /// <inheritdoc cref="Offset(IEnumerable{Shape}, double, ModelOffsetOptions?)"/>
-    public static Result<ModelShape> Offset(Shape shape, double amount, ModelOffsetOptions? options = null) => Offset([shape], amount, options);
-
     /// <summary>The part offset: its solids, with <see cref="ModelOffsetOptions.Openings"/> left open.</summary>
     public static Result<Part> Offset(Part shape, double amount, ModelOffsetOptions? options = null) =>
         Failures.Try(() => OffsetOrThrow([(Shape)shape], amount, options, [shape])).Narrowed<Part>();
@@ -863,7 +1138,9 @@ public static partial class Operations
     /// solid, or edges and wires alone), rather than an empty result that looks like a projection of nothing.
     /// </returns>
     /// <exception cref="ArgumentException">No objects are given, or one of them is a vertex.</exception>
-    public static Result<ModelShape> Project(IEnumerable<Shape> shapes, Frame3D workplane)
+    public static Result<ModelShape> Project<T>(IEnumerable<T> shapes, Frame3D workplane) where T : struct, IShape => ProjectOf(Shapes(shapes), workplane);
+
+    private static Result<ModelShape> ProjectOf(IEnumerable<Shape> shapes, Frame3D workplane)
     {
         if (shapes is null)
             throw new ArgumentException("No object to project");
@@ -924,9 +1201,6 @@ public static partial class Operations
         return new Assembly(result);
     }
 
-    /// <inheritdoc cref="Project(IEnumerable{Shape}, Frame3D)"/>
-    public static Result<ModelShape> Project(Shape shape, Frame3D workplane) => Project([shape], workplane);
-
     /// <summary>
     /// Points projected onto a workplane along its normal, in the workplane's local coordinates (build123d's
     /// <c>project</c> of points, which returns a list of vectors).
@@ -960,22 +1234,20 @@ public static partial class Operations
     /// </summary>
     /// <returns>A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound.</returns>
     /// <exception cref="ArgumentException">No objects are given.</exception>
-    public static ModelShape Scale(IEnumerable<Shape> shapes, double by = 1, Point3D? center = null) =>
-        Failures.Step(() => ScaleCore(shapes, o => o.ScaledBy(by, center)));
+    public static ModelShape Scale<T>(IEnumerable<T> shapes, double by, Point3D? center = null) where T : struct, IShape =>
+        Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
 
     /// <summary>
     /// The objects scaled by a factor along each axis, about <paramref name="center"/> or, by default, each object's
     /// placement. Scaling unevenly may change the type of the geometry (a line or circle to a B-spline).
     /// </summary>
-    /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
-    public static ModelShape Scale(IEnumerable<Shape> shapes, Vector3D by, Point3D? center = null) =>
-        Failures.Step(() => ScaleCore(shapes, o => o.Scaled(by, center)));
+    /// <inheritdoc cref="Scale{T}(IEnumerable{T}, double, Point3D?)"/>
+    public static ModelShape Scale<T>(IEnumerable<T> shapes, Vector3D by, Point3D? center = null) where T : struct, IShape =>
+        Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
 
-    /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
-    public static ModelShape Scale(Shape shape, double by = 1, Point3D? center = null) => Failures.Step(() => Scale([shape], by, center));
+    private static ModelShape ScaleOf(IEnumerable<Shape> shapes, double by, Point3D? center) => ScaleCore(shapes, o => o.ScaledBy(by, center));
 
-    /// <inheritdoc cref="Scale(IEnumerable{Shape}, Vector3D, Point3D?)"/>
-    public static ModelShape Scale(Shape shape, Vector3D by, Point3D? center = null) => Failures.Step(() => Scale([shape], by, center));
+    private static ModelShape ScaleOf(IEnumerable<Shape> shapes, Vector3D by, Point3D? center) => ScaleCore(shapes, o => o.Scaled(by, center));
 
     private static ModelShape ScaleCore(IEnumerable<Shape> objects, Func<Shape, Shape> scale)
     {
@@ -989,7 +1261,7 @@ public static partial class Operations
     // ---- split ----
 
     /// <summary>
-    /// The objects split by a plane (by default Frame3D.XZ), keeping the pieces on top of it, beneath it, or both.
+    /// The objects split by a plane, keeping the pieces on top of it, beneath it, or both.
     /// </summary>
     /// <returns>
     /// A Part, Sketch or Curve when the objects are all 3D, 2D or 1D, otherwise a Compound; or a failure where the split
@@ -997,10 +1269,12 @@ public static partial class Operations
     /// nothing is kept of it on the other).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
-    public static Result<ModelShape> Split(IEnumerable<Shape> shapes, Frame3D? bisectBy = null, Keep keep = Keep.Top)
+    public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, Frame3D plane, Keep keep = Keep.Top) where T : struct, IShape =>
+        SplitOf(Shapes(shapes), plane, keep);
+
+    private static Result<ModelShape> SplitOf(IEnumerable<Shape> shapes, Frame3D plane, Keep keep)
     {
         ArgumentNullException.ThrowIfNull(shapes);
-        var plane = bisectBy ?? Frame3D.XZ;
         return Failures.Try(() => SplitCore(shapes, keep, null, o => o.Split(plane, keep), o => o.SplitBoth(plane)));
     }
 
@@ -1023,25 +1297,22 @@ public static partial class Operations
     /// <see cref="ModelingDiagnostics.NotSplit"/>, and <see cref="Keep.All"/> returns the pieces. Pieces that aren't valid, or
     /// whose volumes (areas, lengths) don't sum to the solid's, fail with <c>kerf.invalid-result</c>.
     /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="shapes"/> or <paramref name="bisectBy"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="shapes"/> or <paramref name="tool"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="keep"/> is <see cref="Keep.Inside"/> or <see cref="Keep.Outside"/>,
     /// which aren't sides of a split, as for a plane.</exception>
-    public static Result<ModelShape> Split(IEnumerable<Shape> shapes, IShape2D bisectBy, Keep keep = Keep.Top)
+    public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, IShape2D tool, Keep keep = Keep.Top) where T : struct, IShape =>
+        SplitOf(Shapes(shapes), tool, keep);
+
+    private static Result<ModelShape> SplitOf(IEnumerable<Shape> shapes, IShape2D tool, Keep keep)
     {
         ArgumentNullException.ThrowIfNull(shapes);
-        ArgumentNullException.ThrowIfNull(bisectBy);
+        ArgumentNullException.ThrowIfNull(tool);
         // As the plane's form refuses them: never every piece, as if Keep.All had been asked
         if (keep is Keep.Inside or Keep.Outside)
             throw new ArgumentException($"{keep} is invalid: a split keeps Top, Bottom, Both or All.", nameof(keep));
-        return Failures.Try(() => SplitCore(shapes, keep, bisectBy.AsShape(), o => o.Split(bisectBy.AsShape(), keep),
-                                                        o => o.SplitBoth(bisectBy.AsShape())));
+        return Failures.Try(() => SplitCore(shapes, keep, tool.AsShape(), o => o.Split(tool.AsShape(), keep),
+                                                        o => o.SplitBoth(tool.AsShape())));
     }
-
-    /// <inheritdoc cref="Split(IEnumerable{Shape}, Frame3D?, Keep)"/>
-    public static Result<ModelShape> Split(Shape shape, Frame3D? bisectBy = null, Keep keep = Keep.Top) => Split([shape], bisectBy, keep);
-
-    /// <inheritdoc cref="Split(IEnumerable{Shape}, IShape2D, Keep)"/>
-    public static Result<ModelShape> Split(Shape shape, IShape2D bisectBy, Keep keep = Keep.Top) => Split([shape], bisectBy, keep);
 
     private static ModelShape SplitCore(IEnumerable<Shape> objects, Keep keep, Shape? splitter, Func<Shape, ShapeList<Shape>> split,
                                       Func<Shape, (ShapeList<Shape> Top, ShapeList<Shape> Bottom)> splitBoth)
@@ -1186,8 +1457,8 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException">The path is empty, or there are no sections.</exception>
-    public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, Shape path, ModelSweepOptions? options = null) =>
-        Failures.Try(() => SweepOrThrow(sections, path, options));
+    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, ModelSweepOptions? options = null) where T : struct, IShape =>
+        Failures.Try(() => SweepOrThrow(Shapes(sections), path, options));
 
     internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, Shape path, ModelSweepOptions? options, IEnumerable<IShape>? given = null)
     {
@@ -1200,12 +1471,12 @@ public static partial class Operations
     }
 
     /// <summary>Sections swept along a path of edges, which must join into a wire.</summary>
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/>
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
     /// <exception cref="ArgumentException">There are no sections, or no edges of a path.</exception>
     /// <returns>As the other forms, or a failure, <see cref="ModelingDiagnostics.PathNotJoined"/>, where the path's edges don't
     /// join into a wire, carrying them.</returns>
-    public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null) =>
-        Failures.Try(() => SweepOrThrow(sections, path, options));
+    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null) where T : struct, IShape =>
+        Failures.Try(() => SweepOrThrow(Shapes(sections), path, options));
 
     internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, IEnumerable<Edge> path, ModelSweepOptions? options, IEnumerable<IShape>? given = null)
     {
@@ -1216,44 +1487,6 @@ public static partial class Operations
             throw new ArgumentException("Can't sweep along an empty path: no edges were given.", nameof(path));
         return SweepCore(sections, WireExtensions.MakeWireOrEmpty(edges), options ?? ModelSweepOptions.Default, given);
     }
-
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep(Shape section, Shape path, ModelSweepOptions? options = null) => Sweep([section], path, options);
-
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, IEnumerable{Edge}, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep(Shape section, IEnumerable<Edge> path, ModelSweepOptions? options = null) => Sweep([section], path, options);
-
-    /// <summary>A face or sketch swept along a path into a Part.</summary>
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/>
-    public static Result<Part> Sweep(Face section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep([(Shape)section], path, options).Narrowed<Part>();
-
-    /// <summary>A shell swept along a path gives a <see cref="Part"/>.</summary>
-    public static Result<Part> Sweep(Shell section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep([(Shape)section], path, options).Narrowed<Part>();
-
-    /// <summary>As the other forms of <c>Sweep</c>.</summary>
-    public static Result<Part> Sweep(Sketch section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep<Sketch>([section], path, options).Narrowed<Part>();
-
-    /// <summary>An edge, wire or curve swept along a path into a Sketch of faces.</summary>
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/>
-    public static Result<Sketch> Sweep(Edge section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep([(Shape)section], path, options).Narrowed<Sketch>();
-
-    /// <summary>A wire swept along a path gives a <see cref="Sketch"/>.</summary>
-    public static Result<Sketch> Sweep(Wire section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep([(Shape)section], path, options).Narrowed<Sketch>();
-
-    /// <summary>As the other forms of <c>Sweep</c>.</summary>
-    public static Result<Sketch> Sweep(BaseEdgeObject section, Shape path, ModelSweepOptions? options = null) => Sweep((Curve)section, path, options);
-
-    /// <summary>A line object swept along a path gives a <see cref="Sketch"/>.</summary>
-    public static Result<Sketch> Sweep(BaseWireObject section, Shape path, ModelSweepOptions? options = null) => Sweep((Curve)section, path, options);
-
-    /// <summary>A curve swept along a path gives a <see cref="Sketch"/>.</summary>
-    public static Result<Sketch> Sweep(Curve section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep<Curve>([section], path, options).Narrowed<Sketch>();
 
     private static ModelShape SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
     {

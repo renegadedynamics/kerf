@@ -8,18 +8,21 @@ namespace Kerf.Modeling;
 /// </summary>
 /// <remarks>
 /// <para>A font is found by family and <see cref="Kerf.Fonts.FontStyle"/> among the fonts installed for everyone and for
-/// this user, or read from <c>fontPath</c>. build123d asks for Arial by default; where it isn't installed, and for any
-/// family that isn't, Kerf's own Liberation Sans stands in, which has Arial's advance widths, with a warning
-/// (<see cref="ModelShape.Warnings"/>), as build123d warns. An italic a family hasn't is its upright style slanted 10°, as OCCT
-/// synthesises one.</para>
-/// <para><c>textAlign</c> places the text against its insertion point: across, each line left, centred or right; up and
+/// this user, or read from <see cref="ModelTextOptions.FontPath"/>. The default is Liberation Sans, which Kerf carries, so
+/// it is never missing and never replaced with a warning, as Arial was where it isn't installed; Liberation Sans without a
+/// <see cref="ModelTextOptions.FontPath"/> is always Kerf's own copy, not one installed, so default text is the same shape
+/// on every machine (decision 66007). A family that isn't installed is replaced by
+/// Liberation Sans, which has Arial's advance widths, with a warning (<see cref="ModelShape.Warnings"/>), as build123d warns.
+/// An italic a family hasn't is its upright style slanted 10°, as OCCT synthesises one.</para>
+/// <para>The alignments place the text against its insertion point: across, each line left, centred or right; up and
 /// down, the first line's top (<see cref="TextAlign.Top"/>), the first baseline (<see cref="TextAlign.TopFirstLine"/>),
-/// the block's centre or the last baseline. <c>align</c> then aligns the text's bounding box, as other sketch objects'
-/// does. Lines break at line feeds; tabs advance to stops eight characters apart.</para>
-/// <para>Along a <c>path</c>, each character is placed with the bottom centre of its box on the path at
-/// <c>positionOnPath</c> (0 to 1 along it) plus its distance from the text's start, turned to the path's tangent there.</para>
+/// the block's centre or the last baseline. <see cref="ModelTextOptions.Align"/> then aligns the text's bounding box, as
+/// other sketch objects' does. Lines break at line feeds; tabs advance to stops eight characters apart.</para>
+/// <para>Along a <see cref="ModelTextOptions.Path"/>, each character is placed with the bottom centre of its box on the
+/// path at <see cref="ModelTextOptions.PositionOnPath"/> (0 to 1 along it) plus its distance from the text's start, turned
+/// to the path's tangent there.</para>
 /// <para>A single-stroke font (an engraving font, whose family starts with "olf " or says "SingleLine", as build123d's
-/// is) draws strokes, which are outlined to <c>singleLineWidth</c> and fused.</para>
+/// is) draws strokes, which are outlined to <see cref="ModelTextOptions.SingleLineWidth"/> and fused.</para>
 /// </remarks>
 public class Text : BaseSketchObject
 {
@@ -35,82 +38,63 @@ public class Text : BaseSketchObject
     /// </summary>
     /// <param name="text">The text; line feeds break it into lines.</param>
     /// <param name="fontSize">The font's size: an em, in model units.</param>
-    /// <param name="font">The font's family; with <paramref name="fontPath"/>, which of the file's fonts, else its first.</param>
-    /// <param name="fontPath">A font file (<c>.ttf</c>, <c>.otf</c>, <c>.ttc</c>) to read the font from.</param>
-    /// <param name="fontStyle">The style.</param>
-    /// <param name="textAlign">Across (Left, Center, Right) and up and down (Bottom, Center, Top, TopFirstLine); centred
-    /// both ways by default.</param>
-    /// <param name="align">How to align the text's bounding box; by default it isn't.</param>
-    /// <param name="path">An edge or wire for the text to follow.</param>
-    /// <param name="positionOnPath">Where along <paramref name="path"/> the text starts, 0 to 1.</param>
-    /// <param name="singleLineWidth">The width of a single-stroke font's strokes; 4% of the size by default.</param>
-    /// <param name="rotation">An angle in degrees to rotate the text about Z.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="singleLineWidth"/> isn't positive, or an alignment is for the
-    /// other direction.</exception>
-    /// <exception cref="FileNotFoundException"><paramref name="fontPath"/> doesn't exist.</exception>
-    public static Result<Text> Make(string text, double fontSize, string font = "Arial", string? fontPath = null,
-                                    FontStyle fontStyle = FontStyle.Regular, (TextAlign Horizontal, TextAlign Vertical)? textAlign = null,
-                                    Alignment? align = null, IShape1D? path = null, double positionOnPath = 0.0, double? singleLineWidth = null,
-                                    Angle rotation = default)
+    /// <param name="options">The font, its style, the alignments, a path to follow, the strokes' width and a rotation; null
+    /// for the defaults (<see cref="ModelTextOptions.Default"/>).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentException"><see cref="ModelTextOptions.SingleLineWidth"/> isn't positive, or an alignment
+    /// is for the other direction.</exception>
+    /// <exception cref="FileNotFoundException"><see cref="ModelTextOptions.FontPath"/> doesn't exist.</exception>
+    public static Result<Text> Make(string text, double fontSize, ModelTextOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(font);
         // The warnings raised while it is made (font.substituted) on the result, as the constructor raises them
-        return Failures.Try(() => new Text(text, fontSize, font, fontPath, fontStyle, textAlign, align, path, positionOnPath,
-                                                       singleLineWidth, rotation));
+        return Failures.Try(() => new Text(text, fontSize, options));
     }
 
     /// <summary>
-    /// Text of <paramref name="text"/> at <paramref name="fontSize"/> (the em's height in model units), in the font named
-    /// <paramref name="font"/> or read from <paramref name="fontPath"/>.
+    /// Text of <paramref name="text"/> at <paramref name="fontSize"/> (the em's height in model units), in the font
+    /// <paramref name="options"/> name, or read from their file.
     /// </summary>
     /// <param name="text">The text; line feeds break it into lines.</param>
     /// <param name="fontSize">The font's size: an em, in model units.</param>
-    /// <param name="font">The font's family; with <paramref name="fontPath"/>, which of the file's fonts, else its first.</param>
-    /// <param name="fontPath">A font file (<c>.ttf</c>, <c>.otf</c>, <c>.ttc</c>) to read the font from.</param>
-    /// <param name="fontStyle">The style.</param>
-    /// <param name="textAlign">Across (Left, Center, Right) and up and down (Bottom, Center, Top, TopFirstLine); centred
-    /// both ways by default.</param>
-    /// <param name="align">How to align the text's bounding box; by default it isn't.</param>
-    /// <param name="path">An edge or wire for the text to follow.</param>
-    /// <param name="positionOnPath">Where along <paramref name="path"/> the text starts, 0 to 1.</param>
-    /// <param name="singleLineWidth">The width of a single-stroke font's strokes; 4% of the size by default.</param>
-    /// <param name="rotation">An angle in degrees to rotate the text about Z.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="singleLineWidth"/> isn't positive, or an alignment is for the
-    /// other direction.</exception>
-    /// <exception cref="FileNotFoundException"><paramref name="fontPath"/> doesn't exist.</exception>
+    /// <param name="options">The font, its style, the alignments, a path to follow, the strokes' width and a rotation; null
+    /// for the defaults (<see cref="ModelTextOptions.Default"/>).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentException"><see cref="ModelTextOptions.SingleLineWidth"/> isn't positive, or an alignment
+    /// is for the other direction.</exception>
+    /// <exception cref="FileNotFoundException"><see cref="ModelTextOptions.FontPath"/> doesn't exist.</exception>
     /// <exception cref="ModelingException">
     /// The text can't be made: it is empty, a character has no glyph in the font (the message says which), the size isn't
     /// positive, the font file can't be read, or a glyph's face isn't valid. The codes are the kernel's
     /// (<c>font.missing-glyph</c>, <c>font.malformed</c>…); <see cref="Make"/> gives the same as a result.
     /// </exception>
-    public Text(string text, double fontSize, string font = "Arial", string? fontPath = null, FontStyle fontStyle = FontStyle.Regular,
-        (TextAlign Horizontal, TextAlign Vertical)? textAlign = null, Alignment? align = null, IShape1D? path = null,
-        double positionOnPath = 0.0, double? singleLineWidth = null, Angle rotation = default)
-        : this(new Deferred<Made>(() => BuildShape(text, fontSize, font, fontPath, fontStyle, textAlign ?? (Kerf.Fonts.TextAlign.Center, Kerf.Fonts.TextAlign.Center), align, path,
-                    positionOnPath, singleLineWidth)), rotation, text, fontSize, fontStyle, textAlign, align, path, positionOnPath)
+    public Text(string text, double fontSize, ModelTextOptions? options = null)
+        : this(text, fontSize, options ?? ModelTextOptions.Default, 0)
+    {
+    }
+
+    private Text(string text, double fontSize, ModelTextOptions options, int _)
+        : this(new Deferred<Made>(() => BuildShape(text, fontSize, options)), text, fontSize, options)
     {
     }
 
     // The text made as the constructor's step (a font put in for one not installed is the object's warning), what it was
     // made with kept beside it
-    private Text(Deferred<Made> making, Angle rotation, string text, double fontSize, FontStyle fontStyle,
-        (TextAlign, TextAlign)? textAlign, Alignment? align, IShape1D? path, double positionOnPath)
-        : base(() => making.Make().Shape, rotation)
+    private Text(Deferred<Made> making, string text, double fontSize, ModelTextOptions options)
+        : base(() => making.Make().Shape, options.Rotation)
     {
         var made = making.Made;
         Content = text;
         FontSize = fontSize;
-        FontName = made.Font;
-        FontPath = made.FontPath;
-        FontStyle = fontStyle;
-        TextAlign = textAlign ?? (Kerf.Fonts.TextAlign.Center, Kerf.Fonts.TextAlign.Center);
-        Align = align is { } a ? TwoAxes(a) : null;
-        TextPath = path;
-        PositionOnPath = positionOnPath;
-        SingleLineWidth = made.SingleLineWidth;
+        // As used: the font found, its file, the strokes' width, the box's alignment on both axes; so the same options
+        // make the same text again
+        Options = options with
+        {
+            Font = made.Font,
+            FontPath = made.FontPath,
+            SingleLineWidth = made.SingleLineWidth,
+            Align = options.Align is { } a ? TwoAxes(a) : null,
+        };
     }
 
     /// <summary>The text.</summary>
@@ -119,44 +103,38 @@ public class Text : BaseSketchObject
     /// <summary>The font's size.</summary>
     public double FontSize { get; }
 
-    /// <summary>The font used: its family, which may not be the one asked for (build123d's resolved <c>font</c>).</summary>
-    public string FontName { get; }
+    /// <summary>
+    /// The options the text was made with, as used: <see cref="ModelTextOptions.Font"/> is the family found, which may not
+    /// be the one asked for, <see cref="ModelTextOptions.FontPath"/> its file (null for Kerf's own Liberation Sans), and
+    /// <see cref="ModelTextOptions.SingleLineWidth"/> the strokes' width (build123d's resolved <c>font</c>,
+    /// <c>font_path</c> and <c>single_line_width</c>). <c>new Text(t.Content, t.FontSize, t.Options)</c> makes the same
+    /// text as built, before any move. The width is the one used, 4% of the size by default, so rebuilt at another size the
+    /// strokes keep it: give <c>SingleLineWidth = null</c> for the new size's.
+    /// </summary>
+    public ModelTextOptions Options { get; }
 
-    /// <summary>The file of the font used, or null for Kerf's own Liberation Sans (build123d's resolved <c>font_path</c>).</summary>
-    public string? FontPath { get; }
-
-    /// <summary>The style asked for.</summary>
-    public FontStyle FontStyle { get; }
-
-    /// <summary>The alignment against the insertion point, across and up and down.</summary>
-    public (TextAlign Horizontal, TextAlign Vertical) TextAlign { get; }
-
-    /// <summary>How the text's bounding box was aligned, or null.</summary>
-    public Alignment? Align { get; }
-
-    /// <summary>The path the text follows, or null.</summary>
-    public IShape1D? TextPath { get; }
-
-    /// <summary>Where along the path the text starts.</summary>
-    public double PositionOnPath { get; }
-
-    /// <summary>The width of a single-stroke font's strokes.</summary>
-    public double SingleLineWidth { get; }
+    /// <summary>
+    /// The path the text follows, where it is now: <see cref="ModelTextOptions.Path"/> turned by the text's
+    /// <see cref="ModelTextOptions.Rotation"/> and moved, located and mirrored with it, as <see cref="Polygon.Points"/> are
+    /// (decisions 67007, 67008); null for text not on a path. <see cref="Options"/> keeps the path as given, to make the
+    /// same text again.
+    /// </summary>
+    public IShape1D? Path => Options.Path is { } path ? SinceBuiltCurve(path) : null;
 
     private readonly record struct Made(Shape Shape, string Font, string? FontPath, double SingleLineWidth);
 
-    private static Made BuildShape(string txt, double fontSize, string font, string? fontPath, FontStyle style, (TextAlign H, TextAlign V) textAlign,
-        Alignment? align, IShape1D? path, double positionOnPath, double? singleLineWidth)
+    private static Made BuildShape(string txt, double fontSize, ModelTextOptions o)
     {
         ArgumentNullException.ThrowIfNull(txt);
-        ArgumentNullException.ThrowIfNull(font);
+        var (font, fontPath, style, align, path, positionOnPath, singleLineWidth) = (o.Font, o.FontPath, o.FontStyle, o.Align, o.Path, o.PositionOnPath, o.SingleLineWidth);
+        var textAlign = (H: o.HorizontalAlignment, V: o.VerticalAlignment);
         double width = singleLineWidth ?? 0.04 * fontSize;
         if (singleLineWidth is { } w && !(w > 0.0))
-            throw new ArgumentException($"single_line_width ({w}) must be greater than 0", nameof(singleLineWidth));
+            throw new ArgumentException($"single_line_width ({w}) must be greater than 0", nameof(ModelTextOptions.SingleLineWidth));
         if (textAlign.H is not (Kerf.Fonts.TextAlign.Left or Kerf.Fonts.TextAlign.Center or Kerf.Fonts.TextAlign.Right))
-            throw new ArgumentException($"Horizontal TextAlign must be Left, Center, or Right. Got {textAlign.H}", nameof(textAlign));
+            throw new ArgumentException($"Horizontal TextAlign must be Left, Center, or Right. Got {textAlign.H}", nameof(ModelTextOptions.HorizontalAlignment));
         if (textAlign.V is not (Kerf.Fonts.TextAlign.Bottom or Kerf.Fonts.TextAlign.Center or Kerf.Fonts.TextAlign.Top or Kerf.Fonts.TextAlign.TopFirstLine))
-            throw new ArgumentException($"Vertical TextAlign must be Bottom, Center, Top, or TopFirstLine. Got {textAlign.V}", nameof(textAlign));
+            throw new ArgumentException($"Vertical TextAlign must be Bottom, Center, Top, or TopFirstLine. Got {textAlign.V}", nameof(ModelTextOptions.VerticalAlignment));
 
         var (resolved, entryPath) = Resolve(font, fontPath, style);
         bool slanted = style is FontStyle.Italic or FontStyle.BoldItalic && resolved.Style is not (FontStyle.Italic or FontStyle.BoldItalic);
@@ -181,9 +159,12 @@ public class Text : BaseSketchObject
     }
 
     // The font asked for: from the file, choosing the face by family (else the file's first), or installed; Liberation
-    // Sans where it isn't, with the library's warning
+    // Sans where it isn't, with the library's warning. Liberation Sans by name without a file is always Kerf's own copy, so
+    // that default text is the same shape on every machine: installed copies differ by version (OPS-A review, N5)
     private static (Kerf.Fonts.Font Font, string? Path) Resolve(string family, string? fontPath, FontStyle style)
     {
+        if (fontPath is null && string.Equals(family, FontLibrary.DefaultFamily, StringComparison.OrdinalIgnoreCase))
+            return (FontLibrary.Default(style), null);
         FontLibrary library;
         string name = family;
         if (fontPath is not null)
@@ -258,4 +239,51 @@ public class Text : BaseSketchObject
                 $"single_line_width ({width}) is too large for the text and produces invalid faces. Try a smaller width");
         return fused.Shape;
     }
+}
+
+/// <summary>How <see cref="Text"/> is made: the font, its style, the alignments, a path to follow, the strokes' width and a
+/// rotation.</summary>
+public sealed record ModelTextOptions
+{
+    /// <summary>The defaults: Liberation Sans, regular, centred both ways, not aligned, on no path, not rotated.</summary>
+    public static ModelTextOptions Default { get; } = new();
+
+    /// <summary>
+    /// The font's family; with <see cref="FontPath"/>, which of the file's fonts, else its first. Liberation Sans by
+    /// default, which Kerf carries, so it is never missing (decision 66007).
+    /// </summary>
+    /// <exception cref="ArgumentNullException">Set to null.</exception>
+    public string Font
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(Font), "A font's family is needed: Liberation Sans is the default.");
+    } = "Liberation Sans";
+
+    /// <summary>A font file (<c>.ttf</c>, <c>.otf</c>, <c>.ttc</c>) to read the font from; null to find it installed.</summary>
+    public string? FontPath { get; init; }
+
+    /// <summary>The style.</summary>
+    public FontStyle FontStyle { get; init; } = FontStyle.Regular;
+
+    /// <summary>Across the text's insertion point: Left, Center or Right. Centred by default.</summary>
+    public TextAlign HorizontalAlignment { get; init; } = TextAlign.Center;
+
+    /// <summary>Up and down from the text's insertion point: Bottom, Center, Top or TopFirstLine. Centred by default.</summary>
+    public TextAlign VerticalAlignment { get; init; } = TextAlign.Center;
+
+    /// <summary>How to align the text's bounding box; by default it isn't.</summary>
+    public Alignment? Align { get; init; }
+
+    /// <summary>An edge or wire for the text to follow, as given: where the text was built. <see cref="Text.Path"/> is
+    /// where it is now, turned by <see cref="Rotation"/> and moved with the text.</summary>
+    public IShape1D? Path { get; init; }
+
+    /// <summary>Where along <see cref="Path"/> the text starts, 0 to 1.</summary>
+    public double PositionOnPath { get; init; }
+
+    /// <summary>The width of a single-stroke font's strokes; null for 4% of the size.</summary>
+    public double? SingleLineWidth { get; init; }
+
+    /// <summary>An angle to rotate the text about Z.</summary>
+    public Angle Rotation { get; init; }
 }

@@ -60,8 +60,46 @@ public readonly struct CurveExtent
 {
     private CurveExtent(object target) => Target = target;
 
-    /// <summary>The shape, axis, placement, plane or point.</summary>
-    public object Target { get; }
+    // The shape, axis, placement, plane or point; read outside Kerf through Kind and TryGet (decision 66010)
+    internal object Target { get; }
+
+    /// <summary>What the limit is: a shape (an object's too), a point, a placement, a plane or an axis.</summary>
+    /// <exception cref="InvalidOperationException">The extent is <c>default</c>, which holds nothing.</exception>
+    public CurveExtentKind Kind => Target switch
+    {
+        Shape => CurveExtentKind.Shape,
+        Point3D => CurveExtentKind.Point,
+        Placement => CurveExtentKind.Placement,
+        Frame3D => CurveExtentKind.Frame,
+        Axis3D => CurveExtentKind.Axis,
+        _ => throw new InvalidOperationException("This CurveExtent is default and holds no limit: make one from a shape, point, placement, plane or axis."),
+    };
+
+    /// <summary>The shape, if the limit is one (an object's is its shape).</summary>
+    public bool TryGet(out Shape shape) => Is(out shape);
+
+    /// <summary>The point, if the limit is one.</summary>
+    public bool TryGet(out Point3D point) => Is(out point);
+
+    /// <summary>The placement, if the limit is one.</summary>
+    public bool TryGet(out Placement placement) => Is(out placement);
+
+    /// <summary>The plane, if the limit is one.</summary>
+    public bool TryGet(out Frame3D frame) => Is(out frame);
+
+    /// <summary>The axis, if the limit is one.</summary>
+    public bool TryGet(out Axis3D axis) => Is(out axis);
+
+    private bool Is<T>(out T value) where T : struct
+    {
+        if (Target is T found)
+        {
+            value = found;
+            return true;
+        }
+        value = default;
+        return false;
+    }
 
 #pragma warning disable CS1591 // Conversions from each kind of limit
     public static implicit operator CurveExtent(Shape shape) => new(shape);
@@ -80,7 +118,26 @@ public readonly struct CurveExtent
 #pragma warning restore CS1591
 
     /// <inheritdoc/>
-    public override string ToString() => Target.ToString() ?? "";
+    public override string ToString() => Target?.ToString() ?? "";
+}
+
+/// <summary>What a <see cref="CurveExtent"/> holds.</summary>
+public enum CurveExtentKind
+{
+    /// <summary>A shape: a kernel shape, or an object's.</summary>
+    Shape,
+
+    /// <summary>A point.</summary>
+    Point,
+
+    /// <summary>A placement: its origin is the point.</summary>
+    Placement,
+
+    /// <summary>A plane.</summary>
+    Frame,
+
+    /// <summary>An axis.</summary>
+    Axis,
 }
 
 /// <summary>Helpers shared by the curve objects.</summary>
@@ -1327,7 +1384,7 @@ public class FilletPolyline : BaseWireObject
             }
             var others = corner.SelectMany(e => e.Vertices()).Where(ve => !ve.IsSame(vertex)).Distinct(ShapeComparer<Vertex>.Same).ToList();
             var thirdEdge = ShapeBuilders.LineEdge(others[0].Point, others[1].Point);
-            var filletFace = FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([.. corner, thirdEdge]), null, null).Fillet2D(currentRadius, [vertex]);
+            var filletFace = FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([.. corner, thirdEdge]), null, null).Fillet2DOrThrow(currentRadius, [vertex]);
             fillets.Add(filletFace.Edges().Where(GeometryKind.Circle)[0]);
         }
 

@@ -51,7 +51,7 @@ public class ConstructorFailureTests
         C<Cylinder>(Any, [1.0, 0.0, D, D, D], [1.0, 2.0, D, D, D]),
         C<Sphere>(Any, [1.0, (Angle?)A(10), (Angle?)A(10), D, D, D], [1.0, D, D, D, D, D]),
         C<Torus>(Any, [1.0, 1.0, D, D, D, D, D], [3.0, 1.0, D, D, D, D, D]),
-        C<Wedge>(Any, [10.0, 10.0, 10.0, 8.0, 2.0, 2.0, 8.0, D, D], [10.0, 10.0, 10.0, 2.0, 2.0, 8.0, 8.0, D, D]),
+        C<Wedge>(Any, [10.0, 10.0, 10.0, (8.0, 2.0), (2.0, 8.0), D, D], [10.0, 10.0, 10.0, (2.0, 2.0), (8.0, 8.0), D, D]),
         C<ConvexPolyhedron>("modeling.hull-failed", [new Point3D[] { O, X1, Y1, XY1 }, D, D], [new Point3D[] { O, X1, Y1, new(0, 0, 1) }, D, D]),
         C<CounterBoreHole>(Any, [0.0, 2.0, 1.0, (double?)5], [1.0, 2.0, 1.0, (double?)5]),
         C<CounterSinkHole>(Any, [1.0, 2.0, (double?)5, (Angle?)A(180)], [1.0, 2.0, (double?)5, D]),
@@ -73,7 +73,7 @@ public class ConstructorFailureTests
         C<Trapezoid>(NoSolution, [10.0, 5.0, A(45), D, D, D], [10.0, 2.0, A(45), D, D, D]),
         C<Triangle>(NoSolution, [(double?)1, (double?)1, (double?)3, D, D, D, D, D], [(double?)3, (double?)4, (double?)5, D, D, D, D, D]),
 
-        C<Text>(Any, ["Rate 中", 10.0, D, D, D, D, D, D, D, D, D], ["Rate", 10.0, D, D, D, D, D, D, D, D, D]),
+        C<Text>(Any, ["Rate 中", 10.0, D], ["Rate", 10.0, D]),
 
         // Curves
         C<Airfoil>(Any, ["2412", 0, D], ["2412", D, D]),
@@ -315,7 +315,7 @@ public class ConstructorFailureTests
     public void Arguments_wrong_on_their_own_are_still_argument_errors()
     {
         // Where the line is drawn (decision 2008): what the constructor checks before building, on the arguments alone
-        Assert.Throws<ArgumentException>(() => new Wedge(-1, 10, 10, 2, 2, 8, 8));
+        Assert.Throws<ArgumentException>(() => new Wedge(-1, 10, 10, (2, 2), (8, 8)));
         Assert.Throws<ArgumentException>(() => new RegularPolygon(1, 2));
         Assert.Throws<ArgumentException>(() => new Triangle(sideA: 1));
         Assert.Throws<ArgumentException>(() => new Polyline(new Point3D(0, 0, 0)));
@@ -328,7 +328,7 @@ public class ConstructorFailureTests
         Assert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(4, 0, 0), -1));
         Assert.Throws<ArgumentException>(() => new ConstrainedArcs(new Point3D(0, 0, 0), new Point3D(4, 0, 0), 3, selector: _ => []));
         Assert.Throws<ArgumentNullException>(() => new ConvexPolyhedron(null!));
-        Assert.Throws<ArgumentException>(() => Wedge.Make(-1, 10, 10, 2, 2, 8, 8));
+        Assert.Throws<ArgumentException>(() => Wedge.Make(-1, 10, 10, (2, 2), (8, 8)));
     }
 
     [Fact]

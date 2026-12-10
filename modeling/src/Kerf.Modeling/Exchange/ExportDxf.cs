@@ -14,6 +14,83 @@ namespace Kerf.Modeling;
 /// <param name="LineType">The line type; null for a solid line.</param>
 public sealed record DxfLayer(string Name, ColorIndex? Color, double? LineWeight, LineType? LineType);
 
+/// <summary>How <see cref="ExportDxf"/> writes: the file's version and unit, the default layer, the tolerance of the
+/// polylines written for curves, and how notes are written. Each value is checked as it is set.</summary>
+public sealed record DxfWriteOptions
+{
+    /// <summary>The defaults: DXF 2013, millimetres, layer <c>"0"</c> with AutoCAD's defaults, a tolerance of 0.001, notes
+    /// as filled outlines.</summary>
+    public static DxfWriteOptions Default { get; } = new();
+
+    /// <summary>The file's version: 2013 by default, as build123d; <see cref="DxfVersion.R12"/> for older programs.</summary>
+    /// <exception cref="ArgumentException">Not a version Kerf writes.</exception>
+    public DxfVersion Version
+    {
+        get;
+        init => field = value is DxfVersion.R12 or DxfVersion.R2013
+            ? value
+            : throw new ArgumentException($"{value} isn't a DXF version Kerf writes.", nameof(Version));
+    } = DxfVersion.R2013;
+
+    /// <summary>The unit the header gives for the coordinates: micrometres, millimetres (the default), centimetres,
+    /// metres, inches or feet.</summary>
+    /// <exception cref="ArgumentException">Not a length.</exception>
+    public LengthUnit Unit
+    {
+        get;
+        init
+        {
+            _ = Export2D.LineTypeScale(value);
+            field = value;
+        }
+    } = LengthUnit.Millimeter;
+
+    /// <summary>
+    /// The default layer, <c>"0"</c>, which every DXF file has: its colour, its line weight in millimetres (one of DXF's
+    /// standard weights: 0.05, 0.09, 0.13, 0.15, 0.18, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5 … 2.11) and its line type; null
+    /// for AutoCAD's defaults. Other layers are added with <see cref="ExportDxf.WithLayer"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">Set to null.</exception>
+    /// <exception cref="ArgumentException">Its name isn't <c>"0"</c> (a file's default layer is always <c>"0"</c>, so
+    /// another name would be ignored), its colour isn't one of the index, or its line weight isn't a standard one.</exception>
+    public DxfLayer DefaultLayer
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(DefaultLayer));
+            if (value.Name != "0")
+                throw new ArgumentException(
+                    $"The default layer is named \"0\" in every DXF file, so it can't be named \"{value.Name}\": add another layer with WithLayer.",
+                    nameof(DefaultLayer));
+            field = ExportDxf.Layer("0", value.Color, value.LineWeight, value.LineType, nameof(DefaultLayer), nameof(DefaultLayer));
+        }
+    } = new("0", null, null, null);
+
+    /// <summary>How far a polyline written for a curve the version can't hold may be from the curve, in model units.</summary>
+    /// <exception cref="ArgumentException">Not more than zero, or infinite.</exception>
+    public double Tolerance
+    {
+        get;
+        init => field = value > 0 && !double.IsInfinity(value)
+            ? value
+            : throw new ArgumentException("The tolerance must be more than zero.", nameof(Tolerance));
+    } = 1e-3;
+
+    /// <summary>How notes are written: as their outlines (the default), or as text.</summary>
+    /// <exception cref="ArgumentException">Not one of the enum's.</exception>
+    public TextOutput TextOutput
+    {
+        get;
+        init => field = Enum.IsDefined(value) ? value : throw new ArgumentException($"{value} isn't a way of writing text.", nameof(TextOutput));
+    } = TextOutput.Outlines;
+
+    /// <summary>Whether notes written as outlines are filled, in DXF 2013, as the SVG fills them (the default); false for
+    /// their contours alone, for a laser cutter to engrave the outlines, say. R12 has no fill, so its notes are their
+    /// contours either way.</summary>
+    public bool FillOutlines { get; init; } = true;
+}
+
 /// <summary>
 /// build123d's <c>ExportDXF</c>: shapes' edges, and line drawings, written as a DXF file of 2D entities on layers, for
 /// other CAD programs and laser cutters. Written by Kerf's own code (build123d uses ezdxf).
@@ -46,40 +123,19 @@ public sealed class ExportDxf : Export2D
     private readonly int _notPlanar;
     private readonly int _asOutlines;
 
-    /// <summary>An exporter with nothing in it but the default layer, <c>"0"</c>.</summary>
-    /// <param name="version">The file's version: 2013 by default, as build123d; <see cref="DxfVersion.R12"/> for older
-    /// programs.</param>
-    /// <param name="unit">The unit the header gives for the coordinates: micrometres, millimetres (the default),
-    /// centimetres, metres, inches or feet.</param>
-    /// <param name="color">The default layer's colour; null for AutoCAD's default.</param>
-    /// <param name="lineWeight">The default layer's line weight in millimetres, one of DXF's standard weights (0.05,
-    /// 0.09, 0.13, 0.15, 0.18, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5 … 2.11); null for the default.</param>
-    /// <param name="lineType">The default layer's line type; null for a solid line.</param>
-    /// <param name="tolerance">How far a polyline written for a curve the version can't hold may be from the curve, in
-    /// model units.</param>
-    /// <param name="textOutput">How notes are written: as their outlines (the default), or as text.</param>
-    /// <param name="fillOutlines">Whether notes written as outlines are filled, in DXF 2013, as the SVG fills them (the
-    /// default); false for their contours alone, for a laser cutter to engrave the outlines, say. R12 has no fill, so
-    /// its notes are their contours either way.</param>
-    /// <exception cref="ArgumentException">The unit isn't a length, the version or text output isn't one of the enum's,
-    /// the line weight isn't a standard one, or the tolerance isn't more than zero.</exception>
-    public ExportDxf(DxfVersion version = DxfVersion.R2013, LengthUnit unit = LengthUnit.Millimeter, ColorIndex? color = null,
-                     double? lineWeight = null, LineType? lineType = null, double tolerance = 1e-3,
-                     TextOutput textOutput = TextOutput.Outlines, bool fillOutlines = true)
+    /// <summary>An exporter with nothing in it but the default layer, <c>"0"</c>, written as <paramref name="options"/> say.</summary>
+    /// <param name="options">The version, the unit, the default layer's colour, weight and line type, the tolerance and
+    /// how notes are written; null for the defaults (<see cref="DxfWriteOptions.Default"/>). They are checked as they are
+    /// set.</param>
+    public ExportDxf(DxfWriteOptions? options = null)
     {
-        if (version is not (DxfVersion.R12 or DxfVersion.R2013))
-            throw new ArgumentException($"{version} isn't a DXF version Kerf writes.", nameof(version));
-        if (!Enum.IsDefined(textOutput))
-            throw new ArgumentException($"{textOutput} isn't a way of writing text.", nameof(textOutput));
-        _ = LineTypeScale(unit);
-        if (!(tolerance > 0) || double.IsInfinity(tolerance))
-            throw new ArgumentException("The tolerance must be more than zero.", nameof(tolerance));
-        Version = version;
-        Unit = unit;
-        Tolerance = tolerance;
-        TextOutput = textOutput;
-        FillOutlines = fillOutlines;
-        _layers = [Layer("0", color, lineWeight, lineType, nameof(lineWeight))];
+        var o = options ?? DxfWriteOptions.Default;
+        Version = o.Version;
+        Unit = o.Unit;
+        Tolerance = o.Tolerance;
+        TextOutput = o.TextOutput;
+        FillOutlines = o.FillOutlines;
+        _layers = [o.DefaultLayer];
         _entities = [];
     }
 
@@ -510,12 +566,17 @@ public sealed class ExportDxf : Export2D
         return name;
     }
 
-    private static DxfLayer Layer(string name, ColorIndex? color, double? lineWeight, LineType? lineType, string weightParameter)
+    // A refusal names weightParameter for the weight, and the colour and line type by their own parameters, or, given
+    // allParameter (the options' DefaultLayer), by that
+    internal static DxfLayer Layer(string name, ColorIndex? color, double? lineWeight, LineType? lineType, string weightParameter,
+                                   string? allParameter = null)
     {
         if (color is { } c && !Enum.IsDefined(c))
-            throw new ArgumentException($"{c} isn't a colour of the index.", nameof(color));
-        if (lineType is { } t)
-            _ = LineTypeDefinition(t);
+            throw new ArgumentException($"{c} isn't a colour of the index.", allParameter ?? nameof(color));
+        if (lineType is { } t && !Enum.IsDefined(t))
+            throw new ArgumentOutOfRangeException(allParameter ?? nameof(lineType), t, "Not a line type.");
+        if (lineType is { } known)
+            _ = LineTypeDefinition(known);
         if (lineWeight is { } w && DxfWriter.LineWeight(w) is null)
             throw new ArgumentException(
                 $"{w} mm isn't one of DXF's line weights: {string.Join(", ", DxfWriter.LineWeights.Where(v => v > 0).Select(v => (v / 100.0).ToString(System.Globalization.CultureInfo.InvariantCulture)))}.",

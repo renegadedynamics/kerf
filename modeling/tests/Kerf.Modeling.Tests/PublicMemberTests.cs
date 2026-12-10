@@ -36,9 +36,11 @@ public class PublicMemberTests
                      (torus.MajorRadius, torus.MinorRadius, torus.MinorStartAngle.Degrees, torus.MinorEndAngle.Degrees, torus.MajorAngle.Degrees));
         Assert.Equal(Align.Center, torus.Align[0]);
 
-        var wedge = new Wedge(10, 10, 10, 2, 2, 8, 8, Placement.Rotation(), MinAlign);
-        Assert.Equal((10.0, 10.0, 10.0, 2.0, 2.0, 8.0, 8.0),
-                     (wedge.XSize, wedge.YSize, wedge.ZSize, wedge.XMin, wedge.ZMin, wedge.XMax, wedge.ZMax));
+        var wedge = new Wedge(10, 10, 10, (2, 2), (8, 8), Placement.Rotation(), MinAlign);
+        Assert.Equal((10.0, 10.0, 10.0, (2.0, 2.0), (8.0, 8.0)), (wedge.XSize, wedge.YSize, wedge.ZSize, wedge.TopMinimum, wedge.TopMaximum));
+        // The kernel's wedge with the same options, its top's corners by the same names (OPS-A, decision 66009)
+        var kernel = new Part(Kerf.Construction.Primitives.Wedge(10, 10, 10, new Kerf.Construction.WedgeOptions { TopMinimum = (2, 2), TopMaximum = (8, 8) }).Value.Shape);
+        Assert.Equal(kernel.Volume, new Wedge(10, 10, 10, (2, 2), (8, 8), align: Align.Minimum).Volume, 12);
         Assert.Equal(MinAlign, wedge.Align);
         Assert.True(wedge.Volume > 0);
 
@@ -251,7 +253,7 @@ public class PublicMemberTests
         Part flat = box;
         // The rectangle's own vertex: another copy's left the corner as it was, and now fails (Swarf's request 14)
         Sketch corner = new Rectangle(2, 2);
-        Assert.Equal(4 - 0.04 + Math.PI * 0.01, Fillet(corner, corner.Vertices()[0], 0.2).Value.Area, 6);
+        Assert.Equal(4 - 0.04 + Math.PI * 0.01, Fillet(corner, [corner.Vertices()[0]], 0.2).Value.Area, 6);
         Assert.Equal(8, flat.Volume, 6);
 
         var thicken = new ModelThickenOptions { Clean = true, NormalOverride = new Vector3D(0, 0, 1) };

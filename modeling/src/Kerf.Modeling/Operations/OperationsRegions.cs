@@ -44,7 +44,15 @@ public static partial class Operations
     /// <param name="frame">The plane the curves lie in; null finds it from them. Its normal is the faces'.</param>
     /// <exception cref="ArgumentNullException"><paramref name="curves"/> or one of them is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> FindRegions(IEnumerable<Shape> curves, Frame3D? frame = null) =>
+    public static Result<Sketch> FindRegions<T>(IEnumerable<T> curves, Frame3D? frame = null) where T : struct, IShape => FindRegionsOf(Shapes(curves), frame);
+
+    /// <inheritdoc cref="FindRegions{T}(IEnumerable{T}, Frame3D?)"/>
+    public static Result<Sketch> FindRegions(IEnumerable<IShape> curves, Frame3D? frame = null) => FindRegionsOf(Shapes(curves), frame);
+
+    /// <inheritdoc cref="FindRegions{T}(IEnumerable{T}, Frame3D?)"/>
+    public static Result<Sketch> FindRegions(IShape curves, Frame3D? frame = null) => FindRegions(Single(curves), frame);
+
+    private static Result<Sketch> FindRegionsOf(IEnumerable<Shape> curves, Frame3D? frame) =>
         Failures.Carrying(() =>
         {
             ArgumentNullException.ThrowIfNull(curves);
@@ -130,12 +138,6 @@ public static partial class Operations
                 ? Result<Sketch>.Success(sketch, warnings)
                 : Result<Sketch>.Invalid(sketch, report.ToDiagnostic("The regions"), warnings);
         });
-
-    /// <inheritdoc cref="FindRegions(IEnumerable{Shape}, Frame3D?)"/>
-    public static Result<Sketch> FindRegions(Shape curves, Frame3D? frame = null) => FindRegions([curves], frame);
-
-    /// <inheritdoc cref="FindRegions(IEnumerable{Shape}, Frame3D?)"/>
-    public static Result<Sketch> FindRegions<T>(IEnumerable<T> curves, Frame3D? frame = null) where T : IShape => FindRegions(Shapes(curves), frame);
 
     private static readonly SimplifyOptions RegionEdgesJoined = new() { MergeEdges = true, MergeFaces = false, ConcatBSplines = true, CheckResult = false };
 

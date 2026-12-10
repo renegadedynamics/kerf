@@ -29,18 +29,19 @@ public static partial class Shape3DExtensions
         }
 
         /// <summary>
-        /// The edgeItems of this shape chamfered by <paramref name="length"/> (and <paramref name="secondLength"/> on the other side, for an
-        /// asymmetric chamfer), measured on <paramref name="face"/> if given (which the edgeItems must belong to), and past tight
-        /// corners as <paramref name="options"/> say.
+        /// The edges of this shape chamfered by <paramref name="length"/> and <paramref name="secondLength"/> on the other side
+        /// (the same when null or zero), or at <paramref name="angle"/> from the face where given (decision 66002), measured on
+        /// <paramref name="face"/> if given (which the edges must belong to), and past tight corners as <paramref name="options"/>
+        /// say. The body of <c>Operations.Chamfer</c> and the objects' shorthand (internal since OPS-A, decision 66003: the
+        /// public forms are on objects).
         /// </summary>
         /// <exception cref="ArgumentException">An edge isn't on the face, or the options' time limit isn't positive (other than
         /// <see cref="Timeout.InfiniteTimeSpan"/>) or is over 49 days.</exception>
         /// <exception cref="ModelingException">
-        /// The chamfer can't be made: the shorthand's failure; <see cref="Operations.Chamfer(IShape, IEnumerable{Edge},
-        /// double, double?, Angle?, Face?, Kerf.Fillets.ChamferOptions?)"/> returns it as a result, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>,
-        /// or <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the face isn't this shape's own.
+        /// The chamfer can't be made, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>, or
+        /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the face isn't this shape's own.
         /// </exception>
-        public Shape Chamfer(double length, double? secondLength, IEnumerable<Edge> edges, Face? face = null, Kerf.Fillets.ChamferOptions? options = null) =>
+        internal Shape ChamferedOrThrow(double length, double? secondLength, Angle? angle, IEnumerable<Edge> edges, Face? face = null, Kerf.Fillets.ChamferOptions? options = null) =>
             Failures.Uncarried(() =>
             {
                 var edgeItems = edges.ToList();
@@ -61,6 +62,7 @@ public static partial class Shape3DExtensions
                 var graph = ShapeGraph.Of(self.AsShape());
                 var distance2 = secondLength is { } l2 && l2 != 0 ? l2 : length;
                 var specs = new List<EdgeChamfer>();
+                var references = new List<Face>();
                 foreach (var edge in edgeItems)
                 {
                     Face topoFace;
@@ -68,11 +70,54 @@ public static partial class Shape3DExtensions
                         topoFace = given;
                     else
                         topoFace = (Face)graph.Ancestors(edge, ShapeKind.Face).First();
-                    // BRepFilletAPI_MakeChamfer's Add of two distances on the face
-                    specs.Add(new EdgeChamfer(edge, length, distance2, ReferenceFace: topoFace));
+                    references.Add(topoFace);
+                    // BRepFilletAPI_MakeChamfer's AddDA of a distance and an angle on the face, whatever angle the faces meet at
+                    // (decision 66002; it was the second distance length·tan(angle), that angle only where they meet at 90°), or
+                    // its Add of two distances on the face
+                    specs.Add(angle is { } byAngle ? EdgeChamfer.DistanceAngle(edge, length, byAngle, topoFace)
+                                                   : EdgeChamfer.Distances(edge, length, distance2, topoFace));
+                }
+                // An angle with the faces' opening, on two planes: the chamfer's triangle has the opening at the edge and the angle
+                // at the reference face, so it closes only where the two make less than 180°, and its side on the other face is
+                // length·sin(angle) / sin(opening + angle) (decision 66002). Refused before anything is built where it can't close
+                double?[] openings = angle is { } asked ? [.. edgeItems.Select((e, i) => PlanarOpening(self.AsShape(), graph, e, references[i]))] : [];
+                for (int i = 0; i < openings.Length; i++)
+                {
+                    if (openings[i] is { } opening && opening + angle!.Value.Radians >= Math.PI - ClosesNever)
+                        throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                            $"A chamfer at {Formatting.Number(angle.Value.Degrees)}° from its face can't be built on this edge: its faces meet at "
+                            + $"{Formatting.Number(Math.Round(opening * 180 / Math.PI, 6))}°, so a face cut at that angle from one never meets the other. The "
+                            + $"angle has to be less than {Formatting.Number(Math.Round(180 - opening * 180 / Math.PI, 6))}° there.",
+                            shapes: [edgeItems[i], references[i]]);
                 }
                 var kernelOptions = options;
                 var chamfered = self.AsShape().Chamfer(specs, kernelOptions);
+                // OCCT's AddDA builds some chamfers it should, not others: on an equilateral prism's upright edge at 30°, where the
+                // chamfer's face is square to the other face, it gave an invalid shape at some lengths and not at others (OPS-A
+                // review, B1). Where it fails, an edge between two planes is given as the two distances that are the same chamfer
+                // exactly, and tried again; AddDA stays the first try, so that what it builds is as it was
+                if (!chamfered.IsSuccess && openings.Any(o => o is not null))
+                {
+                    var byDistances = specs.Select((spec, i) => openings[i] is { } opening
+                        ? EdgeChamfer.Distances(spec.Edge, length, length * Math.Sin(angle!.Value.Radians) / Math.Sin(opening + angle.Value.Radians), references[i])
+                        : spec).ToList();
+                    var again = self.AsShape().Chamfer(byDistances, kernelOptions);
+                    if (again.IsSuccess)
+                        chamfered = again;
+                    else if (openings.All(o => o is not null))
+                    {
+                        // Its failure names the other side it was given, which the caller didn't ask for: said as the chamfer
+                        // asked, with that side (OPS-A re-review, Rn2)
+                        double longest = byDistances.Max(spec => spec.SecondDistance ?? spec.Distance);
+                        throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
+                            $"The chamfer with a length of {Formatting.Number(length)} at {Formatting.Number(angle!.Value.Degrees)}° couldn't be built: "
+                            + $"OCCT's chamfer by an angle failed, and the same chamfer by its two distances, its other side "
+                            + $"{(byDistances.Count > 1 ? "up to " : "")}{Formatting.Number(Math.Round(longest, 6))} long, failed too"
+                            // A broken result's own error comes first, this after it (Failures.Expected); else the reason, here
+                            + (again.TryGetInvalid(out _) ? "." : $": {again.Error?.Message}"),
+                            again);
+                    }
+                }
                 // A broken result's error already says the chamfer couldn't be built at its length (decision 1985)
                 if (!chamfered.TryKeep(out var built))
                     throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
@@ -83,7 +128,11 @@ public static partial class Shape3DExtensions
                                             ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.NotRounded)?.Message
                                             ?? (chamfered.Diagnostics.Any(d => d.Code == FilletDiagnostics.TimedOut)
                                                 ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its time limit of {Formatting.Number((options ?? Kerf.Fillets.ChamferOptions.Default).Timeout.TotalSeconds)} s; try another length, or a longer limit (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none)."
-                                                : chamfered.TryGetInvalid(out _) ? "" : $"The chamfer with a length of {Formatting.Number(length)} failed; try a smaller length."),
+                                                : chamfered.TryGetInvalid(out _) ? ""
+                                                // At an angle on a face that isn't a plane, a smaller length isn't known to help: OCCT's AddDA
+                                                // builds some lengths and not smaller ones (OPS-A review, B1)
+                                                : angle is not null ? $"The chamfer with a length of {Formatting.Number(length)} at {Formatting.Number(angle.Value.Degrees)}° failed."
+                                                : $"The chamfer with a length of {Formatting.Number(length)} failed; try a smaller length."),
                                             chamfered);
                 var result = Shape3DExtensions.Make3DResult(built.Shape);
                 return result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s), [self.AsShape()], result));
@@ -121,14 +170,16 @@ public static partial class Shape3DExtensions
             return (shape);
         }
 
-        /// <summary>The edgeItems of this shape filleted with a radius.</summary>
+        /// <summary>
+        /// The edges of this shape filleted with a radius: the body of <c>Operations.Fillet</c> and the objects' shorthand
+        /// (internal since OPS-A, decision 66003: the public forms are on objects).
+        /// </summary>
         /// <exception cref="ModelingException">
-        /// The fillet can't be made: the shorthand's failure, whose message says which edgeItems failed and why.
-        /// <see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double)"/> returns it as a result, with the code
+        /// The fillet can't be made, its message saying which edges failed and why, with the code
         /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
         /// when an edge isn't this shape's own.
         /// </exception>
-        public Shape Fillet(double radius, IEnumerable<Edge> edges) =>
+        internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges) =>
             Failures.Uncarried(() =>
             {
                 var edgeItems = edges.Select(e => e).ToList();
@@ -575,6 +626,30 @@ public static partial class Shape3DExtensions
     }
 
     /// <summary>The kernel's own account of a fillet or chamfer that doesn't fit, which says more than a general failure can.</summary>
+    // Within this (radians) of 180°, an angle and the opening count as reaching it: the chamfer would be as long as the edges
+    // are many times over, and the opening, read from the faces' normals, is itself rounded
+    private const double ClosesNever = 1e-9;
+
+    // The angle two planar faces make at an edge, on the side the chamfer cuts or fills: π less the angle of their outward normals,
+    // the faces as the shape holds them. Null where either face isn't a plane, the edge hasn't two faces, or the faces are
+    // tangent there
+    private static double? PlanarOpening(Shape shape, ShapeGraph graph, Edge edge, Face reference)
+    {
+        var faces = graph.Ancestors(edge, ShapeKind.Face).Select(f => (Face)f)
+                         .DistinctBy(f => f, ShapeComparer<Face>.Same).ToList();
+        if (faces.Count != 2 || !faces.Any(f => f.IsSame(reference)))
+            return null;
+        // The faces' orientation in the shape, as its explorer gives them, so that both normals point out of the material
+        var oriented = faces.Select(f => shape.Faces().FirstOrDefault(g => g.IsSame(f))).ToList();
+        if (oriented.Any(f => f.IsEmpty) || !oriented.All(f => f.TryGetPlane(out _)))
+            return null;
+        Vector3D n1 = oriented[0].NormalAt(), n2 = oriented[1].NormalAt();
+        double cosine = Math.Clamp(n1.Dot(n2) / (n1.Magnitude * n2.Magnitude), -1, 1);
+        if (1 - Math.Abs(cosine) < 1e-12)
+            return null;
+        return Math.Acos(-cosine);
+    }
+
     private static string? TooLargeMessage(System.Collections.Immutable.ImmutableArray<Diagnostic> diagnostics) =>
         diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.TooLarge)?.Message;
 

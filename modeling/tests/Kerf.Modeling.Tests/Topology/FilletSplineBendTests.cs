@@ -69,7 +69,7 @@ public class FilletSplineBendTests
     public void Within_the_least_radius_the_top_loop_is_right(double share)
     {
         double r = share * Least;
-        Result<Part> made = Fillet(Plate, TopAt(Plate, 20)[0], r);
+        Result<Part> made = Fillet(Plate, [TopAt(Plate, 20)[0]], r);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(Pappus(Plate, r), made.Value.Volume, 1e-5);
     }
@@ -80,7 +80,7 @@ public class FilletSplineBendTests
     [InlineData(2.8)]
     public void Past_it_the_fillet_is_refused_with_the_most_that_fits(double share)
     {
-        Result<Part> made = Fillet(Plate, TopAt(Plate, 20)[0], share * Least);
+        Result<Part> made = Fillet(Plate, [TopAt(Plate, 20)[0]], share * Least);
         Assert.True(made.IsFailure);
         Assert.Contains("the most that fits is 1.756903081", made.Error!.Message, StringComparison.Ordinal);
     }
@@ -95,8 +95,8 @@ public class FilletSplineBendTests
             var back = new Part(Importers.ImportStep(path).Value.Shape);
             Edge seed = TopAt(back, 20)[0];
             Assert.Equal(Least, back.Shape.FilletRadiusBound([seed]).Value!.Value.Value, 1e-9);
-            Assert.True(Fillet(back, seed, 1.1 * Least).IsFailure);
-            Assert.True(Fillet(back, seed, 0.99 * Least).IsSuccess);
+            Assert.True(Fillet(back, [seed], 1.1 * Least).IsFailure);
+            Assert.True(Fillet(back, [seed], 0.99 * Least).IsSuccess);
         }
         finally
         {
@@ -113,8 +113,8 @@ public class FilletSplineBendTests
         Edge seed = TopAt(tapered, 10)[0];
         double limit = tapered.Shape.FilletRadiusBound([seed]).Value!.Value.Value;
         Assert.InRange(limit, 0.9625, 0.96254);
-        Assert.True(Fillet(tapered, seed, 0.9 * limit).IsSuccess);
-        Assert.True(Fillet(tapered, seed, 1.01 * limit).IsFailure);
+        Assert.True(Fillet(tapered, [seed], 0.9 * limit).IsSuccess);
+        Assert.True(Fillet(tapered, [seed], 1.01 * limit).IsFailure);
     }
 
     [Fact]
@@ -140,9 +140,9 @@ public class FilletSplineBendTests
         Edge seed = TopAt(loft, 10)[0];
         double limit = loft.Shape.FilletRadiusBound([seed]).Value!.Value.Value;
         Assert.InRange(limit, 1.4870, 1.4872);
-        Assert.True(Fillet(loft, seed, 0.99 * limit).IsSuccess);
-        Assert.True(Fillet(loft, seed, 1.01 * limit).IsFailure);
-        Assert.True(Fillet(loft, seed, 1.55).IsFailure);
+        Assert.True(Fillet(loft, [seed], 0.99 * limit).IsSuccess);
+        Assert.True(Fillet(loft, [seed], 1.01 * limit).IsFailure);
+        Assert.True(Fillet(loft, [seed], 1.55).IsFailure);
     }
 
     // Review 2's rolling-ball check: at points of the result's faces near the contour that lie on none of the original faces,
@@ -191,12 +191,12 @@ public class FilletSplineBendTests
         Assert.InRange(limit, low, high);
         foreach (double share in new[] { 0.5, 0.9 })
         {
-            Result<Part> made = Fillet(loft, seed, share * limit);
+            Result<Part> made = Fillet(loft, [seed], share * limit);
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.True(BallError(loft, made.Value, 10, share * limit) < 1e-4);
         }
-        Assert.True(Fillet(loft, seed, 1.01 * limit).IsFailure);
-        Assert.True(Fillet(loft, seed, 1.5).IsFailure);
+        Assert.True(Fillet(loft, [seed], 1.01 * limit).IsFailure);
+        Assert.True(Fillet(loft, [seed], 1.5).IsFailure);
     }
 
     [Fact]
@@ -211,10 +211,10 @@ public class FilletSplineBendTests
         Part disc = Revolve(FillOutline(profile).Value, Axis3D.ZAxis).Value;
         Edge rim = disc.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeomType == GeometryKind.Circle);
         Assert.InRange(disc.Shape.FilletRadiusBound([rim]).Value!.Value.Value, 0.9999, 1.0);
-        Result<Part> made = Fillet(disc, rim, 0.9);
+        Result<Part> made = Fillet(disc, [rim], 0.9);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(BallError(disc, made.Value, 10, 0.9) < 1e-4);
-        Assert.True(Fillet(disc, rim, 1.01).IsFailure);
+        Assert.True(Fillet(disc, [rim], 1.01).IsFailure);
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public class FilletSplineBendTests
         Assert.Equal(whole, split.Shape.FilletRadiusBound([seed]).Value!.Value.Value, 1e-6);
         foreach (double r in new[] { 1.0, 1.5 })
         {
-            Result<Part> made = Fillet(split, seed, r);
+            Result<Part> made = Fillet(split, [seed], r);
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.True(BallError(split, made.Value, 10, r) < 1e-4);
         }
@@ -271,10 +271,10 @@ public class FilletSplineBendTests
             : Revolved(new Spline([new Point3D(6, 0, 0), new Point3D(8, 0, 4), new Point3D(6.5, 0, 7.5), new Point3D(7.5, 0, 10)]), 6, 7.5);
         Edge rim = part.Edges().First(e => Math.Abs(e.StartPoint().Z - 10) < 1e-7 && e.GeomType == GeometryKind.Circle);
         Assert.Equal(limit, part.Shape.FilletRadiusBound([rim]).Value!.Value.Value, 1e-4);
-        Result<Part> made = Fillet(part, rim, builds);
+        Result<Part> made = Fillet(part, [rim], builds);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(BallError(part, made.Value, 10, builds) < 1e-4);
-        Result<Part> past = Fillet(part, rim, refused);
+        Result<Part> past = Fillet(part, [rim], refused);
         Assert.True(past.IsFailure);
         Assert.Contains(why, past.Error!.Message, StringComparison.Ordinal);
     }
@@ -291,10 +291,10 @@ public class FilletSplineBendTests
         Edge rim = cap.Edges().First(e => e.GeomType == GeometryKind.Circle);
         double truth = (10 + h) / 2;
         Assert.InRange(cap.Shape.FilletRadiusBound([rim]).Value!.Value.Value, truth * (1 - 2e-5), truth);
-        Result<Part> made = Fillet(cap, rim, 0.98 * truth);
+        Result<Part> made = Fillet(cap, [rim], 0.98 * truth);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(BallError(cap, made.Value, h, 0.98 * truth) < 1e-4);
-        Assert.True(Fillet(cap, rim, 1.02 * truth).IsFailure);
+        Assert.True(Fillet(cap, [rim], 1.02 * truth).IsFailure);
     }
 
     // A torus (major 10, minor 3) cut by the plane through (0, 0, zc) tilted about x, the part below kept, and the edges in that plane

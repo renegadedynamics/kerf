@@ -294,7 +294,7 @@ public class ShapeTests
         Assert.Equal(ModelingDiagnostics.FilletFailed, notFound.Error!.Code);
         Assert.Contains("No fillet radius that builds was found", notFound.Error.Message);
         var box = Primitives.Box(1, 1, 1).Value.Shape;
-        Assert.Equal(ModelingDiagnostics.FilletFailed, Failures.Try(() => box.Fillet(0.75, box.Edges())).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.FilletFailed, Failures.Try(() => box.FilletedOrThrow(0.75, box.Edges())).Error!.Code);
     }
 
     [Fact]
@@ -517,7 +517,7 @@ public class ShapeTests
         var box = Primitives.Box(4, 4, 4).Value.Shape;
         Assert.True(Primitives.Sphere(1).Value.Shape.IsManifold);
         Assert.True(Primitives.Cone(2, 0, 3).Value.Shape.IsManifold);
-        Assert.True(box.Fillet(0.5, box.Edges()).IsManifold);
+        Assert.True(box.FilletedOrThrow(0.5, box.Edges()).IsManifold);
         Check.AlmostEqual(Primitives.Sphere(1).Value.Shape.Volume, Primitives.Sphere(1).Value.Shape.SingleShell().Volume, 5);
     }
 

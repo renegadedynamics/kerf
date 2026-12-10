@@ -253,8 +253,8 @@ public class Torus : BasePartObject
 }
 
 /// <summary>
-/// A wedge: a near face of <c>xsize</c> by <c>zsize</c>, a far face spanning <c>xmin</c> to
-/// <c>xmax</c> and <c>zmin</c> to <c>zmax</c>, and a depth of <c>ysize</c>.
+/// A wedge: a near face of <see cref="XSize"/> by <see cref="ZSize"/>, a far face spanning <see cref="TopMinimum"/> to
+/// <see cref="TopMaximum"/> in X and Z, and a depth of <see cref="YSize"/>.
 /// </summary>
 public class Wedge : BasePartObject
 {
@@ -275,18 +275,36 @@ public class Wedge : BasePartObject
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Wedge&gt;</c> holds only a Wedge, so
     /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
+    /// <param name="xSize">The size along X.</param>
+    /// <param name="ySize">The size along Y, the height to the top face.</param>
+    /// <param name="zSize">The size along Z.</param>
+    /// <param name="topMinimum">The top face's corner with the least X and Z.</param>
+    /// <param name="topMaximum">The top face's corner with the most X and Z.</param>
+    /// <param name="placement">Where to place it: a rigid placement applied after <paramref name="align"/>.</param>
+    /// <param name="align">How to align it; centred by default.</param>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Wedge> Make(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ,
+    public static Result<Wedge> Make(double xSize, double ySize, double zSize, (double X, double Z) topMinimum, (double X, double Z) topMaximum,
                                      Placement? placement = null, Alignment? align = null) =>
-        Failures.Try(() => new Wedge(xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ, placement, align));
+        Failures.Try(() => new Wedge(xSize, ySize, zSize, topMinimum, topMaximum, placement, align));
 
-    /// <summary>A wedge; centred by default.</summary>
+    /// <summary>
+    /// A wedge: a box <paramref name="xSize"/> by <paramref name="ySize"/> by <paramref name="zSize"/> whose top face (at
+    /// Y = <paramref name="ySize"/>) is the rectangle from <paramref name="topMinimum"/> to <paramref name="topMaximum"/> in
+    /// X and Z, as the kernel's <see cref="WedgeOptions"/> say; centred by default.
+    /// </summary>
+    /// <param name="xSize">The size along X.</param>
+    /// <param name="ySize">The size along Y, the height to the top face.</param>
+    /// <param name="zSize">The size along Z.</param>
+    /// <param name="topMinimum">The top face's corner with the least X and Z.</param>
+    /// <param name="topMaximum">The top face's corner with the most X and Z.</param>
+    /// <param name="placement">Where to place it: a rigid placement applied after <paramref name="align"/>.</param>
+    /// <param name="align">How to align it; centred by default.</param>
     /// <exception cref="ArgumentException">A size isn't positive.</exception>
-    public Wedge(double xSize, double ySize, double zSize, double minimumX, double minimumZ, double maximumX, double maximumZ, Placement? placement = null,
+    public Wedge(double xSize, double ySize, double zSize, (double X, double Z) topMinimum, (double X, double Z) topMaximum, Placement? placement = null,
                  Alignment? align = null)
-        : base(() => BuildShape(xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ), placement, align ?? Centered)
+        : base(() => BuildShape(xSize, ySize, zSize, topMinimum.X, topMinimum.Z, topMaximum.X, topMaximum.Z), placement, align ?? Centered)
     {
-        (XSize, YSize, ZSize, XMin, ZMin, XMax, ZMax, Align) = (xSize, ySize, zSize, minimumX, minimumZ, maximumX, maximumZ, align ?? Centered);
+        (XSize, YSize, ZSize, TopMinimum, TopMaximum, Align) = (xSize, ySize, zSize, topMinimum, topMaximum, align ?? Centered);
     }
 
     private static Solid BuildShape(double xsize, double ysize, double zsize, double xmin, double zmin, double xmax, double zmax)
@@ -296,15 +314,20 @@ public class Wedge : BasePartObject
         return Failures.Building(() => "wedge", () => WedgeSolid(xsize, ysize, zsize, xmin, zmin, xmax, zmax));
     }
 
-#pragma warning disable CS1591 // The constructor's parameters
+    /// <summary>The size along X.</summary>
     public double XSize { get; }
+
+    /// <summary>The size along Y, the height to the top face.</summary>
     public double YSize { get; }
+
+    /// <summary>The size along Z.</summary>
     public double ZSize { get; }
-    public double XMin { get; }
-    public double ZMin { get; }
-    public double XMax { get; }
-    public double ZMax { get; }
-#pragma warning restore CS1591
+
+    /// <summary>The top face's corner with the least X and Z.</summary>
+    public (double X, double Z) TopMinimum { get; }
+
+    /// <summary>The top face's corner with the most X and Z.</summary>
+    public (double X, double Z) TopMaximum { get; }
 
     /// <summary>How it is placed relative to its bounding box on each axis, as it was built.</summary>
     public Alignment Align { get; }

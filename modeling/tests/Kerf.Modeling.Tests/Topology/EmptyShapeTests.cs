@@ -355,8 +355,8 @@ public class EmptyShapeGeometryQueriesTests
         foreach (var coordinate in coordinates)
             Assert.Contains("empty Vertex has no position",
                             Assert.Throws<InvalidOperationException>(() => coordinate()).Message);
-        Assert.Contains("empty Vertex has no position",
-                        Assert.Throws<InvalidOperationException>(() => default(Vertex) + new Vector3D(1, 2, 3)).Message);
+        // Its point, which the arithmetic of positions reads since VertexOperators went (decision 66010), throws too
+        Assert.Throws<InvalidOperationException>(() => default(Vertex).Point);
     }
 
     [Fact]
@@ -374,7 +374,7 @@ public class EmptyShapeGeometryQueriesTests
     public void ProbesOfAKindAnswerNone()
     {
         var empty = default(Face);
-        Assert.Null(empty.Geometry);
+        Assert.Null(empty.PolygonKind);
         Assert.False(empty.TryGetPlane(out _));
         Assert.Null(empty.Length);
         Assert.Null(empty.Width);

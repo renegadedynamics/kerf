@@ -108,9 +108,9 @@ public class TooTallTobyTests(ITestOutputHelper output)
         p -= Extrude(Frame3D.YZ * sides, w1 - d1 / 2).Value;
         p -= Extrude(new Circle(d3 / 2), h1 + h2).Value;
         p += Extrude(Placement.Translation(w1 - d1 / 2 - w2 / 2, 0) * new Rectangle(w2, d1), -h4).Value;
-        p = Fillet(p, p.Edges().GroupBy(Axis3D.XAxis)[^1].OrderBy(Axis3D.ZAxis)[^1], f2).Value;
+        p = Fillet(p, [p.Edges().GroupBy(Axis3D.XAxis)[^1].OrderBy(Axis3D.ZAxis)[^1]], f2).Value;
         var groups = p.Edges().GroupBy(Axis3D.XAxis);
-        p = Fillet(p, groups[groups.Count - 4].OrderBy(Axis3D.ZAxis)[^2], f3).Value;
+        p = Fillet(p, [groups[groups.Count - 4].OrderBy(Axis3D.ZAxis)[^2]], f3).Value;
         Frame3D end = Frame3D.YZ.Offset(w1 - d1 / 2);
         p -= Extrude(end * (Placement.Translation(0, -h4) * new SlotOverall(slotw1 * 2, sloth1, Angle.FromDegrees(90))), -w3).Value;
         p -= Extrude(end * (Placement.Translation(0, -h4) * new SlotOverall(slotw2 * 2, sloth2, Angle.FromDegrees(90))), -w2).Value;
@@ -251,7 +251,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         p += Extrude(flangePlane * three, 6).Value;
         Face f = p.Faces().ParallelTo(Axis3D.Through(P(0, 0, 0), new Vector3D(-1, 0, 1)))[0];
         p += Extrude(f, Until.Next, p).Value;
-        return Fillet(p, p.Edges().ParallelTo(Axis3D.YAxis).OrderBy(Axis3D.ZAxis)[2], 16).Value;
+        return Fillet(p, [p.Edges().ParallelTo(Axis3D.YAxis).OrderBy(Axis3D.ZAxis)[2]], 16).Value;
     }
 
     /// <summary>Party Pack 01-10, the light cap: 211.30 g of ABS.</summary>

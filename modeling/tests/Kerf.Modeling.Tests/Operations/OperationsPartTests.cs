@@ -224,7 +224,7 @@ public class OperationsPartTests
     {
         // An extrusion takes an amount or an Until and a target by its overload (unit 10M2); nothing to extrude is refused
         var e = Assert.Throws<ArgumentNullException>(() => Extrude((ModelShape)null!, 1));
-        Assert.Equal("toExtrude", e.ParamName);   // the null object, refused as the argument it is
+        Assert.Equal("profile", e.ParamName);   // the null object, refused as the argument it is
     }
 
     [Fact]
@@ -356,7 +356,7 @@ public class OperationsPartTests
         // Issue #451: a profile edge drawn as two collinear lines revolves into two faces that clean merges
         var profile = Placement.Translation(5, 0, 0) * ShapeFactory.FromWire(ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0), new Point3D(2, 1, 0), new Point3D(0, 1, 0)], closed: true).Value).Value;
         Assert.Equal(4, Revolve(profile, Axis3D.YAxis).Value.Faces().Count);
-        Assert.Equal(5, Revolve(profile, Axis3D.YAxis, clean: false).Value.Faces().Count);
+        Assert.Equal(5, Revolve(profile, Axis3D.YAxis, options: new ModelRevolveOptions { Clean = false }).Value.Faces().Count);
     }
 
     [Fact]
@@ -426,7 +426,7 @@ public class OperationsPartTests
     [Fact]
     public void RevolveNoProfiles()
     {
-        var e = Assert.Throws<ArgumentException>(() => Revolve(Array.Empty<Shape>()));
+        var e = Assert.Throws<ArgumentException>(() => Revolve(Array.Empty<Shape>(), Axis3D.ZAxis));
         Assert.Contains("No profiles provided", e.Message);
     }
 
@@ -474,9 +474,9 @@ public class OperationsPartTests
     [Fact]
     public void SplitSphere()
     {
-        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), keep: Keep.Top).Value.Volume, 5);
-        Assert.Equal(2, Split(new Sphere(10), keep: Keep.Both).Value.Solids().Count);
-        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), bisectBy: Frame3D.YZ, keep: Keep.Top).Value.Volume, 5);
+        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), Frame3D.XZ, keep: Keep.Top).Value.Volume, 5);
+        Assert.Equal(2, Split(new Sphere(10), Frame3D.XZ, keep: Keep.Both).Value.Solids().Count);
+        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), plane: Frame3D.YZ, keep: Keep.Top).Value.Volume, 5);
     }
 
     [Fact]
@@ -484,14 +484,14 @@ public class OperationsPartTests
     {
         var obj = new Box(1, 1, 1);
         var filleted = Fillet(obj, obj.Edges().GroupBy(Axis3D.ZAxis).Last(), 0.1).Value;
-        var right = Split(filleted, bisectBy: Frame3D.YZ, keep: Keep.Top).Value;
+        var right = Split(filleted, plane: Frame3D.YZ, keep: Keep.Top).Value;
         Assert.True(right.Volume < filleted.Volume);
     }
 
     [Fact]
     public void SplitNoObjects()
     {
-        var e = Assert.Throws<ArgumentNullException>(() => Split((IEnumerable<Shape>)null!));
+        var e = Assert.Throws<ArgumentNullException>(() => Split((IEnumerable<Shape>)null!, Frame3D.XZ));
         Assert.Equal("shapes", e.ParamName);
     }
 
@@ -534,13 +534,13 @@ public class OperationsPartTests
     {
         // The amount is required by the signature (unit 10M2); no faces to thicken is refused
         var e = Assert.Throws<ArgumentNullException>(() => Thicken((IEnumerable<Face>)null!, 1));
-        Assert.Equal("toThicken", e.ParamName);
+        Assert.Equal("faces", e.ParamName);
     }
 
     [Fact]
     public void ThickenNoFace()
     {
         var e = Assert.Throws<ArgumentNullException>(() => Thicken((ModelShape)null!, 1));
-        Assert.Equal("toThicken", e.ParamName);   // the null object, refused as the argument it is
+        Assert.Equal("sheet", e.ParamName);   // the null object, refused as the argument it is
     }
 }

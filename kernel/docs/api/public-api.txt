@@ -2229,12 +2229,14 @@ public sealed record Kerf.Fillets.ChamferOptions : IEquatable<ChamferOptions>
   public bool CheckResult { get; init; }
   public static ChamferOptions Default { get; }
 public readonly record struct Kerf.Fillets.EdgeChamfer : IEquatable<EdgeChamfer>
-  public EdgeChamfer(Edge Edge, double Distance, double? SecondDistance = default, Angle? Angle = default, Face? ReferenceFace = default)
-  public Angle? Angle { get; init; }
-  public Edge Edge { get; init; }
-  public Face? ReferenceFace { get; init; }
-  public double Distance { get; init; }
-  public double? SecondDistance { get; init; }
+  public Angle? Angle { get; }
+  public Edge Edge { get; }
+  public Face? ReferenceFace { get; }
+  public double Distance { get; }
+  public double? SecondDistance { get; }
+  public static EdgeChamfer DistanceAngle(Edge edge, double distance, Angle angle, Face? referenceFace = default)
+  public static EdgeChamfer Distances(Edge edge, double distance, double secondDistance, Face? referenceFace = default)
+  public static EdgeChamfer Symmetric(Edge edge, double distance)
 public readonly record struct Kerf.Fillets.EdgeFillet : IEquatable<EdgeFillet>
   public EdgeFillet(Edge Edge, double Radius, double? EndRadius = default)
   public Edge Edge { get; init; }
@@ -2263,6 +2265,7 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode WalkingFailed { get; }
 public static class Kerf.Fillets.FilletOperations
   public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<(Edge First, Edge Second)> corners, double distance, double? secondDistance = default, bool checkResult = true)
+  public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<(Vertex Corner, Edge First)> corners, double distance, double? secondDistance = default, bool checkResult = true)
   public static Result<ShapeWithHistory<Face>> Chamfer2D(this Face face, IEnumerable<Vertex> vertices, double distance, double? secondDistance = default, bool checkResult = true)
   public static Result<ShapeWithHistory<Face>> Fillet2D(this Face face, IEnumerable<Vertex> vertices, double radius, bool checkResult = true)
   public static Result<ShapeWithHistory<Shape>> Chamfer<TShape>(this TShape shape, IEnumerable<Edge> edges, double distance, ChamferOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>

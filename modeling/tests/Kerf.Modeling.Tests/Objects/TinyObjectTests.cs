@@ -18,7 +18,7 @@ public class TinyObjectTests
         ["sphere radius 1e-7"] = () => new Sphere(1e-7),
         ["sphere band 1e-7"] = () => new Sphere(1, Angle.FromDegrees(0), Angle.FromDegrees(1e-7 * 180 / Math.PI)),
         ["torus minor 1e-8"] = () => new Torus(1, 1e-8),
-        ["wedge top 1e-9"] = () => new Wedge(1, 1, 1, 0.5, 0.5, 0.5 + 1e-9, 0.5 + 1e-9),
+        ["wedge top 1e-9"] = () => new Wedge(1, 1, 1, (0.5, 0.5), (0.5 + 1e-9, 0.5 + 1e-9)),
         ["rectangle 1e-9 wide"] = () => new Rectangle(1e-9, 1),
         ["superellipse 1.5e-7 wide"] = () => new Superellipse(1.5e-7, 1),
         ["triangle side 1e-8"] = () => new Triangle(sideA: 1e-8, sideB: 1, sideC: 1),

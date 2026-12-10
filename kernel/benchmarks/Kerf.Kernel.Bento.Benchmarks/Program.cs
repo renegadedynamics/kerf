@@ -42,7 +42,7 @@ var examples = new (string Name, Func<ModelShape> Build)[]
     ("9 chamfer, fillet", () =>
     {
         Part a1 = new Box(Length, Width, Thickness);
-        Part a4 = Chamfer(a1, a1.Edges().GroupBy(Axis3D.ZAxis)[^1], length: 4).Value;
+        Part a4 = Chamfer(a1, a1.Edges().GroupBy(Axis3D.ZAxis)[^1], 4).Value;
         return Fillet(a4, a4.Edges().ParallelTo(Axis3D.ZAxis), radius: 5).Value;
     }),
     // A1 =CAD_PT_BOX(80, 60, 10); A2 =CAD_CUT(A1, CAD_PT_HOLE(60 / 4, 10)); A3 =CAD_PT_FILLET(A2, CAD_SEL_LAST(CAD_SEL_GROUP(CAD_SEL_NEW(A2, A1, {type: "edge"}), "Z")), 2)
@@ -60,7 +60,7 @@ var examples = new (string Name, Func<ModelShape> Build)[]
         var l2 = new ThreePointArc(l1.PositionAt(1), new Point3D(l / 2.0, w / 2.0 + t, 0), new Point3D(l, w / 2.0, 0));
         var l3 = new Line(l2.PositionAt(1), new Point3D(l2.PositionAt(1).X, 0, 0));
         Curve profile = l1 + l2 + l3;
-        profile += Mirror(profile);
+        profile += Mirror(profile, Frame3D.XZ);
         Part body = Extrude(FillOutline(profile).Value, -(h + b)).Value;
         body = Fillet(body, body.Edges(), radius: w / 6).Value;
         body += Extrude(Frame3D.Of(body.Faces().OrderBy(Axis3D.ZAxis).Last()) * new Circle(t), n).Value;
@@ -89,7 +89,8 @@ var examples = new (string Name, Func<ModelShape> Build)[]
     // A2 =CAD_FUSE(A1, CAD_PT_EXTRUDE(CAD_SK_RECT(6, 50), , {until: "next", target: A1}))
     ("36 extrude until", () =>
     {
-        Shape a1 = Revolve(Placement.Translation(0, 50) * new Circle(6), Axis3D.XAxis, angle: Angle.FromDegrees(180)).Value;
+        // The objects' algebra: a kernel shape's operators are internal (OPS-A, decision 66010)
+        Part a1 = Revolve(Placement.Translation(0, 50) * new Circle(6), Axis3D.XAxis, angle: Angle.FromDegrees(180)).Value;
         return a1 + Extrude(new Rectangle(6, 50), Until.Next, a1).Value;
     }),
 };

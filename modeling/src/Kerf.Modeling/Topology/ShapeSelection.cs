@@ -19,6 +19,17 @@ public static class ShapeSelection
         /// <summary>The shapes as a <see cref="ShapeList{T}"/>, in order.</summary>
         public ShapeList<T> ToShapeList() => shapes as ShapeList<T> ?? new ShapeList<T>(shapes);
 
+        /// <summary>
+        /// The shapes as a list of <see cref="Shape"/>, in order, keeping a <see cref="ShapeList{T}"/>'s
+        /// <see cref="ShapeList{T}.Origin"/>: for an operation's form that takes kernel shapes, or to mix kinds in one list.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
+        public ShapeList<Shape> AsShapes()
+        {
+            ArgumentNullException.ThrowIfNull(shapes);
+            return new ShapeList<Shape>(shapes.Select(s => s.AsShape()), (shapes as ShapeList<T>)?.Origin);
+        }
+
         // ---- Filtering ----
 
         /// <summary>The shapes of a geometry type: <c>faces.Where(GeometryKind.Plane)</c>.</summary>

@@ -68,10 +68,10 @@ public class AngledPrismLimitTests
         // w. The fillet takes 2.5 times the integral of u (4 - sqrt(16 - u^2)), 80 / 3; the chamfer the integral of (4 - w)(10 - 2.5 w)
         Part prism = Prism(6, (0, 0), (10, 0), (14, 4));
         Edge edge = TopEdge(prism, 5, 0);
-        Same(Fillet(prism, edge, 4), 120 - 80.0 / 3);
-        Same(Chamfer(prism, edge, 4), 120 - 160.0 / 3);
-        Refused(Fillet(prism, edge, 4.5), "4");
-        Refused(Chamfer(prism, edge, 4.5), "4");
+        Same(Fillet(prism, [edge], 4), 120 - 80.0 / 3);
+        Same(Chamfer(prism, [edge], 4), 120 - 160.0 / 3);
+        Refused(Fillet(prism, [edge], 4.5), "4");
+        Refused(Chamfer(prism, [edge], 4.5), "4");
     }
 
     [Fact]
@@ -79,8 +79,8 @@ public class AngledPrismLimitTests
     {
         // The side is 6 high and the top 8 deep there: the chord along y = 0 is 10 - 1.25 w, so 240 less the integral of (6 - w) by it
         Part prism = Prism(6, (0, 0), (10, 0), (2, 8));
-        Same(Chamfer(prism, TopEdge(prism, 5, 0), 6), 105);
-        Same(Chamfer(prism, TopEdge(prism, 5, 0), 6 - 1e-9), 105);
+        Same(Chamfer(prism, [TopEdge(prism, 5, 0)], 6), 105);
+        Same(Chamfer(prism, [TopEdge(prism, 5, 0)], 6 - 1e-9), 105);
     }
 
     [Fact]

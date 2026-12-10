@@ -42,9 +42,9 @@ public sealed class Selector : IEquatable<Selector>
     {
         var selected = ShapeKind switch
         {
-            ShapeKind.Face => shape.Faces().Upcast(),
-            ShapeKind.Edge => shape.Edges().Upcast(),
-            _ => shape.Vertices().Upcast(),
+            ShapeKind.Face => shape.Faces().AsShapes(),
+            ShapeKind.Edge => shape.Edges().AsShapes(),
+            _ => shape.Vertices().AsShapes(),
         };
         for (int i = 0; i < Steps.Count; i++)
         {

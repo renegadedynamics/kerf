@@ -118,12 +118,12 @@ public class ChamferBendTests
         Face top = Top(Prism, 30);
 
         // 1.71 on the top doesn't fit, whichever face is the reference
-        AssertRefused(Prism.Chamfer(Loop.Select(e => new EdgeChamfer(e, 1.71, 1, ReferenceFace: top))), "1.7");
-        AssertRefused(Prism.Chamfer([new EdgeChamfer(Arc, 1, 1.71, ReferenceFace: Side)]), "1.7");
+        AssertRefused(Prism.Chamfer(Loop.Select(e => EdgeChamfer.Distances(e, 1.71, 1, top))), "1.7");
+        AssertRefused(Prism.Chamfer([EdgeChamfer.Distances(Arc, 1, 1.71, Side)]), "1.7");
 
         // 3 down the side does: the side is straight along the chamfer
-        Assert.Equal(Expected(1, 3), Prism.Chamfer([new EdgeChamfer(Arc, 1, 3, ReferenceFace: top)]).Value.Shape.IntegrateVolume().Value, 1e-6);
-        Assert.Equal(Expected(1, 3), Prism.Chamfer([new EdgeChamfer(Arc, 3, 1, ReferenceFace: Side)]).Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.Equal(Expected(1, 3), Prism.Chamfer([EdgeChamfer.Distances(Arc, 1, 3, top)]).Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.Equal(Expected(1, 3), Prism.Chamfer([EdgeChamfer.Distances(Arc, 3, 1, Side)]).Value.Shape.IntegrateVolume().Value, 1e-6);
     }
 
     [Fact]
@@ -132,10 +132,10 @@ public class ChamferBendTests
         Face top = Top(Prism, 30);
 
         // On the top, the length; on the side, square to the top, the top's is the length times the angle's tangent
-        Assert.True(Prism.Chamfer([new EdgeChamfer(Arc, 1.69, Angle: Angle.FromRadians(Math.PI / 6), ReferenceFace: top)]).IsSuccess);
-        AssertRefused(Prism.Chamfer([new EdgeChamfer(Arc, 1.71, Angle: Angle.FromRadians(Math.PI / 6), ReferenceFace: top)]), "1.7");
-        Assert.Equal(Expected(1.69, 1), Prism.Chamfer([new EdgeChamfer(Arc, 1, Angle: Angle.FromRadians(Math.Atan(1.69)), ReferenceFace: Side)]).Value.Shape.IntegrateVolume().Value, 1e-6);
-        AssertRefused(Prism.Chamfer([new EdgeChamfer(Arc, 1, Angle: Angle.FromRadians(Math.Atan(1.71)), ReferenceFace: Side)]), "1.7");
+        Assert.True(Prism.Chamfer([EdgeChamfer.DistanceAngle(Arc, 1.69, Angle.FromRadians(Math.PI / 6), top)]).IsSuccess);
+        AssertRefused(Prism.Chamfer([EdgeChamfer.DistanceAngle(Arc, 1.71, Angle.FromRadians(Math.PI / 6), top)]), "1.7");
+        Assert.Equal(Expected(1.69, 1), Prism.Chamfer([EdgeChamfer.DistanceAngle(Arc, 1, Angle.FromRadians(Math.Atan(1.69)), Side)]).Value.Shape.IntegrateVolume().Value, 1e-6);
+        AssertRefused(Prism.Chamfer([EdgeChamfer.DistanceAngle(Arc, 1, Angle.FromRadians(Math.Atan(1.71)), Side)]), "1.7");
     }
 
     [Fact]
@@ -146,8 +146,8 @@ public class ChamferBendTests
         var alone = new ChamferOptions { CheckResult = false };
         Assert.True(Prism.Chamfer(Loop, 1.71, alone).Value.Shape.Validate().IsValid is false);
         Face top = Top(Prism, 30);
-        double under = Prism.Chamfer([new EdgeChamfer(Arc, R * 0.999, Angle: Angle.FromRadians(Math.PI / 6), ReferenceFace: top)]).Value.Shape.IntegrateVolume().Value;
-        double over = Prism.Chamfer([new EdgeChamfer(Arc, R * 1.01, Angle: Angle.FromRadians(Math.PI / 6), ReferenceFace: top)], alone).Value.Shape.IntegrateVolume().Value;
+        double under = Prism.Chamfer([EdgeChamfer.DistanceAngle(Arc, R * 0.999, Angle.FromRadians(Math.PI / 6), top)]).Value.Shape.IntegrateVolume().Value;
+        double over = Prism.Chamfer([EdgeChamfer.DistanceAngle(Arc, R * 1.01, Angle.FromRadians(Math.PI / 6), top)], alone).Value.Shape.IntegrateVolume().Value;
         Assert.True(over > under);
     }
 
@@ -265,7 +265,7 @@ public class ChamferBendTests
         Shape pyramid = ChamferConvexTests.Pyramid;
         Edge[] corner = ChamferConvexTests.AtCorner(pyramid, new Point3D(5, 5, 0), 3);
         double limit = pyramid.ChamferDistanceBound(corner).Value!.Value.Value;
-        Result<ShapeWithHistory<Shape>> made = pyramid.Chamfer(corner.Select(e => new EdgeChamfer(e, limit, limit - 1e-8)));
+        Result<ShapeWithHistory<Shape>> made = pyramid.Chamfer(corner.Select(e => EdgeChamfer.Distances(e, limit, limit - 1e-8)));
         Assert.True(made.TryGetInvalid(out _));
         Assert.Equal("kerf.invalid-result", made.Error!.Code.Value);
         Assert.EndsWith($"The chamfer couldn't be built at these lengths, the longest {limit:G6}: try a smaller one.", made.Error.Message, StringComparison.Ordinal);
