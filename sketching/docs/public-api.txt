@@ -137,6 +137,8 @@ public sealed record Kerf.Sketching.SketchEdge : IEquatable<SketchEdge>
   public Edge Edge { get; init; }
   public ImmutableArray<string> Tags { get; init; }
   public string Id { get; init; }
+  public bool Equals(SketchEdge? other)
+  public override int GetHashCode()
 public sealed record Kerf.Sketching.SketchEllipse : SketchEntity, IEquatable<SketchEllipse>, IEquatable<SketchEntity>
   public Point2D Center { get; }
   public Point2D MajorAxisEnd { get; }

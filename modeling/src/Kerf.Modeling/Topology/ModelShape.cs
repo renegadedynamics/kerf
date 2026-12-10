@@ -125,7 +125,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         if (_warnings is { } warnings)
             WarningLog.Read(warnings);
         // A tagged object, or one made from tagged ones: what the step makes knows it (decision 83003)
-        if (_tags is not null || !_tagSources.IsDefault)
+        if (_tags is { IsBare: false } || !_tagSources.IsDefault)
             WarningLog.ReadTagged(this);
     }
 

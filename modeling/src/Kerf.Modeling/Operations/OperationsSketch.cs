@@ -467,9 +467,11 @@ public static partial class Operations
                                    .ToList();
                 return ends.Count == 1 ? [ends[0]] : [];
             }
-            sketch = CarryTags(sketch, tagged, Images, "FillOutline",  ref warnings,
+            sketch = CarryTags(sketch, tagged, Images, "FillOutline", ref warnings,
                 "it is no vertex or edge of the face FillOutline made");
         }
+        else
+            sketch = UntaggedFromEdges(sketch, given, "FillOutline");
         return sketch;
     }
 

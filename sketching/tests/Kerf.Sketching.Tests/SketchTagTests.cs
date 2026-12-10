@@ -147,6 +147,22 @@ public class SketchTagTests
     }
 
     [Fact]
+    public void A_sketch_edge_is_equal_by_its_tags_values_and_its_edge_carries_none_into_regions()
+    {
+        var solution = Solved(Rectangle().Tag("base", "bottom"));
+        var edge = solution.Edges().Single(e => e.Id == "bottom");
+        var copy = new SketchEdge("bottom", edge.Edge) { Tags = ["base"] };
+        Assert.Equal(edge, copy);
+        Assert.Equal(edge.GetHashCode(), copy.GetHashCode());
+        Assert.NotEqual(edge, copy with { Tags = [] });
+        // The edges carry no tags: the regions made of them have none, and asked for one, say to give ToCurve
+        var regions = FindRegions(solution.Edges().Select(e => (IShape)e.Edge)).Value;
+        Assert.Empty(regions.Tags);
+        Assert.Contains("ToCurve", regions.Tagged("base").Error!.Message, StringComparison.Ordinal);
+        Assert.True(FindRegions(solution.ToCurve(["bottom", "right", "top", "left"]).Value).Value.TaggedEdge("base").IsSuccess);
+    }
+
+    [Fact]
     public void Asked_again_the_curve_is_the_same_object_so_its_sub_shapes_are_the_same_too()
     {
         var solution = Solved(Rectangle().Tag("base", "bottom"));

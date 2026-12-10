@@ -101,7 +101,9 @@ public abstract partial class ModelShape
                 .Select(k => (k, n: TopoUtil.Entities(_shape, k).Count(set.Contains))).Where(c => c.n > 0)
                 .Select(c => $"{c.n.ToString(CultureInfo.InvariantCulture)} {(c.n == 1 ? Kind(c.k) : Kinds(c.k))}"));
             error = Diagnostic.Error(ModelingDiagnostics.TagNotFound,
-                $"The tag \"{tag}\" is on no {Kind(kind!.Value)} of this {GetType().Name}: it is on {counts}.").WithIds(tag);
+                counts.Length > 0
+                    ? $"The tag \"{tag}\" is on no {(kind is { } asked ? Kind(asked) : "vertex, edge or face")} of this {GetType().Name}: it is on {counts}."
+                    : $"The tag \"{tag}\" is on nothing of this {GetType().Name} as it is now.").WithIds(tag);
             return false;
         }
         if (TagsHere is { } lostIn && lostIn.Lost.TryGetValue(tag, out var why))
@@ -121,7 +123,8 @@ public abstract partial class ModelShape
         error = Diagnostic.Error(ModelingDiagnostics.TagNotFound,
             TagsHere is { Placed.Count: > 0 } has
                 ? $"No {(kind is { } k ? Kind(k) : "vertex, edge or face")} of this {GetType().Name} carries the tag \"{tag}\"; its tags are {string.Join(", ", has.Placed.Keys.Select(t => $"\"{t}\""))}."
-                : $"No {(kind is { } k2 ? Kind(k2) : "vertex, edge or face")} of this {GetType().Name} carries the tag \"{tag}\": it has no tags.").WithIds(tag);
+                : $"No {(kind is { } k2 ? Kind(k2) : "vertex, edge or face")} of this {GetType().Name} carries the tag \"{tag}\": it has no tags."
+                  + (TagsHere?.UntaggedWhy is { } untagged ? " " + untagged : "")).WithIds(tag);
         return false;
     }
 
@@ -171,8 +174,10 @@ public abstract partial class ModelShape
         TagTable.Checked(tag, nameof(tag));
         if (TagsHere is not { } tags || !tags.Names.Contains(tag, StringComparer.Ordinal))
             return this;
+        // Noted as removed, so the object's own table answers for it, not the tables of what it was made from (which a region
+        // step keeps), as it would if it had never been carried
         var copy = (ModelShape)MemberwiseClone();
-        copy._tags = tags.Without(tag);
+        copy._tags = tags.Without(tag).WithLost(tag, "it was removed (WithoutTag)");
         return copy;
     }
 
@@ -237,6 +242,8 @@ public abstract partial class ModelShape
 
     private static ImmutableArray<TagTable> AddSource(ImmutableArray<TagTable> sources, TagTable table)
     {
+        if (table.IsBare)
+            return sources;   // names no tag: nothing to refuse
         if (sources.IsDefault)
             return [table];
         foreach (var s in sources)

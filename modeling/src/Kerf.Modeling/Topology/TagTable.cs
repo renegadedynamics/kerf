@@ -14,12 +14,26 @@ internal sealed class TagTable
     internal static TagTable Empty { get; } = new(default, ImmutableSortedDictionary.Create<string, ImmutableArray<Shape>>(StringComparer.Ordinal),
                                                   ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal));
 
-    private TagTable(Shape root, ImmutableSortedDictionary<string, ImmutableArray<Shape>> placed, ImmutableSortedDictionary<string, string> lost)
+    private TagTable(Shape root, ImmutableSortedDictionary<string, ImmutableArray<Shape>> placed, ImmutableSortedDictionary<string, string> lost,
+                     string? untaggedWhy = null)
     {
         Root = root;
         Placed = placed;
         Lost = lost;
+        UntaggedWhy = untaggedWhy;
     }
+
+    /// <summary>
+    /// A table of no tags on <paramref name="root"/>, saying why the object has none where tags may be expected: an operation
+    /// given kernel edges, which carry none, where it carries the tags of objects (decision 83005).
+    /// </summary>
+    internal static TagTable Untagged(Shape root, string why) => new(root, Empty.Placed, Empty.Lost, why);
+
+    /// <summary>Why the object has no tags, where that is worth saying; null otherwise.</summary>
+    internal string? UntaggedWhy { get; }
+
+    /// <summary>Whether the table names no tag: it can't refuse or give one, only say <see cref="UntaggedWhy"/>.</summary>
+    internal bool IsBare => Placed.IsEmpty && Lost.IsEmpty;
 
     /// <summary>The shape the table was made on: its keys are its sub-shapes, where they were in it.</summary>
     internal Shape Root { get; }
@@ -79,7 +93,7 @@ internal sealed class TagTable
         var placed = Placed.ToBuilder();
         foreach (var (tag, keys) in Placed)
             placed[tag] = [.. keys.Select(k => HereOf(here, k))];
-        return new TagTable(root, placed.ToImmutable(), Lost);
+        return new TagTable(root, placed.ToImmutable(), Lost, UntaggedWhy);
     }
 
     /// <summary>

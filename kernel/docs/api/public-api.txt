@@ -2612,6 +2612,8 @@ public sealed record Kerf.Healing.SimplifyOptions : IEquatable<SimplifyOptions>
   public bool MergeFaces { get; init; }
   public double LinearTolerance { get; init; }
   public static SimplifyOptions Default { get; }
+  public bool Equals(SimplifyOptions? other)
+  public override int GetHashCode()
 public sealed record Kerf.Healing.ValidationOptions : IEquatable<ValidationOptions>
   public ValidationOptions()
   public bool CheckGeometry { get; init; }

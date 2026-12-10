@@ -315,6 +315,18 @@ public class TagTests
     }
 
     [Fact]
+    public void An_assembly_s_own_tags_are_found_by_a_selector_and_offered_by_For()
+    {
+        var assembly = new Assembly([Cube(), Placement.Translation(new Vector3D(20, 0, 0)) * new Box(2, 2, 2)]);
+        var top = assembly.Faces().OrderBy(Axis3D.ZAxis).Last();
+        var tagged = assembly.WithTag("Q", top);
+        var selected = new Selector(ShapeKind.Face, [new Selector.Tagged("Q")]).Apply(tagged).Value;
+        Assert.True(((Face)Assert.Single(selected)).IsSame(top));
+        Assert.True(tagged.TaggedFace("Q").Value.IsSame(top));
+        Assert.Equal("Faces().Tagged(\"Q\")", Selector.For(tagged, top)[0].ToString());
+    }
+
+    [Fact]
     public void One_of_a_kind_is_one_or_says_how_many()
     {
         var cube = Cube();

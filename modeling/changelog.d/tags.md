@@ -4,9 +4,11 @@
   selection, and `Selector.Tagged` as a selector step, written `Tagged("lid")`, which `Selector.For` offers first where
   a tag is on exactly what was picked. Placed copies (`Moved`, `Located`, `*`, `Rotated`, `Translated`, a new label or
   color) keep them; an operation that changes the shape doesn't, and asking what it made for one is
-  `modeling.tag-not-carried`, never a guess. `FindRegions` and `FillOutline` carry the tags of the curves they are
+  `modeling.tag-not-carried`, never a guess (`Mirrored` doesn't; a mirror placement through `Moved` does). `FindRegions` and `FillOutline` carry the tags of the curves they are
   given to the faces' edges and vertices, every piece of a split edge included; a tagged vertex where two lines run on
-  in one stays a vertex; a tag on a curve that encloses nothing is warned of, `modeling.tag-lost`. New codes:
+  in one stays a vertex; a tag on a curve that encloses nothing is warned of, `modeling.tag-lost`, and changes
+  nothing of the faces. Tags travel on objects: give `FindRegions` the `Curve` (`SketchSolution.ToCurve`), not its
+  edges, which carry none (a tag asked of the result then says so). New codes:
   `modeling.tag-not-found`, `modeling.tag-not-carried`, `modeling.tag-ambiguous` (value `matches`) and
   `modeling.tag-lost`. Tags take no part in equality. Untagged objects and curves give exactly what they gave.
 - **Breaking: `Selector.Apply` and `Selector.For` take the object (`IShape`), not a kernel `Shape`** (decision 83004):

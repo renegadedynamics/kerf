@@ -52,7 +52,10 @@ public static partial class Operations
     /// solution, or one tagged with <c>WithTag</c>) are carried to the faces' (decision 83005): every piece of a tagged edge
     /// carries its tags, and a vertex where tagged ends meet carries all of theirs; edges aren't joined across a tagged
     /// vertex. A tagged vertex or edge in none of the faces (a tail) is warned of with
-    /// <see cref="ModelingDiagnostics.TagLost"/>.
+    /// <see cref="ModelingDiagnostics.TagLost"/>, and changes nothing of them. Tags travel on objects: kernel edges and wires
+    /// carry none, so a tagged curve's edges (<c>curve.Edges()</c>, or a constrained sketch's <c>SketchSolution.Edges()</c>)
+    /// take none to the faces. Give the <see cref="Curve"/> itself (<c>SketchSolution.ToCurve</c>, of the ids wanted); a
+    /// tag asked of a result made from kernel edges says so.
     /// </remarks>
     public static Result<Sketch> FindRegions(IEnumerable<IShape> curves, Frame3D? frame = null)
     {
@@ -167,6 +170,8 @@ public static partial class Operations
                 sketch = CarryTags(sketch, tagged, traced.Of, "FindRegions", ref warnings,
                     "the curve it was on is in none of the faces FindRegions made: it encloses nothing");
             }
+            else
+                sketch = UntaggedFromEdges(sketch, given, "FindRegions");
             var report = Compound.Create(faces.Select(f => (Shape)f)).Validate();
             return report.IsValid
                 ? Result<Sketch>.Success(sketch, warnings)
@@ -186,6 +191,15 @@ public static partial class Operations
         [.. split.AllFaces().Where(f => !f.AllEdges().Any(e => border.Contains(e)))];
 
     // ---- tags (decision 83005) ----
+
+    // Where nothing given carried tags and some of it was kernel edges or wires, which carry none, a result that says so when
+    // a tag is asked of it: the likeliest mistake is giving a tagged curve's edges, not the curve (decision 83005)
+    private static Sketch UntaggedFromEdges(Sketch sketch, List<IShape> given, string step) =>
+        given.Count > 0 && given.All(g => g is ModelShape)
+            ? sketch
+            : (Sketch)sketch.WithTagTable(TagTable.Untagged(sketch.Shape,
+                $"{step} was given kernel edges or wires, which carry no tags: give it the tagged Curve itself (a constrained "
+                + "sketch's SketchSolution.ToCurve, of the ids wanted), not its edges, for its tags to reach the faces."));
 
     // The tagged objects given, each with its shape as given and its tags
     private static List<(Shape Here, TagTable Table)> TaggedSources(IEnumerable<IShape> given) =>
@@ -248,7 +262,10 @@ public static partial class Operations
             return now;
         }
 
-        /// <summary>The vertices, so far, of what the tags are on: tagged vertices, and the ends of tagged edges.</summary>
+        /// <summary>
+        /// The vertices, so far, of what the tags are on and is in the regions: tagged vertices in them, and the ends of tagged
+        /// edges with a piece in them. A tag on what the regions leave out (a tail) is lost and changes nothing of them.
+        /// </summary>
         internal IEnumerable<Shape> KeptVertices(List<(Shape Here, TagTable Table)> tagged)
         {
             var kept = new List<Shape>();
@@ -257,7 +274,7 @@ public static partial class Operations
                 {
                     var sub = table.HereOf(here, key);
                     IEnumerable<Shape> vertices = sub.Type == ShapeKind.Vertex ? [sub]
-                        : sub.Type == ShapeKind.Edge ? sub.Vertices().Select(v => (Shape)v) : [];
+                        : sub.Type == ShapeKind.Edge && Through(sub, _stages.Count).Count > 0 ? sub.Vertices().Select(v => (Shape)v) : [];
                     foreach (var vertex in vertices)
                         foreach (var image in Through(vertex, _stages.Count))
                             if (image.Type == ShapeKind.Vertex && !kept.Any(k => k.IsSame(image)))

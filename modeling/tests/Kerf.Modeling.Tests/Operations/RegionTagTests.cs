@@ -1,5 +1,6 @@
 // Tags carried by FindRegions and FillOutline from the curves they are given to the faces' edges and vertices (decision
 // 83005)
+using Kerf.Exchange;
 using Kerf.Geometry;
 using static Kerf.Modeling.Operations;
 
@@ -90,20 +91,114 @@ public class RegionTagTests
         Assert.Equal(plain.Area, regions.Area, 9);
     }
 
-    [Fact]
-    public void A_tag_on_a_tail_is_lost_warned_and_then_not_found_saying_why()
+    // The shape as BRep text: two results the same to the last bit, topology and geometry
+    private static byte[] Brep(ModelShape shape)
+    {
+        using var stream = new MemoryStream();
+        Kerf.Exchange.Brep.Write(shape.Shape, stream, new BrepWriteOptions());
+        return stream.ToArray();
+    }
+
+    // The vertices, rounded, in order: what a result is, read without its bits
+    private static string Corners(ModelShape shape) =>
+        string.Join(" ", shape.Vertices().Select(v => $"({Math.Round(v.Point.X, 6) + 0:R},{Math.Round(v.Point.Y, 6) + 0:R})").Order(StringComparer.Ordinal));
+
+    [Theory]
+    [InlineData(40, 10, 50, 10)]   // outside the frame, its foot on the right side
+    [InlineData(20, 0, 20, 10)]    // inside, its foot on the bottom
+    public void A_tag_on_a_tail_is_lost_warned_then_not_found_saying_why_and_changes_nothing_of_the_faces(double x0, double y0, double x1, double y1)
     {
         var frame = Frame();
-        Curve tail = new Line(P(40, 10), P(50, 10));
-        var tailTagged = tail.WithTag("tail", tail.Edges()[0]);
-        var result = FindRegions([frame, tailTagged]);
+        Curve tail = new Line(P(x0, y0), P(x1, y1));
+        var untagged = FindRegions([frame, tail]);
+        var result = FindRegions([frame, tail.WithTag("tail", tail.Edges()[0])]);
         Assert.True(result.IsSuccess);
         var lost = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.TagLost);
         Assert.Equal<string>(["tail"], lost.Ids);
+        Assert.Contains(result.Diagnostics, d => d.Code == ModelingDiagnostics.CurvesEncloseNothing);
         var error = result.Value.Tagged("tail").Error!;
         Assert.Equal(ModelingDiagnostics.TagNotFound, error.Code);
         Assert.Contains("encloses nothing", error.Message, StringComparison.Ordinal);
-        Assert.Equal<string>(["tail"], result.Value.WarningHistory.Own.Where(d => d.Code == ModelingDiagnostics.TagLost).Single().Ids);
+        // The faces are those of the untagged curves, to the bit: the tag on nothing keeps no vertex
+        Assert.Equal(4, result.Value.Edges().Count);
+        Assert.Equal(Brep(untagged.Value), Brep(result.Value));
+    }
+
+    [Fact]
+    public void A_tag_removed_from_a_region_result_is_not_found_saying_so_not_refused_as_not_carried()
+    {
+        var frame = Frame();
+        var regions = Regions(frame.WithTag("bottom", At(frame, 20, 0)).WithTag("top", At(frame, 20, 20)));
+        var removed = regions.WithoutTag("bottom");
+        var error = removed.Tagged("bottom").Error!;
+        Assert.Equal(ModelingDiagnostics.TagNotFound, error.Code);
+        Assert.Contains("removed", error.Message, StringComparison.Ordinal);
+        Assert.True(removed.TaggedEdge("top").IsSuccess);
+        Assert.Equal<string>(["top"], removed.Tags);
+        // Tagged again, it is found
+        Assert.True(removed.WithTag("bottom", At(removed, 20, 0)).TaggedEdge("bottom").IsSuccess);
+    }
+
+    [Fact]
+    public void Faces_made_from_a_tagged_curve_s_edges_have_no_tags_and_asked_for_one_say_to_give_the_curve()
+    {
+        var frame = Frame();
+        var tagged = frame.WithTag("bottom", At(frame, 20, 0));
+        foreach (var made in new[] { FindRegions(tagged.Edges()), FindRegions(tagged.Edges().Select(e => (IShape)e)), FillOutline(tagged.Edges()) })
+        {
+            Assert.True(made.IsSuccess);
+            Assert.Empty(made.Value.Tags);
+            var error = made.Value.Tagged("bottom").Error!;
+            Assert.Equal(ModelingDiagnostics.TagNotFound, error.Code);
+            Assert.Contains("ToCurve", error.Message, StringComparison.Ordinal);
+            Assert.Contains("carry no tags", error.Message, StringComparison.Ordinal);
+            // and placed, still says so
+            Assert.Contains("ToCurve", made.Value.Moved(Placement.Translation(new Vector3D(0, 0, 1))).Tagged("bottom").Error!.Message, StringComparison.Ordinal);
+        }
+        // Given the object, untagged, it just has none
+        Assert.DoesNotContain("ToCurve", Regions(frame).Tagged("bottom").Error!.Message, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string> UntaggedCases => ["frame", "collinear", "tail", "overlap", "hole", "fill", "fill-arc"];
+
+    private static Result<Sketch> Untagged(string name) => name switch
+    {
+        "frame" => FindRegions(Frame()),
+        "collinear" => FindRegions(new Curve([L(0, 0, 15, 0), L(15, 0, 40, 0), L(40, 0, 40, 20), L(40, 20, 0, 20), L(0, 20, 0, 0)])),
+        "tail" => FindRegions([Frame(), new Curve([L(40, 10, 50, 10)]), new Curve([L(20, 10, 30, 10)])]),
+        "overlap" => FindRegions([Frame(), new Curve([L(20, 10, 60, 10), L(60, 10, 60, 30), L(60, 30, 20, 30), L(20, 30, 20, 10)])]),
+        "hole" => FindRegions([Frame(), new CenterArc(P(20, 10), 5, Angle.FromDegrees(0), Angle.FromDegrees(360))]),
+        "fill" => FillOutline(Frame()),
+        _ => FillOutline([new CenterArc(P(0, 0), 10, Angle.FromDegrees(0), Angle.FromDegrees(180)), new Curve([L(-10, 0, 10, 0)])]),
+    };
+
+    // Untagged curves give what they gave before tags (the faces' vertices, edges and faces, the same in every case the
+    // review compared to the bit), and tagged at corners that stay, the very same shape
+    [Theory]
+    [MemberData(nameof(UntaggedCases))]
+    public void Untagged_curves_give_the_faces_they_gave_and_corner_tags_change_nothing_of_them(string name)
+    {
+        var made = Untagged(name);
+        Assert.True(made.IsSuccess);
+        Assert.Empty(made.Value.Tags);
+        var (faces, edges, corners) = name switch
+        {
+            "frame" or "collinear" or "tail" or "fill" => (1, 4, "(0,0) (0,20) (40,0) (40,20)"),
+            "overlap" => (3, 12, "(0,0) (0,20) (20,10) (20,20) (20,30) (40,0) (40,10) (40,20) (60,10) (60,30)"),
+            "hole" => (2, 5, "(0,0) (0,20) (25,10) (40,0) (40,20)"),
+            _ => (1, 2, "(-10,0) (10,0)"),
+        };
+        Assert.Equal(faces, made.Value.Faces().Count);
+        Assert.Equal(edges, made.Value.Edges().Count);
+        Assert.Equal(corners, Corners(made.Value));
+        if (name is "frame" or "fill")
+        {
+            var frame = Frame();
+            var tagged = frame.WithTag("corner", VerticesAt(frame, 0, 0)).WithTag("side", At(frame, 40, 10));
+            var withTags = name == "frame" ? FindRegions(tagged) : FillOutline(tagged);
+            Assert.Equal(Brep(made.Value), Brep(withTags.Value));
+            Assert.Equal<string>(["corner", "side"], withTags.Value.Tags);
+        }
     }
 
     [Fact]

@@ -262,6 +262,12 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="FillOutline{T}(IEnumerable{T})"/>
+    /// <remarks>
+    /// Tags on the vertices and edges of the curves given as objects are carried to the face's (decision 83005). Kernel
+    /// edges and wires carry none, so a tagged curve's edges (or a constrained sketch's <c>SketchSolution.Edges()</c>) take
+    /// none: give the <see cref="Curve"/> itself (<c>SketchSolution.ToCurve</c>); a tag asked of a face made from kernel
+    /// edges says so.
+    /// </remarks>
     public static Result<Sketch> FillOutline(IEnumerable<IShape> edges)
     {
         var given = Listed(edges);

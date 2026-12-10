@@ -628,6 +628,10 @@ Sketch profile = FindRegions(curve).Value;
 Vertex seam = profile.TaggedVertex("seam").Value;          // (0, 0): the corner, where bottom.start and left.end meet
 ```
 
+Tags travel on objects, not on kernel edges: give `FindRegions` and `FillOutline` the `Curve` (`ToCurve()`, or
+`ToCurve(ids)` for some of the curves), not `solution.Edges()` or `curve.Edges()`, which carry none. A tag asked of
+faces made from kernel edges says so.
+
 Or tag an object's own vertices, edges or faces:
 
 ```csharp
@@ -650,7 +654,8 @@ because those have the same vertices, edges and faces. Anything else is refused,
   `FindRegions` dropped it (a curve that encloses nothing), which `FindRegions` also warned of
   (`modeling.tag-lost`).
 - `modeling.tag-not-carried`: the object was made by an operation that changed the shape (a Boolean, a fillet, an
-  extrusion, a mirror, a scale) from a tagged one. Tag what it made, from what you know of it.
+  extrusion, `Mirrored`, a scale) from a tagged one. Tag what it made, from what you know of it. (A mirror *placement*,
+  `Moved` by a mirroring placement, keeps them: the same faces, placed.)
 - `modeling.tag-ambiguous`: `TaggedVertex`, `TaggedEdge` or `TaggedFace` of a tag on more than one of that kind; its
   value `matches` says how many. Use `Tagged`.
 

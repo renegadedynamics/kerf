@@ -255,7 +255,8 @@ A success carries a `SketchSolution`:
 - `ToCurve()`: the same edges as one Kerf.Modeling `Curve` carrying the sketch's tags, each curve's on its edge and
   each point's on the vertices of every end at it or joined to it by `Coincident`, for `FindRegions` to carry on to the
   faces; `ToCurve(ids)` for some curves; made once, so asked again it is the same object. A tag with nothing to be on
-  is a warning, `sketching.tag-not-on-curve`; `SketchEdge.Tags` gives an edge's own;
+  is a warning, `sketching.tag-not-on-curve`; `SketchEdge.Tags` gives an edge's own, only to read: `Edges()` carry
+  no tags into `FindRegions`, so give it `ToCurve(ids)`;
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
 - `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaximumResidual`,
   `Iterations`;

@@ -88,6 +88,18 @@ public class HealingTests
     }
 
     [Fact]
+    public void Simplify_options_are_equal_by_their_kept_shapes()
+    {
+        Shape fused = Fixtures.TwoBoxesFused();
+        var vertex = fused.AllVertices()[0].AsShape();
+        Assert.Equal(new SimplifyOptions { KeptShapes = [vertex] }, new SimplifyOptions { KeptShapes = [vertex] });
+        Assert.Equal(new SimplifyOptions { KeptShapes = [vertex] }.GetHashCode(), new SimplifyOptions { KeptShapes = [vertex] }.GetHashCode());
+        Assert.NotEqual(new SimplifyOptions { KeptShapes = [vertex] }, SimplifyOptions.Default);
+        Assert.Equal(new SimplifyOptions(), SimplifyOptions.Default);
+        Assert.NotEqual(SimplifyOptions.Default with { MergeFaces = false }, SimplifyOptions.Default);
+    }
+
+    [Fact]
     public void Faces_sew_into_a_shell_that_makes_a_solid()
     {
         Solid box = Fixtures.Box();

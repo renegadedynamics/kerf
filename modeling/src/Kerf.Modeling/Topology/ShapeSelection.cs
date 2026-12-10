@@ -212,7 +212,10 @@ public static class ShapeSelection
         /// The shapes carrying <paramref name="tag"/> on the object the list was selected from (its
         /// <see cref="ShapeList{T}.Origin"/>), in the list's order: <c>part.Vertices().Tagged("A")</c>. Whether the tag finds
         /// anything is asked of the whole object, of the list's kind: none of its vertices carrying it fails, while a list an
-        /// earlier selection narrowed to none of them is simply empty (decision 83004).
+        /// earlier selection narrowed to none of them is simply empty (decision 83004). The kind is the list's type
+        /// (<c>ShapeList&lt;Face&gt;</c>: faces); a <c>ShapeList&lt;Shape&gt;</c> takes it from what it holds, when all of one kind
+        /// (so a list of vertices <c>Tagged("A")</c> gave asks for vertices only), and asks of every kind when it is empty or
+        /// mixed.
         /// </summary>
         /// <exception cref="ArgumentException"><paramref name="tag"/> isn't a tag's text (1 to 32 letters, digits, '-' and
         /// '_', starting with a letter).</exception>
