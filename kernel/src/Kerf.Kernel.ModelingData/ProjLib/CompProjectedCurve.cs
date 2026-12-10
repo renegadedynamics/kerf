@@ -117,9 +117,9 @@ internal class CompProjectedCurve : Curve2DAdaptorBase
         curve.D1(t, out c, out DC1_t);
         Vector3D ort = new(c, s); // Ort = S - C
 
-        Vector2D dE_dt = new(-DC1_t * DS1_u, -DC1_t * DS1_v);
-        Xy dE_du = new(DS1_u * DS1_u + ort * DS2_u, DS1_u * DS1_v + ort * DS2_uv);
-        Xy dE_dv = new(DS1_v * DS1_u + ort * DS2_uv, DS1_v * DS1_v + ort * DS2_v);
+        Vector2D dE_dt = new((-DC1_t).Dot(DS1_u), (-DC1_t).Dot(DS1_v));
+        Xy dE_du = new(DS1_u.Dot(DS1_u) + ort.Dot(DS2_u), DS1_u.Dot(DS1_v) + ort.Dot(DS2_uv));
+        Xy dE_dv = new(DS1_v.Dot(DS1_u) + ort.Dot(DS2_uv), DS1_v.Dot(DS1_v) + ort.Dot(DS2_v));
 
         double det = dE_du.X() * dE_dv.Y() - dE_du.Y() * dE_dv.X();
         if (Math.Abs(det) < Constants.Resolution())
@@ -129,7 +129,7 @@ internal class CompProjectedCurve : Curve2DAdaptorBase
 
         Matrix2x2 m = new(new Xy(dE_dv.Y() / det, -dE_du.Y() / det), new Xy(-dE_dv.X() / det, dE_du.X() / det));
 
-        V = -new Vector2D(new Vector2D(m.Row(1)) * dE_dt, new Vector2D(m.Row(2)) * dE_dt);
+        V = -new Vector2D((new Vector2D(m.Row(1))).Dot(dE_dt), (new Vector2D(m.Row(2))).Dot(dE_dt));
     }
 
     private static void D2Core(double t,
@@ -147,9 +147,9 @@ internal class CompProjectedCurve : Curve2DAdaptorBase
         curve.D2(t, out c, out DC1_t, out DC2_t);
         Vector3D ort = new(c, s);
 
-        Vector2D dE_dt = new(-DC1_t * DS1_u, -DC1_t * DS1_v);
-        Xy dE_du = new(DS1_u * DS1_u + ort * DS2_u, DS1_u * DS1_v + ort * DS2_uv);
-        Xy dE_dv = new(DS1_v * DS1_u + ort * DS2_uv, DS1_v * DS1_v + ort * DS2_v);
+        Vector2D dE_dt = new((-DC1_t).Dot(DS1_u), (-DC1_t).Dot(DS1_v));
+        Xy dE_du = new(DS1_u.Dot(DS1_u) + ort.Dot(DS2_u), DS1_u.Dot(DS1_v) + ort.Dot(DS2_uv));
+        Xy dE_dv = new(DS1_v.Dot(DS1_u) + ort.Dot(DS2_uv), DS1_v.Dot(DS1_v) + ort.Dot(DS2_v));
 
         double det = dE_du.X() * dE_dv.Y() - dE_du.Y() * dE_dv.X();
         if (Math.Abs(det) < Constants.Resolution())
@@ -160,40 +160,40 @@ internal class CompProjectedCurve : Curve2DAdaptorBase
         Matrix2x2 m = new(new Xy(dE_dv.Y() / det, -dE_du.Y() / det), new Xy(-dE_dv.X() / det, dE_du.X() / det));
 
         // First derivative
-        v1 = -new Vector2D(new Vector2D(m.Row(1)) * dE_dt, new Vector2D(m.Row(2)) * dE_dt);
+        v1 = -new Vector2D((new Vector2D(m.Row(1))).Dot(dE_dt), (new Vector2D(m.Row(2))).Dot(dE_dt));
 
         /* Second derivative */
 
         // Computation of d2E_dt2 = S1
-        Vector2D d2E_dt = new(-DC2_t * DS1_u, -DC2_t * DS1_v);
+        Vector2D d2E_dt = new((-DC2_t).Dot(DS1_u), (-DC2_t).Dot(DS1_v));
 
         // Computation of 2*(d2E/dtdX)(dX/dt) = S2
-        Vector2D d2E1_dtdX = new(-DC1_t * DS2_u, -DC1_t * DS2_uv);
-        Vector2D d2E2_dtdX = new(-DC1_t * DS2_uv, -DC1_t * DS2_v);
-        Vector2D s2 = 2 * new Vector2D(d2E1_dtdX * v1, d2E2_dtdX * v1);
+        Vector2D d2E1_dtdX = new((-DC1_t).Dot(DS2_u), (-DC1_t).Dot(DS2_uv));
+        Vector2D d2E2_dtdX = new((-DC1_t).Dot(DS2_uv), (-DC1_t).Dot(DS2_v));
+        Vector2D s2 = 2 * new Vector2D(d2E1_dtdX.Dot(v1), d2E2_dtdX.Dot(v1));
 
         // Computation of (d2E/dX2)*(dX/dt)2 = S3
 
         // Row11 = (d2E1/du2, d2E1/dudv)
         double tmp;
-        Vector2D row11 = new(3 * DS1_u * DS2_u + ort * DS3_u,
-                             tmp = 2 * DS1_u * DS2_uv + DS1_v * DS2_u + ort * DS3_uuv);
+        Vector2D row11 = new((3 * DS1_u).Dot(DS2_u) + ort.Dot(DS3_u),
+                             tmp = (2 * DS1_u).Dot(DS2_uv) + DS1_v.Dot(DS2_u) + ort.Dot(DS3_uuv));
 
         // Row12 = (d2E1/dudv, d2E1/dv2)
-        Vector2D row12 = new(tmp, DS2_v * DS1_u + 2 * DS1_v * DS2_uv + ort * DS3_uvv);
+        Vector2D row12 = new(tmp, DS2_v.Dot(DS1_u) + (2 * DS1_v).Dot(DS2_uv) + ort.Dot(DS3_uvv));
 
         // Row21 = (d2E2/du2, d2E2/dudv)
-        Vector2D row21 = new(DS2_u * DS1_v + 2 * DS1_u * DS2_uv + ort * DS3_uuv,
-                             tmp = 2 * DS2_uv * DS1_v + DS1_u * DS2_v + ort * DS3_uvv);
+        Vector2D row21 = new(DS2_u.Dot(DS1_v) + (2 * DS1_u).Dot(DS2_uv) + ort.Dot(DS3_uuv),
+                             tmp = (2 * DS2_uv).Dot(DS1_v) + DS1_u.Dot(DS2_v) + ort.Dot(DS3_uvv));
 
         // Row22 = (d2E2/duv, d2E2/dvdv)
-        Vector2D row22 = new(tmp, 3 * DS1_v * DS2_v + ort * DS3_v);
+        Vector2D row22 = new(tmp, (3 * DS1_v).Dot(DS2_v) + ort.Dot(DS3_v));
 
-        Vector2D s3 = new(v1 * new Vector2D(row11 * v1, row12 * v1), v1 * new Vector2D(row21 * v1, row22 * v1));
+        Vector2D s3 = new(v1.Dot(new Vector2D(row11.Dot(v1), row12.Dot(v1))), v1.Dot(new Vector2D(row21.Dot(v1), row22.Dot(v1))));
 
         Vector2D sum = d2E_dt + s2 + s3;
 
-        v2 = -new Vector2D(new Vector2D(m.Row(1)) * sum, new Vector2D(m.Row(2)) * sum);
+        v2 = -new Vector2D((new Vector2D(m.Row(1))).Dot(sum), (new Vector2D(m.Row(2))).Dot(sum));
     }
 
     private static void D2CurvOnSurf(double t,
@@ -212,9 +212,9 @@ internal class CompProjectedCurve : Curve2DAdaptorBase
         curve.D2(t, out c, out DC1_t, out DC2_t);
         Vector3D ort = new(c, s);
 
-        Vector2D dE_dt = new(-DC1_t * DS1_u, -DC1_t * DS1_v);
-        Xy dE_du = new(DS1_u * DS1_u + ort * DS2_u, DS1_u * DS1_v + ort * DS2_uv);
-        Xy dE_dv = new(DS1_v * DS1_u + ort * DS2_uv, DS1_v * DS1_v + ort * DS2_v);
+        Vector2D dE_dt = new((-DC1_t).Dot(DS1_u), (-DC1_t).Dot(DS1_v));
+        Xy dE_du = new(DS1_u.Dot(DS1_u) + ort.Dot(DS2_u), DS1_u.Dot(DS1_v) + ort.Dot(DS2_uv));
+        Xy dE_dv = new(DS1_v.Dot(DS1_u) + ort.Dot(DS2_uv), DS1_v.Dot(DS1_v) + ort.Dot(DS2_v));
 
         double det = dE_du.X() * dE_dv.Y() - dE_du.Y() * dE_dv.X();
         if (Math.Abs(det) < Constants.Resolution())
@@ -225,41 +225,41 @@ internal class CompProjectedCurve : Curve2DAdaptorBase
         Matrix2x2 m = new(new Xy(dE_dv.Y() / det, -dE_du.Y() / det), new Xy(-dE_dv.X() / det, dE_du.X() / det));
 
         // First derivative
-        v12d = -new Vector2D(new Vector2D(m.Row(1)) * dE_dt, new Vector2D(m.Row(2)) * dE_dt);
+        v12d = -new Vector2D((new Vector2D(m.Row(1))).Dot(dE_dt), (new Vector2D(m.Row(2))).Dot(dE_dt));
 
         /* Second derivative */
 
         // Computation of d2E_dt2 = S1
-        Vector2D d2E_dt = new(-DC2_t * DS1_u, -DC2_t * DS1_v);
+        Vector2D d2E_dt = new((-DC2_t).Dot(DS1_u), (-DC2_t).Dot(DS1_v));
 
         // Computation of 2*(d2E/dtdX)(dX/dt) = S2
-        Vector2D d2E1_dtdX = new(-DC1_t * DS2_u, -DC1_t * DS2_uv);
-        Vector2D d2E2_dtdX = new(-DC1_t * DS2_uv, -DC1_t * DS2_v);
-        Vector2D s2 = 2 * new Vector2D(d2E1_dtdX * v12d, d2E2_dtdX * v12d);
+        Vector2D d2E1_dtdX = new((-DC1_t).Dot(DS2_u), (-DC1_t).Dot(DS2_uv));
+        Vector2D d2E2_dtdX = new((-DC1_t).Dot(DS2_uv), (-DC1_t).Dot(DS2_v));
+        Vector2D s2 = 2 * new Vector2D(d2E1_dtdX.Dot(v12d), d2E2_dtdX.Dot(v12d));
 
         // Computation of (d2E/dX2)*(dX/dt)2 = S3
 
         // Row11 = (d2E1/du2, d2E1/dudv)
         double tmp;
-        Vector2D row11 = new(3 * DS1_u * DS2_u + ort * DS3_u,
-                             tmp = 2 * DS1_u * DS2_uv + DS1_v * DS2_u + ort * DS3_uuv);
+        Vector2D row11 = new((3 * DS1_u).Dot(DS2_u) + ort.Dot(DS3_u),
+                             tmp = (2 * DS1_u).Dot(DS2_uv) + DS1_v.Dot(DS2_u) + ort.Dot(DS3_uuv));
 
         // Row12 = (d2E1/dudv, d2E1/dv2)
-        Vector2D row12 = new(tmp, DS2_v * DS1_u + 2 * DS1_v * DS2_uv + ort * DS3_uvv);
+        Vector2D row12 = new(tmp, DS2_v.Dot(DS1_u) + (2 * DS1_v).Dot(DS2_uv) + ort.Dot(DS3_uvv));
 
         // Row21 = (d2E2/du2, d2E2/dudv)
-        Vector2D row21 = new(DS2_u * DS1_v + 2 * DS1_u * DS2_uv + ort * DS3_uuv,
-                             tmp = 2 * DS2_uv * DS1_v + DS1_u * DS2_v + ort * DS3_uvv);
+        Vector2D row21 = new(DS2_u.Dot(DS1_v) + (2 * DS1_u).Dot(DS2_uv) + ort.Dot(DS3_uuv),
+                             tmp = (2 * DS2_uv).Dot(DS1_v) + DS1_u.Dot(DS2_v) + ort.Dot(DS3_uvv));
 
         // Row22 = (d2E2/duv, d2E2/dvdv)
-        Vector2D row22 = new(tmp, 3 * DS1_v * DS2_v + ort * DS3_v);
+        Vector2D row22 = new(tmp, (3 * DS1_v).Dot(DS2_v) + ort.Dot(DS3_v));
 
-        Vector2D s3 = new(v12d * new Vector2D(row11 * v12d, row12 * v12d),
-                          v12d * new Vector2D(row21 * v12d, row22 * v12d));
+        Vector2D s3 = new(v12d.Dot(new Vector2D(row11.Dot(v12d), row12.Dot(v12d))),
+                          v12d.Dot(new Vector2D(row21.Dot(v12d), row22.Dot(v12d))));
 
         Vector2D sum = d2E_dt + s2 + s3;
 
-        v22d = -new Vector2D(new Vector2D(m.Row(1)) * sum, new Vector2D(m.Row(2)) * sum);
+        v22d = -new Vector2D((new Vector2D(m.Row(1))).Dot(sum), (new Vector2D(m.Row(2))).Dot(sum));
 
         v1 = DS1_u * v12d.X + DS1_v * v12d.Y;
         v2 = DS2_u * v12d.X * v12d.X + DS1_u * v22d.X + 2 * DS2_uv * v12d.X * v12d.Y

@@ -18,6 +18,17 @@ internal static partial class TopoUtil
     /// <summary>The name of a shape's kind, for messages.</summary>
     internal static string KindName(Shape shape) => shape.IsDefault ? "Shape" : shape.Type.ToString();
 
+    /// <summary>
+    /// A result of the type of <paramref name="original"/> moved rigidly by <paramref name="moved"/>: an object keeps its class
+    /// and attributes, without a history, and the positions it keeps move with it (decision 67007).
+    /// </summary>
+    internal static T Rewrap<T>(T original, Shape result, in Transform3D moved) where T : IShape
+    {
+        if (original is ModelShape model)
+            return (T)(object)model.Rewrapped(result).MovedSinceBuilt(moved);
+        return Rewrap(original, result);
+    }
+
     /// <summary>A result of the type of <paramref name="original"/>: an object keeps its class and attributes, without a history.</summary>
     internal static T Rewrap<T>(T original, Shape result) where T : IShape
     {

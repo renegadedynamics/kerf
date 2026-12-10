@@ -859,7 +859,7 @@ internal class ExtElC
             beta = Math.Sqrt(val);
             pt = new Point3D(pc1.XYZ() + alpha * dir12.XYZ());
             //
-            dLt = dc1 ^ dir12;
+            dLt = dc1.Cross(dir12);
             pl1 = new Point3D(pt.XYZ() + beta * dLt.XYZ());
             pl2 = new Point3D(pt.XYZ() - beta * dLt.XYZ());
             //

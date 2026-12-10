@@ -117,8 +117,10 @@ elements; C# arrays don't).
   Standard_Failure : Exception`). `throw Standard_Failure("msg")` → `throw new Standard_Failure("msg")`.
 - **Implicit conversions.** C++ converts silently through non-explicit constructors (`gp_Vec` → `gp_Dir`). C#
   has none of these: write the constructor out (`new gp_Dir(theVec)`). The compiler finds every place.
-- **Operators.** C++ operators become C# operators with the same meaning, including `*` for the dot product and
-  `^` for the cross product. Compound assignment (`+=`) then works on locals as in C++.
+- **Operators.** C++ operators become C# operators with the same meaning, except the dot and cross products of the
+  public vectors and directions: OCCT's `a * b` and `a ^ b` are written `a.Dot(b)` and `a.Cross(b)` (decision 67001;
+  the internal `Xy`/`Xyz` keep the operators). Compound assignment (`+=`) then works on locals as in C++; `v ^= w` is
+  `v = v.Cross(w)`.
 - **Integer arithmetic.** `/` and `%` truncate as in C++. Keep C++'s `int`/`double` promotions exactly.
 - **Unscoped enums** keep their member names (`gp_TrsfForm.gp_Rotation`). Files that use them write
   `using static Occt.gp_TrsfForm;` so the code reads as the C++ does. A nested `enum class D` stays nested.

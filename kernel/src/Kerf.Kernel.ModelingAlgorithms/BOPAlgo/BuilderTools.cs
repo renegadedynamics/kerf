@@ -571,7 +571,7 @@ internal static partial class BuilderTools
                         continue;
                     }
                     //
-                    Direction3D dni = di1 ^ di2;
+                    Direction3D dni = di1.Cross(di2);
                     //
                     // check if this normal direction has not been checked yet
                     NCollection_List<Direction3D>.Iterator itLPln = new(lpFence);
@@ -911,7 +911,7 @@ internal static partial class BuilderTools
                 {
                     curve.D1(t, out Point3D _, out Vector3D v2);
                     //
-                    vn = v1 ^ v2;
+                    vn = v1.Cross(v2);
                     if (vn.Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion())
                     {
                         bFound = true;
@@ -976,7 +976,7 @@ internal static partial class BuilderTools
                     continue;
                 }
                 //
-                Direction3D dn = dte1 ^ dte2;
+                Direction3D dn = dte1.Cross(dte2);
                 //
                 Iterator itV = new(e1);
                 plane = new Plane3D(Tool.Pnt(ShapeCasts.Vertex(itV.Value())), dn);

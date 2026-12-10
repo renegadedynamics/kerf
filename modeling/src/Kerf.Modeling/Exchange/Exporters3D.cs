@@ -247,8 +247,8 @@ public static class Exporters3D
     /// <summary>
     /// <see cref="ExportStep(IShape, Stream, StepWriteOptions?, CancellationToken)"/> with the data written
     /// asynchronously: the STEP is made in memory, synchronously, then written to the stream without blocking a thread,
-    /// and the stream flushed. The same bytes (given a <see cref="StepWriteOptions.Timestamp"/>; the time of writing
-    /// otherwise); nothing is written on a failure.
+    /// and the stream flushed. The same bytes (the header's time stamp is
+    /// <see cref="StepWriteOptions.Timestamp"/>, fixed by default); nothing is written on a failure.
     /// </summary>
     public static Task<Result> ExportStepAsync(IShape shape, Stream stream, StepWriteOptions? options = null, CancellationToken cancellationToken = default)
     {

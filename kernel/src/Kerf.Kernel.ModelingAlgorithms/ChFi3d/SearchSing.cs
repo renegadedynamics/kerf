@@ -29,7 +29,7 @@ internal sealed class SearchSing : FunctionWithDerivative
         _c1.D1(x, out Point3D p1, out Vector3D v1);
         _c2.D1(x, out Point3D p2, out Vector3D v2);
         Vector3D v = new(p1, p2);
-        f = v * (v2 - v1);
+        f = v.Dot((v2 - v1));
         return true;
     }
 
@@ -39,7 +39,7 @@ internal sealed class SearchSing : FunctionWithDerivative
         _c2.D2(x, out Point3D p2, out Vector3D v2, out Vector3D w2);
         Vector3D v = new(p1, p2), vPrim;
         vPrim = v2 - v1;
-        d = vPrim.MagnitudeSquared + (v * (w2 - w1));
+        d = vPrim.MagnitudeSquared + (v.Dot((w2 - w1)));
         return true;
     }
 
@@ -49,8 +49,8 @@ internal sealed class SearchSing : FunctionWithDerivative
         _c2.D2(x, out Point3D p2, out Vector3D v2, out Vector3D w2);
         Vector3D v = new(p1, p2), vPrim;
         vPrim = v2 - v1;
-        f = v * vPrim;
-        d = vPrim.MagnitudeSquared + (v * (w2 - w1));
+        f = v.Dot(vPrim);
+        d = vPrim.MagnitudeSquared + (v.Dot((w2 - w1)));
         return true;
     }
 }

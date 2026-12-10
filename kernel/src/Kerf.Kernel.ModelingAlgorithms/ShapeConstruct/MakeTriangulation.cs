@@ -248,7 +248,7 @@ internal sealed class MakeTriangulation : MakeShape
                                 lindex = 1;
                             }
                         }
-                        theC = theBaseNorm * MeanNormal(theArr);
+                        theC = theBaseNorm.Dot(MeanNormal(theArr));
                         if (ii % 2 != 0)
                         {
                             theC2 += theC;
@@ -519,7 +519,7 @@ internal sealed class MakeTriangulation : MakeShape
         {
             Vector3D v1 = new(pts[i].XYZ() - theCenter);
             Vector3D v2 = new(pts[(i == len) ? 1 : i + 1].XYZ() - theCenter);
-            theNorm += (v1 ^ v2).XYZ();
+            theNorm += (v1.Cross(v2)).XYZ();
         }
 
         return new Vector3D(theNorm).Normalized();

@@ -751,20 +751,40 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public virtual Result<ShapeList<Wire>> Wires(Select select)
   public virtual ShapeList<Wire> Wires()
 public static class Kerf.Modeling.ModelShapeOperations
+  public static Assembly Scaled(this Assembly shape, Vector3D factors, Point3D? center = default)
+  public static Assembly Scaled(this Assembly shape, double factor, Point3D? center = default)
+  public static Assembly ToSplines(this Assembly shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
+  public static Assembly TransformGeometry(this Assembly shape, GeneralTransform3D matrix)
+  public static Assembly TransformShape(this Assembly shape, GeneralTransform3D matrix)
+  public static Curve Scaled(this Curve shape, Vector3D factors, Point3D? center = default)
+  public static Curve Scaled(this Curve shape, double factor, Point3D? center = default)
+  public static Curve ToSplines(this Curve shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
+  public static Curve TransformGeometry(this Curve shape, GeneralTransform3D matrix)
+  public static Curve TransformShape(this Curve shape, GeneralTransform3D matrix)
   public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Frame3D> frames, T s) where T : ModelShape
   public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Placement> placements, T s) where T : ModelShape
+  public static ModelShape Scaled(this ModelShape shape, Vector3D factors, Point3D? center = default)
+  public static ModelShape Scaled(this ModelShape shape, double factor, Point3D? center = default)
+  public static ModelShape ToSplines(this ModelShape shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
+  public static ModelShape TransformGeometry(this ModelShape shape, GeneralTransform3D matrix)
+  public static ModelShape TransformShape(this ModelShape shape, GeneralTransform3D matrix)
+  public static Part Scaled(this Part shape, Vector3D factors, Point3D? center = default)
+  public static Part Scaled(this Part shape, double factor, Point3D? center = default)
+  public static Part ToSplines(this Part shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
+  public static Part TransformGeometry(this Part shape, GeneralTransform3D matrix)
+  public static Part TransformShape(this Part shape, GeneralTransform3D matrix)
+  public static Sketch Scaled(this Sketch shape, Vector3D factors, Point3D? center = default)
+  public static Sketch Scaled(this Sketch shape, double factor, Point3D? center = default)
+  public static Sketch ToSplines(this Sketch shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
+  public static Sketch TransformGeometry(this Sketch shape, GeneralTransform3D matrix)
+  public static Sketch TransformShape(this Sketch shape, GeneralTransform3D matrix)
   public static T Clean<T>(this T shape) where T : ModelShape
   public static T Fix<T>(this T shape) where T : ModelShape
   public static T Located<T>(this T shape, Placement placement) where T : ModelShape
-  public static T Mirrored<T>(this T shape, Frame3D? mirrorPlane = default) where T : ModelShape
+  public static T Mirrored<T>(this T shape, Frame3D mirrorPlane) where T : ModelShape
   public static T Moved<T>(this T shape, Frame3D frame) where T : ModelShape
   public static T Moved<T>(this T shape, Placement placement) where T : ModelShape
   public static T Rotated<T>(this T shape, Axis3D axis, Angle angle, bool transformGeometry = false) where T : ModelShape
-  public static T Scaled<T>(this T shape, Vector3D factors, Point3D? center = default) where T : ModelShape
-  public static T Scaled<T>(this T shape, double factor, Point3D? center = default) where T : ModelShape
-  public static T ToSplines<T>(this T shape, int degree = 3, double tolerance = 0.001, bool nurbs = false) where T : ModelShape
-  public static T TransformGeometry<T>(this T shape, GeneralTransform3D matrix) where T : ModelShape
-  public static T TransformShape<T>(this T shape, GeneralTransform3D matrix) where T : ModelShape
   public static T Translated<T>(this T shape, Vector3D vector, bool transformGeometry = false) where T : ModelShape
   public static T WithColor<T>(this T shape, Color? color) where T : ModelShape
   public static T WithEulerAngles<T>(this T shape, Angle x, Angle y, Angle z, EulerSequence sequence = EulerSequence.IntrinsicXYZ) where T : ModelShape
@@ -1393,7 +1413,7 @@ public static class Kerf.Modeling.ShapeOperations
   public static T Clean<T>(this T shape) where T : struct, IShape<T>
   public static T Fix<T>(this T shape) where T : struct, IShape<T>
   public static T Located<T>(this T shape, Placement placement) where T : struct, IShape<T>
-  public static T Mirrored<T>(this T shape, Frame3D? mirrorPlane = default) where T : struct, IShape<T>
+  public static T Mirrored<T>(this T shape, Frame3D mirrorPlane) where T : struct, IShape<T>
   public static T Moved<T>(this T shape, Frame3D frame) where T : struct, IShape<T>
   public static T Moved<T>(this T shape, Placement placement) where T : struct, IShape<T>
   public static T Rotated<T>(this T shape, Axis3D axis, Angle angle, bool transformGeometry = false) where T : struct, IShape<T>

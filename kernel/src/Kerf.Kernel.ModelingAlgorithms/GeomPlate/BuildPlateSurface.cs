@@ -651,8 +651,8 @@ internal class BuildPlateSurface
                     }
                     _geomPlateSurface!.D1(p2d.Coord(1), p2d.Coord(2), out pf, out v1f, out v2f);
                     d.ChangeValue(i) = pf.DistanceTo(pi);
-                    v3i = v1i ^ v2i;
-                    v3f = v1f ^ v2f;
+                    v3i = v1i.Cross(v2i);
+                    v3f = v1f.Cross(v2f);
                     double angle = v3f.AngleRadiansTo(v3i);
                     if (angle > (M_PI / 2))
                     {
@@ -881,7 +881,7 @@ internal class BuildPlateSurface
                 else
                 {
                     _pntCont.Value(i).D1(out p3d, out v1h, out v2h);
-                    v3h = v1h ^ v2h;
+                    v3h = v1h.Cross(v2h);
                     pos.SetX(v3h.X);
                     pos.SetY(v3h.Y);
                     pos.SetZ(v3h.Z);
@@ -907,7 +907,7 @@ internal class BuildPlateSurface
                 else
                 {
                     _linCont.Value(i).D1(_parCont.Value(i).Value(1), out p3d, out v1h, out v2h);
-                    v3h = v1h ^ v2h;
+                    v3h = v1h.Cross(v2h);
                     pos.SetX(v3h.X);
                     pos.SetY(v3h.Y);
                     pos.SetZ(v3h.Z);
@@ -948,28 +948,28 @@ internal class BuildPlateSurface
                     {
                         // point 1/4 previous
                         _linCont.Value(i).D1((ujp1 + 3 * uj) / 4, out p3d, out v1h, out v2h);
-                        v3h = v1h ^ v2h;
+                        v3h = v1h.Cross(v2h);
                         pos.SetX(v3h.X);
                         pos.SetY(v3h.Y);
                         pos.SetZ(v3h.Z);
                         seq3d.Append(pos);
                         // point 1/2 previous
                         _linCont.Value(i).D1((ujp1 + uj) / 2, out p3d, out v1h, out v2h);
-                        v3h = v1h ^ v2h;
+                        v3h = v1h.Cross(v2h);
                         pos.SetX(v3h.X);
                         pos.SetY(v3h.Y);
                         pos.SetZ(v3h.Z);
                         seq3d.Append(pos);
                         // point 3/4 previous
                         _linCont.Value(i).D1((3 * ujp1 + uj) / 4, out p3d, out v1h, out v2h);
-                        v3h = v1h ^ v2h;
+                        v3h = v1h.Cross(v2h);
                         pos.SetX(v3h.X);
                         pos.SetY(v3h.Y);
                         pos.SetZ(v3h.Z);
                         seq3d.Append(pos);
                         // current constraint point
                         _linCont.Value(i).D1(ujp1, out p3d, out v1h, out v2h);
-                        v3h = v1h ^ v2h;
+                        v3h = v1h.Cross(v2h);
                         pos.SetX(v3h.X);
                         pos.SetY(v3h.Y);
                         pos.SetZ(v3h.Z);
@@ -1278,7 +1278,7 @@ internal class BuildPlateSurface
                 {
                     Point3D p;
                     _linCont.Value(i).D1(uinit, out p, out vec1, out vec2);
-                    normal = vec1 ^ vec2;
+                    normal = vec1.Cross(vec2);
                     if (lastVec.IsOpposite(normal, angTol))
                     {
                         toReverse = true;
@@ -1296,7 +1296,7 @@ internal class BuildPlateSurface
                     else
                     {
                         _linCont.Value(i).D1(uinit + inter, out pts.ChangeValue(++pnum), out vec1, out vec2);
-                        normal = vec1 ^ vec2;
+                        normal = vec1.Cross(vec2);
                         normal = normal.Normalized();
                         if (toReverse)
                         {
@@ -1355,7 +1355,7 @@ internal class BuildPlateSurface
                     else
                     {
                         _pntCont.Value(i).D1(out pts.ChangeValue(++pnum), out vec1, out vec2);
-                        normal = vec1 ^ vec2;
+                        normal = vec1.Cross(vec2);
                         normal = normal.Normalized();
                         bool isNew = true;
                         for (int k = 1; k <= vecs.Length(); k++)
@@ -1722,14 +1722,14 @@ internal class BuildPlateSurface
                                 Vector3D v11, v12, v13, v14, v15, v16, v21, v22, v23, v24, v25, v26;
                                 _linCont.Value(i).D2(int2d.ParamOnFirst(), out p1, out v11, out v12, out v13, out v14, out v15);
                                 _linCont.Value(j).D2(int2d.ParamOnSecond(), out p2, out v21, out v22, out v23, out v24, out v25);
-                                v16 = v11 ^ v12;
-                                v26 = v21 ^ v22;
+                                v16 = v11.Cross(v12);
+                                v26 = v21.Cross(v22);
                                 double ant = v16.AngleRadiansTo(v26);
                                 if (ant > (M_PI / 2))
                                 {
                                     ant = M_PI - ant;
                                 }
-                                if ((Math.Abs(v16 * v15 - v16 * v25) > (_tol3d / 1000))
+                                if ((Math.Abs(v16.Dot(v15) - v16.Dot(v25)) > (_tol3d / 1000))
                                     || (Math.Abs(ant) > _tol3d / 1000))
                                 // Non-compatible ==> remove zone in constraint G1
                                 // corresponding to 3D tolerance of 0.01
@@ -1781,7 +1781,7 @@ internal class BuildPlateSurface
                                     theCurve.D1(int2d.ParamOnSecond(), out p2, out vec);
                                     _linCont.Value(i).D1(int2d.ParamOnFirst(), out p1, out vecU, out vecV);
                                 }
-                                n = vecU ^ vecV;
+                                n = vecU.Cross(vecV);
                                 double angle = vec.AngleRadiansTo(n);
                                 angle = Math.Abs(M_PI / 2 - angle);
                                 if (angle > _tolAng / 10.0) //????????? //if (std::abs( scal ) > myTol3d/100)
@@ -2138,7 +2138,7 @@ internal class BuildPlateSurface
                             {
                                 Vector3D du = new Vector3D(), dv = new Vector3D(), normal, derPlateU, derPlateV;
 
-                                normal = v1 ^ v2;
+                                normal = v1.Cross(v2);
                                 // Normal.Normalize();
                                 double norm = normal.Magnitude;
                                 if (norm > 1.0e-12)
@@ -2399,8 +2399,8 @@ internal class BuildPlateSurface
                     p2d = pntCont.Pnt2dOnSurf();
                     _geomPlateSurface!.D1(p2d.Coord(1), p2d.Coord(2), out pf, out v1f, out v2f);
                     dist = pf.DistanceTo(pi);
-                    v3i = v1i ^ v2i;
-                    v3f = v1f ^ v2f;
+                    v3i = v1i.Cross(v2i);
+                    v3f = v1f.Cross(v2f);
                     ang = v3f.AngleRadiansTo(v3i);
                     if (ang > (M_PI / 2))
                     {

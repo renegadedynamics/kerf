@@ -651,7 +651,7 @@ internal sealed class ApproxArcsSegments2D
         dir1 = dir1.Reversed();
 
         // Direct calculation of intersection point, replaces a class call below
-        double prod0 = pnt0 ^ dir0.XY(), prod1 = pnt1 ^ dir1.XY(), prod2 = dir1 ^ new Direction2D(dir0.XY()); // C++ converts the gp_XY to a gp_Dir2d implicitly
+        double prod0 = pnt0 ^ dir0.XY(), prod1 = pnt1 ^ dir1.XY(), prod2 = dir1.Cross(new Direction2D(dir0.XY())); // C++ converts the gp_XY to a gp_Dir2d implicitly
         Xy intPoint = new((prod0 * dir1.X - prod1 * dir0.X) / prod2,
                               (prod0 * dir1.Y - prod1 * dir0.Y) / prod2);
         Xy diff0 = intPoint - pnt0, diff1 = intPoint - pnt1;

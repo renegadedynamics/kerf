@@ -91,7 +91,7 @@ internal static class ChFi3d
         }
         //
         s1.D1(p.X, p.Y, out p3, out d1U, out d1V);
-        Vector3D dn1 = d1U ^ d1V;
+        Vector3D dn1 = d1U.Cross(d1V);
         if (f1.Orientation == Reversed)
         {
             dn1 = dn1.Reversed();
@@ -103,7 +103,7 @@ internal static class ChFi3d
             Correct2dPoint(f2, ref p);
         }
         s2.D1(p.X, p.Y, out p3, out d1U, out d1V);
-        Vector3D dn2 = d1U ^ d1V;
+        Vector3D dn2 = d1U.Cross(d1V);
         if (f2.Orientation == Reversed)
         {
             dn2 = dn2.Reversed();
@@ -112,7 +112,7 @@ internal static class ChFi3d
         dn1 = dn1.Normalized();
         dn2 = dn2.Normalized();
 
-        Vector3D proVec = dn1 ^ dn2;
+        Vector3D proVec = dn1.Cross(dn2);
         double normProVec = proVec.Magnitude;
         if (normProVec < sinTol)
         {
@@ -649,8 +649,8 @@ internal static class ChFi3d
                 // This is a forgotten regularity
                 Vector3D ddu, ddv, dduv;
                 s1.D2(p2d1.X, p2d1.Y, out pt1, out du1, out dv1, out ddu, out ddv, out dduv);
-                du1 += (du1 * dint1 < 0) ? -ddu : ddu;
-                dv1 += (dv1 * dint1 < 0) ? -ddv : ddv;
+                du1 += (du1.Dot(dint1) < 0) ? -ddu : ddu;
+                dv1 += (dv1.Dot(dint1) < 0) ? -ddv : ddv;
                 ns1 = du1.Cross(dv1);
                 ns1 = ns1.Normalized();
                 if (f1.Orientation == Reversed)
@@ -658,8 +658,8 @@ internal static class ChFi3d
                     ns1 = ns1.Reversed();
                 }
                 s2.D2(p2d2.X, p2d2.Y, out pt2, out du2, out dv2, out ddu, out ddv, out dduv);
-                du2 += (du2 * dint2 < 0) ? -ddu : ddu;
-                dv2 += (dv2 * dint2 < 0) ? -ddv : ddv;
+                du2 += (du2.Dot(dint2) < 0) ? -ddu : ddu;
+                dv2 += (dv2.Dot(dint2) < 0) ? -ddv : ddv;
                 ns2 = du2.Cross(dv2);
                 ns2 = ns2.Normalized();
                 if (f2.Orientation == Reversed)

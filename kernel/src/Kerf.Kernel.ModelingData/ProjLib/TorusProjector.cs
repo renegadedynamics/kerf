@@ -125,14 +125,14 @@ internal class TorusProjector : Projector
         else
         {
             // Iso U  -> U = angle( Xt, OC)
-            double u = xt.SignedAngleRadiansTo(oc, xt ^ yt);
+            double u = xt.SignedAngleRadiansTo(oc, xt.Cross(yt));
             if (u < 0.0)
             {
                 u += 2 * M_PI;
             }
 
             // Origin of the line
-            double v1 = oc.SignedAngleRadiansTo(xc, oc ^ zt);
+            double v1 = oc.SignedAngleRadiansTo(xc, oc.Cross(zt));
             if (v1 < 0.0)
             {
                 v1 += 2 * M_PI;
@@ -142,7 +142,7 @@ internal class TorusProjector : Projector
 
             // Direction of the line
             Direction2D d2 = Constants.DY2d();
-            if (((oc ^ zt) * (xc ^ yc)) < 0.0)
+            if (((oc.Cross(zt)).Dot((xc.Cross(yc)))) < 0.0)
             {
                 d2 = d2.Reversed();
             }

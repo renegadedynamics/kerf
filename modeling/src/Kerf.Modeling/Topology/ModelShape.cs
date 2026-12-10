@@ -37,6 +37,12 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // The warnings of the step that made this object and of its inputs' steps, null where none warned (decision 60002)
     private WarningHistory? _warnings;
 
+    // Where this object's geometry has gone, rigidly, since its constructor worked out the positions it keeps (a polygon's
+    // points, a slot's centre): composed by every move, locate and rigid transformation that keeps the class, so those
+    // positions are read through it and stay true; null for none, so an unmoved object's positions are its own to the bit
+    // (decision 67007). Reset by AsBaseKind, after a transformation that isn't rigid, as a base kind keeps no positions
+    private Transform3D? _sinceBuilt;
+
     private protected ModelShape(Shape? shape, string label = "", Color? color = null)
     {
         _shape = shape is { } s ? TopoUtil.Downcast(s) : TopoUtil.EmptyCompound();
@@ -240,6 +246,79 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var copy = (ModelShape)MemberwiseClone();
         copy._shape = shape;
         return copy;
+    }
+
+    /// <summary>
+    /// The rigid transformation this object's geometry has had since its constructor worked out the positions it keeps,
+    /// or null for none (decision 67007). A class keeping a position (<c>Polygon.Points</c>, <c>Text.TextPath</c>) reads
+    /// it through <see cref="SinceBuiltPoint"/> or this.
+    /// </summary>
+    internal Transform3D? SinceBuilt => _sinceBuilt;
+
+    /// <summary>A position this object's constructor worked out, where it is now (decision 67007).</summary>
+    internal Point3D SinceBuiltPoint(Point3D point) => _sinceBuilt is { } moved ? point.Transformed(moved) : point;
+
+    /// <summary>A curve this object's constructor was given or worked out, where it is now (decision 67007): moved where
+    /// the transformation keeps handedness, else transformed with its geometry copied, as a mirror is.</summary>
+    internal IShape1D SinceBuiltCurve(IShape1D curve)
+    {
+        if (_sinceBuilt is not { } moved)
+            return curve;
+        Shape shape = curve.AsShape();
+        Shape placed = moved.IsNegative ? ShapeTransforms.Apply(shape, moved).Shape : shape.Moved(Placement.FromTransform(moved));
+        return curve is ModelShape model ? (IShape1D)model.Rewrapped(placed).MovedSinceBuilt(moved) : (IShape1D)TopoUtil.Typed(placed);
+    }
+
+    /// <summary>
+    /// This object moved rigidly by <paramref name="delta"/> (already applied to its shape): the transformation since it was
+    /// built composed with it, so the positions it keeps follow (decision 67007). The identity changes nothing.
+    /// </summary>
+    internal ModelShape MovedSinceBuilt(in Transform3D delta)
+    {
+        if (delta.Form == TransformForm.Identity)
+            return this;
+        var copy = (ModelShape)MemberwiseClone();
+        copy._sinceBuilt = _sinceBuilt is { } before ? delta.Multiplied(before) : delta;
+        return copy;
+    }
+
+    /// <summary>Sets, in a constructor, the transformation its own construction applied after working out its positions:
+    /// a sketch object's alignment and turn (decision 67008).</summary>
+    private protected void BuiltMoved(in Transform3D moved)
+    {
+        if (moved.Form != TransformForm.Identity)
+            _sinceBuilt = moved;
+    }
+
+    /// <summary>
+    /// This object as its base kind (<see cref="MakeZero"/>'s class: a Box as a Part, a Polygon as a Sketch), or itself if it
+    /// is one (with no transformation since built): for a transformation that keeps no stored position true (a scale, a general matrix, splines; decision 67006).
+    /// Every field is kept, the shape, label, colour, history, lineage and warnings among them (<c>ModelShapeFieldsTests</c>
+    /// guards that a field added later is too), but the transformation since built, as a base kind keeps no positions.
+    /// </summary>
+    internal ModelShape AsBaseKind()
+    {
+        var based = MakeZero();
+        if (based.GetType() == GetType())
+        {
+            if (_sinceBuilt is null)
+                return this;
+            var copy = (ModelShape)MemberwiseClone();
+            copy._sinceBuilt = null;
+            return copy;
+        }
+        based._shape = _shape;
+        based._historyAt = _historyAt;
+        based._lineage = _lineage;
+        based._path = _path;
+        based._warnings = _warnings;
+        based._sinceBuilt = null;
+        based.Label = Label;
+        based.Color = Color;
+        based.ForConstruction = ForConstruction;
+        based.FileUnits = FileUnits;
+        based.History = History;
+        return based;
     }
 
     /// <summary>A copy of this object around new geometry: the same class and attributes, without a history.</summary>
@@ -1287,8 +1366,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // ---- Equality ----
 
     /// <summary>
-    /// Whether two objects are the same: they hold the same data at the same place, either orientation. Empty objects of
-    /// one class are all the same nothing.
+    /// Whether two objects are the same, as the kernel's <c>Shape ==</c>: they hold the same data at the same place in the
+    /// same orientation (<c>IsSameAndOriented</c>; decision 67005). A reversed copy isn't equal; <c>IsSame</c> asks without
+    /// the orientation. Empty objects of one class are all the same nothing. Label, colour and warnings aren't compared.
     /// </summary>
     public bool Equals(ModelShape? other)
     {
@@ -1297,19 +1377,19 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         bool empty = this.IsEmpty, otherEmpty = other.IsEmpty;
         if (empty || otherEmpty)
             return empty && otherEmpty && GetType() == other.GetType();
-        return _shape.IsSame(other._shape);
+        return _shape.IsSameAndOriented(other._shape);
     }
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is ModelShape s && Equals(s);
 
-    /// <summary>A hash consistent with <see cref="Equals(ModelShape?)"/>.</summary>
+    /// <summary>A hash consistent with <see cref="Equals(ModelShape?)"/>: it leaves the orientation out, so it suits <c>IsSame</c> too.</summary>
     public override int GetHashCode() => this.IsEmpty ? GetType().GetHashCode() : ShapeComparer.Same.GetHashCode(_shape);
 
-    /// <summary>Whether two objects are the same (see <see cref="Equals(ModelShape?)"/>).</summary>
+    /// <summary>Whether two objects are the same, in the same orientation (see <see cref="Equals(ModelShape?)"/>).</summary>
     public static bool operator ==(ModelShape? a, ModelShape? b) => a is null ? b is null : a.Equals(b);
 
-    /// <summary>Whether two objects aren't the same.</summary>
+    /// <summary>Whether two objects aren't the same, or are in opposite orientations.</summary>
     public static bool operator !=(ModelShape? a, ModelShape? b) => !(a == b);
 
     /// <summary>The class name, label and placement, for debugging.</summary>

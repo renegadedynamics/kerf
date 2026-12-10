@@ -2015,7 +2015,7 @@ internal sealed class Delaun
                     Vector2D vec1 = new(intPnt, curPnts[1]);
                     Vector2D vec2 = new(intPnt, nextPnts[0]);
 
-                    loopArea += (vec1 ^ vec2) / 2.0;
+                    loopArea += (vec1.Cross(vec2)) / 2.0;
                     if (Math.Abs(loopArea) > smallLoopArea)
                     {
                         nextNodes[1] = curNodes[0];
@@ -2070,7 +2070,7 @@ internal sealed class Delaun
                         // Check is second link touches the first one
                         Vector2D vec1 = new(refPoint, nextPnts[0]);
                         Vector2D vec2 = new(refPoint, nextPnts[1]);
-                        if (Math.Abs(vec1 ^ vec2) < Precision)
+                        if (Math.Abs(vec1.Cross(vec2)) < Precision)
                         {
                             isFirstChopping = true;
                             break;
@@ -2314,7 +2314,7 @@ internal sealed class Delaun
             Point2D pivotVertex = new(GetVertex(pivotNode).Coord());
             Vector2D distanceDir = new(refVertices[1], pivotVertex);
 
-            double dist = refEdgeDir ^ distanceDir;
+            double dist = refEdgeDir.Cross(distanceDir);
             double angle = Math.Abs(refEdgeDir.AngleRadiansTo(distanceDir));
             double absDist = Math.Abs(dist);
             if (absDist < Precision || dist < 0.0)
@@ -2533,7 +2533,7 @@ internal sealed class Delaun
             Vector2D vec1 = new(refPnt, new Point2D(GetVertex(nodes[0]).Coord()));
             Vector2D vec2 = new(refPnt, new Point2D(GetVertex(nodes[1]).Coord()));
 
-            area += vec1 ^ vec2;
+            area += vec1.Cross(vec2);
         }
 
         return area / 2.0;

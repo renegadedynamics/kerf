@@ -618,7 +618,7 @@ internal sealed class Offset
                             pfirst = theSurf.Value(uf1, vf1);
                             pquart = theSurf.Value(uf1, 0.75 * vf1 + 0.25 * vf2);
                             pmid = theSurf.Value(uf1, 0.5 * (vf1 + vf2));
-                            Vector3D dirApex = new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
+                            Vector3D dirApex = (new Vector3D(pfirst, pquart)).Cross(new Vector3D(pfirst, pmid));
                             var lineApex = new LineCurve3D(papex, new Direction3D(dirApex));
                             Vector3D dirGeneratrix = basisSurf.DN(uf1, vf1, 1, 0);
                             var lineGeneratrix = new LineCurve3D(pfirst, new Direction3D(dirGeneratrix));
@@ -658,7 +658,7 @@ internal sealed class Offset
                             pfirst = theSurf.Value(uf2, vf1);
                             pquart = theSurf.Value(uf2, 0.75 * vf1 + 0.25 * vf2);
                             pmid = theSurf.Value(uf2, 0.5 * (vf1 + vf2));
-                            Vector3D dirApex = new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
+                            Vector3D dirApex = (new Vector3D(pfirst, pquart)).Cross(new Vector3D(pfirst, pmid));
                             var lineApex = new LineCurve3D(papex, new Direction3D(dirApex));
                             Vector3D dirGeneratrix = basisSurf.DN(uf2, vf1, 1, 0);
                             var lineGeneratrix = new LineCurve3D(pfirst, new Direction3D(dirGeneratrix));
@@ -695,7 +695,7 @@ internal sealed class Offset
                             pfirst = theSurf.Value(uf1, vf1);
                             pquart = theSurf.Value(0.75 * uf1 + 0.25 * uf2, vf1);
                             pmid = theSurf.Value(0.5 * (uf1 + uf2), vf1);
-                            Vector3D dirApex = new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
+                            Vector3D dirApex = (new Vector3D(pfirst, pquart)).Cross(new Vector3D(pfirst, pmid));
                             var lineApex = new LineCurve3D(papex, new Direction3D(dirApex));
                             Vector3D dirGeneratrix = basisSurf.DN(uf1, vf1, 0, 1);
                             var lineGeneratrix = new LineCurve3D(pfirst, new Direction3D(dirGeneratrix));
@@ -734,7 +734,7 @@ internal sealed class Offset
                             pfirst = theSurf.Value(uf1, vf2);
                             pquart = theSurf.Value(0.75 * uf1 + 0.25 * uf2, vf2);
                             pmid = theSurf.Value(0.5 * (uf1 + uf2), vf2);
-                            Vector3D dirApex = new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
+                            Vector3D dirApex = (new Vector3D(pfirst, pquart)).Cross(new Vector3D(pfirst, pmid));
                             var lineApex = new LineCurve3D(papex, new Direction3D(dirApex));
                             Vector3D dirGeneratrix = basisSurf.DN(uf1, vf2, 0, 1);
                             var lineGeneratrix = new LineCurve3D(pfirst, new Direction3D(dirGeneratrix));

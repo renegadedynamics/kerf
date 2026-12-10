@@ -259,7 +259,7 @@ public static class Step
         {
             done = writer.Transfer(document, in parameters, ModelType.AsIs, null, new ProgressIndicator(cancellationToken, progress).Start());
             cancellationToken.ThrowIfCancellationRequested();
-            if (options.Timestamp is { } timestamp
+            if (options.Timestamp is var timestamp
                 && writer.Writer().Model().HeaderEntity(typeof(global::Kerf.Engine.Exchange.Step.Header.FileName)) is global::Kerf.Engine.Exchange.Step.Header.FileName fileName)
             {
                 fileName.SetTimeStamp(new global::Kerf.Engine.TCollection_HAsciiString(timestamp));

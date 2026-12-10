@@ -598,7 +598,7 @@ internal sealed class Circ2d2TanRadGeo
             double psIu = d1u.Dot(d2u);
             double psIv = d1v.Dot(d2v);
 
-            double theta = d1u * d1v;
+            double theta = d1u.Dot(d1v);
 
             double s1 = f1 / g1;
             double s2 = f2 / g2;

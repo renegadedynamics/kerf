@@ -473,7 +473,7 @@ internal static class OffsetTool
         Point2D p = c1.Value(parOnC);
 
         s1.D1(p.X, p.Y, out Point3D p3, out Vector3D d1U, out Vector3D d1V);
-        Vector3D dn1 = d1U ^ d1V;
+        Vector3D dn1 = d1U.Cross(d1V);
         if (f1.Orientation == Reversed)
         {
             dn1 = dn1.Reversed();
@@ -481,13 +481,13 @@ internal static class OffsetTool
 
         p = c2.Value(parOnC);
         s2.D1(p.X, p.Y, out p3, out d1U, out d1V);
-        Vector3D dn2 = d1U ^ d1V;
+        Vector3D dn2 = d1U.Cross(d1V);
         if (f2.Orientation == Reversed)
         {
             dn2 = dn2.Reversed();
         }
 
-        Vector3D proVec = dn2 ^ t1;
+        Vector3D proVec = dn2.Cross(t1);
         double prod = dn1.Dot(proVec);
         if (prod < 0.0)
         {
@@ -497,7 +497,7 @@ internal static class OffsetTool
         {
             o1 = Reversed;
         }
-        proVec = dn1 ^ t1;
+        proVec = dn1.Cross(t1);
         prod = dn2.Dot(proVec);
         if (prod < 0.0)
         {
@@ -3828,7 +3828,7 @@ internal static class OffsetTool
         static Vector3D? Normal(Surface s, Point2D p, Face face)
         {
             s.D1(p.X, p.Y, out _, out Vector3D du, out Vector3D dv);
-            Vector3D n = du ^ dv;
+            Vector3D n = du.Cross(dv);
             if (!(n.Magnitude > 1e-12))
             {
                 return null;

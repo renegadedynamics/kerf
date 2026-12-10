@@ -55,11 +55,11 @@ internal sealed class MakeArcOfCircle : Root
             Line3D corde = Corde.Value();
             Direction3D dir = corde.Direction;
             Direction3D dbid = new Direction3D(v);
-            Direction3D daxe = dbid ^ dir;
-            Direction3D dir1 = daxe ^ dir;
+            Direction3D daxe = dbid.Cross(dir);
+            Direction3D dir1 = daxe.Cross(dir);
             Line3D bis = new Line3D(
                 new Point3D((p1.X + p2.X) / 2.0, (p1.Y + p2.Y) / 2.0, (p1.Z + p2.Z) / 2.0), dir1);
-            Direction3D d = dbid ^ daxe;
+            Direction3D d = dbid.Cross(daxe);
             Line3D norm = new Line3D(p1, d);
             ExtElC distmin = new ExtElC(bis, norm, global::Kerf.Engine.Foundation.Precision.Confusion());
             if (!distmin.IsDone)

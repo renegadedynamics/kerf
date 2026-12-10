@@ -597,12 +597,14 @@ public class ChamferMeetTests
         Assert.True(clock.Readings > 2);
     }
 
-    // The default is the owner's 20 s (decision 2179), named in the message; a short limit is given to the millisecond
+    // There is no limit by default, so a result doesn't depend on the machine's load (decision 67003, which replaced 2179's
+    // 20 s); a limit given is named in the message, a short one to the millisecond
     [Fact]
-    public void The_time_limit_is_20_s_by_default_and_named_in_its_failure()
+    public void There_is_no_time_limit_by_default_and_one_given_is_named_in_its_failure()
     {
-        Assert.Equal(TimeSpan.FromSeconds(20), ChamferOptions.Default.Timeout);
-        Assert.Contains("limit of 20 s ", FilletOperations.LateFailure(ChamferOptions.Default.Timeout).Message, StringComparison.Ordinal);
+        Assert.Equal(Timeout.InfiniteTimeSpan, ChamferOptions.Default.Timeout);
+        Assert.Equal(Timeout.InfiniteTimeSpan, new ChamferOptions().Timeout);
+        Assert.Contains("limit of 20 s ", FilletOperations.LateFailure(TimeSpan.FromSeconds(20)).Message, StringComparison.Ordinal);
         Assert.Contains("limit of 0.25 s ", FilletOperations.LateFailure(TimeSpan.FromMilliseconds(250)).Message, StringComparison.Ordinal);
     }
 
@@ -625,7 +627,8 @@ public class ChamferMeetTests
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.Chamfer(box.AllEdges(), 1, new ChamferOptions { Timeout = limit }));
     }
 
-    // The caller's own cancellation still stops the construction, and as a cancellation, not the limit. The caller cancels
+    // The caller's own cancellation still stops the construction, and as a cancellation, not the limit (a limit is set, as
+    // there is none by default: decision 67003). The caller cancels
     // as the construction first looks at its limit, so the construction has started and is stopped on any machine (a timer
     // of 3 s asked the construction to take longer than that, and the timer to fire on time)
     [Fact]
@@ -636,7 +639,8 @@ public class ChamferMeetTests
         var clock = new CancellingClock(cancel);
         using (ChamferMeet.ClockScope(clock))
         {
-            Assert.ThrowsAny<OperationCanceledException>(() => loft.Chamfer(loft.AllEdges(), 0.0105, cancellationToken: cancel.Token));
+            Assert.ThrowsAny<OperationCanceledException>(() => loft.Chamfer(loft.AllEdges(), 0.0105,
+                new ChamferOptions { Timeout = TimeSpan.FromSeconds(20) }, cancellationToken: cancel.Token));
         }
         Assert.Equal(2, clock.Readings);
     }

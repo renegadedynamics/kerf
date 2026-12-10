@@ -133,10 +133,10 @@ internal class DiscreteTrihedron : TrihedronLaw
             {
                 Frame3D lastAxis = _trihedrons.Value(_trihedrons.Length());
                 Vector3D lastTangent = new Vector3D(lastAxis.ZDirection);
-                Vector3D axisOfRotation = lastTangent ^ tangent;
+                Vector3D axisOfRotation = lastTangent.Cross(tangent);
                 if (axisOfRotation.Magnitude <= Constants.Resolution()) // tangents are equal or opposite
                 {
-                    double scalarProduct = lastTangent * tangent;
+                    double scalarProduct = lastTangent.Dot(tangent);
                     if (scalarProduct > 0.0)
                     { // tangents are equal
                         _trihedrons.Append(lastAxis);
@@ -230,7 +230,7 @@ internal class DiscreteTrihedron : TrihedronLaw
                 Direction3D tangDir = new Direction3D(tangent); // normalize;
                 tangent = new Vector3D(tangDir);
                 Vector3D prevTangent = new Vector3D(prevAxis.ZDirection);
-                Vector3D axisOfRotation = prevTangent ^ tangent;
+                Vector3D axisOfRotation = prevTangent.Cross(tangent);
                 if (axisOfRotation.Magnitude <= Constants.Resolution()) // tangents are equal
                 {
                     // we assume that tangents can not be opposite

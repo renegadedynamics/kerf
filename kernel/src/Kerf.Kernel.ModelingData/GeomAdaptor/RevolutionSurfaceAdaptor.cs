@@ -152,7 +152,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
         }
 
         Direction3D dz = _axis.Direction;
-        o = o.WithXYZ(o.XYZ() + (new Vector3D(o, p) * new Vector3D(dz)) * dz.XYZ());
+        o = o.WithXYZ(o.XYZ() + ((new Vector3D(o, p)).Dot(new Vector3D(dz))) * dz.XYZ());
         if (new Line3D(_axis).DistanceTo(q) > global::Kerf.Engine.Foundation.Precision.Confusion())
         {
             ox = new Direction3D(q.XYZ() - o.XYZ());
@@ -177,7 +177,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
             }
             // C++: (Oz ^ gp_Vec(...)) ^ Oz, with the vector converted to a gp_Dir (normalised), and gp_Dir's
             // operator^ normalising each product.
-            ox = (oz ^ new Direction3D(new Vector3D(pp.XYZ() - o.XYZ()))) ^ oz;
+            ox = (oz.Cross(new Direction3D(new Vector3D(pp.XYZ() - o.XYZ())))).Cross(oz);
         }
 
         _axeRev = new CoordinateSystem(o, oz, ox);
@@ -277,7 +277,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
                 if (_axis.IsParallel(axe, tolAng))
                 {
                     Point3D p = Value(0.0, 0.0);
-                    double R = new Vector3D(_axeRev.Origin, p) * new Vector3D(_axeRev.XDirection);
+                    double R = (new Vector3D(_axeRev.Origin, p)).Dot(new Vector3D(_axeRev.XDirection));
                     if (R > tolConf)
                     {
                         return global::Kerf.Geometry.SurfaceKind.Cylinder;
@@ -304,7 +304,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
                         if ((len - projlen) <= tolConf)
                         {
                             Point3D p = Value(0.0, 0.0);
-                            double R = new Vector3D(_axeRev.Origin, p) * new Vector3D(_axeRev.XDirection);
+                            double R = (new Vector3D(_axeRev.Origin, p)).Dot(new Vector3D(_axeRev.XDirection));
                             if (R > tolConf)
                             {
                                 return global::Kerf.Geometry.SurfaceKind.Cylinder;
@@ -391,7 +391,7 @@ internal class RevolutionSurfaceAdaptor : SurfaceAdaptor
         Standard_NoSuchObject_Raise_if(GetType() != global::Kerf.Geometry.SurfaceKind.Cylinder, "GeomAdaptor_SurfaceOfRevolution::Cylinder");
 
         Point3D p = Value(0.0, 0.0);
-        double r = new Vector3D(_axeRev.Origin, p) * new Vector3D(_axeRev.XDirection);
+        double r = (new Vector3D(_axeRev.Origin, p)).Dot(new Vector3D(_axeRev.XDirection));
         return new Cylinder3D(_axeRev, r);
     }
 

@@ -509,7 +509,7 @@ internal class FindSurface
                     eignval.Vector(ind[1], vec2);
                     var v1 = new Vector3D(vec1[1], vec1[2], vec1[3]);
                     var v2 = new Vector3D(vec2[1], vec2[2], vec2[3]);
-                    Vector3D n0 = v1 ^ v2;
+                    Vector3D n0 = v1.Cross(v2);
                     vec[1] = n0.X;
                     vec[2] = n0.Y;
                     vec[3] = n0.Z;

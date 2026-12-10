@@ -559,8 +559,8 @@ internal class IsoCurve : CurveAdaptorBase
     private static void ComputeHR(in CoordinateSystem axes, in Point3D p, out double h, out double radius)
     {
         Vector3D v = new Vector3D(axes.Origin, p);
-        h = v * new Vector3D(axes.ZDirection);
-        radius = v * new Vector3D(axes.XDirection);
+        h = v.Dot(new Vector3D(axes.ZDirection));
+        radius = v.Dot(new Vector3D(axes.XDirection));
     }
 
     public override Circle3D Circle()

@@ -151,7 +151,7 @@ internal class MakeHalfSpace : MakeShape
     private static bool IsOutside(in Point3D pnt, in Point3D ponF, in Direction3D normal)
     {
         Direction3D oppRef = new(pnt.XYZ() - ponF.XYZ());
-        double sca = normal * oppRef;
+        double sca = normal.Dot(oppRef);
         // outside if same directions
         return sca > 0.0;
     }

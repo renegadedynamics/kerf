@@ -121,7 +121,7 @@ internal class ComputeLine<MultiLine, LineTool>
                     continue;
                 }
                 secondVec /= length;
-                double scalProd = firstVec * secondVec;
+                double scalProd = firstVec.Dot(secondVec);
                 if (scalProd < minScalProd)
                 {
                     loopFound = true;
@@ -153,7 +153,7 @@ internal class ComputeLine<MultiLine, LineTool>
                         vec1 = vec1.Normalized();
                         Vector3D vec2 = new(firstPnt, pnt2);
                         vec2 = vec2.Normalized();
-                        double scalProd = vec1 * vec2;
+                        double scalProd = vec1.Dot(vec2);
                         if (scalProd < minScalProd)
                         {
                             loopFound = false;
@@ -241,7 +241,7 @@ internal class ComputeLine<MultiLine, LineTool>
                 }
 
                 secondVec /= Math.Sqrt(vecSqNorm);
-                double scalProd = firstVec * secondVec;
+                double scalProd = firstVec.Dot(secondVec);
                 if (scalProd < minScalProd)
                 {
                     loopFound = true;
@@ -272,7 +272,7 @@ internal class ComputeLine<MultiLine, LineTool>
                         vec1 = vec1.Normalized();
                         Vector2D vec2 = new(firstPnt, pnt2);
                         vec2 = vec2.Normalized();
-                        double scalProd = vec1 * vec2;
+                        double scalProd = vec1.Dot(vec2);
                         if (scalProd < minScalProd)
                         {
                             loopFound = false;

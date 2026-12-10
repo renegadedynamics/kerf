@@ -640,7 +640,7 @@ internal sealed class CompatibleWires
             }
             alpha = vtrans.Dot(axe1);
             beta = vtrans.Dot(axe2);
-            Vector3D norm2 = axe1 ^ axe2;
+            Vector3D norm2 = axe1.Cross(axe2);
             vsign = Vector3D.LinearCombination(vtrans.Dot(axe1), axe2, -vtrans.Dot(axe2), axe1);
             alpha = vsign.Dot(axe1);
             beta = vsign.Dot(axe2);
@@ -1865,7 +1865,7 @@ internal sealed class CompatibleWires
             PlaneOfWire(aWire, out Plane3D curPlane);
             Point3D curBary = curPlane.Origin;
             Vector3D vec = new(prevBary, curBary);
-            Vector3D offsetProj = (vec * normalOfFirstPlane) * normalOfFirstPlane;
+            Vector3D offsetProj = (vec.Dot(normalOfFirstPlane)) * normalOfFirstPlane;
             curBary = curBary.Translated(-offsetProj); // projected current bary center
             Vector3D offset = new(curBary, prevBary);
 

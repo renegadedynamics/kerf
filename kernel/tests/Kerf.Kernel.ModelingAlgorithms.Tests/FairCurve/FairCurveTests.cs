@@ -24,7 +24,7 @@ public class FairCurveTests
     private static double Curvature(BSplineCurve2D theC, double theU)
     {
         theC.D2(theU, out _, out Vector2D aV1, out Vector2D aV2);
-        return (aV1 ^ aV2) / Math.Pow(aV1.Magnitude, 3);
+        return (aV1.Cross(aV2)) / Math.Pow(aV1.Magnitude, 3);
     }
 
     [Fact]

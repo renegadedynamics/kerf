@@ -182,7 +182,7 @@ internal sealed class MakeStepFace : ExportRoot
 
                         // create basis curve
                         global::Kerf.Engine.Healing.ShapeAlgo.AlgoContainer().GetFaceUVBounds(aFace, out double uf, out double ul, out double vf, out double vl);
-                        Frame3D ax2 = new Frame3D(new Point3D(pos.XYZ() + x.XYZ() * ts.MajorRadius), x ^ dir, x);
+                        Frame3D ax2 = new Frame3D(new Point3D(pos.XYZ() + x.XYZ() * ts.MajorRadius), x.Cross(dir), x);
                         Curve3D basisCurve = new CircleCurve3D(ax2, ts.MinorRadius);
 
                         // convert basis curve to bspline in order to avoid self-intersecting

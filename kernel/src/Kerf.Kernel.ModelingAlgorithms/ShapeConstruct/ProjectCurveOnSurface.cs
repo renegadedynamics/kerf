@@ -447,7 +447,7 @@ internal class ProjectCurveOnSurface : Transient
             {
                 Xy curPoint = p2d[0].XY() + vec.XY() * (theParams[i] - theParams[1]);
                 surf.D1(curPoint.X(), curPoint.Y(), out Point3D curP, out Vector3D du, out Vector3D dv);
-                Vector3D normalVec = du ^ dv;
+                Vector3D normalVec = du.Cross(dv);
                 if (normalVec.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
                 {
                     // Upstream ec0167b409 (decision 2425): a singular normal needs the general projection. 8.0.1 went

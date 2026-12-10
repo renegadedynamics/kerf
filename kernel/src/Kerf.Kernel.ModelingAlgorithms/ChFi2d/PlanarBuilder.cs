@@ -1184,7 +1184,7 @@ internal sealed partial class PlanarBuilder
             {
                 vec1 = vec1.Reversed();
             } // if (OE1 ...
-            bool sense = (vec1 * vec) > 0.0;
+            bool sense = (vec1.Dot(vec)) > 0.0;
             if (u1 > vv1 && u1 > 2.0 * M_PI)
             {
                 global::Kerf.Engine.Geometry.ElCLib.AdjustPeriodic(0.0, 2.0 * M_PI, global::Kerf.Engine.Foundation.Precision.Confusion(), ref u1, ref vv1);

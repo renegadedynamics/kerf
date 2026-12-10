@@ -1064,6 +1064,6 @@ internal class FaceCheck : ResultCheck
         var vc1 = new Vector2D(p1f, p1l);
         var vc2 = new Vector2D(p2f, p2l);
 
-        return (vc1 * vc2) < 0.0 || e1or != e2or;
+        return (vc1.Dot(vc2)) < 0.0 || e1or != e2or;
     }
 }

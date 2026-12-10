@@ -1172,8 +1172,8 @@ internal class SurfaceAnalysis : Transient
             surfAdapt.D2(u, v, out Point3D pnt, out Vector3D ru, out Vector3D rv, out Vector3D ruu, out Vector3D rvv, out Vector3D ruv);
 
             // normal
-            double ru2  = ru * ru, rv2 = rv * rv;
-            Vector3D n    = ru ^ rv;
+            double ru2  = ru.Dot(ru), rv2 = rv.Dot(rv);
+            Vector3D n    = ru.Cross(rv);
             double nrm2 = n.MagnitudeSquared;
             if (nrm2 < 1e-10 || global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(nrm2))
             {
@@ -1182,10 +1182,10 @@ internal class SurfaceAnalysis : Transient
 
             // discriminant
             var    rs   = new Vector3D(p3D.XYZ() - Value(u, v).XYZ());
-            double rSuu = (rs * ruu);
-            double rSvv = (rs * rvv);
-            double rSuv = (rs * ruv);
-            double d    = -nrm2 + rv2 * rSuu + ru2 * rSvv - 2 * rSuv * (ru * rv) + rSuv * rSuv - rSuu * rSvv;
+            double rSuu = (rs.Dot(ruu));
+            double rSvv = (rs.Dot(rvv));
+            double rSuv = (rs.Dot(ruv));
+            double d    = -nrm2 + rv2 * rSuu + ru2 * rSvv - 2 * rSuv * (ru.Dot(rv)) + rSuv * rSuv - rSuu * rSvv;
             if (Math.Abs(d) < 1e-10)
             {
                 break; // bad case; use standard
@@ -1193,8 +1193,8 @@ internal class SurfaceAnalysis : Transient
 
             // compute step
             double fract = 1.0 / d;
-            du = (rs * ((n ^ rv) + ru * rSvv - rv * rSuv)) * fract;
-            dv = (rs * ((ru ^ n) + rv * rSuu - ru * rSuv)) * fract;
+            du = (rs.Dot(((n.Cross(rv)) + ru * rSvv - rv * rSuv))) * fract;
+            dv = (rs.Dot(((ru.Cross(n)) + rv * rSuu - ru * rSuv))) * fract;
             u += du;
             v += dv;
             if (u < UF || u > UL || v < VF || v > VL)
@@ -1216,7 +1216,7 @@ internal class SurfaceAnalysis : Transient
                 break;
             }
 
-            double rsn = rs * n;
+            double rsn = rs.Dot(n);
             if (rs2 - rsn * rsn / nrm2 > tol2)
             {
                 break;

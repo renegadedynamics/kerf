@@ -189,7 +189,7 @@ internal sealed class WireExplorer
             {
                 double maxTol = Max(_tolU, _tolV);
                 gas.D1((uMax - uMin) / 2.0, (vMax - vMin) / 2.0, out Point3D p, out Vector3D du, out Vector3D dv);
-                double mod = Math.Sqrt(du * du + dv * dv);
+                double mod = Math.Sqrt(du.Dot(du) + dv.Dot(dv));
                 if (mod > Constants.Resolution())
                 {
                     if (mod * maxTol / dfVertToler < 1.5)

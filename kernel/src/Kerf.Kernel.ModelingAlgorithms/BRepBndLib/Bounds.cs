@@ -1149,7 +1149,7 @@ internal static partial class Bounds
                 //
                 if (Math.Abs(u - umin) <= tolU || Math.Abs(u - umax) <= tolU)
                 {
-                    double d = dv * aV;
+                    double d = dv.Dot(aV);
                     // Kerf (decision 2747): and the whole pcurve proved on that bound, not only its middle and its
                     // tangent there: a pcurve bulging out and back (an S) through the bound at its middle passed
                     if (1.0 - Math.Abs(d) <= global::Kerf.Engine.Foundation.Precision.PConfusion()
@@ -1168,7 +1168,7 @@ internal static partial class Bounds
                 }
                 else if (Math.Abs(v - vmin) <= tolV || Math.Abs(v - vmax) <= tolV)
                 {
-                    double d = du * aV;
+                    double d = du.Dot(aV);
                     if (1.0 - Math.Abs(d) <= global::Kerf.Engine.Foundation.Precision.PConfusion()
                         && OnBound(c2D, t1, t2, false, Math.Abs(v - vmin) <= tolV ? vmin : vmax, tolV))
                     {

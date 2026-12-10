@@ -2722,7 +2722,7 @@ internal static class Builder_2
         }
         // Calculate the normal and the angles in the associated vector plane
         Vector3D normal = new();
-        normal = vec3d[0] ^ vec3d[1];
+        normal = vec3d[0].Cross(vec3d[1]);
         if (normal.MagnitudeSquared < global::Kerf.Engine.Foundation.Precision.Confusion())
         { // Colinear case
             return (vec.IsParallel(vec3d[0], global::Kerf.Engine.Foundation.Precision.Confusion()));

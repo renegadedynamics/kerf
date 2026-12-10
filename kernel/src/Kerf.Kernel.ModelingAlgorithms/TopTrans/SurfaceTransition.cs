@@ -64,7 +64,7 @@ internal class SurfaceTransition
 
         _norm = norm;
         _tgt = tgt;
-        _beafter = norm ^ tgt;
+        _beafter = norm.Cross(tgt);
 
         double tola = global::Kerf.Engine.Foundation.Precision.Angular();
         bool curismax = Math.Abs(maxD.Dot(tgt)) < tola;
@@ -124,7 +124,7 @@ internal class SurfaceTransition
         // beafter oriented (before, after) the intersection on the reference surface.
         _norm = norm;
         _tgt = tgt;
-        _beafter = norm ^ tgt;
+        _beafter = norm.Cross(tgt);
         for (int i = 1; i <= 2; i++)
         {
             for (int j = 1; j <= 2; j++)
@@ -186,7 +186,7 @@ internal class SurfaceTransition
         }
 
         Direction3D dironF = FUN_nCinsideS(_tgt, norm);
-        double prod = (dironF ^ norm).Dot(_tgt);
+        double prod = (dironF.Cross(norm)).Dot(_tgt);
         if (prod < 0.0)
         {
             curv = -curv;
@@ -425,7 +425,7 @@ internal class SurfaceTransition
         //           given point , oriented INSIDE S
         // <tgC> : geometric tangent at point of <parOnC>
         // <ngS> : geometric normal at point of <parOnC>
-        Direction3D xx = ngS ^ tgC;
+        Direction3D xx = ngS.Cross(tgC);
         return xx;
     }
 

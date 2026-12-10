@@ -64,7 +64,7 @@ internal sealed class Check2dBSplineCurve
                 {
                     avector_normalized = a_vector / vector_magnitude;
 
-                    double crossProd = tangent_normalized ^ avector_normalized;
+                    double crossProd = tangent_normalized.Cross(avector_normalized);
                     if (Math.Abs(crossProd) > crossProdTol)
                     {
                         break;
@@ -97,7 +97,7 @@ internal sealed class Check2dBSplineCurve
                 {
                     avector_normalized = a_vector / vector_magnitude;
 
-                    double crossProd = tangent_normalized ^ avector_normalized;
+                    double crossProd = tangent_normalized.Cross(avector_normalized);
                     if (Math.Abs(crossProd) > crossProdTol)
                     {
                         break;

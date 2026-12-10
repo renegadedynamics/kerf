@@ -110,6 +110,24 @@ public partial class ExchangeTests
         Check.AlmostEqual(2.0, read.Solids().Sum(s => s.Volume), 9);
     }
 
+    // The kernel's fixed time stamp is the default here too, so a part written twice, more than a second apart, is the
+    // same bytes (decision 67004)
+    [Fact]
+    public void StepWrittenTwiceIsTheSameBytes()
+    {
+        byte[] Write()
+        {
+            var stream = new MemoryStream();
+            Assert.True(Exporters3D.ExportStep(Block().WithLabel("block"), stream).IsSuccess);
+            return stream.ToArray();
+        }
+        byte[] first = Write();
+        Thread.Sleep(1100);
+        Assert.Equal(first, Write());
+        var fileName = Regex.Match(Encoding.Latin1.GetString(first), @"FILE_NAME\((.*?)\);", RegexOptions.Singleline).Groups[1].Value;
+        Assert.StartsWith("'block','2000-01-01T00:00:00',", fileName);
+    }
+
     [Fact]
     public void StepHeaderNamesKerf()
     {

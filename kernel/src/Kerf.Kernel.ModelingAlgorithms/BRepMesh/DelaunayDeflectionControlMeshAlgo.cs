@@ -399,13 +399,13 @@ internal class DelaunayDeflectionControlMeshAlgo<RangeSplitter> : DelaunayNodeIn
         Vector2D link2d2 = new(new Point2D(nodesInfo[1].Point2d), new Point2D(nodesInfo[2].Point2d));
 
         const double minimalArea2d = 1.0e-9;
-        return (Math.Abs(link2d1 ^ link2d2) > minimalArea2d);
+        return (Math.Abs(link2d1.Cross(link2d2)) > minimalArea2d);
     }
 
     // Computes normal using two link vectors. Returns true on success, false in case of normal of null magnitude.
     private static bool ComputeNormal(in Vector3D link1, in Vector3D link2, ref Vector3D normal)
     {
-        Vector3D aNormal = link1 ^ link2;
+        Vector3D aNormal = link1.Cross(link2);
         if (aNormal.MagnitudeSquared > Constants.Resolution())
         {
             normal = aNormal.Normalized();

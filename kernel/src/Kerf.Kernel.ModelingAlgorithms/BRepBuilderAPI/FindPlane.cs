@@ -140,7 +140,7 @@ internal sealed class FindPlane
                     Point3D p2 = p0;
                     for (int j = 2; j <= points.Length(); j++)
                     {
-                        v3 = v1 ^ new Vector3D(p0, points[j]);
+                        v3 = v1.Cross(new Vector3D(p0, points[j]));
                         double pro = v3.MagnitudeSquared;
                         if (pro > proMax)
                         {

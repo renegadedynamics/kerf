@@ -361,12 +361,6 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
     /// <summary>The opposite.</summary>
     public static Vector2D operator -(in Vector2D v) => v.Reversed();
 
-    /// <summary>The dot product, as OCCT's <c>operator*</c>.</summary>
-    public static double operator *(in Vector2D left, in Vector2D right) => left.Dot(right);
-
-    /// <summary>The scalar cross product, as OCCT's <c>operator^</c>.</summary>
-    public static double operator ^(in Vector2D left, in Vector2D right) => left.Cross(right);
-
     /// <summary>Each component multiplied by the scalar.</summary>
     public static Vector2D operator *(in Vector2D v, double scalar) => v.Multiplied(scalar);
 

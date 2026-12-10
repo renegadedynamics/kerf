@@ -621,7 +621,7 @@ internal sealed partial class PlanarBuilder
         }
 
         // compute the chamfer geometric support
-        var rotAxe = new Axis3D(p1, new Direction3D(tan ^ myVec));
+        var rotAxe = new Axis3D(p1, new Direction3D(tan.Cross(myVec)));
         Vector3D vecLin = myVec.Rotated(rotAxe, -ang);
         var myDir = new Direction3D(vecLin);
         var newLine = new LineCurve3D(p1, myDir);

@@ -85,7 +85,7 @@ internal class SphereProjector : Projector
         o = _sphere.Origin;
         xc = c.Frame.XDirection;
         yc = c.Frame.YDirection;
-        zc = xc ^ yc;
+        zc = xc.Cross(yc);
         xs = _sphere.CoordinateSystem.XDirection;
         ys = _sphere.CoordinateSystem.YDirection;
         zs = _sphere.CoordinateSystem.ZDirection;
@@ -142,7 +142,7 @@ internal class SphereProjector : Projector
             _type = global::Kerf.Geometry.CurveKind.Line;
 
             // P2d(U,V) :first point of the PCurve.
-            double u = xs.SignedAngleRadiansTo(xc, xs ^ ys);
+            double u = xs.SignedAngleRadiansTo(xc, xs.Cross(ys));
             if (u < 0)
             {
                 u += 2 * M_PI;
@@ -150,7 +150,7 @@ internal class SphereProjector : Projector
             double z = new Vector3D(o, c.Origin).Dot(new Vector3D(zs));
             double v = Math.Asin(z / _sphere.Radius);
             p2d1 = new Point2D(u, v);
-            d2d = new Direction2D((xc ^ yc).Dot(xs ^ ys), 0.0);
+            d2d = new Direction2D((xc.Cross(yc)).Dot(xs.Cross(ys)), 0.0);
             _isDone = true;
         }
         _lin = new Line2D(p2d1, d2d);

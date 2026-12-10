@@ -148,6 +148,7 @@ public enum Kerf.Exchange.StepUncertainty
   Greatest = 1
 public sealed record Kerf.Exchange.StepWriteOptions : IEquatable<StepWriteOptions>
   public StepWriteOptions()
+  public const string FixedTimestamp = "2000-01-01T00:00:00"
   public LengthUnit Unit { get; init; }
   public LengthUnit? FileUnit { get; init; }
   public StepSchema Schema { get; init; }
@@ -155,7 +156,7 @@ public sealed record Kerf.Exchange.StepWriteOptions : IEquatable<StepWriteOption
   public bool CleanDuplicates { get; init; }
   public bool WriteParametricCurves { get; init; }
   public static StepWriteOptions Default { get; }
-  public string? Timestamp { get; init; }
+  public string Timestamp { get; init; }
 public static class Kerf.Exchange.Stl
   public const double MaxCoordinate = 1000000000
   public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
@@ -603,8 +604,6 @@ public readonly struct Kerf.Geometry.Direction2D : IEquatable<Direction2D>
   public static Direction2D op_UnaryNegation(in Direction2D v)
   public static bool op_Equality(in Direction2D left, in Direction2D right)
   public static bool op_Inequality(in Direction2D left, in Direction2D right)
-  public static double op_ExclusiveOr(in Direction2D left, in Direction2D right)
-  public static double op_Multiply(in Direction2D left, in Direction2D right)
   public void Deconstruct(out double x, out double y)
 public readonly struct Kerf.Geometry.Direction3D : IEquatable<Direction3D>
   public Direction3D()
@@ -641,14 +640,12 @@ public readonly struct Kerf.Geometry.Direction3D : IEquatable<Direction3D>
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
-  public static Direction3D op_ExclusiveOr(in Direction3D left, in Direction3D right)
   public static Direction3D op_UnaryNegation(in Direction3D v)
   public static Vector3D op_Implicit(in Direction3D direction)
   public static Vector3D op_Multiply(double scalar, in Direction3D direction)
   public static Vector3D op_Multiply(in Direction3D direction, double scalar)
   public static bool op_Equality(in Direction3D left, in Direction3D right)
   public static bool op_Inequality(in Direction3D left, in Direction3D right)
-  public static double op_Multiply(in Direction3D left, in Direction3D right)
   public void Deconstruct(out double x, out double y, out double z)
 public readonly struct Kerf.Geometry.Ellipse2D : IEquatable<Ellipse2D>
   public Ellipse2D()
@@ -1484,6 +1481,8 @@ public readonly struct Kerf.Geometry.Transform3D : IEquatable<Transform3D>
   public static Transform3D MoveBetween(in CoordinateSystem from, in CoordinateSystem to)
   public static Transform3D Rotation(EulerSequence sequence, Angle alpha, Angle beta, Angle gamma)
   public static Transform3D Rotation(in Axis3D axis, Angle angle)
+  public static Transform3D Rotation(in Direction3D from, in Direction3D to)
+  public static Transform3D Rotation(in Direction3D from, in Direction3D to, in Direction3D aboutIfOpposite)
   public static Transform3D Scale(in Point3D point, double factor)
   public static Transform3D Translation(in Point3D point1, in Point3D point2)
   public static Transform3D Translation(in Vector3D vector)
@@ -1552,8 +1551,6 @@ public readonly struct Kerf.Geometry.Vector2D : IEquatable<Vector2D>
   public static Vector2D op_UnaryNegation(in Vector2D v)
   public static bool op_Equality(in Vector2D left, in Vector2D right)
   public static bool op_Inequality(in Vector2D left, in Vector2D right)
-  public static double op_ExclusiveOr(in Vector2D left, in Vector2D right)
-  public static double op_Multiply(in Vector2D left, in Vector2D right)
   public void Deconstruct(out double x, out double y)
 public readonly struct Kerf.Geometry.Vector3D : IEquatable<Vector3D>
   public Vector3D(double x, double y, double z)
@@ -1608,14 +1605,12 @@ public readonly struct Kerf.Geometry.Vector3D : IEquatable<Vector3D>
   public static Vector3D LinearCombination(in Vector3D vector1, in Vector3D vector2)
   public static Vector3D op_Addition(in Vector3D left, in Vector3D right)
   public static Vector3D op_Division(in Vector3D v, double scalar)
-  public static Vector3D op_ExclusiveOr(in Vector3D left, in Vector3D right)
   public static Vector3D op_Multiply(double scalar, in Vector3D v)
   public static Vector3D op_Multiply(in Vector3D v, double scalar)
   public static Vector3D op_Subtraction(in Vector3D left, in Vector3D right)
   public static Vector3D op_UnaryNegation(in Vector3D v)
   public static bool op_Equality(in Vector3D left, in Vector3D right)
   public static bool op_Inequality(in Vector3D left, in Vector3D right)
-  public static double op_Multiply(in Vector3D left, in Vector3D right)
   public void Deconstruct(out double x, out double y, out double z)
 public static class Kerf.ParallelVolumes
   public static bool Current { get; }
@@ -1689,6 +1684,7 @@ public readonly struct Kerf.Topology.Placement : IEquatable<Placement>, IGeometr
   public static Placement FromTransform(in Transform3D transform)
   public static Placement Rotation(Angle x = default, Angle y = default, Angle z = default, EulerSequence sequence = EulerSequence.IntrinsicXYZ)
   public static Placement Rotation(in Axis3D axis, Angle angle)
+  public static Placement Rotation(in Direction3D from, in Direction3D to)
   public static Placement Translation(double x = 0, double y = 0, double z = 0)
   public static Placement Translation(in Vector3D offset)
   public static Placement op_Division(in Placement left, in Placement right)

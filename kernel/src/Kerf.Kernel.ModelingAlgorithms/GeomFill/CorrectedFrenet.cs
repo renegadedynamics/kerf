@@ -40,10 +40,10 @@ internal class CorrectedFrenet : TrihedronLaw
         double torsion;
 
         aCurve.D3(param, out Point3D point, out Vector3D dc1, out Vector3D dc2, out Vector3D dc3);
-        Vector3D dc1crossDC2 = dc1 ^ dc2;
+        Vector3D dc1crossDC2 = dc1.Cross(dc2);
         double Norm_DC1crossDC2 = dc1crossDC2.Magnitude;
 
-        double dc1DC2DC3 = dc1crossDC2 * dc3; // mixed product
+        double dc1DC2DC3 = dc1crossDC2.Dot(dc3); // mixed product
 
         double tol = Constants.Resolution();
         double SquareNorm_DC1crossDC2 = Norm_DC1crossDC2 * Norm_DC1crossDC2;
